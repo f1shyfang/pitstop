@@ -26,4 +26,24 @@ describe("loadServerEnv", () => {
       loadServerEnv({ DATABASE_URL: "https://example.com/database" }),
     ).toThrow();
   });
+
+  it("rejects a remote PostgreSQL URL without TLS verification", () => {
+    expect(() =>
+      loadServerEnv({
+        DATABASE_URL: "postgres://user:pass@db.example.com:5432/app",
+      }),
+    ).toThrow();
+  });
+
+  it("accepts a remote PostgreSQL URL with TLS verification", () => {
+    expect(
+      loadServerEnv({
+        DATABASE_URL:
+          "postgres://user:pass@db.example.com:5432/app?sslmode=verify-full",
+      }),
+    ).toMatchObject({
+      DATABASE_URL:
+        "postgres://user:pass@db.example.com:5432/app?sslmode=verify-full",
+    });
+  });
 });

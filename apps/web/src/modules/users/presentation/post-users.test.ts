@@ -66,6 +66,24 @@ describe("createPostUsersHandler", () => {
     expect(createUser).not.toHaveBeenCalled();
   });
 
+  it("rejects an email longer than the database index can store", async () => {
+    const createUser = vi.fn(async ({ email }: { email: string }) =>
+      createdUser(email),
+    );
+    const handler = createPostUsersHandler({ createUser, logError: vi.fn() });
+    const email = `${"a".repeat(243)}@example.com`;
+
+    const response = await handler(
+      new Request("http://test/api/users", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(createUser).not.toHaveBeenCalled();
+  });
+
   it("returns 409 for a duplicate email", async () => {
     const handler = createPostUsersHandler({
       createUser: vi

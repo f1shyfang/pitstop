@@ -15,7 +15,7 @@ pnpm install
 cp apps/web/.env.example apps/web/.env
 ```
 
-Set `DATABASE_URL` in `.env` to a PostgreSQL connection string. The application build uses this variable when validating its environment. A local example is included in `.env.example`.
+Set `DATABASE_URL` in `.env` to a PostgreSQL connection string. The application build uses this variable when validating its environment. A local example is included in `apps/web/.env.example`; remote databases must include `sslmode=verify-full`.
 
 ## Run locally
 
