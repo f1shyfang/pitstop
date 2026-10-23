@@ -12,9 +12,9 @@
     "format": "pnpm --recursive --if-present format",
     "typecheck": "pnpm --recursive --if-present typecheck",
     "test": "pnpm --recursive --if-present test",
-    "db:generate": "pnpm --filter @repo/db db:generate",
-    "db:migrate": "pnpm --filter @repo/db db:migrate",
-    "db:studio": "pnpm --filter @repo/db db:studio",
+    "db:generate": "pnpm --filter @repo/web db:generate",
+    "db:migrate": "pnpm --filter @repo/web db:migrate",
+    "db:studio": "pnpm --filter @repo/web db:studio",
     "prepare": "husky"
   },
   "devDependencies": {

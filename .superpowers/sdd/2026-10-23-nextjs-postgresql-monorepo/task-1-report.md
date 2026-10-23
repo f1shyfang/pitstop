@@ -6,7 +6,7 @@ Completed on branch `MichaelF/nextjs-postgres-monorepo`. The repository already 
 
 ## Changes
 
-- Added the pnpm 12.14.0 workspace, Node 24.22.1 engine requirement, lockfile, root quality scripts, and database command forwarding to the future `@repo/db` package.
+- Added the pnpm 12.14.0 workspace, Node 24.22.1 engine requirement, lockfile, root quality scripts, and database command forwarding to the `@repo/web` package.
 - Added the `@repo/web` Next.js App Router starter, strict TypeScript config, Node Vitest config, simple starter page/styles, and dependencies for Next.js/React, Drizzle, postgres, T3 Env, Zod, TypeScript, and Vitest.
 - Added the `@repo/env` workspace package scaffold for the following task.
 - Added Biome, lint-staged, Husky pre-commit hook, `.env.example`, `.gitignore`, and setup/verification documentation.
@@ -30,7 +30,7 @@ No feature behavior or testable domain logic is introduced by this bootstrap tas
 
 ## Self-review and concerns
 
-- Root database commands intentionally forward to `@repo/db`, which is added by the planned database task; invoking those commands before that task lands will report that the package is missing.
+- Root database commands forward to `@repo/web`; the planned database task adds the matching package scripts.
 - `@repo/env` currently has only its package scaffold and empty source entrypoint; its environment schema is the responsibility of the following task.
 - The selected compatible dependency ranges resolved to current registry versions and are pinned by `pnpm-lock.yaml` for reproducible installs.
 - No user changes outside the Task 1 files remain in the worktree.
@@ -38,3 +38,14 @@ No feature behavior or testable domain logic is introduced by this bootstrap tas
 ## Commit
 
 `chore: bootstrap nextjs workspace` (the final SHA is reported separately to the task coordinator).
+
+## Follow-up fix report
+
+Corrected the root `db:generate`, `db:migrate`, and `db:studio` filters to target `@repo/web`, where the approved plan places the Drizzle configuration and scripts. Updated the README to identify `@repo/web` as the provider. The follow-on database task can now add those package scripts without requiring a nonexistent `@repo/db` package.
+
+Files changed: `package.json`, `README.md`, and this report.
+
+Commands and results (using Node 24.22.1):
+
+- `pnpm exec biome check package.json README.md`: passed with no diagnostics.
+- `pnpm --filter @repo/web db:generate` and corresponding migrate/studio invocations were not run because those package scripts are deliberately added by the follow-on database task.

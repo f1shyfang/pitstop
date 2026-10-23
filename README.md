@@ -25,7 +25,7 @@ pnpm dev
 
 ## Database commands
 
-Database commands are provided by the `@repo/db` workspace package:
+Database commands are provided by the `@repo/web` workspace package:
 
 ```sh
 pnpm db:generate
