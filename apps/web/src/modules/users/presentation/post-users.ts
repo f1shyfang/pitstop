@@ -6,7 +6,7 @@ import type {
 import { DuplicateUserEmailError } from "../domain/errors";
 
 const createUserRequestSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email(),
 });
 
 export function createPostUsersHandler(dependencies: {

@@ -29,6 +29,26 @@ describe("createPostUsersHandler", () => {
     });
   });
 
+  it("trims whitespace around an email before validating the request", async () => {
+    const createUser = vi.fn(async ({ email }: { email: string }) =>
+      createdUser(email),
+    );
+    const handler = createPostUsersHandler({ createUser, logError: vi.fn() });
+
+    const response = await handler(
+      new Request("http://test/api/users", {
+        method: "POST",
+        body: JSON.stringify({ email: " Ada@Example.com " }),
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(createUser).toHaveBeenCalledWith({ email: "Ada@Example.com" });
+    await expect(response.json()).resolves.toMatchObject({
+      email: "Ada@Example.com",
+    });
+  });
+
   it("returns 400 for a malformed body without calling the use case", async () => {
     const createUser = vi.fn(async ({ email }: { email: string }) =>
       createdUser(email),

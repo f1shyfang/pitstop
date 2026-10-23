@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-const originalDatabaseUrl = process.env.DATABASE_URL;
-process.env.DATABASE_URL ??= "postgres://user:pass@localhost:5432/app";
-const { loadServerEnv } = await import("./server");
-if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+import { loadServerEnv } from "./server-env";
 
 describe("loadServerEnv", () => {
   it("rejects a missing DATABASE_URL", () => {
@@ -22,5 +19,11 @@ describe("loadServerEnv", () => {
     ).toMatchObject({
       DATABASE_URL: "postgres://user:pass@localhost:5432/app",
     });
+  });
+
+  it("rejects a valid URL that does not use PostgreSQL", () => {
+    expect(() =>
+      loadServerEnv({ DATABASE_URL: "https://example.com/database" }),
+    ).toThrow();
   });
 });
