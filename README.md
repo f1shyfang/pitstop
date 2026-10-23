@@ -12,7 +12,7 @@ A pnpm monorepo starter with a Next.js App Router application and shared environ
 
 ```sh
 pnpm install
-cp .env.example .env
+cp apps/web/.env.example apps/web/.env
 ```
 
 Set `DATABASE_URL` in `.env` to a PostgreSQL connection string. The application build uses this variable when validating its environment. A local example is included in `.env.example`.
