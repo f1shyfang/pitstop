@@ -34,3 +34,15 @@ All Node and pnpm commands used Node `v24.22.1` and pnpm `12.14.0`.
 ## Self-review and concerns
 
 The domain and application layer only depend on each other through TypeScript contracts, with no framework or database imports. The only outstanding check concern is the package-wide lint command’s traversal of generated `.next` output; linting the task’s source files directly passes. No unrelated files were changed.
+
+## Focused acceptance fix
+
+The package lint finding was resolved by changing the shared `biome.json` include exclusion from `!.next` to `!**/.next`. This excludes generated `.next` directories at any workspace depth, including `apps/web/.next`.
+
+Using `PATH="/opt/homebrew/opt/node@24/bin:$PATH"` for each command:
+
+- `pnpm --filter @repo/web lint`: passed; Biome checked 13 files, exit 0.
+- `pnpm --filter @repo/web typecheck`: passed; `tsc --noEmit`, exit 0.
+- `pnpm --filter @repo/web test`: passed; 1 test file and 2 tests, exit 0. Vitest continues to emit the Vite config-loader ESM warning noted above.
+
+The earlier lint failure and generated-output diagnostics above record the initial run; this focused fix resolves that acceptance issue.
