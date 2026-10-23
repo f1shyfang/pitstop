@@ -1,0 +1,44 @@
+# Next.js + PostgreSQL workspace
+
+A pnpm monorepo starter with a Next.js App Router application and shared environment package.
+
+## Requirements
+
+- Node.js 24.22.1
+- pnpm 12.14.0
+- PostgreSQL for database migrations and application data
+
+## Install and configure
+
+```sh
+pnpm install
+cp .env.example .env
+```
+
+Set `DATABASE_URL` in `.env` to a PostgreSQL connection string. The application build uses this variable when validating its environment. A local example is included in `.env.example`.
+
+## Run locally
+
+```sh
+pnpm dev
+```
+
+## Database commands
+
+Database commands are provided by the `@repo/db` workspace package:
+
+```sh
+pnpm db:generate
+pnpm db:migrate
+pnpm db:studio
+```
+
+## Quality checks
+
+```sh
+pnpm lint
+pnpm format
+pnpm typecheck
+pnpm test
+pnpm build
+```
