@@ -51,3 +51,11 @@ Open questions: exact external providers and credentials are not supplied; inspe
 ## Running log
 
 - Initial repository audit: main branch; Next.js 16, Clerk 7, Drizzle 0.44, postgres.js; only users API exists; product UI is fixture/localStorage driven. Existing Neon configuration targets production. New feature branch MichaelF/slowlane-backend created.
+
+## Execution change: cloud chats (2026-10-25)
+
+User requested: "launch them as cloud chats". All ten local domain assignments are superseded and instructed to stop. Replace them with cloud chats; preserve the same domain scope, document/review sequence and requested implementation/reviewer models. Cloud chats use repository https://github.com/f1shyfang/fastlane-proj and program branch MichaelF/slowlane-backend. They must inspect the repository using available cloud tools and explicitly report any repository-access or model-routing limitation. Do not silently substitute models.
+
+Each cloud domain owns branch MichaelF/slowlane-<slug>, docs/slowlane/domains/<slug>/, and its module/API paths. Planning branches start at the published program tip. Persist reviewed planning artifacts on that domain branch so root can inspect them. Implementation remains gated on root GO and finalized shared contracts. Root will fetch/review/integrate completed branches and run whole-program verification.
+
+An isolated local PostgreSQL database slowlane_backend_20261025 has been created on this Mac for later root integration testing; it is not accessible from cloud chats. Cloud tasks must use their own verified development/test database or report missing setup. Existing .env files remain untouched. The provided domain reference is copied verbatim to domain-brief.md for cloud access.
