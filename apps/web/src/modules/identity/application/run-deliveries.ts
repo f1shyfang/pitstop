@@ -8,11 +8,17 @@ import {
   identityInvitationAttempts,
   identityInvitations,
 } from "@/lib/db/schema";
+import type { ServiceCapability } from "@/lib/jobs/service";
 import {
-  type ServiceCapability,
+  assertServiceCapability,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
-import { sendClerkInvitation } from "@/modules/identity/infrastructure/clerk-invitation-adapter";
+import { workspaceId } from "@/modules/identity/domain/ids";
+import {
+  ClerkInvitationError,
+  isClerkInvitationConfigured,
+  sendClerkInvitation,
+} from "@/modules/identity/infrastructure/clerk-invitation-adapter";
 import { reconstructInvitationToken } from "@/modules/identity/infrastructure/invitation-token";
 
 type Candidate = {
@@ -26,6 +32,161 @@ type Candidate = {
   expiresAt: Date;
   status: string;
 };
+type Outcome = "accepted" | "failed" | "unknown";
+const INVITE_PURPOSE = "identity.jobs.run";
+function assertIdentityCapability(capability: ServiceCapability): void {
+  assertServiceCapability(capability, INVITE_PURPOSE);
+}
+async function markCancelled(
+  candidate: Candidate,
+  reason: string,
+): Promise<void> {
+  await getDb().transaction(async (tx) => {
+    await tx.execute(
+      sql`select id from identity_workspaces where id=${candidate.workspaceId} for update`,
+    );
+    await tx.execute(
+      sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
+    );
+    const [attempt] = await tx
+      .select()
+      .from(identityInvitationAttempts)
+      .where(eq(identityInvitationAttempts.id, candidate.attemptId))
+      .limit(1);
+    if (!attempt || attempt.status !== "queued") return;
+    await tx
+      .update(identityInvitationAttempts)
+      .set({ status: "cancelled", outcomeCode: reason, updatedAt: new Date() })
+      .where(eq(identityInvitationAttempts.id, attempt.id));
+    await appendAudit(tx, {
+      workspaceId: workspaceId(candidate.workspaceId),
+      actorUserId: null,
+      actorKind: "system",
+      action: "identity.invitation.delivery",
+      targetType: "invitation",
+      targetId: candidate.invitationId,
+      metadata: { outcome: "cancelled" },
+    });
+  });
+}
+async function expireLease(candidate: Candidate): Promise<boolean> {
+  return getDb().transaction(async (tx) => {
+    await tx.execute(
+      sql`select id from identity_workspaces where id=${candidate.workspaceId} for update`,
+    );
+    await tx.execute(
+      sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
+    );
+    const [attempt] = await tx
+      .select()
+      .from(identityInvitationAttempts)
+      .where(eq(identityInvitationAttempts.id, candidate.attemptId))
+      .limit(1);
+    if (
+      !attempt ||
+      attempt.status !== "started" ||
+      !attempt.leaseExpiresAt ||
+      attempt.leaseExpiresAt > new Date()
+    )
+      return false;
+    await tx
+      .update(identityInvitationAttempts)
+      .set({
+        status: "unknown",
+        outcomeCode: "lease_expired",
+        updatedAt: new Date(),
+      })
+      .where(eq(identityInvitationAttempts.id, attempt.id));
+    const [invite] = await tx
+      .select()
+      .from(identityInvitations)
+      .where(eq(identityInvitations.id, candidate.invitationId))
+      .limit(1);
+    if (invite?.attemptSequence === attempt.sequence)
+      await tx
+        .update(identityInvitations)
+        .set({ deliveryStatus: "unknown" })
+        .where(eq(identityInvitations.id, invite.id));
+    await appendAudit(tx, {
+      workspaceId: workspaceId(candidate.workspaceId),
+      actorUserId: null,
+      actorKind: "system",
+      action: "identity.invitation.delivery",
+      targetType: "invitation",
+      targetId: candidate.invitationId,
+      metadata: { outcome: "unknown" },
+    });
+    return true;
+  });
+}
+async function reconcile(
+  candidate: Candidate,
+  leaseToken: string,
+  outcome: Outcome,
+  providerId: string,
+): Promise<boolean> {
+  return getDb().transaction(async (tx) => {
+    await tx.execute(
+      sql`select id from identity_workspaces where id=${candidate.workspaceId} for update`,
+    );
+    await tx.execute(
+      sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
+    );
+    const [attempt] = await tx
+      .select()
+      .from(identityInvitationAttempts)
+      .where(
+        and(
+          eq(identityInvitationAttempts.id, candidate.attemptId),
+          eq(identityInvitationAttempts.leaseToken, leaseToken),
+        ),
+      )
+      .limit(1);
+    if (
+      !attempt ||
+      !(attempt.status === "started" || attempt.status === "unknown")
+    )
+      return false;
+    if (attempt.status === "unknown" && attempt.outcomeCode !== "lease_expired")
+      return false;
+    const [invite] = await tx
+      .select()
+      .from(identityInvitations)
+      .where(eq(identityInvitations.id, candidate.invitationId))
+      .limit(1);
+    if (!invite) return false;
+    await tx
+      .update(identityInvitationAttempts)
+      .set({
+        status: outcome,
+        providerInvitationId: providerId || null,
+        outcomeCode:
+          outcome === "accepted"
+            ? "provider_accepted"
+            : outcome === "failed"
+              ? "provider_rejected"
+              : "provider_unknown",
+        updatedAt: new Date(),
+      })
+      .where(eq(identityInvitationAttempts.id, attempt.id));
+    if (invite.attemptSequence === attempt.sequence)
+      await tx
+        .update(identityInvitations)
+        .set({ deliveryStatus: outcome })
+        .where(eq(identityInvitations.id, invite.id));
+    await appendAudit(tx, {
+      workspaceId: workspaceId(candidate.workspaceId),
+      actorUserId: null,
+      actorKind: "system",
+      action: "identity.invitation.delivery",
+      targetType: "invitation",
+      targetId: candidate.invitationId,
+      metadata: { outcome },
+    });
+    return true;
+  });
+}
+
 export async function runInvitationDeliveries(
   capability: ServiceCapability,
   options: { limit?: number; budgetMs?: number } = {},
@@ -37,9 +198,10 @@ export async function runInvitationDeliveries(
   cancelled: number;
   remaining: boolean;
 }> {
-  const limit = Math.max(1, Math.min(25, Math.floor(options.limit ?? 10))),
-    budget = Math.max(1000, Math.min(20_000, options.budgetMs ?? 20_000)),
-    started = Date.now();
+  assertIdentityCapability(capability);
+  const limit = Math.max(1, Math.min(25, Math.floor(options.limit ?? 10)));
+  const budget = Math.max(1_000, Math.min(20_000, options.budgetMs ?? 20_000));
+  const started = Date.now();
   const stats = {
     claimed: 0,
     accepted: 0,
@@ -49,6 +211,16 @@ export async function runInvitationDeliveries(
     remaining: false,
   };
   const db = getDb();
+  if (!isClerkInvitationConfigured()) {
+    stats.remaining = !!(
+      await db
+        .select({ id: identityInvitationAttempts.id })
+        .from(identityInvitationAttempts)
+        .where(eq(identityInvitationAttempts.status, "queued"))
+        .limit(1)
+    )[0];
+    return stats;
+  }
   const candidates = (await db
     .select({
       attemptId: identityInvitationAttempts.id,
@@ -72,112 +244,102 @@ export async function runInvitationDeliveries(
   for (const candidate of candidates) {
     if (Date.now() - started >= budget) break;
     if (candidate.status === "started") {
-      const expired = await withServiceWorkspaceMutation(
+      if (await expireLease(candidate)) stats.unknown++;
+      continue;
+    }
+    const leaseToken = randomUUID();
+    let claim: { email: string; token: string; expiresAt: Date } | null = null;
+    try {
+      claim = await withServiceWorkspaceMutation(
         capability,
         {
           workspaceId: candidate.workspaceId,
           initiatorUserId: candidate.initiatorUserId,
         },
-        "owner",
-        async (tx) => {
-          const result = await tx.execute(
-            sql`select id,status,lease_expires_at from identity_invitation_attempts where id=${candidate.attemptId} for update`,
+        "member",
+        async (tx, ctx) => {
+          await tx.execute(
+            sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
           );
-          const row = [...result][0] as
-            | { id: string; status: string; lease_expires_at: Date | null }
-            | undefined;
-          if (
-            row?.status !== "started" ||
-            !row.lease_expires_at ||
-            row.lease_expires_at > new Date()
-          )
-            return false;
+          const [invite] = await tx
+            .select()
+            .from(identityInvitations)
+            .where(eq(identityInvitations.id, candidate.invitationId))
+            .limit(1);
+          const [attempt] = await tx
+            .select()
+            .from(identityInvitationAttempts)
+            .where(eq(identityInvitationAttempts.id, candidate.attemptId))
+            .limit(1);
+          if (!invite || !attempt || attempt.status !== "queued") return null;
+          if (ctx.role !== "owner") {
+            await tx
+              .update(identityInvitationAttempts)
+              .set({
+                status: "cancelled",
+                outcomeCode: "requester_not_owner",
+                updatedAt: new Date(),
+              })
+              .where(eq(identityInvitationAttempts.id, attempt.id));
+            return null;
+          }
+          if (invite.status !== "pending" || invite.expiresAt <= new Date()) {
+            if (invite.status === "pending")
+              await tx
+                .update(identityInvitations)
+                .set({ status: "expired" })
+                .where(eq(identityInvitations.id, invite.id));
+            await tx
+              .update(identityInvitationAttempts)
+              .set({
+                status: "cancelled",
+                outcomeCode: "invitation_inactive",
+                updatedAt: new Date(),
+              })
+              .where(eq(identityInvitationAttempts.id, attempt.id));
+            return null;
+          }
           await tx
             .update(identityInvitationAttempts)
             .set({
-              status: "unknown",
-              outcomeCode: "lease_expired",
-              updatedAt: new Date(),
-            })
-            .where(eq(identityInvitationAttempts.id, candidate.attemptId));
-          await tx
-            .update(identityInvitations)
-            .set({ deliveryStatus: "unknown" })
-            .where(eq(identityInvitations.id, candidate.invitationId));
-          return true;
-        },
-      );
-      if (expired) stats.unknown++;
-      continue;
-    }
-    const leaseToken = randomUUID();
-    const claim = await withServiceWorkspaceMutation(
-      capability,
-      {
-        workspaceId: candidate.workspaceId,
-        initiatorUserId: candidate.initiatorUserId,
-      },
-      "owner",
-      async (tx) => {
-        await tx.execute(
-          sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
-        );
-        const [invite] = await tx
-          .select()
-          .from(identityInvitations)
-          .where(eq(identityInvitations.id, candidate.invitationId))
-          .limit(1);
-        const [attempt] = await tx
-          .select()
-          .from(identityInvitationAttempts)
-          .where(eq(identityInvitationAttempts.id, candidate.attemptId))
-          .limit(1);
-        if (!invite || !attempt || attempt.status !== "queued") return null;
-        if (invite.status !== "pending" || invite.expiresAt <= new Date()) {
-          await tx
-            .update(identityInvitationAttempts)
-            .set({
-              status: "cancelled",
-              outcomeCode: "invitation_inactive",
+              status: "started",
+              leaseToken,
+              leaseExpiresAt: new Date(Date.now() + 30_000),
               updatedAt: new Date(),
             })
             .where(eq(identityInvitationAttempts.id, attempt.id));
-          return null;
-        }
-        await tx
-          .update(identityInvitationAttempts)
-          .set({
-            status: "started",
-            leaseToken,
-            leaseExpiresAt: new Date(Date.now() + 30_000),
-            updatedAt: new Date(),
-          })
-          .where(eq(identityInvitationAttempts.id, attempt.id));
-        return {
-          email: invite.email,
-          token: reconstructInvitationToken(
-            invite.id,
-            invite.keyId,
-            invite.nonce,
-          ),
-          expiresAt: invite.expiresAt,
-          workspaceId: invite.workspaceId,
-        };
-      },
-    );
+          return {
+            email: invite.email,
+            token: reconstructInvitationToken(
+              invite.id,
+              invite.keyId,
+              invite.nonce,
+            ),
+            expiresAt: invite.expiresAt,
+          };
+        },
+      );
+    } catch (error) {
+      if (error instanceof IdentityError && error.code === "NOT_FOUND") {
+        await markCancelled(candidate, "requester_removed");
+        stats.cancelled++;
+        continue;
+      }
+      throw error;
+    }
     if (!claim) {
       stats.cancelled++;
       continue;
     }
     stats.claimed++;
     let providerId = "",
-      outcome: "accepted" | "failed" | "unknown" = "accepted";
+      outcome: Outcome = "accepted";
     try {
       const base = process.env.APP_ORIGIN;
       if (!base)
-        throw new IdentityError(
-          "PROVIDER_UNAVAILABLE",
-          "Invitation delivery is not configured.",
+        throw new ClerkInvitationError(
+          "failed",
+          "Application origin is not configured.",
         );
       const result = await sendClerkInvitation({
         emailAddress: claim.email,
@@ -188,65 +350,18 @@ export async function runInvitationDeliveries(
         ),
       });
       providerId = result.invitationId;
-    } catch {
-      outcome = "unknown";
+    } catch (error) {
+      outcome =
+        error instanceof ClerkInvitationError ? error.outcome : "unknown";
     }
-    await withServiceWorkspaceMutation(
-      capability,
-      {
-        workspaceId: candidate.workspaceId,
-        initiatorUserId: candidate.initiatorUserId,
-      },
-      "owner",
-      async (tx, ctx) => {
-        const [attempt] = await tx
-          .select()
-          .from(identityInvitationAttempts)
-          .where(
-            and(
-              eq(identityInvitationAttempts.id, candidate.attemptId),
-              eq(identityInvitationAttempts.leaseToken, leaseToken),
-            ),
-          )
-          .limit(1);
-        if (!attempt || attempt.status !== "started") return;
-        await tx
-          .update(identityInvitationAttempts)
-          .set({
-            status: outcome,
-            providerInvitationId: providerId || null,
-            outcomeCode:
-              outcome === "accepted" ? "provider_accepted" : "provider_unknown",
-            updatedAt: new Date(),
-          })
-          .where(eq(identityInvitationAttempts.id, attempt.id));
-        await tx
-          .update(identityInvitations)
-          .set({ deliveryStatus: outcome })
-          .where(
-            and(
-              eq(identityInvitations.id, candidate.invitationId),
-              eq(identityInvitations.attemptSequence, attempt.sequence),
-            ),
-          );
-        await appendAudit(tx, {
-          workspaceId: ctx.workspaceId,
-          actorUserId: null,
-          actorKind: "system",
-          action: "identity.invitation.delivery",
-          targetType: "invitation",
-          targetId: candidate.invitationId,
-          metadata: { outcome },
-        });
-      },
-    );
-    stats[outcome]++;
+    const saved = await reconcile(candidate, leaseToken, outcome, providerId);
+    if (saved) stats[outcome]++;
   }
   stats.remaining = !!(
     await db
       .select({ id: identityInvitationAttempts.id })
       .from(identityInvitationAttempts)
-      .where(eq(identityInvitationAttempts.status, "queued"))
+      .where(inArray(identityInvitationAttempts.status, ["queued", "started"]))
       .limit(1)
   )[0];
   return stats;

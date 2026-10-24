@@ -14,6 +14,7 @@ import type {
   WorkspaceSummary,
 } from "@/lib/api/contracts";
 import { apiFetch } from "@/lib/client/api-fetch";
+import { WorkspaceFence } from "./workspace-fence";
 export type WorkspaceState = {
   status: "loading" | "ready" | "signed_out" | "error";
   actor: ActorDto | null;
@@ -27,6 +28,10 @@ export type WorkspaceState = {
   current(): WorkspaceState;
 };
 const Context = createContext<WorkspaceState | null>(null);
+type WorkspaceSnapshot = Omit<
+  WorkspaceState,
+  "selectWorkspace" | "refresh" | "clear" | "current"
+>;
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { isLoaded, isSignedIn, userId: clerkUserId } = useAuth();
   const [state, setState] = useState<
@@ -41,28 +46,36 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   });
   const stateRef = useRef(state);
   stateRef.current = state;
-  const clear = useCallback(
-    () =>
-      setState((s) => ({
-        status: "signed_out",
-        actor: null,
-        workspaces: [],
-        selectedWorkspace: null,
-        preferenceVersion: 1,
-        generation: s.generation + 1,
-      })),
-    [],
-  );
+  const clerkSubject = clerkUserId ?? null;
+  const fence = useRef(new WorkspaceFence(clerkSubject));
+  fence.current.setSubject(clerkSubject);
+  const clear = useCallback(() => {
+    fence.current.invalidate();
+    const next: WorkspaceSnapshot = {
+      status: "signed_out",
+      actor: null,
+      workspaces: [],
+      selectedWorkspace: null,
+      preferenceVersion: 1,
+      generation: stateRef.current.generation + 1,
+    };
+    stateRef.current = next;
+    setState(next);
+  }, []);
   const refresh = useCallback(async () => {
-    if (!isLoaded || !isSignedIn || !clerkUserId) {
+    const token = fence.current.begin(clerkSubject);
+    if (!isLoaded || !isSignedIn || !clerkSubject) {
       clear();
       return;
     }
-    setState((s) => ({
-      ...s,
+    const loading: WorkspaceSnapshot = {
+      ...stateRef.current,
       status: "loading",
-      generation: s.generation + 1,
-    }));
+      generation: stateRef.current.generation + 1,
+    };
+    stateRef.current = loading;
+    setState(loading);
+    const stillCurrent = () => fence.current.isCurrent(token) && isSignedIn;
     try {
       const data = await apiFetch<BootstrapDto>("/api/identity/bootstrap", {
         method: "POST",
@@ -78,51 +91,88 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         for (const row of page.items)
           if (!rows.some((item) => item.id === row.id)) rows.push(row);
         cursor = page.nextCursor;
+        if (!stillCurrent()) return;
       }
+      if (!stillCurrent()) return;
       const selected =
         rows.find((item) => item.id === data.selectedWorkspaceId) ?? null;
-      setState((s) => ({
+      const ready: WorkspaceSnapshot = {
         status: "ready",
         actor: data.actor,
         workspaces: rows,
         selectedWorkspace: selected,
         preferenceVersion: data.preferenceVersion,
-        generation: s.generation + 1,
-      }));
+        generation: stateRef.current.generation + 1,
+      };
+      stateRef.current = ready;
+      setState(ready);
     } catch {
-      setState((s) => ({
-        ...s,
+      if (!stillCurrent()) return;
+      const failed: WorkspaceSnapshot = {
+        ...stateRef.current,
         status: "error",
         actor: null,
         workspaces: [],
         selectedWorkspace: null,
-        generation: s.generation + 1,
-      }));
+        generation: stateRef.current.generation + 1,
+      };
+      stateRef.current = failed;
+      setState(failed);
     }
-  }, [clear, clerkUserId, isLoaded, isSignedIn]);
+  }, [clear, clerkSubject, isLoaded, isSignedIn]);
   useEffect(() => {
     void refresh();
   }, [refresh]);
-  const selectWorkspace = useCallback(async (id: string) => {
-    const row = stateRef.current.workspaces.find((item) => item.id === id);
-    if (!row) throw new Error("Workspace is not available to this account.");
-    const result = await apiFetch<{ preferences: { version: number } }>(
-      "/api/identity/me/preferences",
-      {
-        method: "PATCH",
-        body: JSON.stringify({
-          selectedWorkspaceId: id,
-          version: stateRef.current.preferenceVersion,
-        }),
-      },
-    );
-    setState((s) => ({
-      ...s,
-      selectedWorkspace: row,
-      preferenceVersion: result.preferences.version,
-      generation: s.generation + 1,
-    }));
-  }, []);
+  const selectWorkspace = useCallback(
+    async (id: string) => {
+      const before = stateRef.current;
+      const row = before.workspaces.find((item) => item.id === id);
+      if (!row) throw new Error("Workspace is not available to this account.");
+      if (before.selectedWorkspace?.id === id) return;
+      const actorId = before.actor?.id;
+      const token = fence.current.begin();
+      const expectedGeneration = before.generation + 1;
+      const switching: WorkspaceSnapshot = {
+        ...before,
+        selectedWorkspace: row,
+        generation: expectedGeneration,
+      };
+      stateRef.current = switching;
+      setState(switching);
+      const stillCurrent = () =>
+        fence.current.isCurrent(token) &&
+        stateRef.current.actor?.id === actorId &&
+        stateRef.current.selectedWorkspace?.id === id &&
+        stateRef.current.generation === expectedGeneration;
+      try {
+        const result = await apiFetch<{ preferences: { version: number } }>(
+          "/api/identity/me/preferences",
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              selectedWorkspaceId: id,
+              version: before.preferenceVersion,
+            }),
+          },
+        );
+        if (!stillCurrent())
+          throw new DOMException("Workspace context changed.", "AbortError");
+        const selected: WorkspaceSnapshot = {
+          ...stateRef.current,
+          preferenceVersion: result.preferences.version,
+          generation: stateRef.current.generation + 1,
+        };
+        stateRef.current = selected;
+        setState(selected);
+      } catch (error) {
+        if (!stillCurrent())
+          throw new DOMException("Workspace context changed.", "AbortError");
+        void refresh();
+        throw error;
+      }
+    },
+    [refresh],
+  );
   const current = () => ({
     ...stateRef.current,
     selectWorkspace,

@@ -47,19 +47,44 @@ export async function bootstrap(): Promise<BootstrapDto> {
       .from(identityPreferences)
       .where(eq(identityPreferences.userId, actor.userId))
       .limit(1);
-    let selectedId = prefs?.selectedWorkspaceId ?? null;
-    if (selectedId && !memberships.some((m) => m.id === selectedId))
-      selectedId = null;
-    if (!selectedId) selectedId = memberships[0]?.id ?? null;
-    if (selectedId !== prefs?.selectedWorkspaceId)
-      await tx
+    let selectedSummary = prefs?.selectedWorkspaceId
+      ? (
+          await tx
+            .select({
+              id: identityWorkspaces.id,
+              name: identityWorkspaces.name,
+              roleOwner: identityWorkspaces.ownerUserId,
+              joinedAt: identityMemberships.joinedAt,
+            })
+            .from(identityMemberships)
+            .innerJoin(
+              identityWorkspaces,
+              eq(identityMemberships.workspaceId, identityWorkspaces.id),
+            )
+            .where(
+              and(
+                eq(identityMemberships.userId, actor.userId),
+                eq(identityWorkspaces.id, prefs.selectedWorkspaceId),
+              ),
+            )
+            .limit(1)
+        )[0]
+      : undefined;
+    if (!selectedSummary) selectedSummary = memberships[0];
+    const selectedId = selectedSummary?.id ?? null;
+    let preferenceVersion = prefs?.version ?? 1;
+    if (selectedId !== prefs?.selectedWorkspaceId) {
+      const [updatedPrefs] = await tx
         .update(identityPreferences)
         .set({
           selectedWorkspaceId: selectedId,
           version: (prefs?.version ?? 1) + 1,
           updatedAt: new Date(),
         })
-        .where(eq(identityPreferences.userId, actor.userId));
+        .where(eq(identityPreferences.userId, actor.userId))
+        .returning({ version: identityPreferences.version });
+      preferenceVersion = updatedPrefs?.version ?? preferenceVersion + 1;
+    }
     const [profile] = await tx
       .select({
         id: users.id,
@@ -70,18 +95,16 @@ export async function bootstrap(): Promise<BootstrapDto> {
       .from(users)
       .where(eq(users.id, actor.userId))
       .limit(1);
-    const rows = memberships
-      .slice(0, 100)
-      .map(
-        (m): WorkspaceSummary => ({
-          id: m.id,
-          name: m.name,
-          role: m.roleOwner === actor.userId ? "owner" : "member",
-          joinedAt: m.joinedAt.toISOString(),
-        }),
-      );
+    const rows = memberships.slice(0, 100).map(
+      (m): WorkspaceSummary => ({
+        id: m.id,
+        name: m.name,
+        role: m.roleOwner === actor.userId ? "owner" : "member",
+        joinedAt: m.joinedAt.toISOString(),
+      }),
+    );
     if (selectedId && !rows.some((m) => m.id === selectedId)) {
-      const selected = memberships.find((m) => m.id === selectedId);
+      const selected = selectedSummary;
       if (selected)
         rows.push({
           id: selected.id,
@@ -106,7 +129,7 @@ export async function bootstrap(): Promise<BootstrapDto> {
       actor: dto,
       workspaces: rows,
       selectedWorkspaceId: selectedId,
-      preferenceVersion: prefs?.version ?? 1,
+      preferenceVersion,
       nextWorkspaceCursor: next,
     };
   });
@@ -143,16 +166,14 @@ export async function listWorkspaces(
     .where(where)
     .orderBy(asc(identityMemberships.joinedAt), asc(identityWorkspaces.id))
     .limit(101);
-  const items = rows
-    .slice(0, 100)
-    .map(
-      (r): WorkspaceSummary => ({
-        id: r.id,
-        name: r.name,
-        role: r.ownerUserId === actor.userId ? "owner" : "member",
-        joinedAt: r.joinedAt.toISOString(),
-      }),
-    );
+  const items = rows.slice(0, 100).map(
+    (r): WorkspaceSummary => ({
+      id: r.id,
+      name: r.name,
+      role: r.ownerUserId === actor.userId ? "owner" : "member",
+      joinedAt: r.joinedAt.toISOString(),
+    }),
+  );
   const nextCursor =
     rows.length > 100 ? encodeCursor(rows[99].joinedAt, rows[99].id) : null;
   return { items, nextCursor };
@@ -192,6 +213,13 @@ export async function createWorkspace(
     );
   const hash = createHash("sha256").update(normalized).digest("hex");
   return getDb().transaction(async (tx) => {
+    await tx
+      .insert(identityPreferences)
+      .values({ userId: actor.userId })
+      .onConflictDoNothing();
+    await tx.execute(
+      sql`select user_id from identity_preferences where user_id = ${actor.userId} for update`,
+    );
     const [prior] = await tx
       .select()
       .from(identityOperations)
@@ -206,8 +234,20 @@ export async function createWorkspace(
       if (prior.payloadHash !== hash || !prior.resultWorkspaceId)
         throw new IdentityError("CONFLICT", "Operation key was already used.");
       const [ws] = await tx
-        .select()
+        .select({
+          id: identityWorkspaces.id,
+          name: identityWorkspaces.name,
+          ownerUserId: identityWorkspaces.ownerUserId,
+          joinedAt: identityMemberships.joinedAt,
+        })
         .from(identityWorkspaces)
+        .innerJoin(
+          identityMemberships,
+          and(
+            eq(identityMemberships.workspaceId, identityWorkspaces.id),
+            eq(identityMemberships.userId, actor.userId),
+          ),
+        )
         .where(eq(identityWorkspaces.id, prior.resultWorkspaceId))
         .limit(1);
       if (!ws)
@@ -215,8 +255,8 @@ export async function createWorkspace(
       return {
         id: ws.id,
         name: ws.name,
-        role: "owner",
-        joinedAt: ws.createdAt.toISOString(),
+        role: ws.ownerUserId === actor.userId ? "owner" : "member",
+        joinedAt: ws.joinedAt.toISOString(),
       };
     }
     const [ws] = await tx
@@ -233,14 +273,12 @@ export async function createWorkspace(
     await tx
       .insert(identityMemberPreferences)
       .values({ workspaceId: ws.id, userId: actor.userId });
-    await tx
-      .insert(identityOperations)
-      .values({
-        actorUserId: actor.userId,
-        operationId: input.operationId,
-        payloadHash: hash,
-        resultWorkspaceId: ws.id,
-      });
+    await tx.insert(identityOperations).values({
+      actorUserId: actor.userId,
+      operationId: input.operationId,
+      payloadHash: hash,
+      resultWorkspaceId: ws.id,
+    });
     await appendAudit(tx, {
       workspaceId: workspaceId(ws.id),
       actorUserId: userId(actor.userId),

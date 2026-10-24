@@ -7,7 +7,7 @@ export function guardMutation(request: Request): void {
   if (
     !origin ||
     request.headers.get("origin") !== origin ||
-    request.headers.get("sec-fetch-site") === "cross-site"
+    request.headers.get("sec-fetch-site") !== "same-origin"
   )
     throw new IdentityError("FORBIDDEN", "Request origin is not allowed.");
   const type = request.headers
