@@ -205,9 +205,9 @@ export default function Slowlane() {
           </div>
           <Link href="/settings/billing" className="senna-status">
             <span>
-              Relay <strong>Stopped</strong>
+              Relay <strong>Checking</strong>
             </span>
-            <small>Plan ended</small>
+            <small>Plan status unavailable</small>
           </Link>
           <button
             className="button account-menu"
@@ -219,10 +219,11 @@ export default function Slowlane() {
             </span>
             <span>
               <strong>{workspace}</strong>
-              <small>610 credits</small>
+              <small>Credits unavailable</small>
               <small>
-                Shared by your 2<br />
-                workspaces
+                Workspace billing
+                <br />
+                not connected
               </small>
             </span>
             <Icon name={menu === "account" ? "down" : "up"} size={15} />
