@@ -6,7 +6,7 @@ import { createMediaSetService } from "../../application/media-set-service";
 import { createPersonaService } from "../../application/persona-service";
 import { createPostgresMediaSetRepository } from "./postgres-media-set-repository";
 import { createPostgresPersonaRepository } from "./postgres-persona-repository";
-import { createPostgresMediaUploadRepository, type MediaSql, type MediaSqlTx } from "./postgres-media-repository";
+import { createPostgresMediaUploadRepository, type MediaSqlTx } from "./postgres-media-repository";
 
 const migrationPath = fileURLToPath(new URL("../../../../../drizzle/0006_creative.sql", import.meta.url));
 
@@ -15,27 +15,21 @@ describe("workspace scoped media collections and persona base review", () => {
     const database = new PGlite();
     try {
       await database.exec(await readFile(migrationPath, "utf8"));
-      const sql: MediaSql = {
-        async unsafe<T extends Record<string, unknown>>(query: string, values?: readonly unknown[]) {
-          const result = await database.query<T>(query, values ? [...values] : undefined);
-          return result.rows;
-        },
-        async begin<T>(callback: (tx: MediaSqlTx) => Promise<T>) {
-          await database.exec("BEGIN");
-          try {
-            const value = await callback({
-              async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) {
-                const result = await database.query<R>(query, values ? [...values] : undefined);
-                return result.rows;
-              },
-            });
-            await database.exec("COMMIT");
-            return value;
-          } catch (error) {
-            await database.exec("ROLLBACK");
-            throw error;
-          }
-        },
+      const transaction = async <T>(callback: (tx: MediaSqlTx) => Promise<T>) => {
+        await database.exec("BEGIN");
+        try {
+          const result = await callback({
+            async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) {
+              const rows = await database.query<R>(query, values ? [...values] : undefined);
+              return rows.rows;
+            },
+          });
+          await database.exec("COMMIT");
+          return result;
+        } catch (error) {
+          await database.exec("ROLLBACK");
+          throw error;
+        }
       };
       const ws = "00000000-0000-4000-8000-000000000001";
       const otherWs = "00000000-0000-4000-8000-000000000002";
@@ -49,37 +43,36 @@ describe("workspace scoped media collections and persona base review", () => {
         );
       }
 
-      const uploads = createPostgresMediaUploadRepository(sql);
       const uploadId = "00000000-0000-4000-8000-000000000021";
-      await uploads.createStaging({ workspaceId: ws, actorId: actor, uploadId, objectKey: "private/staged", context: "persona_base", declaredBytes: 100, reservationId: "upload-reservation", expiresAt: new Date(Date.now() + 60_000) });
-      expect(await uploads.getStaging({ workspaceId: otherWs, uploadId })).toBeNull();
-      expect(await uploads.claimFinalize({ workspaceId: ws, uploadId })).toBe(true);
-      await uploads.markReady({ workspaceId: ws, uploadId, byteSize: 100, mime: "image/png", checksumSha256: "b".repeat(64), width: 10, height: 10 });
-      expect(await uploads.getStaging({ workspaceId: ws, uploadId })).toMatchObject({ status: "ready", byteSize: 100, reservationId: "upload-reservation" });
+      await transaction(async (tx) => createPostgresMediaUploadRepository(tx).createStaging({ workspaceId: ws, actorId: actor, uploadId, objectKey: "private/staged", context: "persona_base", declaredBytes: 100, reservationId: "upload-reservation", expiresAt: new Date(Date.now() + 60_000) }));
+      expect(await transaction((tx) => createPostgresMediaUploadRepository(tx).getStaging({ workspaceId: otherWs, uploadId }))).toBeNull();
+      await transaction(async (tx) => {
+        const uploads = createPostgresMediaUploadRepository(tx);
+        expect(await uploads.claimFinalize({ workspaceId: ws, uploadId })).toBe(true);
+        await uploads.markReady({ workspaceId: ws, uploadId, byteSize: 100, mime: "image/png", checksumSha256: "b".repeat(64), width: 10, height: 10 });
+      });
+      expect(await transaction((tx) => createPostgresMediaUploadRepository(tx).getStaging({ workspaceId: ws, uploadId }))).toMatchObject({ status: "ready", byteSize: 100, reservationId: "upload-reservation" });
 
-      const sets = createMediaSetService(createPostgresMediaSetRepository(sql));
-      const set = await sets.create({ workspaceId: ws, actorId: actor }, { name: "Campaign", mediaType: "image", mediaIds: [media2, media1] });
+      const set = await transaction((tx) => createMediaSetService(createPostgresMediaSetRepository(tx)).create({ workspaceId: ws, actorId: actor }, { name: "Campaign", mediaType: "image", mediaIds: [media2, media1] }));
       expect(set.members).toEqual([
         { mediaId: media2, mediaVersion: 2, position: 0 },
         { mediaId: media1, mediaVersion: 4, position: 1 },
       ]);
-      expect(await sets.get({ workspaceId: otherWs }, set.id).catch((e: unknown) => e)).toMatchObject({ message: "Set not found." });
-      const revised = await sets.replaceMembers({ workspaceId: ws, actorId: actor }, { setId: set.id, expectedVersion: 1, mediaIds: [media1] });
+      await expect(transaction((tx) => createMediaSetService(createPostgresMediaSetRepository(tx)).get({ workspaceId: otherWs }, set.id))).rejects.toMatchObject({ message: "Set not found." });
+      const revised = await transaction((tx) => createMediaSetService(createPostgresMediaSetRepository(tx)).replaceMembers({ workspaceId: ws, actorId: actor }, { setId: set.id, expectedVersion: 1, mediaIds: [media1] }));
       expect(revised.version).toBe(2);
-      await expect(sets.replaceMembers({ workspaceId: ws, actorId: actor }, { setId: set.id, expectedVersion: 1, mediaIds: [media2] })).rejects.toMatchObject({ message: expect.stringContaining("changed") });
+      await expect(transaction((tx) => createMediaSetService(createPostgresMediaSetRepository(tx)).replaceMembers({ workspaceId: ws, actorId: actor }, { setId: set.id, expectedVersion: 1, mediaIds: [media2] }))).rejects.toMatchObject({ message: expect.stringContaining("changed") });
 
-      const personas = createPersonaService(createPostgresPersonaRepository(sql));
-      const persona = await personas.create({ workspaceId: ws, actorId: actor }, { name: "Studio host", attributes: { age: 28, gender: "Woman", source: "upload" } });
-      const confirmed = await personas.confirmBase({ workspaceId: ws, actorId: actor }, { personaId: persona.id, expectedVersion: 1, mediaId: media1, mediaVersion: 4 });
+      const persona = await transaction((tx) => createPersonaService(createPostgresPersonaRepository(tx)).create({ workspaceId: ws, actorId: actor }, { name: "Studio host", attributes: { age: 28, gender: "Woman", source: "upload" } }));
+      const confirmed = await transaction((tx) => createPersonaService(createPostgresPersonaRepository(tx)).confirmBase({ workspaceId: ws, actorId: actor }, { personaId: persona.id, expectedVersion: 1, mediaId: media1, mediaVersion: 4 }));
       expect(confirmed.baseMediaId).toBe(media1);
       expect(confirmed.baseReviewedAt).toBeTruthy();
       expect(confirmed.trainingStatus).toBe("draft");
-      expect(personas.getTrainingAvailability().available).toBe(false);
-      const changedTraits = await personas.update({ workspaceId: ws, actorId: actor }, { personaId: persona.id, expectedVersion: 2, name: "Studio host", attributes: { age: 29, gender: "Woman", source: "upload" } });
+      const changedTraits = await transaction((tx) => createPersonaService(createPostgresPersonaRepository(tx)).update({ workspaceId: ws, actorId: actor }, { personaId: persona.id, expectedVersion: 2, name: "Studio host", attributes: { age: 29, gender: "Woman", source: "upload" } }));
       expect(changedTraits.baseMediaId).toBe(media1);
       expect(changedTraits.baseReviewedAt).toBeNull();
-      await expect(personas.confirmBase({ workspaceId: ws, actorId: actor }, { personaId: persona.id, expectedVersion: 3, mediaId: media1, mediaVersion: 3 })).rejects.toMatchObject({ message: expect.stringContaining("changed") });
-      await expect(personas.get({ workspaceId: otherWs }, persona.id)).rejects.toMatchObject({ message: "Persona not found." });
+      await expect(transaction((tx) => createPersonaService(createPostgresPersonaRepository(tx)).confirmBase({ workspaceId: ws, actorId: actor }, { personaId: persona.id, expectedVersion: 3, mediaId: media1, mediaVersion: 3 }))).rejects.toMatchObject({ message: expect.stringContaining("changed") });
+      await expect(transaction((tx) => createPersonaService(createPostgresPersonaRepository(tx)).get({ workspaceId: otherWs }, persona.id))).rejects.toMatchObject({ message: "Persona not found." });
     } finally {
       await database.close();
     }

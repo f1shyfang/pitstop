@@ -7,19 +7,13 @@ import {
   createVariantSchema,
   type CreativeIdentityPort,
 } from "../domain/contracts";
+import { errorResponse, readBoundedJson, successResponse } from "./http-utils";
 
 const listQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(24) }).strict();
 
 function jsonError(message: string, status: number) {
-  return Response.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
-}
-
-async function readBoundedJson(request: Request): Promise<unknown> {
-  const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (contentLength > 64_000) throw new RangeError("Request body is too large.");
-  const body = await request.text();
-  if (new TextEncoder().encode(body).byteLength > 64_000) throw new RangeError("Request body is too large.");
-  return JSON.parse(body);
+  const code = status === 400 ? "VALIDATION_ERROR" : status === 403 ? "FORBIDDEN" : "INTERNAL_ERROR";
+  return errorResponse(code, message, status);
 }
 
 export function createCreativeCollectionHandlers(dependencies: {
@@ -30,29 +24,32 @@ export function createCreativeCollectionHandlers(dependencies: {
   return {
     async GET(request: Request) {
       try {
-        const principal = await dependencies.identity.resolve(request, "read");
         const url = new URL(request.url);
         const parsed = listQuerySchema.safeParse(Object.fromEntries(url.searchParams));
         if (!parsed.success) return jsonError("Invalid list query.", 400);
-        const creatives = await dependencies.service.listCreatives(principal, parsed.data.limit);
-        return Response.json({ creatives }, { headers: { "Cache-Control": "no-store" } });
+        const creatives = await dependencies.identity.withWorkspaceRead(request, (principal, tx) =>
+          dependencies.service.listCreatives(tx, principal, parsed.data.limit),
+        );
+        return successResponse({ creatives });
       } catch (error) {
         return mapError(error, dependencies.logError);
       }
     },
     async POST(request: Request) {
+      try { dependencies.identity.guardMutation(request); } catch { return jsonError("Mutation request was rejected.", 403); }
       let body: unknown;
       try {
         body = await readBoundedJson(request);
       } catch (error) {
-        return jsonError(error instanceof RangeError ? error.message : "Invalid JSON body.", 400);
+        return jsonError(error instanceof Error && error.message === "Request body is too large." ? error.message : "Invalid JSON body.", 400);
       }
       const parsed = createCreativeSchema.safeParse(body);
       if (!parsed.success) return jsonError("Invalid creative.", 400);
       try {
-        const principal = await dependencies.identity.resolve(request, "write");
-        const creative = await dependencies.service.createCreative(principal, parsed.data);
-        return Response.json({ creative }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        const creative = await dependencies.identity.withWorkspaceMutation(request, "member", (principal, tx) =>
+          dependencies.service.createCreative(tx, principal, parsed.data),
+        );
+        return successResponse({ creative }, 201);
       } catch (error) {
         return mapError(error, dependencies.logError);
       }
@@ -69,19 +66,21 @@ export function createCreativeVariantHandler(dependencies: {
     request: Request,
     context: { params: Promise<{ creativeId: string }> },
   ) {
+    try { dependencies.identity.guardMutation(request); } catch { return jsonError("Mutation request was rejected.", 403); }
     let body: unknown;
     try {
       body = await readBoundedJson(request);
     } catch (error) {
-      return jsonError(error instanceof RangeError ? error.message : "Invalid JSON body.", 400);
+      return jsonError(error instanceof Error && error.message === "Request body is too large." ? error.message : "Invalid JSON body.", 400);
     }
     const parsed = createVariantSchema.safeParse(body);
     if (!parsed.success) return jsonError("Invalid variant draft.", 400);
     try {
-      const principal = await dependencies.identity.resolve(request, "write");
       const { creativeId } = await context.params;
-      const variant = await dependencies.service.createVariant(principal, creativeId, parsed.data);
-      return Response.json({ variant }, { status: 201, headers: { "Cache-Control": "no-store" } });
+      const variant = await dependencies.identity.withWorkspaceMutation(request, "member", (principal, tx) =>
+        dependencies.service.createVariant(tx, principal, creativeId, parsed.data),
+      );
+      return successResponse({ variant }, 201);
     } catch (error) {
       return mapError(error, dependencies.logError);
     }
@@ -89,9 +88,9 @@ export function createCreativeVariantHandler(dependencies: {
 }
 
 function mapError(error: unknown, logError?: (error: unknown) => void) {
-  if (error instanceof CreativeAuthorizationError) return jsonError("Workspace access denied.", 403);
-  if (error instanceof CreativeNotFoundError) return jsonError("Creative not found.", 404);
-  if (error instanceof CreativeUnavailableError) return jsonError("Creative is not configured.", 503);
+  if (error instanceof CreativeAuthorizationError) return errorResponse("FORBIDDEN", "Workspace access denied.", 403);
+  if (error instanceof CreativeNotFoundError) return errorResponse("NOT_FOUND", "Creative not found.", 404);
+  if (error instanceof CreativeUnavailableError) return errorResponse("PROVIDER_UNAVAILABLE", "Creative is not configured.", 503);
   logError?.(error);
-  return jsonError("Creative request failed.", 500);
+  return errorResponse("INTERNAL_ERROR", "Creative request failed.", 500);
 }

@@ -4,6 +4,7 @@ import type {
   GenerationProvider,
   ProviderJobSnapshot,
 } from "../infrastructure/providers/contracts";
+import type { CreativeTransaction } from "../domain/contracts";
 
 export const generationRequestSchema = z
   .object({
@@ -43,7 +44,9 @@ export type ResolvedGeneration = GenerationRequest & {
 };
 
 export interface GenerationAccessPort {
+  /** Returns the complete server-normalized input, authorized reference versions and immutable provenance. */
   resolveAndAuthorize(input: {
+    tx: CreativeTransaction;
     workspaceId: string;
     actorId: string;
     request: GenerationRequest;
@@ -65,6 +68,7 @@ export interface GenerationBillingPort {
 
 export interface GenerationRepository {
   saveQuote(input: {
+    tx: CreativeTransaction;
     workspaceId: string;
     actorId: string;
     operation: string;
@@ -76,6 +80,7 @@ export interface GenerationRepository {
     expiresAt: Date;
   }): Promise<{ id: string }>;
   consumeQuoteAndEnqueue(input: {
+    tx: CreativeTransaction;
     workspaceId: string;
     actorId: string;
     quoteId: string;
@@ -102,6 +107,7 @@ export type GenerationJob = {
   workspaceId: string;
   actorId: string;
   quoteId: string;
+  billingQuoteId: string;
   operation: string;
   inputSnapshot: Record<string, unknown>;
   inputHash: string;
@@ -141,7 +147,10 @@ export function createGenerationService(dependencies: {
 }) {
   const now = dependencies.now ?? (() => new Date());
   return {
-    async quote(input: { workspaceId: string; actorId: string; request: GenerationRequest }) {
+    async prepareQuote(input: { tx: CreativeTransaction; workspaceId: string; actorId: string; request: GenerationRequest }) {
+      if (input.request.operation === "persona_training") {
+        throw new GenerationUnavailableError("Persona training is not enabled until its reviewed training adapter and settlement workflow are connected.");
+      }
       const capability = await dependencies.capabilities.resolve({
         workspaceId: input.workspaceId,
         operation: input.request.operation,
@@ -151,35 +160,51 @@ export function createGenerationService(dependencies: {
       });
       if (!capability.enabled) throw new GenerationUnavailableError(capability.reason ?? "This format is not available.");
       const resolved = await dependencies.access.resolveAndAuthorize({ ...input, request: input.request });
-      const snapshot = { ...resolved.canonicalInput, request: input.request, references: resolved.authorizedSources };
+      const snapshot = { ...resolved.canonicalInput, references: resolved.authorizedSources };
       const inputHash = hashCreativeInput(snapshot);
+      return { workspaceId: input.workspaceId, actorId: input.actorId, request: input.request, snapshot, inputHash, capabilityVersion: capability.version };
+    },
+
+    async issueQuote(prepared: {
+      workspaceId: string; actorId: string; request: GenerationRequest; snapshot: Record<string, unknown>; inputHash: string; capabilityVersion: string;
+    }) {
       const billingQuote = await dependencies.billing.quote({
-        workspaceId: input.workspaceId,
-        actorId: input.actorId,
-        operation: input.request.operation,
-        inputHash,
-        snapshot,
-        capabilityVersion: capability.version,
+        workspaceId: prepared.workspaceId,
+        actorId: prepared.actorId,
+        operation: prepared.request.operation,
+        inputHash: prepared.inputHash,
+        snapshot: prepared.snapshot,
+        capabilityVersion: prepared.capabilityVersion,
       });
+      return { prepared, billingQuote };
+    },
+
+    async persistQuote(tx: CreativeTransaction, issued: {
+      prepared: { workspaceId: string; actorId: string; request: GenerationRequest; snapshot: Record<string, unknown>; inputHash: string; capabilityVersion: string };
+      billingQuote: { quoteId: string; price: Record<string, unknown>; expiresAt: Date };
+    }) {
+      const { prepared, billingQuote } = issued;
       const saved = await dependencies.repository.saveQuote({
-        workspaceId: input.workspaceId,
-        actorId: input.actorId,
-        operation: input.request.operation,
-        snapshot,
-        inputHash,
-        capabilityVersion: capability.version,
+        tx,
+        workspaceId: prepared.workspaceId,
+        actorId: prepared.actorId,
+        operation: prepared.request.operation,
+        snapshot: prepared.snapshot,
+        inputHash: prepared.inputHash,
+        capabilityVersion: prepared.capabilityVersion,
         billingQuoteId: billingQuote.quoteId,
         price: billingQuote.price,
         expiresAt: billingQuote.expiresAt,
       });
-      return { quoteId: saved.id, price: billingQuote.price, expiresAt: billingQuote.expiresAt.toISOString(), inputHash };
+      return { quoteId: saved.id, price: billingQuote.price, expiresAt: billingQuote.expiresAt.toISOString(), inputHash: prepared.inputHash };
     },
 
-    async approve(input: { workspaceId: string; actorId: string; quoteId: string; approved: boolean; idempotencyKey: string }) {
+    async approve(input: { tx: CreativeTransaction; workspaceId: string; actorId: string; quoteId: string; approved: boolean; idempotencyKey: string }) {
       if (!input.approved) throw new GenerationUnavailableError("Explicit approval is required before generation.");
       if (input.idempotencyKey.trim().length < 8 || input.idempotencyKey.length > 200) throw new GenerationUnavailableError("A valid Idempotency-Key is required.");
       const requestHash = hashCreativeInput({ quoteId: input.quoteId, approved: true });
       return dependencies.repository.consumeQuoteAndEnqueue({
+        tx: input.tx,
         workspaceId: input.workspaceId,
         actorId: input.actorId,
         quoteId: input.quoteId,
@@ -204,12 +229,16 @@ export function createGenerationRunner(dependencies: {
   const leaseToken = dependencies.createLeaseToken ?? (() => crypto.randomUUID());
   return {
     async runBatch(limit = 10) {
-      const due = await dependencies.repository.getDueWork(Math.max(1, Math.min(50, limit)));
+      const due = await dependencies.repository.getDueWork(Math.max(1, Math.min(20, limit)));
+      const deadline = Date.now() + 28_000;
       let completed = 0;
+      let claimedCount = 0;
       for (const work of due) {
+        if (Date.now() >= deadline) break;
         const token = leaseToken();
-        const claimed = await dependencies.repository.claimWork({ workId: work.id, leaseToken: token, leaseUntil: new Date(now().getTime() + 60_000) });
+        const claimed = await dependencies.repository.claimWork({ workId: work.id, leaseToken: token, leaseUntil: new Date(now().getTime() + 35_000) });
         if (!claimed) continue;
+        claimedCount += 1;
         try {
           await processWork(work, token);
           await dependencies.repository.finishWork({ workId: work.id, leaseToken: token });
@@ -219,7 +248,7 @@ export function createGenerationRunner(dependencies: {
           await dependencies.repository.rescheduleWork({ workId: work.id, leaseToken: token, delayMs: 15_000, errorCode: code });
         }
       }
-      return { claimed: due.length, completed };
+      return { claimed: claimedCount, completed };
     },
   };
 
@@ -227,7 +256,7 @@ export function createGenerationRunner(dependencies: {
     const job = await dependencies.repository.getJob(work.jobId);
     if (!job) throw new GenerationUnavailableError("Job not found.");
     if (work.kind === "reserve") {
-      const result = await dependencies.billing.reserve({ workspaceId: job.workspaceId, actorId: job.actorId, quoteId: job.quoteId, idempotencyKey: `creative:${job.id}:reserve` });
+      const result = await dependencies.billing.reserve({ workspaceId: job.workspaceId, actorId: job.actorId, quoteId: job.billingQuoteId, idempotencyKey: `creative:${job.id}:reserve` });
       if (result.status === "unknown") {
         await dependencies.repository.markReserveUnknown({ jobId: job.id, leaseToken: token });
         return;
@@ -284,7 +313,7 @@ export function createGenerationRunner(dependencies: {
         await dependencies.repository.markReserveUnknown({ jobId: job.id, leaseToken: token });
         throw new GenerationUnavailableError("Credit reservation outcome remains unresolved.");
       }
-      const reserve = await dependencies.billing.reserve({ workspaceId: job.workspaceId, actorId: job.actorId, quoteId: job.quoteId, idempotencyKey: key });
+      const reserve = await dependencies.billing.reserve({ workspaceId: job.workspaceId, actorId: job.actorId, quoteId: job.billingQuoteId, idempotencyKey: key });
       if (reserve.status === "reserved" && reserve.reservationId) {
         await dependencies.repository.markReserved({ jobId: job.id, reservationId: reserve.reservationId, leaseToken: token });
       } else if (reserve.status === "unknown") {
@@ -308,7 +337,7 @@ export function createGenerationRunner(dependencies: {
       }
       const provider = dependencies.providerFor(job);
       if (!provider) throw new GenerationUnavailableError("No configured provider supports this operation.");
-      const request = (job.inputSnapshot.request ?? job.inputSnapshot) as Record<string, unknown>;
+      const request = job.inputSnapshot;
       if (firstSubmission) {
         // Persist intent before the network call. A crash or timeout afterwards
         // is reconciled by stable client reference; it is never blindly retried.

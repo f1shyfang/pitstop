@@ -6,14 +6,14 @@ This document describes the current application boundary for uploaded media and 
 
 `createMediaService` requires four injected ports: a workspace-scoped repository, private object storage, Billing quota reservation, and a bounded media probe. There is no in-memory or success-shaped production fallback. Composition must fail closed when any required adapter is unavailable. The Identity adapter supplies the authenticated actor and authorized workspace; media services do not resolve credentials or trust a workspace selector from the request body.
 
-The upload flow reserves declared bytes before creating a private, expiring upload session. It supports JPEG, PNG, WebP, MP4, and MOV based on bytes, then asks the probe to decode/probe the actual container and enforce dimension, duration, and resource limits. The exact PNG/JPEG/WebP/MP4/MOV signature is checked before inspection. Image contexts reject video, and the demo video context rejects images. Generic library/composer/custom contexts may contain either supported kind.
+The upload flow reserves declared bytes before creating a private, expiring upload session. The begin response returns a signed URL, its required upload headers, and a short-lived session token; the browser PUTs the bytes directly to that URL, then submits the token to finalize. It supports JPEG, PNG, WebP, MP4, and MOV based on bytes, then asks the probe to decode/probe the actual container and enforce dimension, duration, and resource limits. The exact PNG/JPEG/WebP/MP4/MOV signature is checked before inspection. Image contexts reject video, and the demo video context rejects images. Generic library/composer/custom contexts may contain either supported kind.
 
 | Kind | Inclusive byte limit | Verification bounds |
 |---|---:|---|
 | Image | 10,485,760 (10 MiB) | Maximum 40 megapixels and 4096 pixels on either side |
 | Video | 52,428,800 (50 MiB) | Maximum 4096 pixels on either side and 600 seconds |
 
-Finalization claims a staging row once, checks declared versus actual size, content type, context, checksum and probe output, commits quota, then makes the media row ready. A quota commit followed by database failure remains `validating` for reconciliation; it is not presented as ready. On validation failure, bytes are rejected and cleanup is requested. Quota is released only after storage confirms deletion; cleanup failure leaves the reservation held. Production Billing must provide idempotent reserve/commit/release semantics and an expiry/reconciliation process for abandoned or interrupted uploads.
+Finalization claims a staging row once, checks declared versus actual size, content type, context, checksum and probe output, commits quota, then makes the media row ready. Each DB read/mutation is run with a transaction supplied by Identity's current workspace callback; no repository starts its own transaction or holds a transaction open during storage/Billing calls. A quota commit or database failure with an ambiguous outcome remains `validating` for reconciliation; it is not presented as ready. On validation failure, bytes are rejected and cleanup is requested. Quota is released only after storage confirms deletion; cleanup failure leaves the reservation held. Production Billing must provide idempotent reserve/commit/release semantics and an expiry/reconciliation process for abandoned or interrupted uploads.
 
 Access is issued only for a ready row in the resolved workspace. The injected storage adapter must keep objects private, issue short-lived read links or an authorized proxy response, prevent overwrite of finalized keys, validate upload token/session ownership, and support confirmed deletion. Do not log upload tokens, signed links, raw prompts, or object credentials.
 
@@ -25,7 +25,7 @@ The storage adapter must use random workspace-scoped keys in a private bucket, s
 
 ## Ordered sets
 
-`creative_sets` stores a workspace-owned name, kind, archive state, and compare-and-set version. Members are replaced in one transaction, preserving submitted order as positions `0..n-1`. Each member stores the exact media ID and media version observed while the verified ready row is locked; this ordered tuple is the immutable source snapshot used by later quote/job resolution. A member must be ready, belong to the same workspace, and match the set's image/video kind. Updates require `expectedVersion`; stale writers receive a conflict without partial membership changes. Limits are 100 unique members per set.
+`creative_sets` stores a workspace-owned name, kind, archive state, and compare-and-set version. Members are replaced in the Identity-supplied workspace transaction, preserving submitted order as positions `0..n-1`. Each member stores the exact media ID and media version observed while the verified ready row is locked; this ordered tuple is the immutable source snapshot used by later quote/job resolution. A member must be ready, belong to the same workspace, and match the set's image/video kind. Updates require `expectedVersion`; stale writers receive a conflict without partial membership changes. Limits are 100 unique members per set.
 
 ## Persona drafts and base review
 

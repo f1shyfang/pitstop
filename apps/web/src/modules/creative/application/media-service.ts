@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 export type UploadContext =
   | "library"
   | "composer"
@@ -34,7 +36,7 @@ export interface MediaQuotaPort {
 }
 
 export interface PrivateObjectStoragePort {
-  begin(input: { workspaceId: string; uploadId: string; context: UploadContext; expiresAt: Date }): Promise<{ objectKey: string; uploadUrl: string; uploadToken: string }>;
+  begin(input: { workspaceId: string; uploadId: string; context: UploadContext; expiresAt: Date }): Promise<{ objectKey: string; uploadUrl: string; uploadToken: string; uploadHeaders: Record<string, string> }>;
   readForVerification(input: { workspaceId: string; objectKey: string; uploadToken: string }): Promise<Uint8Array>;
   remove(input: { workspaceId: string; objectKey: string }): Promise<void>;
   issueRead(input: { workspaceId: string; objectKey: string; ttlSeconds: number }): Promise<string>;
@@ -81,6 +83,18 @@ export interface MediaUploadRepository {
     durationMs?: number;
   }): Promise<void>;
   markRejected(input: { workspaceId: string; uploadId: string; code: string }): Promise<void>;
+  listReady(input: { workspaceId: string; limit: number; cursor?: { createdAt: string; id: string }; search?: string }): Promise<Array<{
+    id: string;
+    context: UploadContext;
+    byteSize: number;
+    mime: string;
+    checksumSha256: string;
+    width: number | null;
+    height: number | null;
+    durationMs: number | null;
+    version: number;
+    createdAt: string;
+  }>>;
 }
 
 export class MediaValidationError extends Error {
@@ -123,6 +137,30 @@ export function createMediaService(dependencies: {
   });
 
   return {
+    async listReady(input: { workspaceId: string; limit?: number; cursor?: string; search?: string }) {
+      const limit = input.limit ?? 24;
+      const search = input.search?.trim() ?? "";
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 || search.length > 200) {
+        throw new MediaValidationError("invalid_list", "Media list query is invalid.");
+      }
+      let cursor: { createdAt: string; id: string } | undefined;
+      if (input.cursor) {
+        try {
+          const decoded = JSON.parse(Buffer.from(input.cursor, "base64url").toString("utf8")) as Record<string, unknown>;
+          if (typeof decoded.createdAt !== "string" || !Number.isFinite(Date.parse(decoded.createdAt)) || typeof decoded.id !== "string" || !/^[0-9a-f-]{36}$/i.test(decoded.id)) throw new Error("invalid cursor");
+          cursor = { createdAt: decoded.createdAt, id: decoded.id };
+        } catch {
+          throw new MediaValidationError("invalid_cursor", "Media page cursor is invalid.");
+        }
+      }
+      const rows = await dependencies.repository.listReady({ workspaceId: input.workspaceId, limit: limit + 1, cursor, search: search || undefined });
+      const hasMore = rows.length > limit;
+      const media = rows.slice(0, limit);
+      const last = media.at(-1);
+      const nextCursor = hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.createdAt, id: last.id })).toString("base64url") : null;
+      return { media, nextCursor };
+    },
+
     async beginUpload(input: {
       workspaceId: string;
       actorId: string;
@@ -162,7 +200,7 @@ export function createMediaService(dependencies: {
           reservationId: reservation.id,
           expiresAt,
         });
-        return { uploadId, uploadUrl: session.uploadUrl, uploadToken: session.uploadToken, expiresAt: expiresAt.toISOString() };
+        return { uploadId, uploadUrl: session.uploadUrl, uploadHeaders: session.uploadHeaders, uploadToken: session.uploadToken, expiresAt: expiresAt.toISOString() };
       } catch (error) {
         // A failed DB insert must not leave an untracked private object behind.
         // Keep the quota reservation if deletion cannot be confirmed; a durable
@@ -210,10 +248,10 @@ export function createMediaService(dependencies: {
         if (VIDEO_CONTEXTS.has(stored.context) && kind !== "video") throw new MediaValidationError("video_required", "This step only accepts MP4 or MOV videos.");
         const inspected = await dependencies.probe.inspect(bytes, detectedMime);
         if (inspected.kind !== kind || inspected.mime !== detectedMime) throw new MediaValidationError("content_mismatch", "The file content does not match its media container.");
-        if (kind === "image" && (!inspected.width || !inspected.height || inspected.width * inspected.height > 40_000_000 || inspected.width > 4096 || inspected.height > 4096)) {
+        if (kind === "image" && (!Number.isSafeInteger(inspected.width) || !Number.isSafeInteger(inspected.height) || inspected.width! <= 0 || inspected.height! <= 0 || inspected.width! * inspected.height! > 40_000_000 || inspected.width! > 4096 || inspected.height! > 4096)) {
           throw new MediaValidationError("image_dimensions", "This image is too large to safely process.");
         }
-        if (kind === "video" && (!inspected.width || !inspected.height || !inspected.durationMs || inspected.width > 4096 || inspected.height > 4096 || inspected.durationMs > 600_000)) {
+        if (kind === "video" && (!Number.isSafeInteger(inspected.width) || !Number.isSafeInteger(inspected.height) || !Number.isSafeInteger(inspected.durationMs) || inspected.width! <= 0 || inspected.height! <= 0 || inspected.durationMs! <= 0 || inspected.width! > 4096 || inspected.height! > 4096 || inspected.durationMs! > 600_000)) {
           throw new MediaValidationError("video_dimensions", "This video is too long or too large to safely process.");
         }
         const checksumSha256 = await digest(bytes);
@@ -256,3 +294,4 @@ export function createMediaService(dependencies: {
     },
   };
 }
+

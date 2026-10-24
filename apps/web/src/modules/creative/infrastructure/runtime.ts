@@ -39,7 +39,7 @@ export function createCreativeRuntime(input: {
     billing: input.billing,
     providerFor: (job) => input.providerFor({
       operation: job.operation,
-      model: String((job.inputSnapshot.request as Record<string, unknown> | undefined)?.model ?? ""),
+      model: String(job.inputSnapshot.model ?? ""),
     }),
     materializer: input.materializer,
   });

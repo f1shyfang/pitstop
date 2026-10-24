@@ -213,6 +213,7 @@ describe("ReplicateGenerationProvider", () => {
       .mockResolvedValue(response({ id: "pred-12345678", status: "starting" }));
     const provider = new ReplicateGenerationProvider({
       apiToken: "token",
+      manualUncertaintyReconciliation: true,
       models: [
         {
           key: "image-v1",
@@ -235,6 +236,15 @@ describe("ReplicateGenerationProvider", () => {
       errorCode: "INVALID_PROVIDER_INPUT",
     });
     expect(fetchImpl).not.toHaveBeenCalled();
+    expect(
+      await provider.submit({
+        ...request,
+        options: { unsupported_control: "1:1" },
+      }),
+    ).toMatchObject({
+      status: "failed",
+      errorCode: "INVALID_PROVIDER_INPUT",
+    });
     await provider.submit({ ...request, options: { aspect_ratio: "1:1" } });
     const init = fetchImpl.mock.calls[0]?.[1];
     expect(init?.signal).toBeInstanceOf(AbortSignal);

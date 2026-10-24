@@ -5,6 +5,8 @@ import {
 } from "../domain/contracts";
 import { createCreativeService, hashCreativeInput } from "./creative-service";
 
+const tx = { unsafe: vi.fn() };
+
 const principal: CreativePrincipal = {
   actorId: "00000000-0000-4000-8000-000000000001",
   workspaceId: "00000000-0000-4000-8000-000000000002",
@@ -25,8 +27,8 @@ describe("creative service", () => {
       createVariant: vi.fn(),
     };
     const service = createCreativeService(repository);
-    await service.listCreatives(principal, 1000);
-    expect(repository.listCreatives).toHaveBeenCalledWith(principal, 100);
+    await service.listCreatives(tx, principal, 1000);
+    expect(repository.listCreatives).toHaveBeenCalledWith(tx, principal, 100);
   });
 
   it("does not call storage without permission", async () => {
@@ -37,7 +39,7 @@ describe("creative service", () => {
     };
     const service = createCreativeService(repository);
     await expect(
-      service.listCreatives({ ...principal, permissions: new Set(["write"]) }, 24),
+      service.listCreatives(tx, { ...principal, permissions: new Set(["write"]) }, 24),
     ).rejects.toThrow("Creative access is unavailable");
     expect(repository.listCreatives).not.toHaveBeenCalled();
   });

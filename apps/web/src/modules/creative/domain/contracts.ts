@@ -79,6 +79,7 @@ export interface CreativeRepository {
 }
 
 export interface CreativeIdentityPort {
+  guardMutation(request: Request): void;
   /** Membership and the read query share one current workspace transaction. */
   withWorkspaceRead<T>(request: Request, run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>): Promise<T>;
   /** Implemented with Identity's workspace-lock-first mutation transaction. */

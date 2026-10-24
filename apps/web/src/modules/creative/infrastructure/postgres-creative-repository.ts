@@ -3,22 +3,14 @@ import type {
   CreativePrincipal,
   CreativeRecord,
   CreativeRepository,
+  CreativeTransaction,
   CreativeVariantRecord,
   CreateCreative,
   CreateVariant,
 } from "../domain/contracts";
 import { CreativeNotFoundError } from "../domain/contracts";
 
-export interface CreativeSqlTransaction {
-  unsafe<T extends Record<string, unknown>>(
-    query: string,
-    values?: readonly unknown[],
-  ): Promise<T[]>;
-}
-
-export interface CreativeSql extends CreativeSqlTransaction {
-  begin<T>(callback: (transaction: CreativeSqlTransaction) => Promise<T>): Promise<T>;
-}
+export type CreativeSqlTransaction = CreativeTransaction;
 
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
@@ -59,10 +51,10 @@ function toCreative(row: CreativeRow): CreativeRecord {
   };
 }
 
-export function createPostgresCreativeRepository(sql: CreativeSql): CreativeRepository {
+export function createPostgresCreativeRepository(): CreativeRepository {
   return {
-    async createCreative(principal, input) {
-      const [row] = await sql.unsafe<CreativeRow>(
+    async createCreative(tx, principal, input) {
+      const [row] = await tx.unsafe<CreativeRow>(
         `INSERT INTO creative_creatives (workspace_id, created_by, updated_by, title, format_key, mode_key, origin)
          VALUES ($1, $2, $2, $3, $4, $5, $6::jsonb)
          RETURNING id, workspace_id, title, format_key, mode_key, origin, version, created_at`,
@@ -71,8 +63,8 @@ export function createPostgresCreativeRepository(sql: CreativeSql): CreativeRepo
       return toCreative(row);
     },
 
-    async listCreatives(principal, limit) {
-      const rows = await sql.unsafe<CreativeRow>(
+    async listCreatives(tx, principal, limit) {
+      const rows = await tx.unsafe<CreativeRow>(
         `SELECT id, workspace_id, title, format_key, mode_key, origin, version, created_at
            FROM creative_creatives
           WHERE workspace_id = $1 AND archived_at IS NULL
@@ -83,8 +75,7 @@ export function createPostgresCreativeRepository(sql: CreativeSql): CreativeRepo
       return rows.map(toCreative);
     },
 
-    async createVariant(principal, creativeId, input) {
-      return sql.begin(async (tx) => {
+    async createVariant(tx, principal, creativeId, input) {
         const [parent] = await tx.unsafe<{ id: string }>(
           `SELECT id FROM creative_creatives
             WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL
@@ -155,7 +146,6 @@ export function createPostgresCreativeRepository(sql: CreativeSql): CreativeRepo
           scriptId,
           createdAt: new Date(variant.created_at).toISOString(),
         } satisfies CreativeVariantRecord;
-      });
     },
   };
 }

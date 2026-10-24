@@ -136,7 +136,7 @@ describe("ReplicateTrainingProvider", () => {
           id: "training-success-123",
           status: "succeeded",
           output: {
-            version,
+            version: `studio-org/persona-output:${version}`,
             weights: "https://files.example.test/weights.tar",
           },
         }),
@@ -163,7 +163,7 @@ describe("ReplicateTrainingProvider", () => {
       provider: "replicate",
       status: "succeeded",
       trainingId: "training-success-123",
-      trainedVersionId: version,
+      trainedVersionId: `studio-org/persona-output:${version}`,
       artifactUrls: ["https://files.example.test/weights.tar"],
     });
     expect(await provider.get("job", "training-no-id-123")).toMatchObject({
@@ -202,6 +202,16 @@ describe("ReplicateTrainingProvider", () => {
         errorCode: "INVALID_TRAINING_INPUT",
       });
     }
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(
+      await provider.submit({
+        ...request,
+        options: { unsupported_training_control: true },
+      }),
+    ).toMatchObject({
+      status: "failed",
+      errorCode: "INVALID_TRAINING_INPUT",
+    });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

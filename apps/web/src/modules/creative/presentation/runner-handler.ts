@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { errorResponse, successResponse } from "./http-utils";
+import { readBoundedJson } from "./http-utils";
 
-const runnerBodySchema = z.object({ limit: z.number().int().min(1).max(50).default(10) }).strict();
+const runnerBodySchema = z.object({ limit: z.number().int().min(1).max(20).default(10) }).strict();
 
 export interface CreativeJobRunner {
   runBatch(limit?: number): Promise<{ claimed: number; completed: number }>;
@@ -15,26 +17,24 @@ export function createCreativeRunnerHandler(dependencies: {
     try {
       await dependencies.authorize(request);
     } catch {
-      return Response.json({ error: { code: "UNAUTHENTICATED", message: "Service access is required." } }, { status: 401, headers: { "Cache-Control": "no-store" } });
+      return errorResponse("UNAUTHENTICATED", "Service access is required.", 401);
     }
     let body: unknown = {};
     try {
       const contentLength = Number(request.headers.get("content-length") ?? 0);
-      if (contentLength > 2048) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Runner request is too large." } }, { status: 400 });
-      const raw = await request.text();
-      if (new TextEncoder().encode(raw).byteLength > 2048) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Runner request is too large." } }, { status: 400 });
-      body = raw ? JSON.parse(raw) : {};
+      if (contentLength > 2048) return errorResponse("VALIDATION_ERROR", "Runner request is too large.", 400);
+      body = request.body ? await readBoundedJson(request, 2048) : {};
     } catch {
-      return Response.json({ error: { code: "VALIDATION_ERROR", message: "Runner request must be valid JSON." } }, { status: 400 });
+      return errorResponse("VALIDATION_ERROR", "Runner request must be valid JSON.", 400);
     }
     const parsed = runnerBodySchema.safeParse(body);
-    if (!parsed.success) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Invalid runner limit." } }, { status: 400 });
+    if (!parsed.success) return errorResponse("VALIDATION_ERROR", "Invalid runner limit.", 400);
     try {
       const result = await dependencies.runner.runBatch(parsed.data.limit);
-      return Response.json({ data: result }, { headers: { "Cache-Control": "no-store" } });
+      return successResponse(result);
     } catch (error) {
       dependencies.logError?.(error);
-      return Response.json({ error: { code: "INTERNAL_ERROR", message: "Creative runner failed." } }, { status: 500, headers: { "Cache-Control": "no-store" } });
+      return errorResponse("INTERNAL_ERROR", "Creative runner failed.", 500);
     }
   };
 }

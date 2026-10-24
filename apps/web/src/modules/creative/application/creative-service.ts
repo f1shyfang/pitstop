@@ -4,6 +4,7 @@ import {
   CreativeNotFoundError,
   type CreativePrincipal,
   type CreativeRepository,
+  type CreativeTransaction,
   type CreateCreative,
   type CreateVariant,
 } from "../domain/contracts";
@@ -32,15 +33,16 @@ function requirePermission(
 
 export function createCreativeService(repository: CreativeRepository) {
   return {
-    async createCreative(principal: CreativePrincipal, input: CreateCreative) {
+    async createCreative(tx: CreativeTransaction, principal: CreativePrincipal, input: CreateCreative) {
       requirePermission(principal, "write");
-      return await repository.createCreative(principal, input);
+      return await repository.createCreative(tx, principal, input);
     },
-    async listCreatives(principal: CreativePrincipal, limit: number) {
+    async listCreatives(tx: CreativeTransaction, principal: CreativePrincipal, limit: number) {
       requirePermission(principal, "read");
-      return await repository.listCreatives(principal, Math.max(1, Math.min(100, limit)));
+      return await repository.listCreatives(tx, principal, Math.max(1, Math.min(100, limit)));
     },
     async createVariant(
+      tx: CreativeTransaction,
       principal: CreativePrincipal,
       creativeId: string,
       input: CreateVariant,
@@ -54,7 +56,7 @@ export function createCreativeService(repository: CreativeRepository) {
         script: input.script ?? null,
         language: input.language,
       };
-      return repository.createVariant(principal, creativeId, {
+      return repository.createVariant(tx, principal, creativeId, {
         ...input,
         input: { ...input.input, snapshotHash: hashCreativeInput(snapshot) },
       });

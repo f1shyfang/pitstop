@@ -19,9 +19,13 @@ describe("Replicate artifact download", () => {
     expect([...result.bytes]).toEqual([1, 2, 3]);
     expect(result.contentType).toBe("image/png");
     const [url, init] = fetchImpl.mock.calls[0] ?? [];
-    expect(url).toBe("https://abc.replicate.delivery/files/result.png?signature=private");
+    expect(url).toBe(
+      "https://abc.replicate.delivery/files/result.png?signature=private",
+    );
     expect(init?.redirect).toBe("error");
-    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-token");
+    expect(new Headers(init?.headers).get("authorization")).toBe(
+      "Bearer test-token",
+    );
   });
 
   it("rejects arbitrary hosts and redirects before fetching", async () => {
@@ -54,9 +58,9 @@ describe("Replicate artifact download", () => {
       }),
     ).rejects.toThrow("PROVIDER_OUTPUT_TOO_LARGE");
 
-    const chunked = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(new Uint8Array([1, 2, 3])),
-    );
+    const chunked = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(new Uint8Array([1, 2, 3])));
     await expect(
       downloadReplicateArtifact({
         url: "https://replicate.delivery/files/result.bin",

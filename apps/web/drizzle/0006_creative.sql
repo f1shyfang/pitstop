@@ -205,6 +205,7 @@ CREATE TABLE creative_jobs (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (workspace_id, id),
+  UNIQUE (workspace_id, quote_id),
   UNIQUE (workspace_id, actor_id, operation, idempotency_key),
   UNIQUE (provider_key, provider_external_id),
   FOREIGN KEY (workspace_id, quote_id) REFERENCES creative_quotes(workspace_id, id),

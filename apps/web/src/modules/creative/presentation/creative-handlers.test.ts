@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CreativePrincipal } from "../domain/contracts";
+import type { CreativePrincipal, CreativeTransaction } from "../domain/contracts";
 import { createCreativeService } from "../application/creative-service";
 import { createCreativeCollectionHandlers } from "./creative-handlers";
 
@@ -17,7 +17,10 @@ describe("creative collection HTTP boundary", () => {
       createVariant: vi.fn(),
     } as unknown as ReturnType<typeof createCreativeService>;
     const handlers = createCreativeCollectionHandlers({
-      identity: { resolve: vi.fn().mockResolvedValue(principal) },
+      identity: {
+        withWorkspaceRead: vi.fn(),
+        withWorkspaceMutation: vi.fn(),
+      },
       service,
     });
     const response = await handlers.POST(
@@ -47,9 +50,17 @@ describe("creative collection HTTP boundary", () => {
       listCreatives: vi.fn(),
       createVariant: vi.fn(),
     } as unknown as ReturnType<typeof createCreativeService>;
-    const resolve = vi.fn().mockResolvedValue(principal);
+    const tx = { unsafe: vi.fn() } as unknown as CreativeTransaction;
+    const withMutation = vi.fn(async (
+      _request: Request,
+      _required: "member" | "owner",
+      callback: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<unknown>,
+    ) => callback(principal, tx));
     const handlers = createCreativeCollectionHandlers({
-      identity: { resolve },
+      identity: {
+        withWorkspaceRead: vi.fn(),
+        withWorkspaceMutation: withMutation,
+      },
       service,
     });
     const response = await handlers.POST(
@@ -61,8 +72,8 @@ describe("creative collection HTTP boundary", () => {
     );
     expect(response.status).toBe(201);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(resolve).toHaveBeenCalledWith(expect.any(Request), "write");
-    expect(service.createCreative).toHaveBeenCalledWith(principal, {
+    expect(withMutation).toHaveBeenCalledWith(expect.any(Request), "member", expect.any(Function));
+    expect(service.createCreative).toHaveBeenCalledWith(tx, principal, {
       title: "Draft",
       formatKey: "slideshow",
       modeKey: "slideshow",

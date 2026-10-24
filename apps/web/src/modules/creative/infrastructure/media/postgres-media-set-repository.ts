@@ -50,23 +50,21 @@ async function loadSet(tx: MediaSqlTx, workspaceId: string, setId: string): Prom
 export function createPostgresMediaSetRepository(sql: MediaSql): MediaSetRepository {
   return {
     async create(input) {
-      return sql.begin(async (tx) => {
-        const verified = await validMembers(tx, input.workspaceId, input.mediaIds, input.mediaType);
-        const [set] = await tx.unsafe<SetRow>(
+        const verified = await validMembers(sql, input.workspaceId, input.mediaIds, input.mediaType);
+        const [set] = await sql.unsafe<SetRow>(
           `INSERT INTO creative_sets (workspace_id, created_by, name, media_type)
            VALUES ($1, $2, $3, $4) RETURNING id, name, media_type, version`,
           [input.workspaceId, input.actorId, input.name, input.mediaType],
         );
         for (let position = 0; position < verified.length; position += 1) {
           const member = verified[position];
-          await tx.unsafe(
+          await sql.unsafe(
             `INSERT INTO creative_set_members (workspace_id, set_id, media_id, media_version, position)
              VALUES ($1, $2, $3, $4, $5)`,
             [input.workspaceId, set.id, member.id, member.version, position],
           );
         }
         return { id: set.id, name: set.name, mediaType: set.media_type, version: Number(set.version), members: verified.map((m, position) => ({ mediaId: m.id, mediaVersion: m.version, position })) };
-      });
     },
 
     async get(input) {
@@ -97,25 +95,24 @@ export function createPostgresMediaSetRepository(sql: MediaSql): MediaSetReposit
     },
 
     async replaceMembers(input) {
-      return sql.begin(async (tx) => {
-        const [set] = await tx.unsafe<SetRow>(
+        const [set] = await sql.unsafe<SetRow>(
           `SELECT id, name, media_type, version FROM creative_sets
             WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL FOR UPDATE`,
           [input.workspaceId, input.setId],
         );
         if (!set) throw new MediaSetNotFoundError("Set not found.");
         if (Number(set.version) !== input.expectedVersion) throw new MediaSetConflictError("Set changed; reload before saving.");
-        const verified = await validMembers(tx, input.workspaceId, input.mediaIds, set.media_type);
-        await tx.unsafe(`DELETE FROM creative_set_members WHERE workspace_id = $1 AND set_id = $2`, [input.workspaceId, input.setId]);
+        const verified = await validMembers(sql, input.workspaceId, input.mediaIds, set.media_type);
+        await sql.unsafe(`DELETE FROM creative_set_members WHERE workspace_id = $1 AND set_id = $2`, [input.workspaceId, input.setId]);
         for (let position = 0; position < verified.length; position += 1) {
           const member = verified[position];
-          await tx.unsafe(
+          await sql.unsafe(
             `INSERT INTO creative_set_members (workspace_id, set_id, media_id, media_version, position)
              VALUES ($1, $2, $3, $4, $5)`,
             [input.workspaceId, input.setId, member.id, member.version, position],
           );
         }
-        const [updated] = await tx.unsafe<SetRow>(
+        const [updated] = await sql.unsafe<SetRow>(
           `UPDATE creative_sets SET version = version + 1, updated_at = now()
             WHERE workspace_id = $1 AND id = $2 AND version = $3
             RETURNING id, name, media_type, version`,
@@ -123,7 +120,6 @@ export function createPostgresMediaSetRepository(sql: MediaSql): MediaSetReposit
         );
         if (!updated) throw new MediaSetConflictError("Set changed; reload before saving.");
         return { id: updated.id, name: updated.name, mediaType: updated.media_type, version: Number(updated.version), members: verified.map((m, position) => ({ mediaId: m.id, mediaVersion: m.version, position } satisfies MediaSetMember)) };
-      });
     },
   };
 }

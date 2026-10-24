@@ -8,7 +8,7 @@ function setup(overrides: { bytes?: Uint8Array; declaredBytes?: number; context?
   const state = { status: "staging" as "staging" | "validating" | "ready" | "rejected", context: overrides.context ?? "persona_base", declaredBytes: overrides.declaredBytes ?? (overrides.bytes ?? imageBytes).byteLength, reservationId: "reserve1", objectKey: "private/ws/upload", expiresAt: new Date(Date.now() + 60_000), byteSize: undefined as number | undefined };
   const quota = { reserve: vi.fn(async () => ({ id: "reserve1" })), commit: vi.fn(async () => {}), release: vi.fn(async () => {}) };
   const storage: PrivateObjectStoragePort = {
-    begin: vi.fn(async () => ({ objectKey: state.objectKey, uploadUrl: "https://private.example/upload", uploadToken: "write-token" })),
+    begin: vi.fn(async () => ({ objectKey: state.objectKey, uploadUrl: "https://private.example/upload", uploadToken: "write-token", uploadHeaders: { "Content-Type": "image/png" } })),
     readForVerification: vi.fn(async () => overrides.bytes ?? (overrides.mime === "video/mp4" ? videoBytes : imageBytes)),
     remove: vi.fn(overrides.remove ?? (async () => {})),
     issueRead: vi.fn(async () => "https://private.example/read?expires=120"),

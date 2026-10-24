@@ -36,8 +36,8 @@ describe.skipIf(!enabled)("Creative PostgreSQL server integration", () => {
     const actor = randomUUID();
     const [creative] = await sql.unsafe<{ id: string }[]>(
       `INSERT INTO creative_creatives(workspace_id,created_by,updated_by,title,format_key,mode_key)
-       VALUES ($1,$3,$3,'Draft','slideshow','slideshow') RETURNING id`,
-      [workspaceA, workspaceB, actor],
+       VALUES ($1,$2,$2,'Draft','slideshow','slideshow') RETURNING id`,
+      [workspaceA, actor],
     );
     await expect(sql.unsafe(
       `INSERT INTO creative_variants(workspace_id,creative_id,created_by) VALUES ($1,$2,$3)`,
@@ -60,8 +60,9 @@ describe.skipIf(!enabled)("Creative PostgreSQL server integration", () => {
       [workspaceA, quote.id, firstJob],
     );
     await expect(sql.unsafe(
-      `UPDATE creative_quotes SET consumed_by_job_id=$3 WHERE workspace_id=$1 AND id=$2`,
-      [workspaceA, quote.id, secondJob],
+      `INSERT INTO creative_jobs(id,workspace_id,actor_id,quote_id,operation,input_snapshot,input_hash,idempotency_key,request_hash,provider_client_ref)
+       VALUES ($1,$2,$3,$4,'video','{}'::jsonb,repeat('c',64),'second','hash-2',$5)`,
+      [secondJob, workspaceA, actor, quote.id, `creative:${secondJob}`],
     )).rejects.toThrow();
   });
 });

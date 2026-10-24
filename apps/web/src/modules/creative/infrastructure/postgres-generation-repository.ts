@@ -11,6 +11,7 @@ type JobRow = {
   workspace_id: string;
   actor_id: string;
   quote_id: string;
+  billing_quote_id: string;
   operation: string;
   input_snapshot: Record<string, unknown>;
   input_hash: string;
@@ -28,6 +29,7 @@ function toJob(row: JobRow): GenerationJob {
     workspaceId: row.workspace_id,
     actorId: row.actor_id,
     quoteId: row.quote_id,
+    billingQuoteId: row.billing_quote_id,
     operation: row.operation,
     inputSnapshot: row.input_snapshot,
     inputHash: row.input_hash,
@@ -43,7 +45,7 @@ function toJob(row: JobRow): GenerationJob {
 export function createPostgresGenerationRepository(sql: CreativeSql): GenerationRepository {
   return {
     async saveQuote(input) {
-      const [row] = await sql.unsafe<{ id: string }>(
+      const [row] = await input.tx.unsafe<{ id: string }>(
         `INSERT INTO creative_quotes
           (workspace_id, actor_id, operation, input_snapshot, input_hash, capability_version, billing_quote_id, price, expires_at)
          VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8::jsonb,$9)
@@ -54,7 +56,7 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
     },
 
     async consumeQuoteAndEnqueue(input) {
-      return sql.begin(async (tx) => {
+      const tx = input.tx;
         const [existing] = await tx.unsafe<{ id: string; request_hash: string; execution_state: string }>(
           `SELECT id, request_hash, execution_state FROM creative_jobs
             WHERE workspace_id=$1 AND actor_id=$2 AND operation=(SELECT operation FROM creative_quotes WHERE workspace_id=$1 AND id=$3)
@@ -80,7 +82,17 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
           [input.workspaceId, input.actorId, input.quoteId],
         );
         if (!quote) throw new GenerationConflictError("Quote not found.");
-        if (quote.consumed_by_job_id) throw new GenerationConflictError("Quote has already been consumed.");
+        if (quote.consumed_by_job_id) {
+          const [consumed] = await tx.unsafe<{ id: string; idempotency_key: string; request_hash: string; execution_state: string }>(
+            `SELECT id,idempotency_key,request_hash,execution_state FROM creative_jobs
+              WHERE workspace_id=$1 AND id=$2 FOR UPDATE`,
+            [input.workspaceId, quote.consumed_by_job_id],
+          );
+          if (consumed?.idempotency_key === input.idempotencyKey && consumed.request_hash === input.requestHash) {
+            return { jobId: consumed.id, state: consumed.execution_state, reused: true };
+          }
+          throw new GenerationConflictError("Quote has already been consumed.");
+        }
         if (new Date(quote.expires_at) <= input.approvedAt) throw new GenerationConflictError("Quote has expired.");
         const [job] = await tx.unsafe<{ id: string }>(
           `INSERT INTO creative_jobs
@@ -105,7 +117,6 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
           [input.workspaceId, job.id, input.quoteId],
         );
         return { jobId: job.id, state: "reservation_pending", reused: false };
-      });
     },
 
     async getDueWork(limit) {
@@ -159,7 +170,12 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
     },
 
     async getJob(jobId) {
-      const [row] = await sql.unsafe<JobRow>(`SELECT * FROM creative_jobs WHERE id=$1`, [jobId]);
+      const [row] = await sql.unsafe<JobRow>(
+        `SELECT j.*,q.billing_quote_id FROM creative_jobs j
+          JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
+          WHERE j.id=$1`,
+        [jobId],
+      );
       return row ? toJob(row) : null;
     },
 
@@ -210,7 +226,7 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
         const [job] = await tx.unsafe<{ workspace_id: string }>(
           `UPDATE creative_jobs SET execution_state='output_verified',settlement_state='capture_pending',result_manifest=$3::jsonb,
             version=version+1,updated_at=now()
-            WHERE id=$1 AND lease_token=$2 AND execution_state IN ('submitting','running','materializing') RETURNING workspace_id`,
+            WHERE id=$1 AND lease_token=$2 AND execution_state IN ('submitting','running','materializing','reconciling') RETURNING workspace_id`,
           [input.jobId, input.leaseToken, JSON.stringify(input.manifest)],
         );
         if (!job) throw new GenerationConflictError("Job lease or state changed.");

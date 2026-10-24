@@ -271,6 +271,7 @@ export const creativeJobs = pgTable(
   },
   (table) => [
     unique("creative_jobs_workspace_id_uq").on(table.workspaceId, table.id),
+    unique("creative_jobs_quote_uq").on(table.workspaceId, table.quoteId),
     unique("creative_jobs_idempotency_uq").on(table.workspaceId, table.actorId, table.operation, table.idempotencyKey),
     uniqueIndex("creative_jobs_provider_external_uq").on(table.providerKey, table.providerExternalId),
     foreignKey({ columns: [table.workspaceId, table.quoteId], foreignColumns: [creativeQuotes.workspaceId, creativeQuotes.id] }),

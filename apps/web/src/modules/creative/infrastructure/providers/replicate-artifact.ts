@@ -19,7 +19,8 @@ export async function downloadReplicateArtifact(input: {
   }
   if (
     url.protocol !== "https:" ||
-    (url.hostname !== "replicate.delivery" && !url.hostname.endsWith(".replicate.delivery")) ||
+    (url.hostname !== "replicate.delivery" &&
+      !url.hostname.endsWith(".replicate.delivery")) ||
     url.username !== "" ||
     url.password !== "" ||
     url.port !== ""
@@ -65,7 +66,8 @@ export async function downloadReplicateArtifact(input: {
       chunks.push(value);
     }
   } catch (error) {
-    if (error instanceof Error && error.message === "PROVIDER_OUTPUT_TOO_LARGE") throw error;
+    if (error instanceof Error && error.message === "PROVIDER_OUTPUT_TOO_LARGE")
+      throw error;
     throw new Error("PROVIDER_OUTPUT_FETCH_FAILED");
   }
   if (totalBytes === 0) throw new Error("PROVIDER_OUTPUT_EMPTY");
@@ -76,7 +78,10 @@ export async function downloadReplicateArtifact(input: {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const contentType = response.headers.get("content-type")?.split(";", 1)[0]?.trim();
+  const contentType = response.headers
+    .get("content-type")
+    ?.split(";", 1)[0]
+    ?.trim();
   return {
     bytes,
     ...(contentType ? { contentType } : {}),

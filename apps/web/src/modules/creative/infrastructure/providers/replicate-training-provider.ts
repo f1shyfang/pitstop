@@ -140,10 +140,7 @@ export class ReplicateTrainingProvider implements PersonaTrainingProvider {
     if (
       !isSafeOptions(
         trainingInput,
-        new Set([
-          ...(model.allowedOptionKeys ?? []),
-          model.trainingDataField,
-        ]),
+        new Set([...(model.allowedOptionKeys ?? []), model.trainingDataField]),
       )
     )
       return trainingSnapshot("failed", undefined, "INVALID_TRAINING_INPUT");
@@ -355,7 +352,9 @@ function mapTraining(body: Record<string, unknown>): TrainingSnapshot {
         : {};
     const trainedVersionId =
       typeof output.version === "string" &&
-      /^[a-f0-9]{16,128}$/i.test(output.version)
+      /^[a-z0-9][a-z0-9_-]{0,79}\/[a-z0-9][a-z0-9_-]{0,79}:[a-f0-9]{64}$/i.test(
+        output.version,
+      )
         ? output.version
         : undefined;
     return trainingSnapshot(

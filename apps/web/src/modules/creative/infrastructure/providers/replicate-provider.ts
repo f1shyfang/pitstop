@@ -50,7 +50,8 @@ export class ReplicateGenerationProvider implements GenerationProvider {
 
   constructor(config: ReplicateProviderConfig) {
     this.token = config.apiToken?.trim() || undefined;
-    this.manualUncertaintyReconciliation = config.manualUncertaintyReconciliation === true;
+    this.manualUncertaintyReconciliation =
+      config.manualUncertaintyReconciliation === true;
     this.configuredModels = (config.models ?? []).filter(isValidModelConfig);
     this.timeoutMs = clampTimeout(config.requestTimeoutMs);
     this.maxArtifactBytes = config.maxArtifactBytes;
@@ -70,7 +71,11 @@ export class ReplicateGenerationProvider implements GenerationProvider {
     if (!this.token)
       return snapshot("unknown", undefined, "PROVIDER_NOT_CONFIGURED");
     if (!this.manualUncertaintyReconciliation)
-      return snapshot("unknown", undefined, "MANUAL_RECONCILIATION_NOT_ENABLED");
+      return snapshot(
+        "unknown",
+        undefined,
+        "MANUAL_RECONCILIATION_NOT_ENABLED",
+      );
     const model = this.configuredModels.find(
       (entry) =>
         entry.key === input.model && entry.operation === input.operation,
@@ -365,7 +370,8 @@ function isValidModelConfig(value: ReplicateModelConfig): boolean {
       /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(value.key) &&
       (value.operation === "image" || value.operation === "video") &&
       /^[a-f0-9]{64}$/i.test(value.version) &&
-      (!value.promptField || /^[a-z][a-z0-9_]{0,79}$/i.test(value.promptField)) &&
+      (!value.promptField ||
+        /^[a-z][a-z0-9_]{0,79}$/i.test(value.promptField)) &&
       (value.allowedOptionKeys ?? []).every(
         (key) =>
           /^[a-z][a-z0-9_]{0,79}$/i.test(key) &&
