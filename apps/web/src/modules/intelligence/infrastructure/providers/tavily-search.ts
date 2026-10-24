@@ -9,8 +9,9 @@ const responseSchema = z
         z.object({
           title: z.string().max(500),
           url: z.string().max(2048),
-          content: z.string().max(20_000),
+          content: z.string().max(10_000),
           id: z.string().optional(),
+          published_date: z.string().nullable().optional(),
         }),
       )
       .max(10),
@@ -67,6 +68,9 @@ export async function searchSources(
         excerpt: item.content.trim(),
         ...(item.id ? { externalId: item.id } : {}),
         observedAt: null,
+        ...(item.published_date
+          ? { sourceMetadata: { publishedDate: item.published_date } }
+          : {}),
       })),
     };
   } catch (error) {

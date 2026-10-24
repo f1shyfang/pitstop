@@ -6,6 +6,7 @@ export type DiscoveredSource = {
   excerpt: string;
   externalId?: string;
   observedAt: string | null;
+  sourceMetadata?: Record<string, unknown>;
 };
 export type ProviderResult = {
   provider: string;

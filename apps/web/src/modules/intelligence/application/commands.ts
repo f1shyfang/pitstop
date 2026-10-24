@@ -27,7 +27,6 @@ export async function addCompetitor(
   tx: IntelligenceTransaction,
   context: TrustedWorkspace,
   input: CompetitorInput,
-  now = new Date(),
 ): Promise<CompetitorDto> {
   if (context.role !== "owner")
     throw new IntelligenceError("conflict", "owner_required");
@@ -65,8 +64,19 @@ export function requestDigest(
       "unavailable",
       "idempotency_digest_key_unavailable",
     );
+  // Stable JSON ordering makes retries insensitive to object key order.
+  const stable = (value: unknown): string => {
+    if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+    if (value && typeof value === "object") {
+      const entries = Object.entries(value as Record<string, unknown>).sort(
+        ([a], [b]) => a.localeCompare(b, "en"),
+      );
+      return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${stable(item)}`).join(",")}}`;
+    }
+    return JSON.stringify(value);
+  };
   // HMAC intentionally requires a Node secret and is never derived from customer data.
   return createHmac("sha256", hmacSecret)
-    .update(JSON.stringify(canonicalBody))
+    .update(stable(canonicalBody))
     .digest("hex");
 }

@@ -10,7 +10,7 @@ const responseSchema = z
           .object({
             id: z.string().min(1).max(256),
             ad_snapshot_url: z.string().max(2048),
-            ad_creative_bodies: z.array(z.string().max(20_000)).optional(),
+            ad_creative_bodies: z.array(z.string().max(10_000)).optional(),
             ad_delivery_start_time: z.string().optional(),
           })
           .passthrough(),
@@ -80,11 +80,14 @@ export async function readCompetitorAds(
         url: safeHttpUrl(ad.ad_snapshot_url),
         excerpt: ad.ad_creative_bodies?.[0]?.trim() ?? "",
         externalId: ad.id,
-        observedAt:
-          ad.ad_delivery_start_time &&
-          !Number.isNaN(Date.parse(ad.ad_delivery_start_time))
-            ? new Date(ad.ad_delivery_start_time).toISOString()
-            : null,
+        observedAt: null,
+        ...(ad.ad_delivery_start_time
+          ? {
+              sourceMetadata: {
+                adDeliveryStartTime: ad.ad_delivery_start_time,
+              },
+            }
+          : {}),
       })),
     };
   } catch (error) {

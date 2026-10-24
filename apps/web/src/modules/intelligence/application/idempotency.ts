@@ -30,13 +30,15 @@ export async function executeIdempotently<Tx, T>(args: {
   key: ReceiptKey;
   body: unknown;
   digestKey?: string;
-  execute(tx: Tx): Promise<{ result: T; receiptSources?: string[] }>;
-  replay(tx: Tx, result: Record<string, unknown>): Promise<T>;
-  saveSources?(
+  execute(
     tx: Tx,
-    receiptKey: ReceiptKey,
-    sources: string[],
-  ): Promise<void>;
+  ): Promise<{
+    result: T;
+    receiptMetadata: Record<string, unknown>;
+    receiptSources?: string[];
+  }>;
+  replay(tx: Tx, metadata: Record<string, unknown>): Promise<T>;
+  saveSources(tx: Tx, receiptKey: ReceiptKey, sources: string[]): Promise<void>;
   now?: Date;
 }): Promise<T> {
   const now = args.now ?? new Date();
@@ -60,20 +62,63 @@ export async function executeIdempotently<Tx, T>(args: {
         throw new IntelligenceError("conflict", "idempotency_key_reused");
       return args.replay(tx, old.result);
     }
-    const { result, receiptSources = [] } = await args.execute(tx);
-    const resultObject =
-      result && typeof result === "object"
-        ? (result as Record<string, unknown>)
-        : { value: result };
+    const {
+      result,
+      receiptMetadata,
+      receiptSources = [],
+    } = await args.execute(tx);
+    if (!isSafeReceiptMetadata(receiptMetadata))
+      throw new IntelligenceError("validation", "unsafe_receipt_metadata");
     await args.store.saveReceipt(tx, {
       ...args.key,
       digest,
       state: "committed",
-      result: resultObject,
+      result: receiptMetadata,
       expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
     });
     if (receiptSources.length)
-      await args.saveSources?.(tx, args.key, receiptSources);
+      await args.saveSources(tx, args.key, receiptSources);
     return result;
   });
+}
+
+function isSafeReceiptMetadata(metadata: Record<string, unknown>): boolean {
+  const allowed = new Set([
+    "id",
+    "version",
+    "outcome",
+    "setVersion",
+    "audiences",
+  ]);
+  if (Object.keys(metadata).some((key) => !allowed.has(key))) return false;
+  for (const [key, value] of Object.entries(metadata)) {
+    if (
+      (key === "version" || key === "setVersion") &&
+      (!Number.isInteger(value) || Number(value) < 1)
+    )
+      return false;
+    if (
+      key === "id" &&
+      (typeof value !== "string" || !/^[0-9a-f-]{36}$/iu.test(value))
+    )
+      return false;
+    if (
+      key === "outcome" &&
+      !["created", "updated", "archived"].includes(String(value))
+    )
+      return false;
+    if (
+      key === "audiences" &&
+      (!Array.isArray(value) ||
+        value.some(
+          (row) =>
+            !row ||
+            typeof row !== "object" ||
+            !/^[0-9a-f-]{36}$/iu.test(String((row as { id?: unknown }).id)) ||
+            !Number.isInteger((row as { version?: unknown }).version),
+        ))
+    )
+      return false;
+  }
+  return true;
 }

@@ -38,11 +38,26 @@ describe("idempotency receipt lifecycle", () => {
         key,
         body,
         digestKey: "a sufficiently long test-only digest secret",
-        execute: async () => ({ result: { id: String(++calls) } }),
-        replay: async (_tx, value) => value,
+        execute: async () => {
+          calls += 1;
+          return {
+            result: { id: "10000000-0000-4000-8000-000000000001" },
+            receiptMetadata: {
+              id: "10000000-0000-4000-8000-000000000001",
+              version: 1,
+              outcome: "created",
+            },
+          };
+        },
+        replay: async (_tx, value) => ({ id: String(value.id) }),
+        saveSources: async () => {},
       });
-    expect(await run({ name: "A" })).toEqual({ id: "1" });
-    expect(await run({ name: "A" })).toEqual({ id: "1" });
+    expect(await run({ name: "A" })).toEqual({
+      id: "10000000-0000-4000-8000-000000000001",
+    });
+    expect(await run({ name: "A" })).toEqual({
+      id: "10000000-0000-4000-8000-000000000001",
+    });
     await expect(run({ name: "B" })).rejects.toThrow("idempotency_key_reused");
     expect(calls).toBe(1);
   });
@@ -62,8 +77,15 @@ describe("idempotency receipt lifecycle", () => {
         key,
         body,
         digestKey: "a sufficiently long test-only digest secret",
-        execute: async () => ({ result: { count: ++calls } }),
-        replay: async (_tx, value) => value,
+        execute: async () => ({
+          result: { count: ++calls },
+          receiptMetadata: {
+            id: "10000000-0000-4000-8000-000000000001",
+            version: 1,
+          },
+        }),
+        replay: async (_tx, value) => ({ count: Number(value.count) }),
+        saveSources: async () => {},
       });
     await expect(run({ original: true })).rejects.toThrow(
       "idempotency_receipt_redacted",
