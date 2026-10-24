@@ -1,0 +1,18 @@
+{
+  "name": "@slowlane/private-e2e-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:setup": "playwright test --config=playwright.setup.config.mjs",
+    "test:report": "playwright test --reporter=line",
+    "auth:check": "node scripts/auth-check.mjs",
+    "app:start": "node \"$PWD/scripts/start-app.mjs\"",
+    "attestation:check": "node scripts/attestation-check.mjs"
+  },
+  "devDependencies": {
+    "@clerk/backend": "^2.31.0",
+    "@clerk/testing": "^2.0.0",
+    "@playwright/test": "^1.56.1"
+  }
+}
