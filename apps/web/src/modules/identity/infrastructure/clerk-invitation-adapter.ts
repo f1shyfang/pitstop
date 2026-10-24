@@ -7,12 +7,28 @@ export type ClerkInvitationInput = {
 };
 export type ClerkInvitationResult = { invitationId: string };
 export type Fetcher = typeof fetch;
+export class ClerkInvitationError extends Error {
+  constructor(
+    readonly outcome: "failed" | "unknown",
+    message: string,
+  ) {
+    super(message);
+    this.name = "ClerkInvitationError";
+  }
+}
+export function isClerkInvitationConfigured(): boolean {
+  return Boolean(
+    process.env.CLERK_SECRET_KEY &&
+      process.env.INVITATION_DELIVERY === "true" &&
+      process.env.CLERK_WORKSPACE_INVITES_VERIFIED === "true",
+  );
+}
 export async function sendClerkInvitation(
   input: ClerkInvitationInput,
   transport: Fetcher = fetch,
 ): Promise<ClerkInvitationResult> {
   const apiKey = process.env.CLERK_SECRET_KEY;
-  if (!apiKey || process.env.CLERK_INVITATION_DELIVERY_ENABLED !== "true")
+  if (!isClerkInvitationConfigured())
     throw new IdentityError(
       "PROVIDER_UNAVAILABLE",
       "Invitation delivery is not configured.",
@@ -32,24 +48,31 @@ export async function sendClerkInvitation(
         ignore_existing: true,
         notify: true,
       }),
+      signal: AbortSignal.timeout(10_000),
     });
   } catch {
-    throw new IdentityError(
-      "PROVIDER_UNAVAILABLE",
+    throw new ClerkInvitationError(
+      "unknown",
       "Invitation provider outcome is unknown.",
     );
   }
-  if (!response.ok)
-    throw new IdentityError(
-      "PROVIDER_UNAVAILABLE",
-      "Invitation provider rejected delivery.",
+  if (!response.ok) {
+    if (response.status >= 400 && response.status < 500)
+      throw new ClerkInvitationError(
+        "failed",
+        "Invitation provider rejected delivery.",
+      );
+    throw new ClerkInvitationError(
+      "unknown",
+      "Invitation provider outcome is unknown.",
     );
+  }
   let payload: unknown;
   try {
     payload = await response.json();
   } catch {
-    throw new IdentityError(
-      "PROVIDER_UNAVAILABLE",
+    throw new ClerkInvitationError(
+      "unknown",
       "Invitation provider response was invalid.",
     );
   }
@@ -61,8 +84,8 @@ export async function sendClerkInvitation(
       ? payload.id
       : "";
   if (!id || id.length > 255)
-    throw new IdentityError(
-      "PROVIDER_UNAVAILABLE",
+    throw new ClerkInvitationError(
+      "unknown",
       "Invitation provider response was invalid.",
     );
   return { invitationId: id };

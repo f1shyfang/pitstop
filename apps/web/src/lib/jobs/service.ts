@@ -8,7 +8,7 @@ import { identityMemberships, identityWorkspaces } from "@/lib/db/schema";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 export type JobPurpose =
   `${"identity" | "brand" | "intelligence" | "planning" | "creative" | "publishing" | "advertising" | "performance" | "billing" | "provisioning"}.jobs.run`;
-declare const capabilityTag: unique symbol;
+const capabilityTag: unique symbol = Symbol("slowlane-service-capability");
 export type ServiceCapability = Readonly<{
   purpose: JobPurpose;
   [capabilityTag]: true;
@@ -22,6 +22,18 @@ const scopes = () =>
   );
 function enabled(purpose: JobPurpose): boolean {
   return scopes().has(purpose);
+}
+export function assertServiceCapability(
+  capability: ServiceCapability,
+  purpose: JobPurpose,
+): void {
+  if (
+    !capability ||
+    capability[capabilityTag] !== true ||
+    capability.purpose !== purpose ||
+    !enabled(purpose)
+  )
+    throw new IdentityError("FORBIDDEN", "Service purpose is disabled.");
 }
 export function requireServiceCapability(
   request: Request,
@@ -66,8 +78,7 @@ export function withServiceWorkspaceMutation<T>(
   required: "member" | "owner",
   run: (tx: AppTx, ctx: ServiceWorkspaceContext) => Promise<T>,
 ): Promise<T> {
-  if (!capability || !enabled(capability.purpose))
-    throw new IdentityError("FORBIDDEN", "Service purpose is disabled.");
+  assertServiceCapability(capability, capability.purpose);
   return getDb().transaction(async (tx) => {
     await tx.execute(
       sql`select id from identity_workspaces where id = ${job.workspaceId} for update`,

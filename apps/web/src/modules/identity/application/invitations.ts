@@ -14,6 +14,7 @@ import {
   identityWorkspaces,
   users,
 } from "@/lib/db/schema";
+import { decodeCursor, encodeCursor } from "@/modules/identity/domain/cursor";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import {
   createInvitationToken,
@@ -29,10 +30,14 @@ export type InvitationDto = {
   deliveryStatus: string;
 };
 function dto(row: typeof identityInvitations.$inferSelect): InvitationDto {
+  const status =
+    row.status === "pending" && row.expiresAt <= new Date()
+      ? "expired"
+      : row.status;
   return {
     id: row.id,
     email: row.email,
-    status: row.status,
+    status,
     expiresAt: row.expiresAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     deliveryStatus: row.deliveryStatus,
@@ -46,10 +51,8 @@ export async function createInvitation(
   const email = rawEmail.trim().toLowerCase();
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     throw new IdentityError("VALIDATION_ERROR", "Enter a valid email address.");
-  const tokenReady = createInvitationToken(
-    "00000000-0000-4000-8000-000000000000",
-  ); // Fail closed on absent signing configuration before a row is created.
-  void tokenReady;
+  const id = randomUUID();
+  const token = createInvitationToken(id);
   return withWorkspaceMutation(
     actor,
     rawWorkspaceId,
@@ -95,8 +98,6 @@ export async function createInvitation(
         if (membership)
           return { invitation: null, outcome: "already_member" as const };
       }
-      const id = randomUUID();
-      const token = createInvitationToken(id);
       const now2 = new Date();
       const expiresAt = new Date(now2.getTime() + 14 * 24 * 60 * 60 * 1000);
       const [row] = await tx
@@ -115,15 +116,13 @@ export async function createInvitation(
           attemptSequence: 1,
         })
         .returning();
-      await tx
-        .insert(identityInvitationAttempts)
-        .values({
-          workspaceId: rawWorkspaceId,
-          invitationId: id,
-          sequence: 1,
-          status: "queued",
-          requestedBy: actor.userId,
-        });
+      await tx.insert(identityInvitationAttempts).values({
+        workspaceId: rawWorkspaceId,
+        invitationId: id,
+        sequence: 1,
+        status: "queued",
+        requestedBy: actor.userId,
+      });
       await appendAudit(tx, {
         workspaceId: ctx.workspaceId,
         actorUserId: userId(actor.userId),
@@ -140,7 +139,10 @@ export async function createInvitation(
 export async function listInvitations(
   actor: Actor,
   rawWorkspaceId: string,
-): Promise<InvitationDto[]> {
+  rawCursor?: string,
+  pageLimit = 25,
+): Promise<{ items: InvitationDto[]; nextCursor: string | null }> {
+  const cursor = decodeCursor(rawCursor, "invitations");
   return getDb().transaction(async (tx) => {
     const rows = await tx
       .select({ invitation: identityInvitations })
@@ -160,29 +162,50 @@ export async function listInvitations(
         and(
           eq(identityInvitations.workspaceId, rawWorkspaceId),
           eq(identityWorkspaces.ownerUserId, actor.userId),
+          ...(cursor
+            ? [
+                sql`(${identityInvitations.createdAt}, ${identityInvitations.id}) < (${new Date(cursor.t)}::timestamptz, ${cursor.id}::uuid)`,
+              ]
+            : []),
         ),
       )
-      .orderBy(desc(identityInvitations.createdAt))
-      .limit(50);
+      .orderBy(
+        desc(identityInvitations.createdAt),
+        desc(identityInvitations.id),
+      )
+      .limit(pageLimit + 1);
     if (!rows.length) {
-      const [ws] = await tx
-        .select({ id: identityWorkspaces.id })
+      const [access] = await tx
+        .select({ ownerUserId: identityWorkspaces.ownerUserId })
         .from(identityWorkspaces)
         .innerJoin(
           identityMemberships,
-          eq(identityMemberships.workspaceId, identityWorkspaces.id),
-        )
-        .where(
           and(
-            eq(identityWorkspaces.id, rawWorkspaceId),
+            eq(identityMemberships.workspaceId, identityWorkspaces.id),
             eq(identityMemberships.userId, actor.userId),
           ),
         )
+        .where(eq(identityWorkspaces.id, rawWorkspaceId))
         .limit(1);
-      if (!ws) throw notFound();
-      throw new IdentityError("FORBIDDEN", "Workspace owner access required.");
+      if (!access) throw notFound();
+      if (access.ownerUserId !== actor.userId)
+        throw new IdentityError(
+          "FORBIDDEN",
+          "Workspace owner access required.",
+        );
     }
-    return rows.map((r) => dto(r.invitation));
+    const pageRows = rows.slice(0, pageLimit);
+    return {
+      items: pageRows.map((r) => dto(r.invitation)),
+      nextCursor:
+        rows.length > pageLimit
+          ? encodeCursor(
+              "invitations",
+              pageRows.at(-1)!.invitation.createdAt,
+              pageRows.at(-1)!.invitation.id,
+            )
+          : null,
+    };
   });
 }
 export async function revokeInvitation(
@@ -211,6 +234,28 @@ export async function revokeInvitation(
           "CONFLICT",
           "Accepted invitations cannot be revoked.",
         );
+      if (row.status === "pending" && row.expiresAt <= new Date()) {
+        await tx
+          .update(identityInvitations)
+          .set({ status: "expired" })
+          .where(eq(identityInvitations.id, id));
+        await tx
+          .update(identityInvitationAttempts)
+          .set({
+            status: "cancelled",
+            outcomeCode: "invitation_expired",
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(identityInvitationAttempts.invitationId, id),
+              eq(identityInvitationAttempts.status, "queued"),
+            ),
+          );
+        return { invitation: { ...dto(row), status: "expired" } };
+      }
+      if (row.status === "revoked" || row.status === "expired")
+        return { invitation: dto(row) };
       if (row.status !== "revoked") {
         await tx
           .update(identityInvitations)
@@ -243,6 +288,96 @@ export async function revokeInvitation(
     },
   );
 }
+export async function resendInvitation(
+  actor: Actor,
+  rawWorkspaceId: string,
+  id: string,
+) {
+  return withWorkspaceMutation(
+    actor,
+    rawWorkspaceId,
+    "owner",
+    async (tx, ctx) => {
+      const [invite] = await tx
+        .select()
+        .from(identityInvitations)
+        .where(
+          and(
+            eq(identityInvitations.id, id),
+            eq(identityInvitations.workspaceId, rawWorkspaceId),
+          ),
+        )
+        .limit(1);
+      if (!invite) throw notFound();
+      if (invite.status !== "pending" || invite.expiresAt <= new Date())
+        throw new IdentityError(
+          "CONFLICT",
+          "Only pending, unexpired invitations can be resent.",
+        );
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const attempts = await tx
+        .select()
+        .from(identityInvitationAttempts)
+        .where(
+          and(
+            eq(identityInvitationAttempts.invitationId, id),
+            sql`${identityInvitationAttempts.createdAt} >= ${since}`,
+          ),
+        )
+        .orderBy(desc(identityInvitationAttempts.createdAt))
+        .limit(6);
+      if (
+        attempts.some(
+          (attempt) =>
+            attempt.status === "queued" || attempt.status === "started",
+        )
+      )
+        throw new IdentityError(
+          "CONFLICT",
+          "A delivery attempt is already in progress.",
+        );
+      if (attempts.length >= 5)
+        throw new IdentityError(
+          "RATE_LIMITED",
+          "This invitation has reached its daily resend limit.",
+        );
+      const latest = attempts[0];
+      if (latest && Date.now() - latest.createdAt.getTime() < 60_000)
+        throw new IdentityError(
+          "RATE_LIMITED",
+          "Wait before requesting another invitation email.",
+        );
+      const sequence = invite.attemptSequence + 1;
+      await tx.insert(identityInvitationAttempts).values({
+        workspaceId: rawWorkspaceId,
+        invitationId: id,
+        sequence,
+        status: "queued",
+        requestedBy: actor.userId,
+      });
+      const [updated] = await tx
+        .update(identityInvitations)
+        .set({ attemptSequence: sequence, deliveryStatus: "queued" })
+        .where(eq(identityInvitations.id, id))
+        .returning();
+      await appendAudit(tx, {
+        workspaceId: ctx.workspaceId,
+        actorUserId: userId(actor.userId),
+        actorKind: "user",
+        action: "identity.invitation.delivery",
+        targetType: "invitation",
+        targetId: id,
+        metadata: { outcome: "queued" },
+      });
+      return {
+        invitation: dto(updated),
+        possibleDuplicate: attempts.some(
+          (attempt) => attempt.status === "unknown",
+        ),
+      };
+    },
+  );
+}
 export async function acceptInvitation(token: string) {
   if (token.length > 512)
     throw new IdentityError(
@@ -251,14 +386,17 @@ export async function acceptInvitation(token: string) {
     );
   const actor = await requireActor();
   const profile = await currentUser();
-  const verified = profile?.emailAddresses
-    .find(
-      (item) =>
-        item.id === profile.primaryEmailAddressId &&
-        item.verification?.status === "verified",
-    )
-    ?.emailAddress.toLowerCase();
-  if (!verified)
+  if (!profile || profile.id !== actor.clerkUserId)
+    throw new IdentityError(
+      "INVITATION_INVALID",
+      "This invitation is invalid or expired.",
+    );
+  const verifiedEmails = new Set(
+    profile.emailAddresses
+      .filter((item) => item.verification?.status === "verified")
+      .map((item) => item.emailAddress.trim().toLowerCase()),
+  );
+  if (!verifiedEmails.size)
     throw new IdentityError(
       "INVITATION_INVALID",
       "Verify your email address before accepting.",
@@ -292,89 +430,97 @@ export async function acceptInvitation(token: string) {
       "INVITATION_INVALID",
       "This invitation is invalid or expired.",
     );
-  return getDb().transaction(async (tx) => {
-    await tx.execute(
-      sql`select id from identity_workspaces where id = ${invite.workspaceId} for update`,
-    );
-    const [row] = await tx
-      .select()
-      .from(identityInvitations)
-      .where(
-        and(
-          eq(identityInvitations.id, invite.id),
-          eq(identityInvitations.workspaceId, invite.workspaceId),
-        ),
-      )
-      .limit(1);
-    if (!row)
-      throw new IdentityError(
-        "INVITATION_INVALID",
-        "This invitation is invalid or expired.",
+  return getDb()
+    .transaction(async (tx) => {
+      await tx.execute(
+        sql`select id from identity_workspaces where id = ${invite.workspaceId} for update`,
       );
-    if (row.email !== verified)
-      throw new IdentityError(
-        "INVITATION_INVALID",
-        "This invitation is invalid or expired.",
-      );
-    const [existing] = await tx
-      .select({ id: identityMemberships.id })
-      .from(identityMemberships)
-      .where(
-        and(
-          eq(identityMemberships.workspaceId, row.workspaceId),
-          eq(identityMemberships.userId, actor.userId),
-        ),
-      )
-      .limit(1);
-    if (row.status === "accepted" && row.acceptedBy === actor.userId)
-      return {
-        workspaceId: row.workspaceId,
-        outcome: "already_accepted",
-        membershipActive: !!existing,
-      };
-    if (row.status !== "pending" || row.expiresAt <= new Date()) {
-      if (row.status === "pending")
+      const [row] = await tx
+        .select()
+        .from(identityInvitations)
+        .where(
+          and(
+            eq(identityInvitations.id, invite.id),
+            eq(identityInvitations.workspaceId, invite.workspaceId),
+          ),
+        )
+        .limit(1);
+      if (!row)
+        throw new IdentityError(
+          "INVITATION_INVALID",
+          "This invitation is invalid or expired.",
+        );
+      if (!verifiedEmails.has(row.email))
+        throw new IdentityError(
+          "INVITATION_INVALID",
+          "This invitation is invalid or expired.",
+        );
+      const [existing] = await tx
+        .select({ id: identityMemberships.id })
+        .from(identityMemberships)
+        .where(
+          and(
+            eq(identityMemberships.workspaceId, row.workspaceId),
+            eq(identityMemberships.userId, actor.userId),
+          ),
+        )
+        .limit(1);
+      if (row.status === "accepted" && row.acceptedBy === actor.userId)
+        return {
+          workspaceId: row.workspaceId,
+          outcome: "already_accepted",
+          membershipActive: !!existing,
+        };
+      if (row.status !== "pending" || row.expiresAt <= new Date()) {
+        if (row.status === "pending")
+          await tx
+            .update(identityInvitations)
+            .set({ status: "expired" })
+            .where(eq(identityInvitations.id, row.id));
+        return { invalid: true as const };
+      }
+      if (!existing)
         await tx
-          .update(identityInvitations)
-          .set({ status: "expired" })
-          .where(eq(identityInvitations.id, row.id));
-      throw new IdentityError(
-        "INVITATION_INVALID",
-        "This invitation is invalid or expired.",
-      );
-    }
-    if (!existing)
+          .insert(identityMemberships)
+          .values({ workspaceId: row.workspaceId, userId: actor.userId })
+          .onConflictDoNothing();
       await tx
-        .insert(identityMemberships)
+        .insert(identityMemberPreferences)
         .values({ workspaceId: row.workspaceId, userId: actor.userId })
         .onConflictDoNothing();
-    await tx
-      .insert(identityMemberPreferences)
-      .values({ workspaceId: row.workspaceId, userId: actor.userId })
-      .onConflictDoNothing();
-    await tx
-      .update(identityInvitations)
-      .set({
-        status: "accepted",
-        acceptedBy: actor.userId,
-        acceptedAt: new Date(),
-      })
-      .where(eq(identityInvitations.id, row.id));
-    await appendAudit(tx, {
-      workspaceId: workspaceId(row.workspaceId),
-      actorUserId: userId(actor.userId),
-      actorKind: "user",
-      action: "identity.invitation.accepted",
-      targetType: "invitation",
-      targetId: row.id,
-      metadata: {},
+      await tx
+        .update(identityInvitations)
+        .set({
+          status: "accepted",
+          acceptedBy: actor.userId,
+          acceptedAt: new Date(),
+        })
+        .where(eq(identityInvitations.id, row.id));
+      await appendAudit(tx, {
+        workspaceId: workspaceId(row.workspaceId),
+        actorUserId: userId(actor.userId),
+        actorKind: "user",
+        action: "identity.invitation.accepted",
+        targetType: "invitation",
+        targetId: row.id,
+        metadata: {},
+      });
+      return {
+        invalid: false as const,
+        workspaceId: row.workspaceId,
+        outcome: existing ? "already_member" : "joined",
+        membershipActive: true,
+      };
+    })
+    .then((result) => {
+      if (result.invalid)
+        throw new IdentityError(
+          "INVITATION_INVALID",
+          "This invitation is invalid or expired.",
+        );
+      const { invalid: _invalid, ...accepted } = result;
+      return accepted;
     });
-    return {
-      workspaceId: row.workspaceId,
-      outcome: existing ? "already_member" : "joined",
-      membershipActive: true,
-    };
-  });
 }
 
 import { identityMemberPreferences } from "@/lib/db/schema";

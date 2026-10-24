@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./server": "./src/server.ts"
+    "./server": "./src/server.ts",
+    "./server-env": "./src/server-env.ts"
   },
   "scripts": {
     "lint": "biome check .",

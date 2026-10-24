@@ -7,6 +7,7 @@ import {
   createInvitation,
   listInvitations,
 } from "@/modules/identity/application/invitations";
+import { parseLimit } from "@/modules/identity/domain/cursor";
 
 const body = z.object({ email: z.string().trim().email().max(254) }).strict();
 function wid(request: Request) {
@@ -16,10 +17,15 @@ function wid(request: Request) {
   return id;
 }
 export const runtime = "nodejs";
-export const GET = identityRoute(async (request) => ({
-  items: await listInvitations(await requireActor(), wid(request)),
-  nextCursor: null,
-}));
+export const GET = identityRoute(async (request) => {
+  const url = new URL(request.url);
+  return listInvitations(
+    await requireActor(),
+    wid(request),
+    url.searchParams.get("cursor") ?? undefined,
+    parseLimit(url.searchParams.get("limit")),
+  );
+});
 export const POST = identityRoute(async (request) => {
   guardMutation(request);
   const input = await readJson(request, body);

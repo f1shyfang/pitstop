@@ -11,6 +11,7 @@ import {
   identityWorkspaces,
   users,
 } from "@/lib/db/schema";
+import { decodeCursor, encodeCursor } from "@/modules/identity/domain/cursor";
 import { userId } from "@/modules/identity/domain/ids";
 export async function getWorkspace(actor: Actor, id: string) {
   const [row] = await getDb()
@@ -97,14 +98,17 @@ export async function renameWorkspace(
     };
   });
 }
-export async function listMembers(actor: Actor, id: string) {
+export async function listMembers(
+  actor: Actor,
+  id: string,
+  rawCursor?: string,
+  pageLimit = 25,
+) {
+  const cursor = decodeCursor(rawCursor, "members");
   return getDb().transaction(async (tx) => {
-    const exists = await tx.execute(
-      sql`select w.id from identity_workspaces w join identity_memberships m on m.workspace_id=w.id where w.id=${id} and m.user_id=${actor.userId} limit 1`,
-    );
-    if (![...exists].length) throw notFound();
     const rows = await tx
       .select({
+        membershipId: identityMemberships.id,
         userId: users.id,
         displayName: users.displayName,
         email: users.email,
@@ -117,19 +121,38 @@ export async function listMembers(actor: Actor, id: string) {
         identityWorkspaces,
         eq(identityWorkspaces.id, identityMemberships.workspaceId),
       )
-      .where(eq(identityMemberships.workspaceId, id))
+      .where(
+        and(
+          eq(identityMemberships.workspaceId, id),
+          sql`exists (select 1 from identity_memberships authorized where authorized.workspace_id = ${id} and authorized.user_id = ${actor.userId})`,
+          ...(cursor
+            ? [
+                sql`(${identityMemberships.joinedAt}, ${identityMemberships.id}) > (${new Date(cursor.t)}::timestamptz, ${cursor.id}::uuid)`,
+              ]
+            : []),
+        ),
+      )
       .orderBy(asc(identityMemberships.joinedAt), asc(identityMemberships.id))
-      .limit(100);
+      .limit(pageLimit + 1);
+    if (!rows.length) throw notFound();
+    const pageRows = rows.slice(0, pageLimit);
     return {
-      items: rows.map((r) => ({
-        id: r.userId,
+      items: pageRows.map((r) => ({
+        id: r.membershipId,
         userId: r.userId,
         displayName: r.displayName,
         email: r.email,
         role: r.owner === r.userId ? "owner" : "member",
         joinedAt: r.joinedAt.toISOString(),
       })),
-      nextCursor: null,
+      nextCursor:
+        rows.length > pageLimit
+          ? encodeCursor(
+              "members",
+              pageRows.at(-1)!.joinedAt,
+              pageRows.at(-1)!.membershipId,
+            )
+          : null,
     };
   });
 }
@@ -264,7 +287,13 @@ export async function transferOwnership(
     return { workspaceId: id, ownerUserId: target, version: updated.version };
   });
 }
-export async function listAudit(actor: Actor, id: string) {
+export async function listAudit(
+  actor: Actor,
+  id: string,
+  rawCursor?: string,
+  pageLimit = 25,
+) {
+  const cursor = decodeCursor(rawCursor, "audit");
   return getDb().transaction(async (tx) => {
     const rows = await tx
       .select({
@@ -287,12 +316,21 @@ export async function listAudit(actor: Actor, id: string) {
         ),
       )
       .leftJoin(users, eq(users.id, identityAuditEvents.actorUserId))
-      .where(eq(identityAuditEvents.workspaceId, id))
+      .where(
+        and(
+          eq(identityAuditEvents.workspaceId, id),
+          ...(cursor
+            ? [
+                sql`(${identityAuditEvents.createdAt}, ${identityAuditEvents.id}) < (${new Date(cursor.t)}::timestamptz, ${cursor.id}::uuid)`,
+              ]
+            : []),
+        ),
+      )
       .orderBy(
         desc(identityAuditEvents.createdAt),
         desc(identityAuditEvents.id),
       )
-      .limit(100);
+      .limit(pageLimit + 1);
     if (!rows.length) {
       const [membership] = await tx
         .select({ id: identityMemberships.id })
@@ -306,8 +344,9 @@ export async function listAudit(actor: Actor, id: string) {
         .limit(1);
       if (!membership) throw notFound();
     }
+    const pageRows = rows.slice(0, pageLimit);
     return {
-      items: rows.map((r) => ({
+      items: pageRows.map((r) => ({
         id: r.id,
         action: r.action,
         targetType: r.targetType,
@@ -317,7 +356,14 @@ export async function listAudit(actor: Actor, id: string) {
         metadata: r.metadata,
         createdAt: r.createdAt.toISOString(),
       })),
-      nextCursor: null,
+      nextCursor:
+        rows.length > pageLimit
+          ? encodeCursor(
+              "audit",
+              pageRows.at(-1)!.createdAt,
+              pageRows.at(-1)!.id,
+            )
+          : null,
     };
   });
 }

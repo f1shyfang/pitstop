@@ -6,24 +6,64 @@ Planning contract extracted from [technical specification](tech-spec.md). Status
 
 ```ts
 export type Role = "owner" | "member";
-export type ErrorCode = "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN"
- | "VALIDATION_ERROR" | "CONFLICT" | "INVITATION_INVALID" | "RATE_LIMITED"
- | "PROVIDER_UNAVAILABLE" | "INTERNAL_ERROR";
-export type ApiSuccess<T> = { data:T; meta:{requestId:string} };
-export type ApiFailure = { error:{code:ErrorCode;message:string;
- requestId:string;fields?:Record<string,string>} };
-export type ApiResult<T> = ApiSuccess<T>|ApiFailure;
-export type Page<T> = {items:T[];nextCursor:string|null};
-export type WorkspaceSummary = {id:string;name:string;role:Role;joinedAt:string};
-export type ActorDto = {id:string;displayName:string|null;imageUrl:string|null;
- email:string|null;timezone:string;region:string|null};
-export type BootstrapDto = {actor:ActorDto;workspaces:WorkspaceSummary[];
- selectedWorkspaceId:string|null;preferenceVersion:number;nextWorkspaceCursor:string|null};
-export type WorkspacePreferencesDto = {language:string;notificationEmailEnabled:boolean;
- failedPosts:boolean;disclosureReview:boolean;version:number};
-export type MemberPreferencesDto = {readyToReview:boolean;dailyDigest:boolean;
- urgentDecisions:boolean;unfinishedWork:boolean;usageCap:boolean;
- socialAccounts:boolean;version:number};
+export type ErrorCode =
+  | "UNAUTHENTICATED"
+  | "NOT_FOUND"
+  | "FORBIDDEN"
+  | "VALIDATION_ERROR"
+  | "CONFLICT"
+  | "INVITATION_INVALID"
+  | "RATE_LIMITED"
+  | "PROVIDER_UNAVAILABLE"
+  | "INTERNAL_ERROR";
+export type ApiSuccess<T> = { data: T; meta: { requestId: string } };
+export type ApiFailure = {
+  error: {
+    code: ErrorCode;
+    message: string;
+    requestId: string;
+    fields?: Record<string, string>;
+  };
+};
+export type ApiResult<T> = ApiSuccess<T> | ApiFailure;
+export type Page<T> = { items: T[]; nextCursor: string | null };
+export type WorkspaceSummary = {
+  id: string;
+  name: string;
+  role: Role;
+  joinedAt: string;
+};
+export type ActorDto = {
+  id: string;
+  displayName: string | null;
+  imageUrl: string | null;
+  email: string | null;
+  timezone: string;
+  region: string | null;
+};
+export type BootstrapDto = {
+  actor: ActorDto;
+  workspaces: WorkspaceSummary[];
+  selectedWorkspaceId: string | null;
+  preferenceVersion: number;
+  nextWorkspaceCursor: string | null;
+};
+export type WorkspacePreferencesDto = {
+  language: string;
+  notificationEmailEnabled: boolean;
+  failedPosts: boolean;
+  disclosureReview: boolean;
+  version: number;
+};
+export type MemberPreferencesDto = {
+  readyToReview: boolean;
+  dailyDigest: boolean;
+  urgentDecisions: boolean;
+  unfinishedWork: boolean;
+  usageCap: boolean;
+  socialAccounts: boolean;
+  version: number;
+};
 ```
 
 UUID strings and ISO UTC timestamps cross HTTP; branded `UserId`/`WorkspaceId` server types import from `@/modules/identity/domain/ids`. Names/email are display data, never identity. Tenant key is database workspace UUID, never Clerk Organization or workspace name. No admin role. Exactly one owner derives from workspace owner pointer plus active membership.
@@ -51,9 +91,18 @@ export function requireWorkspace(actor:Actor,id:string,
 export function withWorkspaceMutation<T>(actor:Actor,id:string,
  required:"member"|"owner",run:(tx:AppTx,ctx:WorkspaceContext)=>Promise<T>):Promise<T>;
 
-// @/lib/audit — supplied tx required; actor/action/metadata validated
+// @/lib/audit — server-only typed action registry; supplied tx required
+export type AuditDomain = "identity"|"brand"|"intelligence"|"planning"|"creative"|
+ "publishing"|"advertising"|"performance"|"billing"|"provisioning";
+export type AuditMetadataRule = {kind:"boolean"}|
+ {kind:"enum";values:readonly [string,...string[]]}|
+ {kind:"fields";values:readonly [string,...string[]]};
+export type AuditActionDefinition = {targetType:string;
+ metadata:Readonly<Record<string,AuditMetadataRule>>};
+export function registerAuditActions<const T extends Readonly<Record<string,AuditActionDefinition>>>(
+ domain:AuditDomain,definitions:T):void; // action suffix => exact target + strict metadata schema
 export type AuditInput = {workspaceId:WorkspaceId;actorUserId:UserId|null;
- actorKind:"user"|"system";action:string;targetType:string;targetId:string;
+ actorKind:"user"|"system";action:string;targetType:string;targetId:string; // opaque,1–120 chars,no controls
  metadata:Record<string,unknown>};
 export function appendAudit(tx:AppTx,event:AuditInput):Promise<void>;
 
@@ -76,16 +125,37 @@ Lock order: workspace UUID ascending (single workspace initially), membership us
 ## Trusted services: `@/lib/jobs/service`
 
 ```ts
-export type JobPurpose = `${"identity"|"brand"|"intelligence"|"planning"|
- "creative"|"publishing"|"advertising"|"performance"|"billing"|"provisioning"}.jobs.run`;
-export type ServiceCapability = Readonly<{purpose:JobPurpose; /* private brand */}>;
-export function requireServiceCapability(request:Request,purpose:JobPurpose):ServiceCapability;
-export function serviceCapabilityForCli(purpose:JobPurpose):ServiceCapability;
-export type ServiceWorkspaceContext = Readonly<{workspaceId:WorkspaceId;
- initiatorUserId:UserId;role:Role;service:ServiceCapability}>;
-export function withServiceWorkspaceMutation<T>(capability:ServiceCapability,
- job:{workspaceId:string;initiatorUserId:string},required:"member"|"owner",
- run:(tx:AppTx,ctx:ServiceWorkspaceContext)=>Promise<T>):Promise<T>;
+export type JobPurpose = `${
+  | "identity"
+  | "brand"
+  | "intelligence"
+  | "planning"
+  | "creative"
+  | "publishing"
+  | "advertising"
+  | "performance"
+  | "billing"
+  | "provisioning"}.jobs.run`;
+export type ServiceCapability = Readonly<{
+  purpose: JobPurpose /* private brand */;
+}>;
+export function requireServiceCapability(
+  request: Request,
+  purpose: JobPurpose,
+): ServiceCapability;
+export function serviceCapabilityForCli(purpose: JobPurpose): ServiceCapability;
+export type ServiceWorkspaceContext = Readonly<{
+  workspaceId: WorkspaceId;
+  initiatorUserId: UserId;
+  role: Role;
+  service: ServiceCapability;
+}>;
+export function withServiceWorkspaceMutation<T>(
+  capability: ServiceCapability,
+  job: { workspaceId: string; initiatorUserId: string },
+  required: "member" | "owner",
+  run: (tx: AppTx, ctx: ServiceWorkspaceContext) => Promise<T>,
+): Promise<T>;
 ```
 
 Capability is constructed server-side after constant-time configured bearer validation and enabled purpose allowlist (`INTERNAL_JOB_TOKEN`, `INTERNAL_JOB_SCOPES`); CLI uses trusted process configuration. Internal route accepts only bounded runner control (limit), never arbitrary workspace/user/provider command. Each domain owns PostgreSQL durable jobs/outboxes, leases/fences and handler. Load workspace/initiator IDs from persisted job, then current membership/required role is checked under the same workspace lock before dispatch. Do not fabricate Actor/session. Domain entitlement/consent checks belong inside that transaction; Performance owns consent generation. External dispatch occurs after commit; completion reconciles persisted lease/evidence through narrow domain helpers and cannot create arbitrary commands. No unauthenticated worker endpoints; no generic service bypass of membership.
@@ -96,15 +166,25 @@ Identity runner purpose `identity.jobs.run`, internal POST `/api/internal/jobs/i
 
 ```ts
 // @/components/providers/workspace-provider
-export type WorkspaceState = {status:"loading"|"ready"|"signed_out"|"error";
- actor:ActorDto|null;workspaces:WorkspaceSummary[];
- selectedWorkspace:WorkspaceSummary|null;generation:number;
- selectWorkspace(id:string):Promise<void>;refresh():Promise<void>;clear():void};
-export function WorkspaceProvider(props:{children:React.ReactNode}):React.ReactNode;
-export function useWorkspace():WorkspaceState;
+export type WorkspaceState = {
+  status: "loading" | "ready" | "signed_out" | "error";
+  actor: ActorDto | null;
+  workspaces: WorkspaceSummary[];
+  selectedWorkspace: WorkspaceSummary | null;
+  generation: number;
+  selectWorkspace(id: string): Promise<void>;
+  refresh(): Promise<void>;
+  clear(): void;
+};
+export function WorkspaceProvider(props: {
+  children: React.ReactNode;
+}): React.ReactNode;
+export function useWorkspace(): WorkspaceState;
 // @/lib/client/api-fetch
-export function apiFetch<T>(path:string,init?:RequestInit):Promise<T>;
-export function useWorkspaceApi():{request<T>(path:string,init?:RequestInit):Promise<T>};
+export function apiFetch<T>(path: string, init?: RequestInit): Promise<T>;
+export function useWorkspaceApi(): {
+  request<T>(path: string, init?: RequestInit): Promise<T>;
+};
 ```
 
 apiFetch unwraps envelopes, same-origin `/api/` only, credentials same-origin/cache no-store, typed errors. Workspace request uses `:workspaceId` placeholder, captures actor/workspace/generation, aborts and rejects stale completion after switch/signout/loss. Workspace UI descendants key by that context; never update B from A's delayed result/toast. Selected workspace is actor preference in DB, validated every bootstrap; fallback earliest joined active workspace/UUID tie-break or null. No fixture localStorage workspace/member/profile state is imported.
