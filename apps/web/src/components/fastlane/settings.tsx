@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { WarmedPanel } from "@/modules/provisioning/client/warmed-panel";
 import { InfoRow, ThemeSwitch } from "./app";
 import { angles, audiences, initialPosts, settingsGroups } from "./data";
 import {
@@ -108,7 +109,7 @@ export function Settings(props: Props) {
       ) : slug === "api" ? (
         <Api />
       ) : slug === "warmed-accounts" ? (
-        <Warmed notify={notify} />
+        <Warmed workspace={workspace} />
       ) : null}
       {modal === "tour" && (
         <Modal
@@ -1036,28 +1037,8 @@ function Api() {
     </section>
   );
 }
-function Warmed({ notify }: { notify: (s: string) => void }) {
-  const [tab, setTab] = useState("TikTok");
-  return (
-    <>
-      <p>
-        Ready-made social accounts a real person has already been using, so the
-        platform shows your posts to the right people from day one.
-      </p>
-      <Pills items={["TikTok", "Instagram"]} value={tab} onChange={setTab} />
-      <Empty
-        title={`No warmed ${tab} accounts yet`}
-        description="Ready-to-post accounts, warmed up for your audience."
-      >
-        <Button
-          onClick={() => notify("Warmed accounts require a live Slowlane plan")}
-        >
-          Get a warmed account
-        </Button>
-      </Empty>
-      <Button href="/settings/billing">See plans</Button>
-    </>
-  );
+function Warmed({ workspace }: { workspace: string }) {
+  return <WarmedPanel workspace={workspace} />;
 }
 function Billing({ notify }: { notify: (s: string) => void }) {
   const [yearly, setYearly] = useState("Monthly");
