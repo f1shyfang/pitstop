@@ -1,17 +1,8 @@
-# PRD Independent Review — Findings and Dispositions
+# PRD review and dispositions
+Final author: GPT-6.1 Sol, medium reasoning. Independent reviewer: GPT-6.1 Sol, medium reasoning, separate agent independent_review.
+Reviewed commit: 7f6bfbaf81219b406c5285f91214c6de0e8265f6. Decision: PASS; no blocking findings.
+Reviewer verified server-resolved membership/owner/operator separation, permanent workspace ownership, cancellation fencing, retained uncertain reservations, fulfillment/refund separation, stable external operations, restricted retries, durable reconciliation, secret boundaries, publishing separation and no-live-effects gates.
+Disposition: accepted. Concrete transaction boundaries, key scope/retention, event authentication/dedup and cancellation races are specified in technical-spec.md.
 
-Reviewer: GPT-6.1 Sol, medium reasoning  
-Decision: Changes requested; all findings dispositioned in the revised PRD  
-Reviewed artifact: `prd.md`
-
-| Priority | Finding | Disposition |
-|---|---|---|
-| P1 | Assignment scope conflicted: destination workspace selection/reassignment coexisted with cross-workspace exclusion. | Accepted. Orders bind to one verified workspace; assignment must target that order workspace. Release/reassignment remains within the same workspace. Cross-workspace transfer is explicitly deferred. |
-| P1 | Cancellation, expiry, refund, and stock release were not tied to order progress. | Accepted. Local stock is released automatically only before external commitment. After submission/acceptance, it remains held until supplier cancellation or reconciliation confirms release. Refund alone does not make delivered stock reusable. |
-| P1 | Timeouts and ambiguous supplier outcomes lacked a recovery state and could lead to duplicate external operations. | Accepted. Add `confirmation_pending`/`reconciliation_required`, retain operation references, block repeat attempts, and permit retries only after authoritative lookup/event resolves the prior operation. |
-| P1 | Owner, member, and operator powers were underspecified. | Accepted. Added an actor/action matrix. Members read their workspace; owners order/cancel eligible requests and assign within their workspace; trusted operator/integration actors add evidenced stock and reconcile provider state. Identity must define operator authorization. |
-| P2 | Catalog freshness was undefined. | Accepted. Offers track source verification time; a configurable freshness limit marks stale offers unavailable and price/stock are revalidated before commitment. |
-| P2 | Idempotency did not cover changed input for a reused key, repeated assignment, or duplicate/out-of-order events. | Accepted. Mismatched key reuse is rejected; repeated assignments/releases and duplicate events are no-ops; stale events cannot regress confirmed state. |
-| P2 | Quantity and supplier reservation authority were ambiguous. | Accepted. MVP quantity is exactly one. If atomic supplier reservation cannot be guaranteed, availability is explicitly indicative and no particular unit is promised before supplier confirmation. |
-
-The revised PRD retains blockers for supplier, billing, identity, publishing, and policy contracts. Adapter presence or test fixtures do not satisfy live provider acceptance.
+## Earlier input provenance
+A GPT-6 Luna draft and a prior independent GPT-6.1 Sol medium review existed at branch head 5349e543fbd8b5660c20965e533ea14a0273349b. Those are input history only; final PRD is independently authored by Sol and newly reviewed, not relabelled. Earlier review identified contradictory destination workspace, ambiguous cancellation/refund stock release, uncertain supplier recovery and owner/operator authority. Final author independently resolved these through immutable order workspace, orthogonal payment/fulfillment/recovery states, dispatch fencing and evidence-based reconciliation, and separate service capabilities. Freshness, quantity one and changed-key rejection remain explicit.
