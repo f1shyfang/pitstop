@@ -1,13 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Composer, UploadArea } from "./app";
 import {
   type Format,
   formats,
-  initialPosts,
-  type Post,
   studioTabs,
 } from "./data";
 import {
@@ -21,8 +19,31 @@ import {
   Pills,
   ReferenceImage,
   Tabs,
-  useStored,
 } from "./ui";
+import {
+  type CreativeMediaRecord,
+  useWorkspace,
+  useWorkspaceApi,
+  uploadCreativeMedia,
+} from "@/modules/creative/client/workspace-client";
+
+type StudioCreative = {
+  id: string;
+  title: string;
+  formatKey: string;
+  modeKey: string;
+  version: number;
+  createdAt: string;
+};
+
+type CreativeCapability = {
+  formatKey: string;
+  modeKey: string;
+  available: boolean;
+  reason?: string;
+  models?: { id: string; label: string; operation: "image" | "video" }[];
+  options?: string[];
+};
 
 export function Studio({
   path,
@@ -31,14 +52,37 @@ export function Studio({
   path: string;
   notify: (s: string) => void;
 }) {
-  const [posts, setPosts] = useStored("posts", initialPosts);
-  const [selected, setSelected] = useState<Post | null>(null);
+  const api = useWorkspaceApi();
+  const workspace = useWorkspace();
+  const [creatives, setCreatives] = useState<StudioCreative[]>([]);
+  const [listLoading, setListLoading] = useState(true);
+  const [listError, setListError] = useState("");
+  const [selected, setSelected] = useState<StudioCreative | null>(null);
+  const loadCreatives = async () => {
+    setListLoading(true);
+    try {
+      const result = await api.request<StudioCreative[]>(
+        "/api/creative/creatives?limit=100",
+      );
+      setCreatives(Array.isArray(result) ? result : []);
+      setListError("");
+    } catch (error) {
+      setCreatives([]);
+      setListError(apiMessage(error));
+    } finally {
+      setListLoading(false);
+    }
+  };
+  useEffect(() => {
+    void loadCreatives();
+  }, [api]);
   if (path.startsWith("/studio/create/"))
     return (
       <Builder
         key={path}
         slug={path.split("/").pop() || "slideshow"}
         notify={notify}
+        onSaved={() => void loadCreatives()}
       />
     );
   if (path === "/studio/influencers") return <Influencers notify={notify} />;
@@ -47,13 +91,21 @@ export function Studio({
       <PageHeader title="Studio">
         {path === "/studio" && (
           <span className="muted">
-            harbourhack · EdTech / courses / tutoring / coaching · 610 credits
+            {workspace.status === "ready" && workspace.name
+              ? workspace.name
+              : "Workspace data is resolved by your signed-in session."}
           </span>
         )}
       </PageHeader>
       <Tabs items={studioTabs} current={path} />
       {path === "/studio/library" ? (
-        <Library posts={posts} onSelect={setSelected} />
+        <Library
+          creatives={creatives}
+          loading={listLoading}
+          error={listError}
+          onSelect={setSelected}
+          onRefresh={loadCreatives}
+        />
       ) : path === "/studio/create" ? (
         <Catalog />
       ) : (
@@ -71,9 +123,9 @@ export function Studio({
           </section>
           <nav className="shelf-links">
             {[
-              ["Competitor ads", "remix", "studio-competitor-ads", "0"],
-              ["Formats", "grid", "studio-formats", "46"],
-              ["Trending", "trend", "studio-trending", "60"],
+              ["Competitor ads", "remix", "studio-competitor-ads", ""],
+              ["Formats", "grid", "studio-formats", ""],
+              ["Trending", "trend", "studio-trending", ""],
               ["Your latest", "clock", "studio-latest", ""],
             ].map(([text, icon, id, count]) => (
               <a href={`#${id}`} className="button pill" key={id}>
@@ -85,25 +137,18 @@ export function Studio({
           <section className="studio-section" id="studio-competitor-ads">
             <h2>Remix a competitor ad</h2>
             <p>Ads your competitors are running</p>
-            <div className="surface competitor-inline">
-              <strong>Watch another competitor</strong>
-              <Button href="/brand/competitors">
-                <Icon name="plus" size={16} /> Add a competitor
-              </Button>
-              <span className="muted">4 of 12</span>
-              <Button href="/brand/competitors">All 4 competitors ›</Button>
-            </div>
             <div className="surface quiet-empty">
-              No competitor ads on file yet. On your trial Relay reads each
-              competitor&apos;s Meta ads once. A plan checks them every week.
+              Competitor ads appear here when the Intelligence source is
+              connected. No competitor evidence is available in this workspace
+              yet.
             </div>
           </section>
           <section className="studio-section" id="studio-formats">
             <h2>
-              Content formats <span className="tag">46</span>
+              Content formats
             </h2>
             <p>Every format you can make. Pick one to start it.</p>
-            <Catalog overview />
+          <Catalog overview />
           </section>
           <Trending />
           <section className="studio-section" id="studio-latest">
@@ -114,7 +159,23 @@ export function Studio({
               </div>
               <Button href="/studio/library">Library ›</Button>
             </div>
-            <PostGrid posts={posts.slice(0, 6)} onSelect={setSelected} />
+            {listError ? (
+              <Empty
+                title="Workspace drafts are unavailable"
+                description={listError}
+              >
+                <Button onClick={() => void loadCreatives()}>Try again</Button>
+              </Empty>
+            ) : listLoading ? (
+              <div className="surface" role="status">Loading workspace drafts…</div>
+            ) : creatives.length ? (
+              <PostGrid creatives={creatives.slice(0, 6)} onSelect={setSelected} />
+            ) : (
+              <Empty
+                title="No saved drafts yet"
+                description="Drafts you save in Studio will appear here. No sample posts are loaded into this workspace."
+              />
+            )}
           </section>
         </>
       )}
@@ -122,17 +183,8 @@ export function Studio({
         <PostDetail
           post={selected}
           onClose={() => setSelected(null)}
-          onSave={(p) => {
-            setPosts((prev) =>
-              prev.map((item) => (item.id === p.id ? p : item)),
-            );
-            setSelected(p);
-          }}
-          onDelete={() => {
-            setPosts((prev) => prev.filter((p) => p.id !== selected.id));
-            setSelected(null);
-            notify("Post removed from local library");
-          }}
+          api={api}
+          onSaved={() => void loadCreatives()}
           notify={notify}
         />
       )}
