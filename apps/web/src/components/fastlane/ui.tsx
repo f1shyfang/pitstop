@@ -126,10 +126,10 @@ export function Logo() {
       height="27"
       viewBox="0 0 88 44"
       fill="currentColor"
-      aria-label="Fastlane"
+      aria-label="Slowlane"
       role="img"
     >
-      <path d="M23 5h61L75 16H39L27 25H8L23 14h14l5-4H19ZM17 29h23l10-9h19L57 33H31L17 41H0Z" />
+      <path d="M27 5h57l-9 9H36l-5 5h33l6 6-13 16H0l9-9h39l5-5H20l-6-6Z" />
     </svg>
   );
 }
@@ -405,7 +405,7 @@ export function Notice() {
   return (
     <div className="plan-notice">
       <strong>Plan ended.</strong>
-      <p>Senna can&apos;t chat or make changes until the plan is restored.</p>
+      <p>Relay can&apos;t chat or make changes until the plan is restored.</p>
       <Button href="/settings/billing">Pick a plan</Button>
     </div>
   );

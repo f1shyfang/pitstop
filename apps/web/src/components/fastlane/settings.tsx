@@ -65,8 +65,8 @@ export function Settings(props: Props) {
           </div>
           <section className="surface section-space">
             <InfoRow
-              title="Tour of Fastlane"
-              description="A one-minute look at Home, Strategy, Studio, Radar and Brand, led by Senna."
+              title="Tour of Slowlane"
+              description="A one-minute look at Home, Strategy, Studio, Radar and Brand, led by Relay."
             >
               <Button
                 onClick={() => {
@@ -112,18 +112,18 @@ export function Settings(props: Props) {
       ) : null}
       {modal === "tour" && (
         <Modal
-          title={`Tour of Fastlane · ${tour + 1} of 5`}
+          title={`Tour of Slowlane · ${tour + 1} of 5`}
           onClose={() => setModal("")}
         >
           <h2>{["Home", "Strategy", "Studio", "Radar", "Brand"][tour]}</h2>
           <p>
             {
               [
-                "The one thing that needs you, your pace, and what Senna is doing.",
+                "The one thing that needs you, your pace, and what Relay is doing.",
                 "Plan campaigns for your audience and see what’s coming up in your calendar.",
                 "Pick a format, make a post, and find every piece in your Library.",
                 "See the Meta ads your competitors are running.",
-                "The facts, products and voice Senna uses before making anything.",
+                "The facts, products and voice Relay uses before making anything.",
               ][tour]
             }
           </p>
@@ -150,7 +150,7 @@ function Language() {
   return (
     <section className="surface">
       <h2 className="label">Language</h2>
-      <p>The language Senna writes your posts in.</p>
+      <p>The language Relay writes your posts in.</p>
       <label className="sr-only" htmlFor="language">
         Language
       </label>
@@ -180,7 +180,7 @@ function Language() {
           <option key={l}>{l}</option>
         ))}
       </select>
-      <p className="muted">Senna writes the next piece in the new language.</p>
+      <p className="muted">Relay writes the next piece in the new language.</p>
     </section>
   );
 }
@@ -326,7 +326,7 @@ function PostChoices() {
         <h2 className="label">Text on your posts</h2>
         <h2>Spoken captions</h2>
         <p>
-          The words Senna puts on a video as they are spoken. Used on every new
+          The words Relay puts on a video as they are spoken. Used on every new
           video with a voice.
         </p>
         <div className="caption-choices">
@@ -362,7 +362,7 @@ function PostChoices() {
         </div>
         <h3>Post text style</h3>
         <p>
-          The text on slideshows, wall of text and hook videos. Senna mixes the
+          The text on slideshows, wall of text and hook videos. Relay mixes the
           styles you tick. With none ticked, each format keeps its own.
         </p>
         <div className="pills">
@@ -415,7 +415,7 @@ function PostLabels() {
         <Toggle label="TikTok made with AI label" value={ai} onChange={setAi} />
       </InfoRow>
       <InfoRow title="Instagram" description="Instagram adds this itself">
-        <span className="tag">Not sent by Fastlane yet</span>
+        <span className="tag">Not sent by Slowlane yet</span>
       </InfoRow>
       <InfoRow title="YouTube" description="Saved for when we send it">
         <span className="tag">Not offered</span>
@@ -432,7 +432,7 @@ function PostLabels() {
         />
       </InfoRow>
       <p>
-        Senna never turns a label on. Defaults apply to new posts, and a
+        Relay never turns a label on. Defaults apply to new posts, and a
         campaign post can differ on its campaign&apos;s page.
       </p>
     </section>
@@ -450,8 +450,8 @@ function Agent() {
   return (
     <section className="surface">
       <p>
-        Turn a place on and Senna posts work you approved there without asking
-        again, up to a daily limit you set. Off, Senna asks before every post.
+        Turn a place on and Relay posts work you approved there without asking
+        again, up to a daily limit you set. Off, Relay asks before every post.
       </p>
       {[
         "TikTok (direct)",
@@ -635,8 +635,8 @@ function Account({ notify }: { notify: (s: string) => void }) {
         <Modal title={modal} onClose={() => setModal("")}>
           <p>
             {modal === "Classic app"
-              ? "The classic Fastlane app is a separate application. This replica covers the current interface."
-              : "Account security and session actions require a live authentication service. This local replica does not change your Fastlane account."}
+              ? "The classic Slowlane app is a separate application. This replica covers the current interface."
+              : "Account security and session actions require a live authentication service. This local replica does not change your source account."}
           </p>
           <Button onClick={() => setModal("")}>Done</Button>
         </Modal>
@@ -744,7 +744,7 @@ function Members({ notify }: { notify: (s: string) => void }) {
       <section className="surface section-space">
         <h2 className="label">Add someone</h2>
         <p>
-          If their Fastlane account can join now, you confirm and they are in.
+          If their Slowlane account can join now, you confirm and they are in.
           Anyone else gets an email link that works for 14 days.
         </p>
         <form
@@ -780,7 +780,7 @@ function Members({ notify }: { notify: (s: string) => void }) {
                 "Make and edit pieces",
                 "Approve and reject cards",
                 "Use the workspace credits",
-                "Start threads with Senna",
+                "Start threads with Relay",
                 "Turn auto-publish on or off",
                 "Change the language and preferences",
               ].map((t) => (
@@ -817,7 +817,7 @@ function Activity() {
       <Pills
         items={[
           "All",
-          "Senna",
+          "Relay",
           "You",
           "Autopilot",
           "Corrections",
@@ -894,7 +894,7 @@ function Integrations({
     return (
       <section className="surface">
         <h2>Meta ad account</h2>
-        <p>Senna runs paid posts from it.</p>
+        <p>Relay runs paid posts from it.</p>
         <Empty
           title="Connect a Meta ad account"
           description="Available on paid plans."
@@ -906,7 +906,7 @@ function Integrations({
   return (
     <>
       <section className="surface section-space">
-        <h2 className="label">Where Senna posts · 1 of 0 connected</h2>
+        <h2 className="label">Where Relay posts · 1 of 0 connected</h2>
         {["TikTok", "Instagram", "YouTube", "LinkedIn"].map((platform, i) => (
           <InfoRow
             key={platform}
@@ -935,7 +935,7 @@ function Integrations({
         <h2 className="label">Ads</h2>
         <InfoRow
           title="Meta ad account"
-          description="Senna runs paid posts from it"
+          description="Relay runs paid posts from it"
         >
           <Button href="/settings/integrations/ad-account">
             On paid plans ›
@@ -1018,7 +1018,7 @@ function Integrations({
 function Api() {
   return (
     <section className="surface">
-      <p>API keys let your own apps and scripts use Fastlane.</p>
+      <p>API keys let your own apps and scripts use Slowlane.</p>
       <h2>Keys come with a paid plan</h2>
       <p>Pick a plan to make keys for your own apps and scripts.</p>
       <Button href="/settings/billing" className="dark">
@@ -1050,7 +1050,7 @@ function Warmed({ notify }: { notify: (s: string) => void }) {
         description="Ready-to-post accounts, warmed up for your audience."
       >
         <Button
-          onClick={() => notify("Warmed accounts require a live Fastlane plan")}
+          onClick={() => notify("Warmed accounts require a live Slowlane plan")}
         >
           Get a warmed account
         </Button>
@@ -1102,7 +1102,7 @@ function Billing({ notify }: { notify: (s: string) => void }) {
           ended.
         </h2>
         <p>
-          Senna has stopped and nothing publishes. Your content, settings and
+          Relay has stopped and nothing publishes. Your content, settings and
           connected accounts are all still here. Pick a plan to keep going.
         </p>
       </section>
@@ -1142,7 +1142,7 @@ function Billing({ notify }: { notify: (s: string) => void }) {
               <DotText text={p.videos} height={22} /> 5-second generated videos
             </div>
             <p>{p.credits} credits a month</p>
-            <p className="plan-fuel">• Senna&apos;s fuel: {p.fuel}</p>
+            <p className="plan-fuel">• Relay&apos;s fuel: {p.fuel}</p>
             <Button
               className={p.name === "Growth" ? "dark" : ""}
               onClick={() => setCheckout(p.name)}
@@ -1265,7 +1265,7 @@ function Billing({ notify }: { notify: (s: string) => void }) {
           </div>
           <div>
             <h3>
-              Senna&apos;s fuel used <span className="muted">0%</span>
+              Relay&apos;s fuel used <span className="muted">0%</span>
             </h3>
             <progress max="100" value="0" />
             <p>Plan ended. Chats and planning use it; posts use credits.</p>
@@ -1343,8 +1343,8 @@ function Billing({ notify }: { notify: (s: string) => void }) {
         >
           <p>
             {checkout === "Invoices"
-              ? "Invoices are available through the live Fastlane billing portal."
-              : "Payments and subscriptions are not connected in this local replica. Your original Fastlane plan has not changed."}
+              ? "Invoices are available through the live Slowlane billing portal."
+              : "Payments and subscriptions are not connected in this local replica. Your source account plan has not changed."}
           </p>
           <Button className="dark" onClick={() => setCheckout("")}>
             Done

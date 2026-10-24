@@ -1,4 +1,4 @@
-# Fastlane replica
+# Slowlane
 <!-- impeccable:product-schema 1 -->
 
 ## Platform
@@ -15,3 +15,9 @@ The signed-in Fastlane UI visible in Firefox is the binding visual reference. Re
 
 ## Evidence on Hand
 Firefox screenshots and accessibility observations of the authenticated reference. Images in public/references are captured reference material for the local replica. No production account data is modified.
+
+## App branding
+
+The deployed replica is named Slowlane. Its angular S mark keeps the source logo’s wide proportions, forward slant, solid silhouette, and current-color treatment. Preserve existing browser-storage keys so saved replica edits survive the rename. Source screenshots, provenance, and external service links retain their original attribution.
+
+The assistant is named Relay throughout the app, including navigation, chat, settings, help text, and metadata.

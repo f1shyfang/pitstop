@@ -74,14 +74,14 @@ export function Extras({
             <input
               aria-label="Referral link"
               readOnly
-              value="https://usefastlane.ai?atp=michael"
+              value="https://slowlane-zeta.vercel.app/?atp=michael"
             />
             <Button
               className="dark"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(
-                    "https://usefastlane.ai?atp=michael",
+                    "https://slowlane-zeta.vercel.app/?atp=michael",
                   );
                   setCopied(true);
                   notify("Referral link copied");
@@ -96,7 +96,7 @@ export function Extras({
         </section>
         <section className="form-panel section-space">
           <div className="split-heading">
-            <h2>✓ Fastlane totals</h2>
+            <h2>✓ Slowlane totals</h2>
             <span>All time</span>
           </div>
           <div className="referral-totals">
@@ -113,7 +113,7 @@ export function Extras({
             ))}
           </div>
           <p className="referral-note">
-            Fastlane totals above are authoritative. The embedded dashboard
+            Slowlane totals above are authoritative. The embedded dashboard
             remains available for customer aliases, sales, payouts, coupons, and
             resources.
           </p>
@@ -168,7 +168,7 @@ export function Extras({
                   kind === "Bug"
                     ? "What happened, and what did you expect?"
                     : kind === "Idea"
-                      ? "What would make Fastlane better for you?"
+                      ? "What would make Slowlane better for you?"
                       : "What would you like to know?"
                 }
                 value={feedback}
@@ -191,7 +191,7 @@ export function Extras({
           </section>
         ) : (
           <section className="surface section-space">
-            <h2>Welcome to the new Fastlane</h2>
+            <h2>Welcome to the new Slowlane</h2>
             <p className="muted">24 October 2026</p>
             <p>
               Home, Strategy, Studio, Radar and Brand bring your work together

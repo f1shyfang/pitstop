@@ -334,11 +334,11 @@ export const settingsGroups = [
     ],
   },
   {
-    title: "Senna",
+    title: "Relay",
     items: [
       [
         "What runs without you",
-        "What Senna does alone and what waits for you.",
+        "What Relay does alone and what waits for you.",
         "agent",
       ],
       [
@@ -418,7 +418,7 @@ export const brandFields = [
     fields: [
       [
         "Logo",
-        "Senna has it on file and puts it in static ads where a logo fits.",
+        "Relay has it on file and puts it in static ads where a logo fits.",
       ],
       ["Colours", "Navy"],
       ["Other links", "Not set"],

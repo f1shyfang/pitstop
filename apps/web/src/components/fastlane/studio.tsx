@@ -59,7 +59,7 @@ export function Studio({
       ) : (
         <>
           <section className="studio-hero">
-            <h2>What should Senna make for harbourhack?</h2>
+            <h2>What should Relay make for harbourhack?</h2>
             <p>
               Tell him, or pick an ad, a format or a trending post below. He
               shows the price before anything is made.
@@ -94,7 +94,7 @@ export function Studio({
               <Button href="/brand/competitors">All 4 competitors ›</Button>
             </div>
             <div className="surface quiet-empty">
-              No competitor ads on file yet. On your trial Senna reads each
+              No competitor ads on file yet. On your trial Relay reads each
               competitor&apos;s Meta ads once. A plan checks them every week.
             </div>
           </section>
@@ -447,14 +447,14 @@ function PostDetail({
           {mode === "preview" && (
             <div className="inline-notice">
               This is the captured post preview. The original video is stored in
-              Fastlane.
+              the source app.
             </div>
           )}
           {mode === "download" && (
             <div className="inline-notice">
               <p>
-                The original video is stored in Fastlane. You can export this
-                post&apos;s caption from the replica.
+                The original video is stored in the source app. You can export
+                this post&apos;s caption from the replica.
               </p>
               <Button
                 onClick={() => {
@@ -463,7 +463,7 @@ function PostDetail({
                     new Blob([caption], { type: "text/plain" }),
                   );
                   a.href = url;
-                  a.download = "fastlane-caption.txt";
+                  a.download = "slowlane-caption.txt";
                   a.click();
                   URL.revokeObjectURL(url);
                   setMode("");
@@ -869,7 +869,7 @@ function Influencers({ notify }: { notify: (s: string) => void }) {
       </div>
       <Empty
         title="Make your first influencer"
-        description="Pick a few traits and Senna trains a person who keeps the same face in every image and video you make of them."
+        description="Pick a few traits and Relay trains a person who keeps the same face in every image and video you make of them."
       >
         <Button className="dark" onClick={() => setOpen(true)}>
           <Icon name="plus" /> New influencer

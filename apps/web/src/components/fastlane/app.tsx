@@ -20,16 +20,20 @@ import {
   useStored,
 } from "./ui";
 
-export default function Fastlane() {
+export default function Slowlane() {
   const path = usePathname();
   const router = useRouter();
   const [dark, setDark] = useStored("dark", false);
   const [workspace, setWorkspace] = useStored("workspace", "harbourhack");
   const [menu, setMenu] = useState("");
-  const [chatTitle, setChatTitle] = useStored(
+  const [storedChatTitle, setChatTitle] = useStored(
     "chatTitle",
-    "Welcome to the new Fastlane",
+    "Welcome to the new Slowlane",
   );
+  const chatTitle =
+    storedChatTitle === "Welcome to the new Fastlane"
+      ? "Welcome to the new Slowlane"
+      : storedChatTitle;
   const [mobile, setMobile] = useState(false);
   const [toast, setToast] = useState("");
   const notify = (message: string) => setToast(message);
@@ -42,7 +46,7 @@ export default function Fastlane() {
     setMenu("");
     setMobile(false);
     document.getElementById("v2-main")?.scrollTo(0, 0);
-    document.title = `${path === "/" || path === "/home" ? "Home" : path.split("/").filter(Boolean).pop()?.replaceAll("-", " ") || "Home"} · Fastlane`;
+    document.title = `${path === "/" || path === "/home" ? "Home" : path.split("/").filter(Boolean).pop()?.replaceAll("-", " ") || "Home"} · Slowlane`;
   }, [path]);
   const home = path === "/" || path === "/home";
   const thread = path.startsWith("/home/");
@@ -141,7 +145,7 @@ export default function Fastlane() {
           <span>
             Start a chat with
             <br />
-            Senna
+            Relay
           </span>
         </Link>
         <div className="recent">
@@ -153,12 +157,12 @@ export default function Fastlane() {
                 : chatTitle}{" "}
               <time className="matrix">10:11p</time>
             </span>
-            <p>Hi Michael, I&apos;m Senna. Wel...</p>
+            <p>Hi Michael, I&apos;m Relay. Wel...</p>
           </Link>
           <button
             className="recent-more"
             type="button"
-            aria-label="More for Welcome to the new Fastlane"
+            aria-label="More for Welcome to the new Slowlane"
             onClick={() => setMenu(menu === "thread" ? "" : "thread")}
           >
             ···
@@ -201,7 +205,7 @@ export default function Fastlane() {
           </div>
           <Link href="/settings/billing" className="senna-status">
             <span>
-              Senna <strong>Stopped</strong>
+              Relay <strong>Stopped</strong>
             </span>
             <small>Plan ended</small>
           </Link>
@@ -271,8 +275,7 @@ export default function Fastlane() {
       {menu === "signout" && (
         <Modal title="Sign out" onClose={() => setMenu("")}>
           <p>
-            This replica runs locally. Your Fastlane session in Firefox stays
-            signed in.
+            Slowlane runs independently. Your source account stays signed in.
           </p>
           <Button
             onClick={() => {
@@ -361,7 +364,7 @@ function Home({
             <DotText text="10:58 PM" height={20} />
             <small>Sat 24 Oct · {workspace} · 610 credits · Plan ended</small>
           </div>
-          <Button href="/home/new">Ask Senna</Button>
+          <Button href="/home/new">Ask Relay</Button>
           <ThemeSwitch dark={dark} setDark={setDark} />
         </div>
       </header>
@@ -395,7 +398,7 @@ function Home({
             <div className="metric">
               <span className="label">Ad spend this week</span>
               <p>None</p>
-              <small>No ads running. Senna can add them to a campaign.</small>
+              <small>No ads running. Relay can add them to a campaign.</small>
             </div>
             <div className="metric">
               <span className="label">Credits</span>
@@ -407,7 +410,7 @@ function Home({
       <div className="senna-space">
         <section className="senna-now">
           <div>
-            <span className="label">Senna now</span>
+            <span className="label">Relay now</span>
             <Link href="/home/new">Open chat ›</Link>
           </div>
           <div className="senna-portrait">
@@ -539,14 +542,14 @@ export function Composer({ large = false }: { large?: boolean }) {
           </span>
         )}
         <textarea
-          aria-label="Message Senna"
+          aria-label="Message Relay"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           rows={large ? 3 : 1}
           placeholder={
             large
-              ? `Describe the ${tool.toLowerCase() || "post"}. Senna prices it for you to approve.`
-              : "Ask Senna for an ad, a campaign, or anything about Fastlane"
+              ? `Describe the ${tool.toLowerCase() || "post"}. Relay prices it for you to approve.`
+              : "Ask Relay for an ad, a campaign, or anything about Slowlane"
           }
         />
         {!large && (
@@ -613,17 +616,17 @@ function Thread({ welcome }: { welcome: boolean }) {
   return (
     <>
       <PageHeader
-        title={welcome ? "Welcome to the new Fastlane" : "New chat"}
+        title={welcome ? "Welcome to the new Slowlane" : "New chat"}
       />
       <div className="thread-body">
         {welcome ? (
           <>
             <span className="senna-message-label">
-              <Logo /> Senna
+              <Logo /> Relay
             </span>
-            <h2>Hi Michael, I&apos;m Senna.</h2>
+            <h2>Hi Michael, I&apos;m Relay.</h2>
             <p>
-              Welcome to the new Fastlane. We moved your workspace over. Below
+              Welcome to the new Slowlane. We moved your workspace over. Below
               is what you can see here, and what is still in classic.
             </p>
             <div className="thread-links">
@@ -659,7 +662,7 @@ function Thread({ welcome }: { welcome: boolean }) {
           <div className="chat-welcome">
             <Logo />
             <h2>What should we work on?</h2>
-            <p>Ask Senna for an ad, a campaign, or anything about Fastlane.</p>
+            <p>Ask Relay for an ad, a campaign, or anything about Slowlane.</p>
           </div>
         )}
       </div>

@@ -1,5 +1,5 @@
 ---
-name: Fastlane
+name: Slowlane
 description: A faithful authenticated Fastlane creative workspace.
 colors:
   ground: "#f1eee8"
@@ -74,13 +74,13 @@ components:
     padding: "24px"
 ---
 
-# Design System: Fastlane
+# Design System: Slowlane
 
 ## Overview
 
-**Creative North Star: "The Fastlane Operating Desk"**
+**Creative North Star: "The Slowlane Operating Desk"**
 
-Fastlane is a warm, tactile operating desk for creative work. Its authenticated reference is the visual authority: paper-like panels, quiet dotted canvas, compact Inter labels, orange emphasis, and visibly raised controls. The interface keeps substantial navigation and working content together without turning the workspace into a marketing page.
+Slowlane is a warm, tactile operating desk for creative work. Its authenticated reference is the visual authority: paper-like panels, quiet dotted canvas, compact Inter labels, orange emphasis, and visibly raised controls. The interface keeps substantial navigation and working content together without turning the workspace into a marketing page.
 
 This is an extracted implementation contract, not a redesign proposal. The source of truth is `src/app/globals.css` and `src/components/fastlane/`; reference evidence is in `.impeccable/review/`. The binding reproduction direction supplies the descriptive language below.
 
@@ -178,3 +178,7 @@ Centered dialogs and right-side drawers retain paper surfaces, thin borders, and
 - **Don't** substitute repeated artwork for distinct format and library media.
 - **Don't** imply that a payment, generation, publication, or security action completed without its integration.
 - **Don't** remove keyboard focus visibility or the mobile navigation drawer.
+
+## Slowlane branding
+
+The app name is Slowlane. The shared logo and browser icon use a solid, angular S with the original mark’s wide proportions, forward slant, and black/current-color treatment. Historical source references retain Fastlane attribution.

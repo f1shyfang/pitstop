@@ -52,8 +52,8 @@ export function Brand({
           </h2>
           <p>
             {path.endsWith("demo-videos")
-              ? "A demo video is a short clip of your product in use. Senna opens it with a hook to make video hook posts."
-              : "Your logo, product photos, past ads and footage. Senna sorts each file. Change any it got wrong."}
+              ? "A demo video is a short clip of your product in use. Relay opens it with a hook to make video hook posts."
+              : "Your logo, product photos, past ads and footage. Relay sorts each file. Change any it got wrong."}
           </p>
           <MediaUpload
             kind={path.endsWith("demo-videos") ? "demo" : "photos"}
@@ -81,7 +81,7 @@ function Profile({ notify }: { notify: (s: string) => void }) {
   return (
     <>
       <p className="brand-intro">
-        Senna reads these before making anything. Change one here, or ask Senna
+        Relay reads these before making anything. Change one here, or ask Relay
         in a thread.
       </p>
       {brandFields.map((group) => (
@@ -90,7 +90,7 @@ function Profile({ notify }: { notify: (s: string) => void }) {
           <div className="surface field-list">
             {group.title === "Proof" && (
               <p className="field-note">
-                Real words and numbers Senna may print. It never invents a
+                Real words and numbers Relay may print. It never invents a
                 review, a figure or a date.
               </p>
             )}
@@ -116,7 +116,7 @@ function Profile({ notify }: { notify: (s: string) => void }) {
         <h2 className="label">Tone and voice</h2>
         <div className="surface">
           <p className="field-note">
-            Every caption, script and remix Senna writes follows these.
+            Every caption, script and remix Relay writes follows these.
           </p>
           <Rules type="Do" />
           <Rules type="Don't" />
@@ -125,7 +125,7 @@ function Profile({ notify }: { notify: (s: string) => void }) {
       <section className="surface section-space">
         <h2>Current promotion</h2>
         <p>
-          Senna uses your exact words when an original ad has a promotion. You
+          Relay uses your exact words when an original ad has a promotion. You
           can change or remove them on each remix.
         </p>
         <p>{offer.text ? offer.text : "No promotion saved."}</p>
@@ -168,14 +168,14 @@ function Profile({ notify }: { notify: (s: string) => void }) {
         </div>
       </section>
       <section className="surface section-space">
-        <h2>How Senna says your names</h2>
+        <h2>How Relay says your names</h2>
         <p>
           Videos with a voice say each name this way. Check it, write it
           yourself, or record it.
         </p>
         <InfoRow
           title="harbourhack"
-          description={`Senna suggests saying it like ${pronunciation} (HAR rhymes with car and far, never with hair). Right?`}
+          description={`Relay suggests saying it like ${pronunciation} (HAR rhymes with car and far, never with hair). Right?`}
         >
           <Button onClick={() => notify("Pronunciation confirmed locally")}>
             Yes
@@ -203,7 +203,7 @@ function Profile({ notify }: { notify: (s: string) => void }) {
         <h2>Website</h2>
         <InfoRow
           title={values.Website || "https://harbourhack.com"}
-          description="The site Senna reads to learn what you sell."
+          description="The site Relay reads to learn what you sell."
         >
           <Button
             onClick={() => {
@@ -215,7 +215,7 @@ function Profile({ notify }: { notify: (s: string) => void }) {
           </Button>
           <Button
             onClick={() =>
-              notify("Refreshing the profile requires the Fastlane service")
+              notify("Refreshing the profile requires the Slowlane service")
             }
           >
             Refresh brand profile
@@ -378,7 +378,7 @@ export function Competitors({ notify }: { notify: (s: string) => void }) {
             }}
           >
             <p>
-              Add a name or a site. Senna uses these to understand your space.
+              Add a name or a site. Relay uses these to understand your space.
             </p>
             <label>
               Name
@@ -439,7 +439,7 @@ function Products({ notify }: { notify: (s: string) => void }) {
           onChange={setType}
         />
         <p>
-          Senna puts your real product in your ads. The Main image is used
+          Relay puts your real product in your ads. The Main image is used
           first.
         </p>
         {type === "A service" && (
@@ -479,7 +479,7 @@ function Products({ notify }: { notify: (s: string) => void }) {
           ))
         ) : (
           <p>
-            No products on file yet. Add one with a photo and Senna puts it in
+            No products on file yet. Add one with a photo and Relay puts it in
             your ads.
           </p>
         )}

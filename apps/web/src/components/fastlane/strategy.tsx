@@ -85,7 +85,7 @@ export function Strategy({
         <section className="surface first-campaign">
           <h2>Plan your first campaign</h2>
           <p>
-            Pick who it should reach. Senna drafts the posts and you approve
+            Pick who it should reach. Relay drafts the posts and you approve
             them before anything goes out.
           </p>
           <div className="audience-list">
@@ -100,7 +100,7 @@ export function Strategy({
       )}
       {modal === "goal" && (
         <Modal title="Your goal" drawer onClose={() => setModal("")}>
-          <p>What should Senna work towards for your business?</p>
+          <p>What should Relay work towards for your business?</p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -316,13 +316,13 @@ function Planner({
                 <>
                   <h3>This avatar has no angles yet</h3>
                   <p>
-                    Senna can suggest 5 from your business and what {audience}{" "}
+                    Relay can suggest 5 from your business and what {audience}{" "}
                     care about. Edit or remove any of them before you confirm.
                   </p>
                   <Button
                     onClick={() =>
                       notify(
-                        "A restored plan is required for Senna to suggest angles",
+                        "A restored plan is required for Relay to suggest angles",
                       )
                     }
                   >

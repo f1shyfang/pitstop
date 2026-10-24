@@ -1,4 +1,4 @@
-import Fastlane from "@/components/fastlane/app";
+import Slowlane from "@/components/fastlane/app";
 export default function Home() {
-  return <Fastlane />;
+  return <Slowlane />;
 }
