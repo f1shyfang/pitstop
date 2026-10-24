@@ -5,7 +5,7 @@ Independent reviewer: GPT-6.1 Sol (`gpt-6.1-sol`), medium reasoning, separate re
 Reviewed proposal: `activation-amendment.md` at `b78c8a334b8ea2f6843e45ecdbc1f4a7514cf152`.
 Verdict relayed by coordinator: CHANGES REQUIRED, one high-severity finding; remaining proposal sound.
 Author revision for rereview: `bcf6c79ccbe9fcba189646817c17cf7ac598c742`.
-Current gate: awaiting independent rereview. These are author dispositions, not an independent approval of the revised commit.
+Final rereview verdict: APPROVED, no blockers. Independent GPT-6.1 Sol (`gpt-6.1-sol`), medium reasoning reviewed amendment `bcf6c79ccbe9fcba189646817c17cf7ac598c742` and disposition record `5ff1cf82deb7cfb953f30144011b30d13848e428`, as relayed by coordinator. Exact-membership checks/tests resolve the high finding; the residual external post-read race is disclosed.
 
 ## High finding and disposition
 
@@ -19,4 +19,4 @@ Required tests added: unexpected active ad set; extra paused set; extra ad in a 
 
 Residual disclosed provider race: another operator can add/edit a child after final complete enumeration. SDK status-update support supplies no atomic hierarchy compare-and-set; do not claim immunity or atomic zero-spend guarantee.
 
-No code or live provider calls made by this documentation task. Independent Sol medium rereview is required before worker activation implementation.
+No code or live provider calls made by this documentation task. Activation amendment gate is complete. Under root's conditional GO, GPT-6 Luna (`gpt-6-luna`), high reasoning may implement the approved activation amendment; a fresh independent GPT-6.1 Sol (`gpt-6.1-sol`), medium reasoning must review code and fixes. Approval is a design gate, not evidence that activation is implemented or live verified.
