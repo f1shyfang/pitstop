@@ -1,0 +1,357 @@
+{
+  "source": "Authenticated Fastlane UI in Firefox, captured 24 October 2026 at user request. Screenshots cropped to the corresponding media preview; no generated or substituted artwork.",
+  "formats": [
+    {
+      "name": "Slideshow",
+      "asset": "formats/slideshow.webp",
+      "source": "https://app.usefastlane.ai/studio/create/slideshow"
+    },
+    {
+      "name": "Wall of Text",
+      "asset": "formats/wall-of-text.webp",
+      "source": "https://app.usefastlane.ai/studio/create/wall-of-text"
+    },
+    {
+      "name": "Cutting Fruit",
+      "asset": "formats/cutting-fruit.webp",
+      "source": "https://app.usefastlane.ai/studio/create/cutting-fruit"
+    },
+    {
+      "name": "On a Walk",
+      "asset": "formats/on-a-walk.webp",
+      "source": "https://app.usefastlane.ai/studio/create/on-a-walk"
+    },
+    {
+      "name": "Netflix Documentary",
+      "asset": "formats/netflix-documentary.webp",
+      "source": "https://app.usefastlane.ai/studio/create/netflix-documentary"
+    },
+    {
+      "name": "Talking Head UGC",
+      "asset": "formats/talking-head-ugc.webp",
+      "source": "https://app.usefastlane.ai/studio/create/talking-head-ugc"
+    },
+    {
+      "name": "UGC + Reaction",
+      "asset": "formats/ugc-reaction.webp",
+      "source": "https://app.usefastlane.ai/studio/create/ugc-reaction"
+    },
+    {
+      "name": "Product Spokesperson",
+      "asset": "formats/product-spokesperson.webp",
+      "source": "https://app.usefastlane.ai/studio/create/product-spokesperson"
+    },
+    {
+      "name": "Unboxing",
+      "asset": "formats/unboxing.webp",
+      "source": "https://app.usefastlane.ai/studio/create/unboxing"
+    },
+    {
+      "name": "Street Interview",
+      "asset": "formats/street-interview.webp",
+      "source": "https://app.usefastlane.ai/studio/create/street-interview"
+    },
+    {
+      "name": "Notes Green Screen",
+      "asset": "formats/notes-green-screen.webp",
+      "source": "https://app.usefastlane.ai/studio/create/notes-green-screen"
+    },
+    {
+      "name": "Speaking Hook & Demo",
+      "asset": "formats/speaking-hook.webp",
+      "source": "https://app.usefastlane.ai/studio/create/speaking-hook"
+    },
+    {
+      "name": "Talking Head Green Screen",
+      "asset": "formats/talking-head-green-screen.webp",
+      "source": "https://app.usefastlane.ai/studio/create/talking-head-green-screen"
+    },
+    {
+      "name": "Green Screen Mobile with App",
+      "asset": "formats/green-screen-mobile-app.webp",
+      "source": "https://app.usefastlane.ai/studio/create/green-screen-mobile-app"
+    },
+    {
+      "name": "AI News Anchor",
+      "asset": "formats/news-anchor.webp",
+      "source": "https://app.usefastlane.ai/studio/create/news-anchor"
+    },
+    {
+      "name": "Ted Talk",
+      "asset": "formats/ted-talk.webp",
+      "source": "https://app.usefastlane.ai/studio/create/ted-talk"
+    },
+    {
+      "name": "Podcast",
+      "asset": "formats/podcast.webp",
+      "source": "https://app.usefastlane.ai/studio/create/podcast"
+    },
+    {
+      "name": "Baby Podcast",
+      "asset": "formats/baby-podcast.webp",
+      "source": "https://app.usefastlane.ai/studio/create/baby-podcast"
+    },
+    {
+      "name": "Replying to Comment",
+      "asset": "formats/comment-reply.webp",
+      "source": "https://app.usefastlane.ai/studio/create/comment-reply"
+    },
+    {
+      "name": "Ask Me a Question",
+      "asset": "formats/ask-me-a-question.webp",
+      "source": "https://app.usefastlane.ai/studio/create/ask-me-a-question"
+    },
+    {
+      "name": "Casual Car Ride",
+      "asset": "formats/casual-car-ride.webp",
+      "source": "https://app.usefastlane.ai/studio/create/casual-car-ride"
+    },
+    {
+      "name": "Yapper",
+      "asset": "formats/yapper.webp",
+      "source": "https://app.usefastlane.ai/studio/create/yapper"
+    },
+    {
+      "name": "Beginner, Intermediate, Expert",
+      "asset": "formats/three-takes.webp",
+      "source": "https://app.usefastlane.ai/studio/create/three-takes"
+    },
+    {
+      "name": "Two People in the Car",
+      "asset": "formats/two-people-car.webp",
+      "source": "https://app.usefastlane.ai/studio/create/two-people-car"
+    },
+    {
+      "name": "Whiteboard Presenter",
+      "asset": "formats/whiteboard-explainer.webp",
+      "source": "https://app.usefastlane.ai/studio/create/whiteboard-explainer"
+    },
+    {
+      "name": "Claymation",
+      "asset": "formats/claymation.webp",
+      "source": "https://app.usefastlane.ai/studio/create/claymation"
+    },
+    {
+      "name": "Lego",
+      "asset": "formats/lego.webp",
+      "source": "https://app.usefastlane.ai/studio/create/lego"
+    },
+    {
+      "name": "Barbie",
+      "asset": "formats/barbie.webp",
+      "source": "https://app.usefastlane.ai/studio/create/barbie"
+    },
+    {
+      "name": "Felt",
+      "asset": "formats/felt.webp",
+      "source": "https://app.usefastlane.ai/studio/create/felt"
+    },
+    {
+      "name": "Talking Objects",
+      "asset": "formats/talking-objects.webp",
+      "source": "https://app.usefastlane.ai/studio/create/talking-objects"
+    },
+    {
+      "name": "Talking Animals",
+      "asset": "formats/talking-animals.webp",
+      "source": "https://app.usefastlane.ai/studio/create/talking-animals"
+    },
+    {
+      "name": "Talking Puppet",
+      "asset": "formats/talking-puppet.webp",
+      "source": "https://app.usefastlane.ai/studio/create/talking-puppet"
+    },
+    {
+      "name": "Skeleton",
+      "asset": "formats/skeleton.webp",
+      "source": "https://app.usefastlane.ai/studio/create/skeleton"
+    },
+    {
+      "name": "Studio Ghibli",
+      "asset": "formats/studio-ghibli.webp",
+      "source": "https://app.usefastlane.ai/studio/create/studio-ghibli"
+    },
+    {
+      "name": "Zack D Films",
+      "asset": "formats/zack-d.webp",
+      "source": "https://app.usefastlane.ai/studio/create/zack-d"
+    },
+    {
+      "name": "Comic",
+      "asset": "formats/comic.webp",
+      "source": "https://app.usefastlane.ai/studio/create/comic"
+    },
+    {
+      "name": "Paper Cutout",
+      "asset": "formats/paper-cutout.webp",
+      "source": "https://app.usefastlane.ai/studio/create/paper-cutout"
+    },
+    {
+      "name": "Chalkboard",
+      "asset": "formats/chalkboard.webp",
+      "source": "https://app.usefastlane.ai/studio/create/chalkboard"
+    },
+    {
+      "name": "Singing Ad",
+      "asset": "formats/singing-ad.webp",
+      "source": "https://app.usefastlane.ai/studio/create/singing-ad"
+    },
+    {
+      "name": "Pixar",
+      "asset": "formats/pixar.webp",
+      "source": "https://app.usefastlane.ai/studio/create/pixar"
+    },
+    {
+      "name": "Pixar Green Screen",
+      "asset": "formats/pixar-green-screen.webp",
+      "source": "https://app.usefastlane.ai/studio/create/pixar-green-screen"
+    },
+    {
+      "name": "Video Hook & Demo",
+      "asset": "formats/video-hook-and-demo.webp",
+      "source": "https://app.usefastlane.ai/studio/create/video-hook-and-demo"
+    },
+    {
+      "name": "Character Swap",
+      "asset": "formats/character-swap.webp",
+      "source": "https://app.usefastlane.ai/studio/create/character-swap"
+    },
+    {
+      "name": "Custom",
+      "asset": "formats/custom.webp",
+      "source": "https://app.usefastlane.ai/studio/create/custom"
+    },
+    {
+      "name": "Images",
+      "asset": "formats/ai-images.webp",
+      "source": "https://app.usefastlane.ai/studio/create/ai?tab=images"
+    },
+    {
+      "name": "Videos",
+      "asset": "formats/ai-videos.webp",
+      "source": "https://app.usefastlane.ai/studio/create/ai?tab=videos"
+    }
+  ],
+  "posts": [
+    {
+      "asset": "posts/0.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 0
+    },
+    {
+      "asset": "posts/1.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 1
+    },
+    {
+      "asset": "posts/2.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 2
+    },
+    {
+      "asset": "posts/3.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 3
+    },
+    {
+      "asset": "posts/4.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 4
+    },
+    {
+      "asset": "posts/5.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 5
+    },
+    {
+      "asset": "posts/6.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 6
+    },
+    {
+      "asset": "posts/7.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 7
+    },
+    {
+      "asset": "posts/8.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 8
+    },
+    {
+      "asset": "posts/9.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 9
+    },
+    {
+      "asset": "posts/10.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 10
+    },
+    {
+      "asset": "posts/11.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 11
+    },
+    {
+      "asset": "posts/12.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 12
+    },
+    {
+      "asset": "posts/13.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 13
+    },
+    {
+      "asset": "posts/14.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 14
+    },
+    {
+      "asset": "posts/15.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 15
+    },
+    {
+      "asset": "posts/16.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 16
+    },
+    {
+      "asset": "posts/17.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 17
+    },
+    {
+      "asset": "posts/18.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 18
+    },
+    {
+      "asset": "posts/19.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 19
+    },
+    {
+      "asset": "posts/20.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 20
+    },
+    {
+      "asset": "posts/21.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 21
+    },
+    {
+      "asset": "posts/22.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 22
+    },
+    {
+      "asset": "posts/23.webp",
+      "source": "https://app.usefastlane.ai/studio/library",
+      "fixtureId": 23
+    }
+  ]
+}
