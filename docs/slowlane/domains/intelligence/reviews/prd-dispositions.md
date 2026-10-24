@@ -1,0 +1,5 @@
+# Planner dispositions — fresh PRD review
+
+Author: `/root/sol_planner`, requested/accepted `gpt-6.1-sol`, medium. Actual backend identity cannot be independently verified. This disposition concerns the newly authored PRD and the fresh `/root/sol_prd_review` review; it does not reuse coordinator draft approval.
+
+Read the fresh independent report `reviews/prd-review.md`, reviewed PRD hash `9f708ffa85c36901a2945d5d3ee3997bf9cfb2f401432da8865f9e3f1ac53d16`. Its verdict: approve progression to specification with P2 `INT-PRD-01`, the input-change lifecycle finding. Accepted. PRD INT-11 now requires captured source/target versions, pre-execution and commit fences, terminal inputs_changed, no research for archived targets, explicitly historical/stale previous observations, revisioned manual evidence corrections and invalidation of previously accepted derived claims/consumers. Added lifecycle acceptance evidence. The specification makes this policy transactional. The reviewer report remains the independent verdict; this is the planner's closure record.
