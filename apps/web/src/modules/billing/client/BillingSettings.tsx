@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { Button, DotText, Pills } from "@/components/fastlane/ui";
@@ -69,33 +70,80 @@ export function useBillingCatalog(
   return { catalog, state };
 }
 
+export function useBillingSummary(
+  request: BillingApiRequest | undefined,
+  enabled = true,
+) {
+  const [summary, setSummary] = useState<BillingSummary | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "unavailable">(
+    request && enabled ? "loading" : "unavailable",
+  );
+  useEffect(() => {
+    let active = true;
+    if (!request || !enabled) {
+      setSummary(null);
+      setState("unavailable");
+      return () => {
+        active = false;
+      };
+    }
+    setState("loading");
+    request<BillingSummary>("/api/billing/workspaces/:workspaceId/summary")
+      .then((value) => {
+        if (active) {
+          setSummary(value);
+          setState("ready");
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setSummary(null);
+          setState("unavailable");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [request, enabled]);
+  return { summary, state };
+}
+
 export function BillingSettings({
   summary,
-  offers = [],
+  offers,
   loading = false,
   message,
+  request,
 }: {
   summary?: BillingSummary | null;
   offers?: BillingOffer[];
   loading?: boolean;
   message?: string;
+  request?: BillingApiRequest;
 }) {
+  const summaryQuery = useBillingSummary(request);
+  const catalogQuery = useBillingCatalog(request);
+  const currentSummary = summary === undefined ? summaryQuery.summary : summary;
+  const currentOffers = offers ?? catalogQuery.catalog?.offers ?? [];
+  const isLoading =
+    loading ||
+    summaryQuery.state === "loading" ||
+    catalogQuery.state === "loading";
   const [interval, setInterval] = useState("Monthly");
   const yearly = interval.startsWith("Yearly");
-  const selected = offers.filter(
+  const selected = currentOffers.filter(
     (offer) => offer.interval === (yearly ? "year" : "month"),
   );
-  const available = Boolean(summary) && selected.length > 0;
   return (
     <>
       <section className="surface ended-banner">
         <h2>
-          {summary?.plan
-            ? `${summary.plan.name} · ${summary.plan.status}`
+          {currentSummary?.plan
+            ? `${currentSummary.plan.name} · ${currentSummary.plan.status}`
             : "Plan status unavailable"}
         </h2>
         <p>
-          {summary
+          {currentSummary
             ? "This workspace’s current subscription and entitlements are verified below."
             : (message ??
               "Workspace billing is waiting for identity, approved catalog, and provider bindings.")}
@@ -109,7 +157,7 @@ export function BillingSettings({
         />
       </div>
       <div className="plans">
-        {loading ? (
+        {isLoading ? (
           <section className="plan-card">
             <h2>Loading plans…</h2>
             <p role="status">Checking the approved catalog.</p>
@@ -130,11 +178,7 @@ export function BillingSettings({
               {offer.features.map((feature) => (
                 <p key={feature}>{feature}</p>
               ))}
-              <Button
-                disabled={!summary || summary.plan?.status === "unavailable"}
-              >
-                Choose {offer.name}
-              </Button>
+              <Button disabled>Choose {offer.name}</Button>
             </section>
           ))
         ) : (
@@ -170,11 +214,14 @@ export function BillingSettings({
           <div>
             <span className="label">Credits</span>
             <h2>
-              <DotText text={summary?.credits.available ?? "—"} height={35} />{" "}
+              <DotText
+                text={currentSummary?.credits.available ?? "—"}
+                height={35}
+              />{" "}
               credits
             </h2>
             <Info title="Reserved" description="Credits held for an operation.">
-              <span>{summary?.credits.reserved ?? "Unavailable"}</span>
+              <span>{currentSummary?.credits.reserved ?? "Unavailable"}</span>
             </Info>
             <Info
               title="Plan credits"
@@ -202,21 +249,21 @@ export function BillingSettings({
         </div>
         <h3 className="label">Recent credits</h3>
         <p>
-          {summary
+          {currentSummary
             ? "No ledger entries are available in this summary."
             : "Credit history is unavailable until the ledger service is connected."}
         </p>
       </section>
       <section className="surface section-space">
         <h2>Workspace access</h2>
-        {summary?.capabilities.map((item) => (
+        {currentSummary?.capabilities.map((item) => (
           <p key={item.capability}>
             {item.capability}: {item.decision} ({item.reason})
           </p>
         )) ?? <p>Entitlements unavailable.</p>}
         <div className="inline">
-          <Button disabled={!available}>Manage billing</Button>
-          <Button disabled={!summary}>View invoices</Button>
+          <Button disabled>Manage billing</Button>
+          <Button disabled>View invoices</Button>
         </div>
       </section>
       <section className="surface section-space">
@@ -225,7 +272,7 @@ export function BillingSettings({
           Feedback is saved only after the workspace billing endpoint confirms
           it.
         </p>
-        <Button disabled={!summary}>Send feedback</Button>
+        <Button disabled={!currentSummary}>Send feedback</Button>
       </section>
     </>
   );
@@ -249,6 +296,39 @@ export function BillingUnavailableAction({
       )}
     </section>
   );
+}
+
+export function BillingSidebarLink({
+  request,
+}: {
+  request?: BillingApiRequest;
+}) {
+  const { summary, state } = useBillingSummary(request);
+  const label =
+    state === "loading" ? "Checking" : (summary?.plan?.status ?? "Unavailable");
+  return (
+    <Link href="/settings/billing" className="senna-status">
+      <span>
+        Relay <strong>{label}</strong>
+      </span>
+      <small>{summary?.plan?.name ?? "Plan status unavailable"}</small>
+    </Link>
+  );
+}
+
+export function BillingCreditBalance({
+  request,
+}: {
+  request?: BillingApiRequest;
+}) {
+  const { summary, state } = useBillingSummary(request);
+  const text =
+    state === "loading"
+      ? "Checking credits…"
+      : summary?.credits.available
+        ? `${summary.credits.available} credits`
+        : "Credits unavailable";
+  return <small>{text}</small>;
 }
 
 function formatAmount(amountMinor: string, currency: string) {

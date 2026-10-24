@@ -9,9 +9,9 @@ function id(value: unknown) {
   return typeof value === "string" ? value : null;
 }
 function integerString(value: unknown) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-    ? String(value)
-    : "0";
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new Error("Stripe returned an incomplete monetary field");
+  return String(value);
 }
 
 /** Real Stripe Checkout/PaymentIntent protocol. All network calls use the configured adapter and stable request keys. */
@@ -83,7 +83,10 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
           : sessionCurrency,
       amountMinor: integerString(intent.amount),
       paidMinor: integerString(intent.amount_received),
-      refundedMinor: integerString(charge?.amount_refunded),
+      refundedMinor:
+        charge === null && intent.status !== "succeeded"
+          ? "0"
+          : integerString(charge?.amount_refunded),
       canceled: session.status === "expired" || intent.status === "canceled",
       settled: intent.status === "succeeded" || intent.status === "canceled",
     };

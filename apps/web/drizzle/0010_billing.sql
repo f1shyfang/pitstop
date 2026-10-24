@@ -25,6 +25,14 @@ CREATE TABLE billing_subscriptions (
 );
 CREATE UNIQUE INDEX billing_subscription_provider_id_unique ON billing_subscriptions(provider,provider_subscription_id) WHERE provider_subscription_id IS NOT NULL;
 CREATE UNIQUE INDEX billing_subscription_one_live_account ON billing_subscriptions(account_id) WHERE status IN ('pending','active','past_due','cancel_at_end','unknown');
+CREATE TABLE billing_checkout_intents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES billing_accounts(id),
+  workspace_id text NOT NULL, actor_id text NOT NULL, target_key varchar(80) NOT NULL, catalog_version varchar(80) NOT NULL,
+  idempotency_key varchar(128) NOT NULL, state varchar(24) NOT NULL, provider_session_id text, checkout_url text,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(account_id,idempotency_key)
+);
+CREATE UNIQUE INDEX billing_checkout_unresolved_account_unique ON billing_checkout_intents(account_id) WHERE state IN ('pending','creating','open','unknown');
 CREATE TABLE billing_credit_lots (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES billing_accounts(id),
   origin_kind varchar(32) NOT NULL, origin_key text NOT NULL, grant_period text NOT NULL,
@@ -78,6 +86,14 @@ CREATE TABLE billing_occupancy (
   meter varchar(48) NOT NULL, used bigint NOT NULL DEFAULT 0 CHECK(used>=0), reserved bigint NOT NULL DEFAULT 0 CHECK(reserved>=0),
   version integer NOT NULL DEFAULT 1, UNIQUE(workspace_id,meter)
 );
+CREATE TABLE billing_resource_allocations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), domain varchar(32) NOT NULL, resource_id text NOT NULL,
+  workspace_id text NOT NULL, account_id uuid REFERENCES billing_accounts(id), funding_link_id uuid REFERENCES billing_workspace_links(id),
+  meter varchar(48) NOT NULL, state varchar(24) NOT NULL, units bigint NOT NULL CHECK(units>=0),
+  version integer NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(domain,resource_id,meter),
+  CONSTRAINT billing_resource_funding_link_fk FOREIGN KEY(account_id,workspace_id,funding_link_id) REFERENCES billing_workspace_links(account_id,workspace_id,id)
+);
 CREATE TABLE billing_provider_inbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), provider varchar(32) NOT NULL, provider_event_id text NOT NULL,
   payload_hash varchar(128) NOT NULL, event_type text NOT NULL, payload jsonb NOT NULL, received_at timestamptz NOT NULL DEFAULT now(),
@@ -97,7 +113,8 @@ CREATE TABLE billing_purchase_payments (
   refunded_minor bigint NOT NULL DEFAULT 0 CHECK(refunded_minor>=0), pending_refund_minor bigint NOT NULL DEFAULT 0 CHECK(pending_refund_minor>=0),
   evidence_version integer NOT NULL DEFAULT 1, provider varchar(32), provider_payment_id text,
   checkout_url text, checkout_session_id text,
-  checkout_intent_key text NOT NULL UNIQUE, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+  checkout_intent_key text NOT NULL UNIQUE, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK(pending_refund_minor<=greatest(paid_minor-refunded_minor,0))
 );
 CREATE INDEX billing_purchase_workspace_idx ON billing_purchase_payments(workspace_id);
 CREATE TABLE billing_purchase_effects (
@@ -111,6 +128,25 @@ CREATE TABLE billing_adjustments (
   origin_reversal_key text NOT NULL UNIQUE, credit_debt_units bigint NOT NULL DEFAULT 0,
   amount_minor bigint NOT NULL DEFAULT 0, currency varchar(3), resolution varchar(24) NOT NULL DEFAULT 'open',
   created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE billing_referral_codes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), referrer_actor_id text NOT NULL,
+  code_hash varchar(128) NOT NULL UNIQUE, state varchar(24) NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE billing_referral_attributions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), code_id uuid NOT NULL REFERENCES billing_referral_codes(id),
+  referrer_actor_id text NOT NULL, referred_customer_id text NOT NULL UNIQUE,
+  attributed_at timestamptz NOT NULL, qualifies_until timestamptz NOT NULL,
+  service_start timestamptz, service_end timestamptz, state varchar(24) NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE billing_referral_commissions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), attribution_id uuid NOT NULL REFERENCES billing_referral_attributions(id),
+  provider_invoice_id text NOT NULL, invoice_line_id text NOT NULL, currency varchar(3) NOT NULL,
+  net_minor bigint NOT NULL, commission_minor bigint NOT NULL, reversed_minor bigint NOT NULL DEFAULT 0,
+  rate_basis_points integer NOT NULL, source_hash varchar(128) NOT NULL, state varchar(24) NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(attribution_id,provider_invoice_id,invoice_line_id),
+  CHECK(net_minor>=0 AND commission_minor>=0 AND reversed_minor>=0 AND reversed_minor<=commission_minor AND rate_basis_points>=0)
 );
 
 -- Defense in depth: the financial event journal is append-only for application roles.

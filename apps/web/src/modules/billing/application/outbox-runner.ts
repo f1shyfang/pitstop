@@ -7,8 +7,14 @@ export type ProviderEffect = {
   effectKey: string;
   payload: Record<string, unknown>;
   leaseToken: string;
+  attempts: number;
 };
 export type EffectHandler = (effect: ProviderEffect) => Promise<void>;
+function resultRows<T>(value: unknown): T[] {
+  return Array.isArray(value)
+    ? (value as T[])
+    : ((value as { rows?: T[] }).rows ?? []);
+}
 
 /** Claims bounded work with PostgreSQL SKIP LOCKED; each completion is fenced by its lease token. */
 export function createBillingOutboxRunner(
@@ -34,22 +40,22 @@ export function createBillingOutboxRunner(
         update billing_provider_outbox o set state='processing', attempts=o.attempts+1,
           lease_token=gen_random_uuid(), lease_until=now()+(${boundedLease} || ' seconds')::interval
         from candidates c where o.id=c.id
-        returning o.id, o.kind, o.effect_key, o.payload, o.lease_token`);
-      const records = Array.isArray(result)
-        ? (result as unknown as Array<{
-            id: string;
-            kind: string;
-            effect_key: string;
-            payload: Record<string, unknown>;
-            lease_token: string;
-          }>)
-        : [];
+        returning o.id, o.kind, o.effect_key, o.payload, o.lease_token, o.attempts`);
+      const records = resultRows<{
+        id: string;
+        kind: string;
+        effect_key: string;
+        payload: Record<string, unknown>;
+        lease_token: string;
+        attempts: number;
+      }>(result);
       return records.map((row) => ({
         id: row.id,
         kind: row.kind,
         effectKey: row.effect_key,
         payload: row.payload,
         leaseToken: row.lease_token,
+        attempts: row.attempts,
       }));
     });
   }
@@ -59,11 +65,14 @@ export function createBillingOutboxRunner(
     outcome: "completed" | "retry",
     delaySeconds = 15,
   ) {
-    await db.transaction(async (tx) => {
-      await tx.execute(sql`
+    return db.transaction(async (tx) => {
+      const updated = await tx.execute(sql`
         update billing_provider_outbox set state=${outcome}, lease_token=null, lease_until=null,
           available_at=case when ${outcome}='retry' then now()+(${Math.max(1, Math.min(delaySeconds, 3600))} || ' seconds')::interval else available_at end
-        where id=${effect.id} and state='processing' and lease_token=${effect.leaseToken}`);
+        where id=${effect.id} and state='processing' and lease_token=${effect.leaseToken} returning id`);
+      return Array.isArray(updated)
+        ? updated.length === 1
+        : (updated as { rows?: unknown[] }).rows?.length === 1;
     });
   }
 
@@ -74,11 +83,16 @@ export function createBillingOutboxRunner(
     for (const effect of claimed) {
       try {
         await handler(effect);
-        await finish(effect, "completed");
-        completed += 1;
+        if (await finish(effect, "completed")) completed += 1;
       } catch {
-        await finish(effect, "retry", Math.min(3600, 15 * 2 ** Math.min(6, 1)));
-        retried += 1;
+        if (
+          await finish(
+            effect,
+            "retry",
+            Math.min(3600, 15 * 2 ** Math.min(8, effect.attempts - 1)),
+          )
+        )
+          retried += 1;
       }
     }
     return { claimed: claimed.length, completed, retried };

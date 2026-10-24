@@ -256,10 +256,12 @@ export function createPurchasePaymentActions(
       binding.operationId,
       (tx) => tx.checkoutUrl(),
     );
-    if (priorUrl) return { checkoutUrl: priorUrl, evidence: intent };
+    if (priorUrl)
+      return { checkoutUrl: safeCheckoutUrl(priorUrl), evidence: intent };
     // The transaction inserted an immutable purchase intent and provider outbox item before any
     // network request. The provider key is stable across retries, so ambiguous responses recover.
     const remote = await deps.provider.createCheckout(binding);
+    const checkoutUrl = safeCheckoutUrl(remote.url);
     const evidence = await deps.repository.transaction(
       binding.operationId,
       async (tx) => {
@@ -283,23 +285,13 @@ export function createPurchasePaymentActions(
         if (remote.paymentId)
           await tx.saveCheckout(
             binding.operationId,
-            remote.url,
+            checkoutUrl,
             remote.paymentId,
           );
         return next;
       },
     );
-    const safeUrl = new URL(remote.url);
-    if (
-      safeUrl.protocol !== "https:" ||
-      safeUrl.hostname !== "checkout.stripe.com"
-    )
-      throw new BillingError(
-        "RECONCILIATION_PENDING",
-        "Provider returned a non-allowlisted checkout URL",
-        true,
-      );
-    return { checkoutUrl: safeUrl.toString(), evidence };
+    return { checkoutUrl, evidence };
   }
 
   async function lookupPurchasePayment(
@@ -330,14 +322,25 @@ export function createPurchasePaymentActions(
           return current ?? { ...evidence, state: "unknown" as const };
         });
       })
-      .catch((error: unknown) => {
-        if (
-          error instanceof BillingError &&
-          error.code === "CONFIGURATION_UNAVAILABLE"
-        )
-          return { ...evidence, state: "unknown" as const };
-        throw error;
-      });
+      .catch(async () =>
+        deps.repository.transaction(operationId, async (tx) => {
+          const current = await tx.find(operationId);
+          if (
+            !current ||
+            ["paid", "partially_refunded", "refunded"].includes(current.state)
+          )
+            return current ?? { ...evidence, state: "unknown" as const };
+          if (current.state === "unknown") return current;
+          const next = {
+            ...current,
+            state: "unknown" as const,
+            version: current.version + 1,
+            observedAt: now().toISOString(),
+          };
+          await tx.save(next);
+          return next;
+        }),
+      );
   }
 
   async function cancelPurchasePayment(
@@ -615,3 +618,28 @@ export function refundPurchasePayment(
 export type PurchasePaymentActions = ReturnType<
   typeof createPurchasePaymentActions
 >;
+
+function safeCheckoutUrl(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new BillingError(
+      "RECONCILIATION_PENDING",
+      "Provider returned an invalid checkout URL",
+      true,
+    );
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.hostname !== "checkout.stripe.com" ||
+    url.username ||
+    url.password
+  )
+    throw new BillingError(
+      "RECONCILIATION_PENDING",
+      "Provider returned a non-allowlisted checkout URL",
+      true,
+    );
+  return url.toString();
+}

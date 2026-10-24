@@ -133,7 +133,7 @@ export function createCreditLedger(
         input_hash: string;
         catalog_version: string;
         units: string;
-        expires_at: Date;
+        expires_at: Date | string;
         accepted_operation_id: string | null;
         enabled_at: Date | null;
       }>(
@@ -149,7 +149,7 @@ export function createCreditLedger(
         quote.actor_id !== context.actorId ||
         quote.action !== command.action ||
         quote.input_hash !== payloadHash ||
-        quote.expires_at <= new Date() ||
+        new Date(quote.expires_at).getTime() <= Date.now() ||
         quote.accepted_operation_id
       )
         throw new BillingError(
@@ -264,7 +264,7 @@ export function createCreditLedger(
       const allocations = rows<{
         lot_id: string;
         units: string;
-        expires_at: Date | null;
+        expires_at: Date | string | null;
       }>(
         await tx.execute(sql`
         select a.lot_id, a.units::text, l.expires_at from billing_allocations a join billing_credit_lots l on l.id=a.lot_id
@@ -281,7 +281,7 @@ export function createCreditLedger(
           );
         } else if (
           allocation.expires_at &&
-          allocation.expires_at <= new Date()
+          new Date(allocation.expires_at).getTime() <= Date.now()
         ) {
           await tx.execute(
             sql`update billing_credit_lots set reserved=reserved-${units}, expired=expired+${units} where id=${allocation.lot_id}`,

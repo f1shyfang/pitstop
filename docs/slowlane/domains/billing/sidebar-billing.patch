@@ -1,0 +1,38 @@
+diff --git a/apps/web/src/components/fastlane/app.tsx b/apps/web/src/components/fastlane/app.tsx
+index c257a5c..c604e53 100644
+--- a/apps/web/src/components/fastlane/app.tsx
++++ b/apps/web/src/components/fastlane/app.tsx
+@@ -3,6 +3,10 @@
+ import Link from "next/link";
+ import { usePathname, useRouter } from "next/navigation";
+ import { type ReactNode, useEffect, useState } from "react";
++import {
++  BillingCreditBalance,
++  BillingSidebarLink,
++} from "@/modules/billing/client/BillingSettings";
+ import { Brand } from "./brand";
+ import { Extras } from "./extras";
+ import { Settings } from "./settings";
+@@ -203,12 +207,7 @@ export default function Slowlane() {
+             <Button href="/refer">Refer and earn</Button>
+             <Button href="/support">Support</Button>
+           </div>
+-          <Link href="/settings/billing" className="senna-status">
+-            <span>
+-              Relay <strong>Checking</strong>
+-            </span>
+-            <small>Plan status unavailable</small>
+-          </Link>
++          <BillingSidebarLink />
+           <button
+             className="button account-menu"
+             type="button"
+@@ -219,7 +218,7 @@ export default function Slowlane() {
+             </span>
+             <span>
+               <strong>{workspace}</strong>
+-              <small>Credits unavailable</small>
++              <BillingCreditBalance />
+               <small>
+                 Workspace billing
+                 <br />

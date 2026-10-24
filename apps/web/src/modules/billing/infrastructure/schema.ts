@@ -93,6 +93,35 @@ export const billingSubscriptions = pgTable(
   ],
 );
 
+export const billingCheckoutIntents = pgTable(
+  "billing_checkout_intents",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => billingAccounts.id),
+    workspaceId: text("workspace_id").notNull(),
+    actorId: text("actor_id").notNull(),
+    targetKey: varchar("target_key", { length: 80 }).notNull(),
+    catalogVersion: varchar("catalog_version", { length: 80 }).notNull(),
+    idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
+    state: varchar("state", { length: 24 }).notNull(),
+    providerSessionId: text("provider_session_id"),
+    checkoutUrl: text("checkout_url"),
+    createdAt: createdAt(),
+    updatedAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("billing_checkout_intent_key_unique").on(
+      t.accountId,
+      t.idempotencyKey,
+    ),
+    uniqueIndex("billing_checkout_unresolved_account_unique")
+      .on(t.accountId)
+      .where(sql`${t.state} in ('pending','creating','open','unknown')`),
+  ],
+);
+
 export const billingCreditLots = pgTable(
   "billing_credit_lots",
   {
@@ -302,6 +331,43 @@ export const billingOccupancy = pgTable(
   ],
 );
 
+export const billingResourceAllocations = pgTable(
+  "billing_resource_allocations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    domain: varchar("domain", { length: 32 }).notNull(),
+    resourceId: text("resource_id").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    accountId: uuid("account_id").references(() => billingAccounts.id),
+    fundingLinkId: uuid("funding_link_id").references(
+      () => billingWorkspaceLinks.id,
+    ),
+    meter: varchar("meter", { length: 48 }).notNull(),
+    state: varchar("state", { length: 24 }).notNull(),
+    units: bigint("units", { mode: "bigint" }).notNull(),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("billing_resource_allocation_unique").on(
+      t.domain,
+      t.resourceId,
+      t.meter,
+    ),
+    foreignKey({
+      name: "billing_resource_funding_link_fk",
+      columns: [t.accountId, t.workspaceId, t.fundingLinkId],
+      foreignColumns: [
+        billingWorkspaceLinks.accountId,
+        billingWorkspaceLinks.workspaceId,
+        billingWorkspaceLinks.id,
+      ],
+    }),
+    check("billing_resource_units_nonnegative", sql`${t.units} >= 0`),
+  ],
+);
+
 export const billingProviderInbox = pgTable(
   "billing_provider_inbox",
   {
@@ -372,6 +438,10 @@ export const billingPurchasePayments = pgTable(
       "billing_purchase_amount_nonnegative",
       sql`${t.amountMinor} > 0 and ${t.refundedMinor} >= 0 and ${t.pendingRefundMinor} >= 0 and ${t.paidMinor} >= 0`,
     ),
+    check(
+      "billing_purchase_refund_capacity_check",
+      sql`${t.pendingRefundMinor} <= greatest(${t.paidMinor} - ${t.refundedMinor}, 0)`,
+    ),
     index("billing_purchase_workspace_idx").on(t.workspaceId),
   ],
 );
@@ -429,3 +499,60 @@ export const billingAdjustments = pgTable("billing_adjustments", {
   resolution: varchar("resolution", { length: 24 }).notNull().default("open"),
   createdAt: createdAt(),
 });
+
+export const billingReferralCodes = pgTable("billing_referral_codes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  referrerActorId: text("referrer_actor_id").notNull(),
+  codeHash: varchar("code_hash", { length: 128 }).notNull().unique(),
+  state: varchar("state", { length: 24 }).notNull(),
+  createdAt: createdAt(),
+});
+
+export const billingReferralAttributions = pgTable(
+  "billing_referral_attributions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    codeId: uuid("code_id")
+      .notNull()
+      .references(() => billingReferralCodes.id),
+    referrerActorId: text("referrer_actor_id").notNull(),
+    referredCustomerId: text("referred_customer_id").notNull().unique(),
+    attributedAt: timestamp("attributed_at", { withTimezone: true }).notNull(),
+    qualifiesUntil: timestamp("qualifies_until", {
+      withTimezone: true,
+    }).notNull(),
+    serviceStart: timestamp("service_start", { withTimezone: true }),
+    serviceEnd: timestamp("service_end", { withTimezone: true }),
+    state: varchar("state", { length: 24 }).notNull(),
+    createdAt: createdAt(),
+  },
+);
+
+export const billingReferralCommissions = pgTable(
+  "billing_referral_commissions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    attributionId: uuid("attribution_id")
+      .notNull()
+      .references(() => billingReferralAttributions.id),
+    providerInvoiceId: text("provider_invoice_id").notNull(),
+    invoiceLineId: text("invoice_line_id").notNull(),
+    currency: varchar("currency", { length: 3 }).notNull(),
+    netMinor: bigint("net_minor", { mode: "bigint" }).notNull(),
+    commissionMinor: bigint("commission_minor", { mode: "bigint" }).notNull(),
+    reversedMinor: bigint("reversed_minor", { mode: "bigint" })
+      .notNull()
+      .default(BigInt(0)),
+    rateBasisPoints: integer("rate_basis_points").notNull(),
+    sourceHash: varchar("source_hash", { length: 128 }).notNull(),
+    state: varchar("state", { length: 24 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("billing_referral_invoice_line_unique").on(
+      t.attributionId,
+      t.providerInvoiceId,
+      t.invoiceLineId,
+    ),
+  ],
+);

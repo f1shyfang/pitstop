@@ -3,6 +3,7 @@ import { z } from "zod";
 import { BillingError, type WorkspaceContext } from "../domain/contracts";
 
 export interface BillingHttpBindings {
+  requireActor(request: Request): Promise<{ userId: string }>;
   resolveWorkspace(
     request: Request,
     workspaceId: string,
@@ -29,6 +30,7 @@ export interface BillingHttpBindings {
     idempotencyKey: string,
   ): Promise<unknown>;
   feedback(context: WorkspaceContext, input: unknown): Promise<unknown>;
+  referralSummary(actorId: string): Promise<unknown>;
 }
 let bindings: BillingHttpBindings | null = null;
 export function configureBillingHttp(next: BillingHttpBindings) {
@@ -69,6 +71,24 @@ export async function readBilling(
         throw new BillingError("INVALID_INPUT", "Cursor is invalid");
       data = await runtime.ledger(context, cursor, limit);
     }
+    return success(data, requestId);
+  } catch (error) {
+    return failure(error, requestId);
+  }
+}
+
+export async function readReferralSummary(request: Request) {
+  const requestId = randomUUID();
+  try {
+    const runtime = bindings;
+    if (!runtime)
+      throw new BillingError(
+        "CONFIGURATION_UNAVAILABLE",
+        "Referral identity and billing bindings are unavailable",
+        true,
+      );
+    const actor = await runtime.requireActor(request);
+    const data = await runtime.referralSummary(actor.userId);
     return success(data, requestId);
   } catch (error) {
     return failure(error, requestId);

@@ -165,11 +165,15 @@ describe("Provisioning purchase payment contracts", () => {
   it("does not treat cancellation of an already-paid order as a refund", async () => {
     const fixture = setup();
     await fixture.actions.createPurchaseCheckout(context, binding);
-    await fixture.actions.lookupPurchasePayment(context, binding.operationId);
+    const paid = await fixture.actions.lookupPurchasePayment(
+      context,
+      binding.operationId,
+    );
+    expect(paid.state).toBe("paid");
     await expect(
       fixture.actions.cancelPurchasePayment(context, {
         operationId: binding.operationId,
-        expectedVersion: 2,
+        expectedVersion: paid.version,
         requestId: "cancel-request-1",
       }),
     ).rejects.toMatchObject({ code: "RECONCILIATION_PENDING" });
@@ -178,12 +182,15 @@ describe("Provisioning purchase payment contracts", () => {
   it("retains refund capacity when a refund would exceed authoritative available amount", async () => {
     const fixture = setup();
     await fixture.actions.createPurchaseCheckout(context, binding);
-    await fixture.actions.lookupPurchasePayment(context, binding.operationId);
+    const paid = await fixture.actions.lookupPurchasePayment(
+      context,
+      binding.operationId,
+    );
     fixture.setRefundCapacity(false);
     await expect(
       fixture.actions.refundPurchasePayment(context, {
         operationId: binding.operationId,
-        expectedVersion: 2,
+        expectedVersion: paid.version,
         requestId: "refund-request-1",
         refundMinor: "9901",
       }),

@@ -4,8 +4,13 @@ import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createPostgresPurchasePaymentRepository } from "../infrastructure/postgres-purchase-repository";
 import type { BillingDatabase } from "./credit-ledger";
 import { createCreditLedger } from "./credit-ledger";
+import { createResourceOccupancy } from "./occupancy";
+import { createBillingOutboxRunner } from "./outbox-runner";
+import { createPurchasePaymentActions } from "./purchase-payments";
+import { createSubscriptionGrantService } from "./subscriptions";
 
 const accountId = "10000000-0000-4000-8000-000000000001";
 const workspaceId = "10000000-0000-4000-8000-000000000002";
@@ -62,6 +67,9 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
     await rawDb.execute(
       sql`insert into billing_quotes(workspace_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${workspaceId},${actorId},'creative.static',${canonicalHash},'catalog-test',8,now()+interval '1 hour')`,
     );
+    await rawDb.execute(
+      sql`insert into billing_quotes(workspace_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${workspaceId},${actorId},'creative.static',${canonicalHash},'catalog-test',3,now()+interval '1 hour')`,
+    );
   });
   afterAll(async () => client.close());
 
@@ -89,15 +97,20 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
         })
       ).replay,
     ).toBe(true);
+    const quotes = resultRows<{ id: string }>(
+      await rawDb.execute(
+        sql`select id from billing_quotes order by created_at asc`,
+      ),
+    );
     await expect(
       ledger.reserve(context, {
         action: "creative.static",
         idempotencyKey: "key-reserve-000002",
         canonicalPayload: canonical,
-        quoteId,
-        cost: BigInt("1"),
+        quoteId: quotes[1].id,
+        cost: BigInt("3"),
       }),
-    ).rejects.toMatchObject({ code: "RECONCILIATION_PENDING" });
+    ).rejects.toMatchObject({ code: "INSUFFICIENT_CREDITS" });
     const lot = resultRows<{
       available: string;
       reserved: string;
@@ -150,5 +163,277 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
         sql`insert into billing_allocations(operation_id,lot_id,account_id,workspace_id,units,state) values(${operation[0].id},${lotId},'10000000-0000-4000-8000-000000000004',${operation[0].workspace_id},1,'reserved')`,
       ),
     ).rejects.toThrow();
+  });
+
+  it("runs purchase repository and refund capacity updates against real SQL rows", async () => {
+    const operationId = "20000000-0000-4000-8000-000000000001";
+    const purchaseWorkspaceId = "20000000-0000-4000-8000-000000000002";
+    const purchaseOrderId = "20000000-0000-4000-8000-000000000003";
+    let refundedMinor = "0";
+    const repository = createPostgresPurchasePaymentRepository(db);
+    const actions = createPurchasePaymentActions({
+      repository,
+      authorize: async () => {},
+      now: () => new Date("2026-10-24T00:00:00.000Z"),
+      provider: {
+        createCheckout: async () => ({
+          url: "https://checkout.stripe.com/c/pay/test",
+          paymentId: "cs_test_purchase",
+        }),
+        retrieve: async () => ({
+          provider: "stripe",
+          providerPaymentId: "cs_test_purchase",
+          currency: "USD",
+          amountMinor: "100",
+          paidMinor: "100",
+          refundedMinor,
+          canceled: false,
+          settled: true,
+        }),
+        cancel: async () => {},
+        refund: async () => {
+          refundedMinor = "40";
+        },
+      },
+    });
+    const serviceContext = {
+      principal: "provisioning" as const,
+      operationId,
+      workspaceId: purchaseWorkspaceId,
+      capability: "purchase-payment" as const,
+      authorization: "test_capability",
+    };
+    const binding = {
+      operationId,
+      workspaceId: purchaseWorkspaceId,
+      orderId: purchaseOrderId,
+      amountMinor: "100",
+      currency: "USD",
+    };
+    expect(
+      (await actions.createPurchaseCheckout(serviceContext, binding))
+        .checkoutUrl,
+    ).toBe("https://checkout.stripe.com/c/pay/test");
+    const paid = await actions.lookupPurchasePayment(
+      serviceContext,
+      operationId,
+    );
+    expect(paid.state).toBe("paid");
+    const partial = await actions.refundPurchasePayment(serviceContext, {
+      operationId,
+      expectedVersion: paid.version,
+      requestId: "refund-40-request",
+      refundMinor: "40",
+    });
+    expect(partial.state).toBe("partially_refunded");
+    await expect(
+      actions.refundPurchasePayment(serviceContext, {
+        operationId,
+        expectedVersion: partial.version,
+        requestId: "refund-61-request",
+        refundMinor: "61",
+      }),
+    ).rejects.toMatchObject({ code: "RECONCILIATION_PENDING" });
+    const purchaseRow = resultRows<{
+      amount_minor: string;
+      paid_minor: string;
+      refunded_minor: string;
+      pending_refund_minor: string;
+      checkout_url: string;
+    }>(
+      await rawDb.execute(
+        sql`select amount_minor::text,paid_minor::text,refunded_minor::text,pending_refund_minor::text,checkout_url from billing_purchase_payments where operation_id=${operationId}`,
+      ),
+    )[0];
+    expect(purchaseRow).toEqual({
+      amount_minor: "100",
+      paid_minor: "100",
+      refunded_minor: "40",
+      pending_refund_minor: "0",
+      checkout_url: "https://checkout.stripe.com/c/pay/test",
+    });
+  });
+
+  it("deduplicates monthly subscription grants by subscription and service period", async () => {
+    const subscriptionId = "30000000-0000-4000-8000-000000000001";
+    await rawDb.execute(
+      sql`insert into billing_subscriptions(id,account_id,provider,status,catalog_version,paid_period_start,paid_period_end) values(${subscriptionId},${accountId},'stripe','active','catalog-test','2025-01-31T00:00:00Z','2026-01-31T00:00:00Z')`,
+    );
+    const grants = createSubscriptionGrantService(db, {
+      authorizeVerifiedInvoice: async () => {},
+    });
+    const interval = {
+      accountId,
+      subscriptionId,
+      providerInvoiceId: "invoice-1",
+      periodStart: new Date("2025-01-31T00:00:00.000Z"),
+      periodEnd: new Date("2026-01-31T00:00:00.000Z"),
+      grantStart: new Date("2025-02-28T00:00:00.000Z"),
+      units: BigInt(50),
+      expiresAt: null,
+      sourceHash: "provider-authority-hash",
+    };
+    expect((await grants.issueMonthlyGrant(interval)).replay).toBe(false);
+    expect(
+      (
+        await grants.issueMonthlyGrant({
+          ...interval,
+          providerInvoiceId: "duplicate-invoice",
+        })
+      ).replay,
+    ).toBe(true);
+    const lotCount = resultRows<{ count: number }>(
+      await rawDb.execute(
+        sql`select count(*)::int count from billing_credit_lots where account_id=${accountId} and origin_key=${`${subscriptionId}:monthly`} and grant_period=${interval.grantStart.toISOString()}`,
+      ),
+    );
+    expect(lotCount[0].count).toBe(1);
+  });
+
+  it("reclaims expired processing leases and rejects a stale worker token", async () => {
+    await rawDb.execute(
+      sql`insert into billing_provider_outbox(kind,effect_key,payload,state,lease_token,lease_until) values('test','expired-lease-test','{}','processing','40000000-0000-4000-8000-000000000001',now()-interval '1 minute')`,
+    );
+    const runner = createBillingOutboxRunner(db, async () => {});
+    const firstBatch = await runner.claim(25, 20);
+    const first = firstBatch.find(
+      (effect) => effect.effectKey === "expired-lease-test",
+    );
+    if (!first) throw new Error("Expired outbox lease was not reclaimed");
+    await rawDb.execute(
+      sql`update billing_provider_outbox set lease_until=now()-interval '1 minute' where effect_key='expired-lease-test'`,
+    );
+    const secondBatch = await runner.claim(25, 20);
+    const second = secondBatch.find(
+      (effect) => effect.effectKey === "expired-lease-test",
+    );
+    if (!second)
+      throw new Error("Expired outbox lease was not reclaimed for retry");
+    expect(second?.attempts).toBe(2);
+    expect(second?.leaseToken).not.toBe(first?.leaseToken);
+    expect(await runner.finish(first, "completed")).toBe(false);
+    expect(await runner.finish(second, "completed")).toBe(true);
+  });
+
+  it("keeps resource occupancy across renewals and reconciles duplicate/late events once", async () => {
+    const resourceAuth = {
+      lockAuthorizedBillingScope: async (tx: {
+        execute: (query: ReturnType<typeof sql>) => Promise<unknown>;
+      }) => {
+        const link = resultRows<{ id: string }>(
+          await tx.execute(
+            sql`select id from billing_workspace_links where workspace_id=${workspaceId} and state='active' limit 1`,
+          ),
+        )[0];
+        return { accountId, linkId: link.id, linkVersion: "1" };
+      },
+      authorizeOperation: async () => {},
+      assertEntitled: async () => {},
+      authorizeSettlement: async () => ({ accountId, workspaceId }),
+      resolveMeterCap: async () => BigInt(5),
+      authorizeResourceEvidence: async (
+        tx: unknown,
+        evidence: { workspaceId: string },
+      ) => {
+        const transactional = tx as {
+          execute: (query: ReturnType<typeof sql>) => Promise<unknown>;
+        };
+        const link = resultRows<{ id: string }>(
+          await transactional.execute(
+            sql`select id from billing_workspace_links where workspace_id=${evidence.workspaceId} and state='active' limit 1`,
+          ),
+        )[0];
+        return {
+          accountId,
+          linkId: link.id,
+          workspaceId: evidence.workspaceId,
+          context,
+        };
+      },
+    };
+    const occupancy = createResourceOccupancy(db, resourceAuth);
+    const reserved = await occupancy.reserve(context, {
+      domain: "creative",
+      resourceId: "asset-1",
+      meter: "storage_bytes",
+      units: BigInt(3),
+    });
+    expect(reserved.state).toBe("pending");
+    expect(
+      (
+        await occupancy.reconcile({
+          domain: "creative",
+          resourceId: "asset-1",
+          meter: "storage_bytes",
+          workspaceId,
+          evidenceId: "created-1",
+          authority: "test-verified",
+          action: "created",
+          measuredUnits: BigInt(2),
+        })
+      ).state,
+    ).toBe("live");
+    const beforeRenewal = resultRows<{ used: string; reserved: string }>(
+      await rawDb.execute(
+        sql`select used::text,reserved::text from billing_occupancy where workspace_id=${workspaceId} and meter='storage_bytes'`,
+      ),
+    )[0];
+    await rawDb.execute(
+      sql`update billing_subscriptions set paid_period_start=now(),paid_period_end=now()+interval '1 month' where account_id=${accountId}`,
+    );
+    const afterRenewal = resultRows<{ used: string; reserved: string }>(
+      await rawDb.execute(
+        sql`select used::text,reserved::text from billing_occupancy where workspace_id=${workspaceId} and meter='storage_bytes'`,
+      ),
+    )[0];
+    expect(afterRenewal).toEqual(beforeRenewal);
+    await expect(
+      occupancy.reserve(context, {
+        domain: "creative",
+        resourceId: "asset-2",
+        meter: "storage_bytes",
+        units: BigInt(4),
+      }),
+    ).rejects.toMatchObject({ code: "ENTITLEMENT_DENIED" });
+    expect(
+      (
+        await occupancy.reconcile({
+          domain: "creative",
+          resourceId: "asset-1",
+          meter: "storage_bytes",
+          workspaceId,
+          evidenceId: "deleted-1",
+          authority: "test-verified",
+          action: "deleted",
+        })
+      ).state,
+    ).toBe("deleted");
+    expect(
+      (
+        await occupancy.reconcile({
+          domain: "creative",
+          resourceId: "asset-1",
+          meter: "storage_bytes",
+          workspaceId,
+          evidenceId: "deleted-2",
+          authority: "test-verified",
+          action: "deleted",
+        })
+      ).replay,
+    ).toBe(true);
+    expect(
+      (
+        await occupancy.reconcile({
+          domain: "creative",
+          resourceId: "asset-1",
+          meter: "storage_bytes",
+          workspaceId,
+          evidenceId: "late-create-1",
+          authority: "test-verified",
+          action: "created",
+          measuredUnits: BigInt(2),
+        })
+      ).state,
+    ).toBe("quarantined");
   });
 });

@@ -90,6 +90,23 @@ export function createStripeWebhookHandler(
   };
 }
 
+let configuredHandler: ((request: Request) => Promise<Response>) | null = null;
+export function configureStripeWebhook(
+  db: BillingDatabase,
+  stripe: StripeAdapter,
+) {
+  configuredHandler = createStripeWebhookHandler(db, stripe);
+}
+export async function handleStripeWebhook(request: Request) {
+  if (!configuredHandler)
+    return failure(
+      503,
+      "PROVIDER_UNAVAILABLE",
+      "Stripe webhook verification is not configured",
+    );
+  return configuredHandler(request);
+}
+
 function failure(status: number, code: string, message: string) {
   return Response.json(
     { error: { code, message, requestId: randomUUID() } },

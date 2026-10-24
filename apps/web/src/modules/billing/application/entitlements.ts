@@ -46,19 +46,27 @@ export function createEntitlementResolver(
         throw new BillingError("FORBIDDEN", "Billing account is unavailable");
       const subscription = rows<{
         status: string;
-        paid_period_end: Date | null;
+        paid_period_start: Date | string | null;
+        paid_period_end: Date | string | null;
         snapshot: Snapshot;
+        approved_by: string | null;
+        approved_at: Date | string | null;
+        enabled_at: Date | string | null;
       }>(
         await tx.execute(sql`
-        select s.status,s.paid_period_end,c.snapshot from billing_subscriptions s
+        select s.status,s.paid_period_start,s.paid_period_end,c.snapshot,c.approved_by,c.approved_at,c.enabled_at from billing_subscriptions s
         join billing_catalog_versions c on c.version=s.catalog_version where s.account_id=${scope.accountId}
         order by s.updated_at desc limit 1`),
       )[0];
       if (
         account.financial_hold ||
         !subscription ||
+        !subscription.paid_period_start ||
         !subscription.paid_period_end ||
-        subscription.paid_period_end <= new Date() ||
+        !subscription.approved_by ||
+        !subscription.approved_at ||
+        !subscription.enabled_at ||
+        new Date(subscription.paid_period_end).getTime() <= Date.now() ||
         !["active", "cancel_at_end"].includes(subscription.status)
       )
         return unavailable("subscription_not_verified");
@@ -67,8 +75,13 @@ export function createEntitlementResolver(
         const key = capKey[capability];
         const enabled = subscription.snapshot.features?.[key];
         const rawCap = subscription.snapshot.caps?.[key];
+        const requiresCap =
+          capability === "creative.static" ||
+          capability === "creative.video" ||
+          capability === "storage.write";
         if (
           typeof enabled !== "boolean" ||
+          (requiresCap && rawCap === undefined) ||
           (rawCap !== undefined &&
             (typeof rawCap !== "number" ||
               !Number.isSafeInteger(rawCap) ||
@@ -118,7 +131,7 @@ export function createEntitlementResolver(
             : overCap
               ? "existing_usage_over_cap"
               : "approved",
-          effectiveAt: subscription.paid_period_end.toISOString(),
+          effectiveAt: new Date(subscription.paid_period_end).toISOString(),
           cap,
           used,
         });

@@ -85,8 +85,8 @@ export function createSubscriptionGrantService(
       const subscription = rows<{
         account_id: string;
         status: string;
-        paid_period_start: Date | null;
-        paid_period_end: Date | null;
+        paid_period_start: Date | string | null;
+        paid_period_end: Date | string | null;
         cancel_at_end: boolean;
       }>(
         await tx.execute(
@@ -99,24 +99,27 @@ export function createSubscriptionGrantService(
         !["active", "cancel_at_end"].includes(subscription.status) ||
         !subscription.paid_period_start ||
         !subscription.paid_period_end ||
-        interval.grantStart < subscription.paid_period_start ||
-        interval.grantStart >= subscription.paid_period_end
+        interval.grantStart.getTime() <
+          new Date(subscription.paid_period_start).getTime() ||
+        interval.grantStart.getTime() >=
+          new Date(subscription.paid_period_end).getTime()
       )
         throw new BillingError(
           "ENTITLEMENT_DENIED",
           "Grant is outside the verified paid service interval",
         );
-      const sourceKey = `${interval.subscriptionId}:${interval.providerInvoiceId}`;
+      const sourceKey = `${interval.subscriptionId}:monthly`;
+      const grantPeriod = interval.grantStart.toISOString();
       const inserted = rows<{ id: string }>(
         await tx.execute(sql`
         insert into billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,expires_at)
-        values(${interval.accountId},'subscription',${sourceKey},${interval.grantStart.toISOString()},${interval.units.toString()},${interval.units.toString()},${interval.expiresAt})
+        values(${interval.accountId},'subscription',${sourceKey},${grantPeriod},${interval.units.toString()},${interval.units.toString()},${interval.expiresAt})
         on conflict(account_id,origin_kind,origin_key,grant_period) do nothing returning id`),
       )[0];
       if (!inserted) {
         const existing = rows<{ id: string; units: string }>(
           await tx.execute(
-            sql`select id,units::text from billing_credit_lots where account_id=${interval.accountId} and origin_kind='subscription' and origin_key=${sourceKey} and grant_period=${interval.grantStart.toISOString()}`,
+            sql`select id,units::text from billing_credit_lots where account_id=${interval.accountId} and origin_kind='subscription' and origin_key=${sourceKey} and grant_period=${grantPeriod}`,
           ),
         )[0];
         if (!existing || existing.units !== interval.units.toString())
@@ -126,7 +129,7 @@ export function createSubscriptionGrantService(
           );
         return { lotId: existing.id, replay: true };
       }
-      const grantLedgerKey = `${sourceKey}:${interval.grantStart.toISOString()}`;
+      const grantLedgerKey = `${sourceKey}:${grantPeriod}`;
       await tx.execute(
         sql`insert into billing_ledger(account_id,event_kind,source_key,lot_id,units,metadata) values(${interval.accountId},'grant',${grantLedgerKey},${inserted.id},${interval.units.toString()},${JSON.stringify({ sourceHash: interval.sourceHash, providerInvoiceId: interval.providerInvoiceId })}::jsonb)`,
       );
