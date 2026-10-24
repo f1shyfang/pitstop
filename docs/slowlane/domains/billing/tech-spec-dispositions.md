@@ -1,0 +1,13 @@
+# Billing specification dispositions
+
+Author: GPT-6.1 Sol medium, original specification planner. Input: independent Sol medium `tech-spec-review.md`. Status: all five findings addressed in revised specification, awaiting independent re-review. No implementation or repository mutation.
+
+| Finding | Disposition and evidence | Verification required |
+|---|---|---|
+| T1 P1 persistent occupancy | Accepted. §2 adds period-independent occupancy/resource allocations; §6 separates recurring fuel from persistent counts/bytes, counts existing occupancy at renewal/downgrade, and defines delayed creation/deletion tombstones and link/transfer bridges. | PostgreSQL renewal/downgrade, delayed create/delete and relink/bridge cases; no reset/double capacity. |
+| T2 P1 dispatch authorization | Accepted. §3 defines durable creative admission under shared identity fence/account/link locks as dispatch authorization. Leases do not authorize. Revoked undispatched intents release safely; admission winning the fence is existing authorized work. Crash behavior explicit. | Reservation→unlink→worker denies admission; claim→crash rechecks; admission→crash resumes unique existing job. Root must approve transactional creative admission before enabling dispatch. |
+| T3 P1 annual cancel-at-end | Accepted. §5 continues approved original-anchor monthly grants throughout verified paid annual interval despite renewal cancellation. Effective termination and partial-refund allocations handled separately. | Early annual cancel-at-end retains remaining eligible grants; effective termination stops only future ineligible periods; partial refund never implicitly terminates entire interval. |
+| T4 P1 checkout ambiguity | Accepted. §5 adds account-locked durable intent, client payload binding and target conflict, stable intent-derived provider key, own outbox, outside-tx call and CAS persistence; ambiguous creation never gets a new key. External duplicates explicitly reconciled/held. | Same/different key and target races, remote success/local crash, timeout, late webhook and unsafe provider disabled. |
+| T5 P2 replay ordering | Accepted. §3 existing-key branch follows current access checks and precedes all new-reservation quote/status/cap checks. Exact immutable intent returns original operation despite quote/rate expiry; former members denied and altered intent conflicts. | Exact replay after expiry/catalog change no new reservation; mismatched payload 409; revoked membership denied. |
+
+These changes clarify mechanisms under the passed PRD without reopening product scope. Root's shared contract, commercial authority and safe database dependencies remain conditional implementation/enablement gates.
