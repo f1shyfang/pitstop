@@ -58,10 +58,13 @@ CREATE TABLE advertising_campaigns (
   ends_at timestamptz,
   display_timezone varchar(128),
   accepted_operation_id uuid,
+  activation_state varchar(32) NOT NULL DEFAULT 'not_requested' CHECK (activation_state IN ('not_requested','submitting','reconciliation_required','accepted','failed_no_effect')),
+  accepted_activation_operation_id uuid,
   archived_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (workspace_id, id),
+  CHECK ((activation_state IN ('not_requested','failed_no_effect') AND accepted_activation_operation_id IS NULL) OR activation_state IN ('submitting','reconciliation_required') OR accepted_activation_operation_id IS NOT NULL),
   CHECK ((budget_mode IS NULL AND amount_minor IS NULL AND currency IS NULL) OR (budget_mode IS NOT NULL AND amount_minor IS NOT NULL AND currency IS NOT NULL)),
   CHECK (starts_at IS NULL OR ends_at IS NULL OR ends_at > starts_at),
   CHECK ((lifecycle IN ('draft','archived') AND account_id IS NULL) OR lifecycle IN ('draft','archived') OR account_id IS NOT NULL),
@@ -111,16 +114,22 @@ CREATE TABLE advertising_reviews (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,
   campaign_id uuid NOT NULL,
+  kind varchar(24) NOT NULL DEFAULT 'create_paused' CHECK (kind IN ('create_paused','activate')),
+  creation_operation_id uuid,
   actor_id uuid NOT NULL,
   campaign_revision bigint NOT NULL CHECK (campaign_revision > 0),
   canonical_snapshot jsonb NOT NULL,
   snapshot_hash varchar(64) NOT NULL CHECK (snapshot_hash ~ '^[a-f0-9]{64}$'),
   dependency_versions jsonb NOT NULL,
+  provider_inventory jsonb,
+  provider_fingerprint varchar(64),
+  provider_observed_at timestamptz,
   expires_at timestamptz NOT NULL,
   consumed_at timestamptz,
   invalidated_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (workspace_id, campaign_id, id),
+  CHECK ((kind = 'activate' AND creation_operation_id IS NOT NULL AND provider_inventory IS NOT NULL AND provider_fingerprint ~ '^[a-f0-9]{64}$' AND provider_observed_at IS NOT NULL) OR kind = 'create_paused'),
   FOREIGN KEY (workspace_id, campaign_id) REFERENCES advertising_campaigns (workspace_id, id) ON DELETE RESTRICT
 );
 CREATE INDEX advertising_reviews_workspace_campaign_idx ON advertising_reviews (workspace_id, campaign_id, expires_at DESC);
@@ -130,6 +139,8 @@ CREATE TABLE advertising_operations (
   workspace_id uuid NOT NULL,
   campaign_id uuid NOT NULL,
   review_id uuid NOT NULL,
+  kind varchar(24) NOT NULL DEFAULT 'create_paused' CHECK (kind IN ('create_paused','activate')),
+  creation_operation_id uuid,
   actor_id uuid NOT NULL,
   request_key varchar(128) NOT NULL,
   request_hash varchar(64) NOT NULL CHECK (request_hash ~ '^[a-f0-9]{64}$'),
@@ -155,7 +166,10 @@ CREATE TABLE advertising_operations (
   FOREIGN KEY (workspace_id, campaign_id) REFERENCES advertising_campaigns (workspace_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (workspace_id, campaign_id, review_id) REFERENCES advertising_reviews (workspace_id, campaign_id, id) ON DELETE RESTRICT
 );
+ALTER TABLE advertising_reviews ADD CONSTRAINT advertising_reviews_creation_operation_fk FOREIGN KEY (workspace_id, campaign_id, creation_operation_id) REFERENCES advertising_operations (workspace_id, campaign_id, id) ON DELETE RESTRICT;
+ALTER TABLE advertising_operations ADD CONSTRAINT advertising_operations_creation_operation_fk FOREIGN KEY (workspace_id, campaign_id, creation_operation_id) REFERENCES advertising_operations (workspace_id, campaign_id, id) ON DELETE RESTRICT;
 CREATE INDEX advertising_operations_workspace_claim_idx ON advertising_operations (workspace_id, state, next_reconcile_at, created_at, id);
+CREATE UNIQUE INDEX advertising_operations_one_activation_per_campaign_uq ON advertising_operations (workspace_id, campaign_id) WHERE kind = 'activate' AND state IN ('queued','running','reconciliation_required','manual_resolution_required','accepted');
 
 CREATE TABLE advertising_operation_steps (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -264,3 +278,6 @@ CREATE TRIGGER advertising_operations_snapshot_immutable BEFORE UPDATE OF snapsh
 CREATE TRIGGER advertising_operation_steps_request_immutable BEFORE UPDATE OF request, request_hash, stable_provider_key, ordinal, kind ON advertising_operation_steps FOR EACH ROW EXECUTE FUNCTION advertising_reject_evidence_mutation();
 
 ALTER TABLE advertising_campaigns ADD CONSTRAINT advertising_campaign_accepted_operation_fk FOREIGN KEY (workspace_id, id, accepted_operation_id) REFERENCES advertising_operations (workspace_id, campaign_id, id) ON DELETE RESTRICT;
+ALTER TABLE advertising_campaigns ADD CONSTRAINT advertising_campaign_accepted_activation_operation_fk FOREIGN KEY (workspace_id, id, accepted_activation_operation_id) REFERENCES advertising_operations (workspace_id, campaign_id, id) ON DELETE RESTRICT;
+ALTER TABLE advertising_operations ADD CONSTRAINT advertising_operations_activation_requires_parent_check CHECK (kind <> 'activate' OR creation_operation_id IS NOT NULL);
+CREATE UNIQUE INDEX advertising_campaigns_one_activation_operation_uq ON advertising_campaigns (workspace_id, accepted_activation_operation_id) WHERE accepted_activation_operation_id IS NOT NULL;

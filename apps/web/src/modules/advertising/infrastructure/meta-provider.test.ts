@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CampaignSnapshot } from "../domain/advertising";
+import type { ExpectedRemoteHierarchy } from "../domain/provider";
 import { createMetaProvider } from "./meta-provider";
 
 const snapshot: CampaignSnapshot = {
@@ -54,6 +55,91 @@ const snapshot: CampaignSnapshot = {
     },
   ],
 };
+const remoteHierarchy: ExpectedRemoteHierarchy = {
+  accountLocalId: "00000000-0000-4000-8000-000000000003",
+  accountId: "act_123456",
+  campaignId: "100001",
+  budgetMode: "daily",
+  amountMinor: "10000",
+  currency: "USD",
+  startsAt: "2030-05-01T00:00:00.000Z",
+  endsAt: "2030-05-07T00:00:00.000Z",
+  adSets: [
+    {
+      id: "200001",
+      startsAt: "2030-05-01T00:00:00.000Z",
+      endsAt: "2030-05-07T00:00:00.000Z",
+      ads: [{ id: "300001", creativeId: "400001" }],
+    },
+  ],
+};
+
+function hierarchyTransport(
+  options: { extraSetPage?: boolean; wrongAccount?: boolean } = {},
+) {
+  return vi.fn(async (url: URL) => {
+    if (url.pathname.endsWith("/100001"))
+      return Response.json({
+        id: "100001",
+        account_id: options.wrongAccount ? "999" : "123456",
+        status: "PAUSED",
+        daily_budget: "10000",
+        lifetime_budget: null,
+      });
+    if (url.pathname.endsWith("/100001/adsets")) {
+      if (options.extraSetPage && !url.searchParams.has("after"))
+        return Response.json({
+          data: [
+            {
+              id: "200001",
+              account_id: "123456",
+              campaign_id: "100001",
+              status: "PAUSED",
+              start_time: "2030-05-01T00:00:00.000Z",
+              end_time: "2030-05-07T00:00:00.000Z",
+            },
+          ],
+          paging: {
+            next: "https://graph.facebook.com/v26.0/100001/adsets?after=extra",
+          },
+        });
+      const data = [
+        {
+          id: "200001",
+          account_id: "123456",
+          campaign_id: "100001",
+          status: "PAUSED",
+          start_time: "2030-05-01T00:00:00.000Z",
+          end_time: "2030-05-07T00:00:00.000Z",
+        },
+      ];
+      if (options.extraSetPage)
+        data.push({
+          id: "200002",
+          account_id: "123456",
+          campaign_id: "100001",
+          status: "PAUSED",
+          start_time: "2030-05-01T00:00:00.000Z",
+          end_time: "2030-05-07T00:00:00.000Z",
+        });
+      return Response.json({ data });
+    }
+    if (url.pathname.endsWith("/200001/ads"))
+      return Response.json({
+        data: [
+          {
+            id: "300001",
+            account_id: "123456",
+            campaign_id: "100001",
+            adset_id: "200001",
+            status: "PAUSED",
+            creative: { id: "400001" },
+          },
+        ],
+      });
+    return new Response("{}", { status: 404 });
+  });
+}
 
 describe("Meta Marketing API adapter", () => {
   it("reports unconfigured credentials without pretending to connect", () => {
@@ -87,16 +173,31 @@ describe("Meta Marketing API adapter", () => {
       path: "act_123456/campaigns",
       body: { objective: "OUTCOME_TRAFFIC", daily_budget: "10000" },
     });
-    expect(steps[1]?.body.campaign_id).toBe(`{{${snapshot.campaign.id}}}`);
-    expect(JSON.parse(steps[2]?.body.object_story_spec ?? "{}")).toEqual({
-      page_id: "page-7",
-      link_data: {
-        image_hash: "meta-image-hash",
-        message: "Find the new collection.",
-        link: "https://example.com/new",
+    expect(steps[1]?.body.campaign_id).toEqual({
+      kind: "reference",
+      providerKey: `campaign:${snapshot.campaign.id}`,
+    });
+    expect(steps[2]?.body.object_story_spec).toEqual({
+      kind: "json",
+      value: {
+        page_id: "page-7",
+        link_data: {
+          image_hash: "meta-image-hash",
+          message: "Find the new collection.",
+          link: "https://example.com/new",
+        },
       },
     });
-    expect(steps[3]?.body.creative).toContain("creative:");
+    expect(steps[3]?.body.creative).toEqual({
+      kind: "json",
+      value: { creative_id: "" },
+      references: [
+        {
+          path: ["creative_id"],
+          providerKey: `creative:${snapshot.adSets[0]!.ads[0]!.id}`,
+        },
+      ],
+    });
   });
 
   it("sends a documented form request with appsecret_proof and treats response loss as unknown", async () => {
@@ -134,6 +235,141 @@ describe("Meta Marketing API adapter", () => {
     expect(await provider.dispatchStep("secret-token", step!)).toMatchObject({
       state: "unknown",
     });
+  });
+
+  it("does not infer PAUSED from a successful create ID response", async () => {
+    const provider = createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      async () => Response.json({ id: "100001" }),
+    );
+    const [step] = provider.buildPausedSteps(snapshot);
+    expect(await provider.dispatchStep("secret-token", step!)).toEqual({
+      state: "confirmed",
+      providerId: "100001",
+    });
+  });
+
+  it("substitutes provider references structurally and preserves literal template-like copy", async () => {
+    const creativeSnapshot = structuredClone(snapshot);
+    creativeSnapshot.adSets[0]!.ads[0]!.name = "Get {{offer}} today";
+    const transport = vi.fn(async () => Response.json({ id: "900001" }));
+    const provider = createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      transport,
+    );
+    const adStep = provider
+      .buildPausedSteps(creativeSnapshot)
+      .find((step) => step.kind === "ad")!;
+    const result = await provider.dispatchStep(
+      "secret-token",
+      adStep,
+      new Map([
+        [`ad_set:${creativeSnapshot.adSets[0]!.id}`, "200001"],
+        [`creative:${creativeSnapshot.adSets[0]!.ads[0]!.id}`, "400001"],
+      ]),
+    );
+    const [, init] = transport.mock.calls[0] as unknown as [URL, RequestInit];
+    const form = new URLSearchParams(String(init.body));
+    expect(form.get("name")).toBe("Get {{offer}} today");
+    expect(form.get("adset_id")).toBe("200001");
+    expect(JSON.parse(form.get("creative") ?? "{}")).toEqual({
+      creative_id: "400001",
+    });
+    expect(result.state).toBe("confirmed");
+  });
+
+  it("prepares activation as status-only ads, then ad sets, then campaign", () => {
+    const provider = createMetaProvider({
+      appId: "app-id",
+      appSecret: "app-secret",
+    });
+    const steps = provider.buildActivationSteps(remoteHierarchy);
+    expect(steps.map((step) => step.kind)).toEqual([
+      "activate_ad",
+      "activate_ad_set",
+      "activate_campaign",
+    ]);
+    expect(steps.map((step) => step.path)).toEqual([
+      "300001",
+      "200001",
+      "100001",
+    ]);
+    expect(
+      steps.every(
+        (step) =>
+          Object.keys(step.body).length === 1 && step.body.status === "ACTIVE",
+      ),
+    ).toBe(true);
+  });
+
+  it("requires complete matching remote membership before activation", async () => {
+    const provider = createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      hierarchyTransport(),
+    );
+    const result = await provider.inspectPausedHierarchy(
+      "secret-token",
+      remoteHierarchy,
+    );
+    expect(result.complete).toBe(true);
+    expect(result.membership).toEqual({
+      adSetIds: ["200001"],
+      adIds: ["300001"],
+    });
+    expect(result.campaignStatus).toBe("PAUSED");
+    expect(result.fingerprint).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("blocks an extra ad set discovered on a later page", async () => {
+    const provider = createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      hierarchyTransport({ extraSetPage: true }),
+    );
+    const result = await provider.inspectPausedHierarchy(
+      "secret-token",
+      remoteHierarchy,
+    );
+    expect(result.complete).toBe(false);
+    expect(result.blockers.map((blocker) => blocker.code)).toContain(
+      "hierarchy_drift",
+    );
+  });
+
+  it("blocks hierarchy identity mismatches and does not trust local IDs alone", async () => {
+    const provider = createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      hierarchyTransport({ wrongAccount: true }),
+    );
+    const result = await provider.inspectPausedHierarchy(
+      "secret-token",
+      remoteHierarchy,
+    );
+    expect(result.complete).toBe(false);
+    expect(result.blockers.map((blocker) => blocker.code)).toContain(
+      "account_mismatch",
+    );
+  });
+
+  it("lookup verifies kind-specific account and parent bindings", async () => {
+    const provider = createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      async () =>
+        Response.json({
+          id: "300001",
+          account_id: "123456",
+          campaign_id: "100001",
+          adset_id: "WRONG",
+          status: "PAUSED",
+        }),
+    );
+    const result = await provider.lookupStep("secret-token", "300001", {
+      kind: "ad",
+      accountId: "act_123456",
+      campaignId: "100001",
+      parentId: "200001",
+    });
+    expect(result.state).toBe("unknown");
+    expect(result.safeError).toContain("parent");
   });
 
   it("preflight rejects unverified provider budget limits", async () => {

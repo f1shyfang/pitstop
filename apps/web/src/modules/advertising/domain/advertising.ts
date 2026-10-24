@@ -207,6 +207,10 @@ export function validateSchedule(
     }
   }
   if (input.startsAt && input.endsAt) {
+    const explicitOffset = (value: string) =>
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(
+        value,
+      );
     const start = Date.parse(input.startsAt);
     const end = Date.parse(input.endsAt);
     if (!Number.isFinite(start))
@@ -220,6 +224,18 @@ export function validateSchedule(
         path: "endsAt",
         code: "invalid_date",
         message: "Enter a valid end date.",
+      });
+    if (!explicitOffset(input.startsAt))
+      issues.push({
+        path: "startsAt",
+        code: "timezone_offset_required",
+        message: "Enter an ISO timestamp with Z or an explicit UTC offset.",
+      });
+    if (!explicitOffset(input.endsAt))
+      issues.push({
+        path: "endsAt",
+        code: "timezone_offset_required",
+        message: "Enter an ISO timestamp with Z or an explicit UTC offset.",
       });
     if (Number.isFinite(start) && start <= now.getTime())
       issues.push({
@@ -244,12 +260,18 @@ export function validateSchedule(
         code: "schedule_too_long",
         message: "The schedule cannot exceed 366 days.",
       });
-    if (zoneValid && Number.isFinite(start) && Number.isFinite(end)) {
+    if (
+      zoneValid &&
+      Number.isFinite(start) &&
+      Number.isFinite(end) &&
+      explicitOffset(input.startsAt) &&
+      explicitOffset(input.endsAt)
+    ) {
       const startDate = new Date(start);
       const endDate = new Date(end);
       if (
-        !startDate.toISOString().endsWith("Z") ||
-        !endDate.toISOString().endsWith("Z")
+        Number.isNaN(startDate.getTime()) ||
+        Number.isNaN(endDate.getTime())
       ) {
         issues.push({
           path: "timezone",

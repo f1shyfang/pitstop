@@ -110,6 +110,10 @@ export const advertisingCampaigns = pgTable(
     endsAt: timestamp("ends_at", { withTimezone: true }),
     displayTimezone: varchar("display_timezone", { length: 128 }),
     acceptedOperationId: uuid("accepted_operation_id"),
+    activationState: varchar("activation_state", { length: 32 })
+      .notNull()
+      .default("not_requested"),
+    acceptedActivationOperationId: uuid("accepted_activation_operation_id"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -195,6 +199,8 @@ export const advertisingReviews = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     campaignId: uuid("campaign_id").notNull(),
+    kind: varchar("kind", { length: 24 }).notNull().default("create_paused"),
+    creationOperationId: uuid("creation_operation_id"),
     actorId: uuid("actor_id").notNull(),
     campaignRevision: bigint("campaign_revision", { mode: "number" }).notNull(),
     canonicalSnapshot: jsonb("canonical_snapshot")
@@ -204,6 +210,12 @@ export const advertisingReviews = pgTable(
     dependencyVersions: jsonb("dependency_versions")
       .$type<Record<string, unknown>>()
       .notNull(),
+    providerInventory:
+      jsonb("provider_inventory").$type<Record<string, unknown>>(),
+    providerFingerprint: varchar("provider_fingerprint", { length: 64 }),
+    providerObservedAt: timestamp("provider_observed_at", {
+      withTimezone: true,
+    }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     consumedAt: timestamp("consumed_at", { withTimezone: true }),
     invalidatedAt: timestamp("invalidated_at", { withTimezone: true }),
@@ -229,6 +241,8 @@ export const advertisingOperations = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     campaignId: uuid("campaign_id").notNull(),
     reviewId: uuid("review_id").notNull(),
+    kind: varchar("kind", { length: 24 }).notNull().default("create_paused"),
+    creationOperationId: uuid("creation_operation_id"),
     actorId: uuid("actor_id").notNull(),
     requestKey: varchar("request_key", { length: 128 }).notNull(),
     requestHash: varchar("request_hash", { length: 64 }).notNull(),

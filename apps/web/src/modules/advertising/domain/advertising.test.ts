@@ -63,6 +63,20 @@ describe("advertising money and schedule rules", () => {
     );
   });
 
+  it("rejects wall-clock dates that have no explicit UTC offset", () => {
+    const issues = validateSchedule(
+      {
+        startsAt: "2030-11-03T01:30:00",
+        endsAt: "2030-11-04T01:30:00",
+        timezone: "America/New_York",
+      },
+      new Date("2026-10-24T00:00:00Z"),
+    );
+    expect(
+      issues.filter((issue) => issue.code === "timezone_offset_required"),
+    ).toHaveLength(2);
+  });
+
   it("accepts only HTTPS destinations without credentials", () => {
     expect(validateDestinationUrl("https://example.com/path")).toEqual([]);
     expect(validateDestinationUrl("http://example.com")).not.toEqual([]);
