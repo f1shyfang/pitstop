@@ -27,3 +27,11 @@ Same independent reviewer and assigned GPT-6.1 Sol MEDIUM route. Rechecked only 
 - Conditional GO/private implementation is active. Root additionally grants all `studio.tsx` and only `brand.tsx`'s `MediaUpload` portion. Planning owns `app.tsx` Composer/UploadArea; Creative coordinates changes with that owner and does not edit it. Earlier blanket shared-frontend restrictions in this review are narrowed by these explicit grants. Runtime/provider and unassigned-file gates remain.
 
 Amendments correctly attribute the freeze to root's later instruction rather than falsely claiming the baseline local `program.md` already contains it.
+
+## Targeted shared-contract alignment addendum
+
+Same assigned independent GPT-6.1 Sol MEDIUM reviewer. Independently fetched remote `docs/slowlane/shared-contracts.md` on `MichaelF/slowlane-backend` and confirmed blob `d3b147d6bb8af1629c0f3beca75027b51b073622`; compared only the new spec/plan integration-target amendments. Accepted, no new blocking findings. Conditional private implementation continues without waiting for runtime exports.
+
+Exact target paths/names align: DB `@/lib/db` (`getDb`, `AppDb`, `AppTx`), registry `@/lib/db/schema`, branded IDs `@/modules/identity/domain/ids`; actor/workspace `@/lib/auth/actor` and `@/lib/auth/workspace`; audit `@/lib/audit`; route/validation/envelopes `@/lib/api/route`, `@/lib/api/validation`, `@/lib/api/contracts`; trusted runner `@/lib/jobs/service`; client provider/fetch `@/components/providers/workspace-provider` and `@/lib/client/api-fetch`. These remain integration targets, not claims of implemented exports.
+
+Checked atomic current-membership/resource reads, supplied-transaction mutations locking workspace before business/job rows, no prelocking during due discovery, service-purpose `creative.jobs.run`, persisted initiator/tenant identity and current membership/consent checks, and external effects after commit. Scoped client requests capture actor/workspace/generation, reject/abort stale completion and clear tenant state/polling. Plan explicitly requires regression evidence for lock order, revocation and stale tenant responses. No implementation or runtime verification performed.

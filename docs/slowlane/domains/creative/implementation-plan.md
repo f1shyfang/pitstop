@@ -14,6 +14,17 @@ Provenance: explicit root freeze/ownership instruction received after independen
 
 Root now assigns Creative **all `studio.tsx` and only `brand.tsx`’s `MediaUpload` portion**. Those UI edits are authorized; only their missing runtime integrations remain gated. Planning owns **`app.tsx` Composer/UploadArea**: coordinate interface/integration requests with that owner, do not edit `app.tsx`. All other shared-file permissions remain explicit gates. Add an authenticated bounded Creative internal runner using root/Identity service auth (max 20 due tasks/30-second invocation, adapter deadlines, no client-selected workspace/provider task payload). Missing service auth/runtime leaves runner unavailable; no auth duplication.
 
+## Shared-contract integration amendment
+
+Root’s concrete target was read remotely at `docs/slowlane/shared-contracts.md`, ref `MichaelF/slowlane-backend`, blob `d3b147d6bb8af1629c0f3beca75027b51b073622`. It is a target awaiting Identity runtime confirmation, not evidence exports exist. Retain explicit private ports and deterministic adapters under existing conditional GO; map real adapters to:
+
+- `@/lib/db` (`getDb`, `AppDb`, `AppTx`), `@/lib/db/schema`, Identity branded IDs; `@/lib/auth/actor` (`requireActor`) and `@/lib/auth/workspace` (`requireWorkspace`, `withWorkspaceMutation`). Verify reads combine current membership and resource lookup atomically; mutations use supplied transaction and workspace-before-business/job lock order. Never duplicate Clerk/auth or cache global workspace authority.
+- `@/lib/jobs/service` (`requireServiceCapability`, `serviceCapabilityForCli`, `withServiceWorkspaceMutation`), purpose `creative.jobs.run`; configured token/scope allowlist, persisted tenant/initiator IDs and membership/role/consent recheck. Discover due work without job locks, then claim/revalidate with workspace lock first; effects after commit. Add lock-order and revoked-initiator runner tests.
+- `@/lib/api/route` (`identityRoute`, `guardMutation`), `@/lib/api/validation` (`readJson`), `@/lib/audit` (`appendAudit`), `@/lib/api/contracts` (`ApiSuccess`, `ApiFailure`, `Page`). Map errors to target codes, enforce cookie Origin/Fetch Metadata/JSON guards, explicit bearer-runner exception and private/no-store responses.
+- `@/components/providers/workspace-provider` (`WorkspaceProvider`, `useWorkspace`) and `@/lib/client/api-fetch` (`apiFetch`, `useWorkspaceApi`). Scoped requests capture actor/workspace/generation and reject/abort stale completions; clear tenant state/polling on generation switch/signout and verify old responses cannot repopulate it. Planning owns shared Composer/UploadArea wiring; Creative integrates only granted UI regions.
+
+Targeted evidence: membership revoked between earlier context resolution and read cannot reveal resource; competing mutations/runner claims follow workspace-first locks; service purpose/initiator checks deny unauthorized runs; response envelope/error mapping and generation-switch stale-request rejection hold. Missing runtime exports keep corresponding integration unavailable and documented, without blocking permitted source/test work.
+
 ## Decisions and prerequisites for integration and enablement
 
 | Owner | Concrete decision/artifact needed |
