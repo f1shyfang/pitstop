@@ -43,15 +43,17 @@ Unbound required ports return explicit dependency-unavailable errors. Private va
 
 ## Work packages and checkpoints
 
-### 1. Baseline, environment and verified development database
+### 1. Baseline, environment and database verification
 
 Read latest program, ui-ownership, approved artifacts, current package scripts, AGENTS.md and installed Next 16 documentation before writing routes. Inspect safe config names only; never print environment values. Establish isolated writable branch state and record base/head commits.
 
 Root attempted cloud database setup: no psql/PostgreSQL/Docker on inspected PATH; apt-get update failed due to unprivileged setgroups; root sandbox override fetched indexes but rename/clearsign files failed; scratch apt-lists also failed clearsign parsing. These attempts are reported setup evidence, not proof PostgreSQL cannot run.
 
-Next try a supported embedded-postgres npm package carrying/downloading an actual local binary, or a verified architecture-compatible PostgreSQL package extracted into scratch without system installation. Check provenance/version/architecture and supported runtime requirements; no arbitrary remote installer scripts or production connection fallback. Run database under an ordinary user with task-specific data/socket/log paths, bind loopback only, and create a disposable test database. Validate connection host/database/user and known disposable sentinel before migrations/destructive fixture reset. Never reuse the existing Neon URL implicitly.
+Root subsequently verified native cloud PostgreSQL cannot start here: available execution is UID 0 and switching users/namespaces is denied. Stop repeating native/embedded-native setup attempts in this cloud environment. This supersedes the earlier request to retry a binary package. Preserve those findings as setup evidence.
 
-If tooling/network prevents this, preserve exact redacted failure evidence, continue unit/transport/UI work, and deliver migration/integration tests for root to execute on its verified `slowlane_backend_20261025` database. Do not report PostgreSQL concurrency or migration tests as passing until actually executed. Shared dependency installation/config edits require root coordination.
+Use PGlite embedded PostgreSQL for schema/constraint/transaction behavior it actually supports, alongside unit and deterministic transport tests. Explicitly label PGlite evidence; it does not prove postgres.js protocol compatibility, real multi-connection locks, leases or deadlock behavior. Provide real postgres.js/Drizzle integration and multi-connection concurrency tests runnable against an explicitly supplied `TEST_DATABASE_URL` / `TEST_DATABASE_URL_UNPOOLED` (align final names to root's test convention). Validate local/test host, database identity and disposable sentinel before migrations or fixture resets; never default to the application/production DATABASE_URL.
+
+Root has verified native PostgreSQL 18 baseline and will run these native integration tests on its isolated `slowlane_backend_20261025`. Report native checks pending until root returns actual command/results; no bypass or PGlite substitution for native concurrency acceptance. Continue private work with the available verification layers.
 
 Checkpoint: reproducible commands and isolated connection evidence or a precise unresolved environment report.
 
@@ -69,7 +71,7 @@ Checkpoint: meaningful pure/application tests for exact money/time bounds, unatt
 
 Implement domain Drizzle schema, repositories and transaction helpers against Identity's DB port. Enforce composite tenant FKs, nullable draft account constraints, unique reviews/request keys/remote mappings, enum/check constraints, ordered indexes and immutable snapshots/events per approved spec. Apply the single connection → account → campaign → review → operation → step order, ascending IDs within table, optimistic relationship discovery + locked recheck. Claim candidate reads do not lock operations before parents.
 
-Prepare `0008_*.sql` and domain schema registration instructions, with journal/snapshot changes serialized by root. Do not overwrite other migration prefixes or generate against production. Run migration and FK/uniqueness/locking tests only on verified isolated DB; preserve fixtures and verify transaction rollback. Implement <=3 bounded DB-only deadlock/serialization retries, never retry an application command across external I/O.
+Prepare `0008_*.sql` and domain schema registration instructions, with journal/snapshot changes serialized by root. Do not overwrite other migration prefixes or generate against production. Run migration and FK/uniqueness tests on PGlite where supported, and native locking/multi-connection tests only on root's verified isolated PostgreSQL; preserve fixtures and verify transaction rollback. Implement <=3 bounded DB-only deadlock/serialization retries, never retry an application command across external I/O.
 
 Checkpoint: migration SQL reviewed, real-DB evidence or honest pending status, constraint tests and concurrency test harness.
 
@@ -121,7 +123,7 @@ Checkpoint: reachable settings entry → persistent draft reload → review → 
 
 Commit implementation in reviewable slices and provide exact base/head, diff, migration, test commands/results and known limitations to a fresh independent GPT-6.1 Sol medium reviewer. Reviewer verifies tenant constraints, original-delayed-dispatch safety, accepted campaign prohibition, provider mapping/HTTP contracts, secrets, lock order, worker authentication, UI scope and actual persistence. Luna high fixes findings; Sol medium re-reviews changed commits. Do not self-label a clean gate or substitute lint for behavioral verification.
 
-Run scoped Vitest/application/HTTP tests, actual PostgreSQL integration/concurrency/migration tests, package typecheck/lint and reachable browser UI tests appropriate to changes. Broaden to root integrated checks only after binding shared contracts. No live connection/launch/spend during verification. Tests must assert outcomes and effects, not merely mirror helper implementation.
+Run scoped Vitest/application/HTTP tests, PGlite constraint tests and root-run native PostgreSQL integration/concurrency/migration tests, package typecheck/lint and reachable browser UI tests appropriate to changes. Broaden to root integrated checks only after binding shared contracts. No live connection/launch/spend during verification. Tests must assert outcomes and effects, not merely mirror helper implementation.
 
 Deliver `implementation-evidence.md` with exact model/reasoning, commits, contract versions/imports, migrations, real provider adapter scope/version and documentation, commands actually run, pass/fail/blocked matrix, UI assignment diff and screenshots when feasible, DB setup attempts, and remaining live gaps. Root integrates branch and shared migration metadata and performs whole-program verification.
 
