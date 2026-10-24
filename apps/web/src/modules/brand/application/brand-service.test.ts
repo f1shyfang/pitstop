@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { BrandService } from "./brand-service";
+import { conflictError } from "../domain/errors";
+import { createEmptyProfile, type BrandProfile, type Product } from "../domain/model";
+import type { BrandContext, BrandRepository, Mutation } from "./brand-repository";
+
+class MemoryBrandRepository implements BrandRepository {
+  private readonly profiles = new Map<string, BrandProfile>();
+  private readonly receipts = new Map<string, { hash: string; profile: BrandProfile; result: unknown; createdAt: number }>();
+  async getProfile(workspaceId: string) { return structuredClone(this.profiles.get(workspaceId) ?? createEmptyProfile(workspaceId)); }
+  async mutate<T>(command: Mutation<T>) {
+    const receiptKey = `${command.workspaceId}:${command.actorId}:${command.idempotencyKey}`;
+    const hash = JSON.stringify({ operation: command.operation, expectedRevision: command.expectedRevision, payload: command.payload });
+    const old = this.receipts.get(receiptKey);
+    if (old && old.createdAt > Date.now() - 86_400_000) {
+      if (old.hash !== hash) throw conflictError("Idempotency key was already used with a different command.");
+      return { profile: structuredClone(old.profile), result: structuredClone(old.result) as T, replayed: true };
+    }
+    const current = await this.getProfile(command.workspaceId);
+    if (current.revision !== command.expectedRevision) throw conflictError("Brand profile changed. Reload it before saving.");
+    const applied = command.execute(current);
+    const next = { ...applied.profile, revision: current.revision + 1, updatedAt: new Date().toISOString() };
+    this.profiles.set(command.workspaceId, structuredClone(next));
+    this.receipts.set(receiptKey, { hash, profile: structuredClone(next), result: structuredClone(applied.result), createdAt: Date.now() });
+    return { profile: next, result: applied.result, replayed: false };
+  }
+  async listProducts(workspaceId: string, includeArchived = false): Promise<Product[]> {
+    const products = (await this.getProfile(workspaceId)).products;
+    return includeArchived ? products : products.filter((product) => !product.archivedAt);
+  }
+  async readContext(workspaceId: string, timezone: string): Promise<BrandContext> {
+    const profile = await this.getProfile(workspaceId);
+    return {
+      schemaVersion: 1, revision: profile.revision, observedAt: new Date().toISOString(), timezone, timezoneSource: timezone === "UTC" ? "utc-fallback" : "workspace",
+      fields: profile.fields, website: profile.website, rules: profile.rules, promotion: profile.promotion,
+      sellingMode: profile.sellingMode, serviceDescription: profile.sellingMode === "service" ? profile.serviceDescription : null,
+      products: profile.sellingMode === "products" ? profile.products.filter((item) => !item.archivedAt) : [],
+      pronunciation: { ...profile.pronunciation, confirmed: false }, media: [],
+    };
+  }
+}
+
+const command = (workspaceId: string, expectedRevision: number, idempotencyKey = crypto.randomUUID()) => ({ workspaceId, actorId: "00000000-0000-4000-8000-000000000201", idempotencyKey, expectedRevision });
+
+describe("BrandService core invariants", () => {
+  it("stores only allowlisted user fields and does not fabricate an initial profile", async () => {
+    const service = new BrandService(new MemoryBrandRepository());
+    expect(await service.getProfile("00000000-0000-4000-8000-000000000001")).toMatchObject({ revision: 0, fields: {}, website: null });
+    const saved = await service.patchProfile({ ...command("00000000-0000-4000-8000-000000000001", 0), patch: { name: "Acme", website: "https://example.com/" } });
+    expect(saved.profile.fields.name?.value).toBe("Acme");
+    expect(saved.profile.website?.value).toBe("https://example.com/");
+    await expect(service.patchProfile({ ...command("00000000-0000-4000-8000-000000000001", 1), patch: { unknown: "tamper" } })).rejects.toThrow();
+    await expect(service.patchProfile({ ...command("00000000-0000-4000-8000-000000000001", 1), patch: { workspaceId: "tamper" } })).rejects.toThrow();
+  });
+
+  it("normalizes rules, caps each kind and rejects stale aggregate revisions", async () => {
+    const service = new BrandService(new MemoryBrandRepository());
+    const workspaceId = "00000000-0000-4000-8000-000000000002";
+    await service.addRule({ ...command(workspaceId, 0), rule: { kind: "do", text: "  Use   plain language  " } });
+    await expect(service.addRule({ ...command(workspaceId, 0), rule: { kind: "do", text: "use plain language" } })).rejects.toThrow("Brand profile changed");
+    const duplicate = await service.addRule({ ...command(workspaceId, 1), rule: { kind: "do", text: "use plain language" } });
+    expect(duplicate.profile.rules).toHaveLength(1);
+    let revision = duplicate.profile.revision;
+    for (let index = 1; index <= 10; index++) {
+      const result = await service.addRule({ ...command(workspaceId, revision), rule: { kind: "dont", text: `Rule ${index}` } });
+      revision = result.profile.revision;
+    }
+    await expect(service.addRule({ ...command(workspaceId, revision), rule: { kind: "dont", text: "Rule 11" } })).rejects.toThrow("maximum of ten");
+  });
+
+  it("replays idempotent commands and conflicts on key reuse with a different payload", async () => {
+    const service = new BrandService(new MemoryBrandRepository());
+    const workspaceId = "00000000-0000-4000-8000-000000000003";
+    const key = crypto.randomUUID();
+    const first = await service.putPromotion({ ...command(workspaceId, 0, key), promotion: { text: "Save 10%", lastDay: "2026-02-28" } });
+    const replay = await service.putPromotion({ ...command(workspaceId, 0, key), promotion: { text: "Save 10%", lastDay: "2026-02-28" } });
+    expect(replay.replayed).toBe(true);
+    await expect(service.putPromotion({ ...command(workspaceId, 0, key), promotion: { text: "Save 20%" } })).rejects.toThrow("different command");
+    expect(first.profile.revision).toBe(1);
+  });
+
+  it("retains archived products and mode knowledge while context selects the active mode", async () => {
+    const service = new BrandService(new MemoryBrandRepository());
+    const workspaceId = "00000000-0000-4000-8000-000000000004";
+    const product = await service.createProduct({ ...command(workspaceId, 0), product: { name: "Starter", priceDisplay: "$12 / month" } });
+    const archived = await service.archiveProduct({ ...command(workspaceId, product.profile.revision), productId: product.result.id });
+    expect(archived.profile.products[0].archivedAt).toBeTruthy();
+    const serviceMode = await service.patchProfile({ ...command(workspaceId, archived.profile.revision), patch: { sellingMode: "service", serviceDescription: "Consulting" } });
+    const context = await service.readContext(workspaceId, "Australia/Sydney");
+    expect(context.products).toEqual([]);
+    expect(context.serviceDescription?.value).toBe("Consulting");
+    expect(serviceMode.profile.products).toHaveLength(1);
+  });
+
+  it("rejects invalid Gregorian promotion dates", async () => {
+    const service = new BrandService(new MemoryBrandRepository());
+    expect(() => service.putPromotion({ ...command("00000000-0000-4000-8000-000000000005", 0), promotion: { text: "Valid words", lastDay: "2026-02-30" } })).toThrow("valid YYYY-MM-DD");
+    expect(() => service.putPromotion({ ...command("00000000-0000-4000-8000-000000000005", 0), promotion: { text: "Valid words", lastDay: "" } })).toThrow("valid YYYY-MM-DD");
+  });
+});

@@ -59,3 +59,9 @@ User requested: "launch them as cloud chats". All ten local domain assignments a
 Each cloud domain owns branch MichaelF/slowlane-<slug>, docs/slowlane/domains/<slug>/, and its module/API paths. Planning branches start at the published program tip. Persist reviewed planning artifacts on that domain branch so root can inspect them. Implementation remains gated on root GO and finalized shared contracts. Root will fetch/review/integrate completed branches and run whole-program verification.
 
 An isolated local PostgreSQL database slowlane_backend_20261025 has been created on this Mac for later root integration testing; it is not accessible from cloud chats. Cloud tasks must use their own verified development/test database or report missing setup. Existing .env files remain untouched. The provided domain reference is copied verbatim to domain-brief.md for cloud access.
+
+## Binding model correction (user, 2026-10-25)
+
+User clarified: "use gpt 6.1 sol medium as the planner, then once implementation plan is done use luna 6 high to implement which is then reviewed by 6.1 medium".
+
+This supersedes every earlier routing assumption. GPT-6.1 Sol medium authors the PRD, technical specification and implementation plan. Independent planning reviewers also use GPT-6.1 Sol medium. GPT-6 Luna high is reserved for implementation after the reviewed plan and root GO. GPT-6.1 Sol medium independently reviews the implementation. Luna planning agents must be stopped; existing drafts may inform Sol's work but cannot be relabeled as Sol-authored. All ten durable cloud coordinators were sent this correction with their model explicitly set to gpt-6.1-sol and thinking medium.

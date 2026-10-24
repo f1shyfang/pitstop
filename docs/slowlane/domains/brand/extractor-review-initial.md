@@ -1,0 +1,10 @@
+# Brand extractor initial targeted review
+
+Dispatch provenance: independent targeted security review dispatched as `gpt-6.1-sol`, reasoning effort `medium`. Reviewed the current `apps/web/src/modules/brand/infrastructure/safe-website-extractor.ts` against the reviewed Brand technical specification. This is an early, partial review while the implementation is being refined; final integrated review remains required. No implementation code was changed.
+
+| ID | Priority | Location | Finding and evidence | Disposition |
+| --- | --- | --- | --- | --- |
+| BR-EXT-REVIEW-1 | P1 | `apps/web/src/modules/brand/infrastructure/safe-website-extractor.ts:185–186` | Metadata regexes repeatedly rescan the remaining input for unterminated tags, producing quadratic synchronous parsing time. The exact meta expression took approximately 88 ms / 351 ms / 1,418 ms for 30 KB / 60 KB / 120 KB bodies made from repeated `<meta `. The exact title expression took approximately 2 ms / 50 ms / 201 ms for 7 KB / 35 KB / 70 KB bodies made from repeated `<title>`. These bodies are below the 2 MiB fetch cap. Fetch timers cannot interrupt synchronous parsing, so malicious HTML can block the worker far beyond the intended overall deadline. Use linear parsing and regression cases for repeated or unterminated tags. | Pending author fix and verification. |
+| BR-EXT-REVIEW-2 | P2 | `apps/web/src/modules/brand/infrastructure/safe-website-extractor.ts:84–89` | The IPv6 public-address predicate permits reserved documentation range `3fff::/20`; the reviewed specification requires rejection of reserved destinations. Add an explicit rejection and regression coverage. This finding concerns destination-policy completeness rather than a demonstrated private-network reachability bypass. | Pending author fix and verification. |
+
+Previously identified request absolute deadlines, bounded DNS waiting, and per-redirect scheme validation were present in the inspected snapshot; those changes are not independently signed off by this targeted review.
