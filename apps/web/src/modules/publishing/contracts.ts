@@ -1,0 +1,65 @@
+export const publishingModes = [
+  "tiktok_direct",
+  "tiktok_inbox",
+  "instagram_reels",
+  "youtube_shorts",
+  "linkedin_video",
+] as const;
+
+export type PublishingMode = (typeof publishingModes)[number];
+export type PublicationState =
+  | "draft"
+  | "scheduled"
+  | "dispatching"
+  | "processing"
+  | "awaiting_user_action"
+  | "published"
+  | "blocked"
+  | "failed"
+  | "outcome_unknown"
+  | "cancelled";
+export type Audience = "public" | "private" | "unknown" | "inbox_user_choice";
+
+export type PlacementSnapshot = Readonly<{
+  creativeVersionId: string;
+  mediaId: string;
+  mediaSha256: string;
+  accountId: string;
+  mode: PublishingMode;
+  caption: string;
+  audience: Audience;
+  disclosures: readonly string[];
+  scheduledAt: string;
+  timeZone: string;
+}>;
+
+export type Capability = Readonly<{
+  mode: PublishingMode;
+  available: boolean;
+  reason:
+    | "ready"
+    | "provider_unconfigured"
+    | "connection_required"
+    | "reconnect_required"
+    | "insufficient_grant"
+    | "disabled"
+    | "unsupported";
+}>;
+
+export type AccountSummary = Readonly<{
+  id: string;
+  provider: "tiktok" | "instagram" | "youtube" | "linkedin";
+  displayName: string;
+  handle: string | null;
+  status: "connected" | "reconnect_required" | "disabled";
+  capabilities: readonly Capability[];
+}>;
+
+export type PublicationSummary = Readonly<{
+  id: string;
+  state: PublicationState;
+  mode: PublishingMode;
+  scheduledAt: string | null;
+  externalId: string | null;
+  reason: string | null;
+}>;
