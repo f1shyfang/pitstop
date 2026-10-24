@@ -87,3 +87,7 @@ Root technical defaults: keep workspace membership local with Clerk as identity 
 - Configurable real provider adapters plus deterministic transport/contract tests are required for implemented provider scope. Missing credentials block live verification, not code implementation. An unavailable-only adapter is insufficient where a concrete provider protocol can be implemented. Supplier identity/protocol for warmed accounts is unspecified: implement all order/inventory/payment/handoff logic and an explicit integration contract; record the unresolved supplier configuration without inventing delivered accounts.
 
 UI ownership is assigned in ui-ownership.md and has been sent to all cloud chats. These technical defaults unblock work and do not authorize production side effects.
+
+## Scope and verification checkpoint
+
+Paid Advertising must implement and test an explicit owner-authorized launch/activation lifecycle as well as paused creation. Provider transport tests must exercise activation without making live spend requests. A paused-only implementation is an intermediate milestone, not domain completion. Cloud workers were asked to publish stable draft implementation checkpoints for integration inspection while preserving independent final review gates. Root verified and merged Identity's approved planning/contracts at 6615b8b; compact shared contract corrected and confirmed at 3e85f33. Local superseded PRD drafts are preserved in .slowlane/local-draft-backup to prevent collision with cloud-authoritative artifacts.
