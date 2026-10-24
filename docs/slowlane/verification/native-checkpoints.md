@@ -21,3 +21,9 @@ Task-owned detached Git worktree `/tmp/slowlane-identity-e835c14` combines Ident
 Identity e835c14 alone: environment6 tests passed; web15 tests passed; full typecheck passed. Fresh independent Sol6.1 medium source review nevertheless found8 additional security/conformance defects, relayed to Identity's Luna fix cycle. Passing tests/typecheck do not clear those findings.
 
 Combined draft: environment6 passed; web59 executed,57 passed,2 Creative HTTP fixture tests failed with403 instead of400/201, plus2 unhandled Brand fake-timer timeout rejections. Full typecheck failed in unfinished Creative Studio conversion, missing imports/types, media listReady implementation/mocks and identity-port test mock mismatches. Root sent concrete results to both cloud coordinators. No combined pass is claimed. Native tests were enabled, including Brand repository and Creative constraint checks. Rerun after fixed checkpoints arrive.
+
+## Identity 2fe6c95 native checkpoint
+
+Merged corrected Identity2fe6c95 into the detached draft verification worktree. Explicit localhost test URLs set. Ran six focused unit files plus native-postgres.integration.test.ts:13 unit tests passed; native suite failed during beforeAll and all3 native tests were unreached/skipped. Error users_email_unique violation at setup line48: the fixture inserts duplicate legacyemails before0002 although actual0000/0001 preserve uniqueemail. Root relayed fixture correction and a later expected-count mismatch to Identity. No native pass claimed.
+
+Root also requested concurrency coverage invoke actual production application/repository functions rather than only reimplementing the same SQL algorithm in a test. Standalone protocol/schema evidence must not be presented as productionservice concurrency proof.
