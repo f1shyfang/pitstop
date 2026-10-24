@@ -1,0 +1,73 @@
+export type AttributionTouchpoint = {
+  id: string;
+  namespaceId: string;
+  tokenHash: string;
+  clickedAt: Date;
+};
+export type AttributionWindow = {
+  complete: boolean;
+  closedThrough: Date;
+  purgedGap: boolean;
+};
+export type AttributionResult =
+  | { state: "attributed"; touchpointId: string }
+  | { state: "unattributed"; touchpointId: null }
+  | { state: "unknown_history"; touchpointId: string | null }
+  | { state: "disabled"; touchpointId: null };
+
+export function attributeLastClick(input: {
+  enabled: boolean;
+  occurredAt: Date;
+  namespaceId: string;
+  tokenHash: string | null;
+  touchpoints: readonly AttributionTouchpoint[];
+  window: AttributionWindow;
+  tokenRetained: boolean;
+}): AttributionResult {
+  if (!input.enabled) return { state: "disabled", touchpointId: null };
+  if (!input.tokenHash || !input.tokenRetained)
+    return { state: "unknown_history", touchpointId: null };
+  const start = input.occurredAt.getTime() - 7 * 86400000;
+  const eligible = input.touchpoints
+    .filter(
+      (touchpoint) =>
+        touchpoint.namespaceId === input.namespaceId &&
+        touchpoint.tokenHash === input.tokenHash &&
+        touchpoint.clickedAt.getTime() >= start &&
+        touchpoint.clickedAt.getTime() <= input.occurredAt.getTime(),
+    )
+    .sort(
+      (a, b) =>
+        b.clickedAt.getTime() - a.clickedAt.getTime() ||
+        a.id.localeCompare(b.id),
+    );
+  const candidate = eligible[0];
+  if (
+    !input.window.complete ||
+    input.window.purgedGap ||
+    input.window.closedThrough < input.occurredAt
+  ) {
+    return { state: "unknown_history", touchpointId: candidate?.id ?? null };
+  }
+  return candidate
+    ? { state: "attributed", touchpointId: candidate.id }
+    : { state: "unattributed", touchpointId: null };
+}
+
+export function learningWinner<
+  T extends { impressions: bigint; engagements: bigint },
+>(candidates: readonly T[]): T | null {
+  const eligible = candidates.filter(
+    (candidate) =>
+      candidate.impressions >= BigInt("1000") &&
+      candidate.engagements >= BigInt("20"),
+  );
+  if (eligible.length < 2) return null;
+  return (
+    [...eligible].sort((a, b) => {
+      const left = a.engagements * b.impressions;
+      const right = b.engagements * a.impressions;
+      return left === right ? 0 : left > right ? -1 : 1;
+    })[0] ?? null
+  );
+}
