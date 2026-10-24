@@ -15,8 +15,17 @@ export const serverEnvSchema = {
     .refine(usesVerifiedRemoteTls, {
       error: "Remote PostgreSQL URLs must use sslmode=verify-full.",
     }),
+  DATABASE_URL_UNPOOLED: z
+    .url({ protocol: /^postgres(?:ql)?$/ })
+    .refine(usesVerifiedRemoteTls, {
+      error: "Remote PostgreSQL URLs must use sslmode=verify-full.",
+    })
+    .optional(),
 };
 
-export function loadServerEnv(runtimeEnv: { DATABASE_URL?: string }) {
+export function loadServerEnv(runtimeEnv: {
+  DATABASE_URL?: string;
+  DATABASE_URL_UNPOOLED?: string;
+}) {
   return z.object(serverEnvSchema).parse(runtimeEnv);
 }

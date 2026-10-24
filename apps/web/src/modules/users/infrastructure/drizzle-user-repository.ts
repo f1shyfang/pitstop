@@ -13,11 +13,15 @@ export function createDrizzleUserRepository(): UserRepository {
           .returning();
         return user;
       } catch (error) {
+        const databaseError =
+          typeof error === "object" && error !== null && "cause" in error
+            ? error.cause
+            : error;
         if (
-          typeof error === "object" &&
-          error !== null &&
-          "code" in error &&
-          error.code === "23505"
+          typeof databaseError === "object" &&
+          databaseError !== null &&
+          "code" in databaseError &&
+          databaseError.code === "23505"
         ) {
           throw new DuplicateUserEmailError(email);
         }
