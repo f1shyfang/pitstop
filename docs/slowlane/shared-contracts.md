@@ -1,6 +1,6 @@
 # Shared foundation contract (integration target)
 
-Root extracted these concrete interfaces from Identity's Sol-authored contract candidate on 2026-10-25. Identity must confirm the reviewed/runtime exports; other domains should align adapters to these paths rather than duplicate authentication. This describes the integration target, not evidence that exports are implemented.
+Status: APPROVED planning v1. Root extracted these concrete interfaces from Identity's Sol-authored contract on 2026-10-25; Identity confirmed consistency with the independently approved spec and plan at 6615b8b. The full authority is domains/identity/contracts.md. Runtime exports are still being implemented; other domains should align adapters to these paths rather than duplicate authentication. This describes the integration target, not evidence that exports are implemented.
 
 ## Server
 
@@ -11,6 +11,7 @@ Root extracted these concrete interfaces from Identity's Sol-authored contract c
 - `@/lib/audit`: `appendAudit(tx,event)` with workspaceId, actorUserId, actorKind(user/system), action, targetType, targetId, validated safe metadata.
 - `@/lib/api/route`: `identityRoute<T>(handler:(request:Request)=>Promise<T>):(request:Request)=>Promise<Response>`; `guardMutation(request):void`.
 - `@/lib/api/validation`: `readJson<T>(request,schema:z.ZodType<T>):Promise<T>`.
+- `@/modules/identity/application/preferences`: `getWorkspacePreferences(tx:AppTx,workspaceId:WorkspaceId):Promise<WorkspacePreferencesDto>` for persisted language and workspace notification defaults.
 
 Reads must scope resource lookup and current membership atomically, not rely only on an earlier context check. Mutations acquire workspace lock before business/job rows. Canonical workspace UUID in every tenant table; composite workspace/parent foreign keys. No global actor/workspace cache.
 
