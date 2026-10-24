@@ -1,0 +1,76 @@
+import { createServer } from "node:http";
+import { afterEach, describe, expect, it } from "vitest";
+import { searchSources } from "./tavily-search";
+
+describe("Tavily HTTP adapter contract", () => {
+  let server: ReturnType<typeof createServer> | undefined;
+  afterEach(async () => {
+    if (server)
+      await new Promise<void>((resolve) => server!.close(() => resolve()));
+    server = undefined;
+  });
+  it("uses the fixed provider path, bearer auth and discovery-only output over a local HTTP test service", async () => {
+    let requestPath = "";
+    let authorization = "";
+    let requestBody = "";
+    server = createServer((req, res) => {
+      requestPath = req.url ?? "";
+      authorization = req.headers.authorization ?? "";
+      req.on("data", (chunk) => {
+        requestBody += chunk.toString();
+      });
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            request_id: "fixture-request",
+            results: [
+              {
+                title: "Example source",
+                url: "https://example.org/article",
+                content: "Quoted source excerpt",
+                score: 0.99,
+              },
+            ],
+          }),
+        );
+      });
+    }).listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => server!.once("listening", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("test_server_unavailable");
+    const local = `http://127.0.0.1:${address.port}`;
+    const result = await searchSources("Acme customer feedback", {
+      apiKey: "test-only",
+      fetch: async (input, init) => {
+        const original = new URL(String(input));
+        expect(original.origin).toBe("https://api.tavily.com");
+        return fetch(`${local}${original.pathname}`, init);
+      },
+    });
+    expect(requestPath).toBe("/search");
+    expect(authorization).toBe("Bearer test-only");
+    expect(JSON.parse(requestBody)).toMatchObject({
+      search_depth: "basic",
+      max_results: 10,
+      include_answer: false,
+      include_raw_content: false,
+    });
+    expect(result).toMatchObject({
+      provider: "tavily",
+      requestId: "fixture-request",
+      outcome: "succeeded",
+    });
+    expect(result.observations[0]).toMatchObject({
+      title: "Example source",
+      observedAt: null,
+      excerpt: "Quoted source excerpt",
+    });
+  });
+  it("fails closed without credentials", async () => {
+    await expect(searchSources("Acme", {})).rejects.toThrow(
+      "tavily_not_configured",
+    );
+  });
+});
