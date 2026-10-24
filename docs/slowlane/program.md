@@ -1,0 +1,53 @@
+# Slowlane backend program
+
+Owner: user. Coordinator: Codex chat 01a17028-7fdb-7310-b907-fdad2bc9a3e9.
+Started: 2026-10-25 Australia/Sydney.
+
+## Authority and decisions
+
+Implement the existing Slowlane UI backend using the ten domains in the supplied brief. Preserve existing Clerk authentication, Next.js App Router, PostgreSQL on Neon, Drizzle, and the UI's visual design. New Git branches use MichaelF/. The source workspace contains unrelated untracked verification artifacts; preserve them.
+
+User authorized independent domain chats managed by this chat, PRD then review then technical specification then review then implementation plan, followed by GPT-6 Luna high implementation subagents and GPT-6.1 Sol medium review. Existing authorization permits proceeding through these gates without additional approval. Domain chats may not implement until this coordinator sends GO.
+
+Build a modular monolith. All records and operations require authenticated workspace membership; no browser-selected workspace alone grants access. Never fabricate provider success, generation, publication, purchase, metrics, or research. External integrations require real configured adapters, with explicit unavailable states where credentials are absent. Do not make live purchases, publish content, or launch ad spending during verification.
+
+## Domains and ownership
+
+| Slug | Scope | Migration reservation |
+|---|---|---|
+| identity | Identity, workspaces, access, shared backend foundation | 0002 |
+| brand | Brand and product knowledge | 0003 |
+| intelligence | Market and audience intelligence | 0004 |
+| planning | Campaign strategy, planning, Relay workflow coordination | 0005 |
+| creative | Creative production, media library, personas | 0006 |
+| publishing | Organic publishing, connected social accounts | 0007 |
+| advertising | Paid advertising | 0008 |
+| performance | Performance, attribution, optimisation | 0009 |
+| billing | Billing, credits, entitlements | 0010 |
+| provisioning | Social account provisioning | 0011 |
+
+Domain documentation lives in docs/slowlane/domains/<slug>/. Each chat owns that directory, apps/web/src/modules/<slug>/ and apps/web/src/app/api/<slug>/. Shared files and frontend integration require explicit ownership assignments before editing. Only one implementation writer runs in this checkout at a time; parallel planning and read-only reviews are allowed. Do not create or switch Git branches in domain chats.
+
+## Execution graph
+
+All domains plan independently against current code. Identity implements shared infrastructure first. Then billing and brand; intelligence and planning; creative; publishing and advertising; performance and provisioning. Implementation is serialized to protect shared UI files and Drizzle migration metadata. Dependencies may be refined from the reviewed specs and recorded here. Each stage re-reads current contracts before implementation.
+
+## Foundation contract to settle in identity specification
+
+Shared server-only database access, authenticated actor and workspace resolution, role checks, consistent error envelopes, bounded validation, workspace-safe persistence, frontend workspace context and authenticated fetch helper. Identity owns shared migration configuration and a migration integration convention. Later domains import these contracts and may request additions without duplicating authentication.
+
+## Gates and status
+
+Every domain: PRD -> independent Sol 6.1 medium review -> technical spec -> independent Sol review -> implementation plan -> coordinator GO -> Luna 6 high implementation -> independent Sol medium code review -> confirmed fixes -> meaningful automated tests and UI integration verification -> completed evidence report. Plans must account for unavailable external credentials and identify unmet acceptance criteria honestly.
+
+No domain is complete solely because CRUD endpoints exist: connect existing supported UI actions to persistent backend state, enforce access control, verify cross-workspace isolation and critical transitions, and disclose any external integration blockers. A provider boundary is not a completed live provider integration.
+
+## Resource and follow-up ledger
+
+Do not migrate the current production database during development. Use a verified isolated database branch or local PostgreSQL. Never print secrets. No deployments or third-party paid effects are needed for local implementation. Each migration prefix belongs exclusively to the domain listed above. Shared Drizzle journal updates are serialized.
+
+Open questions: exact external providers and credentials are not supplied; inspect existing safe configuration names and use explicit configuration requirements. Preserve current auth provider. Report provider-dependent acceptance criteria as blocked rather than simulated complete.
+
+## Running log
+
+- Initial repository audit: main branch; Next.js 16, Clerk 7, Drizzle 0.44, postgres.js; only users API exists; product UI is fixture/localStorage driven. Existing Neon configuration targets production. New feature branch MichaelF/slowlane-backend created.
