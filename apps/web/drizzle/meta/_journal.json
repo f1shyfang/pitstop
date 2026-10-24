@@ -15,6 +15,13 @@
       "when": 1792728197937,
       "tag": "0001_sudden_salo",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792885297619,
+      "tag": "0002_identity_foundation",
+      "breakpoints": true
     }
   ]
 }

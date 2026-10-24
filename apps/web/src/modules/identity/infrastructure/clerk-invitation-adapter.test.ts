@@ -2,26 +2,28 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { sendClerkInvitation } from "./clerk-invitation-adapter";
 
 const oldSecret = process.env.CLERK_SECRET_KEY,
-  oldEnabled = process.env.CLERK_INVITATION_DELIVERY_ENABLED;
+  oldDelivery = process.env.INVITATION_DELIVERY,
+  oldVerified = process.env.CLERK_WORKSPACE_INVITES_VERIFIED;
 afterEach(() => {
   if (oldSecret === undefined) delete process.env.CLERK_SECRET_KEY;
   else process.env.CLERK_SECRET_KEY = oldSecret;
-  if (oldEnabled === undefined)
-    delete process.env.CLERK_INVITATION_DELIVERY_ENABLED;
-  else process.env.CLERK_INVITATION_DELIVERY_ENABLED = oldEnabled;
+  if (oldDelivery === undefined) delete process.env.INVITATION_DELIVERY;
+  else process.env.INVITATION_DELIVERY = oldDelivery;
+  if (oldVerified === undefined)
+    delete process.env.CLERK_WORKSPACE_INVITES_VERIFIED;
+  else process.env.CLERK_WORKSPACE_INVITES_VERIFIED = oldVerified;
 });
 describe("Clerk invitation adapter", () => {
   it("sends the actual Clerk Backend contract and validates the provider result", async () => {
     process.env.CLERK_SECRET_KEY = "test_secret_never_sent";
-    process.env.CLERK_INVITATION_DELIVERY_ENABLED = "true";
-    const transport = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(
-        new Response(JSON.stringify({ id: "inv_test_123" }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      );
+    process.env.INVITATION_DELIVERY = "true";
+    process.env.CLERK_WORKSPACE_INVITES_VERIFIED = "true";
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ id: "inv_test_123" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
     const result = await sendClerkInvitation(
       {
         emailAddress: "person@example.test",
@@ -46,7 +48,8 @@ describe("Clerk invitation adapter", () => {
   });
   it("stays disabled without an explicit delivery gate and classifies network ambiguity", async () => {
     process.env.CLERK_SECRET_KEY = "test_secret_never_sent";
-    delete process.env.CLERK_INVITATION_DELIVERY_ENABLED;
+    delete process.env.INVITATION_DELIVERY;
+    delete process.env.CLERK_WORKSPACE_INVITES_VERIFIED;
     await expect(
       sendClerkInvitation(
         {
@@ -57,7 +60,8 @@ describe("Clerk invitation adapter", () => {
         vi.fn(),
       ),
     ).rejects.toThrow("not configured");
-    process.env.CLERK_INVITATION_DELIVERY_ENABLED = "true";
+    process.env.INVITATION_DELIVERY = "true";
+    process.env.CLERK_WORKSPACE_INVITES_VERIFIED = "true";
     await expect(
       sendClerkInvitation(
         {

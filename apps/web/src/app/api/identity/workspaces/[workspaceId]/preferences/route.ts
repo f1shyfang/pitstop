@@ -116,6 +116,10 @@ export const PATCH = identityRoute(async (request) => {
     input.disclosureReview !== undefined;
   const hasPersonal =
     !!input.personal && Object.keys(input.personal).length > 0;
+  const hasOwnerFields =
+    input.notificationEmailEnabled !== undefined ||
+    input.failedPosts !== undefined ||
+    input.disclosureReview !== undefined;
   if (!hasWorkspace && !hasPersonal)
     throw new IdentityError(
       "VALIDATION_ERROR",
@@ -134,7 +138,7 @@ export const PATCH = identityRoute(async (request) => {
   return withWorkspaceMutation(
     actor,
     id,
-    hasWorkspace ? "owner" : "member",
+    hasOwnerFields ? "owner" : "member",
     async (tx, ctx) => {
       let workspace = await getWorkspacePreferences(tx, ctx.workspaceId);
       let member = (
