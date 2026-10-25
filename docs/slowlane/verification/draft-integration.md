@@ -66,3 +66,36 @@ Applied the Billing-owned `settings-billing-api.patch` and `sidebar-billing.patc
 Scoped Biome and whitespace checks for `app.tsx` and `settings.tsx` pass. The full typecheck was rerun with both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` set to the isolated local URL; it reports the same Creative-only failures listed above, with no new Billing or shared UI errors. No tests or external effects were run.
 
 Billing UI source changes and this report are checkpointed together in the current commit.
+
+## Updated pinned draft integration (2026-10-25)
+
+This section supersedes the earlier pin list and typecheck results above for the current source checkpoint. It remains a mechanical draft integration; the new pins are candidates, not domain approvals, and this is not final migration or runtime verification. The merged source checkpoint before this report update was `0d291bdac00f6bb00cd7bff71c6e1fc3c8d1438b`.
+
+Merged the following exact pins in dependency order, without fetching moving tips:
+
+| Domain | Exact pinned source |
+| --- | --- |
+| Identity | `a6cec994c13408ab3338fe466184fade6928217b` |
+| Billing | `71ec3682413f98b0ffd120cff00ac688f7945d27` |
+| Brand | `6ef23b1ccb7881a88ee68d87336e3164ec075e59` |
+| Intelligence | `04c8db7f09d8a590d14e3bbec358d55d7609ebca` |
+| Planning | `2adab7be2002a38595e62504972a364fd0ef061b` |
+| Creative | `94a0ce048925cbdde94adfa5bad26b75cca06cd3` |
+| Publishing | `bd7d68fcedf8416effe31a18cd61cf9875952ed4` |
+| Performance | `a1f1e7ad207a25ab444b42208380b40fb68f56b6` |
+| Provisioning | `c584bdac630078ef5d077eef642babd68d3eaf1a` |
+| Advertising | `cee964ea6c4a072953e7c3a69bab05a2ac9bdb67` (already present; retained, not re-merged) |
+
+Mechanical resolutions retained existing domain ownership in shared UI. Identity's current account/setup route and no-workspace guard were integrated while keeping Billing's sidebar bindings. Brand kept its workspace profile/products UI and Creative port wiring. Intelligence's worker script was unioned with the existing Creative runner and package settings; its `0004_intelligence.sql` was moved to canonical `apps/web/drizzle/`. Creative's latest workspace media list/upload and authenticated preview URL implementation was retained in Brand's media section; the overlapping old fixture profile/rules and duplicate pronunciation-audio UI were omitted in favor of the already-integrated Brand workspace. Existing Calendar, settings, Analytics, ads and warmed-section bindings remain composed from their owning domains. Billing's pinned `settings-billing-api.patch` and `sidebar-billing.patch` remain applied through the current Identity workspace API hook; dynamic API entitlement status is still an upstream Billing gap and the settings API branch currently renders the explicit unavailable state.
+
+The package merge was followed by a real `pnpm install` (`Already up to date`). Migration SQL files are present through `0011_provisioning.sql`, but the inherited Drizzle journal/snapshots have not been regenerated or edited. The Intelligence SQL's canonical move does not mean migration metadata is complete. No schema was invented, and no migration-generation success is claimed.
+
+## Updated checks and known gaps
+
+- Full web typecheck passed with the two explicit isolated local config URLs: `env DATABASE_URL=postgres://mf@localhost:5432/test_slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/test_slowlane_backend_20261025 pnpm --filter @repo/web typecheck`. Next route type generation and `tsc --noEmit` completed successfully.
+- Focused Biome check of the six shared `fastlane` UI files (`app.tsx`, `brand.tsx`, `extras.tsx`, `settings.tsx`, `strategy.tsx`, `studio.tsx`) completed with no errors and one warning: `brand.tsx:218` uses `<img>` for Creative's media preview. Focused `git diff --check` on those UI files passed.
+- No tests were run against these newer pins. Root's previously completed Vitest run was against the older `1b994fc` checkpoint and reported 4 failed / 90 passed / 14 skipped files, with 6 failed / 406 passed / 61 skipped tests. Its failures were Billing `media-quota` and `publishing-capacity` setup due to an unconfigured Service runner, plus Creative's five outdated `media-service` mocks and `media-persistence` `creative_media_check2` fixture. Those results are historical and do not establish the state of the newer pins; log: `/tmp/slowlane-integration-vitest-20261025.log`.
+- The inherited account menu still contains “Workspace billing not connected” copy. Billing's dynamic API entitlement status and that copy remain upstream follow-ups; neither was represented as completed here.
+- This integration did not start an app/server, contact providers, access a database, apply migrations, or run provider-backed tests. The explicit database URLs were supplied only for Next config/typecheck.
+
+The source checkpoint for this follow-up is the merge at `0d291bdac00f6bb00cd7bff71c6e1fc3c8d1438b`; this report-only commit records that checkpoint and the verification above. The integrated branch remains local for independent mechanical review.
