@@ -36,7 +36,7 @@ The canonical Drizzle journal and snapshots were left as inherited from the root
 
 ## Full typecheck
 
-Ran `env DATABASE_URL=postgres://mf@localhost:5432/slowlane_backend_20261025 UNPOOLED=postgres://mf@localhost:5432/slowlane_backend_20261025 pnpm --filter @repo/web typecheck`. Next route type generation succeeded. The remaining TypeScript failures are all in Creative:
+The initial typecheck runs set `UNPOOLED`, which is not the variable read by the app. After confirming the configuration expects `DATABASE_URL_UNPOOLED`, reran with both URLs set explicitly: `env DATABASE_URL=postgres://mf@localhost:5432/slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/slowlane_backend_20261025 pnpm --filter @repo/web typecheck`. Next route type generation succeeded. The remaining TypeScript failures are all in Creative:
 
 - `creative/application/media-service.test.ts`: storage mock still returns the previous `uploadHeaders` shape instead of `uploadMethod`/`uploadFields`; repository mock lacks `createIntent`, `markReserved`, `markUploadStaging`, `recordVerified`, and additional methods; quota mock lacks `lookup`.
 - `creative/infrastructure/media/media-runtime.ts`: a call supplies one argument to a zero-argument function.
@@ -53,4 +53,4 @@ After adding the declared S3 presigned-post dependency, there are no unresolved 
 - Focused `git diff --check` on those five UI files: passed. A whole-branch whitespace check reports trailing whitespace/extra EOF blank lines in pinned Billing docs and Billing/Creative/Advertising source files; those domain files were left unchanged.
 - No tests or provider-backed checks were run.
 
-Final checkpoint: `cda7e56911b46df9652179610360ce60e5ad9d3c`, clean working tree. The merge history and source pins are available locally for independent mechanical review.
+The integrated source checkpoint before adding this report was `cda7e56911b46df9652179610360ce60e5ad9d3c`. The report was committed separately as `4ef181aed3e15230557b448fbbda7d13f028b02c`; that is the current final HEAD, with a clean working tree. The merge history and source pins are available locally for independent mechanical review.
