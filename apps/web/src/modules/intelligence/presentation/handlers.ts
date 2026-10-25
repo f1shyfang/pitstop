@@ -32,6 +32,7 @@ export interface IntelligenceRuntime {
   repository: IntelligenceRepository;
   /** Null until the shared Billing service defines research reservation semantics. */
   billing?: IntelligenceBillingPort | null;
+  researchConfigRevision?(type: ResearchType): string;
   idempotencySecret?: string;
   config: {
     metaReady: boolean;
@@ -375,28 +376,6 @@ export function createIntelligenceHandlers(
               "unavailable",
               "intelligence_composition_incomplete",
             );
-          validateResearchCommand(command, {
-            ...runtime.config,
-            maxCompetitors: runtime.config.maxCompetitors,
-          });
-          if (!runtime.config.billingReady || !runtime.billing)
-            throw new IntelligenceError(
-              "unavailable",
-              "billing_adapter_not_configured",
-            );
-          let snapshots: Array<{ id: string; version: number }> = [];
-          if (command.type === "competitor_ads")
-            snapshots = await repo.researchCompetitorInputs(
-              tx,
-              ctx.workspaceId,
-              command.competitorIds ?? [],
-            );
-          const scopeHash = canonicalScope(
-            command.type,
-            snapshots,
-            command.query,
-          );
-          const generation = await repo.currentGeneration(tx, ctx.workspaceId);
           if (!runtime.idempotencySecret)
             throw new IntelligenceError(
               "unavailable",
@@ -414,13 +393,58 @@ export function createIntelligenceHandlers(
             body: command,
             digestKey: runtime.idempotencySecret,
             execute: async (innerTx) => {
+              validateResearchCommand(command, {
+                ...runtime.config,
+                maxCompetitors: runtime.config.maxCompetitors,
+              });
+              if (!runtime.config.billingReady || !runtime.billing)
+                throw new IntelligenceError(
+                  "unavailable",
+                  "billing_adapter_not_configured",
+                );
+              let snapshots: Array<{ id: string; version: number }> = [];
+              if (command.type === "competitor_ads")
+                snapshots = await repo.researchCompetitorInputs(
+                  innerTx,
+                  ctx.workspaceId,
+                  command.competitorIds ?? [],
+                );
+              const scopeHash = canonicalScope(
+                command.type,
+                snapshots,
+                command.query,
+              );
+              const generation = await repo.currentGeneration(
+                innerTx,
+                ctx.workspaceId,
+              );
               const jobId = crypto.randomUUID();
+              const configRevision =
+                runtime.researchConfigRevision?.(command.type) ?? "1";
               const provider =
                 command.type === "competitor_ads"
                   ? "meta_ad_library"
                   : command.type.endsWith("sources")
                     ? "tavily"
                     : "analysis";
+              const existing = await repo.reusableActiveResearchJob(innerTx, {
+                workspaceId: ctx.workspaceId,
+                type: command.type,
+                scopeHash,
+                snapshots,
+                generation,
+                configRevision,
+                query: command.query,
+              });
+              if (existing)
+                return {
+                  result: {
+                    id: existing.id,
+                    state: existing.state,
+                    deduplicated: true,
+                  },
+                  receiptMetadata: { id: existing.id, outcome: "queued" },
+                };
               const reservation = await runtime.billing?.reserve(innerTx, {
                 jobId,
                 workspaceId: ctx.workspaceId,
@@ -433,6 +457,14 @@ export function createIntelligenceHandlers(
                   "unavailable",
                   "billing_reservation_unavailable",
                 );
+              // Intelligence has no producer-approved nonbillable research
+              // settlement path. Never infer that public-source work is free;
+              // a trusted `false` must reject this request before enqueue.
+              if (!reservation.billable)
+                throw new IntelligenceError(
+                  "unavailable",
+                  "nonbillable_research_not_supported",
+                );
               const queued = await runtime.queueJob(innerTx, {
                 id: jobId,
                 workspaceId: ctx.workspaceId,
@@ -444,7 +476,7 @@ export function createIntelligenceHandlers(
                     : command.type.endsWith("sources")
                       ? "tavily"
                       : "analysis",
-                configRevision: "1",
+                configRevision,
                 scopeHash,
                 snapshots,
                 generation,
@@ -588,13 +620,23 @@ export function createIntelligenceHandlers(
             body: { competitorId, ...input },
             digestKey: runtime.idempotencySecret,
             execute: async (innerTx) => {
-              const result = await repo.patchCompetitor(
-                innerTx,
-                ctx.workspaceId,
-                competitorId,
-                expectedVersion,
-                patch,
-              );
+              const { cancelledResearchJobIds, ...result } =
+                await repo.patchCompetitor(
+                  innerTx,
+                  ctx.workspaceId,
+                  competitorId,
+                  expectedVersion,
+                  patch,
+                );
+              for (const jobId of cancelledResearchJobIds)
+                await runtime.appendAudit(innerTx, {
+                  workspaceId: ctx.workspaceId,
+                  actorUserId: actor.userId,
+                  action: "research.cancelled",
+                  targetType: "research_job",
+                  targetId: jobId,
+                  outcome: "cancelled",
+                });
               await runtime.appendAudit(innerTx, {
                 workspaceId: ctx.workspaceId,
                 actorUserId: actor.userId,
@@ -664,6 +706,15 @@ export function createIntelligenceHandlers(
                 competitorId,
                 body.expectedVersion,
               );
+              for (const jobId of result.cancelledResearchJobIds)
+                await runtime.appendAudit(innerTx, {
+                  workspaceId: ctx.workspaceId,
+                  actorUserId: actor.userId,
+                  action: "research.cancelled",
+                  targetType: "research_job",
+                  targetId: jobId,
+                  outcome: "cancelled",
+                });
               await runtime.appendAudit(innerTx, {
                 workspaceId: ctx.workspaceId,
                 actorUserId: actor.userId,
@@ -673,7 +724,11 @@ export function createIntelligenceHandlers(
                 outcome: "archived",
               });
               return {
-                result,
+                result: {
+                  id: result.id,
+                  version: result.version,
+                  archived: true,
+                },
                 receiptMetadata: {
                   id: competitorId,
                   version: body.expectedVersion + 1,

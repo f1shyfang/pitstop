@@ -7,7 +7,10 @@ import {
   serviceCapabilityForCli,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
-import type { IntelligenceBillingPort } from "../application/research";
+import type {
+  IntelligenceBillingPort,
+  ResearchType,
+} from "../application/research";
 import {
   createResearchWorker,
   type IntelligenceInvalidationConsumer,
@@ -22,6 +25,7 @@ import {
   type AppTxExecutor,
   IntelligenceRepository,
 } from "./drizzle-repository";
+import { researchProviderConfigRevision } from "./provider-config";
 import { readCompetitorAds } from "./providers/meta-ad-library";
 import type { ProviderResult } from "./providers/shared";
 import { searchSources } from "./providers/tavily-search";
@@ -59,7 +63,7 @@ function audit(
   tx: AppTxExecutor,
   workspaceId: string,
   jobId: string,
-  outcome: "succeeded" | "partial" | "failed",
+  outcome: "succeeded" | "partial" | "failed" | "cancelled",
 ) {
   return appendAudit(tx as AppTx, {
     workspaceId: workspaceId as never,
@@ -307,6 +311,7 @@ function runWithCapability(
                 tx as unknown as AppTxExecutor,
                 candidate.workspace_id,
                 candidate.id,
+                researchProviderConfigRevision(candidate.type),
               ),
           );
           if (!claim) continue;
@@ -357,6 +362,9 @@ function runWithCapability(
                         digestSecret:
                           process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY ?? "",
                         billingState: "settled",
+                        currentConfigRevision: researchProviderConfigRevision(
+                          claim.type as ResearchType,
+                        ),
                       },
                     );
                     if (saved.committed && saved.outcome)
@@ -365,6 +373,13 @@ function runWithCapability(
                         context.workspaceId,
                         claim.id,
                         saved.outcome,
+                      );
+                    else if (saved.cancelled)
+                      await audit(
+                        tx as unknown as AppTxExecutor,
+                        context.workspaceId,
+                        claim.id,
+                        "cancelled",
                       );
                     return saved;
                   },

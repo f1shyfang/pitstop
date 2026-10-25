@@ -41,6 +41,8 @@ let calls: Array<{
 let failNextCompetitorCreate = false;
 let holdWorkspaceA = false;
 let releaseWorkspaceA: (() => void) | null = null;
+let radarReads = 0;
+let radarProgress = "idle";
 
 function response(data: unknown, status = 200) {
   return new Response(JSON.stringify({ data, meta: { requestId: "test" } }), {
@@ -62,6 +64,8 @@ beforeEach(() => {
   failNextCompetitorCreate = false;
   holdWorkspaceA = false;
   releaseWorkspaceA = null;
+  radarReads = 0;
+  radarProgress = "idle";
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -157,12 +161,17 @@ beforeEach(() => {
         audiences.set(workspaceId, saved);
         return response({ setVersion: 2, items: saved });
       }
-      if (path.endsWith("/radar"))
+      if (path.endsWith("/radar")) {
+        radarReads++;
+        const running = radarProgress === "running" && radarReads === 1;
         return response({
-          status: "partial",
+          generation: radarReads,
+          status: running ? "queued" : "observations",
           activeCompetitorCount: competitors.get(workspaceId)?.length ?? 0,
+          newestRefresh: running ? { id: "job-1", state: "running" } : null,
           observations: [],
         });
+      }
       if (path.endsWith("/capabilities"))
         return response({
           research: {
@@ -186,6 +195,7 @@ function SwitchWorkspace() {
       type="button"
       onClick={() => void workspace.selectWorkspace("workspace-b")}
     >
+      <span data-testid="workspace-status">{workspace.status}</span>
       Switch workspace
     </button>
   );
@@ -205,6 +215,10 @@ describe("workspace-backed Intelligence clients", () => {
     const notify = vi.fn();
     failNextCompetitorCreate = true;
     renderClient(<CompetitorClient notify={notify} />);
+    await screen.findByTestId("workspace-status");
+    await waitFor(() =>
+      expect(screen.getByTestId("workspace-status").textContent).toBe("ready"),
+    );
     await screen.findByText("No competitors yet");
     fireEvent.click(screen.getByRole("button", { name: /Add/ }));
     fireEvent.change(screen.getByLabelText("Name"), {
@@ -261,7 +275,7 @@ describe("workspace-backed Intelligence clients", () => {
     ]);
     const notify = vi.fn();
     renderClient(<RadarClient notify={notify} />);
-    await screen.findByText("1 active competitors · partial");
+    await screen.findByText("1 active competitors · observations");
     fireEvent.click(screen.getByRole("button", { name: "Refresh ads" }));
     await waitFor(() =>
       expect(
@@ -272,6 +286,23 @@ describe("workspace-backed Intelligence clients", () => {
       ).toBe(true),
     );
     expect(notify).toHaveBeenCalledWith("Competitor research queued");
+  });
+
+  it("refreshes Radar after a competitor drawer mutation in the active workspace", async () => {
+    const notify = vi.fn();
+    renderClient(
+      <>
+        <CompetitorClient notify={notify} />
+        <RadarClient notify={notify} />
+      </>,
+    );
+    await screen.findByText("0 active competitors · observations");
+    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Instant Radar" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add competitor" }));
+    await screen.findByText("1 active competitors · observations");
   });
 
   it("keeps audience edits as a draft until one atomic Done and supports discard", async () => {
@@ -321,7 +352,7 @@ describe("workspace-backed Intelligence clients", () => {
     holdWorkspaceA = true;
     renderClient(<CompetitorClient notify={vi.fn()} />);
     await waitFor(() => expect(releaseWorkspaceA).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: /Switch workspace/ }));
     await screen.findByText("No competitors yet");
     expect(screen.queryByText("Old workspace row")).toBeNull();
     holdWorkspaceA = false;
@@ -329,5 +360,23 @@ describe("workspace-backed Intelligence clients", () => {
     await waitFor(() =>
       expect(screen.queryByText("Old workspace row")).toBeNull(),
     );
+  });
+
+  it("polls an active job every three seconds and clears polling at terminal state", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    radarProgress = "running";
+    renderClient(<RadarClient notify={vi.fn()} />);
+    await screen.findByText("0 active competitors · queued");
+    expect(radarReads).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    await screen.findByText("0 active competitors · observations");
+    expect(radarReads).toBe(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(27_000);
+    });
+    expect(radarReads).toBe(3);
+    vi.useRealTimers();
   });
 });

@@ -9,7 +9,7 @@
     "format": "biome format --write .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "intelligence:worker": "tsx src/modules/intelligence/cli.ts",
+    "intelligence:worker": "node --conditions=react-server --import tsx src/modules/intelligence/cli.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio"
@@ -23,6 +23,7 @@
     "postgres": "^3.4.7",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "server-only": "0.0.1",
     "zod": "^4.1.12"
   },
   "devDependencies": {

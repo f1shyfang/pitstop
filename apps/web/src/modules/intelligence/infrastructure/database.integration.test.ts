@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
+import { createResearchWorker } from "../application/research-worker";
 import { createIntelligenceHandlers } from "../presentation/handlers";
 import {
   type AppTxExecutor,
@@ -46,6 +47,8 @@ describe.skipIf(!enabled)(
           await sql.unsafe(migration);
           const db = drizzle(sql);
           const billingEvents: string[] = [];
+          let billableDecision = true;
+          let researchConfigRevision = "1";
           const repository = new IntelligenceRepository((_workspace, run) =>
             db.transaction((tx) => run(tx as unknown as AppTxExecutor)),
           );
@@ -68,10 +71,14 @@ describe.skipIf(!enabled)(
               }),
             guardMutation: () => {},
             repository,
+            researchConfigRevision: () => researchConfigRevision,
             billing: {
               async reserve(_tx, input) {
                 billingEvents.push(`reserve:${input.jobId}`);
-                return { reservationId: `test:${input.jobId}`, billable: true };
+                return {
+                  reservationId: `test:${input.jobId}`,
+                  billable: billableDecision,
+                };
               },
               async capture(_tx, reservationId, usageReference) {
                 billingEvents.push(
@@ -191,11 +198,122 @@ describe.skipIf(!enabled)(
           expect(replayedQueue.status).toBe(202);
           expect(billingEvents).toHaveLength(1);
           expect(billingEvents[0]).toMatch(/^reserve:/u);
+          const semanticReplay = await researchRequest(
+            researchBody,
+            "research-create-key-0002",
+          );
+          expect(semanticReplay.status).toBe(202);
+          const semanticReplayBody = await semanticReplay.json();
+          expect(semanticReplayBody.data.id).toBe(queuedData.id);
+          expect(billingEvents).toHaveLength(1);
           const queueConflict = await researchRequest(
             { ...researchBody, competitorIds: [competitorB] },
             "research-create-key-0001",
           );
           expect(queueConflict.status).toBe(409);
+          const reservationCountBeforeNonbillable = billingEvents.length;
+          billableDecision = false;
+          const nonbillable = await researchRequest(
+            { type: "competitor_ads", competitorIds: [competitorB] },
+            "research-nonbillable-key-0001",
+          );
+          expect(nonbillable.status).toBe(503);
+          expect(billingEvents).toHaveLength(
+            reservationCountBeforeNonbillable + 1,
+          );
+          expect(
+            await sql`select id from intelligence_research_jobs where workspace_id=${workspaceA} and input_refs @> ${JSON.stringify([{ id: competitorB }])}::jsonb`,
+          ).toHaveLength(0);
+          billableDecision = true;
+          const acceptedResearchClaim = await db.transaction((tx) =>
+            repository.claimResearchJob(
+              tx as unknown as AppTxExecutor,
+              workspaceA,
+              String(queuedData.id),
+              "1",
+            ),
+          );
+          expect(acceptedResearchClaim).toBeTruthy();
+          await db.transaction((tx) =>
+            repository.finishResearchJob(tx as unknown as AppTxExecutor, {
+              workspaceId: workspaceA,
+              jobId: String(queuedData.id),
+              type: "competitor_ads",
+              fencingToken: acceptedResearchClaim?.fencingToken ?? "",
+              results: [
+                {
+                  target: { id: competitorA, version: 1 },
+                  result: {
+                    provider: "meta_ad_library",
+                    version: "v1.0",
+                    outcome: "succeeded",
+                    observations: [
+                      {
+                        title: "Research acceptance source",
+                        url: "https://www.facebook.com/ads/library/?id=777",
+                        excerpt:
+                          "Source must be associated with both accepted keys.",
+                        externalId: "meta-accept-777",
+                        observedAt: null,
+                      },
+                    ],
+                  },
+                },
+              ],
+              digestSecret: "integration-only-test-hmac-key-32-bytes",
+              currentConfigRevision: "1",
+            }),
+          );
+          const [researchEvidence] =
+            await sql`select id from intelligence_evidence where workspace_id=${workspaceA} and external_id='meta-accept-777'`;
+          const researchReceiptAssociations =
+            await sql`select key from intelligence_receipt_sources where workspace_id=${workspaceA} and operation='research.create' and evidence_id=${researchEvidence.id} order by key`;
+          expect(researchReceiptAssociations.map((row) => row.key)).toEqual([
+            "research-create-key-0001",
+            "research-create-key-0002",
+          ]);
+          const gammaResponse = await post(workspaceA, "create-gamma-000001", {
+            name: "Gamma",
+            metaPageId: "1234567890",
+          });
+          const competitorGamma = String((await gammaResponse.json()).data.id);
+          const oldConfigRequest = await researchRequest(
+            { type: "competitor_ads", competitorIds: [competitorGamma] },
+            "research-config-old-0001",
+          );
+          const oldConfigJob = (await oldConfigRequest.json()).data;
+          const oldConfigClaim = await db.transaction((tx) =>
+            repository.claimResearchJob(
+              tx as unknown as AppTxExecutor,
+              workspaceA,
+              oldConfigJob.id,
+              "1",
+            ),
+          );
+          expect(oldConfigClaim).toBeTruthy();
+          researchConfigRevision = "2";
+          const replacementRequest = await researchRequest(
+            { type: "competitor_ads", competitorIds: [competitorGamma] },
+            "research-config-new-0001",
+          );
+          expect(replacementRequest.status).toBe(202);
+          const replacementJob = (await replacementRequest.json()).data;
+          expect(replacementJob.id).not.toBe(oldConfigJob.id);
+          const replacedConfigRows = await sql`
+            select id,state,fencing_token,lease_until,billing_state
+            from intelligence_research_jobs where workspace_id=${workspaceA}
+              and id in (${oldConfigJob.id},${replacementJob.id}) order by id
+          `;
+          expect(replacedConfigRows).toContainEqual(
+            expect.objectContaining({
+              id: oldConfigJob.id,
+              state: "cancelled",
+              fencing_token: null,
+              lease_until: null,
+              billing_state: "unknown",
+            }),
+          );
+          researchConfigRevision = "1";
           const hmacSecret = "integration-only-test-hmac-key-32-bytes";
           const queueJob = async (
             scopeHash: string,
@@ -417,6 +535,297 @@ describe.skipIf(!enabled)(
             ),
           ).toEqual({ "scope-first": 1, "scope-changed": 2, "scope-same": 2 });
 
+          const capturedReservations: string[] = [];
+          const raceWorker = createResearchWorker({
+            billing: {
+              async reserve() {
+                return { reservationId: "race-reservation", billable: true };
+              },
+              async capture(_tx, reservationId) {
+                capturedReservations.push(reservationId);
+              },
+              async release() {},
+              async reconcile() {
+                return "unknown" as const;
+              },
+            },
+            consumers: {
+              async deliver() {
+                return { receiptId: "test", appliedGeneration: 1 };
+              },
+            },
+            providerPorts: {
+              async discover() {
+                return { results: [], verifiedUsageReferences: [] };
+              },
+            },
+          });
+          const staleResult = (targetId: string, version: number) => ({
+            result: {
+              provider: "meta_ad_library",
+              version: "v1.0",
+              outcome: "succeeded" as const,
+              observations: [
+                {
+                  title: "stale result",
+                  url: `https://www.facebook.com/ads/library/?id=${targetId.slice(-4)}`,
+                  excerpt: "Must not be persisted",
+                  externalId: `stale-${targetId}`,
+                  observedAt: null,
+                },
+              ],
+            },
+            target: { id: targetId, version },
+          });
+          const claimRace = async (
+            scope: string,
+            targetId: string,
+            generationValue = generation.generation,
+          ) => {
+            const queuedJob = await queueJob(scope, generationValue, [
+              targetId,
+            ]);
+            const claim = await db.transaction((tx) =>
+              repository.claimResearchJob(
+                tx as unknown as AppTxExecutor,
+                workspaceA,
+                queuedJob.jobId,
+                "test-v1",
+              ),
+            );
+            if (!claim) throw new Error("race_claim_failed");
+            return { ...queuedJob, claim };
+          };
+          const editRace = await claimRace("scope-edit-race", competitorB);
+          await db.transaction((tx) =>
+            repository.patchCompetitor(
+              tx as unknown as AppTxExecutor,
+              workspaceA,
+              competitorB,
+              1,
+              { name: "Beta edited after claim" },
+            ),
+          );
+          const editCompletion = await db.transaction((tx) =>
+            raceWorker.captureAndCommit({
+              tx: tx as unknown as AppTxExecutor,
+              reservationId: editRace.claim.reservationId ?? "race-reservation",
+              usageReferences: ["verified-test-usage"],
+              isCommitted: (saved) => saved.committed,
+              commit: () =>
+                repository.finishResearchJob(tx as unknown as AppTxExecutor, {
+                  workspaceId: workspaceA,
+                  jobId: editRace.jobId,
+                  type: "competitor_ads",
+                  fencingToken: editRace.claim.fencingToken,
+                  results: [staleResult(competitorB, 1)],
+                  digestSecret: hmacSecret,
+                  currentConfigRevision: "test-v1",
+                }),
+            }),
+          );
+          expect(editCompletion.committed).toBe(false);
+          expect(capturedReservations).toEqual([]);
+          const editBatches =
+            await sql`select id from intelligence_research_batches where workspace_id=${workspaceA} and job_id=${editRace.jobId}`;
+          expect(editBatches).toHaveLength(0);
+
+          const configBeforeClaim = await queueJob(
+            "scope-config-before",
+            generation.generation,
+            [competitorB],
+          );
+          const rejectedClaim = await db.transaction((tx) =>
+            repository.claimResearchJob(
+              tx as unknown as AppTxExecutor,
+              workspaceA,
+              configBeforeClaim.jobId,
+              "changed-config",
+            ),
+          );
+          expect(rejectedClaim).toBeNull();
+          const configAfterClaim = await queueJob(
+            "scope-config-after",
+            generation.generation,
+            [competitorB],
+          );
+          const configClaim = await db.transaction((tx) =>
+            repository.claimResearchJob(
+              tx as unknown as AppTxExecutor,
+              workspaceA,
+              configAfterClaim.jobId,
+              "test-v1",
+            ),
+          );
+          expect(configClaim).toBeTruthy();
+          const configCompletion = await db.transaction((tx) =>
+            raceWorker.captureAndCommit({
+              tx: tx as unknown as AppTxExecutor,
+              reservationId: configClaim?.reservationId ?? "race-reservation",
+              usageReferences: ["verified-test-usage"],
+              isCommitted: (saved) => saved.committed,
+              commit: () =>
+                repository.finishResearchJob(tx as unknown as AppTxExecutor, {
+                  workspaceId: workspaceA,
+                  jobId: configAfterClaim.jobId,
+                  type: "competitor_ads",
+                  fencingToken: configClaim?.fencingToken ?? "",
+                  results: [staleResult(competitorB, 2)],
+                  digestSecret: hmacSecret,
+                  currentConfigRevision: "changed-config",
+                }),
+            }),
+          );
+          expect(configCompletion.committed).toBe(false);
+          expect(capturedReservations).toEqual([]);
+
+          const [radarGeneration] =
+            await sql`select generation from intelligence_workspace_state where workspace_id=${workspaceA}`;
+          const overlapJob = await queueJob(
+            "scope-radar-overlap",
+            radarGeneration.generation,
+            [competitorA, competitorB],
+          );
+          const overlapResults = [
+            {
+              target: { id: competitorA, version: 1 },
+              result: {
+                provider: "meta_ad_library",
+                version: "v1.0",
+                outcome: "succeeded" as const,
+                observations: [
+                  {
+                    title: "A current",
+                    url: "https://www.facebook.com/ads/library/?id=811",
+                    excerpt: "A source",
+                    externalId: "radar-a-811",
+                    observedAt: null,
+                  },
+                ],
+              },
+            },
+            {
+              target: { id: competitorB, version: 2 },
+              result: {
+                provider: "meta_ad_library",
+                version: "v1.0",
+                outcome: "succeeded" as const,
+                observations: [
+                  {
+                    title: "B earlier capture",
+                    url: "https://www.facebook.com/ads/library/?id=822",
+                    excerpt: "Earlier revision",
+                    externalId: "radar-b-822",
+                    observedAt: null,
+                  },
+                ],
+              },
+            },
+            {
+              target: { id: competitorB, version: 2 },
+              result: {
+                provider: "meta_ad_library",
+                version: "v1.0",
+                outcome: "succeeded" as const,
+                observations: [
+                  {
+                    title: "B later capture",
+                    url: "https://www.facebook.com/ads/library/?id=822",
+                    excerpt: "Later revision",
+                    externalId: "radar-b-822",
+                    observedAt: null,
+                  },
+                ],
+              },
+            },
+          ];
+          const overlapCompleted = await db.transaction(async (tx) => {
+            const executor = tx as unknown as AppTxExecutor;
+            const claim = await repository.claimResearchJob(
+              executor,
+              workspaceA,
+              overlapJob.jobId,
+              "test-v1",
+            );
+            if (!claim) throw new Error("overlap_claim_failed");
+            return repository.finishResearchJob(executor, {
+              workspaceId: workspaceA,
+              jobId: overlapJob.jobId,
+              type: "competitor_ads",
+              fencingToken: claim.fencingToken,
+              results: overlapResults,
+              digestSecret: hmacSecret,
+              currentConfigRevision: "test-v1",
+            });
+          });
+          expect(overlapCompleted.committed).toBe(true);
+          const radarBeforeArchive = await db.transaction((tx) =>
+            repository.radarSnapshot(
+              tx as unknown as AppTxExecutor,
+              workspaceA,
+              true,
+            ),
+          );
+          expect(radarBeforeArchive.activeCompetitorCount).toBe(3);
+          expect(
+            radarBeforeArchive.observations.some(
+              (row) => row.excerpt === "Earlier revision" && row.stale === true,
+            ),
+          ).toBe(true);
+
+          const [latestGeneration] =
+            await sql`select generation from intelligence_workspace_state where workspace_id=${workspaceA}`;
+          const archiveRace = await claimRace(
+            "scope-archive-race",
+            competitorA,
+            latestGeneration.generation,
+          );
+          await db.transaction((tx) =>
+            repository.archiveCompetitor(
+              tx as unknown as AppTxExecutor,
+              workspaceA,
+              competitorA,
+              1,
+            ),
+          );
+          const archiveCompletion = await db.transaction((tx) =>
+            raceWorker.captureAndCommit({
+              tx: tx as unknown as AppTxExecutor,
+              reservationId:
+                archiveRace.claim.reservationId ?? "race-reservation",
+              usageReferences: ["verified-test-usage"],
+              isCommitted: (saved) => saved.committed,
+              commit: () =>
+                repository.finishResearchJob(tx as unknown as AppTxExecutor, {
+                  workspaceId: workspaceA,
+                  jobId: archiveRace.jobId,
+                  type: "competitor_ads",
+                  fencingToken: archiveRace.claim.fencingToken,
+                  results: [staleResult(competitorA, 1)],
+                  digestSecret: hmacSecret,
+                  currentConfigRevision: "test-v1",
+                }),
+            }),
+          );
+          expect(archiveCompletion.committed).toBe(false);
+          expect(capturedReservations).toEqual([]);
+          expect(
+            await sql`select id from intelligence_research_batches where workspace_id=${workspaceA} and job_id=${archiveRace.jobId}`,
+          ).toHaveLength(0);
+          const radarAfterArchive = await db.transaction((tx) =>
+            repository.radarSnapshot(
+              tx as unknown as AppTxExecutor,
+              workspaceA,
+              true,
+            ),
+          );
+          expect(radarAfterArchive.activeCompetitorCount).toBe(2);
+          expect(
+            radarAfterArchive.observations.every(
+              (row) => row.competitor_id === competitorB,
+            ),
+          ).toBe(true);
+
           const putAudiences = (body: unknown) =>
             handlers.audiences(
               new Request("https://local.test", {
@@ -573,6 +982,69 @@ describe.skipIf(!enabled)(
             });
           expect(insightState).toMatchObject({ body: "", status: "redacted" });
           expect(outbox).toHaveLength(1);
+
+          await db.transaction((tx) =>
+            repository.scrubEvidence(
+              tx as unknown as AppTxExecutor,
+              workspaceA,
+              String(researchEvidence.id),
+            ),
+          );
+          const scrubbedResearchReceipts =
+            await sql`select r.key,r.state,r.result,r.input_digest from intelligence_mutation_receipts r join intelligence_receipt_sources s using(workspace_id,actor_id,operation,key) where r.workspace_id=${workspaceA} and r.operation='research.create' and s.evidence_id=${researchEvidence.id} order by r.key`;
+          expect(scrubbedResearchReceipts).toHaveLength(2);
+          for (const receipt of scrubbedResearchReceipts)
+            expect(receipt).toMatchObject({
+              state: "scrubbed",
+              result: null,
+              input_digest: null,
+            });
+          expect(
+            (await researchRequest(researchBody, "research-create-key-0001"))
+              .status,
+          ).toBe(409);
+          expect(
+            (
+              await researchRequest(
+                { type: "competitor_ads", competitorIds: [competitorB] },
+                "research-create-key-0002",
+              )
+            ).status,
+          ).toBe(409);
+
+          const expiredCommittedKey = "expired-committed-key-0001";
+          const expiredScrubbedKey = "expired-scrubbed-key-00001";
+          await sql`
+            INSERT INTO intelligence_mutation_receipts(workspace_id,actor_id,operation,key,input_digest,state,result,expires_at)
+            VALUES
+              (${workspaceA},'10000000-0000-4000-8000-000000000001','competitor.create',${expiredCommittedKey},'old-digest','committed',${JSON.stringify({ id: researchEvidence.id })}::jsonb,now()-interval '1 minute'),
+              (${workspaceA},'10000000-0000-4000-8000-000000000001','competitor.create',${expiredScrubbedKey},NULL,'scrubbed',NULL,now()-interval '1 minute')
+          `;
+          await sql`
+            INSERT INTO intelligence_receipt_sources(workspace_id,actor_id,operation,key,evidence_id)
+            VALUES
+              (${workspaceA},'10000000-0000-4000-8000-000000000001','competitor.create',${expiredCommittedKey},${researchEvidence.id}),
+              (${workspaceA},'10000000-0000-4000-8000-000000000001','competitor.create',${expiredScrubbedKey},${researchEvidence.id})
+          `;
+          const expiredCommittedReuse = await post(
+            workspaceA,
+            expiredCommittedKey,
+            {
+              name: "Reused committed receipt key",
+            },
+          );
+          const expiredScrubbedReuse = await post(
+            workspaceA,
+            expiredScrubbedKey,
+            {
+              name: "Reused scrubbed receipt key",
+            },
+          );
+          expect(expiredCommittedReuse.status).toBe(201);
+          expect(expiredScrubbedReuse.status).toBe(201);
+          const oldAssociations =
+            await sql`select key from intelligence_receipt_sources where workspace_id=${workspaceA} and key in (${expiredCommittedKey},${expiredScrubbedKey})`;
+          expect(oldAssociations).toHaveLength(0);
         } finally {
           await sql`DROP SCHEMA ${sql(schema)} CASCADE`;
         }

@@ -1,49 +1,112 @@
 # Intelligence implementation evidence
 
-Status: DRAFT implementation checkpoint; independent code review pending. Requested/accepted implementation route: `gpt-6-luna`, high. Backend identity/settings are not independently introspectable. This records the requested route only.
+Status: implementation checkpoint for independent closure review. Requested
+and accepted implementation route: `gpt-6-luna`, high. Backend identity and
+settings are not independently introspectable; this records the requested
+route only.
 
-## Contract refresh
+## Implemented scope
 
-- Read the complete intelligence PRD, technical specification, implementation plan, inspection record and all independent review/disposition files.
-- Read `apps/web/AGENTS.md` and the installed Next 16 App Router Route Handler guides under `apps/web/node_modules/next/dist/docs/` before coding.
-- Read actual users schema/repository/route and Brand/Radar source. UI grant remains Brand `initialCompetitors`/`Competitors` and Radar branch only.
-- Identity dependency checkpoint `e835c14e1433015b1683f87c53844107c62e0c2b` was inspected in the isolated integration worktree. Actual exports match the supplied target: `requireActor`, `withWorkspaceMutation`, `guardMutation`, `readJson`, `identityWorkspaces`, `users`, `requireServiceCapability` and `withServiceWorkspaceMutation`. Identity review remains pending; no Identity files are copied or modified in this branch.
-- Intelligence runtime statically binds actual route handlers to Identity actor/workspace transaction and mutation-guard exports. Identity workspace row locking wraps commands; the intelligence workspace fence locks before business records. Identity `WorkspaceProvider` is present in its dependency snapshot but is not mounted in the shell. Root shell integration remains needed; no `app.tsx` or layout edits are included.
-- PGlite 18.6 single-session test environment is coordinator supplied. Native Postgres initdb is blocked by UID0 sandbox; do not retry. Native multi-session behavior remains unverified.
+- Owned migration `0004_intelligence.sql` and typed Drizzle declarations cover
+  tenant-keyed competitor/audience records, evidence revisions, insights and
+  citations, jobs, input snapshots, immutable batch memberships, idempotency
+  receipts/source links, and invalidation outbox. The migration references the
+  actual Identity parent tables. Root still owns migration registration,
+  snapshot and journal integration.
+- Authenticated Intelligence route entrypoints bind to actual Identity actor,
+  owner/member transaction and audit APIs in the isolated Identity dependency
+  checkpoint. CRUD, evidence correction/redaction, insight create/edit/accept/
+  archive, audiences, research acceptance/status/cancel, capabilities, Radar,
+  and the internal worker route have handler/repository implementations.
+- Research acceptance uses metadata-only receipts and semantic active-job
+  deduplication before reservation. Workers revalidate target versions,
+  workspace generation and provider configuration at claim and fenced result
+  commit; stale completions create no batch and cause no Billing capture.
+  Competitor edits/archive cancel affected jobs. Provider response changes
+  create evidence revisions and stale dependent claims; batch memberships keep
+  their captured revisions.
+- Meta Ad Library and Tavily have real bounded HTTP adapters with strict
+  response validation, fixed origins, denied redirects, bounded response
+  bytes/time and honest source-discovery outcomes. No analysis/synthesis
+  success is fabricated.
+- Brand competitor and Extras Radar client regions use shared Identity
+  workspace APIs. The exported `AudienceClient({ notify })` is a draftable,
+  atomic set editor for Planning integration. No Strategy/global app-shell
+  source was edited.
+- Worker CLI is package-script runnable with Node's React server condition;
+  `server-only` is declared directly because the CLI's production graph imports
+  the shared Identity service module rather than Next's server-only shim.
+  environment readiness flags alone do not enable paid provider dispatch.
+  A producer-returned `billable: false` is rejected before enqueue and the
+  caller transaction rolls back. No free Meta tier or price is inferred.
 
-## Implemented in this working tree
+## Verification run
 
-- `apps/web/src/modules/intelligence/infrastructure/schema.ts`: typed Drizzle schema for tenant workspace fence, competitors, ordered audiences, evidence revisions, insights/citations, durable research batches/memberships, scoped receipts, and invalidation outbox.
-- `apps/web/src/modules/intelligence/infrastructure/migrations/0004_intelligence.sql`: domain-owned 0004 payload bound to the actual `identity_workspaces(id)` and `users(id)` tables. Root must register the payload and snapshot/journal. Same-workspace source/job/batch/receipt/outbox FKs, provider identity uniqueness and lifecycle constraints are included. Test-only parent table fixtures remain outside this production migration.
-- `apps/web/src/modules/intelligence/domain/errors.ts`: bounded safe name and URL normalization; website input is never fetched.
-- `apps/web/src/modules/intelligence/application/ports.ts`: trusted context port and fail-closed unconfigured default.
-- `apps/web/src/modules/intelligence/application/commands.ts`: owner-only competitor command contract and keyed digest helper.
-- `apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts`: caller-transaction SQL commands for tenant-scoped competitors, atomic stable-ID audience set swaps, manual evidence create/correction/redaction, source-cited manual insights, acceptance/archive/edit, safe receipt scrub, and invalidation enqueue.
-- `apps/web/src/modules/intelligence/presentation/handlers.ts` and workspace API route files: authenticated handler factory bound through `getIntelligenceRuntime()` to Identity. Test handler injection is test-only. Radar/capabilities and internal worker/job service route bodies are still pending.
-- `apps/web/src/modules/intelligence/infrastructure/providers/`: fixed-origin Meta Ad Library and Tavily transports, strict response validation, redirect denial, bounded timeout/response bytes, source-only Tavily mapping.
-- Provider protocol primary reference checked during implementation: official Tavily Search API docs. Meta official Ad Library API surfaced endpoint/field parameters; API access eligibility and current version remain unverified. No live requests or credentials used.
-- Local HTTP test service exercises the Tavily adapter's vendor-shaped contract via an injected transport; this is test evidence only.
-- `apps/web/src/modules/intelligence/application/idempotency.ts` stores only whitelisted IDs, versions and outcomes, HMACs canonical key-order-independent JSON, checks scrubbed receipts before body digest, and requires association persistence when content sources are linked.
-- `apps/web/src/modules/intelligence/infrastructure/database.integration.test.ts` requires `TEST_DATABASE_URL` and `INTELLIGENCE_TEST_DATABASE_CONFIRMED=1`, rejects Neon/production-like targets, creates a random isolated schema and removes it afterward. It never falls back to `DATABASE_URL`.
+Commands and results from the isolated Identity integration worktree and
+single-session PGlite 18.6 test service:
 
-## Checks run
+- `pnpm exec vitest run` for Intelligence database integration, idempotency,
+  provider adapters, research-worker lifecycle, and client interaction tests:
+  **17 passed across 5 files**. `TEST_DATABASE_URL` was explicitly configured
+  with `INTELLIGENCE_TEST_DATABASE_CONFIRMED=1`; the database test created a
+  random isolated schema, used test-only Identity parent fixtures, applied
+  `0004_intelligence.sql`, and dropped that schema after completion.
+- The database regressions cover different-key semantic active-job dedup with
+  one reservation, nonbillable rejection/no job insert, configuration-change
+  replacement of a running job with cleared lease/fence, edit/archive/config
+  commit fences with zero captures and no batches, changed provider content
+  revision and same-batch supersession, archived-target exclusion, research
+  receipt source association/redaction, expired committed and scrubbed key
+  reuse, UI interactions, and workspace-switch response suppression.
+- Bound route test against a separate fresh disposable PGlite database:
+  **1 passed**. It applied Identity migrations `0000`–`0002` and Intelligence
+  `0004`, exercised the real imported route handlers and Identity membership
+  transaction with only the Clerk actor boundary mocked, verified owner write /
+  member read, content-free audit, internal worker authentication and no-work
+  response. It required an empty isolated DB and performed fixture cleanup.
+- CLI no-work invocation through the actual package script
+  `pnpm run intelligence:worker --limit 1` returned
+  `{"jobsClaimed":0,"jobsFinished":0,"outboxDelivered":0,"outboxPending":0,"continuation":false}`.
+- `DATABASE_URL=postgres://placeholder:placeholder@127.0.0.1:1/placeholder
+  pnpm typecheck` in the isolated Identity worktree generated Next route types;
+  standalone `pnpm exec tsc --noEmit` also passed. The placeholder URL was not
+  contacted; the environment variable only satisfies Next type generation.
+- The complete isolated web app test run passed **55 tests across 17 files**;
+  6 tests were skipped because no explicit test database was configured for
+  that run. The PGlite database and bound-route runs above separately enabled
+  their database suites.
+- `pnpm exec biome check src/modules/intelligence
+  src/components/fastlane/brand.tsx src/components/fastlane/extras.tsx` passed
+  with one warning at the existing `brand.tsx:452` `<img>` usage. Intelligence
+  files have no remaining Biome diagnostic.
+- A production build attempt exited `137` during the prior checkpoint due to
+  process/resource termination. It has not been repeated.
 
-- In the isolated Identity integration worktree: `DATABASE_URL=postgres://placeholder:placeholder@127.0.0.1:1/placeholder pnpm --filter @repo/web typecheck` — passed against actual Identity module exports; the placeholder only satisfies Next type generation and was not contacted.
-- In that worktree: `pnpm --filter @repo/web test` — passed: 21 tests across 8 files; the native-only PostgreSQL test skipped because `TEST_DATABASE_URL` was not explicitly configured.
-- PGlite 18.6 run used explicit `TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55433/postgres` and `INTELLIGENCE_TEST_DATABASE_CONFIRMED=1` within the server subprocess. It passed: the 0004 payload plus actual authenticated handler/repository operations verified competitor persistence/replay/conflicts, A/B workspace isolation, audience stable-ID rename swap/stale set version, evidence creation, citation acceptance, correction marking claims stale, and all-revision redaction with linked receipt scrubbing/outbox. This is single-session PostgreSQL 18.6 evidence; it does not verify native multi-session locks.
-- `pnpm --filter @repo/web lint` — failed. Biome reported diagnostics in unowned `DESIGN.md` formatting and `<img>` use at `src/components/fastlane/brand.tsx` and `src/components/fastlane/ui.tsx`; it also reported module-owned formatting/import/regex/test assertion diagnostics in the draft files. The source files were Biome formatted and regex/import findings corrected afterward, but a final scoped lint run has not yet been performed. Do not describe the whole-repository lint as passing.
-- Native PostgreSQL concurrency tests, production build, bound Next route-entrypoint tests, and live-provider tests have not run.
+PGlite runs verify PostgreSQL syntax and transactions in one session; they do
+not verify native multi-session lock races. Native PostgreSQL 16/18 initdb is
+unavailable under this UID0-only sandbox setup and was not retried. The
+earlier `pnpm typecheck` attempt without `DATABASE_URL` failed at Next route
+type generation; the successful command above supplied a non-contacted
+placeholder URL.
 
-## Current blockers and acceptance status
+## Review dispositions and remaining integration boundaries
 
-- **Blocked:** Identity checkpoint review/integration and root migration registration/journal/snapshot remain pending. Runtime imports and role/transaction calls typecheck against the separate Identity dependency snapshot.
-- **Blocked:** native multi-connection locking, role and cross-workspace integration tests; root owns native PG18 run.
-- **Blocked:** Meta live configuration, current supported API version, permitted coverage, rights, country set and explicit page mappings; Tavily real account credentials and access; Billing quote/usage/reconciliation integration; durable scheduler; synthesis provider. Source search does not verify sentiment or trends.
-- **Blocked:** Planning audience UI integration and consumer invalidation acknowledgements; no Strategy/shared client edits are authorized.
-- **Not implemented yet:** durable research-job acceptance/claim/lease/commit/recovery, authenticated worker route/CLI, capabilities/Radar derivation, Billing reservation/reconciliation, invalidation delivery/consumer acknowledgements, Brand/Radar connector components, reusable audience UI, bound route tests and provider activation.
+Writer dispositions for `INT-CODE-01` through `INT-CODE-07` are in
+`reviews/code-dispositions.md`. Fresh independent closure review is pending;
+this document does not claim review approval or full launch readiness.
 
-## Commands
-
-No native multi-connection test, bound Next Route Handler test, actual UI interaction test, worker lifecycle test, or production build has run yet. Do not use `DATABASE_URL` as a test fallback; native target must be explicit `TEST_DATABASE_URL` and verified disposable.
-
-Still incomplete: durable research acceptance/lease/commit/recovery and bounded internal worker/CLI; Billing settlement/reconciliation; Radar/capabilities derivation; invalidation delivery and consumer acknowledgement; assigned Brand/Radar Identity-hook connector plus provider-unmounted fallback; reusable audience UI for Planning; actual bound route tests with Identity membership; native multi-session tests; root migration integration and production build. Do not claim baseline acceptance or completion.
+- Billing has no bound Intelligence research quote/catalog or trusted lookup
+  for verified Meta/Tavily billable usage references. The default production
+  Billing adapter remains unavailable; no paid research dispatch is enabled.
+- No production Planning same-`AppTx` invalidation consumer is registered.
+  Public source discovery and ordinary CRUD do not depend on that private-claim
+  consumer, but copied private claims cannot be shared until its correction,
+  redaction, receipt and generation-fence contract is bound.
+- Meta access eligibility/version/coverage and credentials, Meta page mappings,
+  Tavily credentials, verified usage receipts and synthesis provider remain
+  unconfigured. No live provider calls or results are claimed.
+- Identity foundation and root migration journal/snapshot integration remain
+  subject to their owning review. Native concurrent DB tests, production build,
+  and real browser Clerk session tests remain unverified.
+- `contract-requests.md` records the exact missing Billing and Planning
+  interfaces and the current Audience API/client contract for Planning.

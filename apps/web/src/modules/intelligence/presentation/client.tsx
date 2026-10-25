@@ -5,6 +5,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { Button, Empty, Icon, Modal } from "@/components/fastlane/ui";
@@ -28,6 +29,7 @@ type Audience = {
 const competitorsPath = "/api/intelligence/workspaces/:workspaceId/competitors";
 const audiencesPath = "/api/intelligence/workspaces/:workspaceId/audiences";
 const key = () => crypto.randomUUID();
+const competitorChangedEvent = "intelligence:competitors-changed";
 const json = (
   method: string,
   body?: unknown,
@@ -140,6 +142,7 @@ function ConnectedCompetitors({
         );
       await reload();
       close();
+      window.dispatchEvent(new Event(competitorChangedEvent));
       notify(selected ? "Competitor saved" : "Competitor added");
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
@@ -165,6 +168,7 @@ function ConnectedCompetitors({
       );
       await reload();
       close();
+      window.dispatchEvent(new Event(competitorChangedEvent));
       notify("Competitor removed");
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
@@ -494,8 +498,10 @@ export function AudienceClient({
 function ConnectedRadar({ notify }: { notify: (message: string) => void }) {
   const { request } = useWorkspaceApi();
   const [snapshot, setSnapshot] = useState<{
+    generation: number;
     status: string;
     activeCompetitorCount: number;
+    newestRefresh: { id: string; state: string } | null;
     observations: Array<{
       id: string;
       excerpt: string;
@@ -508,6 +514,9 @@ function ConnectedRadar({ notify }: { notify: (message: string) => void }) {
   const [unavailableReasons, setUnavailableReasons] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const pollingStartedAt = useRef<{ id: string; startedAt: number } | null>(
+    null,
+  );
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
@@ -553,6 +562,34 @@ function ConnectedRadar({ notify }: { notify: (message: string) => void }) {
     setUnavailableReasons([]);
     void refresh();
   }, [refresh]);
+  useEffect(() => {
+    const interval = window.setInterval(() => void refresh(), 30_000);
+    const competitorChanged = () => void refresh();
+    window.addEventListener(competitorChangedEvent, competitorChanged);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener(competitorChangedEvent, competitorChanged);
+    };
+  }, [refresh]);
+  useEffect(() => {
+    const state = snapshot?.newestRefresh?.state;
+    const jobId = snapshot?.newestRefresh?.id;
+    if (!jobId || (state !== "queued" && state !== "running")) {
+      pollingStartedAt.current = null;
+      return;
+    }
+    if (pollingStartedAt.current?.id !== jobId)
+      pollingStartedAt.current = { id: jobId, startedAt: Date.now() };
+    const startedAt = pollingStartedAt.current?.startedAt ?? Date.now();
+    const interval = window.setInterval(() => {
+      if (Date.now() - startedAt >= 30_000) {
+        window.clearInterval(interval);
+        return;
+      }
+      void refresh();
+    }, 3_000);
+    return () => window.clearInterval(interval);
+  }, [refresh, snapshot?.newestRefresh?.id, snapshot?.newestRefresh?.state]);
   const start = async () => {
     try {
       await request(
