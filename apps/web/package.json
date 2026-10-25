@@ -10,12 +10,15 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "intelligence:worker": "tsx src/modules/intelligence/cli.ts",
+    "creative:runner": "node scripts/creative-runner.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "identity:deliver-invitations": "node --conditions=react-server --import tsx src/cli/identity-deliver-invitations.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1156.0",
+    "@aws-sdk/s3-request-presigner": "^3.1156.0",
     "@clerk/nextjs": "^7.9.19",
     "@repo/env": "workspace:*",
     "@t3-oss/env-nextjs": "^0.13.10",
