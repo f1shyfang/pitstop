@@ -23,7 +23,7 @@ setup('prepare isolated Clerk test authentication', async () => {
 	loadAppEnvironment()
 	await clerkSetup()
 	const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY })
-	const runId = randomUUID()
+	const runId = randomUUID().replaceAll('-', '').slice(0, 24)
 	const users = []
 	try {
 		for (const role of ['owner', 'other']) {
