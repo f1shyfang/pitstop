@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { parseRunnerLimit } from "./identity-deliver-invitations";
 
@@ -20,5 +21,35 @@ describe("identity invitation runner CLI arguments", () => {
       ["--once", "--limit", "1", "--limit=2"],
     ])
       expect(() => parseRunnerLimit(args)).toThrow();
+  });
+
+  it("boots the real server-only TypeScript entrypoint and denies missing credentials safely", () => {
+    const child = spawnSync(
+      process.execPath,
+      [
+        "--conditions=react-server",
+        "--import",
+        "tsx",
+        "src/cli/identity-deliver-invitations.ts",
+        "--once",
+      ],
+      {
+        cwd: process.cwd(),
+        encoding: "utf8",
+        timeout: 15_000,
+        env: {
+          ...process.env,
+          INTERNAL_JOB_TOKEN: "",
+          INTERNAL_JOB_SCOPES: "",
+          DATABASE_URL: "",
+          CLERK_SECRET_KEY: "",
+        },
+      },
+    );
+    expect(child.status).toBe(1);
+    expect(child.stdout).toBe("");
+    expect(child.stderr).toContain("Invitation runner failed.");
+    expect(child.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
+    expect(child.stderr).not.toContain("server-only");
   });
 });

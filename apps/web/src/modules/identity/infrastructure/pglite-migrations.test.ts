@@ -9,8 +9,11 @@ import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import {
   bootstrapWithDb,
   createWorkspaceWithDb,
+  listWorkspacesWithDb,
 } from "@/modules/identity/application/core";
 import { runInvitationDeliveriesWithDb } from "@/modules/identity/application/run-deliveries";
+import { listMembersWithDb } from "@/modules/identity/application/workspaces";
+import { encodeCursor } from "@/modules/identity/domain/cursor";
 import { userId } from "@/modules/identity/domain/ids";
 
 const database = new PGlite();
@@ -204,6 +207,45 @@ describe("identity migrations on PGlite", () => {
     expect(result.workspaces.length).toBeLessThanOrEqual(101);
   });
 
+  it("paginates tied workspace timestamps and returns an authorized empty member page", async () => {
+    const first = await listWorkspacesWithDb(
+      applicationDb,
+      ownerActor,
+      undefined,
+      2,
+    );
+    expect(first.items).toHaveLength(2);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await listWorkspacesWithDb(
+      applicationDb,
+      ownerActor,
+      first.nextCursor ?? undefined,
+      2,
+    );
+    expect(second.items).toHaveLength(2);
+    expect(
+      second.items.some((row) =>
+        first.items.some((item) => item.id === row.id),
+      ),
+    ).toBe(false);
+    const empty = await listMembersWithDb(
+      applicationDb,
+      ownerActor,
+      workspace,
+      encodeCursor("members", new Date("2999-01-01T00:00:00.000Z"), outsider),
+      10,
+    );
+    expect(empty).toEqual({ items: [], nextCursor: null });
+    const outsiderActor = {
+      ...ownerActor,
+      userId: userId(outsider),
+      clerkUserId: "user_outsider",
+    } as Actor;
+    await expect(
+      listMembersWithDb(applicationDb, outsiderActor, workspace),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
   it("recovers expired leases while disabled and labels queued delivery unavailable", async () => {
     const priorToken = process.env.INTERNAL_JOB_TOKEN;
     const priorScopes = process.env.INTERNAL_JOB_SCOPES;
@@ -231,11 +273,24 @@ describe("identity migrations on PGlite", () => {
       const result = await runInvitationDeliveriesWithDb(
         applicationDb,
         serviceCapabilityForCli("identity.jobs.run"),
-        {},
+        { limit: 1 },
         { configured: false, send: async () => ({ invitationId: "unused" }) },
       );
       expect(result.unknown).toBe(1);
       expect(result.remaining).toBe(true);
+      const queuedBeforeFollowup = await database.query<{
+        delivery_status: string;
+      }>("select delivery_status from identity_invitations where id=$1", [
+        queuedId,
+      ]);
+      expect(queuedBeforeFollowup.rows[0].delivery_status).toBe("queued");
+      const followup = await runInvitationDeliveriesWithDb(
+        applicationDb,
+        serviceCapabilityForCli("identity.jobs.run"),
+        { limit: 1 },
+        { configured: false, send: async () => ({ invitationId: "unused" }) },
+      );
+      expect(followup.unknown).toBe(0);
       const rows = await database.query<{
         email: string;
         status: string;

@@ -1,8 +1,18 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import {
+  IdentityAccount,
+  IdentityActivity,
+  IdentityLanguage,
+  IdentityMembers,
+  IdentityNotifications,
+  IdentityProfilePreferences,
+  IdentityWorkspaces,
+} from "@/modules/identity/client/settings";
 import { InfoRow, ThemeSwitch } from "./app";
-import { angles, audiences, initialPosts, settingsGroups } from "./data";
+
+import { settingsGroups } from "./data";
 import {
   Button,
   DotText,
@@ -19,12 +29,10 @@ type Props = {
   path: string;
   dark: boolean;
   setDark: (v: boolean) => void;
-  workspace: string;
-  setWorkspace: (s: string) => void;
   notify: (s: string) => void;
 };
 export function Settings(props: Props) {
-  const { path, dark, setDark, workspace, setWorkspace, notify } = props;
+  const { path, dark, setDark, notify } = props;
   const slug = path.split("/")[2] || "";
   const title =
     settingsGroups.flatMap((g) => g.items).find((i) => i[2] === slug)?.[0] ||
@@ -84,11 +92,7 @@ export function Settings(props: Props) {
       ) : slug === "account" ? (
         <Account notify={notify} />
       ) : slug === "workspaces" ? (
-        <Workspaces
-          workspace={workspace}
-          setWorkspace={setWorkspace}
-          notify={notify}
-        />
+        <Workspaces notify={notify} />
       ) : slug === "members" ? (
         <Members notify={notify} />
       ) : slug === "activity" ? (
@@ -146,133 +150,10 @@ export function Settings(props: Props) {
   );
 }
 function Language() {
-  const [language, setLanguage] = useStored("language", "English");
-  return (
-    <section className="surface">
-      <h2 className="label">Language</h2>
-      <p>The language Relay writes your posts in.</p>
-      <label className="sr-only" htmlFor="language">
-        Language
-      </label>
-      <select
-        id="language"
-        value={language}
-        onChange={(e) => setLanguage(e.target.value)}
-      >
-        {[
-          "English",
-          "Arabic",
-          "Chinese",
-          "Dutch",
-          "French",
-          "German",
-          "Hindi",
-          "Indonesian",
-          "Italian",
-          "Japanese",
-          "Korean",
-          "Portuguese",
-          "Spanish",
-          "Thai",
-          "Turkish",
-          "Vietnamese",
-        ].map((l) => (
-          <option key={l}>{l}</option>
-        ))}
-      </select>
-      <p className="muted">Relay writes the next piece in the new language.</p>
-    </section>
-  );
+  return <IdentityLanguage />;
 }
 function Notifications() {
-  const [prefs, setPrefs] = useStored<Record<string, boolean>>(
-    "notifications",
-    {
-      "All notification email": true,
-      "Failed posts": true,
-      "Disclosure review": true,
-      "Content ready to review": true,
-      "Daily digest": true,
-      "Urgent decisions": true,
-      "Unfinished work": false,
-      "Usage cap": false,
-      "Social accounts": true,
-      "Browser notifications on this device": false,
-    },
-  );
-  const groups = [
-    {
-      title: "This workspace",
-      text: "For everyone in harbourhack",
-      items: [
-        [
-          "All notification email",
-          "Every email below can send, for everyone in this workspace. Account and billing emails always arrive.",
-        ],
-        [
-          "Failed posts",
-          "One email a day to the workspace owner when posts fail to go out.",
-        ],
-        [
-          "Disclosure review",
-          "One email a day to the workspace owner when live warmed-account posts need their ad and AI labels checked.",
-        ],
-      ],
-    },
-    {
-      title: "Your notifications",
-      text: "Just for you. Browser notifications follow these too.",
-      items: [
-        [
-          "Content ready to review",
-          "An email when a campaign is made and waiting on your review, or a video remix you started finishes while you're away.",
-        ],
-        ["Daily digest", "One email a day while decisions are waiting."],
-        ["Urgent decisions", "An email when a decision is about to expire."],
-        ["Unfinished work", "You see it only in the thread."],
-        ["Usage cap", "The cap shows only in Settings."],
-        [
-          "Social accounts",
-          "An email when a social account needs reconnecting.",
-        ],
-      ],
-    },
-    {
-      title: "This device",
-      text: "",
-      items: [
-        [
-          "Browser notifications on this device",
-          "Nothing shows outside the app.",
-        ],
-      ],
-    },
-  ];
-  return (
-    <>
-      {groups.map((group) => (
-        <section className="settings-section" key={group.title}>
-          <h2 className="label">{group.title}</h2>
-          <p>{group.text}</p>
-          <div className="surface field-list">
-            {group.items.map(([name, desc]) => (
-              <InfoRow
-                key={name}
-                title={name}
-                description={`${prefs[name] ? "On" : "Off"}. ${desc}`}
-              >
-                <Toggle
-                  label={name}
-                  value={prefs[name]}
-                  onChange={(v) => setPrefs({ ...prefs, [name]: v })}
-                />
-              </InfoRow>
-            ))}
-          </div>
-        </section>
-      ))}
-    </>
-  );
+  return <IdentityNotifications />;
 }
 function PostChoices() {
   const [prefs, setPrefs] = useStored<Record<string, string>>("postChoices", {
@@ -514,373 +395,24 @@ function Agent() {
     </section>
   );
 }
-function Account({ notify }: { notify: (s: string) => void }) {
-  const [name, setName] = useStored("profileName", "Michael");
-  const [timezone, setTimezone] = useStored(
-    "timezone",
-    "Eastern Australia (Sydney)",
-  );
-  const [region, setRegion] = useStored("region", "Australia");
-  const [attribution, setAttribution] = useStored("attribution", true);
-  const [modal, setModal] = useState("");
+function Account({ notify: _notify }: { notify: (s: string) => void }) {
   return (
     <>
-      <section className="surface section-space">
-        <h2 className="label">Profile</h2>
-        <label>
-          Name
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => notify("Name saved locally")}
-          />
-        </label>
-        <InfoRow title="Email" description="michaelf873@icloud.com">
-          <Button onClick={() => setModal("Change email")}>Change email</Button>
-        </InfoRow>
-        <label className="button">
-          Change photo
-          <input
-            hidden
-            type="file"
-            accept="image/*"
-            onChange={() => notify("Profile photo selected locally")}
-          />
-        </label>
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Signing in</h2>
-        <InfoRow title="Password" description="Set">
-          <Button onClick={() => setModal("Change password")}>
-            Change password
-          </Button>
-        </InfoRow>
-        <InfoRow title="This browser" description="Signed in since 24 Oct">
-          <Button onClick={() => setModal("Sign out")}>Sign out</Button>
-        </InfoRow>
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Preferences</h2>
-        <p>The timezone you work in and the country your business is in.</p>
-        <label>
-          Timezone
-          <select
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-          >
-            {[
-              "Eastern Australia (Sydney)",
-              "Western Australia (Perth)",
-              "New Zealand (Auckland)",
-              "United Kingdom (London)",
-              "US Eastern (New York)",
-              "US Pacific (Los Angeles)",
-              "UTC",
-            ].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Region
-          <select value={region} onChange={(e) => setRegion(e.target.value)}>
-            {[
-              "Australia",
-              "New Zealand",
-              "United Kingdom",
-              "United States",
-              "Canada",
-              "Singapore",
-              "India",
-            ].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-        </label>
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Privacy</h2>
-        <InfoRow
-          title="Ad attribution"
-          description="Used to connect signups and subscription payments to ads. Turning it off clears saved click data and stops pending ad events. Product analytics stay on, and events already sent cannot be recalled."
-        >
-          <span>{attribution ? "Allowed" : "Off"}</span>
-          <Toggle
-            label="Ad attribution"
-            value={attribution}
-            onChange={setAttribution}
-          />
-        </InfoRow>
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Classic app</h2>
-        <p>
-          The classic app stays open for this workspace until its sunset. The
-          date is not set yet.
-        </p>
-        <Button onClick={() => setModal("Classic app")}>Back to classic</Button>
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Your account</h2>
-        <InfoRow
-          title="Delete your account"
-          description="Removes you, and every workspace you own. You confirm by typing your email."
-        >
-          <Button className="danger" onClick={() => setModal("Delete account")}>
-            Delete account
-          </Button>
-        </InfoRow>
-      </section>
-      {modal && (
-        <Modal title={modal} onClose={() => setModal("")}>
-          <p>
-            {modal === "Classic app"
-              ? "The classic Slowlane app is a separate application. This replica covers the current interface."
-              : "Account security and session actions require a live authentication service. This local replica does not change your source account."}
-          </p>
-          <Button onClick={() => setModal("")}>Done</Button>
-        </Modal>
-      )}
+      <IdentityAccount />
+      <IdentityProfilePreferences />
     </>
   );
 }
-function Workspaces({
-  workspace,
-  setWorkspace,
-  notify,
-}: {
-  workspace: string;
-  setWorkspace: (s: string) => void;
-  notify: (s: string) => void;
-}) {
-  const [names, setNames] = useStored("workspaces", [
-    "CEUSUNSW",
-    "harbourhack",
-  ]);
-  const [edit, setEdit] = useState(-1);
-  const [draft, setDraft] = useState("");
-  return (
-    <section className="surface">
-      <h2 className="label">Workspaces</h2>
-      {names.map((n, i) => (
-        <InfoRow key={n} title={n}>
-          <Button
-            disabled={workspace === n}
-            onClick={() => {
-              setWorkspace(n);
-              notify(`Switched to ${n}`);
-            }}
-          >
-            {workspace === n ? "Current workspace" : "Switch"}
-          </Button>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={`Actions for ${n}`}
-            onClick={() => {
-              setEdit(i);
-              setDraft(n);
-            }}
-          >
-            ···
-          </button>
-        </InfoRow>
-      ))}
-      <p>Your plan does not include another workspace.</p>
-      {edit >= 0 && (
-        <Modal title="Rename workspace" onClose={() => setEdit(-1)}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (names[edit] === workspace) setWorkspace(draft);
-              setNames(names.map((n, i) => (i === edit ? draft : n)));
-              setEdit(-1);
-              notify("Workspace renamed locally");
-            }}
-          >
-            <label>
-              Name
-              <input
-                required
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-              />
-            </label>
-            <Button type="submit" className="dark">
-              Save
-            </Button>
-          </form>
-        </Modal>
-      )}
-    </section>
-  );
+function Workspaces({ notify }: { notify: (s: string) => void }) {
+  return <IdentityWorkspaces notify={notify} />;
 }
 function Members({ notify }: { notify: (s: string) => void }) {
-  const [members, setMembers] = useStored<string[]>("members", []);
-  const [email, setEmail] = useState("");
-  return (
-    <>
-      <p>
-        {members.length + 1} {members.length ? "people" : "person"}. You own
-        this workspace.
-      </p>
-      <section className="surface section-space">
-        <h2 className="label">People</h2>
-        <InfoRow
-          title="Michael"
-          description="michaelf873@icloud.com · Since 26 Aug"
-        >
-          <span className="tag">Owner</span>
-          <span className="tag">You</span>
-        </InfoRow>
-        {members.map((m) => (
-          <InfoRow title={m} description="Local invitation draft" key={m}>
-            <Button onClick={() => setMembers(members.filter((v) => v !== m))}>
-              Remove
-            </Button>
-          </InfoRow>
-        ))}
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Add someone</h2>
-        <p>
-          If their Slowlane account can join now, you confirm and they are in.
-          Anyone else gets an email link that works for 14 days.
-        </p>
-        <form
-          className="inline"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!members.includes(email)) setMembers([...members, email]);
-            setEmail("");
-            notify("Invitation saved as a local draft. No email sent.");
-          }}
-        >
-          <input
-            type="email"
-            required
-            placeholder="name@company.com"
-            aria-label="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <Button type="submit" disabled={!email} className="dark">
-            Add or invite
-          </Button>
-        </form>
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">What members can do</h2>
-        <div className="two-columns">
-          <div>
-            <h2>Members can</h2>
-            <p>Anyone you add.</p>
-            <ul>
-              {[
-                "Make and edit pieces",
-                "Approve and reject cards",
-                "Use the workspace credits",
-                "Start threads with Relay",
-                "Turn auto-publish on or off",
-                "Change the language and preferences",
-              ].map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h2>Only you can</h2>
-            <p>You own this workspace.</p>
-            <ul>
-              <li>Connect or disconnect accounts</li>
-              <li>Change the plan or buy credits</li>
-              <li>Add or remove people</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-    </>
-  );
+  return <IdentityMembers notify={notify} />;
 }
 function Activity() {
-  const [filter, setFilter] = useState("All");
-  const [detail, setDetail] = useState("");
-  const [count, setCount] = useState(12);
-  const events = [
-    "Goal set: Get leads: fill the pipeline.",
-    ...angles.map((a) => `Added angle: ${a}`),
-    ...audiences.map((a) => `Added avatar: ${a}`),
-  ];
-  return (
-    <>
-      <p>Everything that ran, forever.</p>
-      <Pills
-        items={[
-          "All",
-          "Relay",
-          "You",
-          "Autopilot",
-          "Corrections",
-          "Scheduled runs",
-          "Strategy",
-        ]}
-        value={filter}
-        onChange={setFilter}
-      />
-      {["All", "You", "Strategy"].includes(filter) ? (
-        <>
-          <h2 className="label section-space">Today</h2>
-          <div className="surface field-list">
-            {events.map((event) => (
-              <button
-                type="button"
-                key={event}
-                className="activity-row"
-                onClick={() => setDetail(event)}
-              >
-                <div>
-                  <strong>{event}</strong>
-                  <p>Carried from classic at the move to v2.</p>
-                </div>
-                <small>You · 52 min ago</small>
-                <span>Details ›</span>
-              </button>
-            ))}
-          </div>
-          <h2 className="label section-space">Earlier</h2>
-          <div className="surface field-list">
-            {initialPosts.slice(0, count).map((p) => (
-              <Link className="activity-row" href="/studio/library" key={p.id}>
-                <div>
-                  <strong>{p.title}</strong>
-                  <p>Saved a {p.format.toLowerCase()} · No credits used</p>
-                </div>
-                <small>1 month ago</small>
-                <span>Post ›</span>
-              </Link>
-            ))}
-          </div>
-          {count < initialPosts.length && (
-            <Button onClick={() => setCount(count + 12)}>Load more</Button>
-          )}
-        </>
-      ) : (
-        <Empty
-          title="No activity yet"
-          description={`No ${filter.toLowerCase()} activity to show.`}
-        />
-      )}{" "}
-      {detail && (
-        <Modal title="Activity details" onClose={() => setDetail("")}>
-          <h3>{detail}</h3>
-          <p>You · 24 Oct 2026</p>
-          <p>Carried from classic at the move to v2.</p>
-          <Button onClick={() => setDetail("")}>Done</Button>
-        </Modal>
-      )}
-    </>
-  );
+  return <IdentityActivity />;
 }
+
 function Integrations({
   path,
   notify,

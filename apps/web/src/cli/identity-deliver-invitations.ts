@@ -1,4 +1,5 @@
 import { pathToFileURL } from "node:url";
+import { closeDb } from "@/lib/db";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import { runInvitationDeliveries } from "@/modules/identity/application/run-deliveries";
 
@@ -46,11 +47,15 @@ export function parseRunnerLimit(args: readonly string[]): number | undefined {
 export async function runIdentityInvitationCli(
   args: readonly string[] = process.argv.slice(2),
 ) {
-  const limit = parseRunnerLimit(args);
-  const capability = serviceCapabilityForCli("identity.jobs.run");
-  const result = await runInvitationDeliveries(capability, { limit });
-  process.stdout.write(`${JSON.stringify(result)}\n`);
-  return result;
+  try {
+    const limit = parseRunnerLimit(args);
+    const capability = serviceCapabilityForCli("identity.jobs.run");
+    const result = await runInvitationDeliveries(capability, { limit });
+    process.stdout.write(`${JSON.stringify(result)}\n`);
+    return result;
+  } finally {
+    await closeDb();
+  }
 }
 
 const entry = process.argv[1];

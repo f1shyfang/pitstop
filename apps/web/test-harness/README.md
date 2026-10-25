@@ -1,0 +1,7 @@
+# Identity UI browser harness
+
+Run from `apps/web` with `node test-harness/identity-provider-browser.mjs`. The harness bundles the production workspace provider, API client, and identity settings components, then supplies a deterministic fetch mock and mocked Clerk module in a standalone browser page. It does not add an auth bypass or a fixture route to the app. It expects Playwright to be installed in the app/workspace; esbuild is resolved from the workspace pnpm installation.
+
+By default, Playwright locates its own Chromium. Set `PLAYWRIGHT_MODULE` to a Playwright package location when it is installed outside normal Node module resolution. For an external browser runtime, set `CHROMIUM_EXECUTABLE_PATH` to its executable; set `CHROMIUM_RUNTIME_DIR` to the directory containing its shared libraries and `fonts` folder when needed. Set `IDENTITY_EVIDENCE_DIR` to choose where screenshots are written; the default `test-harness/artifacts` directory is ignored by git.
+
+The fixture data and screenshots are test evidence only. This harness does not verify a live Clerk session or production API credentials.
