@@ -66,7 +66,7 @@ export type MemberPreferencesDto = {
 };
 ```
 
-UUID strings and ISO UTC timestamps cross HTTP; branded `UserId`/`WorkspaceId` server types import from `@/modules/identity/domain/ids`. Names/email are display data, never identity. Tenant key is database workspace UUID, never Clerk Organization or workspace name. No admin role. Exactly one owner derives from workspace owner pointer plus active membership.
+UUID strings and ISO UTC timestamps cross HTTP; branded `UserId`/`WorkspaceId` server types import from `@/modules/identity/domain/ids`. Names/email are display data, never identity. Tenant key is database workspace UUID, never Clerk Organization or workspace name. No admin role. Exactly one owner derives from workspace owner pointer plus active membership. Tuple cursors preserve PostgreSQL's full six fractional timestamp digits; converting them through JavaScript `Date` would truncate to milliseconds and can repeat or skip tied rows.
 
 ## Server exports
 

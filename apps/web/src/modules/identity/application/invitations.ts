@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { currentUser } from "@clerk/nextjs/server";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { IdentityError, notFound } from "@/lib/api/errors";
 import { appendAudit } from "@/lib/audit";
 import { type Actor, requireActor } from "@/lib/auth/actor";
@@ -161,10 +161,28 @@ export async function listInvitations(
   rawCursor?: string,
   pageLimit = 25,
 ): Promise<{ items: InvitationDto[]; nextCursor: string | null }> {
+  return listInvitationsWithDb(
+    getDb(),
+    actor,
+    rawWorkspaceId,
+    rawCursor,
+    pageLimit,
+  );
+}
+export async function listInvitationsWithDb(
+  db: AppDb,
+  actor: Actor,
+  rawWorkspaceId: string,
+  rawCursor?: string,
+  pageLimit = 25,
+): Promise<{ items: InvitationDto[]; nextCursor: string | null }> {
   const cursor = decodeCursor(rawCursor, "invitations");
-  return getDb().transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const rows = await tx
-      .select({ invitation: identityInvitations })
+      .select({
+        invitation: identityInvitations,
+        cursorTime: sql<string>`to_char(${identityInvitations.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      })
       .from(identityInvitations)
       .innerJoin(
         identityMemberships,
@@ -183,7 +201,7 @@ export async function listInvitations(
           eq(identityWorkspaces.ownerUserId, actor.userId),
           ...(cursor
             ? [
-                sql`(${identityInvitations.createdAt}, ${identityInvitations.id}) < (${new Date(cursor.t)}::timestamptz, ${cursor.id}::uuid)`,
+                sql`(${identityInvitations.createdAt}, ${identityInvitations.id}) < (${cursor.t}::timestamptz, ${cursor.id}::uuid)`,
               ]
             : []),
         ),
@@ -220,7 +238,7 @@ export async function listInvitations(
         rows.length > pageLimit
           ? encodeCursor(
               "invitations",
-              pageRows.at(-1)!.invitation.createdAt,
+              pageRows.at(-1)!.cursorTime,
               pageRows.at(-1)!.invitation.id,
             )
           : null,
@@ -359,7 +377,7 @@ export async function resendInvitationWithDb(
       .where(
         and(
           eq(identityInvitationAttempts.invitationId, id),
-          sql`${identityInvitationAttempts.createdAt} >= ${since}`,
+          gte(identityInvitationAttempts.createdAt, since),
         ),
       )
       .orderBy(desc(identityInvitationAttempts.createdAt))

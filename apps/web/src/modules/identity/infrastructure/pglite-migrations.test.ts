@@ -16,7 +16,7 @@ import {
 } from "@/modules/identity/application/core";
 import { runInvitationDeliveriesWithDb } from "@/modules/identity/application/run-deliveries";
 import { listMembersWithDb } from "@/modules/identity/application/workspaces";
-import { encodeCursor } from "@/modules/identity/domain/cursor";
+import { decodeCursor, encodeCursor } from "@/modules/identity/domain/cursor";
 import {
   workspaceId as brandedWorkspaceId,
   userId,
@@ -316,6 +316,54 @@ describe("identity migrations on PGlite", () => {
     await expect(
       listMembersWithDb(applicationDb, outsiderActor, workspace),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("paginates member tuples without truncating PostgreSQL microseconds", async () => {
+    const secondMember = "10000000-0000-4000-8000-000000000004";
+    await database.query(
+      "insert into users (id,email,clerk_user_id) values ($1,'microsecond-member@example.test','user_microsecond_member')",
+      [secondMember],
+    );
+    const microWorkspace = await createWorkspaceWithDb(
+      applicationDb,
+      ownerActor,
+      {
+        name: "Microsecond cursor workspace",
+        operationId: "40000000-0000-4000-8000-000000000004",
+      },
+    );
+    const precise = "2026-01-01T00:00:00.123456Z";
+    await database.query(
+      "insert into identity_memberships (workspace_id,user_id,joined_at) values ($1,$2,$3)",
+      [microWorkspace.id, secondMember, precise],
+    );
+    await database.query(
+      "update identity_memberships set joined_at=$3 where workspace_id=$1 and user_id=$2",
+      [microWorkspace.id, owner, precise],
+    );
+
+    const first = await listMembersWithDb(
+      applicationDb,
+      ownerActor,
+      microWorkspace.id,
+      undefined,
+      1,
+    );
+    expect(first.items).toHaveLength(1);
+    expect(first.nextCursor).not.toBeNull();
+    expect(decodeCursor(first.nextCursor ?? undefined, "members")?.t).toBe(
+      precise,
+    );
+    const second = await listMembersWithDb(
+      applicationDb,
+      ownerActor,
+      microWorkspace.id,
+      first.nextCursor ?? undefined,
+      1,
+    );
+    expect(second.items).toHaveLength(1);
+    expect(second.items[0].userId).not.toBe(first.items[0].userId);
+    expect(second.nextCursor).toBeNull();
   });
 
   it("recovers expired leases while disabled and labels queued delivery unavailable", async () => {

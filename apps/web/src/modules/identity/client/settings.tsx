@@ -255,6 +255,17 @@ export function IdentityWorkspaces({
     }
   };
   const create = async () => {
+    const intent = identity.current();
+    const actorId = intent.actor?.id;
+    if (intent.status !== "ready" || !actorId) return;
+    let expectedGeneration = intent.generation;
+    const isCurrentIntent = () => {
+      const current = identity.current();
+      return (
+        current.actor?.id === actorId &&
+        current.generation === expectedGeneration
+      );
+    };
     setBusy(true);
     setError("");
     try {
@@ -267,16 +278,29 @@ export function IdentityWorkspaces({
           operationId: crypto.randomUUID(),
         }),
       });
-      await identity.refresh();
-      if (result.workspace?.id)
-        await identity.selectWorkspace(result.workspace.id);
+      if (!isCurrentIntent()) return;
+      const refresh = identity.refresh();
+      expectedGeneration = identity.current().generation;
+      await refresh;
+      if (!isCurrentIntent()) return;
+      if (result.workspace?.id) {
+        const selection = identity.selectWorkspace(result.workspace.id);
+        expectedGeneration = identity.current().generation;
+        await selection;
+      }
+      if (!isCurrentIntent()) return;
+      if (
+        result.workspace?.id &&
+        identity.current().selectedWorkspace?.id !== result.workspace.id
+      )
+        return;
       setCreating(false);
       setNewName("");
       notify("Workspace created.");
     } catch (cause) {
-      setError(messageOf(cause));
+      if (isCurrentIntent()) setError(messageOf(cause));
     } finally {
-      setBusy(false);
+      if (isCurrentIntent()) setBusy(false);
     }
   };
   return (
