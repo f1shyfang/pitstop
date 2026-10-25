@@ -52,7 +52,7 @@ try {
 	throw new Error('Could not verify apps/web/package.json from the E2E tools directory.')
 }
 
-const child = spawn('pnpm', ['--filter', '@repo/web', 'dev', '--', '--hostname', host, '--port', String(port)], {
+const child = spawn('pnpm', ['--filter', '@repo/web', 'exec', 'next', 'dev', '--hostname', host, '--port', String(port)], {
 	stdio: ['inherit', 'pipe', 'pipe'],
 	env: process.env,
 	cwd: workspaceRoot,
