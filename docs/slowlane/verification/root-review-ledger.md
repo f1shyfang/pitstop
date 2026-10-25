@@ -1,5 +1,9 @@
 # Root independent review ledger
 
+## Creative 1b91bdc SQL bridge P1
+
+Independent Sol6.1 medium dependency_binding_audit verified shared-identity.ts20 and app-creative-sql.ts16 expand raw array parameters through sql interpolation. Actual nonempty media set create/replace reaches validMembers with ANY(uuid[]); native PostgreSQL gives22P02 for one member and42846 for two. Root relayed explicit sql.param preservation in both bridges and actual shared-adapter create/replace tests. Open until corrected and re-reviewed. No other confirmed new array/JSON bridge defects across remaining domains; Creative JSON probes matching prepare:false returned objects, so no speculative JSON finding recorded.
+
 ## Real Identity signed-in E2E PASS
 
 Root executed final reviewed harness605f381 against isolated app containing Identitybc186d0 plusadd3486, native PostgreSQL18.6 on test_slowlane_backend_20261025, origin127.0.0.1:3200. Four tests passed in40.5seconds: synthetic ClerkTEST setup; real workspace bootstrap/create/select/rename/persisted French preference reread+reload/UI signout and401; separate actor cross-workspace GET/PATCH404; invitation creation/verified secondactor acceptance/member read+owner-action denials/owner removal/subsequent404. Synthetic users, exact-owned test organizations and sessions cleaned up successfully. No real email delivery, paid/provider effects or production DB. This supersedes earlier unexecuted/failed browser attempts, not outstanding source-review/nativefixture obligations.

@@ -58,6 +58,8 @@ New task-owned localhost database slowlane_test_performance_20261025 created spe
 
 Performancef66ce75 on fresh localhost slowlane_test_performance_f66ce75:6executed,5passed,1failed;182ms total tests. Array serialization and fake-driver-timer cascade fixed. Refund test204 expects replayed but same request key returns original current acknowledgement. Root requested align fixture with exact request replay semantics while retaining subsequent net-revenue/count assertions; no full pass yet.
 
+Performance16e1f55 on fresh localhost slowlane_test_performance_16e1f55:6executed/6passed,166ms tests. Reaches source scope, competing conversion/idempotency, actual refund/net-revenue, attribution lease/disabled consent, erasure and import authority assertions. Reported native failures closed; actual default production dependency bindings/UI/final review still open. Root removed its two older dedicated Performance checkpoint databases after successful rerun, preserving current16e1f55 test DB.
+
 Brand6b2f60f: exact new native concurrency suite3executed/3passed on PostgreSQL18.6 independent connections, in isolated random schema. Adds to80d2565 backend proof without clearing Creative binding/UI/finalreview.
 
 Provisioning95ce0ad: exact repository.integration.test.ts3executed/3passed:1embedded lifecycle plus2native lifecycle/contention tests. Actual production auth/payment mappings/new stock and cancellation races remain separate obligations.
