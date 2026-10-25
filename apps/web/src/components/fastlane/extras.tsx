@@ -17,7 +17,6 @@ export function Extras({
     "feedbackDrafts",
     [],
   );
-  const [copied, setCopied] = useState(false);
   if (path === "/radar")
     return (
       <>
@@ -69,53 +68,15 @@ export function Extras({
       <div className="narrow-page">
         <PageHeader title="Refer" />
         <section className="surface">
-          <p>Earn a share of every referral&apos;s first year.</p>
-          <div className="inline">
-            <input
-              aria-label="Referral link"
-              readOnly
-              value="https://slowlane-zeta.vercel.app/?atp=michael"
-            />
-            <Button
-              className="dark"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(
-                    "https://slowlane-zeta.vercel.app/?atp=michael",
-                  );
-                  setCopied(true);
-                  notify("Referral link copied");
-                } catch {
-                  notify("Select the link to copy it");
-                }
-              }}
-            >
-              {copied ? "Copied" : "Copy link"}
-            </Button>
-          </div>
-        </section>
-        <section className="form-panel section-space">
-          <div className="split-heading">
-            <h2>✓ Slowlane totals</h2>
-            <span>All time</span>
-          </div>
-          <div className="referral-totals">
-            {[
-              ["Total referrals", "0", "No referrals yet"],
-              ["Customers", "0", "No customers yet"],
-              ["Pending commission", "No pending commission", ""],
-            ].map(([title, value, text]) => (
-              <div key={title}>
-                <h3>{title}</h3>
-                <strong>{value}</strong>
-                {text && <p>{text}</p>}
-              </div>
-            ))}
-          </div>
-          <p className="referral-note">
-            Slowlane totals above are authoritative. The embedded dashboard
-            remains available for customer aliases, sales, payouts, coupons, and
-            resources.
+          <h2>Referral program unavailable</h2>
+          <p>
+            Referral attribution and commission totals are shown only after an
+            approved referral provider and verified billing authority are
+            connected.
+          </p>
+          <p className="muted">
+            No referral link, customer count, payout, or commission balance is
+            available for this workspace.
           </p>
         </section>
       </div>
