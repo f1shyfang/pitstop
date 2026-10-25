@@ -8,6 +8,7 @@ import {
   type PerformancePlacementPort,
   type PlanningHandoffPort,
   unavailableIdentity,
+  unavailableImportAuthority,
 } from "../domain/contracts";
 import {
   adjustmentsImportSchema,
@@ -22,7 +23,6 @@ import {
   validate,
 } from "../domain/validation";
 import { performanceIdentityPort } from "../infrastructure/identity-runtime";
-import { performanceImportAuthority } from "../infrastructure/import-authority";
 import { providerCatalog } from "../infrastructure/provider-adapter";
 import {
   computeLearning,
@@ -95,7 +95,7 @@ function requestKey(request: Request) {
 
 export function createPerformanceHandlers(dependencies: Dependencies = {}) {
   const identity = dependencies.identity ?? unavailableIdentity;
-  const imports = dependencies.imports ?? performanceImportAuthority;
+  const imports = dependencies.imports ?? unavailableImportAuthority;
   const logError = dependencies.logError ?? (() => undefined);
   const placements = dependencies.placements;
   const resolve = async (

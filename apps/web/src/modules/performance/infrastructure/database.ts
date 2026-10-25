@@ -25,6 +25,8 @@ function normalizeRows(result: unknown): Rows {
 }
 const encodeValue = (value: unknown) =>
   value instanceof Date ? value.toISOString() : value;
+const parameter = (value: unknown) =>
+  drizzleSql`${drizzleSql.param(encodeValue(value))}`;
 export type PerformanceQuery = {
   (strings: TemplateStringsArray, ...values: unknown[]): Promise<Rows>;
   begin<T>(callback: (query: PerformanceQuery) => Promise<T>): Promise<T>;
@@ -44,9 +46,7 @@ function queryFor(tx: AppTx): PerformanceQuery {
       if (strings[index]) fragments.push(drizzleSql.raw(strings[index]));
       if (index < values.length) {
         const value = values[index];
-        fragments.push(
-          isSql(value) ? value : drizzleSql`${encodeValue(value)}`,
-        );
+        fragments.push(isSql(value) ? value : parameter(value));
       }
     }
     return tx
@@ -72,7 +72,7 @@ function queryFor(tx: AppTx): PerformanceQuery {
       if (index > offset)
         fragments.push(drizzleSql.raw(text.slice(offset, index)));
       const value = values[Number(match[1]) - 1];
-      fragments.push(drizzleSql`${encodeValue(value)}`);
+      fragments.push(parameter(value));
       offset = index + match[0].length;
     }
     if (offset < text.length)
@@ -83,7 +83,10 @@ function queryFor(tx: AppTx): PerformanceQuery {
   };
   query.json = (value: unknown) => drizzleSql`${JSON.stringify(value)}::jsonb`;
   query.array = (values: readonly unknown[]) =>
-    drizzleSql`ARRAY[${drizzleSql.join(values.map((value) => drizzleSql`${encodeValue(value)}`))}]`;
+    drizzleSql`ARRAY[${drizzleSql.join(
+      values.map((value) => drizzleSql`${encodeValue(value)}`),
+      drizzleSql.raw(", "),
+    )}]`;
   return query;
 }
 

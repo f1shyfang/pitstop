@@ -15,6 +15,13 @@ export type AttributionResult =
   | { state: "unknown_history"; touchpointId: string | null }
   | { state: "disabled"; touchpointId: null };
 
+/** Once the earliest eligible click could have expired, a fresh no-match is unknown. */
+export function clickWindowStillRetained(occurredAt: Date, now: Date): boolean {
+  const clickTtl = 8 * 86400000;
+  const lookback = 7 * 86400000;
+  return now.getTime() < occurredAt.getTime() + clickTtl - lookback;
+}
+
 export function isAttributionHistoryComplete(input: {
   from: Date;
   occurredAt: Date;

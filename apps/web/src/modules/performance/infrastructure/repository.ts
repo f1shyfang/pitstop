@@ -4,6 +4,7 @@ import type { AppTx } from "@/lib/db";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import {
   attributeLastClick,
+  clickWindowStillRetained,
   isAttributionHistoryComplete,
 } from "../domain/attribution";
 import {
@@ -211,7 +212,7 @@ export async function readAnalytics(
       sourceConditions.push(`upstream_account_id=$${sourceParams.length}`);
     }
     const sources = await sql.unsafe(
-      `SELECT id,provider,state,capabilities FROM performance_sources WHERE ${sourceConditions.join(" AND ")}`,
+      `SELECT id,workspace_id,provider,state,capabilities FROM performance_sources WHERE ${sourceConditions.join(" AND ")}`,
       sourceParams,
     );
     const sourceIds = sources.map((source) => source.id as string);
@@ -872,7 +873,10 @@ export async function readConversions(
       CASE WHEN adj.currency_mismatch_count=0 THEN COALESCE(adj.adjustment_minor,0)::text ELSE NULL END AS adjustment_minor,
       CASE WHEN r.amount_minor IS NULL OR adj.currency_mismatch_count > 0 THEN NULL
         ELSE (r.amount_minor + COALESCE(adj.adjustment_minor,0))::text END AS net_amount_minor,
-      COALESCE(a.state,CASE WHEN c.enabled THEN 'unknown_history' ELSE 'disabled' END) AS attribution_state
+      CASE WHEN NOT COALESCE(c.enabled,false) THEN 'disabled'
+        WHEN a.id IS NULL OR r.token_hash IS NULL OR a.consent_generation<>COALESCE(c.generation,0)
+          OR a.history_epoch<>COALESCE(e.epoch,0) THEN 'unknown_history'
+        ELSE a.state END AS attribution_state
     FROM performance_conversion_heads h
     JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
     LEFT JOIN LATERAL (SELECT sum(latest.amount_minor) AS adjustment_minor,
@@ -883,6 +887,8 @@ export async function readConversions(
         ORDER BY x.source_id,x.source_event_id,x.revision DESC) latest) adj ON true
     LEFT JOIN performance_attribution_heads ah ON ah.workspace_id=h.workspace_id AND ah.source_id=h.source_id AND ah.source_event_id=h.source_event_id
     LEFT JOIN performance_attribution_results a ON a.workspace_id=ah.workspace_id AND a.id=ah.result_id AND a.conversion_revision_id=h.revision_id
+    LEFT JOIN performance_token_history_epochs e ON e.workspace_id=r.workspace_id
+      AND e.namespace_id=r.token_namespace_id AND e.token_hash=r.token_hash
     LEFT JOIN performance_attribution_consent c ON c.workspace_id=h.workspace_id
       WHERE h.workspace_id=$1 AND r.occurred_at >= $2 AND r.occurred_at < $3 ORDER BY r.occurred_at DESC LIMIT 100`,
       [context.workspaceId, from, to],
@@ -1266,6 +1272,7 @@ export async function completeAttributionJob(input: {
     const start = new Date(occurredAt.getTime() - 7 * 86400000);
     const windowComplete =
       Boolean(namespaceId && tokenHash) &&
+      clickWindowStillRetained(occurredAt, new Date()) &&
       isAttributionHistoryComplete({
         from: start,
         occurredAt,
@@ -1319,7 +1326,7 @@ export async function completeAttributionJob(input: {
       VALUES(${input.workspaceId},${job.source_id},${job.source_event_id},${saved.id},${calculationVersion})
       ON CONFLICT(workspace_id,source_id,source_event_id) DO UPDATE SET result_id=EXCLUDED.result_id,calculation_version=EXCLUDED.calculation_version,updated_at=now()`;
     const [done] =
-      await sql`UPDATE performance_attribution_jobs SET state='done',lease_until=NULL
+      await sql`UPDATE performance_attribution_jobs SET state='done',lease_until=NULL,namespace_id=NULL,token_hash=NULL
       WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND fence=${input.fence} AND state='running' AND lease_until > now() RETURNING id`;
     if (!done)
       throw new PerformanceError(

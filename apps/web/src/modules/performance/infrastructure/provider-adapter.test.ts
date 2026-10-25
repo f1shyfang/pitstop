@@ -199,7 +199,7 @@ describe("real provider transport contracts", () => {
       to: new Date("2026-01-02T08:00:00Z"),
       generation: 7,
     };
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-01-03T00:00:00Z"));
     const first = await adapter.fetchPage(input);
     vi.setSystemTime(new Date("2026-01-04T00:00:00Z"));

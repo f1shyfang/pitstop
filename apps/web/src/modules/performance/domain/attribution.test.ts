@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { assessCoverage } from "../infrastructure/repository";
-import { attributeLastClick, learningWinner } from "./attribution";
+import {
+  attributeLastClick,
+  clickWindowStillRetained,
+  learningWinner,
+} from "./attribution";
 import {
   adjustmentItemSchema,
   analyticsQuerySchema,
@@ -73,6 +77,21 @@ describe("performance domain boundaries", () => {
     expect(attributeLastClick({ ...base, tokenRetained: false }).state).toBe(
       "unknown_history",
     );
+  });
+
+  it("does not infer a complete no-match after the earliest click could expire", () => {
+    expect(
+      clickWindowStillRetained(
+        occurredAt,
+        new Date(occurredAt.getTime() + 86400000 - 1),
+      ),
+    ).toBe(true);
+    expect(
+      clickWindowStillRetained(
+        occurredAt,
+        new Date(occurredAt.getTime() + 86400000),
+      ),
+    ).toBe(false);
   });
 
   it("uses denominator-aware heuristic comparison and hard minimums", () => {

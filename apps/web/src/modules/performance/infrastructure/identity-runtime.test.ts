@@ -17,11 +17,7 @@ describe("Performance Identity transaction binding", () => {
     const context: PerformanceActorContext = {
       actorId: randomUUID(),
       workspaceId: randomUUID(),
-      permissions: new Set([
-        "performance:read",
-        "performance:write",
-        "performance:ingest",
-      ]),
+      permissions: new Set(["performance:read", "performance:write"]),
       analyticsEntitled: true,
       entitlementVersion: 1,
       membershipVersion: 1,

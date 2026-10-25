@@ -138,7 +138,7 @@ integration("performance Postgres repository integration", () => {
       await sql`SELECT COUNT(*)::int AS count FROM performance_conversion_revisions WHERE workspace_id=${workspaceId} AND source_id=${sourceId} AND source_event_id='first-event'`;
     expect(stored[0].count).toBe(1);
     const requestKey = "delivery-first-0001";
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(now.getTime() + 367 * 86400000));
     try {
       const original = await insertConversionBatch({
@@ -343,12 +343,10 @@ integration("performance Postgres repository integration", () => {
     expect(keys.count).toBe(0);
   });
 
-  it("authorizes import sources from the owner workspace transaction and current consent row", async () => {
+  it("fails closed when a browser owner has no signed source import grant", async () => {
     const workspaceId = randomUUID();
     const sourceId = randomUUID();
     workspaces.push(workspaceId);
-    await getTestSql()`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,token_namespace_id)
-      VALUES(${sourceId},${workspaceId},'owner-import-source','meta','active',${randomUUID()})`;
     const handlers = createPerformanceHandlers();
     const request = new Request(
       "https://example.test/api/performance/conversions/import",
@@ -372,19 +370,19 @@ integration("performance Postgres repository integration", () => {
         }),
       },
     );
-    const result = await getDb().transaction((transaction) =>
-      runPerformanceHandlerInTransaction(
-        request,
-        transaction,
-        { ...context(workspaceId), transaction },
-        (scopedRequest) => handlers.importConversions(scopedRequest),
+    await expect(
+      getDb().transaction((transaction) =>
+        runPerformanceHandlerInTransaction(
+          request,
+          transaction,
+          { ...context(workspaceId), transaction },
+          (scopedRequest) => handlers.importConversions(scopedRequest),
+        ),
       ),
-    );
-    expect(result).toMatchObject({ accepted: 1 });
+    ).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE", status: 503 });
     const [stored] =
       await getTestSql()`SELECT token_hash,token_namespace_id FROM performance_conversion_revisions
       WHERE workspace_id=${workspaceId} AND source_id=${sourceId} AND source_event_id='owner-import-event'`;
-    expect(stored.token_hash).toBeNull();
-    expect(stored.token_namespace_id).toBeNull();
+    expect(stored).toBeUndefined();
   });
 });

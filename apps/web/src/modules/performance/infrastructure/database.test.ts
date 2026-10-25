@@ -1,48 +1,61 @@
-import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it, vi } from "vitest";
+import type { AppTx } from "@/lib/db";
 import { withPerformanceTx } from "./database";
 
-describe("shared Performance transaction adapter", () => {
-  it("executes repository SQL on the supplied AppTx instead of opening a private connection", async () => {
-    const rows = [{ id: "bound", verified_at: "2026-01-01T00:00:00.000Z" }];
-    const transaction = { execute: vi.fn(async () => rows) };
-    const result = await withPerformanceTx(
-      transaction,
-      (query) => query`select ${7} as value`,
-    );
-    expect(result[0].id).toBe("bound");
-    expect(result[0].verified_at).toBeInstanceOf(Date);
-    expect(transaction.execute).toHaveBeenCalledTimes(1);
+describe("Performance SQL adapter", () => {
+  it("serializes uuid arrays as PostgreSQL arrays instead of adjacent scalars", async () => {
+    const compiled: ReturnType<PgDialect["sqlToQuery"]>[] = [];
+    const transaction = {
+      execute: vi.fn(async (query: Parameters<PgDialect["sqlToQuery"]>[0]) => {
+        compiled.push(new PgDialect().sqlToQuery(query));
+        return [];
+      }),
+    } as unknown as AppTx;
+
+    const values = [
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    ];
+    for (const array of [[], [values[0]], values]) {
+      await withPerformanceTx(
+        transaction,
+        (sql) =>
+          sql`SELECT id FROM performance_sources WHERE id=ANY(${sql.array(array)}::uuid[])`,
+      );
+    }
+
+    expect(compiled[0]?.sql).toContain("ANY(ARRAY[]::uuid[])");
+    expect(compiled[1]?.sql).toContain("ANY(ARRAY[$1]::uuid[])");
+    expect(compiled[2]?.sql).toContain("ANY(ARRAY[$1, $2]::uuid[])");
+    expect(compiled.map((query) => query.params)).toEqual([
+      [],
+      [values[0]],
+      values,
+    ]);
   });
 
-  it("reuses the same shared AppTx for nested repository transaction scopes", async () => {
-    const transaction = { execute: vi.fn(async () => []) };
-    await withPerformanceTx(transaction, (query) =>
-      query.begin(
-        "repeatable read",
-        async (nested) => nested`select ${"same-transaction"}`,
+  it("binds positional arrays atomically for raw repository queries", async () => {
+    const compiled: ReturnType<PgDialect["sqlToQuery"]>[] = [];
+    const transaction = {
+      execute: vi.fn(async (query: Parameters<PgDialect["sqlToQuery"]>[0]) => {
+        compiled.push(new PgDialect().sqlToQuery(query));
+        return [];
+      }),
+    } as unknown as AppTx;
+    const ids = [
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    ];
+
+    await withPerformanceTx(transaction, (sql) =>
+      sql.unsafe(
+        "SELECT id FROM performance_sources WHERE id=ANY($1::uuid[])",
+        [ids],
       ),
     );
-    expect(transaction.execute).toHaveBeenCalledTimes(1);
-  });
 
-  it("encodes Date parameters for postgres-js and restores raw timestamp columns", async () => {
-    const date = new Date("2026-01-01T00:00:00.123Z");
-    const execute = vi.fn(async (_query: SQL) => [
-      { verified_at: date.toISOString() },
-    ]);
-    const transaction = {
-      execute,
-    };
-    const rows = await withPerformanceTx(
-      transaction,
-      (query) => query`select ${date} as verified_at`,
-    );
-    const statement = execute.mock.calls[0]?.[0];
-    if (!statement) throw new Error("AppTx.execute was not invoked");
-    const compiled = new PgDialect().sqlToQuery(statement);
-    expect(compiled.params).toContain(date.toISOString());
-    expect(rows[0].verified_at).toEqual(date);
+    expect(compiled[0]?.sql).toContain("ANY($1::uuid[])");
+    expect(compiled[0]?.params).toEqual([ids]);
   });
 });

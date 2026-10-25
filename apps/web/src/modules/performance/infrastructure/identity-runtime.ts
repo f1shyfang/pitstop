@@ -124,7 +124,6 @@ export function createPerformanceWorkspaceRoute(input: {
         >(["performance:read"]);
         if (input.mutation) {
           permissions.add("performance:write");
-          if (workspace.role === "owner") permissions.add("performance:ingest");
         }
         const context: PerformanceActorContext = {
           actorId: String(actor.userId),
