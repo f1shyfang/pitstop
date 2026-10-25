@@ -11,6 +11,8 @@ export type PerformanceActorContext = {
   analyticsEntitled: boolean;
   entitlementVersion: number;
   membershipVersion: number;
+  /** Shared Identity AppTx. Present only inside a guarded workspace callback. */
+  transaction?: unknown;
 };
 
 export interface PerformanceIdentityPort {

@@ -136,4 +136,98 @@ describe("real provider transport contracts", () => {
       }),
     ).rejects.toThrow("youtube_response_contract_invalid");
   });
+
+  it("uses Meta paging.next rather than a dangling cursor and reports the exact local-day query", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        data: [
+          {
+            date_start: "2026-01-01",
+            date_stop: "2026-01-01",
+            impressions: "0",
+            spend: "0",
+            account_currency: "USD",
+          },
+        ],
+        paging: { cursors: { after: "dangling-but-final" } },
+      }),
+    );
+    const result = await new MetaAdsInsightsAdapter(fetcher).fetchPage({
+      connection: canonicalConnection("meta"),
+      from: new Date("2026-01-01T08:00:00.000Z"),
+      to: new Date("2026-01-02T08:00:00.000Z"),
+      generation: 1,
+    });
+    const url = new URL(String(fetcher.mock.calls[0][0]));
+    expect(JSON.parse(url.searchParams.get("time_range") ?? "{}")).toEqual({
+      since: "2026-01-01",
+      until: "2026-01-01",
+    });
+    expect(result.cursor).toBeNull();
+    expect(result.rangeComplete).toBe(true);
+    expect(result.completeThrough).toBe("2026-01-02T08:00:00.000Z");
+  });
+
+  it("keeps generation content hashes stable across retries while verification time advances", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        kind: "youtubeAnalytics#resultTable",
+        columnHeaders: ["day", "views", "likes", "comments"].map(
+          (name, index) => ({
+            name,
+            dataType: index ? "INTEGER" : "STRING",
+            columnType: index ? "METRIC" : "DIMENSION",
+          }),
+        ),
+        rows: [["2026-01-01", 42, 4, 2]],
+        rowCount: 1,
+      }),
+    );
+    const adapter = new YouTubeAnalyticsAdapter(fetcher);
+    const input = {
+      connection: canonicalConnection("youtube"),
+      from: new Date("2026-01-01T08:00:00Z"),
+      to: new Date("2026-01-02T08:00:00Z"),
+      generation: 7,
+    };
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-03T00:00:00Z"));
+    const first = await adapter.fetchPage(input);
+    vi.setSystemTime(new Date("2026-01-04T00:00:00Z"));
+    const retry = await adapter.fetchPage(input);
+    expect(first.observations.map((item) => item.payloadHash)).toEqual(
+      retry.observations.map((item) => item.payloadHash),
+    );
+    expect(first.observations[0].providerAsOf).not.toBe(
+      retry.observations[0].providerAsOf,
+    );
+    vi.useRealTimers();
+  });
+
+  it("rejects unsafe YouTube integer JSON values before precision is lost", async () => {
+    const adapter = new YouTubeAnalyticsAdapter(
+      vi.fn<typeof fetch>(async () =>
+        Response.json({
+          kind: "youtubeAnalytics#resultTable",
+          columnHeaders: ["day", "views", "likes", "comments"].map(
+            (name, index) => ({
+              name,
+              dataType: index ? "INTEGER" : "STRING",
+              columnType: index ? "METRIC" : "DIMENSION",
+            }),
+          ),
+          rows: [["2026-01-01", Number.MAX_SAFE_INTEGER + 1, 4, 2]],
+          rowCount: 1,
+        }),
+      ),
+    );
+    await expect(
+      adapter.fetchPage({
+        connection: canonicalConnection("youtube"),
+        from: new Date("2026-01-01T08:00:00Z"),
+        to: new Date("2026-01-02T08:00:00Z"),
+        generation: 1,
+      }),
+    ).rejects.toThrow("youtube_metric_unsafe_number");
+  });
 });

@@ -1,37 +1,76 @@
-import postgres from "postgres";
-import { PerformanceError } from "../domain/contracts";
+import "server-only";
+import { sql as drizzleSql, type SQL } from "drizzle-orm";
+import { type AppTx, getDb } from "@/lib/db";
 
-let client: ReturnType<typeof postgres> | undefined;
+// Dynamic SQL results are validated at the repository boundary; Drizzle's raw
+// execute type otherwise erases column names to unknown.
+// biome-ignore lint/suspicious/noExplicitAny: Driver rows are dynamically shaped; each query is narrowed by its repository operation.
+type Rows = Record<string, any>[];
+export type PerformanceQuery = {
+  (strings: TemplateStringsArray, ...values: unknown[]): Promise<Rows>;
+  begin<T>(callback: (query: PerformanceQuery) => Promise<T>): Promise<T>;
+  begin<T>(
+    options: string,
+    callback: (query: PerformanceQuery) => Promise<T>,
+  ): Promise<T>;
+  unsafe(text: string, values?: readonly unknown[]): Promise<Rows>;
+  json(value: unknown): SQL;
+  array(values: readonly unknown[]): SQL;
+};
 
-function getClient() {
-  if (client) return client;
-  const url = process.env.PERFORMANCE_DATABASE_URL;
-  if (!url)
-    throw new PerformanceError(
-      "UPSTREAM_FAILED",
-      "Performance database integration is not configured",
-      503,
-    );
-  if (process.env.DATABASE_URL && url === process.env.DATABASE_URL) {
-    throw new PerformanceError(
-      "UPSTREAM_FAILED",
-      "Performance database must use an isolated connection",
-      503,
-    );
-  }
-  client = postgres(url, { max: 5, idle_timeout: 20, connect_timeout: 10 });
-  return client;
+function queryFor(tx: AppTx): PerformanceQuery {
+  const tag = (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const fragments: SQL[] = [];
+    for (let index = 0; index < strings.length; index++) {
+      if (strings[index]) fragments.push(drizzleSql.raw(strings[index]));
+      if (index < values.length) {
+        const value = values[index];
+        fragments.push(isSql(value) ? value : drizzleSql`${value}`);
+      }
+    }
+    return tx.execute(drizzleSql.join(fragments)) as unknown as Promise<Rows>;
+  };
+  const query = tag as unknown as PerformanceQuery;
+  query.begin = (
+    first: string | ((query: PerformanceQuery) => Promise<unknown>),
+    second?: (query: PerformanceQuery) => Promise<unknown>,
+  ) => {
+    // Nested repository transactions intentionally reuse the Identity transaction.
+    return (typeof first === "function" ? first : second)?.(
+      query,
+    ) as Promise<never>;
+  };
+  query.unsafe = (text: string, values: readonly unknown[] = []) => {
+    const fragments: SQL[] = [];
+    const token = /\$(\d+)/g;
+    let offset = 0;
+    for (const match of text.matchAll(token)) {
+      const index = match.index ?? 0;
+      if (index > offset)
+        fragments.push(drizzleSql.raw(text.slice(offset, index)));
+      const value = values[Number(match[1]) - 1];
+      fragments.push(drizzleSql`${value}`);
+      offset = index + match[0].length;
+    }
+    if (offset < text.length)
+      fragments.push(drizzleSql.raw(text.slice(offset)));
+    return tx.execute(drizzleSql.join(fragments)) as unknown as Promise<Rows>;
+  };
+  query.json = (value: unknown) => drizzleSql`${JSON.stringify(value)}::jsonb`;
+  query.array = (values: readonly unknown[]) =>
+    drizzleSql`ARRAY[${drizzleSql.join(values.map((value) => drizzleSql`${value}`))}]`;
+  return query;
 }
 
-/** Lazy and explicitly isolated; never falls back to the repository DATABASE_URL. */
-const callable = (() => getClient()) as unknown as ReturnType<typeof postgres>;
-export const performanceSql = new Proxy(callable, {
-  apply(_target, thisArg, args) {
-    return Reflect.apply(getClient(), thisArg, args);
-  },
-  get(_target, property) {
-    const actual = getClient();
-    const value = Reflect.get(actual, property, actual);
-    return typeof value === "function" ? value.bind(actual) : value;
-  },
-});
+function isSql(value: unknown): value is SQL {
+  return typeof value === "object" && value !== null && "queryChunks" in value;
+}
+
+/** Uses the shared Drizzle transaction when supplied; otherwise opens one. */
+export function withPerformanceTx<T>(
+  transaction: unknown,
+  callback: (query: PerformanceQuery) => Promise<T>,
+): Promise<T> {
+  if (transaction) return callback(queryFor(transaction as AppTx));
+  return getDb().transaction((tx) => callback(queryFor(tx)));
+}

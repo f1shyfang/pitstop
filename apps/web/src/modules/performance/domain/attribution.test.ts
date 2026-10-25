@@ -3,6 +3,8 @@ import { assessCoverage } from "../infrastructure/repository";
 import { attributeLastClick, learningWinner } from "./attribution";
 import {
   analyticsQuerySchema,
+  conversionItemSchema,
+  conversionsQuerySchema,
   parseBigintString,
   validate,
 } from "./validation";
@@ -182,5 +184,45 @@ describe("performance domain boundaries", () => {
       analyticsQuerySchema.safeParse({ ...valid, to: "2027-01-03T00:00:00Z" })
         .success,
     ).toBe(false);
+  });
+
+  it("preserves millisecond boundaries and pairs conversion amount with currency", () => {
+    expect(
+      analyticsQuerySchema.safeParse({
+        from: "2026-01-01T00:00:00.000Z",
+        to: "2026-01-01T00:00:00.001Z",
+      }).success,
+    ).toBe(true);
+    expect(
+      conversionsQuerySchema.safeParse({
+        from: "2026-01-01T00:00:00.000Z",
+        to: "2026-01-01T00:00:00.001Z",
+      }).success,
+    ).toBe(true);
+    expect(
+      analyticsQuerySchema.safeParse({
+        from: "2026-01-01T00:00:00.000Z",
+        to: "2027-01-02T00:00:00.001Z",
+      }).success,
+    ).toBe(false);
+    const event = {
+      sourceEventId: "evt",
+      revision: 1,
+      type: "purchase",
+      occurredAt: "2026-01-01T00:00:00Z",
+    };
+    expect(
+      conversionItemSchema.safeParse({ ...event, amountMinor: "10" }).success,
+    ).toBe(false);
+    expect(
+      conversionItemSchema.safeParse({ ...event, currency: "USD" }).success,
+    ).toBe(false);
+    expect(
+      conversionItemSchema.safeParse({
+        ...event,
+        amountMinor: "10",
+        currency: "USD",
+      }).success,
+    ).toBe(true);
   });
 });

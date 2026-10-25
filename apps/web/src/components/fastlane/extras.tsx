@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { HomeSummary } from "@/modules/performance/client/HomeSummary";
 import { Competitors } from "./brand";
 import { Button, Empty, Icon, Modal, PageHeader, Pills, useStored } from "./ui";
 export function Extras({
@@ -50,18 +51,11 @@ export function Extras({
   if (path === "/analytics")
     return (
       <div className="narrow-page">
-        <PageHeader title="Analytics" />
-        <section className="surface">
-          <h2>Analytics is on Growth and Pro</h2>
-          <p>
-            See how every post does: views, likes and comments over time, split
-            by platform, format, account, avatar and campaign. Your plan does
-            not include it.
-          </p>
-          <Button className="dark" href="/settings/billing">
-            See plans
-          </Button>
-        </section>
+        <PageHeader
+          title="Analytics"
+          description="Verified performance observations, coverage and source availability."
+        />
+        <HomeSummary />
       </div>
     );
   if (path === "/refer")

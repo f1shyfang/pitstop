@@ -66,7 +66,7 @@ CREATE INDEX performance_coverage_query_idx ON performance_coverage_segments(wor
 
 CREATE TABLE performance_sync_runs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, source_id uuid NOT NULL,
-  request_key varchar(200) NOT NULL, range_start timestamptz NOT NULL, range_end timestamptz NOT NULL,
+  request_key varchar(200) NOT NULL, initiator_user_id varchar(200) NOT NULL, range_start timestamptz NOT NULL, range_end timestamptz NOT NULL,
   status varchar(20) NOT NULL DEFAULT 'queued', attempt integer NOT NULL DEFAULT 0,
   lease_fence bigint NOT NULL DEFAULT 0, fetch_generation bigint NOT NULL DEFAULT 0,
   lease_until timestamptz, next_attempt_at timestamptz,
@@ -164,8 +164,8 @@ CREATE TABLE performance_attribution_heads (
   FOREIGN KEY(workspace_id,result_id) REFERENCES performance_attribution_results(workspace_id,id)
 );
 CREATE TABLE performance_attribution_jobs (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, namespace_id uuid NOT NULL,
-  token_hash char(64) NOT NULL, source_id uuid NOT NULL, source_event_id varchar(200) NOT NULL,
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, namespace_id uuid,
+  token_hash char(64), source_id uuid NOT NULL, source_event_id varchar(200) NOT NULL,
   state varchar(16) NOT NULL DEFAULT 'queued', attempts integer NOT NULL DEFAULT 0,
   fence bigint NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(workspace_id,source_id,source_event_id),

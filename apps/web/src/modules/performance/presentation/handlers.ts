@@ -1,9 +1,12 @@
 import { z } from "zod";
+import { IdentityError } from "@/lib/api/errors";
+import { readJson } from "@/lib/api/validation";
 import {
   PerformanceError,
   type PerformanceIdentityPort,
   type PerformanceImportAuthorityPort,
   type PerformancePlacementPort,
+  type PlanningHandoffPort,
   unavailableIdentity,
   unavailableImportAuthority,
 } from "../domain/contracts";
@@ -13,9 +16,12 @@ import {
   conversionsQuerySchema,
   decisionSchema,
   idempotencyKey,
+  learningRequestSchema,
+  syncRequestSchema,
   touchpointsImportSchema,
   validate,
 } from "../domain/validation";
+import { performanceIdentityPort } from "../infrastructure/identity-runtime";
 import { providerCatalog } from "../infrastructure/provider-adapter";
 import {
   computeLearning,
@@ -37,21 +43,17 @@ type Dependencies = {
   identity?: PerformanceIdentityPort;
   imports?: PerformanceImportAuthorityPort;
   placements?: PerformancePlacementPort;
+  planningHandoff?: PlanningHandoffPort;
   logError?: (error: unknown) => void;
 };
 
-const maxBodyBytes = 1_000_000;
 async function readBody(request: Request): Promise<unknown> {
-  const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > maxBodyBytes)
-    throw new PerformanceError("VALIDATION", "Request body is too large", 413);
-  const bytes = await request.arrayBuffer();
-  if (bytes.byteLength > maxBodyBytes)
-    throw new PerformanceError("VALIDATION", "Request body is too large", 413);
   try {
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw new PerformanceError("VALIDATION", "Request body must be JSON", 400);
+    return await readJson(request, z.unknown());
+  } catch (error) {
+    if (error instanceof IdentityError)
+      throw new PerformanceError("VALIDATION", error.message, error.status);
+    throw error;
   }
 }
 
@@ -140,10 +142,7 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
       try {
         const context = await resolve(request, "performance:write");
         const body = await readBody(request);
-        const parsed = validate(
-          analyticsQuerySchema.extend({ sourceId: z.string().uuid() }).strict(),
-          body,
-        );
+        const parsed = validate(syncRequestSchema, body);
         const result = await queueSync(
           context,
           parsed.sourceId,
@@ -261,21 +260,7 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
     async createLearning(request: Request): Promise<Response> {
       try {
         const context = await resolve(request, "performance:write");
-        const body = validate(
-          analyticsQuerySchema
-            .extend({
-              platform: z.enum([
-                "tiktok",
-                "instagram",
-                "youtube",
-                "linkedin",
-                "meta",
-              ]),
-              dimension: z.enum(["campaignId", "formatId", "avatarId"]),
-            })
-            .strict(),
-          await readBody(request),
-        );
+        const body = validate(learningRequestSchema, await readBody(request));
         return Response.json(
           await computeLearning(context, {
             from: body.from,
@@ -339,6 +324,7 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
             id,
             body.expectedVersion,
             body.state,
+            dependencies.planningHandoff,
           ),
           { headers: { "cache-control": "no-store" } },
         );
@@ -373,4 +359,6 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
   };
 }
 
-export const performanceHandlers = createPerformanceHandlers();
+export const performanceHandlers = createPerformanceHandlers({
+  identity: performanceIdentityPort,
+});

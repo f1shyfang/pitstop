@@ -15,6 +15,40 @@ export type AttributionResult =
   | { state: "unknown_history"; touchpointId: string | null }
   | { state: "disabled"; touchpointId: null };
 
+export function isAttributionHistoryComplete(input: {
+  from: Date;
+  occurredAt: Date;
+  segments: readonly {
+    intervalStart: Date;
+    intervalEnd: Date;
+    closedThrough: Date;
+    complete: boolean;
+    purgedGap: boolean;
+  }[];
+}): boolean {
+  const segments = [...input.segments].sort(
+    (a, b) => a.intervalStart.getTime() - b.intervalStart.getTime(),
+  );
+  let cursor = input.from.getTime();
+  const end = input.occurredAt.getTime();
+  for (const segment of segments) {
+    const start = segment.intervalStart.getTime();
+    const intervalEnd = segment.intervalEnd.getTime();
+    if (intervalEnd <= cursor) continue;
+    if (
+      start > cursor ||
+      (cursor > input.from.getTime() && start < cursor) ||
+      !segment.complete ||
+      segment.purgedGap
+    )
+      return false;
+    if (segment.closedThrough.getTime() < end) return false;
+    cursor = Math.min(end, intervalEnd);
+    if (cursor >= end) return true;
+  }
+  return false;
+}
+
 export function attributeLastClick(input: {
   enabled: boolean;
   occurredAt: Date;

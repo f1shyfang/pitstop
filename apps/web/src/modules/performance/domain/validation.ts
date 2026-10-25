@@ -56,7 +56,9 @@ export const analyticsQuerySchema = z
   })
   .strict()
   .superRefine((value, context) => {
-    const span = Date.parse(String(value.to)) - Date.parse(String(value.from));
+    const span =
+      Date.parse(value.to as unknown as string) -
+      Date.parse(value.from as unknown as string);
     if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
       context.addIssue({
         code: "custom",
@@ -98,6 +100,15 @@ export const conversionItemSchema = z
           message: "Currency is required with amount",
         });
     }
+    if (
+      (value.amountMinor === undefined || value.amountMinor === null) &&
+      value.currency != null
+    )
+      context.addIssue({
+        code: "custom",
+        path: ["currency"],
+        message: "Currency cannot be supplied without an amount",
+      });
   });
 
 export const conversionsImportSchema = z
@@ -132,7 +143,44 @@ export const conversionsQuerySchema = z
   .object({ from: utcTimestamp, to: utcTimestamp })
   .strict()
   .superRefine((value, context) => {
-    const span = Date.parse(String(value.to)) - Date.parse(String(value.from));
+    const span =
+      Date.parse(value.to as unknown as string) -
+      Date.parse(value.from as unknown as string);
+    if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
+      context.addIssue({
+        code: "custom",
+        message: "Range must be positive and at most 366 days",
+      });
+  });
+export const syncRequestSchema = z
+  .object({
+    sourceId: uuid,
+    from: utcTimestamp,
+    to: utcTimestamp,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const span =
+      Date.parse(value.to as unknown as string) -
+      Date.parse(value.from as unknown as string);
+    if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
+      context.addIssue({
+        code: "custom",
+        message: "Range must be positive and at most 366 days",
+      });
+  });
+export const learningRequestSchema = z
+  .object({
+    from: utcTimestamp,
+    to: utcTimestamp,
+    platform: z.enum(["tiktok", "instagram", "youtube", "linkedin", "meta"]),
+    dimension: z.enum(["campaignId", "formatId", "avatarId"]),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const span =
+      Date.parse(value.to as unknown as string) -
+      Date.parse(value.from as unknown as string);
     if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
       context.addIssue({
         code: "custom",

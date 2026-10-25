@@ -1,11 +1,15 @@
 import { createHash, createHmac } from "node:crypto";
-import type { TransactionSql } from "postgres";
+import { appendAudit } from "@/lib/audit";
+import type { AppTx } from "@/lib/db";
+import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import {
   type PerformanceActorContext,
   PerformanceError,
+  type PlanningHandoffPort,
 } from "../domain/contracts";
 import { assertImportTime, parseBigintString } from "../domain/validation";
-import { performanceSql } from "./database";
+import { type PerformanceQuery, withPerformanceTx } from "./database";
+import "./audit-registration";
 import type { ProviderPage } from "./provider-adapter";
 
 const hash = (value: unknown) =>
@@ -42,17 +46,18 @@ const requestSafeConversions = (
     tokenHash: optionalLinkageHash(namespaceId, item.token),
   }));
 async function enqueueAffectedAttributions(
-  sql: TransactionSql,
+  sql: PerformanceQuery,
   workspaceId: string,
   namespaceId: string,
   tokenHash: string,
   clickedAt: Date,
+  through: Date = new Date(clickedAt.getTime() + 7 * 86400000),
 ) {
   const rows =
     await sql`SELECT h.source_id,h.source_event_id FROM performance_conversion_heads h
     JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
     WHERE r.workspace_id=${workspaceId} AND r.token_namespace_id=${namespaceId} AND r.token_hash=${tokenHash}
-      AND r.occurred_at >= ${clickedAt} AND r.occurred_at <= ${clickedAt}+interval '7 days'`;
+      AND r.occurred_at >= ${clickedAt} AND r.occurred_at <= ${through}`;
   for (const row of rows)
     await sql`INSERT INTO performance_attribution_jobs(workspace_id,namespace_id,token_hash,source_id,source_event_id)
     VALUES(${workspaceId},${namespaceId},${tokenHash},${row.source_id},${row.source_event_id})
@@ -189,266 +194,329 @@ export async function readAnalytics(
       "Creative and campaign filters are unavailable until the metadata mapping contract is connected",
       400,
     );
-  const sourceConditions = ["workspace_id=$1", "state='active'"];
-  const sourceParams: (string | Date)[] = [context.workspaceId];
-  if (query.platform) {
-    sourceParams.push(query.platform);
-    sourceConditions.push(`provider=$${sourceParams.length}`);
-  }
-  if (query.accountId) {
-    sourceParams.push(query.accountId);
-    sourceConditions.push(`upstream_account_id=$${sourceParams.length}`);
-  }
-  const sources = await performanceSql.unsafe(
-    `SELECT id,provider,state,capabilities FROM performance_sources WHERE ${sourceConditions.join(" AND ")}`,
-    sourceParams,
-  );
-  const sourceIds = sources.map((source) => source.id as string);
-  const requiredMetrics = [
-    "views",
-    "likes",
-    "comments",
-    "impressions",
-    "spend",
-  ];
-  if (sourceIds.length === 0) {
-    const coverage = requiredMetrics.map((metric) => ({
-      metric,
-      state: "missing",
-      verifiedAt: null,
-    }));
-    return {
-      range: { from: query.from.toISOString(), to: query.to.toISOString() },
-      totals: requiredMetrics.map((metric) => ({
+  return withPerformanceTx(context.transaction, async (sql) => {
+    const sourceConditions = ["workspace_id=$1", "state='active'"];
+    const sourceParams: (string | Date)[] = [context.workspaceId];
+    if (query.platform) {
+      sourceParams.push(query.platform);
+      sourceConditions.push(`provider=$${sourceParams.length}`);
+    }
+    if (query.accountId) {
+      sourceParams.push(query.accountId);
+      sourceConditions.push(`upstream_account_id=$${sourceParams.length}`);
+    }
+    const sources = await sql.unsafe(
+      `SELECT id,provider,state,capabilities FROM performance_sources WHERE ${sourceConditions.join(" AND ")}`,
+      sourceParams,
+    );
+    const sourceIds = sources.map((source) => source.id as string);
+    const requiredMetrics = [
+      "views",
+      "likes",
+      "comments",
+      "impressions",
+      "spend",
+    ];
+    if (sourceIds.length === 0) {
+      const coverage = requiredMetrics.map((metric) => ({
         metric,
-        value: null,
-        knownSubtotal: null,
-        reason: "no_source",
-      })),
-      series: [],
-      coverage,
-      freshness: "missing",
-      completeness: "partial",
-      unmappedRecords: 0,
-      currencies: [],
-      sources,
-    };
-  }
-  const sourceFilters =
-    "r.source_id = ANY($2::uuid[]) AND r.interval_start >= $3 AND r.interval_end <= $4";
-  const revisions = await performanceSql.unsafe(
-    `SELECT r.id, r.source_id, r.logical_key, r.metric, r.definition_version, r.interval_start, r.interval_end,
+        state: "missing",
+        verifiedAt: null,
+      }));
+      return {
+        range: { from: query.from.toISOString(), to: query.to.toISOString() },
+        totals: requiredMetrics.map((metric) => ({
+          metric,
+          value: null,
+          knownSubtotal: null,
+          reason: "no_source",
+        })),
+        series: [],
+        coverage,
+        freshness: "missing",
+        completeness: "partial",
+        unmappedRecords: 0,
+        currencies: [],
+        sources,
+      };
+    }
+    const sourceFilters =
+      "r.source_id = ANY($2::uuid[]) AND r.interval_start >= $3 AND r.interval_end <= $4";
+    const revisions = await sql.unsafe(
+      `SELECT r.id, r.source_id, r.logical_key, r.metric, r.definition_version, r.interval_start, r.interval_end,
             r.observation_kind, r.value, r.amount_minor, r.currency, r.dimensions, r.provider_as_of,
             h.revision_order
        FROM performance_metric_heads h
        JOIN performance_metric_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
       WHERE r.workspace_id=$1 AND ${sourceFilters}`,
-    [context.workspaceId, sourceIds, query.from, query.to],
-  );
-  const selected = revisions.filter((row) => {
-    const dimensions = row.dimensions as Record<string, unknown>;
-    return (
-      (!query.formatId || dimensions.formatId === query.formatId) &&
-      (!query.avatarId || dimensions.avatarId === query.avatarId) &&
-      (!query.campaignId || dimensions.campaignId === query.campaignId)
+      [context.workspaceId, sourceIds, query.from, query.to],
     );
-  });
-  const overlap = selected.some((row, index) =>
-    selected.some(
-      (other, otherIndex) =>
-        index < otherIndex &&
-        row.metric === other.metric &&
-        row.source_id === other.source_id &&
-        row.definition_version === other.definition_version &&
-        JSON.stringify(row.dimensions) === JSON.stringify(other.dimensions) &&
-        new Date(row.interval_start).getTime() <
-          new Date(other.interval_end).getTime() &&
-        new Date(other.interval_start).getTime() <
-          new Date(row.interval_end).getTime(),
-    ),
-  );
-  const segmentRows = await performanceSql.unsafe(
-    `SELECT source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,verified_at,complete,baseline_available
+    const selected = revisions.filter((row) => {
+      const dimensions = row.dimensions as Record<string, unknown>;
+      return (
+        (!query.formatId || dimensions.formatId === query.formatId) &&
+        (!query.avatarId || dimensions.avatarId === query.avatarId) &&
+        (!query.campaignId || dimensions.campaignId === query.campaignId)
+      );
+    });
+    const overlap = selected.some((row, index) =>
+      selected.some(
+        (other, otherIndex) =>
+          index < otherIndex &&
+          row.metric === other.metric &&
+          row.source_id === other.source_id &&
+          row.definition_version === other.definition_version &&
+          JSON.stringify(row.dimensions) === JSON.stringify(other.dimensions) &&
+          new Date(row.interval_start).getTime() <
+            new Date(other.interval_end).getTime() &&
+          new Date(other.interval_start).getTime() <
+            new Date(row.interval_end).getTime(),
+      ),
+    );
+    const segmentRows = await sql.unsafe(
+      `SELECT source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,verified_at,complete,baseline_available
     FROM performance_coverage_segments WHERE workspace_id=$1 AND source_id=ANY($2::uuid[])
       AND interval_start < $4 AND interval_end > $3`,
-    [context.workspaceId, sourceIds, query.from, query.to],
-  );
-  const coverage = requiredMetrics.map((metric) => {
-    const supported = sources.filter(
-      (source) =>
-        Array.isArray(
-          (source.capabilities as { metrics?: unknown })?.metrics,
-        ) &&
-        (source.capabilities as { metrics: string[] }).metrics.includes(metric),
+      [context.workspaceId, sourceIds, query.from, query.to],
     );
-    if (!supported.length)
-      return { metric, state: "unsupported", verifiedAt: null, sources: [] };
-    const perSource = supported.map((source) => {
-      const sourceMetric = selected.filter(
-        (row) => row.source_id === source.id && row.metric === metric,
+    const coverage = requiredMetrics.map((metric) => {
+      const supported = sources.filter(
+        (source) =>
+          Array.isArray(
+            (source.capabilities as { metrics?: unknown })?.metrics,
+          ) &&
+          (source.capabilities as { metrics: string[] }).metrics.includes(
+            metric,
+          ),
       );
-      const definitions = [
-        ...new Set(sourceMetric.map((row) => row.definition_version)),
-      ];
-      if (definitions.length !== 1)
-        return { sourceId: source.id, state: "partial", verifiedAt: null };
-      const partitioned = sourceMetric.some(
-        (row) => JSON.stringify(row.dimensions) !== "{}",
-      );
-      if (partitioned)
-        return { sourceId: source.id, state: "partial", verifiedAt: null };
-      const sourceSegments = segmentRows.filter(
-        (row) =>
-          row.source_id === source.id &&
-          row.metric === metric &&
-          row.definition_version === definitions[0] &&
-          row.dimensions_hash === hash({}),
-      );
-      const cumulativeSources = new Set(
-        sourceMetric.some((row) => row.observation_kind === "cumulative")
-          ? [source.id]
-          : [],
-      );
-      const assessed = assessCoverage({
-        from: query.from,
-        to: query.to,
-        sources: [source.id],
-        segments: sourceSegments as never,
-        metric,
-        cumulativeSources,
+      if (!supported.length)
+        return {
+          metric,
+          state: "unsupported",
+          verifiedAt: null,
+          sources: [],
+        };
+      const perSource = supported.map((source) => {
+        const sourceMetric = selected.filter(
+          (row) => row.source_id === source.id && row.metric === metric,
+        );
+        const definitions = [
+          ...new Set(sourceMetric.map((row) => row.definition_version)),
+        ];
+        if (definitions.length !== 1)
+          return { sourceId: source.id, state: "partial", verifiedAt: null };
+        const partitioned = sourceMetric.some(
+          (row) => JSON.stringify(row.dimensions) !== "{}",
+        );
+        if (partitioned)
+          return { sourceId: source.id, state: "partial", verifiedAt: null };
+        const sourceSegments = segmentRows.filter(
+          (row) =>
+            row.source_id === source.id &&
+            row.metric === metric &&
+            row.definition_version === definitions[0] &&
+            row.dimensions_hash === hash({}),
+        );
+        const cumulativeSources = new Set(
+          sourceMetric.some((row) => row.observation_kind === "cumulative")
+            ? [source.id]
+            : [],
+        );
+        const assessed = assessCoverage({
+          from: query.from,
+          to: query.to,
+          sources: [source.id],
+          segments: sourceSegments as never,
+          metric,
+          cumulativeSources,
+        });
+        return { sourceId: source.id, ...assessed };
       });
-      return { sourceId: source.id, ...assessed };
-    });
-    const state = perSource.some((row) => row.state === "stale")
-      ? "stale"
-      : perSource.every((row) => row.state === "complete")
-        ? "complete"
-        : perSource.some((row) => row.state === "missing")
-          ? "missing"
-          : "partial";
-    const verifiedAt =
-      perSource
-        .map((row) => row.verifiedAt)
-        .filter(Boolean)
-        .sort()[0] ?? null;
-    return { metric, state, verifiedAt, sources: perSource };
-  });
-  const complete =
-    coverage.every((item) => item.state === "complete") && !overlap;
-  const metricRows = requiredMetrics.map((metric) => {
-    const values = selected.filter((row) => row.metric === metric);
-    if (
-      coverage.find((item) => item.metric === metric)?.state === "unsupported"
-    )
-      return {
-        metric,
-        value: null,
-        knownSubtotal: null,
-        reason: "unsupported",
-      };
-    if (metric === "spend")
-      return {
-        metric,
-        value: null,
-        knownSubtotal: null,
-        reason: "currency_bucketed",
-      };
-    if (values.some((row) => row.observation_kind === "cumulative"))
-      return {
-        metric,
-        value: null,
-        knownSubtotal: null,
-        reason: "cumulative_boundary_unavailable",
-      };
-    if (overlap)
-      return { metric, value: null, reason: "overlapping_intervals" };
-    if (values.length === 0 || values.some((row) => row.value === null))
-      return {
-        metric,
-        value: null,
-        knownSubtotal: null,
-        reason: "unknown_component",
-      };
-    const value = values.reduce(
-      (sum, row) => sum + BigInt(row.value),
-      BigInt("0"),
-    );
-    const metricComplete =
-      coverage.find((item) => item.metric === metric)?.state === "complete";
-    return {
-      metric,
-      value: metricComplete ? value.toString() : null,
-      knownSubtotal: metricComplete ? null : value.toString(),
-      reason: metricComplete ? null : "partial_coverage",
-    };
-  });
-  const currencyTotals = [
-    ...new Set(
-      selected
-        .filter((row) => row.amount_minor !== null)
-        .map((row) => row.currency as string),
-    ),
-  ].map((currency) => {
-    const amounts = selected.filter(
-      (row) => row.currency === currency && row.amount_minor !== null,
-    );
-    const amount = amounts.reduce(
-      (sum, row) => sum + BigInt(row.amount_minor),
-      BigInt("0"),
-    );
-    return {
-      metric: "spend",
-      currency,
-      amountMinor: amount.toString(),
-      definitionVersions: [
-        ...new Set(amounts.map((row) => row.definition_version)),
-      ],
-    };
-  });
-  const series = selected.map((row) => ({
-    metric: row.metric,
-    from: new Date(row.interval_start).toISOString(),
-    to: new Date(row.interval_end).toISOString(),
-    value:
-      row.observation_kind === "interval" && row.value !== null
-        ? String(row.value)
-        : null,
-    currency: row.currency,
-    amountMinor: row.amount_minor === null ? null : String(row.amount_minor),
-    definition: row.definition_version,
-    provenance: "provider_revision",
-    revision: String(row.revision_order),
-  }));
-  const unmapped = selected.reduce(
-    (count, row) =>
-      count +
-      (Object.values(row.dimensions as Record<string, unknown>).some(
-        (v) => v === null,
-      )
-        ? 1
-        : 0),
-    0,
-  );
-  return {
-    range: { from: query.from.toISOString(), to: query.to.toISOString() },
-    totals: metricRows,
-    currencyTotals,
-    series,
-    coverage,
-    freshness: complete
-      ? "fresh"
-      : coverage.some((item) => item.state === "stale")
+      const state = perSource.some((row) => row.state === "stale")
         ? "stale"
-        : "partial",
-    completeness: complete ? "complete" : "partial",
-    unmappedRecords: unmapped,
-    currencies: [
-      ...new Set(
-        selected.filter((row) => row.currency).map((row) => row.currency),
+        : perSource.every((row) => row.state === "complete")
+          ? "complete"
+          : perSource.some((row) => row.state === "missing")
+            ? "missing"
+            : "partial";
+      const verifiedAt =
+        perSource
+          .map((row) => row.verifiedAt)
+          .filter(Boolean)
+          .sort()[0] ?? null;
+      return { metric, state, verifiedAt, sources: perSource };
+    });
+    const complete =
+      coverage.every(
+        (item) => item.state === "complete" || item.state === "unsupported",
+      ) && !overlap;
+    const metricRows = requiredMetrics.map((metric) => {
+      const values = selected.filter((row) => row.metric === metric);
+      if (
+        coverage.find((item) => item.metric === metric)?.state === "unsupported"
+      )
+        return {
+          metric,
+          value: null,
+          knownSubtotal: null,
+          reason: "unsupported",
+        };
+      if (metric === "spend")
+        return {
+          metric,
+          value: null,
+          knownSubtotal: null,
+          reason: "currency_bucketed",
+        };
+      const definitions = [
+        ...new Set(values.map((row) => row.definition_version)),
+      ];
+      if (definitions.length > 1)
+        return {
+          metric,
+          value: null,
+          knownSubtotal: null,
+          reason: "incompatible_definitions",
+          definitions,
+        };
+      if (values.some((row) => row.observation_kind === "cumulative"))
+        return {
+          metric,
+          value: null,
+          knownSubtotal: null,
+          reason: "cumulative_boundary_unavailable",
+        };
+      if (overlap)
+        return { metric, value: null, reason: "overlapping_intervals" };
+      if (values.length === 0 || values.some((row) => row.value === null))
+        return {
+          metric,
+          value: null,
+          knownSubtotal: null,
+          reason: "unknown_component",
+        };
+      const value = values.reduce(
+        (sum, row) => sum + BigInt(row.value),
+        BigInt("0"),
+      );
+      const metricComplete =
+        coverage.find((item) => item.metric === metric)?.state === "complete";
+      return {
+        metric,
+        value: metricComplete ? value.toString() : null,
+        knownSubtotal: metricComplete ? null : value.toString(),
+        reason: metricComplete ? null : "partial_coverage",
+        definition: definitions[0] ?? null,
+      };
+    });
+    const spendRows = selected.filter((row) => row.metric === "spend");
+    const spendOverlap = spendRows.some((row, index) =>
+      spendRows.some(
+        (other, otherIndex) =>
+          otherIndex > index &&
+          row.source_id === other.source_id &&
+          row.definition_version === other.definition_version &&
+          JSON.stringify(row.dimensions) === JSON.stringify(other.dimensions) &&
+          new Date(row.interval_start).getTime() <
+            new Date(other.interval_end).getTime() &&
+          new Date(other.interval_start).getTime() <
+            new Date(row.interval_end).getTime(),
       ),
-    ],
-    sources,
-  };
+    );
+    const spendComplete =
+      coverage.find((item) => item.metric === "spend")?.state === "complete" &&
+      !spendOverlap;
+    const currencyTotals = [
+      ...new Map(
+        spendRows
+          .filter((row) => row.currency)
+          .map((row) => [
+            `${row.currency}:${row.definition_version}`,
+            {
+              currency: row.currency as string,
+              definition: row.definition_version,
+            },
+          ]),
+      ).values(),
+    ].map(({ currency, definition }) => {
+      const rows = spendRows.filter(
+        (row) =>
+          row.currency === currency && row.definition_version === definition,
+      );
+      const hasUnknown =
+        spendRows.some(
+          (row) =>
+            row.currency === null ||
+            row.amount_minor === null ||
+            row.observation_kind === "cumulative",
+        ) ||
+        rows.some(
+          (row) =>
+            row.amount_minor === null || row.observation_kind === "cumulative",
+        );
+      const known = rows.filter(
+        (row) =>
+          row.amount_minor !== null && row.observation_kind === "interval",
+      );
+      const subtotal = known.reduce(
+        (sum, row) => sum + BigInt(row.amount_minor),
+        BigInt("0"),
+      );
+      return {
+        metric: "spend",
+        currency,
+        amountMinor: spendComplete && !hasUnknown ? subtotal.toString() : null,
+        knownSubtotalMinor:
+          !spendComplete || hasUnknown ? subtotal.toString() : null,
+        coverage: spendComplete ? "complete" : "partial",
+        definitionVersion: definition,
+      };
+    });
+    const series = selected.map((row) => ({
+      metric: row.metric,
+      from: new Date(row.interval_start).toISOString(),
+      to: new Date(row.interval_end).toISOString(),
+      value:
+        row.observation_kind === "interval" && row.value !== null
+          ? String(row.value)
+          : null,
+      currency: row.currency,
+      amountMinor: row.amount_minor === null ? null : String(row.amount_minor),
+      definition: row.definition_version,
+      provenance: "provider_revision",
+      revision: String(row.revision_order),
+    }));
+    const unmapped = selected.reduce(
+      (count, row) =>
+        count +
+        (Object.values(row.dimensions as Record<string, unknown>).some(
+          (v) => v === null,
+        )
+          ? 1
+          : 0),
+      0,
+    );
+    return {
+      range: { from: query.from.toISOString(), to: query.to.toISOString() },
+      totals: metricRows,
+      currencyTotals,
+      series,
+      coverage,
+      freshness: complete
+        ? "fresh"
+        : coverage.some((item) => item.state === "stale")
+          ? "stale"
+          : "partial",
+      completeness: complete ? "complete" : "partial",
+      unmappedRecords: unmapped,
+      currencies: [
+        ...new Set(
+          selected.filter((row) => row.currency).map((row) => row.currency),
+        ),
+      ],
+      sources,
+    };
+  });
 }
 
 export async function insertConversionBatch(input: {
@@ -463,7 +531,7 @@ export async function insertConversionBatch(input: {
   const requestHash = hash(
     requestSafeConversions(input.items, input.namespaceId),
   );
-  return performanceSql.begin(async (sql) => {
+  return withPerformanceTx(input.context.transaction, async (sql) => {
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${input.context.workspaceId}:conversions.import:${input.context.actorId}:${input.idempotencyKey}`},0))`;
     const existingKey =
       await sql`SELECT payload_hash,result,status FROM performance_request_keys
@@ -493,14 +561,13 @@ export async function insertConversionBatch(input: {
       input.attributionAllowed &&
       Boolean(input.namespaceId) &&
       Boolean(process.env.PERFORMANCE_LINKAGE_HMAC_KEY);
-    const source =
-      await sql`SELECT id FROM performance_sources WHERE workspace_id=${input.context.workspaceId} AND id=${input.sourceId} AND state='active' FOR SHARE`;
-    if (!source.length)
+    const [source] =
+      await sql`SELECT id,token_namespace_id FROM performance_sources WHERE workspace_id=${input.context.workspaceId} AND id=${input.sourceId} AND state='active' FOR SHARE`;
+    if (!source || source.token_namespace_id !== input.namespaceId)
       throw new PerformanceError("NOT_FOUND", "Source not found", 404);
     const outcomes: { sourceEventId: string; status: string }[] = [];
     for (const item of input.items) {
       await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${input.context.workspaceId}:conversion:${input.sourceId}:${item.sourceEventId}`},0))`;
-      assertImportTime(item.occurredAt);
       const amount =
         item.amountMinor == null ? null : parseBigintString(item.amountMinor);
       const retainedToken =
@@ -539,6 +606,7 @@ export async function insertConversionBatch(input: {
         });
         continue;
       }
+      assertImportTime(item.occurredAt);
       const [revision] = await sql`INSERT INTO performance_conversion_revisions
         (workspace_id,source_id,source_event_id,revision,payload_hash,conversion_type,occurred_at,token_hash,token_namespace_id,amount_minor,currency)
         VALUES(${input.context.workspaceId},${input.sourceId},${item.sourceEventId},${item.revision},${payloadHash},${item.type},${item.occurredAt},${tokenHash},${tokenHash ? input.namespaceId : null},${amount},${item.currency ?? null})
@@ -553,13 +621,16 @@ export async function insertConversionBatch(input: {
         await sql`UPDATE performance_conversion_heads SET revision_id=${revision.id},revision=${item.revision},updated_at=now()
           WHERE workspace_id=${input.context.workspaceId} AND source_id=${input.sourceId} AND source_event_id=${item.sourceEventId}`;
       }
-      if (tokenHash && item.revision >= Number(head?.revision ?? -1)) {
-        await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash,consent_generation)
-          VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${input.consentGeneration})
-          ON CONFLICT(workspace_id,namespace_id,token_hash) DO UPDATE SET epoch=performance_token_history_epochs.epoch+1,updated_at=now()`;
+      if (item.revision > Number(head?.revision ?? -1)) {
+        if (tokenHash && input.namespaceId) {
+          await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash,consent_generation)
+            VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${input.consentGeneration})
+            ON CONFLICT(workspace_id,namespace_id,token_hash) DO UPDATE SET epoch=performance_token_history_epochs.epoch+1,updated_at=now()`;
+        }
         await sql`INSERT INTO performance_attribution_jobs(workspace_id,namespace_id,token_hash,source_id,source_event_id)
-          VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${input.sourceId},${item.sourceEventId})
-          ON CONFLICT(workspace_id,source_id,source_event_id) DO UPDATE SET state='queued',next_attempt_at=now()`;
+          VALUES(${input.context.workspaceId},${tokenHash ? input.namespaceId : null},${tokenHash},${input.sourceId},${item.sourceEventId})
+          ON CONFLICT(workspace_id,source_id,source_event_id) DO UPDATE SET
+            namespace_id=EXCLUDED.namespace_id,token_hash=EXCLUDED.token_hash,state='queued',next_attempt_at=now()`;
       }
       outcomes.push({
         sourceEventId: item.sourceEventId,
@@ -621,7 +692,7 @@ export async function insertTouchpointBatch(input: {
       tokenHash: linkageHash(input.namespaceId, segment.token),
     })),
   });
-  return performanceSql.begin(async (sql) => {
+  return withPerformanceTx(input.context.transaction, async (sql) => {
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${input.context.workspaceId}:touchpoints.import:${input.context.actorId}:${input.idempotencyKey}`},0))`;
     const [consent] =
       await sql`SELECT enabled,generation FROM performance_attribution_consent WHERE workspace_id=${input.context.workspaceId} FOR UPDATE`;
@@ -680,6 +751,22 @@ export async function insertTouchpointBatch(input: {
         if (Number(existing.revision) > item.revision) continue;
       }
       if (item.clickedAt.getTime() < now - 8 * 86400000) {
+        if (existing) {
+          await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash,consent_generation)
+            VALUES(${input.context.workspaceId},${existing.namespace_id},${existing.token_hash},${input.consentGeneration})
+            ON CONFLICT(workspace_id,namespace_id,token_hash) DO UPDATE SET epoch=performance_token_history_epochs.epoch+1,updated_at=now()`;
+          await sql`UPDATE performance_history_coverage SET complete=false,verified_at=now()
+            WHERE workspace_id=${input.context.workspaceId} AND namespace_id=${existing.namespace_id} AND token_hash=${existing.token_hash}
+              AND interval_start <= ${new Date(existing.clicked_at)} AND interval_end >= ${new Date(existing.clicked_at)}`;
+          await enqueueAffectedAttributions(
+            sql,
+            input.context.workspaceId,
+            existing.namespace_id,
+            existing.token_hash,
+            new Date(existing.clicked_at),
+          );
+          await sql`DELETE FROM performance_touchpoints WHERE workspace_id=${input.context.workspaceId} AND id=${existing.id}`;
+        }
         await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash,consent_generation)
           VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${input.consentGeneration})
           ON CONFLICT(workspace_id,namespace_id,token_hash) DO UPDATE SET epoch=performance_token_history_epochs.epoch+1,updated_at=now()`;
@@ -753,6 +840,7 @@ export async function insertTouchpointBatch(input: {
         input.namespaceId,
         tokenHash,
         segment.start,
+        segment.end,
       );
     }
     const result = { accepted, coverageSegments: input.coverage.length };
@@ -768,21 +856,29 @@ export async function readConversions(
   from: Date,
   to: Date,
 ) {
-  return performanceSql.unsafe(
-    `SELECT r.source_event_id,r.conversion_type,r.occurred_at,r.amount_minor,r.currency,a.state AS attribution_state
+  return withPerformanceTx(context.transaction, (sql) =>
+    sql.unsafe(
+      `SELECT r.source_event_id,r.conversion_type,r.occurred_at,r.amount_minor,r.currency,
+      COALESCE(a.state,CASE WHEN c.enabled THEN 'unknown_history' ELSE 'disabled' END) AS attribution_state
     FROM performance_conversion_heads h
     JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
     LEFT JOIN performance_attribution_heads ah ON ah.workspace_id=h.workspace_id AND ah.source_id=h.source_id AND ah.source_event_id=h.source_event_id
-    LEFT JOIN performance_attribution_results a ON a.workspace_id=ah.workspace_id AND a.id=ah.result_id
+    LEFT JOIN performance_attribution_results a ON a.workspace_id=ah.workspace_id AND a.id=ah.result_id AND a.conversion_revision_id=h.revision_id
+    LEFT JOIN performance_attribution_consent c ON c.workspace_id=h.workspace_id
     WHERE h.workspace_id=$1 AND r.occurred_at >= $2 AND r.occurred_at < $3 ORDER BY r.occurred_at DESC LIMIT 100`,
-    [context.workspaceId, from, to],
+      [context.workspaceId, from, to],
+    ),
   );
 }
 
 export async function syncStatus(context: PerformanceActorContext, id: string) {
-  const rows =
-    await performanceSql`SELECT id,status,range_start,range_end,attempt,next_attempt_at,sanitized_error
-    FROM performance_sync_runs WHERE workspace_id=${context.workspaceId} AND id=${id}`;
+  const rows = await withPerformanceTx(
+    context.transaction,
+    (
+      sql,
+    ) => sql`SELECT id,status,range_start,range_end,attempt,next_attempt_at,sanitized_error
+    FROM performance_sync_runs WHERE workspace_id=${context.workspaceId} AND id=${id}`,
+  );
   if (!rows.length)
     throw new PerformanceError("NOT_FOUND", "Sync run not found", 404);
   return rows[0];
@@ -800,7 +896,7 @@ export async function queueSync(
     from: from.toISOString(),
     to: to.toISOString(),
   });
-  return performanceSql.begin(async (sql) => {
+  return withPerformanceTx(context.transaction, async (sql) => {
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${context.workspaceId}:sync:${context.actorId}:${key}`},0))`;
     const [oldKey] =
       await sql`SELECT payload_hash,result,status FROM performance_request_keys WHERE workspace_id=${context.workspaceId}
@@ -838,8 +934,8 @@ export async function queueSync(
       await sql`UPDATE performance_sync_runs SET status='partial',sanitized_error='superseded',lease_until=NULL,updated_at=now()
         WHERE workspace_id=${context.workspaceId} AND source_id=${sourceId} AND status='running'`;
       [run] =
-        await sql`INSERT INTO performance_sync_runs(workspace_id,source_id,request_key,range_start,range_end,fetch_generation)
-        VALUES(${context.workspaceId},${sourceId},${key},${from},${to},${generation}) RETURNING id,status`;
+        await sql`INSERT INTO performance_sync_runs(workspace_id,source_id,request_key,initiator_user_id,range_start,range_end,fetch_generation)
+        VALUES(${context.workspaceId},${sourceId},${key},${context.actorId},${from},${to},${generation}) RETURNING id,status`;
     }
     const result = { id: run.id, status: run.status };
     await sql`INSERT INTO performance_request_keys(workspace_id,actor_id,operation,idempotency_key,payload_hash,result,status,expires_at)
@@ -849,7 +945,12 @@ export async function queueSync(
 }
 
 /** Bounded lease acquisition for a worker invocation; every commit checks this fence. */
-export async function claimSyncBatch(limit = 10, leaseSeconds = 60) {
+export async function claimSyncBatch(
+  limit = 10,
+  leaseSeconds = 60,
+  transaction?: unknown,
+  workspaceId?: string,
+) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 50)
     throw new Error("limit must be 1..50");
   if (
@@ -858,17 +959,19 @@ export async function claimSyncBatch(limit = 10, leaseSeconds = 60) {
     leaseSeconds > 300
   )
     throw new Error("leaseSeconds must be 10..300");
-  return performanceSql.begin(
+  return withPerformanceTx(
+    transaction,
     async (sql) => sql`
     WITH candidates AS (
       SELECT workspace_id,id FROM performance_sync_runs
-       WHERE status='queued' OR (status='running' AND lease_until < now())
+       WHERE (${workspaceId ?? null}::uuid IS NULL OR workspace_id=${workspaceId ?? null})
+         AND (status='queued' OR (status='running' AND lease_until < now()))
        ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT ${limit}
     )
     UPDATE performance_sync_runs r SET status='running',attempt=r.attempt+1,lease_fence=r.lease_fence+1,
       lease_until=now()+(${leaseSeconds} * interval '1 second'),updated_at=now()
     FROM candidates c WHERE r.id=c.id AND r.workspace_id=c.workspace_id
-    RETURNING r.id,r.workspace_id,r.source_id,r.range_start,r.range_end,r.lease_fence,r.fetch_generation,r.cursor,r.attempt
+    RETURNING r.id,r.workspace_id,r.source_id,r.initiator_user_id,r.range_start,r.range_end,r.lease_fence,r.fetch_generation,r.cursor,r.attempt
   `,
   );
 }
@@ -879,11 +982,16 @@ export async function finishSync(input: {
   fence: number;
   status: "succeeded" | "partial" | "failed";
   sanitizedError?: string;
+  transaction?: unknown;
 }) {
-  const rows =
-    await performanceSql`UPDATE performance_sync_runs SET status=${input.status},sanitized_error=${input.sanitizedError ?? null},lease_until=NULL,updated_at=now()
+  const rows = await withPerformanceTx(
+    input.transaction,
+    (
+      sql,
+    ) => sql`UPDATE performance_sync_runs SET status=${input.status},sanitized_error=${input.sanitizedError ?? null},lease_until=NULL,updated_at=now()
     WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND status='running' AND lease_fence=${input.fence}
-    RETURNING id`;
+    RETURNING id`,
+  );
   if (!rows.length)
     throw new PerformanceError(
       "CONFLICT",
@@ -898,8 +1006,9 @@ export async function persistProviderPage(input: {
   sourceId: string;
   fence: number;
   page: ProviderPage;
+  transaction?: unknown;
 }) {
-  return performanceSql.begin(async (sql) => {
+  return withPerformanceTx(input.transaction, async (sql) => {
     const run =
       await sql`SELECT range_start,range_end,cursor,lease_fence,fetch_generation FROM performance_sync_runs
       WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND source_id=${input.sourceId} AND status='running' FOR UPDATE`;
@@ -963,7 +1072,9 @@ export async function persistProviderPage(input: {
         (workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,value,amount_minor,currency,dimensions,provider_as_of)
         VALUES(${input.workspaceId},${input.sourceId},${observation.logicalKey},${observation.revisionKey},${observation.revisionOrder},${observation.payloadHash},${observation.metric},${observation.definitionVersion},${new Date(observation.intervalStart)},${new Date(observation.intervalEnd)},${observation.kind},${observation.value},${observation.amountMinor},${observation.currency},${sql.json(observation.dimensions)},${new Date(observation.providerAsOf)}) RETURNING id`;
       const [head] =
-        await sql`SELECT revision_order FROM performance_metric_heads WHERE workspace_id=${input.workspaceId} AND source_id=${input.sourceId} AND logical_key=${observation.logicalKey} FOR UPDATE`;
+        await sql`SELECT h.revision_order,r.payload_hash FROM performance_metric_heads h
+          JOIN performance_metric_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
+          WHERE h.workspace_id=${input.workspaceId} AND h.source_id=${input.sourceId} AND h.logical_key=${observation.logicalKey} FOR UPDATE OF h`;
       if (!head) {
         await sql`INSERT INTO performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order)
           VALUES(${input.workspaceId},${input.sourceId},${observation.logicalKey},${revision.id},${observation.revisionOrder})`;
@@ -974,15 +1085,19 @@ export async function persistProviderPage(input: {
           409,
         );
       } else if (observation.revisionOrder > Number(head.revision_order)) {
-        correction = true;
+        const semanticCorrection =
+          head.payload_hash !== observation.payloadHash;
+        correction ||= semanticCorrection;
         await sql`UPDATE performance_metric_heads SET revision_id=${revision.id},revision_order=${observation.revisionOrder},updated_at=now()
           WHERE workspace_id=${input.workspaceId} AND source_id=${input.sourceId} AND logical_key=${observation.logicalKey}`;
-        await sql`DELETE FROM performance_coverage_segments WHERE workspace_id=${input.workspaceId} AND source_id=${input.sourceId}
-          AND metric=${observation.metric} AND definition_version=${observation.definitionVersion}
-          AND dimensions_hash=${hash(observation.dimensions)} AND interval_start < ${new Date(observation.intervalEnd)} AND interval_end > ${new Date(observation.intervalStart)}`;
-        await sql`UPDATE performance_learnings SET status='stale',updated_at=now(),evidence_epoch=evidence_epoch+1
-          WHERE workspace_id=${input.workspaceId} AND evidence_revision_ids && ARRAY(SELECT id FROM performance_metric_revisions
-            WHERE workspace_id=${input.workspaceId} AND source_id=${input.sourceId} AND logical_key=${observation.logicalKey})`;
+        if (semanticCorrection) {
+          await sql`DELETE FROM performance_coverage_segments WHERE workspace_id=${input.workspaceId} AND source_id=${input.sourceId}
+            AND metric=${observation.metric} AND definition_version=${observation.definitionVersion}
+            AND dimensions_hash=${hash(observation.dimensions)} AND interval_start < ${new Date(observation.intervalEnd)} AND interval_end > ${new Date(observation.intervalStart)}`;
+          await sql`UPDATE performance_learnings SET status='stale',updated_at=now(),evidence_epoch=evidence_epoch+1
+            WHERE workspace_id=${input.workspaceId} AND evidence_revision_ids && ARRAY(SELECT id FROM performance_metric_revisions
+              WHERE workspace_id=${input.workspaceId} AND source_id=${input.sourceId} AND logical_key=${observation.logicalKey})`;
+        }
       }
     }
     for (const segment of input.page.coverage) {
@@ -1000,7 +1115,7 @@ export async function persistProviderPage(input: {
       const dimensionsHash = hash(segment.dimensions);
       await sql`INSERT INTO performance_sync_coverage_staging
         (workspace_id,run_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,complete,baseline_available)
-        VALUES(${input.workspaceId},${input.runId},${input.sourceId},${segment.metric},${segment.definitionVersion},${dimensionsHash},${new Date(segment.start)},${new Date(segment.end)},${segment.complete && !correction},${segment.baselineAvailable})
+        VALUES(${input.workspaceId},${input.runId},${input.sourceId},${segment.metric},${segment.definitionVersion},${dimensionsHash},${new Date(segment.start)},${new Date(segment.end)},${segment.complete},${segment.baselineAvailable})
         ON CONFLICT(workspace_id,run_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end)
         DO UPDATE SET complete=performance_sync_coverage_staging.complete AND EXCLUDED.complete,baseline_available=performance_sync_coverage_staging.baseline_available AND EXCLUDED.baseline_available`;
     }
@@ -1041,14 +1156,22 @@ export async function persistProviderPage(input: {
           }).state === "complete"
         );
       });
-    for (const segment of staged)
+    for (const segment of staged) {
+      // A fully verified newer partition is authoritative for its interval. Replace
+      // older coverage only after the whole provider page chain completed.
+      if (fullRange && metricComplete && segment.complete) {
+        await sql`DELETE FROM performance_coverage_segments WHERE workspace_id=${input.workspaceId}
+          AND source_id=${input.sourceId} AND metric=${segment.metric}
+          AND definition_version=${segment.definition_version} AND dimensions_hash=${segment.dimensions_hash}
+          AND interval_start < ${segment.interval_end} AND interval_end > ${segment.interval_start}`;
+      }
       await sql`INSERT INTO performance_coverage_segments
       (workspace_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,revision_epoch,verified_at,complete,baseline_available)
       VALUES(${input.workspaceId},${input.sourceId},${segment.metric},${segment.definition_version},${segment.dimensions_hash},${segment.interval_start},${segment.interval_end},
         ${Number(run[0].fetch_generation)},${segment.verified_at},${segment.complete},${segment.baseline_available})`;
+    }
     await sql`DELETE FROM performance_sync_coverage_staging WHERE workspace_id=${input.workspaceId} AND run_id=${input.runId}`;
-    const nextStatus =
-      fullRange && metricComplete && !correction ? "succeeded" : "partial";
+    const nextStatus = fullRange && metricComplete ? "succeeded" : "partial";
     await sql`UPDATE performance_sync_runs SET cursor=NULL,status=${nextStatus},lease_until=NULL,updated_at=now()
       WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND lease_fence=${input.fence} AND status='running'`;
     return {
@@ -1060,8 +1183,11 @@ export async function persistProviderPage(input: {
 }
 
 export async function getConsent(context: PerformanceActorContext) {
-  const [row] =
-    await performanceSql`SELECT enabled,generation,changed_at FROM performance_attribution_consent WHERE workspace_id=${context.workspaceId}`;
+  const [row] = await withPerformanceTx(
+    context.transaction,
+    (sql) =>
+      sql`SELECT enabled,generation,changed_at FROM performance_attribution_consent WHERE workspace_id=${context.workspaceId}`,
+  );
   return row
     ? {
         enabled: row.enabled,
@@ -1075,7 +1201,7 @@ export async function updateConsent(
   context: PerformanceActorContext,
   enabled: boolean,
 ) {
-  return performanceSql.begin(async (sql) => {
+  return withPerformanceTx(context.transaction, async (sql) => {
     const [consent] =
       await sql`INSERT INTO performance_attribution_consent(workspace_id,enabled,generation,changed_by)
       VALUES(${context.workspaceId},false,0,${context.actorId}) ON CONFLICT(workspace_id) DO UPDATE SET updated_at=now()
@@ -1108,6 +1234,17 @@ export async function updateConsent(
     }
     await sql`INSERT INTO performance_consent_jobs(workspace_id,generation,job_kind,status)
       VALUES(${context.workspaceId},${generation},'recompute_attribution','queued') ON CONFLICT DO NOTHING`;
+    if (context.transaction) {
+      await appendAudit(context.transaction as AppTx, {
+        workspaceId: workspaceId(context.workspaceId),
+        actorUserId: userId(context.actorId),
+        actorKind: "user",
+        action: "performance.attribution.consent_changed",
+        targetType: "attribution_consent",
+        targetId: context.workspaceId,
+        metadata: { enabled },
+      });
+    }
     return {
       enabled: Boolean(updated.enabled),
       generation: String(updated.generation),
@@ -1125,143 +1262,220 @@ export async function computeLearning(
     dimension: "campaignId" | "formatId" | "avatarId";
   },
 ) {
-  const dimensionColumn = input.dimension;
-  const rows = await performanceSql.unsafe(
-    `SELECT r.id,r.metric,r.definition_version,r.value,r.interval_start,r.interval_end,r.dimensions,
-      s.provider,r.source_id
-    FROM performance_metric_heads h JOIN performance_metric_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
-    JOIN performance_sources s ON s.workspace_id=r.workspace_id AND s.id=r.source_id
-    WHERE r.workspace_id=$1 AND s.provider=$2 AND r.interval_start >= $3 AND r.interval_end <= $4
-      AND r.observation_kind='interval' AND r.metric IN ('impressions','likes','comments')`,
-    [context.workspaceId, input.platform, input.from, input.to],
-  );
-  const byCandidate = new Map<
-    string,
-    {
+  return withPerformanceTx(context.transaction, async (sql) => {
+    const sources = await sql`
+      SELECT id FROM performance_sources WHERE workspace_id=${context.workspaceId}
+      AND provider=${input.platform} AND state='active' ORDER BY id FOR SHARE`;
+    const sourceIds = sources.map((source) => source.id as string);
+    const rows = sourceIds.length
+      ? await sql`
+      SELECT r.id,r.metric,r.definition_version,r.value,r.interval_start,r.interval_end,r.dimensions,
+        r.source_id,r.observation_kind
+      FROM performance_metric_heads h JOIN performance_metric_revisions r
+        ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
+      WHERE r.workspace_id=${context.workspaceId} AND r.source_id=ANY(${sql.array(sourceIds)}::uuid[])
+        AND r.interval_start >= ${input.from} AND r.interval_end <= ${input.to}
+        AND r.observation_kind='interval' AND r.metric IN ('impressions','likes','comments')`
+      : [];
+
+    type Candidate = {
       impressions: bigint;
       engagements: bigint;
       ids: string[];
       definitions: Set<string>;
-      starts: number[];
-      ends: number[];
-    }
-  >();
-  for (const row of rows) {
-    const dims = row.dimensions as Record<string, string | null>;
-    const candidate = dims[dimensionColumn];
-    if (!candidate) continue;
-    const current = byCandidate.get(candidate) ?? {
-      impressions: BigInt("0"),
-      engagements: BigInt("0"),
-      ids: [],
-      definitions: new Set<string>(),
-      starts: [],
-      ends: [],
+      metrics: Set<string>;
+      unknown: boolean;
     };
-    if (row.metric === "impressions")
-      current.impressions += BigInt(row.value ?? 0);
-    else current.engagements += BigInt(row.value ?? 0);
-    current.ids.push(row.id);
-    current.definitions.add(`${row.metric}:${row.definition_version}`);
-    current.starts.push(new Date(row.interval_start).getTime());
-    current.ends.push(new Date(row.interval_end).getTime());
-    byCandidate.set(candidate, current);
-  }
-  const candidates = [...byCandidate].map(([id, value]) => ({ id, ...value }));
-  const comparable = candidates.every(
-    (candidate) =>
-      candidate.definitions.size === candidates[0]?.definitions.size &&
-      [...candidate.definitions].sort().join("|") ===
-        [...(candidates[0]?.definitions ?? [])].sort().join("|"),
-  );
-  const overlap = rows.some((row, i) =>
-    rows.some(
-      (other, j) =>
-        i < j &&
-        row.metric === other.metric &&
-        row.source_id === other.source_id &&
-        new Date(row.interval_start).getTime() <
-          new Date(other.interval_end).getTime() &&
-        new Date(other.interval_start).getTime() <
-          new Date(row.interval_end).getTime(),
-    ),
-  );
-  const coverage =
-    await performanceSql`SELECT COUNT(*)::int AS count,BOOL_AND(complete) AS complete,MIN(verified_at) AS oldest
-    FROM performance_coverage_segments WHERE workspace_id=${context.workspaceId} AND metric IN ('impressions','likes','comments')
-      AND interval_start >= ${input.from} AND interval_end <= ${input.to}`;
-  const covered =
-    Number(coverage[0].count) > 0 &&
-    coverage[0].complete &&
-    Date.now() - new Date(coverage[0].oldest).getTime() <= 86400000;
-  const sorted = candidates
-    .filter(
-      (c) => c.impressions >= BigInt("1000") && c.engagements >= BigInt("20"),
-    )
-    .sort((a, b) => {
-      const left = a.engagements * b.impressions,
-        right = b.engagements * a.impressions;
-      return left === right ? a.id.localeCompare(b.id) : left > right ? -1 : 1;
-    });
-  const ready = covered && comparable && !overlap && sorted.length >= 2;
-  const winner = ready ? sorted[0] : null;
-  const denominator = winner?.impressions.toString() ?? null;
-  const numerator = winner?.engagements.toString() ?? null;
-  const evidenceIds = [
-    ...new Set(candidates.flatMap((candidate) => candidate.ids)),
-  ];
-  const evidenceHash = hash({
-    evidenceIds: evidenceIds.sort(),
-    from: input.from.toISOString(),
-    to: input.to.toISOString(),
-    platform: input.platform,
-    dimensionColumn,
-  });
-  const query = {
-    ...input,
-    dimensionColumn,
-    candidates: candidates.map(({ id, impressions, engagements }) => ({
+    const byCandidate = new Map<string, Candidate>();
+    const partitions = new Map<
+      string,
+      {
+        sourceId: string;
+        metric: string;
+        definition: string;
+        dimensionsHash: string;
+      }
+    >();
+    for (const row of rows) {
+      const dimensions = row.dimensions as Record<string, string | null>;
+      const candidateId = dimensions[input.dimension];
+      if (!candidateId) continue;
+      const candidate = byCandidate.get(candidateId) ?? {
+        impressions: BigInt("0"),
+        engagements: BigInt("0"),
+        ids: [],
+        definitions: new Set(),
+        metrics: new Set(),
+        unknown: false,
+      };
+      candidate.ids.push(String(row.id));
+      candidate.metrics.add(String(row.metric));
+      candidate.definitions.add(`${row.metric}:${row.definition_version}`);
+      if (row.value === null) candidate.unknown = true;
+      else if (row.metric === "impressions")
+        candidate.impressions += BigInt(row.value);
+      else candidate.engagements += BigInt(row.value);
+      byCandidate.set(candidateId, candidate);
+      const dimensionsHash = hash(dimensions);
+      const key = `${row.source_id}|${row.metric}|${row.definition_version}|${dimensionsHash}`;
+      partitions.set(key, {
+        sourceId: String(row.source_id),
+        metric: String(row.metric),
+        definition: String(row.definition_version),
+        dimensionsHash,
+      });
+    }
+
+    const coverageRows = sourceIds.length
+      ? await sql`
+      SELECT source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,verified_at,complete,baseline_available
+      FROM performance_coverage_segments WHERE workspace_id=${context.workspaceId} AND source_id=ANY(${sql.array(sourceIds)}::uuid[])
+        AND interval_start < ${input.to} AND interval_end > ${input.from}`
+      : [];
+    let covered = partitions.size > 0;
+    for (const partition of partitions.values()) {
+      const segments = coverageRows.filter(
+        (row) =>
+          row.source_id === partition.sourceId &&
+          row.metric === partition.metric &&
+          row.definition_version === partition.definition &&
+          row.dimensions_hash === partition.dimensionsHash,
+      );
+      const assessment = assessCoverage({
+        from: input.from,
+        to: input.to,
+        sources: [partition.sourceId],
+        segments: segments as never,
+        metric: partition.metric,
+      });
+      if (assessment.state !== "complete") covered = false;
+    }
+
+    const selectedRows = rows.filter(
+      (row) =>
+        (row.dimensions as Record<string, string | null>)[input.dimension],
+    );
+    const overlap = selectedRows.some((row, i) =>
+      selectedRows.some(
+        (other, j) =>
+          i < j &&
+          row.metric === other.metric &&
+          row.source_id === other.source_id &&
+          row.definition_version === other.definition_version &&
+          hash(row.dimensions) === hash(other.dimensions) &&
+          new Date(row.interval_start).getTime() <
+            new Date(other.interval_end).getTime() &&
+          new Date(other.interval_start).getTime() <
+            new Date(row.interval_end).getTime(),
+      ),
+    );
+    const candidates = [...byCandidate].map(([id, value]) => ({
       id,
-      impressions: impressions.toString(),
-      engagements: engagements.toString(),
-    })),
-    winner: winner?.id ?? null,
-    label: "heuristic; not causal or statistical proof",
-  };
-  const [learning] =
-    await performanceSql`INSERT INTO performance_learnings(workspace_id,canonical_query,policy_version,evidence_revision_ids,evidence_hash,numerator,denominator,status)
-    VALUES(${context.workspaceId},${performanceSql.json(query)},'heuristic-v1',(${performanceSql.array(evidenceIds)})::uuid[],${evidenceHash},${numerator},${denominator},${ready ? "ready" : "insufficient"}) RETURNING id,status,computed_at,evidence_hash,numerator,denominator`;
-  return {
-    ...learning,
-    evidence: {
-      candidateCount: candidates.length,
+      ...value,
+    }));
+    const comparable =
+      candidates.length > 0 &&
+      candidates.every(
+        (candidate) =>
+          candidate.definitions.size === candidates[0].definitions.size &&
+          [...candidate.definitions].sort().join("|") ===
+            [...candidates[0].definitions].sort().join("|"),
+      );
+    const sorted = candidates
+      .filter(
+        (candidate) =>
+          !candidate.unknown &&
+          candidate.metrics.has("impressions") &&
+          candidate.metrics.has("likes") &&
+          candidate.metrics.has("comments") &&
+          candidate.impressions >= BigInt("1000") &&
+          candidate.engagements >= BigInt("20"),
+      )
+      .sort((a, b) => {
+        const left = a.engagements * b.impressions,
+          right = b.engagements * a.impressions;
+        return left === right
+          ? a.id.localeCompare(b.id)
+          : left > right
+            ? -1
+            : 1;
+      });
+    const ready = covered && comparable && !overlap && sorted.length >= 2;
+    const winner = ready ? sorted[0] : null;
+    const evidenceIds = [
+      ...new Set(selectedRows.map((row) => String(row.id))),
+    ].sort();
+    const evidenceHash = hash({
+      evidenceIds,
+      from: input.from.toISOString(),
+      to: input.to.toISOString(),
+      platform: input.platform,
+      dimension: input.dimension,
+    });
+    const query = {
+      from: input.from.toISOString(),
+      to: input.to.toISOString(),
+      platform: input.platform,
+      dimension: input.dimension,
+      dimensionColumn: input.dimension,
+      candidates: candidates.map(({ id, impressions, engagements }) => ({
+        id,
+        impressions: impressions.toString(),
+        engagements: engagements.toString(),
+      })),
       winner: winner?.id ?? null,
       label: "heuristic; not causal or statistical proof",
-    },
-    query,
-  };
+    };
+    const [learning] = await sql`
+      INSERT INTO performance_learnings(workspace_id,canonical_query,policy_version,evidence_revision_ids,evidence_hash,numerator,denominator,status)
+      VALUES(${context.workspaceId},${sql.json(query)},'heuristic-v1',${sql.array(evidenceIds)}::uuid[],${evidenceHash},${winner?.engagements.toString() ?? null},${winner?.impressions.toString() ?? null},${ready ? "ready" : "insufficient"})
+      RETURNING id,status,computed_at,evidence_hash,numerator,denominator`;
+    return {
+      ...learning,
+      evidence: {
+        candidateCount: candidates.length,
+        winner: winner?.id ?? null,
+        label: "heuristic; not causal or statistical proof",
+      },
+      query,
+    };
+  });
 }
 
 export async function listLearnings(context: PerformanceActorContext) {
-  return performanceSql`SELECT id,canonical_query,policy_version,evidence_hash,numerator,denominator,status,computed_at
-    FROM performance_learnings WHERE workspace_id=${context.workspaceId} ORDER BY computed_at DESC LIMIT 100`;
+  return withPerformanceTx(
+    context.transaction,
+    (
+      sql,
+    ) => sql`SELECT id,canonical_query,policy_version,evidence_hash,numerator,denominator,status,computed_at
+    FROM performance_learnings WHERE workspace_id=${context.workspaceId} ORDER BY computed_at DESC LIMIT 100`,
+  );
 }
 
 export async function listDecisions(context: PerformanceActorContext) {
-  return performanceSql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error
+  return withPerformanceTx(
+    context.transaction,
+    (
+      sql,
+    ) => sql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error
     FROM performance_decisions d LEFT JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id
-    WHERE d.workspace_id=${context.workspaceId} ORDER BY d.updated_at DESC LIMIT 100`;
+    WHERE d.workspace_id=${context.workspaceId} ORDER BY d.updated_at DESC LIMIT 100`,
+  );
 }
 
 export async function proposeDecision(
   context: PerformanceActorContext,
   learningId: string,
 ) {
-  const rows =
-    await performanceSql`INSERT INTO performance_decisions(workspace_id,learning_id,actor_id)
+  const rows = await withPerformanceTx(
+    context.transaction,
+    (
+      sql,
+    ) => sql`INSERT INTO performance_decisions(workspace_id,learning_id,actor_id)
     SELECT ${context.workspaceId},l.id,${context.actorId} FROM performance_learnings l
     WHERE l.workspace_id=${context.workspaceId} AND l.id=${learningId} AND l.status='ready'
-    RETURNING id,learning_id,state,version,created_at`;
+    RETURNING id,learning_id,state,version,created_at`,
+  );
   if (!rows.length)
     throw new PerformanceError("NOT_FOUND", "Ready learning not found", 404);
   return rows[0];
@@ -1272,10 +1486,30 @@ export async function transitionDecision(
   decisionId: string,
   expectedVersion: number,
   nextState: "accepted" | "dismissed",
+  planningHandoff?: PlanningHandoffPort,
 ) {
-  return performanceSql.begin(async (sql) => {
+  return withPerformanceTx(context.transaction, async (sql) => {
+    const [evidence] =
+      await sql`SELECT l.evidence_revision_ids,l.canonical_query,l.status
+      FROM performance_decisions d JOIN performance_learnings l ON l.workspace_id=d.workspace_id AND l.id=d.learning_id
+      WHERE d.workspace_id=${context.workspaceId} AND d.id=${decisionId}`;
+    if (!evidence)
+      throw new PerformanceError("NOT_FOUND", "Decision not found", 404);
+    const evidenceIds = (evidence.evidence_revision_ids as string[]) ?? [];
+    const canonical = evidence.canonical_query as {
+      from?: string;
+      to?: string;
+    };
+    const from = canonical.from ? new Date(canonical.from) : null;
+    const to = canonical.to ? new Date(canonical.to) : null;
+    if (evidenceIds.length && from && to) {
+      await sql`SELECT s.id FROM performance_sources s JOIN performance_metric_revisions r
+        ON r.workspace_id=s.workspace_id AND r.source_id=s.id
+        WHERE r.workspace_id=${context.workspaceId} AND r.id=ANY(${sql.array(evidenceIds)}::uuid[])
+        ORDER BY s.id FOR SHARE OF s`;
+    }
     const [decision] =
-      await sql`SELECT d.id,d.learning_id,d.state,d.version,l.status AS learning_status,l.evidence_hash,l.canonical_query,l.computed_at
+      await sql`SELECT d.id,d.learning_id,d.state,d.version,l.status AS learning_status,l.evidence_hash,l.canonical_query,l.computed_at,l.evidence_revision_ids
       FROM performance_decisions d JOIN performance_learnings l ON l.workspace_id=d.workspace_id AND l.id=d.learning_id
       WHERE d.workspace_id=${context.workspaceId} AND d.id=${decisionId} FOR UPDATE OF d,l`;
     if (!decision)
@@ -1293,15 +1527,76 @@ export async function transitionDecision(
       Date.now() - new Date(decision.computed_at).getTime() > 86400000
     )
       throw new PerformanceError("CONFLICT", "Learning evidence is stale", 409);
+    if (!from || !to || evidenceIds.length === 0)
+      throw new PerformanceError(
+        "CONFLICT",
+        "Learning evidence is incomplete",
+        409,
+      );
+    const current =
+      await sql`SELECT h.revision_id,r.source_id,r.metric,r.definition_version,r.dimensions,
+      r.interval_start,r.interval_end,r.observation_kind
+      FROM performance_metric_heads h JOIN performance_metric_revisions r
+        ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
+      WHERE h.workspace_id=${context.workspaceId} AND h.revision_id=ANY(${sql.array(evidenceIds)}::uuid[])`;
+    if (
+      current.length !== evidenceIds.length ||
+      current.some((row) => row.observation_kind !== "interval")
+    )
+      throw new PerformanceError(
+        "CONFLICT",
+        "Learning evidence has changed",
+        409,
+      );
+    const coverageRows =
+      await sql`SELECT source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,verified_at,complete,baseline_available
+      FROM performance_coverage_segments WHERE workspace_id=${context.workspaceId} AND source_id=ANY(${sql.array([...new Set(current.map((row) => String(row.source_id)))])}::uuid[])
+      AND interval_start < ${to} AND interval_end > ${from}`;
+    for (const row of current) {
+      const dimensionsHash = hash(row.dimensions);
+      const segments = coverageRows.filter(
+        (segment) =>
+          segment.source_id === row.source_id &&
+          segment.metric === row.metric &&
+          segment.definition_version === row.definition_version &&
+          segment.dimensions_hash === dimensionsHash,
+      );
+      const assessment = assessCoverage({
+        from,
+        to,
+        sources: [String(row.source_id)],
+        segments: segments as never,
+        metric: String(row.metric),
+      });
+      if (assessment.state !== "complete")
+        throw new PerformanceError(
+          "CONFLICT",
+          "Learning coverage is stale or incomplete",
+          409,
+        );
+    }
     if (nextState === "dismissed") {
       const [row] =
         await sql`UPDATE performance_decisions SET state='dismissed',version=version+1,updated_at=now()
         WHERE workspace_id=${context.workspaceId} AND id=${decisionId} RETURNING id,state,version`;
+      if (context.transaction)
+        await appendAudit(context.transaction as AppTx, {
+          workspaceId: workspaceId(context.workspaceId),
+          actorUserId: userId(context.actorId),
+          actorKind: "user",
+          action: "performance.decision.transitioned",
+          targetType: "performance_decision",
+          targetId: decisionId,
+          metadata: { to: "dismissed" },
+        });
       return row;
     }
-    const [row] =
-      await sql`UPDATE performance_decisions SET state='accepted',version=version+1,updated_at=now()
-      WHERE workspace_id=${context.workspaceId} AND id=${decisionId} RETURNING id,state,version`;
+    if (!planningHandoff)
+      throw new PerformanceError(
+        "UPSTREAM_FAILED",
+        "Planning transaction adapter is unavailable",
+        503,
+      );
     const requestKey = `performance:${context.workspaceId}:${decisionId}`;
     const payload = {
       kind: "draft_recommendation",
@@ -1309,13 +1604,43 @@ export async function transitionDecision(
       evidenceHash: decision.evidence_hash,
       suggestion: decision.canonical_query,
     };
-    await sql`INSERT INTO performance_handoff_outbox(workspace_id,decision_id,request_key,payload,evidence_hash,authorization_version)
-      VALUES(${context.workspaceId},${decisionId},${requestKey},${sql.json(payload)},${decision.evidence_hash},${context.membershipVersion})`;
-    return row;
+    const ack = await planningHandoff.acceptRecommendation({
+      transaction: sql,
+      workspaceId: context.workspaceId,
+      requestKey,
+      actorId: context.actorId,
+      payload,
+      evidenceHash: decision.evidence_hash,
+      authorizationVersion: context.membershipVersion,
+    });
+    const [row] =
+      await sql`UPDATE performance_decisions SET state='handed_off',version=version+1,updated_at=now()
+      WHERE workspace_id=${context.workspaceId} AND id=${decisionId} RETURNING id,state,version`;
+    await sql`INSERT INTO performance_handoff_outbox(workspace_id,decision_id,request_key,payload,evidence_hash,authorization_version,status,acknowledgment_id)
+      VALUES(${context.workspaceId},${decisionId},${requestKey},${sql.json(payload)},${decision.evidence_hash},${context.membershipVersion},'acknowledged',${ack.acknowledgmentId})`;
+    if (context.transaction)
+      await appendAudit(context.transaction as AppTx, {
+        workspaceId: workspaceId(context.workspaceId),
+        actorUserId: userId(context.actorId),
+        actorKind: "user",
+        action: "performance.decision.transitioned",
+        targetType: "performance_decision",
+        targetId: decisionId,
+        metadata: { to: "handed_off" },
+      });
+    return {
+      ...row,
+      acknowledgmentId: ack.acknowledgmentId,
+      replayed: ack.replayed,
+    };
   });
 }
 
-export async function claimOutboxBatch(limit = 10, leaseSeconds = 60) {
+export async function claimOutboxBatch(
+  limit = 10,
+  leaseSeconds = 60,
+  transaction?: unknown,
+) {
   if (
     !Number.isInteger(limit) ||
     limit < 1 ||
@@ -1325,7 +1650,8 @@ export async function claimOutboxBatch(limit = 10, leaseSeconds = 60) {
     leaseSeconds > 300
   )
     throw new Error("invalid worker bounds");
-  return performanceSql.begin(
+  return withPerformanceTx(
+    transaction,
     async (sql) => sql`
     WITH candidates AS (SELECT id FROM performance_handoff_outbox WHERE status='queued' OR (status='running' AND lease_until < now())
       ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT ${limit})

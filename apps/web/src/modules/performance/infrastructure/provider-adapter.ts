@@ -70,6 +70,25 @@ export interface PerformanceProviderAdapter {
 
 const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
+function coversRange(
+  segments: ProviderPage["coverage"],
+  metric: string,
+  from: Date,
+  to: Date,
+): boolean {
+  let cursor = from.getTime();
+  for (const segment of segments
+    .filter((item) => item.metric === metric && item.complete)
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))) {
+    const start = Date.parse(segment.start),
+      end = Date.parse(segment.end);
+    if (end <= cursor) continue;
+    if (start > cursor) return false;
+    cursor = Math.max(cursor, end);
+    if (cursor >= to.getTime()) return true;
+  }
+  return cursor >= to.getTime();
+}
 function calendarDay(value: Date, zone: string) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
@@ -265,7 +284,7 @@ export class YouTubeAnalyticsAdapter implements PerformanceProviderAdapter {
           BigInt(value) > BigInt("9223372036854775807")
         )
           throw new Error("youtube_metric_invalid");
-        const dimension = { videoId: null };
+        const dimension = {};
         observations.push(
           observation({
             generation: input.generation,
@@ -474,11 +493,24 @@ export class MetaAdsInsightsAdapter implements PerformanceProviderAdapter {
       ? (parsed.data.paging?.cursors?.after ?? null)
       : null;
     if (hasNext && !cursor) throw new Error("meta_pagination_cursor_missing");
+    const rangeComplete =
+      !cursor &&
+      ["impressions", "spend"].every((metric) =>
+        coversRange(coverage, metric, input.from, input.to),
+      );
+    const completeThrough = rangeComplete
+      ? new Date(
+          Math.min(
+            input.to.getTime(),
+            Math.max(...coverage.map((segment) => Date.parse(segment.end))),
+          ),
+        ).toISOString()
+      : null;
     return {
       observations,
       cursor,
-      completeThrough: cursor ? null : input.to.toISOString(),
-      rangeComplete: !cursor && observations.length > 0,
+      completeThrough,
+      rangeComplete,
       coverage,
     };
   }
