@@ -1,20 +1,20 @@
 # Brand integration checkpoint — upstream dependency
 
-Status: implementation/review in progress; no final completion claim.
+Status: the Brand default runtime now binds the published Creative ready-association adapter. Native verification of this latest bound-route change, Creative upload/provider integration, policy reconciliation, and scheduler operation remain open; no full-domain completion claim.
 
-Update: Identity checkpoint `2fe6c95ffe351c1887596164065e8cf0a925d120` now initializes the service capability symbol and supplies the action registry. The source-level blocker below is historical and resolved in that checkpoint. Brand is testing the real bindings and wiring same-transaction audit registration/writes against this updated reference. Identity's own independent re-review and final native integration remain separate gates; neither is claimed passed here.
+Update: Identity runtime files used locally are pinned to `c5ebf852a48513bf55a01fa99ac0bacd9d36b148`; the erased capability-symbol issue from earlier draft `e835c14` was fixed upstream. Creative's published checkpoint `1b91bdc` supplies the transaction-bound asset readiness engine and Brand policy factory. The lazy Brand composition now constructs that real factory through the Brand-owned adapter and uses the same AppTx as Identity. Shared Identity/Creative files remain upstream-owned. The new bound-route evidence is PGlite only; coordinator-native route verification remains pending.
 
 ## Identity capability fix status
 
-Identity reference dependency was advanced to `2fe6c95` and now initializes a real module-private `capabilityTag` symbol; `requireServiceCapability` also validates the purpose marker. The previous erased-symbol blocker observed at e835c14 is resolved in the current reference files. Identity owns these files and they are excluded from Brand changes. This records source inspection only; it does not claim the full Identity suite or native combined runner passed.
+Identity reference dependency at `c5ebf852` initializes the module-private service capability symbol and includes the bounded audit action registry. Identity owns these files and they are excluded from Brand changes. This records the pinned source dependency; native verification of the latest bound route is separate.
 
-Brand's real production runner calls the shared capability and service workspace mutation APIs. Bound route coverage verifies configured token acceptance, bad-token rejection and purpose-scope rejection using the actual shared service helper. The job transaction path still requires native multi-connection integration evidence.
+Brand's production runner calls the shared capability and service workspace mutation APIs. Bound route coverage verifies configured token acceptance, bad-token rejection and purpose-scope rejection using the actual shared service helper. The new Creative adapter converts `WorkspaceId` and `AppTx` at one Brand-owned boundary, keeps Creative row locks through association persistence, exposes only Creative's same-origin preview proxy path, maps stale versions to unavailable views, and converts Creative's known unavailable-asset error to a non-disclosing Brand 404. Ready product-photo/audio integration tests use the actual factory with a bounded `creative_media` test fixture; no asset adapter is mocked.
 
 ## Test evidence reported by root
 
-Root reported earlier native integration evidence against a previous Identity/Brand/Creative snapshot. It does not validate the current 2fe6c95 audit contract or final Brand changes and is not promoted here as current evidence. Coordinator native verification remains required.
+Root reports an earlier native baseline for Brand routes and the native-concurrency suite. Those results predate the actual Creative binding and do not establish native route integration for the new photo/audio adapter. The new PGlite route test passes, but coordinator verification against native PostgreSQL remains required.
 
 ## Local integration method
 
-Identity runtime reference dependency files are materialized locally only for Brand compilation and testing. They remain Identity-owned and are excluded from Brand commits. Only Brand-owned source/API/docs and explicitly granted Brand UI regions are persisted on this branch. Native cloud PostgreSQL remains unavailable due the verified UID sandbox constraint; local evidence uses PGlite and deterministic transport/browser adapters with explicit scope.
+Identity and Creative runtime reference files are materialized locally only for Brand compilation and testing. They remain upstream-owned and are excluded from Brand commits. The Brand adapter and tests are Brand-owned. Bound route tests mock only Clerk auth and use the real Identity route wrappers/AppTx and Creative readiness factory. Native PostgreSQL is not available in this worker's sandbox; native run status is tracked separately and must come from the coordinator.
 

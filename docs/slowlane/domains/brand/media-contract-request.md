@@ -1,6 +1,6 @@
 # Creative ↔ Brand media contract request
 
-Status: integration request for Creative. Brand associations are implemented behind these explicit ports, but media stays unavailable until Creative provides and verifies the production adapters. This document does not claim that an upload provider, private preview or revocation adapter is configured.
+Status: the server readiness contract is now implemented by Creative at checkpoint `1b91bdc` and bound into Brand's lazy default composition through `createCreativeReadyAssociationPort()`. Bound PGlite route coverage verifies product photos, pronunciation audio, stale/revoked/foreign state, transaction rollback and the private preview proxy path. Native verification of this latest Brand-Creative route path and upload/storage-provider execution remain pending.
 
 ## Ownership
 
@@ -100,7 +100,7 @@ The callback already runs after Identity's workspace lock and Brand's profile lo
 
 ## Upload and ready-reference contract
 
-Creative should export a client upload helper/component and a ready reference usable by Brand submissions:
+Creative exports the client upload helper and ready-reference shape in its published client package. Brand's separate B8 UI consumes the ready-reference DTO; live upload/storage execution still requires Creative provider configuration:
 
 ```ts
 type CreativeReadyAssetRef = {
@@ -130,22 +130,21 @@ Brand accepts only `{assetId, expectedAssetVersion?}` from a client attach reque
 
 | Usage | Required Creative validation |
 |---|---|
-| `pronunciation` | Audio only; max 10 MiB and max 60 seconds, measured after decode/probe. Creative must publish the exact supported audio format allowlist and reject malformed or unsupported files before ready state. Private playback/preview only. |
-| `demo` | MP4 or MOV only; max 100 MiB and max 30 seconds, measured from completed upload/probe. |
-| `logo`, `product_image`, `general_photo` | Creative owns and must publish the final image allowlist, size/dimension/pixel limits, scanning and preview policy before enabling these associations. |
-| `general_footage`, `past_ad` | Creative owns and must publish the final video allowlist, size/duration/probe and preview policy before enabling these associations. |
+| `pronunciation` | Implemented: MPEG/MP4/WAV/Ogg/WebM audio, max 10 MiB and 60 seconds, measured after probe. Private playback/preview only. |
+| `demo` | Implemented: MP4 or MOV, max 100 MiB and 30 seconds in `demo_video` context. |
+| `logo`, `product_image`, `general_photo` | Implemented: JPEG/PNG/WebP, max 10 MiB with decoded dimension/pixel bounds; private proxy preview. Antivirus scanning is not provided by the published adapter. |
+| `general_footage` | Implemented: MP4 or MOV, max 50 MiB and 600 seconds. |
+| `past_ad` | Current server adapter permits MP4/MOV only, max 50 MiB and 600 seconds. Current Brand UI also offers image assets for this usage. Keep the server's narrower allowlist; ask Creative/root to decide whether images should be permitted and publish a matching policy before enabling image past-ad associations. |
 
 Usage validation must occur in `withReadyAssociation` as well as upload processing. A ready asset that is not allowed for the requested usage is rejected. Brand's manual classification command uses the same policy and cannot be used to bypass probing or usage restrictions.
 
 ## Integration evidence required before enablement
 
-Creative should provide:
+Remaining integration evidence and decisions:
 
-- The actual server-only export and runtime composition wiring for the four port methods above.
-- The actual client upload export and ready-reference type, with pending/failed/ready states.
-- Final image and general video policies, plus the supported audio allowlist.
-- Evidence that the lock remains held through association commit and that revocation conflicts with it.
-- Tests for ready, pending, failed, revoked, foreign-workspace and stale-version assets; exact descriptor cardinality/order; measured MIME/bytes/duration; usage rejection; collection limits; and private-preview denial after revocation.
-- A clear response code for unavailable/unconfigured Creative policy so Brand never reports a successful upload or association when the provider is absent.
+- Run the new bound Brand-Creative route integration test on native PostgreSQL; current PGlite evidence is 9/9.
+- Resolve the `past_ad` image-vs-video policy mismatch between UI and server.
+- Wire and verify configured upload/storage providers. Brand tests seed Creative-ready fixtures directly and do not claim bytes were uploaded.
+- Preserve the Creative lock/revocation native test and the Brand's non-disclosing 404 mapping for stale, revoked, foreign, or otherwise unavailable assets.
 
-Until those exports and checks exist, Brand's media operations return dependency-unavailable. A test-only adapter is not production integration evidence.
+Brand's ready associations use the actual published Creative server adapter; upload/provider configuration remains a separate gate. An absent upload provider must return Creative's provider-unavailable response. Test fixture seeding is not upload evidence.

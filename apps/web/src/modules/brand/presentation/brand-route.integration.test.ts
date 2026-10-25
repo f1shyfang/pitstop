@@ -19,6 +19,18 @@ routeSuite(
       internalJobToken: process.env.INTERNAL_JOB_TOKEN,
       internalJobScopes: process.env.INTERNAL_JOB_SCOPES,
     };
+    const creativeProviderEnvNames = [
+      "CREATIVE_MEDIA_S3_BUCKET",
+      "CREATIVE_MEDIA_S3_ENDPOINT",
+      "CREATIVE_MEDIA_SESSION_SECRET",
+      "AWS_REGION",
+      "AWS_DEFAULT_REGION",
+      "AWS_ACCESS_KEY_ID",
+      "AWS_SECRET_ACCESS_KEY",
+    ];
+    const originalCreativeProviderEnv = new Map(
+      creativeProviderEnvNames.map((name) => [name, process.env[name]]),
+    );
     const schemaName = `brand_route_${randomUUID().replace(/-/gu, "")}`;
     const workspaceId = randomUUID();
     const actorId = randomUUID();
@@ -56,6 +68,38 @@ routeSuite(
         "utf8",
       );
       await client.unsafe(migration);
+      // Creative's real createCreativeAssetPort reads this production-shaped
+      // creative_media subset through AppTx. The columns and ready-state
+      // predicates below match creative-asset.ts and the 0006 Creative DDL.
+      await client.unsafe(`
+        CREATE TABLE creative_media (
+          id uuid PRIMARY KEY,
+          workspace_id uuid NOT NULL REFERENCES identity_workspaces(id),
+          created_by uuid NOT NULL,
+          object_key text NOT NULL UNIQUE,
+          context varchar(32) NOT NULL,
+          declared_bytes bigint NOT NULL CHECK (declared_bytes >= 0),
+          byte_size bigint CHECK (byte_size >= 0),
+          mime varchar(100),
+          checksum_sha256 varchar(64),
+          width integer,
+          height integer,
+          duration_ms integer,
+          storage_version text,
+          status varchar(16) NOT NULL,
+          upload_state varchar(24) NOT NULL,
+          quota_state varchar(24) NOT NULL,
+          expires_at timestamptz NOT NULL,
+          version integer NOT NULL DEFAULT 1 CHECK (version > 0),
+          CHECK (context IN ('library', 'composer', 'custom', 'ai_reference', 'persona_base', 'product_image', 'slideshow_member', 'demo_video', 'pronunciation_audio', 'generated_output')),
+          CHECK (status IN ('staging', 'validating', 'ready', 'rejected', 'archived')),
+          CHECK (upload_state IN ('initializing', 'staging', 'receiving', 'uploaded', 'multipart_creating', 'multipart_uploading', 'multipart_completing', 'validating', 'quota_commit_pending', 'cleanup_pending', 'complete')),
+          CHECK (quota_state IN ('reserve_pending', 'reserved', 'commit_pending', 'committed', 'release_pending', 'released', 'unknown')),
+          CHECK (status <> 'ready' OR (byte_size IS NOT NULL AND mime IS NOT NULL AND checksum_sha256 IS NOT NULL AND storage_version IS NOT NULL AND quota_state = 'committed' AND upload_state = 'complete'))
+        )
+      `);
+
+      for (const name of creativeProviderEnvNames) delete process.env[name];
 
       const scopedUrl = new URL(databaseUrl!);
       scopedUrl.searchParams.set(
@@ -90,6 +134,10 @@ routeSuite(
       if (originalEnv.internalJobScopes === undefined)
         delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = originalEnv.internalJobScopes;
+      for (const [name, value] of originalCreativeProviderEnv) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
     });
 
     it("returns unavailable before enqueue when the authenticated runner is not configured", async () => {
@@ -231,7 +279,7 @@ routeSuite(
       expect((await context.json()).data).toMatchObject({
         timezone: "UTC",
         timezoneSource: "utc-fallback",
-        mediaAvailable: false,
+        mediaAvailable: true,
       });
 
       const rule = await addRule(
@@ -273,6 +321,262 @@ routeSuite(
       );
       expect(job.status).toBe(200);
       expect((await job.json()).data.status).toBe("queued");
+    });
+
+    it("binds real Creative readiness for photos and pronunciation without storage credentials", async () => {
+      if (!client)
+        throw new Error("Route integration suite requires TEST_DATABASE_URL.");
+      const creativeWorkspaceId = randomUUID();
+      const foreignWorkspaceId = randomUUID();
+      const productImageId = randomUUID();
+      const foreignImageId = randomUUID();
+      const revokedImageId = randomUUID();
+      const audioId = randomUUID();
+      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${creativeWorkspaceId}::uuid, ${actorId}::uuid), (${foreignWorkspaceId}::uuid, ${actorId}::uuid)`;
+      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${creativeWorkspaceId}::uuid, ${actorId}::uuid)`;
+
+      const insertAsset = async (input: {
+        id: string;
+        workspaceId: string;
+        context: "product_image" | "pronunciation_audio";
+        mime: "image/png" | "audio/wav";
+        status?: "ready" | "archived";
+        durationMs?: number | null;
+        width?: number | null;
+        height?: number | null;
+      }) =>
+        client`INSERT INTO creative_media (
+          id, workspace_id, created_by, object_key, context, declared_bytes,
+          byte_size, mime, checksum_sha256, storage_version, status,
+          upload_state, quota_state, expires_at, width, height, duration_ms
+        ) VALUES (
+          ${input.id}::uuid, ${input.workspaceId}::uuid, ${actorId}::uuid,
+          ${`private/${input.workspaceId}/${input.id}`}, ${input.context},
+          4096, 4096, ${input.mime}, ${"d".repeat(64)}, 'immutable-v1',
+          ${input.status ?? "ready"}, 'complete', 'committed',
+          now() + interval '1 day', ${input.width ?? null},
+          ${input.height ?? null}, ${input.durationMs ?? null}
+        )`;
+      await insertAsset({
+        id: productImageId,
+        workspaceId: creativeWorkspaceId,
+        context: "product_image",
+        mime: "image/png",
+        width: 1200,
+        height: 800,
+      });
+      await insertAsset({
+        id: foreignImageId,
+        workspaceId: foreignWorkspaceId,
+        context: "product_image",
+        mime: "image/png",
+        width: 1200,
+        height: 800,
+      });
+      await insertAsset({
+        id: revokedImageId,
+        workspaceId: creativeWorkspaceId,
+        context: "product_image",
+        mime: "image/png",
+        status: "archived",
+        width: 1200,
+        height: 800,
+      });
+      await insertAsset({
+        id: audioId,
+        workspaceId: creativeWorkspaceId,
+        context: "pronunciation_audio",
+        mime: "audio/wav",
+        durationMs: 25_000,
+      });
+
+      const routeParams = {
+        params: Promise.resolve({ workspaceId: creativeWorkspaceId }),
+      };
+      const request = (
+        method: string,
+        path: string,
+        body?: unknown,
+        key = randomUUID(),
+      ) =>
+        new Request(
+          `https://brand.test/api/brand/${creativeWorkspaceId}/${path}`,
+          {
+            method,
+            headers: {
+              origin: "https://brand.test",
+              "sec-fetch-site": "same-origin",
+              "content-type": "application/json",
+              "Idempotency-Key": key,
+            },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          },
+        );
+
+      const { GET: readContext } = await import(
+        "@/app/api/brand/[workspaceId]/context/route"
+      );
+      const { GET: readMedia, POST: attachMedia } = await import(
+        "@/app/api/brand/[workspaceId]/media/route"
+      );
+      const { POST: createProduct } = await import(
+        "@/app/api/brand/[workspaceId]/products/route"
+      );
+      const { POST: confirmPronunciation, PUT: writePronunciation } =
+        await import("@/app/api/brand/[workspaceId]/pronunciation/route");
+
+      // Empty authorized reads need no Creative bucket or storage credentials.
+      const emptyContext = await readContext(
+        request("GET", "context"),
+        routeParams,
+      );
+      expect(emptyContext.status).toBe(200);
+      expect((await emptyContext.json()).data).toMatchObject({
+        mediaAvailable: true,
+        media: [],
+        mediaNextCursor: null,
+      });
+
+      const productResponse = await createProduct(
+        request("POST", "products", {
+          expectedRevision: 0,
+          name: "Creative-backed product",
+          photos: [{ assetId: productImageId, expectedAssetVersion: "1" }],
+        }),
+        routeParams,
+      );
+      expect(productResponse.status).toBe(200);
+      const productData = (await productResponse.json()).data as {
+        result: { id: string };
+        profile: { revision: number };
+      };
+      expect(productData.profile.revision).toBe(2);
+
+      const productMediaUrl =
+        `https://brand.test/api/brand/${creativeWorkspaceId}/media` +
+        `?usage=product_image&productId=${productData.result.id}&limit=10`;
+      const imagePage = await readMedia(
+        new Request(productMediaUrl),
+        routeParams,
+      );
+      expect(imagePage.status).toBe(200);
+      const imageData = (await imagePage.json()).data;
+      expect(imageData.items[0]).toMatchObject({
+        assetId: productImageId,
+        assetVersion: "1",
+        availability: "ready",
+        isMain: true,
+        previewUrl: `/api/workspaces/${creativeWorkspaceId}/creative/media/${productImageId}/preview?version=1`,
+      });
+      expect(imageData.items[0].previewUrl).not.toContain("private/");
+
+      const rollbackKey = randomUUID();
+      const foreignPhoto = await createProduct(
+        request(
+          "POST",
+          "products",
+          {
+            expectedRevision: 2,
+            name: "Must roll back",
+            photos: [{ assetId: foreignImageId, expectedAssetVersion: "1" }],
+          },
+          rollbackKey,
+        ),
+        routeParams,
+      );
+      expect(foreignPhoto.status).toBe(404);
+      expect((await foreignPhoto.json()).error.code).toBe("NOT_FOUND");
+      expect(
+        await client`SELECT revision FROM brand_profiles WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
+      ).toEqual([{ revision: 2 }]);
+      expect(
+        await client`SELECT count(*)::int AS count FROM brand_products WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
+      ).toEqual([{ count: 1 }]);
+      expect(
+        await client`SELECT idempotency_key FROM brand_command_receipts WHERE workspace_id = ${creativeWorkspaceId}::uuid AND idempotency_key = ${rollbackKey}::uuid`,
+      ).toHaveLength(0);
+
+      const revokedAssociation = await attachMedia(
+        request("POST", "media", {
+          expectedRevision: 2,
+          usage: "product_image",
+          productId: productData.result.id,
+          assets: [{ assetId: revokedImageId, expectedAssetVersion: "1" }],
+        }),
+        routeParams,
+      );
+      expect(revokedAssociation.status).toBe(404);
+      expect((await revokedAssociation.json()).error.code).toBe("NOT_FOUND");
+      expect(
+        await client`SELECT count(*)::int AS count FROM brand_media_links WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
+      ).toEqual([{ count: 1 }]);
+      expect(
+        await client`SELECT revision FROM brand_profiles WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
+      ).toEqual([{ revision: 2 }]);
+
+      const audioSet = await writePronunciation(
+        request("PUT", "pronunciation", {
+          expectedRevision: 2,
+          text: "NEE-mee",
+          audio: { assetId: audioId, expectedAssetVersion: "1" },
+        }),
+        routeParams,
+      );
+      expect(audioSet.status).toBe(200);
+      expect((await audioSet.json()).data.revision).toBe(3);
+      const audioConfirmed = await confirmPronunciation(
+        request("POST", "pronunciation", {
+          expectedRevision: 3,
+          action: "confirm",
+        }),
+        routeParams,
+      );
+      expect(audioConfirmed.status).toBe(200);
+      expect((await audioConfirmed.json()).data.revision).toBe(4);
+      const confirmedContext = await readContext(
+        request("GET", "context"),
+        routeParams,
+      );
+      expect((await confirmedContext.json()).data.pronunciation.confirmed).toBe(
+        true,
+      );
+
+      await client`UPDATE creative_media SET status = 'archived', version = version + 1 WHERE id = ${audioId}::uuid`;
+      const revokedContext = await readContext(
+        request("GET", "context"),
+        routeParams,
+      );
+      const revokedData = (await revokedContext.json()).data;
+      expect(revokedData.pronunciation.confirmed).toBe(false);
+      expect(
+        revokedData.media.find(
+          (item: { assetId: string }) => item.assetId === audioId,
+        ),
+      ).toMatchObject({ availability: "unavailable", previewUrl: null });
+      const unavailableConfirm = await confirmPronunciation(
+        request("POST", "pronunciation", {
+          expectedRevision: 4,
+          action: "confirm",
+        }),
+        routeParams,
+      );
+      expect(unavailableConfirm.status).toBe(404);
+      expect((await unavailableConfirm.json()).error.code).toBe("NOT_FOUND");
+      expect(
+        await client`SELECT revision FROM brand_profiles WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
+      ).toEqual([{ revision: 4 }]);
+
+      await client`UPDATE creative_media SET version = version + 1 WHERE id = ${productImageId}::uuid`;
+      const stalePage = await readMedia(
+        new Request(productMediaUrl),
+        routeParams,
+      );
+      expect((await stalePage.json()).data.items[0]).toMatchObject({
+        availability: "unavailable",
+        isMain: false,
+        previewUrl: null,
+        mimeType: null,
+      });
     });
 
     it("reuses expired refresh-dismiss receipts and does not audit receipt replays", async () => {

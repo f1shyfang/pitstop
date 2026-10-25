@@ -4,7 +4,6 @@ import {
   BrandProductsWorkspace,
   BrandProfileWorkspace,
 } from "@/modules/brand/client/brand-workspace";
-import type { BrandMediaUploadPort } from "@/modules/brand/client/media-upload-port";
 import { UploadArea } from "./app";
 import { brandTabs } from "./data";
 import { Button, Empty, Icon, Modal, PageHeader, Tabs, useStored } from "./ui";
@@ -27,28 +26,20 @@ export const initialCompetitors = [
 export function Brand({
   path,
   notify,
-  mediaUploadPort,
 }: {
   path: string;
   notify: (s: string) => void;
-  mediaUploadPort?: BrandMediaUploadPort;
 }) {
   return (
     <>
       <PageHeader title="Brand" />
       <Tabs items={brandTabs} current={path} />
       {path === "/brand" ? (
-        <BrandProfileWorkspace
-          notify={notify}
-          mediaUploadPort={mediaUploadPort}
-        />
+        <BrandProfileWorkspace notify={notify} />
       ) : path === "/brand/competitors" ? (
         <Competitors notify={notify} />
       ) : path === "/brand/products" ? (
-        <BrandProductsWorkspace
-          notify={notify}
-          mediaUploadPort={mediaUploadPort}
-        />
+        <BrandProductsWorkspace notify={notify} />
       ) : (
         <>
           <h2 className="label">

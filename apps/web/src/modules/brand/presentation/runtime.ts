@@ -16,6 +16,7 @@ import type { BrandService } from "../application/brand-service";
 import { BrandService as BrandServiceImpl } from "../application/brand-service";
 import { unavailableError } from "../domain/errors";
 import { DurableBrandRefreshRunner } from "../infrastructure/brand-refresh-runner";
+import { createCreativeReadyAssociationAdapter } from "../infrastructure/creative-ready-association-adapter";
 import { DrizzleBrandMediaRepository } from "../infrastructure/drizzle-brand-media-repository";
 import {
   type BrandDatabase,
@@ -211,7 +212,9 @@ function createProductionComposition(): BrandComposition {
   return {
     identity: createIdentityAdapter(),
     service: new BrandServiceImpl(repository),
-    mediaService: createBrandMediaService(),
+    mediaService: createBrandMediaService(
+      createCreativeReadyAssociationAdapter(),
+    ),
     // Do not accept work that cannot be drained by the authenticated runner.
     extraction: runnerConfigured
       ? new DurableBrandExtractionPort(jobs)

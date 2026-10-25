@@ -40,7 +40,7 @@ export type BrandAssetInspection = {
   workspaceId: string;
   assetId: string;
   version: string;
-  status: "ready" | "pending" | "failed" | "revoked" | "foreign";
+  status: "ready" | "pending" | "failed" | "revoked" | "foreign" | "stale";
   mimeType: string | null;
   measuredBytes: number | null;
   durationSeconds: number | null;
