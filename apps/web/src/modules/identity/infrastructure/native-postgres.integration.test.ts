@@ -336,6 +336,18 @@ const native = describe.skipIf(!connectionString)(
           { id: busyInvite, delivery_status: "queued" },
           { id: freeInvite, delivery_status: "unavailable" },
         ]);
+        releaseLock();
+        await lockHolder;
+        const followup = await runInvitationDeliveriesWithDb(
+          serviceDbTwo,
+          serviceCapabilityForCli("identity.jobs.run"),
+          { limit: 1 },
+          { configured: false, send: async () => ({ invitationId: "unused" }) },
+        );
+        expect(followup.remaining).toBe(false);
+        const finalState = await db`
+          select delivery_status from identity_invitations where id=${busyInvite}`;
+        expect(finalState[0].delivery_status).toBe("unavailable");
       } finally {
         releaseLock();
         await lockHolder;
@@ -345,16 +357,6 @@ const native = describe.skipIf(!connectionString)(
           delete process.env.INTERNAL_JOB_SCOPES;
         else process.env.INTERNAL_JOB_SCOPES = previousScopes;
       }
-      const followup = await runInvitationDeliveriesWithDb(
-        serviceDbTwo,
-        serviceCapabilityForCli("identity.jobs.run"),
-        { limit: 1 },
-        { configured: false, send: async () => ({ invitationId: "unused" }) },
-      );
-      expect(followup.remaining).toBe(false);
-      const finalState = await db`
-        select delivery_status from identity_invitations where id=${busyInvite}`;
-      expect(finalState[0].delivery_status).toBe("unavailable");
     });
   },
 );
