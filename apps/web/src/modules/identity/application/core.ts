@@ -10,23 +10,36 @@ import type {
 import { IdentityError } from "@/lib/api/errors";
 import { appendAudit } from "@/lib/audit";
 import { type Actor, provisionActor } from "@/lib/auth/actor";
-import { getDb } from "@/lib/db";
+import { type AppDb, getDb } from "@/lib/db";
 import {
+  identityMemberPreferences,
   identityMemberships,
+  identityOperations,
   identityPreferences,
+  identityWorkspacePreferences,
   identityWorkspaces,
   users,
 } from "@/lib/db/schema";
+import { decodeCursor, encodeCursor } from "@/modules/identity/domain/cursor";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 
 export async function bootstrap(): Promise<BootstrapDto> {
   const actor = await provisionActor();
-  const db = getDb();
+  return bootstrapWithDb(getDb(), actor);
+}
+
+export async function bootstrapWithDb(
+  db: AppDb,
+  actor: Actor,
+): Promise<BootstrapDto> {
   return db.transaction(async (tx) => {
     await tx
       .insert(identityPreferences)
       .values({ userId: actor.userId })
       .onConflictDoNothing();
+    await tx.execute(
+      sql`select user_id from identity_preferences where user_id = ${actor.userId} for update`,
+    );
     const memberships = await tx
       .select({
         id: identityWorkspaces.id,
@@ -123,7 +136,11 @@ export async function bootstrap(): Promise<BootstrapDto> {
     };
     const next =
       memberships.length > 100
-        ? encodeCursor(memberships[99].joinedAt, memberships[99].id)
+        ? encodeCursor(
+            "workspaces",
+            memberships[99].joinedAt,
+            memberships[99].id,
+          )
         : null;
     return {
       actor: dto,
@@ -134,17 +151,13 @@ export async function bootstrap(): Promise<BootstrapDto> {
     };
   });
 }
-function encodeCursor(date: Date, id: string) {
-  return Buffer.from(
-    JSON.stringify({ v: 1, kind: "workspaces", t: date.toISOString(), id }),
-  ).toString("base64url");
-}
 export async function listWorkspaces(
   actor: Actor,
   cursor?: string,
+  pageLimit = 25,
 ): Promise<Page<WorkspaceSummary>> {
   const db = getDb();
-  const params = cursor ? decodeCursor(cursor) : null;
+  const params = decodeCursor(cursor, "workspaces");
   const where = params
     ? and(
         eq(identityMemberships.userId, actor.userId),
@@ -165,8 +178,8 @@ export async function listWorkspaces(
     )
     .where(where)
     .orderBy(asc(identityMemberships.joinedAt), asc(identityWorkspaces.id))
-    .limit(101);
-  const items = rows.slice(0, 100).map(
+    .limit(pageLimit + 1);
+  const items = rows.slice(0, pageLimit).map(
     (r): WorkspaceSummary => ({
       id: r.id,
       name: r.name,
@@ -175,27 +188,24 @@ export async function listWorkspaces(
     }),
   );
   const nextCursor =
-    rows.length > 100 ? encodeCursor(rows[99].joinedAt, rows[99].id) : null;
+    rows.length > pageLimit
+      ? encodeCursor(
+          "workspaces",
+          rows[pageLimit - 1].joinedAt,
+          rows[pageLimit - 1].id,
+        )
+      : null;
   return { items, nextCursor };
 }
-function decodeCursor(raw: string) {
-  if (raw.length > 256)
-    throw new IdentityError("VALIDATION_ERROR", "Invalid cursor.");
-  try {
-    const c = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
-    if (
-      c.v !== 1 ||
-      c.kind !== "workspaces" ||
-      !Number.isFinite(Date.parse(c.t)) ||
-      !/^[0-9a-f-]{36}$/i.test(c.id)
-    )
-      throw Error();
-    return { t: new Date(c.t).toISOString(), id: c.id as string };
-  } catch {
-    throw new IdentityError("VALIDATION_ERROR", "Invalid cursor.");
-  }
-}
 export async function createWorkspace(
+  actor: Actor,
+  input: { name: string; operationId: string },
+): Promise<WorkspaceSummary> {
+  return createWorkspaceWithDb(getDb(), actor, input);
+}
+
+export async function createWorkspaceWithDb(
+  db: AppDb,
   actor: Actor,
   input: { name: string; operationId: string },
 ): Promise<WorkspaceSummary> {
@@ -212,7 +222,7 @@ export async function createWorkspace(
       "Workspace name must contain 1–80 visible characters.",
     );
   const hash = createHash("sha256").update(normalized).digest("hex");
-  return getDb().transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     await tx
       .insert(identityPreferences)
       .values({ userId: actor.userId })
@@ -296,9 +306,3 @@ export async function createWorkspace(
     };
   });
 }
-
-import {
-  identityMemberPreferences,
-  identityOperations,
-  identityWorkspacePreferences,
-} from "@/lib/db/schema";

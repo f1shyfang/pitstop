@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -31,22 +32,21 @@ const Context = createContext<WorkspaceState | null>(null);
 type WorkspaceSnapshot = Omit<
   WorkspaceState,
   "selectWorkspace" | "refresh" | "clear" | "current"
->;
+> & { clerkSubject: string | null };
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { isLoaded, isSignedIn, userId: clerkUserId } = useAuth();
-  const [state, setState] = useState<
-    Omit<WorkspaceState, "selectWorkspace" | "refresh" | "clear" | "current">
-  >({
+  const clerkSubject = clerkUserId ?? null;
+  const [state, setState] = useState<WorkspaceSnapshot>({
     status: "loading",
     actor: null,
     workspaces: [],
     selectedWorkspace: null,
     preferenceVersion: 1,
     generation: 0,
+    clerkSubject,
   });
   const stateRef = useRef(state);
   stateRef.current = state;
-  const clerkSubject = clerkUserId ?? null;
   const fence = useRef(new WorkspaceFence(clerkSubject));
   fence.current.setSubject(clerkSubject);
   const clear = useCallback(() => {
@@ -58,20 +58,54 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       selectedWorkspace: null,
       preferenceVersion: 1,
       generation: stateRef.current.generation + 1,
+      clerkSubject,
     };
     stateRef.current = next;
     setState(next);
-  }, []);
+  }, [clerkSubject]);
+  const visibleState = useMemo<WorkspaceSnapshot>(
+    () =>
+      state.clerkSubject === clerkSubject
+        ? state
+        : {
+            ...state,
+            status: isLoaded && !isSignedIn ? "signed_out" : "loading",
+            actor: null,
+            workspaces: [],
+            selectedWorkspace: null,
+            preferenceVersion: 1,
+            generation: state.generation + 1,
+            clerkSubject,
+          },
+    [clerkSubject, isLoaded, isSignedIn, state],
+  );
   const refresh = useCallback(async () => {
     const token = fence.current.begin(clerkSubject);
     if (!isLoaded || !isSignedIn || !clerkSubject) {
       clear();
       return;
     }
+    const base: WorkspaceSnapshot =
+      stateRef.current.clerkSubject === clerkSubject
+        ? stateRef.current
+        : {
+            ...stateRef.current,
+            status: "loading",
+            actor: null,
+            workspaces: [],
+            selectedWorkspace: null,
+            preferenceVersion: 1,
+            generation: stateRef.current.generation + 1,
+            clerkSubject,
+          };
     const loading: WorkspaceSnapshot = {
-      ...stateRef.current,
+      ...base,
       status: "loading",
-      generation: stateRef.current.generation + 1,
+      actor: null,
+      workspaces: [],
+      selectedWorkspace: null,
+      generation: base.generation + 1,
+      clerkSubject,
     };
     stateRef.current = loading;
     setState(loading);
@@ -103,6 +137,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         selectedWorkspace: selected,
         preferenceVersion: data.preferenceVersion,
         generation: stateRef.current.generation + 1,
+        clerkSubject,
       };
       stateRef.current = ready;
       setState(ready);
@@ -115,6 +150,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         workspaces: [],
         selectedWorkspace: null,
         generation: stateRef.current.generation + 1,
+        clerkSubject,
       };
       stateRef.current = failed;
       setState(failed);
@@ -126,6 +162,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const selectWorkspace = useCallback(
     async (id: string) => {
       const before = stateRef.current;
+      if (
+        !fence.current.isSubject(clerkSubject) ||
+        before.clerkSubject !== clerkSubject ||
+        before.status !== "ready"
+      )
+        throw new Error("Workspace context is not ready.");
       const row = before.workspaces.find((item) => item.id === id);
       if (!row) throw new Error("Workspace is not available to this account.");
       if (before.selectedWorkspace?.id === id) return;
@@ -134,6 +176,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const expectedGeneration = before.generation + 1;
       const switching: WorkspaceSnapshot = {
         ...before,
+        status: "loading",
         selectedWorkspace: row,
         generation: expectedGeneration,
       };
@@ -159,6 +202,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           throw new DOMException("Workspace context changed.", "AbortError");
         const selected: WorkspaceSnapshot = {
           ...stateRef.current,
+          status: "ready",
           preferenceVersion: result.preferences.version,
           generation: stateRef.current.generation + 1,
         };
@@ -171,17 +215,26 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         throw error;
       }
     },
-    [refresh],
+    [clerkSubject, refresh],
   );
   const current = () => ({
-    ...stateRef.current,
+    ...(fence.current.isSubject(clerkSubject) &&
+    stateRef.current.clerkSubject === clerkSubject
+      ? stateRef.current
+      : {
+          ...visibleState,
+          status: "loading" as const,
+          actor: null,
+          workspaces: [],
+          selectedWorkspace: null,
+        }),
     selectWorkspace,
     refresh,
     clear,
     current,
   });
   const value: WorkspaceState = {
-    ...state,
+    ...visibleState,
     selectWorkspace,
     refresh,
     clear,

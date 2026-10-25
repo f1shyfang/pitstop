@@ -2,8 +2,10 @@ import "server-only";
 import { z } from "zod";
 import {
   assertSuccess,
+  ProviderRequestUnknownError,
   type ProviderTransport,
   responseJson,
+  responseText,
 } from "../transport";
 import { chunkRange, type ProviderEvidence } from "./contracts";
 
@@ -16,16 +18,19 @@ export function tiktokUploadChunks(
   if (!Number.isSafeInteger(size) || size < 1)
     throw new RangeError("Video size is invalid.");
   if (size < TIKTOK_CHUNK_BYTES) return [chunkRange(0, size, size)];
-  const count = Math.floor(size / TIKTOK_CHUNK_BYTES);
-  const nominalBytes = Math.floor(size / count);
-  if (nominalBytes > TIKTOK_MAX_MERGED_TAIL_BYTES)
-    throw new RangeError(
-      "TikTok merged upload tail is outside the supported range.",
-    );
+  const fullChunks = Math.floor(size / TIKTOK_CHUNK_BYTES);
+  const tail = size % TIKTOK_CHUNK_BYTES;
+  if (tail > 0 && fullChunks === 0) return [chunkRange(0, size, size)];
+  const count = fullChunks;
   const chunks = [];
   let start = 0;
-  while (start < size) {
-    const length = Math.min(nominalBytes, size - start);
+  for (let index = 0; index < count; index += 1) {
+    const length =
+      TIKTOK_CHUNK_BYTES + (tail > 0 && index === count - 1 ? tail : 0);
+    if (length > TIKTOK_MAX_MERGED_TAIL_BYTES)
+      throw new RangeError(
+        "TikTok merged upload tail is outside the supported range.",
+      );
     chunks.push(chunkRange(start, length, size));
     start += length;
   }
@@ -33,6 +38,7 @@ export function tiktokUploadChunks(
 }
 
 const initResponse = z.object({
+  error: z.object({ code: z.string() }),
   data: z.object({
     publish_id: z.string().min(1),
     upload_url: z.string().url().optional(),
@@ -47,17 +53,59 @@ export async function tiktokInitialize(
     title: string;
     privacyLevel: "PUBLIC_TO_EVERYONE";
     mode: "direct" | "inbox";
+    disclosures?: Readonly<{
+      isAigc?: boolean;
+      brandContentToggle?: boolean;
+      brandOrganicToggle?: boolean;
+    }>;
+    requiredDisclosures?: readonly string[];
   },
 ) {
+  const disclosureFields: Readonly<
+    Record<string, keyof NonNullable<typeof input.disclosures>>
+  > = {
+    synthetic_media: "isAigc",
+    brand_content: "brandContentToggle",
+    brand_organic: "brandOrganicToggle",
+  };
+  if (
+    input.requiredDisclosures?.some(
+      (disclosure) =>
+        input.mode !== "direct" ||
+        !disclosureFields[disclosure] ||
+        input.disclosures?.[disclosureFields[disclosure]!] === undefined,
+    )
+  )
+    throw new Error("TikTok cannot represent an approved disclosure.");
   const chunks = tiktokUploadChunks(input.videoSize);
-  const endpoint = input.mode === "inbox" ? "video/inbox/" : "video/";
+  const endpoint = input.mode === "inbox" ? "inbox/video/" : "video/";
   const response = await transport.request("tiktok", {
     url: `https://open.tiktokapis.com/v2/post/publish/${endpoint}init/`,
     method: "POST",
     token: input.token,
     headers: { "Content-Type": "application/json; charset=UTF-8" },
     body: JSON.stringify({
-      post_info: { title: input.title, privacy_level: input.privacyLevel },
+      ...(input.mode === "direct"
+        ? {
+            post_info: {
+              title: input.title,
+              privacy_level: input.privacyLevel,
+              ...(input.disclosures?.isAigc === undefined
+                ? {}
+                : { is_aigc: input.disclosures.isAigc }),
+              ...(input.disclosures?.brandContentToggle === undefined
+                ? {}
+                : {
+                    brand_content_toggle: input.disclosures.brandContentToggle,
+                  }),
+              ...(input.disclosures?.brandOrganicToggle === undefined
+                ? {}
+                : {
+                    brand_organic_toggle: input.disclosures.brandOrganicToggle,
+                  }),
+            },
+          }
+        : {}),
       source_info: {
         source: "FILE_UPLOAD",
         video_size: input.videoSize,
@@ -68,13 +116,98 @@ export async function tiktokInitialize(
   });
   await assertSuccess(response);
   const result = initResponse.safeParse(await responseJson(response));
-  if (!result.success)
+  if (!result.success || result.data.error.code !== "ok")
     throw new Error(
       "TikTok initialization response omitted the publish identifier.",
     );
   const uploadUrl = result.data.data.upload_url;
   if (uploadUrl) new URL(uploadUrl); // Transport enforces allowed provider hosts at transfer time.
   return { publishId: result.data.data.publish_id, uploadUrl, chunks };
+}
+
+function publicTikTokIds(raw: string): string[] | null {
+  const match = raw.match(
+    /"publicaly_available_post_id"\s*:\s*\[([^\]]*)\]/,
+  );
+  if (!match) return null;
+  const source = match[1]?.trim() ?? "";
+  if (!source) return [];
+  const ids: string[] = [];
+  let remaining = source;
+  while (remaining) {
+    const item = remaining.match(/^\s*(?:"([^"\\]{1,128})"|([0-9]{1,20}))\s*(,|$)/);
+    if (!item) return null;
+    const id = item[1] ?? item[2];
+    if (!id) return null;
+    ids.push(id);
+    if (ids.length > 100) return null;
+    remaining = item[3] === "," ? remaining.slice(item[0].length) : "";
+  }
+  return ids;
+}
+
+export async function tiktokFetchPostStatus(
+  transport: ProviderTransport,
+  input: { token: string; publishId: string },
+): Promise<ProviderEvidence & { publicIds: readonly string[] }> {
+  const response = await transport.request("tiktok", {
+    url: "https://open.tiktokapis.com/v2/post/publish/status/fetch/",
+    method: "POST",
+    token: input.token,
+    headers: { "Content-Type": "application/json; charset=UTF-8" },
+    body: JSON.stringify({ publish_id: input.publishId }),
+  });
+  await assertSuccess(response);
+  const body = await responseText(response);
+  let value: unknown;
+  try {
+    value = JSON.parse(body) as unknown;
+  } catch {
+    return {
+      kind: "unknown",
+      externalId: null,
+      public: false,
+      reason: "tiktok_status_malformed",
+      publicIds: [],
+    };
+  }
+  const parsed = z
+    .object({
+      error: z.object({ code: z.string() }),
+      data: z.object({
+        publish_id: z.string().optional(),
+        status: z.string(),
+      }),
+    })
+    .safeParse(value);
+  if (
+    !parsed.success ||
+    parsed.data.error.code !== "ok" ||
+    (parsed.data.data.publish_id !== undefined &&
+      parsed.data.data.publish_id !== input.publishId)
+  )
+    return {
+      kind: "unknown",
+      externalId: null,
+      public: false,
+      reason: "tiktok_status_unverified",
+      publicIds: [],
+    };
+  const publicIds = publicTikTokIds(body);
+  if (publicIds === null)
+    return {
+      kind: "unknown",
+      externalId: null,
+      public: false,
+      reason: "tiktok_public_ids_malformed",
+      publicIds: [],
+    };
+  const evidence = tiktokEvidence({
+    status: parsed.data.data.status,
+    publicPostId: publicIds[0],
+    inboxHandoff: parsed.data.data.status === "SEND_TO_USER_INBOX",
+  });
+  return { ...evidence, publicIds };
 }
 
 export async function tiktokUploadChunk(
@@ -107,18 +240,29 @@ export async function tiktokUploadChunk(
       { type: "video/mp4" },
     ),
   });
-  if (
-    response.status !== 206 &&
-    response.status !== 201 &&
-    response.status !== 200
-  )
+  const expectedStatus = input.chunk.final ? 201 : 206;
+  if (response.status !== expectedStatus) {
+    if (response.status >= 200 && response.status < 300)
+      throw new ProviderRequestUnknownError();
     await assertSuccess(response);
+    throw new ProviderRequestUnknownError();
+  }
   const acknowledged =
     response.headers.get("content-range") ?? response.headers.get("range");
-  if (acknowledged && !acknowledged.includes(String(input.chunk.endInclusive)))
-    throw new Error("TikTok acknowledged an unexpected upload range.");
+  if (!input.chunk.final) {
+    const parsed = acknowledged?.match(
+      /^(?:bytes[= ]?)?(\d+)-(\d+)(?:\/(\d+|\*))?$/i,
+    );
+    if (
+      !parsed ||
+      Number(parsed[1]) !== 0 ||
+      Number(parsed[2]) !== input.chunk.endInclusive ||
+      parsed[3] !== String(input.chunk.total)
+    )
+      throw new ProviderRequestUnknownError();
+  }
   return {
-    complete: response.status === 201 || response.status === 200,
+    complete: input.chunk.final,
     acknowledgedRange: acknowledged,
   };
 }

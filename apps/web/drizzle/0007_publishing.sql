@@ -30,6 +30,26 @@ CREATE TABLE IF NOT EXISTS publishing_credentials (
   UNIQUE (workspace_id,id),
   FOREIGN KEY (workspace_id,account_id) REFERENCES publishing_accounts(workspace_id,id) ON DELETE CASCADE
 );
+-- Generic opaque credential vault shared by Publishing and approved consumers.
+-- subject_ref is an opaque domain-owned binding; it intentionally has no FK to
+-- publishing_accounts so adjacent domains do not depend on social accounts.
+CREATE TABLE IF NOT EXISTS publishing_credential_vault (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL REFERENCES identity_workspaces(id) ON DELETE CASCADE,
+  provider text NOT NULL CHECK (length(provider) BETWEEN 1 AND 64),
+  purpose text NOT NULL CHECK (length(purpose) BETWEEN 1 AND 32),
+  subject_ref text NOT NULL CHECK (length(subject_ref) BETWEEN 1 AND 256),
+  key_id text NOT NULL CHECK (length(key_id) BETWEEN 1 AND 64),
+  payload_version integer NOT NULL DEFAULT 1 CHECK (payload_version = 1),
+  sealed_payload bytea NOT NULL,
+  expires_at timestamptz,
+  revoked_at timestamptz,
+  revision integer NOT NULL DEFAULT 1 CHECK (revision > 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (workspace_id,id)
+);
+CREATE INDEX IF NOT EXISTS publishing_credential_vault_binding_idx ON publishing_credential_vault(workspace_id,provider,purpose,subject_ref,revoked_at);
 ALTER TABLE publishing_accounts DROP CONSTRAINT IF EXISTS publishing_accounts_credential_fk;
 ALTER TABLE publishing_accounts ADD CONSTRAINT publishing_accounts_credential_fk FOREIGN KEY (workspace_id,credential_id) REFERENCES publishing_credentials(workspace_id,id) DEFERRABLE INITIALLY DEFERRED;
 
@@ -78,13 +98,19 @@ CREATE TABLE IF NOT EXISTS publishing_placement_snapshots (
   creative_version_id uuid NOT NULL,
   media_id uuid NOT NULL,
   media_sha256 text NOT NULL CHECK (media_sha256 ~ '^[0-9a-fA-F]{64}$'),
+  media_bytes bigint NOT NULL CHECK (media_bytes > 0),
+  media_content_type text NOT NULL,
   account_id uuid NOT NULL,
   mode text NOT NULL CHECK (mode IN ('tiktok_direct','tiktok_inbox','instagram_reels','youtube_shorts','linkedin_video')),
   caption text NOT NULL CHECK (length(caption) <= 5000),
   audience text NOT NULL CHECK (audience IN ('public','private','unknown','inbox_user_choice')),
   disclosures jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(disclosures)='array'),
+  disclosure_policy_revision integer NOT NULL CHECK (disclosure_policy_revision > 0),
+  source_revision integer NOT NULL CHECK (source_revision > 0),
+  provider_options jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(provider_options)='object'),
   scheduled_at timestamptz NOT NULL,
   time_zone text NOT NULL,
+  chosen_offset text NOT NULL,
   snapshot_digest text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (workspace_id,placement_id,revision),
@@ -114,7 +140,9 @@ CREATE TABLE IF NOT EXISTS publishing_jobs (
   workspace_id uuid NOT NULL REFERENCES identity_workspaces(id) ON DELETE CASCADE,
   placement_id uuid NOT NULL,
   initiator_user_id uuid NOT NULL REFERENCES users(id),
+  job_kind text NOT NULL DEFAULT 'publish' CHECK (job_kind IN ('publish','reconcile','settlement','oauth_maintenance')),
   status text NOT NULL DEFAULT 'ready' CHECK (status IN ('ready','leased','waiting','complete','attention')),
+  reason text,
   not_before timestamptz NOT NULL,
   lease_until timestamptz,
   fence bigint NOT NULL DEFAULT 0,

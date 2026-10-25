@@ -134,7 +134,20 @@ export async function listMembers(
       )
       .orderBy(asc(identityMemberships.joinedAt), asc(identityMemberships.id))
       .limit(pageLimit + 1);
-    if (!rows.length) throw notFound();
+    if (!rows.length) {
+      const [authorized] = await tx
+        .select({ id: identityMemberships.id })
+        .from(identityMemberships)
+        .where(
+          and(
+            eq(identityMemberships.workspaceId, id),
+            eq(identityMemberships.userId, actor.userId),
+          ),
+        )
+        .limit(1);
+      if (!authorized) throw notFound();
+      return { items: [], nextCursor: null };
+    }
     const pageRows = rows.slice(0, pageLimit);
     return {
       items: pageRows.map((r) => ({

@@ -11,6 +11,7 @@ import {
   ensurePublishingAuditActionsRegistered,
 } from "./infrastructure/audit";
 import { PublishingRepository } from "./infrastructure/repository";
+import { publishingKeyringFromEnvironment } from "./infrastructure/secrets";
 
 const providerByMode: Readonly<Record<PublishingMode, string>> = {
   tiktok_direct: "tiktok",
@@ -24,6 +25,7 @@ const configKeys: Readonly<Record<string, readonly string[]>> = {
     "TIKTOK_CLIENT_KEY",
     "TIKTOK_CLIENT_SECRET",
     "PUBLISHING_KEYRING_ACTIVE_ID",
+    "PUBLISHING_KEYRING_KEYS",
     "APP_ORIGIN",
   ],
   instagram: [
@@ -31,12 +33,14 @@ const configKeys: Readonly<Record<string, readonly string[]>> = {
     "META_APP_SECRET",
     "META_GRAPH_VERSION",
     "PUBLISHING_KEYRING_ACTIVE_ID",
+    "PUBLISHING_KEYRING_KEYS",
     "APP_ORIGIN",
   ],
   youtube: [
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
     "PUBLISHING_KEYRING_ACTIVE_ID",
+    "PUBLISHING_KEYRING_KEYS",
     "APP_ORIGIN",
   ],
   linkedin: [
@@ -44,22 +48,27 @@ const configKeys: Readonly<Record<string, readonly string[]>> = {
     "LINKEDIN_CLIENT_SECRET",
     "LINKEDIN_VERSION",
     "PUBLISHING_KEYRING_ACTIVE_ID",
+    "PUBLISHING_KEYRING_KEYS",
     "APP_ORIGIN",
   ],
 };
 
-const modeScopes: Readonly<Record<PublishingMode, readonly string[]>> = {
-  tiktok_direct: ["video.publish"],
-  tiktok_inbox: ["video.upload"],
-  instagram_reels: ["instagram_basic", "instagram_content_publish"],
-  youtube_shorts: ["https://www.googleapis.com/auth/youtube.upload"],
-  linkedin_video: ["w_member_social", "w_organization_social"],
+const modeScopeGroups: Readonly<
+  Record<PublishingMode, readonly (readonly string[])[]>
+> = {
+  tiktok_direct: [["video.publish"]],
+  tiktok_inbox: [["video.upload"]],
+  instagram_reels: [["instagram_basic"], ["instagram_content_publish"]],
+  youtube_shorts: [["https://www.googleapis.com/auth/youtube.upload"]],
+  linkedin_video: [["w_member_social", "w_organization_social"]],
 };
 
 function providerConfigured(provider: string): boolean {
   const keys = configKeys[provider];
   return Boolean(
-    keys?.length && keys.every((key) => Boolean(process.env[key])),
+    keys?.length &&
+      keys.every((key) => Boolean(process.env[key])) &&
+      publishingKeyringFromEnvironment(),
   );
 }
 
@@ -68,7 +77,19 @@ function capabilities(
   status: string,
   grantedScopes: readonly string[],
   modeCapabilities: Record<string, unknown>,
+  credential: {
+    keyId: string | null;
+    expiresAt: Date | null;
+    revokedAt: Date | null;
+  },
 ) {
+  const credentialReady = Boolean(
+    credential.keyId &&
+      credential.revokedAt === null &&
+      credential.expiresAt &&
+      credential.expiresAt.getTime() > Date.now() &&
+      credential.keyId === process.env.PUBLISHING_KEYRING_ACTIVE_ID,
+  );
   const modes = Object.entries(providerByMode)
     .filter(([, modeProvider]) => modeProvider === provider)
     .map(([mode]) => mode as PublishingMode);
@@ -76,21 +97,28 @@ function capabilities(
     mode,
     available:
       status === "connected" &&
+      credentialReady &&
       providerConfigured(provider) &&
       modeCapabilities[mode] === true &&
-      modeScopes[mode].every((scope) => grantedScopes.includes(scope)),
+      modeScopeGroups[mode].every((group) =>
+        group.some((scope) => grantedScopes.includes(scope)),
+      ),
     reason:
       status !== "connected"
         ? status === "disabled"
           ? "disabled"
           : "reconnect_required"
-        : !providerConfigured(provider)
-          ? "provider_unconfigured"
-          : modeCapabilities[mode] !== true
-            ? "unsupported"
-            : !modeScopes[mode].every((scope) => grantedScopes.includes(scope))
-              ? "insufficient_grant"
-              : "ready",
+        : !credentialReady
+          ? "reconnect_required"
+          : !providerConfigured(provider)
+            ? "provider_unconfigured"
+            : modeCapabilities[mode] !== true
+              ? "unsupported"
+              : !modeScopeGroups[mode].every((group) =>
+                    group.some((scope) => grantedScopes.includes(scope)),
+                  )
+                ? "insufficient_grant"
+                : "ready",
   }));
 }
 
@@ -124,6 +152,11 @@ export async function listAccounts(workspaceId: string) {
         account.status,
         account.grantedScopes,
         account.modeCapabilities as Record<string, unknown>,
+        {
+          keyId: account.credentialKeyId,
+          expiresAt: account.credentialExpiresAt,
+          revokedAt: account.credentialRevokedAt,
+        },
       ),
     }));
   })();

@@ -46,4 +46,40 @@ describe("loadServerEnv", () => {
         "postgres://user:pass@db.example.com:5432/app?sslmode=verify-full",
     });
   });
+
+  it("accepts only the documented invitation delivery modes", () => {
+    const common = {
+      DATABASE_URL: "postgres://user:pass@localhost:5432/app",
+    };
+    expect(
+      loadServerEnv({ ...common, INVITATION_DELIVERY: "disabled" })
+        .INVITATION_DELIVERY,
+    ).toBe("disabled");
+    expect(
+      loadServerEnv({ ...common, INVITATION_DELIVERY: "clerk" })
+        .INVITATION_DELIVERY,
+    ).toBe("clerk");
+    expect(() =>
+      loadServerEnv({ ...common, INVITATION_DELIVERY: "true" }),
+    ).toThrow();
+  });
+
+  it("normalizes blank optional secrets and URLs in copied environment files", () => {
+    expect(
+      loadServerEnv({
+        DATABASE_URL: "postgres://user:pass@localhost:5432/app",
+        APP_ORIGIN: "",
+        CLERK_SECRET_KEY: "",
+        INVITATION_SIGNING_KEYS: "",
+        INVITATION_ACTIVE_KEY_ID: "",
+        INTERNAL_JOB_TOKEN: "",
+      }),
+    ).toMatchObject({
+      APP_ORIGIN: undefined,
+      CLERK_SECRET_KEY: undefined,
+      INVITATION_SIGNING_KEYS: undefined,
+      INVITATION_ACTIVE_KEY_ID: undefined,
+      INTERNAL_JOB_TOKEN: undefined,
+    });
+  });
 });

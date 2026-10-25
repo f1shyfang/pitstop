@@ -1,5 +1,8 @@
 import {
+  bigint,
   boolean,
+  customType,
+  foreignKey,
   integer,
   jsonb,
   pgTable,
@@ -9,8 +12,13 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { identityWorkspaces } from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
+
+const binary = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+});
 
 export const publishingAccounts = pgTable(
   "publishing_accounts",
@@ -77,6 +85,402 @@ export const publishingPlacements = pgTable(
     ),
   ],
 );
+
+export const publishingPlacementSnapshots = pgTable(
+  "publishing_placement_snapshots",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    placementId: uuid("placement_id").notNull(),
+    revision: integer("revision").notNull(),
+    creativeVersionId: uuid("creative_version_id").notNull(),
+    mediaId: uuid("media_id").notNull(),
+    mediaSha256: text("media_sha256").notNull(),
+    mediaBytes: bigint("media_bytes", { mode: "number" }).notNull(),
+    mediaContentType: text("media_content_type").notNull(),
+    accountId: uuid("account_id").notNull(),
+    mode: text("mode").notNull(),
+    caption: text("caption").notNull(),
+    audience: text("audience").notNull(),
+    disclosures: jsonb("disclosures").notNull().default([]),
+    disclosurePolicyRevision: integer("disclosure_policy_revision").notNull(),
+    sourceRevision: integer("source_revision").notNull(),
+    providerOptions: jsonb("provider_options").notNull().default({}),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    timeZone: text("time_zone").notNull(),
+    chosenOffset: text("chosen_offset").notNull(),
+    snapshotDigest: text("snapshot_digest").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.workspaceId, table.placementId, table.revision],
+    }),
+    foreignKey({
+      columns: [table.workspaceId, table.placementId],
+      foreignColumns: [
+        publishingPlacements.workspaceId,
+        publishingPlacements.id,
+      ],
+    }),
+    foreignKey({
+      columns: [table.workspaceId, table.accountId],
+      foreignColumns: [publishingAccounts.workspaceId, publishingAccounts.id],
+    }),
+  ],
+);
+
+export const publishingReviews = pgTable(
+  "publishing_reviews",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    placementId: uuid("placement_id").notNull(),
+    revision: integer("revision").notNull(),
+    reviewerId: uuid("reviewer_id")
+      .notNull()
+      .references(() => users.id),
+    approvedDigest: text("approved_digest").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.workspaceId, table.placementId, table.revision],
+    }),
+    foreignKey({
+      columns: [table.workspaceId, table.placementId, table.revision],
+      foreignColumns: [
+        publishingPlacementSnapshots.workspaceId,
+        publishingPlacementSnapshots.placementId,
+        publishingPlacementSnapshots.revision,
+      ],
+    }),
+  ],
+);
+
+export const publishingCredentials = pgTable("publishing_credentials", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => identityWorkspaces.id, { onDelete: "cascade" }),
+  accountId: uuid("account_id").notNull(),
+  keyId: text("key_id").notNull(),
+  sealedPayload: binary("sealed_payload").notNull(),
+  payloadVersion: integer("payload_version").notNull().default(1),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  revision: integer("revision").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const publishingCredentialVault = pgTable(
+  "publishing_credential_vault",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => identityWorkspaces.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    purpose: text("purpose").notNull(),
+    subjectRef: text("subject_ref").notNull(),
+    keyId: text("key_id").notNull(),
+    payloadVersion: integer("payload_version").notNull().default(1),
+    sealedPayload: binary("sealed_payload").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revision: integer("revision").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+);
+
+export const publishingOAuthFlows = pgTable("publishing_connections_oauth", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => identityWorkspaces.id, { onDelete: "cascade" }),
+  actorUserId: uuid("actor_user_id")
+    .notNull()
+    .references(() => users.id),
+  provider: text("provider").notNull(),
+  stateHash: text("state_hash").notNull().unique(),
+  status: text("status").notNull(),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  encryptedCandidate: binary("encrypted_candidate"),
+  reservationKey: uuid("reservation_key").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const publishingJobs = pgTable(
+  "publishing_jobs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => identityWorkspaces.id, { onDelete: "cascade" }),
+    placementId: uuid("placement_id").notNull(),
+    initiatorUserId: uuid("initiator_user_id")
+      .notNull()
+      .references(() => users.id),
+    jobKind: text("job_kind").notNull().default("publish"),
+    status: text("status").notNull().default("ready"),
+    reason: text("reason"),
+    notBefore: timestamp("not_before", { withTimezone: true }).notNull(),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    fence: bigint("fence", { mode: "number" }).notNull().default(0),
+    effectStartedAt: timestamp("effect_started_at", { withTimezone: true }),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.workspaceId, table.placementId],
+      foreignColumns: [
+        publishingPlacements.workspaceId,
+        publishingPlacements.id,
+      ],
+    }),
+  ],
+);
+
+export const publishingFeedEvents = pgTable(
+  "publishing_feed_events",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => identityWorkspaces.id, { onDelete: "cascade" }),
+    sequence: bigint("sequence", { mode: "bigint" }).notNull(),
+    placementId: uuid("placement_id").notNull(),
+    observationId: uuid("observation_id"),
+    state: text("state").notNull(),
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.sequence] }),
+    foreignKey({
+      columns: [table.workspaceId, table.placementId],
+      foreignColumns: [
+        publishingPlacements.workspaceId,
+        publishingPlacements.id,
+      ],
+    }),
+  ],
+);
+
+export const publishingAttempts = pgTable(
+  "publishing_attempts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    placementId: uuid("placement_id").notNull(),
+    operationKey: uuid("operation_key").notNull(),
+    phase: text("phase").notNull(),
+    status: text("status").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("publishing_attempts_workspace_operation_phase_uq").on(
+      table.workspaceId,
+      table.operationKey,
+      table.phase,
+    ),
+    foreignKey({
+      columns: [table.workspaceId, table.placementId],
+      foreignColumns: [
+        publishingPlacements.workspaceId,
+        publishingPlacements.id,
+      ],
+    }),
+  ],
+);
+
+export const publishingOperationHeaders = pgTable(
+  "publishing_operation_headers",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    operationKey: uuid("operation_key").notNull(),
+    placementId: uuid("placement_id").notNull(),
+    bindingDigest: text("binding_digest").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.operationKey] }),
+    foreignKey({
+      columns: [table.workspaceId, table.placementId],
+      foreignColumns: [
+        publishingPlacements.workspaceId,
+        publishingPlacements.id,
+      ],
+    }),
+  ],
+);
+
+export const publishingOperationObservations = pgTable(
+  "publishing_operation_observations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    operationKey: uuid("operation_key").notNull(),
+    observationDigest: text("observation_digest").notNull(),
+    visibility: text("visibility").notNull(),
+    externalId: text("external_id"),
+    providerObservedAt: timestamp("provider_observed_at", { withTimezone: true }),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("publishing_observations_workspace_operation_digest_uq").on(
+      table.workspaceId,
+      table.operationKey,
+      table.observationDigest,
+    ),
+    unique("publishing_observations_workspace_operation_id_uq").on(
+      table.workspaceId,
+      table.operationKey,
+      table.id,
+    ),
+    foreignKey({
+      columns: [table.workspaceId, table.operationKey],
+      foreignColumns: [
+        publishingOperationHeaders.workspaceId,
+        publishingOperationHeaders.operationKey,
+      ],
+    }),
+  ],
+);
+
+export const publishingOperationCurrent = pgTable(
+  "publishing_operation_current",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    operationKey: uuid("operation_key").notNull(),
+    observationId: uuid("observation_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.operationKey] }),
+    foreignKey({
+      columns: [table.workspaceId, table.operationKey, table.observationId],
+      foreignColumns: [
+        publishingOperationObservations.workspaceId,
+        publishingOperationObservations.operationKey,
+        publishingOperationObservations.id,
+      ],
+    }),
+  ],
+);
+
+export const publishingEvidenceInbox = pgTable(
+  "publishing_evidence_inbox",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    jobId: uuid("job_id").notNull(),
+    fence: bigint("fence", { mode: "number" }).notNull(),
+    evidenceDigest: text("evidence_digest").notNull(),
+    redactedEvidence: jsonb("redacted_evidence").notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("publishing_evidence_workspace_job_fence_digest_uq").on(
+      table.workspaceId,
+      table.jobId,
+      table.fence,
+      table.evidenceDigest,
+    ),
+  ],
+);
+
+export const publishingAllowanceDays = pgTable(
+  "publishing_allowance_days",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    mode: text("mode").notNull(),
+    dayKey: text("day_key").notNull(),
+    timeZone: text("time_zone").notNull(),
+    reserved: integer("reserved").notNull().default(0),
+    unknown: integer("unknown").notNull().default(0),
+    consumed: integer("consumed").notNull().default(0),
+  },
+  (table) => [
+    primaryKey({
+      columns: [
+        table.workspaceId,
+        table.accountId,
+        table.mode,
+        table.dayKey,
+      ],
+    }),
+  ],
+);
+
+export const publishingAllowanceReservations = pgTable(
+  "publishing_allowance_reservations",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    placementId: uuid("placement_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    mode: text("mode").notNull(),
+    dayKey: text("day_key").notNull(),
+    state: text("state").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.placementId] }),
+  ],
+);
+
+export const publishingSettlements = pgTable(
+  "publishing_settlements",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    placementId: uuid("placement_id").notNull(),
+    providerOperationId: text("provider_operation_id").notNull(),
+    status: text("status").notNull(),
+    revision: integer("revision").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.placementId] }),
+  ],
+);
+
+export const publishingFeedHeads = pgTable("publishing_feed_heads", {
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => identityWorkspaces.id, { onDelete: "cascade" })
+    .primaryKey(),
+  nextSequence: bigint("next_sequence", { mode: "bigint" })
+    .notNull()
+    .default(sql`1`),
+});
 
 export const publishingPlatformRequests = pgTable(
   "publishing_platform_requests",

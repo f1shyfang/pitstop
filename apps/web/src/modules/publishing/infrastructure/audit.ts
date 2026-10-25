@@ -58,7 +58,16 @@ export function ensurePublishingAuditActionsRegistered(): void {
     "maintenance.adopted": { targetType: "maintenance", metadata: {} },
     "credential.accessed": {
       targetType: "credential",
-      metadata: { purpose: { kind: "enum", values: ["performance_metrics"] } },
+      metadata: {
+        purpose: {
+          kind: "enum",
+          values: ["publishing", "advertising", "performance"],
+        },
+        operation: {
+          kind: "enum",
+          values: ["read", "store", "rotate", "replace", "revoke"],
+        },
+      },
     },
     "platform.requested": {
       targetType: "platform_request",
@@ -91,7 +100,10 @@ export const publishingAuditMetadataSchemas = {
     .strict(),
   "publishing.maintenance.adopted": z.object({}).strict(),
   "publishing.credential.accessed": z
-    .object({ purpose: z.enum(["performance_metrics"]) })
+    .object({
+      purpose: z.enum(["publishing", "advertising", "performance"]),
+      operation: z.enum(["read", "store", "rotate", "replace", "revoke"]),
+    })
     .strict(),
   "publishing.platform.requested": z
     .object({

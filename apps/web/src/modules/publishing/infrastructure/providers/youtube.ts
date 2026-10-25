@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import {
   assertSuccess,
+  ProviderRequestUnknownError,
   type ProviderTransport,
   responseJson,
 } from "../transport";
@@ -32,10 +33,28 @@ export async function youtubeStartUpload(
     title: string;
     description: string;
     videoSize: number;
+    containsSyntheticMedia?: boolean;
+    hasPaidProductPlacement?: boolean;
+    requiredDisclosures?: readonly string[];
   },
 ) {
+  const disclosureFields: Readonly<Record<string, "synthetic" | "paid">> = {
+    synthetic_media: "synthetic",
+    paid_product_placement: "paid",
+  };
+  if (
+    input.requiredDisclosures?.some((disclosure) => {
+      const field = disclosureFields[disclosure];
+      return (
+        !field ||
+        (field === "synthetic" && input.containsSyntheticMedia === undefined) ||
+        (field === "paid" && input.hasPaidProductPlacement === undefined)
+      );
+    })
+  )
+    throw new Error("YouTube cannot represent an approved disclosure.");
   const response = await transport.request("youtube", {
-    url: "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
+    url: "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status,paidProductPlacementDetails",
     method: "POST",
     token: input.token,
     headers: {
@@ -45,7 +64,19 @@ export async function youtubeStartUpload(
     },
     body: JSON.stringify({
       snippet: { title: input.title, description: input.description },
-      status: { privacyStatus: "public" },
+      status: {
+        privacyStatus: "public",
+        ...(input.containsSyntheticMedia === undefined
+          ? {}
+          : { containsSyntheticMedia: input.containsSyntheticMedia }),
+      },
+      ...(input.hasPaidProductPlacement === undefined
+        ? {}
+        : {
+            paidProductPlacementDetails: {
+              hasPaidProductPlacement: input.hasPaidProductPlacement,
+            },
+          }),
     }),
   });
   await assertSuccess(response);
@@ -68,6 +99,7 @@ export async function youtubeUploadChunk(
   transport: ProviderTransport,
   input: {
     uploadUrl: string;
+    token: string;
     chunk: ReturnType<typeof chunkRange>;
     bytes: Uint8Array;
   },
@@ -82,6 +114,7 @@ export async function youtubeUploadChunk(
   const response = await transport.request("youtube", {
     url: input.uploadUrl,
     method: "PUT",
+    token: input.token,
     headers: {
       "Content-Type": "video/mp4",
       "Content-Length": String(input.chunk.length),
@@ -99,14 +132,28 @@ export async function youtubeUploadChunk(
   });
   if (response.status === 308) {
     const range = response.headers.get("range");
+    const parsed = range?.match(/^bytes=0-(\d+)$/);
+    const acknowledged = parsed ? Number(parsed[1]) : -1;
+    if (
+      range &&
+      (!parsed ||
+        !Number.isSafeInteger(acknowledged) ||
+        acknowledged < input.chunk.start ||
+        acknowledged > input.chunk.endInclusive)
+    )
+      throw new ProviderRequestUnknownError();
     return {
       complete: false,
-      nextStart: range ? Number(range.match(/-(\d+)$/)?.[1] ?? -1) + 1 : 0,
+      nextStart: range ? acknowledged + 1 : 0,
       videoId: null,
     };
   }
-  if (response.status !== 200 && response.status !== 201)
+  if (response.status !== 200 && response.status !== 201) {
+    if (response.status >= 200 && response.status < 300)
+      throw new ProviderRequestUnknownError();
     await assertSuccess(response);
+    throw new ProviderRequestUnknownError();
+  }
   const result = z
     .object({
       id: z.string().min(1),
@@ -122,6 +169,53 @@ export async function youtubeUploadChunk(
     nextStart: input.chunk.total,
     videoId: result.data.id,
   };
+}
+
+export async function youtubeProbeUpload(
+  transport: ProviderTransport,
+  input: { uploadUrl: string; token: string; totalBytes: number },
+) {
+  if (!Number.isSafeInteger(input.totalBytes) || input.totalBytes < 1)
+    throw new RangeError("YouTube resume probe size is invalid.");
+  const response = await transport.request("youtube", {
+    url: input.uploadUrl,
+    method: "PUT",
+    token: input.token,
+    headers: {
+      "Content-Length": "0",
+      "Content-Range": `bytes */${input.totalBytes}`,
+    },
+  });
+  if (response.status === 308) {
+    const range = response.headers.get("range");
+    const parsed = range?.match(/^bytes=0-(\d+)$/);
+    const acknowledged = parsed ? Number(parsed[1]) : -1;
+    if (
+      range &&
+      (!parsed ||
+        !Number.isSafeInteger(acknowledged) ||
+        acknowledged < 0 ||
+        acknowledged >= input.totalBytes)
+    )
+      throw new ProviderRequestUnknownError();
+    return {
+      complete: false,
+      nextStart: range ? acknowledged + 1 : 0,
+      videoId: null,
+    };
+  }
+  if (response.status === 200 || response.status === 201) {
+    const result = z
+      .object({ id: z.string().min(1) })
+      .safeParse(await responseJson(response));
+    if (!result.success) throw new ProviderRequestUnknownError();
+    return {
+      complete: true,
+      nextStart: input.totalBytes,
+      videoId: result.data.id,
+    };
+  }
+  throw new ProviderRequestUnknownError();
 }
 
 export async function youtubeVideoEvidence(
@@ -141,7 +235,10 @@ export async function youtubeVideoEvidence(
       items: z.array(
         z.object({
           id: z.string(),
-          status: z.object({ privacyStatus: z.string() }),
+          status: z.object({
+            privacyStatus: z.string(),
+            uploadStatus: z.string(),
+          }),
           processingDetails: z
             .object({ processingStatus: z.string() })
             .optional(),
@@ -159,12 +256,35 @@ export async function youtubeVideoEvidence(
       public: false,
       reason: "youtube_video_missing",
     };
-  if (item.status.privacyStatus !== "public")
+  if (
+    item.status.uploadStatus === "failed" ||
+    item.status.uploadStatus === "rejected"
+  )
     return {
       kind: "failed",
       externalId: item.id,
       public: false,
-      reason: "youtube_video_not_public",
+      reason: "youtube_upload_failed",
+    };
+  if (
+    item.status.uploadStatus !== "processed" &&
+    item.status.uploadStatus !== "uploaded"
+  )
+    return {
+      kind: "unknown",
+      externalId: item.id,
+      public: false,
+      reason: "youtube_upload_status_unrecognized",
+    };
+  if (
+    item.processingDetails?.processingStatus === "failed" ||
+    item.processingDetails?.processingStatus === "terminated"
+  )
+    return {
+      kind: "failed",
+      externalId: item.id,
+      public: false,
+      reason: "youtube_processing_failed",
     };
   if (item.processingDetails?.processingStatus !== "succeeded")
     return {
@@ -172,6 +292,13 @@ export async function youtubeVideoEvidence(
       externalId: item.id,
       public: false,
       reason: null,
+    };
+  if (item.status.privacyStatus !== "public")
+    return {
+      kind: "failed",
+      externalId: item.id,
+      public: false,
+      reason: "youtube_video_not_public",
     };
   return { kind: "public", externalId: item.id, public: true, reason: null };
 }

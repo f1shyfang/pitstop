@@ -25,4 +25,7 @@ export class WorkspaceFence {
   isCurrent(token: WorkspaceFenceToken): boolean {
     return token.epoch === this.epoch && token.subject === this.subject;
   }
+  isSubject(subject: string | null): boolean {
+    return this.subject === subject;
+  }
 }

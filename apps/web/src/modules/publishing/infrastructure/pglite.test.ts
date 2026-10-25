@@ -1,7 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, it } from "vitest";
+import type { AppTx } from "@/lib/db";
+import * as schema from "./schema";
+import { createDurableCredentialVault } from "./secrets";
+import { PublishingRepository } from "./repository";
 
 const migrationPath = fileURLToPath(
   new URL("../../../../drizzle/0007_publishing.sql", import.meta.url),
@@ -14,6 +19,7 @@ async function database() {
   await db.exec(`
     CREATE TABLE identity_workspaces(id uuid PRIMARY KEY, owner_user_id uuid NOT NULL);
     CREATE TABLE users(id uuid PRIMARY KEY);
+    CREATE TABLE identity_audit_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, actor_user_id uuid, actor_kind text NOT NULL, action text NOT NULL, target_type text NOT NULL, target_id text NOT NULL, metadata jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
     INSERT INTO identity_workspaces VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002');
     INSERT INTO users VALUES ('00000000-0000-4000-8000-000000000002');
     INSERT INTO users VALUES ('00000000-0000-4000-8000-000000000003');
@@ -72,5 +78,216 @@ describe("Publishing reserved migration 0007 in PGlite", () => {
       SELECT '00000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001',id
       FROM publishing_operation_observations WHERE observation_digest='processing'`),
     ).rejects.toThrow();
+  });
+
+  it("stores durable encrypted references, rotates keys, scopes bindings and revokes", async () => {
+    const db = await database();
+    const orm = drizzlePglite(db, { schema });
+    const keys = new Map([
+      ["key-v1", new Uint8Array(32).fill(11)],
+      ["key-v2", new Uint8Array(32).fill(22)],
+    ]);
+    const keyring = { getKey: async (id: string) => keys.get(id) ?? null };
+    const binding = {
+      workspaceId: "00000000-0000-4000-8000-000000000001",
+      provider: "meta_ads",
+      purpose: "advertising" as const,
+      subjectRef: "ad-account:opaque-1",
+    };
+    const payload = {
+      accessToken: "private-token-value",
+      refreshToken: null,
+      scopes: ["ads_read"],
+      expiresAt: "2026-10-25T01:00:00.000Z",
+    };
+    const actor = { actorUserId: null, actorKind: "system" as const };
+    const firstVault = createDurableCredentialVault(keyring, {
+      activeKeyId: "key-v1",
+      now: () => new Date("2026-10-25T00:00:00.000Z"),
+    });
+    const stored = await orm.transaction((tx) =>
+      firstVault.store(tx as unknown as AppTx, binding, payload, actor),
+    );
+    const raw = await db.query<{ sealed_payload: Uint8Array }>(
+      "SELECT sealed_payload FROM publishing_credential_vault WHERE id=$1",
+      [stored.credentialRef],
+    );
+    expect(
+      Buffer.from(raw.rows[0]!.sealed_payload).includes(
+        Buffer.from(payload.accessToken),
+      ),
+    ).toBe(false);
+    await expect(
+      orm.transaction((tx) =>
+        firstVault.load(tx as unknown as AppTx, binding, stored.credentialRef, actor),
+      ),
+    ).resolves.toMatchObject({ payload, revision: 1, keyId: "key-v1" });
+    await expect(
+      orm.transaction((tx) =>
+        firstVault.load(
+          tx as unknown as AppTx,
+          { ...binding, purpose: "publishing" },
+          stored.credentialRef,
+          actor,
+        ),
+      ),
+    ).resolves.toBeNull();
+    await expect(
+      orm.transaction((tx) =>
+        firstVault.load(
+          tx as unknown as AppTx,
+          { ...binding, subjectRef: "ad-account:foreign" },
+          stored.credentialRef,
+          actor,
+        ),
+      ),
+    ).resolves.toBeNull();
+    const rotatedVault = createDurableCredentialVault(keyring, {
+      activeKeyId: "key-v2",
+      now: () => new Date("2026-10-25T00:00:00.000Z"),
+    });
+    const rotated = await orm.transaction((tx) =>
+      rotatedVault.rotate(
+        tx as unknown as AppTx,
+        binding,
+        stored.credentialRef,
+        1,
+        actor,
+      ),
+    );
+    expect(rotated).toEqual({ revision: 2, keyId: "key-v2" });
+    await expect(
+      orm.transaction((tx) =>
+        rotatedVault.load(tx as unknown as AppTx, binding, stored.credentialRef, actor),
+      ),
+    ).resolves.toMatchObject({ payload, revision: 2, keyId: "key-v2" });
+    const expired = await orm.transaction((tx) =>
+      rotatedVault.store(
+        tx as unknown as AppTx,
+        { ...binding, subjectRef: "ad-account:expired" },
+        { ...payload, expiresAt: "2026-10-24T23:59:00.000Z" },
+        actor,
+      ),
+    );
+    await expect(
+      orm.transaction((tx) =>
+        rotatedVault.load(
+          tx as unknown as AppTx,
+          { ...binding, subjectRef: "ad-account:expired" },
+          expired.credentialRef,
+          actor,
+        ),
+      ),
+    ).resolves.toBeNull();
+    const tampered = await orm.transaction((tx) =>
+      firstVault.store(
+        tx as unknown as AppTx,
+        { ...binding, subjectRef: "ad-account:tampered" },
+        payload,
+        actor,
+      ),
+    );
+    await db.exec(
+      `UPDATE publishing_credential_vault SET sealed_payload=set_byte(sealed_payload,28,get_byte(sealed_payload,28)#1) WHERE id='${tampered.credentialRef}'`,
+    );
+    await expect(
+      orm.transaction((tx) =>
+        firstVault.load(
+          tx as unknown as AppTx,
+          { ...binding, subjectRef: "ad-account:tampered" },
+          tampered.credentialRef,
+          actor,
+        ),
+      ),
+    ).rejects.toThrow();
+    const missingKeyVault = createDurableCredentialVault(
+      { getKey: async (id: string) => (id === "key-v2" ? keys.get(id)! : null) },
+      { activeKeyId: "key-v2", now: () => new Date("2026-10-25T00:00:00.000Z") },
+    );
+    await expect(
+      orm.transaction((tx) =>
+        missingKeyVault.load(
+          tx as unknown as AppTx,
+          { ...binding, subjectRef: "ad-account:tampered" },
+          tampered.credentialRef,
+          actor,
+        ),
+      ),
+    ).rejects.toThrow(/key is unavailable/);
+    await orm.transaction((tx) =>
+      rotatedVault.revoke(tx as unknown as AppTx, binding, stored.credentialRef, actor),
+    );
+    await expect(
+      orm.transaction((tx) =>
+        rotatedVault.load(tx as unknown as AppTx, binding, stored.credentialRef, actor),
+      ),
+    ).resolves.toBeNull();
+    const audit = await db.query<{ action: string; target_type: string }>(
+      "SELECT action,target_type FROM identity_audit_events WHERE target_type='credential'",
+    );
+    expect(audit.rows.length).toBeGreaterThanOrEqual(6);
+    expect(audit.rows.every((row) => row.action === "publishing.credential.accessed")).toBe(true);
+  });
+
+  it("keeps immutable operation bindings and appends ordered deduplicated feed observations", async () => {
+    const db = await database();
+    await db.exec(`INSERT INTO publishing_placements(id,workspace_id,request_key,request_digest,created_by)
+      VALUES ('20000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','draft','00000000-0000-4000-8000-000000000002')`);
+    const orm = drizzlePglite(db, { schema });
+    const result = await orm.transaction(async (tx) => {
+      const repository = new PublishingRepository(
+        tx as unknown as AppTx,
+        "00000000-0000-4000-8000-000000000001",
+      );
+      const base = {
+        operationKey: "40000000-0000-4000-8000-000000000001",
+        placementId: "20000000-0000-4000-8000-000000000001",
+        bindingDigest: "immutable-binding",
+      };
+      const first = await repository.appendObservation({
+        ...base,
+        observationDigest: "processing-digest",
+        visibility: "processing",
+        externalId: null,
+        providerObservedAt: new Date("2026-10-25T00:00:02Z"),
+        reason: null,
+      });
+      const second = await repository.appendObservation({
+        ...base,
+        observationDigest: "public-digest",
+        visibility: "public",
+        externalId: "urn:provider:99",
+        providerObservedAt: new Date("2026-10-25T00:00:01Z"),
+        reason: null,
+      });
+      const duplicate = await repository.appendObservation({
+        ...base,
+        observationDigest: "public-digest",
+        visibility: "public",
+        externalId: "urn:provider:99",
+        providerObservedAt: new Date("2026-10-25T00:00:01Z"),
+        reason: null,
+      });
+      await expect(
+        repository.bindRemoteOperation({ ...base, bindingDigest: "changed" }),
+      ).rejects.toThrow(/immutable/);
+      return { first, second, duplicate, feed: await repository.listFeed({ after: BigInt(0), limit: 10 }) };
+    });
+    expect(result.first.sequence).toBe(BigInt(1));
+    expect(result.second.sequence).toBe(BigInt(2));
+    expect(result.duplicate.duplicate).toBe(true);
+    expect(result.feed.map((event) => event.state)).toEqual(["processing", "public"]);
+    expect(result.feed.map((event) => event.sequence)).toEqual([BigInt(1), BigInt(2)]);
+    const current = await db.query<{ visibility: string }>(
+      `SELECT o.visibility FROM publishing_operation_current c
+       JOIN publishing_operation_observations o ON o.workspace_id=c.workspace_id
+        AND o.operation_key=c.operation_key AND o.id=c.observation_id
+       WHERE c.operation_key='40000000-0000-4000-8000-000000000001'`,
+    );
+    expect(current.rows).toEqual([{ visibility: "public" }]);
+    const count = await db.query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM publishing_operation_observations",
+    );
+    expect(count.rows[0]?.count).toBe(2);
   });
 });

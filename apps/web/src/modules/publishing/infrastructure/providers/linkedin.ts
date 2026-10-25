@@ -10,6 +10,7 @@ import type { ProviderEvidence } from "./contracts";
 const initSchema = z.object({
   value: z.object({
     video: z.string().startsWith("urn:li:video:"),
+    uploadToken: z.string().max(2048),
     uploadInstructions: z
       .array(
         z.object({
@@ -36,6 +37,17 @@ function headers(apiVersion: string, token: string) {
     "X-Restli-Protocol-Version": "2.0.0",
     "Content-Type": "application/json",
   };
+}
+
+function validUploadedPartId(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value.length <= 2048 &&
+    ![...value].some((character) => {
+      const code = character.codePointAt(0) ?? 0;
+      return code < 32 || code === 127;
+    })
+  );
 }
 
 export async function linkedinInitializeVideo(
@@ -84,7 +96,19 @@ export async function linkedinInitializeVideo(
       return { ...instruction, length };
     },
   );
-  return { videoUrn: parsed.data.value.video, instructions };
+  let expectedFirstByte = 0;
+  for (const instruction of instructions) {
+    if (instruction.firstByte !== expectedFirstByte)
+      throw new Error("LinkedIn returned noncontiguous upload ranges.");
+    expectedFirstByte = instruction.lastByte + 1;
+  }
+  if (expectedFirstByte !== input.fileSizeBytes)
+    throw new Error("LinkedIn upload ranges do not cover the complete video.");
+  return {
+    videoUrn: parsed.data.value.video,
+    uploadToken: parsed.data.value.uploadToken,
+    instructions,
+  };
 }
 
 export async function linkedinUploadPart(
@@ -108,7 +132,6 @@ export async function linkedinUploadPart(
     url: input.instruction.uploadUrl,
     method: "PUT",
     headers: {
-      Authorization: `Bearer ${input.token}`,
       "Content-Type": "application/octet-stream",
       "Content-Length": String(input.bytes.byteLength),
       "Content-Range": `bytes ${input.instruction.firstByte}-${input.instruction.lastByte}/*`,
@@ -122,7 +145,7 @@ export async function linkedinUploadPart(
   });
   await assertSuccess(response);
   const etag = response.headers.get("etag")?.replace(/^"|"$/g, "");
-  if (!etag || !/^[A-Fa-f0-9]{16,128}$/.test(etag))
+  if (!etag || !validUploadedPartId(etag))
     throw new Error(
       "LinkedIn did not acknowledge an uploaded part with a valid ETag.",
     );
@@ -135,13 +158,15 @@ export async function linkedinFinalizeVideo(
     version: string;
     token: string;
     videoUrn: string;
+    uploadToken: string;
     etagsInUploadOrder: readonly string[];
   },
 ) {
   if (
     !input.etagsInUploadOrder.length ||
     input.etagsInUploadOrder.length > 100 ||
-    input.etagsInUploadOrder.some((etag) => !/^[A-Fa-f0-9]{16,128}$/.test(etag))
+    input.uploadToken.length > 2048 ||
+    input.etagsInUploadOrder.some((etag) => !validUploadedPartId(etag))
   )
     throw new Error("LinkedIn uploaded part receipts are invalid.");
   const response = await transport.request("linkedin", {
@@ -151,6 +176,7 @@ export async function linkedinFinalizeVideo(
     body: JSON.stringify({
       finalizeUploadRequest: {
         video: input.videoUrn,
+        uploadToken: input.uploadToken,
         uploadedPartIds: input.etagsInUploadOrder,
       },
     }),
@@ -189,8 +215,11 @@ export async function linkedinCreatePublicPost(
     authorUrn: string;
     videoUrn: string;
     caption: string;
+    requiredDisclosures?: readonly string[];
   },
 ) {
+  if (input.requiredDisclosures?.length)
+    throw new Error("LinkedIn cannot represent an approved disclosure.");
   if (!/^urn:li:(person|organization):[A-Za-z0-9_-]+$/.test(input.authorUrn))
     throw new Error("LinkedIn author binding is invalid.");
   const response = await transport.request("linkedin", {

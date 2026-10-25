@@ -21,8 +21,11 @@ export async function instagramCreateReel(
     instagramUserId: string;
     hostedVideoUrl: string;
     caption: string;
+    requiredDisclosures?: readonly string[];
   },
 ) {
+  if (input.requiredDisclosures?.length)
+    throw new Error("Instagram cannot represent an approved disclosure.");
   const url = new URL(
     `${graphBase(input.version)}/${encodeURIComponent(input.instagramUserId)}/media`,
   );
@@ -123,6 +126,7 @@ export async function instagramPublicEvidence(
     .safeParse(await responseJson(response));
   if (
     !parsed.success ||
+    parsed.data.id !== input.mediaId ||
     !parsed.data.permalink.startsWith("https://www.instagram.com/")
   )
     return {
