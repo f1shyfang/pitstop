@@ -31,3 +31,9 @@ Root also requested concurrency coverage invoke actual production application/re
 ## Planning 70be09e native checkpoint
 
 Ran the exact pinned postgres.integration.test.ts and 0005_planning.sql from an extracted checkpoint with installed dependencies and explicit localhost databases. PostgreSQL18.6: two tests executed, one passed and one failed. Schema, tenant FK and optimistic version checks passed. Actual repository concurrency test failed before competing writes: `TypeError: first.begin is not a function` at line106. postgres.js reserved connections do not expose begin. Root relayed correction to Planning for Luna implementation and Sol review; native concurrency remains unproven.
+
+Separate exact pinned extracted non-native Planning run: nine files,18tests passed. This does not clear native failure or unfinished composition/workflows.
+
+## Billing 7ecb09d native checkpoint
+
+Exact credit-ledger.postgres.integration.test.ts and0010_billing.sql ran on PostgreSQL18.6 in an isolated random schema in task-owned localhost slowlane_backend_20261025. One test executed, one passed. Independent real connections competed for insufficient credits; one reservation won and one rejected, resulting lot available3/reserved7; cross-workspace replay conflict rejected. Authorization port is stubbed in this test, so production authorization/composition is not proven. Quota, payments, projections, UI and final independent review remain separate obligations. Root relayed the precise result to Billing.
