@@ -4,6 +4,25 @@ import type { AppTx } from "@/lib/db";
 import { withPerformanceTx } from "./database";
 
 describe("Performance SQL adapter", () => {
+  it("binds dates as ISO strings and decodes timestamp result columns", async () => {
+    const compiled: ReturnType<PgDialect["sqlToQuery"]>[] = [];
+    const transaction = {
+      execute: vi.fn(async (query: Parameters<PgDialect["sqlToQuery"]>[0]) => {
+        compiled.push(new PgDialect().sqlToQuery(query));
+        return [{ interval_start: "2026-01-01T00:00:00.000Z" }];
+      }),
+    } as unknown as AppTx;
+    const at = new Date("2026-01-01T00:00:00.000Z");
+
+    const rows = await withPerformanceTx(
+      transaction,
+      (sql) => sql`SELECT ${at} AS interval_start`,
+    );
+
+    expect(compiled[0]?.params).toEqual([at.toISOString()]);
+    expect(rows[0]?.interval_start).toEqual(at);
+  });
+
   it("serializes uuid arrays as PostgreSQL arrays instead of adjacent scalars", async () => {
     const compiled: ReturnType<PgDialect["sqlToQuery"]>[] = [];
     const transaction = {

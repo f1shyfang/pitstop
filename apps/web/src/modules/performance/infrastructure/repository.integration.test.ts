@@ -189,7 +189,7 @@ integration("performance Postgres repository integration", () => {
       currency: "USD",
       reason: "refund" as const,
     };
-    await insertAdjustmentBatch({
+    const originalAdjustment = await insertAdjustmentBatch({
       context: context(workspaceId),
       sourceId,
       items: [adjustment],
@@ -201,7 +201,14 @@ integration("performance Postgres repository integration", () => {
       items: [adjustment],
       idempotencyKey: "adjustment-refund-0001",
     });
-    expect(replay.outcomes[0]?.status).toBe("replayed");
+    expect(replay).toEqual(originalAdjustment);
+    const newKeyReplay = await insertAdjustmentBatch({
+      context: context(workspaceId),
+      sourceId,
+      items: [adjustment],
+      idempotencyKey: "adjustment-refund-replay-0002",
+    });
+    expect(newKeyReplay.outcomes[0]?.status).toBe("replayed");
     const facts = await readConversions(
       context(workspaceId),
       new Date(occurredAt.getTime() - 1),
