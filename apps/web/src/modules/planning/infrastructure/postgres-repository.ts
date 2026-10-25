@@ -933,7 +933,7 @@ export class PlanningPostgresRepository {
       error_code: string | null;
     }>(
       `INSERT INTO planning_requests(workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,error_code)
-       VALUES($1,$2,$2,'chat',$3,$4,$5::jsonb,$6,$7) RETURNING id,state,error_code`,
+       VALUES($1,$2,$2,'chat',$3,$4,$5::text::jsonb,$6,$7) RETURNING id,state,error_code`,
       [
         input.workspaceId,
         input.actorId,
@@ -1056,7 +1056,7 @@ export class PlanningPostgresRepository {
     result: unknown,
   ): Promise<void> {
     await this.connection.query(
-      "UPDATE planning_idempotency SET result=$6::jsonb WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND input_hash=$5",
+      "UPDATE planning_idempotency SET result=$6::text::jsonb WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND input_hash=$5",
       [workspaceId, actorId, operation, key, inputHash, JSON.stringify(result)],
     );
   }

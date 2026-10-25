@@ -116,7 +116,7 @@ export class PlanningSettingsRepository {
     if (current.version === 0) {
       const result = await this.connection.query<PreferencesRow>(
         `INSERT INTO planning_preferences(workspace_id,created_by,people,business_name,influencers,caption_style,text_styles,tiktok_ai_label,warmed_ad_label)
-         VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9) ON CONFLICT(workspace_id) DO NOTHING
+         VALUES($1,$2,$3,$4,$5,$6,$7::text::jsonb,$8,$9) ON CONFLICT(workspace_id) DO NOTHING
          RETURNING id,workspace_id,version,people,business_name AS "businessName",influencers,caption_style AS "captionStyle",text_styles AS "textStyles",tiktok_ai_label AS "tiktokAiLabel",warmed_ad_label AS "warmedAdLabel",created_at,updated_at`,
         [
           input.workspaceId,
@@ -148,7 +148,7 @@ export class PlanningSettingsRepository {
       );
     }
     const result = await this.connection.query<PreferencesRow>(
-      `UPDATE planning_preferences SET people=$3,business_name=$4,influencers=$5,caption_style=$6,text_styles=$7::jsonb,
+      `UPDATE planning_preferences SET people=$3,business_name=$4,influencers=$5,caption_style=$6,text_styles=$7::text::jsonb,
        tiktok_ai_label=$8,warmed_ad_label=$9,version=version+1,updated_at=now()
        WHERE workspace_id=$1 AND version=$2
        RETURNING id,workspace_id,version,people,business_name AS "businessName",influencers,caption_style AS "captionStyle",text_styles AS "textStyles",tiktok_ai_label AS "tiktokAiLabel",warmed_ad_label AS "warmedAdLabel",created_at,updated_at`,
@@ -336,7 +336,7 @@ export class PlanningSettingsRepository {
     result: unknown,
   ): Promise<void> {
     await this.connection.query(
-      "UPDATE planning_idempotency SET result=$6::jsonb WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND input_hash=$5",
+      "UPDATE planning_idempotency SET result=$6::text::jsonb WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND input_hash=$5",
       [workspaceId, actorId, operation, key, digest, JSON.stringify(result)],
     );
   }
