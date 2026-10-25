@@ -2,6 +2,7 @@ import {
   bigint,
   boolean,
   char,
+  date,
   foreignKey,
   index,
   integer,
@@ -97,6 +98,35 @@ export const performanceConsentJobs = pgTable(
     index("performance_consent_jobs_pending_idx").on(
       table.status,
       table.nextAttemptAt,
+    ),
+  ],
+);
+
+export const performanceRetentionJobs = pgTable(
+  "performance_retention_jobs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    initiatorUserId: varchar("initiator_user_id", { length: 200 }).notNull(),
+    runDate: date("run_date").notNull(),
+    status: varchar("status", { length: 16 }).default("queued").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    fence: bigint("fence", { mode: "bigint" }).default(BigInt(0)).notNull(),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    ...audit(),
+  },
+  (table) => [
+    unique("performance_retention_jobs_workspace_date_unique").on(
+      table.workspaceId,
+      table.runDate,
+    ),
+    index("performance_retention_jobs_pending_idx").on(
+      table.status,
+      table.nextAttemptAt,
+      table.leaseUntil,
     ),
   ],
 );
@@ -336,6 +366,9 @@ export const performanceConversionRevisions = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
     sourceEventId: varchar("source_event_id", { length: 200 }).notNull(),
+    conversionSourceEventId: varchar("conversion_source_event_id", {
+      length: 200,
+    }).notNull(),
     revision: bigint("revision", { mode: "number" }).notNull(),
     payloadHash: char("payload_hash", { length: 64 }).notNull(),
     conversionType: varchar("conversion_type", { length: 16 }).notNull(),
@@ -412,6 +445,9 @@ export const performanceConversionAdjustments = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
     sourceEventId: varchar("source_event_id", { length: 200 }).notNull(),
+    conversionSourceEventId: varchar("conversion_source_event_id", {
+      length: 200,
+    }).notNull(),
     revision: bigint("revision", { mode: "bigint" }).notNull(),
     payloadHash: char("payload_hash", { length: 64 }).notNull(),
     conversionRevisionId: uuid("conversion_revision_id").notNull(),
@@ -434,7 +470,11 @@ export const performanceConversionAdjustments = pgTable(
       table.revision,
     ),
     foreignKey({
-      columns: [table.workspaceId, table.sourceId, table.sourceEventId],
+      columns: [
+        table.workspaceId,
+        table.sourceId,
+        table.conversionSourceEventId,
+      ],
       foreignColumns: [
         performanceConversionHeads.workspaceId,
         performanceConversionHeads.sourceId,
@@ -671,6 +711,7 @@ export const performanceAttributionJobs = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
+    initiatorUserId: varchar("initiator_user_id", { length: 200 }).notNull(),
     namespaceId: uuid("namespace_id"),
     tokenHash: char("token_hash", { length: 64 }),
     sourceId: uuid("source_id").notNull(),
@@ -678,6 +719,7 @@ export const performanceAttributionJobs = pgTable(
     state: varchar("state", { length: 16 }).default("queued").notNull(),
     attempts: integer("attempts").default(0).notNull(),
     fence: bigint("fence", { mode: "bigint" }).default(BigInt(0)).notNull(),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

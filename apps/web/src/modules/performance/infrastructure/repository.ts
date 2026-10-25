@@ -3,6 +3,10 @@ import { appendAudit } from "@/lib/audit";
 import type { AppTx } from "@/lib/db";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import {
+  attributeLastClick,
+  isAttributionHistoryComplete,
+} from "../domain/attribution";
+import {
   type PerformanceActorContext,
   PerformanceError,
   type PlanningHandoffPort,
@@ -865,14 +869,18 @@ export async function readConversions(
   return withPerformanceTx(context.transaction, (sql) =>
     sql.unsafe(
       `SELECT r.source_event_id,r.conversion_type,r.occurred_at,r.amount_minor,r.currency,
-      COALESCE(adj.adjustment_minor,0)::text AS adjustment_minor,
-      CASE WHEN r.amount_minor IS NULL THEN NULL ELSE (r.amount_minor + COALESCE(adj.adjustment_minor,0))::text END AS net_amount_minor,
+      CASE WHEN adj.currency_mismatch_count=0 THEN COALESCE(adj.adjustment_minor,0)::text ELSE NULL END AS adjustment_minor,
+      CASE WHEN r.amount_minor IS NULL OR adj.currency_mismatch_count > 0 THEN NULL
+        ELSE (r.amount_minor + COALESCE(adj.adjustment_minor,0))::text END AS net_amount_minor,
       COALESCE(a.state,CASE WHEN c.enabled THEN 'unknown_history' ELSE 'disabled' END) AS attribution_state
     FROM performance_conversion_heads h
     JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
-    LEFT JOIN LATERAL (SELECT sum(x.amount_minor) AS adjustment_minor FROM performance_conversion_adjustments x
-      WHERE x.workspace_id=h.workspace_id AND x.source_id=h.source_id AND x.source_event_id=h.source_event_id
-        AND x.conversion_revision_id=h.revision_id AND x.currency=r.currency) adj ON true
+    LEFT JOIN LATERAL (SELECT sum(latest.amount_minor) AS adjustment_minor,
+        count(*) FILTER (WHERE latest.currency <> r.currency) AS currency_mismatch_count
+      FROM (SELECT DISTINCT ON (x.source_id,x.source_event_id) x.amount_minor,x.currency
+        FROM performance_conversion_adjustments x WHERE x.workspace_id=h.workspace_id AND x.source_id=h.source_id
+          AND x.conversion_source_event_id=h.source_event_id
+        ORDER BY x.source_id,x.source_event_id,x.revision DESC) latest) adj ON true
     LEFT JOIN performance_attribution_heads ah ON ah.workspace_id=h.workspace_id AND ah.source_id=h.source_id AND ah.source_event_id=h.source_event_id
     LEFT JOIN performance_attribution_results a ON a.workspace_id=ah.workspace_id AND a.id=ah.result_id AND a.conversion_revision_id=h.revision_id
     LEFT JOIN performance_attribution_consent c ON c.workspace_id=h.workspace_id
@@ -888,6 +896,7 @@ export async function insertAdjustmentBatch(input: {
   sourceId: string;
   items: readonly {
     sourceEventId: string;
+    conversionSourceEventId: string;
     revision: number;
     amountMinor: string;
     currency: string;
@@ -930,7 +939,7 @@ export async function insertAdjustmentBatch(input: {
       await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${input.context.workspaceId}:conversion:${input.sourceId}:${item.sourceEventId}`},0))`;
       const [head] =
         await sql`SELECT revision_id FROM performance_conversion_heads WHERE workspace_id=${input.context.workspaceId}
-        AND source_id=${input.sourceId} AND source_event_id=${item.sourceEventId} FOR UPDATE`;
+        AND source_id=${input.sourceId} AND source_event_id=${item.conversionSourceEventId} FOR UPDATE`;
       if (!head)
         throw new PerformanceError("NOT_FOUND", "Conversion not found", 404);
       const [conversion] =
@@ -959,17 +968,26 @@ export async function insertAdjustmentBatch(input: {
         continue;
       }
       const [latest] =
-        await sql`SELECT revision FROM performance_conversion_adjustments WHERE workspace_id=${input.context.workspaceId}
+        await sql`SELECT revision,conversion_source_event_id FROM performance_conversion_adjustments WHERE workspace_id=${input.context.workspaceId}
         AND source_id=${input.sourceId} AND source_event_id=${item.sourceEventId} ORDER BY revision DESC LIMIT 1`;
+      if (
+        latest &&
+        latest.conversion_source_event_id !== item.conversionSourceEventId
+      )
+        throw new PerformanceError(
+          "CONFLICT",
+          "An adjustment event cannot be retargeted to another conversion",
+          409,
+        );
       if (latest && item.revision <= Number(latest.revision))
         throw new PerformanceError(
           "CONFLICT",
           "Adjustment revision is not newer",
           409,
         );
-      await sql`INSERT INTO performance_conversion_adjustments(workspace_id,source_id,source_event_id,revision,payload_hash,
+      await sql`INSERT INTO performance_conversion_adjustments(workspace_id,source_id,source_event_id,conversion_source_event_id,revision,payload_hash,
         conversion_revision_id,amount_minor,currency,reason)
-        VALUES(${input.context.workspaceId},${input.sourceId},${item.sourceEventId},${item.revision},${bodyHash},${head.revision_id},${amount},${item.currency},${item.reason})`;
+        VALUES(${input.context.workspaceId},${input.sourceId},${item.sourceEventId},${item.conversionSourceEventId},${item.revision},${bodyHash},${head.revision_id},${amount},${item.currency},${item.reason})`;
       outcomes.push({ sourceEventId: item.sourceEventId, status: "current" });
     }
     const result = { accepted: outcomes.length, outcomes };
@@ -1088,8 +1106,10 @@ export async function claimSyncBatch(
 export async function lookupSyncScope(runId: string) {
   const [row] = await withPerformanceTx(
     undefined,
-    (sql) => sql`SELECT workspace_id,initiator_user_id
-    FROM performance_sync_runs WHERE id=${runId} AND status IN ('queued','running')`,
+    (sql) => sql`SELECT r.workspace_id,r.initiator_user_id
+    FROM performance_sync_runs r JOIN identity_memberships m
+      ON m.workspace_id=r.workspace_id AND m.user_id::text=r.initiator_user_id
+    WHERE r.id=${runId} AND r.status IN ('queued','running')`,
   );
   return row
     ? {
@@ -1104,10 +1124,11 @@ export async function listRunnableSyncIds(limit: number) {
     throw new Error("limit must be 1..20");
   return withPerformanceTx(
     undefined,
-    async (sql) => sql`SELECT id FROM performance_sync_runs
-    WHERE (status='queued' AND (next_attempt_at IS NULL OR next_attempt_at <= now()))
-       OR (status='running' AND lease_until < now())
-    ORDER BY created_at,id LIMIT ${limit}`,
+    async (sql) => sql`SELECT r.id FROM performance_sync_runs r
+    JOIN identity_memberships m ON m.workspace_id=r.workspace_id AND m.user_id::text=r.initiator_user_id
+    WHERE (r.status='queued' AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= now()))
+       OR (r.status='running' AND r.lease_until < now())
+    ORDER BY r.created_at,r.id LIMIT ${limit}`,
   );
 }
 
@@ -1127,6 +1148,330 @@ export async function claimSyncRun(
   });
 }
 
+export async function listRunnableAttributionJobs(limit: number) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20)
+    throw new Error("limit must be 1..20");
+  return withPerformanceTx(
+    undefined,
+    async (
+      sql,
+    ) => sql`SELECT j.id,j.workspace_id,j.initiator_user_id FROM performance_attribution_jobs j
+      JOIN identity_memberships m ON m.workspace_id=j.workspace_id AND m.user_id::text=j.initiator_user_id
+      WHERE (j.state='queued' AND j.attempts < 5 AND j.next_attempt_at <= now())
+        OR (j.state='running' AND j.lease_until < now())
+      ORDER BY j.next_attempt_at,j.id LIMIT ${limit}`,
+  );
+}
+
+export async function claimAttributionJob(
+  id: string,
+  transaction: unknown,
+  leaseSeconds = 60,
+) {
+  return withPerformanceTx(transaction, async (sql) => {
+    const [row] =
+      await sql`UPDATE performance_attribution_jobs SET state=CASE WHEN attempts >= 4 THEN 'blocked' ELSE 'running' END,
+      attempts=attempts+1,fence=fence+1,
+      lease_until=CASE WHEN attempts >= 4 THEN NULL ELSE now()+(${leaseSeconds} * interval '1 second') END
+      WHERE id=${id} AND ((state='queued' AND next_attempt_at <= now()) OR (state='running' AND lease_until < now()))
+      RETURNING id,workspace_id,initiator_user_id,source_id,source_event_id,fence,attempts,state`;
+    return row ?? null;
+  });
+}
+
+export async function failAttributionJob(input: {
+  workspaceId: string;
+  id: string;
+  fence: number;
+  attempts: number;
+  transaction: unknown;
+}) {
+  const [row] = await withPerformanceTx(
+    input.transaction,
+    (sql) => sql`UPDATE performance_attribution_jobs
+    SET state=${input.attempts >= 4 ? "blocked" : "queued"},
+      next_attempt_at=CASE WHEN ${input.attempts >= 4} THEN next_attempt_at
+        ELSE now() + (LEAST(300,15 * power(2,${input.attempts})) * interval '1 second') END,
+      lease_until=NULL WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND state='running'
+        AND fence=${input.fence} AND lease_until > now() RETURNING state`,
+  );
+  return row?.state ?? "superseded";
+}
+
+export async function completeAttributionJob(input: {
+  workspaceId: string;
+  id: string;
+  fence: number;
+  transaction: unknown;
+}) {
+  return withPerformanceTx(input.transaction, async (sql) => {
+    const [job] =
+      await sql`SELECT id,source_id,source_event_id,namespace_id,fence FROM performance_attribution_jobs
+      WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND state='running' AND fence=${input.fence} AND lease_until > now() FOR UPDATE`;
+    if (!job)
+      throw new PerformanceError(
+        "CONFLICT",
+        "Attribution lease expired or was superseded",
+        409,
+      );
+    const [head] =
+      await sql`SELECT h.revision_id,r.occurred_at,r.token_hash,r.token_namespace_id
+      FROM performance_conversion_heads h JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
+      WHERE h.workspace_id=${input.workspaceId} AND h.source_id=${job.source_id} AND h.source_event_id=${job.source_event_id} FOR UPDATE OF h`;
+    if (!head)
+      throw new PerformanceError("NOT_FOUND", "Conversion head not found", 404);
+    const [consent] =
+      await sql`SELECT enabled,generation FROM performance_attribution_consent WHERE workspace_id=${input.workspaceId} FOR UPDATE`;
+    const enabled = Boolean(consent?.enabled);
+    const generation = Number(consent?.generation ?? 0);
+    const occurredAt = new Date(head.occurred_at);
+    const namespaceId = head.token_namespace_id
+      ? String(head.token_namespace_id)
+      : null;
+    const tokenHash = head.token_hash ? String(head.token_hash) : null;
+    const tokenRetained =
+      Boolean(tokenHash) && occurredAt.getTime() >= Date.now() - 30 * 86400000;
+    let historyEpoch = 0;
+    const touchpoints: {
+      id: string;
+      namespace_id: string;
+      token_hash: string;
+      clicked_at: Date;
+    }[] = [];
+    const coverage: {
+      interval_start: Date;
+      interval_end: Date;
+      closed_through: Date;
+      complete: boolean;
+      purged_gap: boolean;
+    }[] = [];
+    if (enabled && tokenRetained && namespaceId && tokenHash) {
+      const [epoch] =
+        await sql`SELECT epoch FROM performance_token_history_epochs WHERE workspace_id=${input.workspaceId}
+        AND namespace_id=${namespaceId} AND token_hash=${tokenHash} FOR UPDATE`;
+      historyEpoch = Number(epoch?.epoch ?? 0);
+      const start = new Date(occurredAt.getTime() - 7 * 86400000);
+      touchpoints.push(
+        ...((await sql`SELECT id,namespace_id,token_hash,clicked_at FROM performance_touchpoints
+        WHERE workspace_id=${input.workspaceId} AND namespace_id=${namespaceId} AND token_hash=${tokenHash}
+          AND consent_generation=${generation} AND clicked_at >= ${start} AND clicked_at <= ${occurredAt} AND expires_at > now()
+        ORDER BY clicked_at DESC,id ASC`) as typeof touchpoints),
+      );
+      coverage.push(
+        ...((await sql`SELECT interval_start,interval_end,closed_through,complete,purged_gap FROM performance_history_coverage
+        WHERE workspace_id=${input.workspaceId} AND namespace_id=${namespaceId} AND token_hash=${tokenHash}
+          AND interval_start < ${occurredAt} AND interval_end > ${start}`) as typeof coverage),
+      );
+    }
+    const start = new Date(occurredAt.getTime() - 7 * 86400000);
+    const windowComplete =
+      Boolean(namespaceId && tokenHash) &&
+      isAttributionHistoryComplete({
+        from: start,
+        occurredAt,
+        segments: coverage.map((row) => ({
+          intervalStart: new Date(row.interval_start),
+          intervalEnd: new Date(row.interval_end),
+          closedThrough: new Date(row.closed_through),
+          complete: Boolean(row.complete),
+          purgedGap: Boolean(row.purged_gap),
+        })),
+      });
+    const result = attributeLastClick({
+      enabled,
+      occurredAt,
+      namespaceId: namespaceId ?? "",
+      tokenHash: enabled && tokenRetained ? tokenHash : null,
+      tokenRetained,
+      touchpoints: touchpoints.map((row) => ({
+        id: String(row.id),
+        namespaceId: String(row.namespace_id),
+        tokenHash: String(row.token_hash),
+        clickedAt: new Date(row.clicked_at),
+      })),
+      window: {
+        complete: windowComplete,
+        closedThrough: coverage.reduce((latest, row) => {
+          const observed = new Date(row.closed_through);
+          return observed > latest ? observed : latest;
+        }, new Date(0)),
+        purgedGap: coverage.some((row) => Boolean(row.purged_gap)),
+      },
+    });
+    const [prior] =
+      await sql`SELECT calculation_version FROM performance_attribution_heads
+      WHERE workspace_id=${input.workspaceId} AND source_id=${job.source_id} AND source_event_id=${job.source_event_id} FOR UPDATE`;
+    const calculationVersion = Number(prior?.calculation_version ?? 0) + 1;
+    const inputHash = hash({
+      conversionRevisionId: head.revision_id,
+      historyEpoch,
+      consentGeneration: generation,
+      coverage,
+      touchpoints: touchpoints.map((row) => [row.id, row.clicked_at]),
+      result,
+    });
+    const [saved] =
+      await sql`INSERT INTO performance_attribution_results(workspace_id,source_id,source_event_id,conversion_revision_id,
+      model_version,calculation_version,history_epoch,consent_generation,input_hash,touchpoint_id,state)
+      VALUES(${input.workspaceId},${job.source_id},${job.source_event_id},${head.revision_id},'last-click-7d-v1',${calculationVersion},${historyEpoch},${generation},${inputHash},${result.touchpointId},${result.state})
+      RETURNING id`;
+    await sql`INSERT INTO performance_attribution_heads(workspace_id,source_id,source_event_id,result_id,calculation_version)
+      VALUES(${input.workspaceId},${job.source_id},${job.source_event_id},${saved.id},${calculationVersion})
+      ON CONFLICT(workspace_id,source_id,source_event_id) DO UPDATE SET result_id=EXCLUDED.result_id,calculation_version=EXCLUDED.calculation_version,updated_at=now()`;
+    const [done] =
+      await sql`UPDATE performance_attribution_jobs SET state='done',lease_until=NULL
+      WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND fence=${input.fence} AND state='running' AND lease_until > now() RETURNING id`;
+    if (!done)
+      throw new PerformanceError(
+        "CONFLICT",
+        "Attribution lease expired before commit",
+        409,
+      );
+    return { id: saved.id, state: result.state, calculationVersion };
+  });
+}
+
+export async function listRetentionWorkspaceScopes(limit: number) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20)
+    throw new Error("limit must be 1..20");
+  return withPerformanceTx(
+    undefined,
+    async (
+      sql,
+    ) => sql`SELECT w.id AS workspace_id,w.owner_user_id AS initiator_user_id
+      FROM identity_workspaces w
+      WHERE NOT EXISTS (SELECT 1 FROM performance_retention_jobs j WHERE j.workspace_id=w.id
+        AND j.run_date=current_date AND j.status='done')
+        AND NOT EXISTS (SELECT 1 FROM performance_retention_jobs j WHERE j.workspace_id=w.id
+          AND j.run_date=current_date AND ((j.status='queued' AND j.next_attempt_at > now())
+            OR (j.status='running' AND j.lease_until >= now())))
+      ORDER BY w.id LIMIT ${limit}`,
+  );
+}
+
+/** Daily retention batch, bounded by 500 clicks and 500 linkage tokens per tenant transaction. */
+export async function runRetentionSweep(input: {
+  workspaceId: string;
+  initiatorUserId: string;
+  transaction: unknown;
+}) {
+  return withPerformanceTx(input.transaction, async (sql) => {
+    await sql`INSERT INTO performance_retention_jobs(workspace_id,initiator_user_id,run_date)
+      VALUES(${input.workspaceId},${input.initiatorUserId},current_date) ON CONFLICT(workspace_id,run_date) DO NOTHING`;
+    const [job] =
+      await sql`UPDATE performance_retention_jobs SET initiator_user_id=${input.initiatorUserId},
+      status='running',attempts=attempts+1,fence=fence+1,lease_until=now()+interval '60 seconds',updated_at=now()
+      WHERE workspace_id=${input.workspaceId} AND run_date=current_date AND status IN ('queued','running')
+        AND (status='queued' OR lease_until < now()) AND next_attempt_at <= now()
+      RETURNING id,fence`;
+    if (!job)
+      return { state: "not_claimable", expiredClicks: 0, expiredTokens: 0 };
+    const expiredClicks =
+      await sql`SELECT id,namespace_id,token_hash,clicked_at FROM performance_touchpoints
+      WHERE workspace_id=${input.workspaceId} AND expires_at <= now() ORDER BY expires_at,id
+      FOR UPDATE SKIP LOCKED LIMIT 500`;
+    for (const click of expiredClicks) {
+      await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash)
+        VALUES(${input.workspaceId},${click.namespace_id},${click.token_hash})
+        ON CONFLICT(workspace_id,namespace_id,token_hash) DO UPDATE SET epoch=performance_token_history_epochs.epoch+1,updated_at=now()`;
+      await sql`UPDATE performance_history_coverage SET complete=false,purged_gap=true,verified_at=now()
+        WHERE workspace_id=${input.workspaceId} AND namespace_id=${click.namespace_id} AND token_hash=${click.token_hash}
+          AND interval_start <= ${click.clicked_at} AND interval_end >= ${click.clicked_at}`;
+      await enqueueAffectedAttributions(
+        sql,
+        input.workspaceId,
+        input.initiatorUserId,
+        String(click.namespace_id),
+        String(click.token_hash),
+        new Date(click.clicked_at),
+      );
+      const results =
+        await sql`SELECT id,source_id,source_event_id,calculation_version FROM performance_attribution_results
+        WHERE workspace_id=${input.workspaceId} AND touchpoint_id=${click.id}`;
+      for (const result of results) {
+        const inputHash = hash({
+          state: "unknown_history",
+          purgedTouchpointId: click.id,
+        });
+        await sql`UPDATE performance_attribution_results SET touchpoint_id=NULL,state='unknown_history',input_hash=${inputHash}
+          WHERE workspace_id=${input.workspaceId} AND id=${result.id}`;
+      }
+    }
+    const expiredClickIds = expiredClicks.map((row) => row.id);
+    if (expiredClickIds.length)
+      await sql`DELETE FROM performance_touchpoints WHERE workspace_id=${input.workspaceId} AND id=ANY(${sql.array(expiredClickIds)}::uuid[])`;
+
+    const expiredTokens =
+      await sql`SELECT id,source_id,source_event_id,token_namespace_id,token_hash FROM performance_conversion_revisions
+      WHERE workspace_id=${input.workspaceId} AND occurred_at < now()-interval '30 days'
+        AND token_hash IS NOT NULL ORDER BY occurred_at,id FOR UPDATE SKIP LOCKED LIMIT 500`;
+    for (const conversion of expiredTokens) {
+      const namespaceId = String(conversion.token_namespace_id);
+      const tokenHash = String(conversion.token_hash);
+      await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash)
+        VALUES(${input.workspaceId},${namespaceId},${tokenHash})
+        ON CONFLICT(workspace_id,namespace_id,token_hash) DO UPDATE SET epoch=performance_token_history_epochs.epoch+1,updated_at=now()`;
+      await sql`UPDATE performance_conversion_revisions SET token_hash=NULL,token_namespace_id=NULL
+        WHERE workspace_id=${input.workspaceId} AND id=${conversion.id}`;
+      const erasedHash = hash({
+        state: "unknown_history",
+        expiredConversionRevisionId: conversion.id,
+      });
+      await sql`UPDATE performance_attribution_results SET touchpoint_id=NULL,state='unknown_history',input_hash=${erasedHash}
+        WHERE workspace_id=${input.workspaceId} AND source_id=${conversion.source_id}
+          AND source_event_id=${conversion.source_event_id} AND conversion_revision_id=${conversion.id}`;
+      await sql`INSERT INTO performance_attribution_jobs(workspace_id,initiator_user_id,namespace_id,token_hash,source_id,source_event_id)
+        VALUES(${input.workspaceId},${input.initiatorUserId},NULL,NULL,${conversion.source_id},${conversion.source_event_id})
+        ON CONFLICT(workspace_id,source_id,source_event_id) DO UPDATE SET initiator_user_id=EXCLUDED.initiator_user_id,
+          namespace_id=NULL,token_hash=NULL,state='queued',next_attempt_at=now()`;
+    }
+    const remaining =
+      expiredClicks.length === 500 || expiredTokens.length === 500;
+    const [done] =
+      await sql`UPDATE performance_retention_jobs SET status=${remaining ? "queued" : "done"},
+      next_attempt_at=CASE WHEN ${remaining} THEN now()+interval '1 second' ELSE next_attempt_at END,
+      lease_until=NULL,updated_at=now() WHERE workspace_id=${input.workspaceId} AND id=${job.id}
+        AND fence=${job.fence} AND status='running' AND lease_until > now() RETURNING id`;
+    if (!done)
+      throw new PerformanceError(
+        "CONFLICT",
+        "Retention lease expired before commit",
+        409,
+      );
+    return {
+      state: remaining ? "queued" : "done",
+      expiredClicks: expiredClicks.length,
+      expiredTokens: expiredTokens.length,
+    };
+  });
+}
+
+/** Identity invokes this inside its workspace-erasure transaction before deleting the workspace. */
+export async function erasePerformanceWorkspace(
+  transaction: AppTx,
+  workspaceId: string,
+) {
+  return withPerformanceTx(transaction, async (sql) => {
+    await sql`DELETE FROM performance_request_keys WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_handoff_outbox WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_decisions WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_learnings WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_attribution_heads WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_attribution_results WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_attribution_jobs WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_history_coverage WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_touchpoints WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_token_history_epochs WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_conversion_adjustments WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_conversion_heads WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_conversion_revisions WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_consent_jobs WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_retention_jobs WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_attribution_consent WHERE workspace_id=${workspaceId}`;
+    await sql`DELETE FROM performance_sources WHERE workspace_id=${workspaceId}`;
+  });
+}
+
 export async function finishSync(input: {
   workspaceId: string;
   runId: string;
@@ -1137,11 +1482,13 @@ export async function finishSync(input: {
 }) {
   const rows = await withPerformanceTx(
     input.transaction,
-    (
-      sql,
-    ) => sql`UPDATE performance_sync_runs SET status=${input.status},sanitized_error=${input.sanitizedError ?? null},lease_until=NULL,updated_at=now()
+    (sql) => sql`UPDATE performance_sync_runs SET
+      status=CASE WHEN ${input.status}='failed' AND attempt < 5 THEN 'queued' ELSE ${input.status} END,
+      next_attempt_at=CASE WHEN ${input.status}='failed' AND attempt < 5
+        THEN now() + (LEAST(300,15 * power(2,attempt)) * interval '1 second') ELSE NULL END,
+      sanitized_error=${input.sanitizedError ?? null},lease_until=NULL,updated_at=now()
       WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND status='running' AND lease_fence=${input.fence} AND lease_until > now()
-    RETURNING id`,
+    RETURNING id,status`,
   );
   if (!rows.length)
     throw new PerformanceError(
@@ -1149,6 +1496,7 @@ export async function finishSync(input: {
       "Sync lease is expired or superseded",
       409,
     );
+  return rows[0];
 }
 
 export async function persistProviderPage(input: {
@@ -1271,8 +1619,15 @@ export async function persistProviderPage(input: {
         DO UPDATE SET complete=performance_sync_coverage_staging.complete AND EXCLUDED.complete,baseline_available=performance_sync_coverage_staging.baseline_available AND EXCLUDED.baseline_available`;
     }
     if (input.page.cursor) {
-      await sql`UPDATE performance_sync_runs SET cursor=${sql.json(input.page.cursor)},lease_until=now()+interval '60 seconds',updated_at=now()
-        WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND lease_fence=${input.fence} AND status='running'`;
+      const renewed =
+        await sql`UPDATE performance_sync_runs SET cursor=${sql.json(input.page.cursor)},lease_until=now()+interval '60 seconds',updated_at=now()
+        WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND lease_fence=${input.fence} AND status='running' AND lease_until > now() RETURNING id`;
+      if (!renewed.length)
+        throw new PerformanceError(
+          "CONFLICT",
+          "Sync lease expired before page commit",
+          409,
+        );
       return {
         status: "running",
         nextCursor: input.page.cursor,
@@ -1323,8 +1678,15 @@ export async function persistProviderPage(input: {
     }
     await sql`DELETE FROM performance_sync_coverage_staging WHERE workspace_id=${input.workspaceId} AND run_id=${input.runId}`;
     const nextStatus = fullRange && metricComplete ? "succeeded" : "partial";
-    await sql`UPDATE performance_sync_runs SET cursor=NULL,status=${nextStatus},lease_until=NULL,updated_at=now()
-      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND lease_fence=${input.fence} AND status='running'`;
+    const completed =
+      await sql`UPDATE performance_sync_runs SET cursor=NULL,status=${nextStatus},lease_until=NULL,updated_at=now()
+      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND lease_fence=${input.fence} AND status='running' AND lease_until > now() RETURNING id`;
+    if (!completed.length)
+      throw new PerformanceError(
+        "CONFLICT",
+        "Sync lease expired before final commit",
+        409,
+      );
     return {
       status: nextStatus,
       nextCursor: input.page.cursor,
@@ -1608,8 +1970,11 @@ export async function listDecisions(context: PerformanceActorContext) {
     context.transaction,
     (
       sql,
-    ) => sql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error
+    ) => sql`SELECT d.id,d.learning_id,d.state,d.version,d.created_at,d.updated_at,
+      l.canonical_query AS learning_query,l.evidence_hash,l.numerator::text,l.denominator::text,l.status AS learning_status,
+      o.status AS handoff_status,o.acknowledgment_id,o.sanitized_error
     FROM performance_decisions d LEFT JOIN performance_handoff_outbox o ON o.workspace_id=d.workspace_id AND o.decision_id=d.id
+    JOIN performance_learnings l ON l.workspace_id=d.workspace_id AND l.id=d.learning_id
     WHERE d.workspace_id=${context.workspaceId} ORDER BY d.updated_at DESC LIMIT 100`,
   );
 }

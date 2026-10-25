@@ -28,6 +28,16 @@ CREATE TABLE performance_consent_jobs (
   CHECK(status IN ('queued','running','done','blocked'))
 );
 CREATE INDEX performance_consent_jobs_pending_idx ON performance_consent_jobs(status,next_attempt_at);
+CREATE TABLE performance_retention_jobs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL,
+  initiator_user_id varchar(200) NOT NULL, run_date date NOT NULL,
+  status varchar(16) NOT NULL DEFAULT 'queued', attempts integer NOT NULL DEFAULT 0,
+  fence bigint NOT NULL DEFAULT 0, lease_until timestamptz, next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(workspace_id,run_date),
+  CHECK(status IN ('queued','running','done','blocked'))
+);
+CREATE INDEX performance_retention_jobs_pending_idx ON performance_retention_jobs(status,next_attempt_at,lease_until);
 
 CREATE TABLE performance_metric_revisions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, source_id uuid NOT NULL,
@@ -111,10 +121,11 @@ CREATE TABLE performance_conversion_heads (
 
 CREATE TABLE performance_conversion_adjustments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, source_id uuid NOT NULL,
-  source_event_id varchar(200) NOT NULL, revision bigint NOT NULL, payload_hash char(64) NOT NULL,
+  source_event_id varchar(200) NOT NULL, conversion_source_event_id varchar(200) NOT NULL,
+  revision bigint NOT NULL, payload_hash char(64) NOT NULL,
   conversion_revision_id uuid NOT NULL, amount_minor bigint NOT NULL, currency char(3) NOT NULL,
   reason varchar(32) NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY(workspace_id,source_id,source_event_id) REFERENCES performance_conversion_heads(workspace_id,source_id,source_event_id),
+  FOREIGN KEY(workspace_id,source_id,conversion_source_event_id) REFERENCES performance_conversion_heads(workspace_id,source_id,source_event_id),
   FOREIGN KEY(workspace_id,conversion_revision_id) REFERENCES performance_conversion_revisions(workspace_id,id),
   UNIQUE(workspace_id,source_id,source_event_id,revision), UNIQUE(workspace_id,id),
   CHECK(reason IN ('refund','correction','chargeback'))
@@ -165,9 +176,9 @@ CREATE TABLE performance_attribution_heads (
 );
 CREATE TABLE performance_attribution_jobs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, namespace_id uuid,
-  token_hash char(64), source_id uuid NOT NULL, source_event_id varchar(200) NOT NULL,
+  initiator_user_id varchar(200) NOT NULL, token_hash char(64), source_id uuid NOT NULL, source_event_id varchar(200) NOT NULL,
   state varchar(16) NOT NULL DEFAULT 'queued', attempts integer NOT NULL DEFAULT 0,
-  fence bigint NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  fence bigint NOT NULL DEFAULT 0, lease_until timestamptz, next_attempt_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(workspace_id,source_id,source_event_id),
   FOREIGN KEY(workspace_id,source_id,source_event_id) REFERENCES performance_conversion_heads(workspace_id,source_id,source_event_id),
   CHECK(state IN ('queued','running','done','blocked'))

@@ -1,54 +1,86 @@
-# Cross-domain runtime contracts Performance needs
+# Performance consumer contracts and wiring status
 
-The Performance branch has no Billing, Publishing, or Advertising application modules at the time of this implementation snapshot. Connected GitHub branch inspection found Billing planning only (no GO/runtime integration); Publishing's technical specification describes owner contracts but no exported Performance lookup; the Advertising specification path was not present. The Performance API therefore fails closed where those authorities are required.
+This file records the exact consumer types exported by this branch and the runtime owner bindings still required. Names/signatures below mirror the current TypeScript sources. The API currently fails closed when an owner integration is not injected or Billing has no analytics entitlement capability.
 
 ## Billing entitlement
 
-Billing's branch defines `createEntitlementResolver(db, auth)` and `resolveEntitlements(context)` for `creative.dispatch`, `creative.static`, `creative.video`, `storage.write`, and `api.access`. It does not define an analytics capability. Performance must not map another capability to analytics or infer eligibility from plan name.
-
-Required reviewed export:
+Performance exports `PerformanceEntitlementPort` from `infrastructure/identity-runtime.ts`:
 
 ```ts
-type AnalyticsEntitlementContext = {
-  actorId: string;
+type PerformanceEntitlementPort = (input: {
+  transaction: AppTx;
   workspaceId: string;
-  role: "owner" | "member";
-  membershipVersion: string;
-  ownershipVersion: string;
-};
-type AnalyticsEntitlementSnapshot = {
-  decision: "allowed" | "denied" | "unavailable";
-  reason: string;
-  version: string;
-};
-checkPerformanceAnalyticsEntitlement(
-  tx: AppTx,
-  context: AnalyticsEntitlementContext,
-): Promise<AnalyticsEntitlementSnapshot>;
+  userId: string;
+}) => Promise<{ entitled: boolean; version: number }>;
 ```
 
-The checker must consume the caller's shared transaction and Identity authorization fence, recheck current workspace-account linkage and paid/approved capability state, and return a monotonic snapshot version. Unknown or unconfigured billing data returns `unavailable`; only `allowed` enables Performance reads/writes. Service jobs must recheck the same initiating actor and entitlement under their tenant transaction before fetching or committing provider data.
+`createPerformanceWorkspaceRoute({ entitlement })` calls it inside Identity's shared tenant `AppTx` and workspace fence. If the checker is omitted, the route defaults to `entitled: false`, version `0`. Billing planning currently defines resolver capabilities for creative, storage and API access, but not a `performance.analytics` capability. Root/Billing must add and bind a server checker for this exact consumer; Performance does not infer analytics access from another capability or plan name. Service jobs also need this checker bound and must re-evaluate it for the persisted initiating actor before provider fetch/commit.
 
-## Provider connection and placement authority
+## Provider connections and placements
 
-Publishing/Advertising must supply a server-only export which looks up an already authorized workspace connection and returns a short-lived secret capability only after the caller's Identity service transaction has locked/rechecked workspace membership and persisted initiator authority:
+Performance exports `PerformanceConnectionLookupPort` from `infrastructure/worker.ts`:
 
 ```ts
-resolvePerformanceConnection(
-  tx: AppTx,
-  input: { workspaceId: string; sourceId: string; initiatorUserId: string },
-): Promise<{
-  provider: "meta" | "youtube";
-  externalAccountId: string;
-  accessToken: string;
-  tokenExpiresAt: string;
-  timeZone?: string;
-  connectionVersion: string;
-} | null>;
+type PerformanceConnectionLookupPort = {
+  resolve(input: {
+    transaction: AppTx;
+    workspaceId: string;
+    sourceId: string;
+    initiatorUserId: string;
+  }): Promise<ProviderConnection | null>;
+};
 ```
 
-The provider adapter consumes that capability for one bounded read and must not persist it in Performance. Placement lookup must similarly verify a stable placement belongs to the authorized connection/workspace. No browser body, workspace owner, request header, source row, or provider event can establish this authority. Expired/missing grants return unavailable and no HTTP fetch is attempted. Identity owns the caller's shared transaction; Performance's worker receives `AppTx` rather than opening another database session.
+`ProviderConnection` is exported by `infrastructure/provider-adapter.ts` with fields `sourceId`, `provider`, `externalAccountId`, `accessToken`, optional `apiVersion`, and optional `reportingTimeZone`. Publishing/Advertising must implement this lookup using its authorized connection and short-lived secret capability inside the supplied tenant transaction. `unavailablePerformanceConnections()` currently supplies the job handler default. Provider adapters themselves are implemented for Meta Graph Insights and YouTube Analytics with deterministic protocol tests.
 
-## Planning handoff alignment
+Performance exports `PerformancePlacementPort` from `domain/contracts.ts`:
 
-Performance uses transactional `acceptRecommendation(tx, context, command)` from the root contract freeze. Runtime composition should inject the actual Planning command; otherwise decision acceptance remains unavailable. The shared `AppTx` must be the exact workspace-fenced transaction used by Identity and the Performance repository.
+```ts
+assertPlacement(context: PerformanceActorContext, placementId: string): Promise<void>;
+```
+
+Publishing/Advertising must verify the stable placement is in the actor's active workspace connection. The handler returns 503 for touchpoint imports until this resolver is supplied.
+
+## Conversion and touchpoint imports
+
+Performance exports `PerformanceImportAuthorityPort` from `domain/contracts.ts`:
+
+```ts
+authorize(
+  request: Request,
+  operation: "conversions" | "touchpoints" | "adjustments",
+  sourceId: string,
+): Promise<{
+  context: PerformanceActorContext;
+  sourceId: string;
+  tokenNamespaceId: string | null;
+  consentGeneration: number;
+  attributionAllowed: boolean;
+}>;
+```
+
+The production default is now `performanceImportAuthority` in `infrastructure/import-authority.ts`. It requires the authenticated owner workspace route's `performance:ingest` permission, resolves an active source scoped to that workspace using the shared `AppTx`, and reads current consent generation/enabled state under the same workspace fence. A caller-provided source ID is only a lookup key; it is not authority. Consent-off conversion imports remain valid without linkage; touchpoint imports require enabled consent and a source namespace. Requests now carry `sourceId` in the validated import body. The owner-only workspace route grants `performance:ingest`; member membership alone never grants it. Import integrations should use the typed grant or the owner route, never send raw tokens as a client authority claim.
+
+## Planning recommendation acknowledgement
+
+Performance exports `PlanningHandoffPort` from `domain/contracts.ts`:
+
+```ts
+acceptRecommendation(input: {
+  transaction: AppTx;
+  workspaceId: string;
+  requestKey: string;
+  actorId: string;
+  payload: unknown;
+  evidenceHash: string;
+  authorizationVersion: number;
+}): Promise<{ acknowledgmentId: string; replayed: boolean }>;
+```
+
+Decision acceptance passes the exact shared transaction from Identity, but `createPerformanceHandlers` has no Planning adapter by default. Root/Planning must bind its current-authorized transactional `acceptRecommendation(tx, context, command)` to this consumer; decision acceptance stays unavailable until then. Performance marks a recommendation handed off only after the same-transaction durable acknowledgment.
+
+## Identity service jobs and erasure
+
+The runner uses Identity's `requireServiceCapability(request, "performance.jobs.run")`, `serviceCapabilityForCli("performance.jobs.run")`, and `withServiceWorkspaceMutation(capability, { workspaceId, initiatorUserId }, "member", run(tx))`. It accepts persisted job IDs and bounded limits only. Billing entitlement and connection lookup still need producer bindings as described above.
+
+Identity should call Performance's exported `erasePerformanceWorkspace(tx: AppTx, workspaceId: string)` inside the same fenced workspace-erasure transaction before removing the workspace. The method deletes Performance-owned metric, conversion, attribution, consent, decision, job, outbox, request-key and retention data without opening a second transaction. The export exists; Identity has not wired the hook in this checkout.

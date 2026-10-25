@@ -4,6 +4,7 @@ import {
   type ProviderConnection,
   YouTubeAnalyticsAdapter,
 } from "./provider-adapter";
+import { providerCursorValue } from "./worker";
 
 const canonicalConnection = (
   provider: "meta" | "youtube",
@@ -17,6 +18,14 @@ const canonicalConnection = (
 });
 
 describe("real provider transport contracts", () => {
+  it("resumes from decoded JSONB string cursors and wrapped cursor adapters", () => {
+    expect(providerCursorValue("opaque-page-2")).toBe("opaque-page-2");
+    expect(providerCursorValue({ value: "opaque-page-3" })).toBe(
+      "opaque-page-3",
+    );
+    expect(providerCursorValue({ value: 4 })).toBeNull();
+  });
+
   it("queries YouTube Analytics reports with channel, date range, metrics and daily dimension", async () => {
     const fetcher = vi.fn<typeof fetch>(async () =>
       Response.json({

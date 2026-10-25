@@ -10,6 +10,8 @@ import {
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
 import {
+  listRetentionWorkspaceScopes,
+  listRunnableAttributionJobs,
   listRunnableSyncIds,
   lookupSyncScope,
 } from "../infrastructure/repository";
@@ -43,6 +45,29 @@ export const performanceJobAuthority: PerformanceJobCapabilityPort = {
       "performance.jobs.run",
     );
     return lookupSyncScope(runId);
+  },
+  async listAttributionJobs(capability, limit) {
+    assertServiceCapability(
+      capability as ServiceCapability,
+      "performance.jobs.run",
+    );
+    const rows = await listRunnableAttributionJobs(limit);
+    return rows.map((row) => ({
+      id: String(row.id),
+      workspaceId: String(row.workspace_id),
+      initiatorUserId: String(row.initiator_user_id),
+    }));
+  },
+  async listRetentionScopes(capability, limit) {
+    assertServiceCapability(
+      capability as ServiceCapability,
+      "performance.jobs.run",
+    );
+    const rows = await listRetentionWorkspaceScopes(limit);
+    return rows.map((row) => ({
+      workspaceId: String(row.workspace_id),
+      initiatorUserId: String(row.initiator_user_id),
+    }));
   },
   withWorkspace<T>(
     capability: unknown,

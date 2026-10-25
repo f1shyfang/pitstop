@@ -13,7 +13,7 @@ type Conversion = {
   occurred_at: string;
   amount_minor: string | null;
   currency: string | null;
-  adjustment_minor: string;
+  adjustment_minor: string | null;
   net_amount_minor: string | null;
   attribution_state:
     | "attributed"
@@ -24,15 +24,25 @@ type Conversion = {
 type Learning = {
   id: string;
   status: string;
-  platform: string;
-  dimension: string;
-  suggestion?: string;
+  canonical_query: {
+    platform?: string;
+    dimension?: string;
+    candidates?: { id: string; impressions: string; engagements: string }[];
+    winner?: string | null;
+    label?: string;
+  };
+  numerator: string | null;
+  denominator: string | null;
 };
 type Decision = {
   id: string;
   state: string;
   version: number;
   learning_id: string;
+  learning_query: Learning["canonical_query"];
+  learning_status: string;
+  numerator: string | null;
+  denominator: string | null;
 };
 const platforms = [
   "all",
@@ -121,9 +131,44 @@ export function AnalyticsDashboard() {
     setLearnings(null);
     setDecisions(null);
     setError(null);
+    setBusy(false);
+    setActionMessage("");
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  function formatMinorUnits(amount: string, currency: string): string {
+    const formatter = new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+    });
+    const places = formatter.resolvedOptions().maximumFractionDigits ?? 0;
+    const minor = BigInt(amount);
+    const scale = BigInt(10) ** BigInt(places);
+    const negative = minor < BigInt(0);
+    const absolute = negative ? -minor : minor;
+    const whole = absolute / scale;
+    const fraction =
+      places === 0 ? "" : (absolute % scale).toString().padStart(places, "0");
+    const grouped = new Intl.NumberFormat(undefined, {
+      useGrouping: true,
+      maximumFractionDigits: 0,
+    }).format(whole);
+    let integerWritten = false;
+    return formatter
+      .formatToParts(negative ? BigInt(-1) : BigInt(1))
+      .map((part) => {
+        if (part.type === "integer") {
+          if (integerWritten) return "";
+          integerWritten = true;
+          return grouped;
+        }
+        if (part.type === "group") return "";
+        if (part.type === "fraction") return fraction;
+        return part.value;
+      })
+      .join("");
+  }
 
   async function recomputeLearning() {
     if (platform === "all") return;
@@ -338,19 +383,27 @@ export function AnalyticsDashboard() {
                     <td>{new Date(item.occurred_at).toLocaleString()}</td>
                     <td>{item.attribution_state.replaceAll("_", " ")}</td>
                     <td>
-                      {item.amount_minor === null
+                      {item.amount_minor === null || !item.currency
                         ? "Unknown"
-                        : `${item.amount_minor} ${item.currency}`}
+                        : formatMinorUnits(item.amount_minor, item.currency)}
                     </td>
                     <td>
                       {item.adjustment_minor === "0"
                         ? "—"
-                        : `${item.adjustment_minor} ${item.currency}`}
+                        : item.adjustment_minor === null || !item.currency
+                          ? "Unknown"
+                          : formatMinorUnits(
+                              item.adjustment_minor,
+                              item.currency,
+                            )}
                     </td>
                     <td>
-                      {item.net_amount_minor === null
+                      {item.net_amount_minor === null || !item.currency
                         ? "Unknown"
-                        : `${item.net_amount_minor} ${item.currency}`}
+                        : formatMinorUnits(
+                            item.net_amount_minor,
+                            item.currency,
+                          )}
                     </td>
                   </tr>
                 ))}
@@ -381,21 +434,29 @@ export function AnalyticsDashboard() {
         )}
         {learnings?.length ? (
           learnings.map((item) => (
-            <div className="split-heading" key={item.id}>
-              <p>
-                {item.platform} · {item.dimension} · {item.status}
-                {item.suggestion ? ` · ${item.suggestion}` : ""}
+            <div className="section-space" key={item.id}>
+              <div className="split-heading">
+                <p>
+                  {item.canonical_query.platform} ·{" "}
+                  {item.canonical_query.dimension} · {item.status}
+                </p>
+                {item.status === "ready" && (
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void propose(item.id)}
+                  >
+                    Propose to Planning
+                  </button>
+                )}
+              </div>
+              <p className="muted">
+                Heuristic evidence: {item.denominator ?? "unknown"} impressions
+                and {item.numerator ?? "unknown"} engagements. Winner{" "}
+                {item.canonical_query.winner ?? "none"}.{" "}
+                {item.canonical_query.label ?? ""}
               </p>
-              {item.status === "ready" && (
-                <button
-                  className="button"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void propose(item.id)}
-                >
-                  Propose to Planning
-                </button>
-              )}
             </div>
           ))
         ) : learnings !== null ? (
@@ -412,7 +473,19 @@ export function AnalyticsDashboard() {
         {decisions?.length ? (
           decisions.map((decision) => (
             <div className="split-heading" key={decision.id}>
-              <p>{decision.state.replaceAll("_", " ")}</p>
+              <div>
+                <p>
+                  {decision.state.replaceAll("_", " ")} ·{" "}
+                  {decision.learning_status} learning
+                </p>
+                <p className="muted">
+                  {decision.learning_query.platform} ·{" "}
+                  {decision.learning_query.dimension} ·{" "}
+                  {decision.learning_query.label} · evidence{" "}
+                  {decision.numerator ?? "unknown"}/
+                  {decision.denominator ?? "unknown"}
+                </p>
+              </div>
               {decision.state === "proposed" && (
                 <span className="inline">
                   <button

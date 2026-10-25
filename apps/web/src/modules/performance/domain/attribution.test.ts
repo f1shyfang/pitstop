@@ -231,6 +231,7 @@ describe("performance domain boundaries", () => {
     expect(
       adjustmentItemSchema.safeParse({
         sourceEventId: "order-17",
+        conversionSourceEventId: "purchase-17",
         revision: 1,
         amountMinor: "-1250",
         currency: "USD",
@@ -241,6 +242,7 @@ describe("performance domain boundaries", () => {
       expect(
         adjustmentItemSchema.safeParse({
           sourceEventId: "order-17",
+          conversionSourceEventId: "purchase-17",
           revision: 2,
           amountMinor,
           currency: "USD",

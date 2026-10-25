@@ -1,3 +1,5 @@
+import type { AppTx } from "@/lib/db";
+
 export type PerformancePermission =
   | "performance:read"
   | "performance:write"
@@ -12,7 +14,7 @@ export type PerformanceActorContext = {
   entitlementVersion: number;
   membershipVersion: number;
   /** Shared Identity AppTx. Present only inside a guarded workspace callback. */
-  transaction?: unknown;
+  transaction?: AppTx;
 };
 
 export interface PerformanceIdentityPort {
@@ -47,13 +49,14 @@ export interface PerformanceProviderPort {
 }
 
 /**
- * Import callers must be owner-domain server integrations. Identity supplies an
- * authenticated grant and verified source identity; request JSON is never that grant.
+ * Import callers must have owner-level ingest permission. Source and consent
+ * data are looked up inside the authenticated workspace transaction.
  */
 export interface PerformanceImportAuthorityPort {
   authorize(
     request: Request,
     operation: "conversions" | "touchpoints" | "adjustments",
+    sourceId: string,
   ): Promise<{
     context: PerformanceActorContext;
     sourceId: string;
@@ -82,7 +85,7 @@ export const unavailableImportAuthority: PerformanceImportAuthorityPort = {
 
 export interface PlanningHandoffPort {
   acceptRecommendation(input: {
-    transaction: unknown;
+    transaction: AppTx;
     workspaceId: string;
     requestKey: string;
     actorId: string;

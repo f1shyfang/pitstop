@@ -115,11 +115,17 @@ export const conversionItemSchema = z
   });
 
 export const conversionsImportSchema = z
-  .object({ items: z.array(conversionItemSchema).min(1).max(100) })
+  .object({
+    sourceId: uuid,
+    items: z.array(conversionItemSchema).min(1).max(100),
+  })
   .strict();
 export const adjustmentItemSchema = z
   .object({
+    /** Immutable provider refund/correction event identity. */
     sourceEventId: z.string().min(1).max(200),
+    /** Existing conversion event whose revenue is adjusted. */
+    conversionSourceEventId: z.string().min(1).max(200),
     revision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     amountMinor: decimal,
     currency: z.string().regex(/^[A-Z]{3}$/),
@@ -138,7 +144,10 @@ export const adjustmentItemSchema = z
     }
   });
 export const adjustmentsImportSchema = z
-  .object({ items: z.array(adjustmentItemSchema).min(1).max(100) })
+  .object({
+    sourceId: uuid,
+    items: z.array(adjustmentItemSchema).min(1).max(100),
+  })
   .strict();
 export const touchpointItemSchema = z
   .object({
@@ -160,6 +169,7 @@ export const touchpointCoverageSchema = z
   .strict();
 export const touchpointsImportSchema = z
   .object({
+    sourceId: uuid,
     items: z.array(touchpointItemSchema).max(100),
     coverage: z.array(touchpointCoverageSchema).max(100),
   })

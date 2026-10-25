@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import type { AppTx } from "@/lib/db";
 import type { PerformanceActorContext } from "../domain/contracts";
 import {
   performanceIdentityPort,
@@ -24,11 +25,11 @@ describe("Performance Identity transaction binding", () => {
       analyticsEntitled: true,
       entitlementVersion: 1,
       membershipVersion: 1,
-      transaction,
+      transaction: transaction as unknown as AppTx,
     };
     const data = await runPerformanceHandlerInTransaction(
       request,
-      transaction as never,
+      transaction as unknown as AppTx,
       context,
       async (scopedRequest) => {
         const resolved = await performanceIdentityPort.resolve(

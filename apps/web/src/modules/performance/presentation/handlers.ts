@@ -8,7 +8,6 @@ import {
   type PerformancePlacementPort,
   type PlanningHandoffPort,
   unavailableIdentity,
-  unavailableImportAuthority,
 } from "../domain/contracts";
 import {
   adjustmentsImportSchema,
@@ -23,6 +22,7 @@ import {
   validate,
 } from "../domain/validation";
 import { performanceIdentityPort } from "../infrastructure/identity-runtime";
+import { performanceImportAuthority } from "../infrastructure/import-authority";
 import { providerCatalog } from "../infrastructure/provider-adapter";
 import {
   computeLearning,
@@ -95,7 +95,7 @@ function requestKey(request: Request) {
 
 export function createPerformanceHandlers(dependencies: Dependencies = {}) {
   const identity = dependencies.identity ?? unavailableIdentity;
-  const imports = dependencies.imports ?? unavailableImportAuthority;
+  const imports = dependencies.imports ?? performanceImportAuthority;
   const logError = dependencies.logError ?? (() => undefined);
   const placements = dependencies.placements;
   const resolve = async (
@@ -172,8 +172,12 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
     },
     async importConversions(request: Request): Promise<Response> {
       try {
-        const grant = await imports.authorize(request, "conversions");
         const body = validate(conversionsImportSchema, await readBody(request));
+        const grant = await imports.authorize(
+          request,
+          "conversions",
+          body.sourceId,
+        );
         const context = grant.context;
         if (
           !context.analyticsEntitled ||
@@ -218,8 +222,12 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
     },
     async importAdjustments(request: Request): Promise<Response> {
       try {
-        const grant = await imports.authorize(request, "adjustments");
         const body = validate(adjustmentsImportSchema, await readBody(request));
+        const grant = await imports.authorize(
+          request,
+          "adjustments",
+          body.sourceId,
+        );
         if (
           !grant.context.analyticsEntitled ||
           !grant.context.permissions.has("performance:ingest")
@@ -245,8 +253,12 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
     },
     async importTouchpoints(request: Request): Promise<Response> {
       try {
-        const grant = await imports.authorize(request, "touchpoints");
         const body = validate(touchpointsImportSchema, await readBody(request));
+        const grant = await imports.authorize(
+          request,
+          "touchpoints",
+          body.sourceId,
+        );
         if (
           !grant.attributionAllowed ||
           !grant.tokenNamespaceId ||
