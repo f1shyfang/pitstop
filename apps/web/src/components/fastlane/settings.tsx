@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
+import { PaidAdvertisingSettings } from "@/modules/advertising/presentation/paid-advertising-settings";
 import { BillingSettings } from "@/modules/billing/client/BillingSettings";
 import {
   IdentityAccount,
@@ -24,7 +25,6 @@ import { InfoRow, ThemeSwitch } from "./app";
 import { settingsGroups } from "./data";
 import {
   Button,
-  Empty,
   Icon,
   Modal,
   PageHeader,
@@ -641,19 +641,7 @@ function Integrations({
   path: string;
   notify: (s: string) => void;
 }) {
-  if (path.endsWith("ad-account"))
-    return (
-      <section className="surface">
-        <h2>Meta ad account</h2>
-        <p>Relay runs paid posts from it.</p>
-        <Empty
-          title="Connect a Meta ad account"
-          description="Available on paid plans."
-        >
-          <Button href="/settings/billing">See plans</Button>
-        </Empty>
-      </section>
-    );
+  if (path.endsWith("ad-account")) return <PaidAdvertisingSettings />;
   return (
     <>
       <ConnectionsClient notify={notify} />

@@ -99,3 +99,9 @@ The package merge was followed by a real `pnpm install` (`Already up to date`). 
 - This integration did not start an app/server, contact providers, access a database, apply migrations, or run provider-backed tests. The explicit database URLs were supplied only for Next config/typecheck.
 
 The source checkpoint for this follow-up is the merge at `0d291bdac00f6bb00cd7bff71c6e1fc3c8d1438b`; this report-only commit records that checkpoint and the verification above. The integrated branch remains local for independent mechanical review.
+
+## Advertising settings-entry binding
+
+Applied the pinned Advertising `settings-entry.patch` from `cee964ea6c4a072953e7c3a69bab05a2ac9bdb67` to `fastlane/settings.tsx`: `/settings/integrations/ad-account` now renders the existing `PaidAdvertisingSettings` module. The preexisting paid-plan `Empty` fixture branch and its now-unused import were removed. Other settings routes and domain-owned imports were preserved; no Advertising business logic was added.
+
+After this source change, `env DATABASE_URL=postgres://mf@localhost:5432/test_slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/test_slowlane_backend_20261025 pnpm --filter @repo/web typecheck` passed. Focused Biome on `settings.tsx` and scoped `git diff --check` passed. No runtime, database, provider, or test effects were run.
