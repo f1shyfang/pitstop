@@ -44,6 +44,8 @@ Five native tests executed:4passed,1failed. Production bootstrap/PATCH concurren
 
 Identitybc186d0 rerun:5executed,4passed,1failed. Environment lifetime fixed; followup.remaining expectedfalse but actualtrue. Disabled-provider mode deliberately retains queued attempts for later retry; root requested truthful progress/queue-state assertions while retaining actual busy/free transition checks. Minimal documented Next proxy normalization fix published at this pin.
 
+Identity667890b rerun:7executed,6passed,1worker-fence test timeout plus unhandled invitation signing-key rejection. Earlier busy-workspace fixtures retain queued key1 attempts; new configured-provider test uses another keyring and global discovery appears to encounter those earlier attempts before its gated send. Root requested exact fixture isolation/terminalization plus awaiting worker rejection alongside gate, not a production arbitrary selector. Verify cause and retest corrected pin; no full pass claimed.
+
 ## Billing 9420907 checkpoint
 
 Native credit-ledger and media-quota tests:2executed,2passed in isolated random schemas on localhost task DB. Quota tests use real competing sessions with stub authorization. Purchase tests failed collection before any executed test: short fixture INTERNAL_JOB_TOKEN violates current Identity32byte minimum. Relayed fixture contract/cleanup correction; no purchase test pass claimed. Independent source re-review closes original lookup authorization leak but finds capture recovery/proof binding/current-authorized-amount defects and missing actual purchase composition; all relayed separately.
