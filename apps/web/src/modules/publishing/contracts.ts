@@ -24,13 +24,19 @@ export type PlacementSnapshot = Readonly<{
   creativeVersionId: string;
   mediaId: string;
   mediaSha256: string;
+  mediaBytes: number;
+  mediaContentType: string;
   accountId: string;
   mode: PublishingMode;
   caption: string;
   audience: Audience;
   disclosures: readonly string[];
+  disclosurePolicyRevision: number;
+  sourceRevision: number;
+  providerOptions: Readonly<Record<string, string | number | boolean | null>>;
   scheduledAt: string;
   timeZone: string;
+  chosenOffset: string;
 }>;
 
 export type Capability = Readonly<{

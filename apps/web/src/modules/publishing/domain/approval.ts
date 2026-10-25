@@ -7,13 +7,19 @@ export function canonicalSnapshot(snapshot: PlacementSnapshot): string {
     creativeVersionId: snapshot.creativeVersionId,
     mediaId: snapshot.mediaId,
     mediaSha256: snapshot.mediaSha256.toLowerCase(),
+    mediaBytes: snapshot.mediaBytes,
+    mediaContentType: snapshot.mediaContentType,
     accountId: snapshot.accountId,
     mode: snapshot.mode,
     caption: snapshot.caption.normalize("NFC"),
     audience: snapshot.audience,
     disclosures: [...new Set(snapshot.disclosures)].sort(),
+    disclosurePolicyRevision: snapshot.disclosurePolicyRevision,
+    sourceRevision: snapshot.sourceRevision,
+    providerOptions: Object.fromEntries(Object.entries(snapshot.providerOptions).sort(([a], [b]) => a.localeCompare(b))),
     scheduledAt: new Date(snapshot.scheduledAt).toISOString(),
     timeZone: snapshot.timeZone,
+    chosenOffset: snapshot.chosenOffset,
   });
 }
 

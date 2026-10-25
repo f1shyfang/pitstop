@@ -7,13 +7,19 @@ const snapshot = {
   creativeVersionId: "version-a",
   mediaId: "media-a",
   mediaSha256: "a".repeat(64),
+  mediaBytes: 9_437_184,
+  mediaContentType: "video/mp4",
   accountId: "account-a",
   mode: "tiktok_direct" as const,
   caption: "hello",
   audience: "public" as const,
   disclosures: ["ai"],
+  disclosurePolicyRevision: 2,
+  sourceRevision: 4,
+  providerOptions: { commentControl: "friends", allowDuet: false },
   scheduledAt: "2026-11-01T00:00:00.000Z",
   timeZone: "Australia/Sydney",
+  chosenOffset: "+11:00",
 };
 
 describe("publishing authorization and lifecycle rules", () => {
@@ -26,6 +32,9 @@ describe("publishing authorization and lifecycle rules", () => {
   it("uses the full immutable snapshot as the approval binding", () => {
     expect(snapshotDigest(snapshot)).not.toBe(snapshotDigest({ ...snapshot, caption: "changed" }));
     expect(snapshotDigest(snapshot)).not.toBe(snapshotDigest({ ...snapshot, scheduledAt: "2026-11-02T00:00:00.000Z" }));
+    expect(snapshotDigest(snapshot)).not.toBe(snapshotDigest({ ...snapshot, providerOptions: { ...snapshot.providerOptions, allowDuet: true } }));
+    expect(snapshotDigest(snapshot)).not.toBe(snapshotDigest({ ...snapshot, mediaBytes: 9_437_183 }));
+    expect(snapshotDigest(snapshot)).not.toBe(snapshotDigest({ ...snapshot, chosenOffset: "+10:00" }));
     expect(snapshotDigest(snapshot)).toBe(snapshotDigest({ ...snapshot, disclosures: ["ai", "ai"] }));
   });
 
