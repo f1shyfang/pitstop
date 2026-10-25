@@ -42,6 +42,20 @@ Planning18d26e2 rerun:2native tests executed,2passed. Actual concurrent reposito
 
 Five native tests executed:4passed,1failed. Production bootstrap/PATCH concurrency now passes after fixture isolation. New busy-workspace runner test fails its followup because finally restores INTERNAL_JOB_TOKEN/SCOPES before a subsequent serviceCapabilityForCli call350. Initial busy/free workspace assertions executed successfully; root relayed fixture-lifetime correction. No full suite pass claimed.
 
+Identitybc186d0 rerun:5executed,4passed,1failed. Environment lifetime fixed; followup.remaining expectedfalse but actualtrue. Disabled-provider mode deliberately retains queued attempts for later retry; root requested truthful progress/queue-state assertions while retaining actual busy/free transition checks. Minimal documented Next proxy normalization fix published at this pin.
+
+## Billing 9420907 checkpoint
+
+Native credit-ledger and media-quota tests:2executed,2passed in isolated random schemas on localhost task DB. Quota tests use real competing sessions with stub authorization. Purchase tests failed collection before any executed test: short fixture INTERNAL_JOB_TOKEN violates current Identity32byte minimum. Relayed fixture contract/cleanup correction; no purchase test pass claimed. Independent source re-review closes original lookup authorization leak but finds capture recovery/proof binding/current-authorized-amount defects and missing actual purchase composition; all relayed separately.
+
+## Brand 80d2565 native checkpoint
+
+Refreshed Brand backend into detached verification tree and ran all Brand module tests with explicit localhost test DB.9files/57tests passed, including real PostgreSQL repository/media suites. Shared brand.tsx conflicts with older Creative-owned MediaUpload; no UI/integrated typecheck pass claimed. Verification merge aborted after backend testing, preserving previous tree. Final accepted integration must preserve both owned regions and actual Creative adapter binding.
+
+## Performance baa5d9c native checkpoint
+
+New task-owned localhost database slowlane_test_performance_20261025 created specifically for this suite; no production configuration. Exact repository.integration.test.ts6executed/6failed. First actual readAnalytics query fails repository.ts250 with malformeduuidarray parameter22P02: scalar UUID passed to ANY($2::uuid[]). Subsequent5tests timeout5sec and cleanup hook10sec. Root relayed actual driver adapter serialization and transaction/deadlock investigation. Database preserved for diagnosis, no native pass claimed.
+
 ## Billing 7ecb09d native checkpoint
 
 Exact credit-ledger.postgres.integration.test.ts and0010_billing.sql ran on PostgreSQL18.6 in an isolated random schema in task-owned localhost slowlane_backend_20261025. One test executed, one passed. Independent real connections competed for insufficient credits; one reservation won and one rejected, resulting lot available3/reserved7; cross-workspace replay conflict rejected. Authorization port is stubbed in this test, so production authorization/composition is not proven. Quota, payments, projections, UI and final independent review remain separate obligations. Root relayed the precise result to Billing.
