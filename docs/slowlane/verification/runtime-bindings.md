@@ -20,3 +20,15 @@ These are implementation obligations from independent Sol6.1 medium dependency_b
 | Intelligence | Planning/Relay | Idempotent correction/redaction consumer with generation fence and acknowledgment after cleanup | Interface in application/research-worker.ts; producer/consumer alignment in progress. |
 
 Missing credentials block live-provider proof, not implementation of these configurable adapters. Unknown approved policy/pricing remains explicitly unavailable until configured; never invent success, charges, authorization or supplier fulfillment. New dispatch requires current access. Narrow terminal reconciliation may complete an already-submitted effect after later revocation, with persisted binding and verified provider evidence, without creating new effects or exposing private evidence.
+
+## Current pinned facade audit
+
+Independent Sol6.1medium audit Billing71ec368, Creative94a0ce0, Publishingbd7d68f, Intelligence04c8db7, Performancea1f1e7a and Provisioningc584bda found no actual consumer call to createBillingConsumerRuntime at those pins. Billing preserves suppliedAppTx but mandates all three unrelated terminal verifiers and eagerly constructs services. Root assigned purpose-scoped factories or safe lazy options; unsupported terminal paths must reject rather than accept dummy evidence.
+
+- Creative must retain actualAppTx inside its genuineIdentitycallbacks rather than cast its unsafe-only wrapper to execute; its deletion-only quota verifier is real but outputQuota remainsnull. Generation needs a distinct quote/reserve/capture/release/lookup adapter contract, notResearch.
+- Publishing's four-field connection evidence is not Billing's persisted operation/provider/lease/fence/audit verifier; terminal return types need alignment and real factory binding.
+- Intelligence must export actual persistedResearchEvidenceResolver and bind request/worker adapters; getBillingPort remainednull.
+- Performance must preserve actual stringpolicyVersion and genuineServiceWorkspaceContext when binding workspace and signedimport entitlements.
+- Provisioning correctly keeps its separate purchase API; suppliedAppTx atomic purchase reserve is being added byBilling.
+
+All exact findings relayed to owners. These are unfinished implementation, not missingcredential waivers.
