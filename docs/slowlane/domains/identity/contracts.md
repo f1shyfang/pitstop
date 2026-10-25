@@ -88,6 +88,8 @@ export function requireActor():Promise<Actor>;
 export type WorkspaceContext = Readonly<{workspaceId:WorkspaceId;actor:Actor;role:Role}>;
 export function requireWorkspace(actor:Actor,id:string,
  required?:"member"|"owner"):Promise<WorkspaceContext>;
+export function requireWorkspaceInTransaction(tx:AppTx,actor:Actor,id:string,
+ required?:"member"|"owner"):Promise<WorkspaceContext>;
 export function withWorkspaceMutation<T>(actor:Actor,id:string,
  required:"member"|"owner",run:(tx:AppTx,ctx:WorkspaceContext)=>Promise<T>):Promise<T>;
 
