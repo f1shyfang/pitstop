@@ -1,76 +1,29 @@
 import "server-only";
-import { type SQL, sql } from "drizzle-orm";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { guardMutation } from "@/lib/api/route";
-import { appendAudit, registerAuditActions } from "@/lib/audit";
+import { appendAudit } from "@/lib/audit";
 import { requireActor } from "@/lib/auth/actor";
 import { requireWorkspace, withWorkspaceMutation } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
+import { IntelligenceError } from "@/modules/intelligence/domain/errors";
+import {
+  type AppTxExecutor,
+  IntelligenceRepository,
+} from "@/modules/intelligence/infrastructure/drizzle-repository";
+import { createCampaignReviewService } from "../application/campaign-review";
 import type { PlanningCapability } from "../domain/contracts";
+import type { BriefSnapshot } from "../domain/model";
+import { ensurePlanningAuditActionsRegistered } from "./audit-actions";
 
-registerAuditActions("planning", {
-  "objective.updated": {
-    targetType: "objective",
-    metadata: { fields: { kind: "fields", values: ["text"] } },
+ensurePlanningAuditActionsRegistered();
+
+const campaignReviewService = createCampaignReviewService<AppTx>({
+  async createVerifiedSnapshot(): Promise<BriefSnapshot | null> {
+    return null;
   },
-  "campaign.created": { targetType: "campaign", metadata: {} },
-  "campaign.updated": {
-    targetType: "campaign",
-    metadata: {
-      fields: {
-        kind: "fields",
-        values: [
-          "audience",
-          "objective",
-          "angles",
-          "accounts",
-          "channel",
-          "format",
-          "pace",
-          "spoken_captions",
-          "step",
-        ],
-      },
-    },
-  },
-  "campaign.revised": { targetType: "campaign", metadata: {} },
-  "campaign.archived": { targetType: "campaign", metadata: {} },
-  "thread.created": { targetType: "thread", metadata: {} },
-  "thread.renamed": {
-    targetType: "thread",
-    metadata: { fields: { kind: "fields", values: ["title"] } },
-  },
-  "message.created": {
-    targetType: "message",
-    metadata: {
-      intent: {
-        kind: "enum",
-        values: ["general", "campaign", "image", "video", "script"],
-      },
-    },
-  },
-  "preferences.updated": {
-    targetType: "preferences",
-    metadata: {
-      fields: {
-        kind: "fields",
-        values: [
-          "people",
-          "business_name",
-          "influencers",
-          "caption_style",
-          "text_styles",
-          "tiktok_ai_label",
-          "warmed_ad_label",
-        ],
-      },
-    },
-  },
-  "relay_policy.updated": {
-    targetType: "relay_policy",
-    metadata: {
-      fields: { kind: "fields", values: ["enabled", "daily_limit"] },
-    },
+  async verifyApproval() {
+    return "unavailable";
   },
 });
 
@@ -89,30 +42,18 @@ import {
   type PlanningHttpCommand,
   type PlanningHttpPorts,
 } from "../presentation/http";
+import { createPlanningSqlConnection } from "./planning-sql-connection";
 import {
   PlanningPostgresRepository,
   type PlanningSqlConnection,
 } from "./postgres-repository";
-import { PlanningSettingsRepository } from "./settings-repository";
+import {
+  PlanningSettingsRepository,
+  type RelayPolicyRow,
+} from "./settings-repository";
 
-function toSqlConnection(tx: AppTx): PlanningSqlConnection {
-  return {
-    async query<T>(statement: string, parameters: readonly unknown[] = []) {
-      const fragments: SQL[] = [];
-      const placeholder = /\$(\d+)/gu;
-      let offset = 0;
-      for (const match of statement.matchAll(placeholder)) {
-        const index = match.index ?? 0;
-        fragments.push(sql.raw(statement.slice(offset, index)));
-        const parameter = parameters[Number(match[1]) - 1];
-        fragments.push(sql`${parameter}`);
-        offset = index + match[0].length;
-      }
-      fragments.push(sql.raw(statement.slice(offset)));
-      const result = await tx.execute(sql.join(fragments, sql.empty()));
-      return { rows: Array.from(result as unknown as T[]) };
-    },
-  };
+export function toSqlConnection(tx: AppTx): PlanningSqlConnection {
+  return createPlanningSqlConnection((statement) => tx.execute(statement));
 }
 
 export function createPlanningIdentityPorts(): PlanningHttpPorts {
@@ -147,6 +88,8 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
       const body = command.body ?? {};
       const mutationRole =
         path.endsWith("/approve") ||
+        path === "audiences" ||
+        path.startsWith("audiences/") ||
         (path.startsWith("relay-policies/") && body.enabled === true)
           ? "owner"
           : "member";
@@ -158,6 +101,199 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           const connection = toSqlConnection(tx);
           const repo = new PlanningPostgresRepository(connection);
           const settings = new PlanningSettingsRepository(connection);
+          const intelligence = new IntelligenceRepository(async () => {
+            throw new Error("The caller owns the shared transaction.");
+          });
+          if (path === "audiences" && command.method === "GET") {
+            const page = await intelligence.listAudiences(
+              tx as unknown as AppTxExecutor,
+              workspaceId,
+            );
+            return {
+              data: {
+                setVersion: page.setVersion,
+                items: page.items.map((item) => ({
+                  id: item.id,
+                  label: item.name,
+                  description: item.description,
+                  version: item.version,
+                  active: true,
+                })),
+              },
+            };
+          }
+          if (path === "audiences" && command.method === "POST") {
+            assertFields(body, ["label"]);
+            const label = optionalText(body.label, 160);
+            if (!label)
+              throw new PlanningError(
+                "INVALID_INPUT",
+                "Audience label is required.",
+                422,
+              );
+            const key = requireKey(command.idempotencyKey);
+            const operation = "audience.create";
+            const inputHash = planningInputHash({
+              label: label.normalize("NFKC").trim(),
+            });
+            const claimed = await claimPlanningMutation(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+            );
+            if (!claimed) {
+              const replay = await replayPlanningMutation(
+                connection,
+                workspaceId,
+                actor.userId,
+                operation,
+                key,
+                inputHash,
+              );
+              return { data: replay };
+            }
+            const page = await intelligence.listAudiences(
+              tx as unknown as AppTxExecutor,
+              workspaceId,
+            );
+            try {
+              const result = await intelligence.replaceAudiences(
+                tx as unknown as AppTxExecutor,
+                workspaceId,
+                page.setVersion,
+                [
+                  ...page.items.map((item) => ({
+                    id: item.id,
+                    name: item.name,
+                    description: item.description,
+                  })),
+                  { name: label },
+                ],
+              );
+              const savedRow = result.items.at(-1);
+              if (!savedRow)
+                throw new Error("INTELLIGENCE_AUDIENCE_CREATE_FAILED");
+              const saved = {
+                id: savedRow.id,
+                label: savedRow.name,
+                description: savedRow.description,
+                version: savedRow.version,
+                active: true,
+              };
+              await storePlanningMutationResult(
+                connection,
+                workspaceId,
+                actor.userId,
+                operation,
+                key,
+                inputHash,
+                saved,
+              );
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "audience.created",
+                "audience",
+                saved.id,
+                {},
+              );
+              return { data: saved };
+            } catch (error) {
+              throw mapIntelligenceError(error);
+            }
+          }
+          if (path.startsWith("audiences/") && command.method === "POST") {
+            const audienceId = requireUuid(command.segments[1], "audienceId");
+            if (command.segments[2] !== "archive")
+              throw new PlanningError(
+                "NOT_FOUND",
+                "Audience route not found.",
+                404,
+              );
+            assertFields(body, ["expectedVersion"]);
+            const expectedVersion = positiveInteger(
+              body.expectedVersion,
+              "expectedVersion",
+            );
+            const key = requireKey(command.idempotencyKey);
+            const operation = `audience.${audienceId}.archive`;
+            const inputHash = planningInputHash({
+              audienceId,
+              expectedVersion,
+            });
+            const claimed = await claimPlanningMutation(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+            );
+            if (!claimed) {
+              const replay = await replayPlanningMutation(
+                connection,
+                workspaceId,
+                actor.userId,
+                operation,
+                key,
+                inputHash,
+              );
+              return { data: replay };
+            }
+            const page = await intelligence.listAudiences(
+              tx as unknown as AppTxExecutor,
+              workspaceId,
+            );
+            const selected = page.items.find((item) => item.id === audienceId);
+            if (!selected || selected.version !== expectedVersion)
+              throw new PlanningError(
+                selected ? "VERSION_CONFLICT" : "NOT_FOUND",
+                selected
+                  ? "Audience changed. Reload before continuing."
+                  : "Audience not found.",
+                selected ? 409 : 404,
+              );
+            try {
+              await intelligence.replaceAudiences(
+                tx as unknown as AppTxExecutor,
+                workspaceId,
+                page.setVersion,
+                page.items
+                  .filter((item) => item.id !== audienceId)
+                  .map((item) => ({
+                    id: item.id,
+                    name: item.name,
+                    description: item.description,
+                  })),
+              );
+              const archived = { id: audienceId, archived: true };
+              await storePlanningMutationResult(
+                connection,
+                workspaceId,
+                actor.userId,
+                operation,
+                key,
+                inputHash,
+                archived,
+              );
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "audience.archived",
+                "audience",
+                audienceId,
+                {},
+              );
+              return { data: archived };
+            } catch (error) {
+              throw mapIntelligenceError(error);
+            }
+          }
           if (path === "objective" && command.method === "GET")
             return { data: await repo.getObjective(workspaceId) };
           if (path === "objective" && command.method === "PATCH") {
@@ -216,6 +352,17 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 : null;
             return { data: { items: page.map(campaignDto), nextCursor } };
           }
+          if (path === "review-queue" && command.method === "GET") {
+            const items = await repo.listReviewQueue(workspaceId);
+            return { data: { items } };
+          }
+          if (path.startsWith("briefs/") && command.method === "GET") {
+            const briefId = requireUuid(command.segments[1], "briefId");
+            const brief = await repo.getBrief(workspaceId, briefId);
+            if (!brief)
+              throw new PlanningError("NOT_FOUND", "Brief not found.", 404);
+            return { data: brief };
+          }
           if (path === "campaigns" && command.method === "POST") {
             assertFields(body, ["audienceId"]);
             if (body.audienceId)
@@ -239,6 +386,21 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               {},
             );
             return { data: campaignDto(result) };
+          }
+          if (
+            path.startsWith("campaigns/") &&
+            path.endsWith("/briefs") &&
+            command.method === "GET"
+          ) {
+            const campaignId = requireUuid(command.segments[1], "campaignId");
+            const brief = await repo.getCampaignBrief(workspaceId, campaignId);
+            if (!brief)
+              throw new PlanningError(
+                "NOT_FOUND",
+                "Campaign brief not found.",
+                404,
+              );
+            return { data: brief };
           }
           if (
             path.startsWith("campaigns/") &&
@@ -410,12 +572,53 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               body.expectedVersion,
               "expectedVersion",
             );
-            if (action === "review" || action === "approve")
-              throw new PlanningError(
-                "DEPENDENCY_UNAVAILABLE",
-                "Current audience, angle, and Publishing account validation is not bound. The campaign state was not changed.",
-                503,
+            if (action === "review") {
+              const result = await campaignReviewService.submitReview({
+                tx,
+                repository: repo,
+                scope: { workspaceId, actorId: actor.userId },
+                campaignId,
+                expectedVersion,
+                idempotencyKey: requireKey(command.idempotencyKey),
+              });
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "campaign.review_submitted",
+                "campaign",
+                campaignId,
+                {},
               );
+              return {
+                data: {
+                  campaign: campaignDto(result.campaign),
+                  briefId: result.briefId,
+                },
+              };
+            }
+            if (action === "approve") {
+              const briefId = requireUuid(body.briefId, "briefId");
+              const result = await campaignReviewService.approve({
+                tx,
+                repository: repo,
+                scope: { workspaceId, actorId: actor.userId },
+                campaignId,
+                expectedVersion,
+                briefId,
+                idempotencyKey: requireKey(command.idempotencyKey),
+              });
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "campaign.approved",
+                "campaign",
+                campaignId,
+                {},
+              );
+              return { data: { campaign: campaignDto(result) } };
+            }
             const result = await repo.transitionCampaign({
               workspaceId,
               campaignId,
@@ -445,7 +648,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             const rows = await repo.listThreads(
               workspaceId,
               pageSize,
-              cursor ? { updatedAt: cursor.createdAt, id: cursor.id } : null,
+              cursor ? { createdAt: cursor.createdAt, id: cursor.id } : null,
             );
             const page = rows.slice(0, pageSize);
             const last = page.at(-1);
@@ -456,7 +659,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                   rows.length > pageSize && last
                     ? encodeCursor(
                         workspaceId,
-                        last.updatedAt,
+                        last.createdAt,
                         last.id,
                         "threads",
                       )
@@ -471,18 +674,22 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               workspaceId,
               actorId: actor.userId,
               title,
-              campaignId: null,
+              campaignId:
+                body.campaignId === undefined || body.campaignId === null
+                  ? null
+                  : requireUuid(body.campaignId, "campaignId"),
               idempotencyKey: requireKey(command.idempotencyKey),
             });
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "thread.created",
-              "thread",
-              result.id,
-              {},
-            );
+            if (result.changed)
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "thread.created",
+                "thread",
+                result.id,
+                {},
+              );
             return { data: result };
           }
           if (
@@ -566,15 +773,16 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               executionAvailable: false,
             });
             const messageId = String(result.message.id);
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "message.created",
-              "message",
-              messageId,
-              { intent },
-            );
+            if (result.changed)
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "message.created",
+                "message",
+                messageId,
+                { intent },
+              );
             return { data: result, status: 202 };
           }
           if (path.startsWith("threads/") && command.method === "PATCH") {
@@ -586,20 +794,75 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             );
             const updated = await repo.renameThread({
               workspaceId,
+              actorId: actor.userId,
               threadId,
               expectedVersion,
               title: requiredText(body.title, 120, "title"),
+              idempotencyKey: requireKey(command.idempotencyKey),
             });
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "thread.renamed",
-              "thread",
-              updated.id,
-              { fields: ["title"] },
-            );
-            return { data: updated };
+            if (updated.changed)
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "thread.renamed",
+                "thread",
+                updated.thread.id,
+                { fields: ["title"] },
+              );
+            return { data: updated.thread };
+          }
+          if (path.startsWith("requests/") && command.method === "GET") {
+            const requestId = requireUuid(command.segments[1], "requestId");
+            const request = await repo.getRequestStatus(workspaceId, requestId);
+            if (!request)
+              throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+            return { data: request };
+          }
+          if (path.startsWith("requests/") && command.method === "POST") {
+            const requestId = requireUuid(command.segments[1], "requestId");
+            const action = command.segments[2];
+            assertFields(body, []);
+            if (action === "cancel") {
+              const result = await repo.cancelRequest({
+                workspaceId,
+                requestId,
+                actorId: actor.userId,
+                idempotencyKey: requireKey(command.idempotencyKey),
+              });
+              if (result.changed)
+                await recordAudit(
+                  tx,
+                  context.workspaceId,
+                  actor.userId,
+                  "request.cancelled",
+                  "request",
+                  requestId,
+                  { state: "cancelled" },
+                );
+              return { data: result.request };
+            }
+            if (action === "retry") {
+              const result = await repo.retryRequest({
+                workspaceId,
+                requestId,
+                actorId: actor.userId,
+                idempotencyKey: requireKey(command.idempotencyKey),
+                authorization: "unavailable",
+                executionAvailable: false,
+              });
+              if (result.changed)
+                await recordAudit(
+                  tx,
+                  context.workspaceId,
+                  actor.userId,
+                  "request.retry_queued",
+                  "request",
+                  requestId,
+                  { state: "pending" },
+                );
+              return { data: result.request, status: 202 };
+            }
           }
           if (path === "preferences" && command.method === "GET")
             return { data: await settings.getPreferences(workspaceId) };
@@ -636,8 +899,8 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           }
           if (path === "relay-policies" && command.method === "GET") {
             const saved = await settings.listRelayPolicies(workspaceId);
-            const items = preferenceChoices.places.map(
-              (place) =>
+            const items = preferenceChoices.places.map((place) =>
+              policyDto(
                 saved.find((row) => row.place === place) ?? {
                   workspace_id: workspaceId,
                   place,
@@ -646,6 +909,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                   version: 0,
                   updated_at: null,
                 },
+              ),
             );
             return { data: { items } };
           }
@@ -694,18 +958,15 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               `${workspaceId}:${place}`,
               { fields: ["enabled", "daily_limit"] },
             );
-            return { data: updated };
+            return { data: policyDto(updated) };
           }
           if (
             [
-              "audiences",
               "angles",
               "calendar",
-              "review-queue",
               "angle-suggestions",
               "requests",
               "proposals",
-              "briefs",
               "suggestion-results",
             ].some((part) => path === part || path.startsWith(`${part}/`))
           ) {
@@ -748,6 +1009,104 @@ async function recordAudit(
     targetId,
     metadata,
   });
+}
+
+function planningInputHash(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+async function claimPlanningMutation(
+  connection: PlanningSqlConnection,
+  workspaceId: string,
+  actorId: string,
+  operation: string,
+  key: string,
+  inputHash: string,
+): Promise<boolean> {
+  const result = await connection.query<{ id: string }>(
+    `INSERT INTO planning_idempotency(workspace_id,actor_id,operation,key,input_hash,expires_at)
+     VALUES($1,$2,$3,$4,$5,now()+interval '24 hours')
+     ON CONFLICT(workspace_id,actor_id,operation,key) DO UPDATE
+     SET input_hash=EXCLUDED.input_hash,result=NULL,created_at=now(),expires_at=EXCLUDED.expires_at
+     WHERE planning_idempotency.expires_at<=now() RETURNING id`,
+    [workspaceId, actorId, operation, key, inputHash],
+  );
+  return Boolean(result.rows[0]);
+}
+
+async function replayPlanningMutation(
+  connection: PlanningSqlConnection,
+  workspaceId: string,
+  actorId: string,
+  operation: string,
+  key: string,
+  inputHash: string,
+): Promise<unknown> {
+  const result = await connection.query<{
+    input_hash: string;
+    result: unknown;
+  }>(
+    `SELECT input_hash,result FROM planning_idempotency
+      WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND expires_at>now()`,
+    [workspaceId, actorId, operation, key],
+  );
+  const prior = result.rows[0];
+  if (prior?.input_hash !== inputHash)
+    throw new PlanningError(
+      "IDEMPOTENCY_CONFLICT",
+      "This key was already used for different audience changes.",
+      409,
+    );
+  if (prior.result !== null) return prior.result;
+  throw new PlanningError(
+    "VERSION_CONFLICT",
+    "The earlier audience change is still being reconciled.",
+    409,
+  );
+}
+
+async function storePlanningMutationResult(
+  connection: PlanningSqlConnection,
+  workspaceId: string,
+  actorId: string,
+  operation: string,
+  key: string,
+  inputHash: string,
+  result: unknown,
+): Promise<void> {
+  await connection.query(
+    `UPDATE planning_idempotency SET result=$6::text::jsonb
+      WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND input_hash=$5`,
+    [workspaceId, actorId, operation, key, inputHash, JSON.stringify(result)],
+  );
+}
+
+function mapIntelligenceError(error: unknown): PlanningError {
+  if (!(error instanceof IntelligenceError))
+    return new PlanningError(
+      "DEPENDENCY_UNAVAILABLE",
+      "Audience service is unavailable. No Planning change was committed.",
+      503,
+    );
+  if (error.code === "conflict")
+    return new PlanningError(
+      "VERSION_CONFLICT",
+      "Audiences changed. Reload before continuing.",
+      409,
+    );
+  if (error.code === "not_found")
+    return new PlanningError("NOT_FOUND", "Audience not found.", 404);
+  if (error.code === "validation")
+    return new PlanningError(
+      "INVALID_INPUT",
+      "Audience changes are invalid.",
+      422,
+    );
+  return new PlanningError(
+    "DEPENDENCY_UNAVAILABLE",
+    "Audience service is unavailable. No Planning change was committed.",
+    503,
+  );
 }
 
 function campaignAuditFields(body: Record<string, unknown>): string[] {
@@ -907,15 +1266,28 @@ function decodeCursor(
   if (value.length > 1024)
     throw new PlanningError("INVALID_INPUT", "Cursor is invalid.", 422);
   try {
+    const [payload, signature, extra] = value.split(".");
+    if (!payload || !signature || extra !== undefined)
+      throw new Error("CURSOR");
+    const expected = signCursor(payload);
+    const actualBytes = Buffer.from(signature, "base64url");
+    const expectedBytes = Buffer.from(expected, "base64url");
+    if (
+      actualBytes.length !== expectedBytes.length ||
+      !timingSafeEqual(actualBytes, expectedBytes)
+    )
+      throw new Error("CURSOR");
     const parsed = JSON.parse(
-      Buffer.from(value, "base64url").toString("utf8"),
+      Buffer.from(payload, "base64url").toString("utf8"),
     ) as Record<string, unknown>;
     if (
       Object.keys(parsed).sort().join(",") !==
-        "createdAt,id,kind,workspaceId" ||
+        "createdAt,expiresAt,id,kind,workspaceId" ||
       parsed.workspaceId !== workspaceId ||
       parsed.kind !== kind ||
-      typeof parsed.createdAt !== "string"
+      typeof parsed.createdAt !== "string" ||
+      typeof parsed.expiresAt !== "number" ||
+      parsed.expiresAt <= Date.now()
     )
       throw new Error("CURSOR");
     const id = requireUuid(parsed.id, "cursor");
@@ -940,15 +1312,30 @@ function encodeCursor(
   id: string,
   kind: "campaigns" | "threads",
 ): string {
-  return Buffer.from(
+  const payload = Buffer.from(
     JSON.stringify({
       workspaceId,
       kind,
       createdAt: new Date(createdAt).toISOString(),
       id,
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
     }),
     "utf8",
   ).toString("base64url");
+  return `${payload}.${signCursor(payload)}`;
+}
+function signCursor(payload: string): string {
+  const secret =
+    process.env.PLANNING_CURSOR_SECRET ?? process.env.CLERK_SECRET_KEY;
+  if (!secret || secret.length < 32)
+    throw new PlanningError(
+      "FOUNDATION_UNAVAILABLE",
+      "Planning cursors are unavailable.",
+      503,
+    );
+  return createHmac("sha256", secret)
+    .update(`planning-cursor:v1:${payload}`)
+    .digest("base64url");
 }
 function campaignDto(row: Record<string, unknown>) {
   return {
@@ -965,5 +1352,19 @@ function campaignDto(row: Record<string, unknown>) {
     spokenCaptions: row.spoken_captions ?? null,
     currentStep: row.current_step,
     reviewBriefId: row.review_brief_id ?? null,
+  };
+}
+function policyDto(
+  row:
+    | RelayPolicyRow
+    | (Omit<RelayPolicyRow, "updated_at"> & { updated_at: null }),
+) {
+  return {
+    workspaceId: row.workspace_id,
+    place: row.place,
+    enabled: row.enabled,
+    dailyLimit: row.daily_limit,
+    version: row.version,
+    updatedAt: row.updated_at,
   };
 }

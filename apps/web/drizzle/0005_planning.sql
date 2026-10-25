@@ -24,7 +24,7 @@ CREATE TABLE planning_angles (
 CREATE UNIQUE INDEX planning_angles_active_name_unique ON planning_angles(workspace_id,audience_id,normalized_name) WHERE archived_at IS NULL;
 CREATE INDEX planning_angles_audience_idx ON planning_angles(workspace_id,audience_id,created_at DESC,id DESC);
 CREATE TABLE planning_campaigns (
-  id uuid NOT NULL DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, version integer NOT NULL DEFAULT 1,
+  id uuid NOT NULL DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, version integer NOT NULL DEFAULT 1 CHECK (version >= 1),
   audience_id uuid, objective_text varchar(2000), objective_version integer, audience_snapshot jsonb,
   channel varchar(16) CHECK (channel IS NULL OR channel IN ('organic','paid','both')),
   format varchar(16) CHECK (format IS NULL OR format IN ('mix','video','slideshow')),
@@ -113,6 +113,29 @@ CREATE TABLE planning_request_attempts (
   CHECK (billable_units IS NULL OR billable_units >= 0),
   CONSTRAINT planning_attempt_validated_output_size CHECK (validated_output IS NULL OR octet_length(planning_canonical_jsonb(validated_output)) <= 32768)
 );
+CREATE TABLE planning_billing_settlement_outbox (
+  id uuid NOT NULL DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL,
+  request_id uuid NOT NULL, attempt_id uuid NOT NULL, reservation_id varchar(200) NOT NULL,
+  action varchar(16) NOT NULL,
+  delivery_reference varchar(200), units numeric(18,6), reason varchar(120),
+  idempotency_key varchar(200) NOT NULL,
+  state varchar(16) NOT NULL DEFAULT 'pending',
+  lease_token uuid, lease_expires_at timestamptz, attempts integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz,
+  PRIMARY KEY (id,workspace_id),
+  CONSTRAINT planning_billing_settlement_action_check CHECK (action IN ('capture','release','retain')),
+  CONSTRAINT planning_billing_settlement_state_check CHECK (state IN ('pending','running','succeeded','unknown')),
+  CONSTRAINT planning_billing_settlement_attempts_check CHECK (attempts >= 0),
+  CONSTRAINT planning_billing_settlement_capture_evidence CHECK (action <> 'capture' OR (delivery_reference IS NOT NULL AND units IS NOT NULL AND units >= 0)),
+  CONSTRAINT planning_billing_settlement_attempt_fk FOREIGN KEY (attempt_id,workspace_id) REFERENCES planning_request_attempts(id,workspace_id),
+  CONSTRAINT planning_billing_settlement_request_fk FOREIGN KEY (request_id,workspace_id) REFERENCES planning_requests(id,workspace_id)
+);
+CREATE UNIQUE INDEX planning_billing_settlement_attempt_action_unique
+  ON planning_billing_settlement_outbox(workspace_id,attempt_id,action);
+CREATE UNIQUE INDEX planning_billing_settlement_idempotency_unique
+  ON planning_billing_settlement_outbox(workspace_id,idempotency_key);
+CREATE INDEX planning_billing_settlement_recovery_idx
+  ON planning_billing_settlement_outbox(state,lease_expires_at,created_at);
 CREATE TABLE planning_suggestion_results (
   id uuid NOT NULL DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, request_id uuid NOT NULL,
   suggestions jsonb NOT NULL CHECK (octet_length(planning_canonical_jsonb(suggestions)) <= 32768), adapter_id varchar(120) NOT NULL, model_id varchar(120) NOT NULL,

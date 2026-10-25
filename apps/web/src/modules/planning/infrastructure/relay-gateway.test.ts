@@ -7,12 +7,17 @@ const config = {
   model: "configured-model",
   timeoutMs: 20,
 };
+function requireGateway(fetcher?: typeof fetch) {
+  const gateway = createRelayGateway(config, fetcher);
+  if (!gateway) throw new Error("Configured test gateway was unavailable.");
+  return gateway;
+}
 
 describe("configurable Relay gateway contract", () => {
   it("is unavailable until a configured HTTPS endpoint, credential and model exist", () => {
     expect(createRelayGateway(undefined)).toBeNull();
     expect(() =>
-      createRelayGateway({ ...config, endpoint: "http://localhost" }),
+      createRelayGateway({ ...config, endpoint: "http://relay.example.test" }),
     ).toThrow("HTTPS");
   });
 
@@ -32,7 +37,7 @@ describe("configurable Relay gateway contract", () => {
         });
       },
     );
-    const gateway = createRelayGateway(config, fetcher)!;
+    const gateway = requireGateway(fetcher);
     await expect(
       gateway.dispatch({
         requestId: "r1",
@@ -49,10 +54,9 @@ describe("configurable Relay gateway contract", () => {
   });
 
   it("keeps non-success, malformed, and lost responses ambiguous after dispatch", async () => {
-    const nonSuccess = createRelayGateway(
-      config,
+    const nonSuccess = requireGateway(
       async () => new Response("no", { status: 502 }),
-    )!;
+    );
     await expect(
       nonSuccess.dispatch({
         requestId: "r",
@@ -62,10 +66,9 @@ describe("configurable Relay gateway contract", () => {
         idempotencyKey: "k",
       }),
     ).rejects.toMatchObject({ evidence: "unknown", statusCode: 502 });
-    const malformed = createRelayGateway(
-      config,
+    const malformed = requireGateway(
       async () => new Response("{", { status: 200 }),
-    )!;
+    );
     await expect(
       malformed.dispatch({
         requestId: "r",
@@ -75,9 +78,9 @@ describe("configurable Relay gateway contract", () => {
         idempotencyKey: "k",
       }),
     ).rejects.toMatchObject({ evidence: "unknown" });
-    const lost = createRelayGateway(config, async () => {
+    const lost = requireGateway(async () => {
       throw new TypeError("socket closed");
-    })!;
+    });
     await expect(
       lost.dispatch({
         requestId: "r",

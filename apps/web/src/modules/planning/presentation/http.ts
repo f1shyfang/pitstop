@@ -154,7 +154,7 @@ export function createPlanningHttpHandler(ports: PlanningHttpPorts) {
       if (error instanceof PlanningError)
         return failure(
           error.status,
-          error.code,
+          canonicalErrorCode(error.code),
           error.message,
           requestId,
           error.fieldErrors,
@@ -205,6 +205,33 @@ export function createPlanningHttpHandler(ports: PlanningHttpPorts) {
       );
     }
   };
+}
+
+function canonicalErrorCode(
+  code: PlanningError["code"],
+):
+  | "NOT_FOUND"
+  | "FORBIDDEN"
+  | "VALIDATION_ERROR"
+  | "CONFLICT"
+  | "PROVIDER_UNAVAILABLE" {
+  switch (code) {
+    case "NOT_FOUND":
+      return "NOT_FOUND";
+    case "FORBIDDEN":
+      return "FORBIDDEN";
+    case "INVALID_INPUT":
+      return "VALIDATION_ERROR";
+    case "VERSION_CONFLICT":
+    case "INVALID_TRANSITION":
+    case "IDEMPOTENCY_CONFLICT":
+    case "ATTEMPT_LIMIT":
+    case "OUTCOME_UNKNOWN":
+      return "CONFLICT";
+    case "FOUNDATION_UNAVAILABLE":
+    case "DEPENDENCY_UNAVAILABLE":
+      return "PROVIDER_UNAVAILABLE";
+  }
 }
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {

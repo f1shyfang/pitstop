@@ -20,11 +20,15 @@ export type RelayJob = {
   input: unknown;
   leaseToken: string;
   leaseExpiresAt: Date;
+  providerOperationId?: string | null;
 };
 
 export interface RelayJobStore {
   claim(limit: number, leaseMs: number): Promise<RelayJob[]>;
+  claimReconciliation(limit: number, leaseMs: number): Promise<RelayJob[]>;
   authorize(job: RelayJob): Promise<"allowed" | "denied" | "unavailable">;
+  /** Persist the Billing reservation in the fenced attempt before the write-ahead dispatch marker. */
+  recordReservation(job: RelayJob, reservationId: string): Promise<boolean>;
   markDispatchPossible(job: RelayJob): Promise<boolean>;
   recordOperation(job: RelayJob, operationId: string): Promise<void>;
   recordAttemptFailure(
@@ -47,12 +51,42 @@ export interface RelayJobStore {
     operationId: string,
     errorCode: string,
   ): Promise<void>;
+  queueSettlement(
+    job: RelayJob,
+    input:
+      | {
+          action: "capture";
+          reservationId: string;
+          deliveryReference: string;
+          units: number;
+        }
+      | { action: "release"; reservationId: string; reason: string }
+      | { action: "retain"; reservationId: string },
+  ): Promise<void>;
+  pendingSettlements(limit: number): Promise<RelaySettlement[]>;
+  finishSettlement(
+    input: RelaySettlement,
+    outcome: "succeeded" | "unknown",
+  ): Promise<void>;
   setTerminal(
     job: RelayJob,
     state: "denied" | "unavailable",
     code: string,
   ): Promise<void>;
 }
+
+export type RelaySettlement = {
+  id: string;
+  workspaceId: string;
+  requestId: string;
+  attemptId: string;
+  reservationId: string;
+  action: "capture" | "release" | "retain";
+  deliveryReference: string | null;
+  units: number | null;
+  reason: string | null;
+  leaseToken: string;
+};
 
 export interface PlanningBillingPort {
   reserve(input: {
@@ -184,6 +218,7 @@ export async function runRelayBatch(input: {
   let completed = 0;
   let unavailable = 0;
   let failed = 0;
+  let reconciled = 0;
   for (const job of jobs) {
     if (!input.gateway) {
       await input.store.setTerminal(job, "unavailable", "GATEWAY_UNAVAILABLE");
@@ -221,8 +256,22 @@ export async function runRelayBatch(input: {
       unavailable++;
       continue;
     }
+    if (
+      !(await input.store.recordReservation(job, reservation.reservationId))
+    ) {
+      // A failed fence means no dispatch occurred. The reservation remains auditable and
+      // is released through the durable settlement outbox below.
+      await input.store.queueSettlement(job, {
+        action: "release",
+        reservationId: reservation.reservationId,
+        reason: "DISPATCH_NOT_STARTED",
+      });
+      failed++;
+      continue;
+    }
     if (!(await input.store.markDispatchPossible(job))) {
-      await input.billing.release({
+      await input.store.queueSettlement(job, {
+        action: "release",
         reservationId: reservation.reservationId,
         reason: "DISPATCH_NOT_STARTED",
       });
@@ -244,9 +293,9 @@ export async function runRelayBatch(input: {
           operation.operationId,
           job.leaseExpiresAt,
         );
-        await input.billing.retainForReconciliation({
+        await input.store.queueSettlement(job, {
+          action: "retain",
           reservationId: reservation.reservationId,
-          requestId: job.requestId,
         });
         continue;
       }
@@ -256,7 +305,8 @@ export async function runRelayBatch(input: {
           "confirmed_no_execution",
           "PROVIDER_CONFIRMED_NO_EXECUTION",
         );
-        await input.billing.release({
+        await input.store.queueSettlement(job, {
+          action: "release",
           reservationId: reservation.reservationId,
           reason: "CONFIRMED_NO_EXECUTION",
         });
@@ -269,9 +319,9 @@ export async function runRelayBatch(input: {
           "unknown",
           "OUTCOME_UNKNOWN",
         );
-        await input.billing.retainForReconciliation({
+        await input.store.queueSettlement(job, {
+          action: "retain",
           reservationId: reservation.reservationId,
-          requestId: job.requestId,
         });
         failed++;
         continue;
@@ -285,26 +335,21 @@ export async function runRelayBatch(input: {
           operation.operationId,
           "INVALID_PROVIDER_RESULT",
         );
-        await input.billing.retainForReconciliation({
+        await input.store.queueSettlement(job, {
+          action: "retain",
           reservationId: reservation.reservationId,
-          requestId: job.requestId,
         });
         failed++;
         continue;
       }
       if (!operation.billableDelivery)
         throw new Error("BILLABLE_DELIVERY_MISSING");
-      await input.billing.capture({
-        reservationId: reservation.reservationId,
-        deliveryReference: operation.billableDelivery.reference,
-        units: operation.billableDelivery.units,
-      });
       const committed = await input.store.finish(job, operation, validated);
       if (committed) completed++;
       else {
-        await input.billing.retainForReconciliation({
+        await input.store.queueSettlement(job, {
+          action: "retain",
           reservationId: reservation.reservationId,
-          requestId: job.requestId,
         });
         failed++;
       }
@@ -324,18 +369,119 @@ export async function runRelayBatch(input: {
           : state.error,
       );
       if (state.attempt === "confirmed_no_execution") {
-        await input.billing.release({
+        await input.store.queueSettlement(job, {
+          action: "release",
           reservationId: reservation.reservationId,
           reason: state.error,
         });
       } else {
-        await input.billing.retainForReconciliation({
+        await input.store.queueSettlement(job, {
+          action: "retain",
           reservationId: reservation.reservationId,
-          requestId: job.requestId,
         });
       }
       failed++;
     }
   }
-  return { claimed: jobs.length, completed, unavailable, failed };
+  const settlements = await input.store.pendingSettlements(maxJobs * 2);
+  for (const settlement of settlements) {
+    try {
+      if (settlement.action === "capture") {
+        if (!settlement.deliveryReference || settlement.units === null)
+          throw new Error("SETTLEMENT_EVIDENCE_MISSING");
+        await input.billing.capture({
+          reservationId: settlement.reservationId,
+          deliveryReference: settlement.deliveryReference,
+          units: settlement.units,
+        });
+      } else if (settlement.action === "release") {
+        await input.billing.release({
+          reservationId: settlement.reservationId,
+          reason: settlement.reason ?? "CONFIRMED_NO_EXECUTION",
+        });
+      } else {
+        await input.billing.retainForReconciliation({
+          reservationId: settlement.reservationId,
+          requestId: settlement.requestId,
+        });
+      }
+      await input.store.finishSettlement(settlement, "succeeded");
+    } catch {
+      await input.store.finishSettlement(settlement, "unknown");
+    }
+  }
+  if (input.gateway) {
+    const recoveryJobs = await input.store.claimReconciliation(
+      maxJobs,
+      120_000,
+    );
+    reconciled = recoveryJobs.length;
+    for (const job of recoveryJobs) {
+      const authorization = await input.store.authorize(job);
+      if (authorization !== "allowed") {
+        // Keep ambiguous work blocked until current authority returns; changing it
+        // to a retryable denied/unavailable state could duplicate a charged call.
+        if (job.providerOperationId)
+          await input.store.scheduleReconcile(
+            job,
+            job.providerOperationId,
+            new Date(Date.now() + 60_000),
+          );
+        continue;
+      }
+      if (!job.providerOperationId) {
+        await input.store.recordAttemptFailure(
+          job,
+          "unknown",
+          "OUTCOME_UNKNOWN",
+        );
+        failed++;
+        continue;
+      }
+      try {
+        const operation = await input.gateway.reconcile(
+          job.providerOperationId,
+        );
+        if (operation.state === "pending" || operation.state === "unknown") {
+          await input.store.scheduleReconcile(
+            job,
+            job.providerOperationId,
+            new Date(Date.now() + 60_000),
+          );
+          await input.store.queueSettlement(job, {
+            action: "retain",
+            reservationId: "__attempt_reservation__",
+          });
+        } else if (operation.state === "confirmed_no_execution") {
+          await input.store.recordAttemptFailure(
+            job,
+            "confirmed_no_execution",
+            "PROVIDER_CONFIRMED_NO_EXECUTION",
+          );
+          await input.store.queueSettlement(job, {
+            action: "release",
+            reservationId: "__attempt_reservation__",
+            reason: "CONFIRMED_NO_EXECUTION",
+          });
+          failed++;
+        } else {
+          const validated = validateRelayOutput(job.kind, operation.output);
+          if (await input.store.finish(job, operation, validated)) completed++;
+        }
+      } catch {
+        await input.store.recordAttemptFailure(
+          job,
+          "unknown",
+          "OUTCOME_UNKNOWN",
+        );
+        failed++;
+      }
+    }
+  }
+  return {
+    claimed: jobs.length + reconciled,
+    completed,
+    unavailable,
+    failed,
+  };
 }

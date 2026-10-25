@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   planningAngles,
   planningAttempts,
+  planningBillingSettlementOutbox,
   planningBriefs,
   planningCampaigns,
   planningMessages,
@@ -26,6 +27,7 @@ describe("Planning Drizzle and migration parity", () => {
       const tables = [
         planningAngles,
         planningAttempts,
+        planningBillingSettlementOutbox,
         planningBriefs,
         planningCampaigns,
         planningMessages,
@@ -48,6 +50,8 @@ describe("Planning Drizzle and migration parity", () => {
         "planning_campaign_current_brief_fk",
         "planning_angles_request_fk",
         "planning_messages_request_fk",
+        "planning_billing_settlement_attempt_fk",
+        "planning_billing_settlement_request_fk",
       ]) {
         expect(drizzleForeignKeys.has(name)).toBe(true);
         expect(sqlNames.has(name), `migration missing FK ${name}`).toBe(true);
@@ -120,6 +124,9 @@ describe("Planning Drizzle and migration parity", () => {
         "planning_angles_request_fk",
         "planning_briefs_source_version_positive",
         "planning_attempt_validated_output_size",
+        "planning_billing_settlement_capture_evidence",
+        "planning_billing_settlement_state_check",
+        "planning_billing_settlement_action_check",
       ]) {
         const found = await db.query<{ conname: string }>(
           "SELECT conname FROM pg_constraint WHERE conname=$1",

@@ -1,7 +1,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import type { ServiceCapability } from "@/lib/jobs/service";
 
-export type PlanningJobCapability = { purpose: "planning.jobs.run" };
+export type PlanningJobCapability = ServiceCapability;
 export type PlanningJobControls = { maxJobs: number };
 
 export function createPlanningInternalRunHandler(input: {

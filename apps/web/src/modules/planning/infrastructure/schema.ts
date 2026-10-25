@@ -527,9 +527,84 @@ export const planningAttempts = pgTable(
       "planning_attempt_validated_output_size",
       sql`${t.validatedOutput} IS NULL OR octet_length(planning_canonical_jsonb(${t.validatedOutput})) <= 32768`,
     ),
+    check(
+      "planning_attempt_billable_units_nonnegative",
+      sql`${t.billableUnits} IS NULL OR ${t.billableUnits} >= 0`,
+    ),
     check("planning_attempt_ordinal_check", sql`${t.ordinal} BETWEEN 1 AND 3`),
     foreignKey({
       name: "planning_attempts_request_fk",
+      columns: [t.requestId, t.workspaceId],
+      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
+    }),
+  ],
+);
+
+/** Durable Billing settlement commands, including safe retry/recovery leases. */
+export const planningBillingSettlementOutbox = pgTable(
+  "planning_billing_settlement_outbox",
+  {
+    id: uuid("id").defaultRandom().notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    attemptId: uuid("attempt_id").notNull(),
+    reservationId: varchar("reservation_id", { length: 200 }).notNull(),
+    action: varchar("action", { length: 16 }).notNull(),
+    deliveryReference: varchar("delivery_reference", { length: 200 }),
+    units: numeric("units", { precision: 18, scale: 6 }),
+    reason: varchar("reason", { length: 120 }),
+    idempotencyKey: varchar("idempotency_key", { length: 200 }).notNull(),
+    state: varchar("state", { length: 16 }).default("pending").notNull(),
+    leaseToken: uuid("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    attempts: integer("attempts").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.id, t.workspaceId] }),
+    uniqueIndex("planning_billing_settlement_attempt_action_unique").on(
+      t.workspaceId,
+      t.attemptId,
+      t.action,
+    ),
+    uniqueIndex("planning_billing_settlement_idempotency_unique").on(
+      t.workspaceId,
+      t.idempotencyKey,
+    ),
+    index("planning_billing_settlement_recovery_idx").on(
+      t.state,
+      t.leaseExpiresAt,
+      t.createdAt,
+    ),
+    check(
+      "planning_billing_settlement_action_check",
+      sql`${t.action} IN ('capture','release','retain')`,
+    ),
+    check(
+      "planning_billing_settlement_state_check",
+      sql`${t.state} IN ('pending','running','succeeded','unknown')`,
+    ),
+    check(
+      "planning_billing_settlement_attempts_check",
+      sql`${t.attempts} >= 0`,
+    ),
+    check(
+      "planning_billing_settlement_capture_evidence",
+      sql`${t.action} <> 'capture' OR (${t.deliveryReference} IS NOT NULL AND ${t.units} IS NOT NULL AND ${t.units} >= 0)`,
+    ),
+    foreignKey({
+      name: "planning_billing_settlement_attempt_fk",
+      columns: [t.attemptId, t.workspaceId],
+      foreignColumns: [planningAttempts.id, planningAttempts.workspaceId],
+    }),
+    foreignKey({
+      name: "planning_billing_settlement_request_fk",
       columns: [t.requestId, t.workspaceId],
       foreignColumns: [planningRequests.id, planningRequests.workspaceId],
     }),

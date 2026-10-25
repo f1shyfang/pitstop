@@ -191,3 +191,21 @@ Root-provided `shared-contracts.md` (Identity contract candidate blob `d3b147d6â
 | Worker service context | `@/lib/jobs/service`: `requireServiceCapability(request,'planning.jobs.run')`, `serviceCapabilityForCli('planning.jobs.run')`, `withServiceWorkspaceMutation(capability,{workspaceId,initiatorUserId},required,run)`. Bearer token/allowlist use shared INTERNAL_JOB_TOKEN/INTERNAL_JOB_SCOPES, not fabricated sessions. Tenant/initiator come from persisted jobs, rechecked under workspace lock before domain entitlement/lease operations. Runner input carries bounded controls only; domain still owns durable jobs/fences/reconciliation. |
 
 Runtime alignment must verify these exports and their actual role/read-fence contracts before enabling production handlers; no speculative auth implementation is authorized. This is documentation-only integration alignment after reviewed plan PASS.
+
+
+## Frozen integration correction â€” 25 October 2026 UTC
+
+Identity shared contract `2fe6c95` freezes cookie-authenticated JSON transport at **16 KiB (16384 UTF-8 bytes)**, superseding the earlier draft 64 KiB request-body limit. Server ingestion must cap the actual streamed body at 16 KiB independently of Content-Length, reject unknown fields and use shared success/failure envelopes. Client serialization must preflight UTF-8 bytes, show an actionable size error and retain unsent text. The individual 16000-code-point message limit remains, but the aggregate 16 KiB serialized body, including JSON overhead and other fields, may reject a message below that character limit; do not silently truncate it.
+
+Planning owns newly declared server-only configuration `PLANNING_RELAY_GATEWAY_URL`, `PLANNING_RELAY_GATEWAY_TOKEN` and `PLANNING_RELAY_GATEWAY_MODEL`. These names are introduced by this domain, not claimed existing environment variables. Missing required configuration yields explicit unavailable behavior; tokens never enter client bundles or logs. Billing live exports are absent: retain the required typed reservation/settlement port and fail billable dispatch unavailable until its actual implementation is bound; do not fabricate a working Billing adapter.
+
+Root verification evidence at remote `70be09e9`: nonnative suite: 18 files PASS; native PostgreSQL18.6 schema suite: 1 PASS; native concurrency setup has 1 FAILURE, `first.begin is not a function`, with a fix pending. This is not a native concurrency pass or complete database acceptance. Keep schema, nonnative and pending native concurrency evidence separate and rerun the affected native suite after the fix.
+
+
+## Root-verified integration evidence update
+
+At exact remote `18d26e2`, root executed two native PostgreSQL 18.6 tests: **2 PASSED**. Actual concurrent repository fresh/replay calls returned identical full-object acknowledgments with one durable row; schema tenant-FK and version checks passed. This supersedes the earlier native concurrency setup failure (`first.begin is not a function`). It does not establish native worker correctness, full API acceptance, the Performance adapter or final code-review acceptance; those remain open.
+
+Canonical required Identity target: `requireWorkspaceInTransaction(tx: AppTx, actor: Actor, id: string, required: 'member' | 'owner' = 'member'): Promise<WorkspaceContext>`. It forwards the private membership check with `lock: true` on the supplied transaction and starts no new transaction. This is a root-requested target, not yet a published/runtime-verified export; do not claim the transaction guard is implemented or bound.
+
+Current dependency evidence supplied by root: Intelligence `4154` supports audience list/replace using the same caller AppTx; Publishing `46ed` supports AppTx account access; Performance `a811` exports HomeSummary. Align adapters to these concrete contracts after verifying exports; audience list/replace availability alone does not prove every reviewed create/rename/archive facade is integrated. Billing `7eee` capabilities contain no `planning.*`; Planning entitlement/reservation integration remains unresolved and must not be treated as allowed by default.

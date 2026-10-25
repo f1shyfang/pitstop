@@ -59,11 +59,15 @@ export function Strategy({
   const [audiencesList, setAudiencesList] = useState<Audience[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [audienceLoadError, setAudienceLoadError] = useState("");
+  const [campaignLoadError, setCampaignLoadError] = useState("");
+  const [goalLoadError, setGoalLoadError] = useState("");
   const [newAudience, setNewAudience] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
-    setError("");
+    setAudienceLoadError("");
+    setCampaignLoadError("");
+    setGoalLoadError("");
     const [objective, audiencePage, campaignPage] = await Promise.allSettled([
       planningFetch<{ text: string; version: number } | null>(
         "/api/planning/objective",
@@ -74,20 +78,13 @@ export function Strategy({
     if (objective.status === "fulfilled") {
       setGoal(objective.value?.text ?? "");
       setGoalVersion(objective.value?.version ?? null);
-    }
+    } else setGoalLoadError("Workspace goal could not load.");
     if (audiencePage.status === "fulfilled")
       setAudiencesList(audiencePage.value.items);
+    else setAudienceLoadError("Audiences are unavailable right now.");
     if (campaignPage.status === "fulfilled")
       setCampaigns(campaignPage.value.items);
-    const failure = [objective, campaignPage, audiencePage].find(
-      (result) => result.status === "rejected",
-    );
-    if (failure?.status === "rejected")
-      setError(
-        failure.reason instanceof Error
-          ? failure.reason.message
-          : "Some strategy data could not load.",
-      );
+    else setCampaignLoadError("Campaign drafts could not load.");
     setLoading(false);
   }, [planningFetch]);
   useEffect(() => {
@@ -97,7 +94,9 @@ export function Strategy({
     setGoalVersion(null);
     setAudiencesList([]);
     setCampaigns([]);
-    setError("");
+    setAudienceLoadError("");
+    setCampaignLoadError("");
+    setGoalLoadError("");
   }, [generation]);
   useEffect(() => {
     if (path === "/strategy" || path === "/strategy/new") void load();
@@ -148,8 +147,8 @@ export function Strategy({
           <h2>Your audiences</h2>
           {loading ? (
             <p>Loading audiences…</p>
-          ) : error ? (
-            <p role="alert">{error}</p>
+          ) : audienceLoadError ? (
+            <p role="alert">{audienceLoadError}</p>
           ) : (
             audiencesList
               .filter((item) => item.active)
@@ -245,8 +244,8 @@ export function Strategy({
           <p>Saving a draft does not approve or schedule it.</p>
           {loading ? (
             <p>Loading campaigns…</p>
-          ) : error ? (
-            <p role="alert">{error}</p>
+          ) : campaignLoadError ? (
+            <p role="alert">{campaignLoadError}</p>
           ) : campaigns.length ? (
             campaigns.map((campaign) => (
               <Link
@@ -271,6 +270,7 @@ export function Strategy({
               description="Start a draft for one of your active audiences."
             />
           )}
+          {goalLoadError && <p role="status">{goalLoadError}</p>}
         </section>
       )}
       {modal === "goal" && (
@@ -564,15 +564,25 @@ function Planner({
     setBusy(true);
     setError("");
     try {
-      const [loaded, audiencePage, goal] = await Promise.all([
-        planningFetch<Campaign>(`/api/planning/campaigns/${campaignId}`),
-        planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
-        planningFetch<{ text: string } | null>("/api/planning/objective"),
-      ]);
+      const [campaignResult, audienceResult, goalResult] =
+        await Promise.allSettled([
+          planningFetch<Campaign>(`/api/planning/campaigns/${campaignId}`),
+          planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
+          planningFetch<{ text: string } | null>("/api/planning/objective"),
+        ]);
+      if (campaignResult.status === "rejected") {
+        throw campaignResult.reason;
+      }
+      const loaded = campaignResult.value;
       setCampaign(loaded);
       setStep(loaded.currentStep);
-      setAudiencesList(audiencePage.items);
-      setObjective(goal?.text ?? "");
+      if (audienceResult.status === "fulfilled")
+        setAudiencesList(audienceResult.value.items);
+      else
+        setError("Campaign saved. Audience details are unavailable right now.");
+      if (goalResult.status === "fulfilled")
+        setObjective(loaded.objectiveText ?? goalResult.value?.text ?? "");
+      else setObjective(loaded.objectiveText ?? "");
       setAudienceId(loaded.audienceId ?? "");
       setAngleIds(loaded.angleIds ?? []);
       setChannel(loaded.channel ?? "");
@@ -687,7 +697,7 @@ function Planner({
           }),
         },
       );
-      setCampaign({
+      const savedCampaign = {
         ...campaign,
         ...saved,
         angleIds,
@@ -699,15 +709,16 @@ function Planner({
         pace,
         spokenCaptions: captions,
         currentStep: nextStep,
-      });
+      };
+      setCampaign(savedCampaign);
       if (nextStep !== step) setStep(nextStep);
       notify("Draft saved.");
-      return true;
+      return savedCampaign;
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Draft could not save.",
       );
-      return false;
+      return null;
     } finally {
       setBusy(false);
     }
@@ -716,7 +727,12 @@ function Planner({
     action: "review" | "approve" | "revise" | "archive",
   ) => {
     if (!campaign) return;
-    if (action === "review" && !(await save(5))) return;
+    let transitionFrom = campaign;
+    if (action === "review") {
+      const saved = await save(5);
+      if (!saved) return;
+      transitionFrom = saved;
+    }
     try {
       const result = await planningFetch<{
         campaign: Campaign;
@@ -725,13 +741,15 @@ function Planner({
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKey() },
         body: JSON.stringify({
-          expectedVersion: campaign.version,
-          ...(action === "approve" ? { briefId: campaign.reviewBriefId } : {}),
+          expectedVersion: transitionFrom.version,
+          ...(action === "approve"
+            ? { briefId: transitionFrom.reviewBriefId }
+            : {}),
         }),
       });
       if (action === "archive") router.push("/strategy");
       else {
-        setCampaign({ ...campaign, ...result.campaign });
+        setCampaign(result.campaign);
         if (action === "revise") {
           await load();
         }

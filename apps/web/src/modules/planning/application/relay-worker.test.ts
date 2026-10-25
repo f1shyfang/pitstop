@@ -21,9 +21,26 @@ const job: RelayJob = {
 };
 function harness() {
   const calls: string[] = [];
+  const settlements: Array<{
+    id: string;
+    workspaceId: string;
+    requestId: string;
+    attemptId: string;
+    reservationId: string;
+    action: "capture" | "release" | "retain";
+    deliveryReference: string | null;
+    units: number | null;
+    reason: string | null;
+    leaseToken: string;
+  }> = [];
   const store: RelayJobStore = {
     claim: vi.fn(async () => [job]),
+    claimReconciliation: vi.fn(async () => []),
     authorize: vi.fn(async () => "allowed" as const),
+    recordReservation: vi.fn(async () => {
+      calls.push("reservation-recorded");
+      return true;
+    }),
     markDispatchPossible: vi.fn(async () => {
       calls.push("dispatch-marker");
       return true;
@@ -34,7 +51,41 @@ function harness() {
     recordAttemptFailure: vi.fn(async (_job, phase) => {
       calls.push(`failure:${phase}`);
     }),
-    finish: vi.fn(async () => true),
+    finish: vi.fn(async () => {
+      calls.push("completion-outbox");
+      settlements.push({
+        id: "settlement",
+        workspaceId: job.workspaceId,
+        requestId: job.requestId,
+        attemptId: job.attemptId,
+        reservationId: "reservation",
+        action: "capture",
+        deliveryReference: "delivery",
+        units: 1,
+        reason: null,
+        leaseToken: "settlement-lease",
+      });
+      return true;
+    }),
+    queueSettlement: vi.fn(async (_job, input) => {
+      settlements.push({
+        id: `settlement-${settlements.length}`,
+        workspaceId: job.workspaceId,
+        requestId: job.requestId,
+        attemptId: job.attemptId,
+        reservationId: input.reservationId,
+        action: input.action,
+        deliveryReference:
+          input.action === "capture" ? input.deliveryReference : null,
+        units: input.action === "capture" ? input.units : null,
+        reason: input.action === "release" ? input.reason : null,
+        leaseToken: "settlement-lease",
+      });
+    }),
+    pendingSettlements: vi.fn(async () => settlements.splice(0)),
+    finishSettlement: vi.fn(async (_settlement, outcome) => {
+      calls.push(`settlement:${outcome}`);
+    }),
     setTerminal: vi.fn(async () => {}),
     scheduleReconcile: vi.fn(async () => {}),
     recordInvalidCompletion: vi.fn(async () => {}),
@@ -72,9 +123,15 @@ describe("Relay worker fences and settlement", () => {
     const result = await runRelayBatch({ ...h, gateway });
     expect(result.completed).toBe(1);
     expect(h.calls.indexOf("reserve")).toBeLessThan(
+      h.calls.indexOf("reservation-recorded"),
+    );
+    expect(h.calls.indexOf("reservation-recorded")).toBeLessThan(
       h.calls.indexOf("dispatch-marker"),
     );
     expect(h.calls).toContain("capture");
+    expect(h.calls.indexOf("completion-outbox")).toBeLessThan(
+      h.calls.indexOf("capture"),
+    );
   });
 
   it("retains reservations for ambiguous outcomes and writes an unknown fence", async () => {
@@ -90,6 +147,30 @@ describe("Relay worker fences and settlement", () => {
     expect(h.calls).toContain("failure:unknown");
     expect(h.calls).toContain("retain");
     expect(h.calls).not.toContain("release");
+  });
+
+  it("reconciles an unknown operation without dispatching it a second time", async () => {
+    const h = harness();
+    const recoveryJob = { ...job, providerOperationId: "remote-operation" };
+    vi.mocked(h.store.claim).mockResolvedValueOnce([]);
+    vi.mocked(h.store.claimReconciliation).mockResolvedValueOnce([recoveryJob]);
+    const gateway: RelayGateway = {
+      dispatch: vi.fn(),
+      reconcile: vi.fn(async () => ({
+        operationId: "remote-operation",
+        state: "completed" as const,
+        output: { text: "Recovered answer" },
+        billableDelivery: { reference: "delivery", units: 1 },
+      })),
+    };
+    await runRelayBatch({ ...h, gateway });
+    expect(gateway.dispatch).not.toHaveBeenCalled();
+    expect(gateway.reconcile).toHaveBeenCalledWith("remote-operation");
+    expect(h.store.finish).toHaveBeenCalledWith(
+      recoveryJob,
+      expect.objectContaining({ state: "completed" }),
+      { kind: "chat", text: "Recovered answer" },
+    );
   });
 
   it("validates exactly five unique named angle suggestions", () => {

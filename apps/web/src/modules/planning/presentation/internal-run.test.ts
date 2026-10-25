@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createPlanningInternalRunHandler } from "./internal-run";
+import {
+  createPlanningInternalRunHandler,
+  type PlanningJobCapability,
+} from "./internal-run";
 
 describe("Planning internal runner route", () => {
   it("authorizes the runner purpose before parsing or claiming jobs", async () => {
@@ -29,7 +32,8 @@ describe("Planning internal runner route", () => {
   it("rejects an ordinary editor and bounds runner controls", async () => {
     const run = vi.fn(async (_capability, controls) => controls);
     const handler = createPlanningInternalRunHandler({
-      authorize: async (_request, purpose) => ({ purpose }),
+      authorize: async (_request, purpose) =>
+        ({ purpose }) as unknown as PlanningJobCapability,
       run,
     });
     const bad = await handler(

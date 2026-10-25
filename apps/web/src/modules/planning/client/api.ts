@@ -3,7 +3,7 @@
 import { useCallback, useRef } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
-import { workspaceScopedPath } from "./path";
+import { isPlanningRequestBodyTooLarge, workspaceScopedPath } from "./path";
 
 export type ApiEnvelope<T> = { data: T; meta: { requestId: string } };
 export class PlanningClientError extends Error {
@@ -25,6 +25,15 @@ export function usePlanningFetch() {
     <T>(path: string, init: RequestInit = {}): Promise<T> => {
       if (!path.startsWith("/api/planning/"))
         throw new Error("Planning API must be same-origin.");
+      if (
+        typeof init.body === "string" &&
+        isPlanningRequestBodyTooLarge(init.body)
+      )
+        throw new PlanningClientError(
+          "VALIDATION_ERROR",
+          "This request is larger than the 16 KiB limit. Shorten the text and try again.",
+          413,
+        );
       return request<T>(workspaceScopedPath(path), init);
     },
     [request],

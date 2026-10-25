@@ -16,6 +16,8 @@ export type RelayDispatchInput = {
 };
 export type RelayOperation = {
   operationId: string;
+  adapterId?: string;
+  modelId?: string;
   state: "pending" | "completed" | "confirmed_no_execution" | "unknown";
   output?: unknown;
   billableDelivery?: { reference: string; units: number };
@@ -51,13 +53,30 @@ export function createRelayGateway(
   } catch {
     throw new Error("Relay gateway endpoint must be an HTTPS URL.");
   }
-  if (endpoint.protocol !== "https:")
+  const loopbackTest =
+    process.env.NODE_ENV === "test" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
+  if (
+    endpoint.toString().length > 2048 ||
+    endpoint.username ||
+    endpoint.password ||
+    endpoint.hash ||
+    (endpoint.protocol !== "https:" && !loopbackTest)
+  )
     throw new Error("Relay gateway endpoint must be HTTPS.");
-  if (!settings.credential.trim() || !settings.model.trim()) {
+  if (
+    !settings.credential.trim() ||
+    settings.credential.length > 4096 ||
+    !settings.model.trim() ||
+    settings.model.length > 120
+  ) {
     throw new Error("Relay gateway credential and model are required.");
   }
   const base = endpoint.toString().replace(/\/$/u, "");
-  const timeoutMs = settings.timeoutMs ?? 60_000;
+  const timeoutMs = Math.max(
+    1_000,
+    Math.min(settings.timeoutMs ?? 60_000, 120_000),
+  );
 
   async function request(
     path: string,
@@ -127,7 +146,11 @@ export function createRelayGateway(
         },
         "unknown",
       );
-      return parseOperation(body);
+      return {
+        ...parseOperation(body),
+        adapterId: "http-json",
+        modelId: settings.model,
+      };
     },
     async reconcile(operationId) {
       const body = await request(
@@ -135,7 +158,11 @@ export function createRelayGateway(
         { method: "GET" },
         "unknown",
       );
-      return parseOperation(body);
+      return {
+        ...parseOperation(body),
+        adapterId: "http-json",
+        modelId: settings.model,
+      };
     },
   };
 }

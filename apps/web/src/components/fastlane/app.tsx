@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { HomeSummary } from "@/modules/performance/client/HomeSummary";
 import {
   idempotencyKey,
   usePlanningFetch,
@@ -316,6 +317,10 @@ export default function Slowlane() {
     </div>
   );
 }
+function errorMessage(cause: unknown, fallback: string): string {
+  return cause instanceof Error ? cause.message : fallback;
+}
+
 function ThemeSwitch({
   dark,
   setDark,
@@ -361,7 +366,9 @@ function Home({
     Array<{ id: string; title: string; updatedAt?: string }>
   >([]);
   const [reviewCount, setReviewCount] = useState<number | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const [goalError, setGoalError] = useState("");
+  const [threadsError, setThreadsError] = useState("");
+  const [queueError, setQueueError] = useState("");
   useEffect(() => {
     let active = true;
     if (generationRef.current !== generation) {
@@ -369,27 +376,38 @@ function Home({
       setGoal("");
       setThreads([]);
       setReviewCount(null);
-      setLoadError("");
+      setGoalError("");
+      setThreadsError("");
+      setQueueError("");
     }
-    Promise.all([
+    void Promise.allSettled([
       planningFetch<{ text: string } | null>("/api/planning/objective"),
       planningFetch<{ items: typeof threads }>("/api/planning/threads"),
       planningFetch<{ items: unknown[] }>("/api/planning/review-queue"),
-    ])
-      .then(([objective, threadPage, queue]) => {
-        if (!active) return;
-        setGoal(objective?.text ?? "");
-        setThreads(threadPage.items);
-        setReviewCount(queue.items.length);
-      })
-      .catch((cause: unknown) => {
-        if (active)
-          setLoadError(
-            cause instanceof Error
-              ? cause.message
-              : "Workspace summary could not load.",
-          );
-      });
+    ]).then(([objective, threadPage, queue]) => {
+      if (!active) return;
+      if (objective.status === "fulfilled") {
+        setGoal(objective.value?.text ?? "");
+        setGoalError("");
+      } else
+        setGoalError(
+          errorMessage(objective.reason, "Workspace goal could not load."),
+        );
+      if (threadPage.status === "fulfilled") {
+        setThreads(threadPage.value.items);
+        setThreadsError("");
+      } else
+        setThreadsError(
+          errorMessage(threadPage.reason, "Recent chats could not load."),
+        );
+      if (queue.status === "fulfilled") {
+        setReviewCount(queue.value.items.length);
+        setQueueError("");
+      } else
+        setQueueError(
+          errorMessage(queue.reason, "Review queue could not load."),
+        );
+    });
     return () => {
       active = false;
     };
@@ -403,7 +421,9 @@ function Home({
             <span className="goal-label">
               <i /> Goal
             </span>{" "}
-            {goal || "No workspace goal saved yet."}
+            {goalError
+              ? `Goal unavailable: ${goalError}`
+              : goal || "No workspace goal saved yet."}
           </p>
         </div>
         <div className="home-header-right">
@@ -422,11 +442,6 @@ function Home({
           <ThemeSwitch dark={dark} setDark={setDark} />
         </div>
       </header>
-      {loadError && (
-        <div className="inline-notice" role="status">
-          {loadError}
-        </div>
-      )}
       <div className="dashboard-grid">
         <section className="next-up">
           <div className="label orange">
@@ -434,7 +449,9 @@ function Home({
           </div>
           <h2>
             {reviewCount === null
-              ? "Review queue unavailable"
+              ? queueError
+                ? `Review queue unavailable: ${queueError}`
+                : "Review queue unavailable"
               : reviewCount
                 ? `${reviewCount} campaign brief${reviewCount === 1 ? "" : "s"} to review`
                 : "No campaign briefs to review"}
@@ -445,20 +462,16 @@ function Home({
           </p>
           <Button href="/strategy">Open Strategy</Button>
         </section>
-        <section className="instruments" aria-label="Performance summary">
-          <h2 className="label">Performance</h2>
-          <p>
-            Performance summary unavailable until the Performance component and
-            authenticated data contract are connected.
-          </p>
-        </section>
+        <HomeSummary />
       </div>
       <section className="surface section-space">
         <div className="inline">
           <h2 className="label">Recent chats</h2>
           <Button href="/home/new">New chat</Button>
         </div>
-        {threads.length ? (
+        {threadsError ? (
+          <p role="status">Recent chats unavailable: {threadsError}</p>
+        ) : threads.length ? (
           threads.slice(0, 8).map((item) => (
             <Link className="info-row" href={`/home/${item.id}`} key={item.id}>
               <strong>{item.title}</strong>
@@ -575,9 +588,11 @@ export function PaceDial() {
 export function Composer({
   large = false,
   threadId: initialThreadId = null,
+  onAccepted,
 }: {
   large?: boolean;
   threadId?: string | null;
+  onAccepted?: () => void | Promise<void>;
 }) {
   const planningFetch = usePlanningFetch();
   const { generation } = usePlanningWorkspace();
@@ -633,6 +648,7 @@ export function Composer({
       });
       setMessage("");
       messageKey.current = idempotencyKey();
+      await onAccepted?.();
       if (!initialThreadId) router.replace(`/home/${target}`);
     } catch (cause) {
       setError(
@@ -762,6 +778,7 @@ function Thread({ threadId }: { threadId: string | null }) {
       role: "user" | "assistant";
       text: string;
       intent: string;
+      requestId?: string;
       requestState?: string;
       errorCode?: string;
     }>
@@ -967,13 +984,50 @@ function Thread({ threadId }: { threadId: string | null }) {
                   {message.errorCode ? ` · ${message.errorCode}` : ""}
                 </small>
               )}
+              {(message.requestState === "pending" ||
+                message.requestState === "running") &&
+                message.requestId && (
+                  <Button
+                    onClick={() => {
+                      void planningFetch(
+                        `/api/planning/requests/${message.requestId}/cancel`,
+                        {
+                          method: "POST",
+                          headers: { "Idempotency-Key": idempotencyKey() },
+                          body: "{}",
+                        },
+                      ).then(
+                        () => {
+                          setMessages((current) =>
+                            current.map((item) =>
+                              item.id === message.id
+                                ? { ...item, requestState: "cancelled" }
+                                : item,
+                            ),
+                          );
+                          setError(
+                            "The request was cancelled in Planning. A provider call already in progress may still finish externally.",
+                          );
+                        },
+                        (cause: unknown) =>
+                          setError(
+                            cause instanceof Error
+                              ? cause.message
+                              : "Request could not be cancelled.",
+                          ),
+                      );
+                    }}
+                  >
+                    Cancel request
+                  </Button>
+                )}
             </article>
           ))
         )}
       </div>
       <div className="home-composer">
         <Notice />
-        <Composer threadId={threadId} />
+        <Composer threadId={threadId} onAccepted={load} />
       </div>
       {renameOpen && (
         <Modal title="Rename chat" onClose={() => setRenameOpen(false)}>
