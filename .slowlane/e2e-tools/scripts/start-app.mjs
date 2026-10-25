@@ -1,0 +1,99 @@
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
+import { writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { loadAppEnvironment } from './env.mjs'
+
+if (process.argv[2] === '--attestation-probe') {
+	setInterval(() => {}, 1_000)
+} else {
+	await startApp()
+}
+
+async function startApp() {
+loadAppEnvironment()
+const host = '127.0.0.1'
+const port = 3200
+const databaseUrl = `postgresql://mf@localhost:5432/test_slowlane_backend_20261025`
+const privateDir = resolve(process.cwd(), '.private')
+const attestationPath = resolve(privateDir, 'runtime-attestation.json')
+const invitationKeyPath = resolve(privateDir, `invitation-signing-key-${process.pid}.json`)
+await mkdir(privateDir, { recursive: true, mode: 0o700 })
+await rm(attestationPath, { force: true })
+await rm(invitationKeyPath, { force: true })
+
+// This key exists only for this local E2E runner. It lets the browser journey
+// reconstruct a token for the invitation it just created without exposing a
+// token-returning API or invoking the delivery worker.
+const invitationKeyId = randomBytes(12).toString('hex')
+const invitationKey = randomBytes(32).toString('base64url')
+await writeFile(invitationKeyPath, JSON.stringify({ keyId: invitationKeyId, key: invitationKey }), { mode: 0o600 })
+await chmod(invitationKeyPath, 0o600)
+
+// Next.js gives existing process variables precedence over .env.local. Pin both
+// database variables to the isolated native test database for this process.
+process.env.DATABASE_URL = databaseUrl
+process.env.DATABASE_URL_UNPOOLED = databaseUrl
+process.env.APP_ORIGIN = `http://${host}:${port}`
+process.env.HOSTNAME = host
+process.env.PORT = String(port)
+process.env.INVITATION_SIGNING_KEYS = JSON.stringify({ [invitationKeyId]: invitationKey })
+process.env.INVITATION_ACTIVE_KEY_ID = invitationKeyId
+// Prevent inherited .env.local settings from enabling Clerk's notify:true
+// invitation transport during this local-only acceptance journey.
+process.env.INVITATION_DELIVERY = 'disabled'
+process.env.CLERK_WORKSPACE_INVITES_VERIFIED = 'false'
+
+const child = spawn('pnpm', ['--filter', '@repo/web', 'dev', '--', '--hostname', host, '--port', String(port)], {
+	stdio: ['inherit', 'pipe', 'pipe'],
+	env: process.env,
+})
+let outputTail = ''
+let attested = false
+let readyTimer
+const forward = (stream, target) => {
+	stream.on('data', (buffer) => {
+		const chunk = buffer.toString()
+		target.write(chunk)
+		outputTail = `${outputTail}${chunk}`.slice(-4000)
+		if (!attested && /ready\s+in\s+[\d.]+\s*(?:ms|s)/iu.test(outputTail)) {
+			attested = true
+			clearTimeout(readyTimer)
+			try {
+				writeFileSync(attestationPath, JSON.stringify({
+					origin: `http://${host}:${port}`,
+					host,
+					port,
+					database: 'test_slowlane_backend_20261025',
+					pid: process.pid,
+					startedAt: new Date().toISOString(),
+				}), { mode: 0o600 })
+			} catch {
+				console.error('Could not write local E2E runner attestation.')
+				child.kill('SIGTERM')
+			}
+		}
+	})
+}
+forward(child.stdout, process.stdout)
+forward(child.stderr, process.stderr)
+readyTimer = setTimeout(() => {
+	if (!attested) {
+		console.error('Local Next.js server did not report readiness; no E2E runner attestation was issued.')
+		child.kill('SIGTERM')
+	}
+}, 180_000)
+child.on('exit', (code, signal) => {
+	clearTimeout(readyTimer)
+	rm(attestationPath, { force: true }).catch(() => undefined)
+	rm(invitationKeyPath, { force: true }).catch(() => undefined)
+	process.exitCode = code ?? (signal ? 1 : 0)
+})
+for (const signal of ['SIGINT', 'SIGTERM']) {
+	process.on(signal, () => {
+		clearTimeout(readyTimer)
+		child.kill(signal)
+	})
+}
+}

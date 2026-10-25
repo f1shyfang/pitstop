@@ -1,0 +1,47 @@
+# Native PostgreSQL checkpoint evidence
+
+These are pinned draft checks, not domain completion claims. Runtime: local PostgreSQL 18.6, task-owned database test_slowlane_backend_20261025 on localhost. No production database or live provider calls.
+
+## Creative ae1489e6514869552cba7d437c82c1b4443d05fc
+
+Executed the exact pinned creative-postgres.integration.test.ts and 0006_creative.sql in an extracted temporary checkpoint with installed workspace Vitest/postgres dependencies. Used --root pointing at the extraction and the repository Vitest config. Explicit TEST_DATABASE_URL and TEST_DATABASE_URL_UNPOOLED targeted the local test database.
+
+Result: 1 test executed, 1 failed. PostgreSQL error: `could not determine data type of parameter $2`. Initial INSERT uses $1/$3 but supplies workspaceA/workspaceB/actor, leaving $2 untyped. No pass is claimed. Earlier first invocation with the default root matched no tests and was immediately corrected; zero executed tests is not validation.
+
+Root relayed exact failure to Creative coordinator for Luna correction and Sol review. Also requested meaningful competing quote-consumption evidence, because attempting to point at a nonexistent secondJob only demonstrates a foreign-key failure. Final composition, shared envelopes/workspace auth and UI remain in progress on the draft branch. Retest the fixed pinned revision before completion.
+
+## Creative 30e45fe445de40bdaad9a842e6f8e620a52e5a50
+
+Retested the exact fixed test and migration on the same native PostgreSQL18.6 isolated test database. Result: 1 test executed, 1 passed. The revised SQL uses contiguous parameters and attempts competing jobs against one quote with a unique database constraint. This is native migration/constraint evidence only; remaining repositories, services, concurrency, composition and UI still require their own verification and final review. Root relayed the pass and its scope to the Creative coordinator.
+
+## Draft combined Identity / Brand / Creative verification
+
+Task-owned detached Git worktree `/tmp/slowlane-identity-e835c14` combines Identity e835c14, Brand c2b0605 and Creative30e45fe. Detached verification merge head1343d83335d7a3a5669e7ce8b6506ad675d3e0cd is not a reviewed program integration or deployment. Dependencies installed in that worktree without symlinks; all database variables explicitly target localhost test_slowlane_backend_20261025.
+
+Identity e835c14 alone: environment6 tests passed; web15 tests passed; full typecheck passed. Fresh independent Sol6.1 medium source review nevertheless found8 additional security/conformance defects, relayed to Identity's Luna fix cycle. Passing tests/typecheck do not clear those findings.
+
+Combined draft: environment6 passed; web59 executed,57 passed,2 Creative HTTP fixture tests failed with403 instead of400/201, plus2 unhandled Brand fake-timer timeout rejections. Full typecheck failed in unfinished Creative Studio conversion, missing imports/types, media listReady implementation/mocks and identity-port test mock mismatches. Root sent concrete results to both cloud coordinators. No combined pass is claimed. Native tests were enabled, including Brand repository and Creative constraint checks. Rerun after fixed checkpoints arrive.
+
+## Identity 2fe6c95 native checkpoint
+
+Merged corrected Identity2fe6c95 into the detached draft verification worktree. Explicit localhost test URLs set. Ran six focused unit files plus native-postgres.integration.test.ts:13 unit tests passed; native suite failed during beforeAll and all3 native tests were unreached/skipped. Error users_email_unique violation at setup line48: the fixture inserts duplicate legacyemails before0002 although actual0000/0001 preserve uniqueemail. Root relayed fixture correction and a later expected-count mismatch to Identity. No native pass claimed.
+
+Root also requested concurrency coverage invoke actual production application/repository functions rather than only reimplementing the same SQL algorithm in a test. Standalone protocol/schema evidence must not be presented as productionservice concurrency proof.
+
+## Planning 70be09e native checkpoint
+
+Ran the exact pinned postgres.integration.test.ts and 0005_planning.sql from an extracted checkpoint with installed dependencies and explicit localhost databases. PostgreSQL18.6: two tests executed, one passed and one failed. Schema, tenant FK and optimistic version checks passed. Actual repository concurrency test failed before competing writes: `TypeError: first.begin is not a function` at line106. postgres.js reserved connections do not expose begin. Root relayed correction to Planning for Luna implementation and Sol review; native concurrency remains unproven.
+
+Separate exact pinned extracted non-native Planning run: nine files,18tests passed. This does not clear native failure or unfinished composition/workflows.
+
+## Billing 7ecb09d native checkpoint
+
+Exact credit-ledger.postgres.integration.test.ts and0010_billing.sql ran on PostgreSQL18.6 in an isolated random schema in task-owned localhost slowlane_backend_20261025. One test executed, one passed. Independent real connections competed for insufficient credits; one reservation won and one rejected, resulting lot available3/reserved7; cross-workspace replay conflict rejected. Authorization port is stubbed in this test, so production authorization/composition is not proven. Quota, payments, projections, UI and final independent review remain separate obligations. Root relayed the precise result to Billing.
+
+## Identity c5ebf85 native checkpoint
+
+Refreshed detached verification worktree and installed frozen dependencies successfully. Focused web run:25tests executed,24passed,1failed. Native suite now executes all4tests:3passed, bootstrap/PATCH concurrency test failed only at expected fallback workspace assertion269. Independent Sol source review confirmed previous test leaves an earlier active owner membership; production bootstrap correctly chooses that earliest membership. Isolate fixture or assert real earliest membership; retain actual production-service interleaving and rejected stale PATCH assertions. Environment8tests passed. No complete native pass claimed yet.
+
+## Advertising 90203f8 deterministic checkpoint
+
+Exact extracted published module:5files,39tests passed using installed dependencies. This is deterministic draft evidence, not native composition, live provider or whole UI verification. Ongoing domain review/fixes remain required.
