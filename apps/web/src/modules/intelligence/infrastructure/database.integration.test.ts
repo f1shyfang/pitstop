@@ -38,10 +38,7 @@ describe.skipIf(!enabled)(
             "CREATE TABLE users(id uuid PRIMARY KEY); CREATE TABLE identity_workspaces(id uuid PRIMARY KEY)",
           );
           const migration = await readFile(
-            resolve(
-              process.cwd(),
-              "src/modules/intelligence/infrastructure/migrations/0004_intelligence.sql",
-            ),
+            resolve(process.cwd(), "drizzle/0004_intelligence.sql"),
             "utf8",
           );
           await sql.unsafe(migration);
@@ -314,6 +311,79 @@ describe.skipIf(!enabled)(
             }),
           );
           researchConfigRevision = "1";
+          const deltaResponse = await post(workspaceA, "create-delta-000001", {
+            name: "Delta",
+            metaPageId: "2234567890",
+          });
+          const competitorDelta = String((await deltaResponse.json()).data.id);
+          const expiredQueuedResponse = await researchRequest(
+            { type: "competitor_ads", competitorIds: [competitorDelta] },
+            "research-expired-queued-0001",
+          );
+          const expiredQueuedJob = (await expiredQueuedResponse.json()).data;
+          await sql`update intelligence_research_jobs set queued_at=now()-interval '6 minutes' where workspace_id=${workspaceA} and id=${expiredQueuedJob.id}`;
+          const reservationsBeforeQueuedReplacement = billingEvents.filter(
+            (event) => event.startsWith("reserve:"),
+          ).length;
+          const freshQueuedResponse = await researchRequest(
+            { type: "competitor_ads", competitorIds: [competitorDelta] },
+            "research-fresh-after-queued-expiry-0001",
+          );
+          const freshQueuedJob = (await freshQueuedResponse.json()).data;
+          expect(freshQueuedResponse.status).toBe(202);
+          expect(freshQueuedJob.id).not.toBe(expiredQueuedJob.id);
+          expect(
+            billingEvents.filter((event) => event.startsWith("reserve:")),
+          ).toHaveLength(reservationsBeforeQueuedReplacement + 1);
+          await expect(
+            sql`select state,safe_reason from intelligence_research_jobs where workspace_id=${workspaceA} and id=${expiredQueuedJob.id}`,
+          ).resolves.toContainEqual({
+            state: "failed",
+            safe_reason: "queue_expired",
+          });
+
+          const epsilonResponse = await post(
+            workspaceA,
+            "create-epsilon-000001",
+            { name: "Epsilon", metaPageId: "3234567890" },
+          );
+          const competitorEpsilon = String(
+            (await epsilonResponse.json()).data.id,
+          );
+          const expiredRunningResponse = await researchRequest(
+            { type: "competitor_ads", competitorIds: [competitorEpsilon] },
+            "research-expired-running-0001",
+          );
+          const expiredRunningJob = (await expiredRunningResponse.json()).data;
+          const expiredRunningClaim = await db.transaction((tx) =>
+            repository.claimResearchJob(
+              tx as unknown as AppTxExecutor,
+              workspaceA,
+              expiredRunningJob.id,
+              "1",
+            ),
+          );
+          expect(expiredRunningClaim).toBeTruthy();
+          await sql`update intelligence_research_jobs set lease_until=now()-interval '1 minute' where workspace_id=${workspaceA} and id=${expiredRunningJob.id}`;
+          const reservationsBeforeRunningReplacement = billingEvents.filter(
+            (event) => event.startsWith("reserve:"),
+          ).length;
+          const freshRunningResponse = await researchRequest(
+            { type: "competitor_ads", competitorIds: [competitorEpsilon] },
+            "research-fresh-after-running-expiry-0001",
+          );
+          const freshRunningJob = (await freshRunningResponse.json()).data;
+          expect(freshRunningResponse.status).toBe(202);
+          expect(freshRunningJob.id).not.toBe(expiredRunningJob.id);
+          expect(
+            billingEvents.filter((event) => event.startsWith("reserve:")),
+          ).toHaveLength(reservationsBeforeRunningReplacement + 1);
+          await expect(
+            sql`select state,safe_reason from intelligence_research_jobs where workspace_id=${workspaceA} and id=${expiredRunningJob.id}`,
+          ).resolves.toContainEqual({
+            state: "failed",
+            safe_reason: "interrupted",
+          });
           const hmacSecret = "integration-only-test-hmac-key-32-bytes";
           const queueJob = async (
             scopeHash: string,
@@ -766,7 +836,7 @@ describe.skipIf(!enabled)(
               true,
             ),
           );
-          expect(radarBeforeArchive.activeCompetitorCount).toBe(3);
+          expect(radarBeforeArchive.activeCompetitorCount).toBe(5);
           expect(
             radarBeforeArchive.observations.some(
               (row) => row.excerpt === "Earlier revision" && row.stale === true,
@@ -819,7 +889,7 @@ describe.skipIf(!enabled)(
               true,
             ),
           );
-          expect(radarAfterArchive.activeCompetitorCount).toBe(2);
+          expect(radarAfterArchive.activeCompetitorCount).toBe(4);
           expect(
             radarAfterArchive.observations.every(
               (row) => row.competitor_id === competitorB,

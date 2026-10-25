@@ -79,3 +79,40 @@ Confirmed independently in the in-progress working tree whose HEAD remains `7ca4
 `IntelligenceBillingPort.reserve` explicitly returns `{reservationId,billable:boolean}` (`application/research.ts:35`), but acceptance persists only the reservation ID (`presentation/handlers.ts:472`), the durable job has no billable decision, and claim returns only that ID. `worker-runtime.ts:326` requires a verified usage reference for every result, then `application/research-worker.ts:55-76` unconditionally captures every committed job. A legitimate producer response of `billable:false` therefore cannot take a nonbillable path: absent usage fails the job after provider dispatch, while supplied usage invokes capture despite the producer's decision. This is a real declared-port mismatch even though the absent live Billing binding currently prevents activation.
 
 Fix: settle the exact producer contract before binding. Either durably carry the trusted nonbillable decision through claim/commit and define an explicit producer-approved settlement path that requires no paid usage/capture, or remove the unsupported boolean from the adapter contract and reject/normalize unsupported producer outcomes before enqueue with no dispatch. Never infer a free price from Meta, absent usage, environment flags, or a guessed catalog. Retain actual Billing authorization for nonbillable dispatch too. Add tests for producer-returned billable true and false, restart/claim propagation, zero capture on the approved nonbillable path (or fail-closed pre-enqueue rejection), and missing verified usage for billable work. This finding does not request a guessed free Meta tier or waive the existing quote/catalog/usage producer blockers.
+
+## Independent closure attempt — a6499ac
+
+**Verdict: REQUEST CHANGES remains.** Reviewed fixed local commit `a6499ac7cf17550d8ff19f1d033015e3dd21ab6d`, full diff from `7ca4a757c6fe6fc409f1fb1744353c0f160192fe`, and writer `code-dispositions.md`/updated evidence. Coordinator reports remote `e6331c1fa1f068570c90ef7f550b6efd2d49607b`. Same independently requested/accepted `gpt-6.1-sol`, medium continuation; actual backend identity remains non-introspectable.
+
+| Finding | Closure assessment |
+| --- | --- |
+| INT-CODE-01 | Closed for inspected production path: competitor mutation cancels jobs, claim and completion compare real config fingerprint, completion re-reads active target versions under the fence before inserting a batch; no-op completion skips capture. Target/config regression assertions passed in independent PGlite run. |
+| INT-CODE-02 | Reservation ordering fixed; **open for explicitly requested expired-active-job behavior**, detailed below. |
+| INT-CODE-03 | Closed: expired receipt replacement and old association removal occur in the same transaction. Live keys still replay/conflict before save. Expired committed/scrubbed reuse regressions passed. |
+| INT-CODE-04 | Closed: result commit associates inserted/reused evidence with all matching scoped acceptance receipts; receipt checks now precede new-work target validation. Redaction/retry regressions passed. |
+| INT-CODE-05 | Closed: captured revision and head revision participate in stale status; archived targets are excluded; immutable memberships remain. Regressions passed. |
+| INT-CODE-06 | **Open**: timers/mutation events added, but freshness/auth failure and overlapping same-workspace refresh races still retain or restore content. |
+| INT-CODE-07 | Closed at adapter normalization boundary: trusted nonbillable outcome rejects before enqueue in the caller transaction. This does not approve a real Billing producer adapter or any price. |
+
+### Remaining INT-CODE-02 behavior
+
+`reusableActiveResearchJob` and `activeResearchJob` do not check queued age or running lease; research acceptance never reconciles expiration before semantic deduplication. A new key for an expired same-scope queued/running job returns that expired record rather than terminalizing it and allowing a fresh job. A scheduled worker may reconcile, but this acceptance path itself does not meet the specified before-dedup reconciliation rule.
+
+Minimal closure: reconcile the matching expired record under the same workspace fence before deciding it is reusable. Regression: expired queued and expired running records each become terminal and a new explicit same-scope command produces one fresh job with exactly one new reservation. Do not dispatch the expired job.
+
+### Remaining INT-CODE-06 behavior
+
+At `presentation/client.tsx:548-556`, refresh errors set only an error message; snapshot/IDs/executable readiness stay populated. A membership-revoked user can receive repeated explicit 403 responses yet retain previously displayed excerpts indefinitely. This is a connected authorization-failure case, not the documented inability to recall already viewed memory from a disconnected browser.
+
+The new 3-second, 30-second and mutation-event refreshes can also overlap. Their responses have no monotonic refresh sequence or Intelligence generation acceptance guard. Identity's shared helper rejects old actor/workspace epochs, but does not reject older responses inside the same workspace. A delayed pre-redaction response can therefore overwrite a newer already-redacted response.
+
+Minimal closure: clear displayed sensitive snapshot/IDs and disable activation on failed authorization/freshness, and reject stale refresh success/error/finally callbacks using a request sequence and/or domain generation guard. Preserve workspace/unmount suppression. Add regressions for explicit 401/403 after an initial excerpt, failed freshness after redaction, and two same-workspace refreshes resolving in reverse order. No broad browser-memory erasure promise is requested.
+
+### Independent verification at this closure
+
+- Fresh in-memory PGlite 18.6 server on port 55438, existing `run-intelligence-db-current.sh`: **17 tests passed / 5 files** (database/idempotency/provider/worker/client). Supplemental single-session evidence only; native multi-session gates remain open.
+- Fresh in-memory PGlite server on port 55435, existing `run-intelligence-bound-route-overlay.sh`: **1 test failed / 1 file**. First real competitor POST returned 500 rather than expected 201 at `bound-routes.integration.test.ts:134`. The harness applies Identity/Intelligence migrations and sets HMAC and APP_ORIGIN. No unproven cause is assigned; coordinator/writer notified for diagnosis. Therefore this reviewer cannot independently endorse the reported bound-route pass at this checkpoint.
+- CLI package delta inspected: direct `server-only:0.0.1` dependency and matching lock entry, actual script `node --conditions=react-server --import tsx src/modules/intelligence/cli.ts`. This addresses the earlier module-resolution/React condition defect. Coordinator/writer report a real no-work package-script invocation; this reviewer has not independently repeated that CLI invocation.
+- Updated evidence accurately preserves native/live/Billing/Planning/build limitations; no full production build pass is claimed. Root-owned live producer bindings and final Identity foundation remain unapproved by this domain review.
+
+No implementation source was edited by this reviewer. Two existing findings remain open, plus the observed bound-route regression needs explanation/fix before closure. All later changes require exact snapshot review and affected regression results.

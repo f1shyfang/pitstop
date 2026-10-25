@@ -43,6 +43,10 @@ let holdWorkspaceA = false;
 let releaseWorkspaceA: (() => void) | null = null;
 let radarReads = 0;
 let radarProgress = "idle";
+let radarExcerpt: string | null = null;
+let failRadarAccess = false;
+let holdNextRadarRead = false;
+let releaseHeldRadar: (() => void) | null = null;
 
 function response(data: unknown, status = 200) {
   return new Response(JSON.stringify({ data, meta: { requestId: "test" } }), {
@@ -66,6 +70,10 @@ beforeEach(() => {
   releaseWorkspaceA = null;
   radarReads = 0;
   radarProgress = "idle";
+  radarExcerpt = null;
+  failRadarAccess = false;
+  holdNextRadarRead = false;
+  releaseHeldRadar = null;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -84,6 +92,20 @@ beforeEach(() => {
         });
       if (path === "/api/identity/me/preferences")
         return response({ preferences: { version: 2 } });
+      if (
+        failRadarAccess &&
+        (path.endsWith("/radar") || path.endsWith("/capabilities"))
+      )
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: "FORBIDDEN",
+              message: "Workspace access was revoked.",
+              requestId: "test",
+            },
+          }),
+          { status: 403, headers: { "Content-Type": "application/json" } },
+        );
       const workspaceId = path.includes("workspace-b")
         ? "workspace-b"
         : "workspace-a";
@@ -164,13 +186,29 @@ beforeEach(() => {
       if (path.endsWith("/radar")) {
         radarReads++;
         const running = radarProgress === "running" && radarReads === 1;
-        return response({
+        const radarSnapshot = {
           generation: radarReads,
           status: running ? "queued" : "observations",
           activeCompetitorCount: competitors.get(workspaceId)?.length ?? 0,
           newestRefresh: running ? { id: "job-1", state: "running" } : null,
-          observations: [],
-        });
+          observations: radarExcerpt
+            ? [
+                {
+                  id: "observation-1",
+                  excerpt: radarExcerpt,
+                  reference_url: "https://example.test/source",
+                  stale: false,
+                },
+              ]
+            : [],
+        };
+        if (holdNextRadarRead) {
+          holdNextRadarRead = false;
+          return await new Promise<Response>((resolve) => {
+            releaseHeldRadar = () => resolve(response(radarSnapshot));
+          });
+        }
+        return response(radarSnapshot);
       }
       if (path.endsWith("/capabilities"))
         return response({
@@ -303,6 +341,60 @@ describe("workspace-backed Intelligence clients", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Add competitor" }));
     await screen.findByText("1 active competitors · observations");
+  });
+
+  it("clears displayed Radar evidence and disables refresh when access is revoked", async () => {
+    competitors.set("workspace-a", [
+      {
+        id: "competitor-a",
+        name: "A",
+        website: null,
+        description: "",
+        metaPageId: "123456789",
+        version: 1,
+      },
+    ]);
+    radarExcerpt = "Previously visible excerpt";
+    renderClient(<RadarClient notify={vi.fn()} />);
+    await screen.findByText("Previously visible excerpt");
+    expect(
+      (screen.getByRole("button", { name: "Refresh ads" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+
+    failRadarAccess = true;
+    act(() =>
+      window.dispatchEvent(new Event("intelligence:competitors-changed")),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Previously visible excerpt")).toBeNull(),
+    );
+    expect(
+      (screen.getByRole("button", { name: "Refresh ads" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  it("does not restore an older same-workspace response after a newer redaction snapshot", async () => {
+    radarExcerpt = "Pre-redaction excerpt";
+    renderClient(<RadarClient notify={vi.fn()} />);
+    await screen.findByText("Pre-redaction excerpt");
+
+    holdNextRadarRead = true;
+    act(() =>
+      window.dispatchEvent(new Event("intelligence:competitors-changed")),
+    );
+    await waitFor(() => expect(releaseHeldRadar).toBeTruthy());
+    radarExcerpt = null;
+    act(() =>
+      window.dispatchEvent(new Event("intelligence:competitors-changed")),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Pre-redaction excerpt")).toBeNull(),
+    );
+
+    await act(async () => releaseHeldRadar?.());
+    expect(screen.queryByText("Pre-redaction excerpt")).toBeNull();
   });
 
   it("keeps audience edits as a draft until one atomic Done and supports discard", async () => {

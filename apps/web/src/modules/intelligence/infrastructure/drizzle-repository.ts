@@ -723,6 +723,7 @@ export class IntelligenceRepository
     type: ResearchType,
     scopeHash: string,
   ) {
+    await this.lockWorkspace(workspaceId, tx);
     const [job] = await rows<{
       id: string;
       state: string;
@@ -730,10 +731,15 @@ export class IntelligenceRepository
       input_refs: Array<{ id?: string; version?: number }>;
       generation: number;
       config_revision: string;
+      expired: boolean;
     }>(
       tx,
-      sql`SELECT id,state,provider,input_refs,generation,config_revision FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND type=${type} AND scope_hash=${scopeHash} AND state IN ('queued','running') FOR UPDATE`,
+      sql`SELECT id,state,provider,input_refs,generation,config_revision,((state='queued' AND queued_at<=now()-interval '5 minutes') OR (state='running' AND lease_until<=now())) AS expired FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND type=${type} AND scope_hash=${scopeHash} AND state IN ('queued','running') FOR UPDATE`,
     );
+    if (job?.expired) {
+      await this.reconcileExpiredResearchJob(tx, workspaceId, job.id);
+      return null;
+    }
     return job ?? null;
   }
 
