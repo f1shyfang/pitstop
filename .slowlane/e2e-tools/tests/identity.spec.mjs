@@ -93,7 +93,8 @@ test('bootstrap, workspace lifecycle, selection, persisted preferences, and sign
 	const afterNavigation = await expectOk(await browserApi(page, `/api/identity/workspaces/${workspace.id}/preferences`), 'reread after navigation')
 	expect(afterNavigation.workspace.language).toBe('French')
 
-	await page.getByRole('button', { name: /sign out/i }).click()
+	await page.goto('/settings/account')
+	await page.getByRole('button', { name: 'Sign out', exact: true }).click()
 	await expect.poll(async () => (await browserApi(page, '/api/identity/me')).status).toBe(401)
 })
 
