@@ -131,6 +131,20 @@ export type SocialConnectionEvidence = Readonly<{
   authority: string;
 }>;
 
+export type SocialConnectionEvidenceValidator = Readonly<{
+  validate(
+    tx: AppTx,
+    evidence: SocialConnectionEvidence & {
+      action: "attached" | "definite_failure" | "deleted";
+    },
+  ): Promise<Readonly<{
+    connectionId: string;
+    workspaceId: string;
+    action: "attached" | "definite_failure" | "deleted";
+    provider: string | null;
+  }>>;
+}>;
+
 export type KeyringPort = Readonly<{
   getKey(keyId: string): Promise<Uint8Array | null>;
 }>;

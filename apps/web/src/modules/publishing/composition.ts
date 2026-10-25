@@ -13,6 +13,15 @@ import {
 } from "./infrastructure/audit";
 import { PublishingRepository } from "./infrastructure/repository";
 import { publishingKeyringFromEnvironment } from "./infrastructure/secrets";
+import { createOAuthConnectionService } from "./application/oauth-connections";
+import { createProviderOAuthProtocol } from "./infrastructure/oauth-protocols";
+import { createProviderTransport } from "./infrastructure/transport";
+import type { ProviderName } from "./infrastructure/transport";
+import type { BillingPort } from "./application/ports";
+
+// Root binds this to Billing's supplied-AppTx facade when that owner export is
+// integrated. A missing binding blocks only OAuth capacity mutations.
+const billingCapacity: BillingPort | null = null;
 
 const providerByMode: Readonly<Record<PublishingMode, string>> = {
   tiktok_direct: "tiktok",
@@ -140,6 +149,82 @@ function repositoryInWorkspace<T>(
         run(new PublishingRepository(tx, context.workspaceId), actor),
     );
   };
+}
+
+function oauthConnections() {
+  return createOAuthConnectionService({
+    withOwner: (actor, workspaceId, run) =>
+      withWorkspaceMutation(actor, workspaceId, "owner", run),
+    billing: billingCapacity,
+    keyring: publishingKeyringFromEnvironment(),
+    protocol: (provider) =>
+      createProviderOAuthProtocol(provider, createProviderTransport()),
+    redirectUri: (workspaceId, provider) => {
+      const configured = process.env.APP_ORIGIN;
+      if (!configured)
+        throw new PublishingError("PROVIDER_UNAVAILABLE", "Application origin is not configured.");
+      const origin = new URL(configured);
+      if (origin.protocol !== "https:" && origin.hostname !== "localhost")
+        throw new PublishingError("PROVIDER_UNAVAILABLE", "Application origin is not secure.");
+      return new URL(
+        `/api/publishing/oauth/${encodeURIComponent(workspaceId)}/${provider}/callback`,
+        origin,
+      ).toString();
+    },
+  });
+}
+
+export async function startOAuthConnection(workspaceId: string, provider: string) {
+  ensurePublishingAuditActionsRegistered();
+  if (!providerConfigured(provider))
+    throw new PublishingError("PROVIDER_UNAVAILABLE", "Provider authorization is not configured.");
+  const actor = await requireActor();
+  return oauthConnections().start(actor, workspaceId, provider);
+}
+
+export async function finishOAuthConnection(
+  workspaceId: string,
+  provider: string,
+  input: { state: string; code: string },
+) {
+  ensurePublishingAuditActionsRegistered();
+  const actor = await requireActor();
+  return oauthConnections().callback(actor, workspaceId, provider, input);
+}
+
+export async function denyOAuthConnection(
+  workspaceId: string,
+  provider: string,
+  state: string,
+) {
+  ensurePublishingAuditActionsRegistered();
+  const actor = await requireActor();
+  return oauthConnections().deny(actor, workspaceId, provider, state);
+}
+
+export async function selectOAuthConnection(
+  workspaceId: string,
+  flowId: string,
+  providerSubject: string,
+) {
+  ensurePublishingAuditActionsRegistered();
+  const actor = await requireActor();
+  return oauthConnections().select(actor, workspaceId, flowId, providerSubject);
+}
+
+export async function listOAuthCandidates(workspaceId: string, flowId: string) {
+  ensurePublishingAuditActionsRegistered();
+  const actor = await requireActor();
+  return oauthConnections().candidates(actor, workspaceId, flowId);
+}
+
+export async function disconnectOAuthConnection(
+  workspaceId: string,
+  accountId: string,
+) {
+  ensurePublishingAuditActionsRegistered();
+  const actor = await requireActor();
+  return oauthConnections().disconnect(actor, workspaceId, accountId);
 }
 
 export async function listAccounts(workspaceId: string) {

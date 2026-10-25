@@ -5,6 +5,18 @@ import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import type { AccountSummary } from "../contracts";
 
 const providers = ["TikTok", "Instagram", "YouTube", "LinkedIn"] as const;
+type OAuthCandidate = Readonly<{
+  providerSubject: string;
+  displayName: string;
+  handle: string | null;
+  capabilities: Readonly<Record<string, boolean>>;
+}>;
+type OAuthCandidates = Readonly<{
+  flowId: string;
+  provider: string;
+  expiresAt: string;
+  candidates: readonly OAuthCandidate[];
+}>;
 
 export function ConnectionsClient({
   notify,
@@ -20,6 +32,11 @@ export function ConnectionsClient({
   const [platform, setPlatform] = useState("other");
   const [details, setDetails] = useState("");
   const [saving, setSaving] = useState(false);
+  const [connectingProvider, setConnectingProvider] = useState<string | null>(null);
+  const [disconnectingAccount, setDisconnectingAccount] = useState<string | null>(null);
+  const [oauthCandidates, setOAuthCandidates] = useState<OAuthCandidates | null>(null);
+  const [selectedCandidate, setSelectedCandidate] = useState("");
+  const [loadingCandidates, setLoadingCandidates] = useState(false);
   const load = useCallback(async () => {
     setStatus("loading");
     try {
@@ -36,6 +53,64 @@ export function ConnectionsClient({
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    const flowId = new URLSearchParams(window.location.search).get("publishingFlow");
+    if (!flowId) return;
+    setLoadingCandidates(true);
+    void request<OAuthCandidates>(`/api/publishing/oauth/:workspaceId/${encodeURIComponent(flowId)}`)
+      .then((result) => {
+        setOAuthCandidates(result);
+        setSelectedCandidate(result.candidates[0]?.providerSubject ?? "");
+      })
+      .catch(() => notify("Account choices could not be loaded. Restart connection to try again."))
+      .finally(() => setLoadingCandidates(false));
+  }, [notify, request]);
+  const connect = async (provider: string) => {
+    setConnectingProvider(provider);
+    try {
+      const result = await request<{ authorizationUrl: string }>(
+        `/api/publishing/workspaces/:workspaceId/connections/${provider}`,
+        { method: "POST", body: "{}" },
+      );
+      window.location.assign(result.authorizationUrl);
+    } catch {
+      notify(`${provider} connection is not available. Check provider setup and workspace plan.`);
+      setConnectingProvider(null);
+    }
+  };
+  const selectCandidate = async () => {
+    if (!oauthCandidates || !selectedCandidate) return;
+    setSaving(true);
+    try {
+      await request(`/api/publishing/oauth/:workspaceId/${encodeURIComponent(oauthCandidates.flowId)}/select`, {
+        method: "POST",
+        body: JSON.stringify({ providerSubject: selectedCandidate }),
+      });
+      window.history.replaceState({}, "", window.location.pathname);
+      setOAuthCandidates(null);
+      notify("Social account connected.");
+      await load();
+    } catch {
+      notify("Account could not be connected. Refresh the choices or reconnect.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const disconnect = async (accountId: string) => {
+    setDisconnectingAccount(accountId);
+    try {
+      await request(`/api/publishing/workspaces/:workspaceId/accounts/${encodeURIComponent(accountId)}/connection`, {
+        method: "DELETE",
+        body: "{}",
+      });
+      notify("Social account disconnected.");
+      await load();
+    } catch {
+      notify("Social account could not be disconnected.");
+    } finally {
+      setDisconnectingAccount(null);
+    }
+  };
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSaving(true);
@@ -80,34 +155,40 @@ export function ConnectionsClient({
             const owned = accounts.filter(
               (account) => account.provider === provider.toLowerCase(),
             );
-            const capability = owned
-              .flatMap((account) => account.capabilities)
-              .find((item) => !item.available);
             return (
               <div className="info-row" key={provider}>
                 <div>
                   <strong>{provider}</strong>
                   <p>
-                    {owned.length
-                      ? owned
-                          .map(
-                            (account) =>
-                              `${account.handle ? `${account.handle} · ` : ""}${account.status}`,
-                          )
-                          .join(", ")
-                      : "No connected accounts"}
-                    {capability
-                      ? ` · ${capability.reason.replaceAll("_", " ")}`
-                      : ""}
+                    {owned.length ? "Connected accounts" : "No connected accounts"}
                   </p>
+                  {owned.map((account) => {
+                    const unavailable = account.capabilities.find((item) => !item.available);
+                    return (
+                      <p className="muted" key={account.id}>
+                        {account.handle ? `${account.handle} · ` : ""}{account.displayName} · {account.status}
+                        {unavailable ? ` · ${unavailable.reason.replaceAll("_", " ")}` : ""}
+                        {account.status !== "disabled" && (
+                          <button
+                            type="button"
+                            className="button compact"
+                            disabled={disconnectingAccount === account.id}
+                            onClick={() => void disconnect(account.id)}
+                          >
+                            {disconnectingAccount === account.id ? "Disconnecting…" : "Disconnect"}
+                          </button>
+                        )}
+                      </p>
+                    );
+                  })}
                 </div>
                 <button
                   type="button"
                   className="button compact"
-                  disabled
-                  title="Provider OAuth setup is unavailable until the workspace administrator configures it"
+                  disabled={connectingProvider !== null}
+                  onClick={() => void connect(provider.toLowerCase())}
                 >
-                  {owned.length ? "Manage" : "Connect"}
+                  {connectingProvider === provider.toLowerCase() ? "Connecting…" : owned.length ? "Add account" : "Connect"}
                 </button>
               </div>
             );
@@ -123,6 +204,28 @@ export function ConnectionsClient({
         >
           Request a platform
         </button>
+        {loadingCandidates && <p role="status" className="muted">Loading account choices…</p>}
+        {oauthCandidates && !loadingCandidates && (
+          <section className="surface section-space" aria-label="Choose social account">
+            <h3>Choose an account</h3>
+            <p>Select the account this workspace may use for publishing.</p>
+            {oauthCandidates.candidates.map((candidate) => (
+              <label className="info-row" key={candidate.providerSubject}>
+                <input
+                  type="radio"
+                  name="publishing-account-candidate"
+                  value={candidate.providerSubject}
+                  checked={selectedCandidate === candidate.providerSubject}
+                  onChange={() => setSelectedCandidate(candidate.providerSubject)}
+                />
+                <span>{candidate.displayName}{candidate.handle ? ` · ${candidate.handle}` : ""}</span>
+              </label>
+            ))}
+            <button type="button" className="button dark" disabled={saving || !selectedCandidate} onClick={() => void selectCandidate()}>
+              {saving ? "Connecting…" : "Connect selected account"}
+            </button>
+          </section>
+        )}
         {requestOpen && (
           <form onSubmit={submit} className="section-space">
             <label>
