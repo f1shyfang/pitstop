@@ -62,6 +62,8 @@ export type ScopedCredentialVault = Readonly<{
 function createScopeController() {
   let accepting = true;
   let active = true;
+  let operationFailed = false;
+  let operationFailure: unknown;
   const pending = new Set<Promise<unknown>>();
   return {
     isActive: () => active,
@@ -83,20 +85,22 @@ function createScopeController() {
       pending.add(tracked);
       void tracked.then(
         () => pending.delete(tracked),
-        () => pending.delete(tracked),
+        (error: unknown) => {
+          if (!operationFailed) {
+            operationFailed = true;
+            operationFailure = error;
+          }
+          pending.delete(tracked);
+        },
       );
       return tracked;
     },
     async drain(): Promise<void> {
       accepting = false;
-      let failure: unknown;
       while (pending.size) {
-        const outcomes = await Promise.allSettled([...pending]);
-        for (const outcome of outcomes)
-          if (outcome.status === "rejected" && failure === undefined)
-            failure = outcome.reason;
+        await Promise.allSettled([...pending]);
       }
-      if (failure !== undefined) throw failure;
+      if (operationFailed) throw operationFailure;
     },
     close(): void {
       accepting = false;
@@ -195,6 +199,7 @@ async function runScoped<T, TContext extends { vault: ScopedCredentialVault }>(
 ): Promise<T> {
   const scope = createScopeController();
   let value: T | undefined;
+  let callbackFailed = false;
   let callbackFailure: unknown;
   try {
     try {
@@ -210,14 +215,18 @@ async function runScoped<T, TContext extends { vault: ScopedCredentialVault }>(
         ),
       } as TContext);
     } catch (error) {
+      callbackFailed = true;
       callbackFailure = error;
     }
     try {
       await scope.drain();
     } catch (error) {
-      if (callbackFailure === undefined) callbackFailure = error;
+      if (!callbackFailed) {
+        callbackFailed = true;
+        callbackFailure = error;
+      }
     }
-    if (callbackFailure !== undefined) throw callbackFailure;
+    if (callbackFailed) throw callbackFailure;
     return value as T;
   } finally {
     scope.close();

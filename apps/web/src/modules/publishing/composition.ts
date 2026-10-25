@@ -6,6 +6,7 @@ import type { PublishingMode } from "./contracts";
 import { publishingModes } from "./contracts";
 import { PublishingError } from "./domain/errors";
 import { validateDailyLimit } from "./domain/policy";
+import { makeFeedCursor } from "./domain/time";
 import {
   appendPublishingAudit,
   ensurePublishingAuditActionsRegistered,
@@ -167,6 +168,26 @@ export async function listPlacements(workspaceId: string) {
   return repositoryInWorkspace(workspaceId, async (repository) =>
     repository.listPlacements(),
   )();
+}
+
+export async function listPublishingFeed(
+  workspaceId: string,
+  after: bigint,
+  limit: number,
+) {
+  ensurePublishingAuditActionsRegistered();
+  return repositoryInWorkspace(workspaceId, async (repository) => {
+    const page = await repository.listFeed({ after, limit });
+    return {
+      ...page,
+      watermark: page.watermark.toString(),
+      cursor: makeFeedCursor(workspaceId, page.watermark),
+      events: page.events.map((event) => ({
+        ...event,
+        sequence: event.sequence.toString(),
+      })),
+    };
+  })();
 }
 
 export async function listPolicies(workspaceId: string) {

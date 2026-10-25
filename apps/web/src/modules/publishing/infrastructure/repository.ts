@@ -45,7 +45,7 @@ export class PublishingRepository {
           eq(publishingCredentialVault.id, publishingAccounts.credentialId),
           eq(publishingCredentialVault.provider, publishingAccounts.provider),
           eq(publishingCredentialVault.purpose, "publishing"),
-          eq(publishingCredentialVault.subjectRef, publishingAccounts.id),
+          sql`${publishingCredentialVault.subjectRef} = ${publishingAccounts.id}::text`,
         ),
       )
       .where(eq(publishingAccounts.workspaceId, this.workspaceId))
@@ -357,6 +357,20 @@ export class PublishingRepository {
     return flow ?? null;
   }
 
+  async getOAuthFlow(flowId: string) {
+    const [flow] = await this.tx
+      .select()
+      .from(publishingOAuthFlows)
+      .where(
+        and(
+          eq(publishingOAuthFlows.workspaceId, this.workspaceId),
+          eq(publishingOAuthFlows.id, flowId),
+        ),
+      )
+      .limit(1);
+    return flow ?? null;
+  }
+
   /** Atomically consumes the state and grants one short exchange lease. */
   async claimOAuthFlow(input: {
     stateHash: string;
@@ -387,16 +401,16 @@ export class PublishingRepository {
     expectedStatus: string;
     status: string;
     leaseUntil?: Date | null;
-    encryptedCandidate?: Buffer | null;
+    candidateMetadata?: unknown;
   }) {
     const values: {
       status: string;
       leaseUntil?: Date | null;
-      encryptedCandidate?: Buffer | null;
+      candidateMetadata?: unknown;
     } = { status: input.status };
     if (input.leaseUntil !== undefined) values.leaseUntil = input.leaseUntil;
-    if (input.encryptedCandidate !== undefined)
-      values.encryptedCandidate = input.encryptedCandidate;
+    if (input.candidateMetadata !== undefined)
+      values.candidateMetadata = input.candidateMetadata;
     const [updated] = await this.tx
       .update(publishingOAuthFlows)
       .set(values)
@@ -409,6 +423,63 @@ export class PublishingRepository {
       )
       .returning({ id: publishingOAuthFlows.id });
     return Boolean(updated);
+  }
+
+  async createConnectedAccount(input: {
+    id: string;
+    provider: string;
+    providerSubject: string;
+    displayName: string;
+    handle: string | null;
+    grantedScopes: string[];
+    modeCapabilities: Record<string, boolean>;
+    credentialId: string;
+  }) {
+    const [account] = await this.tx
+      .insert(publishingAccounts)
+      .values({
+        id: input.id,
+        workspaceId: this.workspaceId,
+        provider: input.provider,
+        providerSubject: input.providerSubject,
+        displayName: input.displayName,
+        handle: input.handle,
+        status: "connected",
+        grantedScopes: input.grantedScopes,
+        modeCapabilities: input.modeCapabilities,
+        credentialId: input.credentialId,
+      })
+      .returning({ id: publishingAccounts.id });
+    if (!account) throw new Error("Connected account was not persisted.");
+    return account;
+  }
+
+  async findAccount(accountId: string) {
+    const [account] = await this.tx
+      .select()
+      .from(publishingAccounts)
+      .where(
+        and(
+          eq(publishingAccounts.workspaceId, this.workspaceId),
+          eq(publishingAccounts.id, accountId),
+        ),
+      )
+      .limit(1);
+    return account ?? null;
+  }
+
+  async updateAccountStatus(accountId: string, status: string) {
+    const [account] = await this.tx
+      .update(publishingAccounts)
+      .set({ status, updatedAt: new Date() })
+      .where(
+        and(
+          eq(publishingAccounts.workspaceId, this.workspaceId),
+          eq(publishingAccounts.id, accountId),
+        ),
+      )
+      .returning({ id: publishingAccounts.id });
+    return Boolean(account);
   }
 
   /** Claim one eligible job. The enclosing Identity helper must lock workspace first. */

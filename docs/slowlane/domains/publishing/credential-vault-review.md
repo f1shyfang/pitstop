@@ -116,3 +116,82 @@ The new wrappers are standalone transaction owners. They do not support binding 
 Reviewer run of the combined three focused files with one thread worker was **SIGKILLed**, with no assertion result reported. It is not a pass. Subsequent isolated reviewer runs completed: secrets.test.ts **3 passed**, pglite.test.ts **4 passed**. No further PGlite invocation was started after the coordinator requested a pause for memory pressure. The implementation was advancing during this period, so these executions are bounded signals rather than a frozen final-snapshot verification. The author's reported bound-routes 4-test pass and direct tsc pass were read in dispositions; they were not independently rerun at this checkpoint.
 
 Gate for the first-read standalone snapshot: **changes required**, limited to the pending-operation lifetime and envelope-boundary defects above. The author began changing these files during review; final closure requires reading the stabilized exact blobs and relevant focused results. This appendix does not approve an existing-AppTx adapter or the complete Publishing domain. No implementation/git changes, live credentials, provider requests or native database tests were performed.
+
+## Stabilized re-verification — supplied transaction support and drain fixes
+
+Date: 2026-10-25. HEAD at read: `90d3f3841f892d7ab6723da59f4ba18b2f801378`. Directly read the changed source and regression tests; no new test invocation was started, following the coordinator's memory-pressure pause.
+
+| Path (under `apps/web/` unless stated) | Inspected blob |
+| --- | --- |
+| `src/modules/publishing/infrastructure/credential-vault.ts` | `fb3040283dd838a55b20e3b2027bb54bd3703b3b` |
+| `src/modules/publishing/infrastructure/secrets.ts` | `4f5503afd5be43b7ceed897b08c96a2f75b5ba8c` |
+| `src/modules/publishing/infrastructure/audit.ts` | `d8c3378c2e3405875e1b521027860be6c8ba1a05` |
+| `src/modules/publishing/infrastructure/schema.ts` | `aa50ccea84675262b79cd7bcb12427143dc1ff72` |
+| `drizzle/0007_publishing.sql` | `0872b5ce32274e444ed605ecc33e2360dbb79884` |
+| `src/modules/publishing/infrastructure/secrets.test.ts` | `14f5469de55a2e111c0179a5c5d54552090aa670` |
+| `src/modules/publishing/infrastructure/pglite.test.ts` | `de208334d040b1b135f44309b7895bcc5ab99966` |
+| `src/modules/publishing/infrastructure/bound-routes.integration.test.ts` | `ef1dab2b9ce4ededa6ce3c98f1e6b0bc31231f5a` |
+| `src/lib/auth/workspace.ts` | `65ed1e305990d234f662e36bcd2e42f2e038526a` |
+| `src/lib/auth/actor.ts` | `3585823ab9df5dd527f48e6e170137b5914e49cf` |
+| `docs/slowlane/domains/publishing/credential-vault-dispositions.md` (repository-relative) | `b74378d88ba63754e46863e73804ef8c4cbb0e73` |
+
+### Closed: post-transaction work and envelope mismatch
+
+The original High pending-operation lifetime defect is closed in the inspected implementation: scoped operations register immediately; runScoped stops accepting new work and drains started operations on both callback success and failure before returning to Identity's transaction callback; only then does scope.close invalidate the handle. An already-started gated-keyring store can no longer resume its SQL after the wrapper's transaction completes. The new gated-keyring regression covers successful unawaited work and a failure still pending when drain starts. A narrower failure-retention defect remains below.
+
+The Medium size mismatch is closed. validatePayload now limits serialized plaintext to 65508 bytes, matching the ciphertext bound and 65536-byte envelope after the 28-byte nonce/tag overhead. The exact null-character counterexample is present in secrets.test.ts and rejects before storage. Strict payload, safe keyring/crypto errors, ID/key/revision validation and the generic vault constraints from the previous re-review remain in place.
+
+### Verified: existing user-authorized AppTx overload; service caveat remains
+
+The public `withAuthorizedTransaction(tx, actor, workspaceId, required, run)` uses the landed Identity `requireWorkspaceInTransaction` helper on the exact supplied AppTx. The helper locks the workspace and rechecks current membership/required owner role. It neither opens nor commits another transaction. The resulting scoped operations and their audit use that same tx and runScoped drain protocol. The new regression starts with the actual fixture AppDb.transaction, stores a credential and throws to roll back the consumer transaction. This replaces the previous unsupported status for existing transactions with a **genuine user Actor**.
+
+This overload does not accept or authorize an existing `ServiceWorkspaceContext`; no supplied-transaction service-capability overload is present. A worker must not fabricate/cast an Actor from an initiator ID to enter the user overload. Standalone withService still uses Identity's service capability/current initiator membership/role helper and owns its outer transaction. A worker already inside its own service-authorized AppTx still needs an Identity-backed same-AppTx service binding before that integration can be claimed supported. The dispositions file still describes all existing transactions as unsupported; that paragraph is stale for genuine user-Actor callers and remains applicable to the service-context case.
+
+### Remaining Medium — settled failures are forgotten before drain
+
+At wrapper blob `fb304028...`, createScopeController.track removes a tracked promise from pending on both fulfillment and rejection, but does not retain a rejected outcome. drain records only the rejected outcomes present in its allSettled snapshots. Consequently an unawaited operation that rejects while the user's callback is still awaiting other work is removed before drain starts, and its failure is forgotten. Successful sibling writes may then commit even though the scope had a failed started operation. This contradicts the intended all-started-work rollback guarantee; it is distinct from the now-fixed post-transaction execution defect.
+
+Source-level example: inside one callback, start `void vault.store(binding, invalidPayload)`; let its rejection settle while awaiting other callback work (or a successful sibling store); return normally. track's rejection handler consumes/removes that promise. drain sees no failure and the wrapper returns success. The inspected deferred-failure regression releases its failed key after callback completion, so it does not cover a rejection already settled before drain. No runtime reproduction or new database test is claimed here.
+
+Required fix: retain a first-operation-failure flag/reason independently of the pending set until drain completes (or retain settled outcomes until drain). Test an operation that fails and fully settles before the callback returns, with a successful sibling mutation, and assert the wrapper rejects and outer transaction rolls back. Preserve safe error normalization.
+
+Related Medium callback-failure sentinel issue: runScoped uses `callbackFailure === undefined` to mean no failure. A legal JavaScript `throw undefined`/`Promise.reject(undefined)` therefore gets caught and treated as successful callback completion, allowing already-written state to commit. Use an explicit failure boolean or tagged result, rather than the thrown value as the existence marker. Test a successful store followed by `throw undefined` and require transaction rejection/rollback. These two bounded fixes require no new authorization architecture.
+
+### Current bounded gate
+
+**Changes required** at blob `fb304028...` for failure retention and the undefined rejection sentinel. The prior post-transaction lifetime and 28-byte envelope defects are closed, and the genuine user-Actor supplied-AppTx overload is correctly bound to Identity. No additional implementation, shared code or git edits were made by this reviewer. Retain the earlier independent isolated secrets 3-test and PGlite 4-test evidence with its stated snapshot limits; the coordinator reports author-focused-suite/direct-tsc success, which was not independently rerun here. This is still a vault-only gate, and an independent full Publishing workflow review remains required after implementation is complete.
+
+## Final bounded code verification — rollback findings closed
+
+Date: 2026-10-25. HEAD remained `90d3f3841f892d7ab6723da59f4ba18b2f801378`. Directly re-read the two remaining fixes, their regressions, the supplied-transaction entry, size limit and generic SQL vault definition. Relevant exact latest blobs:
+
+| Path (under `apps/web/`) | Blob |
+| --- | --- |
+| `src/modules/publishing/infrastructure/credential-vault.ts` | `046bfd7cc85ff79a0c4c3a0cd41908dcb61968e7` |
+| `src/modules/publishing/infrastructure/secrets.ts` | `4f5503afd5be43b7ceed897b08c96a2f75b5ba8c` |
+| `src/modules/publishing/infrastructure/bound-routes.integration.test.ts` | `15bb8e72ca656d98c2b40bd09ca2f26762db135f` |
+| `src/modules/publishing/infrastructure/secrets.test.ts` | `14f5469de55a2e111c0179a5c5d54552090aa670` |
+| `src/modules/publishing/infrastructure/pglite.test.ts` | `3f21b26c3f021b7aaa33b7a6a50e88239eac930b` |
+| `src/modules/publishing/infrastructure/schema.ts` | `1c025554c357ede3b88396b7572e3b2c71ff4bd0` |
+| `drizzle/0007_publishing.sql` | `1916d60dbcc9c94b6f5f971f77a1f27d7cc47585` |
+| `src/lib/auth/workspace.ts` | `65ed1e305990d234f662e36bcd2e42f2e038526a` |
+
+**Settled-failure retention: closed by code inspection.** createScopeController now keeps an independent operationFailed flag and first operationFailure reason. A rejection is latched before the tracked promise is removed from pending. drain waits for remaining operations, then rejects from the latched outcome even when that failure settled before drain began. Successful sibling work cannot make that failed scope return success. Error normalization remains inside the scoped operation boundary.
+
+**Undefined callback rejection: closed by code inspection.** runScoped now uses an explicit callbackFailed flag rather than interpreting the thrown value as an existence marker. It drains on callback failure, preserves the original callback failure, and rethrows even when that reason is undefined. Scope closure still happens in finally. The pending-operation lifetime and envelope-size fixes remain present, as does the genuine user-Actor same-AppTx overload through current locked Identity membership authorization.
+
+The new regression source contains an early rejected key request plus a successful sibling store with a rollback count assertion, and a callback throwing undefined with a rejection assertion. Its early-failure scheduling uses a single Promise.resolve rather than explicitly awaiting an observed failure signal; making the before-drain settlement ordering deterministic would strengthen that regression. The undefined test verifies rejection without first writing a row. These are test-strength observations, not remaining code defects in the inspected fix.
+
+### Final vault-only gate and evidence limits
+
+**PASS — bounded independent code review** for the supported standalone withWorkspace/withService wrappers and genuine user-Actor withAuthorizedTransaction entry at the exact blobs above. All findings raised in this vault review are closed at code level. This is not a claim of a fresh all-tests pass or production/native-PostgreSQL concurrency validation.
+
+No new reviewer tests were started during final verification. Earlier independent isolated secrets **3 passed** and PGlite **4 passed** remain evidence for their earlier snapshots only. The coordinator reports an author PGlite **5-test pass before the latest test edits**, and that the latest bound-route rerun was **SIGKILLed**; that rerun is explicitly **not a pass**. The latest failure-latch/undefined regression source was read but not successfully executed under this final review. Complete those focused tests once memory pressure clears before claiming final tested validation.
+
+**Still unsupported:** binding an existing ServiceWorkspaceContext/capability to an already-owned AppTx. Only the genuine user-Actor same-AppTx entry exists; workers must not fabricate an Actor or silently use another outer transaction to claim atomicity. Standalone withService remains the reviewed service path. This integration limitation remains separate from this code-review PASS. Publishing's complete OAuth/jobs/provider/workflow implementation still requires its independent full-domain review when complete. Only this review Markdown was edited; no implementation, git, live credentials, network/provider calls or native database actions were performed by this reviewer.
+
+### Subsequent author-reported validation
+
+After memory pressure cleared, the coordinator relayed these **AUTHOR-REPORTED** results for the current implementation: isolated `pglite.test.ts` **5/5 passed** and `bound-routes.integration.test.ts` **6/6 passed**, using serial thread workers, including the deferred-rejection and undefined-callback regressions. The author also reported the OAuth/provider pair **2 files, 16 tests passed**, and direct `tsc --noEmit` passed. These executions were not performed or independently observed by this reviewer; no new reviewer tests were started. The earlier SIGKILL remains an accurate historical result, followed by these reported successful reruns.
+
+This evidence update does not alter the exact code blobs independently verified above, the bounded code-review PASS, the unsupported existing-service-AppTx integration, or the requirement for independent full Publishing workflow review. The reported OAuth/provider results are contextual evidence outside this vault-only gate.

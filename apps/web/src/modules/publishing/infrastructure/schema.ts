@@ -239,7 +239,7 @@ export const publishingOAuthFlows = pgTable("publishing_connections_oauth", {
   stateHash: text("state_hash").notNull().unique(),
   status: text("status").notNull(),
   leaseUntil: timestamp("lease_until", { withTimezone: true }),
-  encryptedCandidate: binary("encrypted_candidate"),
+  candidateMetadata: jsonb("candidate_metadata"),
   reservationKey: uuid("reservation_key").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })

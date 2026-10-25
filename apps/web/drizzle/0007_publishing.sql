@@ -229,7 +229,7 @@ CREATE TABLE IF NOT EXISTS publishing_connections_oauth (
   state_hash text NOT NULL UNIQUE,
   status text NOT NULL CHECK (status IN ('pending','exchanging','exchange_unknown','selecting','complete','abandoned','attention')),
   lease_until timestamptz,
-  encrypted_candidate bytea,
+  candidate_metadata jsonb,
   reservation_key uuid NOT NULL,
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()

@@ -6,11 +6,14 @@ import {
   createDraft,
   createPlatformRequest,
   listAccounts,
+  listPublishingFeed,
   listPlacements,
   listPolicies,
   savePolicy,
 } from "../composition";
 import { publishingModes } from "../contracts";
+import { PublishingError } from "../domain/errors";
+import { makeFeedCursor, parseFeedCursor } from "../domain/time";
 
 const workspaceFrom = (request: Request): string => {
   const match = new URL(request.url).pathname.match(/\/workspaces\/([^/]+)/);
@@ -20,6 +23,22 @@ const workspaceFrom = (request: Request): string => {
 
 export async function accountsHandler(request: Request) {
   return listAccounts(workspaceFrom(request));
+}
+
+export async function feedHandler(request: Request) {
+  const workspaceId = workspaceFrom(request);
+  const url = new URL(request.url);
+  const cursor = url.searchParams.get("cursor") ?? makeFeedCursor(workspaceId, BigInt(0));
+  const limitText = url.searchParams.get("limit") ?? "50";
+  if (cursor.length > 128)
+    throw new PublishingError("VALIDATION_ERROR", "Feed cursor is invalid.");
+  if (!/^(?:[1-9]|[1-9][0-9]|100)$/.test(limitText))
+    throw new PublishingError("VALIDATION_ERROR", "Feed page size is invalid.");
+  return listPublishingFeed(
+    workspaceId,
+    parseFeedCursor(cursor, workspaceId),
+    Number(limitText),
+  );
 }
 
 export async function draftsHandler(request: Request) {

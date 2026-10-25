@@ -117,13 +117,6 @@ export type BillingPort = Readonly<{
   ): Promise<{ allocationId: string; state: string; replay: boolean }>;
 }>;
 
-export type BillingAuthorizationContext = Readonly<{
-  actorId: string;
-  workspaceId: string;
-  role: "member" | "owner";
-  membershipVersion: string;
-  ownershipVersion: string;
-}>;
 export type PublishingCapacityDecision = Readonly<{
   decision: "allowed";
   capability: "publishing.publish";

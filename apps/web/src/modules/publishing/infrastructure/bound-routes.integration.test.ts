@@ -390,5 +390,58 @@ describe("bound Publishing routes through real Identity helpers and Drizzle AppT
       "SELECT count(*)::int AS count FROM publishing_credential_vault WHERE subject_ref='ad-account:rollback'",
     );
     expect(rollbackRows?.rows[0]?.count).toBe(0);
+
+    let releaseEarlyFailure!: (error: Error) => void;
+    let earlyFailureStarted!: () => void;
+    const earlyStarted = new Promise<void>((resolve) => {
+      earlyFailureStarted = resolve;
+    });
+    const earlyFailure = new Promise<Uint8Array>((_resolve, reject) => {
+      releaseEarlyFailure = reject;
+    });
+    let keyRequests = 0;
+    const earlyFailingVault = createCredentialVault(
+      {
+        getKey: async () => {
+          keyRequests += 1;
+          if (keyRequests === 1) {
+            earlyFailureStarted();
+            return earlyFailure;
+          }
+          return new Uint8Array(32).fill(6);
+        },
+      },
+      { activeKeyId: "deferred-key" },
+    );
+    const earlyFailureTransaction = earlyFailingVault.withWorkspace(
+      actor,
+      workspaceId,
+      "member",
+      async ({ vault }) => {
+        void vault
+          .store({ ...binding, subjectRef: "ad-account:early-failure" }, payload)
+          .catch(() => undefined);
+        await earlyStarted;
+        await vault.store(
+          { ...binding, subjectRef: "ad-account:sibling-write" },
+          payload,
+        );
+        releaseEarlyFailure(new Error("early key failure"));
+        await Promise.resolve();
+      },
+    );
+    await expect(earlyFailureTransaction).rejects.toMatchObject({
+      code: "CREDENTIAL_KEY_UNAVAILABLE",
+    });
+    const siblingRows = await engine?.query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM publishing_credential_vault WHERE subject_ref='ad-account:sibling-write'",
+    );
+    expect(siblingRows?.rows[0]?.count).toBe(0);
+
+    await expect(
+      earlyFailingVault.withWorkspace(actor, workspaceId, "member", () => {
+        throw undefined;
+      }),
+    ).rejects.toBeUndefined();
   });
 });
