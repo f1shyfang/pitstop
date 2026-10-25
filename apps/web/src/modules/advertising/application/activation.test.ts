@@ -18,17 +18,35 @@ const expected: ExpectedRemoteHierarchy = {
   accountLocalId: "00000000-0000-4000-8000-000000000003",
   accountId: "act_123456",
   campaignId: "100001",
+  campaignObjective: "OUTCOME_TRAFFIC",
+  timezone: "UTC",
   budgetMode: "daily",
   amountMinor: "10000",
   currency: "USD",
   startsAt: "2030-05-01T00:00:00.000Z",
   endsAt: "2030-05-07T00:00:00.000Z",
+  dependencyVersions: {},
   adSets: [
     {
       id: "200001",
       startsAt: "2030-05-01T00:00:00.000Z",
       endsAt: "2030-05-07T00:00:00.000Z",
-      ads: [{ id: "300001", creativeId: "400001" }],
+      providerTargeting: {},
+      ads: [
+        {
+          id: "300001",
+          creativeId: "400001",
+          creative: {
+            name: "Primary",
+            pageId: "page-1",
+            imageHash: "image-1",
+            message: "Approved",
+            destinationUrl: "https://example.com",
+            creativeReference: null,
+            creativeVersion: null,
+          },
+        },
+      ],
     },
   ],
 };
@@ -57,6 +75,7 @@ const eligibility: ActivationEligibility = {
   connectionRevision: 3,
   connectionReady: true,
   dependenciesReady: true,
+  dependencyVersions: {},
   now,
 };
 const inspection: RemoteHierarchyInspection = {
@@ -152,6 +171,35 @@ describe("separately confirmed activation", () => {
           reviewId: "review-1",
         }),
       "provider_verification_incomplete",
+    );
+  });
+
+  it("requires the reviewed interval and dependency versions to match accepted creation", () => {
+    expectCode(
+      () =>
+        createActivationReview({
+          eligibility,
+          expected: { ...expected, startsAt: "2030-05-02T00:00:00.000Z" },
+          inspection,
+          reviewId: "review-1",
+        }),
+      "schedule_snapshot_mismatch",
+    );
+    expectCode(
+      () =>
+        createActivationReview({
+          eligibility: {
+            ...eligibility,
+            dependencyVersions: { creative: "old" },
+          },
+          expected: {
+            ...expected,
+            dependencyVersions: { creative: "current" },
+          },
+          inspection,
+          reviewId: "review-1",
+        }),
+      "dependency_version_mismatch",
     );
   });
 

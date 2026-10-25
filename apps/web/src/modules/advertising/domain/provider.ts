@@ -36,17 +36,39 @@ export type ExpectedRemoteHierarchy = {
   accountLocalId: string;
   accountId: string;
   campaignId: string;
+  campaignObjective: "OUTCOME_TRAFFIC";
+  timezone: string;
   adSets: Array<{
     id: string;
     startsAt: string;
     endsAt: string;
-    ads: Array<{ id: string; creativeId: string }>;
+    providerTargeting: Record<string, unknown>;
+    ads: Array<{
+      id: string;
+      creativeId: string;
+      creative: {
+        name: string;
+        pageId: string;
+        imageHash: string;
+        message: string;
+        destinationUrl: string;
+        creativeReference: string | null;
+        creativeVersion: string | null;
+      };
+    }>;
   }>;
   budgetMode: "daily" | "lifetime";
   amountMinor: string;
   currency: string;
   startsAt: string;
   endsAt: string;
+  dependencyVersions: Record<string, string>;
+};
+
+export type ExpectedHierarchyStatuses = {
+  campaign: "PAUSED" | "ACTIVE";
+  adSets: Record<string, "PAUSED" | "ACTIVE">;
+  ads: Record<string, "PAUSED" | "ACTIVE">;
 };
 
 export type RemoteHierarchyInspection = {
@@ -70,9 +92,10 @@ export interface AdvertisingProvider {
   availability(): ProviderAvailability;
   preflight(snapshot: CampaignSnapshot): Promise<FieldIssue[]>;
   buildPausedSteps(snapshot: CampaignSnapshot): ProviderDispatchStep[];
-  inspectPausedHierarchy(
+  inspectHierarchy(
     token: string,
     expected: ExpectedRemoteHierarchy,
+    statuses?: ExpectedHierarchyStatuses,
   ): Promise<RemoteHierarchyInspection>;
   buildActivationSteps(
     expected: ExpectedRemoteHierarchy,
@@ -90,6 +113,8 @@ export interface AdvertisingProvider {
       accountId: string;
       campaignId: string;
       parentId?: string;
+      expectedStatus?: "PAUSED" | "ACTIVE";
+      expectedCreative?: ExpectedRemoteHierarchy["adSets"][number]["ads"][number]["creative"];
     },
   ): Promise<ProviderStepResult>;
 }

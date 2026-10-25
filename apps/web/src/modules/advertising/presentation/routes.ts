@@ -14,9 +14,12 @@ import {
   createAd,
   createAdSet,
   createCampaign,
+  archiveCampaign,
   getCampaign,
   listCampaigns,
   updateCampaign,
+  updateAdSet,
+  updateAd,
 } from "../infrastructure/repository";
 
 const nullableText = z.string().trim().nullable().optional();
@@ -51,6 +54,10 @@ const campaignInput = z
     timezone: z.string().trim().max(128).nullable().optional(),
   })
   .strict();
+const campaignUpdateInput = campaignInput
+  .partial()
+  .extend({ acknowledgeBudgetClear: z.boolean().optional() })
+  .strict();
 
 const adSetInput = z
   .object({
@@ -61,6 +68,7 @@ const adSetInput = z
     endsAt: optionalInstant,
   })
   .strict();
+const adSetUpdateInput = adSetInput.required();
 
 const adInput = z
   .object({
@@ -73,6 +81,7 @@ const adInput = z
     destinationUrl: z.string().url().max(2048).nullable().optional(),
   })
   .strict();
+const adUpdateInput = adInput.required();
 
 function dto<T extends Record<string, unknown>>(row: T): T {
   return Object.fromEntries(
@@ -109,13 +118,13 @@ export const postCampaign = identityRoute(async (request) => {
   return withWorkspaceMutation(actor, workspaceId, "owner", async (tx, ctx) => {
     try {
       const row = await createCampaign(tx, ctx.workspaceId, input);
-        await recordAdvertisingAudit(tx, {
-          actor,
+      await recordAdvertisingAudit(tx, {
+        actor,
         workspaceId: ctx.workspaceId,
-          action: "campaign.created",
-          targetType: "campaign",
-          targetId: row.id,
-          metadata: { unattached: row.accountId === null },
+        action: "campaign.created",
+        targetType: "campaign",
+        targetId: row.id,
+        metadata: { unattached: row.accountId === null },
       });
       return dto(row as unknown as Record<string, unknown>);
     } catch (error) {
@@ -156,7 +165,7 @@ export const putCampaign = identityRoute(async (request) => {
   const body = z
     .object({
       expectedRevision: z.number().int().positive(),
-      campaign: campaignInput,
+      campaign: campaignUpdateInput,
     })
     .strict();
   const input = await readJson(request, body);
@@ -172,13 +181,47 @@ export const putCampaign = identityRoute(async (request) => {
         input.expectedRevision,
         input.campaign,
       );
-        await recordAdvertisingAudit(tx, {
-          actor,
+      await recordAdvertisingAudit(tx, {
+        actor,
         workspaceId: ctx.workspaceId,
-          action: "campaign.updated",
-          targetType: "campaign",
-          targetId: row.id,
-          metadata: { fields: ["account", "budget", "name", "objective", "schedule"] },
+        action: "campaign.updated",
+        targetType: "campaign",
+        targetId: row.id,
+        metadata: {
+          fields: ["account", "budget", "name", "objective", "schedule"],
+        },
+      });
+      return dto(row as unknown as Record<string, unknown>);
+    } catch (error) {
+      return advertisingHttpError(error);
+    }
+  });
+});
+
+export const deleteCampaign = identityRoute(async (request) => {
+  guardMutation(request);
+  const input = await readJson(
+    request,
+    z.object({ expectedRevision: z.number().int().positive() }).strict(),
+  );
+  const actor = await requireActor();
+  const workspaceId = workspaceIdFrom(request);
+  const campaignId = pathId(request, "campaigns");
+  return withWorkspaceMutation(actor, workspaceId, "owner", async (tx, ctx) => {
+    try {
+      const row = await archiveCampaign(
+        tx,
+        ctx.workspaceId,
+        campaignId,
+        input.expectedRevision,
+      );
+      await recordAdvertisingAudit(tx, {
+        actor,
+        workspaceId: ctx.workspaceId,
+        action: "campaign.archived",
+        targetType: "campaign",
+        targetId: row.id,
+        metadata: {},
       });
       return dto(row as unknown as Record<string, unknown>);
     } catch (error) {
@@ -189,20 +232,74 @@ export const putCampaign = identityRoute(async (request) => {
 
 export const postAdSet = identityRoute(async (request) => {
   guardMutation(request);
-  const input = await readJson(request, adSetInput);
+  const body = await readJson(
+    request,
+    z
+      .object({
+        expectedRevision: z.number().int().positive(),
+        adSet: adSetInput,
+      })
+      .strict(),
+  );
   const actor = await requireActor();
   const workspaceId = workspaceIdFrom(request);
   const campaignId = pathId(request, "campaigns");
   return withWorkspaceMutation(actor, workspaceId, "owner", async (tx, ctx) => {
     try {
-      const row = await createAdSet(tx, ctx.workspaceId, campaignId, input);
-        await recordAdvertisingAudit(tx, {
-          actor,
+      const row = await createAdSet(
+        tx,
+        ctx.workspaceId,
+        campaignId,
+        body.expectedRevision,
+        body.adSet,
+      );
+      await recordAdvertisingAudit(tx, {
+        actor,
         workspaceId: ctx.workspaceId,
-          action: "adset.created",
-          targetType: "ad_set",
-          targetId: row.id,
-          metadata: {},
+        action: "adset.created",
+        targetType: "ad_set",
+        targetId: row.id,
+        metadata: {},
+      });
+      return dto(row as unknown as Record<string, unknown>);
+    } catch (error) {
+      return advertisingHttpError(error);
+    }
+  });
+});
+
+export const putAdSet = identityRoute(async (request) => {
+  guardMutation(request);
+  const body = await readJson(
+    request,
+    z
+      .object({
+        expectedRevision: z.number().int().positive(),
+        adSet: adSetUpdateInput,
+      })
+      .strict(),
+  );
+  const actor = await requireActor();
+  const workspaceId = workspaceIdFrom(request);
+  const campaignId = pathId(request, "campaigns");
+  const adSetId = pathId(request, "ad-sets");
+  return withWorkspaceMutation(actor, workspaceId, "owner", async (tx, ctx) => {
+    try {
+      const row = await updateAdSet(
+        tx,
+        ctx.workspaceId,
+        campaignId,
+        body.expectedRevision,
+        adSetId,
+        body.adSet,
+      );
+      await recordAdvertisingAudit(tx, {
+        actor,
+        workspaceId: ctx.workspaceId,
+        action: "adset.updated",
+        targetType: "ad_set",
+        targetId: row.id,
+        metadata: {},
       });
       return dto(row as unknown as Record<string, unknown>);
     } catch (error) {
@@ -213,7 +310,12 @@ export const postAdSet = identityRoute(async (request) => {
 
 export const postAd = identityRoute(async (request) => {
   guardMutation(request);
-  const input = await readJson(request, adInput);
+  const body = await readJson(
+    request,
+    z
+      .object({ expectedRevision: z.number().int().positive(), ad: adInput })
+      .strict(),
+  );
   const actor = await requireActor();
   const workspaceId = workspaceIdFrom(request);
   const campaignId = pathId(request, "campaigns");
@@ -225,15 +327,58 @@ export const postAd = identityRoute(async (request) => {
         ctx.workspaceId,
         campaignId,
         adSetId,
-        input,
+        body.expectedRevision,
+        body.ad,
       );
-        await recordAdvertisingAudit(tx, {
-          actor,
+      await recordAdvertisingAudit(tx, {
+        actor,
         workspaceId: ctx.workspaceId,
-          action: "ad.created",
-          targetType: "ad",
-          targetId: row.id,
-          metadata: {},
+        action: "ad.created",
+        targetType: "ad",
+        targetId: row.id,
+        metadata: {},
+      });
+      return dto(row as unknown as Record<string, unknown>);
+    } catch (error) {
+      return advertisingHttpError(error);
+    }
+  });
+});
+
+export const putAd = identityRoute(async (request) => {
+  guardMutation(request);
+  const body = await readJson(
+    request,
+    z
+      .object({
+        expectedRevision: z.number().int().positive(),
+        ad: adUpdateInput,
+      })
+      .strict(),
+  );
+  const actor = await requireActor();
+  const workspaceId = workspaceIdFrom(request);
+  const campaignId = pathId(request, "campaigns");
+  const adSetId = pathId(request, "ad-sets");
+  const adId = pathId(request, "ads");
+  return withWorkspaceMutation(actor, workspaceId, "owner", async (tx, ctx) => {
+    try {
+      const row = await updateAd(
+        tx,
+        ctx.workspaceId,
+        campaignId,
+        adSetId,
+        adId,
+        body.expectedRevision,
+        body.ad,
+      );
+      await recordAdvertisingAudit(tx, {
+        actor,
+        workspaceId: ctx.workspaceId,
+        action: "ad.updated",
+        targetType: "ad",
+        targetId: row.id,
+        metadata: {},
       });
       return dto(row as unknown as Record<string, unknown>);
     } catch (error) {

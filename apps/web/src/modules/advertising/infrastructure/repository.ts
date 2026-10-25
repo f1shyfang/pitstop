@@ -12,7 +12,10 @@ import {
 } from "./schema";
 import {
   AdvertisingValidationError,
+  AdvertisingDependencyUnavailableError,
+  formatMinorUnits,
   parseMoneyToMinorUnits,
+  validateDestinationUrl,
 } from "../domain/advertising";
 
 export type CampaignDraftInput = {
@@ -25,6 +28,10 @@ export type CampaignDraftInput = {
   startsAt?: string | null;
   endsAt?: string | null;
   timezone?: string | null;
+};
+export type CampaignUpdateInput = Omit<CampaignDraftInput, "name"> & {
+  name?: string;
+  acknowledgeBudgetClear?: boolean;
 };
 
 export type AdSetDraftInput = {
@@ -45,6 +52,9 @@ export type AdDraftInput = {
   destinationUrl?: string | null;
 };
 
+export type AdSetUpdateInput = AdSetDraftInput;
+export type AdUpdateInput = AdDraftInput;
+
 const dateOrNull = (value: string | null | undefined) =>
   value ? new Date(value) : null;
 
@@ -52,7 +62,8 @@ function getBudgetValues(
   input: CampaignDraftInput,
   account: typeof advertisingAccounts.$inferSelect | null,
 ) {
-  if (!account && (input.amount || input.currency))
+  const hasAny = Boolean(input.amount || input.budgetMode);
+  if (!account && (hasAny || input.currency))
     throw new AdvertisingValidationError([
       {
         path: "budgetAmount",
@@ -77,6 +88,15 @@ function getBudgetValues(
         message: "Choose a daily or lifetime budget mode.",
       },
     ]);
+  if (hasAny && (!input.amount || !input.budgetMode || !account))
+    throw new AdvertisingValidationError([
+      {
+        path: "budgetAmount",
+        code: "incomplete_budget",
+        message:
+          "Leave all budget fields empty or provide a verified account, mode and amount.",
+      },
+    ]);
   return {
     budgetMode: input.budgetMode ?? null,
     amountMinor:
@@ -85,7 +105,7 @@ function getBudgetValues(
             parseMoneyToMinorUnits(input.amount, account.minorUnitExponent),
           )
         : null,
-    currency: account?.currency ?? null,
+    currency: hasAny ? (account?.currency ?? null) : null,
   };
 }
 
@@ -117,10 +137,14 @@ async function lockAccounts(
   tx: AppTx,
   workspaceId: string,
   accountIds: Array<string | null | undefined>,
+  requireConnectedIds: Array<string | null | undefined> = accountIds,
 ) {
   const ids = [
     ...new Set(accountIds.filter((id): id is string => Boolean(id))),
   ].sort();
+  const connectedIds = new Set(
+    requireConnectedIds.filter((id): id is string => Boolean(id)),
+  );
   if (!ids.length)
     return new Map<string, typeof advertisingAccounts.$inferSelect>();
   const accounts = await tx
@@ -155,7 +179,10 @@ async function lockAccounts(
     );
   if (
     locked.length !== ids.length ||
-    locked.some((account) => account.state !== "connected")
+    locked.some(
+      (account) =>
+        connectedIds.has(account.id) && account.state !== "connected",
+    )
   )
     throw notFound();
   return new Map(locked.map((account) => [account.id, account]));
@@ -246,7 +273,7 @@ export async function updateCampaign(
   workspaceId: string,
   campaignId: string,
   expectedRevision: number,
-  input: CampaignDraftInput,
+  input: CampaignUpdateInput,
 ) {
   const [discovered] = await tx
     .select({ accountId: advertisingCampaigns.accountId })
@@ -259,27 +286,102 @@ export async function updateCampaign(
     )
     .limit(1);
   if (!discovered) throw notFound();
-  const accounts = await lockAccounts(tx, workspaceId, [
-    discovered.accountId,
-    input.accountId,
-  ]);
+  const requestedAccountId =
+    input.accountId === undefined ? discovered.accountId : input.accountId;
+  const isNewAttachment =
+    requestedAccountId !== discovered.accountId && requestedAccountId !== null;
+  const accounts = await lockAccounts(
+    tx,
+    workspaceId,
+    [discovered.accountId, requestedAccountId],
+    isNewAttachment ? [requestedAccountId] : [],
+  );
   const current = await requireDraftCampaign(tx, workspaceId, campaignId);
   if (current.revision !== expectedRevision)
     throw conflict("Campaign changed. Refresh and try again.");
-  const account = input.accountId
-    ? (accounts.get(input.accountId) ?? null)
+  const account = requestedAccountId
+    ? (accounts.get(requestedAccountId) ?? null)
     : null;
-  const budget = getBudgetValues(input, account);
+  const oldAccount = discovered.accountId
+    ? (accounts.get(discovered.accountId) ?? null)
+    : null;
+  const previousBudgetMode =
+    current.budgetMode === "daily" || current.budgetMode === "lifetime"
+      ? current.budgetMode
+      : null;
+  let effectiveBudgetMode: CampaignDraftInput["budgetMode"] =
+    input.budgetMode === undefined ? previousBudgetMode : input.budgetMode;
+  let effectiveAmount = input.amount;
+  if (
+    effectiveAmount === undefined &&
+    current.amountMinor !== null &&
+    oldAccount
+  )
+    effectiveAmount = formatMinorUnits(
+      current.amountMinor.toString(),
+      oldAccount.minorUnitExponent,
+    );
+  const accountChanged = requestedAccountId !== current.accountId;
+  const currencyChanged =
+    accountChanged &&
+    (oldAccount?.currency ?? null) !== (account?.currency ?? null);
+  if (currencyChanged && effectiveAmount) {
+    if (!input.acknowledgeBudgetClear)
+      throw new AdvertisingValidationError([
+        {
+          path: "acknowledgeBudgetClear",
+          code: "budget_clear_acknowledgement_required",
+          message:
+            "Changing to a different currency requires explicit confirmation to clear the existing budget.",
+        },
+      ]);
+    effectiveAmount = null;
+    effectiveBudgetMode = null;
+  }
+  if (!account && effectiveAmount) {
+    if (!input.acknowledgeBudgetClear)
+      throw new AdvertisingValidationError([
+        {
+          path: "acknowledgeBudgetClear",
+          code: "budget_clear_acknowledgement_required",
+          message:
+            "Detaching this account requires explicit confirmation to clear the existing budget.",
+        },
+      ]);
+    effectiveAmount = null;
+    effectiveBudgetMode = null;
+  }
+  const budget = getBudgetValues(
+    {
+      ...input,
+      name: input.name ?? current.name,
+      accountId: requestedAccountId,
+      budgetMode: effectiveBudgetMode,
+      amount: effectiveAmount,
+      currency: account?.currency ?? null,
+    },
+    account,
+  );
   const [updated] = await tx
     .update(advertisingCampaigns)
     .set({
       accountId: account?.id ?? null,
-      name: input.name.trim(),
-      objective: input.objective ?? null,
+      name: input.name?.trim() ?? current.name,
+      objective:
+        input.objective === undefined ? current.objective : input.objective,
       ...budget,
-      startsAt: dateOrNull(input.startsAt),
-      endsAt: dateOrNull(input.endsAt),
-      displayTimezone: input.timezone ?? account?.providerTimezone ?? null,
+      startsAt:
+        input.startsAt === undefined
+          ? current.startsAt
+          : dateOrNull(input.startsAt),
+      endsAt:
+        input.endsAt === undefined ? current.endsAt : dateOrNull(input.endsAt),
+      displayTimezone:
+        input.timezone === undefined
+          ? accountChanged
+            ? (account?.providerTimezone ?? null)
+            : current.displayTimezone
+          : input.timezone,
       revision: current.revision + 1,
       updatedAt: new Date(),
     })
@@ -304,13 +406,54 @@ export async function updateCampaign(
   return updated;
 }
 
+export async function archiveCampaign(
+  tx: AppTx,
+  workspaceId: string,
+  campaignId: string,
+  expectedRevision: number,
+) {
+  const current = await requireDraftCampaign(tx, workspaceId, campaignId);
+  if (current.revision !== expectedRevision)
+    throw conflict("Campaign changed. Refresh and try again.");
+  const [archived] = await tx
+    .update(advertisingCampaigns)
+    .set({
+      lifecycle: "archived",
+      archivedAt: new Date(),
+      revision: current.revision + 1,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(advertisingCampaigns.workspaceId, workspaceId),
+        eq(advertisingCampaigns.id, campaignId),
+        eq(advertisingCampaigns.revision, expectedRevision),
+      ),
+    )
+    .returning();
+  if (!archived) throw conflict("Campaign changed. Refresh and try again.");
+  await tx
+    .update(advertisingReviews)
+    .set({ invalidatedAt: new Date() })
+    .where(
+      and(
+        eq(advertisingReviews.workspaceId, workspaceId),
+        eq(advertisingReviews.campaignId, campaignId),
+      ),
+    );
+  return archived;
+}
+
 export async function createAdSet(
   tx: AppTx,
   workspaceId: string,
   campaignId: string,
+  expectedRevision: number,
   input: AdSetDraftInput,
 ) {
-  await requireDraftCampaign(tx, workspaceId, campaignId);
+  const campaign = await requireDraftCampaign(tx, workspaceId, campaignId);
+  if (campaign.revision !== expectedRevision)
+    throw conflict("Campaign changed. Refresh and try again.");
   const existing = await tx
     .select({ id: advertisingAdSets.id })
     .from(advertisingAdSets)
@@ -338,14 +481,56 @@ export async function createAdSet(
   return created;
 }
 
+export async function updateAdSet(
+  tx: AppTx,
+  workspaceId: string,
+  campaignId: string,
+  expectedRevision: number,
+  adSetId: string,
+  input: AdSetUpdateInput,
+) {
+  const campaign = await requireDraftCampaign(tx, workspaceId, campaignId);
+  if (campaign.revision !== expectedRevision)
+    throw conflict("Campaign changed. Refresh and try again.");
+  const [updated] = await tx
+    .update(advertisingAdSets)
+    .set({
+      name: input.name.trim(),
+      targeting: input.targeting ?? {},
+      placements: input.placements ?? {},
+      startsAt: dateOrNull(input.startsAt),
+      endsAt: dateOrNull(input.endsAt),
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(advertisingAdSets.workspaceId, workspaceId),
+        eq(advertisingAdSets.campaignId, campaignId),
+        eq(advertisingAdSets.id, adSetId),
+      ),
+    )
+    .returning();
+  if (!updated) throw notFound();
+  await bumpCampaignRevision(tx, workspaceId, campaignId);
+  return updated;
+}
+
 export async function createAd(
   tx: AppTx,
   workspaceId: string,
   campaignId: string,
   adSetId: string,
+  expectedRevision: number,
   input: AdDraftInput,
 ) {
-  await requireDraftCampaign(tx, workspaceId, campaignId);
+  const campaign = await requireDraftCampaign(tx, workspaceId, campaignId);
+  if (campaign.revision !== expectedRevision)
+    throw conflict("Campaign changed. Refresh and try again.");
+  assertAdInput(input);
+  if (input.creativeReference)
+    throw new AdvertisingDependencyUnavailableError(
+      "Creative approval and workspace lookup",
+    );
   const [adSet] = await tx
     .select({ id: advertisingAdSets.id })
     .from(advertisingAdSets)
@@ -393,6 +578,46 @@ export async function createAd(
     .returning();
   await bumpCampaignRevision(tx, workspaceId, campaignId);
   return created;
+}
+
+export async function updateAd(
+  tx: AppTx,
+  workspaceId: string,
+  campaignId: string,
+  adSetId: string,
+  adId: string,
+  expectedRevision: number,
+  input: AdUpdateInput,
+) {
+  const campaign = await requireDraftCampaign(tx, workspaceId, campaignId);
+  if (campaign.revision !== expectedRevision)
+    throw conflict("Campaign changed. Refresh and try again.");
+  assertAdInput(input);
+  if (input.creativeReference)
+    throw new AdvertisingDependencyUnavailableError(
+      "Creative approval and workspace lookup",
+    );
+  const [updated] = await tx
+    .update(advertisingAds)
+    .set({ ...input, name: input.name.trim(), updatedAt: new Date() })
+    .where(
+      and(
+        eq(advertisingAds.workspaceId, workspaceId),
+        eq(advertisingAds.campaignId, campaignId),
+        eq(advertisingAds.adSetId, adSetId),
+        eq(advertisingAds.id, adId),
+      ),
+    )
+    .returning();
+  if (!updated) throw notFound();
+  await bumpCampaignRevision(tx, workspaceId, campaignId);
+  return updated;
+}
+
+function assertAdInput(input: AdDraftInput) {
+  if (!input.destinationUrl) return;
+  const issues = validateDestinationUrl(input.destinationUrl);
+  if (issues.length) throw new AdvertisingValidationError(issues);
 }
 
 async function bumpCampaignRevision(

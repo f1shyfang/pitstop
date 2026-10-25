@@ -6,11 +6,13 @@ import {
 } from "../domain/advertising";
 import type {
   AdvertisingProvider,
+  ExpectedHierarchyStatuses,
   ExpectedRemoteHierarchy,
   ProviderAvailability,
   ProviderBodyValue,
   ProviderDispatchStep,
   ProviderStepResult,
+  RemoteHierarchyInspection,
 } from "../domain/provider";
 
 const SUPPORTED_API_VERSION = "v26.0";
@@ -38,6 +40,7 @@ type MetaGraphError = {
 };
 type MetaId = {
   id?: string;
+  name?: string;
   success?: boolean;
   status?: string;
   configured_status?: string;
@@ -45,15 +48,29 @@ type MetaId = {
   account_id?: string;
   campaign_id?: string;
   adset_id?: string;
+  object_story_spec?: Record<string, unknown>;
 };
 type MetaRemoteObject = MetaId & {
   name?: string;
+  objective?: string;
   daily_budget?: string;
   lifetime_budget?: string;
   start_time?: string;
   end_time?: string;
-  creative?: { id?: string };
+  targeting?: Record<string, unknown>;
+  optimization_goal?: string;
+  billing_event?: string;
+  promoted_object?: Record<string, unknown>;
+  creative?: {
+    id?: string;
+    name?: string;
+    object_story_spec?: Record<string, unknown>;
+  };
 };
+type MetaReadBudget = { requests: number; deadline: number };
+type MetaListKind = "ad_set" | "ad";
+const MAX_HIERARCHY_READ_REQUESTS = 150;
+const MAX_HIERARCHY_READ_MS = 90_000;
 
 export function createMetaProvider(
   config: MetaProviderConfig,
@@ -334,7 +351,7 @@ export function createMetaProvider(
           path: `act_${account}/campaigns`,
           body: {
             name: campaign.name,
-            objective: "OUTCOME_TRAFFIC",
+            objective: campaign.objective ?? "",
             special_ad_categories: "[]",
             status: "PAUSED",
             buying_type: "AUCTION",
@@ -430,9 +447,25 @@ export function createMetaProvider(
       return steps;
     },
 
-    async inspectPausedHierarchy(token, expected) {
+    async inspectHierarchy(
+      token,
+      expected,
+      statuses = pausedHierarchyStatuses(expected),
+    ) {
       const observedAt = new Date().toISOString();
       const blockers: Array<{ code: string; message: string }> = [];
+      const budget: MetaReadBudget = {
+        requests: 0,
+        deadline: Date.now() + MAX_HIERARCHY_READ_MS,
+      };
+      if (!validHierarchyStatuses(expected, statuses))
+        return failedInspection(observedAt, null, [
+          {
+            code: "invalid_expected_statuses",
+            message:
+              "Expected provider status bindings do not match the reviewed hierarchy.",
+          },
+        ]);
       if (!configured)
         return {
           complete: false,
@@ -464,6 +497,25 @@ export function createMetaProvider(
           ],
           membership: null,
         };
+      const expectedAdCount = expected.adSets.reduce(
+        (total, set) => total + set.ads.length,
+        0,
+      );
+      if (
+        expected.adSets.length > 100 ||
+        expectedAdCount > 500 ||
+        new Set(expected.adSets.map((set) => set.id)).size !==
+          expected.adSets.length ||
+        new Set(expected.adSets.flatMap((set) => set.ads.map((ad) => ad.id)))
+          .size !== expectedAdCount
+      )
+        return failedInspection(observedAt, null, [
+          {
+            code: "hierarchy_limit",
+            message:
+              "Expected hierarchy exceeds the supported object or uniqueness limits.",
+          },
+        ]);
       try {
         const campaign = await getObject<MetaRemoteObject>(
           transport,
@@ -471,7 +523,8 @@ export function createMetaProvider(
           proof(token),
           apiVersion,
           expected.campaignId,
-          "id,account_id,status,configured_status,effective_status,daily_budget,lifetime_budget",
+          "id,account_id,objective,status,configured_status,effective_status,daily_budget,lifetime_budget",
+          budget,
         );
         if (!campaign || campaign.id !== expected.campaignId)
           return {
@@ -496,10 +549,17 @@ export function createMetaProvider(
             message: "The provider campaign belongs to a different account.",
           });
         const campaignStatus = configuredStatus(campaign);
-        if (campaignStatus !== "PAUSED")
+        if (campaignStatus !== statuses.campaign)
           blockers.push({
-            code: "campaign_not_paused",
-            message: "The campaign is not confirmed paused.",
+            code: "campaign_status_mismatch",
+            message:
+              "The campaign status differs from the expected operation phase.",
+          });
+        if (campaign.objective !== expected.campaignObjective)
+          blockers.push({
+            code: "objective_drift",
+            message:
+              "The provider campaign objective differs from the reviewed objective.",
           });
         const expectedBudgetKey =
           expected.budgetMode === "daily" ? "daily_budget" : "lifetime_budget";
@@ -523,8 +583,12 @@ export function createMetaProvider(
           `${expected.campaignId}/adsets`,
           100,
           100,
+          "ad_set",
+          budget,
         );
         blockers.push(...setList.blockers);
+        if (setList.blockers.length)
+          return failedInspection(observedAt, campaignStatus, blockers);
         const sets = setList.items;
         const expectedSets = new Map(
           expected.adSets.map((set) => [set.id, set]),
@@ -548,10 +612,11 @@ export function createMetaProvider(
               message:
                 "A provider ad set belongs to a different account or campaign.",
             });
-          if (configuredStatus(set) !== "PAUSED")
+          if (configuredStatus(set) !== statuses.adSets[set.id])
             blockers.push({
-              code: "ad_set_not_paused",
-              message: "A provider ad set is not confirmed paused.",
+              code: "ad_set_status_mismatch",
+              message:
+                "A provider ad set status differs from the expected operation phase.",
             });
           const expectedSet = expectedSets.get(set.id);
           if (
@@ -563,6 +628,16 @@ export function createMetaProvider(
               code: "schedule_drift",
               message:
                 "A provider ad set schedule differs from the reviewed schedule.",
+            });
+          if (
+            expectedSet &&
+            stableJson(set.targeting ?? {}) !==
+              stableJson(expectedSet.providerTargeting)
+          )
+            blockers.push({
+              code: "targeting_drift",
+              message:
+                "Provider targeting differs from the reviewed targeting and placements.",
             });
         }
         if (!sameIds(observedSetIds, [...expectedSets.keys()]))
@@ -584,6 +659,8 @@ export function createMetaProvider(
             `${set.id}/ads`,
             100,
             100,
+            "ad",
+            budget,
           );
           blockers.push(
             ...adList.blockers.map((blocker) => ({
@@ -591,6 +668,7 @@ export function createMetaProvider(
               message: `Ad set ${set.id}: ${blocker.message}`,
             })),
           );
+          if (adList.blockers.length) break;
           const ads = adList.items;
           allAds.push(...ads);
           observedAdsBySet.set(set.id, ads.map((ad) => ad.id ?? "").sort());
@@ -618,10 +696,11 @@ export function createMetaProvider(
                 message:
                   "A provider ad belongs to a different account, campaign or ad set.",
               });
-            if (configuredStatus(ad) !== "PAUSED")
+            if (configuredStatus(ad) !== statuses.ads[ad.id])
               blockers.push({
-                code: "ad_not_paused",
-                message: "A provider ad is not confirmed paused.",
+                code: "ad_status_mismatch",
+                message:
+                  "A provider ad status differs from the expected operation phase.",
               });
           }
         }
@@ -641,10 +720,16 @@ export function createMetaProvider(
             });
           for (const ad of expectedSet.ads) {
             const remote = allAds.find((item) => item.id === ad.id);
-            if (remote?.creative?.id !== ad.creativeId)
+            if (
+              remote?.creative?.id !== ad.creativeId ||
+              remote.creative.name !== ad.creative.name ||
+              stableJson(remote.creative.object_story_spec ?? {}) !==
+                stableJson(expectedCreativeStory(ad.creative))
+            )
               blockers.push({
                 code: "creative_drift",
-                message: "A provider ad no longer uses the reviewed creative.",
+                message:
+                  "Provider creative content differs from the reviewed creative.",
               });
           }
         }
@@ -676,9 +761,18 @@ export function createMetaProvider(
           .update(
             stableJson({
               accountId: normalizeAccountId(expected.accountId),
+              objective: expected.campaignObjective,
+              schedule: {
+                startsAt: expected.startsAt,
+                endsAt: expected.endsAt,
+                timezone: expected.timezone,
+              },
+              dependencyVersions: expected.dependencyVersions,
+              expectedHierarchy: expected,
               campaign: {
                 id: campaign.id,
                 status: campaignStatus,
+                objective: campaign.objective,
                 dailyBudget: campaign.daily_budget ?? null,
                 lifetimeBudget: campaign.lifetime_budget ?? null,
               },
@@ -688,6 +782,7 @@ export function createMetaProvider(
                   status: configuredStatus(set),
                   startsAt: set.start_time,
                   endsAt: set.end_time,
+                  targeting: set.targeting ?? {},
                 }))
                 .sort((a, b) => String(a.id).localeCompare(String(b.id))),
               ads: allAds
@@ -695,6 +790,8 @@ export function createMetaProvider(
                   id: ad.id,
                   adSetId: ad.adset_id,
                   creativeId: ad.creative?.id,
+                  creativeName: ad.creative?.name,
+                  creativeStory: ad.creative?.object_story_spec ?? {},
                   status: configuredStatus(ad),
                 }))
                 .sort((a, b) => String(a.id).localeCompare(String(b.id))),
@@ -844,6 +941,8 @@ export function createMetaProvider(
         accountId: string;
         campaignId: string;
         parentId?: string;
+        expectedStatus?: "PAUSED" | "ACTIVE";
+        expectedCreative?: ExpectedRemoteHierarchy["adSets"][number]["ads"][number]["creative"];
       },
     ): Promise<ProviderStepResult> {
       if (!/^[0-9]+$/.test(providerId))
@@ -853,10 +952,7 @@ export function createMetaProvider(
         };
       try {
         const url = new URL(`${GRAPH_ROOT}/${apiVersion}/${providerId}`);
-        url.searchParams.set(
-          "fields",
-          "id,status,configured_status,effective_status,account_id,campaign_id,adset_id",
-        );
+        url.searchParams.set("fields", lookupFields(expected.kind));
         url.searchParams.set("access_token", token);
         url.searchParams.set("appsecret_proof", proof(token));
         const response = await transport(url, {
@@ -905,6 +1001,26 @@ export function createMetaProvider(
             state: "unknown",
             safeError: "Meta ad parent does not match the reviewed hierarchy.",
           };
+        if (
+          expected.expectedStatus &&
+          configuredStatus !== expected.expectedStatus
+        )
+          return {
+            state: "unknown",
+            safeError:
+              "Meta object status differs from the expected operation phase.",
+          };
+        if (
+          expected.kind === "ad_creative" &&
+          expected.expectedCreative &&
+          (result.name !== expected.expectedCreative.name ||
+            stableJson(result.object_story_spec ?? {}) !==
+              stableJson(expectedCreativeStory(expected.expectedCreative)))
+        )
+          return {
+            state: "unknown",
+            safeError: "Meta creative content differs from the stored request.",
+          };
         return {
           state: "confirmed",
           providerId,
@@ -918,6 +1034,91 @@ export function createMetaProvider(
         };
       }
     },
+  };
+}
+
+export function buildExpectedRemoteHierarchy(
+  snapshot: CampaignSnapshot,
+  remoteIds: ReadonlyMap<string, string>,
+  dependencyVersions: Record<string, string>,
+): ExpectedRemoteHierarchy {
+  const campaign = snapshot.campaign;
+  if (
+    campaign.objective !== "OUTCOME_TRAFFIC" ||
+    !snapshot.account ||
+    !campaign.startsAt ||
+    !campaign.endsAt ||
+    !campaign.timezone ||
+    !campaign.budgetMode ||
+    !campaign.amountMinor ||
+    !campaign.currency
+  )
+    throw new Error(
+      "Paused creation snapshot is incomplete for activation review",
+    );
+  const campaignId = remoteIds.get(`campaign:${campaign.id}`);
+  if (!campaignId || !safeNumericId(campaignId))
+    throw new Error("Paused creation campaign mapping is unavailable");
+  return {
+    accountLocalId: snapshot.account.id,
+    accountId: snapshot.account.externalAccountId,
+    campaignId,
+    campaignObjective: "OUTCOME_TRAFFIC",
+    timezone: campaign.timezone,
+    budgetMode: campaign.budgetMode,
+    amountMinor: campaign.amountMinor,
+    currency: campaign.currency,
+    startsAt: campaign.startsAt,
+    endsAt: campaign.endsAt,
+    dependencyVersions: { ...dependencyVersions },
+    adSets: snapshot.adSets.map((set) => {
+      const id = remoteIds.get(`ad_set:${set.id}`);
+      const startsAt = set.startsAt ?? campaign.startsAt;
+      const endsAt = set.endsAt ?? campaign.endsAt;
+      if (!id || !safeNumericId(id) || !startsAt || !endsAt)
+        throw new Error(
+          "Paused creation ad set mapping or schedule is unavailable",
+        );
+      return {
+        id,
+        startsAt,
+        endsAt,
+        providerTargeting: mergeTargetingPlacements(
+          set.targeting,
+          set.placements,
+        ),
+        ads: set.ads.map((ad) => {
+          const adId = remoteIds.get(`ad:${ad.id}`);
+          const creativeId = remoteIds.get(`creative:${ad.id}`);
+          if (
+            !adId ||
+            !safeNumericId(adId) ||
+            !creativeId ||
+            !safeNumericId(creativeId) ||
+            !ad.pageId ||
+            !ad.providerImageHash ||
+            !ad.message ||
+            !ad.destinationUrl
+          )
+            throw new Error(
+              "Paused creation ad or creative mapping is unavailable",
+            );
+          return {
+            id: adId,
+            creativeId,
+            creative: {
+              name: ad.name,
+              pageId: ad.pageId,
+              imageHash: ad.providerImageHash,
+              message: ad.message,
+              destinationUrl: ad.destinationUrl,
+              creativeReference: ad.creativeReference,
+              creativeVersion: ad.creativeVersion,
+            },
+          };
+        }),
+      };
+    }),
   };
 }
 
@@ -1274,6 +1475,86 @@ function dedupeIssues(issues: FieldIssue[]): FieldIssue[] {
     ).values(),
   ];
 }
+function consumeReadBudget(budget: MetaReadBudget): AbortSignal | null {
+  const remaining = budget.deadline - Date.now();
+  if (budget.requests >= MAX_HIERARCHY_READ_REQUESTS || remaining <= 0)
+    return null;
+  budget.requests += 1;
+  return AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, remaining));
+}
+function listFields(kind: MetaListKind): string {
+  return kind === "ad_set"
+    ? "id,account_id,campaign_id,status,configured_status,effective_status,start_time,end_time,targeting,optimization_goal,billing_event,promoted_object"
+    : "id,account_id,campaign_id,adset_id,status,configured_status,effective_status,creative{id,name,object_story_spec}";
+}
+function lookupFields(kind: "campaign" | "ad_set" | "ad_creative" | "ad") {
+  if (kind === "campaign")
+    return "id,account_id,objective,status,configured_status,effective_status,daily_budget,lifetime_budget";
+  if (kind === "ad_set")
+    return "id,account_id,campaign_id,status,configured_status,effective_status,start_time,end_time,targeting,optimization_goal,billing_event,promoted_object";
+  if (kind === "ad_creative") return "id,account_id,name,object_story_spec";
+  return "id,account_id,campaign_id,adset_id,status,configured_status,effective_status,creative{id,name,object_story_spec}";
+}
+function expectedCreativeStory(
+  creative: ExpectedRemoteHierarchy["adSets"][number]["ads"][number]["creative"],
+) {
+  return {
+    page_id: creative.pageId,
+    link_data: {
+      image_hash: creative.imageHash,
+      message: creative.message,
+      link: creative.destinationUrl,
+    },
+  };
+}
+function pausedHierarchyStatuses(
+  expected: ExpectedRemoteHierarchy,
+): ExpectedHierarchyStatuses {
+  return {
+    campaign: "PAUSED",
+    adSets: Object.fromEntries(
+      expected.adSets.map((set) => [set.id, "PAUSED"]),
+    ),
+    ads: Object.fromEntries(
+      expected.adSets.flatMap((set) =>
+        set.ads.map((ad) => [ad.id, "PAUSED"] as const),
+      ),
+    ),
+  };
+}
+function validHierarchyStatuses(
+  expected: ExpectedRemoteHierarchy,
+  statuses: ExpectedHierarchyStatuses,
+): boolean {
+  const adSetIds = expected.adSets.map((set) => set.id).sort();
+  const adIds = expected.adSets
+    .flatMap((set) => set.ads.map((ad) => ad.id))
+    .sort();
+  const exactKeys = (record: Record<string, string>, ids: string[]) =>
+    sameIds(Object.keys(record), ids) &&
+    Object.values(record).every(
+      (value) => value === "PAUSED" || value === "ACTIVE",
+    );
+  return (
+    (statuses.campaign === "PAUSED" || statuses.campaign === "ACTIVE") &&
+    exactKeys(statuses.adSets, adSetIds) &&
+    exactKeys(statuses.ads, adIds)
+  );
+}
+function failedInspection(
+  observedAt: string,
+  campaignStatus: string | null,
+  blockers: Array<{ code: string; message: string }>,
+): RemoteHierarchyInspection {
+  return {
+    complete: false,
+    observedAt,
+    fingerprint: null,
+    campaignStatus,
+    blockers,
+    membership: null,
+  };
+}
 async function safeJson(response: Response): Promise<unknown> {
   try {
     return await response.json();
@@ -1289,16 +1570,19 @@ async function getObject<T>(
   apiVersion: string,
   id: string,
   fields: string,
+  budget: MetaReadBudget,
 ): Promise<T | undefined> {
   const url = new URL(GRAPH_ROOT + "/" + apiVersion + "/" + id);
   url.searchParams.set("fields", fields);
   url.searchParams.set("access_token", token);
   url.searchParams.set("appsecret_proof", proofValue);
+  const signal = consumeReadBudget(budget);
+  if (!signal) return undefined;
   try {
     const response = await transport(url, {
       method: "GET",
       cache: "no-store",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal,
     });
     if (!response.ok) return undefined;
     const payload = await safeJson(response);
@@ -1316,14 +1600,13 @@ async function readCompleteList<T extends MetaId>(
   path: string,
   pageSize: number,
   maxItems: number,
+  kind: MetaListKind,
+  budget: MetaReadBudget,
 ): Promise<{ items: T[]; blockers: Array<{ code: string; message: string }> }> {
   const cleanPath = path.startsWith("/") ? path.slice(1) : path;
   const expectedPath = "/" + apiVersion + "/" + cleanPath;
   let nextUrl = new URL(GRAPH_ROOT + expectedPath);
-  nextUrl.searchParams.set(
-    "fields",
-    "id,account_id,campaign_id,adset_id,status,configured_status,effective_status,start_time,end_time,creative",
-  );
+  nextUrl.searchParams.set("fields", listFields(kind));
   nextUrl.searchParams.set("limit", String(pageSize));
   const seenPages = new Set<string>();
   const seenIds = new Set<string>();
@@ -1356,12 +1639,21 @@ async function readCompleteList<T extends MetaId>(
     seenPages.add(pageKey);
     nextUrl.searchParams.set("access_token", token);
     nextUrl.searchParams.set("appsecret_proof", proofValue);
+    const signal = consumeReadBudget(budget);
+    if (!signal) {
+      blockers.push({
+        code: "traversal_budget_exhausted",
+        message:
+          "Provider hierarchy exceeded the bounded request or time budget.",
+      });
+      break;
+    }
     let response: Response;
     try {
       response = await transport(nextUrl, {
         method: "GET",
         cache: "no-store",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal,
       });
     } catch {
       blockers.push({
@@ -1405,12 +1697,14 @@ async function readCompleteList<T extends MetaId>(
           message: "Meta pagination returned a duplicate hierarchy object.",
         });
       seenIds.add(item.id);
-      items.push(item);
-      if (items.length > maxItems)
+      if (items.length >= maxItems) {
         blockers.push({
           code: "hierarchy_limit",
           message: "Meta hierarchy exceeds a supported object limit.",
         });
+        return { items, blockers };
+      }
+      items.push(item);
     }
     if (!isRecord(payload.paging) || typeof payload.paging.next !== "string") {
       if (data.length >= pageSize)
@@ -1467,9 +1761,11 @@ function safeAccountPath(value: string): boolean {
   return /^(?:act_)?[0-9]{1,64}$/.test(value);
 }
 function sameIds(left: string[], right: string[]): boolean {
+  const expected = [...right].sort();
+  const actual = [...left].sort();
   return (
-    left.length === right.length &&
-    left.every((value, index) => value === right[index])
+    actual.length === expected.length &&
+    actual.every((value, index) => value === expected[index])
   );
 }
 function sameInstant(actual: string | undefined, expected: string): boolean {

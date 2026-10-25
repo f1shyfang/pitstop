@@ -48,6 +48,7 @@ export function PaidAdvertisingSettings() {
   };
 
   useEffect(() => {
+    setCampaigns([]);
     void refresh();
     // The API helper still verifies actor/workspace generation after each response.
     // Refresh when the provider changes workspace without depending on its object identity.
@@ -73,6 +74,7 @@ export function PaidAdvertisingSettings() {
         );
         await refresh();
       } catch (error) {
+        setCampaigns([]);
         setMessage(
           error instanceof ApiError
             ? error.message

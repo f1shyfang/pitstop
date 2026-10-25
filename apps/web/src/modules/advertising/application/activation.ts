@@ -25,6 +25,7 @@ export type ActivationEligibility = {
   connectionRevision: number;
   connectionReady: boolean;
   dependenciesReady: boolean;
+  dependencyVersions: Record<string, string>;
   now: Date;
 };
 
@@ -300,6 +301,26 @@ export function assertActivationEligibility(
       "Campaign budget no longer matches the provider-accepted paused campaign.",
     );
   if (
+    expected.campaignObjective !== input.campaign.objective ||
+    expected.timezone !== input.campaign.timezone ||
+    !input.campaign.startsAt ||
+    !input.campaign.endsAt ||
+    Date.parse(expected.startsAt) !== Date.parse(input.campaign.startsAt) ||
+    Date.parse(expected.endsAt) !== Date.parse(input.campaign.endsAt)
+  )
+    throw conflict(
+      "schedule_snapshot_mismatch",
+      "Campaign objective and effective schedule must match the provider-accepted creation snapshot.",
+    );
+  if (
+    stableJson(expected.dependencyVersions) !==
+    stableJson(input.dependencyVersions)
+  )
+    throw conflict(
+      "dependency_version_mismatch",
+      "Creative or policy dependency versions changed after the paused campaign was accepted.",
+    );
+  if (
     !inspection.complete ||
     inspection.blockers.length ||
     !inspection.fingerprint ||
@@ -336,11 +357,14 @@ function sameInventory(
 ): boolean {
   return Boolean(
     right &&
-      left.adSetIds.length === right.adSetIds.length &&
-      left.adIds.length === right.adIds.length &&
-      left.adSetIds.every((id, index) => id === right.adSetIds[index]) &&
-      left.adIds.every((id, index) => id === right.adIds[index]),
+      sameIds(left.adSetIds, right.adSetIds) &&
+      sameIds(left.adIds, right.adIds),
   );
+}
+function sameIds(left: string[], right: string[]): boolean {
+  const a = [...left].sort();
+  const b = [...right].sort();
+  return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");

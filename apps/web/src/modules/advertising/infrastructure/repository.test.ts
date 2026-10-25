@@ -1,14 +1,20 @@
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it } from "vitest";
 import {
+  archiveCampaign,
   createAd,
   createAdSet,
   createCampaign,
   getCampaign,
   listCampaigns,
+  updateAd,
+  updateAdSet,
+  updateCampaign,
 } from "./repository";
+import { advertisingAccounts, advertisingConnections } from "./schema";
 import * as schema from "./schema";
 import type { AppTx } from "@/lib/db";
 
@@ -34,17 +40,24 @@ describe("advertising repository on embedded PostgreSQL", () => {
       expect(campaign.amountMinor).toBeNull();
 
       const adSet = await db.transaction((tx) =>
-        createAdSet(tx as unknown as AppTx, workspaceId, campaign.id, {
+        createAdSet(tx as unknown as AppTx, workspaceId, campaign.id, 1, {
           name: "Adults in New Zealand",
           targeting: { geo_locations: { countries: ["NZ"] } },
           placements: { publisher_platforms: ["facebook"] },
         }),
       );
       const ad = await db.transaction((tx) =>
-        createAd(tx as unknown as AppTx, workspaceId, campaign.id, adSet.id, {
-          name: "Primary creative",
-          message: "See the {{offer}} today",
-        }),
+        createAd(
+          tx as unknown as AppTx,
+          workspaceId,
+          campaign.id,
+          adSet.id,
+          2,
+          {
+            name: "Primary creative",
+            message: "See the {{offer}} today",
+          },
+        ),
       );
       const detail = await db.transaction((tx) =>
         getCampaign(tx as unknown as AppTx, workspaceId, campaign.id),
@@ -77,17 +90,177 @@ describe("advertising repository on embedded PostgreSQL", () => {
         createCampaign(tx as unknown as AppTx, workspaceId, { name: "Second" }),
       );
       const adSet = await db.transaction((tx) =>
-        createAdSet(tx as unknown as AppTx, workspaceId, first.id, {
+        createAdSet(tx as unknown as AppTx, workspaceId, first.id, 1, {
           name: "Owned by first",
         }),
       );
       await expect(
         db.transaction((tx) =>
-          createAd(tx as unknown as AppTx, workspaceId, second.id, adSet.id, {
-            name: "Cross-parent",
-          }),
+          createAd(
+            tx as unknown as AppTx,
+            workspaceId,
+            second.id,
+            adSet.id,
+            1,
+            {
+              name: "Cross-parent",
+            },
+          ),
         ),
       ).rejects.toThrow();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("increments revision on edits and archives without deleting child history", async () => {
+    const client = new PGlite();
+    try {
+      const migration = await readFile(
+        new URL("../../../../drizzle/0008_advertising.sql", import.meta.url),
+        "utf8",
+      );
+      await client.exec(migration);
+      const db = drizzle({ client, schema });
+      const campaign = await db.transaction((tx) =>
+        createCampaign(tx as unknown as AppTx, workspaceId, {
+          name: "Keep history",
+        }),
+      );
+      const set = await db.transaction((tx) =>
+        createAdSet(tx as unknown as AppTx, workspaceId, campaign.id, 1, {
+          name: "Set",
+        }),
+      );
+      const ad = await db.transaction((tx) =>
+        createAd(tx as unknown as AppTx, workspaceId, campaign.id, set.id, 2, {
+          name: "Ad",
+        }),
+      );
+      await db.transaction((tx) =>
+        updateAdSet(
+          tx as unknown as AppTx,
+          workspaceId,
+          campaign.id,
+          3,
+          set.id,
+          {
+            name: "Set updated",
+            targeting: {},
+            placements: {},
+            startsAt: null,
+            endsAt: null,
+          },
+        ),
+      );
+      await db.transaction((tx) =>
+        updateAd(
+          tx as unknown as AppTx,
+          workspaceId,
+          campaign.id,
+          set.id,
+          ad.id,
+          4,
+          {
+            name: "Ad updated",
+            creativeReference: null,
+            creativeVersion: null,
+            providerImageHash: null,
+            pageId: null,
+            message: "Updated copy",
+            destinationUrl: null,
+          },
+        ),
+      );
+      const updated = await db.transaction((tx) =>
+        updateCampaign(tx as unknown as AppTx, workspaceId, campaign.id, 5, {
+          name: "Keep history updated",
+          objective: null,
+          accountId: null,
+          budgetMode: null,
+          amount: null,
+          currency: null,
+          startsAt: null,
+          endsAt: null,
+          timezone: null,
+        }),
+      );
+      const archived = await db.transaction((tx) =>
+        archiveCampaign(tx as unknown as AppTx, workspaceId, campaign.id, 6),
+      );
+      const detail = await db.transaction((tx) =>
+        getCampaign(tx as unknown as AppTx, workspaceId, campaign.id),
+      );
+      expect(updated.revision).toBe(6);
+      expect(archived.lifecycle).toBe("archived");
+      expect(archived.revision).toBe(7);
+      expect(detail.adSets).toHaveLength(1);
+      expect(detail.adSets[0]?.ads).toHaveLength(1);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("allows editing and detaching an old disconnected account without reopening dispatch", async () => {
+    const client = new PGlite();
+    try {
+      const migration = await readFile(
+        new URL("../../../../drizzle/0008_advertising.sql", import.meta.url),
+        "utf8",
+      );
+      await client.exec(migration);
+      const db = drizzle({ client, schema });
+      const connectionId = "00000000-0000-4000-8000-000000000010";
+      const accountId = "00000000-0000-4000-8000-000000000011";
+      await db.insert(advertisingConnections).values({
+        id: connectionId,
+        workspaceId,
+        provider: "meta",
+        providerSubject: "offline-test",
+        state: "connected",
+      });
+      await db.insert(advertisingAccounts).values({
+        id: accountId,
+        workspaceId,
+        connectionId,
+        provider: "meta",
+        externalAccountId: "act_900001",
+        name: "Test account",
+        currency: "USD",
+        minorUnitExponent: 2,
+        providerTimezone: "UTC",
+        capabilities: {},
+        state: "connected",
+        verifiedAt: new Date("2030-01-01T00:00:00.000Z"),
+      });
+      const campaign = await db.transaction((tx) =>
+        createCampaign(tx as unknown as AppTx, workspaceId, {
+          name: "Old account",
+        }),
+      );
+      const attached = await db.transaction((tx) =>
+        updateCampaign(tx as unknown as AppTx, workspaceId, campaign.id, 1, {
+          accountId,
+        }),
+      );
+      await db
+        .update(advertisingAccounts)
+        .set({ state: "disconnected" })
+        .where(eq(advertisingAccounts.id, accountId));
+      const renamed = await db.transaction((tx) =>
+        updateCampaign(tx as unknown as AppTx, workspaceId, campaign.id, 2, {
+          name: "Renamed locally",
+        }),
+      );
+      const detached = await db.transaction((tx) =>
+        updateCampaign(tx as unknown as AppTx, workspaceId, campaign.id, 3, {
+          accountId: null,
+        }),
+      );
+      expect(attached.accountId).toBe(accountId);
+      expect(renamed.name).toBe("Renamed locally");
+      expect(renamed.accountId).toBe(accountId);
+      expect(detached.accountId).toBeNull();
     } finally {
       await client.close();
     }
