@@ -12,8 +12,28 @@ export type Persona = {
   baseMediaId: string | null;
   baseMediaVersion: number | null;
   baseReviewedAt: string | null;
-  trainingStatus: "draft";
+  trainingStatus: "draft" | "quoted" | "training" | "ready" | "failed";
   version: number;
+};
+
+export type PrivateVerifiedMediaRef = { objectKey: string; objectVersion: string; checksumSha256: string; byteSize: number; mime: string };
+export type VerifiedPersonaTrainingArtifact = {
+  provider: "replicate";
+  model: string;
+  destination: string;
+  trainedVersionId: string;
+  sourceModelVersion: string;
+  trainingPolicyVersion: string;
+  personaId: string;
+  personaVersion: number;
+  baseMediaId: string;
+  baseMediaVersion: number;
+  artifact: PrivateVerifiedMediaRef;
+  dataset: PrivateVerifiedMediaRef;
+};
+export type PersonaTrainingSource = {
+  persona: Persona & { trainingJobId: string | null };
+  baseMedia: { id: string; version: number; context: string; width: number; height: number; durationMs: number | null; checksumSha256: string; mime: string; byteSize: number; objectKey: string; storageVersion: string };
 };
 
 export class PersonaNotFoundError extends Error {}
@@ -26,6 +46,11 @@ export interface PersonaRepository {
   get(input: { workspaceId: string; personaId: string }): Promise<Persona | null>;
   update(input: { workspaceId: string; actorId: string; personaId: string; expectedVersion: number; name: string; attributes: PersonaAttributes }): Promise<Persona>;
   confirmBase(input: { workspaceId: string; actorId: string; personaId: string; expectedVersion: number; mediaId: string; mediaVersion: number }): Promise<Persona>;
+  archive(input: { workspaceId: string; personaId: string; expectedVersion: number }): Promise<void>;
+  getTrainingSource(input: { workspaceId: string; personaId: string; expectedVersion: number; baseMediaId: string; baseMediaVersion: number }): Promise<PersonaTrainingSource | null>;
+  markTrainingStarted(input: { workspaceId: string; personaId: string; expectedVersion: number; baseMediaId: string; baseMediaVersion: number; trainingJobId: string }): Promise<{ version: number }>;
+  markTrainingReady(input: { workspaceId: string; personaId: string; expectedVersion: number; baseMediaId: string; baseMediaVersion: number; trainingJobId: string; artifact: VerifiedPersonaTrainingArtifact }): Promise<{ version: number }>;
+  markTrainingFailed(input: { workspaceId: string; personaId: string; expectedVersion: number; baseMediaId: string; baseMediaVersion: number; trainingJobId: string; reasonCode: string }): Promise<{ version: number }>;
 }
 
 function check(name: string, attributes: PersonaAttributes) {
@@ -64,6 +89,10 @@ export function createPersonaService(repository: PersonaRepository) {
         throw new PersonaValidationError("Current persona and media versions are required.");
       }
       return repository.confirmBase({ ...principal, ...input });
+    },
+    async archive(principal: { workspaceId: string }, input: { personaId: string; expectedVersion: number }) {
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) throw new PersonaValidationError("A valid persona version is required.");
+      return repository.archive({ workspaceId: principal.workspaceId, ...input });
     },
     getTrainingAvailability() {
       return { available: false as const, reason: "Persona training is unavailable until a verified training provider is configured." };

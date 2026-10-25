@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
+import { drizzle } from "drizzle-orm/postgres-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { creativeSqlStatement } from "./drizzle-sql-bridge";
 
 const migrationPath = fileURLToPath(new URL("../../../../drizzle/0006_creative.sql", import.meta.url));
 const connectionString = process.env.TEST_DATABASE_URL_UNPOOLED ?? process.env.TEST_DATABASE_URL;
@@ -65,5 +67,17 @@ describe.skipIf(!enabled)("Creative PostgreSQL server integration", () => {
        VALUES ($1,$2,$3,$4,'video','{}'::jsonb,repeat('c',64),'second','hash-2',$5)`,
       [secondJob, workspaceA, actor, quote.id, `creative:${secondJob}`],
     )).rejects.toMatchObject({ code: "23505", constraint_name: "creative_jobs_quote_uq" });
+  });
+
+  it("passes arrays and JSON as single bound values through the Drizzle and postgres.js bridge", async () => {
+    if (!sql) throw new Error("Dedicated PostgreSQL test database is not connected.");
+    const ids = [randomUUID(), randomUUID()];
+    const timestamp = new Date("2026-10-25T17:00:00.123Z");
+    const statement = creativeSqlStatement(
+      "SELECT $1::uuid[] AS ids, $2::jsonb AS payload, cardinality($1::uuid[]) AS count, $3::timestamptz AS timestamp",
+      [ids, JSON.stringify({ ids }), timestamp],
+    );
+    const rows = await drizzle(sql).execute(statement);
+    expect(rows[0]).toMatchObject({ ids, payload: { ids }, count: 2, timestamp });
   });
 });

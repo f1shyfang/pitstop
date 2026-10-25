@@ -26,6 +26,7 @@ export const postgresScriptRepository: ScriptRepository = {
       [principal.workspaceId, creativeId, value.expectedCreativeVersion, principal.actorId],
     );
     if (!updated.length) throw new ScriptConflictError();
+    await tx.audit?.({ action: "script.revised", targetType: "script", targetId: row.id });
     return map(row);
   },
 

@@ -17,6 +17,15 @@ import { createPostgresGenerationRepository } from "./postgres-generation-reposi
 import { sharedCreativeIdentity } from "./shared-identity";
 import { requireServiceCapability } from "@/lib/jobs/service";
 import { GenerationUnavailableError } from "../application/generation-jobs";
+import { createCreativeMediaRuntime } from "./media/media-runtime";
+import type { MediaQuotaTerminalReconciler } from "./media/postgres-media-recovery-repository";
+import { createReplicateProviderFromEnv } from "./providers/replicate-provider";
+import { createS3PrivateMediaStorageFromEnv } from "./media/s3-private-storage";
+import { createDecodedMediaProbe } from "./media/decoded-media-probe";
+import { createPrivateOutputMaterializer } from "./output-materializer";
+import { createPostgresGenerationAccess } from "./generation-access";
+import type { MediaProbePort, MediaQuotaPort, PrivateObjectStoragePort } from "../application/media-service";
+import { formats as studioFormats } from "@/components/fastlane/data";
 
 export type CreativeRuntime = {
   collections: ReturnType<typeof createCreativeCollectionHandlers>;
@@ -25,9 +34,10 @@ export type CreativeRuntime = {
   annotations: ReturnType<typeof createAnnotationHandlers>;
   scripts: ReturnType<typeof createScriptHandlers>;
   runner: ReturnType<typeof createCreativeRunnerHandler>;
+  media: ReturnType<typeof createCreativeMediaRuntime>;
 };
 
-/** Build from finalized Identity/Billing/storage adapters. No auth or billing implementation is synthesized here. */
+/** Build from the real shared Identity adapters and explicit provider/storage ports. */
 export function createCreativeRuntime(input: {
   identity: CreativeIdentityPort;
   creativeRepository: CreativeRepository;
@@ -38,6 +48,7 @@ export function createCreativeRuntime(input: {
   providerFor: (input: { operation: string; model: string }) => GenerationProvider | null;
   materializer: OutputMaterializer;
   authorizeRunner: (request: Request) => Promise<void>;
+  mediaAdapters?: { quota?: MediaQuotaPort | null; storage?: PrivateObjectStoragePort | null; probe?: MediaProbePort | null; terminalQuotaReconcile?: MediaQuotaTerminalReconciler };
   logError?: (error: unknown) => void;
 }): CreativeRuntime {
   const creativeService = createCreativeService(input.creativeRepository);
@@ -46,6 +57,7 @@ export function createCreativeRuntime(input: {
     access: input.access,
     capabilities: input.capabilities,
     billing: input.billing,
+    outputMaterializer: input.materializer,
   });
   const runner = createGenerationRunner({
     repository: input.generationRepository,
@@ -64,6 +76,7 @@ export function createCreativeRuntime(input: {
     annotations: createAnnotationHandlers({ identity: input.identity, service: createAnnotationService(postgresAnnotationRepository), logError: input.logError }),
     scripts: createScriptHandlers({ identity: input.identity, service: createScriptService(postgresScriptRepository), logError: input.logError }),
     runner: createCreativeRunnerHandler({ authorize: input.authorizeRunner, runner, logError: input.logError }),
+    media: createCreativeMediaRuntime(input.identity, createAppCreativeSql(), { ...input.mediaAdapters, logError: input.logError }),
   };
 }
 
@@ -79,16 +92,43 @@ export function getCreativeRuntime() {
   if (!process.env.DATABASE_URL) return undefined;
   try {
     const sql = createAppCreativeSql();
+    const replicate = createReplicateProviderFromEnv();
+    const privateStorage = (() => {
+      try { return createS3PrivateMediaStorageFromEnv(); } catch { return null; }
+    })();
+    const probe = (() => { try { return createDecodedMediaProbe(); } catch { return null; } })();
+    const outputQuota: MediaQuotaPort | null = null;
+    const materializer = privateStorage && probe && outputQuota
+      ? createPrivateOutputMaterializer({ storage: privateStorage, probe, quota: outputQuota })
+      : { async verifyAndStore() { throw new GenerationUnavailableError("Private output storage is not configured."); } };
+    const providerFor = (input: { operation: string; model: string }) => {
+      const supported = replicate.capabilities().some((capability) => capability.model === input.model && capability.operation === input.operation);
+      return supported && privateStorage ? replicate : null;
+    };
     activeRuntime = createCreativeRuntime({
       identity: sharedCreativeIdentity,
       creativeRepository: createPostgresCreativeRepository(),
       generationRepository: createPostgresGenerationRepository(sql),
-      access: {
-        async resolveAndAuthorize() { throw new GenerationUnavailableError("Generation access is not configured."); },
-        async revalidateBeforeDispatch() { return false; },
-      },
+      access: createPostgresGenerationAccess(sql),
       capabilities: {
-        async resolve() { return { enabled: false, version: "unconfigured", reason: "Generation capabilities are not configured." }; },
+        async resolve(input) {
+          const operation = input.operation === "persona_base" ? "image" : input.operation;
+          const providerAvailable = replicate.capabilities().some((capability) => capability.operation === operation && capability.model === input.model);
+          const version = operation === "image" ? process.env.CREATIVE_REPLICATE_IMAGE_VERSION ?? "unconfigured" : process.env.CREATIVE_REPLICATE_VIDEO_VERSION ?? "unconfigured";
+          return { enabled: false, version, reason: !providerAvailable ? "No configured provider supports this model." : !privateStorage || !probe ? "Private output storage and validation are not configured." : "Billing, source authorization, and generated-output quota are not configured." };
+        },
+        async list() {
+          const models = replicate.capabilities().map((capability) => ({ id: capability.model, label: capability.model, operation: capability.operation }));
+          return studioFormats.flatMap((format) => {
+            const formatKey = format.slug.split("?")[0];
+            const modeKeys = formatKey === "ai" ? ["ai:image", "ai:video"] : formatKey === "slideshow" ? ["slideshow"] : ["video"];
+            return modeKeys.map((modeKey) => {
+              const operation = modeKey === "ai:image" ? "image" : "video";
+              const supportedModels = models.filter((model) => model.operation === operation);
+              return { formatKey, modeKey, available: false, reason: !supportedModels.length ? "No generation provider is configured for this operation." : !privateStorage || !probe ? "Private output storage and validation are not configured." : "Billing, source authorization, and generated-output quota are not configured.", models: supportedModels, options: [] };
+            });
+          });
+        },
       },
       billing: {
         async quote() { throw new GenerationUnavailableError("Billing is not configured."); },
@@ -97,12 +137,13 @@ export function getCreativeRuntime() {
         async release() { return "unknown"; },
         async lookup() { return { status: "unknown" }; },
       },
-      providerFor: () => null,
-      materializer: { async verifyAndStore() { throw new GenerationUnavailableError("Private output storage is not configured."); } },
+      providerFor,
+      materializer,
       authorizeRunner(request) {
         requireServiceCapability(request, "creative.jobs.run");
-        throw new GenerationUnavailableError("Creative job runner dependencies are not configured.");
+        return Promise.resolve();
       },
+      mediaAdapters: { quota: outputQuota, storage: privateStorage, probe },
     });
     return activeRuntime;
   } catch {

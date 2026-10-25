@@ -110,7 +110,7 @@ CREATE TABLE creative_media (
   duration_ms integer,
   status varchar(16) NOT NULL DEFAULT 'staging' CHECK (status IN ('staging', 'validating', 'ready', 'rejected', 'archived')),
   upload_state varchar(24) NOT NULL DEFAULT 'initializing' CHECK (upload_state IN ('initializing', 'staging', 'receiving', 'uploaded', 'multipart_creating', 'multipart_uploading', 'multipart_completing', 'validating', 'quota_commit_pending', 'cleanup_pending', 'complete')),
-  quota_state varchar(24) NOT NULL DEFAULT 'reserve_pending' CHECK (quota_state IN ('reserve_pending', 'reserved', 'commit_pending', 'committed', 'release_pending', 'released', 'unknown')),
+  quota_state varchar(24) NOT NULL DEFAULT 'reserve_pending' CHECK (quota_state IN ('reserve_pending', 'reserved', 'commit_pending', 'committed', 'release_pending', 'released', 'unknown', 'deleted')),
   recovery_lease_token uuid,
   recovery_lease_until timestamptz,
   recovery_fence bigint NOT NULL DEFAULT 0 CHECK (recovery_fence >= 0),
@@ -122,7 +122,8 @@ CREATE TABLE creative_media (
   CHECK (byte_size IS NULL OR byte_size <= 104857600),
   CHECK (context <> 'generated_output' OR (source_job_id IS NOT NULL AND reservation_id IS NOT NULL AND quota_state = 'committed')),
   CHECK ((recovery_lease_token IS NULL) = (recovery_lease_until IS NULL)),
-  CHECK (status <> 'ready' OR (byte_size IS NOT NULL AND mime IS NOT NULL AND checksum_sha256 IS NOT NULL AND storage_version IS NOT NULL AND quota_state = 'committed' AND upload_state = 'complete'))
+  CHECK (status <> 'ready' OR (byte_size IS NOT NULL AND mime IS NOT NULL AND checksum_sha256 IS NOT NULL AND storage_version IS NOT NULL AND quota_state = 'committed' AND upload_state = 'complete')),
+  CHECK (quota_state <> 'deleted' OR (status IN ('rejected', 'archived') AND upload_state = 'complete'))
 );
 
 CREATE TABLE creative_sets (
@@ -211,6 +212,11 @@ CREATE TABLE creative_jobs (
   provider_external_id text,
   reservation_id text,
   reserve_intent_at timestamptz,
+  output_quota_reservation_id text,
+  output_quota_key varchar(220),
+  output_quota_bytes bigint,
+  output_quota_state varchar(24) NOT NULL DEFAULT 'none' CHECK (output_quota_state IN ('none', 'reserve_pending', 'reserved', 'commit_pending', 'committed', 'release_pending', 'released', 'unknown')),
+  output_quota_intent_at timestamptz,
   cancellation_requested_at timestamptz,
   error_code varchar(80),
   error_detail varchar(500),
@@ -229,7 +235,9 @@ CREATE TABLE creative_jobs (
   UNIQUE (workspace_id, actor_id, operation, idempotency_key),
   UNIQUE (provider_key, provider_external_id),
   FOREIGN KEY (workspace_id, quote_id) REFERENCES creative_quotes(workspace_id, id),
-  CHECK ((execution_state = 'output_verified') = (result_manifest IS NOT NULL))
+  CHECK ((execution_state = 'output_verified') = (result_manifest IS NOT NULL)),
+  CHECK (output_quota_state = 'none' OR (output_quota_key IS NOT NULL AND output_quota_bytes IS NOT NULL AND output_quota_bytes > 0)),
+  CHECK (output_quota_state NOT IN ('reserved', 'commit_pending', 'committed') OR output_quota_reservation_id IS NOT NULL)
 );
 
 ALTER TABLE creative_quotes ADD CONSTRAINT creative_quotes_job_fk
@@ -237,6 +245,36 @@ ALTER TABLE creative_quotes ADD CONSTRAINT creative_quotes_job_fk
 
 ALTER TABLE creative_media ADD CONSTRAINT creative_media_source_job_fk
   FOREIGN KEY (workspace_id, source_job_id) REFERENCES creative_jobs(workspace_id, id);
+
+CREATE TABLE creative_media_effects (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL,
+  media_id uuid NOT NULL,
+  actor_id uuid NOT NULL,
+  effect_kind varchar(24) NOT NULL CHECK (effect_kind IN ('reserve', 'multipart_create', 'complete', 'delete', 'release')),
+  reservation_key varchar(220) NOT NULL,
+  object_key text NOT NULL,
+  multipart_upload_id text,
+  object_version text,
+  provider_request_id varchar(200),
+  command_binding_sha256 varchar(64) NOT NULL CHECK (command_binding_sha256 ~ '^[0-9a-f]{64}$'),
+  outcome varchar(16) NOT NULL DEFAULT 'intent' CHECK (outcome IN ('intent', 'confirmed', 'unknown', 'deleted', 'released')),
+  recovery_lease_token uuid,
+  recovery_lease_until timestamptz,
+  recovery_fence bigint NOT NULL DEFAULT 0 CHECK (recovery_fence >= 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  confirmed_at timestamptz,
+  UNIQUE (workspace_id, id),
+  UNIQUE (workspace_id, media_id, effect_kind),
+  FOREIGN KEY (workspace_id, media_id) REFERENCES creative_media(workspace_id, id),
+  CHECK (length(reservation_key) BETWEEN 16 AND 220),
+  CHECK (length(object_key) > 0),
+  CHECK ((recovery_lease_token IS NULL) = (recovery_lease_until IS NULL))
+);
+CREATE INDEX creative_media_effects_recovery_idx
+  ON creative_media_effects(outcome, updated_at)
+  WHERE outcome IN ('intent', 'unknown');
 
 ALTER TABLE creative_personas ADD CONSTRAINT creative_personas_training_job_fk
   FOREIGN KEY (workspace_id, training_job_id) REFERENCES creative_jobs(workspace_id, id);
@@ -272,6 +310,7 @@ CREATE TABLE creative_outbox (
 CREATE TABLE creative_distribution_retentions (
   workspace_id uuid NOT NULL,
   placement_id uuid NOT NULL,
+  placement_revision integer NOT NULL CHECK (placement_revision > 0),
   media_id uuid NOT NULL,
   creative_version_id uuid NOT NULL,
   media_version integer NOT NULL CHECK (media_version > 0),
@@ -287,7 +326,7 @@ CREATE TABLE creative_distribution_retentions (
   content_type varchar(100) NOT NULL CHECK (content_type = 'video/mp4'),
   created_at timestamptz NOT NULL DEFAULT now(),
   released_at timestamptz,
-  PRIMARY KEY (workspace_id, placement_id, media_id),
+  PRIMARY KEY (workspace_id, placement_id, placement_revision, media_id),
   FOREIGN KEY (workspace_id, media_id) REFERENCES creative_media(workspace_id, id),
   FOREIGN KEY (workspace_id, creative_version_id) REFERENCES creative_variants(workspace_id, id),
   FOREIGN KEY (workspace_id, source_job_id) REFERENCES creative_jobs(workspace_id, id),
@@ -297,7 +336,7 @@ CREATE TABLE creative_distribution_retentions (
 CREATE INDEX creative_distribution_retentions_media_active_idx
   ON creative_distribution_retentions(workspace_id, media_id) WHERE released_at IS NULL;
 CREATE INDEX creative_distribution_retentions_placement_active_idx
-  ON creative_distribution_retentions(workspace_id, placement_id) WHERE released_at IS NULL;
+  ON creative_distribution_retentions(workspace_id, placement_id, placement_revision) WHERE released_at IS NULL;
 
 CREATE TABLE creative_provider_inbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -189,15 +189,7 @@ function Profile({ notify }: { notify: (s: string) => void }) {
           >
             Edit
           </Button>
-          <label className="button">
-            Record
-            <input
-              type="file"
-              accept="audio/*"
-              hidden
-              onChange={() => notify("Audio reference selected locally")}
-            />
-          </label>
+          <PronunciationAudio />
         </InfoRow>
       </section>
       <section className="surface section-space">
@@ -552,10 +544,12 @@ function MediaUploadContent({ kind }: { kind: string }) {
     void (async () => {
       try {
         const listContext = demo ? "demo_video" : "library";
-        const result = await api.request<{ media: { id: string; name?: string; fileName?: string; mimeType: string }[] }>(`/api/workspaces/:workspaceId/creative/media?limit=100&context=${listContext}`, { method: "GET" });
-        const visible = await Promise.all((result.media ?? []).map(async (media) => {
-          const access = await api.request<{ url?: string; accessUrl?: string }>(`/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(media.id)}/access`, { method: "GET" });
-          return { id: media.id, name: media.name ?? media.fileName ?? media.id, type: media.mimeType, url: access.url ?? access.accessUrl ?? "" };
+        const result = await api.request<{ media: { id: string; version: number; name?: string; fileName?: string; mimeType: string }[] }>(`/api/workspaces/:workspaceId/creative/media?limit=100&context=${listContext}`, { method: "GET" });
+        const visible = (result.media ?? []).map((media) => ({
+          id: media.id,
+          name: media.name ?? media.fileName ?? media.id,
+          type: media.mimeType,
+          url: `/api/workspaces/${encodeURIComponent(workspace.id!)}/creative/media/${encodeURIComponent(media.id)}/preview?version=${media.version}`,
         }));
         if (active && scopeRef.current === requestScope) setItems(visible.filter((item) => item.url));
       } catch (error) {
@@ -570,10 +564,8 @@ function MediaUploadContent({ kind }: { kind: string }) {
       if (scopeRef.current === requestScope) setMessage(`Uploading ${file.name}…`);
       const media = await uploadCreativeMedia(api, file, demo ? "demo_video" : "library");
       if (scopeRef.current !== requestScope) return;
-      const access = await api.request<{ url?: string; accessUrl?: string }>(`/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(media.id)}/access`, { method: "GET" });
+      const previewUrl = `/api/workspaces/${encodeURIComponent(workspace.id!)}/creative/media/${encodeURIComponent(media.id)}/preview?version=${media.version}`;
       if (scopeRef.current !== requestScope) return;
-      const previewUrl = access.url ?? access.accessUrl;
-      if (!previewUrl) throw new Error("Media was verified, but preview access is unavailable.");
       setItems((previous) => [...previous, { id: media.id, name: file.name, type: media.mimeType, url: previewUrl }]);
       setMessage(`${file.name} uploaded and verified.`);
     } catch (error) {
@@ -604,7 +596,7 @@ function MediaUploadContent({ kind }: { kind: string }) {
       {!items.length && demo && (
         <Empty
           title="No demo videos uploaded yet"
-          description="MP4 or MOV · Max 50 MiB · Max 10 minutes"
+          description="MP4 or MOV · Max 100 MiB · Max 30 seconds"
         />
       )}
       <div className="media-grid">
@@ -612,6 +604,8 @@ function MediaUploadContent({ kind }: { kind: string }) {
           <div key={file.id} className="surface">
             {file.type.startsWith("image") ? (
               <img src={file.url} alt={file.name} />
+            ) : file.type.startsWith("audio/") ? (
+              <audio src={file.url} controls />
             ) : (
               <video src={file.url} controls>
                 <track kind="captions" label="Captions not supplied" />
@@ -628,5 +622,49 @@ function MediaUploadContent({ kind }: { kind: string }) {
         Images up to 10 MiB and videos up to 50 MiB are checked before they are added. Private preview links expire after two minutes.
       </p>
     </>
+  );
+}
+
+function PronunciationAudio() {
+  const api = useWorkspaceApi();
+  const workspace = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  const [audio, setAudio] = useState<{ id: string; url: string } | null>(null);
+  const [message, setMessage] = useState("");
+  const scope = `${workspace.status}:${workspace.id ?? ""}:${workspace.generation}`;
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const upload = async (file: File) => {
+    const requestedScope = scopeRef.current;
+    setBusy(true);
+    setMessage("Uploading and verifying pronunciation audio…");
+    try {
+      const media = await uploadCreativeMedia(api, file, "pronunciation_audio");
+      if (scopeRef.current !== requestedScope) return;
+      const previewUrl = `/api/workspaces/${encodeURIComponent(workspace.id!)}/creative/media/${encodeURIComponent(media.id)}/preview?version=${media.version}`;
+      if (scopeRef.current !== requestedScope) return;
+      setAudio({ id: media.id, url: previewUrl });
+      setMessage("Pronunciation audio uploaded and verified.");
+    } catch (error) {
+      if (scopeRef.current === requestedScope) setMessage(error instanceof Error ? error.message : "Audio upload is unavailable.");
+    } finally {
+      if (scopeRef.current === requestedScope) setBusy(false);
+    }
+  };
+  return (
+    <div>
+      <label className="button">
+        {busy ? "Uploading…" : audio ? "Replace recording" : "Record or choose audio"}
+        <input type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm" hidden disabled={busy || workspace.status !== "ready"} onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void upload(file);
+        }} />
+      </label>
+      {audio && <audio src={audio.url} controls aria-label="Verified pronunciation reference" />}
+      {audio && <p className="muted small">Verified private audio reference · {audio.id}</p>}
+      {message && <p role="status" className="muted small">{message}</p>}
+      <p className="muted small">MP3, M4A, WAV, OGG, or WebM · Max 10 MiB · Max 60 seconds. Private playback links expire after two minutes.</p>
+    </div>
   );
 }

@@ -3,5 +3,5 @@ import { creativeUnavailableResponse, getCreativeRuntime } from "@/modules/creat
 export const runtime = "nodejs";
 
 export function POST(request: Request, context: { params: Promise<{ creativeId: string }> }) {
-  return getCreativeRuntime()?.variants(request, context) ?? creativeUnavailableResponse();
+  return getCreativeRuntime()?.variants.POST(request, context) ?? creativeUnavailableResponse();
 }

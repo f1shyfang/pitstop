@@ -3,8 +3,9 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it, vi } from "vitest";
 import { createGenerationRunner, type GenerationJob, type OutputMaterializer } from "../application/generation-jobs";
-import type { CreativeSql, CreativeSqlTransaction } from "./postgres-creative-repository";
+import type { CreativeExistingEffect, CreativeSql, CreativeSqlTransaction } from "./postgres-creative-repository";
 import { createPostgresGenerationRepository } from "./postgres-generation-repository";
+import { IdentityError } from "@/lib/api/errors";
 import type { GenerationProvider, ProviderJobSnapshot } from "./providers/contracts";
 
 const migrationPath = fileURLToPath(new URL("../../../../drizzle/0006_creative.sql", import.meta.url));
@@ -78,8 +79,15 @@ function makeRunner(input: {
   materialize: ReturnType<typeof vi.fn>;
   lease?: string;
 }) {
+  const outputQuota = {
+    reserve: vi.fn(async () => ({ id: "output-reservation-1" })),
+    commit: vi.fn(async () => undefined),
+    release: vi.fn(async () => undefined),
+    lookup: vi.fn(async () => ({ state: "absent" as const })),
+  };
   return createGenerationRunner({
     repository: createPostgresGenerationRepository(input.sql),
+    outputQuota,
     access: {
       resolveAndAuthorize: vi.fn(),
       revalidateBeforeDispatch: vi.fn(async () => true),
@@ -110,7 +118,23 @@ describe("generation runner recovery over persisted PostgreSQL state", () => {
         .mockResolvedValueOnce({ provider: "test", status: "unknown", outputUrls: [] })
         .mockResolvedValueOnce({ provider: "test", status: "succeeded", providerJobId: "provider-job-1", outputUrls: ["https://files.test/verified.png"] });
       const provider: GenerationProvider = { id: "test", capabilities: () => [], submit, get, cancel: vi.fn() };
-      const materialize = vi.fn(async () => ({ output: "private:verified-object:v1", checksum: "b".repeat(64) }));
+      const materialize = vi.fn(async (input: Parameters<OutputMaterializer["verifyAndStore"]>[0]) => {
+        await input.recordQuotaState("commit_pending");
+        await input.recordQuotaState("committed");
+        return ({ jobId, objects: [{
+        assetId: "00000000-0000-4000-8000-000000000031",
+        reservationId: "output-reservation-1",
+        sourceJobId: jobId,
+        objectKey: "workspaces/test/objects/generated-1",
+        objectVersion: "version-1",
+        mime: "image/png",
+        byteSize: 1024,
+        checksumSha256: "b".repeat(64),
+        width: 100,
+        height: 100,
+        durationMs: null,
+        }] });
+      });
 
       // A fresh runner observes the reserve timeout and records a reconciliation work item.
       await makeRunner({ sql, provider, billing, materialize }).runBatch();
@@ -155,7 +179,7 @@ describe("generation runner recovery over persisted PostgreSQL state", () => {
       job = await repository().getJob(jobId);
       expect(job).toMatchObject({ executionState: "output_verified", settlementState: "capture_pending" });
       const { rows: [manifestRow] } = await db.query<{ result_manifest: Record<string, unknown> }>("SELECT result_manifest FROM creative_jobs WHERE id=$1", [jobId]);
-      expect(manifestRow.result_manifest).toEqual({ output: "private:verified-object:v1", checksum: "b".repeat(64) });
+      expect(manifestRow.result_manifest).toEqual(await materialize.mock.results[0]?.value);
       expect(materialize).toHaveBeenCalledOnce();
       expect(billing.capture).not.toHaveBeenCalled();
 
@@ -215,6 +239,51 @@ describe("generation runner recovery over persisted PostgreSQL state", () => {
       expect(job).toMatchObject({ executionState: "failed_definitive", settlementState: "released" });
       expect(billing.release).toHaveBeenCalledWith({ workspaceId, reservationId: "reservation-1", idempotencyKey: `creative:${jobId}:release` });
       expect(materialize).not.toHaveBeenCalled();
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("records captured settlement but quarantines outputs when the initiating member was revoked", async () => {
+    const { db, sql } = await createDb();
+    try {
+      const { jobId } = await seedJob(sql, { state: "queued", settlement: "reserved", withReservation: true });
+      const leaseToken = "00000000-0000-4000-8000-000000000021";
+      const manifest = { jobId, objects: [{
+        assetId: "00000000-0000-4000-8000-000000000031",
+        reservationId: "output-reservation-1",
+        sourceJobId: jobId,
+        objectKey: `creative/private/${workspaceId}/outputs/${jobId}/0`,
+        objectVersion: "version-1",
+        mime: "image/png",
+        byteSize: 1024,
+        checksumSha256: "b".repeat(64),
+        width: 100,
+        height: 100,
+        durationMs: null,
+      }] };
+      await sql.unsafe(
+        `UPDATE creative_jobs SET execution_state='output_verified',settlement_state='capture_pending',result_manifest=$2::jsonb,
+            output_quota_key='creative:output:' || id,output_quota_bytes=10485760,output_quota_reservation_id='output-reservation-1',output_quota_state='committed',
+            lease_token=$3,lease_until=now()+interval '1 minute'
+          WHERE id=$1`,
+        [jobId, JSON.stringify(manifest), leaseToken],
+      );
+      const revoked: CreativeSql = {
+        ...sql,
+        async withServiceWorkspace(_workspaceId: string, _actorId: string, _run: (tx: CreativeSqlTransaction) => Promise<unknown>) { throw new IdentityError("FORBIDDEN", "Workspace membership was revoked."); },
+        async withExistingEffect<T>(_id: string, _lease: string, _effect: CreativeExistingEffect, run: (tx: CreativeSqlTransaction) => Promise<T>) { return sql.begin(run); },
+      };
+      const repository = createPostgresGenerationRepository(revoked);
+      await repository.markCaptured({ jobId, leaseToken });
+      const { rows: [job] } = await db.query<{ execution_state: string; settlement_state: string }>(
+        `SELECT execution_state,settlement_state FROM creative_jobs WHERE id=$1`, [jobId],
+      );
+      const { rows: [mediaCount] } = await db.query<{ count: number }>(
+        `SELECT count(*)::int AS count FROM creative_media WHERE source_job_id=$1`, [jobId],
+      );
+      expect(job).toEqual({ execution_state: "output_verified", settlement_state: "captured" });
+      expect(mediaCount.count).toBe(0);
     } finally {
       await db.close();
     }

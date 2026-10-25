@@ -6,6 +6,7 @@ import {
   type CreativePrincipal,
   type CreativeRepository,
   type CreativeTransaction,
+  type CreativeListQuery,
   type CreateCreative,
   type CreateVariant,
 } from "../domain/contracts";
@@ -38,14 +39,35 @@ export function createCreativeService(repository: CreativeRepository) {
       requirePermission(principal, "write");
       return await repository.createCreative(tx, principal, input);
     },
-    async listCreatives(tx: CreativeTransaction, principal: CreativePrincipal, limit: number) {
+    async listCreatives(tx: CreativeTransaction, principal: CreativePrincipal, query: CreativeListQuery) {
       requirePermission(principal, "read");
-      return await repository.listCreatives(tx, principal, Math.max(1, Math.min(100, limit)));
+      return await repository.listCreatives(tx, principal, { ...query, limit: Math.max(1, Math.min(100, query.limit)), search: query.search?.trim().slice(0, 200) });
     },
     async updateCreativeTitle(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string, expectedVersion: number, title: string) {
       requirePermission(principal, "write");
       if (!/^[0-9a-f-]{36}$/i.test(creativeId)) throw new CreativeNotFoundError();
       const creative = await repository.updateCreativeTitle(tx, principal, creativeId, expectedVersion, title);
+      if (!creative) throw new CreativeConflictError();
+      return creative;
+    },
+    async getCreative(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string) {
+      requirePermission(principal, "read");
+      if (!/^[0-9a-f-]{36}$/i.test(creativeId)) throw new CreativeNotFoundError();
+      const creative = await repository.getCreative(tx, principal, creativeId);
+      if (!creative) throw new CreativeNotFoundError();
+      return creative;
+    },
+    async listVariants(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string) {
+      requirePermission(principal, "read");
+      if (!/^[0-9a-f-]{36}$/i.test(creativeId)) throw new CreativeNotFoundError();
+      const variants = await repository.listVariants(tx, principal, creativeId);
+      if (!variants) throw new CreativeNotFoundError();
+      return variants;
+    },
+    async archiveCreative(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string, expectedVersion: number) {
+      if (!principal.permissions.has("archive")) throw new CreativeAuthorizationError();
+      if (!/^[0-9a-f-]{36}$/i.test(creativeId)) throw new CreativeNotFoundError();
+      const creative = await repository.archiveCreative(tx, principal, creativeId, expectedVersion);
       if (!creative) throw new CreativeConflictError();
       return creative;
     },
