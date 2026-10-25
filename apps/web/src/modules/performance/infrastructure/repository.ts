@@ -554,9 +554,11 @@ export async function insertConversionBatch(input: {
   items: ConversionImport[];
   idempotencyKey: string;
 }) {
-  const requestHash = hash(
-    requestSafeConversions(input.items, input.namespaceId),
-  );
+  const requestHash = hash({
+    sourceId: input.sourceId,
+    namespaceId: input.namespaceId,
+    items: requestSafeConversions(input.items, input.namespaceId),
+  });
   return withPerformanceTx(input.context.transaction, async (sql) => {
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${input.context.workspaceId}:conversions.import:${input.context.actorId}:${input.idempotencyKey}`},0))`;
     const existingKey =
@@ -713,6 +715,8 @@ export async function insertTouchpointBatch(input: {
       );
   }
   const payloadHash = hash({
+    sourceId: input.sourceId,
+    namespaceId: input.namespaceId,
     items: input.items.map((item) => ({
       ...item,
       token: undefined,
@@ -865,11 +869,34 @@ export async function insertTouchpointBatch(input: {
         VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${input.consentGeneration}) ON CONFLICT DO NOTHING`;
       const [epoch] =
         await sql`SELECT epoch FROM performance_token_history_epochs WHERE workspace_id=${input.context.workspaceId} AND namespace_id=${input.namespaceId} AND token_hash=${tokenHash} FOR UPDATE`;
+      const [priorCoverage] =
+        await sql`SELECT closed_through,complete,purged_gap FROM performance_history_coverage
+          WHERE workspace_id=${input.context.workspaceId} AND namespace_id=${input.namespaceId}
+            AND token_hash=${tokenHash} AND interval_start=${segment.start}
+            AND interval_end=${segment.end} FOR UPDATE`;
+      const preservedPurgedGap = Boolean(priorCoverage?.purged_gap);
+      const effectiveComplete = segment.complete && !preservedPurgedGap;
+      const sameEvidence = Boolean(
+        priorCoverage &&
+          new Date(priorCoverage.closed_through).getTime() ===
+            segment.closedThrough.getTime() &&
+          Boolean(priorCoverage.complete) === effectiveComplete &&
+          Boolean(priorCoverage.purged_gap) === preservedPurgedGap,
+      );
+      const currentEpoch = sameEvidence
+        ? Number(epoch.epoch)
+        : Number(
+            (
+              await sql`UPDATE performance_token_history_epochs SET epoch=epoch+1,updated_at=now()
+                WHERE workspace_id=${input.context.workspaceId} AND namespace_id=${input.namespaceId}
+                  AND token_hash=${tokenHash} RETURNING epoch`
+            )[0].epoch,
+          );
       await sql`INSERT INTO performance_history_coverage(workspace_id,namespace_id,token_hash,interval_start,interval_end,closed_through,complete,purged_gap,verified_at,epoch)
-        VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${segment.start},${segment.end},${segment.closedThrough},${segment.complete},false,now(),${epoch.epoch})
+        VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${segment.start},${segment.end},${segment.closedThrough},${effectiveComplete},${preservedPurgedGap},now(),${currentEpoch})
         ON CONFLICT(workspace_id,namespace_id,token_hash,interval_start,interval_end) DO UPDATE SET
-          closed_through=EXCLUDED.closed_through,complete=EXCLUDED.complete AND NOT performance_history_coverage.purged_gap,
-          purged_gap=performance_history_coverage.purged_gap OR EXCLUDED.purged_gap,verified_at=EXCLUDED.verified_at,epoch=EXCLUDED.epoch`;
+          closed_through=EXCLUDED.closed_through,complete=EXCLUDED.complete,
+          purged_gap=EXCLUDED.purged_gap,verified_at=EXCLUDED.verified_at,epoch=EXCLUDED.epoch`;
       await enqueueAffectedAttributions(
         sql,
         input.context.workspaceId,
@@ -907,7 +934,8 @@ export async function readConversions(
         ELSE (r.amount_minor + COALESCE(adj.adjustment_minor,0))::text END AS net_amount_minor,
       CASE WHEN NOT COALESCE(c.enabled,false) THEN 'disabled'
         WHEN a.id IS NULL OR r.token_hash IS NULL OR a.consent_generation<>COALESCE(c.generation,0)
-          OR a.history_epoch<>COALESCE(e.epoch,0) THEN 'unknown_history'
+          OR a.history_epoch<>COALESCE(e.epoch,0)
+          OR r.occurred_at + interval '1 day' <= now() THEN 'unknown_history'
         ELSE a.state END AS attribution_state
     FROM performance_conversion_heads h
     JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
@@ -942,7 +970,7 @@ export async function insertAdjustmentBatch(input: {
   }[];
   idempotencyKey: string;
 }) {
-  const payloadHash = hash(input.items);
+  const payloadHash = hash({ sourceId: input.sourceId, items: input.items });
   return withPerformanceTx(input.context.transaction, async (sql) => {
     const operation = "conversions.adjustments.import";
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${input.context.workspaceId}:${operation}:${input.context.actorId}:${input.idempotencyKey}`},0))`;
@@ -1510,7 +1538,7 @@ export async function runRetentionSweep(input: {
     if (staleEpochs.length) {
       const namespaces = staleEpochs.map((row) => String(row.namespace_id));
       const hashes = staleEpochs.map((row) => String(row.token_hash));
-      const pairs = sql`SELECT * FROM UNNEST(${sql.array(namespaces)}::uuid[],${sql.array(hashes)}::char(64)[])`;
+      const pairs = sql`UNNEST(${sql.array(namespaces)}::uuid[],${sql.array(hashes)}::char(64)[])`;
       await sql`DELETE FROM performance_history_coverage c WHERE c.workspace_id=${input.workspaceId}
         AND (c.namespace_id,c.token_hash) IN (SELECT * FROM ${pairs})`;
       await sql`DELETE FROM performance_token_history_epochs e WHERE e.workspace_id=${input.workspaceId}
@@ -1528,7 +1556,11 @@ export async function runRetentionSweep(input: {
     }
     const expiredLearnings = await sql`WITH stale AS (
         SELECT id FROM performance_learnings WHERE workspace_id=${input.workspaceId}
-          AND created_at < now()-interval '374 days' ORDER BY created_at,id LIMIT 500
+          AND created_at < now()-interval '374 days'
+          AND NOT EXISTS (SELECT 1 FROM performance_decisions d
+            WHERE d.workspace_id=performance_learnings.workspace_id
+              AND d.learning_id=performance_learnings.id)
+        ORDER BY created_at,id LIMIT 500
       ) DELETE FROM performance_learnings l USING stale WHERE l.workspace_id=${input.workspaceId}
         AND l.id=stale.id RETURNING l.id`;
 
@@ -1542,7 +1574,7 @@ export async function runRetentionSweep(input: {
       const eventIds = expiredConversions.map((row) =>
         String(row.source_event_id),
       );
-      const pairs = sql`SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])`;
+      const pairs = sql`UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])`;
       await sql`DELETE FROM performance_attribution_heads h WHERE h.workspace_id=${input.workspaceId}
         AND (h.source_id,h.source_event_id) IN (SELECT * FROM ${pairs})`;
       await sql`DELETE FROM performance_attribution_results r WHERE r.workspace_id=${input.workspaceId}
@@ -1568,8 +1600,7 @@ export async function runRetentionSweep(input: {
       await sql`SELECT r.id FROM performance_metric_revisions r
       WHERE r.workspace_id=${input.workspaceId} AND r.interval_end < now()-interval '374 days'
         AND NOT EXISTS (SELECT 1 FROM performance_learnings l
-          WHERE l.workspace_id=r.workspace_id AND l.created_at >= now()-interval '374 days'
-            AND r.id=ANY(l.evidence_revision_ids))
+          WHERE l.workspace_id=r.workspace_id AND r.id=ANY(l.evidence_revision_ids))
       ORDER BY r.interval_end,r.id FOR UPDATE SKIP LOCKED LIMIT 500`;
     if (expiredMetricRevisions.length) {
       const ids = sql.array(
@@ -1587,7 +1618,7 @@ export async function runRetentionSweep(input: {
             JOIN performance_learnings l ON l.workspace_id=r.workspace_id AND r.id=ANY(l.evidence_revision_ids)
             WHERE r.workspace_id=c.workspace_id AND r.source_id=c.source_id AND r.metric=c.metric
               AND r.definition_version=c.definition_version AND r.interval_start < c.interval_end
-              AND r.interval_end > c.interval_start AND l.created_at >= now()-interval '374 days')
+              AND r.interval_end > c.interval_start)
         ORDER BY c.interval_end,c.ctid LIMIT 500
       ) DELETE FROM performance_coverage_segments c USING stale WHERE c.ctid=stale.ctid RETURNING c.id`;
     const expiredSyncRuns = await sql`WITH stale AS (
@@ -2249,6 +2280,22 @@ export async function transitionDecision(
         "Decision is already terminal",
         409,
       );
+    if (nextState === "dismissed") {
+      const [row] =
+        await sql`UPDATE performance_decisions SET state='dismissed',version=version+1,updated_at=now()
+        WHERE workspace_id=${context.workspaceId} AND id=${decisionId} RETURNING id,state,version`;
+      if (context.transaction)
+        await appendAudit(context.transaction as AppTx, {
+          workspaceId: workspaceId(context.workspaceId),
+          actorUserId: userId(context.actorId),
+          actorKind: "user",
+          action: "performance.decision.transitioned",
+          targetType: "performance_decision",
+          targetId: decisionId,
+          metadata: { to: "dismissed" },
+        });
+      return row;
+    }
     if (
       decision.learning_status !== "ready" ||
       Date.now() - new Date(decision.computed_at).getTime() > 86400000
@@ -2301,22 +2348,6 @@ export async function transitionDecision(
           "Learning coverage is stale or incomplete",
           409,
         );
-    }
-    if (nextState === "dismissed") {
-      const [row] =
-        await sql`UPDATE performance_decisions SET state='dismissed',version=version+1,updated_at=now()
-        WHERE workspace_id=${context.workspaceId} AND id=${decisionId} RETURNING id,state,version`;
-      if (context.transaction)
-        await appendAudit(context.transaction as AppTx, {
-          workspaceId: workspaceId(context.workspaceId),
-          actorUserId: userId(context.actorId),
-          actorKind: "user",
-          action: "performance.decision.transitioned",
-          targetType: "performance_decision",
-          targetId: decisionId,
-          metadata: { to: "dismissed" },
-        });
-      return row;
     }
     if (!planningHandoff || !context.transaction)
       throw new PerformanceError(

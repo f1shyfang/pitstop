@@ -68,6 +68,6 @@ Accepted decisions use their immutable decision UUID as Planning's request key a
 
 ## Identity service jobs and erasure
 
-The runner uses Identity's `requireServiceCapability(request, "performance.jobs.run")`, `serviceCapabilityForCli("performance.jobs.run")`, and `withServiceWorkspaceMutation(capability, { workspaceId, initiatorUserId }, "member", run(tx))`. It accepts persisted job IDs and bounded limits only. Billing entitlement and connection lookup still need producer bindings as described above.
+The runner uses Identity's `requireServiceCapability(request, "performance.jobs.run")`, `serviceCapabilityForCli("performance.jobs.run")`, and `withServiceWorkspaceMutation(capability, { workspaceId, initiatorUserId }, "owner", run(tx))`. It accepts persisted job IDs and bounded limits only; the stored initiator is rechecked as a current workspace owner for every scoped operation. The Billing analytics entitlement and Publishing source/credential resolver still need producer runtime bindings as described above.
 
 Identity should call Performance's exported `erasePerformanceWorkspace(tx: AppTx, workspaceId: string)` inside the same fenced workspace-erasure transaction before removing the workspace. The method deletes Performance-owned metric, conversion, attribution, consent, decision, job, outbox, request-key and retention data without opening a second transaction. The export exists; Identity has not wired the hook in this checkout.
