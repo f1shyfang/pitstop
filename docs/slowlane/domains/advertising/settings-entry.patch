@@ -1,0 +1,47 @@
+diff --git a/apps/web/src/components/fastlane/settings.tsx b/apps/web/src/components/fastlane/settings.tsx
+index a8f5bab..d3b6c60 100644
+--- a/apps/web/src/components/fastlane/settings.tsx
++++ b/apps/web/src/components/fastlane/settings.tsx
+@@ -3,6 +3,7 @@ import Link from "next/link";
+ import { useState } from "react";
+ import { InfoRow, ThemeSwitch } from "./app";
+ import { angles, audiences, initialPosts, settingsGroups } from "./data";
++import { PaidAdvertisingSettings } from "@/modules/advertising/presentation/paid-advertising-settings";
+ import {
+   Button,
+   DotText,
+@@ -890,19 +891,7 @@ function Integrations({
+ }) {
+   const [modal, setModal] = useState("");
+   const [visits, setVisits] = useStored("websiteVisits", false);
+-  if (path.endsWith("ad-account"))
+-    return (
+-      <section className="surface">
+-        <h2>Meta ad account</h2>
+-        <p>Relay runs paid posts from it.</p>
+-        <Empty
+-          title="Connect a Meta ad account"
+-          description="Available on paid plans."
+-        >
+-          <Button href="/settings/billing">See plans</Button>
+-        </Empty>
+-      </section>
+-    );
++  if (path.endsWith("ad-account")) return <PaidAdvertisingSettings />;
+   return (
+   const [visits, setVisits] = useStored("websiteVisits", false);
+   if (path.endsWith("ad-account"))
+-    return (
+-      <section className="surface">
+-        <h2>Meta ad account</h2>
+-        <p>Relay runs paid posts from it.</p>
+-        <Empty
+-          title="Connect a Meta ad account"
+-          description="Available on paid plans."
+-        >
+-          <Button href="/settings/billing">See plans</Button>
+-        </Empty>
+-      </section>
+-    );
++    return <PaidAdvertisingSettings />;
+   return (
