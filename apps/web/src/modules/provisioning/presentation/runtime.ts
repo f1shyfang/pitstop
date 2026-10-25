@@ -7,8 +7,8 @@ import { requireWorkspace, withWorkspaceMutation } from "@/lib/auth/workspace";
 import { getDb } from "@/lib/db";
 import type { ServiceCapability } from "@/lib/jobs/service";
 import {
-	requireServiceCapability,
-	withServiceWorkspaceMutation,
+  requireServiceCapability,
+  withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
 import type { BillingDatabase } from "@/modules/billing/application/credit-ledger";
 import { createPurchasePaymentActions } from "@/modules/billing/application/purchase-payments";
@@ -17,213 +17,218 @@ import { StripeAdapter } from "@/modules/billing/infrastructure/stripe-adapter";
 import { stripeConfigFromEnvironment } from "@/modules/billing/infrastructure/stripe-environment";
 import { StripePurchasePaymentProvider } from "@/modules/billing/infrastructure/stripe-purchase-provider";
 import {
-	authorizePurchasePaymentContext,
-	createConfiguredPurchasePaymentPort,
+  authorizePurchasePaymentContext,
+  createConfiguredPurchasePaymentPort,
+  verifyProvisioningDeliveryOnAppTx,
 } from "../adapters/billing-purchase-payment";
 import type { SupplierPort } from "../adapters/supplier";
 import { supplierFromEnvironment } from "../adapters/supplier";
 import type {
-	ProvisioningRepository,
-	PurchasePaymentPort,
+  ProvisioningRepository,
+  PurchasePaymentPort,
 } from "../application/ports";
 import { runProvisioningJobBatch } from "../application/runner";
 import { unavailable } from "../domain/errors";
 import {
-	createDrizzleProvisioningRepository,
-	createDrizzleProvisioningRunnerStore,
+  createDrizzleProvisioningRepository,
+  createDrizzleProvisioningRunnerStore,
 } from "../infrastructure/drizzle-provisioning-repository";
 import { createProvisioningHttpHandlers } from "./http-handlers";
 
 function configuredSupplier(): SupplierPort {
-	return {
-		isConfigured: () => {
-			try {
-				supplierFromEnvironment();
-				return true;
-			} catch {
-				return false;
-			}
-		},
-		listOffers: (input) => supplierFromEnvironment().listOffers(input),
-		submitOrder: (input) => supplierFromEnvironment().submitOrder(input),
-		cancelOrder: (input) => supplierFromEnvironment().cancelOrder(input),
-		lookup: (input) => supplierFromEnvironment().lookup(input),
-	};
+  return {
+    isConfigured: () => {
+      try {
+        supplierFromEnvironment();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    listOffers: (input) => supplierFromEnvironment().listOffers(input),
+    submitOrder: (input) => supplierFromEnvironment().submitOrder(input),
+    cancelOrder: (input) => supplierFromEnvironment().cancelOrder(input),
+    lookup: (input) => supplierFromEnvironment().lookup(input),
+  };
 }
 
 function unavailablePurchasePayment(): PurchasePaymentPort {
-	const fail = async (): Promise<never> => {
-		throw unavailable(
-			"billing_unavailable",
-			"Purchase payment service is not integrated",
-		);
-	};
-	return {
-		supportsAtomicAuthorization: false,
-		reservePurchase: fail,
-		lookupPurchaseOperation: fail,
-		cancelOrRefundPurchase: fail,
-		lookupCancellationOperation: fail,
-		captureVerifiedPurchase: fail,
-		lookupCaptureOperation: fail,
-	};
+  const fail = async (): Promise<never> => {
+    throw unavailable(
+      "billing_unavailable",
+      "Purchase payment service is not integrated",
+    );
+  };
+  return {
+    supportsAtomicAuthorization: false,
+    reservePurchase: fail,
+    lookupPurchaseOperation: fail,
+    cancelOrRefundPurchase: fail,
+    lookupCancellationOperation: fail,
+    captureVerifiedPurchase: fail,
+    lookupCaptureOperation: fail,
+  };
 }
 
 function configuredPurchasePayment(
-	capability: ServiceCapability,
+  capability: ServiceCapability,
 ): PurchasePaymentPort {
-	const stripeConfig = stripeConfigFromEnvironment();
-	const actions = createPurchasePaymentActions({
-		repository: createPostgresPurchasePaymentRepository(
-			getDb() as unknown as BillingDatabase,
-		),
-		provider: stripeConfig
-			? new StripePurchasePaymentProvider(new StripeAdapter(stripeConfig))
-			: null,
-		authorize: async (context, operationId, workspaceId) =>
-			authorizePurchasePaymentContext(context, operationId, workspaceId),
-	});
-	return createConfiguredPurchasePaymentPort({ capability, actions });
+  const stripeConfig = stripeConfigFromEnvironment();
+  const actions = createPurchasePaymentActions({
+    repository: createPostgresPurchasePaymentRepository(
+      getDb() as unknown as BillingDatabase,
+    ),
+    provider: stripeConfig
+      ? new StripePurchasePaymentProvider(new StripeAdapter(stripeConfig))
+      : null,
+    authorize: async (context, operationId, workspaceId) =>
+      authorizePurchasePaymentContext(context, operationId, workspaceId),
+    supplierEvidence: {
+      verifyDeliveredOrder: (transaction, evidence) =>
+        verifyProvisioningDeliveryOnAppTx(transaction, evidence),
+    },
+  });
+  return createConfiguredPurchasePaymentPort({ capability, actions });
 }
 
 function lazyProvisioningRepository(): ProvisioningRepository {
-	return new Proxy({} as ProvisioningRepository, {
-		get: (_target, property) => {
-			if (typeof property !== "string") return undefined;
-			return (...args: unknown[]) => {
-				const repository = createDrizzleProvisioningRepository(getDb());
-				const method = repository[property as keyof ProvisioningRepository] as
-					| ((...values: unknown[]) => unknown)
-					| undefined;
-				if (typeof method !== "function")
-					throw new Error("Provisioning repository method is unavailable");
-				return method.apply(repository, args);
-			};
-		},
-	});
+  return new Proxy({} as ProvisioningRepository, {
+    get: (_target, property) => {
+      if (typeof property !== "string") return undefined;
+      return (...args: unknown[]) => {
+        const repository = createDrizzleProvisioningRepository(getDb());
+        const method = repository[property as keyof ProvisioningRepository] as
+          | ((...values: unknown[]) => unknown)
+          | undefined;
+        if (typeof method !== "function")
+          throw new Error("Provisioning repository method is unavailable");
+        return method.apply(repository, args);
+      };
+    },
+  });
 }
 
 export function getProvisioningHandlers() {
-	const supplierId = process.env.PROVISIONING_SUPPLIER_ID || "unconfigured";
-	return createProvisioningHttpHandlers({
-		identity: {
-			guardMutation,
-			requireActor: () => requireActor(),
-			requireWorkspace: async (actor, id, required = "member") => {
-				const context = await requireWorkspace(actor as Actor, id, required);
-				return {
-					workspaceId: context.workspaceId,
-					actor: context.actor,
-					role: context.role,
-				};
-			},
-			withWorkspaceMutation: (actor, id, required, run) =>
-				withWorkspaceMutation(actor as Actor, id, required, (tx, context) =>
-					run(tx, {
-						workspaceId: context.workspaceId,
-						actor: context.actor,
-						role: context.role,
-					}),
-				),
-		},
-		purchasePayment: unavailablePurchasePayment(),
-		repository: lazyProvisioningRepository(),
-		supplier: configuredSupplier(),
-		supplierId,
-	});
+  const supplierId = process.env.PROVISIONING_SUPPLIER_ID || "unconfigured";
+  return createProvisioningHttpHandlers({
+    identity: {
+      guardMutation,
+      requireActor: () => requireActor(),
+      requireWorkspace: async (actor, id, required = "member") => {
+        const context = await requireWorkspace(actor as Actor, id, required);
+        return {
+          workspaceId: context.workspaceId,
+          actor: context.actor,
+          role: context.role,
+        };
+      },
+      withWorkspaceMutation: (actor, id, required, run) =>
+        withWorkspaceMutation(actor as Actor, id, required, (tx, context) =>
+          run(tx, {
+            workspaceId: context.workspaceId,
+            actor: context.actor,
+            role: context.role,
+          }),
+        ),
+    },
+    purchasePayment: unavailablePurchasePayment(),
+    repository: lazyProvisioningRepository(),
+    supplier: configuredSupplier(),
+    supplierId,
+  });
 }
 
 export function provisioningIdentityRoute(
-	handler: (request: Request) => Promise<Response>,
+  handler: (request: Request) => Promise<Response>,
 ): (request: Request) => Promise<Response> {
-	const wrapped = identityRoute(async (request) => {
-		const response = await handler(request);
-		const payload = (await response.json()) as {
-			data?: unknown;
-			error?: { code: string; message: string };
-		};
-		if (!response.ok && payload.error) {
-			const code = payload.error.code as ConstructorParameters<
-				typeof IdentityError
-			>[0];
-			throw new IdentityError(code, payload.error.message, response.status);
-		}
-		return { value: payload.data, status: response.status };
-	});
-	return async (request) => {
-		const response = await wrapped(request);
-		if (!response.ok) return response;
-		const payload = (await response.json()) as {
-			data?: { value?: unknown; status?: number };
-			meta?: { requestId?: string };
-		};
-		const status = payload.data?.status;
-		if (
-			typeof status !== "number" ||
-			!Number.isInteger(status) ||
-			status < 200 ||
-			status > 599
-		)
-			return response;
-		return Response.json(
-			{ data: payload.data?.value, meta: payload.meta },
-			{ status, headers: response.headers },
-		);
-	};
+  const wrapped = identityRoute(async (request) => {
+    const response = await handler(request);
+    const payload = (await response.json()) as {
+      data?: unknown;
+      error?: { code: string; message: string };
+    };
+    if (!response.ok && payload.error) {
+      const code = payload.error.code as ConstructorParameters<
+        typeof IdentityError
+      >[0];
+      throw new IdentityError(code, payload.error.message, response.status);
+    }
+    return { value: payload.data, status: response.status };
+  });
+  return async (request) => {
+    const response = await wrapped(request);
+    if (!response.ok) return response;
+    const payload = (await response.json()) as {
+      data?: { value?: unknown; status?: number };
+      meta?: { requestId?: string };
+    };
+    const status = payload.data?.status;
+    if (
+      typeof status !== "number" ||
+      !Number.isInteger(status) ||
+      status < 200 ||
+      status > 599
+    )
+      return response;
+    return Response.json(
+      { data: payload.data?.value, meta: payload.meta },
+      { status, headers: response.headers },
+    );
+  };
 }
 
 export async function runProvisioningJobs(request: Request, raw: unknown) {
-	const capability = requireServiceCapability(request, "provisioning.jobs.run");
-	const { maxJobs, leaseMilliseconds } = parseRunnerRequest(raw);
-	const db = getDb();
-	const store = createDrizzleProvisioningRunnerStore(db, (job, run) =>
-		withServiceWorkspaceMutation(capability, job, "owner", (tx) => run(tx)),
-	);
-	return runProvisioningJobBatch({
-		store,
-		supplier: configuredSupplier(),
-		purchasePayment: configuredPurchasePayment(capability),
-		workerId: crypto.randomUUID(),
-		maxJobs,
-		leaseMilliseconds,
-	});
+  const capability = requireServiceCapability(request, "provisioning.jobs.run");
+  const { maxJobs, leaseMilliseconds } = parseRunnerRequest(raw);
+  const db = getDb();
+  const store = createDrizzleProvisioningRunnerStore(db, (job, run) =>
+    withServiceWorkspaceMutation(capability, job, "owner", (tx) => run(tx)),
+  );
+  return runProvisioningJobBatch({
+    store,
+    supplier: configuredSupplier(),
+    purchasePayment: configuredPurchasePayment(capability),
+    workerId: crypto.randomUUID(),
+    maxJobs,
+    leaseMilliseconds,
+  });
 }
 
 function parseRunnerRequest(raw: unknown): {
-	maxJobs: number;
-	leaseMilliseconds: number;
+  maxJobs: number;
+  leaseMilliseconds: number;
 } {
-	if (raw === null || typeof raw !== "object" || Array.isArray(raw))
-		throw new IdentityError(
-			"VALIDATION_ERROR",
-			"Runner controls must be an object.",
-		);
-	const record = raw as Record<string, unknown>;
-	const maxJobs = record.maxJobs ?? 10;
-	const leaseMilliseconds = record.leaseMilliseconds ?? 30_000;
-	if (
-		!Number.isInteger(maxJobs) ||
-		(maxJobs as number) < 1 ||
-		(maxJobs as number) > 50 ||
-		!Number.isInteger(leaseMilliseconds) ||
-		(leaseMilliseconds as number) < 5_000 ||
-		(leaseMilliseconds as number) > 300_000
-	)
-		throw new IdentityError(
-			"VALIDATION_ERROR",
-			"Runner controls are outside allowed bounds.",
-		);
-	if (
-		Object.keys(record).some(
-			(key) => !["maxJobs", "leaseMilliseconds"].includes(key),
-		)
-	)
-		throw new IdentityError(
-			"VALIDATION_ERROR",
-			"Runner controls contain unsupported fields.",
-		);
-	return {
-		maxJobs: maxJobs as number,
-		leaseMilliseconds: leaseMilliseconds as number,
-	};
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Runner controls must be an object.",
+    );
+  const record = raw as Record<string, unknown>;
+  const maxJobs = record.maxJobs ?? 10;
+  const leaseMilliseconds = record.leaseMilliseconds ?? 30_000;
+  if (
+    !Number.isInteger(maxJobs) ||
+    (maxJobs as number) < 1 ||
+    (maxJobs as number) > 50 ||
+    !Number.isInteger(leaseMilliseconds) ||
+    (leaseMilliseconds as number) < 5_000 ||
+    (leaseMilliseconds as number) > 300_000
+  )
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Runner controls are outside allowed bounds.",
+    );
+  if (
+    Object.keys(record).some(
+      (key) => !["maxJobs", "leaseMilliseconds"].includes(key),
+    )
+  )
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Runner controls contain unsupported fields.",
+    );
+  return {
+    maxJobs: maxJobs as number,
+    leaseMilliseconds: leaseMilliseconds as number,
+  };
 }
