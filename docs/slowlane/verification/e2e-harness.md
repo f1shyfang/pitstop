@@ -32,7 +32,9 @@ npm run test
 
 ## App journeys and contract
 
-Tests use only routes specified by the approved Identity technical specification:
+The first lifecycle journey signs in as a fresh owner and creates the initial workspace through `/settings/workspaces`: it clicks the exact `New workspace` control, fills the `Name` textbox and submits `Create workspace`. It verifies the selected workspace in the UI and independently confirms the owner's role and workspace name from `GET /api/identity/workspaces`. This exercises the no-workspace bootstrap UI before the API lifecycle checks; it does not seed membership or create that initial workspace directly through an API call.
+
+After that UI bootstrap, the lifecycle checks use the approved Identity routes:
 
 - `POST /api/identity/bootstrap` with `{}`.
 - `POST /api/identity/workspaces` with a unique `operationId`.
@@ -58,4 +60,4 @@ The runner expects the app at `http://127.0.0.1:3200`, sign-in at `/sign-in`, ac
 - Suite source contains 1 isolated auth setup test and 3 identity journeys. Full-suite listing/execution requires the active runner attestation and was not attempted without the integrated local app.
 - Identity browser journeys, including invitation acceptance and revocation: not run. They require the integrated app, implemented API routes and UI controls; no fixture UI is treated as backend success.
 
-Implementation assumptions pinned to Identity commit `c5ebf85`: invitation creation accepts `{email}` and returns `{invitation, outcome}`; acceptance accepts `{token}` and returns `{workspaceId,outcome,membershipActive}`; verified Clerk addresses must match the normalized invitation email; workspace and transfer reads use the returned workspace version; member list exposes the internal `userId`; owner removal is `DELETE` with `{}`; inaccessible workspace reads after removal return 404; and owner-only mutations attempted by an active member return 403 `FORBIDDEN`. Token signing uses `INVITATION_SIGNING_KEYS` plus `INVITATION_ACTIVE_KEY_ID`. Creation reports `deliveryStatus: unavailable` unless all three Clerk delivery settings are enabled; the runner explicitly forces delivery disabled and verified invitations false. The attempt record is not delivered because this journey does not execute the identity invitation job runner.
+Implementation assumptions pinned to Identity commit `667890b`: the Workspaces screen exposes the exact controls used to create and select the first workspace; invitation creation accepts `{email}` and returns `{invitation, outcome}`; acceptance accepts `{token}` and returns `{workspaceId,outcome,membershipActive}`; verified Clerk addresses must match the normalized invitation email; workspace and transfer reads use the returned workspace version; member list exposes the internal `userId`; owner removal is `DELETE` with `{}`; inaccessible workspace reads after removal return 404; and owner-only mutations attempted by an active member return 403 `FORBIDDEN`. Token signing uses `INVITATION_SIGNING_KEYS` plus `INVITATION_ACTIVE_KEY_ID`. Creation reports `deliveryStatus: unavailable` unless all three Clerk delivery settings are enabled; the runner explicitly forces delivery disabled and verified invitations false. The attempt record is not delivered because this journey does not execute the identity invitation job runner.

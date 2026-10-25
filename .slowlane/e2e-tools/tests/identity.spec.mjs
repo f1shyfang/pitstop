@@ -77,6 +77,21 @@ test('bootstrap, workspace lifecycle, selection, persisted preferences, and sign
 	const [owner] = await users()
 	await signIn(page, owner)
 
+	// A brand-new actor has no selected workspace yet. Create the first one
+	// through the signed-in app UI before exercising the API lifecycle below.
+	const firstWorkspaceName = `E2E first workspace ${crypto.randomUUID().slice(0, 8)}`
+	await page.goto('/settings/workspaces')
+	const workspacesSection = page.locator('section').filter({
+		has: page.getByRole('heading', { name: 'Your workspaces', exact: true }),
+	})
+	await page.getByRole('button', { name: 'New workspace', exact: true }).click()
+	await page.getByRole('textbox', { name: 'Name', exact: true }).fill(firstWorkspaceName)
+	await page.getByRole('button', { name: 'Create workspace', exact: true }).click()
+	await expect(workspacesSection.getByText(firstWorkspaceName, { exact: true })).toBeVisible()
+	await expect(workspacesSection.getByRole('button', { name: 'Current workspace', exact: true })).toBeVisible()
+	const listedWorkspaces = await expectOk(await browserApi(page, '/api/identity/workspaces'), 'list initial workspace')
+	expect(listedWorkspaces.items.some((item) => item.name === firstWorkspaceName && item.role === 'owner')).toBe(true)
+
 	const bootstrap = await expectOk(await browserApi(page, '/api/identity/bootstrap', { method: 'POST', data: {} }), 'bootstrap')
 	expect(bootstrap.actor.id).toBeTruthy()
 
