@@ -1,6 +1,7 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
 import type { AppTx } from "@/lib/db";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 import type { KeyringPort } from "../application/ports";
@@ -24,6 +25,35 @@ export type CredentialPayload = Readonly<{
   scopes: readonly string[];
   expiresAt: string | null;
 }>;
+
+export class CredentialVaultError extends Error {
+  constructor(
+    readonly code:
+      | "CREDENTIAL_KEY_UNAVAILABLE"
+      | "CREDENTIAL_INVALID"
+      | "CREDENTIAL_CONFLICT"
+      | "CREDENTIAL_STORAGE_UNAVAILABLE",
+    message: string,
+  ) {
+    super(message);
+    this.name = "CredentialVaultError";
+  }
+}
+
+const credentialPayloadSchema = z
+  .object({
+    accessToken: z.string().min(1).max(16_384),
+    refreshToken: z.string().max(16_384).nullable(),
+    scopes: z
+      .array(z.string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/))
+      .max(64)
+      .refine((scopes) => new Set(scopes).size === scopes.length),
+    expiresAt: z.string().datetime({ offset: true }).nullable(),
+  })
+  .strict();
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const keyIdPattern = /^[A-Za-z0-9._-]{1,64}$/;
 
 export function publishingKeyringFromEnvironment(): KeyringPort | null {
   const activeId = process.env.PUBLISHING_KEYRING_ACTIVE_ID;
@@ -77,39 +107,44 @@ async function keyBytes(keyring: KeyringPort, keyId: string): Promise<Buffer> {
   try {
     key = await keyring.getKey(keyId);
   } catch {
-    throw new Error("Publishing encryption key is unavailable.");
+    throw new CredentialVaultError(
+      "CREDENTIAL_KEY_UNAVAILABLE",
+      "Credential encryption key is unavailable.",
+    );
   }
-  if (!key || key.byteLength !== 32)
-    throw new Error("Publishing encryption key is unavailable.");
+  if (!(key instanceof Uint8Array) || key.byteLength !== 32)
+    throw new CredentialVaultError(
+      "CREDENTIAL_KEY_UNAVAILABLE",
+      "Credential encryption key is unavailable.",
+    );
   return Buffer.from(key);
 }
 
 export function createCredentialVault(keyring: KeyringPort) {
-  function validatePayload(payload: CredentialPayload): void {
+  function validatePayload(payload: unknown): CredentialPayload {
+    const result = credentialPayloadSchema.safeParse(payload);
+    if (!result.success)
+      throw new CredentialVaultError(
+        "CREDENTIAL_INVALID",
+        "Credential payload is invalid or exceeds its bounds.",
+      );
+    const serialized = JSON.stringify(result.data);
+    if (Buffer.byteLength(serialized, "utf8") > 65_508)
+      throw new CredentialVaultError(
+        "CREDENTIAL_INVALID",
+        "Credential payload is invalid or exceeds its bounds.",
+      );
     if (
-      !payload ||
-      typeof payload.accessToken !== "string" ||
-      !payload.accessToken ||
-      payload.accessToken.length > 16_384 ||
-      (payload.refreshToken !== null &&
-        (typeof payload.refreshToken !== "string" ||
-          payload.refreshToken.length > 16_384)) ||
-      !Array.isArray(payload.scopes) ||
-      payload.scopes.length > 64 ||
-      payload.scopes.some(
-        (scope) =>
-          typeof scope !== "string" ||
-          scope.length < 1 ||
-          scope.length > 256 ||
-          /[\u0000-\u001f\u007f]/.test(scope),
-      ) ||
-      new Set(payload.scopes).size !== payload.scopes.length ||
-      (payload.expiresAt !== null &&
-        (typeof payload.expiresAt !== "string" ||
-          !Number.isFinite(Date.parse(payload.expiresAt)) ||
-          new Date(payload.expiresAt).toISOString() !== payload.expiresAt))
+      Buffer.byteLength(result.data.accessToken, "utf8") > 16_384 ||
+      (result.data.refreshToken !== null &&
+        Buffer.byteLength(result.data.refreshToken, "utf8") > 16_384) ||
+      result.data.scopes.some((scope) => Buffer.byteLength(scope, "utf8") > 256)
     )
-      throw new Error("Credential payload is invalid or exceeds its bounds.");
+      throw new CredentialVaultError(
+        "CREDENTIAL_INVALID",
+        "Credential payload is invalid or exceeds its bounds.",
+      );
+    return result.data;
   }
   return {
     async seal(
@@ -123,7 +158,12 @@ export function createCredentialVault(keyring: KeyringPort) {
       },
       payload: CredentialPayload,
     ): Promise<SealedValue> {
-      validatePayload(payload);
+      const validPayload = validatePayload(payload);
+      if (!keyIdPattern.test(binding.keyId))
+        throw new CredentialVaultError(
+          "CREDENTIAL_INVALID",
+          "Credential key identifier is invalid.",
+        );
       const nonce = randomBytes(12);
       const cipher = createCipheriv(
         "aes-256-gcm",
@@ -132,7 +172,7 @@ export function createCredentialVault(keyring: KeyringPort) {
       );
       cipher.setAAD(associatedData(binding));
       const ciphertext = Buffer.concat([
-        cipher.update(JSON.stringify(payload), "utf8"),
+        cipher.update(JSON.stringify(validPayload), "utf8"),
         cipher.final(),
       ]);
       return {
@@ -155,31 +195,41 @@ export function createCredentialVault(keyring: KeyringPort) {
       sealed: SealedValue,
     ): Promise<CredentialPayload> {
       if (
+        !keyIdPattern.test(binding.keyId) ||
         sealed.keyId !== binding.keyId ||
         sealed.payloadVersion !== 1 ||
+        !(sealed.nonce instanceof Uint8Array) ||
         sealed.nonce.byteLength !== 12 ||
+        !(sealed.ciphertext instanceof Uint8Array) ||
+        sealed.ciphertext.byteLength < 1 ||
+        sealed.ciphertext.byteLength > 65_508 ||
+        !(sealed.authTag instanceof Uint8Array) ||
         sealed.authTag.byteLength !== 16
       )
-        throw new Error("Encrypted publishing credential binding is invalid.");
-      const decipher = createDecipheriv(
-        "aes-256-gcm",
-        await keyBytes(keyring, binding.keyId),
-        Buffer.from(sealed.nonce),
-      );
-      decipher.setAAD(associatedData(binding));
-      decipher.setAuthTag(Buffer.from(sealed.authTag));
-      const plaintext = Buffer.concat([
-        decipher.update(Buffer.from(sealed.ciphertext)),
-        decipher.final(),
-      ]).toString("utf8");
-      let value: CredentialPayload;
+        throw new CredentialVaultError(
+          "CREDENTIAL_INVALID",
+          "Encrypted credential binding is invalid.",
+        );
       try {
-        value = JSON.parse(plaintext) as CredentialPayload;
-        validatePayload(value);
-      } catch {
-        throw new Error("Encrypted publishing credential is malformed.");
+        const decipher = createDecipheriv(
+          "aes-256-gcm",
+          await keyBytes(keyring, binding.keyId),
+          Buffer.from(sealed.nonce),
+        );
+        decipher.setAAD(associatedData(binding));
+        decipher.setAuthTag(Buffer.from(sealed.authTag));
+        const plaintext = Buffer.concat([
+          decipher.update(Buffer.from(sealed.ciphertext)),
+          decipher.final(),
+        ]).toString("utf8");
+        return validatePayload(JSON.parse(plaintext) as unknown);
+      } catch (error) {
+        if (error instanceof CredentialVaultError) throw error;
+        throw new CredentialVaultError(
+          "CREDENTIAL_INVALID",
+          "Encrypted credential is invalid.",
+        );
       }
-      return value;
     },
   };
 }
@@ -198,12 +248,15 @@ export type CredentialAuditActor = Readonly<{
 
 function assertBinding(binding: DurableCredentialBinding): void {
   if (
-    !/^[0-9a-f-]{36}$/i.test(binding.workspaceId) ||
+    !uuidPattern.test(binding.workspaceId) ||
     !/^[A-Za-z0-9._-]{1,64}$/.test(binding.provider) ||
     !/^[A-Za-z0-9._:-]{1,256}$/.test(binding.subjectRef) ||
     !["publishing", "advertising", "performance"].includes(binding.purpose)
   )
-    throw new Error("Credential binding is invalid.");
+    throw new CredentialVaultError(
+      "CREDENTIAL_INVALID",
+      "Credential binding is invalid.",
+    );
 }
 
 export function createDurableCredentialVault(
@@ -238,8 +291,17 @@ export function createDurableCredentialVault(
     payloadVersion: number;
     sealedPayload: Buffer;
   }): Promise<CredentialPayload> {
-    if (row.payloadVersion !== 1 || row.sealedPayload.byteLength < 29)
-      throw new Error("Encrypted credential format is invalid.");
+    if (
+      row.payloadVersion !== 1 ||
+      !keyIdPattern.test(row.keyId) ||
+      !(row.sealedPayload instanceof Uint8Array) ||
+      row.sealedPayload.byteLength < 29 ||
+      row.sealedPayload.byteLength > 65_536
+    )
+      throw new CredentialVaultError(
+        "CREDENTIAL_INVALID",
+        "Encrypted credential format is invalid.",
+      );
     const binding: DurableCredentialBinding = {
       workspaceId: row.workspaceId,
       provider: row.provider,
@@ -283,8 +345,11 @@ export function createDurableCredentialVault(
     ): Promise<{ credentialRef: string; revision: number; keyId: string }> => {
       assertBinding(binding);
       const keyId = activeKeyId();
-      if (!/^[A-Za-z0-9._-]{1,64}$/.test(keyId))
-        throw new Error("Active credential key is unavailable.");
+      if (!keyIdPattern.test(keyId))
+        throw new CredentialVaultError(
+          "CREDENTIAL_KEY_UNAVAILABLE",
+          "Active credential key is unavailable.",
+        );
       const sealedPayload = await sealFor(binding, payload, keyId);
       const [row] = await tx
         .insert(publishingCredentialVault)
@@ -300,7 +365,11 @@ export function createDurableCredentialVault(
           revision: publishingCredentialVault.revision,
           keyId: publishingCredentialVault.keyId,
         });
-      if (!row) throw new Error("Credential was not stored.");
+      if (!row)
+        throw new CredentialVaultError(
+          "CREDENTIAL_STORAGE_UNAVAILABLE",
+          "Credential could not be stored.",
+        );
       await audit(tx, binding, row.credentialRef, "store", actor);
       return row;
     },
@@ -315,7 +384,11 @@ export function createDurableCredentialVault(
       keyId: string;
     } | null> => {
       assertBinding(binding);
-      if (!/^[0-9a-f-]{36}$/i.test(credentialRef)) return null;
+      if (!uuidPattern.test(credentialRef))
+        throw new CredentialVaultError(
+          "CREDENTIAL_INVALID",
+          "Credential reference is invalid.",
+        );
       const [row] = await tx
         .select()
         .from(publishingCredentialVault)
@@ -349,6 +422,8 @@ export function createDurableCredentialVault(
       expectedRevision: number,
       actor: CredentialAuditActor,
     ): Promise<{ revision: number; keyId: string }> => {
+      assertBinding(binding);
+      assertCredentialMutation(credentialRef, expectedRevision);
       const current = await tx
         .select()
         .from(publishingCredentialVault)
@@ -365,8 +440,11 @@ export function createDurableCredentialVault(
         .limit(1);
       const row = current[0];
       const newKeyId = activeKeyId();
-      if (!row || row.revokedAt || !/^[A-Za-z0-9._-]{1,64}$/.test(newKeyId))
-        throw new Error("Credential changed or cannot be rotated.");
+      if (!row || row.revokedAt || !keyIdPattern.test(newKeyId))
+        throw new CredentialVaultError(
+          "CREDENTIAL_CONFLICT",
+          "Credential changed or cannot be rotated.",
+        );
       const payload = await openRow(row);
       const sealedPayload = await sealFor(binding, payload, newKeyId);
       const [updated] = await tx
@@ -390,7 +468,11 @@ export function createDurableCredentialVault(
           revision: publishingCredentialVault.revision,
           keyId: publishingCredentialVault.keyId,
         });
-      if (!updated) throw new Error("Credential changed during rotation.");
+      if (!updated)
+        throw new CredentialVaultError(
+          "CREDENTIAL_CONFLICT",
+          "Credential changed during rotation.",
+        );
       await audit(tx, binding, credentialRef, "rotate", actor);
       return updated;
     },
@@ -403,9 +485,13 @@ export function createDurableCredentialVault(
       actor: CredentialAuditActor,
     ): Promise<{ revision: number; keyId: string }> => {
       assertBinding(binding);
+      assertCredentialMutation(credentialRef, expectedRevision);
       const keyId = activeKeyId();
-      if (!/^[A-Za-z0-9._-]{1,64}$/.test(keyId))
-        throw new Error("Active credential key is unavailable.");
+      if (!keyIdPattern.test(keyId))
+        throw new CredentialVaultError(
+          "CREDENTIAL_KEY_UNAVAILABLE",
+          "Active credential key is unavailable.",
+        );
       const sealedPayload = await sealFor(binding, payload, keyId);
       const [updated] = await tx
         .update(publishingCredentialVault)
@@ -432,7 +518,11 @@ export function createDurableCredentialVault(
           revision: publishingCredentialVault.revision,
           keyId: publishingCredentialVault.keyId,
         });
-      if (!updated) throw new Error("Credential changed before replacement.");
+      if (!updated)
+        throw new CredentialVaultError(
+          "CREDENTIAL_CONFLICT",
+          "Credential changed before replacement.",
+        );
       await audit(tx, binding, credentialRef, "replace", actor);
       return updated;
     },
@@ -443,6 +533,7 @@ export function createDurableCredentialVault(
       actor: CredentialAuditActor,
     ): Promise<void> => {
       assertBinding(binding);
+      assertCredentialMutation(credentialRef);
       await tx
         .update(publishingCredentialVault)
         .set({
@@ -462,4 +553,19 @@ export function createDurableCredentialVault(
       await audit(tx, binding, credentialRef, "revoke", actor);
     },
   };
+}
+
+function assertCredentialMutation(
+  credentialRef: string,
+  expectedRevision?: number,
+): void {
+  if (
+    !uuidPattern.test(credentialRef) ||
+    (expectedRevision !== undefined &&
+      (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1))
+  )
+    throw new CredentialVaultError(
+      "CREDENTIAL_INVALID",
+      "Credential reference or revision is invalid.",
+    );
 }

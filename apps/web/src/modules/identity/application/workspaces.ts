@@ -4,7 +4,7 @@ import { IdentityError, notFound } from "@/lib/api/errors";
 import { appendAudit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
-import { getDb } from "@/lib/db";
+import { type AppDb, getDb } from "@/lib/db";
 import {
   identityAuditEvents,
   identityMemberships,
@@ -104,8 +104,18 @@ export async function listMembers(
   rawCursor?: string,
   pageLimit = 25,
 ) {
+  return listMembersWithDb(getDb(), actor, id, rawCursor, pageLimit);
+}
+
+export async function listMembersWithDb(
+  db: AppDb,
+  actor: Actor,
+  id: string,
+  rawCursor?: string,
+  pageLimit = 25,
+) {
   const cursor = decodeCursor(rawCursor, "members");
-  return getDb().transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const rows = await tx
       .select({
         membershipId: identityMemberships.id,

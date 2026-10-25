@@ -156,7 +156,15 @@ export async function listWorkspaces(
   cursor?: string,
   pageLimit = 25,
 ): Promise<Page<WorkspaceSummary>> {
-  const db = getDb();
+  return listWorkspacesWithDb(getDb(), actor, cursor, pageLimit);
+}
+
+export async function listWorkspacesWithDb(
+  db: AppDb,
+  actor: Actor,
+  cursor?: string,
+  pageLimit = 25,
+): Promise<Page<WorkspaceSummary>> {
   const params = decodeCursor(cursor, "workspaces");
   const where = params
     ? and(

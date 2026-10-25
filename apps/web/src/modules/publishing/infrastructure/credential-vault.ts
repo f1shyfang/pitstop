@@ -6,10 +6,15 @@ import {
   type ServiceWorkspaceContext,
   type ServiceCapability,
 } from "@/lib/jobs/service";
-import { withWorkspaceMutation, type WorkspaceContext } from "@/lib/auth/workspace";
+import {
+  requireWorkspaceInTransaction,
+  withWorkspaceMutation,
+  type WorkspaceContext,
+} from "@/lib/auth/workspace";
 import type { Actor } from "@/lib/auth/actor";
 import {
   createDurableCredentialVault,
+  CredentialVaultError,
   type CredentialAuditActor,
   type CredentialPurpose,
   type CredentialPayload,
@@ -22,6 +27,7 @@ export type {
   CredentialPurpose,
   CredentialPayload,
   DurableCredentialBinding,
+  CredentialVaultError,
 } from "./secrets";
 
 export type CredentialBinding = Readonly<{
@@ -53,35 +59,115 @@ export type ScopedCredentialVault = Readonly<{
   revoke(binding: CredentialBinding, credentialRef: string): Promise<void>;
 }>;
 
+function createScopeController() {
+  let accepting = true;
+  let active = true;
+  const pending = new Set<Promise<unknown>>();
+  return {
+    isActive: () => active,
+    canStart: () => active && accepting,
+    track<T>(promise: Promise<T>): Promise<T> {
+      if (!accepting)
+        throw new CredentialVaultError(
+          "CREDENTIAL_INVALID",
+          "Credential access scope has ended.",
+        );
+      const tracked = promise.then((value) => {
+        if (!active)
+          throw new CredentialVaultError(
+            "CREDENTIAL_INVALID",
+            "Credential access scope has ended.",
+          );
+        return value;
+      });
+      pending.add(tracked);
+      void tracked.then(
+        () => pending.delete(tracked),
+        () => pending.delete(tracked),
+      );
+      return tracked;
+    },
+    async drain(): Promise<void> {
+      accepting = false;
+      let failure: unknown;
+      while (pending.size) {
+        const outcomes = await Promise.allSettled([...pending]);
+        for (const outcome of outcomes)
+          if (outcome.status === "rejected" && failure === undefined)
+            failure = outcome.reason;
+      }
+      if (failure !== undefined) throw failure;
+    },
+    close(): void {
+      accepting = false;
+      active = false;
+    },
+  };
+}
+
 function scoped(
   tx: AppTx,
   workspaceId: string,
   actor: CredentialAuditActor,
   keyring: KeyringPort,
   options: { activeKeyId?: string; now?: () => Date },
+  scope: ReturnType<typeof createScopeController>,
 ): ScopedCredentialVault {
   const vault = createDurableCredentialVault(keyring, options);
   const bind = (binding: CredentialBinding): DurableCredentialBinding => ({
     ...binding,
     workspaceId,
   });
+  const withinScope = <T>(operation: () => Promise<T>): Promise<T> => {
+    if (!scope.canStart())
+      return Promise.reject(
+        new CredentialVaultError(
+          "CREDENTIAL_INVALID",
+          "Credential access scope has ended.",
+        ),
+      );
+    let operationPromise: Promise<T>;
+    try {
+      operationPromise = operation();
+    } catch {
+      operationPromise = Promise.reject(
+        new CredentialVaultError(
+          "CREDENTIAL_STORAGE_UNAVAILABLE",
+          "Credential operation could not be completed.",
+        ),
+      );
+    }
+    const safePromise = operationPromise.catch((error: unknown) => {
+      if (error instanceof CredentialVaultError) throw error;
+      throw new CredentialVaultError(
+        "CREDENTIAL_STORAGE_UNAVAILABLE",
+        "Credential operation could not be completed.",
+      );
+    });
+    return scope.track(safePromise);
+  };
   return {
-    store: (binding, payload) => vault.store(tx, bind(binding), payload, actor),
+    store: (binding, payload) =>
+      withinScope(() => vault.store(tx, bind(binding), payload, actor)),
     load: (binding, credentialRef) =>
-      vault.load(tx, bind(binding), credentialRef, actor),
+      withinScope(() => vault.load(tx, bind(binding), credentialRef, actor)),
     rotate: (binding, credentialRef, expectedRevision) =>
-      vault.rotate(tx, bind(binding), credentialRef, expectedRevision, actor),
+      withinScope(() =>
+        vault.rotate(tx, bind(binding), credentialRef, expectedRevision, actor),
+      ),
     replace: (binding, credentialRef, expectedRevision, payload) =>
-      vault.replace(
-        tx,
-        bind(binding),
-        credentialRef,
-        expectedRevision,
-        payload,
-        actor,
+      withinScope(() =>
+        vault.replace(
+          tx,
+          bind(binding),
+          credentialRef,
+          expectedRevision,
+          payload,
+          actor,
+        ),
       ),
     revoke: (binding, credentialRef) =>
-      vault.revoke(tx, bind(binding), credentialRef, actor),
+      withinScope(() => vault.revoke(tx, bind(binding), credentialRef, actor)),
   };
 }
 
@@ -96,6 +182,48 @@ export type ServiceCredentialContext = Readonly<{
   context: ServiceWorkspaceContext;
 }>;
 
+async function runScoped<T, TContext extends { vault: ScopedCredentialVault }>(
+  input: {
+    tx: AppTx;
+    workspaceId: string;
+    actor: CredentialAuditActor;
+    keyring: KeyringPort;
+    options: { activeKeyId?: string; now?: () => Date };
+    context: Omit<TContext, "vault">;
+    run: (context: TContext) => Promise<T>;
+  },
+): Promise<T> {
+  const scope = createScopeController();
+  let value: T | undefined;
+  let callbackFailure: unknown;
+  try {
+    try {
+      value = await input.run({
+        ...input.context,
+        vault: scoped(
+          input.tx,
+          input.workspaceId,
+          input.actor,
+          input.keyring,
+          input.options,
+          scope,
+        ),
+      } as TContext);
+    } catch (error) {
+      callbackFailure = error;
+    }
+    try {
+      await scope.drain();
+    } catch (error) {
+      if (callbackFailure === undefined) callbackFailure = error;
+    }
+    if (callbackFailure !== undefined) throw callbackFailure;
+    return value as T;
+  } finally {
+    scope.close();
+  }
+}
+
 /**
  * Every exposed credential operation is bound to Identity's current, locked
  * workspace transaction. Consumers can keep their own writes atomic by using
@@ -106,6 +234,36 @@ export function createCredentialVault(
   options: { activeKeyId?: string; now?: () => Date } = {},
 ) {
   return {
+    /**
+     * Bind an existing caller-owned transaction to the genuine Identity actor
+     * and current locked membership. The caller owns transaction lifetime;
+     * this method never opens or commits a nested transaction.
+     */
+    withAuthorizedTransaction<T>(
+      tx: AppTx,
+      actor: Actor,
+      workspaceId: string,
+      required: "member" | "owner",
+      run: (context: WorkspaceCredentialContext) => Promise<T>,
+    ): Promise<T> {
+      return (async () => {
+        const context = await requireWorkspaceInTransaction(
+          tx,
+          actor,
+          workspaceId,
+          required,
+        );
+        return runScoped({
+          tx,
+          workspaceId: context.workspaceId,
+          actor: { actorUserId: actor.userId, actorKind: "user" },
+          keyring,
+          options,
+          context: { tx, context },
+          run,
+        });
+      })();
+    },
     withWorkspace<T>(
       actor: Actor,
       workspaceId: string,
@@ -113,16 +271,14 @@ export function createCredentialVault(
       run: (context: WorkspaceCredentialContext) => Promise<T>,
     ): Promise<T> {
       return withWorkspaceMutation(actor, workspaceId, required, (tx, context) =>
-        run({
+        runScoped({
           tx,
-          context,
-          vault: scoped(
-            tx,
-            context.workspaceId,
-            { actorUserId: actor.userId, actorKind: "user" },
-            keyring,
-            options,
-          ),
+          workspaceId: context.workspaceId,
+          actor: { actorUserId: actor.userId, actorKind: "user" },
+          keyring,
+          options,
+          context: { tx, context },
+          run,
         }),
       );
     },
@@ -137,16 +293,14 @@ export function createCredentialVault(
         job,
         required,
         (tx, context) =>
-          run({
+          runScoped({
             tx,
-            context,
-            vault: scoped(
-              tx,
-              context.workspaceId,
-              { actorUserId: null, actorKind: "system" },
-              keyring,
-              options,
-            ),
+            workspaceId: context.workspaceId,
+            actor: { actorUserId: null, actorKind: "system" },
+            keyring,
+            options,
+            context: { tx, context },
+            run,
           }),
       );
     },

@@ -11,6 +11,7 @@ import { PublishingRepository } from "./repository";
 const migrationPath = fileURLToPath(
   new URL("../../../../drizzle/0007_publishing.sql", import.meta.url),
 );
+const workspaceId = "00000000-0000-4000-8000-000000000001";
 const databases: PGlite[] = [];
 
 async function database() {
@@ -44,6 +45,26 @@ describe("Publishing reserved migration 0007 in PGlite", () => {
     await expect(
       db.exec(`INSERT INTO publishing_policies(workspace_id,account_id,mode,daily_limit)
       VALUES ('00000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','tiktok_inbox',11)`),
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`INSERT INTO publishing_credential_vault(workspace_id,provider,purpose,subject_ref,key_id,sealed_payload)
+        VALUES ('00000000-0000-4000-8000-000000000001','provider','unknown-purpose','subject:1','key-v1',decode(repeat('00',29),'hex'))`),
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`INSERT INTO publishing_credential_vault(workspace_id,provider,purpose,subject_ref,key_id,sealed_payload)
+        VALUES ('00000000-0000-4000-8000-000000000001','provider','advertising','subject:1','key with spaces',decode(repeat('00',29),'hex'))`),
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`INSERT INTO publishing_credential_vault(workspace_id,provider,purpose,subject_ref,key_id,payload_version,sealed_payload)
+        VALUES ('00000000-0000-4000-8000-000000000001','provider','advertising','subject:1','key-v1',2,decode(repeat('00',29),'hex'))`),
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`INSERT INTO publishing_credential_vault(workspace_id,provider,purpose,subject_ref,key_id,revision,sealed_payload)
+        VALUES ('00000000-0000-4000-8000-000000000001','provider','advertising','subject:1','key-v1',0,decode(repeat('00',29),'hex'))`),
+    ).rejects.toThrow();
+    await expect(
+      db.exec(`INSERT INTO publishing_credential_vault(workspace_id,provider,purpose,subject_ref,key_id,sealed_payload)
+        VALUES ('00000000-0000-4000-8000-000000000001','provider','advertising','subject:1','key-v1',decode(repeat('00',28),'hex'))`),
     ).rejects.toThrow();
     await expect(
       db.exec(`INSERT INTO publishing_accounts(workspace_id,provider,provider_subject,display_name)
@@ -276,8 +297,26 @@ describe("Publishing reserved migration 0007 in PGlite", () => {
     expect(result.first.sequence).toBe(BigInt(1));
     expect(result.second.sequence).toBe(BigInt(2));
     expect(result.duplicate.duplicate).toBe(true);
-    expect(result.feed.map((event) => event.state)).toEqual(["processing", "public"]);
-    expect(result.feed.map((event) => event.sequence)).toEqual([BigInt(1), BigInt(2)]);
+    expect(result.feed.resyncRequired).toBe(false);
+    expect(result.feed.events.map((event) => event.state)).toEqual(["processing", "public"]);
+    expect(result.feed.events.map((event) => event.sequence)).toEqual([BigInt(1), BigInt(2)]);
+    await orm.transaction((tx) =>
+      new PublishingRepository(tx as unknown as AppTx, workspaceId).pruneFeed({
+        beforeSequence: BigInt(2),
+      }),
+    );
+    const resync = await orm.transaction((tx) =>
+      new PublishingRepository(tx as unknown as AppTx, workspaceId).listFeed({
+        after: BigInt(0),
+        limit: 10,
+      }),
+    );
+    expect(resync).toMatchObject({
+      resyncRequired: true,
+      watermark: BigInt(2),
+      events: [],
+    });
+    expect(resync.snapshot).toHaveLength(1);
     const current = await db.query<{ visibility: string }>(
       `SELECT o.visibility FROM publishing_operation_current c
        JOIN publishing_operation_observations o ON o.workspace_id=c.workspace_id
@@ -289,5 +328,62 @@ describe("Publishing reserved migration 0007 in PGlite", () => {
       "SELECT count(*)::int AS count FROM publishing_operation_observations",
     );
     expect(count.rows[0]?.count).toBe(2);
+  });
+
+  it("fences durable jobs and never reclaims an expired effectful lease", async () => {
+    const db = await database();
+    await db.exec(`
+      INSERT INTO publishing_placements(id,workspace_id,request_key,request_digest,created_by,state)
+      VALUES ('20000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','draft','00000000-0000-4000-8000-000000000002','scheduled');
+      INSERT INTO publishing_jobs(id,workspace_id,placement_id,initiator_user_id,not_before)
+      VALUES ('50000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','2026-10-25T00:00:00Z');
+    `);
+    const orm = drizzlePglite(db, { schema });
+    const repo = new PublishingRepository(
+      orm as unknown as AppTx,
+      "00000000-0000-4000-8000-000000000001",
+    );
+    const now = new Date("2026-10-25T00:00:01Z");
+    const claimed = await repo.claimJob({
+      jobId: "50000000-0000-4000-8000-000000000001",
+      now,
+      leaseUntil: new Date("2026-10-25T00:01:00Z"),
+    });
+    expect(claimed?.fence).toBe(1);
+    expect(
+      await repo.markJobEffectStarted({
+        jobId: claimed!.id,
+        fence: claimed!.fence,
+        now,
+      }),
+    ).toBe(true);
+    const expired = new Date("2026-10-25T00:02:00Z");
+    expect(
+      await repo.claimJob({
+        jobId: claimed!.id,
+        now: expired,
+        leaseUntil: new Date("2026-10-25T00:03:00Z"),
+      }),
+    ).toBeNull();
+    const persisted = await db.query<{ status: string; reason: string }>(
+      "SELECT status,reason FROM publishing_jobs WHERE id=$1",
+      [claimed!.id],
+    );
+    expect(persisted.rows).toEqual([
+      { status: "attention", reason: "effect_requires_reconciliation" },
+    ]);
+    await repo.recordStaleEvidence({
+      jobId: claimed!.id,
+      fence: claimed!.fence,
+      evidenceDigest: "provider-evidence-sha256",
+      redactedEvidence: { phase: "status_lookup", outcome: "processing" },
+    });
+    const evidence = await db.query<{ redacted_evidence: unknown }>(
+      "SELECT redacted_evidence FROM publishing_evidence_inbox WHERE job_id=$1",
+      [claimed!.id],
+    );
+    expect(evidence.rows).toEqual([
+      { redacted_evidence: { phase: "status_lookup", outcome: "processing" } },
+    ]);
   });
 });

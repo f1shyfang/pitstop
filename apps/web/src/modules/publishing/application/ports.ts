@@ -1,5 +1,21 @@
 import type { AppTx } from "@/lib/db";
+import type { Actor } from "@/lib/auth/actor";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
+import type { ServiceCapability, ServiceWorkspaceContext } from "@/lib/jobs/service";
 import type { PublishingMode } from "../contracts";
+
+export type PublishingOwnerContext =
+  | Readonly<{
+      kind: "user";
+      actor: Actor;
+      workspace: WorkspaceContext;
+    }>
+  | Readonly<{
+      kind: "service";
+      capability: ServiceCapability;
+      workspace: ServiceWorkspaceContext;
+      persistedJob: Readonly<{ jobId: string; fence: number }>;
+    }>;
 
 export type CreativeReadyMedia = Readonly<{
   workspaceId: string;
@@ -12,83 +28,114 @@ export type CreativeReadyMedia = Readonly<{
   mandatoryDisclosures: readonly string[];
   disclosurePolicyRevision: number;
   executionApprovalId: string;
+  assetVersion: string;
+  immutableObjectVersion: string;
+  provenance: Readonly<{
+    sourceId: string;
+    sourceRevision: number;
+    approvalId: string;
+    approvalDigest: string;
+  }>;
 }>;
 
 export type CreativePort = Readonly<{
-  requireReadyMedia(
+  loadReadyVersion(
     tx: AppTx,
-    input: { workspaceId: string; creativeVersionId: string; mediaId: string },
-  ): Promise<CreativeReadyMedia>;
-  retainForPlacement(
-    tx: AppTx,
+    context: PublishingOwnerContext,
     input: {
-      workspaceId: string;
-      placementId: string;
-      mediaId: string;
       creativeVersionId: string;
+      assetId: string;
+      assetVersion: string;
+      requiredUsage: "publishing_video";
+    },
+  ): Promise<CreativeReadyMedia>;
+  retain(
+    tx: AppTx,
+    context: PublishingOwnerContext,
+    input: {
+      placementId: string;
+      revision: number;
+      assetId: string;
+      assetVersion: string;
     },
   ): Promise<void>;
-  releasePlacementRetention(
+  release(
     tx: AppTx,
-    input: { workspaceId: string; placementId: string },
+    context: PublishingOwnerContext,
+    input: { placementId: string; revision: number; assetId: string; assetVersion: string },
   ): Promise<void>;
-  readMediaRange(input: {
-    workspaceId: string;
-    mediaId: string;
+  openMediaRange(
+    context: PublishingOwnerContext,
+    input: {
+    assetId: string;
+    assetVersion: string;
     start: number;
     endExclusive: number;
-  }): Promise<Uint8Array>;
+    },
+  ): Promise<Readonly<{
+    bytes: Uint8Array;
+    totalBytes: number;
+    checksumSha256: string;
+    contentType: "video/mp4";
+  }>>;
 }>;
 
 export type PlanningPort = Readonly<{
   requireCampaign(
     tx: AppTx,
-    input: { workspaceId: string; campaignId: string },
+    context: PublishingOwnerContext,
+    input: { campaignId: string },
   ): Promise<{ id: string; revision: number }>;
 }>;
 
 export type BillingPort = Readonly<{
-  checkCanConnect(
+  requirePublishingEntitlementInTransaction(
     tx: AppTx,
-    workspaceId: string,
-  ): Promise<{ allowed: boolean; reason: string | null }>;
-  reserveConnection(
+    context: WorkspaceContext,
+  ): Promise<PublishingCapacityDecision>;
+  reserveSocialConnectionInTransaction(
     tx: AppTx,
-    input: { operationId: string; workspaceId: string; provider: string },
-  ): Promise<{ reservationId: string }>;
-  commitConnection(
+    context: WorkspaceContext,
+    input: { connectionId: string; reservationKey: string },
+  ): Promise<{
+    allocationId: string;
+    connectionId: string;
+    state: "pending" | "live";
+    replay: boolean;
+  }>;
+  confirmSocialConnectionInTransaction(
     tx: AppTx,
-    input: { operationId: string; reservationId: string; accountId: string },
-  ): Promise<void>;
-  releaseConnection(
+    evidence: SocialConnectionEvidence,
+  ): Promise<{ allocationId: string; state: string; replay: boolean }>;
+  definitiveSocialConnectionFailureInTransaction(
     tx: AppTx,
-    input: { operationId: string; reservationId: string; reason: string },
-  ): Promise<void>;
-  checkCanPublish(
+    evidence: SocialConnectionEvidence,
+  ): Promise<{ allocationId: string; state: string; replay: boolean }>;
+  releaseSocialConnectionInTransaction(
     tx: AppTx,
-    input: { workspaceId: string; accountId: string; mode: PublishingMode },
-  ): Promise<{ allowed: boolean; reason: string | null }>;
-  reserveDelivery(
-    tx: AppTx,
-    input: {
-      operationId: string;
-      workspaceId: string;
-      placementId: string;
-      mode: PublishingMode;
-    },
-  ): Promise<{ reservationId: string }>;
-  captureDelivery(
-    tx: AppTx,
-    input: {
-      operationId: string;
-      reservationId: string;
-      evidenceDigest: string;
-    },
-  ): Promise<void>;
-  releaseDelivery(
-    tx: AppTx,
-    input: { operationId: string; reservationId: string; reason: string },
-  ): Promise<void>;
+    evidence: SocialConnectionEvidence,
+  ): Promise<{ allocationId: string; state: string; replay: boolean }>;
+}>;
+
+export type BillingAuthorizationContext = Readonly<{
+  actorId: string;
+  workspaceId: string;
+  role: "member" | "owner";
+  membershipVersion: string;
+  ownershipVersion: string;
+}>;
+export type PublishingCapacityDecision = Readonly<{
+  decision: "allowed";
+  capability: "publishing.publish";
+  meter: "social_connections";
+  cap: string;
+  used: string;
+}>;
+export type SocialConnectionEvidence = Readonly<{
+  connectionId: string;
+  workspaceId: string;
+  evidenceId: string;
+  authority: string;
 }>;
 
 export type KeyringPort = Readonly<{
@@ -107,12 +154,23 @@ export type ConnectionProtocolPort = Readonly<{
     expiresAt: string | null;
     scopes: readonly string[];
   }>;
-  discoverAccounts(input: { accessToken: string }): Promise<
+  discoverAccounts(input: {
+    accessToken: string;
+    refreshToken: string | null;
+    scopes: readonly string[];
+    expiresAt: string | null;
+  }): Promise<
     readonly {
       providerSubject: string;
       displayName: string;
       handle: string | null;
       capabilities: Readonly<Record<string, boolean>>;
+      credential: Readonly<{
+        accessToken: string;
+        refreshToken: string | null;
+        scopes: readonly string[];
+        expiresAt: string | null;
+      }>;
     }[]
   >;
   revoke(input: { token: string }): Promise<void>;
@@ -123,4 +181,20 @@ export type PublishingOwnerPorts = Readonly<{
   planning: PlanningPort | null;
   billing: BillingPort | null;
   keyring: KeyringPort | null;
+  performance: PerformanceAccountPort | null;
+}>;
+
+export type PerformanceAccountPort = Readonly<{
+  resolve(
+    tx: AppTx,
+    context: PublishingOwnerContext,
+    input: { sourceId: string },
+  ): Promise<Readonly<{
+    sourceId: string;
+    provider: string;
+    externalAccountId: string;
+    accessToken: string;
+    apiVersion: string;
+    reportingTimeZone: string;
+  }> | null>;
 }>;

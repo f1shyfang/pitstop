@@ -5,13 +5,16 @@ import {
   publishingAccounts,
   publishingFeedEvents,
   publishingFeedHeads,
-  publishingCredentials,
+  publishingCredentialVault,
   publishingOperationCurrent,
   publishingOperationHeaders,
   publishingOperationObservations,
   publishingPlacements,
   publishingPlatformRequests,
   publishingPolicies,
+  publishingOAuthFlows,
+  publishingJobs,
+  publishingEvidenceInbox,
 } from "./schema";
 
 export class PublishingRepository {
@@ -30,16 +33,19 @@ export class PublishingRepository {
         status: publishingAccounts.status,
         grantedScopes: publishingAccounts.grantedScopes,
         modeCapabilities: publishingAccounts.modeCapabilities,
-        credentialKeyId: publishingCredentials.keyId,
-        credentialExpiresAt: publishingCredentials.expiresAt,
-        credentialRevokedAt: publishingCredentials.revokedAt,
+        credentialKeyId: publishingCredentialVault.keyId,
+        credentialExpiresAt: publishingCredentialVault.expiresAt,
+        credentialRevokedAt: publishingCredentialVault.revokedAt,
       })
       .from(publishingAccounts)
       .leftJoin(
-        publishingCredentials,
+        publishingCredentialVault,
         and(
-          eq(publishingCredentials.workspaceId, publishingAccounts.workspaceId),
-          eq(publishingCredentials.id, publishingAccounts.credentialId),
+          eq(publishingCredentialVault.workspaceId, publishingAccounts.workspaceId),
+          eq(publishingCredentialVault.id, publishingAccounts.credentialId),
+          eq(publishingCredentialVault.provider, publishingAccounts.provider),
+          eq(publishingCredentialVault.purpose, "publishing"),
+          eq(publishingCredentialVault.subjectRef, publishingAccounts.id),
         ),
       )
       .where(eq(publishingAccounts.workspaceId, this.workspaceId))
@@ -179,7 +185,35 @@ export class PublishingRepository {
   }
 
   async listFeed(input: { after: bigint; limit: number }) {
-    return this.tx
+    const [head] = await this.tx
+      .select({
+        nextSequence: publishingFeedHeads.nextSequence,
+        oldestSequence: publishingFeedHeads.oldestSequence,
+      })
+      .from(publishingFeedHeads)
+      .where(eq(publishingFeedHeads.workspaceId, this.workspaceId))
+      .limit(1);
+    const watermark = head ? head.nextSequence - BigInt(1) : BigInt(0);
+    const oldest = head?.oldestSequence ?? BigInt(1);
+    if (input.after < oldest - BigInt(1)) {
+      const snapshot = await this.tx
+        .select({
+          id: publishingPlacements.id,
+          state: publishingPlacements.state,
+          reason: publishingPlacements.reason,
+          updatedAt: publishingPlacements.updatedAt,
+        })
+        .from(publishingPlacements)
+        .where(eq(publishingPlacements.workspaceId, this.workspaceId))
+        .orderBy(desc(publishingPlacements.updatedAt));
+      return {
+        resyncRequired: true as const,
+        watermark,
+        events: [],
+        snapshot,
+      };
+    }
+    const events = await this.tx
       .select({
         sequence: publishingFeedEvents.sequence,
         placementId: publishingFeedEvents.placementId,
@@ -196,6 +230,34 @@ export class PublishingRepository {
       )
       .orderBy(publishingFeedEvents.sequence)
       .limit(input.limit);
+    return { resyncRequired: false as const, watermark, events, snapshot: null };
+  }
+
+  async pruneFeed(input: { beforeSequence: bigint }) {
+    const [head] = await this.tx
+      .select({ nextSequence: publishingFeedHeads.nextSequence })
+      .from(publishingFeedHeads)
+      .where(eq(publishingFeedHeads.workspaceId, this.workspaceId))
+      .limit(1);
+    const maxWatermark = head ? head.nextSequence : BigInt(1);
+    const safeBefore =
+      input.beforeSequence > maxWatermark ? maxWatermark : input.beforeSequence;
+    await this.tx
+      .delete(publishingFeedEvents)
+      .where(
+        and(
+          eq(publishingFeedEvents.workspaceId, this.workspaceId),
+          sql`${publishingFeedEvents.sequence} < ${safeBefore}`,
+        ),
+      );
+    await this.tx
+      .insert(publishingFeedHeads)
+      .values({ workspaceId: this.workspaceId, nextSequence: BigInt(1), oldestSequence: safeBefore })
+      .onConflictDoUpdate({
+        target: publishingFeedHeads.workspaceId,
+        set: { oldestSequence: safeBefore },
+      });
+    return { oldestSequence: safeBefore };
   }
 
   async createDraft(input: {
@@ -254,6 +316,206 @@ export class PublishingRepository {
       });
     if (!request) throw new Error("Platform request was not persisted.");
     return request;
+  }
+
+  async createOAuthFlow(input: {
+    id: string;
+    actorUserId: string;
+    provider: "tiktok" | "instagram" | "youtube" | "linkedin";
+    stateHash: string;
+    reservationKey: string;
+    expiresAt: Date;
+  }) {
+    const [flow] = await this.tx
+      .insert(publishingOAuthFlows)
+      .values({
+        id: input.id,
+        workspaceId: this.workspaceId,
+        actorUserId: input.actorUserId,
+        provider: input.provider,
+        stateHash: input.stateHash,
+        status: "pending",
+        reservationKey: input.reservationKey,
+        expiresAt: input.expiresAt,
+      })
+      .returning({ id: publishingOAuthFlows.id });
+    if (!flow) throw new Error("OAuth connection state was not persisted.");
+    return flow;
+  }
+
+  async findOAuthFlow(stateHash: string) {
+    const [flow] = await this.tx
+      .select()
+      .from(publishingOAuthFlows)
+      .where(
+        and(
+          eq(publishingOAuthFlows.workspaceId, this.workspaceId),
+          eq(publishingOAuthFlows.stateHash, stateHash),
+        ),
+      )
+      .limit(1);
+    return flow ?? null;
+  }
+
+  /** Atomically consumes the state and grants one short exchange lease. */
+  async claimOAuthFlow(input: {
+    stateHash: string;
+    actorUserId: string;
+    provider: string;
+    now: Date;
+    leaseUntil: Date;
+  }) {
+    const [claimed] = await this.tx
+      .update(publishingOAuthFlows)
+      .set({ status: "exchanging", leaseUntil: input.leaseUntil })
+      .where(
+        and(
+          eq(publishingOAuthFlows.workspaceId, this.workspaceId),
+          eq(publishingOAuthFlows.stateHash, input.stateHash),
+          eq(publishingOAuthFlows.actorUserId, input.actorUserId),
+          eq(publishingOAuthFlows.provider, input.provider),
+          eq(publishingOAuthFlows.status, "pending"),
+          sql`${publishingOAuthFlows.expiresAt} > ${input.now}`,
+        ),
+      )
+      .returning();
+    return claimed ?? null;
+  }
+
+  async transitionOAuthFlow(input: {
+    flowId: string;
+    expectedStatus: string;
+    status: string;
+    leaseUntil?: Date | null;
+    encryptedCandidate?: Buffer | null;
+  }) {
+    const values: {
+      status: string;
+      leaseUntil?: Date | null;
+      encryptedCandidate?: Buffer | null;
+    } = { status: input.status };
+    if (input.leaseUntil !== undefined) values.leaseUntil = input.leaseUntil;
+    if (input.encryptedCandidate !== undefined)
+      values.encryptedCandidate = input.encryptedCandidate;
+    const [updated] = await this.tx
+      .update(publishingOAuthFlows)
+      .set(values)
+      .where(
+        and(
+          eq(publishingOAuthFlows.workspaceId, this.workspaceId),
+          eq(publishingOAuthFlows.id, input.flowId),
+          eq(publishingOAuthFlows.status, input.expectedStatus),
+        ),
+      )
+      .returning({ id: publishingOAuthFlows.id });
+    return Boolean(updated);
+  }
+
+  /** Claim one eligible job. The enclosing Identity helper must lock workspace first. */
+  async claimJob(input: { jobId: string; now: Date; leaseUntil: Date }) {
+    const [job] = await this.tx
+      .update(publishingJobs)
+      .set({
+        status: "leased",
+        leaseUntil: input.leaseUntil,
+        fence: sql`${publishingJobs.fence} + 1`,
+        attempts: sql`${publishingJobs.attempts} + 1`,
+      })
+      .where(
+        and(
+          eq(publishingJobs.workspaceId, this.workspaceId),
+          eq(publishingJobs.id, input.jobId),
+          sql`${publishingJobs.notBefore} <= ${input.now}`,
+          sql`${publishingJobs.effectStartedAt} IS NULL`,
+          sql`(${publishingJobs.status} IN ('ready','waiting') OR (${publishingJobs.status} = 'leased' AND ${publishingJobs.leaseUntil} <= ${input.now}))`,
+        ),
+      )
+      .returning({
+        id: publishingJobs.id,
+        placementId: publishingJobs.placementId,
+        initiatorUserId: publishingJobs.initiatorUserId,
+        kind: publishingJobs.jobKind,
+        fence: publishingJobs.fence,
+      });
+    if (job) return job;
+    // A crashed worker with an effect marker must be reconciled, never re-sent.
+    await this.tx
+      .update(publishingJobs)
+      .set({ status: "attention", reason: "effect_requires_reconciliation" })
+      .where(
+        and(
+          eq(publishingJobs.workspaceId, this.workspaceId),
+          eq(publishingJobs.id, input.jobId),
+          eq(publishingJobs.status, "leased"),
+          sql`${publishingJobs.leaseUntil} <= ${input.now}`,
+          sql`${publishingJobs.effectStartedAt} IS NOT NULL`,
+        ),
+      );
+    return null;
+  }
+
+  /** Commit this marker before making any provider request. */
+  async markJobEffectStarted(input: { jobId: string; fence: number; now: Date }) {
+    const [job] = await this.tx
+      .update(publishingJobs)
+      .set({ effectStartedAt: input.now })
+      .where(
+        and(
+          eq(publishingJobs.workspaceId, this.workspaceId),
+          eq(publishingJobs.id, input.jobId),
+          eq(publishingJobs.fence, input.fence),
+          eq(publishingJobs.status, "leased"),
+          sql`${publishingJobs.leaseUntil} > ${input.now}`,
+          sql`${publishingJobs.effectStartedAt} IS NULL`,
+        ),
+      )
+      .returning({ id: publishingJobs.id });
+    return Boolean(job);
+  }
+
+  async finishJob(input: {
+    jobId: string;
+    fence: number;
+    status: "waiting" | "complete" | "attention";
+    reason: string | null;
+    notBefore?: Date;
+  }) {
+    const [job] = await this.tx
+      .update(publishingJobs)
+      .set({
+        status: input.status,
+        reason: input.reason,
+        leaseUntil: null,
+        ...(input.notBefore ? { notBefore: input.notBefore } : {}),
+      })
+      .where(
+        and(
+          eq(publishingJobs.workspaceId, this.workspaceId),
+          eq(publishingJobs.id, input.jobId),
+          eq(publishingJobs.fence, input.fence),
+          eq(publishingJobs.status, "leased"),
+        ),
+      )
+      .returning({ id: publishingJobs.id });
+    return Boolean(job);
+  }
+
+  async recordStaleEvidence(input: {
+    jobId: string;
+    fence: number;
+    evidenceDigest: string;
+    redactedEvidence: Record<string, unknown>;
+  }) {
+    await this.tx
+      .insert(publishingEvidenceInbox)
+      .values({
+        workspaceId: this.workspaceId,
+        jobId: input.jobId,
+        fence: input.fence,
+        evidenceDigest: input.evidenceDigest,
+        redactedEvidence: input.redactedEvidence,
+      })
+      .onConflictDoNothing();
   }
 
   async listPolicies() {

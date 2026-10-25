@@ -32,6 +32,7 @@ const allowedOrigins: Readonly<Record<ProviderName, readonly string[]>> = {
   ],
   instagram: ["https://graph.facebook.com"],
   youtube: [
+    "https://oauth2.googleapis.com",
     "https://youtube.googleapis.com",
     "https://www.googleapis.com",
     "https://upload.youtube.com",

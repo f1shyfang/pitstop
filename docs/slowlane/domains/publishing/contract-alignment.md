@@ -49,3 +49,36 @@ Inspected exact owner objects: Creative `96d980050dcdb9ee88716a030f218f45e7761f5
 4. Planning changes its owned Agent/PostLabels UI to the agreed authoritative Publishing policy/defaults path; supply its account/calendar consumer bindings. Publishing ordinary persistent CRUD and provider protocol tests continue independently throughout.
 
 No code changes or tests were performed for this read-only alignment. Owner branches may advance; re-read their exact exported facade before binding. Reviewed PRD/spec/plan remain untouched.
+
+## Updated Billing capacity checkpoint (2026-10-25)
+
+Billing's newer inspected checkpoint `origin/MichaelF/slowlane-billing@252abe6` supersedes the earlier “no publishing capacity” section. It exports `createPublishingCapacity(auth)` from `application/publishing-capacity.ts`, with same-supplied-transaction methods `requirePublishingEntitlementInTransaction`, `reserveSocialConnectionInTransaction`, `confirmSocialConnectionInTransaction`, `definitiveSocialConnectionFailureInTransaction`, and `releaseSocialConnectionInTransaction`. Organic publication has an explicit entitlement/admission decision and is **not** priced through the credit ledger. Social capacity reserves and reconciles connection slots against the approved catalog's `social_connections` meter.
+
+The typed binding remains an integration blocker until Billing exposes a real producer authority adapter. `PublishingCapacityAuthorization` needs `lockAuthorizedBillingScope`, `authorizeOperation`, and `authorizeSocialConnectionEvidence` on Billing's `BillingTransaction`. Billing's `WorkspaceContext` also carries `membershipVersion` and `ownershipVersion`, while current Identity `WorkspaceContext` only carries actor/workspace/role. Its `contextFromIdentity`/`withCurrentScope` helpers are private and open another transaction. Root is adding a same-AppTx Identity authorization helper; Billing must compose it into an exported authorization facade and derive actual membership/ownership versions in that same supplied transaction. Publishing must then provide persisted connection/evidence validation for `authorizeSocialConnectionEvidence`. Do not fabricate version values, reuse private SQL translators, or open a nested Billing transaction.
+
+Publishing's owned `application/ports.ts` now names the exact capacity method semantics; production imports remain pending the owner source merge and concrete authority producer. Delivery execution remains unpriced absent a reviewed owner billability result; daily automation allowance remains Publishing's own audited server limit.
+# Publishing consumer contract — current handoff
+
+The owned source contract is `apps/web/src/modules/publishing/application/ports.ts`. This amendment freezes exact consumers for Creative, Billing, and Performance; it does not copy or implement those owners' services.
+
+## Creative
+
+`CreativePort` now requires:
+
+- `loadReadyVersion(tx, verifiedContext, {creativeVersionId, assetId, assetVersion, requiredUsage:'publishing_video'})` returning the measured ready manifest plus immutable version, checksum, source revision, execution approval, mandatory disclosures, provenance ID/revision, and approval digest.
+- `retain(tx, verifiedContext, {placementId, revision, assetId, assetVersion})` and matching `release(...)`, in the caller's AppTx, so reviewed assets remain available for active placements and are released on terminal cleanup.
+- Server-only `openMediaRange(verifiedContext, {assetId, assetVersion, start, endExclusive})` returning bounded bytes with total size, exact checksum, and `video/mp4` content type. It must verify the exact immutable ready version and never return object keys or signed URLs.
+
+The fetched Creative 1b91bdc generic `createCreativeAssetPort().withReadyAssets(tx, requests, persist)` is a real supplied-AppTx readiness/locking primitive. Its manifest includes measured MIME/size/checksum and immutable object key/version. It does not expose publishing retention or a scoped byte-range reader, and does not supply the provenance/approval fields above. Creative must add this consumer facade using `withReadyAssets` and its existing immutable storage reader; Publishing will not copy storage code or use `privatePreview` for provider upload.
+
+`PublishingOwnerContext` is a discriminated union of the genuine Identity `WorkspaceContext` + `Actor`, or `ServiceWorkspaceContext` + actual `ServiceCapability` + persisted job ID/fence. No actor IDs are synthesized.
+
+## Billing
+
+`BillingPort` is defined against actual `createPublishingCapacity` operation semantics: require `publishing.publish` entitlement, reserve/confirm/definitive-failure/release social connection occupancy with stable connection/reservation UUIDs, and confirm only persisted evidence. Organic publication has no invented credit price.
+
+The currently published Billing implementation expects a version-bearing internal `BillingWorkspaceContext`, while Identity's genuine `WorkspaceContext` does not expose membership or ownership versions. Billing must publish a supplied-AppTx facade that accepts the genuine `WorkspaceContext` and derives/checks its own current authority without opening another transaction or accepting caller-supplied fabricated revisions. Service settlement must use persisted job/connection evidence and an actual service capability. Until that export is integrated, connection-capacity operations remain unavailable; do not synthesize the version strings.
+
+## Performance
+
+`PerformanceAccountPort.resolve(tx, verifiedContext, {sourceId})` is a server-only lookup bound to the current genuine user/service authority and same AppTx. It returns the exact consented source/provider/external account and server credential for reporting, or `null`. Root's current Performance export takes IDs only and needs a genuine Actor/service-context overload before Publishing can bind it. The owned UI may import the existing `AttributionConsent()` client component separately; no analytics or tracking pipeline is implied.

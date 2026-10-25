@@ -5,11 +5,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as schemaExports from "@/lib/db/schema";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import {
   bootstrapWithDb,
   createWorkspaceWithDb,
 } from "@/modules/identity/application/core";
 import { updateActorPreferences } from "@/modules/identity/application/preferences";
+import { runInvitationDeliveriesWithDb } from "@/modules/identity/application/run-deliveries";
 import { userId } from "@/modules/identity/domain/ids";
 
 const connectionString = process.env.TEST_DATABASE_URL_UNPOOLED;
@@ -63,10 +65,11 @@ const native = describe.skipIf(!connectionString)(
         );
       await runMigration(await read("0000_create_users.sql"));
       await runMigration(await read("0001_sudden_salo.sql"));
+      await db`insert into users (id,email) values (${firstLegacy},'legacy@example.test')`;
       let migration = await read("0002_identity_foundation.sql");
       migration = migration.replaceAll('"public".', `"${schema}".`);
       await runMigration(migration);
-      await db`insert into users (id,email) values (${firstLegacy},'legacy@example.test'),(${secondLegacy},'legacy@example.test')`;
+      await db`insert into users (id,email) values (${secondLegacy},'legacy@example.test')`;
       await db`insert into users (id,clerk_user_id,email) values (${owner},'user_owner_test','owner@example.test')`;
       const options = {
         max: 1,
@@ -107,6 +110,7 @@ const native = describe.skipIf(!connectionString)(
         ),
       );
       expect(legacy.flat()).toHaveLength(2);
+      expect(legacy.flat().map((r) => r.id)).toContain(firstLegacy);
       expect(legacy.flat().map((r) => r.clerk_user_id)).toEqual([null, null]);
       const inserted =
         await db`insert into users (id,clerk_user_id,email) values (${linked},'user_legacy_collision','legacy@example.test') returning id`;
@@ -191,9 +195,11 @@ const native = describe.skipIf(!connectionString)(
     });
 
     it("serializes bootstrap repair against a concurrent preferences selection", async () => {
+      const isolatedOwner = "10000000-0000-4000-8000-000000000021";
+      await db`insert into users (id,clerk_user_id,email) values (${isolatedOwner},'user_bootstrap_owner','bootstrap-owner@example.test')`;
       const actor = {
-        userId: userId(owner),
-        clerkUserId: "user_owner_test",
+        userId: userId(isolatedOwner),
+        clerkUserId: "user_bootstrap_owner",
         sessionId: "session_test",
       } as Actor;
       const first = await createWorkspaceWithDb(serviceDbOne, actor, {
@@ -204,7 +210,7 @@ const native = describe.skipIf(!connectionString)(
         name: "Concurrent selected",
         operationId: "30000000-0000-4000-8000-000000000012",
       });
-      await db`update identity_preferences set selected_workspace_id=null,version=1 where user_id=${owner}`;
+      await db`update identity_preferences set selected_workspace_id=null,version=1 where user_id=${isolatedOwner}`;
 
       let notifyLocked!: () => void;
       const lockReached = new Promise<void>((resolve) => {
@@ -265,9 +271,92 @@ const native = describe.skipIf(!connectionString)(
         reason: { code: "CONFLICT" },
       });
       const [prefs] =
-        await db`select selected_workspace_id,version from identity_preferences where user_id=${owner}`;
+        await db`select selected_workspace_id,version from identity_preferences where user_id=${isolatedOwner}`;
       expect(prefs.selected_workspace_id).toBe(first.id);
       expect(prefs.version).toBe(2);
+    });
+
+    it("skips a busy workspace and makes progress on another queued delivery", async () => {
+      const actor = {
+        userId: userId(owner),
+        clerkUserId: "user_owner_test",
+        sessionId: "session_test",
+      } as Actor;
+      const busy = await createWorkspaceWithDb(serviceDbOne, actor, {
+        name: "Busy runner workspace",
+        operationId: "30000000-0000-4000-8000-000000000021",
+      });
+      const free = await createWorkspaceWithDb(serviceDbTwo, actor, {
+        name: "Free runner workspace",
+        operationId: "30000000-0000-4000-8000-000000000022",
+      });
+      const busyInvite = "40000000-0000-4000-8000-000000000021";
+      const freeInvite = "40000000-0000-4000-8000-000000000022";
+      await db`insert into identity_invitations
+        (id,workspace_id,email,created_by,key_id,nonce,token_hash,status,expires_at,attempt_sequence,delivery_status)
+        values
+        (${busyInvite},${busy.id},'busy@example.test',${owner},'key1','busy-nonce','busy-hash','pending',now()+interval '14 days',1,'queued'),
+        (${freeInvite},${free.id},'free@example.test',${owner},'key1','free-nonce','free-hash','pending',now()+interval '14 days',1,'queued')`;
+      await db`insert into identity_invitation_attempts
+        (workspace_id,invitation_id,sequence,status,requested_by,created_at)
+        values
+        (${busy.id},${busyInvite},1,'queued',${owner},now()-interval '2 minutes'),
+        (${free.id},${freeInvite},1,'queued',${owner},now()-interval '1 minute')`;
+
+      const previousToken = process.env.INTERNAL_JOB_TOKEN;
+      const previousScopes = process.env.INTERNAL_JOB_SCOPES;
+      process.env.INTERNAL_JOB_TOKEN = "native-runner-test-token-0123456789";
+      process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
+      let signalLocked!: () => void;
+      const locked = new Promise<void>((resolve) => {
+        signalLocked = resolve;
+      });
+      let releaseLock!: () => void;
+      const lockGate = new Promise<void>((resolve) => {
+        releaseLock = resolve;
+      });
+      const lockHolder = serviceClientOne.begin(async (tx) => {
+        await tx`select id from identity_workspaces where id=${busy.id} for update`;
+        signalLocked();
+        await lockGate;
+      });
+      try {
+        await locked;
+        const result = await runInvitationDeliveriesWithDb(
+          serviceDbTwo,
+          serviceCapabilityForCli("identity.jobs.run"),
+          { limit: 1 },
+          { configured: false, send: async () => ({ invitationId: "unused" }) },
+        );
+        expect(result.remaining).toBe(true);
+        const states = await db`
+          select id,delivery_status from identity_invitations
+          where id in (${busyInvite},${freeInvite}) order by id`;
+        expect(states).toEqual([
+          { id: busyInvite, delivery_status: "queued" },
+          { id: freeInvite, delivery_status: "unavailable" },
+        ]);
+        releaseLock();
+        await lockHolder;
+        const followup = await runInvitationDeliveriesWithDb(
+          serviceDbTwo,
+          serviceCapabilityForCli("identity.jobs.run"),
+          { limit: 1 },
+          { configured: false, send: async () => ({ invitationId: "unused" }) },
+        );
+        expect(followup.remaining).toBe(false);
+        const finalState = await db`
+          select delivery_status from identity_invitations where id=${busyInvite}`;
+        expect(finalState[0].delivery_status).toBe("unavailable");
+      } finally {
+        releaseLock();
+        await lockHolder;
+        if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+        else process.env.INTERNAL_JOB_TOKEN = previousToken;
+        if (previousScopes === undefined)
+          delete process.env.INTERNAL_JOB_SCOPES;
+        else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+      }
     });
   },
 );

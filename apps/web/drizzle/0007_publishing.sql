@@ -16,32 +16,18 @@ CREATE TABLE IF NOT EXISTS publishing_accounts (
 );
 CREATE INDEX IF NOT EXISTS publishing_accounts_workspace_idx ON publishing_accounts(workspace_id,provider,status);
 
-CREATE TABLE IF NOT EXISTS publishing_credentials (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  workspace_id uuid NOT NULL REFERENCES identity_workspaces(id) ON DELETE CASCADE,
-  account_id uuid NOT NULL,
-  key_id text NOT NULL,
-  sealed_payload bytea NOT NULL,
-  payload_version integer NOT NULL DEFAULT 1 CHECK (payload_version > 0),
-  expires_at timestamptz,
-  revoked_at timestamptz,
-  revision integer NOT NULL DEFAULT 1 CHECK (revision > 0),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (workspace_id,id),
-  FOREIGN KEY (workspace_id,account_id) REFERENCES publishing_accounts(workspace_id,id) ON DELETE CASCADE
-);
 -- Generic opaque credential vault shared by Publishing and approved consumers.
 -- subject_ref is an opaque domain-owned binding; it intentionally has no FK to
 -- publishing_accounts so adjacent domains do not depend on social accounts.
 CREATE TABLE IF NOT EXISTS publishing_credential_vault (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL REFERENCES identity_workspaces(id) ON DELETE CASCADE,
-  provider text NOT NULL CHECK (length(provider) BETWEEN 1 AND 64),
-  purpose text NOT NULL CHECK (length(purpose) BETWEEN 1 AND 32),
-  subject_ref text NOT NULL CHECK (length(subject_ref) BETWEEN 1 AND 256),
-  key_id text NOT NULL CHECK (length(key_id) BETWEEN 1 AND 64),
+  provider text NOT NULL CHECK (length(provider) BETWEEN 1 AND 64 AND provider !~ '[^A-Za-z0-9._-]'),
+  purpose text NOT NULL CHECK (purpose IN ('publishing','advertising','performance')),
+  subject_ref text NOT NULL CHECK (length(subject_ref) BETWEEN 1 AND 256 AND subject_ref !~ '[^A-Za-z0-9._:-]'),
+  key_id text NOT NULL CHECK (length(key_id) BETWEEN 1 AND 64 AND key_id !~ '[^A-Za-z0-9._-]'),
   payload_version integer NOT NULL DEFAULT 1 CHECK (payload_version = 1),
-  sealed_payload bytea NOT NULL,
+  sealed_payload bytea NOT NULL CHECK (octet_length(sealed_payload) BETWEEN 29 AND 65536),
   expires_at timestamptz,
   revoked_at timestamptz,
   revision integer NOT NULL DEFAULT 1 CHECK (revision > 0),
@@ -51,7 +37,7 @@ CREATE TABLE IF NOT EXISTS publishing_credential_vault (
 );
 CREATE INDEX IF NOT EXISTS publishing_credential_vault_binding_idx ON publishing_credential_vault(workspace_id,provider,purpose,subject_ref,revoked_at);
 ALTER TABLE publishing_accounts DROP CONSTRAINT IF EXISTS publishing_accounts_credential_fk;
-ALTER TABLE publishing_accounts ADD CONSTRAINT publishing_accounts_credential_fk FOREIGN KEY (workspace_id,credential_id) REFERENCES publishing_credentials(workspace_id,id) DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE publishing_accounts ADD CONSTRAINT publishing_accounts_credential_fk FOREIGN KEY (workspace_id,credential_id) REFERENCES publishing_credential_vault(workspace_id,id) DEFERRABLE INITIALLY DEFERRED;
 
 CREATE TABLE IF NOT EXISTS publishing_policies (
   workspace_id uuid NOT NULL REFERENCES identity_workspaces(id) ON DELETE CASCADE,
@@ -250,7 +236,8 @@ CREATE TABLE IF NOT EXISTS publishing_connections_oauth (
 );
 CREATE TABLE IF NOT EXISTS publishing_feed_heads (
   workspace_id uuid PRIMARY KEY REFERENCES identity_workspaces(id) ON DELETE CASCADE,
-  next_sequence bigint NOT NULL DEFAULT 1
+  next_sequence bigint NOT NULL DEFAULT 1,
+  oldest_sequence bigint NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS publishing_feed_events (
   workspace_id uuid NOT NULL REFERENCES identity_workspaces(id) ON DELETE CASCADE,

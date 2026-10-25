@@ -23,6 +23,12 @@ import {
   POST as draftsPost,
 } from "@/app/api/publishing/workspaces/[workspaceId]/drafts/route";
 import { PUT as policyPut } from "@/app/api/publishing/workspaces/[workspaceId]/policies/route";
+import { requireActor } from "@/lib/auth/actor";
+import type { AppDb } from "@/lib/db";
+import {
+  createCredentialVault,
+  type ScopedCredentialVault,
+} from "./credential-vault";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const otherWorkspaceId = "00000000-0000-4000-8000-000000000099";
@@ -154,5 +160,235 @@ describe("bound Publishing routes through real Identity helpers and Drizzle AppT
     );
     expect(response.status).toBe(404);
     expect((await responseData(response)).error?.code).toBe("NOT_FOUND");
+  });
+
+  it("binds reusable credential access to the actual authorized workspace transaction", async () => {
+    const actor = await requireActor();
+    const credentialVault = createCredentialVault(
+      { getKey: async (id) => (id === "vault-test-key" ? new Uint8Array(32).fill(8) : null) },
+      { activeKeyId: "vault-test-key" },
+    );
+    const payload = {
+      accessToken: "opaque-access-secret",
+      refreshToken: null,
+      scopes: ["ads_read"],
+      expiresAt: null,
+    };
+    const stored = await credentialVault.withWorkspace(
+      actor,
+      workspaceId,
+      "member",
+      async ({ vault }) =>
+        vault.store(
+          {
+            provider: "meta_ads",
+            purpose: "advertising",
+            subjectRef: "ad-account:opaque-1",
+          },
+          payload,
+        ),
+    );
+    const read = await credentialVault.withWorkspace(
+      actor,
+      workspaceId,
+      "member",
+      async ({ vault }) => ({
+        found: await vault.load(
+          {
+            provider: "meta_ads",
+            purpose: "advertising",
+            subjectRef: "ad-account:opaque-1",
+          },
+          stored.credentialRef,
+        ),
+        wrongPurpose: await vault.load(
+          {
+            provider: "meta_ads",
+            purpose: "publishing",
+            subjectRef: "ad-account:opaque-1",
+          },
+          stored.credentialRef,
+        ),
+      }),
+    );
+    expect(read.found?.payload).toEqual(payload);
+    expect(read.wrongPurpose).toBeNull();
+    let escapedVault: ScopedCredentialVault | undefined;
+    await credentialVault.withWorkspace(
+      actor,
+      workspaceId,
+      "member",
+      async ({ vault }) => {
+        escapedVault = vault;
+      },
+    );
+    await expect(
+      escapedVault!.load(
+        {
+          provider: "meta_ads",
+          purpose: "advertising",
+          subjectRef: "ad-account:opaque-1",
+        },
+        stored.credentialRef,
+      ),
+    ).rejects.toMatchObject({ code: "CREDENTIAL_INVALID" });
+    await expect(
+      credentialVault.withWorkspace(
+        actor,
+        otherWorkspaceId,
+        "member",
+        async ({ vault }) =>
+          vault.load(
+            {
+              provider: "meta_ads",
+              purpose: "advertising",
+              subjectRef: "ad-account:opaque-1",
+            },
+            stored.credentialRef,
+          ),
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const actions = await engine?.query<{ action: string; metadata: { purpose: string; operation: string } }>(
+      "SELECT action,metadata FROM identity_audit_events WHERE target_type='credential'",
+    );
+    expect(actions?.rows).toEqual([
+      {
+        action: "publishing.credential.accessed",
+        metadata: { purpose: "advertising", operation: "store" },
+      },
+      {
+        action: "publishing.credential.accessed",
+        metadata: { purpose: "advertising", operation: "read" },
+      },
+    ]);
+  });
+
+  it("binds credential vault methods to the caller's existing AppTx and rolls back together", async () => {
+    const actor = await requireActor();
+    const credentialVault = createCredentialVault(
+      { getKey: async () => new Uint8Array(32).fill(7) },
+      { activeKeyId: "same-tx-key" },
+    );
+    const db = fixture.db as AppDb;
+    await expect(
+      db.transaction(async (tx) =>
+        credentialVault.withAuthorizedTransaction(
+          tx,
+          actor,
+          workspaceId,
+          "member",
+          async ({ vault }) => {
+            await vault.store(
+              {
+                provider: "meta_ads",
+                purpose: "advertising",
+                subjectRef: "ad-account:same-tx",
+              },
+              {
+                accessToken: "secret",
+                refreshToken: null,
+                scopes: [],
+                expiresAt: null,
+              },
+            );
+            throw new Error("rollback consumer transaction");
+          },
+        ),
+      ),
+    ).rejects.toThrow("rollback consumer transaction");
+    const counts = await engine?.query<{ credentials: number; audits: number }>(
+      `SELECT
+         (SELECT count(*)::int FROM publishing_credential_vault WHERE subject_ref='ad-account:same-tx') AS credentials,
+         (SELECT count(*)::int FROM identity_audit_events WHERE target_id IN (SELECT id::text FROM publishing_credential_vault WHERE subject_ref='ad-account:same-tx')) AS audits`,
+    );
+    expect(counts?.rows).toEqual([{ credentials: 0, audits: 0 }]);
+  });
+
+  it("drains unawaited vault work before commit and rolls back when it fails", async () => {
+    const actor = await requireActor();
+    const binding = {
+      provider: "meta_ads",
+      purpose: "advertising" as const,
+      subjectRef: "ad-account:deferred",
+    };
+    const payload = {
+      accessToken: "deferred-token",
+      refreshToken: null,
+      scopes: ["ads_read"],
+      expiresAt: null,
+    };
+    let releaseKey!: (value: Uint8Array) => void;
+    let started!: () => void;
+    const keyStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const deferredKey = new Promise<Uint8Array>((resolve) => {
+      releaseKey = resolve;
+    });
+    const deferredVault = createCredentialVault(
+      {
+        getKey: async () => {
+          started();
+          return deferredKey;
+        },
+      },
+      { activeKeyId: "deferred-key" },
+    );
+    let transactionSettled = false;
+    const pendingTransaction = deferredVault.withWorkspace(
+      actor,
+      workspaceId,
+      "member",
+      async ({ vault }) => {
+        void vault.store(binding, payload);
+      },
+    );
+    void pendingTransaction.finally(() => {
+      transactionSettled = true;
+    });
+    await keyStarted;
+    await Promise.resolve();
+    expect(transactionSettled).toBe(false);
+    releaseKey(new Uint8Array(32).fill(9));
+    await pendingTransaction;
+    const storedRows = await engine?.query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM publishing_credential_vault WHERE subject_ref='ad-account:deferred'",
+    );
+    expect(storedRows?.rows[0]?.count).toBe(1);
+
+    let releaseFailure!: (error: Error) => void;
+    let failureStarted!: () => void;
+    const failureBegan = new Promise<void>((resolve) => {
+      failureStarted = resolve;
+    });
+    const failingKey = new Promise<Uint8Array>((_resolve, reject) => {
+      releaseFailure = reject;
+    });
+    const failingVault = createCredentialVault(
+      {
+        getKey: async () => {
+          failureStarted();
+          return failingKey;
+        },
+      },
+      { activeKeyId: "deferred-key" },
+    );
+    const rejectedTransaction = failingVault.withWorkspace(
+      actor,
+      workspaceId,
+      "member",
+      async ({ vault }) => {
+        void vault.store({ ...binding, subjectRef: "ad-account:rollback" }, payload);
+      },
+    );
+    await failureBegan;
+    releaseFailure(new Error("secret sentinel must not escape"));
+    await expect(rejectedTransaction).rejects.toMatchObject({
+      code: "CREDENTIAL_KEY_UNAVAILABLE",
+    });
+    const rollbackRows = await engine?.query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM publishing_credential_vault WHERE subject_ref='ad-account:rollback'",
+    );
+    expect(rollbackRows?.rows[0]?.count).toBe(0);
   });
 });
