@@ -22,10 +22,6 @@ const { boundHandlers, requireActor, withWorkspaceMutation } = vi.hoisted(
 	}),
 );
 
-vi.mock("@/lib/api/route", async (loadActual) => {
-	const actual = await loadActual<typeof import("@/lib/api/route")>();
-	return actual;
-});
 vi.mock("@/lib/auth/actor", () => ({
 	requireActor: (...args: unknown[]) => requireActor(...args),
 }));
