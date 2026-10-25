@@ -29,8 +29,8 @@ async function signIn(page, user) {
 		if (!user.email.includes('+clerk_test@')) {
 			throw new Error('The fixed Clerk test verification code is allowed only for +clerk_test synthetic users.')
 		}
+		// Clerk auto-submits this six-digit test code when the final digit is entered.
 		await verificationCode.fill('424242')
-		await page.getByRole('button', { name: 'Continue', exact: true }).click()
 	}
 	await expect.poll(() => page.url(), { timeout: 25_000 }).not.toContain('/sign-in')
 }
