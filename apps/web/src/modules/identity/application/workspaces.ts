@@ -127,6 +127,7 @@ export async function listMembersWithDb(
         email: users.email,
         owner: identityWorkspaces.ownerUserId,
         joinedAt: identityMemberships.joinedAt,
+        cursorTime: sql<string>`to_char(${identityMemberships.joinedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       })
       .from(identityMemberships)
       .innerJoin(users, eq(users.id, identityMemberships.userId))
@@ -140,7 +141,7 @@ export async function listMembersWithDb(
           sql`exists (select 1 from identity_memberships authorized where authorized.workspace_id = ${id} and authorized.user_id = ${actor.userId})`,
           ...(cursor
             ? [
-                sql`(${identityMemberships.joinedAt}, ${identityMemberships.id}) > (${new Date(cursor.t)}::timestamptz, ${cursor.id}::uuid)`,
+                sql`(${identityMemberships.joinedAt}, ${identityMemberships.id}) > (${cursor.t}::timestamptz, ${cursor.id}::uuid)`,
               ]
             : []),
         ),
@@ -175,7 +176,7 @@ export async function listMembersWithDb(
         rows.length > pageLimit
           ? encodeCursor(
               "members",
-              pageRows.at(-1)!.joinedAt,
+              pageRows.at(-1)!.cursorTime,
               pageRows.at(-1)!.membershipId,
             )
           : null,
@@ -343,8 +344,17 @@ export async function listAudit(
   rawCursor?: string,
   pageLimit = 25,
 ) {
+  return listAuditWithDb(getDb(), actor, id, rawCursor, pageLimit);
+}
+export async function listAuditWithDb(
+  db: AppDb,
+  actor: Actor,
+  id: string,
+  rawCursor?: string,
+  pageLimit = 25,
+) {
   const cursor = decodeCursor(rawCursor, "audit");
-  return getDb().transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const rows = await tx
       .select({
         id: identityAuditEvents.id,
@@ -355,6 +365,7 @@ export async function listAudit(
         actorKind: identityAuditEvents.actorKind,
         metadata: identityAuditEvents.metadata,
         createdAt: identityAuditEvents.createdAt,
+        cursorTime: sql<string>`to_char(${identityAuditEvents.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
         actorName: users.displayName,
       })
       .from(identityAuditEvents)
@@ -371,7 +382,7 @@ export async function listAudit(
           eq(identityAuditEvents.workspaceId, id),
           ...(cursor
             ? [
-                sql`(${identityAuditEvents.createdAt}, ${identityAuditEvents.id}) < (${new Date(cursor.t)}::timestamptz, ${cursor.id}::uuid)`,
+                sql`(${identityAuditEvents.createdAt}, ${identityAuditEvents.id}) < (${cursor.t}::timestamptz, ${cursor.id}::uuid)`,
               ]
             : []),
         ),
@@ -410,7 +421,7 @@ export async function listAudit(
         rows.length > pageLimit
           ? encodeCursor(
               "audit",
-              pageRows.at(-1)!.createdAt,
+              pageRows.at(-1)!.cursorTime,
               pageRows.at(-1)!.id,
             )
           : null,

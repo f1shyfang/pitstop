@@ -309,6 +309,28 @@ export default function Slowlane() {
             setDark={setDark}
             notify={notify}
           />
+        ) : identity.status === "ready" &&
+          identity.actor &&
+          (path === "/settings/account" || path === "/settings/workspaces") ? (
+          <Settings
+            key={`${identity.actor.id}:no-workspace:${identity.generation}`}
+            path={path}
+            dark={dark}
+            setDark={setDark}
+            notify={notify}
+          />
+        ) : identity.status === "ready" && identity.actor ? (
+          <section className="surface section-space">
+            <h1>Create or join a workspace</h1>
+            <p>
+              Your account is ready. Create your first workspace or accept an
+              invitation before opening workspace content.
+            </p>
+            <div className="modal-actions">
+              <Button href="/settings/workspaces">Create a workspace</Button>
+              <Button href="/settings/account">Account and security</Button>
+            </div>
+          </section>
         ) : identity.status === "loading" ? (
           <p role="status">Loading your workspace…</p>
         ) : identity.status === "signed_out" ? (

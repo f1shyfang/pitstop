@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { appendAudit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as schemaExports from "@/lib/db/schema";
@@ -9,9 +10,11 @@ import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import {
   bootstrapWithDb,
   createWorkspaceWithDb,
+  listWorkspacesWithDb,
 } from "@/modules/identity/application/core";
 import {
   acceptInvitationWithDb,
+  listInvitationsWithDb,
   resendInvitationWithDb,
   revokeInvitationWithDb,
 } from "@/modules/identity/application/invitations";
@@ -19,11 +22,12 @@ import { updateActorPreferences } from "@/modules/identity/application/preferenc
 import { runInvitationDeliveriesWithDb } from "@/modules/identity/application/run-deliveries";
 import {
   leaveWorkspaceWithDb,
+  listAuditWithDb,
   listMembersWithDb,
   removeMemberWithDb,
   transferOwnershipWithDb,
 } from "@/modules/identity/application/workspaces";
-import { userId } from "@/modules/identity/domain/ids";
+import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import { createInvitationToken } from "@/modules/identity/infrastructure/invitation-token";
 
 const connectionString = process.env.TEST_DATABASE_URL_UNPOOLED;
@@ -649,6 +653,184 @@ const native = describe.skipIf(!connectionString)(
       const [state] =
         await db`select owner_user_id from identity_workspaces where id=${targetWorkspace.id}`;
       expect(state.owner_user_id).toBe(memberId);
+    });
+
+    it("paginates native workspace, member, invitation, and audit services on tied timestamps", async () => {
+      const pageOwner = "10000000-0000-4000-8000-000000000071";
+      const memberOne = "10000000-0000-4000-8000-000000000072";
+      const memberTwo = "10000000-0000-4000-8000-000000000073";
+      await db`insert into users (id,clerk_user_id,email) values
+        (${pageOwner},'user_page_owner','page-owner@example.test'),
+        (${memberOne},'user_page_member_one','page-one@example.test'),
+        (${memberTwo},'user_page_member_two','page-two@example.test')`;
+      const actor = {
+        userId: userId(pageOwner),
+        clerkUserId: "user_page_owner",
+        sessionId: "session_page_owner",
+      } as Actor;
+      const pageActorWorkspace = await createWorkspaceWithDb(
+        serviceDbOne,
+        actor,
+        {
+          name: "Page workspace one",
+          operationId: "30000000-0000-4000-8000-000000000071",
+        },
+      );
+      const secondWorkspace = await createWorkspaceWithDb(serviceDbOne, actor, {
+        name: "Page workspace two",
+        operationId: "30000000-0000-4000-8000-000000000072",
+      });
+      const thirdWorkspace = await createWorkspaceWithDb(serviceDbTwo, actor, {
+        name: "Page workspace three",
+        operationId: "30000000-0000-4000-8000-000000000073",
+      });
+      // PostgreSQL stores timestamptz at microsecond precision. JS Date alone
+      // would erase the final three digits and make the next tuple page repeat
+      // or skip rows sharing this timestamp.
+      const sharedTime = "2026-01-01T00:00:00.123456Z";
+      const workspaceIds = [
+        pageActorWorkspace.id,
+        secondWorkspace.id,
+        thirdWorkspace.id,
+      ];
+      await db`update identity_memberships set joined_at=${sharedTime}
+        where user_id=${pageOwner} and workspace_id in (${pageActorWorkspace.id},${secondWorkspace.id},${thirdWorkspace.id})`;
+      await db`insert into identity_memberships (workspace_id,user_id,joined_at) values
+        (${pageActorWorkspace.id},${memberOne},${sharedTime}),
+        (${pageActorWorkspace.id},${memberTwo},${sharedTime})`;
+
+      const allWorkspaces = [];
+      let workspacePage = await listWorkspacesWithDb(
+        serviceDbOne,
+        actor,
+        undefined,
+        1,
+      );
+      allWorkspaces.push(...workspacePage.items);
+      while (workspacePage.nextCursor) {
+        workspacePage = await listWorkspacesWithDb(
+          serviceDbTwo,
+          actor,
+          workspacePage.nextCursor,
+          1,
+        );
+        allWorkspaces.push(...workspacePage.items);
+      }
+      expect(allWorkspaces.map((item) => item.id).sort()).toEqual(
+        workspaceIds.sort(),
+      );
+
+      const allMembers = [];
+      let memberPage = await listMembersWithDb(
+        serviceDbOne,
+        actor,
+        pageActorWorkspace.id,
+        undefined,
+        1,
+      );
+      allMembers.push(...memberPage.items);
+      while (memberPage.nextCursor) {
+        memberPage = await listMembersWithDb(
+          serviceDbTwo,
+          actor,
+          pageActorWorkspace.id,
+          memberPage.nextCursor,
+          1,
+        );
+        allMembers.push(...memberPage.items);
+      }
+      expect(allMembers).toHaveLength(3);
+      expect(new Set(allMembers.map((item) => item.userId)).size).toBe(3);
+
+      const previous = {
+        signingKeys: process.env.INVITATION_SIGNING_KEYS,
+        activeKey: process.env.INVITATION_ACTIVE_KEY_ID,
+      };
+      process.env.INVITATION_SIGNING_KEYS = JSON.stringify({
+        native: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      });
+      process.env.INVITATION_ACTIVE_KEY_ID = "native";
+      try {
+        const inviteIds = [
+          "40000000-0000-4000-8000-000000000071",
+          "40000000-0000-4000-8000-000000000072",
+          "40000000-0000-4000-8000-000000000073",
+        ];
+        for (const [index, id] of inviteIds.entries()) {
+          const token = createInvitationToken(id);
+          await db`insert into identity_invitations
+            (id,workspace_id,email,created_by,key_id,nonce,token_hash,status,created_at,expires_at,attempt_sequence,delivery_status)
+            values (${id},${pageActorWorkspace.id},${`page-${index}@example.test`},${pageOwner},${token.keyId},${token.nonce},${token.tokenHash},'pending',${sharedTime},${"2026-01-15T00:00:00.123456Z"},0,'unavailable')`;
+        }
+        const allInvitations = [];
+        let invitationPage = await listInvitationsWithDb(
+          serviceDbOne,
+          actor,
+          pageActorWorkspace.id,
+          undefined,
+          1,
+        );
+        allInvitations.push(...invitationPage.items);
+        while (invitationPage.nextCursor) {
+          invitationPage = await listInvitationsWithDb(
+            serviceDbTwo,
+            actor,
+            pageActorWorkspace.id,
+            invitationPage.nextCursor,
+            1,
+          );
+          allInvitations.push(...invitationPage.items);
+        }
+        expect(allInvitations.map((item) => item.id).sort()).toEqual(
+          inviteIds.sort(),
+        );
+      } finally {
+        if (previous.signingKeys === undefined)
+          delete process.env.INVITATION_SIGNING_KEYS;
+        else process.env.INVITATION_SIGNING_KEYS = previous.signingKeys;
+        if (previous.activeKey === undefined)
+          delete process.env.INVITATION_ACTIVE_KEY_ID;
+        else process.env.INVITATION_ACTIVE_KEY_ID = previous.activeKey;
+      }
+
+      await serviceDbOne.transaction(async (tx) => {
+        for (const targetId of ["audit-1", "audit-2", "audit-3"])
+          await appendAudit(tx, {
+            workspaceId: workspaceId(pageActorWorkspace.id),
+            actorUserId: userId(pageOwner),
+            actorKind: "user",
+            action: "identity.workspace.renamed",
+            targetType: "workspace",
+            targetId,
+            metadata: { fields: ["name"] },
+          });
+      });
+      await db`update identity_audit_events set created_at=${sharedTime}
+        where workspace_id=${pageActorWorkspace.id}
+          and target_id in ('audit-1','audit-2','audit-3')`;
+      const allAudit = [];
+      let auditPage = await listAuditWithDb(
+        serviceDbOne,
+        actor,
+        pageActorWorkspace.id,
+        undefined,
+        1,
+      );
+      allAudit.push(...auditPage.items);
+      while (auditPage.nextCursor) {
+        auditPage = await listAuditWithDb(
+          serviceDbTwo,
+          actor,
+          pageActorWorkspace.id,
+          auditPage.nextCursor,
+          1,
+        );
+        allAudit.push(...auditPage.items);
+      }
+      expect(allAudit.length).toBeGreaterThanOrEqual(3);
+      expect(new Set(allAudit.map((item) => item.id)).size).toBe(
+        allAudit.length,
+      );
     });
 
     it("skips a busy workspace and makes progress on another queued delivery", async () => {

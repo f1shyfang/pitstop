@@ -46,6 +46,7 @@ export async function bootstrapWithDb(
         name: identityWorkspaces.name,
         roleOwner: identityWorkspaces.ownerUserId,
         joinedAt: identityMemberships.joinedAt,
+        cursorTime: sql<string>`to_char(${identityMemberships.joinedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       })
       .from(identityMemberships)
       .innerJoin(
@@ -68,6 +69,7 @@ export async function bootstrapWithDb(
               name: identityWorkspaces.name,
               roleOwner: identityWorkspaces.ownerUserId,
               joinedAt: identityMemberships.joinedAt,
+              cursorTime: sql<string>`to_char(${identityMemberships.joinedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
             })
             .from(identityMemberships)
             .innerJoin(
@@ -138,7 +140,7 @@ export async function bootstrapWithDb(
       memberships.length > 100
         ? encodeCursor(
             "workspaces",
-            memberships[99].joinedAt,
+            memberships[99].cursorTime,
             memberships[99].id,
           )
         : null;
@@ -178,6 +180,7 @@ export async function listWorkspacesWithDb(
       name: identityWorkspaces.name,
       ownerUserId: identityWorkspaces.ownerUserId,
       joinedAt: identityMemberships.joinedAt,
+      cursorTime: sql<string>`to_char(${identityMemberships.joinedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
     })
     .from(identityMemberships)
     .innerJoin(
@@ -199,7 +202,7 @@ export async function listWorkspacesWithDb(
     rows.length > pageLimit
       ? encodeCursor(
           "workspaces",
-          rows[pageLimit - 1].joinedAt,
+          rows[pageLimit - 1].cursorTime,
           rows[pageLimit - 1].id,
         )
       : null;
