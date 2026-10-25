@@ -65,7 +65,7 @@ export type ProvisioningJob =
 			amountMinor: number;
 			currency: string;
 			authorizationRef: string;
-			supplierEvidenceRef: string;
+			supplierEvidenceId: string;
 	  }
 	| {
 			id: string;
@@ -80,7 +80,7 @@ export type ProvisioningJob =
 			amountMinor: number;
 			currency: string;
 			authorizationRef: string;
-			supplierEvidenceRef: string;
+			supplierEvidenceId: string;
 	  }
 	| {
 			id: string;
@@ -270,15 +270,17 @@ export async function runProvisioningJobBatch(input: {
 					job.kind === "payment.capture"
 						? await input.purchasePayment.captureVerifiedPurchase({
 								workspaceId: job.workspaceId,
+								initiatorUserId: job.initiatorUserId,
 								orderId: job.orderId,
 								amountMinor: job.amountMinor,
 								currency: job.currency,
 								authorizationRef: job.authorizationRef,
 								operationId: job.operationId,
-								supplierEvidenceRef: job.supplierEvidenceRef,
+								supplierEvidenceId: job.supplierEvidenceId,
 							})
 						: await input.purchasePayment.lookupCaptureOperation({
 								workspaceId: job.workspaceId,
+								initiatorUserId: job.initiatorUserId,
 								orderId: job.orderId,
 								operationId: job.operationId,
 							});

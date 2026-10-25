@@ -83,15 +83,17 @@ export interface PurchasePaymentPort {
 	}): ReturnType<PurchasePaymentPort["cancelOrRefundPurchase"]>;
 	captureVerifiedPurchase(input: {
 		workspaceId: string;
+		initiatorUserId: string;
 		orderId: string;
 		amountMinor: number;
 		currency: string;
 		authorizationRef: string;
 		operationId: string;
-		supplierEvidenceRef: string;
+		supplierEvidenceId: string;
 	}): Promise<{ status: "confirmed" | "unknown"; evidenceRef?: string }>;
 	lookupCaptureOperation(input: {
 		workspaceId: string;
+		initiatorUserId: string;
 		orderId: string;
 		operationId: string;
 	}): ReturnType<PurchasePaymentPort["captureVerifiedPurchase"]>;

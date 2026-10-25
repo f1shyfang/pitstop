@@ -8,6 +8,7 @@ import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import * as appSchema from "@/lib/db/schema";
+import { verifyProvisioningDeliveryOnAppTx } from "../adapters/billing-purchase-payment";
 import {
 	createDrizzleProvisioningRepository,
 	createDrizzleProvisioningRunnerStore,
@@ -16,6 +17,7 @@ import {
 	provisioningEvents,
 	provisioningOffers,
 	provisioningOperations,
+	provisioningOrders,
 	provisioningOutbox,
 	provisioningReservations,
 	provisioningUnits,
@@ -31,6 +33,7 @@ CREATE TABLE users (id uuid PRIMARY KEY, email varchar(254));
 CREATE TABLE identity_workspaces (id uuid PRIMARY KEY, name varchar(80) NOT NULL, owner_user_id uuid NOT NULL REFERENCES users(id));
 CREATE TABLE identity_memberships (workspace_id uuid NOT NULL REFERENCES identity_workspaces(id), user_id uuid NOT NULL REFERENCES users(id), PRIMARY KEY (workspace_id, user_id));
 CREATE TABLE identity_audit_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL REFERENCES identity_workspaces(id), actor_user_id uuid REFERENCES users(id), actor_kind varchar(8) NOT NULL, action varchar(100) NOT NULL, target_type varchar(40) NOT NULL, target_id varchar(120) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE billing_purchase_payments (operation_id uuid PRIMARY KEY, workspace_id uuid NOT NULL, initiator_user_id uuid NOT NULL, order_id uuid NOT NULL, amount_minor bigint NOT NULL, currency varchar(3) NOT NULL, state varchar(24) NOT NULL, authorized_minor bigint NOT NULL, authorization_expires_at timestamptz, provider_payment_id varchar(256), evidence_version integer NOT NULL);
 `;
 const actor = {
 	actorId: "00000000-0000-4000-8000-000000000003",
@@ -396,6 +399,160 @@ async function verifyRepositoryLifecycle(database: unknown) {
 		throw new Error(
 			`verified delivery capture was not queued: ${JSON.stringify(capture)}`,
 		);
+	const [deliveryEvent] = await databaseClient
+		.select()
+		.from(provisioningEvents)
+		.where(eq(provisioningEvents.eventId, `${refundSubmit.operationId}:1`))
+		.limit(1);
+	await databaseClient.execute(sql`
+		insert into billing_purchase_payments(operation_id,workspace_id,initiator_user_id,order_id,amount_minor,currency,state,authorized_minor,authorization_expires_at,provider_payment_id,evidence_version)
+		values(${refundOrder.billingOperationId},${actor.workspaceId},${actor.actorId},${refundOrder.orderId},1200,'USD','authorized',1200,${new Date(Date.now() + 60_000).toISOString()},'refund-auth',4)
+	`);
+	const [captureOutbox] = await databaseClient
+		.select()
+		.from(provisioningOutbox)
+		.where(eq(provisioningOutbox.id, capture.id))
+		.limit(1);
+	expect(deliveryEvent?.processingStatus).toBe("processed");
+	expect(captureOutbox?.payload.supplierEvidenceId).toBe(deliveryEvent?.id);
+	const deliveryProof = {
+		operationId: refundOrder.billingOperationId,
+		workspaceId: actor.workspaceId,
+		orderId: refundOrder.orderId,
+		initiatorUserId: actor.actorId,
+		supplierEvidenceId: deliveryEvent.id,
+		amountMinor: "1200",
+		currency: "USD",
+		authorizationRef: "refund-auth",
+		paymentVersion: 4,
+	};
+	const verifyProof = (overrides: Partial<typeof deliveryProof> = {}) =>
+		databaseClient.transaction((transaction: unknown) =>
+			verifyProvisioningDeliveryOnAppTx(transaction as never, {
+				...deliveryProof,
+				...overrides,
+			}),
+		);
+	await expect(verifyProof()).resolves.toMatchObject({
+		verified: true,
+		orderId: refundOrder.orderId,
+	});
+	await expect(
+		verifyProof({ orderId: "00000000-0000-4000-8000-000000000099" }),
+	).rejects.toThrow();
+	await expect(
+		verifyProof({ workspaceId: "00000000-0000-4000-8000-000000000098" }),
+	).rejects.toThrow();
+	await expect(
+		verifyProof({ initiatorUserId: "00000000-0000-4000-8000-000000000096" }),
+	).rejects.toThrow();
+	await expect(
+		verifyProof({ supplierEvidenceId: "00000000-0000-4000-8000-000000000097" }),
+	).rejects.toThrow();
+	await expect(verifyProof({ amountMinor: "1201" })).rejects.toThrow();
+	await expect(verifyProof({ currency: "EUR" })).rejects.toThrow();
+	await expect(
+		verifyProof({ authorizationRef: "forged-provider-reference" }),
+	).rejects.toThrow();
+	await expect(verifyProof({ paymentVersion: 3 })).rejects.toThrow();
+	await databaseClient
+		.update(provisioningOrders)
+		.set({ billingAuthorizationRef: "different-order-authorization" })
+		.where(eq(provisioningOrders.id, refundOrder.orderId));
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient
+		.update(provisioningOrders)
+		.set({ billingAuthorizationRef: "refund-auth" })
+		.where(eq(provisioningOrders.id, refundOrder.orderId));
+	await databaseClient
+		.update(provisioningEvents)
+		.set({ processingStatus: "awaiting_prerequisite" })
+		.where(eq(provisioningEvents.id, deliveryEvent.id));
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient
+		.update(provisioningEvents)
+		.set({ processingStatus: "quarantined" })
+		.where(eq(provisioningEvents.id, deliveryEvent.id));
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient
+		.update(provisioningEvents)
+		.set({ processingStatus: "processed" })
+		.where(eq(provisioningEvents.id, deliveryEvent.id));
+	await databaseClient
+		.update(provisioningEvents)
+		.set({
+			authenticationMetadata: { transport: "https", authentication: "none" },
+		})
+		.where(eq(provisioningEvents.id, deliveryEvent.id));
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient
+		.update(provisioningEvents)
+		.set({
+			authenticationMetadata: {
+				transport: "https",
+				authentication: "supplier_api_bearer",
+			},
+		})
+		.where(eq(provisioningEvents.id, deliveryEvent.id));
+	await databaseClient
+		.update(provisioningUnits)
+		.set({ state: "quarantined" })
+		.where(eq(provisioningUnits.externalUnitId, "supplier-unit-refund"));
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient
+		.update(provisioningUnits)
+		.set({ state: "delivered" })
+		.where(eq(provisioningUnits.externalUnitId, "supplier-unit-refund"));
+	await databaseClient
+		.update(provisioningUnits)
+		.set({ supplierId: "different-supplier" })
+		.where(eq(provisioningUnits.externalUnitId, "supplier-unit-refund"));
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient
+		.update(provisioningUnits)
+		.set({ supplierId: "supplier-test" })
+		.where(eq(provisioningUnits.externalUnitId, "supplier-unit-refund"));
+	await databaseClient
+		.update(provisioningOrders)
+		.set({ payment: "confirmed" })
+		.where(eq(provisioningOrders.id, refundOrder.orderId));
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient
+		.update(provisioningOrders)
+		.set({ payment: "pending" })
+		.where(eq(provisioningOrders.id, refundOrder.orderId));
+	await databaseClient.execute(sql`
+		update billing_purchase_payments set authorization_expires_at=${new Date(Date.now() - 1_000).toISOString()}
+		where operation_id=${refundOrder.billingOperationId}
+	`);
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient.execute(sql`
+		update billing_purchase_payments set authorization_expires_at=${new Date(Date.now() + 60_000).toISOString()}
+		where operation_id=${refundOrder.billingOperationId}
+	`);
+	await databaseClient.insert(provisioningEvents).values({
+		providerNamespace: "supplier",
+		eventId: `${refundSubmit.operationId}:2`,
+		payloadDigest: "later-delivery-version",
+		sanitizedPayload: {
+			operationId: refundSubmit.operationId,
+			status: "delivered",
+			externalReference: "refund-supplier-ref",
+			evidenceRef: "later-delivery-evidence",
+			sourceVersion: "2",
+			unitId: "supplier-unit-refund",
+			platform: "tiktok",
+		},
+		evidenceRef: "later-delivery-evidence",
+		operationId: refundSubmit.operationId,
+		sourceVersion: "2",
+		authenticationMetadata: {
+			transport: "https",
+			authentication: "supplier_api_bearer",
+		},
+		processingStatus: "processed",
+	});
+	await expect(verifyProof()).rejects.toThrow();
 	await runner.recordPaymentCapture(capture, {
 		status: "confirmed",
 		evidenceRef: "captured-payment",
@@ -463,6 +620,103 @@ async function verifyRepositoryLifecycle(database: unknown) {
 		.where(eq(provisioningUnits.externalUnitId, "supplier-unit-refund"))
 		.limit(1);
 	expect(quarantinedUnit.state).toBe("quarantined");
+
+	const [localCaptureOffer] = await repository.synchronizeSupplierOffers({
+		supplierId: "supplier-local-capture",
+		offers: [
+			{
+				externalOfferId: "offer-local-capture",
+				platform: "instagram",
+				version: 1,
+				attributes: { region: "US" },
+				priceMinor: 1400,
+				currency: "USD",
+				availableCount: 1,
+				verifiedAt: new Date().toISOString(),
+				validUntil: new Date(Date.now() + 60_000).toISOString(),
+				availability: "local",
+				sourceEvidenceRef: "local-capture-catalog-evidence",
+			},
+		],
+	});
+	if (!localCaptureOffer) throw new Error("local capture offer missing");
+	await databaseClient.insert(provisioningUnits).values({
+		supplierId: "supplier-local-capture",
+		externalUnitId: "local-capture-unit",
+		offerId: localCaptureOffer.id,
+		platform: "instagram",
+		state: "available",
+		sourceEvidenceRef: "local-capture-ingestion-evidence",
+	});
+	const localCaptureOrder = create(
+		"create-local-capture",
+		"00000000-0000-4000-8000-000000000016",
+	);
+	await databaseClient.transaction((transaction: unknown) =>
+		repository.createOrder({
+			...localCaptureOrder,
+			offerId: localCaptureOffer.id,
+			offerVersion: localCaptureOffer.version,
+			quotedPriceMinor: localCaptureOffer.priceMinor,
+			currency: localCaptureOffer.currency,
+			transaction,
+		}),
+	);
+	const localCapturePayment = await runner.claimNext({
+		workerId: "local-capture-worker",
+		leaseMilliseconds: 10_000,
+	});
+	if (localCapturePayment?.kind !== "payment.reserve")
+		throw new Error("local capture payment job missing");
+	await runner.recordPaymentReservation(localCapturePayment, {
+		authorizationRef: "local-capture-auth",
+		expiresAt: new Date(Date.now() + 60_000).toISOString(),
+		evidenceRef: "local-capture-payment-evidence",
+	});
+	await databaseClient.execute(sql`
+		insert into billing_purchase_payments(operation_id,workspace_id,initiator_user_id,order_id,amount_minor,currency,state,authorized_minor,authorization_expires_at,provider_payment_id,evidence_version)
+		values(${localCaptureOrder.billingOperationId},${actor.workspaceId},${actor.actorId},${localCaptureOrder.orderId},1400,'USD','authorized',1400,${new Date(Date.now() + 60_000).toISOString()},'local-capture-auth',4)
+	`);
+	const localCaptureSubmit = await runner.claimNext({
+		workerId: "local-capture-worker",
+		leaseMilliseconds: 10_000,
+	});
+	if (localCaptureSubmit?.kind !== "supplier.submit")
+		throw new Error("local capture supplier job missing");
+	await runner.recordSupplierOutcome(localCaptureSubmit, {
+		operationId: localCaptureSubmit.operationId,
+		status: "delivered",
+		externalReference: "local-capture-supplier-ref",
+		evidenceRef: "local-delivery-evidence",
+		sourceVersion: "0",
+		unitId: "local-capture-unit",
+		platform: "instagram",
+	});
+	const [localCaptureEvent] = await databaseClient
+		.select()
+		.from(provisioningEvents)
+		.where(
+			eq(provisioningEvents.eventId, `${localCaptureSubmit.operationId}:0`),
+		)
+		.limit(1);
+	await expect(
+		databaseClient.transaction((transaction: unknown) =>
+			verifyProvisioningDeliveryOnAppTx(transaction as never, {
+				operationId: localCaptureOrder.billingOperationId,
+				workspaceId: actor.workspaceId,
+				orderId: localCaptureOrder.orderId,
+				initiatorUserId: actor.actorId,
+				supplierEvidenceId: localCaptureEvent.id,
+				amountMinor: "1400",
+				currency: "USD",
+				authorizationRef: "local-capture-auth",
+				paymentVersion: 4,
+			}),
+		),
+	).resolves.toMatchObject({
+		verified: true,
+		orderId: localCaptureOrder.orderId,
+	});
 }
 
 describe("provisioning Drizzle repository integration", () => {
@@ -514,7 +768,7 @@ describe("provisioning Drizzle repository integration", () => {
 		30_000,
 	);
 	nativeTest(
-		"serializes native two-client reservation and cancel dispatch contention",
+		"serializes native two-client request, stock, reservation, and cancel/submit contention",
 		async () => {
 			if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required");
 			const schemaName = `provisioning_race_${crypto.randomUUID().replaceAll("-", "")}`;
@@ -611,19 +865,6 @@ describe("provisioning Drizzle repository integration", () => {
 					expiresAt: new Date(Date.now() + 60_000).toISOString(),
 					evidenceRef: "native-auth-evidence",
 				});
-				const submitClaims = await Promise.all([
-					firstRunner.claimNext({
-						workerId: "race-a",
-						leaseMilliseconds: 10_000,
-					}),
-					secondRunner.claimNext({
-						workerId: "race-b",
-						leaseMilliseconds: 10_000,
-					}),
-				]);
-				expect(
-					submitClaims.filter((job) => job?.kind === "supplier.submit"),
-				).toHaveLength(1);
 				const currentOrder = await firstRepository.getOrder({
 					workspaceId: actor.workspaceId,
 					orderId: orderInput.orderId,
@@ -644,14 +885,26 @@ describe("provisioning Drizzle repository integration", () => {
 							requestHash: "native-race-cancel-hash",
 						}),
 					);
-				const cancellations = await Promise.all([
-					cancel(firstRepository, firstDb),
-					cancel(secondRepository, secondDb),
+				const [submitClaims, cancellations] = await Promise.all([
+					Promise.all([
+						firstRunner.claimNext({
+							workerId: "race-a",
+							leaseMilliseconds: 10_000,
+						}),
+						secondRunner.claimNext({
+							workerId: "race-b",
+							leaseMilliseconds: 10_000,
+						}),
+					]),
+					Promise.all([
+						cancel(firstRepository, firstDb),
+						cancel(secondRepository, secondDb),
+					]),
 				]);
 				expect(cancellations.filter((result) => result.replayed).length).toBe(
 					1,
 				);
-				const cancelClaims = await Promise.all([
+				const immediateFollowupClaims = await Promise.all([
 					firstRunner.claimNext({
 						workerId: "race-a",
 						leaseMilliseconds: 10_000,
@@ -661,8 +914,82 @@ describe("provisioning Drizzle repository integration", () => {
 						leaseMilliseconds: 10_000,
 					}),
 				]);
+				const allClaims = [...submitClaims, ...immediateFollowupClaims];
 				expect(
-					cancelClaims.filter((job) => job?.kind === "supplier.cancel"),
+					allClaims.filter((job) => job?.kind === "supplier.submit").length,
+				).toBeLessThanOrEqual(1);
+				if (cancellations[0]?.dispatched) {
+					expect(
+						allClaims.filter((job) => job?.kind === "supplier.cancel"),
+					).toHaveLength(1);
+				} else {
+					expect(
+						allClaims.filter((job) => job?.kind === "supplier.submit"),
+					).toHaveLength(0);
+					expect(
+						allClaims.filter((job) => job?.kind === "payment.cancel_or_refund"),
+					).toHaveLength(1);
+				}
+
+				const [localOffer] = await firstRepository.synchronizeSupplierOffers({
+					supplierId: "supplier-race",
+					offers: [
+						{
+							externalOfferId: "offer-race-single-stock",
+							platform: "instagram",
+							version: 1,
+							attributes: { region: "US" },
+							priceMinor: 1500,
+							currency: "USD",
+							availableCount: 1,
+							verifiedAt: new Date().toISOString(),
+							validUntil: new Date(Date.now() + 60_000).toISOString(),
+							availability: "local",
+							sourceEvidenceRef: "race-local-catalog-evidence",
+						},
+					],
+				});
+				if (!localOffer) throw new Error("native local stock offer missing");
+				await firstDb.insert(provisioningUnits).values({
+					supplierId: "supplier-race",
+					externalUnitId: "native-single-unit",
+					offerId: localOffer.id,
+					platform: "instagram",
+					state: "available",
+					sourceEvidenceRef: "native-single-unit-evidence",
+				});
+				const localOrder = (suffix: string) => ({
+					actor,
+					orderId: `00000000-0000-4000-8000-00000000004${suffix}`,
+					operationId: `00000000-0000-4000-8000-00000000005${suffix}`,
+					billingOperationId: `00000000-0000-4000-8000-00000000006${suffix}`,
+					offerId: localOffer.id,
+					offerVersion: localOffer.version,
+					quotedPriceMinor: localOffer.priceMinor,
+					currency: localOffer.currency,
+					idempotencyKey: `native-stock-${suffix}`,
+					requestHash: `native-stock-hash-${suffix}`,
+					billingAuthorizationRef: null,
+				});
+				const stockRace = await Promise.allSettled([
+					firstDb.transaction((transaction) =>
+						firstRepository.createOrder({
+							...localOrder("1"),
+							transaction,
+						}),
+					),
+					secondDb.transaction((transaction) =>
+						secondRepository.createOrder({
+							...localOrder("2"),
+							transaction,
+						}),
+					),
+				]);
+				expect(
+					stockRace.filter((result) => result.status === "fulfilled"),
+				).toHaveLength(1);
+				expect(
+					stockRace.filter((result) => result.status === "rejected"),
 				).toHaveLength(1);
 			} finally {
 				await Promise.all([

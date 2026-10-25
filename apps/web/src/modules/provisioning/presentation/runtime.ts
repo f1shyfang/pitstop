@@ -5,10 +5,21 @@ import type { Actor } from "@/lib/auth/actor";
 import { requireActor } from "@/lib/auth/actor";
 import { requireWorkspace, withWorkspaceMutation } from "@/lib/auth/workspace";
 import { getDb } from "@/lib/db";
+import type { ServiceCapability } from "@/lib/jobs/service";
 import {
 	requireServiceCapability,
 	withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import type { BillingDatabase } from "@/modules/billing/application/credit-ledger";
+import { createPurchasePaymentActions } from "@/modules/billing/application/purchase-payments";
+import { createPostgresPurchasePaymentRepository } from "@/modules/billing/infrastructure/postgres-purchase-repository";
+import { StripeAdapter } from "@/modules/billing/infrastructure/stripe-adapter";
+import { stripeConfigFromEnvironment } from "@/modules/billing/infrastructure/stripe-environment";
+import { StripePurchasePaymentProvider } from "@/modules/billing/infrastructure/stripe-purchase-provider";
+import {
+	authorizePurchasePaymentContext,
+	createConfiguredPurchasePaymentPort,
+} from "../adapters/billing-purchase-payment";
 import type { SupplierPort } from "../adapters/supplier";
 import { supplierFromEnvironment } from "../adapters/supplier";
 import type {
@@ -56,6 +67,23 @@ function unavailablePurchasePayment(): PurchasePaymentPort {
 		captureVerifiedPurchase: fail,
 		lookupCaptureOperation: fail,
 	};
+}
+
+function configuredPurchasePayment(
+	capability: ServiceCapability,
+): PurchasePaymentPort {
+	const stripeConfig = stripeConfigFromEnvironment();
+	const actions = createPurchasePaymentActions({
+		repository: createPostgresPurchasePaymentRepository(
+			getDb() as unknown as BillingDatabase,
+		),
+		provider: stripeConfig
+			? new StripePurchasePaymentProvider(new StripeAdapter(stripeConfig))
+			: null,
+		authorize: async (context, operationId, workspaceId) =>
+			authorizePurchasePaymentContext(context, operationId, workspaceId),
+	});
+	return createConfiguredPurchasePaymentPort({ capability, actions });
 }
 
 function lazyProvisioningRepository(): ProvisioningRepository {
@@ -154,7 +182,7 @@ export async function runProvisioningJobs(request: Request, raw: unknown) {
 	return runProvisioningJobBatch({
 		store,
 		supplier: configuredSupplier(),
-		purchasePayment: unavailablePurchasePayment(),
+		purchasePayment: configuredPurchasePayment(capability),
 		workerId: crypto.randomUUID(),
 		maxJobs,
 		leaseMilliseconds,

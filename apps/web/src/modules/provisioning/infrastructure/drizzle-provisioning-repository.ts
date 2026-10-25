@@ -1621,7 +1621,10 @@ export function createDrizzleProvisioningRunnerStore(
 									evidenceRef: result.evidenceRef ?? null,
 									operationId: operation.operationId,
 									sourceVersion: result.sourceVersion,
-									authenticationMetadata: { transport: "https" },
+									authenticationMetadata: {
+										transport: "https",
+										authentication: "supplier_api_bearer",
+									},
 									processingStatus: "quarantined",
 									processingReason:
 										"supplier source version is stale or not monotonic",
@@ -1651,21 +1654,32 @@ export function createDrizzleProvisioningRunnerStore(
 						}
 					}
 				}
-				if (!existingEvent)
-					await tx.insert(provisioningEvents).values({
-						providerNamespace: "supplier",
-						eventId,
-						payloadDigest,
-						sanitizedPayload: safePayload,
-						evidenceRef: result.evidenceRef ?? null,
-						operationId: operation.operationId,
-						sourceVersion: result.sourceVersion ?? null,
-						authenticationMetadata: { transport: "https" },
-						processingStatus:
-							result.status === "pending"
-								? "awaiting_prerequisite"
-								: "processed",
-					});
+				let supplierEvidenceId: string | null = existingEvent
+					? (existingEvent as unknown as { id: string }).id
+					: null;
+				if (!existingEvent) {
+					const [insertedEvent] = await tx
+						.insert(provisioningEvents)
+						.values({
+							providerNamespace: "supplier",
+							eventId,
+							payloadDigest,
+							sanitizedPayload: safePayload,
+							evidenceRef: result.evidenceRef ?? null,
+							operationId: operation.operationId,
+							sourceVersion: result.sourceVersion ?? null,
+							authenticationMetadata: {
+								transport: "https",
+								authentication: "supplier_api_bearer",
+							},
+							processingStatus:
+								result.status === "pending"
+									? "awaiting_prerequisite"
+									: "processed",
+						})
+						.returning({ id: provisioningEvents.id });
+					supplierEvidenceId = insertedEvent?.id ?? null;
+				}
 
 				const current = mapOrder(order);
 				const baseTransition = applySupplierOutcome(current, result.status, {
@@ -1826,7 +1840,13 @@ export function createDrizzleProvisioningRunnerStore(
 							!transition.quarantineUnit &&
 							!platformMismatch
 						) {
-							await queuePaymentCapture(tx, order, result.evidenceRef);
+							if (supplierEvidenceId)
+								await queuePaymentCapture(
+									tx,
+									order,
+									result.evidenceRef,
+									supplierEvidenceId,
+								);
 						} else {
 							await queuePaymentCancellation(
 								tx,
@@ -2086,7 +2106,12 @@ function mapJob(
 			typeof payload.supplierEvidenceRef === "string"
 				? payload.supplierEvidenceRef
 				: "";
-		if (!order.billingAuthorizationRef || !evidenceRef) return null;
+		const evidenceId =
+			typeof payload.supplierEvidenceId === "string"
+				? payload.supplierEvidenceId
+				: "";
+		if (!order.billingAuthorizationRef || !evidenceRef || !evidenceId)
+			return null;
 		return {
 			...base,
 			kind: outbox.topic.endsWith("lookup")
@@ -2095,7 +2120,7 @@ function mapJob(
 			amountMinor: order.quotePriceMinor,
 			currency: order.currency,
 			authorizationRef: order.billingAuthorizationRef,
-			supplierEvidenceRef: evidenceRef,
+			supplierEvidenceId: evidenceId,
 		};
 	}
 	if (outbox.topic === "provisioning.supplier.submit") {
@@ -2258,6 +2283,7 @@ async function queuePaymentCapture(
 	tx: DbTx,
 	order: typeof provisioningOrders.$inferSelect,
 	supplierEvidenceRef: string,
+	supplierEvidenceId: string,
 ): Promise<void> {
 	if (!order.billingAuthorizationRef) return;
 	const operationId = stableOperationId(`purchase-payment-capture:${order.id}`);
@@ -2278,7 +2304,7 @@ async function queuePaymentCapture(
 		orderId: order.id,
 		topic: "provisioning.payment.capture",
 		idempotencyKey: `payment-capture:${operationId}`,
-		payload: { operationId, supplierEvidenceRef },
+		payload: { operationId, supplierEvidenceRef, supplierEvidenceId },
 	});
 }
 
