@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useWorkspaceApi } from "@/lib/client/api-fetch";
+import { BillingSettings } from "@/modules/billing/client/BillingSettings";
 import {
   IdentityAccount,
   IdentityActivity,
@@ -22,7 +24,6 @@ import { InfoRow, ThemeSwitch } from "./app";
 import { settingsGroups } from "./data";
 import {
   Button,
-  DotText,
   Empty,
   Icon,
   Modal,
@@ -95,7 +96,7 @@ export function Settings(props: Props) {
           </section>
         </>
       ) : slug === "billing" ? (
-        <Billing notify={notify} />
+        <Billing />
       ) : slug === "account" ? (
         <Account notify={notify} />
       ) : slug === "workspaces" ? (
@@ -673,12 +674,11 @@ function Integrations({
 function Api() {
   return (
     <section className="surface">
-      <p>API keys let your own apps and scripts use Slowlane.</p>
-      <h2>Keys come with a paid plan</h2>
-      <p>Pick a plan to make keys for your own apps and scripts.</p>
-      <Button href="/settings/billing" className="dark">
-        See plans
-      </Button>
+      <h2>API access status unavailable</h2>
+      <p>
+        API access can be shown after this workspace’s plan and entitlements are
+        verified.
+      </p>
       <InfoRow title="API docs" description="Endpoints, sign-in and examples">
         <Button href="https://developers.usefastlane.ai/">Open docs ↗</Button>
       </InfoRow>
@@ -694,298 +694,7 @@ function Api() {
 function Warmed() {
   return <WarmedPanel />;
 }
-function Billing({ notify }: { notify: (s: string) => void }) {
-  const [yearly, setYearly] = useState("Monthly");
-  const [features, setFeatures] = useState(false);
-  const [size, setSize] = useState(999);
-  const [checkout, setCheckout] = useState("");
-  const [feedback, setFeedback] = useState("");
-  const plans = [
-    {
-      name: "Starter",
-      description: "One brand, finding its rhythm.",
-      price: 29,
-      statics: "100",
-      videos: "6",
-      credits: "500",
-      fuel: "Light planning",
-    },
-    {
-      name: "Growth",
-      description: "Posting every day, across your channels.",
-      price: 79,
-      statics: "400",
-      videos: "25",
-      credits: "2,000",
-      fuel: "4x Starter",
-    },
-    {
-      name: "Pro",
-      description: "Teams and agencies running many brands.",
-      price: 199,
-      statics: "1,500",
-      videos: "93",
-      credits: "7,500",
-      fuel: "5x Starter",
-    },
-  ];
-  return (
-    <>
-      <section className="surface ended-banner">
-        <h2>
-          <span className="status-badge">◆ Plan ended</span> Your plan has
-          ended.
-        </h2>
-        <p>
-          Relay has stopped and nothing publishes. Your content, settings and
-          connected accounts are all still here. Pick a plan to keep going.
-        </p>
-      </section>
-      <div className="billing-period">
-        <Pills
-          items={["Monthly", "Yearly SAVE 30%"]}
-          value={yearly}
-          onChange={setYearly}
-        />
-      </div>
-      <div className="plans">
-        {plans.map((p) => (
-          <section
-            className={`plan-card ${p.name === "Growth" ? "featured" : ""}`}
-            key={p.name}
-          >
-            <div className="split-heading">
-              <h2>{p.name}</h2>
-              {p.name === "Growth" && (
-                <span className="label orange">▪ Most picked</span>
-              )}
-            </div>
-            <p>{p.description}</p>
-            <div className="plan-price">
-              <DotText
-                text={`$${yearly === "Monthly" ? p.price : Math.round(p.price * 0.7)}`}
-                height={33}
-              />
-              <span>a month</span>
-            </div>
-            <h3 className="label">Makes up to, any mix</h3>
-            <div className="plan-quantity">
-              <DotText text={p.statics} height={22} /> statics
-            </div>
-            <p className="or">or</p>
-            <div className="plan-quantity">
-              <DotText text={p.videos} height={22} /> 5-second generated videos
-            </div>
-            <p>{p.credits} credits a month</p>
-            <p className="plan-fuel">• Relay&apos;s fuel: {p.fuel}</p>
-            <Button
-              className={p.name === "Growth" ? "dark" : ""}
-              onClick={() => setCheckout(p.name)}
-            >
-              Choose {p.name}
-            </Button>
-          </section>
-        ))}
-      </div>
-      <section className="plan-card enterprise">
-        <div>
-          <h2>Enterprise</h2>
-          <p>
-            Every Pro feature, sized to your volume. Pick your size in $50
-            steps.
-          </p>
-          <div className="plan-price">
-            <DotText text={`$${size}`} height={32} />
-            <span>a month</span>
-          </div>
-        </div>
-        <div>
-          <div className="inline">
-            <Button disabled={size <= 999} onClick={() => setSize(size - 50)}>
-              −
-            </Button>
-            <input
-              type="range"
-              min="999"
-              max="4999"
-              step="50"
-              aria-label="Enterprise monthly price"
-              value={size}
-              onChange={(e) => setSize(Number(e.target.value))}
-            />
-            <Button onClick={() => setSize(Math.min(4999, size + 50))}>
-              +
-            </Button>
-          </div>
-          <p>
-            Drag to pick your size, or use −$50 and +$50. Each $50 adds 2,000
-            credits.
-          </p>
-          <strong>
-            {(40000 + ((size - 999) / 50) * 2000).toLocaleString()} credits a
-            month
-          </strong>
-          <Button onClick={() => setCheckout("Enterprise")}>
-            Choose Enterprise at ${size} a month
-          </Button>
-        </div>
-      </section>
-      <p className="muted small">Prices in USD. Tax is added at checkout.</p>
-      <Button onClick={() => setFeatures(!features)}>
-        See {features ? "fewer" : "all"} plan features{" "}
-        <span className="tag">14</span>
-      </Button>
-      {features && (
-        <div className="surface section-space">
-          <table>
-            <thead>
-              <tr>
-                <th>Feature</th>
-                <th>Starter</th>
-                <th>Growth</th>
-                <th>Pro</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                "AI Studio",
-                "Campaign planning",
-                "Content formats",
-                "Brand profile",
-                "Content Library",
-                "Auto-publish",
-                "Competitor ads",
-                "Trending posts",
-                "Analytics",
-                "Multiple workspaces",
-                "Team members",
-                "API access",
-                "10 GB storage",
-                "Support",
-              ].map((f, i) => (
-                <tr key={f}>
-                  <td>{f}</td>
-                  <td>{i < 8 || i > 11 ? "Included" : "—"}</td>
-                  <td>Included</td>
-                  <td>Included</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <section className="surface section-space">
-        <h2>Your spend</h2>
-        <div className="two-columns">
-          <div>
-            <span className="label">Credits</span>
-            <h2>
-              <DotText text="610" height={35} /> credits
-            </h2>
-            <p>Shared by your 2 workspaces</p>
-            <p>Up to 122 statics or 7 videos.</p>
-            <p>Every card shows its price before anything is spent.</p>
-            <InfoRow
-              title="Plan credits"
-              description="No plan is adding them now."
-            >
-              <strong>510</strong>
-            </InfoRow>
-            <InfoRow
-              title="Extra credits"
-              description="Never expire. Used after your plan credits."
-            >
-              <strong>100</strong>
-            </InfoRow>
-          </div>
-          <div>
-            <h3>
-              Relay&apos;s fuel used <span className="muted">0%</span>
-            </h3>
-            <progress max="100" value="0" />
-            <p>Plan ended. Chats and planning use it; posts use credits.</p>
-            <h3>
-              Storage <span className="muted">0 MB of 500 MB</span>
-            </h3>
-            <progress max="500" value="0" />
-            <p>Every plan includes 10 GB.</p>
-            <Button
-              onClick={() =>
-                document
-                  .querySelector(".plans")
-                  ?.scrollIntoView({ behavior: "smooth" })
-              }
-            >
-              Pick a plan for 10 GB
-            </Button>
-          </div>
-        </div>
-        <h3 className="label">Recent credits</h3>
-        {[
-          ["Credits added", "9 Sept", "100"],
-          ["Plan credits added", "19 Aug", "500"],
-          ["Plan credits added", "18 Aug", "10"],
-        ].map(([name, date, credits]) => (
-          <InfoRow title={name} description={date} key={date}>
-            <span>{credits} credits</span>
-          </InfoRow>
-        ))}
-      </section>
-      <div className="inline">
-        <Button onClick={() => setCheckout("Manage billing")}>
-          Manage billing
-        </Button>
-        <Button onClick={() => setCheckout("Invoices")}>View invoices</Button>
-      </div>
-      <section className="surface section-space">
-        <h2 className="label">Before you go</h2>
-        <p>Not upgrading? Please tell us why</p>
-        <div className="pills">
-          {[
-            "Don't need marketing right now",
-            "Was just curious",
-            "Not enough time to evaluate",
-            "Videos didn't perform well",
-            "Didn't want to post those types of content",
-            "Didn't understand how to use the product",
-            "Too expensive for me",
-            "Other",
-          ].map((text) => (
-            <button
-              className={`button ${feedback === text ? "tool-selected" : ""}`}
-              type="button"
-              key={text}
-              onClick={() => {
-                setFeedback(text);
-                notify("Feedback saved locally. Nothing sent.");
-              }}
-            >
-              {text}
-            </button>
-          ))}
-        </div>
-      </section>
-      {checkout && (
-        <Modal
-          title={
-            checkout === "Invoices"
-              ? "Invoices"
-              : checkout === "Manage billing"
-                ? "Manage billing"
-                : `Choose ${checkout}`
-          }
-          onClose={() => setCheckout("")}
-        >
-          <p>
-            {checkout === "Invoices"
-              ? "Invoices are available through the live Slowlane billing portal."
-              : "Payments and subscriptions are not connected in this local replica. Your source account plan has not changed."}
-          </p>
-          <Button className="dark" onClick={() => setCheckout("")}>
-            Done
-          </Button>
-        </Modal>
-      )}
-    </>
-  );
+function Billing() {
+  const { request } = useWorkspaceApi();
+  return <BillingSettings request={request} />;
 }

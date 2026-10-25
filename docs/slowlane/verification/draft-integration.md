@@ -53,4 +53,16 @@ After adding the declared S3 presigned-post dependency, there are no unresolved 
 - Focused `git diff --check` on those five UI files: passed. A whole-branch whitespace check reports trailing whitespace/extra EOF blank lines in pinned Billing docs and Billing/Creative/Advertising source files; those domain files were left unchanged.
 - No tests or provider-backed checks were run.
 
-The integrated source checkpoint before adding this report was `cda7e56911b46df9652179610360ce60e5ad9d3c`. The report was committed separately as `4ef181aed3e15230557b448fbbda7d13f028b02c`; that is the current final HEAD, with a clean working tree. The merge history and source pins are available locally for independent mechanical review.
+The integrated source checkpoint before adding this report was `cda7e56911b46df9652179610360ce60e5ad9d3c`. The report was committed separately as `4ef181aed3e15230557b448fbbda7d13f028b02c`, which was the final HEAD at that checkpoint. The merge history and source pins are available locally for independent mechanical review.
+
+## Billing UI binding follow-up
+
+Applied the Billing-owned `settings-billing-api.patch` and `sidebar-billing.patch` from pinned Billing source `07d549c0efaa954ed577a908e868452aafdced94`, adapted to the integrated Identity/Planning/Publishing/Provisioning UI:
+
+- `fastlane/settings.tsx` now renders the existing `BillingSettings` through the current workspace API request hook, and the fixture-based local plan/credit page was removed. API settings show the patch's explicit unavailable state while entitlement status is not exposed there.
+- `fastlane/app.tsx` now binds the existing `BillingSidebarLink` and `BillingCreditBalance` to `useWorkspaceApi()`. Identity actor, email, and workspace labels remain intact.
+- The API settings branch remains a static unavailable message. Dynamic API entitlement status is still an upstream Billing gap; this checkpoint does not claim the API entitlement UI complete.
+
+Scoped Biome and whitespace checks for `app.tsx` and `settings.tsx` pass. The full typecheck was rerun with both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` set to the isolated local URL; it reports the same Creative-only failures listed above, with no new Billing or shared UI errors. No tests or external effects were run.
+
+Billing UI source changes and this report are checkpointed together in the current commit.

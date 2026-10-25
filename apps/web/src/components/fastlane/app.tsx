@@ -12,6 +12,11 @@ import {
   useState,
 } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
+import { useWorkspaceApi } from "@/lib/client/api-fetch";
+import {
+  BillingCreditBalance,
+  BillingSidebarLink,
+} from "@/modules/billing/client/BillingSettings";
 import { HomeSummary } from "@/modules/performance/client/HomeSummary";
 import {
   idempotencyKey,
@@ -26,6 +31,7 @@ import { Studio } from "./studio";
 import { Button, Icon, Logo, Modal, Notice, PageHeader, useStored } from "./ui";
 
 export default function Slowlane() {
+  const { request } = useWorkspaceApi();
   const path = usePathname();
   const clerk = useClerk();
   const identity = useWorkspace();
@@ -257,12 +263,7 @@ export default function Slowlane() {
             <Button href="/refer">Refer and earn</Button>
             <Button href="/support">Support</Button>
           </div>
-          <Link href="/settings/billing" className="senna-status">
-            <span>
-              Relay <strong>Checking</strong>
-            </span>
-            <small>Plan status unavailable</small>
-          </Link>
+          <BillingSidebarLink request={request} />
           <button
             className="button account-menu"
             type="button"
@@ -277,7 +278,7 @@ export default function Slowlane() {
               <strong>{actorName}</strong>
               <small>{identity.actor?.email ?? ""}</small>
               <small>{workspace}</small>
-              <small>Credits unavailable</small>
+              <BillingCreditBalance request={request} />
               <small>
                 Workspace billing
                 <br />
