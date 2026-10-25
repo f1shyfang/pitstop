@@ -1,6 +1,7 @@
-import {
-  workspacePerformanceHandlers as h,
-  performanceWorkspaceRoute,
-} from "@/modules/performance/presentation/workspace-routes";
+import { performanceSignedImportRoute } from "@/modules/performance/presentation/signed-import-route";
+import { workspacePerformanceHandlers as h } from "@/modules/performance/presentation/workspace-routes";
 export const runtime = "nodejs";
-export const POST = performanceWorkspaceRoute(h.importTouchpoints, true);
+export const POST = performanceSignedImportRoute(
+  h.importTouchpoints,
+  "touchpoints",
+);

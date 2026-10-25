@@ -1,4 +1,6 @@
 import type { AppTx } from "@/lib/db";
+import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
+import type { PublishingOwnerContext } from "@/modules/publishing/application/ports";
 import type { ProviderConnection } from "./provider-adapter";
 import { concreteProviderAdapters } from "./provider-adapter";
 import {
@@ -15,9 +17,8 @@ export interface PerformanceConnectionLookupPort {
   /** Publishing/Advertising owns connection and credential storage. Resolve inside the service tenant fence. */
   resolve(input: {
     transaction: AppTx;
-    workspaceId: string;
+    context: PublishingOwnerContext;
     sourceId: string;
-    initiatorUserId: string;
   }): Promise<ProviderConnection | null>;
 }
 export interface PerformanceJobCapabilityPort {
@@ -42,7 +43,7 @@ export interface PerformanceJobCapabilityPort {
   withWorkspace<T>(
     capability: unknown,
     input: { workspaceId: string; initiatorUserId: string },
-    run: (transaction: AppTx) => Promise<T>,
+    run: (transaction: AppTx, context: ServiceWorkspaceContext) => Promise<T>,
   ): Promise<T>;
 }
 
@@ -108,6 +109,10 @@ export async function runPerformanceJobsWithCapability(input: {
       outcomes.push({ runId, status: "not_claimable" });
       continue;
     }
+    if (run.status === "failed") {
+      outcomes.push({ runId, status: "failed", error: "retry_limit" });
+      continue;
+    }
     const job = {
       workspaceId: String(run.workspace_id),
       initiatorUserId: String(run.initiator_user_id),
@@ -116,12 +121,19 @@ export async function runPerformanceJobsWithCapability(input: {
       const connection = await input.authority.withWorkspace(
         input.capability,
         job,
-        (transaction) =>
+        (transaction, serviceContext) =>
           input.connections.resolve({
             transaction,
-            workspaceId: job.workspaceId,
+            context: {
+              kind: "service",
+              capability: serviceContext.service,
+              workspace: serviceContext,
+              persistedJob: {
+                jobId: String(run.id),
+                fence: Number(run.lease_fence),
+              },
+            },
             sourceId: String(run.source_id),
-            initiatorUserId: job.initiatorUserId,
           }),
       );
       if (!connection) throw new Error("provider_connection_unavailable");

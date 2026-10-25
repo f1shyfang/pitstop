@@ -19,6 +19,26 @@ import type { ProviderPage } from "./provider-adapter";
 
 const hash = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
+async function appendImportAudit(
+  context: PerformanceActorContext,
+  action:
+    | "performance.conversion.imported"
+    | "performance.touchpoint.imported"
+    | "performance.adjustment.imported",
+  sourceId: string,
+  accepted: number,
+) {
+  if (!context.transaction) return;
+  await appendAudit(context.transaction, {
+    workspaceId: workspaceId(context.workspaceId),
+    actorUserId: userId(context.actorId),
+    actorKind: "user",
+    action,
+    targetType: "performance_source",
+    targetId: sourceId,
+    metadata: { accepted },
+  });
+}
 function linkageHash(namespaceId: string, token: string): string {
   const key = process.env.PERFORMANCE_LINKAGE_HMAC_KEY;
   if (!key || key.length < 32)
@@ -650,6 +670,12 @@ export async function insertConversionBatch(input: {
     await sql`UPDATE performance_request_keys SET status='committed',result=${sql.json(result)},updated_at=now()
       WHERE workspace_id=${input.context.workspaceId} AND actor_id=${input.context.actorId}
         AND operation='conversions.import' AND idempotency_key=${input.idempotencyKey}`;
+    await appendImportAudit(
+      input.context,
+      "performance.conversion.imported",
+      input.sourceId,
+      outcomes.filter((outcome) => outcome.status === "current").length,
+    );
     return result;
   });
 }
@@ -858,6 +884,12 @@ export async function insertTouchpointBatch(input: {
     await sql`UPDATE performance_request_keys SET status='committed',result=${sql.json(result)},updated_at=now()
       WHERE workspace_id=${input.context.workspaceId} AND actor_id=${input.context.actorId}
         AND operation='touchpoints.import' AND idempotency_key=${input.idempotencyKey}`;
+    await appendImportAudit(
+      input.context,
+      "performance.touchpoint.imported",
+      input.sourceId,
+      accepted,
+    );
     return result;
   });
 }
@@ -999,6 +1031,12 @@ export async function insertAdjustmentBatch(input: {
     const result = { accepted: outcomes.length, outcomes };
     await sql`UPDATE performance_request_keys SET status='committed',result=${sql.json(result)},updated_at=now()
       WHERE workspace_id=${input.context.workspaceId} AND actor_id=${input.context.actorId} AND operation=${operation} AND idempotency_key=${input.idempotencyKey}`;
+    await appendImportAudit(
+      input.context,
+      "performance.adjustment.imported",
+      input.sourceId,
+      outcomes.filter((outcome) => outcome.status === "current").length,
+    );
     return result;
   });
 }
@@ -1113,7 +1151,9 @@ export async function lookupSyncScope(runId: string) {
   const [row] = await withPerformanceTx(
     undefined,
     (sql) => sql`SELECT r.workspace_id,r.initiator_user_id
-    FROM performance_sync_runs r JOIN identity_memberships m
+    FROM performance_sync_runs r
+    JOIN identity_workspaces w ON w.id=r.workspace_id AND w.owner_user_id::text=r.initiator_user_id
+    JOIN identity_memberships m
       ON m.workspace_id=r.workspace_id AND m.user_id::text=r.initiator_user_id
     WHERE r.id=${runId} AND r.status IN ('queued','running')`,
   );
@@ -1131,6 +1171,7 @@ export async function listRunnableSyncIds(limit: number) {
   return withPerformanceTx(
     undefined,
     async (sql) => sql`SELECT r.id FROM performance_sync_runs r
+    JOIN identity_workspaces w ON w.id=r.workspace_id AND w.owner_user_id::text=r.initiator_user_id
     JOIN identity_memberships m ON m.workspace_id=r.workspace_id AND m.user_id::text=r.initiator_user_id
     WHERE (r.status='queued' AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= now()))
        OR (r.status='running' AND r.lease_until < now())
@@ -1144,11 +1185,19 @@ export async function claimSyncRun(
   leaseSeconds = 60,
 ) {
   return withPerformanceTx(transaction, async (sql) => {
+    const [terminal] =
+      await sql`UPDATE performance_sync_runs SET status='failed',
+      lease_until=NULL,next_attempt_at=NULL,sanitized_error='retry_limit',updated_at=now()
+      WHERE id=${runId} AND attempt >= 5 AND (
+        (status='running' AND lease_until < now()) OR status='queued'
+      )
+      RETURNING id,status`;
+    if (terminal) return terminal;
     const [row] =
       await sql`UPDATE performance_sync_runs SET status='running',attempt=attempt+1,
       lease_fence=lease_fence+1,lease_until=now()+(${leaseSeconds} * interval '1 second'),updated_at=now()
       WHERE id=${runId} AND (status='queued' OR (status='running' AND lease_until < now()))
-        AND (next_attempt_at IS NULL OR next_attempt_at <= now())
+        AND attempt < 5 AND (next_attempt_at IS NULL OR next_attempt_at <= now())
       RETURNING id,workspace_id,source_id,initiator_user_id,range_start,range_end,lease_fence,fetch_generation,cursor,attempt`;
     return row ?? null;
   });
@@ -1162,6 +1211,7 @@ export async function listRunnableAttributionJobs(limit: number) {
     async (
       sql,
     ) => sql`SELECT j.id,j.workspace_id,j.initiator_user_id FROM performance_attribution_jobs j
+      JOIN identity_workspaces w ON w.id=j.workspace_id AND w.owner_user_id::text=j.initiator_user_id
       JOIN identity_memberships m ON m.workspace_id=j.workspace_id AND m.user_id::text=j.initiator_user_id
       WHERE (j.state='queued' AND j.attempts < 5 AND j.next_attempt_at <= now())
         OR (j.state='running' AND j.lease_until < now())
@@ -1347,6 +1397,7 @@ export async function listRetentionWorkspaceScopes(limit: number) {
       sql,
     ) => sql`SELECT w.id AS workspace_id,w.owner_user_id AS initiator_user_id
       FROM identity_workspaces w
+      JOIN identity_memberships m ON m.workspace_id=w.id AND m.user_id=w.owner_user_id
       WHERE NOT EXISTS (SELECT 1 FROM performance_retention_jobs j WHERE j.workspace_id=w.id
         AND j.run_date=current_date AND j.status='done')
         AND NOT EXISTS (SELECT 1 FROM performance_retention_jobs j WHERE j.workspace_id=w.id
@@ -1432,8 +1483,147 @@ export async function runRetentionSweep(input: {
         ON CONFLICT(workspace_id,source_id,source_event_id) DO UPDATE SET initiator_user_id=EXCLUDED.initiator_user_id,
           namespace_id=NULL,token_hash=NULL,state='queued',next_attempt_at=now()`;
     }
+    await sql`UPDATE performance_attribution_jobs j SET namespace_id=NULL,token_hash=NULL
+      WHERE j.workspace_id=${input.workspaceId} AND j.token_hash IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM performance_conversion_heads h
+          JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
+          WHERE h.workspace_id=j.workspace_id AND h.source_id=j.source_id AND h.source_event_id=j.source_event_id
+            AND r.occurred_at >= now()-interval '30 days' AND r.token_namespace_id=j.namespace_id AND r.token_hash=j.token_hash
+        )`;
+    const expiredNonces = await sql`WITH stale AS (
+        SELECT ctid FROM performance_source_import_nonces
+        WHERE workspace_id=${input.workspaceId} AND created_at < now()-interval '30 days'
+        ORDER BY created_at,source_id,nonce LIMIT 500
+      ) DELETE FROM performance_source_import_nonces n USING stale
+        WHERE n.ctid=stale.ctid RETURNING n.nonce`;
+    const staleEpochs =
+      await sql`SELECT e.namespace_id,e.token_hash FROM performance_token_history_epochs e
+      WHERE e.workspace_id=${input.workspaceId}
+        AND NOT EXISTS (SELECT 1 FROM performance_conversion_heads h
+          JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
+          WHERE h.workspace_id=e.workspace_id AND r.token_namespace_id=e.namespace_id AND r.token_hash=e.token_hash
+            AND r.occurred_at >= now()-interval '30 days')
+        AND NOT EXISTS (SELECT 1 FROM performance_touchpoints t
+          WHERE t.workspace_id=e.workspace_id AND t.namespace_id=e.namespace_id AND t.token_hash=e.token_hash)
+      ORDER BY e.updated_at,e.namespace_id,e.token_hash FOR UPDATE SKIP LOCKED LIMIT 500`;
+    if (staleEpochs.length) {
+      const namespaces = staleEpochs.map((row) => String(row.namespace_id));
+      const hashes = staleEpochs.map((row) => String(row.token_hash));
+      const pairs = sql`SELECT * FROM UNNEST(${sql.array(namespaces)}::uuid[],${sql.array(hashes)}::char(64)[])`;
+      await sql`DELETE FROM performance_history_coverage c WHERE c.workspace_id=${input.workspaceId}
+        AND (c.namespace_id,c.token_hash) IN (SELECT * FROM ${pairs})`;
+      await sql`DELETE FROM performance_token_history_epochs e WHERE e.workspace_id=${input.workspaceId}
+        AND (e.namespace_id,e.token_hash) IN (SELECT * FROM ${pairs})`;
+    }
+    const expiredDecisions = await sql`SELECT id FROM performance_decisions
+      WHERE workspace_id=${input.workspaceId} AND created_at < now()-interval '374 days'
+      ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 500`;
+    if (expiredDecisions.length) {
+      const ids = sql.array(expiredDecisions.map((row) => String(row.id)));
+      await sql`DELETE FROM performance_handoff_outbox WHERE workspace_id=${input.workspaceId}
+        AND decision_id=ANY(${ids}::uuid[])`;
+      await sql`DELETE FROM performance_decisions WHERE workspace_id=${input.workspaceId}
+        AND id=ANY(${ids}::uuid[])`;
+    }
+    const expiredLearnings = await sql`WITH stale AS (
+        SELECT id FROM performance_learnings WHERE workspace_id=${input.workspaceId}
+          AND created_at < now()-interval '374 days' ORDER BY created_at,id LIMIT 500
+      ) DELETE FROM performance_learnings l USING stale WHERE l.workspace_id=${input.workspaceId}
+        AND l.id=stale.id RETURNING l.id`;
+
+    const expiredConversions =
+      await sql`SELECT h.source_id,h.source_event_id FROM performance_conversion_heads h
+      JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
+      WHERE h.workspace_id=${input.workspaceId} AND r.occurred_at < now()-interval '374 days'
+      ORDER BY r.occurred_at,h.source_id,h.source_event_id FOR UPDATE OF h SKIP LOCKED LIMIT 500`;
+    if (expiredConversions.length) {
+      const sourceIds = expiredConversions.map((row) => String(row.source_id));
+      const eventIds = expiredConversions.map((row) =>
+        String(row.source_event_id),
+      );
+      const pairs = sql`SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])`;
+      await sql`DELETE FROM performance_attribution_heads h WHERE h.workspace_id=${input.workspaceId}
+        AND (h.source_id,h.source_event_id) IN (SELECT * FROM ${pairs})`;
+      await sql`DELETE FROM performance_attribution_results r WHERE r.workspace_id=${input.workspaceId}
+        AND (r.source_id,r.source_event_id) IN (SELECT * FROM ${pairs})`;
+      await sql`DELETE FROM performance_attribution_jobs j WHERE j.workspace_id=${input.workspaceId}
+        AND (j.source_id,j.source_event_id) IN (SELECT * FROM ${pairs})`;
+      await sql`DELETE FROM performance_conversion_adjustments a WHERE a.workspace_id=${input.workspaceId}
+        AND (a.source_id,a.conversion_source_event_id) IN (SELECT * FROM ${pairs})`;
+      await sql`DELETE FROM performance_conversion_heads h WHERE h.workspace_id=${input.workspaceId}
+        AND (h.source_id,h.source_event_id) IN (SELECT * FROM ${pairs})`;
+      await sql`DELETE FROM performance_conversion_revisions r WHERE r.workspace_id=${input.workspaceId}
+        AND (r.source_id,r.source_event_id) IN (SELECT * FROM ${pairs})`;
+    }
+    const expiredAttributionResults = await sql`WITH stale AS (
+        SELECT r.id FROM performance_attribution_results r
+        WHERE r.workspace_id=${input.workspaceId} AND r.created_at < now()-interval '374 days'
+          AND NOT EXISTS (SELECT 1 FROM performance_attribution_heads h
+            WHERE h.workspace_id=r.workspace_id AND h.result_id=r.id)
+        ORDER BY r.created_at,r.id LIMIT 500
+      ) DELETE FROM performance_attribution_results r USING stale
+        WHERE r.workspace_id=${input.workspaceId} AND r.id=stale.id RETURNING r.id`;
+    const expiredMetricRevisions =
+      await sql`SELECT r.id FROM performance_metric_revisions r
+      WHERE r.workspace_id=${input.workspaceId} AND r.interval_end < now()-interval '374 days'
+        AND NOT EXISTS (SELECT 1 FROM performance_learnings l
+          WHERE l.workspace_id=r.workspace_id AND l.created_at >= now()-interval '374 days'
+            AND r.id=ANY(l.evidence_revision_ids))
+      ORDER BY r.interval_end,r.id FOR UPDATE SKIP LOCKED LIMIT 500`;
+    if (expiredMetricRevisions.length) {
+      const ids = sql.array(
+        expiredMetricRevisions.map((row) => String(row.id)),
+      );
+      await sql`DELETE FROM performance_metric_heads WHERE workspace_id=${input.workspaceId}
+        AND revision_id=ANY(${ids}::uuid[])`;
+      await sql`DELETE FROM performance_metric_revisions WHERE workspace_id=${input.workspaceId}
+        AND id=ANY(${ids}::uuid[])`;
+    }
+    const expiredCoverage = await sql`WITH stale AS (
+        SELECT ctid FROM performance_coverage_segments c
+        WHERE c.workspace_id=${input.workspaceId} AND c.interval_end < now()-interval '374 days'
+          AND NOT EXISTS (SELECT 1 FROM performance_metric_revisions r
+            JOIN performance_learnings l ON l.workspace_id=r.workspace_id AND r.id=ANY(l.evidence_revision_ids)
+            WHERE r.workspace_id=c.workspace_id AND r.source_id=c.source_id AND r.metric=c.metric
+              AND r.definition_version=c.definition_version AND r.interval_start < c.interval_end
+              AND r.interval_end > c.interval_start AND l.created_at >= now()-interval '374 days')
+        ORDER BY c.interval_end,c.ctid LIMIT 500
+      ) DELETE FROM performance_coverage_segments c USING stale WHERE c.ctid=stale.ctid RETURNING c.id`;
+    const expiredSyncRuns = await sql`WITH stale AS (
+        SELECT ctid FROM performance_sync_runs WHERE workspace_id=${input.workspaceId}
+          AND created_at < now()-interval '374 days' AND status NOT IN ('queued','running')
+        ORDER BY created_at,ctid LIMIT 500
+      ) DELETE FROM performance_sync_runs r USING stale WHERE r.ctid=stale.ctid RETURNING r.id`;
+    const expiredRequestKeys = await sql`WITH stale AS (
+        SELECT ctid FROM performance_request_keys WHERE workspace_id=${input.workspaceId} AND expires_at <= now()
+        ORDER BY expires_at,ctid LIMIT 500
+      ) DELETE FROM performance_request_keys k USING stale WHERE k.ctid=stale.ctid RETURNING k.idempotency_key`;
+    const expiredConsentJobs = await sql`WITH stale AS (
+        SELECT ctid FROM performance_consent_jobs WHERE workspace_id=${input.workspaceId}
+          AND updated_at < now()-interval '374 days' AND status IN ('done','blocked')
+        ORDER BY updated_at,ctid LIMIT 500
+      ) DELETE FROM performance_consent_jobs j USING stale WHERE j.ctid=stale.ctid RETURNING j.job_kind`;
+    const expiredRetentionJobs = await sql`WITH stale AS (
+        SELECT ctid FROM performance_retention_jobs WHERE workspace_id=${input.workspaceId}
+          AND updated_at < now()-interval '374 days' AND status IN ('done','blocked')
+        ORDER BY updated_at,ctid LIMIT 500
+      ) DELETE FROM performance_retention_jobs j USING stale WHERE j.ctid=stale.ctid RETURNING j.id`;
     const remaining =
-      expiredClicks.length === 500 || expiredTokens.length === 500;
+      expiredClicks.length === 500 ||
+      expiredTokens.length === 500 ||
+      expiredNonces.length === 500 ||
+      staleEpochs.length === 500 ||
+      expiredDecisions.length === 500 ||
+      expiredLearnings.length === 500 ||
+      expiredConversions.length === 500 ||
+      expiredAttributionResults.length === 500 ||
+      expiredMetricRevisions.length === 500 ||
+      expiredCoverage.length === 500 ||
+      expiredSyncRuns.length === 500 ||
+      expiredRequestKeys.length === 500 ||
+      expiredConsentJobs.length === 500 ||
+      expiredRetentionJobs.length === 500;
     const [done] =
       await sql`UPDATE performance_retention_jobs SET status=${remaining ? "queued" : "done"},
       next_attempt_at=CASE WHEN ${remaining} THEN now()+interval '1 second' ELSE next_attempt_at END,
@@ -1449,6 +1639,20 @@ export async function runRetentionSweep(input: {
       state: remaining ? "queued" : "done",
       expiredClicks: expiredClicks.length,
       expiredTokens: expiredTokens.length,
+      expiredNonces: expiredNonces.length,
+      expiredTokenEpochs: staleEpochs.length,
+      erasedOldFacts: {
+        decisions: expiredDecisions.length,
+        learnings: expiredLearnings.length,
+        conversions: expiredConversions.length,
+        attributionResults: expiredAttributionResults.length,
+        metricRevisions: expiredMetricRevisions.length,
+        coverage: expiredCoverage.length,
+        syncRuns: expiredSyncRuns.length,
+        requestKeys: expiredRequestKeys.length,
+        consentJobs: expiredConsentJobs.length,
+        retentionJobs: expiredRetentionJobs.length,
+      },
     };
   });
 }
@@ -2120,21 +2324,41 @@ export async function transitionDecision(
         "Planning shared transaction adapter is unavailable",
         503,
       );
-    const requestKey = `performance:${context.workspaceId}:${decisionId}`;
+    if (!context.workspaceContext)
+      throw new PerformanceError(
+        "UPSTREAM_FAILED",
+        "Identity workspace context is unavailable for Planning acceptance",
+        503,
+      );
+    const query = decision.canonical_query as {
+      platform?: string;
+      dimension?: string;
+      winner?: string | null;
+    };
+    const platform = query.platform ?? "the selected platform";
+    const dimension = query.dimension ?? "the selected dimension";
+    const winner = query.winner ?? "the leading segment";
     const payload = {
-      kind: "draft_recommendation",
-      learningId: decision.learning_id,
-      evidenceHash: decision.evidence_hash,
-      suggestion: decision.canonical_query,
+      recommendationId: decisionId,
+      sourceVersion: String(decision.evidence_hash),
+      draft: {
+        objectiveText: `Review whether ${winner} merits a test on ${platform}, based on observed ${dimension} performance. This is directional evidence, not causal proof.`,
+      },
+    };
+    // The immutable decision UUID is the Planning idempotency key. A retried
+    // acceptance therefore replays the same durable receipt instead of
+    // creating a second draft.
+    const requestKey = decisionId;
+    const command = {
+      requestKey,
+      payload,
+      evidenceHash: String(decision.evidence_hash),
+      authorizationVersion: context.membershipVersion,
     };
     const ack = await planningHandoff.acceptRecommendation({
       transaction: context.transaction,
-      workspaceId: context.workspaceId,
-      requestKey,
-      actorId: context.actorId,
-      payload,
-      evidenceHash: decision.evidence_hash,
-      authorizationVersion: context.membershipVersion,
+      context: context.workspaceContext,
+      command,
     });
     const [row] =
       await sql`UPDATE performance_decisions SET state='handed_off',version=version+1,updated_at=now()

@@ -1,4 +1,9 @@
+import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import type {
+  PlanningRecommendationAcknowledgment,
+  PlanningRecommendationCommand,
+} from "@/modules/planning/application/accept-recommendation";
 
 export type PerformancePermission =
   | "performance:read"
@@ -15,7 +20,19 @@ export type PerformanceActorContext = {
   membershipVersion: number;
   /** Shared Identity AppTx. Present only inside a guarded workspace callback. */
   transaction?: AppTx;
+  /** Genuine Identity context from the same guarded AppTx. */
+  workspaceContext?: WorkspaceContext;
 };
+
+/** Verified server-source grant propagated only inside the import handler scope. */
+export type PerformanceSourceImportScope = Readonly<{
+  sourceId: string;
+  tokenNamespaceId: string | null;
+  operation: "conversions" | "touchpoints" | "adjustments";
+  nonce: string;
+  requestHash: string;
+  idempotencyKey: string;
+}>;
 
 export interface PerformanceIdentityPort {
   resolve(
@@ -86,13 +103,9 @@ export const unavailableImportAuthority: PerformanceImportAuthorityPort = {
 export interface PlanningHandoffPort {
   acceptRecommendation(input: {
     transaction: AppTx;
-    workspaceId: string;
-    requestKey: string;
-    actorId: string;
-    payload: unknown;
-    evidenceHash: string;
-    authorizationVersion: number;
-  }): Promise<{ acknowledgmentId: string; replayed: boolean }>;
+    context: WorkspaceContext;
+    command: PlanningRecommendationCommand;
+  }): Promise<PlanningRecommendationAcknowledgment>;
 }
 
 export class PerformanceError extends Error {

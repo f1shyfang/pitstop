@@ -889,6 +889,36 @@ export const performanceRequestKeys = pgTable(
   ],
 );
 
+export const performanceSourceImportNonces = pgTable(
+  "performance_source_import_nonces",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    sourceId: uuid("source_id").notNull(),
+    nonce: varchar("nonce", { length: 128 }).notNull(),
+    operation: varchar("operation", { length: 24 }).notNull(),
+    requestHash: char("request_hash", { length: 64 }).notNull(),
+    idempotencyKey: varchar("idempotency_key", { length: 200 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.workspaceId, table.sourceId, table.nonce],
+      name: "performance_source_import_nonces_pk",
+    }),
+    foreignKey({
+      columns: [table.workspaceId, table.sourceId],
+      foreignColumns: [performanceSources.workspaceId, performanceSources.id],
+      name: "performance_source_import_nonces_source_fk",
+    }).onDelete("cascade"),
+    index("performance_source_import_nonces_created_idx").on(
+      table.workspaceId,
+      table.createdAt,
+    ),
+  ],
+);
+
 export const performanceSchema = {
   performanceSources,
   performanceAttributionConsent,
@@ -911,4 +941,5 @@ export const performanceSchema = {
   performanceDecisions,
   performanceHandoffOutbox,
   performanceRequestKeys,
+  performanceSourceImportNonces,
 };

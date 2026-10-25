@@ -1,11 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
 import type { PerformanceActorContext } from "../domain/contracts";
+import { signSourceImport } from "../domain/source-import-signature";
 import { createPerformanceHandlers } from "../presentation/handlers";
+import { performanceSignedImportRoute } from "../presentation/signed-import-route";
 import { runPerformanceHandlerInTransaction } from "./identity-runtime";
 import {
   claimAttributionJob,
@@ -20,6 +22,7 @@ import {
 const testUrl = process.env.TEST_DATABASE_URL;
 const integration = describe.skipIf(!testUrl);
 const workspaces: string[] = [];
+const identityWorkspaces: Array<{ workspaceId: string; userId: string }> = [];
 let setupSql: ReturnType<typeof postgres> | undefined;
 
 function context(
@@ -71,6 +74,10 @@ integration("performance Postgres repository integration", () => {
         await setupSql`DELETE FROM performance_attribution_consent WHERE workspace_id=${workspaceId}`;
         await setupSql`DELETE FROM performance_consent_jobs WHERE workspace_id=${workspaceId}`;
         await setupSql`DELETE FROM performance_learnings WHERE workspace_id=${workspaceId}`;
+      }
+      for (const identity of identityWorkspaces) {
+        await setupSql`DELETE FROM identity_workspaces WHERE id=${identity.workspaceId}`;
+        await setupSql`DELETE FROM users WHERE id=${identity.userId}`;
       }
       await setupSql.end();
       await closeDb();
@@ -391,5 +398,145 @@ integration("performance Postgres repository integration", () => {
       await getTestSql()`SELECT token_hash,token_namespace_id FROM performance_conversion_revisions
       WHERE workspace_id=${workspaceId} AND source_id=${sourceId} AND source_event_id='owner-import-event'`;
     expect(stored).toBeUndefined();
+  });
+
+  it("accepts a source-signed import once and replays only identical nonce content", async () => {
+    const workspaceId = randomUUID();
+    const userId = randomUUID();
+    const sourceId = randomUUID();
+    const namespaceId = randomUUID();
+    workspaces.push(workspaceId);
+    identityWorkspaces.push({ workspaceId, userId });
+    const sql = getTestSql();
+    await sql`INSERT INTO users(id,clerk_user_id,email)
+      VALUES(${userId},${`perf-owner-${userId}`},${`perf-${userId}@example.test`})`;
+    await sql`INSERT INTO identity_workspaces(id,name,owner_user_id)
+      VALUES(${workspaceId},'Performance import test',${userId})`;
+    await sql`INSERT INTO identity_memberships(workspace_id,user_id)
+      VALUES(${workspaceId},${userId})`;
+    await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,token_namespace_id)
+      VALUES(${sourceId},${workspaceId},'signed-import-source','meta','active',${namespaceId})`;
+
+    const oldEnv = {
+      token: process.env.INTERNAL_JOB_TOKEN,
+      scopes: process.env.INTERNAL_JOB_SCOPES,
+      grants: process.env.PERFORMANCE_SOURCE_IMPORT_GRANTS,
+    };
+    const serviceToken = "test-performance-service-token-000000000000";
+    const secret = Buffer.alloc(32, 17);
+    process.env.INTERNAL_JOB_TOKEN = serviceToken;
+    process.env.INTERNAL_JOB_SCOPES = "performance.jobs.run";
+    process.env.PERFORMANCE_SOURCE_IMPORT_GRANTS = JSON.stringify([
+      {
+        sourceId,
+        workspaceId,
+        initiatorUserId: userId,
+        tokenNamespaceId: namespaceId,
+        enabled: true,
+        operations: ["conversions"],
+        secret: secret.toString("hex"),
+      },
+    ]);
+
+    const pathname = `/api/workspaces/${workspaceId}/performance/conversions/import`;
+    const url = `https://example.test${pathname}`;
+    const sourceEventId = "signed-event-1";
+    const body = JSON.stringify({
+      sourceId,
+      items: [
+        {
+          sourceEventId,
+          revision: 1,
+          type: "signup",
+          occurredAt: new Date().toISOString(),
+          token: "raw-token-not-retained-with-consent-off",
+        },
+      ],
+    });
+    const timestamp = String(Date.now());
+    const nonce = "0123456789abcdef_SIGNEDIMPORT";
+    const idempotencyKey = "signed-source-import-0001";
+    const requestHash = createHash("sha256").update(body).digest("hex");
+    const signature = signSourceImport(secret, {
+      sourceId,
+      method: "POST",
+      pathname,
+      timestamp,
+      nonce,
+      requestHash,
+      idempotencyKey,
+    });
+    const makeRequest = (payload = body, signatureValue = signature) =>
+      new Request(url, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${serviceToken}`,
+          "content-type": "application/json",
+          "idempotency-key": idempotencyKey,
+          "x-performance-source-id": sourceId,
+          "x-performance-timestamp": timestamp,
+          "x-performance-nonce": nonce,
+          "x-performance-signature": signatureValue,
+        },
+        body: payload,
+      });
+    const route = performanceSignedImportRoute(
+      createPerformanceHandlers().importConversions,
+      "conversions",
+      async () => ({ entitled: true, version: 1 }),
+    );
+    const routeContext = { params: Promise.resolve({ workspaceId }) };
+
+    try {
+      const first = await route(makeRequest(), routeContext);
+      expect(first.status).toBe(200);
+      const firstBody = await first.json();
+      const duplicate = await route(makeRequest(), routeContext);
+      expect(duplicate.status).toBe(200);
+      expect(await duplicate.json()).toEqual(
+        expect.objectContaining({ data: firstBody.data }),
+      );
+      const alteredBody = JSON.stringify({
+        sourceId,
+        items: [
+          {
+            sourceEventId: "signed-event-altered",
+            revision: 1,
+            type: "signup",
+            occurredAt: new Date().toISOString(),
+          },
+        ],
+      });
+      const alteredSignature = signSourceImport(secret, {
+        sourceId,
+        method: "POST",
+        pathname,
+        timestamp,
+        nonce,
+        requestHash: createHash("sha256").update(alteredBody).digest("hex"),
+        idempotencyKey,
+      });
+      const altered = await route(
+        makeRequest(alteredBody, alteredSignature),
+        routeContext,
+      );
+      expect(altered.status).toBe(409);
+      const [stored] =
+        await sql`SELECT count(*)::int AS count FROM performance_conversion_revisions
+        WHERE workspace_id=${workspaceId} AND source_id=${sourceId}`;
+      const [nonces] =
+        await sql`SELECT count(*)::int AS count FROM performance_source_import_nonces
+        WHERE workspace_id=${workspaceId} AND source_id=${sourceId}`;
+      expect(stored.count).toBe(1);
+      expect(nonces.count).toBe(1);
+    } finally {
+      if (oldEnv.token === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+      else process.env.INTERNAL_JOB_TOKEN = oldEnv.token;
+      if (oldEnv.scopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+      else process.env.INTERNAL_JOB_SCOPES = oldEnv.scopes;
+      if (oldEnv.grants === undefined)
+        delete process.env.PERFORMANCE_SOURCE_IMPORT_GRANTS;
+      else process.env.PERFORMANCE_SOURCE_IMPORT_GRANTS = oldEnv.grants;
+    }
   });
 });

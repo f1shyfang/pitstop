@@ -8,7 +8,6 @@ import {
   type PerformancePlacementPort,
   type PlanningHandoffPort,
   unavailableIdentity,
-  unavailableImportAuthority,
 } from "../domain/contracts";
 import {
   adjustmentsImportSchema,
@@ -23,6 +22,8 @@ import {
   validate,
 } from "../domain/validation";
 import { performanceIdentityPort } from "../infrastructure/identity-runtime";
+import { performanceImportAuthority } from "../infrastructure/import-authority";
+import { performancePlanningHandoff } from "../infrastructure/planning-adapter";
 import { providerCatalog } from "../infrastructure/provider-adapter";
 import {
   computeLearning,
@@ -95,9 +96,11 @@ function requestKey(request: Request) {
 
 export function createPerformanceHandlers(dependencies: Dependencies = {}) {
   const identity = dependencies.identity ?? unavailableIdentity;
-  const imports = dependencies.imports ?? unavailableImportAuthority;
+  const imports = dependencies.imports ?? performanceImportAuthority;
   const logError = dependencies.logError ?? (() => undefined);
   const placements = dependencies.placements;
+  const planningHandoff =
+    dependencies.planningHandoff ?? performancePlanningHandoff;
   const resolve = async (
     request: Request,
     permission: "performance:read" | "performance:write" | "performance:ingest",
@@ -365,7 +368,7 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
             id,
             body.expectedVersion,
             body.state,
-            dependencies.planningHandoff,
+            planningHandoff,
           ),
           { headers: { "cache-control": "no-store" } },
         );

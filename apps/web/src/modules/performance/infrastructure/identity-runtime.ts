@@ -1,16 +1,22 @@
 import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { eq } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
 import { guardMutation, identityRoute } from "@/lib/api/route";
 import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
-import type { PerformanceActorContext } from "../domain/contracts";
+import { identityWorkspaces } from "@/lib/db/schema";
+import type {
+  PerformanceActorContext,
+  PerformanceSourceImportScope,
+} from "../domain/contracts";
 
 type Scope = {
   request: Request;
   transaction: AppTx;
   context: PerformanceActorContext;
+  sourceImport?: PerformanceSourceImportScope;
 };
 const active = new AsyncLocalStorage<Scope>();
 
@@ -29,6 +35,25 @@ export function runPerformanceHandlerInTransaction(
   handler: (request: Request) => Promise<Response>,
 ): Promise<unknown> {
   return active.run({ request, transaction, context }, async () =>
+    unwrapHandlerResponse(await handler(request)),
+  );
+}
+
+export function currentPerformanceSourceImportScope(
+  request: Request,
+): PerformanceSourceImportScope | undefined {
+  const scope = active.getStore();
+  return scope?.request === request ? scope.sourceImport : undefined;
+}
+
+export function runPerformanceSourceImportInTransaction(
+  request: Request,
+  transaction: AppTx,
+  context: PerformanceActorContext,
+  sourceImport: PerformanceSourceImportScope,
+  handler: (request: Request) => Promise<Response>,
+): Promise<unknown> {
+  return active.run({ request, transaction, context, sourceImport }, async () =>
     unwrapHandlerResponse(await handler(request)),
   );
 }
@@ -112,6 +137,13 @@ export function createPerformanceWorkspaceRoute(input: {
       workspaceId,
       input.mutation ? "owner" : "member",
       async (transaction, workspace) => {
+        const [workspaceRecord] = await transaction
+          .select({ version: identityWorkspaces.version })
+          .from(identityWorkspaces)
+          .where(eq(identityWorkspaces.id, workspaceId))
+          .limit(1);
+        if (!workspaceRecord)
+          throw new IdentityError("NOT_FOUND", "Workspace not found.");
         const entitlement = input.entitlement
           ? await input.entitlement({
               transaction,
@@ -131,8 +163,9 @@ export function createPerformanceWorkspaceRoute(input: {
           permissions,
           analyticsEntitled: entitlement.entitled,
           entitlementVersion: entitlement.version,
-          membershipVersion: 1,
+          membershipVersion: workspaceRecord.version,
           transaction,
+          workspaceContext: workspace,
         };
         const scopedRequest = request;
         return runPerformanceHandlerInTransaction(

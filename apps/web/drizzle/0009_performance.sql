@@ -223,3 +223,12 @@ CREATE TABLE performance_request_keys (
   PRIMARY KEY(workspace_id,actor_id,operation,idempotency_key),
   CHECK(status IN ('pending','committed','failed'))
 );
+CREATE TABLE performance_source_import_nonces (
+  workspace_id uuid NOT NULL, source_id uuid NOT NULL, nonce varchar(128) NOT NULL,
+  operation varchar(24) NOT NULL, request_hash char(64) NOT NULL,
+  idempotency_key varchar(200) NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(workspace_id,source_id,nonce),
+  FOREIGN KEY(workspace_id,source_id) REFERENCES performance_sources(workspace_id,id) ON DELETE CASCADE,
+  CHECK(operation IN ('conversions','touchpoints','adjustments'))
+);
+CREATE INDEX performance_source_import_nonces_created_idx ON performance_source_import_nonces(workspace_id,created_at);

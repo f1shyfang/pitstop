@@ -72,13 +72,16 @@ export const performanceJobAuthority: PerformanceJobCapabilityPort = {
   withWorkspace<T>(
     capability: unknown,
     input: { workspaceId: string; initiatorUserId: string },
-    run: (transaction: import("@/lib/db").AppTx) => Promise<T>,
+    run: (
+      transaction: import("@/lib/db").AppTx,
+      context: import("@/lib/jobs/service").ServiceWorkspaceContext,
+    ) => Promise<T>,
   ) {
     return withServiceWorkspaceMutation(
       capability as ServiceCapability,
       input,
-      "member",
-      (transaction) => run(transaction),
+      "owner",
+      (transaction, context) => run(transaction, context),
     );
   },
 };
