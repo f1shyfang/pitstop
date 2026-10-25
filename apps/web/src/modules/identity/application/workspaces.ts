@@ -3,7 +3,10 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { IdentityError, notFound } from "@/lib/api/errors";
 import { appendAudit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
-import { withWorkspaceMutation } from "@/lib/auth/workspace";
+import {
+  withWorkspaceMutation,
+  withWorkspaceMutationInDb,
+} from "@/lib/auth/workspace";
 import { type AppDb, getDb } from "@/lib/db";
 import {
   identityAuditEvents,
@@ -180,7 +183,15 @@ export async function listMembersWithDb(
   });
 }
 export async function removeMember(actor: Actor, id: string, target: string) {
-  return withWorkspaceMutation(actor, id, "owner", async (tx, ctx) => {
+  return removeMemberWithDb(getDb(), actor, id, target);
+}
+export async function removeMemberWithDb(
+  db: AppDb,
+  actor: Actor,
+  id: string,
+  target: string,
+) {
+  return withWorkspaceMutationInDb(db, actor, id, "owner", async (tx, ctx) => {
     if (target === actor.userId)
       throw new IdentityError(
         "CONFLICT",
@@ -219,7 +230,14 @@ export async function removeMember(actor: Actor, id: string, target: string) {
   });
 }
 export async function leaveWorkspace(actor: Actor, id: string) {
-  return withWorkspaceMutation(actor, id, "member", async (tx, ctx) => {
+  return leaveWorkspaceWithDb(getDb(), actor, id);
+}
+export async function leaveWorkspaceWithDb(
+  db: AppDb,
+  actor: Actor,
+  id: string,
+) {
+  return withWorkspaceMutationInDb(db, actor, id, "member", async (tx, ctx) => {
     if (ctx.role === "owner")
       throw new IdentityError(
         "CONFLICT",
@@ -257,7 +275,16 @@ export async function transferOwnership(
   target: string,
   version: number,
 ) {
-  return withWorkspaceMutation(actor, id, "owner", async (tx, ctx) => {
+  return transferOwnershipWithDb(getDb(), actor, id, target, version);
+}
+export async function transferOwnershipWithDb(
+  db: AppDb,
+  actor: Actor,
+  id: string,
+  target: string,
+  version: number,
+) {
+  return withWorkspaceMutationInDb(db, actor, id, "owner", async (tx, ctx) => {
     const [ws] = await tx
       .select()
       .from(identityWorkspaces)
