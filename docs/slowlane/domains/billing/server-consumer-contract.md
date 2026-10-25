@@ -9,7 +9,7 @@
 | Configured action quote | `quote(tx, principal, input)` | `issueConfiguredActionQuoteInTransaction` reads the current approved catalog price and writes quote evidence in `tx`. |
 | Generation reservation lookup | `lookupGenerationReservation(tx, principal, operationId)` | A membership-only Identity context resolver and `lookupGenerationReservationInTransaction` permit the caller to read the old operation projection after the original funding link closes or the same workspace is rebound. The projection contains no other account's balance or account identifier. |
 | Analytics | `analyticsEntitlement(tx, principal)` | `resolveAnalyticsEntitlementInTransaction` returns the approved catalog policy version. |
-| Media quota | `mediaQuota.reserve/commit/release/lookup(tx, principal, ...)` | `createMediaQuota` transaction methods share existing storage occupancy and use the supplied storage entitlement resolver. |
+| Media quota | `mediaQuota.reserve/commit/release/lookup(tx, principal, ...)` | `createMediaQuota` transaction methods share existing storage occupancy and default to `resolveStorageCapForAuthorizedScope`, which reuses Billing's approved-plan entitlement rules. A test-only override is optional. |
 | Publishing capacity | `publishing.requireEntitlement/reserveConnection(tx, principal, ...)` | `createPublishingCapacity` transaction methods enforce the approved publishing plan and shared connection occupancy. |
 | Research | `research.reserve/capture/release/reconcile(tx, ...)` for authenticated calls; `researchForService(context)` for jobs | `createResearchBillingAdapter` issues the configured `intelligence.research` price and verifies Intelligence-owned job evidence. The service adapter is pinned to its genuine `ServiceWorkspaceContext`. |
 
@@ -21,7 +21,7 @@ Terminal media and publishing operations are intentionally separate from user-sc
 - For service work, pass `{ kind: "service", context }` from `withServiceWorkspaceMutation`. The shared service resolver validates the capability, initiator membership, current role and owner version, and active Billing link in the supplied transaction.
 - For reservation lookup, the shared operation-lookup authorization checks current membership and the original workspace owner version without requiring an active funding link.
 - Do not pass a transaction that has already been closed. Do not call transaction-opening `.forWorkspace()` media methods from this boundary; the facade uses the corresponding `*InTransaction` methods.
-- Provide actual domain evidence resolvers and the storage entitlement resolver in production composition. Test stubs that throw are not production evidence sources.
+- Provide actual domain evidence resolvers in production composition. Test stubs that throw are not production evidence sources. The storage entitlement resolver is supplied by Billing and reads the approved catalog on the same transaction.
 
 ## Research evidence producer binding
 

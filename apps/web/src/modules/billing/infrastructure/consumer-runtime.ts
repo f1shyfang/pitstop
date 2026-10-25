@@ -31,6 +31,7 @@ import {
   type PublishingCapacityDecision,
   type SocialConnectionEvidence,
 } from "../application/publishing-capacity";
+import { resolveStorageCapForAuthorizedScope } from "../application/queries";
 import type { WorkspaceContext } from "../domain/contracts";
 import {
   type BillingIdentityConsumerBoundary,
@@ -59,7 +60,8 @@ export type BillingConsumerRuntimeOptions = {
   identityServices?: Services;
   identity?: BillingIdentityConsumerBoundary;
   /** Entitlements read the current approved catalog within the supplied transaction. */
-  mediaQuotaEntitlements: MediaQuotaEntitlementPort;
+  /** Optional test override; production defaults to Billing's approved-catalog resolver. */
+  mediaQuotaEntitlements?: MediaQuotaEntitlementPort;
   /** Must read the persisted operation/provider/lease and append terminal audit on this tx. */
   verifyAndAuditTerminalUpload: MediaQuotaEvidencePort["verifyAndAuditTerminalUpload"];
   /** Must read the persisted Publishing operation/connection/lease and append audit on this tx. */
@@ -89,10 +91,15 @@ export function createBillingConsumerRuntime(
     options.identity ??
     createBillingIdentityRuntime(options.identityServices).consumer;
   const authorization: BillingAuthorizationPort = identity.authorization;
+  const mediaQuotaEntitlements: MediaQuotaEntitlementPort =
+    options.mediaQuotaEntitlements ?? {
+      resolveStorageCap: (tx, scope) =>
+        resolveStorageCapForAuthorizedScope(tx, scope),
+    };
   const mediaQuota = createMediaQuota(
     unopenedDatabase(),
     authorization,
-    options.mediaQuotaEntitlements,
+    mediaQuotaEntitlements,
     { verifyAndAuditTerminalUpload: options.verifyAndAuditTerminalUpload },
     options.mediaStorage ?? createBillingOccupancyMediaStorageAdapter(),
   );

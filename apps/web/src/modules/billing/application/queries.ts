@@ -125,7 +125,7 @@ export async function readBillingSummary(
 
 async function readEntitlements(
   tx: BillingQueryTx,
-  context: WorkspaceContext,
+  context: Pick<WorkspaceContext, "workspaceId">,
   accountId: string,
   financialHold: boolean,
 ) {
@@ -221,6 +221,31 @@ async function readEntitlements(
     });
   }
   return result;
+}
+
+/** Shared approved-catalog storage cap resolver for transaction-aware quota consumers. */
+export async function resolveStorageCapForAuthorizedScope(
+  tx: BillingQueryTx,
+  scope: { workspaceId: string; accountId: string },
+): Promise<bigint | null> {
+  const [account] = rows<{ state: string; financial_hold: boolean }>(
+    await tx.execute(sql`
+      select state,financial_hold from billing_accounts where id=${scope.accountId}
+    `),
+  );
+  if (!account || account.state !== "active") return null;
+  const decisions = await readEntitlements(
+    tx,
+    { workspaceId: scope.workspaceId },
+    scope.accountId,
+    account.financial_hold,
+  );
+  const storage = decisions.find((item) => item.capability === "storage.write");
+  if (!storage || storage.decision === "unavailable" || storage.cap === null)
+    return null;
+  if (storage.reason === "not_in_approved_plan") return BigInt(0);
+  if (!/^(0|[1-9]\d{0,15})$/.test(storage.cap)) return null;
+  return BigInt(storage.cap);
 }
 
 export async function readBillingCatalog(tx: BillingQueryTx) {
