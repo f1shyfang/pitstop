@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { PlanningError } from "../domain/contracts";
 import type {
+  BriefSnapshot,
   CampaignChannel,
   CampaignDraft,
   CampaignFormat,
@@ -114,7 +115,7 @@ export class PlanningPostgresRepository {
       operation,
       input.idempotencyKey,
       digest,
-      row.id,
+      row,
     );
     return row;
   }
@@ -146,13 +147,7 @@ export class PlanningPostgresRepository {
           "This create key was already used.",
           409,
         );
-      if (prior?.result_id) {
-        const replay = await this.getCampaign(
-          input.workspaceId,
-          prior.result_id,
-        );
-        if (replay) return replay;
-      }
+      if (prior?.result) return prior.result as CampaignRow;
       throw new PlanningError(
         "VERSION_CONFLICT",
         "The earlier create is still being reconciled.",
@@ -172,7 +167,7 @@ export class PlanningPostgresRepository {
       operation,
       input.idempotencyKey,
       digest,
-      row.id,
+      row,
     );
     return row;
   }
@@ -205,10 +200,50 @@ export class PlanningPostgresRepository {
     return result.rows;
   }
 
+  async getCampaignDetails(
+    workspaceId: string,
+    campaignId: string,
+  ): Promise<Record<string, unknown> | null> {
+    const campaign = await this.getCampaign(workspaceId, campaignId);
+    if (!campaign) return null;
+    const [angles, accounts] = await Promise.all([
+      this.connection.query<{ id: string }>(
+        "SELECT angle_id AS id FROM planning_campaign_angles WHERE workspace_id=$1 AND campaign_id=$2 ORDER BY position",
+        [workspaceId, campaignId],
+      ),
+      this.connection.query<{
+        kind: "organic" | "paid";
+        id: string;
+        source_version: string;
+      }>(
+        "SELECT kind,account_id AS id,source_version FROM planning_campaign_accounts WHERE workspace_id=$1 AND campaign_id=$2 ORDER BY kind,account_id",
+        [workspaceId, campaignId],
+      ),
+    ]);
+    return {
+      id: campaign.id,
+      version: campaign.version,
+      state: campaign.state,
+      audienceId: campaign.audience_id,
+      objectiveText: campaign.objective_text,
+      objectiveVersion: campaign.objective_version,
+      audienceSnapshot: campaign.audience_snapshot,
+      channel: campaign.channel,
+      format: campaign.format,
+      pace: campaign.pace,
+      spokenCaptions: campaign.spoken_captions,
+      currentStep: campaign.current_step,
+      reviewBriefId: campaign.review_brief_id,
+      angleIds: angles.rows.map((item) => item.id),
+      accountRefs: accounts.rows,
+    };
+  }
+
   async patchCampaign(input: {
     workspaceId: string;
     campaignId: string;
     actorId: string;
+    idempotencyKey: string;
     expectedVersion: number;
     patch: {
       audienceId?: string | null;
@@ -227,6 +262,39 @@ export class PlanningPostgresRepository {
       }>;
     };
   }): Promise<CampaignRow> {
+    const operation = `campaign.${input.campaignId}.patch`;
+    const digest = hash({
+      expectedVersion: input.expectedVersion,
+      patch: input.patch,
+    });
+    if (
+      !(await this.claimIdempotency(
+        input.workspaceId,
+        input.actorId,
+        operation,
+        input.idempotencyKey,
+        digest,
+      ))
+    ) {
+      const prior = await this.findIdempotency(
+        input.workspaceId,
+        input.actorId,
+        operation,
+        input.idempotencyKey,
+      );
+      if (prior?.input_hash !== digest)
+        throw new PlanningError(
+          "IDEMPOTENCY_CONFLICT",
+          "This campaign save key was already used for different values.",
+          409,
+        );
+      if (prior?.result) return prior.result as CampaignRow;
+      throw new PlanningError(
+        "VERSION_CONFLICT",
+        "The earlier campaign save is still being reconciled.",
+        409,
+      );
+    }
     // Caller holds the workspace mutation lock; campaign lock serializes state and joins.
     const locked = await this.connection.query<CampaignRow>(
       `SELECT id,workspace_id,version,state,audience_id,objective_text,objective_version,audience_snapshot,channel,format,pace,spoken_captions,current_step,review_brief_id,archived_at
@@ -300,9 +368,10 @@ export class PlanningPostgresRepository {
         "Campaign changed. Reload to keep both edits.",
         409,
       );
-    if (patch.angleIds !== undefined) {
+    const audienceChanged = audienceId !== current.audience_id;
+    if (patch.angleIds !== undefined || audienceChanged) {
       // Lock selected angles in stable UUID order before validating or replacing joins.
-      const selected = [...patch.angleIds].sort();
+      const selected = [...(patch.angleIds ?? [])].sort();
       if (selected.length) {
         const angles = await this.connection.query<{
           id: string;
@@ -360,6 +429,202 @@ export class PlanningPostgresRepository {
         );
       }
     }
+    await this.setIdempotencyResult(
+      input.workspaceId,
+      input.actorId,
+      operation,
+      input.idempotencyKey,
+      digest,
+      result,
+    );
+    return result;
+  }
+
+  async transitionCampaign(input: {
+    workspaceId: string;
+    campaignId: string;
+    actorId: string;
+    expectedVersion: number;
+    idempotencyKey: string;
+    action: "revise" | "archive";
+  }): Promise<CampaignRow> {
+    const operation = `campaign.${input.campaignId}.${input.action}`;
+    const digest = hash({
+      action: input.action,
+      expectedVersion: input.expectedVersion,
+    });
+    if (
+      !(await this.claimIdempotency(
+        input.workspaceId,
+        input.actorId,
+        operation,
+        input.idempotencyKey,
+        digest,
+      ))
+    ) {
+      const prior = await this.findIdempotency(
+        input.workspaceId,
+        input.actorId,
+        operation,
+        input.idempotencyKey,
+      );
+      if (prior?.input_hash !== digest)
+        throw new PlanningError(
+          "IDEMPOTENCY_CONFLICT",
+          "This transition key was already used for different values.",
+          409,
+        );
+      if (prior?.result) return prior.result as CampaignRow;
+      throw new PlanningError(
+        "VERSION_CONFLICT",
+        "The earlier campaign transition is still being reconciled.",
+        409,
+      );
+    }
+    const locked = await this.connection.query<CampaignRow>(
+      `SELECT id,workspace_id,version,state,audience_id,objective_text,objective_version,audience_snapshot,channel,format,pace,spoken_captions,current_step,review_brief_id,archived_at
+       FROM planning_campaigns WHERE workspace_id=$1 AND id=$2 FOR UPDATE`,
+      [input.workspaceId, input.campaignId],
+    );
+    const campaign = locked.rows[0];
+    if (!campaign)
+      throw new PlanningError("NOT_FOUND", "Campaign not found.", 404);
+    if (campaign.version !== input.expectedVersion)
+      throw new PlanningError(
+        "VERSION_CONFLICT",
+        "Campaign changed. Reload before continuing.",
+        409,
+      );
+    if (input.action === "archive") {
+      if (campaign.state === "archived")
+        throw new PlanningError(
+          "INVALID_TRANSITION",
+          "Campaign is already archived.",
+          409,
+        );
+      if (campaign.review_brief_id)
+        await this.connection.query(
+          "INSERT INTO planning_brief_events(workspace_id,brief_id,kind,actor_id,campaign_version) VALUES($1,$2,'archived',$3,$4)",
+          [
+            input.workspaceId,
+            campaign.review_brief_id,
+            input.actorId,
+            input.expectedVersion + 1,
+          ],
+        );
+      const archived = await this.connection.query<CampaignRow>(
+        `UPDATE planning_campaigns SET state='archived',archived_at=now(),version=version+1,updated_at=now()
+         WHERE workspace_id=$1 AND id=$2 AND version=$3 RETURNING id,workspace_id,version,state,audience_id,objective_text,objective_version,audience_snapshot,channel,format,pace,spoken_captions,current_step,review_brief_id,archived_at`,
+        [input.workspaceId, input.campaignId, input.expectedVersion],
+      );
+      const result = archived.rows[0];
+      if (!result)
+        throw new PlanningError(
+          "VERSION_CONFLICT",
+          "Campaign changed. Reload before continuing.",
+          409,
+        );
+      await this.setIdempotencyResult(
+        input.workspaceId,
+        input.actorId,
+        operation,
+        input.idempotencyKey,
+        digest,
+        result,
+      );
+      return result;
+    }
+    if (campaign.state !== "review" && campaign.state !== "approved")
+      throw new PlanningError(
+        "INVALID_TRANSITION",
+        "Only reviewed or approved campaigns can be revised.",
+        409,
+      );
+    if (!campaign.review_brief_id)
+      throw new PlanningError(
+        "INVALID_TRANSITION",
+        "Campaign has no current brief to revise.",
+        409,
+      );
+    const briefResult = await this.connection.query<{
+      snapshot: BriefSnapshot;
+    }>(
+      "SELECT snapshot FROM planning_briefs WHERE workspace_id=$1 AND id=$2 FOR SHARE",
+      [input.workspaceId, campaign.review_brief_id],
+    );
+    const brief = briefResult.rows[0]?.snapshot;
+    if (!brief)
+      throw new PlanningError(
+        "DEPENDENCY_UNAVAILABLE",
+        "The saved brief snapshot is unavailable.",
+        503,
+      );
+    await this.connection.query(
+      "INSERT INTO planning_brief_events(workspace_id,brief_id,kind,actor_id,campaign_version) VALUES($1,$2,'superseded',$3,$4)",
+      [
+        input.workspaceId,
+        campaign.review_brief_id,
+        input.actorId,
+        input.expectedVersion + 1,
+      ],
+    );
+    await this.connection.query(
+      "DELETE FROM planning_campaign_angles WHERE workspace_id=$1 AND campaign_id=$2",
+      [input.workspaceId, input.campaignId],
+    );
+    for (const [position, angle] of brief.angles.entries()) {
+      await this.connection.query(
+        "INSERT INTO planning_campaign_angles(workspace_id,campaign_id,angle_id,position) VALUES($1,$2,$3,$4)",
+        [input.workspaceId, input.campaignId, angle.id, position],
+      );
+    }
+    await this.connection.query(
+      "DELETE FROM planning_campaign_accounts WHERE workspace_id=$1 AND campaign_id=$2",
+      [input.workspaceId, input.campaignId],
+    );
+    for (const account of brief.accounts) {
+      await this.connection.query(
+        "INSERT INTO planning_campaign_accounts(workspace_id,campaign_id,kind,account_id,source_version) VALUES($1,$2,$3,$4,$5)",
+        [
+          input.workspaceId,
+          input.campaignId,
+          account.kind,
+          account.id,
+          account.sourceVersion,
+        ],
+      );
+    }
+    const revised = await this.connection.query<CampaignRow>(
+      `UPDATE planning_campaigns SET state='draft',review_brief_id=NULL,audience_id=$4,objective_text=$5,objective_version=$6,channel=$7,format=$8,pace=$9,spoken_captions=$10,version=version+1,updated_at=now()
+       WHERE workspace_id=$1 AND id=$2 AND version=$3 RETURNING id,workspace_id,version,state,audience_id,objective_text,objective_version,audience_snapshot,channel,format,pace,spoken_captions,current_step,review_brief_id,archived_at`,
+      [
+        input.workspaceId,
+        input.campaignId,
+        input.expectedVersion,
+        brief.audience.id,
+        brief.objective.text,
+        brief.objective.version,
+        brief.channel,
+        brief.format,
+        brief.pace,
+        brief.spokenCaptions,
+      ],
+    );
+    const result = revised.rows[0];
+    if (!result)
+      throw new PlanningError(
+        "VERSION_CONFLICT",
+        "Campaign changed. Reload before continuing.",
+        409,
+      );
+    await this.setIdempotencyResult(
+      input.workspaceId,
+      input.actorId,
+      operation,
+      input.idempotencyKey,
+      digest,
+      result,
+    );
     return result;
   }
 
@@ -411,6 +676,13 @@ export class PlanningPostgresRepository {
             [input.workspaceId, prior.result_id],
           )
         : null;
+      if (prior?.result)
+        return prior.result as {
+          id: string;
+          workspace_id: string;
+          title: string;
+          version: number;
+        };
       if (existing?.rows[0]) return existing.rows[0];
       throw new PlanningError(
         "VERSION_CONFLICT",
@@ -440,9 +712,140 @@ export class PlanningPostgresRepository {
       operation,
       input.idempotencyKey,
       digest,
-      thread.id,
+      thread,
     );
     return thread;
+  }
+
+  async listThreads(
+    workspaceId: string,
+    limit = 25,
+    cursor: { updatedAt: Date; id: string } | null = null,
+  ): Promise<
+    Array<{ id: string; title: string; version: number; updatedAt: Date }>
+  > {
+    const result = await this.connection.query<{
+      id: string;
+      title: string;
+      version: number;
+      updated_at: Date;
+    }>(
+      "SELECT id,title,version,updated_at FROM planning_threads WHERE workspace_id=$1 AND ($2::timestamptz IS NULL OR (updated_at,id)<($2,$3::uuid)) ORDER BY updated_at DESC,id DESC LIMIT $4",
+      [
+        workspaceId,
+        cursor?.updatedAt ?? null,
+        cursor?.id ?? null,
+        Math.max(1, Math.min(limit, 100)) + 1,
+      ],
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      version: row.version,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  async getThread(
+    workspaceId: string,
+    threadId: string,
+  ): Promise<{
+    id: string;
+    title: string;
+    version: number;
+    updatedAt: Date;
+  } | null> {
+    const result = await this.connection.query<{
+      id: string;
+      title: string;
+      version: number;
+      updated_at: Date;
+    }>(
+      "SELECT id,title,version,updated_at FROM planning_threads WHERE workspace_id=$1 AND id=$2",
+      [workspaceId, threadId],
+    );
+    const row = result.rows[0];
+    return row
+      ? {
+          id: row.id,
+          title: row.title,
+          version: row.version,
+          updatedAt: row.updated_at,
+        }
+      : null;
+  }
+
+  async listMessages(input: {
+    workspaceId: string;
+    threadId: string;
+    beforeSequence?: number;
+    afterSequence?: number;
+    limit?: number;
+  }): Promise<{
+    items: Array<Record<string, unknown>>;
+    nextBeforeSequence: number | null;
+    nextAfterSequence: number | null;
+  }> {
+    const limit = Math.max(1, Math.min(input.limit ?? 50, 100));
+    if (input.afterSequence !== undefined) {
+      const result = await this.connection.query<
+        Record<string, unknown> & {
+          sequence: number | string;
+          request_state: string | null;
+          error_code: string | null;
+        }
+      >(
+        `SELECT m.id,m.sequence,m.role,m.text,m.intent,m.created_at,r.state AS request_state,r.error_code
+         FROM planning_messages m LEFT JOIN planning_requests r ON r.workspace_id=m.workspace_id AND r.id=m.request_id
+         WHERE m.workspace_id=$1 AND m.thread_id=$2 AND m.sequence>$3 ORDER BY m.sequence ASC LIMIT $4`,
+        [input.workspaceId, input.threadId, input.afterSequence, limit + 1],
+      );
+      const hasMore = result.rows.length > limit;
+      const items = result.rows.slice(0, limit).map((row) => ({
+        ...row,
+        requestState: row.request_state,
+        errorCode: row.error_code,
+      }));
+      return {
+        items,
+        nextBeforeSequence: null,
+        nextAfterSequence: hasMore
+          ? Number(items.at(-1)?.sequence ?? input.afterSequence)
+          : null,
+      };
+    }
+    const result = await this.connection.query<
+      Record<string, unknown> & {
+        sequence: number | string;
+        request_state: string | null;
+        error_code: string | null;
+      }
+    >(
+      `SELECT m.id,m.sequence,m.role,m.text,m.intent,m.created_at,r.state AS request_state,r.error_code
+       FROM planning_messages m LEFT JOIN planning_requests r ON r.workspace_id=m.workspace_id AND r.id=m.request_id
+       WHERE m.workspace_id=$1 AND m.thread_id=$2 AND ($3::bigint IS NULL OR m.sequence<$3)
+       ORDER BY m.sequence DESC LIMIT $4`,
+      [
+        input.workspaceId,
+        input.threadId,
+        input.beforeSequence ?? null,
+        limit + 1,
+      ],
+    );
+    const hasMore = result.rows.length > limit;
+    const items = result.rows
+      .slice(0, limit)
+      .reverse()
+      .map((row) => ({
+        ...row,
+        requestState: row.request_state,
+        errorCode: row.error_code,
+      }));
+    return {
+      items,
+      nextBeforeSequence: hasMore ? Number(items[0]?.sequence ?? 0) : null,
+      nextAfterSequence: null,
+    };
   }
 
   async appendMessage(input: {
@@ -452,6 +855,7 @@ export class PlanningPostgresRepository {
     text: string;
     intent: "general" | "campaign" | "image" | "video" | "script";
     idempotencyKey: string;
+    executionAvailable?: boolean;
   }): Promise<{
     message: Record<string, unknown>;
     request: Record<string, unknown>;
@@ -484,7 +888,22 @@ export class PlanningPostgresRepository {
          WHERE m.workspace_id=$1 AND m.id=$2`,
         [input.workspaceId, prior.result_id],
       );
-      if (rows.rows[0]) return { message: rows.rows[0], request: rows.rows[0] };
+      if (rows.rows[0]) {
+        const row = rows.rows[0];
+        return {
+          message: row,
+          request: {
+            id: row.request_id,
+            state: row.state,
+            errorCode: row.error_code,
+          },
+        };
+      }
+      if (prior.result && typeof prior.result === "object")
+        return prior.result as {
+          message: Record<string, unknown>;
+          request: Record<string, unknown>;
+        };
     }
     const thread = await this.connection.query<{
       id: string;
@@ -496,18 +915,33 @@ export class PlanningPostgresRepository {
     const current = thread.rows[0];
     if (!current) throw new PlanningError("NOT_FOUND", "Chat not found.", 404);
     const sequence = Number(current.next_sequence);
-    const request = await this.connection.query<{ id: string; state: string }>(
-      `INSERT INTO planning_requests(workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash)
-       VALUES($1,$2,$2,'chat',$3,$4,$5::jsonb,$6) RETURNING id,state`,
+    const unsupportedCreativeIntent = ["image", "video", "script"].includes(
+      input.intent,
+    );
+    const requestState =
+      unsupportedCreativeIntent || !input.executionAvailable
+        ? "unavailable"
+        : "pending";
+    const requestError = unsupportedCreativeIntent
+      ? "CREATIVE_HANDOFF_UNAVAILABLE"
+      : input.executionAvailable
+        ? null
+        : "RUNNER_UNAVAILABLE";
+    const request = await this.connection.query<{
+      id: string;
+      state: string;
+      error_code: string | null;
+    }>(
+      `INSERT INTO planning_requests(workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,error_code)
+       VALUES($1,$2,$2,'chat',$3,$4,$5::jsonb,$6,$7) RETURNING id,state,error_code`,
       [
         input.workspaceId,
         input.actorId,
         input.threadId,
-        ["image", "video", "script"].includes(input.intent)
-          ? "unavailable"
-          : "pending",
+        requestState,
         JSON.stringify({ intent: input.intent }),
         digest,
+        requestError,
       ],
     );
     const requestRow = request.rows[0];
@@ -528,6 +962,10 @@ export class PlanningPostgresRepository {
     const messageRow = message.rows[0];
     if (!messageRow) throw new Error("MESSAGE_INSERT_FAILED");
     await this.connection.query(
+      "UPDATE planning_requests SET input=jsonb_build_object('messageId',$3::text,'intent',$4::text) WHERE workspace_id=$1 AND id=$2",
+      [input.workspaceId, requestRow.id, String(messageRow.id), input.intent],
+    );
+    await this.connection.query(
       "UPDATE planning_threads SET next_sequence=next_sequence+1,version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2",
       [input.workspaceId, input.threadId],
     );
@@ -537,7 +975,7 @@ export class PlanningPostgresRepository {
       operation,
       input.idempotencyKey,
       digest,
-      String(messageRow.id),
+      { message: messageRow, request: requestRow },
     );
     return { message: messageRow, request: requestRow };
   }
@@ -547,9 +985,13 @@ export class PlanningPostgresRepository {
     threadId: string;
     expectedVersion: number;
     title: string;
-  }): Promise<void> {
-    const result = await this.connection.query<{ id: string }>(
-      "UPDATE planning_threads SET title=$4,version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2 AND version=$3 RETURNING id",
+  }): Promise<{ id: string; title: string; version: number }> {
+    const result = await this.connection.query<{
+      id: string;
+      title: string;
+      version: number;
+    }>(
+      "UPDATE planning_threads SET title=$4,version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2 AND version=$3 RETURNING id,title,version",
       [
         input.workspaceId,
         input.threadId,
@@ -563,6 +1005,7 @@ export class PlanningPostgresRepository {
         "Chat changed. Reload before renaming.",
         409,
       );
+    return result.rows[0];
   }
 
   private async findIdempotency(
@@ -570,12 +1013,17 @@ export class PlanningPostgresRepository {
     actorId: string,
     operation: string,
     key: string,
-  ): Promise<{ input_hash: string; result_id: string | null } | null> {
+  ): Promise<{
+    input_hash: string;
+    result_id: string | null;
+    result: unknown;
+  } | null> {
     const result = await this.connection.query<{
       input_hash: string;
       result_id: string | null;
+      result: unknown;
     }>(
-      "SELECT input_hash,result->>'id' AS result_id FROM planning_idempotency WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND expires_at>now()",
+      "SELECT input_hash,COALESCE(result->>'id',result->'message'->>'id') AS result_id,result FROM planning_idempotency WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND expires_at>now()",
       [workspaceId, actorId, operation, key],
     );
     return result.rows[0] ?? null;
@@ -590,7 +1038,10 @@ export class PlanningPostgresRepository {
   ): Promise<boolean> {
     const result = await this.connection.query<{ id: string }>(
       `INSERT INTO planning_idempotency(workspace_id,actor_id,operation,key,input_hash,expires_at)
-       VALUES($1,$2,$3,$4,$5,now()+interval '24 hours') ON CONFLICT(workspace_id,actor_id,operation,key) DO NOTHING RETURNING id`,
+       VALUES($1,$2,$3,$4,$5,now()+interval '24 hours')
+       ON CONFLICT(workspace_id,actor_id,operation,key) DO UPDATE
+       SET input_hash=EXCLUDED.input_hash,result=NULL,created_at=now(),expires_at=EXCLUDED.expires_at
+       WHERE planning_idempotency.expires_at<=now() RETURNING id`,
       [workspaceId, actorId, operation, key, inputHash],
     );
     return Boolean(result.rows[0]);
@@ -602,11 +1053,11 @@ export class PlanningPostgresRepository {
     operation: string,
     key: string,
     inputHash: string,
-    resultId: string,
+    result: unknown,
   ): Promise<void> {
     await this.connection.query(
-      "UPDATE planning_idempotency SET result=jsonb_build_object('id',$6) WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND input_hash=$5",
-      [workspaceId, actorId, operation, key, inputHash, resultId],
+      "UPDATE planning_idempotency SET result=$6::jsonb WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND input_hash=$5",
+      [workspaceId, actorId, operation, key, inputHash, JSON.stringify(result)],
     );
   }
 
@@ -629,8 +1080,7 @@ export class PlanningPostgresRepository {
         "This save key was already used for different content.",
         409,
       );
-    const row = await this.getObjective(workspaceId);
-    if (row) return row;
+    if (prior?.result) return prior.result as ObjectiveRow;
     throw new PlanningError(
       "VERSION_CONFLICT",
       "The earlier save is still being reconciled.",

@@ -27,6 +27,8 @@ export type RecommendationReceipt = {
 /** Methods execute on the transaction owned by Performance/root. Implementations must not commit. */
 export interface RecommendationTransaction {
   recheckPlanningEdit(scope: PlanningScope): Promise<boolean>;
+  /** Must serialize this workspace/key inside the caller-owned transaction. */
+  lockReceiptKey(workspaceId: string, requestKey: string): Promise<void>;
   findReceipt(
     workspaceId: string,
     requestKey: string,
@@ -119,6 +121,7 @@ export async function acceptRecommendation(
   const inputHash = createHash("sha256")
     .update(JSON.stringify(normalizedCommand))
     .digest("hex");
+  await tx.lockReceiptKey(context.workspaceId, requestKey);
   const existing = await tx.findReceipt(context.workspaceId, requestKey);
   if (existing) {
     if (existing.inputHash !== inputHash)

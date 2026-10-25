@@ -103,7 +103,6 @@ const routes: Array<{
     path: /^suggestion-results\/[^/]+\/accept$/u,
     capability: "planning.edit",
   },
-  { method: "GET", path: /^internal\/run$/u, capability: "planning.edit" },
 ];
 
 export function createPlanningHttpHandler(ports: PlanningHttpPorts) {
@@ -129,18 +128,7 @@ export function createPlanningHttpHandler(ports: PlanningHttpPorts) {
       requireCapability(scope, match.capability);
       const body = readOnly.has(method) ? null : await readBody(request);
       const idempotencyKey = request.headers.get("Idempotency-Key");
-      if (
-        !readOnly.has(method) &&
-        !idempotencyKey &&
-        !(
-          path.endsWith("/approve") ||
-          path.endsWith("/review") ||
-          path.endsWith("/revise") ||
-          path.endsWith("/archive") ||
-          path.endsWith("/cancel") ||
-          path.endsWith("/reject")
-        )
-      ) {
+      if (!readOnly.has(method) && !idempotencyKey) {
         throw new PlanningError(
           "INVALID_INPUT",
           "Idempotency-Key is required.",
@@ -171,6 +159,44 @@ export function createPlanningHttpHandler(ports: PlanningHttpPorts) {
           requestId,
           error.fieldErrors,
         );
+      if (
+        error &&
+        typeof error === "object" &&
+        "status" in error &&
+        typeof error.status === "number"
+      ) {
+        const code =
+          error.status === 401
+            ? "UNAUTHENTICATED"
+            : error.status === 403
+              ? "FORBIDDEN"
+              : error.status === 404
+                ? "NOT_FOUND"
+                : error.status === 409
+                  ? "CONFLICT"
+                  : error.status === 422
+                    ? "VALIDATION_ERROR"
+                    : error.status === 429
+                      ? "RATE_LIMITED"
+                      : error.status >= 500
+                        ? "PROVIDER_UNAVAILABLE"
+                        : "VALIDATION_ERROR";
+        const safeMessage =
+          code === "UNAUTHENTICATED"
+            ? "Sign in to continue."
+            : code === "FORBIDDEN"
+              ? "You cannot do that in this workspace."
+              : code === "NOT_FOUND"
+                ? "Resource not found."
+                : code === "CONFLICT"
+                  ? "This item changed. Refresh and try again."
+                  : code === "VALIDATION_ERROR"
+                    ? "The request is invalid."
+                    : code === "RATE_LIMITED"
+                      ? "Try again shortly."
+                      : "Planning is temporarily unavailable.";
+        return failure(error.status, code, safeMessage, requestId);
+      }
       return failure(
         503,
         "FOUNDATION_UNAVAILABLE",
@@ -187,19 +213,37 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
     throw new PlanningError("INVALID_INPUT", "Send a JSON request body.", 415);
   }
   const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > 65_536)
+  if (declared > 16_384)
     throw new PlanningError(
       "INVALID_INPUT",
-      "Request body exceeds 64 KiB.",
+      "Request body exceeds the current shared 16 KiB limit.",
       413,
     );
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.byteLength > 65_536)
-    throw new PlanningError(
-      "INVALID_INPUT",
-      "Request body exceeds 64 KiB.",
-      413,
-    );
+  const reader = request.body?.getReader();
+  if (!reader)
+    throw new PlanningError("INVALID_INPUT", "Request body is required.", 400);
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > 16_384) {
+      await reader.cancel();
+      throw new PlanningError(
+        "INVALID_INPUT",
+        "Request body exceeds the current shared 16 KiB limit.",
+        413,
+      );
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(

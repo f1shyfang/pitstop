@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
+import type { PlanningSqlConnection } from "./postgres-repository";
+import { PlanningPostgresRepository } from "./postgres-repository";
 
 const testUrl = process.env.TEST_DATABASE_URL;
 if (testUrl && testUrl === process.env.DATABASE_URL) {
@@ -19,12 +21,19 @@ if (testUrl) {
     );
   }
 }
+function requireTestUrl(): string {
+  if (!testUrl)
+    throw new Error(
+      "TEST_DATABASE_URL is required for native PostgreSQL integration tests.",
+    );
+  return testUrl;
+}
 
 describe.skipIf(!testUrl)(
   "Planning postgres.js integration (isolated TEST_DATABASE_URL only)",
   () => {
     it("applies 0005 and verifies workspace FKs, partial drafts and optimistic locking", async () => {
-      const client = postgres(testUrl!, { max: 1, idle_timeout: 1 });
+      const client = postgres(requireTestUrl(), { max: 1, idle_timeout: 1 });
       const schema = `planning_it_${randomUUID().replaceAll("-", "")}`;
       try {
         await client.unsafe(`CREATE SCHEMA ${schema}`);
@@ -39,15 +48,16 @@ describe.skipIf(!testUrl)(
         const actor = randomUUID();
         const [campaign] = await client<{ id: string }[]>`
         INSERT INTO planning_campaigns(workspace_id,created_by) VALUES(${workspace},${actor}) RETURNING id`;
-        await client`UPDATE planning_campaigns SET state='archived' WHERE workspace_id=${workspace} AND id=${campaign!.id}`;
+        if (!campaign) throw new Error("Campaign insert returned no row.");
+        await client`UPDATE planning_campaigns SET state='archived' WHERE workspace_id=${workspace} AND id=${campaign.id}`;
         const [archived] = await client<
           { state: string; objective_text: string | null }[]
         >`
-        SELECT state,objective_text FROM planning_campaigns WHERE workspace_id=${workspace} AND id=${campaign!.id}`;
+        SELECT state,objective_text FROM planning_campaigns WHERE workspace_id=${workspace} AND id=${campaign.id}`;
         expect(archived).toEqual({ state: "archived", objective_text: null });
         await expect(client`
         INSERT INTO planning_campaign_angles(workspace_id,campaign_id,angle_id,position)
-        VALUES(${otherWorkspace},${campaign!.id},${randomUUID()},0)`).rejects.toThrow();
+        VALUES(${otherWorkspace},${campaign.id},${randomUUID()},0)`).rejects.toThrow();
         await client`INSERT INTO planning_objectives(workspace_id,created_by,text) VALUES(${workspace},${actor},'first')`;
         const firstUpdate = await client`
         UPDATE planning_objectives SET text='winner',version=version+1
@@ -62,6 +72,68 @@ describe.skipIf(!testUrl)(
         expect(hidden).toHaveLength(0);
       } finally {
         await client.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+        await client.end();
+      }
+    });
+
+    it("runs the repository concurrently on two PostgreSQL connections with exact idempotent replay", async () => {
+      const client = postgres(requireTestUrl(), { max: 2, idle_timeout: 1 });
+      const schema = `planning_it_${randomUUID().replaceAll("-", "")}`;
+      const first = await client.reserve();
+      const second = await client.reserve();
+      type QuerySession = Pick<typeof first, "unsafe">;
+      const connection = (session: QuerySession): PlanningSqlConnection => ({
+        async query<T>(statement: string, parameters: readonly unknown[] = []) {
+          const rows = await session.unsafe(statement, [
+            ...parameters,
+          ] as never[]);
+          return { rows: rows as unknown as T[], rowCount: rows.count };
+        },
+      });
+      const workspace = randomUUID();
+      const actor = randomUUID();
+      const key = randomUUID();
+      try {
+        await first.unsafe(`CREATE SCHEMA ${schema}`);
+        await first.unsafe(`SET search_path TO ${schema}`);
+        await second.unsafe(`SET search_path TO ${schema}`);
+        const migration = await readFile(
+          `${process.cwd()}/drizzle/0005_planning.sql`,
+          "utf8",
+        );
+        await first.unsafe(migration);
+        const [left, right] = await Promise.all([
+          first.begin((tx) =>
+            new PlanningPostgresRepository(connection(tx)).saveObjective({
+              workspaceId: workspace,
+              actorId: actor,
+              text: "One durable result",
+              expectedVersion: null,
+              idempotencyKey: key,
+            }),
+          ),
+          second.begin((tx) =>
+            new PlanningPostgresRepository(connection(tx)).saveObjective({
+              workspaceId: workspace,
+              actorId: actor,
+              text: "One durable result",
+              expectedVersion: null,
+              idempotencyKey: key,
+            }),
+          ),
+        ]);
+        expect(left).toEqual(right);
+        const rows = await first<{ id: string }[]>`
+          SELECT id FROM planning_objectives WHERE workspace_id=${workspace}`;
+        expect(rows).toHaveLength(1);
+        const unrelatedWorkspace = randomUUID();
+        const hidden = await first<{ id: string }[]>`
+          SELECT id FROM planning_objectives WHERE workspace_id=${unrelatedWorkspace}`;
+        expect(hidden).toHaveLength(0);
+      } finally {
+        await first.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+        first.release();
+        second.release();
         await client.end();
       }
     });

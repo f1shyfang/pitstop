@@ -7,6 +7,7 @@ export type PlanningCapability =
 export type PlanningScope = {
   actorId: string;
   workspaceId: string;
+  role: "owner" | "member";
   timezone: string;
   capabilities: ReadonlySet<PlanningCapability>;
 };

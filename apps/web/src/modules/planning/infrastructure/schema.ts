@@ -1,20 +1,24 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
+  bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
+  numeric,
+  type PgTableWithColumns,
   pgTable,
   primaryKey,
-  text,
   timestamp,
   uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
 
-const root = (name: string) => ({
+const root = () => ({
   id: uuid("id").defaultRandom().notNull(),
   workspaceId: uuid("workspace_id").notNull(),
   version: integer("version").default(1).notNull(),
@@ -26,24 +30,69 @@ const root = (name: string) => ({
     .notNull(),
   createdBy: uuid("created_by").notNull(),
 });
+type PlanningCampaignTable = PgTableWithColumns<{
+  name: "planning_campaigns";
+  schema: undefined;
+  columns: {
+    id: AnyPgColumn;
+    workspaceId: AnyPgColumn;
+    version: AnyPgColumn;
+    createdAt: AnyPgColumn;
+    updatedAt: AnyPgColumn;
+    createdBy: AnyPgColumn;
+    audienceId: AnyPgColumn;
+    objectiveText: AnyPgColumn;
+    objectiveVersion: AnyPgColumn;
+    audienceSnapshot: AnyPgColumn;
+    channel: AnyPgColumn;
+    format: AnyPgColumn;
+    pace: AnyPgColumn;
+    spokenCaptions: AnyPgColumn;
+    currentStep: AnyPgColumn;
+    state: AnyPgColumn;
+    reviewBriefId: AnyPgColumn;
+    archivedAt: AnyPgColumn;
+  };
+  dialect: "pg";
+}>;
+type PlanningBriefTable = PgTableWithColumns<{
+  name: "planning_briefs";
+  schema: undefined;
+  columns: {
+    id: AnyPgColumn;
+    workspaceId: AnyPgColumn;
+    campaignId: AnyPgColumn;
+    revision: AnyPgColumn;
+    sourceCampaignVersion: AnyPgColumn;
+    schemaVersion: AnyPgColumn;
+    snapshot: AnyPgColumn;
+    createdBy: AnyPgColumn;
+    createdAt: AnyPgColumn;
+  };
+  dialect: "pg";
+}>;
 
 export const planningObjectives = pgTable(
   "planning_objectives",
   {
-    ...root("planning_objectives"),
+    ...root(),
     text: varchar("text", { length: 2000 }).notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.id, t.workspaceId] }),
     uniqueIndex("planning_objectives_workspace_unique").on(t.workspaceId),
     check("planning_objectives_version_positive", sql`${t.version} >= 1`),
+    check(
+      "planning_objectives_text_trimmed",
+      sql`length(btrim(${t.text})) > 0`,
+    ),
   ],
 );
 
 export const planningAngles = pgTable(
   "planning_angles",
   {
-    ...root("planning_angles"),
+    ...root(),
     audienceId: uuid("audience_id").notNull(),
     name: varchar("name", { length: 120 }).notNull(),
     description: varchar("description", { length: 2000 }).notNull(),
@@ -60,20 +109,26 @@ export const planningAngles = pgTable(
     index("planning_angles_audience_idx").on(
       t.workspaceId,
       t.audienceId,
-      t.createdAt,
-      t.id,
+      t.createdAt.desc(),
+      t.id.desc(),
     ),
     check(
       "planning_angles_provenance_check",
       sql`${t.provenance} IN ('manual','provider')`,
     ),
+    check("planning_angles_version_positive", sql`${t.version} >= 1`),
+    foreignKey({
+      name: "planning_angles_request_fk",
+      columns: [t.requestId, t.workspaceId],
+      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
+    }),
   ],
 );
 
-export const planningCampaigns = pgTable(
+export const planningCampaigns: PlanningCampaignTable = pgTable(
   "planning_campaigns",
   {
-    ...root("planning_campaigns"),
+    ...root(),
     audienceId: uuid("audience_id"),
     objectiveText: varchar("objective_text", { length: 2000 }),
     objectiveVersion: integer("objective_version"),
@@ -91,8 +146,8 @@ export const planningCampaigns = pgTable(
     primaryKey({ columns: [t.id, t.workspaceId] }),
     index("planning_campaigns_workspace_created_idx").on(
       t.workspaceId,
-      t.createdAt,
-      t.id,
+      t.createdAt.desc(),
+      t.id.desc(),
     ),
     check(
       "planning_campaigns_state_check",
@@ -118,6 +173,16 @@ export const planningCampaigns = pgTable(
       "planning_campaigns_review_completeness",
       sql`${t.state} NOT IN ('review','approved') OR (${t.audienceId} IS NOT NULL AND ${t.objectiveText} IS NOT NULL AND ${t.channel} IS NOT NULL AND ${t.format} IS NOT NULL AND ${t.pace} IS NOT NULL AND ${t.spokenCaptions} IS NOT NULL)`,
     ),
+    check("planning_campaigns_version_positive", sql`${t.version} >= 1`),
+    foreignKey({
+      name: "planning_campaign_current_brief_fk",
+      columns: [t.reviewBriefId, t.workspaceId, t.id],
+      foreignColumns: [
+        planningBriefs.id,
+        planningBriefs.workspaceId,
+        planningBriefs.campaignId,
+      ],
+    }),
   ],
 );
 
@@ -140,6 +205,16 @@ export const planningCampaignAngles = pgTable(
       "planning_campaign_angles_position_check",
       sql`${t.position} BETWEEN 0 AND 49`,
     ),
+    foreignKey({
+      name: "planning_campaign_angles_campaign_fk",
+      columns: [t.campaignId, t.workspaceId],
+      foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    }),
+    foreignKey({
+      name: "planning_campaign_angles_angle_fk",
+      columns: [t.angleId, t.workspaceId],
+      foreignColumns: [planningAngles.id, planningAngles.workspaceId],
+    }),
   ],
 );
 
@@ -158,10 +233,15 @@ export const planningCampaignAccounts = pgTable(
       "planning_campaign_accounts_kind_check",
       sql`${t.kind} IN ('organic','paid')`,
     ),
+    foreignKey({
+      name: "planning_campaign_accounts_campaign_fk",
+      columns: [t.campaignId, t.workspaceId],
+      foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    }),
   ],
 );
 
-export const planningBriefs = pgTable(
+export const planningBriefs: PlanningBriefTable = pgTable(
   "planning_briefs",
   {
     id: uuid("id").defaultRandom().notNull(),
@@ -183,10 +263,26 @@ export const planningBriefs = pgTable(
       t.campaignId,
       t.revision,
     ),
+    uniqueIndex("planning_briefs_campaign_identity_unique").on(
+      t.id,
+      t.workspaceId,
+      t.campaignId,
+    ),
     check(
       "planning_briefs_snapshot_size",
-      sql`octet_length(${t.snapshot}::text) <= 32768`,
+      sql`octet_length(planning_canonical_jsonb(${t.snapshot})) <= 32768`,
     ),
+    check("planning_briefs_revision_positive", sql`${t.revision} >= 1`),
+    check(
+      "planning_briefs_source_version_positive",
+      sql`${t.sourceCampaignVersion} >= 1`,
+    ),
+    check("planning_briefs_schema_version", sql`${t.schemaVersion} = 1`),
+    foreignKey({
+      name: "planning_briefs_campaign_fk",
+      columns: [t.campaignId, t.workspaceId],
+      foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    }),
   ],
 );
 
@@ -214,31 +310,45 @@ export const planningBriefEvents = pgTable(
       "planning_brief_event_kind_check",
       sql`${t.kind} IN ('submitted','approved','superseded','archived')`,
     ),
+    foreignKey({
+      name: "planning_brief_events_brief_fk",
+      columns: [t.briefId, t.workspaceId],
+      foreignColumns: [planningBriefs.id, planningBriefs.workspaceId],
+    }),
   ],
 );
 
 export const planningThreads = pgTable(
   "planning_threads",
   {
-    ...root("planning_threads"),
+    ...root(),
     title: varchar("title", { length: 120 }).notNull(),
     campaignId: uuid("campaign_id"),
-    nextSequence: integer("next_sequence").default(1).notNull(),
+    nextSequence: bigint("next_sequence", { mode: "number" })
+      .default(1)
+      .notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.id, t.workspaceId] }),
     index("planning_threads_workspace_created_idx").on(
       t.workspaceId,
-      t.createdAt,
-      t.id,
+      t.createdAt.desc(),
+      t.id.desc(),
     ),
+    check("planning_threads_sequence_positive", sql`${t.nextSequence} >= 1`),
+    check("planning_threads_version_positive", sql`${t.version} >= 1`),
+    foreignKey({
+      name: "planning_threads_campaign_fk",
+      columns: [t.campaignId, t.workspaceId],
+      foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    }),
   ],
 );
 
 export const planningRequests = pgTable(
   "planning_requests",
   {
-    ...root("planning_requests"),
+    ...root(),
     actorId: uuid("actor_id").notNull(),
     kind: varchar("kind", { length: 24 }).notNull(),
     threadId: uuid("thread_id"),
@@ -266,8 +376,8 @@ export const planningRequests = pgTable(
     ),
     index("planning_requests_workspace_created_idx").on(
       t.workspaceId,
-      t.createdAt,
-      t.id,
+      t.createdAt.desc(),
+      t.id.desc(),
     ),
     check(
       "planning_requests_state_check",
@@ -279,8 +389,18 @@ export const planningRequests = pgTable(
     ),
     check(
       "planning_requests_input_size",
-      sql`octet_length(${t.input}::text) <= 32768`,
+      sql`octet_length(planning_canonical_jsonb(${t.input})) <= 32768`,
     ),
+    check(
+      "planning_requests_attempt_positive",
+      sql`${t.attempt} BETWEEN 1 AND 3`,
+    ),
+    check("planning_requests_version_positive", sql`${t.version} >= 1`),
+    foreignKey({
+      name: "planning_requests_thread_fk",
+      columns: [t.threadId, t.workspaceId],
+      foreignColumns: [planningThreads.id, planningThreads.workspaceId],
+    }),
   ],
 );
 
@@ -290,7 +410,7 @@ export const planningMessages = pgTable(
     id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     threadId: uuid("thread_id").notNull(),
-    sequence: integer("sequence").notNull(),
+    sequence: bigint("sequence", { mode: "number" }).notNull(),
     role: varchar("role", { length: 12 }).notNull(),
     text: varchar("text", { length: 16000 }).notNull(),
     intent: varchar("intent", { length: 16 }).notNull(),
@@ -316,6 +436,50 @@ export const planningMessages = pgTable(
       "planning_messages_intent_check",
       sql`${t.intent} IN ('general','campaign','image','video','script')`,
     ),
+    check("planning_messages_sequence_positive", sql`${t.sequence} >= 1`),
+    check("planning_messages_text_nonempty", sql`length(btrim(${t.text})) > 0`),
+    foreignKey({
+      name: "planning_messages_thread_fk",
+      columns: [t.threadId, t.workspaceId],
+      foreignColumns: [planningThreads.id, planningThreads.workspaceId],
+    }),
+    foreignKey({
+      name: "planning_messages_request_fk",
+      columns: [t.requestId, t.workspaceId],
+      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
+    }),
+    foreignKey({
+      name: "planning_messages_reply_fk",
+      columns: [t.replyToMessageId, t.workspaceId],
+      foreignColumns: [t.id, t.workspaceId],
+    }),
+  ],
+);
+
+export const planningMessageMedia = pgTable(
+  "planning_message_media",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    mediaId: uuid("media_id").notNull(),
+    position: integer("position").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.messageId, t.mediaId] }),
+    uniqueIndex("planning_message_media_position_unique").on(
+      t.workspaceId,
+      t.messageId,
+      t.position,
+    ),
+    check(
+      "planning_message_media_position_check",
+      sql`${t.position} BETWEEN 0 AND 9`,
+    ),
+    foreignKey({
+      name: "planning_message_media_message_fk",
+      columns: [t.messageId, t.workspaceId],
+      foreignColumns: [planningMessages.id, planningMessages.workspaceId],
+    }),
   ],
 );
 
@@ -332,6 +496,13 @@ export const planningAttempts = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     remoteOperationId: varchar("remote_operation_id", { length: 200 }),
     safeEvidence: varchar("safe_evidence", { length: 500 }),
+    billingReservationId: varchar("billing_reservation_id", { length: 200 }),
+    settlementState: varchar("settlement_state", { length: 24 })
+      .default("not_reserved")
+      .notNull(),
+    deliveryReference: varchar("delivery_reference", { length: 200 }),
+    billableUnits: numeric("billable_units", { precision: 18, scale: 6 }),
+    validatedOutput: jsonb("validated_output"),
     startedAt: timestamp("started_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -348,6 +519,20 @@ export const planningAttempts = pgTable(
       "planning_attempt_phase_check",
       sql`${t.phase} IN ('prepared','dispatch_possible','completed','confirmed_no_execution','unknown')`,
     ),
+    check(
+      "planning_attempt_settlement_check",
+      sql`${t.settlementState} IN ('not_reserved','reserved','capture_pending','captured','release_pending','released','unknown')`,
+    ),
+    check(
+      "planning_attempt_validated_output_size",
+      sql`${t.validatedOutput} IS NULL OR octet_length(planning_canonical_jsonb(${t.validatedOutput})) <= 32768`,
+    ),
+    check("planning_attempt_ordinal_check", sql`${t.ordinal} BETWEEN 1 AND 3`),
+    foreignKey({
+      name: "planning_attempts_request_fk",
+      columns: [t.requestId, t.workspaceId],
+      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
+    }),
   ],
 );
 
@@ -372,15 +557,54 @@ export const planningSuggestionResults = pgTable(
     ),
     check(
       "planning_suggestions_size",
-      sql`octet_length(${t.suggestions}::text) <= 32768`,
+      sql`octet_length(planning_canonical_jsonb(${t.suggestions})) <= 32768`,
     ),
+    foreignKey({
+      name: "planning_suggestions_request_fk",
+      columns: [t.requestId, t.workspaceId],
+      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
+    }),
+  ],
+);
+
+export const planningSuggestionAcceptances = pgTable(
+  "planning_suggestion_acceptances",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    resultId: uuid("result_id").notNull(),
+    suggestionIndex: integer("suggestion_index").notNull(),
+    angleId: uuid("angle_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.resultId, t.suggestionIndex] }),
+    check(
+      "planning_suggestion_acceptance_index_check",
+      sql`${t.suggestionIndex} BETWEEN 0 AND 4`,
+    ),
+    foreignKey({
+      name: "planning_suggestion_acceptances_result_fk",
+      columns: [t.resultId, t.workspaceId],
+      foreignColumns: [
+        planningSuggestionResults.id,
+        planningSuggestionResults.workspaceId,
+      ],
+    }),
+    foreignKey({
+      name: "planning_suggestion_acceptances_angle_fk",
+      columns: [t.angleId, t.workspaceId],
+      foreignColumns: [planningAngles.id, planningAngles.workspaceId],
+    }),
   ],
 );
 
 export const planningProposals = pgTable(
   "planning_proposals",
   {
-    ...root("planning_proposals"),
+    ...root(),
     threadId: uuid("thread_id").notNull(),
     requestId: uuid("request_id").notNull(),
     messageId: uuid("message_id").notNull(),
@@ -393,19 +617,41 @@ export const planningProposals = pgTable(
     primaryKey({ columns: [t.id, t.workspaceId] }),
     check(
       "planning_proposals_payload_size",
-      sql`octet_length(${t.draftPayload}::text) <= 32768`,
+      sql`octet_length(planning_canonical_jsonb(${t.draftPayload})) <= 32768`,
     ),
     check(
       "planning_proposals_state_check",
       sql`${t.state} IN ('proposed','accepted','rejected','superseded')`,
     ),
+    foreignKey({
+      name: "planning_proposals_thread_fk",
+      columns: [t.threadId, t.workspaceId],
+      foreignColumns: [planningThreads.id, planningThreads.workspaceId],
+    }),
+    foreignKey({
+      name: "planning_proposals_request_fk",
+      columns: [t.requestId, t.workspaceId],
+      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
+    }),
+    foreignKey({
+      name: "planning_proposals_message_fk",
+      columns: [t.messageId, t.workspaceId],
+      foreignColumns: [planningMessages.id, planningMessages.workspaceId],
+    }),
+    foreignKey({
+      name: "planning_proposals_campaign_fk",
+      columns: [t.acceptedCampaignId, t.workspaceId],
+      foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    }),
+    check("planning_proposals_schema_version", sql`${t.schemaVersion} = 1`),
+    check("planning_proposals_version_positive", sql`${t.version} >= 1`),
   ],
 );
 
 export const planningPreferences = pgTable(
   "planning_preferences",
   {
-    ...root("planning_preferences"),
+    ...root(),
     people: varchar("people", { length: 12 }).default("anyone").notNull(),
     businessName: varchar("business_name", { length: 12 })
       .default("sometimes")
@@ -417,12 +663,33 @@ export const planningPreferences = pgTable(
       .default("classic")
       .notNull(),
     textStyles: jsonb("text_styles").default(sql`'[]'::jsonb`).notNull(),
-    tiktokAiLabel: boolean("tiktok_ai_label").default(true).notNull(),
-    warmedAdLabel: boolean("warmed_ad_label").default(true).notNull(),
+    tiktokAiLabel: boolean("tiktok_ai_label").default(false).notNull(),
+    warmedAdLabel: boolean("warmed_ad_label").default(false).notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.id, t.workspaceId] }),
     uniqueIndex("planning_preferences_workspace_unique").on(t.workspaceId),
+    check(
+      "planning_preferences_people_check",
+      sql`${t.people} IN ('anyone','women','men')`,
+    ),
+    check(
+      "planning_preferences_business_name_check",
+      sql`${t.businessName} IN ('never','sometimes','always')`,
+    ),
+    check(
+      "planning_preferences_influencers_check",
+      sql`${t.influencers} IN ('never','sometimes','often')`,
+    ),
+    check(
+      "planning_preferences_caption_style_check",
+      sql`${t.captionStyle} IN ('classic','outline','yellow_pop','headline','off')`,
+    ),
+    check(
+      "planning_preferences_text_styles_check",
+      sql`jsonb_typeof(${t.textStyles})='array' AND jsonb_array_length(${t.textStyles})<=7 AND ${t.textStyles} <@ '["tiktok_classic","bold_impact","snapchat","white_box","yellow_pop","clean_karaoke","script_playful"]'::jsonb`,
+    ),
+    check("planning_preferences_version_positive", sql`${t.version} >= 1`),
   ],
 );
 
@@ -449,6 +716,7 @@ export const planningRelayPolicies = pgTable(
       "planning_relay_policy_daily_limit_check",
       sql`${t.dailyLimit} BETWEEN 1 AND 10`,
     ),
+    check("planning_relay_policy_version_positive", sql`${t.version} >= 1`),
   ],
 );
 
@@ -498,5 +766,10 @@ export const planningRecommendationReceipts = pgTable(
       t.workspaceId,
       t.requestKey,
     ),
+    foreignKey({
+      name: "planning_recommendation_campaign_fk",
+      columns: [t.campaignId, t.workspaceId],
+      foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    }),
   ],
 );
