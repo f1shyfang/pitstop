@@ -5,11 +5,17 @@ import { readJson } from "@/lib/api/validation";
 import {
   createDraft,
   createPlatformRequest,
+  denyOAuthConnection,
+  disconnectOAuthConnection,
+  finishOAuthConnection,
   listAccounts,
-  listPublishingFeed,
+  listOAuthCandidates,
   listPlacements,
   listPolicies,
+  listPublishingFeed,
   savePolicy,
+  selectOAuthConnection,
+  startOAuthConnection,
 } from "../composition";
 import { publishingModes } from "../contracts";
 import { PublishingError } from "../domain/errors";
@@ -21,6 +27,68 @@ const workspaceFrom = (request: Request): string => {
   return decodeURIComponent(match[1]);
 };
 
+function pathParts(request: Request, suffix: RegExp): string[] {
+  const match = new URL(request.url).pathname.match(suffix);
+  if (!match) throw notFound();
+  return match.slice(1).map(decodeURIComponent);
+}
+
+export async function oauthStartHandler(request: Request) {
+  const [workspaceId, provider] = pathParts(
+    request,
+    /\/workspaces\/([^/]+)\/connections\/([^/]+)$/,
+  );
+  if (!workspaceId || !provider) throw notFound();
+  return startOAuthConnection(workspaceId, provider);
+}
+
+export async function oauthCallbackHandler(request: Request) {
+  const [workspaceId, provider] = pathParts(
+    request,
+    /\/oauth\/([^/]+)\/([^/]+)\/callback$/,
+  );
+  if (!workspaceId || !provider) throw notFound();
+  const url = new URL(request.url);
+  const state = url.searchParams.get("state") ?? "";
+  const providerError = url.searchParams.get("error");
+  if (providerError) return denyOAuthConnection(workspaceId, provider, state);
+  return finishOAuthConnection(workspaceId, provider, {
+    state,
+    code: url.searchParams.get("code") ?? "",
+  });
+}
+
+export async function oauthSelectHandler(request: Request) {
+  const [workspaceId, flowId] = pathParts(
+    request,
+    /\/oauth\/([^/]+)\/([^/]+)\/select$/,
+  );
+  if (!workspaceId || !flowId) throw notFound();
+  const input = await readJson(
+    request,
+    z.object({ providerSubject: z.string().min(1).max(256) }).strict(),
+  );
+  return selectOAuthConnection(workspaceId, flowId, input.providerSubject);
+}
+
+export async function oauthCandidatesHandler(request: Request) {
+  const [workspaceId, flowId] = pathParts(
+    request,
+    /\/oauth\/([^/]+)\/([^/]+)$/,
+  );
+  if (!workspaceId || !flowId) throw notFound();
+  return listOAuthCandidates(workspaceId, flowId);
+}
+
+export async function connectionDisconnectHandler(request: Request) {
+  const [workspaceId, accountId] = pathParts(
+    request,
+    /\/workspaces\/([^/]+)\/accounts\/([^/]+)\/connection$/,
+  );
+  if (!workspaceId || !accountId) throw notFound();
+  return disconnectOAuthConnection(workspaceId, accountId);
+}
+
 export async function accountsHandler(request: Request) {
   return listAccounts(workspaceFrom(request));
 }
@@ -28,7 +96,8 @@ export async function accountsHandler(request: Request) {
 export async function feedHandler(request: Request) {
   const workspaceId = workspaceFrom(request);
   const url = new URL(request.url);
-  const cursor = url.searchParams.get("cursor") ?? makeFeedCursor(workspaceId, BigInt(0));
+  const cursor =
+    url.searchParams.get("cursor") ?? makeFeedCursor(workspaceId, BigInt(0));
   const limitText = url.searchParams.get("limit") ?? "50";
   if (cursor.length > 128)
     throw new PublishingError("VALIDATION_ERROR", "Feed cursor is invalid.");

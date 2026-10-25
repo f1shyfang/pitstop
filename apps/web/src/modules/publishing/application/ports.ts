@@ -1,7 +1,10 @@
-import type { AppTx } from "@/lib/db";
 import type { Actor } from "@/lib/auth/actor";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
-import type { ServiceCapability, ServiceWorkspaceContext } from "@/lib/jobs/service";
+import type { AppTx } from "@/lib/db";
+import type {
+  ServiceCapability,
+  ServiceWorkspaceContext,
+} from "@/lib/jobs/service";
 import type { PublishingMode } from "../contracts";
 
 export type PublishingOwnerContext =
@@ -62,22 +65,29 @@ export type CreativePort = Readonly<{
   release(
     tx: AppTx,
     context: PublishingOwnerContext,
-    input: { placementId: string; revision: number; assetId: string; assetVersion: string },
+    input: {
+      placementId: string;
+      revision: number;
+      assetId: string;
+      assetVersion: string;
+    },
   ): Promise<void>;
   openMediaRange(
     context: PublishingOwnerContext,
     input: {
-    assetId: string;
-    assetVersion: string;
-    start: number;
-    endExclusive: number;
+      assetId: string;
+      assetVersion: string;
+      start: number;
+      endExclusive: number;
     },
-  ): Promise<Readonly<{
-    bytes: Uint8Array;
-    totalBytes: number;
-    checksumSha256: string;
-    contentType: "video/mp4";
-  }>>;
+  ): Promise<
+    Readonly<{
+      bytes: Uint8Array;
+      totalBytes: number;
+      checksumSha256: string;
+      contentType: "video/mp4";
+    }>
+  >;
 }>;
 
 export type PlanningPort = Readonly<{
@@ -129,6 +139,22 @@ export type SocialConnectionEvidence = Readonly<{
   workspaceId: string;
   evidenceId: string;
   authority: string;
+}>;
+
+export type SocialConnectionEvidenceValidator = Readonly<{
+  validate(
+    tx: AppTx,
+    evidence: SocialConnectionEvidence & {
+      action: "attached" | "definite_failure" | "deleted";
+    },
+  ): Promise<
+    Readonly<{
+      connectionId: string;
+      workspaceId: string;
+      action: "attached" | "definite_failure" | "deleted";
+      provider: string | null;
+    }>
+  >;
 }>;
 
 export type KeyringPort = Readonly<{
