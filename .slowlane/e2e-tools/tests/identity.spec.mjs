@@ -21,9 +21,18 @@ async function signIn(page, user) {
 	await page.getByRole('textbox', { name: /password/i }).fill(user.password)
 	await page.getByRole('button', { name: /^(?:Continue|Sign in)$/i }).click()
 	const verificationCode = page.getByRole('textbox', { name: 'Enter verification code', exact: true })
-	await expect.poll(async () => {
+	const organizationOption = user.organizationName
+		? page.getByText(user.organizationName, { exact: true })
+		: null
+	const signedInOrOwnOrganizationVisible = async () => {
 		const signedIn = !page.url().includes('/sign-in')
-		return signedIn || await verificationCode.isVisible().catch(() => false)
+		const ownOrganizationVisible = organizationOption
+			? await organizationOption.isVisible().catch(() => false)
+			: false
+		return signedIn || ownOrganizationVisible
+	}
+	await expect.poll(async () => {
+		return await signedInOrOwnOrganizationVisible() || await verificationCode.isVisible().catch(() => false)
 	}, { timeout: 25_000 }).toBe(true)
 	if (await verificationCode.isVisible().catch(() => false)) {
 		if (!user.email.includes('+clerk_test@')) {
@@ -31,6 +40,14 @@ async function signIn(page, user) {
 		}
 		// Clerk auto-submits this six-digit test code when the final digit is entered.
 		await verificationCode.fill('424242')
+	}
+	await expect.poll(signedInOrOwnOrganizationVisible, { timeout: 25_000 }).toBe(true)
+	if (page.url().includes('/sign-in')) {
+		if (!user.organizationId || !user.organizationName) {
+			throw new Error('The Clerk organization task requires this synthetic user’s recorded test organization.')
+		}
+		// Select only the unique organization created and journaled for this user.
+		await organizationOption.click()
 	}
 	await expect.poll(() => page.url(), { timeout: 25_000 }).not.toContain('/sign-in')
 }

@@ -1,4 +1,4 @@
-import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { access, chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 import { clerkSetup } from '@clerk/testing/playwright'
@@ -19,7 +19,42 @@ async function persistManifest(users) {
 	await rename(tempPath, manifestPath)
 }
 
+async function assertNoPendingManifest() {
+	const manifestPath = resolve(process.cwd(), '.private/clerk-users.json')
+	try {
+		await access(manifestPath)
+		throw new Error('A prior private Clerk fixture manifest still exists; its exact-owned resources must be cleaned before creating new fixtures.')
+	} catch (error) {
+		if (error?.code !== 'ENOENT') throw error
+	}
+}
+
+async function deleteOwnedUserResources(clerk, user) {
+	if (user.organizationId !== undefined && user.organizationId !== null) {
+		if (typeof user.organizationId !== 'string' || user.organizationOwnerId !== user.userId) return false
+		try {
+			await clerk.organizations.deleteOrganization(user.organizationId)
+		} catch (error) {
+			if (error?.status !== 404) return false
+		}
+	}
+	if (typeof user.sessionId === 'string') {
+		try {
+			await clerk.sessions.revokeSession(user.sessionId)
+		} catch {
+			// Deleting the user also revokes every session; continue to exact-owned user cleanup.
+		}
+	}
+	try {
+		await clerk.users.deleteUser(user.userId)
+		return true
+	} catch (error) {
+		return error?.status === 404
+	}
+}
+
 setup('prepare isolated Clerk test authentication', async () => {
+	await assertNoPendingManifest()
 	loadAppEnvironment()
 	await clerkSetup()
 	const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY })
@@ -36,8 +71,27 @@ setup('prepare isolated Clerk test authentication', async () => {
 				firstName: 'Slowlane',
 				lastName: `Synthetic ${role}`,
 			})
-			const record = { role, userId: user.id, sessionId: null, email, password }
+			const record = {
+				role,
+				userId: user.id,
+				sessionId: null,
+				email,
+				password,
+				organizationId: null,
+				organizationOwnerId: user.id,
+				organizationName: `Slowlane E2E ${role} ${runId.slice(0, 8)}`,
+			}
 			users.push(record)
+			await persistManifest(users)
+			const organization = await clerk.organizations.createOrganization({
+				name: record.organizationName,
+				slug: `slowlane-e2e-${role}-${runId}`,
+				createdBy: user.id,
+			})
+			record.organizationId = organization.id
+			if (organization.createdBy && organization.createdBy !== user.id) {
+				throw new Error('Clerk did not record the synthetic user as organization creator.')
+			}
 			await persistManifest(users)
 			const session = await clerk.sessions.createSession({ userId: user.id })
 			record.sessionId = session.id
@@ -45,16 +99,11 @@ setup('prepare isolated Clerk test authentication', async () => {
 			const token = await clerk.sessions.getToken(session.id)
 			if (!token?.jwt) throw new Error('Clerk failed to mint a session token.')
 		}
-		console.log('Prepared two synthetic Clerk TEST users and short-lived sessions in ignored private state.')
+		console.log('Prepared two synthetic Clerk TEST users, their owned test organizations and short-lived sessions in ignored private state.')
 	} catch (error) {
 		const remaining = []
 		for (const user of users) {
-			if (user.sessionId) await clerk.sessions.revokeSession(user.sessionId).catch(() => undefined)
-			try {
-				await clerk.users.deleteUser(user.userId)
-			} catch (deleteError) {
-				if (deleteError?.status !== 404) remaining.push(user)
-			}
+			if (!(await deleteOwnedUserResources(clerk, user))) remaining.push(user)
 		}
 		const manifestPath = resolve(process.cwd(), '.private/clerk-users.json')
 		if (remaining.length) {
