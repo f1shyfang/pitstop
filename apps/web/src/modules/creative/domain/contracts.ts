@@ -69,6 +69,7 @@ export interface CreativeRepository {
     principal: CreativePrincipal,
     input: CreateCreative,
   ): Promise<CreativeRecord>;
+  updateCreativeTitle(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string, expectedVersion: number, title: string): Promise<CreativeRecord | null>;
   listCreatives(tx: CreativeTransaction, principal: CreativePrincipal, limit: number): Promise<CreativeRecord[]>;
   createVariant(
     tx: CreativeTransaction,
@@ -101,6 +102,13 @@ export class CreativeNotFoundError extends Error {
   constructor() {
     super("Creative not found.");
     this.name = "CreativeNotFoundError";
+  }
+}
+
+export class CreativeConflictError extends Error {
+  constructor() {
+    super("Creative changed. Refresh and try again.");
+    this.name = "CreativeConflictError";
   }
 }
 

@@ -1,3 +1,5 @@
+import { IdentityError } from "@/lib/api/errors";
+
 export class BoundedBodyError extends Error {
   constructor() { super("Request body is too large."); this.name = "BoundedBodyError"; }
 }
@@ -35,4 +37,15 @@ export function successResponse(data: unknown, status = 200) {
 
 export function errorResponse(code: string, message: string, status: number) {
   return Response.json({ error: { code, message, requestId: crypto.randomUUID() } }, { status, headers: { "Cache-Control": "no-store" } });
+}
+export function sharedIdentityErrorResponse(error: unknown): Response | undefined {
+  if (!(error instanceof IdentityError)) return undefined;
+  return Response.json({
+    error: {
+      code: error.code,
+      message: error.message,
+      requestId: crypto.randomUUID(),
+      ...(error.fields ? { fields: error.fields } : {}),
+    },
+  }, { status: error.status, headers: { "Cache-Control": "no-store", "Vary": "Cookie" } });
 }

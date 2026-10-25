@@ -37,7 +37,9 @@ A remix selection must carry the stable authorized Intelligence source ID, sourc
 |---|---|
 | General library, Composer attachment, or custom media | JPG, PNG, WebP images up to and including 10 MB each; MP4 or MOV videos up to and including 50 MB each |
 | AI reference, persona upload/gallery base image, product-image prerequisite, slideshow member | JPG, PNG, WebP images only, up to and including 10 MB each |
-| Demo/source-video prerequisite | MP4 or MOV videos only, up to and including 50 MB each |
+| Generic source-video prerequisite | MP4 or MOV videos only, up to and including 50 MiB each |
+| Brand demo (`demo_video`) | MP4 or MOV only, up to and including 100 MiB and 30 seconds |
+| Brand pronunciation (`pronunciation_audio`) | Verified supported audio MIME/container only, up to and including 10 MiB and 60 seconds; private versioned ready media |
 
 Use one documented byte convention consistently in client copy and server validation; the technical specification must define it. Client file filters are convenience only. Server verification must inspect actual stored bytes, container/type and decodability, enforce byte limits and context-specific image/video restrictions, and reject mismatched/spoofed content. Files remain unavailable as generation inputs or downloadable ready assets until verification succeeds. Verify storage ownership and quotas server-side, including concurrent uploads; failed/incomplete uploads cannot consume durable library slots indefinitely. No browser-supplied arbitrary URL fetch is permitted. Generated outputs also require verification before ready status and settlement eligibility.
 
@@ -80,3 +82,9 @@ Provider test doubles may establish boundary behavior but cannot establish live 
 - Planning: immutable brief versions, Relay request/progress references and approvals routed through Creative/Billing invariants.
 - Publishing/Advertising: immutable verified variant/media references, placement summaries and archive dependency checks; placements never require copying or regenerating the underlying creative.
 - Coordinator: configured provider choices, storage and durable worker ownership, assigned shared frontend edits (including source/set selection and persona completion), isolated testing setup, and explicit GO after all planning review gates.
+
+## Root Brand media scope correction
+
+Decision provenance: subsequent explicit root instruction corrects the generic-only upload scope. Inspected baseline `brand.tsx` at source commit above: pronunciation uses `audio/*`; Brand demo advertises “MP4 or MOV · Max 100MB · Max 30s”. The current working source has changed during implementation; its interim 50 MiB/10-minute demo copy is not the accepted requirement. Root fixes binary limits at `pronunciation_audio` 10 MiB/60s and `demo_video` 100 MiB/30s, inclusive. Generic library video remains 50 MiB.
+
+Brand attaches an exact immutable ready pronunciation-media ID/version through Creative’s public server port, with workspace authorization, context/type/version verification and private access; it cannot attach staging/failed/foreign/stale versions or arbitrary URLs. The existing `audio/*` selector is convenience only: accept only server-supported actual audio MIME/container/codec combinations with verified audio stream and duration; reject malformed, disguised, video-containing or unsupported content. This does not grant Creative edits to Brand’s pronunciation UI outside its MediaUpload assignment; coordinate that UI with Brand. Acceptance adds malformed audio, MIME/container mismatch, exact size/duration boundaries, overduration, wrong context, foreign/stale/not-ready version attachment and private playback authorization.

@@ -4,12 +4,26 @@ import type { CreativeIdentityPort, CreativeRepository } from "../domain/contrac
 import { createCreativeCollectionHandlers, createCreativeVariantHandler } from "../presentation/creative-handlers";
 import { createGenerationHandlers } from "../presentation/generation-handlers";
 import { createCreativeRunnerHandler } from "../presentation/runner-handler";
+import { createAnnotationService } from "../application/annotations";
+import { postgresAnnotationRepository } from "./postgres-annotation-repository";
+import { createAnnotationHandlers } from "../presentation/annotation-handlers";
+import { createScriptService } from "../application/scripts";
+import { postgresScriptRepository } from "./postgres-script-repository";
+import { createScriptHandlers } from "../presentation/script-handlers";
 import type { GenerationProvider } from "./providers/contracts";
+import { createAppCreativeSql } from "./app-creative-sql";
+import { createPostgresCreativeRepository } from "./postgres-creative-repository";
+import { createPostgresGenerationRepository } from "./postgres-generation-repository";
+import { sharedCreativeIdentity } from "./shared-identity";
+import { requireServiceCapability } from "@/lib/jobs/service";
+import { GenerationUnavailableError } from "../application/generation-jobs";
 
 export type CreativeRuntime = {
   collections: ReturnType<typeof createCreativeCollectionHandlers>;
   variants: ReturnType<typeof createCreativeVariantHandler>;
   generation: ReturnType<typeof createGenerationHandlers>;
+  annotations: ReturnType<typeof createAnnotationHandlers>;
+  scripts: ReturnType<typeof createScriptHandlers>;
   runner: ReturnType<typeof createCreativeRunnerHandler>;
 };
 
@@ -47,6 +61,8 @@ export function createCreativeRuntime(input: {
     collections: createCreativeCollectionHandlers({ identity: input.identity, service: creativeService, logError: input.logError }),
     variants: createCreativeVariantHandler({ identity: input.identity, service: creativeService, logError: input.logError }),
     generation: createGenerationHandlers({ identity: input.identity, service: generationService, logError: input.logError }),
+    annotations: createAnnotationHandlers({ identity: input.identity, service: createAnnotationService(postgresAnnotationRepository), logError: input.logError }),
+    scripts: createScriptHandlers({ identity: input.identity, service: createScriptService(postgresScriptRepository), logError: input.logError }),
     runner: createCreativeRunnerHandler({ authorize: input.authorizeRunner, runner, logError: input.logError }),
   };
 }
@@ -59,12 +75,44 @@ export function configureCreativeRuntime(runtime: CreativeRuntime) {
 }
 
 export function getCreativeRuntime() {
-  return activeRuntime;
+  if (activeRuntime) return activeRuntime;
+  if (!process.env.DATABASE_URL) return undefined;
+  try {
+    const sql = createAppCreativeSql();
+    activeRuntime = createCreativeRuntime({
+      identity: sharedCreativeIdentity,
+      creativeRepository: createPostgresCreativeRepository(),
+      generationRepository: createPostgresGenerationRepository(sql),
+      access: {
+        async resolveAndAuthorize() { throw new GenerationUnavailableError("Generation access is not configured."); },
+        async revalidateBeforeDispatch() { return false; },
+      },
+      capabilities: {
+        async resolve() { return { enabled: false, version: "unconfigured", reason: "Generation capabilities are not configured." }; },
+      },
+      billing: {
+        async quote() { throw new GenerationUnavailableError("Billing is not configured."); },
+        async reserve() { return { status: "unknown" }; },
+        async capture() { return "unknown"; },
+        async release() { return "unknown"; },
+        async lookup() { return { status: "unknown" }; },
+      },
+      providerFor: () => null,
+      materializer: { async verifyAndStore() { throw new GenerationUnavailableError("Private output storage is not configured."); } },
+      authorizeRunner(request) {
+        requireServiceCapability(request, "creative.jobs.run");
+        throw new GenerationUnavailableError("Creative job runner dependencies are not configured.");
+      },
+    });
+    return activeRuntime;
+  } catch {
+    return undefined;
+  }
 }
 
 export function creativeUnavailableResponse() {
   return Response.json(
-    { error: { code: "PROVIDER_UNAVAILABLE", message: "Creative workspace services are not configured." } },
-    { status: 503, headers: { "Cache-Control": "no-store" } },
+    { error: { code: "PROVIDER_UNAVAILABLE", message: "Creative workspace services are not configured.", requestId: crypto.randomUUID() } },
+    { status: 503, headers: { "Cache-Control": "no-store", "Vary": "Cookie" } },
   );
 }

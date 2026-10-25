@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CreativePrincipal, CreativeTransaction } from "../domain/contracts";
 import { createCreativeService } from "../application/creative-service";
 import { createCreativeCollectionHandlers } from "./creative-handlers";
@@ -10,7 +10,10 @@ const principal: CreativePrincipal = {
 };
 
 describe("creative collection HTTP boundary", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("rejects unexpected fields before calling application services", async () => {
+    vi.stubEnv("APP_ORIGIN", "http://local");
     const service = {
       createCreative: vi.fn(),
       listCreatives: vi.fn(),
@@ -18,6 +21,7 @@ describe("creative collection HTTP boundary", () => {
     } as unknown as ReturnType<typeof createCreativeService>;
     const handlers = createCreativeCollectionHandlers({
       identity: {
+        guardMutation: vi.fn(),
         withWorkspaceRead: vi.fn(),
         withWorkspaceMutation: vi.fn(),
       },
@@ -26,7 +30,7 @@ describe("creative collection HTTP boundary", () => {
     const response = await handlers.POST(
       new Request("http://local/api/creative/creatives", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", origin: "http://local", "sec-fetch-site": "same-origin" },
         body: JSON.stringify({ title: "Draft", formatKey: "slideshow", modeKey: "slideshow", actorId: "spoof" }),
       }),
     );
@@ -35,6 +39,7 @@ describe("creative collection HTTP boundary", () => {
   });
 
   it("uses the Identity port and returns a no-store workspace result", async () => {
+    vi.stubEnv("APP_ORIGIN", "http://local");
     const record = {
       id: "00000000-0000-4000-8000-000000000003",
       workspaceId: principal.workspaceId,
@@ -58,15 +63,18 @@ describe("creative collection HTTP boundary", () => {
     ) => callback(principal, tx));
     const handlers = createCreativeCollectionHandlers({
       identity: {
+        guardMutation: vi.fn(),
         withWorkspaceRead: vi.fn(),
-        withWorkspaceMutation: withMutation,
+        withWorkspaceMutation: async <T>(request: Request, required: "member" | "owner", run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>) => {
+          return await withMutation(request, required, run) as T;
+        },
       },
       service,
     });
     const response = await handlers.POST(
       new Request("http://local/api/creative/creatives", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", origin: "http://local", "sec-fetch-site": "same-origin" },
         body: JSON.stringify({ title: "Draft", formatKey: "slideshow", modeKey: "slideshow" }),
       }),
     );
@@ -79,6 +87,6 @@ describe("creative collection HTTP boundary", () => {
       modeKey: "slideshow",
       origin: {},
     });
-    expect(await response.json()).toEqual({ creative: record });
+    expect(await response.json()).toMatchObject({ data: { creative: record }, meta: { requestId: expect.any(String) } });
   });
 });

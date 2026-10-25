@@ -523,6 +523,6 @@ function retryAfter(response: Response): number | undefined {
 
 function clampTimeout(value: number | undefined): number {
   return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(1_000, Math.min(30_000, Math.floor(value)))
+    ? Math.max(1_000, Math.min(20_000, Math.floor(value)))
     : 20_000;
 }

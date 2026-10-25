@@ -5,6 +5,20 @@ import type {
   ProviderJobSnapshot,
 } from "../infrastructure/providers/contracts";
 import type { CreativeTransaction } from "../domain/contracts";
+import { formats as studioFormats } from "@/components/fastlane/data";
+import { validateGenerationFormatInput } from "../domain/format-input";
+
+const knownFormatKeys = new Set(studioFormats.map((format) => format.slug.split("?")[0]));
+const formatKeySchema = z.string().trim().min(1).max(120).refine((key) => knownFormatKeys.has(key), "Unknown creative format.");
+const versionedRefSchema = z.object({ id: z.string().min(1).max(200), version: z.string().min(1).max(100) }).strict();
+const generationOptionsSchema = z.object({
+  aspectRatio: z.enum(["9:16", "1:1", "16:9"]).optional(),
+  durationSeconds: z.union([z.literal(15), z.literal(30), z.literal(60)]).optional(),
+  language: z.enum(["en", "es", "fr", "de"]).optional(),
+  captionStyle: z.enum(["Classic", "Outline", "Yellow Pop", "Off"]).optional(),
+  mentionBrand: z.boolean().optional(),
+  seed: z.number().int().min(0).max(2_147_483_647).optional(),
+}).strict();
 
 export const generationRequestSchema = z
   .object({
@@ -12,19 +26,17 @@ export const generationRequestSchema = z
     creativeId: z.string().uuid().optional(),
     variantId: z.string().uuid().optional(),
     personaId: z.string().uuid().optional(),
-    formatKey: z.string().trim().min(1).max(120),
+    formatKey: formatKeySchema,
     modeKey: z.enum(["ai:image", "ai:video", "video", "slideshow"]),
     model: z.string().trim().min(1).max(120),
     prompt: z.string().trim().min(1).max(10_000),
-    options: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).default({}),
+    options: generationOptionsSchema.default({}),
     scriptRevisionId: z.string().uuid().optional(),
-    brandRef: z.record(z.string(), z.unknown()).optional(),
-    briefRef: z.record(z.string(), z.unknown()).optional(),
+    brandRef: versionedRefSchema.optional(),
+    briefRef: versionedRefSchema.optional(),
     inspiration: z.array(z.object({
       sourceId: z.string().min(1).max(200),
       version: z.string().min(1).max(100),
-      provenance: z.record(z.string(), z.unknown()),
-      permission: z.string().min(1).max(100),
     }).strict()).max(10).default([]),
     media: z.array(z.object({ assetId: z.string().uuid(), version: z.number().int().positive() }).strict()).max(10).default([]),
     sets: z.array(z.object({
@@ -88,6 +100,8 @@ export interface GenerationRepository {
     requestHash: string;
     approvedAt: Date;
   }): Promise<{ jobId: string; state: string; reused: boolean }>;
+  getJobForWorkspace(input: { tx: CreativeTransaction; workspaceId: string; actorId: string; jobId: string }): Promise<GenerationJob | null>;
+  cancelQueuedJob(input: { tx: CreativeTransaction; workspaceId: string; actorId: string; jobId: string }): Promise<{ id: string; executionState: string; settlementState: string }>;
   getDueWork(limit: number): Promise<GenerationWorkItem[]>;
   claimWork(input: { workId: string; leaseToken: string; leaseUntil: Date }): Promise<boolean>;
   finishWork(input: { workId: string; leaseToken: string }): Promise<void>;
@@ -138,6 +152,10 @@ export class GenerationConflictError extends Error {
   constructor(message: string) { super(message); this.name = "GenerationConflictError"; }
 }
 
+export class GenerationValidationError extends Error {
+  constructor(message: string) { super(message); this.name = "GenerationValidationError"; }
+}
+
 export function createGenerationService(dependencies: {
   repository: GenerationRepository;
   access: GenerationAccessPort;
@@ -151,18 +169,35 @@ export function createGenerationService(dependencies: {
       if (input.request.operation === "persona_training") {
         throw new GenerationUnavailableError("Persona training is not enabled until its reviewed training adapter and settlement workflow are connected.");
       }
+      const formatInput = validateGenerationFormatInput({
+        formatKey: input.request.formatKey,
+        modeKey: input.request.modeKey,
+        operation: input.request.operation === "persona_base" ? "image" : input.request.operation,
+        prompt: input.request.prompt,
+        options: input.request.options,
+        media: input.request.media,
+        sets: input.request.sets,
+      });
+      if (!formatInput.ok) throw new GenerationValidationError(formatInput.error.message);
+      const normalizedRequest: GenerationRequest = {
+        ...input.request,
+        formatKey: formatInput.value.formatKey,
+        modeKey: formatInput.value.modeKey,
+        prompt: formatInput.value.prompt,
+        options: formatInput.value.options,
+      };
       const capability = await dependencies.capabilities.resolve({
         workspaceId: input.workspaceId,
         operation: input.request.operation,
-        formatKey: input.request.formatKey,
-        modeKey: input.request.modeKey,
+        formatKey: formatInput.value.formatKey,
+        modeKey: formatInput.value.modeKey,
         model: input.request.model,
       });
       if (!capability.enabled) throw new GenerationUnavailableError(capability.reason ?? "This format is not available.");
-      const resolved = await dependencies.access.resolveAndAuthorize({ ...input, request: input.request });
+      const resolved = await dependencies.access.resolveAndAuthorize({ ...input, request: normalizedRequest });
       const snapshot = { ...resolved.canonicalInput, references: resolved.authorizedSources };
       const inputHash = hashCreativeInput(snapshot);
-      return { workspaceId: input.workspaceId, actorId: input.actorId, request: input.request, snapshot, inputHash, capabilityVersion: capability.version };
+      return { workspaceId: input.workspaceId, actorId: input.actorId, request: normalizedRequest, snapshot, inputHash, capabilityVersion: capability.version };
     },
 
     async issueQuote(prepared: {
@@ -213,6 +248,14 @@ export function createGenerationService(dependencies: {
         approvedAt: now(),
       });
     },
+
+    async getJob(input: { tx: CreativeTransaction; workspaceId: string; actorId: string; jobId: string }) {
+      return dependencies.repository.getJobForWorkspace(input);
+    },
+
+    async cancelQueuedJob(input: { tx: CreativeTransaction; workspaceId: string; actorId: string; jobId: string }) {
+      return dependencies.repository.cancelQueuedJob(input);
+    },
   };
 }
 
@@ -255,6 +298,19 @@ export function createGenerationRunner(dependencies: {
   async function processWork(work: GenerationWorkItem, token: string) {
     const job = await dependencies.repository.getJob(work.jobId);
     if (!job) throw new GenerationUnavailableError("Job not found.");
+    // The database state is authoritative. A stale dispatch/reserve row must
+    // never bypass settlement recovery after a terminal transition.
+    if (job.executionState === "output_verified") {
+      if (job.settlementState === "captured") return;
+      await settleCapture(job, token);
+      return;
+    }
+    if (job.executionState === "failed_definitive" || job.executionState === "cancelled_confirmed") {
+      if (job.reservationId && job.settlementState !== "released" && job.settlementState !== "none") {
+        await settleRelease(job, token);
+      }
+      return;
+    }
     if (work.kind === "reserve") {
       const result = await dependencies.billing.reserve({ workspaceId: job.workspaceId, actorId: job.actorId, quoteId: job.billingQuoteId, idempotencyKey: `creative:${job.id}:reserve` });
       if (result.status === "unknown") {
@@ -268,38 +324,8 @@ export function createGenerationRunner(dependencies: {
       await dependencies.repository.markReserved({ jobId: job.id, reservationId: result.reservationId, leaseToken: token });
       return;
     }
-    if (work.kind === "reconcile" && job.executionState === "output_verified") {
-      if (!job.reservationId) throw new GenerationUnavailableError("Reserved credit is missing.");
-      const key = `creative:${job.id}:capture`;
-      const outcome = await dependencies.billing.lookup({ workspaceId: job.workspaceId, idempotencyKey: key });
-      if (outcome.status === "captured") {
-        await dependencies.repository.markCaptured({ jobId: job.id, leaseToken: token });
-        return;
-      }
-      if (outcome.status === "unknown" || outcome.status === "released") {
-        await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
-        throw new GenerationUnavailableError("Capture outcome remains unresolved.");
-      }
-      const result = await dependencies.billing.capture({ workspaceId: job.workspaceId, reservationId: job.reservationId, idempotencyKey: key });
-      if (result === "captured") await dependencies.repository.markCaptured({ jobId: job.id, leaseToken: token });
-      else await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
-      return;
-    }
     if (work.kind === "reconcile" && (job.executionState === "failed_definitive" || job.executionState === "cancelled_confirmed")) {
-      if (!job.reservationId) return;
-      const key = `creative:${job.id}:release`;
-      const outcome = await dependencies.billing.lookup({ workspaceId: job.workspaceId, idempotencyKey: key });
-      if (outcome.status === "released") {
-        await dependencies.repository.markReleased({ jobId: job.id, leaseToken: token });
-        return;
-      }
-      if (outcome.status === "unknown" || outcome.status === "captured") {
-        await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
-        throw new GenerationUnavailableError("Release outcome remains unresolved.");
-      }
-      const result = await dependencies.billing.release({ workspaceId: job.workspaceId, reservationId: job.reservationId, idempotencyKey: key });
-      if (result === "released") await dependencies.repository.markReleased({ jobId: job.id, leaseToken: token });
-      else await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
+      await settleRelease(job, token);
       return;
     }
     if (work.kind === "reconcile" && !job.reservationId && job.executionState === "reservation_pending") {
@@ -328,11 +354,6 @@ export function createGenerationRunner(dependencies: {
       const firstSubmission = job.executionState === "queued";
       if (firstSubmission && !(await dependencies.access.revalidateBeforeDispatch({ workspaceId: job.workspaceId, actorId: job.actorId, snapshot: job.inputSnapshot }))) {
         await dependencies.repository.markProvider({ jobId: job.id, leaseToken: token, state: "failed_definitive" });
-        if (job.reservationId) {
-          const result = await dependencies.billing.release({ workspaceId: job.workspaceId, reservationId: job.reservationId, idempotencyKey: `creative:${job.id}:release` });
-          if (result === "released") await dependencies.repository.markReleased({ jobId: job.id, leaseToken: token });
-          else await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
-        }
         return;
       }
       const provider = dependencies.providerFor(job);
@@ -370,11 +391,6 @@ export function createGenerationRunner(dependencies: {
       }
       if (snapshot.status === "failed" || snapshot.status === "canceled") {
         await dependencies.repository.markProvider({ jobId: job.id, leaseToken: token, externalId: snapshot.providerJobId, state: "failed_definitive" });
-        if (job.reservationId) {
-          const result = await dependencies.billing.release({ workspaceId: job.workspaceId, reservationId: job.reservationId, idempotencyKey: `creative:${job.id}:release` });
-          if (result === "released") await dependencies.repository.markReleased({ jobId: job.id, leaseToken: token });
-          else await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
-        }
         return;
       }
       const manifest = await dependencies.materializer.verifyAndStore({ workspaceId: job.workspaceId, jobId: job.id, provider, outputUrls: snapshot.outputUrls });
@@ -382,17 +398,49 @@ export function createGenerationRunner(dependencies: {
       return;
     }
     if (work.kind === "capture") {
-      if (!job.reservationId) throw new GenerationUnavailableError("Reserved credit is missing.");
-      const result = await dependencies.billing.capture({ workspaceId: job.workspaceId, reservationId: job.reservationId, idempotencyKey: `creative:${job.id}:capture` });
-      if (result === "captured") await dependencies.repository.markCaptured({ jobId: job.id, leaseToken: token });
-      else await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
+      await settleCapture(job, token);
       return;
     }
     if (work.kind === "release") {
-      if (!job.reservationId) return;
-      const result = await dependencies.billing.release({ workspaceId: job.workspaceId, reservationId: job.reservationId, idempotencyKey: `creative:${job.id}:release` });
-      if (result === "released") await dependencies.repository.markReleased({ jobId: job.id, leaseToken: token });
-      else await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
+      await settleRelease(job, token);
     }
+  }
+
+  async function settleCapture(job: GenerationJob, token: string) {
+    if (!job.reservationId) throw new GenerationUnavailableError("Reserved credit is missing.");
+    const key = `creative:${job.id}:capture`;
+    if (job.settlementState === "reconciling") {
+      const outcome = await dependencies.billing.lookup({ workspaceId: job.workspaceId, idempotencyKey: key });
+      if (outcome.status === "captured") {
+        await dependencies.repository.markCaptured({ jobId: job.id, leaseToken: token });
+        return;
+      }
+      if (outcome.status === "unknown" || outcome.status === "released") {
+        await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
+        throw new GenerationUnavailableError("Capture outcome remains unresolved.");
+      }
+    }
+    const result = await dependencies.billing.capture({ workspaceId: job.workspaceId, reservationId: job.reservationId, idempotencyKey: key });
+    if (result === "captured") await dependencies.repository.markCaptured({ jobId: job.id, leaseToken: token });
+    else await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
+  }
+
+  async function settleRelease(job: GenerationJob, token: string) {
+    if (!job.reservationId) return;
+    const key = `creative:${job.id}:release`;
+    if (job.settlementState === "reconciling") {
+      const outcome = await dependencies.billing.lookup({ workspaceId: job.workspaceId, idempotencyKey: key });
+      if (outcome.status === "released") {
+        await dependencies.repository.markReleased({ jobId: job.id, leaseToken: token });
+        return;
+      }
+      if (outcome.status === "unknown" || outcome.status === "captured") {
+        await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
+        throw new GenerationUnavailableError("Release outcome remains unresolved.");
+      }
+    }
+    const result = await dependencies.billing.release({ workspaceId: job.workspaceId, reservationId: job.reservationId, idempotencyKey: key });
+    if (result === "released") await dependencies.repository.markReleased({ jobId: job.id, leaseToken: token });
+    else await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
   }
 }

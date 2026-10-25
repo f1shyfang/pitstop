@@ -35,8 +35,8 @@ CREATE TABLE creative_variants (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (workspace_id, id),
-  FOREIGN KEY (workspace_id, creative_id) REFERENCES creative_creatives(workspace_id, id),
-  FOREIGN KEY (workspace_id, parent_variant_id) REFERENCES creative_variants(workspace_id, id),
+  CONSTRAINT creative_variants_creative_fk FOREIGN KEY (workspace_id, creative_id) REFERENCES creative_creatives(workspace_id, id),
+  CONSTRAINT creative_variants_parent_fk FOREIGN KEY (workspace_id, parent_variant_id) REFERENCES creative_variants(workspace_id, id),
   CHECK ((submitted_input IS NULL) = (input_hash IS NULL))
 );
 
@@ -91,8 +91,10 @@ CREATE TABLE creative_media (
   workspace_id uuid NOT NULL,
   created_by uuid NOT NULL,
   object_key text NOT NULL UNIQUE,
-  reservation_id text NOT NULL,
-  context varchar(32) NOT NULL CHECK (context IN ('library', 'composer', 'custom', 'ai_reference', 'persona_base', 'product_image', 'slideshow_member', 'demo_video')),
+  storage_version text,
+  reservation_id text,
+  context varchar(32) NOT NULL CHECK (context IN ('library', 'composer', 'custom', 'ai_reference', 'persona_base', 'product_image', 'slideshow_member', 'demo_video', 'pronunciation_audio')),
+  original_name varchar(255),
   declared_bytes bigint NOT NULL CHECK (declared_bytes >= 0),
   byte_size bigint CHECK (byte_size >= 0),
   mime varchar(100),
@@ -101,13 +103,15 @@ CREATE TABLE creative_media (
   height integer,
   duration_ms integer,
   status varchar(16) NOT NULL DEFAULT 'staging' CHECK (status IN ('staging', 'validating', 'ready', 'rejected', 'archived')),
+  upload_state varchar(24) NOT NULL DEFAULT 'initializing' CHECK (upload_state IN ('initializing', 'staging', 'validating', 'quota_commit_pending', 'cleanup_pending', 'complete')),
+  quota_state varchar(24) NOT NULL DEFAULT 'reserve_pending' CHECK (quota_state IN ('reserve_pending', 'reserved', 'commit_pending', 'committed', 'release_pending', 'released', 'unknown')),
   expires_at timestamptz NOT NULL,
   version integer NOT NULL DEFAULT 1 CHECK (version > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (workspace_id, id),
-  CHECK (byte_size IS NULL OR byte_size <= 52428800),
-  CHECK (status <> 'ready' OR (byte_size IS NOT NULL AND mime IS NOT NULL AND checksum_sha256 IS NOT NULL))
+  CHECK (byte_size IS NULL OR byte_size <= 104857600),
+  CHECK (status <> 'ready' OR (byte_size IS NOT NULL AND mime IS NOT NULL AND checksum_sha256 IS NOT NULL AND storage_version IS NOT NULL AND quota_state = 'committed' AND upload_state = 'complete'))
 );
 
 CREATE TABLE creative_sets (
@@ -205,7 +209,7 @@ CREATE TABLE creative_jobs (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (workspace_id, id),
-  UNIQUE (workspace_id, quote_id),
+  CONSTRAINT creative_jobs_quote_uq UNIQUE (workspace_id, quote_id),
   UNIQUE (workspace_id, actor_id, operation, idempotency_key),
   UNIQUE (provider_key, provider_external_id),
   FOREIGN KEY (workspace_id, quote_id) REFERENCES creative_quotes(workspace_id, id),
@@ -229,7 +233,7 @@ CREATE TABLE creative_outbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,
   job_id uuid,
-  kind varchar(40) NOT NULL CHECK (kind IN ('reserve', 'dispatch', 'materialize', 'capture', 'release', 'reconcile', 'cleanup')),
+  kind varchar(40) NOT NULL CHECK (kind IN ('reserve', 'dispatch', 'materialize', 'capture', 'release', 'reconcile', 'cancel', 'cleanup')),
   operation_key varchar(220) NOT NULL UNIQUE,
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
   status varchar(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'leased', 'done', 'dead')),
@@ -260,6 +264,8 @@ CREATE TABLE creative_provider_inbox (
 CREATE INDEX creative_creatives_workspace_created_idx ON creative_creatives(workspace_id, created_at DESC, id DESC);
 CREATE INDEX creative_variants_workspace_created_idx ON creative_variants(workspace_id, created_at DESC, id DESC);
 CREATE INDEX creative_media_workspace_status_idx ON creative_media(workspace_id, status, created_at DESC, id DESC);
+CREATE INDEX creative_media_recovery_idx ON creative_media(upload_state, quota_state, updated_at) WHERE upload_state <> 'complete';
+CREATE INDEX creative_media_expiry_idx ON creative_media(expires_at) WHERE upload_state <> 'complete';
 CREATE INDEX creative_sets_workspace_created_idx ON creative_sets(workspace_id, created_at DESC, id DESC);
 CREATE INDEX creative_personas_workspace_created_idx ON creative_personas(workspace_id, created_at DESC, id DESC);
 CREATE INDEX creative_jobs_due_idx ON creative_jobs(execution_state, next_attempt_at) WHERE execution_state NOT IN ('output_verified', 'failed_definitive', 'cancelled_confirmed');

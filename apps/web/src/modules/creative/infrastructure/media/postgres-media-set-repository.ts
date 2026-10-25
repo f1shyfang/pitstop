@@ -11,18 +11,21 @@ import type { MediaSql, MediaSqlTx } from "./postgres-media-repository";
 
 type SetRow = { id: string; name: string; media_type: MediaKind; version: number };
 
-async function validMembers(tx: MediaSqlTx, workspaceId: string, mediaIds: string[], kind: MediaKind) {
-  if (mediaIds.length === 0) return [] as Array<{ id: string; version: number }>;
+async function validMembers(tx: MediaSqlTx, workspaceId: string, members: MediaSetMember[], kind: MediaKind) {
+  if (members.length === 0) return [] as Array<{ id: string; version: number }>;
   const rows = await tx.unsafe<{ id: string; version: number; mime: string; status: string }>(
     `SELECT id, version, mime, status FROM creative_media
       WHERE workspace_id = $1 AND id = ANY($2::uuid[]) FOR SHARE`,
-    [workspaceId, mediaIds],
+    [workspaceId, members.map((member) => member.mediaId)],
   );
-  if (rows.length !== mediaIds.length || rows.some((row) => row.status !== "ready" || !row.mime?.startsWith(`${kind}/`))) {
+  if (rows.length !== members.length || rows.some((row) => row.status !== "ready" || !row.mime?.startsWith(`${kind}/`))) {
     throw new MediaSetValidationError("Every set member must be verified, ready media of the selected type.");
   }
   const byId = new Map(rows.map((row) => [row.id, Number(row.version)]));
-  return mediaIds.map((id) => ({ id, version: byId.get(id)! }));
+  if (members.some((member) => byId.get(member.mediaId) !== member.mediaVersion)) {
+    throw new MediaSetConflictError("A selected media item changed; reload the library and choose it again.");
+  }
+  return members.map((member) => ({ id: member.mediaId, version: byId.get(member.mediaId)! }));
 }
 
 async function loadSet(tx: MediaSqlTx, workspaceId: string, setId: string): Promise<MediaSet | null> {
@@ -50,7 +53,7 @@ async function loadSet(tx: MediaSqlTx, workspaceId: string, setId: string): Prom
 export function createPostgresMediaSetRepository(sql: MediaSql): MediaSetRepository {
   return {
     async create(input) {
-        const verified = await validMembers(sql, input.workspaceId, input.mediaIds, input.mediaType);
+        const verified = await validMembers(sql, input.workspaceId, input.members, input.mediaType);
         const [set] = await sql.unsafe<SetRow>(
           `INSERT INTO creative_sets (workspace_id, created_by, name, media_type)
            VALUES ($1, $2, $3, $4) RETURNING id, name, media_type, version`,
@@ -102,7 +105,7 @@ export function createPostgresMediaSetRepository(sql: MediaSql): MediaSetReposit
         );
         if (!set) throw new MediaSetNotFoundError("Set not found.");
         if (Number(set.version) !== input.expectedVersion) throw new MediaSetConflictError("Set changed; reload before saving.");
-        const verified = await validMembers(sql, input.workspaceId, input.mediaIds, set.media_type);
+        const verified = await validMembers(sql, input.workspaceId, input.members, set.media_type);
         await sql.unsafe(`DELETE FROM creative_set_members WHERE workspace_id = $1 AND set_id = $2`, [input.workspaceId, input.setId]);
         for (let position = 0; position < verified.length; position += 1) {
           const member = verified[position];
@@ -113,10 +116,10 @@ export function createPostgresMediaSetRepository(sql: MediaSql): MediaSetReposit
           );
         }
         const [updated] = await sql.unsafe<SetRow>(
-          `UPDATE creative_sets SET version = version + 1, updated_at = now()
+          `UPDATE creative_sets SET name = COALESCE($4, name), version = version + 1, updated_at = now()
             WHERE workspace_id = $1 AND id = $2 AND version = $3
             RETURNING id, name, media_type, version`,
-          [input.workspaceId, input.setId, input.expectedVersion],
+          [input.workspaceId, input.setId, input.expectedVersion, input.name ?? null],
         );
         if (!updated) throw new MediaSetConflictError("Set changed; reload before saving.");
         return { id: updated.id, name: updated.name, mediaType: updated.media_type, version: Number(updated.version), members: verified.map((m, position) => ({ mediaId: m.id, mediaVersion: m.version, position } satisfies MediaSetMember)) };

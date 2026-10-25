@@ -1,8 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { InfoRow, UploadArea } from "./app";
 import { brandFields, brandTabs } from "./data";
-import { useWorkspace, useWorkspaceApi } from "@/modules/creative/client/workspace-client";
+import { uploadCreativeMedia, useWorkspace, useWorkspaceApi } from "@/modules/creative/client/workspace-client";
 import {
   Button,
   Empty,
@@ -526,65 +526,58 @@ function Products({ notify }: { notify: (s: string) => void }) {
   );
 }
 function MediaUpload({ kind }: { kind: string }) {
+  const workspace = useWorkspace();
+  return <MediaUploadContent key={`${kind}:${workspace.status}:${workspace.id ?? ""}:${workspace.generation}`} kind={kind} />;
+}
+
+function MediaUploadContent({ kind }: { kind: string }) {
   const api = useWorkspaceApi();
   const workspace = useWorkspace();
+  const scopeKey = `${workspace.status}:${workspace.id ?? ""}:${workspace.generation}`;
+  const scopeRef = useRef(scopeKey);
+  scopeRef.current = scopeKey;
   const [items, setItems] = useState<{ id: string; name: string; type: string; url: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const demo = kind === "demo";
-  const getMediaType = (file: File) => {
-    const mime = file.type.toLowerCase();
-    if (mime === "image/jpeg" || mime === "image/png" || mime === "image/webp" || mime === "video/mp4" || mime === "video/quicktime") return mime;
-    const ext = file.name.toLowerCase().split(".").pop();
-    if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
-    if (ext === "png") return "image/png";
-    if (ext === "webp") return "image/webp";
-    if (ext === "mp4") return "video/mp4";
-    if (ext === "mov") return "video/quicktime";
-    return "";
-  };
+  useEffect(() => {
+    scopeRef.current = scopeKey;
+    setItems([]);
+    setMessage("");
+  }, [scopeKey]);
+  useEffect(() => {
+    if (workspace.status !== "ready" || !workspace.id) return;
+    let active = true;
+    const requestScope = scopeKey;
+    void (async () => {
+      try {
+        const listContext = demo ? "demo_video" : "library";
+        const result = await api.request<{ media: { id: string; name?: string; fileName?: string; mimeType: string }[] }>(`/api/workspaces/:workspaceId/creative/media?limit=100&context=${listContext}`, { method: "GET" });
+        const visible = await Promise.all((result.media ?? []).map(async (media) => {
+          const access = await api.request<{ url?: string; accessUrl?: string }>(`/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(media.id)}/access`, { method: "GET" });
+          return { id: media.id, name: media.name ?? media.fileName ?? media.id, type: media.mimeType, url: access.url ?? access.accessUrl ?? "" };
+        }));
+        if (active && scopeRef.current === requestScope) setItems(visible.filter((item) => item.url));
+      } catch (error) {
+        if (active && scopeRef.current === requestScope && error instanceof Error) setMessage(error.message);
+      }
+    })();
+    return () => { active = false; };
+  }, [api, demo, scopeKey, workspace.id, workspace.status]);
   const upload = async (file: File) => {
-    const mime = getMediaType(file);
-    if (!mime || (demo && !mime.startsWith("video/"))) {
-      setMessage(`${file.name}: choose ${demo ? "an MP4 or MOV video" : "a JPG, PNG, WebP, MP4, or MOV file"}.`);
-      return;
-    }
-    const maxBytes = mime.startsWith("video/") ? 52_428_800 : 10_485_760;
-    if (file.size <= 0 || file.size > maxBytes) {
-      setMessage(`${file.name}: ${mime.startsWith("video/") ? "Videos" : "Images"} must be ${mime.startsWith("video/") ? "50" : "10"} MiB or smaller.`);
-      return;
-    }
+    const requestScope = scopeRef.current;
     try {
-      setMessage(`Uploading ${file.name}…`);
-      const started = await api.request<{
-        uploadId: string;
-        uploadUrl: string;
-        uploadHeaders: Record<string, string>;
-        uploadToken: string;
-      }>("/api/creative/media/uploads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ context: demo ? "demo_video" : "library", declaredBytes: file.size }),
-      });
-      const put = await fetch(started.uploadUrl, {
-        method: "PUT",
-        headers: started.uploadHeaders,
-        body: file,
-        credentials: "omit",
-      });
-      if (!put.ok) throw new Error("The private upload did not finish. Try again.");
-      await api.request<{ media: unknown }>(`/api/creative/media/${encodeURIComponent(started.uploadId)}/finalize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uploadToken: started.uploadToken }),
-      });
-      const access = await api.request<{ url?: string; accessUrl?: string }>(`/api/creative/media/${encodeURIComponent(started.uploadId)}/access`, { method: "GET" });
+      if (scopeRef.current === requestScope) setMessage(`Uploading ${file.name}…`);
+      const media = await uploadCreativeMedia(api, file, demo ? "demo_video" : "library");
+      if (scopeRef.current !== requestScope) return;
+      const access = await api.request<{ url?: string; accessUrl?: string }>(`/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(media.id)}/access`, { method: "GET" });
+      if (scopeRef.current !== requestScope) return;
       const previewUrl = access.url ?? access.accessUrl;
       if (!previewUrl) throw new Error("Media was verified, but preview access is unavailable.");
-      setItems((previous) => [...previous, { id: started.uploadId, name: file.name, type: mime, url: previewUrl }]);
+      setItems((previous) => [...previous, { id: media.id, name: file.name, type: media.mimeType, url: previewUrl }]);
       setMessage(`${file.name} uploaded and verified.`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Upload is unavailable. Try again later.");
+      if (scopeRef.current === requestScope) setMessage(error instanceof Error ? error.message : "Upload is unavailable. Try again later.");
     }
   };
   const uploadFiles = async (files: File[]) => {
@@ -626,7 +619,7 @@ function MediaUpload({ kind }: { kind: string }) {
             )}
             <p>{file.name}</p>
             <Button onClick={() => setItems((current) => current.filter((_, n) => n !== i))}>
-              Remove
+              Hide preview
             </Button>
           </div>
         ))}

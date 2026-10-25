@@ -21,7 +21,7 @@ Access is issued only for a ready row in the resolved workspace. The injected st
 
 The current interface intentionally requires an external probe. A production probe must run with bounded memory, CPU, input size, and wall time; reject truncated/malformed files, MIME/container mismatch, unsupported codecs and executable disguises; and return dimensions/duration derived from decoding. Image and video decoding tools must not fetch remote URLs or follow arbitrary paths.
 
-The storage adapter must use random workspace-scoped keys in a private bucket, short-lived upload permission scoped to one key, checksum/version checks, a bounded read path for verification, immutable ready bytes and deletion confirmation. Download links are bearer access until expiry; use a proxy when membership revocation must take effect immediately. Configure allowed HTTPS origins and redirect/IP checks for any future generated-output ingestion.
+The storage adapter must use random workspace-scoped keys in a private bucket, short-lived upload permission scoped to one key, checksum/version checks, a bounded read path for verification, immutable ready bytes and deletion confirmation. `sealAndReadForVerification` must revoke the write token before returning bytes and the immutable storage object version; that version is persisted with the ready media row. Download links are bearer access until expiry; use a proxy when membership revocation must take effect immediately. Configure allowed HTTPS origins and redirect/IP checks for any future generated-output ingestion.
 
 ## Ordered sets
 

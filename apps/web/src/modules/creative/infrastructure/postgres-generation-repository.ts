@@ -1,4 +1,4 @@
-import type { CreativeSql } from "./postgres-creative-repository";
+import type { CreativeSql, CreativeSqlTransaction } from "./postgres-creative-repository";
 import type {
   GenerationJob,
   GenerationRepository,
@@ -43,6 +43,29 @@ function toJob(row: JobRow): GenerationJob {
 }
 
 export function createPostgresGenerationRepository(sql: CreativeSql): GenerationRepository {
+  async function jobScope(jobId: string) {
+    const [scope] = await sql.unsafe<{ workspace_id: string; actor_id: string }>(
+      `SELECT workspace_id,actor_id FROM creative_jobs WHERE id=$1`, [jobId],
+    );
+    if (!scope) throw new GenerationConflictError("Job not found.");
+    return scope;
+  }
+
+  async function workScope(workId: string) {
+    const [scope] = await sql.unsafe<{ workspace_id: string; actor_id: string; job_id: string | null }>(
+      `SELECT o.workspace_id,j.actor_id,o.job_id FROM creative_outbox o
+        LEFT JOIN creative_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id WHERE o.id=$1`, [workId],
+    );
+    if (!scope) throw new GenerationConflictError("Work item not found.");
+    return scope;
+  }
+
+  async function inWorkspace<T>(workspaceId: string, actorId: string, run: (tx: CreativeSqlTransaction) => Promise<T>) {
+    return sql.withServiceWorkspace
+      ? sql.withServiceWorkspace(workspaceId, actorId, run)
+      : sql.begin(run);
+  }
+
   return {
     async saveQuote(input) {
       const [row] = await input.tx.unsafe<{ id: string }>(
@@ -119,6 +142,42 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
         return { jobId: job.id, state: "reservation_pending", reused: false };
     },
 
+    async getJobForWorkspace(input) {
+      const [row] = await input.tx.unsafe<JobRow>(
+        `SELECT j.*,q.billing_quote_id FROM creative_jobs j
+          JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
+          WHERE j.workspace_id=$1 AND j.actor_id=$2 AND j.id=$3`,
+        [input.workspaceId, input.actorId, input.jobId],
+      );
+      return row ? toJob(row) : null;
+    },
+
+    async cancelQueuedJob(input) {
+      const [job] = await input.tx.unsafe<{ id: string; reservation_id: string | null; settlement_state: string }>(
+        `UPDATE creative_jobs SET execution_state='cancelled_confirmed',
+           settlement_state=CASE WHEN reservation_id IS NULL THEN 'none' ELSE 'release_pending' END,
+           version=version+1,updated_at=now()
+          WHERE workspace_id=$1 AND actor_id=$2 AND id=$3 AND execution_state='queued'
+            AND provider_external_id IS NULL AND (lease_token IS NULL OR lease_until<=now())
+          RETURNING id,reservation_id,settlement_state`,
+        [input.workspaceId, input.actorId, input.jobId],
+      );
+      if (!job) throw new GenerationConflictError("Only an unclaimed queued job can be canceled.");
+      if (job.reservation_id) {
+        await input.tx.unsafe(
+          `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
+           VALUES ($1,$2,'release',$3) ON CONFLICT (operation_key) DO NOTHING`,
+          [input.workspaceId, input.jobId, `creative:${input.jobId}:release`],
+        );
+      }
+      await input.tx.unsafe(
+        `INSERT INTO creative_job_events(workspace_id,job_id,event_type,metadata)
+         VALUES ($1,$2,'cancelled',jsonb_build_object('actorId',$3::text))`,
+        [input.workspaceId, input.jobId, input.actorId],
+      );
+      return { id: job.id, executionState: "cancelled_confirmed", settlementState: job.settlement_state };
+    },
+
     async getDueWork(limit) {
       const rows = await sql.unsafe<GenerationWorkItem>(
         `SELECT id,workspace_id AS "workspaceId",job_id AS "jobId",kind
@@ -131,59 +190,94 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
     },
 
     async claimWork(input) {
-      return sql.begin(async (tx) => {
+      const scope = await workScope(input.workId);
+      if (!scope.job_id) return false;
+      return inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
         const [work] = await tx.unsafe<{ id: string; workspace_id: string; job_id: string | null }>(
-          `UPDATE creative_outbox SET status='leased',lease_token=$2,lease_until=$3,attempts=attempts+1,updated_at=now()
-            WHERE id=$1 AND next_attempt_at<=now() AND (status='pending' OR (status='leased' AND lease_until<=now()))
-            RETURNING id,workspace_id,job_id`,
-          [input.workId, input.leaseToken, input.leaseUntil],
+          `SELECT id,workspace_id,job_id FROM creative_outbox
+            WHERE id=$1 AND workspace_id=$2 AND next_attempt_at<=now() AND (status='pending' OR (status='leased' AND lease_until<=now()))
+            FOR UPDATE SKIP LOCKED`,
+          [input.workId, scope.workspace_id],
         );
         if (!work) return false;
         if (work.job_id) {
-          await tx.unsafe(
+          const [job] = await tx.unsafe<{ id: string }>(
             `UPDATE creative_jobs SET lease_token=$3,lease_until=$4,version=version+1,updated_at=now()
-              WHERE workspace_id=$1 AND id=$2`,
+              WHERE workspace_id=$1 AND id=$2 AND (lease_token IS NULL OR lease_until<=now()) RETURNING id`,
             [work.workspace_id, work.job_id, input.leaseToken, input.leaseUntil],
           );
+          if (!job) return false;
         }
+        await tx.unsafe(
+          `UPDATE creative_outbox SET status='leased',lease_token=$2,lease_until=$3,attempts=attempts+1,updated_at=now() WHERE id=$1`,
+          [input.workId, input.leaseToken, input.leaseUntil],
+        );
         return true;
       });
     },
 
     async finishWork(input) {
-      const rows = await sql.unsafe(
-        `UPDATE creative_outbox SET status='done',lease_token=NULL,lease_until=NULL,updated_at=now()
-          WHERE id=$1 AND status='leased' AND lease_token=$2 RETURNING id`,
-        [input.workId, input.leaseToken],
-      );
-      if (!rows.length) throw new GenerationConflictError("Worker lease was lost.");
+      const scope = await workScope(input.workId);
+      if (!scope.job_id) throw new GenerationConflictError("Worker lease was lost.");
+      await inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
+        const [work] = await tx.unsafe<{ workspace_id: string; job_id: string | null }>(
+          `UPDATE creative_outbox SET status='done',lease_token=NULL,lease_until=NULL,updated_at=now()
+            WHERE id=$1 AND workspace_id=$3 AND status='leased' AND lease_token=$2 AND lease_until>now()
+            RETURNING workspace_id,job_id`,
+          [input.workId, input.leaseToken, scope.workspace_id],
+        );
+        if (!work) throw new GenerationConflictError("Worker lease was lost.");
+        if (work.job_id) {
+          await tx.unsafe(
+            `UPDATE creative_jobs SET lease_token=NULL,lease_until=NULL,updated_at=now()
+              WHERE workspace_id=$1 AND id=$2 AND lease_token=$3`,
+            [work.workspace_id, work.job_id, input.leaseToken],
+          );
+        }
+      });
     },
 
     async rescheduleWork(input) {
-      const rows = await sql.unsafe(
-        `UPDATE creative_outbox SET status='pending',lease_token=NULL,lease_until=NULL,
-          next_attempt_at=now()+($3::text||' milliseconds')::interval,last_error_code=$4,updated_at=now()
-          WHERE id=$1 AND status='leased' AND lease_token=$2 RETURNING id`,
-        [input.workId, input.leaseToken, input.delayMs, input.errorCode],
-      );
-      if (!rows.length) throw new GenerationConflictError("Worker lease was lost.");
+      const scope = await workScope(input.workId);
+      if (!scope.job_id) throw new GenerationConflictError("Worker lease was lost.");
+      await inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
+        const [work] = await tx.unsafe<{ workspace_id: string; job_id: string | null }>(
+          `UPDATE creative_outbox SET status='pending',lease_token=NULL,lease_until=NULL,
+            next_attempt_at=now()+($3::text||' milliseconds')::interval,last_error_code=$4,updated_at=now()
+            WHERE id=$1 AND workspace_id=$5 AND status='leased' AND lease_token=$2 AND lease_until>now()
+            RETURNING workspace_id,job_id`,
+          [input.workId, input.leaseToken, input.delayMs, input.errorCode, scope.workspace_id],
+        );
+        if (!work) throw new GenerationConflictError("Worker lease was lost.");
+        if (work.job_id) {
+          await tx.unsafe(
+            `UPDATE creative_jobs SET lease_token=NULL,lease_until=NULL,updated_at=now()
+              WHERE workspace_id=$1 AND id=$2 AND lease_token=$3`,
+            [work.workspace_id, work.job_id, input.leaseToken],
+          );
+        }
+      });
     },
 
     async getJob(jobId) {
-      const [row] = await sql.unsafe<JobRow>(
-        `SELECT j.*,q.billing_quote_id FROM creative_jobs j
-          JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
-          WHERE j.id=$1`,
-        [jobId],
-      );
-      return row ? toJob(row) : null;
+      const scope = await jobScope(jobId);
+      return inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
+        const [row] = await tx.unsafe<JobRow>(
+          `SELECT j.*,q.billing_quote_id FROM creative_jobs j
+            JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
+            WHERE j.workspace_id=$1 AND j.actor_id=$2 AND j.id=$3`,
+          [scope.workspace_id, scope.actor_id, jobId],
+        );
+        return row ? toJob(row) : null;
+      });
     },
 
     async markReserved(input) {
-      await sql.begin(async (tx) => {
+      const scope = await jobScope(input.jobId);
+      await inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
         const [job] = await tx.unsafe<{ workspace_id: string }>(
           `UPDATE creative_jobs SET reservation_id=$2,execution_state='queued',settlement_state='reserved',version=version+1,updated_at=now()
-            WHERE id=$1 AND lease_token=$3 AND execution_state IN ('reservation_pending','reconciling') RETURNING workspace_id`,
+            WHERE id=$1 AND lease_token=$3 AND lease_until>now() AND execution_state IN ('reservation_pending','reconciling') RETURNING workspace_id`,
           [input.jobId, input.reservationId, input.leaseToken],
         );
         if (!job) throw new GenerationConflictError("Job lease or state changed.");
@@ -196,37 +290,55 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
     },
 
     async markReserveUnknown(input) {
-      const [job] = await sql.unsafe<{ workspace_id: string }>(
-        `UPDATE creative_jobs SET settlement_state='reconciling',version=version+1,updated_at=now()
-          WHERE id=$1 AND lease_token=$2 RETURNING workspace_id`,
-        [input.jobId, input.leaseToken],
-      );
-      if (!job) throw new GenerationConflictError("Job lease or state changed.");
-      await sql.unsafe(
-        `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
-         VALUES ($1,$2,'reconcile',$3) ON CONFLICT (operation_key) DO NOTHING`,
-        [job.workspace_id, input.jobId, `creative:${input.jobId}:reconcile:reserve`],
-      );
+      const scope = await jobScope(input.jobId);
+      await inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
+        const [job] = await tx.unsafe<{ workspace_id: string }>(
+          `UPDATE creative_jobs SET settlement_state='reconciling',version=version+1,updated_at=now()
+            WHERE id=$1 AND lease_token=$2 AND lease_until>now() RETURNING workspace_id`,
+          [input.jobId, input.leaseToken],
+        );
+        if (!job) throw new GenerationConflictError("Job lease or state changed.");
+        await tx.unsafe(
+          `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
+           VALUES ($1,$2,'reconcile',$3) ON CONFLICT (operation_key) DO NOTHING`,
+          [job.workspace_id, input.jobId, `creative:${input.jobId}:reconcile:reserve`],
+        );
+      });
     },
 
     async markProvider(input) {
-      const [job] = await sql.unsafe<{ workspace_id: string }>(
-        `UPDATE creative_jobs SET execution_state=$3,
-          provider_key=COALESCE(provider_key,'replicate'),provider_external_id=COALESCE($4,provider_external_id),
-          error_code=CASE WHEN $3='failed_definitive' THEN 'PROVIDER_FAILED' ELSE error_code END,
-          version=version+1,updated_at=now()
-          WHERE id=$1 AND lease_token=$2 RETURNING workspace_id`,
-        [input.jobId, input.leaseToken, input.state, input.externalId ?? null],
-      );
-      if (!job) throw new GenerationConflictError("Job lease or state changed.");
+      const scope = await jobScope(input.jobId);
+      await inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
+        const [job] = await tx.unsafe<{ workspace_id: string; reservation_id: string | null }>(
+          `UPDATE creative_jobs SET execution_state=$3::varchar(24),
+            provider_key=COALESCE(provider_key,'replicate'),provider_external_id=COALESCE($4,provider_external_id),
+            error_code=CASE WHEN $3::text='failed_definitive' THEN 'PROVIDER_FAILED' ELSE error_code END,
+            settlement_state=CASE
+              WHEN $3::text='failed_definitive' AND reservation_id IS NULL THEN 'none'
+              WHEN $3::text='failed_definitive' AND reservation_id IS NOT NULL THEN 'release_pending'
+              ELSE settlement_state END,
+            version=version+1,updated_at=now()
+            WHERE id=$1 AND lease_token=$2 AND lease_until>now() RETURNING workspace_id,reservation_id`,
+          [input.jobId, input.leaseToken, input.state, input.externalId ?? null],
+        );
+        if (!job) throw new GenerationConflictError("Job lease or state changed.");
+        if (input.state === "failed_definitive" && job.reservation_id) {
+          await tx.unsafe(
+            `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
+             VALUES ($1,$2,'release',$3) ON CONFLICT (operation_key) DO NOTHING`,
+            [job.workspace_id, input.jobId, `creative:${input.jobId}:release`],
+          );
+        }
+      });
     },
 
     async markVerifiedAndQueueCapture(input) {
-      await sql.begin(async (tx) => {
+      const scope = await jobScope(input.jobId);
+      await inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
         const [job] = await tx.unsafe<{ workspace_id: string }>(
           `UPDATE creative_jobs SET execution_state='output_verified',settlement_state='capture_pending',result_manifest=$3::jsonb,
             version=version+1,updated_at=now()
-            WHERE id=$1 AND lease_token=$2 AND execution_state IN ('submitting','running','materializing','reconciling') RETURNING workspace_id`,
+            WHERE id=$1 AND lease_token=$2 AND lease_until>now() AND execution_state IN ('submitting','running','materializing','reconciling') RETURNING workspace_id`,
           [input.jobId, input.leaseToken, JSON.stringify(input.manifest)],
         );
         if (!job) throw new GenerationConflictError("Job lease or state changed.");
@@ -239,35 +351,44 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
     },
 
     async markCaptured(input) {
-      const rows = await sql.unsafe(
-        `UPDATE creative_jobs SET settlement_state='captured',version=version+1,updated_at=now()
-          WHERE id=$1 AND lease_token=$2 AND execution_state='output_verified' AND settlement_state IN ('capture_pending','reconciling') RETURNING id`,
-        [input.jobId, input.leaseToken],
-      );
-      if (!rows.length) throw new GenerationConflictError("Job lease or settlement state changed.");
+      const scope = await jobScope(input.jobId);
+      await inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
+        const rows = await tx.unsafe(
+          `UPDATE creative_jobs SET settlement_state='captured',version=version+1,updated_at=now()
+            WHERE workspace_id=$1 AND id=$2 AND lease_token=$3 AND lease_until>now() AND execution_state='output_verified' AND settlement_state IN ('capture_pending','reconciling') RETURNING id`,
+          [scope.workspace_id, input.jobId, input.leaseToken],
+        );
+        if (!rows.length) throw new GenerationConflictError("Job lease or settlement state changed.");
+      });
     },
 
     async markReleased(input) {
-      const rows = await sql.unsafe(
-        `UPDATE creative_jobs SET settlement_state='released',version=version+1,updated_at=now()
-          WHERE id=$1 AND lease_token=$2 AND execution_state IN ('failed_definitive','cancelled_confirmed') RETURNING id`,
-        [input.jobId, input.leaseToken],
-      );
-      if (!rows.length) throw new GenerationConflictError("Job lease or settlement state changed.");
+      const scope = await jobScope(input.jobId);
+      await inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
+        const rows = await tx.unsafe(
+          `UPDATE creative_jobs SET settlement_state='released',version=version+1,updated_at=now()
+            WHERE workspace_id=$1 AND id=$2 AND lease_token=$3 AND lease_until>now() AND execution_state IN ('failed_definitive','cancelled_confirmed') RETURNING id`,
+          [scope.workspace_id, input.jobId, input.leaseToken],
+        );
+        if (!rows.length) throw new GenerationConflictError("Job lease or settlement state changed.");
+      });
     },
 
     async markSettlementUnknown(input) {
-      const [job] = await sql.unsafe<{ workspace_id: string }>(
-        `UPDATE creative_jobs SET settlement_state='reconciling',version=version+1,updated_at=now()
-          WHERE id=$1 AND lease_token=$2 RETURNING workspace_id`,
-        [input.jobId, input.leaseToken],
-      );
-      if (!job) throw new GenerationConflictError("Job lease or settlement state changed.");
-      await sql.unsafe(
-        `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
-         VALUES ($1,$2,'reconcile',$3) ON CONFLICT (operation_key) DO NOTHING`,
-        [job.workspace_id, input.jobId, `creative:${input.jobId}:reconcile:settlement`],
-      );
+      const scope = await jobScope(input.jobId);
+      await inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
+        const [job] = await tx.unsafe<{ workspace_id: string }>(
+          `UPDATE creative_jobs SET settlement_state='reconciling',version=version+1,updated_at=now()
+            WHERE id=$1 AND lease_token=$2 AND lease_until>now() RETURNING workspace_id`,
+          [input.jobId, input.leaseToken],
+        );
+        if (!job) throw new GenerationConflictError("Job lease or settlement state changed.");
+        await tx.unsafe(
+          `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
+           VALUES ($1,$2,'reconcile',$3) ON CONFLICT (operation_key) DO NOTHING`,
+          [job.workspace_id, input.jobId, `creative:${input.jobId}:reconcile:settlement`],
+        );
+      });
     },
   };
 }

@@ -23,6 +23,7 @@ describe("creative service", () => {
   it("clamps list size and passes only the authorized principal to storage", async () => {
     const repository: CreativeRepository = {
       createCreative: vi.fn(),
+      updateCreativeTitle: vi.fn(),
       listCreatives: vi.fn().mockResolvedValue([]),
       createVariant: vi.fn(),
     };
@@ -34,6 +35,7 @@ describe("creative service", () => {
   it("does not call storage without permission", async () => {
     const repository: CreativeRepository = {
       createCreative: vi.fn(),
+      updateCreativeTitle: vi.fn(),
       listCreatives: vi.fn(),
       createVariant: vi.fn(),
     };

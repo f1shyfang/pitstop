@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   CreativeAuthorizationError,
+  CreativeConflictError,
   CreativeNotFoundError,
   type CreativePrincipal,
   type CreativeRepository,
@@ -40,6 +41,13 @@ export function createCreativeService(repository: CreativeRepository) {
     async listCreatives(tx: CreativeTransaction, principal: CreativePrincipal, limit: number) {
       requirePermission(principal, "read");
       return await repository.listCreatives(tx, principal, Math.max(1, Math.min(100, limit)));
+    },
+    async updateCreativeTitle(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string, expectedVersion: number, title: string) {
+      requirePermission(principal, "write");
+      if (!/^[0-9a-f-]{36}$/i.test(creativeId)) throw new CreativeNotFoundError();
+      const creative = await repository.updateCreativeTitle(tx, principal, creativeId, expectedVersion, title);
+      if (!creative) throw new CreativeConflictError();
+      return creative;
     },
     async createVariant(
       tx: CreativeTransaction,

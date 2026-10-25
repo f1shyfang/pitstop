@@ -12,6 +12,12 @@ import { CreativeNotFoundError } from "../domain/contracts";
 
 export type CreativeSqlTransaction = CreativeTransaction;
 
+/** Worker-side connection seam; user mutations still receive Identity's tx separately. */
+export interface CreativeSql extends CreativeSqlTransaction {
+  begin<T>(callback: (transaction: CreativeSqlTransaction) => Promise<T>): Promise<T>;
+  withServiceWorkspace?<T>(workspaceId: string, actorId: string, callback: (transaction: CreativeSqlTransaction) => Promise<T>): Promise<T>;
+}
+
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
   if (value && typeof value === "object") {
@@ -61,6 +67,16 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         [principal.workspaceId, principal.actorId, input.title, input.formatKey, input.modeKey, JSON.stringify(input.origin)],
       );
       return toCreative(row);
+    },
+
+    async updateCreativeTitle(tx, principal, creativeId, expectedVersion, title) {
+      const [row] = await tx.unsafe<CreativeRow>(
+        `UPDATE creative_creatives SET title=$4,version=version+1,updated_by=$5,updated_at=now()
+          WHERE workspace_id=$1 AND id=$2 AND version=$3 AND archived_at IS NULL
+          RETURNING id,workspace_id,title,format_key,mode_key,origin,version,created_at`,
+        [principal.workspaceId, creativeId, expectedVersion, title, principal.actorId],
+      );
+      return row ? toCreative(row) : null;
     },
 
     async listCreatives(tx, principal, limit) {

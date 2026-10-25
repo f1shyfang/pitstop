@@ -59,8 +59,8 @@ export const creativeVariants = pgTable(
   },
   (table) => [
     unique("creative_variants_workspace_id_uq").on(table.workspaceId, table.id),
-    foreignKey({ columns: [table.workspaceId, table.creativeId], foreignColumns: [creativeCreatives.workspaceId, creativeCreatives.id] }),
-    foreignKey({ columns: [table.workspaceId, table.parentVariantId], foreignColumns: [table.workspaceId, table.id] }),
+    foreignKey({ name: "creative_variants_creative_fk", columns: [table.workspaceId, table.creativeId], foreignColumns: [creativeCreatives.workspaceId, creativeCreatives.id] }),
+    foreignKey({ name: "creative_variants_parent_fk", columns: [table.workspaceId, table.parentVariantId], foreignColumns: [table.workspaceId, table.id] }),
     check("creative_variants_snapshot_check", sql`(${table.submittedInput} IS NULL) = (${table.inputHash} IS NULL)`),
   ],
 );
@@ -131,8 +131,10 @@ export const creativeMedia = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     createdBy: uuid("created_by").notNull(),
     objectKey: text("object_key").notNull().unique(),
-    reservationId: text("reservation_id").notNull(),
+    storageVersion: text("storage_version"),
+    reservationId: text("reservation_id"),
     context: varchar("context", { length: 32 }).notNull(),
+    originalName: varchar("original_name", { length: 255 }),
     declaredBytes: bigint("declared_bytes", { mode: "number" }).notNull(),
     byteSize: bigint("byte_size", { mode: "number" }),
     mime: varchar("mime", { length: 100 }),
@@ -141,6 +143,8 @@ export const creativeMedia = pgTable(
     height: integer("height"),
     durationMs: integer("duration_ms"),
     status: varchar("status", { length: 16 }).default("staging").notNull(),
+    uploadState: varchar("upload_state", { length: 24 }).default("initializing").notNull(),
+    quotaState: varchar("quota_state", { length: 24 }).default("reserve_pending").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     version: version(),
     createdAt: time("created_at"),
@@ -148,9 +152,14 @@ export const creativeMedia = pgTable(
   },
   (table) => [
     unique("creative_media_workspace_id_uq").on(table.workspaceId, table.id),
-    check("creative_media_byte_size_check", sql`${table.byteSize} IS NULL OR (${table.byteSize} >= 0 AND ${table.byteSize} <= 52428800)`),
-    check("creative_media_ready_check", sql`${table.status} <> 'ready' OR (${table.byteSize} IS NOT NULL AND ${table.mime} IS NOT NULL AND ${table.checksumSha256} IS NOT NULL)`),
+    check("creative_media_context_check", sql`${table.context} IN ('library', 'composer', 'custom', 'ai_reference', 'persona_base', 'product_image', 'slideshow_member', 'demo_video', 'pronunciation_audio')`),
+    check("creative_media_byte_size_check", sql`${table.byteSize} IS NULL OR (${table.byteSize} >= 0 AND ${table.byteSize} <= 104857600)`),
+    check("creative_media_ready_check", sql`${table.status} <> 'ready' OR (${table.byteSize} IS NOT NULL AND ${table.mime} IS NOT NULL AND ${table.checksumSha256} IS NOT NULL AND ${table.storageVersion} IS NOT NULL AND ${table.quotaState} = 'committed' AND ${table.uploadState} = 'complete')`),
+    check("creative_media_upload_state_check", sql`${table.uploadState} IN ('initializing', 'staging', 'validating', 'quota_commit_pending', 'cleanup_pending', 'complete')`),
+    check("creative_media_quota_state_check", sql`${table.quotaState} IN ('reserve_pending', 'reserved', 'commit_pending', 'committed', 'release_pending', 'released', 'unknown')`),
     index("creative_media_workspace_status_idx").on(table.workspaceId, table.status, table.createdAt, table.id),
+    index("creative_media_recovery_idx").on(table.uploadState, table.quotaState, table.updatedAt),
+    index("creative_media_expiry_idx").on(table.expiresAt),
   ],
 );
 

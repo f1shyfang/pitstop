@@ -14,7 +14,8 @@ describe.skipIf(!enabled)("Creative PostgreSQL server integration", () => {
   beforeAll(async () => {
     const parsed = new URL(connectionString as string);
     const databaseName = decodeURIComponent(parsed.pathname.slice(1));
-    if (!/^(test|creative_test|creative_ci)[_-]/i.test(databaseName)) {
+    const explicitlyConfirmedName = process.env.TEST_DATABASE_NAME?.trim();
+    if (!/^(test|creative_test|creative_ci)[_-]/i.test(databaseName) && explicitlyConfirmedName !== databaseName) {
       throw new Error("TEST_DATABASE_URL must target a dedicated database whose name starts with test_, creative_test_, or creative_ci_.");
     }
     sql = postgres(connectionString as string, { max: 1, onnotice: () => {} });
@@ -42,7 +43,7 @@ describe.skipIf(!enabled)("Creative PostgreSQL server integration", () => {
     await expect(sql.unsafe(
       `INSERT INTO creative_variants(workspace_id,creative_id,created_by) VALUES ($1,$2,$3)`,
       [workspaceB, creative.id, actor],
-    )).rejects.toThrow();
+    )).rejects.toMatchObject({ code: "23503", constraint_name: "creative_variants_creative_fk" });
     const [quote] = await sql.unsafe<{ id: string }[]>(
       `INSERT INTO creative_quotes(workspace_id,actor_id,operation,input_snapshot,input_hash,expires_at)
        VALUES ($1,$2,'video','{}'::jsonb,repeat('c',64),now()+interval '1 hour') RETURNING id`,
@@ -63,6 +64,6 @@ describe.skipIf(!enabled)("Creative PostgreSQL server integration", () => {
       `INSERT INTO creative_jobs(id,workspace_id,actor_id,quote_id,operation,input_snapshot,input_hash,idempotency_key,request_hash,provider_client_ref)
        VALUES ($1,$2,$3,$4,'video','{}'::jsonb,repeat('c',64),'second','hash-2',$5)`,
       [secondJob, workspaceA, actor, quote.id, `creative:${secondJob}`],
-    )).rejects.toThrow();
+    )).rejects.toMatchObject({ code: "23505", constraint_name: "creative_jobs_quote_uq" });
   });
 });
