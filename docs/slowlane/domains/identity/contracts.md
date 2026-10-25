@@ -95,12 +95,13 @@ export function withWorkspaceMutation<T>(actor:Actor,id:string,
 export type AuditDomain = "identity"|"brand"|"intelligence"|"planning"|"creative"|
  "publishing"|"advertising"|"performance"|"billing"|"provisioning";
 export type AuditMetadataRule = {kind:"boolean"}|
+ {kind:"uuid"}|{kind:"integer";min:number;max:number}|
  {kind:"enum";values:readonly [string,...string[]]}|
  {kind:"fields";values:readonly [string,...string[]]};
 export type AuditActionDefinition = {targetType:string;
  metadata:Readonly<Record<string,AuditMetadataRule>>};
 export function registerAuditActions<const T extends Readonly<Record<string,AuditActionDefinition>>>(
- domain:AuditDomain,definitions:T):void; // action suffix => exact target + strict metadata schema
+ domain:AuditDomain,definitions:T):void; // same definitions are idempotent; conflicting registration rejected
 export type AuditInput = {workspaceId:WorkspaceId;actorUserId:UserId|null;
  actorKind:"user"|"system";action:string;targetType:string;targetId:string; // opaque,1–120 chars,no controls
  metadata:Record<string,unknown>};
@@ -110,6 +111,8 @@ export function appendAudit(tx:AppTx,event:AuditInput):Promise<void>;
 export function identityRoute<T>(handler:(request:Request)=>Promise<T>):
  (request:Request)=>Promise<Response>;
 export function guardMutation(request:Request):void;
+export function guardBinaryMutation(request:Request,options:{contentType:string;maxBytes:number}):void;
+export function readBinaryBody(request:Request,options:{contentType:string;maxBytes:number}):Promise<Uint8Array>;
 // @/lib/api/validation
 export function readJson<T>(request:Request,schema:z.ZodType<T>):Promise<T>;
 

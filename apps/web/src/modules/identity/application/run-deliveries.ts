@@ -1,9 +1,9 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
 import { appendAudit } from "@/lib/audit";
-import { getDb } from "@/lib/db";
+import { type AppDb, getDb } from "@/lib/db";
 import {
   identityInvitationAttempts,
   identityInvitations,
@@ -11,11 +11,13 @@ import {
 import type { ServiceCapability } from "@/lib/jobs/service";
 import {
   assertServiceCapability,
-  withServiceWorkspaceMutation,
+  tryWithServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
 import { workspaceId } from "@/modules/identity/domain/ids";
 import {
   ClerkInvitationError,
+  type ClerkInvitationInput,
+  type ClerkInvitationResult,
   isClerkInvitationConfigured,
   sendClerkInvitation,
 } from "@/modules/identity/infrastructure/clerk-invitation-adapter";
@@ -38,10 +40,11 @@ function assertIdentityCapability(capability: ServiceCapability): void {
   assertServiceCapability(capability, INVITE_PURPOSE);
 }
 async function markCancelled(
+  db: AppDb,
   candidate: Candidate,
   reason: string,
 ): Promise<void> {
-  await getDb().transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     await tx.execute(
       sql`select id from identity_workspaces where id=${candidate.workspaceId} for update`,
     );
@@ -54,10 +57,20 @@ async function markCancelled(
       .where(eq(identityInvitationAttempts.id, candidate.attemptId))
       .limit(1);
     if (!attempt || attempt.status !== "queued") return;
+    const [invite] = await tx
+      .select()
+      .from(identityInvitations)
+      .where(eq(identityInvitations.id, candidate.invitationId))
+      .limit(1);
     await tx
       .update(identityInvitationAttempts)
       .set({ status: "cancelled", outcomeCode: reason, updatedAt: new Date() })
       .where(eq(identityInvitationAttempts.id, attempt.id));
+    if (invite?.status === "pending")
+      await tx
+        .update(identityInvitations)
+        .set({ deliveryStatus: "unavailable" })
+        .where(eq(identityInvitations.id, invite.id));
     await appendAudit(tx, {
       workspaceId: workspaceId(candidate.workspaceId),
       actorUserId: null,
@@ -69,8 +82,44 @@ async function markCancelled(
     });
   });
 }
-async function expireLease(candidate: Candidate): Promise<boolean> {
-  return getDb().transaction(async (tx) => {
+async function markUnavailable(db: AppDb, candidate: Candidate): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select id from identity_workspaces where id=${candidate.workspaceId} for update`,
+    );
+    await tx.execute(
+      sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
+    );
+    const [attempt] = await tx
+      .select()
+      .from(identityInvitationAttempts)
+      .where(eq(identityInvitationAttempts.id, candidate.attemptId))
+      .limit(1);
+    if (!attempt || attempt.status !== "queued") return;
+    const [invite] = await tx
+      .select()
+      .from(identityInvitations)
+      .where(eq(identityInvitations.id, candidate.invitationId))
+      .limit(1);
+    if (!invite || invite.status !== "pending") return;
+    if (invite.deliveryStatus === "unavailable") return;
+    await tx
+      .update(identityInvitations)
+      .set({ deliveryStatus: "unavailable" })
+      .where(eq(identityInvitations.id, invite.id));
+    await appendAudit(tx, {
+      workspaceId: workspaceId(candidate.workspaceId),
+      actorUserId: null,
+      actorKind: "system",
+      action: "identity.invitation.delivery",
+      targetType: "invitation",
+      targetId: candidate.invitationId,
+      metadata: { outcome: "unavailable" },
+    });
+  });
+}
+async function expireLease(db: AppDb, candidate: Candidate): Promise<boolean> {
+  return db.transaction(async (tx) => {
     await tx.execute(
       sql`select id from identity_workspaces where id=${candidate.workspaceId} for update`,
     );
@@ -120,12 +169,13 @@ async function expireLease(candidate: Candidate): Promise<boolean> {
   });
 }
 async function reconcile(
+  db: AppDb,
   candidate: Candidate,
   leaseToken: string,
   outcome: Outcome,
   providerId: string,
 ): Promise<boolean> {
-  return getDb().transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     await tx.execute(
       sql`select id from identity_workspaces where id=${candidate.workspaceId} for update`,
     );
@@ -187,9 +237,31 @@ async function reconcile(
   });
 }
 
-export async function runInvitationDeliveries(
+export function runInvitationDeliveries(
   capability: ServiceCapability,
   options: { limit?: number; budgetMs?: number } = {},
+): Promise<{
+  claimed: number;
+  accepted: number;
+  failed: number;
+  unknown: number;
+  cancelled: number;
+  remaining: boolean;
+}> {
+  return runInvitationDeliveriesWithDb(getDb(), capability, options, {
+    configured: isClerkInvitationConfigured(),
+    send: sendClerkInvitation,
+  });
+}
+
+export async function runInvitationDeliveriesWithDb(
+  db: AppDb,
+  capability: ServiceCapability,
+  options: { limit?: number; budgetMs?: number },
+  provider: {
+    configured: boolean;
+    send(input: ClerkInvitationInput): Promise<ClerkInvitationResult>;
+  },
 ): Promise<{
   claimed: number;
   accepted: number;
@@ -210,17 +282,7 @@ export async function runInvitationDeliveries(
     cancelled: 0,
     remaining: false,
   };
-  const db = getDb();
-  if (!isClerkInvitationConfigured()) {
-    stats.remaining = !!(
-      await db
-        .select({ id: identityInvitationAttempts.id })
-        .from(identityInvitationAttempts)
-        .where(eq(identityInvitationAttempts.status, "queued"))
-        .limit(1)
-    )[0];
-    return stats;
-  }
+  const providerConfigured = provider.configured;
   const candidates = (await db
     .select({
       attemptId: identityInvitationAttempts.id,
@@ -238,19 +300,35 @@ export async function runInvitationDeliveries(
       identityInvitations,
       eq(identityInvitations.id, identityInvitationAttempts.invitationId),
     )
-    .where(inArray(identityInvitationAttempts.status, ["queued", "started"]))
+    .where(
+      or(
+        eq(identityInvitationAttempts.status, "queued"),
+        and(
+          eq(identityInvitationAttempts.status, "started"),
+          lte(identityInvitationAttempts.leaseExpiresAt, new Date()),
+        ),
+      ),
+    )
     .orderBy(asc(identityInvitationAttempts.createdAt))
     .limit(limit)) as Candidate[];
   for (const candidate of candidates) {
     if (Date.now() - started >= budget) break;
     if (candidate.status === "started") {
-      if (await expireLease(candidate)) stats.unknown++;
+      if (await expireLease(db, candidate)) stats.unknown++;
+      continue;
+    }
+    if (!providerConfigured) {
+      await markUnavailable(db, candidate);
       continue;
     }
     const leaseToken = randomUUID();
-    let claim: { email: string; token: string; expiresAt: Date } | null = null;
+    let claim:
+      | { email: string; token: string; expiresAt: Date }
+      | null
+      | undefined = null;
     try {
-      claim = await withServiceWorkspaceMutation(
+      claim = await tryWithServiceWorkspaceMutation(
+        db,
         capability,
         {
           workspaceId: candidate.workspaceId,
@@ -281,6 +359,19 @@ export async function runInvitationDeliveries(
                 updatedAt: new Date(),
               })
               .where(eq(identityInvitationAttempts.id, attempt.id));
+            await tx
+              .update(identityInvitations)
+              .set({ deliveryStatus: "unavailable" })
+              .where(eq(identityInvitations.id, invite.id));
+            await appendAudit(tx, {
+              workspaceId: ctx.workspaceId,
+              actorUserId: null,
+              actorKind: "system",
+              action: "identity.invitation.delivery",
+              targetType: "invitation",
+              targetId: invite.id,
+              metadata: { outcome: "cancelled" },
+            });
             return null;
           }
           if (invite.status !== "pending" || invite.expiresAt <= new Date()) {
@@ -297,6 +388,19 @@ export async function runInvitationDeliveries(
                 updatedAt: new Date(),
               })
               .where(eq(identityInvitationAttempts.id, attempt.id));
+            await tx
+              .update(identityInvitations)
+              .set({ deliveryStatus: "unavailable" })
+              .where(eq(identityInvitations.id, invite.id));
+            await appendAudit(tx, {
+              workspaceId: ctx.workspaceId,
+              actorUserId: null,
+              actorKind: "system",
+              action: "identity.invitation.delivery",
+              targetType: "invitation",
+              targetId: invite.id,
+              metadata: { outcome: "cancelled" },
+            });
             return null;
           }
           await tx
@@ -321,12 +425,13 @@ export async function runInvitationDeliveries(
       );
     } catch (error) {
       if (error instanceof IdentityError && error.code === "NOT_FOUND") {
-        await markCancelled(candidate, "requester_removed");
+        await markCancelled(db, candidate, "requester_removed");
         stats.cancelled++;
         continue;
       }
       throw error;
     }
+    if (claim === undefined) continue;
     if (!claim) {
       stats.cancelled++;
       continue;
@@ -341,12 +446,16 @@ export async function runInvitationDeliveries(
           "failed",
           "Application origin is not configured.",
         );
-      const result = await sendClerkInvitation({
+      const result = await provider.send({
         emailAddress: claim.email,
         redirectUrl: `${base}/invitations/accept#token=${encodeURIComponent(claim.token)}`,
         expiresInDays: Math.max(
           1,
           Math.ceil((claim.expiresAt.getTime() - Date.now()) / 86_400_000),
+        ),
+        timeoutMs: Math.max(
+          1,
+          Math.min(10_000, budget - (Date.now() - started)),
         ),
       });
       providerId = result.invitationId;
@@ -354,7 +463,13 @@ export async function runInvitationDeliveries(
       outcome =
         error instanceof ClerkInvitationError ? error.outcome : "unknown";
     }
-    const saved = await reconcile(candidate, leaseToken, outcome, providerId);
+    const saved = await reconcile(
+      db,
+      candidate,
+      leaseToken,
+      outcome,
+      providerId,
+    );
     if (saved) stats[outcome]++;
   }
   stats.remaining = !!(

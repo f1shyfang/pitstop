@@ -4,6 +4,7 @@ export type ClerkInvitationInput = {
   emailAddress: string;
   redirectUrl: string;
   expiresInDays: number;
+  timeoutMs?: number;
 };
 export type ClerkInvitationResult = { invitationId: string };
 export type Fetcher = typeof fetch;
@@ -19,7 +20,7 @@ export class ClerkInvitationError extends Error {
 export function isClerkInvitationConfigured(): boolean {
   return Boolean(
     process.env.CLERK_SECRET_KEY &&
-      process.env.INVITATION_DELIVERY === "true" &&
+      process.env.INVITATION_DELIVERY === "clerk" &&
       process.env.CLERK_WORKSPACE_INVITES_VERIFIED === "true",
   );
 }
@@ -48,7 +49,9 @@ export async function sendClerkInvitation(
         ignore_existing: true,
         notify: true,
       }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(
+        Math.max(1, Math.min(10_000, input.timeoutMs ?? 10_000)),
+      ),
     });
   } catch {
     throw new ClerkInvitationError(

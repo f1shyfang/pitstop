@@ -16,7 +16,7 @@ afterEach(() => {
 describe("Clerk invitation adapter", () => {
   it("sends the actual Clerk Backend contract and validates the provider result", async () => {
     process.env.CLERK_SECRET_KEY = "test_secret_never_sent";
-    process.env.INVITATION_DELIVERY = "true";
+    process.env.INVITATION_DELIVERY = "clerk";
     process.env.CLERK_WORKSPACE_INVITES_VERIFIED = "true";
     const transport = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({ id: "inv_test_123" }), {
@@ -60,7 +60,7 @@ describe("Clerk invitation adapter", () => {
         vi.fn(),
       ),
     ).rejects.toThrow("not configured");
-    process.env.INVITATION_DELIVERY = "true";
+    process.env.INVITATION_DELIVERY = "clerk";
     process.env.CLERK_WORKSPACE_INVITES_VERIFIED = "true";
     await expect(
       sendClerkInvitation(

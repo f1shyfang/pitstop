@@ -8,6 +8,7 @@ import {
 
 const priorToken = process.env.INTERNAL_JOB_TOKEN,
   priorScopes = process.env.INTERNAL_JOB_SCOPES;
+const validToken = "synthetic-test-token-0123456789abcdef";
 afterEach(() => {
   if (priorToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
   else process.env.INTERNAL_JOB_TOKEN = priorToken;
@@ -16,10 +17,10 @@ afterEach(() => {
 });
 describe("purpose-scoped service capabilities", () => {
   it("issues a capability only for an authenticated enabled purpose", () => {
-    process.env.INTERNAL_JOB_TOKEN = "synthetic-test-token";
+    process.env.INTERNAL_JOB_TOKEN = validToken;
     process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
     const request = new Request("https://app.test/api/internal", {
-      headers: { authorization: "Bearer synthetic-test-token" },
+      headers: { authorization: `Bearer ${validToken}` },
     });
     expect(requireServiceCapability(request, "identity.jobs.run").purpose).toBe(
       "identity.jobs.run",
@@ -33,9 +34,21 @@ describe("purpose-scoped service capabilities", () => {
     expect(() =>
       requireServiceCapability(request, "billing.jobs.run"),
     ).toThrowError(IdentityError);
+    expect(() =>
+      requireServiceCapability(
+        new Request("https://app.test/api/internal", {
+          headers: { authorization: validToken },
+        }),
+        "identity.jobs.run",
+      ),
+    ).toThrowError(IdentityError);
+    process.env.INTERNAL_JOB_TOKEN = "short";
+    expect(() =>
+      requireServiceCapability(request, "identity.jobs.run"),
+    ).toThrowError(IdentityError);
   });
   it("permits trusted CLI construction and rejects structural forgery before database access", () => {
-    process.env.INTERNAL_JOB_TOKEN = "synthetic-test-token";
+    process.env.INTERNAL_JOB_TOKEN = validToken;
     process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
     expect(serviceCapabilityForCli("identity.jobs.run").purpose).toBe(
       "identity.jobs.run",
