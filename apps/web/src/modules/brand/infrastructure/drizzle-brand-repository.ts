@@ -2,22 +2,56 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, isNull, lt, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import type {
+  BrandContext,
+  BrandRepository,
+  Mutation,
+} from "../application/brand-repository";
 import { conflictError } from "../domain/errors";
-import { createEmptyProfile, pronunciationFingerprint, type BrandProfile, type Product } from "../domain/model";
-import type { BrandContext, BrandRepository, Mutation } from "../application/brand-repository";
-import { brandCommandReceipts, brandProducts, brandProfiles, brandPromotions, brandRules } from "./schema";
+import {
+  type BrandProfile,
+  createEmptyProfile,
+  type Product,
+  pronunciationFingerprint,
+} from "../domain/model";
+import {
+  brandCommandReceipts,
+  brandProducts,
+  brandProfiles,
+  brandPromotions,
+  brandRules,
+} from "./schema";
 
-const schema = { brandCommandReceipts, brandProducts, brandProfiles, brandPromotions, brandRules };
+const schema = {
+  brandCommandReceipts,
+  brandProducts,
+  brandProfiles,
+  brandPromotions,
+  brandRules,
+};
 export type BrandDatabase = PostgresJsDatabase<typeof schema>;
-export type BrandDbTransaction = Parameters<Parameters<BrandDatabase["transaction"]>[0]>[0];
+export type BrandDbTransaction = Parameters<
+  Parameters<BrandDatabase["transaction"]>[0]
+>[0];
 
-export function createBrandDatabase(connectionString: string): { db: BrandDatabase; close: () => Promise<void>; setSearchPath: (schemaName: string) => Promise<void> } {
-  const client = postgres(connectionString, { max: 5, prepare: false });
+export function createBrandDatabase(
+  connectionString: string,
+  options: { maxConnections?: number } = {},
+): {
+  db: BrandDatabase;
+  close: () => Promise<void>;
+  setSearchPath: (schemaName: string) => Promise<void>;
+} {
+  const client = postgres(connectionString, {
+    max: options.maxConnections ?? 5,
+    prepare: false,
+  });
   return {
     db: drizzle(client, { schema }),
     close: () => client.end(),
     setSearchPath: async (schemaName) => {
-      if (!/^[a-zA-Z][a-zA-Z0-9_]*$/u.test(schemaName)) throw new TypeError("Invalid test schema name.");
+      if (!/^[a-zA-Z][a-zA-Z0-9_]*$/u.test(schemaName))
+        throw new TypeError("Invalid test schema name.");
       await client.unsafe(`SET search_path TO "${schemaName}"`);
     },
   };
@@ -26,7 +60,10 @@ export function createBrandDatabase(connectionString: string): { db: BrandDataba
 function stableJson(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  return `{${Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(",")}}`;
+  return `{${Object.entries(value as Record<string, unknown>)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`)
+    .join(",")}}`;
 }
 
 function payloadHash(value: unknown): string {
@@ -34,74 +71,288 @@ function payloadHash(value: unknown): string {
 }
 
 export class DrizzleBrandRepository implements BrandRepository {
-  constructor(private readonly db: BrandDatabase, private readonly now = () => new Date()) {}
+  constructor(
+    private readonly db: BrandDatabase,
+    private readonly now = () => new Date(),
+  ) {}
 
-  async getProfile(workspaceId: string, transaction?: object): Promise<BrandProfile> {
+  async findPronunciationConfirmationReceipt(
+    transaction: object,
+    input: {
+      workspaceId: string;
+      actorId: string;
+      idempotencyKey: string;
+      expectedRevision: number;
+    },
+  ): Promise<boolean> {
+    const tx = transaction as BrandDbTransaction;
+    const cutoff = new Date(this.now().getTime() - 24 * 60 * 60 * 1000);
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`${input.workspaceId}:${input.actorId}:${input.idempotencyKey}`}, 0))`,
+    );
+    const [receipt] = await tx
+      .select()
+      .from(brandCommandReceipts)
+      .where(
+        and(
+          eq(brandCommandReceipts.workspaceId, input.workspaceId),
+          eq(brandCommandReceipts.actorId, input.actorId),
+          eq(brandCommandReceipts.key, input.idempotencyKey),
+        ),
+      )
+      .limit(1);
+    if (!receipt) return false;
+    if (receipt.createdAt < cutoff) {
+      await tx
+        .delete(brandCommandReceipts)
+        .where(
+          and(
+            eq(brandCommandReceipts.workspaceId, input.workspaceId),
+            eq(brandCommandReceipts.actorId, input.actorId),
+            eq(brandCommandReceipts.key, input.idempotencyKey),
+            lt(brandCommandReceipts.createdAt, cutoff),
+          ),
+        );
+      await tx
+        .delete(brandCommandReceipts)
+        .where(
+          and(
+            eq(brandCommandReceipts.workspaceId, input.workspaceId),
+            lt(brandCommandReceipts.createdAt, cutoff),
+          ),
+        );
+      return false;
+    }
+    if (
+      !new Set(["pronunciation.confirm", "pronunciation.confirm.audio"]).has(
+        receipt.operation,
+      )
+    ) {
+      throw conflictError(
+        "Idempotency key was already used with a different command.",
+      );
+    }
+    const expectedHash = payloadHash({
+      operation: receipt.operation,
+      expectedRevision: input.expectedRevision,
+      payload: {},
+    });
+    if (receipt.payloadHash !== expectedHash)
+      throw conflictError(
+        "Idempotency key was already used with a different command.",
+      );
+    return true;
+  }
+
+  async getProfile(
+    workspaceId: string,
+    transaction?: object,
+  ): Promise<BrandProfile> {
     if (transaction) {
       const tx = transaction as BrandDbTransaction;
-      const [row] = await tx.select().from(brandProfiles).where(eq(brandProfiles.workspaceId, workspaceId)).limit(1);
+      const [row] = await tx
+        .select()
+        .from(brandProfiles)
+        .where(eq(brandProfiles.workspaceId, workspaceId))
+        .limit(1);
       if (!row) return createEmptyProfile(workspaceId);
       return this.getProfileInTransaction(tx, workspaceId, row);
     }
-    return this.db.transaction(async (tx) => {
-      const [row] = await tx.select().from(brandProfiles).where(eq(brandProfiles.workspaceId, workspaceId)).limit(1);
-      if (!row) return createEmptyProfile(workspaceId);
-      return this.getProfileInTransaction(tx, workspaceId, row);
-    }, { isolationLevel: "repeatable read", accessMode: "read only" });
+    return this.db.transaction(
+      async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(brandProfiles)
+          .where(eq(brandProfiles.workspaceId, workspaceId))
+          .limit(1);
+        if (!row) return createEmptyProfile(workspaceId);
+        return this.getProfileInTransaction(tx, workspaceId, row);
+      },
+      { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
   }
 
-  async mutate<T>(command: Mutation<T>): Promise<{ profile: BrandProfile; result: T; replayed: boolean }> {
-    if (command.transaction) return this.mutateInTransaction(command.transaction as BrandDbTransaction, command);
+  async mutate<T>(
+    command: Mutation<T>,
+  ): Promise<{ profile: BrandProfile; result: T; replayed: boolean }> {
+    if (command.transaction)
+      return this.mutateInTransaction(
+        command.transaction as BrandDbTransaction,
+        command,
+      );
     return this.db.transaction((tx) => this.mutateInTransaction(tx, command));
   }
 
-  private async mutateInTransaction<T>(tx: BrandDbTransaction, command: Mutation<T>): Promise<{ profile: BrandProfile; result: T; replayed: boolean }> {
-      // Advisory lock serializes receipt lookup and insert for the exact actor key.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${command.workspaceId}:${command.actorId}:${command.idempotencyKey}`}, 0))`);
-      const [receipt] = await tx.select().from(brandCommandReceipts).where(and(
-        eq(brandCommandReceipts.workspaceId, command.workspaceId),
-        eq(brandCommandReceipts.actorId, command.actorId),
-        eq(brandCommandReceipts.key, command.idempotencyKey),
-      )).limit(1);
-      const hash = payloadHash({ operation: command.operation, expectedRevision: command.expectedRevision, payload: command.payload });
-      if (receipt && receipt.createdAt.getTime() >= this.now().getTime() - 24 * 60 * 60 * 1000) {
-        if (receipt.operation !== command.operation || receipt.payloadHash !== hash) throw conflictError("Idempotency key was already used with a different command.");
-        const saved = receipt.response as { profile: BrandProfile; result: T };
-        return { ...saved, replayed: true };
-      }
-      if (receipt) await tx.delete(brandCommandReceipts).where(eq(brandCommandReceipts.id, receipt.id));
-      await tx.delete(brandCommandReceipts).where(lt(brandCommandReceipts.createdAt, new Date(this.now().getTime() - 24 * 60 * 60 * 1000)));
+  private async mutateInTransaction<T>(
+    tx: BrandDbTransaction,
+    command: Mutation<T>,
+  ): Promise<{ profile: BrandProfile; result: T; replayed: boolean }> {
+    // Advisory lock serializes receipt lookup and insert for the exact actor key.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`${command.workspaceId}:${command.actorId}:${command.idempotencyKey}`}, 0))`,
+    );
+    const [receipt] = await tx
+      .select()
+      .from(brandCommandReceipts)
+      .where(
+        and(
+          eq(brandCommandReceipts.workspaceId, command.workspaceId),
+          eq(brandCommandReceipts.actorId, command.actorId),
+          eq(brandCommandReceipts.key, command.idempotencyKey),
+        ),
+      )
+      .limit(1);
+    const hash = payloadHash({
+      operation: command.operation,
+      expectedRevision: command.expectedRevision,
+      payload: command.payload,
+    });
+    if (
+      receipt &&
+      receipt.createdAt.getTime() >= this.now().getTime() - 24 * 60 * 60 * 1000
+    ) {
+      if (
+        receipt.operation !== command.operation ||
+        receipt.payloadHash !== hash
+      )
+        throw conflictError(
+          "Idempotency key was already used with a different command.",
+        );
+      const saved = receipt.response as { profile: BrandProfile; result: T };
+      return { ...saved, replayed: true };
+    }
+    if (receipt)
+      await tx
+        .delete(brandCommandReceipts)
+        .where(eq(brandCommandReceipts.id, receipt.id));
+    await tx
+      .delete(brandCommandReceipts)
+      .where(
+        and(
+          eq(brandCommandReceipts.workspaceId, command.workspaceId),
+          lt(
+            brandCommandReceipts.createdAt,
+            new Date(this.now().getTime() - 24 * 60 * 60 * 1000),
+          ),
+        ),
+      );
 
-      await tx.insert(brandProfiles).values({ workspaceId: command.workspaceId }).onConflictDoNothing();
-      const [locked] = await tx.select().from(brandProfiles).where(eq(brandProfiles.workspaceId, command.workspaceId)).for("update").limit(1);
-      if (!locked) throw new Error("Brand profile bootstrap failed.");
-      const current = await this.getProfileInTransaction(tx, command.workspaceId, locked);
-      if (current.revision !== command.expectedRevision) throw conflictError("Brand profile changed. Reload it before saving.");
-      const output = command.execute(current);
-      const next: BrandProfile = { ...output.profile, revision: current.revision + 1, updatedAt: this.now().toISOString() };
-      await tx.update(brandProfiles).set({
-        revision: next.revision, website: next.website, fields: next.fields, sellingMode: next.sellingMode,
-        serviceDescription: next.serviceDescription, pronunciation: next.pronunciation, updatedAt: this.now(),
-      }).where(eq(brandProfiles.id, locked.id));
-      await tx.delete(brandRules).where(eq(brandRules.profileId, locked.id));
-      if (next.rules.length) await tx.insert(brandRules).values(next.rules.map((rule) => ({ id: rule.id, workspaceId: command.workspaceId, profileId: locked.id, kind: rule.kind, text: rule.text, normalizedText: rule.normalizedText, ordinal: rule.ordinal })));
-      if (next.promotion) await tx.insert(brandPromotions).values({ workspaceId: command.workspaceId, profileId: locked.id, text: next.promotion.text, lastDay: next.promotion.lastDay, updatedAt: this.now() }).onConflictDoUpdate({ target: brandPromotions.profileId, set: { text: next.promotion.text, lastDay: next.promotion.lastDay, updatedAt: this.now() } });
-      else await tx.delete(brandPromotions).where(eq(brandPromotions.profileId, locked.id));
-      await this.persistProducts(tx, command.workspaceId, locked.id, next.products);
-      const response = { profile: next, result: output.result };
-      await tx.insert(brandCommandReceipts).values({ workspaceId: command.workspaceId, actorId: command.actorId, key: command.idempotencyKey, operation: command.operation, payloadHash: hash, response });
-      return { ...response, replayed: false };
+    await tx
+      .insert(brandProfiles)
+      .values({ workspaceId: command.workspaceId })
+      .onConflictDoNothing();
+    const [locked] = await tx
+      .select()
+      .from(brandProfiles)
+      .where(eq(brandProfiles.workspaceId, command.workspaceId))
+      .for("update")
+      .limit(1);
+    if (!locked) throw new Error("Brand profile bootstrap failed.");
+    const current = await this.getProfileInTransaction(
+      tx,
+      command.workspaceId,
+      locked,
+    );
+    if (current.revision !== command.expectedRevision)
+      throw conflictError("Brand profile changed. Reload it before saving.");
+    const output = command.execute(current);
+    const next: BrandProfile = {
+      ...output.profile,
+      revision: current.revision + 1,
+      updatedAt: this.now().toISOString(),
+    };
+    await tx
+      .update(brandProfiles)
+      .set({
+        revision: next.revision,
+        website: next.website,
+        fields: next.fields,
+        sellingMode: next.sellingMode,
+        serviceDescription: next.serviceDescription,
+        pronunciation: next.pronunciation,
+        updatedAt: this.now(),
+      })
+      .where(eq(brandProfiles.id, locked.id));
+    await tx.delete(brandRules).where(eq(brandRules.profileId, locked.id));
+    if (next.rules.length)
+      await tx.insert(brandRules).values(
+        next.rules.map((rule) => ({
+          id: rule.id,
+          workspaceId: command.workspaceId,
+          profileId: locked.id,
+          kind: rule.kind,
+          text: rule.text,
+          normalizedText: rule.normalizedText,
+          ordinal: rule.ordinal,
+        })),
+      );
+    if (next.promotion)
+      await tx
+        .insert(brandPromotions)
+        .values({
+          workspaceId: command.workspaceId,
+          profileId: locked.id,
+          text: next.promotion.text,
+          lastDay: next.promotion.lastDay,
+          updatedAt: this.now(),
+        })
+        .onConflictDoUpdate({
+          target: brandPromotions.profileId,
+          set: {
+            text: next.promotion.text,
+            lastDay: next.promotion.lastDay,
+            updatedAt: this.now(),
+          },
+        });
+    else
+      await tx
+        .delete(brandPromotions)
+        .where(eq(brandPromotions.profileId, locked.id));
+    await this.persistProducts(
+      tx,
+      command.workspaceId,
+      locked.id,
+      next.products,
+    );
+    const response = { profile: next, result: output.result };
+    await tx.insert(brandCommandReceipts).values({
+      workspaceId: command.workspaceId,
+      actorId: command.actorId,
+      key: command.idempotencyKey,
+      operation: command.operation,
+      payloadHash: hash,
+      response,
+    });
+    return { ...response, replayed: false };
   }
 
-  async listProducts(workspaceId: string, includeArchived = false): Promise<Product[]> {
+  async listProducts(
+    workspaceId: string,
+    includeArchived = false,
+  ): Promise<Product[]> {
     const profile = await this.getProfile(workspaceId);
-    return includeArchived ? profile.products : profile.products.filter((item) => !item.archivedAt);
+    return includeArchived
+      ? profile.products
+      : profile.products.filter((item) => !item.archivedAt);
   }
 
-  async readContext(workspaceId: string, timezone: string, transaction?: object): Promise<BrandContext> {
+  async readContext(
+    workspaceId: string,
+    timezone: string,
+    transaction?: object,
+  ): Promise<BrandContext> {
     const profile = await this.getProfile(workspaceId, transaction);
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(this.now());
-    const promotion = profile.promotion && (!profile.promotion.lastDay || today <= profile.promotion.lastDay) ? profile.promotion : null;
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(this.now());
+    const promotion =
+      profile.promotion &&
+      (!profile.promotion.lastDay || today <= profile.promotion.lastDay)
+        ? profile.promotion
+        : null;
     const pronunciation = profile.pronunciation;
     return {
       schemaVersion: 1,
@@ -114,31 +365,134 @@ export class DrizzleBrandRepository implements BrandRepository {
       rules: profile.rules,
       promotion,
       sellingMode: profile.sellingMode,
-      serviceDescription: profile.sellingMode === "service" ? profile.serviceDescription : null,
-      products: profile.sellingMode === "products" ? profile.products.filter((item) => !item.archivedAt) : [],
-      pronunciation: { ...pronunciation, confirmed: Boolean(pronunciation.text && pronunciation.confirmedFingerprint === pronunciationFingerprint(pronunciation.text.value, pronunciation.audio) && !pronunciation.audio) },
+      serviceDescription:
+        profile.sellingMode === "service" ? profile.serviceDescription : null,
+      products:
+        profile.sellingMode === "products"
+          ? profile.products.filter((item) => !item.archivedAt)
+          : [],
+      pronunciation: {
+        ...pronunciation,
+        confirmed: Boolean(
+          pronunciation.text &&
+            pronunciation.confirmedFingerprint ===
+              pronunciationFingerprint(
+                pronunciation.text.value,
+                pronunciation.audio,
+              ) &&
+            !pronunciation.audio,
+        ),
+      },
       media: [],
+      mediaAvailable: false,
+      mediaNextCursor: null,
     };
   }
 
-  private async getProfileInTransaction(tx: BrandDbTransaction, workspaceId: string, row: typeof brandProfiles.$inferSelect): Promise<BrandProfile> {
+  private async getProfileInTransaction(
+    tx: BrandDbTransaction,
+    workspaceId: string,
+    row: typeof brandProfiles.$inferSelect,
+  ): Promise<BrandProfile> {
     const [rules, promotions, products] = await Promise.all([
-      tx.select().from(brandRules).where(and(eq(brandRules.workspaceId, workspaceId), eq(brandRules.profileId, row.id))).orderBy(asc(brandRules.kind), asc(brandRules.ordinal)),
-      tx.select().from(brandPromotions).where(and(eq(brandPromotions.workspaceId, workspaceId), eq(brandPromotions.profileId, row.id))).limit(1),
-      tx.select().from(brandProducts).where(and(eq(brandProducts.workspaceId, workspaceId), eq(brandProducts.profileId, row.id), isNull(brandProducts.archivedAt))).orderBy(asc(brandProducts.createdAt)),
+      tx
+        .select()
+        .from(brandRules)
+        .where(
+          and(
+            eq(brandRules.workspaceId, workspaceId),
+            eq(brandRules.profileId, row.id),
+          ),
+        )
+        .orderBy(asc(brandRules.kind), asc(brandRules.ordinal)),
+      tx
+        .select()
+        .from(brandPromotions)
+        .where(
+          and(
+            eq(brandPromotions.workspaceId, workspaceId),
+            eq(brandPromotions.profileId, row.id),
+          ),
+        )
+        .limit(1),
+      tx
+        .select()
+        .from(brandProducts)
+        .where(
+          and(
+            eq(brandProducts.workspaceId, workspaceId),
+            eq(brandProducts.profileId, row.id),
+            isNull(brandProducts.archivedAt),
+          ),
+        )
+        .orderBy(asc(brandProducts.createdAt)),
     ]);
     return {
-      workspaceId, revision: row.revision, website: row.website as BrandProfile["website"], fields: row.fields as BrandProfile["fields"],
-      sellingMode: row.sellingMode as BrandProfile["sellingMode"], serviceDescription: row.serviceDescription as BrandProfile["serviceDescription"],
+      workspaceId,
+      revision: row.revision,
+      website: row.website as BrandProfile["website"],
+      fields: row.fields as BrandProfile["fields"],
+      sellingMode: row.sellingMode as BrandProfile["sellingMode"],
+      serviceDescription:
+        row.serviceDescription as BrandProfile["serviceDescription"],
       pronunciation: row.pronunciation as BrandProfile["pronunciation"],
-      rules: rules.map((rule) => ({ id: rule.id, kind: rule.kind as "do" | "dont", text: rule.text, normalizedText: rule.normalizedText, ordinal: rule.ordinal })),
-      promotion: promotions[0] ? { text: promotions[0].text, lastDay: promotions[0].lastDay } : null,
-      products: products.map((item) => ({ id: item.id, name: item.name, description: item.description, priceDisplay: item.priceDisplay, archivedAt: item.archivedAt?.toISOString() ?? null, revision: item.revision, createdAt: item.createdAt.toISOString(), updatedAt: item.updatedAt.toISOString() })),
+      rules: rules.map((rule) => ({
+        id: rule.id,
+        kind: rule.kind as "do" | "dont",
+        text: rule.text,
+        normalizedText: rule.normalizedText,
+        ordinal: rule.ordinal,
+      })),
+      promotion: promotions[0]
+        ? { text: promotions[0].text, lastDay: promotions[0].lastDay }
+        : null,
+      products: products.map((item) => ({
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        priceDisplay: item.priceDisplay,
+        archivedAt: item.archivedAt?.toISOString() ?? null,
+        revision: item.revision,
+        createdAt: item.createdAt.toISOString(),
+        updatedAt: item.updatedAt.toISOString(),
+      })),
       updatedAt: row.updatedAt.toISOString(),
     };
   }
 
-  private async persistProducts(tx: BrandDbTransaction, workspaceId: string, profileId: string, products: Product[]) {
-    for (const product of products) await tx.insert(brandProducts).values({ id: product.id, workspaceId, profileId, name: product.name, description: product.description, priceDisplay: product.priceDisplay, archivedAt: product.archivedAt ? new Date(product.archivedAt) : null, revision: product.revision, createdAt: new Date(product.createdAt), updatedAt: new Date(product.updatedAt) }).onConflictDoUpdate({ target: brandProducts.id, set: { name: product.name, description: product.description, priceDisplay: product.priceDisplay, archivedAt: product.archivedAt ? new Date(product.archivedAt) : null, revision: product.revision, updatedAt: new Date(product.updatedAt) } });
+  private async persistProducts(
+    tx: BrandDbTransaction,
+    workspaceId: string,
+    profileId: string,
+    products: Product[],
+  ) {
+    for (const product of products)
+      await tx
+        .insert(brandProducts)
+        .values({
+          id: product.id,
+          workspaceId,
+          profileId,
+          name: product.name,
+          description: product.description,
+          priceDisplay: product.priceDisplay,
+          archivedAt: product.archivedAt ? new Date(product.archivedAt) : null,
+          revision: product.revision,
+          createdAt: new Date(product.createdAt),
+          updatedAt: new Date(product.updatedAt),
+        })
+        .onConflictDoUpdate({
+          target: brandProducts.id,
+          set: {
+            name: product.name,
+            description: product.description,
+            priceDisplay: product.priceDisplay,
+            archivedAt: product.archivedAt
+              ? new Date(product.archivedAt)
+              : null,
+            revision: product.revision,
+            updatedAt: new Date(product.updatedAt),
+          },
+        });
   }
 }

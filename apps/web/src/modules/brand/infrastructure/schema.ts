@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   check,
   date,
@@ -12,7 +13,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
+import { identityWorkspaces } from "@/lib/db/schema";
 
 export const brandProfiles = pgTable(
   "brand_profiles",
@@ -22,17 +23,34 @@ export const brandProfiles = pgTable(
     revision: integer("revision").notNull().default(0),
     website: jsonb("website"),
     fields: jsonb("fields").notNull().default({}),
-    sellingMode: varchar("selling_mode", { length: 16 }).notNull().default("products"),
+    sellingMode: varchar("selling_mode", { length: 16 })
+      .notNull()
+      .default("products"),
     serviceDescription: jsonb("service_description"),
     pronunciation: jsonb("pronunciation").notNull().default({}),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     uniqueIndex("brand_profiles_workspace_uq").on(table.workspaceId),
-    uniqueIndex("brand_profiles_workspace_id_uq").on(table.workspaceId, table.id),
+    uniqueIndex("brand_profiles_workspace_id_uq").on(
+      table.workspaceId,
+      table.id,
+    ),
+    foreignKey({
+      name: "brand_profiles_identity_workspace_fk",
+      columns: [table.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    }).onDelete("cascade"),
     check("brand_profiles_revision_nonnegative", sql`${table.revision} >= 0`),
-    check("brand_profiles_selling_mode_valid", sql`${table.sellingMode} in ('products', 'service')`),
+    check(
+      "brand_profiles_selling_mode_valid",
+      sql`${table.sellingMode} in ('products', 'service')`,
+    ),
   ],
 );
 
@@ -46,13 +64,30 @@ export const brandRules = pgTable(
     text: varchar("text", { length: 500 }).notNull(),
     normalizedText: varchar("normalized_text", { length: 500 }).notNull(),
     ordinal: integer("ordinal").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
-    uniqueIndex("brand_rules_profile_kind_normalized_uq").on(table.profileId, table.kind, table.normalizedText),
-    uniqueIndex("brand_rules_profile_kind_ordinal_uq").on(table.profileId, table.kind, table.ordinal),
-    index("brand_rules_workspace_profile_idx").on(table.workspaceId, table.profileId),
-    foreignKey({ name: "brand_rules_profile_fk", columns: [table.workspaceId, table.profileId], foreignColumns: [brandProfiles.workspaceId, brandProfiles.id] }).onDelete("cascade"),
+    uniqueIndex("brand_rules_profile_kind_normalized_uq").on(
+      table.profileId,
+      table.kind,
+      table.normalizedText,
+    ),
+    uniqueIndex("brand_rules_profile_kind_ordinal_uq").on(
+      table.profileId,
+      table.kind,
+      table.ordinal,
+    ),
+    index("brand_rules_workspace_profile_idx").on(
+      table.workspaceId,
+      table.profileId,
+    ),
+    foreignKey({
+      name: "brand_rules_profile_fk",
+      columns: [table.workspaceId, table.profileId],
+      foreignColumns: [brandProfiles.workspaceId, brandProfiles.id],
+    }).onDelete("cascade"),
     check("brand_rules_kind_valid", sql`${table.kind} in ('do', 'dont')`),
     check("brand_rules_ordinal_nonnegative", sql`${table.ordinal} >= 0`),
   ],
@@ -65,12 +100,21 @@ export const brandPromotions = pgTable(
     profileId: uuid("profile_id").notNull(),
     text: varchar("text", { length: 2000 }).notNull(),
     lastDay: date("last_day"),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     uniqueIndex("brand_promotions_profile_uq").on(table.profileId),
-    index("brand_promotions_workspace_profile_idx").on(table.workspaceId, table.profileId),
-    foreignKey({ name: "brand_promotions_profile_fk", columns: [table.workspaceId, table.profileId], foreignColumns: [brandProfiles.workspaceId, brandProfiles.id] }).onDelete("cascade"),
+    index("brand_promotions_workspace_profile_idx").on(
+      table.workspaceId,
+      table.profileId,
+    ),
+    foreignKey({
+      name: "brand_promotions_profile_fk",
+      columns: [table.workspaceId, table.profileId],
+      foreignColumns: [brandProfiles.workspaceId, brandProfiles.id],
+    }).onDelete("cascade"),
   ],
 );
 
@@ -82,16 +126,38 @@ export const brandProducts = pgTable(
     profileId: uuid("profile_id").notNull(),
     name: varchar("name", { length: 200 }).notNull(),
     description: varchar("description", { length: 4000 }).notNull().default(""),
-    priceDisplay: varchar("price_display", { length: 200 }).notNull().default(""),
+    priceDisplay: varchar("price_display", { length: 200 })
+      .notNull()
+      .default(""),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     revision: integer("revision").notNull().default(1),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
-    index("brand_products_workspace_profile_active_idx").on(table.workspaceId, table.profileId, table.archivedAt),
-    uniqueIndex("brand_products_workspace_id_uq").on(table.workspaceId, table.id),
-    foreignKey({ name: "brand_products_profile_fk", columns: [table.workspaceId, table.profileId], foreignColumns: [brandProfiles.workspaceId, brandProfiles.id] }).onDelete("cascade"),
+    index("brand_products_workspace_profile_active_idx").on(
+      table.workspaceId,
+      table.profileId,
+      table.archivedAt,
+    ),
+    uniqueIndex("brand_products_workspace_id_uq").on(
+      table.workspaceId,
+      table.id,
+    ),
+    uniqueIndex("brand_products_workspace_profile_id_uq").on(
+      table.workspaceId,
+      table.profileId,
+      table.id,
+    ),
+    foreignKey({
+      name: "brand_products_profile_fk",
+      columns: [table.workspaceId, table.profileId],
+      foreignColumns: [brandProfiles.workspaceId, brandProfiles.id],
+    }).onDelete("cascade"),
     check("brand_products_revision_positive", sql`${table.revision} > 0`),
   ],
 );
@@ -106,11 +172,22 @@ export const brandCommandReceipts = pgTable(
     operation: varchar("operation", { length: 80 }).notNull(),
     payloadHash: varchar("payload_hash", { length: 64 }).notNull(),
     response: jsonb("response").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
-    uniqueIndex("brand_command_receipts_scope_key_uq").on(table.workspaceId, table.actorId, table.key),
+    uniqueIndex("brand_command_receipts_scope_key_uq").on(
+      table.workspaceId,
+      table.actorId,
+      table.key,
+    ),
     index("brand_command_receipts_created_idx").on(table.createdAt),
+    foreignKey({
+      name: "brand_command_receipts_identity_workspace_fk",
+      columns: [table.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    }).onDelete("cascade"),
   ],
 );
 
@@ -131,14 +208,35 @@ export const brandRefreshJobs = pgTable(
     leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
     claimToken: uuid("claim_token"),
     errorCode: varchar("error_code", { length: 80 }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
-    index("brand_refresh_jobs_workspace_profile_idx").on(table.workspaceId, table.profileId, table.createdAt),
-    foreignKey({ name: "brand_refresh_jobs_profile_fk", columns: [table.workspaceId, table.profileId], foreignColumns: [brandProfiles.workspaceId, brandProfiles.id] }).onDelete("cascade"),
-    check("brand_refresh_jobs_revision_positive", sql`${table.jobRevision} > 0`),
-    check("brand_refresh_jobs_attempt_count", sql`${table.attemptCount} between 0 and 2`),
-    check("brand_refresh_jobs_status_valid", sql`${table.status} in ('queued','running','succeeded','failed','dismissed','applied')`),
+    index("brand_refresh_jobs_workspace_profile_idx").on(
+      table.workspaceId,
+      table.profileId,
+      table.createdAt,
+    ),
+    foreignKey({
+      name: "brand_refresh_jobs_profile_fk",
+      columns: [table.workspaceId, table.profileId],
+      foreignColumns: [brandProfiles.workspaceId, brandProfiles.id],
+    }).onDelete("cascade"),
+    check(
+      "brand_refresh_jobs_revision_positive",
+      sql`${table.jobRevision} > 0`,
+    ),
+    check(
+      "brand_refresh_jobs_attempt_count",
+      sql`${table.attemptCount} between 0 and 2`,
+    ),
+    check(
+      "brand_refresh_jobs_status_valid",
+      sql`${table.status} in ('queued','running','succeeded','failed','dismissed','applied')`,
+    ),
   ],
 );

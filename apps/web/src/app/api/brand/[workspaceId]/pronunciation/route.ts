@@ -1,26 +1,149 @@
 import { z } from "zod";
 import { BrandError } from "../../../../../modules/brand/domain/errors";
-import { idempotencyKey, readJson, runBrandRoute } from "../../../../../modules/brand/presentation/http";
+import {
+  idempotencyKey,
+  readJson,
+  runBrandRoute,
+} from "../../../../../modules/brand/presentation/http";
 
 export const runtime = "nodejs";
 
-export async function PUT(request: Request, context: { params: Promise<{ workspaceId: string }> }) {
+export async function PUT(
+  request: Request,
+  context: { params: Promise<{ workspaceId: string }> },
+) {
   const { workspaceId } = await context.params;
-  return runBrandRoute(request, workspaceId, "write", async ({ workspaceId: authorizedId, actor }, transaction, { service }) => {
-    const body = await readJson(request);
-    const parsed = z.object({ expectedRevision: z.number().int().nonnegative(), text: z.string(), audio: z.object({ assetId: z.string().uuid(), version: z.string().min(1).max(100) }).strict().nullable().optional() }).strict().safeParse(body);
-    if (!parsed.success) throw new BrandError("validation", "expectedRevision and pronunciation text are required.", 422);
-    if (parsed.data.audio) throw new BrandError("dependency_unavailable", "Audio association is unavailable until Creative supplies transaction-safe readiness and revocation fencing.", 503);
-    return service.setPronunciation({ workspaceId: authorizedId, actorId: actor.userId, idempotencyKey: idempotencyKey(request), expectedRevision: parsed.data.expectedRevision, text: parsed.data.text, audio: parsed.data.audio, transaction });
-  });
+  return runBrandRoute(
+    request,
+    workspaceId,
+    "write",
+    async (
+      { workspaceId: authorizedId, actor },
+      transaction,
+      { service, mediaService },
+    ) => {
+      const body = await readJson(request);
+      const parsed = z
+        .object({
+          expectedRevision: z.number().int().nonnegative(),
+          text: z.string(),
+          audio: z
+            .object({
+              assetId: z.string().uuid(),
+              expectedAssetVersion: z.string().min(1).max(160).optional(),
+            })
+            .strict()
+            .nullable()
+            .optional(),
+        })
+        .strict()
+        .safeParse(body);
+      if (!parsed.success)
+        throw new BrandError(
+          "validation",
+          "expectedRevision and pronunciation text are required.",
+          400,
+        );
+      const context = {
+        transaction: transaction!,
+        workspaceId: authorizedId,
+        actorId: actor.userId,
+        idempotencyKey: idempotencyKey(request),
+        expectedRevision: parsed.data.expectedRevision,
+      };
+      if (parsed.data.audio) {
+        if (!mediaService)
+          throw new BrandError(
+            "dependency_unavailable",
+            "Pronunciation audio is unavailable until Creative media access is configured.",
+            503,
+          );
+        return mediaService.setPronunciationAudio(context, {
+          expectedRevision: parsed.data.expectedRevision,
+          text: parsed.data.text,
+          ...parsed.data.audio,
+        });
+      }
+      if (parsed.data.audio === null) {
+        if (!mediaService)
+          throw new BrandError(
+            "dependency_unavailable",
+            "Pronunciation audio cannot be detached until Brand media associations are configured.",
+            503,
+          );
+        return mediaService.clearPronunciationAudio(context, {
+          expectedRevision: parsed.data.expectedRevision,
+          text: parsed.data.text,
+        });
+      }
+      return service.setPronunciation({
+        workspaceId: authorizedId,
+        actorId: actor.userId,
+        idempotencyKey: context.idempotencyKey,
+        expectedRevision: parsed.data.expectedRevision,
+        text: parsed.data.text,
+        transaction,
+      });
+    },
+  );
 }
 
-export async function POST(request: Request, context: { params: Promise<{ workspaceId: string }> }) {
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ workspaceId: string }> },
+) {
   const { workspaceId } = await context.params;
-  return runBrandRoute(request, workspaceId, "write", async ({ workspaceId: authorizedId, actor }, transaction, { service }) => {
-    const body = await readJson(request);
-    const parsed = z.object({ expectedRevision: z.number().int().nonnegative(), action: z.literal("confirm") }).strict().safeParse(body);
-    if (!parsed.success) throw new BrandError("validation", "expectedRevision and action=confirm are required.", 422);
-    return service.confirmPronunciation({ workspaceId: authorizedId, actorId: actor.userId, idempotencyKey: idempotencyKey(request), expectedRevision: parsed.data.expectedRevision, transaction });
-  });
+  return runBrandRoute(
+    request,
+    workspaceId,
+    "write",
+    async (
+      { workspaceId: authorizedId, actor },
+      transaction,
+      { service, mediaService },
+    ) => {
+      const body = await readJson(request);
+      const parsed = z
+        .object({
+          expectedRevision: z.number().int().nonnegative(),
+          action: z.literal("confirm"),
+        })
+        .strict()
+        .safeParse(body);
+      if (!parsed.success)
+        throw new BrandError(
+          "validation",
+          "expectedRevision and action=confirm are required.",
+          400,
+        );
+      const key = idempotencyKey(request);
+      const commandContext = {
+        workspaceId: authorizedId,
+        actorId: actor.userId,
+        idempotencyKey: key,
+        expectedRevision: parsed.data.expectedRevision,
+        transaction: transaction!,
+      };
+      if (await service.findPronunciationConfirmationReceipt(commandContext)) {
+        return {
+          profile: await service.getProfile(authorizedId, transaction),
+          result: null,
+          replayed: true,
+        };
+      }
+      const current = await service.getProfile(authorizedId, transaction);
+      if (current.pronunciation.audio) {
+        if (!mediaService)
+          throw new BrandError(
+            "dependency_unavailable",
+            "Pronunciation audio must be checked by Creative before confirmation.",
+            503,
+          );
+        return mediaService.confirmPronunciationAudio(commandContext, {
+          expectedRevision: parsed.data.expectedRevision,
+        });
+      }
+      return service.confirmPronunciation({ ...commandContext, transaction });
+    },
+  );
 }

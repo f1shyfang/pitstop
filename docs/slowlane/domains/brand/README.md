@@ -1,8 +1,10 @@
 # Brand planning handoff
 
+Current implementation status: backend and granted UI source reviews PASS. See [implementation status](implementation-status.md), [final backend review](final-backend-review.md), [final UI review](final-ui-review.md), and [Creative integration request](media-contract-request.md). This is not a full-domain completion claim: actual Creative bindings, native integration, and operational scheduler verification remain open.
+
 Handoff: 2026-10-25 Australia/Sydney (independent review records use 2026-10-24 UTC).
 
-Planning sequence complete; implementation awaits coordinator GO and documented prerequisites.
+The planning sequence below is complete. Root's subsequent autonomous conditional GO is recorded in [implementation authorization](implementation-authorization.md).
 
 1. [Sol-authored PRD](prd.md), approved by [independent Sol medium review](prd-review.md).
 2. [Sol-authored technical specification](tech-spec.md), approved by [independent Sol medium review](tech-spec-review.md).

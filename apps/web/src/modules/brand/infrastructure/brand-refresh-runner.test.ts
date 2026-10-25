@@ -1,0 +1,129 @@
+import { describe, expect, it, vi } from "vitest";
+import type { AppTx } from "@/lib/db";
+import type { ServiceCapability } from "@/lib/jobs/service";
+import {
+  type BrandRefreshRunnerAuth,
+  DurableBrandRefreshRunner,
+} from "./brand-refresh-runner";
+import type { BrandRefreshJobs, RefreshJobRecord } from "./refresh-jobs";
+
+const candidate = {
+  id: "00000000-0000-4000-8000-000000000301",
+  workspaceId: "00000000-0000-4000-8000-000000000302",
+  initiatorUserId: "00000000-0000-4000-8000-000000000303",
+};
+const record: RefreshJobRecord = {
+  id: candidate.id,
+  workspaceId: candidate.workspaceId,
+  initiatedBy: candidate.initiatorUserId,
+  profileId: "00000000-0000-4000-8000-000000000304",
+  websiteSnapshot: "https://example.com/",
+  baseKnowledgeRevision: 1,
+  jobRevision: 2,
+  status: "running",
+  attemptCount: 1,
+  claimToken: "00000000-0000-4000-8000-000000000305",
+  leaseExpiresAt: new Date(Date.now() + 60_000),
+};
+const extraction = {
+  adapterVersion: "test",
+  sourceUrl: "https://example.com/",
+  retrievedAt: new Date().toISOString(),
+  suggestions: [],
+};
+
+function setup(
+  options: {
+    authorized?: boolean;
+    revokeInExtract?: boolean;
+    complete?: boolean;
+  } = {},
+) {
+  let authorized = options.authorized ?? true;
+  const jobs = {
+    candidates: vi.fn(async () => [candidate]),
+    claimInTransaction: vi.fn(async () => ({ job: record, expired: false })),
+    completeInTransaction: vi.fn(async () => options.complete ?? true),
+    failInTransaction: vi.fn(async () => true),
+  } as unknown as BrandRefreshJobs;
+  const auth: BrandRefreshRunnerAuth = {
+    requireCapability: vi.fn(
+      () => ({ purpose: "brand.jobs.run" }) as ServiceCapability,
+    ),
+    withWorkspaceMutation: vi.fn(async (_capability, scopedJob, _role, run) => {
+      if (
+        !authorized ||
+        scopedJob.workspaceId !== candidate.workspaceId ||
+        scopedJob.initiatorUserId !== candidate.initiatorUserId
+      )
+        throw new Error("membership revoked");
+      return run({} as AppTx);
+    }),
+  };
+  const extract = vi.fn(async () => {
+    if (options.revokeInExtract) authorized = false;
+    return extraction;
+  });
+  return {
+    runner: new DurableBrandRefreshRunner(
+      jobs,
+      extract,
+      () => 0,
+      auth,
+      async () => undefined,
+    ),
+    jobs,
+    auth,
+    extract,
+  };
+}
+
+describe("DurableBrandRefreshRunner authorization and fencing", () => {
+  it("rejects capability failure before looking up or mutating jobs", async () => {
+    const setupValue = setup();
+    vi.mocked(setupValue.auth.requireCapability).mockImplementation(() => {
+      throw new Error("service capability denied");
+    });
+    await expect(
+      setupValue.runner.run(new Request("https://internal.test"), 1),
+    ).rejects.toThrow("service capability denied");
+    expect(setupValue.jobs.candidates).not.toHaveBeenCalled();
+    expect(setupValue.jobs.claimInTransaction).not.toHaveBeenCalled();
+  });
+
+  it("rechecks membership after provider work and fences revoked initiators", async () => {
+    const setupValue = setup({ revokeInExtract: true });
+    const result = await setupValue.runner.run(
+      new Request("https://internal.test"),
+      1,
+    );
+    expect(result).toEqual({ claimed: 1, succeeded: 0, failed: 0, fenced: 1 });
+    expect(setupValue.extract).toHaveBeenCalledOnce();
+    expect(setupValue.jobs.completeInTransaction).not.toHaveBeenCalled();
+  });
+
+  it("does not publish a stale completion after the lease fencing token loses", async () => {
+    const setupValue = setup({ complete: false });
+    const result = await setupValue.runner.run(
+      new Request("https://internal.test"),
+      1,
+    );
+    expect(result).toEqual({ claimed: 1, succeeded: 0, failed: 0, fenced: 1 });
+    expect(setupValue.jobs.completeInTransaction).toHaveBeenCalledOnce();
+  });
+
+  it("does not call the extractor when membership is already revoked", async () => {
+    const setupValue = setup({ authorized: false });
+    const result = await setupValue.runner.run(
+      new Request("https://internal.test"),
+      1,
+    );
+    expect(result).toMatchObject({
+      claimed: 0,
+      succeeded: 0,
+      failed: 0,
+      fenced: 1,
+    });
+    expect(setupValue.extract).not.toHaveBeenCalled();
+  });
+});

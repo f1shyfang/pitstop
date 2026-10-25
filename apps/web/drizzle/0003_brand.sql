@@ -1,6 +1,5 @@
--- Reserved Brand migration 0003. Do not apply until Identity supplies the
--- workspace FK target and the coordinator serializes the shared Drizzle journal.
--- This artifact intentionally contains no cross-domain workspace FK yet.
+-- Reserved Brand migration 0003. The coordinator must serialize the shared
+-- Drizzle journal before integration. Identity owns identity_workspaces(id).
 CREATE TABLE brand_profiles (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL UNIQUE,
@@ -12,7 +11,8 @@ CREATE TABLE brand_profiles (
   pronunciation jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT brand_profiles_workspace_id_uq UNIQUE (workspace_id, id)
+  CONSTRAINT brand_profiles_workspace_id_uq UNIQUE (workspace_id, id),
+  CONSTRAINT brand_profiles_identity_workspace_fk FOREIGN KEY (workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE
 );
 
 CREATE TABLE brand_rules (
@@ -53,7 +53,8 @@ CREATE TABLE brand_products (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT brand_products_profile_fk FOREIGN KEY (workspace_id, profile_id) REFERENCES brand_profiles(workspace_id, id) ON DELETE CASCADE,
-  CONSTRAINT brand_products_workspace_id_uq UNIQUE (workspace_id, id)
+  CONSTRAINT brand_products_workspace_id_uq UNIQUE (workspace_id, id),
+  CONSTRAINT brand_products_workspace_profile_id_uq UNIQUE (workspace_id, profile_id, id)
 );
 CREATE INDEX brand_products_workspace_profile_active_idx ON brand_products(workspace_id, profile_id, archived_at);
 
@@ -66,7 +67,8 @@ CREATE TABLE brand_command_receipts (
   payload_hash varchar(64) NOT NULL,
   response jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT brand_command_receipts_scope_key_uq UNIQUE (workspace_id, actor_id, idempotency_key)
+  CONSTRAINT brand_command_receipts_scope_key_uq UNIQUE (workspace_id, actor_id, idempotency_key),
+  CONSTRAINT brand_command_receipts_identity_workspace_fk FOREIGN KEY (workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE
 );
 CREATE INDEX brand_command_receipts_created_idx ON brand_command_receipts(created_at);
 
@@ -90,3 +92,25 @@ CREATE TABLE brand_refresh_jobs (
   CONSTRAINT brand_refresh_jobs_profile_fk FOREIGN KEY (workspace_id, profile_id) REFERENCES brand_profiles(workspace_id, id) ON DELETE CASCADE
 );
 CREATE INDEX brand_refresh_jobs_workspace_profile_idx ON brand_refresh_jobs(workspace_id, profile_id, created_at);
+
+CREATE TABLE brand_media_links (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL,
+  profile_id uuid NOT NULL,
+  asset_id uuid NOT NULL,
+  asset_version varchar(160) NOT NULL,
+  usage varchar(32) NOT NULL CHECK (usage IN ('logo','product_image','general_photo','general_footage','past_ad','demo','pronunciation')),
+  product_id uuid,
+  ordinal integer NOT NULL CHECK (ordinal >= 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT brand_media_links_profile_fk FOREIGN KEY (workspace_id, profile_id) REFERENCES brand_profiles(workspace_id, id) ON DELETE CASCADE,
+  CONSTRAINT brand_media_links_product_fk FOREIGN KEY (workspace_id, profile_id, product_id) REFERENCES brand_products(workspace_id, profile_id, id) ON DELETE CASCADE,
+  CONSTRAINT brand_media_links_collection_valid CHECK ((usage = 'product_image' AND product_id IS NOT NULL) OR (usage <> 'product_image' AND product_id IS NULL))
+);
+CREATE INDEX brand_media_links_workspace_profile_idx ON brand_media_links(workspace_id, profile_id);
+CREATE INDEX brand_media_links_product_idx ON brand_media_links(workspace_id, profile_id, product_id, ordinal);
+CREATE UNIQUE INDEX brand_media_links_collection_asset_no_product_uq ON brand_media_links(workspace_id, profile_id, usage, asset_id) WHERE product_id IS NULL;
+CREATE UNIQUE INDEX brand_media_links_collection_asset_product_uq ON brand_media_links(workspace_id, profile_id, product_id, asset_id) WHERE product_id IS NOT NULL;
+CREATE UNIQUE INDEX brand_media_links_collection_order_no_product_uq ON brand_media_links(workspace_id, profile_id, usage, ordinal) WHERE product_id IS NULL;
+CREATE UNIQUE INDEX brand_media_links_collection_order_product_uq ON brand_media_links(workspace_id, profile_id, product_id, ordinal) WHERE product_id IS NOT NULL;
+CREATE UNIQUE INDEX brand_media_links_pronunciation_one_uq ON brand_media_links(workspace_id, profile_id) WHERE usage = 'pronunciation';

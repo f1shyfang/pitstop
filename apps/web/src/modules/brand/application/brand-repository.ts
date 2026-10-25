@@ -1,6 +1,17 @@
-import type { BrandProfile, Product, ProfilePatch, Promotion } from "../domain/model";
+import type { BrandMediaView } from "../domain/media";
+import type {
+  BrandProfile,
+  Product,
+  ProfilePatch,
+  Promotion,
+} from "../domain/model";
 
-export type Actor = { userId: string; role: "member" | "owner"; clerkUserId?: string; sessionId?: string };
+export type Actor = {
+  userId: string;
+  role: "member" | "owner";
+  clerkUserId?: string;
+  sessionId?: string;
+};
 export type CommandContext = {
   workspaceId: string;
   actorId: string;
@@ -21,9 +32,27 @@ export type Mutation<T> = CommandContext & {
  */
 export interface BrandRepository {
   getProfile(workspaceId: string, transaction?: object): Promise<BrandProfile>;
-  mutate<T>(command: Mutation<T>): Promise<{ profile: BrandProfile; result: T; replayed: boolean }>;
-  listProducts(workspaceId: string, includeArchived?: boolean): Promise<Product[]>;
-  readContext(workspaceId: string, timezone: string, transaction?: object): Promise<BrandContext>;
+  findPronunciationConfirmationReceipt?(
+    transaction: object,
+    input: {
+      workspaceId: string;
+      actorId: string;
+      idempotencyKey: string;
+      expectedRevision: number;
+    },
+  ): Promise<boolean>;
+  mutate<T>(
+    command: Mutation<T>,
+  ): Promise<{ profile: BrandProfile; result: T; replayed: boolean }>;
+  listProducts(
+    workspaceId: string,
+    includeArchived?: boolean,
+  ): Promise<Product[]>;
+  readContext(
+    workspaceId: string,
+    timezone: string,
+    transaction?: object,
+  ): Promise<BrandContext>;
 }
 
 export type BrandContext = {
@@ -40,5 +69,7 @@ export type BrandContext = {
   serviceDescription: BrandProfile["serviceDescription"] | null;
   products: Product[];
   pronunciation: BrandProfile["pronunciation"] & { confirmed: boolean };
-  media: [];
+  media: BrandMediaView[];
+  mediaAvailable: boolean;
+  mediaNextCursor: string | null;
 };

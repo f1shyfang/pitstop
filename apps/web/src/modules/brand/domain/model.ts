@@ -104,39 +104,105 @@ const provenanceSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (value.source === "extraction" && (!value.jobId || !value.sourceUrl || !value.retrievedAt)) {
-      ctx.addIssue({ code: "custom", message: "Extraction provenance requires job, source URL and retrieval time." });
+    if (
+      value.source === "extraction" &&
+      (!value.jobId || !value.sourceUrl || !value.retrievedAt)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Extraction provenance requires job, source URL and retrieval time.",
+      });
     }
   });
 
-export const knowledgeFieldSchema = z.object({ value: z.string().max(8000), provenance: provenanceSchema }).strict();
+export const knowledgeFieldSchema = z
+  .object({ value: z.string().max(8000), provenance: provenanceSchema })
+  .strict();
 
-export function normalizeRule(text: string): { text: string; normalizedText: string } {
+export function normalizeRule(text: string): {
+  text: string;
+  normalizedText: string;
+} {
   const displayText = text.trim();
   return {
     text: displayText,
-    normalizedText: displayText.normalize("NFC").replace(/\s+/gu, " ").toLocaleLowerCase("und"),
+    normalizedText: displayText
+      .normalize("NFC")
+      .replace(/\s+/gu, " ")
+      .toLocaleLowerCase("und"),
   };
 }
 
-export function pronunciationFingerprint(text: string, audio: { assetId: string; version: string } | null): string {
+export function pronunciationFingerprint(
+  text: string,
+  audio: { assetId: string; version: string } | null,
+): string {
   return JSON.stringify([text, audio?.assetId ?? null, audio?.version ?? null]);
+}
+
+export function savePronunciation(
+  _current: BrandProfile["pronunciation"],
+  actorId: string,
+  text: string,
+  audio: { assetId: string; version: string } | null,
+): BrandProfile["pronunciation"] {
+  return {
+    text: { value: text.trim(), provenance: { source: "user", actorId } },
+    audio,
+    confirmedFingerprint: null,
+    confirmedBy: null,
+    confirmedAt: null,
+  };
+}
+
+export function confirmPronunciation(
+  current: BrandProfile["pronunciation"],
+  actorId: string,
+  confirmedAt: string,
+): BrandProfile["pronunciation"] {
+  if (!current.text)
+    throw new TypeError("Save pronunciation text before confirming it.");
+  return {
+    ...current,
+    confirmedFingerprint: pronunciationFingerprint(
+      current.text.value,
+      current.audio,
+    ),
+    confirmedBy: actorId,
+    confirmedAt,
+  };
 }
 
 export function isValidCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
 }
 
 export function validateWebsite(value: string): string {
   const url = new URL(value);
-  if (!new Set(["http:", "https:"]).has(url.protocol) || url.username || url.password) {
-    throw new TypeError("Website must be a public HTTP or HTTPS URL without embedded credentials.");
+  if (
+    !new Set(["http:", "https:"]).has(url.protocol) ||
+    url.username ||
+    url.password
+  ) {
+    throw new TypeError(
+      "Website must be a public HTTP or HTTPS URL without embedded credentials.",
+    );
   }
-  const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
-  if (port !== 80 && port !== 443) throw new TypeError("Website may use only the default HTTP or HTTPS port.");
+  const port = url.port
+    ? Number(url.port)
+    : url.protocol === "https:"
+      ? 443
+      : 80;
+  if (port !== 80 && port !== 443)
+    throw new TypeError("Website may use only the default HTTP or HTTPS port.");
   return url.toString();
 }
 
@@ -148,7 +214,13 @@ export function createEmptyProfile(workspaceId: string): BrandProfile {
     fields: {},
     sellingMode: "products",
     serviceDescription: null,
-    pronunciation: { text: null, audio: null, confirmedFingerprint: null, confirmedBy: null, confirmedAt: null },
+    pronunciation: {
+      text: null,
+      audio: null,
+      confirmedFingerprint: null,
+      confirmedBy: null,
+      confirmedAt: null,
+    },
     rules: [],
     promotion: null,
     products: [],
