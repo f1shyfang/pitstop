@@ -12,6 +12,7 @@ import {
   PerformanceError,
   type PlanningHandoffPort,
 } from "../domain/contracts";
+import { cumulativeBoundaryDelta } from "../domain/cumulative";
 import { assertImportTime, parseBigintString } from "../domain/validation";
 import { type PerformanceQuery, withPerformanceTx } from "./database";
 import "./audit-registration";
@@ -270,14 +271,14 @@ export async function readAnalytics(
       "r.source_id = ANY($2::uuid[]) AND r.interval_start >= $3 AND r.interval_end <= $4";
     const revisions = await sql.unsafe(
       `SELECT r.id, r.source_id, r.logical_key, r.metric, r.definition_version, r.interval_start, r.interval_end,
-            r.observation_kind, r.value, r.amount_minor, r.currency, r.dimensions, r.provider_as_of,
+            r.observation_kind, r.counter_epoch, r.value, r.amount_minor, r.currency, r.dimensions, r.provider_as_of,
             h.revision_order
        FROM performance_metric_heads h
        JOIN performance_metric_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
       WHERE r.workspace_id=$1 AND ${sourceFilters}`,
       [context.workspaceId, sourceIds, query.from, query.to],
     );
-    const selected = revisions.filter((row) => {
+    const rawSelected = revisions.filter((row) => {
       const dimensions = row.dimensions as Record<string, unknown>;
       return (
         (!query.formatId || dimensions.formatId === query.formatId) &&
@@ -285,6 +286,102 @@ export async function readAnalytics(
         (!query.campaignId || dimensions.campaignId === query.campaignId)
       );
     });
+    const selected = rawSelected.filter(
+      (row) => row.observation_kind !== "cumulative",
+    ) as (typeof rawSelected)[number][];
+    const cumulativeSamples = new Map<string, (typeof rawSelected)[number]>();
+    for (const row of rawSelected.filter(
+      (item) => item.observation_kind === "cumulative",
+    )) {
+      const key = `${row.source_id}|${row.metric}|${row.definition_version}|${hash(row.dimensions)}`;
+      if (!cumulativeSamples.has(key)) cumulativeSamples.set(key, row);
+    }
+    for (const sample of cumulativeSamples.values()) {
+      const partition = hash(sample.dimensions);
+      const boundaryRows = await sql.unsafe(
+        `SELECT r.id,r.source_id,r.logical_key,r.metric,r.definition_version,r.interval_start,r.interval_end,
+                r.observation_kind,r.counter_epoch,r.value,r.amount_minor,r.currency,r.dimensions,r.provider_as_of,
+                h.revision_order
+         FROM performance_metric_heads h
+         JOIN performance_metric_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
+         WHERE r.workspace_id=$1 AND r.source_id=$2 AND r.metric=$3
+           AND r.observation_kind='cumulative' AND r.definition_version=$4
+           AND r.interval_end IN ($5,$6)`,
+        [
+          context.workspaceId,
+          sample.source_id,
+          sample.metric,
+          sample.definition_version,
+          query.from,
+          query.to,
+        ],
+      );
+      const matchingBoundaries = boundaryRows.filter(
+        (row) => hash(row.dimensions) === partition,
+      );
+      const baselineRows = matchingBoundaries.filter(
+        (row) => new Date(row.interval_end).getTime() === query.from.getTime(),
+      );
+      const endpointRows = matchingBoundaries.filter(
+        (row) => new Date(row.interval_end).getTime() === query.to.getTime(),
+      );
+      const result = cumulativeBoundaryDelta({
+        metric: String(sample.metric),
+        from: query.from,
+        to: query.to,
+        baseline:
+          baselineRows.length === 1
+            ? {
+                intervalEnd: new Date(baselineRows[0].interval_end),
+                counterEpoch: baselineRows[0].counter_epoch
+                  ? String(baselineRows[0].counter_epoch)
+                  : null,
+                value:
+                  baselineRows[0].value === null
+                    ? null
+                    : String(baselineRows[0].value),
+                amountMinor:
+                  baselineRows[0].amount_minor === null
+                    ? null
+                    : String(baselineRows[0].amount_minor),
+                currency: baselineRows[0].currency
+                  ? String(baselineRows[0].currency)
+                  : null,
+              }
+            : undefined,
+        endpoint:
+          endpointRows.length === 1
+            ? {
+                intervalEnd: new Date(endpointRows[0].interval_end),
+                counterEpoch: endpointRows[0].counter_epoch
+                  ? String(endpointRows[0].counter_epoch)
+                  : null,
+                value:
+                  endpointRows[0].value === null
+                    ? null
+                    : String(endpointRows[0].value),
+                amountMinor:
+                  endpointRows[0].amount_minor === null
+                    ? null
+                    : String(endpointRows[0].amount_minor),
+                currency: endpointRows[0].currency
+                  ? String(endpointRows[0].currency)
+                  : null,
+              }
+            : undefined,
+      });
+      selected.push({
+        ...sample,
+        interval_start: query.from,
+        interval_end: query.to,
+        observation_kind: "interval",
+        value: result.value,
+        amount_minor: result.amountMinor,
+        currency: result.currency ?? sample.currency,
+        cumulativeBoundaryUnavailable:
+          result.value === null && result.amountMinor === null,
+      });
+    }
     const overlap = selected.some((row, index) =>
       selected.some(
         (other, otherIndex) =>
@@ -344,7 +441,12 @@ export async function readAnalytics(
             row.dimensions_hash === hash({}),
         );
         const cumulativeSources = new Set(
-          sourceMetric.some((row) => row.observation_kind === "cumulative")
+          rawSelected.some(
+            (row) =>
+              row.source_id === source.id &&
+              row.metric === metric &&
+              row.observation_kind === "cumulative",
+          )
             ? [source.id]
             : [],
         );
@@ -405,7 +507,7 @@ export async function readAnalytics(
           reason: "incompatible_definitions",
           definitions,
         };
-      if (values.some((row) => row.observation_kind === "cumulative"))
+      if (values.some((row) => row.cumulativeBoundaryUnavailable))
         return {
           metric,
           value: null,
@@ -509,7 +611,10 @@ export async function readAnalytics(
       currency: row.currency,
       amountMinor: row.amount_minor === null ? null : String(row.amount_minor),
       definition: row.definition_version,
-      provenance: "provider_revision",
+      provenance:
+        row.cumulativeBoundaryUnavailable === undefined
+          ? "provider_revision"
+          : "cumulative_boundary_delta",
       revision: String(row.revision_order),
     }));
     const unmapped = selected.reduce(
@@ -1810,8 +1915,8 @@ export async function persistProviderPage(input: {
         continue;
       }
       const [revision] = await sql`INSERT INTO performance_metric_revisions
-        (workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,value,amount_minor,currency,dimensions,provider_as_of)
-        VALUES(${input.workspaceId},${input.sourceId},${observation.logicalKey},${observation.revisionKey},${observation.revisionOrder},${observation.payloadHash},${observation.metric},${observation.definitionVersion},${new Date(observation.intervalStart)},${new Date(observation.intervalEnd)},${observation.kind},${observation.value},${observation.amountMinor},${observation.currency},${sql.json(observation.dimensions)},${new Date(observation.providerAsOf)}) RETURNING id`;
+        (workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,counter_epoch,value,amount_minor,currency,dimensions,provider_as_of)
+        VALUES(${input.workspaceId},${input.sourceId},${observation.logicalKey},${observation.revisionKey},${observation.revisionOrder},${observation.payloadHash},${observation.metric},${observation.definitionVersion},${new Date(observation.intervalStart)},${new Date(observation.intervalEnd)},${observation.kind},${observation.counterEpoch ?? null},${observation.value},${observation.amountMinor},${observation.currency},${sql.json(observation.dimensions)},${new Date(observation.providerAsOf)}) RETURNING id`;
       const [head] =
         await sql`SELECT h.revision_order,r.payload_hash FROM performance_metric_heads h
           JOIN performance_metric_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id

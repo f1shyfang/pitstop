@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { sql as drizzleSql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
@@ -11,6 +12,7 @@ import { signSourceImport } from "../domain/source-import-signature";
 import { createPerformanceHandlers } from "../presentation/handlers";
 import { performanceSignedImportRoute } from "../presentation/signed-import-route";
 import { runPerformanceHandlerInTransaction } from "./identity-runtime";
+import { performancePlanningHandoff } from "./planning-adapter";
 import {
   claimAttributionJob,
   completeAttributionJob,
@@ -72,6 +74,8 @@ integration("performance Postgres repository integration", () => {
   afterAll(async () => {
     if (setupSql) {
       for (const workspaceId of workspaces) {
+        await setupSql`DELETE FROM planning_recommendation_receipts WHERE workspace_id=${workspaceId}`;
+        await setupSql`DELETE FROM planning_campaigns WHERE workspace_id=${workspaceId}`;
         await setupSql`DELETE FROM performance_history_coverage WHERE workspace_id=${workspaceId}`;
         await setupSql`DELETE FROM performance_token_history_epochs WHERE workspace_id=${workspaceId}`;
         await setupSql`DELETE FROM performance_retention_jobs WHERE workspace_id=${workspaceId}`;
@@ -108,6 +112,44 @@ integration("performance Postgres repository integration", () => {
     });
     expect(result.sources).toHaveLength(1);
     expect(result.sources[0].workspace_id).toBe(workspaceId);
+  });
+
+  it("subtracts exact same-epoch cumulative metric boundaries", async () => {
+    const workspaceId = randomUUID();
+    const sourceId = randomUUID();
+    const baselineId = randomUUID();
+    const endpointId = randomUUID();
+    const sql = getTestSql();
+    workspaces.push(workspaceId);
+    const from = new Date("2026-01-01T00:00:00.000Z");
+    const to = new Date("2026-01-02T00:00:00.000Z");
+    await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,capabilities)
+      VALUES(${sourceId},${workspaceId},'cumulative-source','youtube','active',${sql.json({ metrics: ["views"] })})`;
+    await sql`INSERT INTO performance_metric_revisions
+      (id,workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,
+       interval_start,interval_end,observation_kind,counter_epoch,value,amount_minor,currency,dimensions,provider_as_of)
+      VALUES(${baselineId},${workspaceId},${sourceId},'account:views:baseline','revision-1',1,${"e".repeat(64)},'views','views-v1',
+        ${new Date("2025-12-31T00:00:00.000Z")},${from},'cumulative','counter-epoch-1',100,NULL,NULL,'{}'::jsonb,${from}),
+       (${endpointId},${workspaceId},${sourceId},'account:views:endpoint','revision-1',1,${"f".repeat(64)},'views','views-v1',
+        ${from},${to},'cumulative','counter-epoch-1',150,NULL,NULL,'{}'::jsonb,${to})`;
+    await sql`INSERT INTO performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order)
+      VALUES(${workspaceId},${sourceId},'account:views:baseline',${baselineId},1),
+            (${workspaceId},${sourceId},'account:views:endpoint',${endpointId},1)`;
+    const dimensionsHash = createHash("sha256").update("{}").digest("hex");
+    await sql`INSERT INTO performance_coverage_segments
+      (workspace_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,revision_epoch,verified_at,complete,baseline_available)
+      VALUES(${workspaceId},${sourceId},'views','views-v1',${dimensionsHash},${from},${to},1,now(),true,true)`;
+
+    const result = await readAnalytics(context(workspaceId), { from, to });
+    expect(result.totals.find((item) => item.metric === "views")).toMatchObject(
+      {
+        value: "50",
+        reason: null,
+      },
+    );
+    expect(result.series).toEqual([
+      expect.objectContaining({ metric: "views", value: "50" }),
+    ]);
   });
 
   it("serializes concurrent first deliveries with different request keys and replays aged idempotency records", async () => {
@@ -455,6 +497,100 @@ integration("performance Postgres repository integration", () => {
       "dismissed",
     );
     expect(dismissed.state).toBe("dismissed");
+  });
+
+  it("writes and replays the real Planning receipt inside the Identity AppTx", async () => {
+    const workspaceId = randomUUID();
+    const userId = randomUUID();
+    const sourceId = randomUUID();
+    const metricId = randomUUID();
+    const learningId = randomUUID();
+    const sql = getTestSql();
+    workspaces.push(workspaceId);
+    identityWorkspaces.push({ workspaceId, userId });
+    await sql`INSERT INTO users(id,clerk_user_id,email)
+      VALUES(${userId},${`planning-owner-${userId}`},${`planning-${userId}@example.test`})`;
+    await sql`INSERT INTO identity_workspaces(id,name,owner_user_id)
+      VALUES(${workspaceId},'Performance Planning test',${userId})`;
+    await sql`INSERT INTO identity_memberships(workspace_id,user_id)
+      VALUES(${workspaceId},${userId})`;
+    const from = new Date("2026-03-01T00:00:00.000Z");
+    const to = new Date("2026-03-02T00:00:00.000Z");
+    await sql`INSERT INTO performance_sources(id,workspace_id,source_key,provider,state,capabilities)
+      VALUES(${sourceId},${workspaceId},'planning-evidence-source','youtube','active',${sql.json({ metrics: ["impressions"] })})`;
+    await sql`INSERT INTO performance_metric_revisions
+      (id,workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,
+       interval_start,interval_end,observation_kind,value,amount_minor,currency,dimensions,provider_as_of)
+      VALUES(${metricId},${workspaceId},${sourceId},'youtube:planning:impressions','revision-1',1,${"a".repeat(64)},'impressions','impressions-v1',
+        ${from},${to},'interval',1200,NULL,NULL,'{}'::jsonb,now())`;
+    await sql`INSERT INTO performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order)
+      VALUES(${workspaceId},${sourceId},'youtube:planning:impressions',${metricId},1)`;
+    const dimensionsHash = createHash("sha256").update("{}").digest("hex");
+    await sql`INSERT INTO performance_coverage_segments
+      (workspace_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,revision_epoch,verified_at,complete,baseline_available)
+      VALUES(${workspaceId},${sourceId},'impressions','impressions-v1',${dimensionsHash},${from},${to},1,now(),true,false)`;
+    await sql`INSERT INTO performance_learnings(id,workspace_id,canonical_query,policy_version,evidence_revision_ids,evidence_hash,numerator,denominator,status)
+      VALUES(${learningId},${workspaceId},${sql.json({ from: from.toISOString(), to: to.toISOString(), platform: "youtube", dimension: "campaignId", winner: "segment-a" })},'test',
+        ${sql.array([metricId])}::uuid[],${"b".repeat(64)},20,1200,'ready')`;
+
+    const actor = {
+      userId,
+      clerkUserId: `planning-owner-${userId}`,
+      sessionId: `planning-session-${userId}`,
+    } as unknown as Actor;
+    const result = await withWorkspaceMutation(
+      actor,
+      workspaceId,
+      "owner",
+      async (transaction, workspaceContext) => {
+        const performanceContext: PerformanceActorContext = {
+          ...context(workspaceId, userId),
+          transaction,
+          workspaceContext,
+        };
+        const proposal = await proposeDecision(performanceContext, learningId);
+        const handedOff = await transitionDecision(
+          performanceContext,
+          String(proposal.id),
+          1,
+          "accepted",
+          performancePlanningHandoff,
+        );
+        expect(handedOff.state).toBe("handed_off");
+        expect(handedOff.replayed).toBe(false);
+        const [outbox] = await transaction.execute(
+          drizzleSql`SELECT request_key,payload,evidence_hash,authorization_version,acknowledgment_id
+            FROM performance_handoff_outbox WHERE workspace_id=${workspaceId} AND decision_id=${proposal.id}`,
+        );
+        expect(outbox).toBeTruthy();
+        const replay = await performancePlanningHandoff.acceptRecommendation({
+          transaction,
+          context: workspaceContext,
+          command: {
+            requestKey: String(outbox.request_key),
+            payload: outbox.payload as {
+              recommendationId: string;
+              sourceVersion: string;
+              draft: { objectiveText?: string };
+            },
+            evidenceHash: String(outbox.evidence_hash),
+            authorizationVersion: Number(outbox.authorization_version),
+          },
+        });
+        return {
+          ...handedOff,
+          decisionId: String(proposal.id),
+          replay,
+          expectedAck: outbox.acknowledgment_id,
+        };
+      },
+    );
+    expect(result.replay.acknowledgmentId).toBe(result.expectedAck);
+    expect(result.replay.replayed).toBe(true);
+    const [receipts] =
+      await sql`SELECT count(*)::int AS count FROM planning_recommendation_receipts
+      WHERE workspace_id=${workspaceId} AND request_key=${result.decisionId}`;
+    expect(receipts.count).toBe(1);
   });
 
   it("claims attribution work once and persists disabled-consent evidence against the current conversion head", async () => {

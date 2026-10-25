@@ -32,6 +32,8 @@ type PerformanceConnectionLookupPort = {
 
 `ProviderConnection` is exported by `infrastructure/provider-adapter.ts` with fields `sourceId`, `provider`, `externalAccountId`, `accessToken`, optional `apiVersion`, and optional `reportingTimeZone`. Performance exports `createPublishingPerformanceConnectionLookup(accounts)` from `infrastructure/publishing-connection.ts`, which adapts Publishing's `PerformanceAccountPort.resolve(tx, PublishingOwnerContext, {sourceId})`, retaining the genuine fenced service context and rejecting incomplete provider bindings. Publishing's current branch declares `PublishingOwnerPorts.performance` as a nullable slot and the port's result includes provider, external account ID, access token, API version and reporting timezone; no resolver implementation/runtime binding is present in that branch snapshot. `unavailablePerformanceConnections()` therefore remains the production job handler default until Publishing supplies that implementation and wires the slot. Provider adapters themselves are implemented for Meta Graph Insights and YouTube Analytics with deterministic protocol tests.
 
+`ProviderObservation.counterEpoch` is an optional opaque value for cumulative counters. A provider adapter must keep it stable for a continuous counter and change it when the provider resets that counter. Performance computes a cumulative delta only from exact query-start and query-end snapshots with the same provider, metric, definition, dimensions, currency and epoch; missing boundaries, mismatched epochs and negative deltas remain unknown. Current Meta and YouTube adapters return interval observations and do not claim cumulative support.
+
 Performance exports `PerformancePlacementPort` from `domain/contracts.ts`:
 
 ```ts
