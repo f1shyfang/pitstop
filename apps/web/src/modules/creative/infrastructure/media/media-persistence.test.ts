@@ -37,19 +37,31 @@ describe("workspace scoped media collections and persona base review", () => {
       const [media1, media2] = ["00000000-0000-4000-8000-000000000011", "00000000-0000-4000-8000-000000000012"];
       for (const [id, version] of [[media1, 4], [media2, 2]] as const) {
         await database.query(
-          `INSERT INTO creative_media (id,workspace_id,created_by,object_key,storage_version,reservation_id,context,declared_bytes,byte_size,mime,checksum_sha256,status,expires_at,version)
-           VALUES ($1,$2,$3,$4,'obj-v1','quota-1','library',9,9,'image/png',repeat('a',64),'ready',now()+interval '1 hour',$5)`,
-          [id, ws, actor, `private/${id}`, version],
+          `INSERT INTO creative_media (id,workspace_id,created_by,object_key,storage_version,reservation_id,context,declared_bytes,byte_size,mime,checksum_sha256,width,height,status,upload_state,quota_state,expires_at,version)
+           VALUES ($1,$2,$3,$4,'obj-v1','quota-1',$6,9,9,'image/png',repeat('a',64),100,100,'ready','complete','committed',now()+interval '1 hour',$5)`,
+          [id, ws, actor, `private/${id}`, version, id === media1 ? "persona_base" : "library"],
         );
       }
 
       const uploadId = "00000000-0000-4000-8000-000000000021";
-      await transaction(async (tx) => createPostgresMediaUploadRepository(tx).createStaging({ workspaceId: ws, actorId: actor, uploadId, objectKey: "private/staged", context: "persona_base", declaredBytes: 100, reservationId: "upload-reservation", expiresAt: new Date(Date.now() + 60_000) }));
+      await transaction(async (tx) => {
+        const uploads = createPostgresMediaUploadRepository(tx);
+        await uploads.createIntent({ workspaceId: ws, actorId: actor, uploadId, objectKey: "private/staged", context: "persona_base", declaredBytes: 100, reservationKey: `creative:upload:${uploadId}`, expiresAt: new Date(Date.now() + 60_000) });
+        await uploads.markReserved({ workspaceId: ws, uploadId, reservationId: "upload-reservation" });
+        await uploads.markMultipartCreating({ workspaceId: ws, uploadId });
+        await uploads.markUploadStaging({ workspaceId: ws, uploadId, uploadTokenHash: "c".repeat(64), multipartUploadId: "multipart-1", partSize: 8_388_608, expectedParts: 1 });
+      });
       expect(await transaction((tx) => createPostgresMediaUploadRepository(tx).getStaging({ workspaceId: otherWs, uploadId }))).toBeNull();
       await transaction(async (tx) => {
         const uploads = createPostgresMediaUploadRepository(tx);
-        expect(await uploads.claimFinalize({ workspaceId: ws, uploadId })).toBe(true);
-        await uploads.markReady({ workspaceId: ws, uploadId, byteSize: 100, mime: "image/png", checksumSha256: "b".repeat(64), width: 10, height: 10, storageVersion: "verified-version-1" });
+        await tx.unsafe(`UPDATE creative_media SET recovery_lease_token=$3,recovery_lease_until=$4,recovery_fence=recovery_fence+1 WHERE workspace_id=$1 AND id=$2`, [ws, uploadId, "00000000-0000-4000-8000-000000000098", new Date(Date.now() + 60_000)]);
+        expect(await uploads.claimFinalize({ workspaceId: ws, uploadId, uploadTokenHash: "c".repeat(64), leaseToken: "00000000-0000-4000-8000-000000000097", leaseUntil: new Date(Date.now() + 60_000) })).toBeNull();
+        await tx.unsafe(`UPDATE creative_media SET recovery_lease_token=NULL,recovery_lease_until=NULL WHERE workspace_id=$1 AND id=$2`, [ws, uploadId]);
+        const lease = await uploads.claimFinalize({ workspaceId: ws, uploadId, uploadTokenHash: "c".repeat(64), leaseToken: "00000000-0000-4000-8000-000000000099", leaseUntil: new Date(Date.now() + 60_000) });
+        expect(lease).toMatchObject({ fence: 2 });
+        if (!lease) throw new Error("Expected finalize lease.");
+        await uploads.recordVerified({ workspaceId: ws, uploadId, byteSize: 100, mime: "image/png", checksumSha256: "b".repeat(64), width: 10, height: 10, storageVersion: "verified-version-1", lease });
+        await uploads.markReady({ workspaceId: ws, uploadId, byteSize: 100, mime: "image/png", checksumSha256: "b".repeat(64), width: 10, height: 10, storageVersion: "verified-version-1", lease });
       });
       expect(await transaction((tx) => createPostgresMediaUploadRepository(tx).getStaging({ workspaceId: ws, uploadId }))).toMatchObject({ status: "ready", byteSize: 100, reservationId: "upload-reservation" });
       const { rows: [storageVersionRow] } = await database.query<{ storage_version: string }>(
@@ -85,6 +97,39 @@ describe("workspace scoped media collections and persona base review", () => {
       expect(changedTraits.baseReviewedAt).toBeNull();
       await expect(transaction((tx) => createPersonaService(createPostgresPersonaRepository(tx)).confirmBase({ workspaceId: ws, actorId: actor }, { personaId: persona.id, expectedVersion: 3, mediaId: media1, mediaVersion: 3 }))).rejects.toMatchObject({ message: expect.stringContaining("changed") });
       await expect(transaction((tx) => createPersonaService(createPostgresPersonaRepository(tx)).get({ workspaceId: otherWs }, persona.id))).rejects.toMatchObject({ message: "Persona not found." });
+
+      const reviewed = await transaction((tx) => createPostgresPersonaRepository(tx).confirmBase({ workspaceId: ws, actorId: actor, personaId: persona.id, expectedVersion: 3, mediaId: media1, mediaVersion: 4 }));
+      const { rows: [quote] } = await database.query<{ id: string }>(
+        `INSERT INTO creative_quotes(workspace_id,actor_id,operation,input_snapshot,input_hash,expires_at)
+         VALUES ($1,$2,'persona_training','{}'::jsonb,repeat('c',64),now()+interval '1 hour') RETURNING id`,
+        [ws, actor],
+      );
+      const trainingJobId = "00000000-0000-4000-8000-000000000230";
+      await database.query(
+        `INSERT INTO creative_jobs(id,workspace_id,actor_id,quote_id,operation,input_snapshot,input_hash,idempotency_key,request_hash,provider_client_ref)
+         VALUES ($1,$2,$3,$4,'persona_training','{}'::jsonb,repeat('d',64),'persona-test-idem','persona-test-request','creative:persona-test')`,
+        [trainingJobId, ws, actor, quote.id],
+      );
+      const source = await transaction((tx) => createPostgresPersonaRepository(tx).getTrainingSource({ workspaceId: ws, personaId: persona.id, expectedVersion: reviewed.version, baseMediaId: media1, baseMediaVersion: 4 }));
+      expect(source).toMatchObject({ persona: { id: persona.id, version: reviewed.version, baseMediaId: media1 }, baseMedia: { id: media1, version: 4, objectKey: `private/${media1}`, storageVersion: "obj-v1" } });
+      const started = await transaction((tx) => createPostgresPersonaRepository(tx).markTrainingStarted({ workspaceId: ws, personaId: persona.id, expectedVersion: reviewed.version, baseMediaId: media1, baseMediaVersion: 4, trainingJobId }));
+      expect(started.version).toBe(reviewed.version + 1);
+      const mediaRef = { objectKey: `creative/private/${ws}/objects/training-output`, objectVersion: "private-version-v1", checksumSha256: "e".repeat(64), byteSize: 4096, mime: "application/octet-stream" };
+      const ready = await transaction((tx) => createPostgresPersonaRepository(tx).markTrainingReady({
+        workspaceId: ws, personaId: persona.id, expectedVersion: started.version, baseMediaId: media1, baseMediaVersion: 4, trainingJobId,
+        artifact: {
+          provider: "replicate", model: "training-model", destination: "private-destination", trainedVersionId: "trained-v1",
+          sourceModelVersion: "source-v1", trainingPolicyVersion: "policy-v1", personaId: persona.id,
+          personaVersion: reviewed.version, baseMediaId: media1, baseMediaVersion: 4,
+          artifact: mediaRef, dataset: { ...mediaRef, objectKey: `creative/private/${ws}/objects/training-dataset` },
+        },
+      }));
+      expect(ready.version).toBe(started.version + 1);
+      const publicPersona = await transaction((tx) => createPostgresPersonaRepository(tx).get({ workspaceId: ws, personaId: persona.id }));
+      expect(publicPersona).toMatchObject({ trainingStatus: "ready", baseMediaId: media1 });
+      expect(publicPersona).not.toHaveProperty("trainingJobId");
+      expect(publicPersona).not.toHaveProperty("trainingArtifact");
+      await expect(transaction((tx) => createPostgresPersonaRepository(tx).markTrainingFailed({ workspaceId: ws, personaId: persona.id, expectedVersion: started.version, baseMediaId: media1, baseMediaVersion: 4, trainingJobId, reasonCode: "provider_failed" }))).rejects.toMatchObject({ message: expect.stringContaining("changed") });
     } finally {
       await database.close();
     }

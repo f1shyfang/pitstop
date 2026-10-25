@@ -39,6 +39,7 @@ export type CreativePrincipal = {
 /** Query surface bound to the shared Identity workspace transaction. */
 export interface CreativeTransaction {
   unsafe<T extends Record<string, unknown>>(query: string, values?: readonly unknown[]): Promise<T[]>;
+  audit?(event: { action: string; targetType: string; targetId: string; metadata?: Record<string, unknown> }): Promise<void>;
 }
 
 export type CreativeRecord = {
@@ -50,18 +51,29 @@ export type CreativeRecord = {
   origin: Record<string, unknown>;
   version: number;
   createdAt: string;
+  updatedAt?: string;
+  latestJob?: { id: string; executionState: string; settlementState: string; hasVerifiedOutput: boolean } | null;
 };
 
 export type CreativeVariantRecord = {
   id: string;
   creativeId: string;
   parentVariantId: string | null;
-  lifecycle: "draft";
+  lifecycle: "draft" | "queued" | "running" | "ready" | "failed" | "archived";
   input: Record<string, unknown>;
   inputHash: string;
   scriptId: string | null;
   createdAt: string;
+  version?: number;
+  submittedInput?: Record<string, unknown> | null;
+  resultManifest?: Record<string, unknown> | null;
+  script?: { id: string; revision: number; language: string; body: Record<string, unknown> } | null;
+  annotation?: { revisionId: string; revision: number; caption: string; feedback: string | null; headVersion: number; createdAt: string } | null;
+  job?: { id: string; executionState: string; settlementState: string } | null;
 };
+
+export type CreativeListQuery = { limit: number; search?: string; kind?: "image" | "video" | "slideshow"; formatKey?: string; cursor?: { createdAt: string; id: string } };
+export type CreativeListResult = { creatives: CreativeRecord[]; nextCursor: { createdAt: string; id: string } | null };
 
 export interface CreativeRepository {
   createCreative(
@@ -70,7 +82,10 @@ export interface CreativeRepository {
     input: CreateCreative,
   ): Promise<CreativeRecord>;
   updateCreativeTitle(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string, expectedVersion: number, title: string): Promise<CreativeRecord | null>;
-  listCreatives(tx: CreativeTransaction, principal: CreativePrincipal, limit: number): Promise<CreativeRecord[]>;
+  getCreative(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string): Promise<CreativeRecord | null>;
+  archiveCreative(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string, expectedVersion: number): Promise<CreativeRecord | null>;
+  listVariants(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string): Promise<CreativeVariantRecord[] | null>;
+  listCreatives(tx: CreativeTransaction, principal: CreativePrincipal, query: CreativeListQuery): Promise<CreativeListResult>;
   createVariant(
     tx: CreativeTransaction,
     principal: CreativePrincipal,

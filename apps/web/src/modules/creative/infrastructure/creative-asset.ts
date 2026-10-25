@@ -29,7 +29,13 @@ const IMAGE_CONTEXTS = new Set([
   "product_image",
   "slideshow_member",
 ]);
-const VIDEO_CONTEXTS = new Set(["library", "composer", "custom", "demo_video"]);
+const VIDEO_CONTEXTS = new Set([
+  "library",
+  "composer",
+  "custom",
+  "demo_video",
+  "generated_output",
+]);
 
 export type CreativeAssetConstraint = {
   allowedMimeTypes: readonly string[];

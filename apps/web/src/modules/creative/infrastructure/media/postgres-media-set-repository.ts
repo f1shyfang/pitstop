@@ -124,5 +124,18 @@ export function createPostgresMediaSetRepository(sql: MediaSql): MediaSetReposit
         if (!updated) throw new MediaSetConflictError("Set changed; reload before saving.");
         return { id: updated.id, name: updated.name, mediaType: updated.media_type, version: Number(updated.version), members: verified.map((m, position) => ({ mediaId: m.id, mediaVersion: m.version, position } satisfies MediaSetMember)) };
     },
+
+    async archive(input) {
+      const rows = await sql.unsafe<{ id: string }>(
+        `UPDATE creative_sets SET archived_at = now(), version = version + 1, updated_at = now()
+          WHERE workspace_id = $1 AND id = $2 AND version = $3 AND archived_at IS NULL RETURNING id`,
+        [input.workspaceId, input.setId, input.expectedVersion],
+      );
+      if (rows.length !== 1) {
+        const [existing] = await sql.unsafe<{ id: string }>(`SELECT id FROM creative_sets WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL`, [input.workspaceId, input.setId]);
+        if (!existing) throw new MediaSetNotFoundError("Set not found.");
+        throw new MediaSetConflictError("Set changed; reload before archiving.");
+      }
+    },
   };
 }

@@ -18,6 +18,7 @@ export interface MediaSetRepository {
   list(input: { workspaceId: string; limit: number }): Promise<MediaSet[]>;
   get(input: { workspaceId: string; setId: string }): Promise<MediaSet | null>;
   replaceMembers(input: { workspaceId: string; actorId: string; setId: string; expectedVersion: number; members: MediaSetMember[]; name?: string }): Promise<MediaSet>;
+  archive(input: { workspaceId: string; setId: string; expectedVersion: number }): Promise<void>;
 }
 
 function validate(input: { name?: string; members?: MediaSetMember[] }) {
@@ -51,6 +52,10 @@ export function createMediaSetService(repository: MediaSetRepository) {
       if (input.name !== undefined) validate({ name: input.name });
       validate({ members: input.members });
       return repository.replaceMembers({ ...principal, ...input, name: input.name?.trim() });
+    },
+    async archive(principal: { workspaceId: string }, input: { setId: string; expectedVersion: number }) {
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) throw new MediaSetValidationError("A valid set version is required.");
+      return repository.archive({ workspaceId: principal.workspaceId, ...input });
     },
   };
 }

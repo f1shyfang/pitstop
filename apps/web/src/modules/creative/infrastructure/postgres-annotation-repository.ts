@@ -55,6 +55,7 @@ export const postgresAnnotationRepository: AnnotationRepository = {
       [principal.workspaceId, variantId, snapshot.expectedVersion, revision.id],
     );
     if (!updated) throw new AnnotationConflictError();
+    await tx.audit?.({ action: "annotation.revised", targetType: "annotation", targetId: revision.id });
     return {
       revisionId: revision.id,
       revision: revisionNumber,

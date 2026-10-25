@@ -32,6 +32,7 @@ export const generationRequestSchema = z
     prompt: z.string().trim().min(1).max(10_000),
     options: generationOptionsSchema.default({}),
     scriptRevisionId: z.string().uuid().optional(),
+    annotationRevisionId: z.string().uuid().optional(),
     brandRef: versionedRefSchema.optional(),
     briefRef: versionedRefSchema.optional(),
     inspiration: z.array(z.object({
@@ -68,6 +69,7 @@ export interface GenerationAccessPort {
 
 export interface GenerationCapabilityPort {
   resolve(input: { workspaceId: string; operation: GenerationRequest["operation"]; formatKey: string; modeKey: GenerationRequest["modeKey"]; model: string }): Promise<{ enabled: boolean; version: string; reason?: string }>;
+  list?(): Promise<Array<{ formatKey: string; modeKey: string; available: boolean; reason?: string; models: Array<{ id: string; label: string; operation: "image" | "video" }>; options: string[] }>>;
 }
 
 export interface GenerationBillingPort {
@@ -107,10 +109,18 @@ export interface GenerationRepository {
   finishWork(input: { workId: string; leaseToken: string }): Promise<void>;
   rescheduleWork(input: { workId: string; leaseToken: string; delayMs: number; errorCode: string }): Promise<void>;
   getJob(jobId: string): Promise<GenerationJob | null>;
+  getClaimedJob?(input: { jobId: string; leaseToken: string }): Promise<GenerationJob | null>;
+  markReserveIntent(input: { jobId: string; leaseToken: string }): Promise<void>;
+  markReserveDenied(input: { jobId: string; leaseToken: string }): Promise<void>;
   markReserved(input: { jobId: string; reservationId: string; leaseToken: string }): Promise<void>;
   markReserveUnknown(input: { jobId: string; leaseToken: string }): Promise<void>;
   markProvider(input: { jobId: string; leaseToken: string; externalId?: string; state: "submitting" | "running" | "reconciling" | "failed_definitive" }): Promise<void>;
   markVerifiedAndQueueCapture(input: { jobId: string; leaseToken: string; manifest: Record<string, unknown> }): Promise<void>;
+  recordMaterializationIntent(input: { jobId: string; leaseToken: string; index: number; intent: Record<string, unknown> }): Promise<void>;
+  recordMaterializedOutput(input: { jobId: string; leaseToken: string; index: number; objectKey: string; objectVersion: string }): Promise<void>;
+  markOutputFailed(input: { jobId: string; leaseToken: string; errorCode: string }): Promise<void>;
+  markOutputQuotaIntent(input: { jobId: string; leaseToken: string; reservationKey: string; reserveBytes: number }): Promise<void>;
+  setOutputQuotaState(input: { jobId: string; leaseToken: string; state: "reserved" | "unknown" | "commit_pending" | "committed" | "release_pending" | "released"; reservationId?: string }): Promise<void>;
   markCaptured(input: { jobId: string; leaseToken: string }): Promise<void>;
   markReleased(input: { jobId: string; leaseToken: string }): Promise<void>;
   markSettlementUnknown(input: { jobId: string; leaseToken: string }): Promise<void>;
@@ -131,17 +141,27 @@ export type GenerationJob = {
   reservationId: string | null;
   executionState: string;
   settlementState: string;
+  resultManifest: Record<string, unknown> | null;
+  materializationIntents?: Record<string, Record<string, unknown>>;
+  reserveIntentAt?: Date | string | null;
+  runnerAuthority?: "member" | "reconciliation";
+  outputQuotaReservationId?: string | null;
+  outputQuotaKey?: string | null;
+  outputQuotaBytes?: number | null;
+  outputQuotaState?: string;
 };
 
 export type GenerationWorkItem = {
   id: string;
   workspaceId: string;
   jobId: string;
-  kind: "reserve" | "dispatch" | "capture" | "release" | "reconcile";
+  kind: "reserve" | "dispatch" | "capture" | "release" | "reconcile" | "cleanup";
 };
 
 export interface OutputMaterializer {
-  verifyAndStore(input: { workspaceId: string; jobId: string; provider: GenerationProvider; outputUrls: string[] }): Promise<Record<string, unknown>>;
+  verifyAndStore(input: { workspaceId: string; actorId: string; jobId: string; operation: "image" | "video"; provider: GenerationProvider; outputUrls: string[]; outputQuotaReservationId: string; outputQuotaKey: string; deadlineAt?: number; recordIntent(index: number, intent: Record<string, unknown>): Promise<void>; recordStored(index: number, objectKey: string, objectVersion: string): Promise<void>; recordQuotaState(state: "commit_pending" | "committed"): Promise<void> }): Promise<Record<string, unknown>>;
+  cleanup?(input: { workspaceId: string; jobId: string; intents: Record<string, Record<string, unknown>>; outputQuotaReservationId?: string; outputQuotaKey?: string; outputQuotaState: string; recordIntent(index: number, intent: Record<string, unknown>): Promise<void>; recordQuotaState(state: "release_pending" | "released"): Promise<void> }): Promise<void>;
+  issueRead?(input: { workspaceId: string; manifest: Record<string, unknown>; ttlSeconds: number }): Promise<Array<Record<string, unknown>>>;
 }
 
 export class GenerationUnavailableError extends Error {
@@ -156,15 +176,23 @@ export class GenerationValidationError extends Error {
   constructor(message: string) { super(message); this.name = "GenerationValidationError"; }
 }
 
+export class OutputVerificationError extends Error {
+  constructor(readonly code: string) { super(code); this.name = "OutputVerificationError"; }
+}
+
 export function createGenerationService(dependencies: {
   repository: GenerationRepository;
   access: GenerationAccessPort;
   capabilities: GenerationCapabilityPort;
   billing: GenerationBillingPort;
+  outputMaterializer?: OutputMaterializer;
   now?: () => Date;
 }) {
   const now = dependencies.now ?? (() => new Date());
   return {
+    async listCapabilities() {
+      return dependencies.capabilities.list?.() ?? [];
+    },
     async prepareQuote(input: { tx: CreativeTransaction; workspaceId: string; actorId: string; request: GenerationRequest }) {
       if (input.request.operation === "persona_training") {
         throw new GenerationUnavailableError("Persona training is not enabled until its reviewed training adapter and settlement workflow are connected.");
@@ -195,6 +223,15 @@ export function createGenerationService(dependencies: {
       });
       if (!capability.enabled) throw new GenerationUnavailableError(capability.reason ?? "This format is not available.");
       const resolved = await dependencies.access.resolveAndAuthorize({ ...input, request: normalizedRequest });
+      if (normalizedRequest.variantId) {
+        const annotationRevisionId = resolved.canonicalInput.annotationRevisionId;
+        if (typeof annotationRevisionId !== "string" || !z.string().uuid().safeParse(annotationRevisionId).success) {
+          throw new GenerationValidationError("The selected variant has no exact annotation revision in the quote snapshot.");
+        }
+        if (normalizedRequest.annotationRevisionId && normalizedRequest.annotationRevisionId !== annotationRevisionId) {
+          throw new GenerationConflictError("The selected annotation revision changed; reload before quoting.");
+        }
+      }
       const snapshot = { ...resolved.canonicalInput, references: resolved.authorizedSources };
       const inputHash = hashCreativeInput(snapshot);
       return { workspaceId: input.workspaceId, actorId: input.actorId, request: normalizedRequest, snapshot, inputHash, capabilityVersion: capability.version };
@@ -253,6 +290,11 @@ export function createGenerationService(dependencies: {
       return dependencies.repository.getJobForWorkspace(input);
     },
 
+    async issueJobOutputs(job: GenerationJob) {
+      if (job.executionState !== "output_verified" || job.settlementState !== "captured" || !job.resultManifest || !dependencies.outputMaterializer?.issueRead) return [];
+      return dependencies.outputMaterializer.issueRead({ workspaceId: job.workspaceId, manifest: job.resultManifest, ttlSeconds: 300 });
+    },
+
     async cancelQueuedJob(input: { tx: CreativeTransaction; workspaceId: string; actorId: string; jobId: string }) {
       return dependencies.repository.cancelQueuedJob(input);
     },
@@ -262,6 +304,7 @@ export function createGenerationService(dependencies: {
 export function createGenerationRunner(dependencies: {
   repository: GenerationRepository;
   billing: GenerationBillingPort;
+  outputQuota?: import("./media-service").MediaQuotaPort;
   access: GenerationAccessPort;
   providerFor: (job: GenerationJob) => GenerationProvider | null;
   materializer: OutputMaterializer;
@@ -273,7 +316,7 @@ export function createGenerationRunner(dependencies: {
   return {
     async runBatch(limit = 10) {
       const due = await dependencies.repository.getDueWork(Math.max(1, Math.min(20, limit)));
-      const deadline = Date.now() + 28_000;
+      const deadline = Date.now() + 30_000;
       let completed = 0;
       let claimedCount = 0;
       for (const work of due) {
@@ -283,7 +326,7 @@ export function createGenerationRunner(dependencies: {
         if (!claimed) continue;
         claimedCount += 1;
         try {
-          await processWork(work, token);
+          await processWork(work, token, deadline);
           await dependencies.repository.finishWork({ workId: work.id, leaseToken: token });
           completed += 1;
         } catch (error) {
@@ -295,9 +338,25 @@ export function createGenerationRunner(dependencies: {
     },
   };
 
-  async function processWork(work: GenerationWorkItem, token: string) {
-    const job = await dependencies.repository.getJob(work.jobId);
+  async function processWork(work: GenerationWorkItem, token: string, deadlineAt: number) {
+    const job = dependencies.repository.getClaimedJob
+      ? await dependencies.repository.getClaimedJob({ jobId: work.jobId, leaseToken: token })
+      : await dependencies.repository.getJob(work.jobId);
     if (!job) throw new GenerationUnavailableError("Job not found.");
+    if (work.kind === "cleanup") {
+      if (!dependencies.materializer.cleanup) throw new GenerationUnavailableError("Creative output cleanup is not configured.");
+      await dependencies.materializer.cleanup({
+        workspaceId: job.workspaceId,
+        jobId: job.id,
+        intents: job.materializationIntents ?? {},
+        outputQuotaReservationId: job.outputQuotaReservationId ?? undefined,
+        outputQuotaKey: job.outputQuotaKey ?? undefined,
+        outputQuotaState: job.outputQuotaState ?? "none",
+        recordIntent: (index, intent) => dependencies.repository.recordMaterializationIntent({ jobId: job.id, leaseToken: token, index, intent }),
+        recordQuotaState: (state) => dependencies.repository.setOutputQuotaState({ jobId: job.id, leaseToken: token, state }),
+      });
+      return;
+    }
     // The database state is authoritative. A stale dispatch/reserve row must
     // never bypass settlement recovery after a terminal transition.
     if (job.executionState === "output_verified") {
@@ -311,14 +370,34 @@ export function createGenerationRunner(dependencies: {
       }
       return;
     }
+    if (work.kind === "reserve" && job.reservationId && job.settlementState === "reserved") return;
     if (work.kind === "reserve") {
+      if (job.runnerAuthority === "reconciliation") {
+        const outcome = await dependencies.billing.lookup({ workspaceId: job.workspaceId, idempotencyKey: `creative:${job.id}:reserve` });
+        if (outcome.status === "reserved" && outcome.reservationId) await dependencies.repository.markReserved({ jobId: job.id, reservationId: outcome.reservationId, leaseToken: token });
+        else if (outcome.status === "unknown") {
+          await dependencies.repository.markReserveUnknown({ jobId: job.id, leaseToken: token });
+          throw new GenerationUnavailableError("Credit reservation outcome remains unresolved.");
+        } else if (outcome.status === "not_found") {
+          await dependencies.repository.markReserveDenied({ jobId: job.id, leaseToken: token });
+        } else {
+          await dependencies.repository.markReserveUnknown({ jobId: job.id, leaseToken: token });
+          throw new GenerationUnavailableError("Credit reservation outcome remains unresolved.");
+        }
+        return;
+      }
+      await dependencies.repository.markReserveIntent({ jobId: job.id, leaseToken: token });
       const result = await dependencies.billing.reserve({ workspaceId: job.workspaceId, actorId: job.actorId, quoteId: job.billingQuoteId, idempotencyKey: `creative:${job.id}:reserve` });
       if (result.status === "unknown") {
         await dependencies.repository.markReserveUnknown({ jobId: job.id, leaseToken: token });
         return;
       }
       if (result.status !== "reserved" || !result.reservationId) {
-        await dependencies.repository.markProvider({ jobId: job.id, leaseToken: token, state: "failed_definitive" });
+        if (result.status === "denied") await dependencies.repository.markReserveDenied({ jobId: job.id, leaseToken: token });
+        else {
+          await dependencies.repository.markReserveUnknown({ jobId: job.id, leaseToken: token });
+          throw new GenerationUnavailableError("Credit reservation outcome remains unresolved.");
+        }
         return;
       }
       await dependencies.repository.markReserved({ jobId: job.id, reservationId: result.reservationId, leaseToken: token });
@@ -339,6 +418,14 @@ export function createGenerationRunner(dependencies: {
         await dependencies.repository.markReserveUnknown({ jobId: job.id, leaseToken: token });
         throw new GenerationUnavailableError("Credit reservation outcome remains unresolved.");
       }
+      if (job.runnerAuthority === "reconciliation") {
+        if (outcome.status === "not_found") {
+          await dependencies.repository.markReserveDenied({ jobId: job.id, leaseToken: token });
+          return;
+        }
+        await dependencies.repository.markReserveUnknown({ jobId: job.id, leaseToken: token });
+        throw new GenerationUnavailableError("Credit reservation outcome remains unresolved.");
+      }
       const reserve = await dependencies.billing.reserve({ workspaceId: job.workspaceId, actorId: job.actorId, quoteId: job.billingQuoteId, idempotencyKey: key });
       if (reserve.status === "reserved" && reserve.reservationId) {
         await dependencies.repository.markReserved({ jobId: job.id, reservationId: reserve.reservationId, leaseToken: token });
@@ -352,10 +439,15 @@ export function createGenerationRunner(dependencies: {
     }
     if (work.kind === "dispatch" || work.kind === "reconcile") {
       const firstSubmission = job.executionState === "queued";
+      if (firstSubmission && job.runnerAuthority === "reconciliation") {
+        await dependencies.repository.markProvider({ jobId: job.id, leaseToken: token, state: "failed_definitive" });
+        return;
+      }
       if (firstSubmission && !(await dependencies.access.revalidateBeforeDispatch({ workspaceId: job.workspaceId, actorId: job.actorId, snapshot: job.inputSnapshot }))) {
         await dependencies.repository.markProvider({ jobId: job.id, leaseToken: token, state: "failed_definitive" });
         return;
       }
+      if (firstSubmission && !(await ensureOutputQuota(job, token))) return;
       const provider = dependencies.providerFor(job);
       if (!provider) throw new GenerationUnavailableError("No configured provider supports this operation.");
       const request = job.inputSnapshot;
@@ -367,19 +459,20 @@ export function createGenerationRunner(dependencies: {
       let snapshot: ProviderJobSnapshot;
       if (firstSubmission) {
         try {
-          snapshot = await provider.submit({
+        snapshot = await provider.submit({
             operation: job.operation === "image" || job.operation === "persona_base" || request.modeKey === "ai:image" ? "image" : "video",
             model: String(request.model ?? ""),
             prompt: String(request.prompt ?? ""),
             options: (request.options ?? {}) as Record<string, string | number | boolean | null>,
             clientReference: job.providerClientRef,
+            timeoutMs: remainingProviderBudget(deadlineAt),
           });
         } catch (error) {
           await dependencies.repository.markProvider({ jobId: job.id, leaseToken: token, state: "reconciling" });
           throw error;
         }
       } else {
-        snapshot = await provider.get(job.providerClientRef, job.providerExternalId ?? undefined);
+        snapshot = await provider.get(job.providerClientRef, job.providerExternalId ?? undefined, remainingProviderBudget(deadlineAt));
       }
       if (snapshot.status === "accepted" || snapshot.status === "running") {
         await dependencies.repository.markProvider({ jobId: job.id, leaseToken: token, externalId: snapshot.providerJobId, state: "running" });
@@ -393,7 +486,30 @@ export function createGenerationRunner(dependencies: {
         await dependencies.repository.markProvider({ jobId: job.id, leaseToken: token, externalId: snapshot.providerJobId, state: "failed_definitive" });
         return;
       }
-      const manifest = await dependencies.materializer.verifyAndStore({ workspaceId: job.workspaceId, jobId: job.id, provider, outputUrls: snapshot.outputUrls });
+      const operation = job.operation === "persona_base" || request.modeKey === "ai:image" ? "image" : "video";
+      let manifest: Record<string, unknown>;
+      try {
+        manifest = await dependencies.materializer.verifyAndStore({
+          workspaceId: job.workspaceId,
+          actorId: job.actorId,
+          jobId: job.id,
+          operation,
+          provider,
+          outputUrls: snapshot.outputUrls,
+          outputQuotaReservationId: job.outputQuotaReservationId!,
+          outputQuotaKey: job.outputQuotaKey!,
+          deadlineAt,
+          recordIntent: (index, intent) => dependencies.repository.recordMaterializationIntent({ jobId: job.id, leaseToken: token, index, intent }),
+          recordStored: (index, objectKey, objectVersion) => dependencies.repository.recordMaterializedOutput({ jobId: job.id, leaseToken: token, index, objectKey, objectVersion }),
+          recordQuotaState: (state) => dependencies.repository.setOutputQuotaState({ jobId: job.id, leaseToken: token, state }),
+        });
+      } catch (error) {
+        if (error instanceof OutputVerificationError) {
+          await dependencies.repository.markOutputFailed({ jobId: job.id, leaseToken: token, errorCode: error.code });
+          return;
+        }
+        throw error;
+      }
       await dependencies.repository.markVerifiedAndQueueCapture({ jobId: job.id, leaseToken: token, manifest });
       return;
     }
@@ -442,5 +558,55 @@ export function createGenerationRunner(dependencies: {
     const result = await dependencies.billing.release({ workspaceId: job.workspaceId, reservationId: job.reservationId, idempotencyKey: key });
     if (result === "released") await dependencies.repository.markReleased({ jobId: job.id, leaseToken: token });
     else await dependencies.repository.markSettlementUnknown({ jobId: job.id, leaseToken: token });
+  }
+
+  async function ensureOutputQuota(job: GenerationJob, token: string): Promise<boolean> {
+    const quota = dependencies.outputQuota;
+    if (!quota) throw new GenerationUnavailableError("Generated-output byte quota is not configured.");
+    const reserveBytes = (job.operation === "image" || job.operation === "persona_base" ? 10 : 10) *
+      (job.operation === "image" || job.operation === "persona_base" ? 10_485_760 : 52_428_800);
+    const reservationKey = `creative:output:${job.id}`;
+    if (!job.outputQuotaKey) {
+      if (job.runnerAuthority === "reconciliation") {
+        await dependencies.repository.markProvider({ jobId: job.id, leaseToken: token, state: "failed_definitive" });
+        return false;
+      }
+      await dependencies.repository.markOutputQuotaIntent({ jobId: job.id, leaseToken: token, reservationKey, reserveBytes });
+      job.outputQuotaKey = reservationKey;
+      job.outputQuotaBytes = reserveBytes;
+      job.outputQuotaState = "reserve_pending";
+    }
+    const outcome = await quota.lookup({ workspaceId: job.workspaceId, reservationId: job.outputQuotaReservationId ?? undefined, reservationKey: job.outputQuotaKey });
+    if ((outcome.state === "held" || outcome.state === "committed") && outcome.reservationId) {
+      job.outputQuotaReservationId = outcome.reservationId;
+      const state: "reserved" | "committed" = outcome.state === "held" ? "reserved" : "committed";
+      job.outputQuotaState = state;
+      await dependencies.repository.setOutputQuotaState({ jobId: job.id, leaseToken: token, state, reservationId: outcome.reservationId });
+      return true;
+    }
+    if (outcome.state === "absent" && job.runnerAuthority !== "reconciliation") {
+      try {
+        const reserved = await quota.reserve({ workspaceId: job.workspaceId, actorId: job.actorId, bytes: reserveBytes, reservationKey: job.outputQuotaKey });
+        job.outputQuotaReservationId = reserved.id;
+        job.outputQuotaState = "reserved";
+        await dependencies.repository.setOutputQuotaState({ jobId: job.id, leaseToken: token, state: "reserved", reservationId: reserved.id });
+        return true;
+      } catch (error) {
+        await dependencies.repository.setOutputQuotaState({ jobId: job.id, leaseToken: token, state: "unknown" });
+        throw error;
+      }
+    }
+    if (outcome.state === "absent" && job.runnerAuthority === "reconciliation") {
+      await dependencies.repository.markProvider({ jobId: job.id, leaseToken: token, state: "failed_definitive" });
+      return false;
+    }
+    await dependencies.repository.setOutputQuotaState({ jobId: job.id, leaseToken: token, state: "unknown" });
+    throw new GenerationUnavailableError("Generated-output quota outcome remains unresolved.");
+  }
+
+  function remainingProviderBudget(deadlineAt: number) {
+    const remaining = deadlineAt - Date.now() - 2_000;
+    if (remaining < 1_000) throw new GenerationUnavailableError("Runner invocation is near its time limit.");
+    return remaining;
   }
 }

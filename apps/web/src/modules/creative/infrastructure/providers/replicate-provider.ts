@@ -106,7 +106,7 @@ export class ReplicateGenerationProvider implements GenerationProvider {
       response = await this.fetchImpl(`${API_ORIGIN}/predictions`, {
         method: "POST",
         redirect: "error",
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(this.effectiveTimeout(input.timeoutMs)),
         headers: this.headers(),
         body: JSON.stringify({ version: model.version, input: inputBody }),
       });
@@ -143,6 +143,7 @@ export class ReplicateGenerationProvider implements GenerationProvider {
   async get(
     _clientReference: string,
     providerJobId?: string,
+    timeoutMs?: number,
   ): Promise<ProviderJobSnapshot> {
     if (!this.token)
       return snapshot("unknown", providerJobId, "PROVIDER_NOT_CONFIGURED");
@@ -154,12 +155,13 @@ export class ReplicateGenerationProvider implements GenerationProvider {
         "LOOKUP_BY_CLIENT_REFERENCE_UNSUPPORTED",
       );
     }
-    return this.requestPrediction(providerJobId, "GET");
+    return this.requestPrediction(providerJobId, "GET", timeoutMs);
   }
 
   async cancel(
     _clientReference: string,
     providerJobId?: string,
+    timeoutMs?: number,
   ): Promise<ProviderJobSnapshot> {
     if (!this.token)
       return snapshot("unknown", providerJobId, "PROVIDER_NOT_CONFIGURED");
@@ -170,17 +172,17 @@ export class ReplicateGenerationProvider implements GenerationProvider {
         "LOOKUP_BY_CLIENT_REFERENCE_UNSUPPORTED",
       );
     }
-    return this.requestPrediction(`${providerJobId}/cancel`, "POST");
+    return this.requestPrediction(`${providerJobId}/cancel`, "POST", timeoutMs);
   }
 
   /** Replicate outputs require bearer auth and still need caller-side byte verification. */
-  downloadArtifact(url: string): Promise<ProviderArtifactDownload> {
+  downloadArtifact(url: string, timeoutMs?: number): Promise<ProviderArtifactDownload> {
     if (!this.token) throw new Error("PROVIDER_NOT_CONFIGURED");
     return downloadReplicateArtifact({
       url,
       token: this.token,
       fetch: this.fetchImpl,
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.effectiveTimeout(timeoutMs),
       maxBytes: this.maxArtifactBytes,
     });
   }
@@ -188,6 +190,7 @@ export class ReplicateGenerationProvider implements GenerationProvider {
   private async requestPrediction(
     path: string,
     method: "GET" | "POST",
+    timeoutMs?: number,
   ): Promise<ProviderJobSnapshot> {
     try {
       const response = await this.fetchImpl(
@@ -195,7 +198,7 @@ export class ReplicateGenerationProvider implements GenerationProvider {
         {
           method,
           redirect: "error",
-          signal: AbortSignal.timeout(this.timeoutMs),
+          signal: AbortSignal.timeout(this.effectiveTimeout(timeoutMs)),
           headers: this.headers(),
         },
       );
@@ -218,6 +221,12 @@ export class ReplicateGenerationProvider implements GenerationProvider {
         "PROVIDER_LOOKUP_UNAVAILABLE",
       );
     }
+  }
+
+  private effectiveTimeout(value?: number) {
+    return typeof value === "number" && Number.isFinite(value)
+      ? Math.max(1, Math.min(this.timeoutMs, Math.floor(value)))
+      : this.timeoutMs;
   }
 
   private headers(): HeadersInit {

@@ -96,6 +96,13 @@ export function validateGenerationFormatInput(
   if (!Array.isArray(media) || !Array.isArray(sets)) {
     return invalid("Media and set references are invalid.");
   }
+  if (
+    media.length > 10 ||
+    sets.length > 10 ||
+    sets.some((set) => !Array.isArray(set.members) || set.members.length > 100)
+  ) {
+    return invalid("Media and set reference limits were exceeded.");
+  }
   if (media.some((ref) => !validRef(ref))) {
     return invalid("Media references require a valid ID and version.");
   }

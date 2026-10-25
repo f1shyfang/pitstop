@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type CreativeMediaRecord,
   uploadCreativeMedia,
@@ -30,6 +30,59 @@ type StudioCreative = {
   modeKey: string;
   version: number;
   createdAt: string;
+  updatedAt?: string;
+  archivedAt?: string | null;
+  latestJob?: {
+    id: string;
+    executionState: string;
+    settlementState: string;
+    hasVerifiedOutput: boolean;
+  } | null;
+};
+
+type CreativeListFilters = { kind: string; search: string };
+
+type StudioVariant = {
+  id: string;
+  creativeId: string;
+  parentVariantId: string | null;
+  lifecycle: string;
+  draftInput: Record<string, unknown>;
+  submittedInput: Record<string, unknown> | null;
+  inputHash: string | null;
+  version: number;
+  createdAt: string;
+  script: {
+    id: string;
+    revision: number;
+    language: string;
+    body: string;
+  } | null;
+  annotation: {
+    revisionId: string;
+    revision: number;
+    caption: string;
+    feedback: "good" | "not_for_us" | null;
+    headVersion: number;
+  } | null;
+  job: { id: string; executionState: string; settlementState: string } | null;
+};
+
+type StudioGeneratedJob = {
+  id: string;
+  operation: string;
+  executionState: string;
+  settlementState: string;
+  outputs: {
+    url: string;
+    mime: string;
+    byteSize: number;
+    checksumSha256: string;
+    width?: number | null;
+    height?: number | null;
+    durationMs?: number | null;
+    expiresInSeconds: number;
+  }[];
 };
 
 type CreativeCapability = {
@@ -85,21 +138,62 @@ function StudioWorkspace({
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState("");
   const [selected, setSelected] = useState<StudioCreative | null>(null);
-  const loadCreatives = useCallback(async () => {
-    setListLoading(true);
-    try {
-      const result = await api.request<{ creatives: StudioCreative[] }>(
-        "/api/workspaces/:workspaceId/creative/creatives?limit=100",
-      );
-      setCreatives(Array.isArray(result.creatives) ? result.creatives : []);
-      setListError("");
-    } catch (error) {
-      setCreatives([]);
-      setListError(apiMessage(error));
-    } finally {
-      setListLoading(false);
-    }
-  }, [api]);
+  const [listFilters, setListFilters] = useState<CreativeListFilters>({
+    kind: "",
+    search: "",
+  });
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const listRequest = useRef(0);
+  const handleListQueryChange = useCallback((filters: CreativeListFilters) => {
+    setListFilters((current) =>
+      current.kind === filters.kind && current.search === filters.search
+        ? current
+        : filters,
+    );
+  }, []);
+  const loadCreatives = useCallback(
+    async (
+      options: {
+        cursor?: string | null;
+        append?: boolean;
+        filters?: CreativeListFilters;
+      } = {},
+    ) => {
+      const requestId = ++listRequest.current;
+      const filters = options.filters ?? listFilters;
+      setListLoading(true);
+      try {
+        const query = new URLSearchParams({ limit: "24" });
+        if (options.cursor) query.set("cursor", options.cursor);
+        if (filters.kind) query.set("kind", filters.kind);
+        if (filters.search.trim()) query.set("search", filters.search.trim());
+        const result = await api.request<{
+          creatives: StudioCreative[];
+          nextCursor?: string | null;
+        }>(
+          `/api/workspaces/:workspaceId/creative/creatives?${query.toString()}`,
+        );
+        if (requestId !== listRequest.current || api.isCurrent?.() === false)
+          return;
+        const page = Array.isArray(result.creatives) ? result.creatives : [];
+        setCreatives((current) =>
+          options.append ? [...current, ...page] : page,
+        );
+        setNextCursor(result.nextCursor ?? null);
+        setListError("");
+      } catch (error) {
+        if (requestId !== listRequest.current || api.isCurrent?.() === false)
+          return;
+        if (!options.append) setCreatives([]);
+        setListError(apiMessage(error));
+      } finally {
+        if (requestId === listRequest.current && api.isCurrent?.() !== false) {
+          setListLoading(false);
+        }
+      }
+    },
+    [api, listFilters],
+  );
   useEffect(() => {
     void loadCreatives();
   }, [loadCreatives]);
@@ -132,6 +226,12 @@ function StudioWorkspace({
           error={listError}
           onSelect={setSelected}
           onRefresh={loadCreatives}
+          nextCursor={nextCursor}
+          onQueryChange={handleListQueryChange}
+          onLoadMore={() => {
+            if (nextCursor)
+              void loadCreatives({ cursor: nextCursor, append: true });
+          }}
         />
       ) : path === "/studio/create" ? (
         <Catalog />
@@ -365,17 +465,23 @@ function Library({
   error,
   onSelect,
   onRefresh,
+  nextCursor,
+  onQueryChange,
+  onLoadMore,
 }: {
   creatives: StudioCreative[];
   loading: boolean;
   error: string;
   onSelect: (creative: StudioCreative) => void;
   onRefresh: () => void;
+  nextCursor: string | null;
+  onQueryChange: (filters: CreativeListFilters) => void;
+  onLoadMore: () => void;
 }) {
   const api = useWorkspaceApi();
+  const workspace = useWorkspace();
   const [format, setFormat] = useState("All formats");
   const [search, setSearch] = useState("");
-  const [show, setShow] = useState(24);
   const [media, setMedia] = useState<CreativeMediaRecord[]>([]);
   const [mediaError, setMediaError] = useState("");
   const [mediaLoading, setMediaLoading] = useState(true);
@@ -419,16 +525,15 @@ function Library({
     void loadMedia();
     void loadSets();
   }, [loadMedia, loadSets]);
-  const filtered = creatives.filter((creative) => {
-    const formatMatches =
-      format === "All formats" || formatForKey(creative.formatKey) === format;
-    return (
-      formatMatches &&
-      `${creative.title} ${creative.formatKey}`
-        .toLowerCase()
-        .includes(search.toLowerCase())
-    );
-  });
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      onQueryChange({
+        kind: format === "All formats" ? "" : format.toLowerCase(),
+        search,
+      });
+    }, 250);
+    return () => clearTimeout(timeout);
+  }, [format, search, onQueryChange]);
   const readyMedia = media.filter((item) => item.status === "ready");
   const onUpload = async (files: File[]) => {
     setMediaMessage("");
@@ -446,15 +551,17 @@ function Library({
   };
   const loadPreview = async (item: CreativeMediaRecord) => {
     setPreviewError("");
-    try {
-      const result = await api.request<{ url: string }>(
-        `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(item.id)}/access`,
-      );
-      if (!result.url) throw new Error("No authorized preview is available.");
-      setPreview((current) => ({ ...current, [item.id]: result.url }));
-    } catch (previewRequestError) {
-      setPreviewError(apiMessage(previewRequestError));
+    const workspaceId = workspace.id;
+    if (!workspaceId || workspace.status !== "ready") {
+      setPreviewError("Select a workspace before previewing media.");
+      return;
     }
+    // The same-origin route rechecks the current workspace and exact ready
+    // media version, then redirects to a short-lived private object URL.
+    setPreview((current) => ({
+      ...current,
+      [item.id]: `/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(item.id)}/preview?version=${encodeURIComponent(String(item.version))}`,
+    }));
   };
   const createSet = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -517,16 +624,18 @@ function Library({
         <div className="surface" role="status">
           Loading workspace drafts…
         </div>
-      ) : filtered.length ? (
-        <PostGrid creatives={filtered.slice(0, show)} onSelect={onSelect} />
+      ) : creatives.length ? (
+        <PostGrid creatives={creatives} onSelect={onSelect} />
       ) : (
         <Empty
           title="No saved drafts"
           description="Saved Creative drafts will appear here. No demo posts are copied into this workspace."
         />
       )}
-      {filtered.length > show && (
-        <Button onClick={() => setShow(show + 24)}>Show more</Button>
+      {nextCursor && (
+        <Button onClick={onLoadMore} disabled={loading}>
+          {loading ? "Loading…" : "Show more"}
+        </Button>
       )}
       <section className="studio-section">
         <div className="split-heading">
@@ -703,12 +812,19 @@ function PostGrid({
           onClick={() => onSelect(creative)}
         >
           <div className="reference-image extracted-media">
-            Draft · no generated output
+            {creative.latestJob?.hasVerifiedOutput
+              ? "Verified output available"
+              : creative.latestJob
+                ? `${creative.latestJob.executionState} · ${creative.latestJob.settlementState}`
+                : "No generation job yet"}
           </div>
           <span className="post-title">
             {formatForKey(creative.formatKey)} · {creative.title}
           </span>
-          <small>Draft · updated {formatDate(creative.createdAt)}</small>
+          <small>
+            Saved · updated{" "}
+            {formatDate(creative.updatedAt ?? creative.createdAt)}
+          </small>
         </button>
       ))}
     </div>
@@ -727,67 +843,323 @@ function PostDetail({
   onSaved: () => void;
   notify: (s: string) => void;
 }) {
+  const [creative, setCreative] = useState(post);
+  const [variants, setVariants] = useState<StudioVariant[]>([]);
+  const [selectedVariantId, setSelectedVariantId] = useState("");
+  const [job, setJob] = useState<StudioGeneratedJob | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [jobLoading, setJobLoading] = useState(false);
   const [script, setScript] = useState("");
-  const [mode, setMode] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [caption, setCaption] = useState("");
+  const [feedback, setFeedback] = useState<"good" | "not_for_us" | "">("");
+  const [editingScript, setEditingScript] = useState(false);
+  const [savingScript, setSavingScript] = useState(false);
+  const [savingAnnotation, setSavingAnnotation] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const [error, setError] = useState("");
+  const [jobError, setJobError] = useState("");
+  const selectedVariant = variants.find(
+    (variant) => variant.id === selectedVariantId,
+  );
+
+  const loadDetails = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [detail, variantResponse] = await Promise.all([
+        api.request<{ creative: StudioCreative }>(
+          `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(post.id)}`,
+        ),
+        api.request<{ variants: StudioVariant[] }>(
+          `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(post.id)}/variants`,
+        ),
+      ]);
+      if (api.isCurrent?.() === false) return;
+      const nextVariants = Array.isArray(variantResponse.variants)
+        ? variantResponse.variants
+        : [];
+      setCreative(detail.creative);
+      setVariants(nextVariants);
+      setSelectedVariantId((current) =>
+        nextVariants.some((variant) => variant.id === current)
+          ? current
+          : (nextVariants[0]?.id ?? ""),
+      );
+    } catch (loadError) {
+      if (api.isCurrent?.() !== false) setError(apiMessage(loadError));
+    } finally {
+      if (api.isCurrent?.() !== false) setLoading(false);
+    }
+  }, [api, post.id]);
+
+  useEffect(() => {
+    void loadDetails();
+  }, [loadDetails]);
+
+  useEffect(() => {
+    setScript(selectedVariant?.script?.body ?? "");
+    setCaption(selectedVariant?.annotation?.caption ?? "");
+    setFeedback(selectedVariant?.annotation?.feedback ?? "");
+    setJob(null);
+    setJobError("");
+  }, [selectedVariant]);
+
+  const readJob = useCallback(
+    async (jobId: string) => {
+      setJobLoading(true);
+      setJobError("");
+      try {
+        const result = await api.request<{ job: StudioGeneratedJob }>(
+          `/api/workspaces/:workspaceId/creative/jobs/${encodeURIComponent(jobId)}`,
+        );
+        if (api.isCurrent?.() !== false) setJob(result.job);
+        return result.job;
+      } catch (readError) {
+        if (api.isCurrent?.() !== false) setJobError(apiMessage(readError));
+        return null;
+      } finally {
+        if (api.isCurrent?.() !== false) setJobLoading(false);
+      }
+    },
+    [api],
+  );
+
+  useEffect(() => {
+    const jobId = selectedVariant?.job?.id;
+    if (!jobId) {
+      setJob(null);
+      return;
+    }
+    let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      const next = await readJob(jobId);
+      if (!current || !next || api.isCurrent?.() === false) return;
+      const terminal =
+        (next.executionState === "output_verified" &&
+          next.settlementState === "captured") ||
+        next.executionState === "failed_definitive" ||
+        next.executionState === "cancelled_confirmed";
+      if (!terminal) timer = setTimeout(() => void poll(), 2500);
+    };
+    void poll();
+    return () => {
+      current = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [api, readJob, selectedVariant?.job?.id]);
+
   const saveRevision = async () => {
-    setSaving(true);
+    setSavingScript(true);
     setError("");
     try {
       await api.request(
-        `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(post.id)}/variants`,
+        `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}/scripts`,
         {
           method: "POST",
           body: JSON.stringify({
-            input: { prompt: script.trim() },
-            script: script.trim(),
-            language: "en",
+            expectedCreativeVersion: creative.version,
+            body: script.trim(),
+            language: selectedVariant?.script?.language ?? "en",
           }),
         },
       );
-      notify("Draft revision saved to this workspace.");
+      notify("Script revision saved to this workspace.");
+      setEditingScript(false);
+      await loadDetails();
       onSaved();
-      setMode("");
     } catch (saveError) {
       setError(apiMessage(saveError));
     } finally {
-      setSaving(false);
+      setSavingScript(false);
     }
   };
+
+  const saveAnnotation = async () => {
+    if (!selectedVariant?.annotation) return;
+    setSavingAnnotation(true);
+    setError("");
+    try {
+      const result = await api.request<{
+        annotation: NonNullable<StudioVariant["annotation"]> & {
+          createdAt?: string;
+        };
+      }>(
+        `/api/workspaces/:workspaceId/creative/variants/${encodeURIComponent(selectedVariant.id)}/annotations`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            expectedVersion: selectedVariant.annotation.headVersion,
+            caption: caption.trim(),
+            feedback: feedback || null,
+          }),
+        },
+      );
+      setVariants((current) =>
+        current.map((variant) =>
+          variant.id === selectedVariant.id
+            ? { ...variant, annotation: result.annotation }
+            : variant,
+        ),
+      );
+      notify("Caption and feedback revision saved.");
+    } catch (saveError) {
+      setError(apiMessage(saveError));
+    } finally {
+      setSavingAnnotation(false);
+    }
+  };
+
+  const archive = async () => {
+    setArchiving(true);
+    setError("");
+    try {
+      await api.request(
+        `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}`,
+        {
+          method: "DELETE",
+          body: JSON.stringify({ expectedVersion: creative.version }),
+        },
+      );
+      notify("Creative archived.");
+      onSaved();
+      onClose();
+    } catch (archiveError) {
+      setError(apiMessage(archiveError));
+      setConfirmArchive(false);
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  const outputs = job?.outputs ?? [];
   return (
     <Modal
-      title={`${formatForKey(post.formatKey)} · ${post.title}`}
+      title={`${formatForKey(creative.formatKey)} · ${creative.title}`}
       onClose={onClose}
       wide
     >
       <div className="post-detail">
-        <div className="post-preview">
-          <div className="reference-image extracted-media">
-            No generated output
+        {loading ? (
+          <div className="post-preview" role="status">
+            Loading saved creative…
           </div>
-          <p className="muted">
-            This saved creative is a draft. Generated media appears here after
-            verified output is committed.
-          </p>
-        </div>
+        ) : error ? (
+          <div className="post-preview">
+            <Empty title="Creative details are unavailable" description={error}>
+              <Button onClick={() => void loadDetails()}>Try again</Button>
+            </Empty>
+          </div>
+        ) : (
+          <div className="post-preview">
+            {outputs.length ? (
+              outputs.map((output, index) => (
+                <div
+                  className="generated-output"
+                  key={`${output.checksumSha256}-${output.mime}-${output.byteSize}`}
+                >
+                  {output.mime.startsWith("image/") ? (
+                    <Image
+                      src={output.url}
+                      alt={`Generated output ${index + 1}`}
+                      width={output.width ?? 720}
+                      height={output.height ?? 720}
+                      unoptimized
+                    />
+                  ) : output.mime.startsWith("video/") ? (
+                    <WorkspaceVideo
+                      src={output.url}
+                      label={`Generated video ${index + 1}`}
+                    />
+                  ) : (
+                    <p className="muted">Verified output · {output.mime}</p>
+                  )}
+                  <a
+                    className="button"
+                    href={output.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    download
+                  >
+                    Download output
+                  </a>
+                  <small className="muted">
+                    Private access expires in about{" "}
+                    {Math.max(1, Math.ceil(output.expiresInSeconds / 60))}{" "}
+                    minutes.
+                  </small>
+                </div>
+              ))
+            ) : (
+              <div className="reference-image extracted-media">
+                {selectedVariant?.job
+                  ? jobLoading
+                    ? "Checking generation result…"
+                    : `No verified output · ${job?.executionState ?? selectedVariant.job.executionState}`
+                  : "No generation job recorded for this variant"}
+              </div>
+            )}
+            {jobError && (
+              <div className="inline-notice" role="alert">
+                {jobError}
+              </div>
+            )}
+            {selectedVariant?.job && (
+              <Button
+                onClick={() =>
+                  selectedVariant?.job && void readJob(selectedVariant.job.id)
+                }
+                disabled={jobLoading}
+              >
+                Refresh result access
+              </Button>
+            )}
+          </div>
+        )}
         <div className="post-controls">
-          <p className="muted">Draft · version {post.version}</p>
+          <p className="muted">
+            {loading
+              ? "Loading saved state…"
+              : `Version ${creative.version} · ${selectedVariant?.lifecycle ?? "No variant yet"}`}
+          </p>
+          {variants.length > 0 && (
+            <label>
+              Saved variant
+              <select
+                value={selectedVariantId}
+                onChange={(event) => setSelectedVariantId(event.target.value)}
+              >
+                {variants.map((variant, index) => (
+                  <option key={variant.id} value={variant.id}>
+                    Variant {variants.length - index} ·{" "}
+                    {formatDate(variant.createdAt)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="inline wrap">
-            <Button disabled title="Publishing integration is not connected">
+            <Button
+              disabled
+              title="Publishing account and placement controls are unavailable in this workspace"
+            >
               Schedule post
             </Button>
-            <Button onClick={() => setMode(mode === "edit" ? "" : "edit")}>
+            <Button
+              onClick={() => setEditingScript((current) => !current)}
+              disabled={loading}
+            >
               New script revision
             </Button>
-            <Button disabled title="A verified output is not available">
-              Download
-            </Button>
-            <Button disabled title="Archive API is not connected">
+            <Button
+              onClick={() => setConfirmArchive(true)}
+              disabled={loading || archiving}
+            >
               Archive
             </Button>
           </div>
-          {mode === "edit" && (
+          {editingScript && (
             <div className="form-panel">
               <label>
                 New script revision
@@ -801,10 +1173,47 @@ function PostDetail({
               </label>
               <Button
                 className="dark"
-                disabled={saving || script.trim().length < 1}
+                disabled={savingScript || script.trim().length < 1}
                 onClick={() => void saveRevision()}
               >
-                {saving ? "Saving…" : "Save new revision"}
+                {savingScript ? "Saving…" : "Save new revision"}
+              </Button>
+            </div>
+          )}
+          {selectedVariant?.annotation && (
+            <div className="form-panel">
+              <label>
+                Caption
+                <textarea
+                  rows={4}
+                  maxLength={5000}
+                  value={caption}
+                  onChange={(event) => setCaption(event.target.value)}
+                />
+              </label>
+              <label>
+                Feedback
+                <select
+                  value={feedback}
+                  onChange={(event) =>
+                    setFeedback(
+                      event.target.value as "good" | "not_for_us" | "",
+                    )
+                  }
+                >
+                  <option value="">No feedback</option>
+                  <option value="good">Good</option>
+                  <option value="not_for_us">Not for us</option>
+                </select>
+              </label>
+              <Button
+                className="dark"
+                onClick={() => void saveAnnotation()}
+                disabled={savingAnnotation || caption.length > 5000}
+              >
+                {savingAnnotation
+                  ? "Saving…"
+                  : `Save caption and feedback · revision ${selectedVariant.annotation.revision}`}
               </Button>
             </div>
           )}
@@ -813,10 +1222,29 @@ function PostDetail({
               {error}
             </div>
           )}
-          <div className="inline-notice">
-            No Publishing placement or generation result is attached to this
-            draft.
-          </div>
+          {confirmArchive && (
+            <div className="form-panel">
+              <p>
+                Archive “{creative.title}”? Retained or active media may prevent
+                this action.
+              </p>
+              <div className="inline wrap">
+                <Button
+                  className="dark"
+                  onClick={() => void archive()}
+                  disabled={archiving}
+                >
+                  {archiving ? "Archiving…" : "Confirm archive"}
+                </Button>
+                <Button
+                  onClick={() => setConfirmArchive(false)}
+                  disabled={archiving}
+                >
+                  Keep creative
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </Modal>

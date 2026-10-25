@@ -13,6 +13,8 @@ export type ProviderSubmitInput = {
   prompt: string;
   /** Model-specific scalar settings resolved and validated by Creative. */
   options?: Record<string, unknown>;
+  /** Remaining worker budget; adapters clamp it to their configured upper bound. */
+  timeoutMs?: number;
 };
 
 export type ProviderJobState =
@@ -50,9 +52,11 @@ export interface GenerationProvider {
   get(
     clientReference: string,
     providerJobId?: string,
+    timeoutMs?: number,
   ): Promise<ProviderJobSnapshot>;
   cancel(
     clientReference: string,
     providerJobId?: string,
+    timeoutMs?: number,
   ): Promise<ProviderJobSnapshot>;
 }

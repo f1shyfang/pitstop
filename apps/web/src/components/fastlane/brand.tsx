@@ -96,6 +96,7 @@ function MediaUploadContent({ kind }: { kind: string }) {
   }, [scopeKey]);
   useEffect(() => {
     if (workspace.status !== "ready" || !workspace.id) return;
+    const workspaceId = workspace.id;
     let active = true;
     const requestScope = scopeKey;
     void (async () => {
@@ -104,6 +105,7 @@ function MediaUploadContent({ kind }: { kind: string }) {
         const result = await api.request<{
           media: {
             id: string;
+            version: number;
             name?: string;
             fileName?: string;
             mimeType: string;
@@ -112,23 +114,12 @@ function MediaUploadContent({ kind }: { kind: string }) {
           `/api/workspaces/:workspaceId/creative/media?limit=100&context=${listContext}`,
           { method: "GET" },
         );
-        const visible = await Promise.all(
-          (result.media ?? []).map(async (media) => {
-            const access = await api.request<{
-              url?: string;
-              accessUrl?: string;
-            }>(
-              `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(media.id)}/access`,
-              { method: "GET" },
-            );
-            return {
-              id: media.id,
-              name: media.name ?? media.fileName ?? media.id,
-              type: media.mimeType,
-              url: access.url ?? access.accessUrl ?? "",
-            };
-          }),
-        );
+        const visible = (result.media ?? []).map((media) => ({
+          id: media.id,
+          name: media.name ?? media.fileName ?? media.id,
+          type: media.mimeType,
+          url: `/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(media.id)}/preview?version=${media.version}`,
+        }));
         if (active && scopeRef.current === requestScope)
           setItems(visible.filter((item) => item.url));
       } catch (error) {
@@ -147,6 +138,9 @@ function MediaUploadContent({ kind }: { kind: string }) {
   const upload = async (file: File) => {
     const requestScope = scopeRef.current;
     try {
+      if (workspace.status !== "ready" || !workspace.id)
+        throw new Error("Choose a workspace before uploading media.");
+      const workspaceId = workspace.id;
       if (scopeRef.current === requestScope)
         setMessage(`Uploading ${file.name}…`);
       const media = await uploadCreativeMedia(
@@ -155,16 +149,8 @@ function MediaUploadContent({ kind }: { kind: string }) {
         demo ? "demo_video" : "library",
       );
       if (scopeRef.current !== requestScope) return;
-      const access = await api.request<{ url?: string; accessUrl?: string }>(
-        `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(media.id)}/access`,
-        { method: "GET" },
-      );
+      const previewUrl = `/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(media.id)}/preview?version=${media.version}`;
       if (scopeRef.current !== requestScope) return;
-      const previewUrl = access.url ?? access.accessUrl;
-      if (!previewUrl)
-        throw new Error(
-          "Media was verified, but preview access is unavailable.",
-        );
       setItems((previous) => [
         ...previous,
         {
@@ -222,7 +208,7 @@ function MediaUploadContent({ kind }: { kind: string }) {
       {!items.length && demo && (
         <Empty
           title="No demo videos uploaded yet"
-          description="MP4 or MOV · Max 50 MiB · Max 10 minutes"
+          description="MP4 or MOV · Max 100 MiB · Max 30 seconds"
         />
       )}
       <div className="media-grid">
@@ -230,6 +216,10 @@ function MediaUploadContent({ kind }: { kind: string }) {
           <div key={file.id} className="surface">
             {file.type.startsWith("image") ? (
               <img src={file.url} alt={file.name} />
+            ) : file.type.startsWith("audio/") ? (
+              <audio src={file.url} controls>
+                <track kind="captions" label="Captions not supplied" />
+              </audio>
             ) : (
               <video src={file.url} controls>
                 <track kind="captions" label="Captions not supplied" />

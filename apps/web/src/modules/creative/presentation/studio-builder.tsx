@@ -11,6 +11,10 @@ import {
   uploadCreativeMedia,
   useWorkspaceApi,
 } from "@/modules/creative/client/workspace-client";
+import {
+  invalidateGenerationQuote,
+  isQuoteResponseCurrent,
+} from "./quote-state";
 
 type Capability = {
   formatKey: string;
@@ -34,7 +38,12 @@ type CreativeDraft = {
   modeKey: string;
   version: number;
 };
-type VariantDraft = { id: string; creativeId: string; inputHash: string };
+type VariantDraft = {
+  id: string;
+  creativeId: string;
+  inputHash: string;
+  supportedOptionKey?: string;
+};
 type MediaSet = {
   id: string;
   name: string;
@@ -54,8 +63,16 @@ type Job = {
   state?: string;
   executionState?: string;
   settlementState?: string;
-  result?: { mediaId?: string; mediaType?: "image" | "video"; previewUrl?: string };
-  resultManifest?: { mediaId?: string; mediaType?: "image" | "video" };
+  outputs?: {
+    url: string;
+    mime: string;
+    byteSize: number;
+    checksumSha256: string;
+    width?: number;
+    height?: number;
+    durationMs?: number;
+    expiresInSeconds: number;
+  }[];
 };
 
 export function StudioBuilder({
@@ -78,7 +95,12 @@ export function StudioBuilder({
       />
     );
   }
-  if (slug === "ai" && queryTab && queryTab !== "images" && queryTab !== "videos") {
+  if (
+    slug === "ai" &&
+    queryTab &&
+    queryTab !== "images" &&
+    queryTab !== "videos"
+  ) {
     return (
       <Empty
         title="AI mode unavailable"
@@ -89,6 +111,7 @@ export function StudioBuilder({
   const modeKey = getModeKey(slug, queryTab);
   return (
     <StudioBuilderForm
+      key={`${slug}:${modeKey}`}
       slug={slug}
       format={format}
       modeKey={modeKey}
@@ -148,26 +171,24 @@ function StudioBuilderForm({
   const inputRevision = useRef(0);
 
   const invalidateQuote = () => {
-    inputRevision.current += 1;
-    setQuote(null);
-    setPriceLabel("");
-    setJobIdempotencyKey("");
-    if (savedVariant) {
+    const invalidation = invalidateGenerationQuote({
+      inputRevision: inputRevision.current,
+      hasQuote: Boolean(quote),
+      isQuoting: quoting,
+      hasSavedVariant: Boolean(savedVariant),
+    });
+    inputRevision.current = invalidation.inputRevision;
+    if (invalidation.clearQuote) setQuote(null);
+    if (invalidation.clearPrice) setPriceLabel("");
+    if (invalidation.clearIdempotencyKey) setJobIdempotencyKey("");
+    if (invalidation.clearSavedVariant) {
       setSavedVariant(null);
-      setDraftError("Inputs changed. Save the updated draft before requesting a quote.");
+      setDraftError(
+        "Inputs changed. Save the updated draft before requesting a quote.",
+      );
     }
-    if (quote || quoting) setQuoteError("Inputs changed. Request a new quote after saving the draft.");
+    if (invalidation.message) setQuoteError(invalidation.message);
   };
-
-  useEffect(() => {
-    inputRevision.current += 1;
-    setSavedVariant(null);
-    setQuote(null);
-    setPriceLabel("");
-    setJobIdempotencyKey("");
-    setQuoteError("");
-    setJob(null);
-  }, [modeKey]);
 
   useEffect(() => {
     let alive = true;
@@ -235,10 +256,7 @@ function StudioBuilderForm({
         )
         .then((result) => {
           if (!alive) return;
-          const nextJob =
-            result.job ??
-            ("jobId" in result || "id" in result ? (result as Job) : null);
-          setJob(nextJob);
+          if (result.job) setJob(result.job);
           setJobError("");
         })
         .catch((error) => {
@@ -252,37 +270,47 @@ function StudioBuilderForm({
   }, [api, job?.jobId, job?.id]);
 
   const modelOptions = capability?.models ?? [];
-  const selectedModel =
-    modelOptions.find((model) => model.operation === operation) ??
-    modelOptions[0];
+  const selectedModel = modelOptions.find(
+    (model) => model.operation === operation,
+  );
   const modelKey =
     selectedModel?.key ?? selectedModel?.id ?? selectedModel?.model ?? "";
   const supportsOption = (key: string) =>
     Boolean(capability?.options?.includes(key));
+  const supportedOptionKey = [...(capability?.options ?? [])].sort().join(",");
+  const savedVariantMatchesCapability =
+    Boolean(savedVariant) &&
+    savedVariant?.supportedOptionKey === supportedOptionKey;
   const requiredMediaType: "image" | "video" | undefined = format.needs
     ? format.needs.toLowerCase().includes("video")
       ? "video"
       : "image"
     : undefined;
-  const requiresMedia = Boolean(format.needs) || slug === "slideshow" || slug === "custom";
+  const requiresMedia =
+    Boolean(format.needs) || slug === "slideshow" || slug === "custom";
   const savedMedia = useMemo(
     () =>
       media.filter(
         (item) =>
           item.status === "ready" &&
-          (requiredMediaType ? item.mediaType === requiredMediaType :
-            slug === "slideshow" ? item.mediaType === "image" : true),
+          (requiredMediaType
+            ? item.mediaType === requiredMediaType
+            : modeKey.startsWith("ai:") || slug === "slideshow"
+              ? item.mediaType === "image"
+              : true),
       ),
-    [media, requiredMediaType, slug],
+    [media, modeKey, requiredMediaType, slug],
   );
   const supportedSets = useMemo(
     () =>
-      mediaSets.filter(
-        (set) =>
-          (requiredMediaType ? set.mediaType === requiredMediaType :
-            slug === "slideshow" ? set.mediaType === "image" : true),
+      mediaSets.filter((set) =>
+        requiredMediaType
+          ? set.mediaType === requiredMediaType
+          : modeKey.startsWith("ai:") || slug === "slideshow"
+            ? set.mediaType === "image"
+            : true,
       ),
-    [mediaSets, requiredMediaType, slug],
+    [mediaSets, modeKey, requiredMediaType, slug],
   );
   const modeAvailable = Boolean(capability?.available && modelKey);
   const selectedSetSnapshots = selectedSets.flatMap((setId) => {
@@ -314,13 +342,17 @@ function StudioBuilderForm({
         ? "ai_reference"
         : format.needs?.toLowerCase().includes("demo video")
           ? "demo_video"
-          : format.needs?.toLowerCase().includes("product image") || format.needs?.toLowerCase().includes("app")
+          : format.needs?.toLowerCase().includes("product image") ||
+              format.needs?.toLowerCase().includes("app")
             ? "product_image"
             : "custom";
-  const mediaAccept =
-    requiredMediaType === "video"
+  const mediaAccept = modeKey.startsWith("ai:")
+    ? "image/jpeg,image/png,image/webp"
+    : requiredMediaType === "video"
       ? "video/mp4,video/quicktime,.mov"
-      : "image/jpeg,image/png,image/webp";
+      : requiredMediaType === "image"
+        ? "image/jpeg,image/png,image/webp"
+        : "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov";
   const options = {
     ...(supportsOption("aspectRatio") && modeKey.startsWith("ai:")
       ? { aspectRatio: ratio }
@@ -359,8 +391,22 @@ function StudioBuilderForm({
         );
         creative = result.creative;
         setSavedCreative(creative);
+      } else if (creative.title !== title.trim()) {
+        const result = await api.request<{ creative: CreativeDraft }>(
+          `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              expectedVersion: creative.version,
+              title: title.trim(),
+            }),
+          },
+        );
+        creative = result.creative;
+        setSavedCreative(creative);
       }
-      if (requestRevision !== inputRevision.current) return;
+      if (!isQuoteResponseCurrent(requestRevision, inputRevision.current))
+        return;
       const variantResult = await api.request<{ variant: VariantDraft }>(
         `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}/variants`,
         {
@@ -379,8 +425,12 @@ function StudioBuilderForm({
           }),
         },
       );
-      if (requestRevision !== inputRevision.current) return;
-      setSavedVariant(variantResult.variant);
+      if (!isQuoteResponseCurrent(requestRevision, inputRevision.current))
+        return;
+      setSavedVariant({
+        ...variantResult.variant,
+        supportedOptionKey,
+      });
       notify("Draft saved to the active workspace.");
       onSaved();
     } catch (error) {
@@ -395,11 +445,25 @@ function StudioBuilderForm({
       setQuoteError("Save a draft before requesting a quote.");
       return;
     }
+    if (!savedVariantMatchesCapability) {
+      setQuoteError(
+        "Format settings changed. Save the draft again before requesting a quote.",
+      );
+      return;
+    }
     if (!modeAvailable) {
       setQuoteError(
         capabilityError ||
           capability?.reason ||
           "No configured model supports this format and mode.",
+      );
+      return;
+    }
+    if (requiresMedia && !hasRequiredMedia) {
+      setQuoteError(
+        requiredMediaType
+          ? `Select verified ${requiredMediaType} media before requesting a quote.`
+          : "Select verified media before requesting a quote.",
       );
       return;
     }
@@ -432,7 +496,8 @@ function StudioBuilderForm({
           }),
         },
       );
-      if (requestRevision !== inputRevision.current) return;
+      if (!isQuoteResponseCurrent(requestRevision, inputRevision.current))
+        return;
       setQuote(result);
       setPriceLabel(quotePrice(result.price));
       setJobIdempotencyKey(crypto.randomUUID());
@@ -441,7 +506,7 @@ function StudioBuilderForm({
           "Billing returned no displayable authoritative price; approval is disabled.",
         );
     } catch (error) {
-      if (requestRevision === inputRevision.current) {
+      if (isQuoteResponseCurrent(requestRevision, inputRevision.current)) {
         setQuoteError(apiMessage(error));
         setQuote(null);
       }
@@ -455,7 +520,7 @@ function StudioBuilderForm({
     setApproving(true);
     setQuoteError("");
     try {
-      const result = await api.request<Job>(
+      const result = await api.request<{ jobId: string; state: string }>(
         "/api/workspaces/:workspaceId/creative/jobs",
         {
           method: "POST",
@@ -463,7 +528,7 @@ function StudioBuilderForm({
           body: JSON.stringify({ quoteId: quote.quoteId, approved: true }),
         },
       );
-      setJob(result);
+      setJob({ jobId: result.jobId, executionState: result.state });
       setJobError("");
       notify(
         "Generation request submitted. Status will update from the workspace job record.",
@@ -480,11 +545,8 @@ function StudioBuilderForm({
     setMediaError("");
     for (const file of files) {
       try {
-        const item = await uploadCreativeMedia(
-          api,
-          file,
-          modeKey === "slideshow" ? "slideshow_member" : "ai_reference",
-        );
+        const item = await uploadCreativeMedia(api, file, uploadContext);
+        invalidateQuote();
         setMedia((current) => [
           ...current.filter((existing) => existing.id !== item.id),
           item,
@@ -501,7 +563,7 @@ function StudioBuilderForm({
   const showPreview = async (item: CreativeMediaRecord) => {
     try {
       const access = await api.request<{ url: string }>(
-        `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(item.id)}/access`,
+        `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(item.id)}/access?version=${encodeURIComponent(String(item.version))}`,
       );
       setPreviewUrls((current) => ({ ...current, [item.id]: access.url }));
     } catch (error) {
@@ -509,31 +571,10 @@ function StudioBuilderForm({
     }
   };
 
-  const jobMediaId = job?.result?.mediaId ?? job?.resultManifest?.mediaId;
-  useEffect(() => {
-    if (!jobMediaId) return;
-    let alive = true;
-    api
-      .request<{ url: string }>(
-        `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(jobMediaId)}/access`,
-      )
-      .then((result) => {
-        if (alive && result.url)
-          setPreviewUrls((current) => ({
-            ...current,
-            [jobMediaId]: result.url,
-          }));
-      })
-      .catch((error) => {
-        if (alive) setJobError(apiMessage(error));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [api, jobMediaId]);
-
   const status = job?.executionState ?? job?.state ?? "";
-  const resultUrl = jobMediaId ? previewUrls[jobMediaId] : undefined;
+  const result = job?.outputs?.[0];
+  const resultUrl = result?.url;
+  const resultMediaType = result?.mime.startsWith("image/") ? "image" : "video";
 
   return (
     <>
@@ -606,38 +647,36 @@ function StudioBuilderForm({
               </label>
             )}
             {supportsOption("durationSeconds") && modeKey !== "slideshow" && (
-              <>
-                <label>
-                  Duration
-                  <select
-                    value={duration}
-                    onChange={(event) => {
-                      setDuration(event.target.value);
-                      invalidateQuote();
-                    }}
-                  >
-                    <option value="15">15 seconds</option>
-                    <option value="30">30 seconds</option>
-                    <option value="60">60 seconds</option>
-                  </select>
-                </label>
-              </>
+              <label>
+                Duration
+                <select
+                  value={duration}
+                  onChange={(event) => {
+                    setDuration(event.target.value);
+                    invalidateQuote();
+                  }}
+                >
+                  <option value="15">15 seconds</option>
+                  <option value="30">30 seconds</option>
+                  <option value="60">60 seconds</option>
+                </select>
+              </label>
             )}
             {supportsOption("captionStyle") && (
               <label>
                 Caption style
-                  <select
-                    value={captionStyle}
-                    onChange={(event) => {
-                      setCaptionStyle(event.target.value);
-                      invalidateQuote();
-                    }}
-                  >
-                    <option>Classic</option>
-                    <option>Outline</option>
-                    <option>Yellow Pop</option>
-                    <option>Off</option>
-                  </select>
+                <select
+                  value={captionStyle}
+                  onChange={(event) => {
+                    setCaptionStyle(event.target.value);
+                    invalidateQuote();
+                  }}
+                >
+                  <option>Classic</option>
+                  <option>Outline</option>
+                  <option>Yellow Pop</option>
+                  <option>Off</option>
+                </select>
               </label>
             )}
             {supportsOption("mentionBrand") && (
@@ -654,7 +693,9 @@ function StudioBuilderForm({
               </>
             )}
             {!capabilityLoading && !capability?.options?.length && (
-              <p className="muted small">No generation options are configured for this format.</p>
+              <p className="muted small">
+                No generation options are configured for this format.
+              </p>
             )}
           </section>
           <section className="form-panel">
@@ -665,11 +706,7 @@ function StudioBuilderForm({
             </p>
             <UploadArea
               label={uploading ? "Uploading and verifying…" : "Upload media"}
-              accept={
-                modeKey === "slideshow" || modeKey === "ai:image"
-                  ? "image/jpeg,image/png,image/webp"
-                  : "image/jpeg,image/png,image/webp"
-              }
+              accept={mediaAccept}
               onFiles={onUpload}
             />
             {mediaError && (
@@ -686,13 +723,14 @@ function StudioBuilderForm({
                     <input
                       type="checkbox"
                       checked={selectedMedia.includes(item.id)}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        invalidateQuote();
                         setSelectedMedia((current) =>
                           event.target.checked
                             ? [...new Set([...current, item.id])]
                             : current.filter((id) => id !== item.id),
-                        )
-                      }
+                        );
+                      }}
                     />
                     <span>
                       {item.mediaType} · {item.mimeType} ·{" "}
@@ -722,22 +760,23 @@ function StudioBuilderForm({
                 description="Upload or select verified workspace media before using it in a quote."
               />
             )}
-            {mediaSets.length > 0 && (
+            {supportedSets.length > 0 && (
               <>
                 <h3 className="label">Saved sets</h3>
                 <div className="list-surface">
-                  {mediaSets.map((set) => (
+                  {supportedSets.map((set) => (
                     <label className="info-row" key={set.id}>
                       <input
                         type="checkbox"
                         checked={selectedSets.includes(set.id)}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          invalidateQuote();
                           setSelectedSets((current) =>
                             event.target.checked
                               ? [...new Set([...current, set.id])]
                               : current.filter((id) => id !== set.id),
-                          )
-                        }
+                          );
+                        }}
                       />
                       <span>
                         {set.name} · {set.mediaType} · {set.members.length}{" "}
@@ -777,7 +816,12 @@ function StudioBuilderForm({
               </div>
             )}
             <Button
-              disabled={!savedVariant || !modeAvailable || quoting}
+              disabled={
+                !savedVariantMatchesCapability ||
+                !modeAvailable ||
+                quoting ||
+                (requiresMedia && !hasRequiredMedia)
+              }
               onClick={() => void getQuote()}
             >
               {quoting ? "Requesting quote…" : "Get current quote"}
@@ -842,7 +886,17 @@ function StudioBuilderForm({
               )}
               {resultUrl ? (
                 <div className="post-preview">
-                  <CreativeVideo src={resultUrl} />
+                  {resultMediaType === "image" ? (
+                    <Image
+                      src={resultUrl}
+                      alt="Verified generated result"
+                      width={900}
+                      height={900}
+                      unoptimized
+                    />
+                  ) : (
+                    <CreativeVideo src={resultUrl} />
+                  )}
                   <a
                     className="button"
                     href={resultUrl}
@@ -851,6 +905,12 @@ function StudioBuilderForm({
                   >
                     Open verified result
                   </a>
+                  {result && (
+                    <small>
+                      Private result link expires in {result.expiresInSeconds}{" "}
+                      seconds.
+                    </small>
+                  )}
                 </div>
               ) : (
                 <Empty
@@ -871,7 +931,10 @@ function StudioBuilderForm({
   );
 }
 
-function getModeKey(slug: string, queryTab: string | null) {
+function getModeKey(
+  slug: string,
+  queryTab: string | null,
+): "ai:image" | "ai:video" | "video" | "slideshow" {
   if (slug === "slideshow") return "slideshow";
   if (slug === "ai") return queryTab === "videos" ? "ai:video" : "ai:image";
   return "video";
