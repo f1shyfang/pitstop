@@ -92,8 +92,14 @@ CREATE TABLE creative_media (
   created_by uuid NOT NULL,
   object_key text NOT NULL UNIQUE,
   storage_version text,
+  source_job_id uuid,
+  upload_token_hash varchar(64) CHECK (upload_token_hash IS NULL OR upload_token_hash ~ '^[0-9a-f]{64}$'),
+  multipart_upload_id text,
+  multipart_state varchar(24) NOT NULL DEFAULT 'create_pending' CHECK (multipart_state IN ('create_pending', 'uploading', 'complete_pending', 'complete', 'abort_pending', 'aborted', 'unknown')),
+  part_size integer NOT NULL DEFAULT 8388608 CHECK (part_size BETWEEN 5242880 AND 16777216),
+  expected_parts integer NOT NULL DEFAULT 1 CHECK (expected_parts BETWEEN 1 AND 20),
   reservation_id text,
-  context varchar(32) NOT NULL CHECK (context IN ('library', 'composer', 'custom', 'ai_reference', 'persona_base', 'product_image', 'slideshow_member', 'demo_video', 'pronunciation_audio')),
+  context varchar(32) NOT NULL CHECK (context IN ('library', 'composer', 'custom', 'ai_reference', 'persona_base', 'product_image', 'slideshow_member', 'demo_video', 'pronunciation_audio', 'generated_output')),
   original_name varchar(255),
   declared_bytes bigint NOT NULL CHECK (declared_bytes >= 0),
   byte_size bigint CHECK (byte_size >= 0),
@@ -103,14 +109,19 @@ CREATE TABLE creative_media (
   height integer,
   duration_ms integer,
   status varchar(16) NOT NULL DEFAULT 'staging' CHECK (status IN ('staging', 'validating', 'ready', 'rejected', 'archived')),
-  upload_state varchar(24) NOT NULL DEFAULT 'initializing' CHECK (upload_state IN ('initializing', 'staging', 'validating', 'quota_commit_pending', 'cleanup_pending', 'complete')),
+  upload_state varchar(24) NOT NULL DEFAULT 'initializing' CHECK (upload_state IN ('initializing', 'staging', 'receiving', 'uploaded', 'multipart_creating', 'multipart_uploading', 'multipart_completing', 'validating', 'quota_commit_pending', 'cleanup_pending', 'complete')),
   quota_state varchar(24) NOT NULL DEFAULT 'reserve_pending' CHECK (quota_state IN ('reserve_pending', 'reserved', 'commit_pending', 'committed', 'release_pending', 'released', 'unknown')),
+  recovery_lease_token uuid,
+  recovery_lease_until timestamptz,
+  recovery_fence bigint NOT NULL DEFAULT 0 CHECK (recovery_fence >= 0),
   expires_at timestamptz NOT NULL,
   version integer NOT NULL DEFAULT 1 CHECK (version > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (workspace_id, id),
   CHECK (byte_size IS NULL OR byte_size <= 104857600),
+  CHECK (context <> 'generated_output' OR (source_job_id IS NOT NULL AND reservation_id IS NOT NULL AND quota_state = 'committed')),
+  CHECK ((recovery_lease_token IS NULL) = (recovery_lease_until IS NULL)),
   CHECK (status <> 'ready' OR (byte_size IS NOT NULL AND mime IS NOT NULL AND checksum_sha256 IS NOT NULL AND storage_version IS NOT NULL AND quota_state = 'committed' AND upload_state = 'complete'))
 );
 
@@ -150,6 +161,7 @@ CREATE TABLE creative_personas (
   base_media_version integer,
   base_reviewed_at timestamptz,
   training_artifact jsonb,
+  training_job_id uuid,
   training_status varchar(16) NOT NULL DEFAULT 'draft' CHECK (training_status IN ('draft', 'quoted', 'training', 'ready', 'failed')),
   version integer NOT NULL DEFAULT 1 CHECK (version > 0),
   archived_at timestamptz,
@@ -157,7 +169,9 @@ CREATE TABLE creative_personas (
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (workspace_id, id),
   FOREIGN KEY (workspace_id, base_media_id) REFERENCES creative_media(workspace_id, id),
-  CHECK ((base_media_id IS NULL) = (base_media_version IS NULL))
+  CHECK ((base_media_id IS NULL) = (base_media_version IS NULL)),
+  CHECK (training_status NOT IN ('training', 'ready') OR (training_job_id IS NOT NULL AND base_media_id IS NOT NULL AND base_reviewed_at IS NOT NULL)),
+  CHECK (training_status <> 'ready' OR training_artifact IS NOT NULL)
 );
 
 CREATE TABLE creative_quotes (
@@ -196,10 +210,12 @@ CREATE TABLE creative_jobs (
   provider_client_ref text NOT NULL,
   provider_external_id text,
   reservation_id text,
+  reserve_intent_at timestamptz,
   cancellation_requested_at timestamptz,
   error_code varchar(80),
   error_detail varchar(500),
   result_manifest jsonb,
+  materialization_intents jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(materialization_intents) = 'object'),
   lease_token uuid,
   lease_until timestamptz,
   attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
@@ -218,6 +234,12 @@ CREATE TABLE creative_jobs (
 
 ALTER TABLE creative_quotes ADD CONSTRAINT creative_quotes_job_fk
   FOREIGN KEY (workspace_id, consumed_by_job_id) REFERENCES creative_jobs(workspace_id, id);
+
+ALTER TABLE creative_media ADD CONSTRAINT creative_media_source_job_fk
+  FOREIGN KEY (workspace_id, source_job_id) REFERENCES creative_jobs(workspace_id, id);
+
+ALTER TABLE creative_personas ADD CONSTRAINT creative_personas_training_job_fk
+  FOREIGN KEY (workspace_id, training_job_id) REFERENCES creative_jobs(workspace_id, id);
 
 CREATE TABLE creative_job_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -246,6 +268,36 @@ CREATE TABLE creative_outbox (
   updated_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (workspace_id, job_id) REFERENCES creative_jobs(workspace_id, id)
 );
+
+CREATE TABLE creative_distribution_retentions (
+  workspace_id uuid NOT NULL,
+  placement_id uuid NOT NULL,
+  media_id uuid NOT NULL,
+  creative_version_id uuid NOT NULL,
+  media_version integer NOT NULL CHECK (media_version > 0),
+  source_job_id uuid NOT NULL,
+  execution_approval_id uuid NOT NULL,
+  source_revision integer NOT NULL CHECK (source_revision > 0),
+  disclosure_policy_revision integer NOT NULL CHECK (disclosure_policy_revision > 0),
+  mandatory_disclosures jsonb NOT NULL CHECK (jsonb_typeof(mandatory_disclosures) = 'array'),
+  object_key text NOT NULL CHECK (length(object_key) > 0),
+  object_version text NOT NULL CHECK (length(object_version) > 0),
+  checksum_sha256 varchar(64) NOT NULL CHECK (checksum_sha256 ~ '^[0-9a-f]{64}$'),
+  byte_size bigint NOT NULL CHECK (byte_size BETWEEN 1 AND 52428800),
+  content_type varchar(100) NOT NULL CHECK (content_type = 'video/mp4'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  released_at timestamptz,
+  PRIMARY KEY (workspace_id, placement_id, media_id),
+  FOREIGN KEY (workspace_id, media_id) REFERENCES creative_media(workspace_id, id),
+  FOREIGN KEY (workspace_id, creative_version_id) REFERENCES creative_variants(workspace_id, id),
+  FOREIGN KEY (workspace_id, source_job_id) REFERENCES creative_jobs(workspace_id, id),
+  FOREIGN KEY (workspace_id, execution_approval_id) REFERENCES creative_quotes(workspace_id, id)
+);
+
+CREATE INDEX creative_distribution_retentions_media_active_idx
+  ON creative_distribution_retentions(workspace_id, media_id) WHERE released_at IS NULL;
+CREATE INDEX creative_distribution_retentions_placement_active_idx
+  ON creative_distribution_retentions(workspace_id, placement_id) WHERE released_at IS NULL;
 
 CREATE TABLE creative_provider_inbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
