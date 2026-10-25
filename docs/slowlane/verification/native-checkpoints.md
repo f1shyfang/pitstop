@@ -81,3 +81,7 @@ Refreshed detached verification worktree and installed frozen dependencies succe
 Exact extracted published module:5files,39tests passed using installed dependencies. This is deterministic draft evidence, not native composition, live provider or whole UI verification. Ongoing domain review/fixes remain required.
 
 Advertising6db41eb native checkpoint: exact operations-native.test.ts plus0008migration, PostgreSQL18.6 isolated random schema, explicit localhost TEST_DATABASE_URL and TEST_DATABASE_NAME. One executed/one passed. Real independent sessions serialize claims; lease renewal and dispatching transition work; stale worker/fence late result rejected. Fixture uses workspace lock, not full production actor authorization. Vault/media bindings, UI, provider composition and final review remain separate.
+
+## Identity a6cec99 native regression
+
+Root merged exact Identity `a6cec99` into the dedicated verification worktree and ran the actual native PostgreSQL suite against local PostgreSQL 18.6, task-owned `test_slowlane_backend_20261025`. **1 file / 9 tests passed**, 1.02 seconds, including actual resend and microsecond-precision pagination. Tests create/drop their own schema. Log: `/tmp/slowlane-identity-a6cec99-native.log`. This closes the earlier 871df15 native Date failure for this scope. Independent source review separately found a create-second-workspace UI continuation bug; native success does not clear that UI finding.

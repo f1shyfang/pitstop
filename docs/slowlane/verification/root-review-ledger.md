@@ -73,3 +73,11 @@ Fresh independent Sol6.1 medium reviewer remaining_plan_gates initially requeste
 Performance: amended commit b29067013a8ceebb9572aab98f0b71c877c21345; plan blob dfcca09e7a5d612f3791fa7cc11894ee31bf0ec2; disposition6484f4d621e27ec951fd630c7d22b71db055c4cc. Current consent/retention, metric provider responsibility, component ownership, supplied AppTx, executable composition and native verification now explicit.
 
 Provisioning: amended commit efdf2bbd35ca0492aac831baf6a068bacc51d472; plan blob dd3dd64137075c6e41b4922de65b48673d40273e; dispositioncf186bf2dd594632cd77f95f96bc239ead3e41db. Transaction reuse, lock order, atomic scoped reads, post-commit provider I/O, real customer/runner bindings and unavailable-supplier persisted reads now explicit.
+
+## Identity a6cec99 closure and new UI regression
+
+Independent Sol6.1 medium `identity_checkpoint_review` closed zero-workspace routes, last-membership recovery, raw-Date resend and all five microsecond-preserving cursor paths at a6cec99. New P2: settings.tsx282–291 records expected generation after starting refresh then rejects refresh's own ready-generation increment; creating B while A is active persists B but never selects B or reports success. Root relayed operation/subject fencing plus explicit create-B-while-A-active browser regression to Identity. Root native suite9/9passed is separate evidence.
+
+## Draft integration 1b994fc
+
+Independent Sol6.1 medium mechanically approved latest Billing UI patch integration; inherited account menu text and static API unavailable gap relayed upstream. Root combined Vitest:4failed90passed14skipped files;6failed406passed61skipped tests. Failures assigned Billing and Creative, exact details in draft-integration.md. New candidates are being integrated only as a draft, with no domain acceptance.

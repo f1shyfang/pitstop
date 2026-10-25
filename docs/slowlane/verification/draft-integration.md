@@ -53,4 +53,22 @@ After adding the declared S3 presigned-post dependency, there are no unresolved 
 - Focused `git diff --check` on those five UI files: passed. A whole-branch whitespace check reports trailing whitespace/extra EOF blank lines in pinned Billing docs and Billing/Creative/Advertising source files; those domain files were left unchanged.
 - No tests or provider-backed checks were run.
 
-The integrated source checkpoint before adding this report was `cda7e56911b46df9652179610360ce60e5ad9d3c`. The report was committed separately as `4ef181aed3e15230557b448fbbda7d13f028b02c`; that is the current final HEAD, with a clean working tree. The merge history and source pins are available locally for independent mechanical review.
+The integrated source checkpoint before adding this report was `cda7e56911b46df9652179610360ce60e5ad9d3c`. The report was committed separately as `4ef181aed3e15230557b448fbbda7d13f028b02c`, which was the final HEAD at that checkpoint. The merge history and source pins are available locally for independent mechanical review.
+
+## Billing UI binding follow-up
+
+Applied the Billing-owned `settings-billing-api.patch` and `sidebar-billing.patch` from pinned Billing source `07d549c0efaa954ed577a908e868452aafdced94`, adapted to the integrated Identity/Planning/Publishing/Provisioning UI:
+
+- `fastlane/settings.tsx` now renders the existing `BillingSettings` through the current workspace API request hook, and the fixture-based local plan/credit page was removed. API settings show the patch's explicit unavailable state while entitlement status is not exposed there.
+- `fastlane/app.tsx` now binds the existing `BillingSidebarLink` and `BillingCreditBalance` to `useWorkspaceApi()`. Identity actor, email, and workspace labels remain intact.
+- The API settings branch remains a static unavailable message. Dynamic API entitlement status is still an upstream Billing gap; this checkpoint does not claim the API entitlement UI complete.
+
+Scoped Biome and whitespace checks for `app.tsx` and `settings.tsx` pass. The full typecheck was rerun with both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` set to the isolated local URL; it reports the same Creative-only failures listed above, with no new Billing or shared UI errors. No tests or external effects were run.
+
+Billing UI source changes and this report are checkpointed together in the current commit.
+
+## Root independent verification at 1b994fc
+
+Independent GPT-6.1 Sol medium review passed the mechanical Billing patch integration at `1b994fc55cfb506a5ad72fb5f010d7314000b0cb`: exactly one sidebar balance and link, current workspace API binding, existing BillingSettings mounted, other domains preserved. The inherited account menu still says billing is not connected; root assigned Billing a truthful copy patch. The API settings static unavailable state remains a disclosed upstream gap. This is not whole-domain approval.
+
+Root ran the combined web Vitest suite sequentially on this exact checkpoint with both application DB variables pinned to task-owned local PostgreSQL and native TEST_DATABASE variables unset: `pnpm --filter @repo/web exec vitest run --maxWorkers=1 --fileParallelism=false`. Result: **4 failed / 90 passed / 14 skipped files; 6 failed / 406 passed / 61 skipped tests**, 65.36 seconds. Two Billing suites failed beforeAll because genuine Identity service runner configuration was missing from their fixtures. Five Creative media-service tests use obsolete storage/repository mocks; one Creative media-persistence fixture violates creative_media_check2. Exact failure log: `/tmp/slowlane-integration-vitest-20261025.log`. Owners notified; newer pins are queued for draft integration, with no retrospective pass claim.
