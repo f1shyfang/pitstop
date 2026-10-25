@@ -29,12 +29,23 @@ export type AnalyticsSummary = {
     currency: string | null;
     definition: string;
     provenance: string;
+    revision: string | null;
+    boundaryRevisions: {
+      baseline: string | null;
+      endpoint: string | null;
+    } | null;
   }[];
   capabilities?: {
     provider: string;
     configured: boolean;
     metrics: readonly string[];
     reason?: string;
+  }[];
+  sources: {
+    id: string;
+    provider: string;
+    state: string;
+    capabilities: unknown;
   }[];
 };
 

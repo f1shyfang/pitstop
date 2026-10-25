@@ -12,6 +12,7 @@ import type {
   PerformanceSourceImportScope,
 } from "../domain/contracts";
 import { verifySourceImportSignature } from "../domain/source-import-signature";
+import { performanceBillingEntitlement } from "../infrastructure/billing-entitlement";
 import {
   type PerformanceEntitlementPort,
   runPerformanceSourceImportInTransaction,
@@ -263,11 +264,7 @@ export function performanceSignedImportRoute(
         "PROVIDER_UNAVAILABLE",
         "Performance source imports are disabled.",
       );
-    if (!entitlement)
-      throw new IdentityError(
-        "PROVIDER_UNAVAILABLE",
-        "Analytics entitlement is not configured for source imports.",
-      );
+    const resolveEntitlement = entitlement ?? performanceBillingEntitlement;
     const scopedRequest = new Request(request.url, {
       method: request.method,
       headers: request.headers,
@@ -282,12 +279,13 @@ export function performanceSignedImportRoute(
       },
       "owner",
       async (transaction: AppTx, actor) => {
-        const entitlementState = await entitlement({
+        const entitlementState = await resolveEntitlement({
           transaction,
           workspaceId: actor.workspaceId,
           userId: actor.initiatorUserId,
+          serviceContext: actor,
         });
-        if (!entitlementState.entitled)
+        if (entitlementState.decision !== "allowed")
           throw new IdentityError(
             "FORBIDDEN",
             "Analytics requires an eligible plan.",
@@ -300,8 +298,8 @@ export function performanceSignedImportRoute(
             "performance:write",
             "performance:ingest",
           ]),
-          analyticsEntitled: entitlementState.entitled,
-          entitlementVersion: entitlementState.version,
+          analyticsEntitled: entitlementState.decision === "allowed",
+          entitlementVersion: entitlementState.policyVersion,
           membershipVersion: 0,
           transaction,
         };

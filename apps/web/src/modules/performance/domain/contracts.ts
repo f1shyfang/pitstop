@@ -16,7 +16,7 @@ export type PerformanceActorContext = {
   workspaceId: string;
   permissions: ReadonlySet<PerformancePermission>;
   analyticsEntitled: boolean;
-  entitlementVersion: number;
+  entitlementVersion: string | null;
   membershipVersion: number;
   /** Shared Identity AppTx. Present only inside a guarded workspace callback. */
   transaction?: AppTx;

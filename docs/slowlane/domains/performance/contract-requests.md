@@ -1,6 +1,6 @@
 # Performance consumer contracts and wiring status
 
-This file records the exact consumer types exported by this branch and the runtime owner bindings still required. Names/signatures below mirror the current TypeScript sources. The API currently fails closed when an owner integration is not injected or Billing has no analytics entitlement capability.
+This file records the exact consumer types exported by this branch and the runtime owner bindings still required. Names/signatures below mirror the current TypeScript sources. Billing now resolves analytics access through its approved catalog on the caller's AppTx; Publishing source/placement implementations and Identity's erasure hook remain upstream runtime work.
 
 ## Billing entitlement
 
@@ -11,10 +11,16 @@ type PerformanceEntitlementPort = (input: {
   transaction: AppTx;
   workspaceId: string;
   userId: string;
-}) => Promise<{ entitled: boolean; version: number }>;
+  serviceContext?: ServiceWorkspaceContext;
+}) => Promise<{
+  decision: "allowed" | "denied" | "unavailable";
+  reason: string;
+  policyVersion: string | null;
+  effectiveAt: string | null;
+}>;
 ```
 
-`createPerformanceWorkspaceRoute({ entitlement })` calls it inside Identity's shared tenant `AppTx` and workspace fence. If the checker is omitted, the route defaults to `entitled: false`, version `0`. Signed source imports also require the same checker injected into `performanceSignedImportRoute`; omission fails closed. Billing planning currently defines resolver capabilities for creative, storage and API access, but not a `performance.analytics` capability. Root/Billing must add and bind a server checker for this exact consumer; Performance does not infer analytics access from another capability or plan name. Service jobs also need this checker bound and must re-evaluate it for the persisted initiating actor before provider fetch/commit.
+`createPerformanceWorkspaceRoute` defaults to `performanceBillingEntitlement`, which calls Billing's `resolveAnalyticsEntitlementInTransaction` against its exact identity consumer context on the supplied transaction. The identity actor or genuine fenced service context is resolved on that same `AppTx`; no Performance-specific plan-name inference is used. A denied or unavailable Billing decision is not entitled. Performance preserves Billing's `policyVersion` string and decision verbatim in its request context.
 
 ## Provider connections and placements
 
@@ -60,7 +66,7 @@ authorize(
 }>;
 ```
 
-The default is `performanceImportAuthority`, reachable only inside the dedicated signed import route; browser sessions, including workspace owners, are not source-import authority. `PERFORMANCE_SOURCE_IMPORT_GRANTS` is a server-only JSON array of `{sourceId,workspaceId,initiatorUserId,tokenNamespaceId,enabled,operations,secret}` records. `secret` is exactly 32 bytes encoded as 64 lowercase hex digits; disabled or missing grants fail closed. Each POST includes `Authorization: Bearer <INTERNAL_JOB_TOKEN>` scoped by Identity to its existing `performance.jobs.run` purpose, `X-Performance-Source-Id`, `X-Performance-Timestamp` (canonical Unix milliseconds), `X-Performance-Nonce` (16–128 base64url characters), `X-Performance-Signature` (64 lowercase hex digits), and `Idempotency-Key`. HMAC-SHA256 covers the protocol version, source ID, method, exact pathname, timestamp, nonce, raw-body SHA-256 and idempotency key, separated by LF. Requests have a five-minute clock window, reject query strings/duplicate-like combined headers/encoded bodies, and cap raw JSON at 1 MiB. The route binds the configured initiator as an owner through Identity's `withServiceWorkspaceMutation`; it rechecks the active persisted source, configured namespace, analytics entitlement and current consent generation in the same `AppTx`. `(workspace,source,nonce)` is durably unique and bound to operation, request hash and idempotency key; exact retries return the repository's stored idempotent result, while conflicting reuse returns 409. The configured server adapter is implemented, but no Billing analytics checker is bound; route calls fail closed until then. Native PostgreSQL replay/race validation remains pending.
+The default is `performanceImportAuthority`, reachable only inside the dedicated signed import route; browser sessions, including workspace owners, are not source-import authority. `PERFORMANCE_SOURCE_IMPORT_GRANTS` is a server-only JSON array of `{sourceId,workspaceId,initiatorUserId,tokenNamespaceId,enabled,operations,secret}` records. `secret` is exactly 32 bytes encoded as 64 lowercase hex digits; disabled or missing grants fail closed. Each POST includes `Authorization: Bearer <INTERNAL_JOB_TOKEN>` scoped by Identity to its existing `performance.jobs.run` purpose, `X-Performance-Source-Id`, `X-Performance-Timestamp` (canonical Unix milliseconds), `X-Performance-Nonce` (16–128 base64url characters), `X-Performance-Signature` (64 lowercase hex digits), and `Idempotency-Key`. HMAC-SHA256 covers the protocol version, source ID, method, exact pathname, timestamp, nonce, raw-body SHA-256 and idempotency key, separated by LF. Requests have a five-minute clock window, reject query strings/duplicate-like combined headers/encoded bodies, and cap raw JSON at 1 MiB. The route binds the configured initiator as an owner through Identity's `withServiceWorkspaceMutation`; it rechecks the active persisted source, configured namespace, analytics entitlement and current consent generation in the same `AppTx`. `(workspace,source,nonce)` is durably unique and bound to operation, request hash and idempotency key; exact retries return the repository's stored idempotent result, while conflicting reuse returns 409. Native PostgreSQL replay/race validation remains pending.
 
 ## Planning recommendation acknowledgement
 
@@ -70,6 +76,10 @@ Accepted decisions use their immutable decision UUID as Planning's request key a
 
 ## Identity service jobs and erasure
 
-The runner uses Identity's `requireServiceCapability(request, "performance.jobs.run")`, `serviceCapabilityForCli("performance.jobs.run")`, and `withServiceWorkspaceMutation(capability, { workspaceId, initiatorUserId }, "owner", run(tx))`. It accepts persisted job IDs and bounded limits only; the stored initiator is rechecked as a current workspace owner for every scoped operation. The Billing analytics entitlement and Publishing source/credential resolver still need producer runtime bindings as described above.
+The runner uses Identity's `requireServiceCapability(request, "performance.jobs.run")`, `serviceCapabilityForCli("performance.jobs.run")`, and `withServiceWorkspaceMutation(capability, { workspaceId, initiatorUserId }, "owner", run(tx))`. It accepts persisted job IDs and bounded limits only; the stored initiator is rechecked as a current workspace owner for every scoped operation. Billing's analytics entitlement implementation is available and bound to interactive and signed-import calls. The job runner still needs to call that entitlement for each persisted service initiator before connector work; the Publishing source/credential resolver remains unavailable until its producer runtime slot is implemented and bound.
+
+## Browser sync
+
+The Analytics dashboard selects an active persisted source, posts a bounded date range with a fresh `Idempotency-Key`, and exposes the persisted sync status. Queueing only records the request; it does not assert provider connectivity. The default job runtime still uses `unavailablePerformanceConnections()` until Publishing supplies and binds its `PerformanceAccountPort` implementation, so provider work remains unavailable in this checkout.
 
 Identity should call Performance's exported `erasePerformanceWorkspace(tx: AppTx, workspaceId: string)` inside the same fenced workspace-erasure transaction before removing the workspace. The method deletes Performance-owned metric, conversion, attribution, consent, decision, job, outbox, request-key and retention data without opening a second transaction. The export exists; Identity has not wired the hook in this checkout.

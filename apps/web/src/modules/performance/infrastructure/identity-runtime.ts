@@ -11,6 +11,7 @@ import type {
   PerformanceActorContext,
   PerformanceSourceImportScope,
 } from "../domain/contracts";
+import { performanceBillingEntitlement } from "./billing-entitlement";
 
 type Scope = {
   request: Request;
@@ -62,7 +63,13 @@ export type PerformanceEntitlementPort = (input: {
   transaction: AppTx;
   workspaceId: string;
   userId: string;
-}) => Promise<{ entitled: boolean; version: number }>;
+  serviceContext?: import("@/lib/jobs/service").ServiceWorkspaceContext;
+}) => Promise<{
+  decision: "allowed" | "denied" | "unavailable";
+  reason: string;
+  policyVersion: string | null;
+  effectiveAt: string | null;
+}>;
 
 function mapCode(code: string): ConstructorParameters<typeof IdentityError>[0] {
   switch (code) {
@@ -144,13 +151,13 @@ export function createPerformanceWorkspaceRoute(input: {
           .limit(1);
         if (!workspaceRecord)
           throw new IdentityError("NOT_FOUND", "Workspace not found.");
-        const entitlement = input.entitlement
-          ? await input.entitlement({
-              transaction,
-              workspaceId,
-              userId: String(actor.userId),
-            })
-          : { entitled: false, version: 0 };
+        const entitlement = await (
+          input.entitlement ?? performanceBillingEntitlement
+        )({
+          transaction,
+          workspaceId,
+          userId: String(actor.userId),
+        });
         const permissions = new Set<
           "performance:read" | "performance:write" | "performance:ingest"
         >(["performance:read"]);
@@ -161,8 +168,8 @@ export function createPerformanceWorkspaceRoute(input: {
           actorId: String(actor.userId),
           workspaceId: String(workspace.workspaceId),
           permissions,
-          analyticsEntitled: entitlement.entitled,
-          entitlementVersion: entitlement.version,
+          analyticsEntitled: entitlement.decision === "allowed",
+          entitlementVersion: entitlement.policyVersion,
           membershipVersion: workspaceRecord.version,
           transaction,
           workspaceContext: workspace,

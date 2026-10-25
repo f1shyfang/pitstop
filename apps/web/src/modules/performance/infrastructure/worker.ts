@@ -1,6 +1,7 @@
 import type { AppTx } from "@/lib/db";
 import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
 import type { PublishingOwnerContext } from "@/modules/publishing/application/ports";
+import { performanceBillingEntitlement } from "./billing-entitlement";
 import type { ProviderConnection } from "./provider-adapter";
 import { concreteProviderAdapters } from "./provider-adapter";
 import {
@@ -121,8 +122,16 @@ export async function runPerformanceJobsWithCapability(input: {
       const connection = await input.authority.withWorkspace(
         input.capability,
         job,
-        (transaction, serviceContext) =>
-          input.connections.resolve({
+        async (transaction, serviceContext) => {
+          const entitlement = await performanceBillingEntitlement({
+            transaction,
+            workspaceId: job.workspaceId,
+            userId: job.initiatorUserId,
+            serviceContext,
+          });
+          if (entitlement.decision !== "allowed")
+            throw new Error("analytics_entitlement_required");
+          return input.connections.resolve({
             transaction,
             context: {
               kind: "service",
@@ -134,7 +143,8 @@ export async function runPerformanceJobsWithCapability(input: {
               },
             },
             sourceId: String(run.source_id),
-          }),
+          });
+        },
       );
       if (!connection) throw new Error("provider_connection_unavailable");
       const adapter = adapterByPlatform.get(connection.provider);
@@ -156,15 +166,24 @@ export async function runPerformanceJobsWithCapability(input: {
         const saved = await input.authority.withWorkspace(
           input.capability,
           job,
-          (transaction) =>
-            persistProviderPage({
+          async (transaction, serviceContext) => {
+            const entitlement = await performanceBillingEntitlement({
+              transaction,
+              workspaceId: job.workspaceId,
+              userId: job.initiatorUserId,
+              serviceContext,
+            });
+            if (entitlement.decision !== "allowed")
+              throw new Error("analytics_entitlement_required");
+            return persistProviderPage({
               workspaceId: job.workspaceId,
               runId: String(run.id),
               sourceId: String(run.source_id),
               fence: Number(run.lease_fence),
               page,
               transaction,
-            }),
+            });
+          },
         );
         pages++;
         status = saved.status;

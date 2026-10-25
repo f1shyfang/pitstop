@@ -47,7 +47,7 @@ function context(
       "performance:ingest",
     ]),
     analyticsEntitled: true,
-    entitlementVersion: 1,
+    entitlementVersion: "test-policy-v1",
     membershipVersion: 1,
   };
 }
@@ -148,8 +148,34 @@ integration("performance Postgres repository integration", () => {
       },
     );
     expect(result.series).toEqual([
-      expect.objectContaining({ metric: "views", value: "50" }),
+      expect.objectContaining({
+        metric: "views",
+        value: "50",
+        revision: null,
+        boundaryRevisions: { baseline: baselineId, endpoint: endpointId },
+      }),
     ]);
+
+    await sql`DELETE FROM performance_metric_heads WHERE workspace_id=${workspaceId}
+      AND source_id=${sourceId} AND logical_key='account:views:baseline'`;
+    await sql`DELETE FROM performance_metric_revisions WHERE id=${baselineId}`;
+    const missingBaseline = await readAnalytics(context(workspaceId), {
+      from,
+      to,
+    });
+    expect(
+      missingBaseline.coverage.find((item) => item.metric === "views")?.state,
+    ).toBe("partial");
+    expect(
+      missingBaseline.totals.find((item) => item.metric === "views"),
+    ).toMatchObject({
+      value: null,
+      reason: "cumulative_boundary_unavailable",
+    });
+    expect(missingBaseline.series[0]).toMatchObject({
+      value: null,
+      boundaryRevisions: { baseline: null, endpoint: endpointId },
+    });
   });
 
   it("serializes concurrent first deliveries with different request keys and replays aged idempotency records", async () => {
@@ -958,7 +984,12 @@ integration("performance Postgres repository integration", () => {
     const route = performanceSignedImportRoute(
       createPerformanceHandlers().importConversions,
       "conversions",
-      async () => ({ entitled: true, version: 1 }),
+      async () => ({
+        decision: "allowed",
+        reason: "approved",
+        policyVersion: "test-policy-v1",
+        effectiveAt: "2026-01-01T00:00:00.000Z",
+      }),
     );
     const routeContext = { params: Promise.resolve({ workspaceId }) };
 
