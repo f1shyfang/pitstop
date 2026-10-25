@@ -26,6 +26,7 @@ describeDatabase("billing native PostgreSQL competing sessions", () => {
   let accountId = "";
   let lotId = "";
   let workspaceId = "";
+  let linkId = "";
   let actorId = "";
   let quoteA = "";
   let quoteB = "";
@@ -65,6 +66,7 @@ describeDatabase("billing native PostgreSQL competing sessions", () => {
     accountId = randomUUID();
     lotId = randomUUID();
     workspaceId = randomUUID();
+    linkId = randomUUID();
     actorId = `integration_${randomUUID()}`;
     quoteA = randomUUID();
     quoteB = randomUUID();
@@ -75,10 +77,13 @@ describeDatabase("billing native PostgreSQL competing sessions", () => {
       sql`insert into billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at) values('catalog-integration','{}','hash','integration',now(),now())`,
     );
     await dbA.execute(
+      sql`insert into billing_workspace_links(id,account_id,workspace_id,ownership_version,state) values(${linkId},${accountId},${workspaceId},'1','active')`,
+    );
+    await dbA.execute(
       sql`insert into billing_credit_lots(id,account_id,origin_kind,origin_key,grant_period,units,available) values(${lotId},${accountId},'subscription','invoice-race','period',10,10)`,
     );
     await dbA.execute(
-      sql`insert into billing_quotes(id,workspace_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${quoteA},${workspaceId},${actorId},'creative.static',${payloadHash},'catalog-integration',7,now()+interval '1 hour'),(${quoteB},${workspaceId},${actorId},'creative.static',${payloadHash},'catalog-integration',7,now()+interval '1 hour')`,
+      sql`insert into billing_quotes(id,account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${quoteA},${accountId},${workspaceId},${linkId},${actorId},'creative.static',${payloadHash},'catalog-integration',7,now()+interval '1 hour'),(${quoteB},${accountId},${workspaceId},${linkId},${actorId},'creative.static',${payloadHash},'catalog-integration',7,now()+interval '1 hour')`,
     );
   }, 30_000);
 
@@ -95,7 +100,7 @@ describeDatabase("billing native PostgreSQL competing sessions", () => {
     const auth = {
       lockAuthorizedBillingScope: async () => ({
         accountId,
-        linkId: "link",
+        linkId,
         linkVersion: "1",
       }),
       authorizeOperation: async () => {},

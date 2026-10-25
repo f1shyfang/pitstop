@@ -1,13 +1,17 @@
 # Billing implementation evidence
 
-Snapshot basis: local billing implementation after `6751fdf` plus the scoped Identity/runtime and media-quota integration. This records implementation evidence and remaining acceptance gates; it is not a completion or production-readiness claim.
+Snapshot basis: local billing implementation after `e53c610` plus purchase recovery, subscription reconciliation, consumer quote/reserve and Publishing capacity updates. This records implementation evidence and remaining acceptance gates; it is not a production-readiness claim.
 
 ## Verification
 
-- `pnpm --filter @repo/web exec vitest run src/modules/billing --pool=threads --maxWorkers=1`: **9 files passed, 2 skipped; 40 tests passed, 2 skipped**.
+- `pnpm exec vitest run src/modules/billing --pool=threads --maxWorkers=1` from `apps/web`: **12 files passed, 2 skipped; 59 tests passed, 2 skipped**.
+- Focused recovery command `pnpm exec vitest run src/modules/billing/application/purchase-payments.test.ts src/modules/billing/infrastructure/stripe-purchase-provider.test.ts --pool=threads --maxWorkers=1`: **2 files passed; 16 tests passed**.
+- Focused SQL/provider processor runs: `credit-ledger.pglite.test.ts` **6 passed**; `stripe-subscription-events.pglite.test.ts` **2 passed**; `identity-runtime.test.ts` **5 passed**; `consumer-contracts.pglite.test.ts` **8 passed**. Each PGlite suite was run in a separate process to stay within memory limits.
+- A combined five-file PGlite invocation was terminated with SIGKILL; the subsequent full Billing command above completed successfully.
+- A later repeat of the full Billing command after formatting was also terminated with SIGKILL before Vitest reported file results. The recorded 12-file pass is from the completed full run immediately before formatting; the formatter changed layout only.
 - `pnpm --filter @repo/web exec tsc --noEmit --pretty false`: Billing files type-check. The whole web package remains blocked by the shared Identity source mismatch in `src/modules/users/infrastructure/drizzle-user-repository.ts:8`: nullable `email` does not satisfy the legacy `User.email: string` contract.
-- Root's isolated PostgreSQL 18.6 run of `credit-ledger.postgres.integration.test.ts` with migration `0010`: **1 test passed** for independent-session insufficient-credit serialization and cross-workspace replay under stub authorization. It does not verify other native concurrency paths.
-- Native media-quota PostgreSQL integration tests require an explicit `TEST_DATABASE_URL`; they were skipped in this environment. PGlite exercises the migration and service SQL, but is not evidence of PostgreSQL multi-session locking.
+- Root's isolated PostgreSQL 18.6 run of migration `0010` plus `credit-ledger.postgres.integration.test.ts` and `media-quota.postgres.integration.test.ts`: **2 tests passed** across independent sessions for insufficient-credit serialization, cross-workspace replay, quota contention and held-reservation settlement. No other native provider or webhook race was verified.
+- Native purchase, subscription, and additional media-quota PostgreSQL integration cases require explicit `TEST_DATABASE_URL`; local PGlite runs are not evidence of multi-session PostgreSQL locking.
 - No live Stripe credentials or paid provider effects were used.
 
 ## Revised review dispositions
@@ -28,15 +32,30 @@ Snapshot basis: local billing implementation after `6751fdf` plus the scoped Ide
 | R12 runner/network lease bounds | Partially fixed: Stripe HTTP timeout is 8 seconds and runner batch is bounded at 25. No heartbeat or overall runner time budget exists; lease-expiry fencing and multi-session runner races need more native tests. |
 | R13 unbound UI and inert feedback | Fixed for owned UI paths: workspace-scoped shared API hooks feed sidebar/settings; feedback persists in the same audited workspace transaction. Portal/invoice actions remain disabled without provider binding; UI journeys were not browser-tested. |
 
+## Review follow-up dispositions
+
+| Finding | Disposition |
+|---|---|
+| Internal subscription row ID passed to monthly grant | Fixed: invoice processing uses the UUID returned by `INSERT ... RETURNING id`; PGlite exercises the real processor and grant repository. |
+| Annual grants issued ahead of time | Fixed: persist a monthly grant schedule and make only due schedule rows eligible for the outbox worker. |
+| Trial/partial or unrelated invoice granting a full period | Fixed: only active subscriptions and paid invoices with exact approved price, amount, currency, and line period can schedule grants; bad bindings commit financial hold before returning a retryable review result. |
+| Stale subscription event overwrote current state | Fixed: serialize per Stripe subscription, refetch invoice/subscription after lease, compare Stripe's resource `updated` revision, and preserve the existing paid interval on status-only reconciliation. |
+| Refund idempotency age reset by refreshed payment observation | Fixed: age checks use immutable purchase-effect creation time; aged ambiguous effects are quarantined. |
+| Capture replay omitted proof revision/fingerprint | Fixed for unconfirmed effects: persist and compare supplier evidence ID, revision, request version, initiator, and SHA-256 proof fingerprint; revalidate proof before uncertain retry. Provisioning verifier binding remains required. |
+| Expired/unknown capture window prevented cancellation | Fixed: cancellation targets a Stripe PaymentIntent in `requires_capture` regardless of whether the card authorization window is still current; paid intents remain refund-only. |
+
 ## Provisioning manual authorization extension
 
-The purchase protocol now requests Stripe manual capture, records `authorizedMinor` and `authorizationExpiresAt`, and recognizes only a current full-amount/current-currency authorization. `captureVerifiedPurchase` requires an issued service context, current evidence version and a trusted `verifyDeliveredOrder(tx, …)` result bound to operation/workspace/order/evidence ID before reserving the durable capture effect. It marks payment paid only after a subsequent authoritative full-amount `succeeded` retrieval. Mismatched proof and partial authorization have regression coverage.
+The purchase protocol now requests Stripe manual capture, records `authorizedMinor` and `authorizationExpiresAt`, and recognizes only a current full-amount/current-currency authorization. `captureVerifiedPurchase(context, { operationId, expectedVersion, requestId, supplierEvidenceId })` requires an issued service context and a trusted `verifyDeliveredOrder(tx, …)` result bound to operation/workspace/order/evidence ID before reserving the durable capture effect. It marks payment paid only after authoritative full-amount `succeeded` evidence. Provider capture is preflighted against current PaymentIntent state, so a remote success followed by a lost response/local commit failure is retried by retrieval without sending another capture. Unit and PGlite repository tests cover capture and refund behavior.
 
-The default runtime does not configure Provisioning's delivery-evidence verifier or derive a purchase service context through a persisted Provisioning job. Capture therefore fails closed until Provisioning binds that adapter. Exact top-level exports and supplier type alignment must be checked against the root-owned Provisioning consumer before enablement. The checkout-create/cancel/refund purchase worker also remains unbound by default.
+The default runtime composes the real purchase repository/provider and derives the service context from the immutable persisted initiator through Identity's current workspace/member service fence. Checkout, lookup, cancel, and refund effects are connected when Stripe settings are valid. Capture remains fail-closed until Provisioning supplies its current delivered-order verifier. The four public purchase operations are `reservePurchase`, `lookupPurchasePayment`, `captureVerifiedPurchase`, `cancelPurchasePayment`, and `refundPurchasePayment` (the compatibility checkout alias `createPurchaseCheckout` is retained).
+
+Provisioning must provide `supplierEvidence.verifyDeliveredOrder(tx: AppTx, input: { operationId: string; workspaceId: string; orderId: string; initiatorUserId: string; supplierEvidenceId: string }): Promise<{ verified: true; operationId: string; workspaceId: string; orderId: string; supplierEvidenceId: string; revision: number; deliveredAt: string }>`. The implementation must load the supplier order/evidence inside that supplied transaction, enforce current delivered state and immutable workspace/order ownership, and reject stale revisions; Billing persists the returned proof fingerprint with the capture request. The Billing default intentionally has no substitute verifier.
 
 ## Scope still requiring implementation or integration
 
-- Root-owned Publishing capacity API, export contract and its PGlite/native tests are pending; publishing quota must use the publishing meter and must not fabricate generation-credit charges.
-- Creative's transaction-aware admission/credit-reservation binding and generation job correlation are still integration contracts, not a completed production adapter.
+- Publishing capacity now has a transaction-aware feature/cap reservation adapter and PGlite tests; native multi-session verification remains pending.
+- Creative's transaction-aware admission/credit-reservation adapter and generation job correlation still require the consumer-owned job repository's authoritative terminal proof verifier. The current Billing ledger can issue approved fixed-output quotes and reserve credits in the caller's AppTx, but does not fabricate Creative settlement evidence.
+- Research quote/reservation plumbing uses the current approved action and same supplied transaction; capture/release remain unavailable until Intelligence's persisted provider evidence resolver is bound. Analytics entitlement resolves current paid-plan policy/version; there is no consent or generation-credit shortcut.
 - Fuel/renewable meter allocation, debt/reversal policy, link-transfer/relink bridges, subscription upgrade/downgrade boundary handling, billing portal/invoice retrieval, and referral code creation/reversal/payout authority remain outside this implemented slice.
 - Native PostgreSQL races for media quota, refund/capture, webhook replay, revocation and provider outbox leases remain unverified.

@@ -65,4 +65,75 @@ describe("Stripe manual purchase authorization", () => {
     expect(result.authorizationValid).toBe(false);
     expect(result.authorizedMinor).toBe("9800");
   });
+
+  it("recovers an already captured payment without sending another capture", async () => {
+    const calls: string[] = [];
+    const stripe = new StripeAdapter(config, async (url) => {
+      calls.push(url);
+      return url.includes("/checkout/sessions/")
+        ? Response.json({ payment_intent: "pi_testpurchase" })
+        : Response.json({
+            id: "pi_testpurchase",
+            amount: 9900,
+            amount_capturable: 0,
+            amount_received: 9900,
+            currency: "usd",
+            status: "succeeded",
+          });
+    });
+    await new StripePurchasePaymentProvider(stripe).capture(
+      binding,
+      { providerPaymentId: "cs_test_purchase", amountMinor: "9900" } as never,
+      "capture-request-1",
+    );
+    expect(calls).toHaveLength(2);
+    expect(calls.some((url) => url.endsWith("/capture"))).toBe(false);
+  });
+
+  it("cancels an expired requires_capture authorization instead of expiring a completed session", async () => {
+    const calls: string[] = [];
+    const stripe = new StripeAdapter(config, async (url) => {
+      calls.push(url);
+      if (url.endsWith("/cancel")) return Response.json({ status: "canceled" });
+      if (url.includes("/checkout/sessions/"))
+        return Response.json({
+          id: "cs_test_purchase",
+          payment_intent: "pi_testpurchase",
+          amount_total: 9900,
+          currency: "usd",
+          status: "complete",
+          payment_status: "unpaid",
+        });
+      return Response.json({
+        id: "pi_testpurchase",
+        amount: 9900,
+        amount_capturable: 9900,
+        amount_received: 0,
+        currency: "usd",
+        status: "requires_capture",
+        latest_charge: {
+          amount_refunded: 0,
+          refunds: { data: [] },
+          payment_method_details: {
+            card: { capture_before: Math.floor(Date.now() / 1000) - 10 },
+          },
+        },
+      });
+    });
+    await new StripePurchasePaymentProvider(stripe).cancel(
+      binding,
+      { providerPaymentId: "cs_test_purchase" } as never,
+      "cancel-expired-auth",
+    );
+    expect(
+      calls.some((url) =>
+        url.endsWith("/payment_intents/pi_testpurchase/cancel"),
+      ),
+    ).toBe(true);
+    expect(
+      calls.some((url) =>
+        url.endsWith("/checkout/sessions/cs_test_purchase/expire"),
+      ),
+    ).toBe(false);
+  });
 });

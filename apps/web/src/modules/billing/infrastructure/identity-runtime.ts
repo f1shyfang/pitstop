@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
 import { guardMutation } from "@/lib/api/route";
@@ -7,7 +8,17 @@ import { type Actor, requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import { type AppDb, type AppTx, getDb } from "@/lib/db";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
-import type { BillingDatabase } from "../application/credit-ledger";
+import { createSubscriptionCheckoutService } from "../application/checkout";
+import {
+  type ConfiguredBillingAction,
+  canonicalizeConfiguredBillingInput,
+  issueConfiguredActionQuoteInTransaction,
+} from "../application/consumer-contracts";
+import {
+  type BillingAuthorizationPort,
+  type BillingDatabase,
+  createCreditLedger,
+} from "../application/credit-ledger";
 import {
   type BillingQueryTx,
   readBillingCatalog,
@@ -23,6 +34,8 @@ import {
 } from "../domain/contracts";
 import type { BillingHttpBindings } from "../presentation/http";
 import { createDefaultBillingEffects } from "./effect-runtime";
+import { StripeAdapter } from "./stripe-adapter";
+import { stripeConfigFromEnvironment } from "./stripe-environment";
 
 registerAuditActions("billing", {
   "account.created": {
@@ -350,6 +363,123 @@ export function createBillingIdentityRuntime(
     };
   }
 
+  const billingAuthorization: BillingAuthorizationPort = {
+    lockAuthorizedBillingScope: async (tx, context) => {
+      const scope = await resolveScope(tx as AppTx, context, false);
+      return {
+        accountId: scope.accountId,
+        linkId: scope.linkId,
+        linkVersion: context.ownershipVersion,
+      };
+    },
+    authorizeOperation: async (tx, context, accountId) => {
+      const scope = await resolveScope(tx as AppTx, context, false);
+      if (scope.accountId !== accountId)
+        throw new BillingError("FORBIDDEN", "Billing account scope changed.");
+    },
+    assertEntitled: async (tx, context, action, catalogVersion) => {
+      const scope = await resolveScope(tx as AppTx, context, false);
+      const row = rows<{
+        financial_hold: boolean;
+        status: string;
+        paid_period_start: Date | string | null;
+        paid_period_end: Date | string | null;
+        catalog_version: string;
+        snapshot: {
+          features?: Record<string, unknown>;
+          pricedActions?: Record<string, unknown>;
+          generationActions?: Record<string, unknown>;
+        } | null;
+        approved_by: string | null;
+        approved_at: Date | string | null;
+        enabled_at: Date | string | null;
+      }>(
+        await tx.execute(sql`
+        select a.financial_hold,s.status,s.paid_period_start,s.paid_period_end,
+          s.catalog_version,c.snapshot,c.approved_by,c.approved_at,c.enabled_at
+        from billing_accounts a
+        join billing_subscriptions s on s.account_id=a.id
+        join billing_catalog_versions c on c.version=s.catalog_version
+        where a.id=${scope.accountId}
+        order by s.updated_at desc,s.id desc limit 1 for update of a,s`),
+      )[0];
+      const now = Date.now();
+      if (
+        !row ||
+        !row.snapshot ||
+        row.financial_hold ||
+        row.catalog_version !== catalogVersion ||
+        !["active", "cancel_at_end"].includes(row.status) ||
+        !row.paid_period_start ||
+        !row.paid_period_end ||
+        new Date(row.paid_period_start).getTime() > now ||
+        new Date(row.paid_period_end).getTime() <= now ||
+        !row.approved_by ||
+        !row.approved_at ||
+        !row.enabled_at ||
+        new Date(row.enabled_at).getTime() > now
+      )
+        throw new BillingError(
+          "ENTITLEMENT_DENIED",
+          "A current approved paid plan is required.",
+        );
+      const mapping =
+        row.snapshot.pricedActions?.[action] ??
+        row.snapshot.generationActions?.[action];
+      const feature =
+        typeof mapping === "object" &&
+        mapping !== null &&
+        !Array.isArray(mapping)
+          ? (mapping as { feature?: unknown }).feature
+          : null;
+      if (
+        typeof feature !== "string" ||
+        typeof row.snapshot.features?.[feature] !== "boolean"
+      )
+        throw new BillingError(
+          "CONFIGURATION_UNAVAILABLE",
+          "The approved action entitlement is unavailable.",
+          true,
+        );
+      if (!row.snapshot.features[feature])
+        throw new BillingError(
+          "ENTITLEMENT_DENIED",
+          "The action is not included in the approved plan.",
+        );
+    },
+    // Settlement is bound only after the consuming domain supplies its durable verifier.
+    authorizeSettlement: async () => {
+      throw new BillingError(
+        "CONFIGURATION_UNAVAILABLE",
+        "Verified usage settlement is not configured.",
+        true,
+      );
+    },
+  };
+  const creditLedger = createCreditLedger(
+    database() as unknown as BillingDatabase,
+    billingAuthorization,
+  );
+  const stripeConfig = stripeConfigFromEnvironment();
+  const subscriptionCheckout = createSubscriptionCheckoutService(
+    database() as unknown as BillingDatabase,
+    {
+      ...billingAuthorization,
+      assertBillingAdministrator: async (tx, context, accountId) => {
+        const scope = await resolveScope(tx as AppTx, context, false);
+        if (
+          scope.accountId !== accountId ||
+          scope.accountOwnerId !== context.actorId
+        )
+          throw new BillingError(
+            "FORBIDDEN",
+            "Billing account administrator access is required.",
+          );
+      },
+    },
+    stripeConfig ? new StripeAdapter(stripeConfig) : null,
+  );
+
   return {
     requireActor: async (_request) => {
       try {
@@ -394,29 +524,152 @@ export function createBillingIdentityRuntime(
     quotes: async (context, input) => {
       if (services.commercial)
         return services.commercial.quotes(context, input);
-      throw new BillingError(
-        "CONFIGURATION_UNAVAILABLE",
-        "No approved billable action is configured.",
-        true,
+      const value = input as { action?: unknown; input?: unknown };
+      if (
+        typeof value.action !== "string" ||
+        typeof value.input !== "object" ||
+        value.input === null ||
+        Array.isArray(value.input)
+      )
+        throw new BillingError("INVALID_INPUT", "Quote request is invalid.");
+      return withCurrentScope(context, "member", async (tx) =>
+        issueConfiguredActionQuoteInTransaction(
+          tx,
+          billingAuthorization,
+          context,
+          {
+            action: value.action as ConfiguredBillingAction,
+            inputs: value.input as Record<string, unknown>,
+          },
+        ),
       );
     },
     reservations: async (context, input, idempotencyKey) => {
       if (services.commercial)
         return services.commercial.reservations(context, input, idempotencyKey);
-      throw new BillingError(
-        "CONFIGURATION_UNAVAILABLE",
-        "No approved billable action is configured.",
-        true,
-      );
+      const value = input as {
+        quoteId?: unknown;
+        action?: unknown;
+        input?: unknown;
+      };
+      if (
+        typeof value.quoteId !== "string" ||
+        typeof value.action !== "string" ||
+        typeof value.input !== "object" ||
+        value.input === null ||
+        Array.isArray(value.input)
+      )
+        throw new BillingError(
+          "INVALID_INPUT",
+          "Reservation request is invalid.",
+        );
+      return withCurrentScope(context, "member", async (tx, scope) => {
+        const quoteId = value.quoteId as string;
+        const action = value.action as ConfiguredBillingAction;
+        const canonicalPayload = canonicalizeConfiguredBillingInput(
+          value.input,
+        );
+        const payloadHash = createHash("sha256")
+          .update(canonicalPayload, "utf8")
+          .digest("hex");
+        await tx.execute(
+          sql`select id from billing_accounts where id=${scope.accountId} for update`,
+        );
+        await billingAuthorization.authorizeOperation(
+          tx,
+          context,
+          scope.accountId,
+        );
+        const [replay] = rows<{
+          id: string;
+          payload_hash: string;
+          state: string;
+          units: string;
+          workspace_id: string;
+          actor_id: string;
+          quote_id: string | null;
+        }>(
+          await tx.execute(sql`
+          select id,payload_hash,state,units::text,workspace_id,actor_id,quote_id
+          from billing_operations where account_id=${scope.accountId} and action=${action} and idempotency_key=${idempotencyKey} for update`),
+        );
+        if (replay) {
+          if (
+            replay.payload_hash !== payloadHash ||
+            replay.workspace_id !== context.workspaceId ||
+            replay.actor_id !== context.actorId ||
+            replay.quote_id !== quoteId
+          )
+            throw new BillingError(
+              "IDEMPOTENCY_CONFLICT",
+              "Idempotency key is bound to another request or scope.",
+            );
+          return {
+            operationId: replay.id,
+            state: replay.state,
+            units: replay.units,
+            replay: true,
+          };
+        }
+        const quote = await issueConfiguredActionQuoteInTransaction(
+          tx,
+          billingAuthorization,
+          context,
+          { action, inputs: value.input as Record<string, unknown> },
+        );
+        const [submitted] = rows<{
+          account_id: string;
+          workspace_id: string;
+          link_id: string;
+          actor_id: string;
+          action: string;
+          input_hash: string;
+          catalog_version: string;
+          units: string;
+          accepted_operation_id: string | null;
+        }>(
+          await tx.execute(sql`
+          select account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units::text,accepted_operation_id
+          from billing_quotes where id=${quoteId} for update`),
+        );
+        if (
+          !submitted ||
+          submitted.account_id !== scope.accountId ||
+          submitted.workspace_id !== context.workspaceId ||
+          submitted.link_id !== scope.linkId ||
+          submitted.actor_id !== context.actorId ||
+          submitted.action !== action ||
+          submitted.input_hash !== quote.inputHash ||
+          submitted.catalog_version !== quote.catalogVersion ||
+          submitted.units !== quote.units ||
+          submitted.accepted_operation_id
+        )
+          throw new BillingError(
+            "RECONCILIATION_PENDING",
+            "Quote is expired, mismatched, or already used.",
+          );
+        await tx.execute(
+          sql`delete from billing_quotes where id=${quote.quoteId} and accepted_operation_id is null`,
+        );
+        return creditLedger.reserveInTransaction(tx, context, {
+          action,
+          idempotencyKey,
+          canonicalPayload: quote.canonicalPayload,
+          quoteId,
+          cost: BigInt(quote.units),
+        });
+      });
     },
     checkout: async (context, input, idempotencyKey) => {
       if (services.commercial)
         return services.commercial.checkout(context, input, idempotencyKey);
-      throw new BillingError(
-        "CONFIGURATION_UNAVAILABLE",
-        "No approved checkout offer and provider binding are configured.",
-        true,
-      );
+      const value = input as { catalogKey?: unknown };
+      if (typeof value.catalogKey !== "string")
+        throw new BillingError("INVALID_INPUT", "Checkout request is invalid.");
+      return subscriptionCheckout.startCheckout(context, {
+        catalogKey: value.catalogKey,
+        idempotencyKey,
+      });
     },
     feedback: (context, input) =>
       withCurrentScope(context, "member", async (tx, scope) => {

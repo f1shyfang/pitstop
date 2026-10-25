@@ -77,145 +77,154 @@ export function createCreditLedger(
       command.cost > BigInt("9000000000000000")
     )
       throw new BillingError("INVALID_INPUT", "Reservation request is invalid");
-    return db.transaction(async (tx) => {
-      const scope = await authorization.lockAuthorizedBillingScope(tx, context);
-      const accounts = rows<{ financial_hold: boolean }>(
-        await tx.execute(
-          sql`select financial_hold from billing_accounts where id=${scope.accountId} for update`,
-        ),
-      );
-      if (!accounts[0])
-        throw new BillingError("FORBIDDEN", "Billing account is unavailable");
-      await authorization.authorizeOperation(tx, context, scope.accountId);
-      const payloadHash = hash(command.canonicalPayload);
-      const replay = rows<{
-        id: string;
-        payload_hash: string;
-        state: string;
-        units: string;
-        workspace_id: string;
-        actor_id: string;
-        quote_id: string | null;
-      }>(
-        await tx.execute(sql`
+    return db.transaction((tx) => reserveInTransaction(tx, context, command));
+  }
+
+  async function reserveInTransaction(
+    tx: BillingTransaction,
+    context: WorkspaceContext,
+    command: ReserveCommand,
+  ) {
+    const scope = await authorization.lockAuthorizedBillingScope(tx, context);
+    const accounts = rows<{ financial_hold: boolean }>(
+      await tx.execute(
+        sql`select financial_hold from billing_accounts where id=${scope.accountId} for update`,
+      ),
+    );
+    if (!accounts[0])
+      throw new BillingError("FORBIDDEN", "Billing account is unavailable");
+    await authorization.authorizeOperation(tx, context, scope.accountId);
+    const payloadHash = hash(command.canonicalPayload);
+    const replay = rows<{
+      id: string;
+      payload_hash: string;
+      state: string;
+      units: string;
+      workspace_id: string;
+      actor_id: string;
+      quote_id: string | null;
+    }>(
+      await tx.execute(sql`
         select id, payload_hash, state, units::text, workspace_id, actor_id, quote_id from billing_operations
         where account_id=${scope.accountId} and action=${command.action} and idempotency_key=${command.idempotencyKey} for update`),
-      )[0];
-      if (replay) {
-        if (
-          replay.payload_hash !== payloadHash ||
-          replay.workspace_id !== context.workspaceId ||
-          replay.actor_id !== context.actorId ||
-          replay.quote_id !== command.quoteId
-        )
-          throw new BillingError(
-            "IDEMPOTENCY_CONFLICT",
-            "Idempotency key is bound to another request or scope",
-          );
-        return {
-          operationId: replay.id,
-          state: replay.state,
-          units: replay.units,
-          replay: true,
-        };
-      }
-      if (accounts[0].financial_hold)
+    )[0];
+    if (replay) {
+      if (
+        replay.payload_hash !== payloadHash ||
+        replay.workspace_id !== context.workspaceId ||
+        replay.actor_id !== context.actorId ||
+        replay.quote_id !== command.quoteId
+      )
         throw new BillingError(
-          "RECONCILIATION_PENDING",
-          "Billing account is on financial hold",
-          true,
+          "IDEMPOTENCY_CONFLICT",
+          "Idempotency key is bound to another request or scope",
         );
-      const quote = rows<{
-        id: string;
-        workspace_id: string;
-        actor_id: string;
-        action: string;
-        input_hash: string;
-        catalog_version: string;
-        units: string;
-        expires_at: Date | string;
-        accepted_operation_id: string | null;
-        enabled_at: Date | null;
-      }>(
-        await tx.execute(sql`
-        select q.id, q.workspace_id, q.actor_id, q.action, q.input_hash, q.catalog_version, q.units::text,
+      return {
+        operationId: replay.id,
+        state: replay.state,
+        units: replay.units,
+        replay: true,
+      };
+    }
+    if (accounts[0].financial_hold)
+      throw new BillingError(
+        "RECONCILIATION_PENDING",
+        "Billing account is on financial hold",
+        true,
+      );
+    const quote = rows<{
+      id: string;
+      account_id: string;
+      workspace_id: string;
+      link_id: string;
+      actor_id: string;
+      action: string;
+      input_hash: string;
+      catalog_version: string;
+      units: string;
+      expires_at: Date | string;
+      accepted_operation_id: string | null;
+      enabled_at: Date | null;
+    }>(
+      await tx.execute(sql`
+        select q.id, q.account_id, q.workspace_id, q.link_id, q.actor_id, q.action, q.input_hash, q.catalog_version, q.units::text,
           q.expires_at, q.accepted_operation_id, c.enabled_at
         from billing_quotes q join billing_catalog_versions c on c.version=q.catalog_version
         where q.id=${command.quoteId} for update of q,c`),
-      )[0];
-      if (
-        !quote ||
-        quote.workspace_id !== context.workspaceId ||
-        quote.actor_id !== context.actorId ||
-        quote.action !== command.action ||
-        quote.input_hash !== payloadHash ||
-        new Date(quote.expires_at).getTime() <= Date.now() ||
-        quote.accepted_operation_id
-      )
-        throw new BillingError(
-          "RECONCILIATION_PENDING",
-          "Quote is expired, mismatched, or already used",
-        );
-      if (!quote.enabled_at || BigInt(quote.units) !== command.cost)
-        throw new BillingError(
-          "CONFIGURATION_UNAVAILABLE",
-          "Quote does not map to an enabled catalog offer",
-        );
-      await authorization.assertEntitled(
-        tx,
-        context,
-        command.action,
-        quote.catalog_version,
+    )[0];
+    if (
+      !quote ||
+      quote.account_id !== scope.accountId ||
+      quote.workspace_id !== context.workspaceId ||
+      quote.link_id !== scope.linkId ||
+      quote.actor_id !== context.actorId ||
+      quote.action !== command.action ||
+      quote.input_hash !== payloadHash ||
+      new Date(quote.expires_at).getTime() <= Date.now() ||
+      quote.accepted_operation_id
+    )
+      throw new BillingError(
+        "RECONCILIATION_PENDING",
+        "Quote is expired, mismatched, or already used",
       );
-      const trustedCost = BigInt(quote.units);
-      const lots = rows<{ id: string; available: string }>(
-        await tx.execute(sql`
+    if (!quote.enabled_at || BigInt(quote.units) !== command.cost)
+      throw new BillingError(
+        "CONFIGURATION_UNAVAILABLE",
+        "Quote does not map to an enabled catalog offer",
+      );
+    await authorization.assertEntitled(
+      tx,
+      context,
+      command.action,
+      quote.catalog_version,
+    );
+    const trustedCost = BigInt(quote.units);
+    const lots = rows<{ id: string; available: string }>(
+      await tx.execute(sql`
         select id, available::text from billing_credit_lots where account_id=${scope.accountId}
           and available > 0 and (expires_at is null or expires_at > now())
         order by case when origin_kind in ('plan','subscription') then 0 else 1 end, expires_at asc nulls last, created_at asc, id asc for update`),
+    );
+    let left = trustedCost;
+    const allocations: Array<{ id: string; units: bigint }> = [];
+    for (const lot of lots) {
+      const take = left < BigInt(lot.available) ? left : BigInt(lot.available);
+      if (take > BigInt(0)) allocations.push({ id: lot.id, units: take });
+      left -= take;
+      if (left === BigInt(0)) break;
+    }
+    if (left > BigInt(0))
+      throw new BillingError(
+        "INSUFFICIENT_CREDITS",
+        "Not enough available credits",
       );
-      let left = trustedCost;
-      const allocations: Array<{ id: string; units: bigint }> = [];
-      for (const lot of lots) {
-        const take =
-          left < BigInt(lot.available) ? left : BigInt(lot.available);
-        if (take > BigInt(0)) allocations.push({ id: lot.id, units: take });
-        left -= take;
-        if (left === BigInt(0)) break;
-      }
-      if (left > BigInt(0))
-        throw new BillingError(
-          "INSUFFICIENT_CREDITS",
-          "Not enough available credits",
-        );
-      const operation = rows<{ id: string }>(
-        await tx.execute(sql`
+    const operation = rows<{ id: string }>(
+      await tx.execute(sql`
         insert into billing_operations(account_id,workspace_id,actor_id,action,idempotency_key,payload_hash,state,quote_id,units)
         values(${scope.accountId},${context.workspaceId},${context.actorId},${command.action},${command.idempotencyKey},${payloadHash},'reserved',${command.quoteId},${trustedCost.toString()})
         returning id`),
-      )[0];
-      for (const allocation of allocations) {
-        await tx.execute(
-          sql`update billing_credit_lots set available=available-${allocation.units.toString()}, reserved=reserved+${allocation.units.toString()} where id=${allocation.id}`,
-        );
-        await tx.execute(
-          sql`insert into billing_allocations(operation_id,lot_id,account_id,workspace_id,units,state) values(${operation.id},${allocation.id},${scope.accountId},${context.workspaceId},${allocation.units.toString()},'reserved')`,
-        );
-        const sourceKey = `${operation.id}:${allocation.id}`;
-        await tx.execute(
-          sql`insert into billing_ledger(account_id,workspace_id,operation_id,lot_id,event_kind,source_key,units) values(${scope.accountId},${context.workspaceId},${operation.id},${allocation.id},'reserve',${sourceKey},${allocation.units.toString()})`,
-        );
-      }
+    )[0];
+    for (const allocation of allocations) {
       await tx.execute(
-        sql`update billing_quotes set accepted_operation_id=${operation.id} where id=${command.quoteId}`,
+        sql`update billing_credit_lots set available=available-${allocation.units.toString()}, reserved=reserved+${allocation.units.toString()} where id=${allocation.id}`,
       );
-      return {
-        operationId: operation.id,
-        state: "reserved",
-        units: trustedCost.toString(),
-        replay: false,
-      };
-    });
+      await tx.execute(
+        sql`insert into billing_allocations(operation_id,lot_id,account_id,workspace_id,units,state) values(${operation.id},${allocation.id},${scope.accountId},${context.workspaceId},${allocation.units.toString()},'reserved')`,
+      );
+      const sourceKey = `${operation.id}:${allocation.id}`;
+      await tx.execute(
+        sql`insert into billing_ledger(account_id,workspace_id,operation_id,lot_id,event_kind,source_key,units) values(${scope.accountId},${context.workspaceId},${operation.id},${allocation.id},'reserve',${sourceKey},${allocation.units.toString()})`,
+      );
+    }
+    await tx.execute(
+      sql`update billing_quotes set accepted_operation_id=${operation.id} where id=${command.quoteId}`,
+    );
+    return {
+      operationId: operation.id,
+      state: "reserved",
+      units: trustedCost.toString(),
+      replay: false,
+    };
   }
 
   async function settle(
@@ -311,6 +320,7 @@ export function createCreditLedger(
 
   return {
     reserve,
+    reserveInTransaction,
     capture: (
       operationId: string,
       trustedDeliveryEvidence: { evidenceId: string; authority: string },

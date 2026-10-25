@@ -25,6 +25,30 @@ CREATE TABLE billing_subscriptions (
 );
 CREATE UNIQUE INDEX billing_subscription_provider_id_unique ON billing_subscriptions(provider,provider_subscription_id) WHERE provider_subscription_id IS NOT NULL;
 CREATE UNIQUE INDEX billing_subscription_one_live_account ON billing_subscriptions(account_id) WHERE status IN ('pending','active','past_due','cancel_at_end','unknown');
+CREATE TABLE billing_subscription_grant_schedules (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  subscription_id uuid NOT NULL REFERENCES billing_subscriptions(id),
+  account_id uuid NOT NULL REFERENCES billing_accounts(id),
+  provider_invoice_id text NOT NULL,
+  period_start timestamptz NOT NULL,
+  period_end timestamptz NOT NULL,
+  grant_start timestamptz NOT NULL,
+  units bigint NOT NULL CHECK(units>0),
+  expires_at timestamptz,
+  source_hash varchar(128) NOT NULL,
+  state varchar(16) NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','issued')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(subscription_id,grant_start),
+  CHECK(period_start<period_end AND grant_start>=period_start AND grant_start<period_end)
+);
+CREATE INDEX billing_subscription_grants_due_idx ON billing_subscription_grant_schedules(grant_start) WHERE state='pending';
+CREATE TABLE billing_provider_reconciliation_leases (
+  provider varchar(24) NOT NULL,
+  resource_id text NOT NULL,
+  lease_token uuid NOT NULL,
+  lease_until timestamptz NOT NULL,
+  PRIMARY KEY(provider,resource_id)
+);
 CREATE TABLE billing_checkout_intents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES billing_accounts(id),
   workspace_id text NOT NULL, actor_id text NOT NULL, target_key varchar(80) NOT NULL, catalog_version varchar(80) NOT NULL,
@@ -44,10 +68,12 @@ CREATE TABLE billing_credit_lots (
   UNIQUE(account_id,origin_kind,origin_key,grant_period), UNIQUE(account_id,id)
 );
 CREATE TABLE billing_quotes (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id text NOT NULL, actor_id text NOT NULL,
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES billing_accounts(id), workspace_id text NOT NULL, link_id uuid NOT NULL, actor_id text NOT NULL,
   action varchar(64) NOT NULL, input_hash varchar(128) NOT NULL, catalog_version varchar(80) NOT NULL,
   units bigint NOT NULL, expires_at timestamptz NOT NULL, accepted_operation_id uuid,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT billing_quote_funding_link_fk FOREIGN KEY(account_id,workspace_id,link_id)
+    REFERENCES billing_workspace_links(account_id,workspace_id,id)
 );
 CREATE TABLE billing_operations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES billing_accounts(id),
@@ -160,6 +186,7 @@ CREATE INDEX billing_purchase_workspace_idx ON billing_purchase_payments(workspa
 CREATE TABLE billing_purchase_effects (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), operation_id uuid NOT NULL REFERENCES billing_purchase_payments(operation_id),
   request_id text NOT NULL, initiator_user_id uuid NOT NULL, kind varchar(24) NOT NULL, amount_minor bigint NOT NULL DEFAULT 0,
+  expected_version integer, supplier_evidence_id text, supplier_evidence_revision integer, supplier_evidence_hash varchar(64),
   state varchar(24) NOT NULL, provider_effect_id text, created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(operation_id,request_id)
 );

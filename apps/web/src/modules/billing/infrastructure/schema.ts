@@ -94,6 +94,52 @@ export const billingSubscriptions = pgTable(
   ],
 );
 
+export const billingSubscriptionGrantSchedules = pgTable(
+  "billing_subscription_grant_schedules",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    subscriptionId: uuid("subscription_id")
+      .notNull()
+      .references(() => billingSubscriptions.id),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => billingAccounts.id),
+    providerInvoiceId: text("provider_invoice_id").notNull(),
+    periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+    periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+    grantStart: timestamp("grant_start", { withTimezone: true }).notNull(),
+    units: bigint("units", { mode: "bigint" }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    sourceHash: varchar("source_hash", { length: 128 }).notNull(),
+    state: varchar("state", { length: 16 }).notNull().default("pending"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("billing_subscription_grant_schedule_unique").on(
+      t.subscriptionId,
+      t.grantStart,
+    ),
+    index("billing_subscription_grants_due_idx")
+      .on(t.grantStart)
+      .where(sql`${t.state} = 'pending'`),
+    check(
+      "billing_subscription_grant_schedule_bounds",
+      sql`${t.units} > 0 and ${t.periodStart} < ${t.periodEnd} and ${t.grantStart} >= ${t.periodStart} and ${t.grantStart} < ${t.periodEnd}`,
+    ),
+  ],
+);
+
+export const billingProviderReconciliationLeases = pgTable(
+  "billing_provider_reconciliation_leases",
+  {
+    provider: varchar("provider", { length: 24 }).notNull(),
+    resourceId: text("resource_id").notNull(),
+    leaseToken: uuid("lease_token").notNull(),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.resourceId] })],
+);
+
 export const billingCheckoutIntents = pgTable(
   "billing_checkout_intents",
   {
@@ -543,6 +589,10 @@ export const billingPurchaseEffects = pgTable(
     amountMinor: bigint("amount_minor", { mode: "bigint" })
       .notNull()
       .default(BigInt(0)),
+    expectedVersion: integer("expected_version"),
+    supplierEvidenceId: text("supplier_evidence_id"),
+    supplierEvidenceRevision: integer("supplier_evidence_revision"),
+    supplierEvidenceHash: varchar("supplier_evidence_hash", { length: 64 }),
     state: varchar("state", { length: 24 }).notNull(),
     providerEffectId: text("provider_effect_id"),
     createdAt: createdAt(),
@@ -558,18 +608,35 @@ export const billingPurchaseEffects = pgTable(
   ],
 );
 
-export const billingQuotes = pgTable("billing_quotes", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  workspaceId: text("workspace_id").notNull(),
-  actorId: text("actor_id").notNull(),
-  action: varchar("action", { length: 64 }).notNull(),
-  inputHash: varchar("input_hash", { length: 128 }).notNull(),
-  catalogVersion: varchar("catalog_version", { length: 80 }).notNull(),
-  units: bigint("units", { mode: "bigint" }).notNull(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  acceptedOperationId: uuid("accepted_operation_id"),
-  createdAt: createdAt(),
-});
+export const billingQuotes = pgTable(
+  "billing_quotes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => billingAccounts.id),
+    workspaceId: text("workspace_id").notNull(),
+    linkId: uuid("link_id").notNull(),
+    actorId: text("actor_id").notNull(),
+    action: varchar("action", { length: 64 }).notNull(),
+    inputHash: varchar("input_hash", { length: 128 }).notNull(),
+    catalogVersion: varchar("catalog_version", { length: 80 }).notNull(),
+    units: bigint("units", { mode: "bigint" }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedOperationId: uuid("accepted_operation_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.accountId, t.workspaceId, t.linkId],
+      foreignColumns: [
+        billingWorkspaceLinks.accountId,
+        billingWorkspaceLinks.workspaceId,
+        billingWorkspaceLinks.id,
+      ],
+    }),
+  ],
+);
 
 export const billingAdjustments = pgTable("billing_adjustments", {
   id: uuid("id").defaultRandom().primaryKey(),

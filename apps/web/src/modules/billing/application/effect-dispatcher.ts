@@ -13,7 +13,10 @@ type SubscriptionCheckout = {
     catalogKey: string;
   }): Promise<string>;
 };
-type StripeEvents = { processInvoiceEvent(inboxId: string): Promise<unknown> };
+type StripeEvents = {
+  processInvoiceEvent(inboxId: string): Promise<unknown>;
+  processScheduledGrant(scheduleId: string): Promise<unknown>;
+};
 
 /** Billing-owned durable dispatcher. Identity supplies only a scoped service capability issuer. */
 export function createBillingEffectHandler(input: {
@@ -39,6 +42,12 @@ export function createBillingEffectHandler(input: {
     }
     if (effect.kind === "stripe_event_process") {
       await input.stripeEvents.processInvoiceEvent(required(payload.inboxId));
+      return;
+    }
+    if (effect.kind === "subscription_grant_issue") {
+      await input.stripeEvents.processScheduledGrant(
+        required(payload.scheduleId),
+      );
       return;
     }
     if (effect.kind === "purchase_checkout_create") {

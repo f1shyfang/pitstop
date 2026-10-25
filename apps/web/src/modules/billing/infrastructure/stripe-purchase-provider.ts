@@ -161,13 +161,23 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
       throw new Error("Paid Checkout Sessions must be refunded, not canceled");
     const session = await this.stripe.retrieveCheckout(sessionId);
     const paymentIntentId = id(session.payment_intent);
-    if (paymentIntentId && state.authorizationValid) {
-      await this.stripe.cancelPaymentIntent(
-        paymentIntentId,
-        `purchase-cancel:${binding.operationId}:${requestId}`,
-      );
-      return;
+    if (paymentIntentId) {
+      const intent = await this.stripe.retrievePaymentIntent(paymentIntentId);
+      if (intent.status === "succeeded")
+        throw new Error("Paid PaymentIntents must be refunded, not canceled");
+      if (intent.status === "requires_capture") {
+        await this.stripe.cancelPaymentIntent(
+          paymentIntentId,
+          `purchase-cancel:${binding.operationId}:${requestId}`,
+        );
+        return;
+      }
+      if (intent.status === "canceled") return;
     }
+    if (session.status === "complete")
+      throw new Error(
+        "Completed Checkout Session has no cancellable payment authorization",
+      );
     await this.stripe.expireCheckout(
       sessionId,
       `purchase-cancel:${binding.operationId}:${requestId}`,
@@ -188,8 +198,16 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
     const intent = await this.stripe.retrievePaymentIntent(paymentIntentId);
     const amount = integerString(intent.amount);
     const capturable = integerString(intent.amount_capturable);
+    const received = integerString(intent.amount_received);
     const currency =
       typeof intent.currency === "string" ? intent.currency.toUpperCase() : "";
+    if (
+      intent.status === "succeeded" &&
+      amount === binding.amountMinor &&
+      received === binding.amountMinor &&
+      currency === binding.currency
+    )
+      return;
     if (
       intent.status !== "requires_capture" ||
       amount !== binding.amountMinor ||

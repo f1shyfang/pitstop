@@ -20,6 +20,7 @@ import { createSubscriptionGrantService } from "./subscriptions";
 
 const accountId = "10000000-0000-4000-8000-000000000001";
 const workspaceId = "10000000-0000-4000-8000-000000000002";
+const linkId = "10000000-0000-4000-8000-000000000004";
 const actorId = "user_test_1";
 const lotId = "10000000-0000-4000-8000-000000000003";
 const context = {
@@ -38,13 +39,15 @@ function resultRows<T>(value: unknown): T[] {
 }
 
 describe("billing PostgreSQL SQL contracts in PGlite", () => {
+  const originalJobToken = process.env.INTERNAL_JOB_TOKEN;
+  const originalJobScopes = process.env.INTERNAL_JOB_SCOPES;
   const client = new PGlite();
   const rawDb = drizzle(client);
   const db = rawDb as unknown as BillingDatabase;
   const ledger = createCreditLedger(db, {
     lockAuthorizedBillingScope: async () => ({
       accountId,
-      linkId: "link_test",
+      linkId,
       linkVersion: "1",
     }),
     authorizeOperation: async () => {},
@@ -65,19 +68,25 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
       sql`insert into billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at) values('catalog-test','{}','hash','reviewer',now(),now())`,
     );
     await rawDb.execute(
-      sql`insert into billing_workspace_links(account_id,workspace_id,ownership_version,state) values(${accountId},${workspaceId},'1','active')`,
+      sql`insert into billing_workspace_links(id,account_id,workspace_id,ownership_version,state) values(${linkId},${accountId},${workspaceId},'1','active')`,
     );
     await rawDb.execute(
       sql`insert into billing_credit_lots(id,account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) values(${lotId},${accountId},'subscription','invoice-1','2026-10',10,10,0,0,0,0)`,
     );
     await rawDb.execute(
-      sql`insert into billing_quotes(workspace_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${workspaceId},${actorId},'creative.static',${canonicalHash},'catalog-test',8,now()+interval '1 hour')`,
+      sql`insert into billing_quotes(account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${accountId},${workspaceId},${linkId},${actorId},'creative.static',${canonicalHash},'catalog-test',8,now()+interval '1 hour')`,
     );
     await rawDb.execute(
-      sql`insert into billing_quotes(workspace_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${workspaceId},${actorId},'creative.static',${canonicalHash},'catalog-test',3,now()+interval '1 hour')`,
+      sql`insert into billing_quotes(account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${accountId},${workspaceId},${linkId},${actorId},'creative.static',${canonicalHash},'catalog-test',3,now()+interval '1 hour')`,
     );
   });
-  afterAll(async () => client.close());
+  afterAll(async () => {
+    await client.close();
+    if (originalJobToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+    else process.env.INTERNAL_JOB_TOKEN = originalJobToken;
+    if (originalJobScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+    else process.env.INTERNAL_JOB_SCOPES = originalJobScopes;
+  });
 
   it("reserves atomically, scopes allocations to workspace/account, and captures once", async () => {
     const quote = resultRows<{ id: string }>(
@@ -176,6 +185,8 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
     const purchaseWorkspaceId = "20000000-0000-4000-8000-000000000002";
     const purchaseOrderId = "20000000-0000-4000-8000-000000000003";
     let refundedMinor = "0";
+    let paidMinor = "0";
+    let authorizedMinor = "100";
     const repository = createPostgresPurchasePaymentRepository(db);
     const actions = createPurchasePaymentActions({
       repository,
@@ -191,13 +202,14 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
           providerPaymentId: "cs_test_purchase",
           currency: "USD",
           amountMinor: "100",
-          paidMinor: "100",
-          authorizedMinor: "0",
-          authorizationExpiresAt: null,
-          authorizationValid: false,
+          paidMinor,
+          authorizedMinor,
+          authorizationExpiresAt:
+            authorizedMinor === "0" ? null : "2026-10-25T00:00:00.000Z",
+          authorizationValid: authorizedMinor === "100",
           refundedMinor,
           canceled: false,
-          settled: true,
+          settled: paidMinor === "100",
           refundReceipts:
             refundedMinor === "0"
               ? []
@@ -208,10 +220,22 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
           refundedMinor = "40";
           return "re_testrefund";
         },
-        capture: async () => {},
+        capture: async () => {
+          paidMinor = "100";
+          authorizedMinor = "0";
+        },
+      },
+      supplierEvidence: {
+        verifyDeliveredOrder: async (_tx, input) => ({
+          verified: true as const,
+          ...input,
+          revision: 1,
+          deliveredAt: "2026-10-23T00:00:00.000Z",
+        }),
       },
     });
-    process.env.INTERNAL_JOB_TOKEN = "billing-test-only-token";
+    process.env.INTERNAL_JOB_TOKEN =
+      "billing-purchase-fixture-token-012345678901234567890123456789";
     process.env.INTERNAL_JOB_SCOPES = "billing.jobs.run";
     const serviceContext = issuePurchaseServiceContext({
       operationId,
@@ -254,11 +278,25 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
         ),
       )[0],
     ).toEqual(beforeForbiddenLookup);
-    const paid = await actions.lookupPurchasePayment(
+    const authorized = await actions.lookupPurchasePayment(
       serviceContext,
       operationId,
     );
+    expect(authorized.state).toBe("authorized");
+    const paid = await actions.captureVerifiedPurchase(serviceContext, {
+      operationId,
+      expectedVersion: authorized.version,
+      requestId: "capture-delivery-1",
+      supplierEvidenceId: purchaseOrderId,
+    });
     expect(paid.state).toBe("paid");
+    expect(
+      resultRows<{ state: string }>(
+        await rawDb.execute(
+          sql`select state from billing_provider_outbox where effect_key=${`purchase:${operationId}:capture:capture-delivery-1`}`,
+        ),
+      )[0]?.state,
+    ).toBe("completed");
     const partial = await actions.refundPurchasePayment(serviceContext, {
       operationId,
       expectedVersion: paid.version,

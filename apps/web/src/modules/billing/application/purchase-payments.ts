@@ -1,4 +1,6 @@
 import "server-only";
+import { createHash } from "node:crypto";
+import type { AppTx } from "@/lib/db";
 import type { ServiceContext } from "../domain/contracts";
 import { BillingError } from "../domain/contracts";
 import { isIssuedPurchaseServiceContext } from "../infrastructure/purchase-service-context";
@@ -37,6 +39,8 @@ export type PurchaseEffect = {
 };
 
 export interface PurchasePaymentTx {
+  /** The exact caller-owned transaction used for Billing writes and trusted proof/audit. */
+  appTx?: AppTx;
   find(operationId: string): Promise<PurchaseEvidence | null>;
   insert(
     binding: PurchaseBinding,
@@ -56,6 +60,8 @@ export interface PurchasePaymentTx {
     amountMinor: string;
     initiatorUserId: string;
     supplierEvidenceId?: string;
+    supplierEvidenceRevision?: number;
+    supplierEvidenceHash?: string;
     expectedVersion?: number;
   }): Promise<"created" | "replay" | "conflict">;
   effect(
@@ -66,6 +72,11 @@ export interface PurchasePaymentTx {
     amountMinor: string;
     state: string;
     initiatorUserId: string;
+    expectedVersion: number | null;
+    supplierEvidenceId: string | null;
+    supplierEvidenceRevision: number | null;
+    supplierEvidenceHash: string | null;
+    createdAt: string;
   } | null>;
   setEffectState(
     operationId: string,
@@ -134,7 +145,7 @@ export interface PurchasePaymentDependencies {
   ): Promise<void>;
   supplierEvidence?: {
     verifyDeliveredOrder(
-      tx: PurchasePaymentTx,
+      tx: AppTx,
       input: {
         operationId: string;
         workspaceId: string;
@@ -175,6 +186,27 @@ function validateBinding(binding: PurchaseBinding) {
     throw new BillingError("INVALID_INPUT", "Purchase amount is invalid");
   if (!/^[A-Z]{3}$/.test(binding.currency))
     throw new BillingError("INVALID_INPUT", "Purchase currency is invalid");
+}
+function supplierProofHash(input: {
+  operationId: string;
+  workspaceId: string;
+  orderId: string;
+  supplierEvidenceId: string;
+  revision: number;
+  deliveredAt: string;
+}): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        input.operationId,
+        input.workspaceId,
+        input.orderId,
+        input.supplierEvidenceId,
+        input.revision,
+        input.deliveredAt,
+      ]),
+    )
+    .digest("hex");
 }
 function assertBindingMatches(
   evidence: PurchaseEvidence,
@@ -500,7 +532,8 @@ export function createPurchasePaymentActions(
           if (
             prior.kind !== "cancel" ||
             prior.amountMinor !== "0" ||
-            prior.initiatorUserId !== context.initiatorUserId
+            prior.initiatorUserId !== context.initiatorUserId ||
+            prior.expectedVersion !== input.expectedVersion
           )
             throw new BillingError(
               "IDEMPOTENCY_CONFLICT",
@@ -532,6 +565,7 @@ export function createPurchasePaymentActions(
           requestId: input.requestId,
           amountMinor: "0",
           initiatorUserId: context.initiatorUserId,
+          expectedVersion: input.expectedVersion,
         });
         if (result === "conflict")
           throw new BillingError(
@@ -629,7 +663,8 @@ export function createPurchasePaymentActions(
           if (
             prior.kind !== "refund" ||
             prior.amountMinor !== input.refundMinor ||
-            prior.initiatorUserId !== context.initiatorUserId
+            prior.initiatorUserId !== context.initiatorUserId ||
+            prior.expectedVersion !== input.expectedVersion
           )
             throw new BillingError(
               "IDEMPOTENCY_CONFLICT",
@@ -639,6 +674,7 @@ export function createPurchasePaymentActions(
             evidence: current,
             replay: true,
             completed: prior.state === "confirmed",
+            effectCreatedAt: prior.createdAt,
           };
         }
         if (current.version !== input.expectedVersion)
@@ -657,6 +693,7 @@ export function createPurchasePaymentActions(
           requestId: input.requestId,
           amountMinor: input.refundMinor,
           initiatorUserId: context.initiatorUserId,
+          expectedVersion: input.expectedVersion,
         });
         if (result === "conflict")
           throw new BillingError(
@@ -671,10 +708,18 @@ export function createPurchasePaymentActions(
             "RECONCILIATION_PENDING",
             "Refund exceeds remaining paid capacity",
           );
+        const effect = await tx.effect(input.operationId, input.requestId);
+        if (!effect)
+          throw new BillingError(
+            "RECONCILIATION_PENDING",
+            "Refund effect was not persisted",
+            true,
+          );
         return {
           evidence: current,
           replay: result === "replay",
           completed: false,
+          effectCreatedAt: effect.createdAt,
         };
       },
     );
@@ -682,8 +727,9 @@ export function createPurchasePaymentActions(
     const evidence = selected.evidence;
     try {
       if (
-        now().getTime() - new Date(evidence.observedAt).getTime() >
-        20 * 60 * 60 * 1000
+        !selected.effectCreatedAt ||
+        now().getTime() - new Date(selected.effectCreatedAt).getTime() >
+          20 * 60 * 60 * 1000
       )
         throw new BillingError(
           "RECONCILIATION_PENDING",
@@ -760,36 +806,52 @@ export function createPurchasePaymentActions(
           if (
             prior.kind !== "capture" ||
             prior.amountMinor !== evidence.amountMinor ||
-            prior.initiatorUserId !== context.initiatorUserId
+            prior.initiatorUserId !== context.initiatorUserId ||
+            prior.expectedVersion !== input.expectedVersion ||
+            prior.supplierEvidenceId !== input.supplierEvidenceId
           )
             throw new BillingError(
               "IDEMPOTENCY_CONFLICT",
               "Capture request id is already used",
             );
-          return {
-            evidence,
-            replay: true,
-            completed: prior.state === "confirmed",
-          };
+          if (
+            evidence.state === "paid" &&
+            evidence.paidMinor === evidence.amountMinor
+          ) {
+            await tx.setEffectState(
+              input.operationId,
+              input.requestId,
+              "confirmed",
+            );
+            return { evidence, replay: true, completed: true };
+          }
         }
-        if (evidence.version !== input.expectedVersion)
+        if (!prior && evidence.version !== input.expectedVersion)
           throw new BillingError(
             "RECONCILIATION_PENDING",
             "Purchase evidence is stale",
             true,
           );
         if (
-          evidence.state !== "authorized" ||
-          evidence.authorizedMinor !== evidence.amountMinor ||
-          !evidence.authorizationExpiresAt ||
-          new Date(evidence.authorizationExpiresAt).getTime() <= now().getTime()
+          !prior &&
+          (evidence.state !== "authorized" ||
+            evidence.authorizedMinor !== evidence.amountMinor ||
+            !evidence.authorizationExpiresAt ||
+            new Date(evidence.authorizationExpiresAt).getTime() <=
+              now().getTime())
         )
           throw new BillingError(
             "RECONCILIATION_PENDING",
             "A current full authorization is required",
             true,
           );
-        const proof = await supplierEvidence.verifyDeliveredOrder(tx, {
+        if (!tx.appTx)
+          throw new BillingError(
+            "CONFIGURATION_UNAVAILABLE",
+            "Supplier proof requires the original application transaction",
+            true,
+          );
+        const proof = await supplierEvidence.verifyDeliveredOrder(tx.appTx, {
           operationId: evidence.operationId,
           workspaceId: evidence.workspaceId,
           orderId: evidence.orderId,
@@ -810,6 +872,35 @@ export function createPurchasePaymentActions(
             "FORBIDDEN",
             "Supplier delivery evidence does not match this order",
           );
+        const proofHash = supplierProofHash({
+          operationId: evidence.operationId,
+          workspaceId: evidence.workspaceId,
+          orderId: evidence.orderId,
+          supplierEvidenceId: input.supplierEvidenceId,
+          revision: proof.revision,
+          deliveredAt: proof.deliveredAt,
+        });
+        if (prior) {
+          if (
+            prior.supplierEvidenceRevision !== proof.revision ||
+            prior.supplierEvidenceHash !== proofHash
+          )
+            throw new BillingError(
+              "IDEMPOTENCY_CONFLICT",
+              "Supplier proof changed for the original capture request",
+            );
+          if (prior.state === "confirmed")
+            throw new BillingError(
+              "RECONCILIATION_PENDING",
+              "Confirmed capture is missing its paid evidence",
+              true,
+            );
+          return {
+            evidence,
+            replay: true,
+            completed: prior.state === "confirmed",
+          };
+        }
         const result = await tx.reserveEffect({
           operationId: input.operationId,
           kind: "capture",
@@ -817,6 +908,8 @@ export function createPurchasePaymentActions(
           amountMinor: evidence.amountMinor,
           initiatorUserId: context.initiatorUserId,
           supplierEvidenceId: input.supplierEvidenceId,
+          supplierEvidenceRevision: proof.revision,
+          supplierEvidenceHash: proofHash,
           expectedVersion: evidence.version,
         });
         if (result === "conflict")
@@ -830,8 +923,17 @@ export function createPurchasePaymentActions(
     if (selection.completed) return selection.evidence;
     const evidence = selection.evidence;
     try {
-      await deps.provider.capture(evidence, evidence, input.requestId);
-      const observed = await deps.provider.retrieve(evidence, evidence);
+      let observed: ProviderPurchaseState;
+      try {
+        await deps.provider.capture(evidence, evidence, input.requestId);
+        observed = await deps.provider.retrieve(evidence, evidence);
+      } catch (captureError) {
+        try {
+          observed = await deps.provider.retrieve(evidence, evidence);
+        } catch {
+          throw captureError;
+        }
+      }
       const next = asEvidence(
         evidence,
         evidence.initiatorUserId,
@@ -846,22 +948,25 @@ export function createPurchasePaymentActions(
           "Capture is not authoritatively settled",
           true,
         );
-      return deps.repository.transaction(input.operationId, async (tx) => {
-        const current = await tx.find(input.operationId);
-        if (!current || current.version !== evidence.version)
-          throw new BillingError(
-            "RECONCILIATION_PENDING",
-            "Capture evidence changed during settlement",
-            true,
+      return await deps.repository.transaction(
+        input.operationId,
+        async (tx) => {
+          const current = await tx.find(input.operationId);
+          if (!current || current.version !== evidence.version)
+            throw new BillingError(
+              "RECONCILIATION_PENDING",
+              "Capture evidence changed during settlement",
+              true,
+            );
+          await tx.setEffectState(
+            input.operationId,
+            input.requestId,
+            "confirmed",
           );
-        await tx.setEffectState(
-          input.operationId,
-          input.requestId,
-          "confirmed",
-        );
-        await tx.save(next);
-        return next;
-      });
+          await tx.save(next);
+          return next;
+        },
+      );
     } catch (error) {
       await deps.repository.transaction(input.operationId, (tx) =>
         tx.setEffectState(input.operationId, input.requestId, "unknown"),
@@ -885,58 +990,75 @@ export function createPurchasePaymentActions(
   };
 }
 
-// The composition root installs this module only after Identity supplies a capability verifier
-// and a durable repository. Until then all four public contracts fail closed.
+// Tests/composition may supply a verifier explicitly. Production exports lazily load the real
+// durable Stripe/Identity composition and remain fail-closed for unavailable authorities.
 let configuredActions: PurchasePaymentActions | null = null;
 export function configurePurchasePaymentActions(
   deps: PurchasePaymentDependencies,
 ) {
   configuredActions = createPurchasePaymentActions(deps);
 }
-function actions() {
+async function actions() {
   if (!configuredActions)
-    throw new BillingError(
-      "CONFIGURATION_UNAVAILABLE",
-      "Purchase payment service is not configured",
-      true,
-    );
+    try {
+      const { createDefaultPurchasePaymentActions } = await import(
+        "../infrastructure/effect-runtime"
+      );
+      return createDefaultPurchasePaymentActions();
+    } catch {
+      throw new BillingError(
+        "CONFIGURATION_UNAVAILABLE",
+        "Purchase payment service is not configured",
+        true,
+      );
+    }
   return configuredActions;
 }
 export function createPurchaseCheckout(
   context: ServiceContext,
   binding: PurchaseBinding,
 ) {
-  return actions().createPurchaseCheckout(context, binding);
+  return actions().then((service) =>
+    service.createPurchaseCheckout(context, binding),
+  );
 }
 export function reservePurchase(
   context: ServiceContext,
   binding: PurchaseBinding,
 ) {
-  return actions().reservePurchase(context, binding);
+  return actions().then((service) => service.reservePurchase(context, binding));
 }
 export function lookupPurchasePayment(
   context: ServiceContext,
   operationId: string,
 ) {
-  return actions().lookupPurchasePayment(context, operationId);
+  return actions().then((service) =>
+    service.lookupPurchasePayment(context, operationId),
+  );
 }
 export function cancelPurchasePayment(
   context: ServiceContext,
   input: PurchaseEffect,
 ) {
-  return actions().cancelPurchasePayment(context, input);
+  return actions().then((service) =>
+    service.cancelPurchasePayment(context, input),
+  );
 }
 export function refundPurchasePayment(
   context: ServiceContext,
   input: PurchaseEffect & { refundMinor: string },
 ) {
-  return actions().refundPurchasePayment(context, input);
+  return actions().then((service) =>
+    service.refundPurchasePayment(context, input),
+  );
 }
 export function captureVerifiedPurchase(
   context: ServiceContext,
   input: PurchaseEffect & { supplierEvidenceId: string },
 ) {
-  return actions().captureVerifiedPurchase(context, input);
+  return actions().then((service) =>
+    service.captureVerifiedPurchase(context, input),
+  );
 }
 
 export type PurchasePaymentActions = ReturnType<

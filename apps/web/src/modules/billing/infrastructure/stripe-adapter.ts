@@ -25,6 +25,10 @@ export class StripeAdapter {
       throw new Error("Stripe return URL must be an HTTPS origin");
   }
 
+  configuredPriceId(catalogKey: string): string | null {
+    return this.config.priceIds[catalogKey] ?? null;
+  }
+
   async createSubscriptionCheckout(input: {
     accountId: string;
     intentId: string;
@@ -147,7 +151,10 @@ export class StripeAdapter {
   async retrieveInvoice(invoiceId: string) {
     if (!/^in_[A-Za-z0-9]+$/.test(invoiceId))
       throw new Error("Invalid Stripe invoice id");
-    return this.request(`/invoices/${encodeURIComponent(invoiceId)}`, "GET");
+    return this.request(
+      `/invoices/${encodeURIComponent(invoiceId)}?expand[]=lines.data.price`,
+      "GET",
+    );
   }
 
   async createBillingPortalSession(

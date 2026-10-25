@@ -1,4 +1,8 @@
 import { sql } from "drizzle-orm";
+import {
+  assertServiceCapability,
+  type ServiceCapability,
+} from "@/lib/jobs/service";
 import type { WorkspaceContext } from "../domain/contracts";
 import { BillingError } from "../domain/contracts";
 import type {
@@ -8,7 +12,6 @@ import type {
 
 const METER = "social_connections" as const;
 const DOMAIN = "publishing" as const;
-const MAX_UNITS = BigInt("9000000000000000");
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -26,27 +29,46 @@ export type PublishingCapacityDecision = {
 };
 
 export type SocialConnectionEvidence = {
+  operationId: string;
+  initiatorUserId: string;
   connectionId: string;
   workspaceId: string;
+  providerRequestId: string;
+  leaseToken: string;
+  fenceVersion: number;
+  serviceCapability: ServiceCapability;
   evidenceId: string;
   authority: string;
 };
 
 /**
  * The publisher must validate evidence against its persisted connection and operation state.
- * It returns original funding scope only after verifying the exact connection, workspace,
- * evidence and action. Unknown provider outcomes must not be submitted as definite failure.
+ * It verifies the live Publishing service purpose, persisted operation/workspace/provider
+ * binding, active lease/fence and exact terminal evidence, then returns the original allocation
+ * proof. It does not re-check current membership for already-submitted terminal work.
  */
-export type PublishingCapacityAuthorization = BillingAuthorizationPort & {
-  authorizeSocialConnectionEvidence(
+export type PublishingCapacityAuthorization = Pick<
+  BillingAuthorizationPort,
+  "lockAuthorizedBillingScope" | "authorizeOperation"
+> & {
+  verifyAndAuditTerminalSocialConnection(
     tx: BillingTransaction,
     input: SocialConnectionEvidence & {
       action: "attached" | "definite_failure" | "deleted";
     },
   ): Promise<{
+    operationId: string;
     accountId: string;
     workspaceId: string;
-    context: WorkspaceContext;
+    initiatorUserId: string;
+    connectionId: string;
+    providerRequestId: string;
+    leaseToken: string;
+    fenceVersion: number;
+    evidenceId: string;
+    authority: string;
+    action: "attached" | "definite_failure" | "deleted";
+    auditId: string;
   }>;
 };
 
@@ -56,7 +78,7 @@ function rows<T>(value: unknown): T[] {
     : ((value as { rows?: T[] }).rows ?? []);
 }
 
-function validateConnectionKey(connectionId: string, reservationKey: string) {
+function canonicalConnectionKey(connectionId: string, reservationKey: string) {
   if (
     !UUID.test(connectionId) ||
     !UUID.test(reservationKey) ||
@@ -66,6 +88,7 @@ function validateConnectionKey(connectionId: string, reservationKey: string) {
       "INVALID_INPUT",
       "The stable connection UUID must also be its reservation key",
     );
+  return connectionId.toLowerCase();
 }
 
 /**
@@ -117,8 +140,7 @@ export function createPublishingCapacity(
 
     const now = Date.now();
     if (
-      !subscription ||
-      !subscription.paid_period_start ||
+      !subscription?.paid_period_start ||
       !subscription.paid_period_end ||
       !subscription.approved_by ||
       !subscription.approved_at ||
@@ -157,12 +179,12 @@ export function createPublishingCapacity(
 
   async function readOccupancy(
     tx: BillingTransaction,
-    context: WorkspaceContext,
+    workspaceId: string,
     accountId: string,
   ) {
     await tx.execute(sql`
       insert into billing_occupancy(workspace_id,account_id,meter,used,reserved)
-      values(${context.workspaceId},${accountId},${METER},0,0)
+      values(${workspaceId},${accountId},${METER},0,0)
       on conflict(workspace_id,meter) do nothing`);
     const occupancy = rows<{
       account_id: string | null;
@@ -171,7 +193,7 @@ export function createPublishingCapacity(
     }>(
       await tx.execute(sql`
         select account_id,used::text,reserved::text from billing_occupancy
-        where workspace_id=${context.workspaceId} and meter=${METER} for update`),
+        where workspace_id=${workspaceId} and meter=${METER} for update`),
     )[0];
     if (!occupancy || occupancy.account_id !== accountId)
       throw new BillingError(
@@ -187,13 +209,23 @@ export function createPublishingCapacity(
     context: WorkspaceContext,
   ): Promise<PublishingCapacityDecision> {
     const { scope, cap } = await policyInTransaction(tx, context);
-    const occupancy = await readOccupancy(tx, context, scope.accountId);
+    const occupancy = await readOccupancy(
+      tx,
+      context.workspaceId,
+      scope.accountId,
+    );
+    const used = BigInt(occupancy.used) + BigInt(occupancy.reserved);
+    if (used > cap)
+      throw new BillingError(
+        "ENTITLEMENT_DENIED",
+        "Existing social connection usage exceeds the approved plan cap",
+      );
     return {
       decision: "allowed",
       capability: "publishing.publish",
       meter: METER,
       cap: cap.toString(),
-      used: (BigInt(occupancy.used) + BigInt(occupancy.reserved)).toString(),
+      used: used.toString(),
     };
   }
 
@@ -202,9 +234,16 @@ export function createPublishingCapacity(
     context: WorkspaceContext,
     input: { connectionId: string; reservationKey: string },
   ) {
-    validateConnectionKey(input.connectionId, input.reservationKey);
+    const connectionId = canonicalConnectionKey(
+      input.connectionId,
+      input.reservationKey,
+    );
     const { scope, cap } = await policyInTransaction(tx, context);
-    const occupancy = await readOccupancy(tx, context, scope.accountId);
+    const occupancy = await readOccupancy(
+      tx,
+      context.workspaceId,
+      scope.accountId,
+    );
     const existing = rows<{
       id: string;
       workspace_id: string;
@@ -215,7 +254,7 @@ export function createPublishingCapacity(
       await tx.execute(sql`
         select id,workspace_id,account_id,units::text,state
         from billing_resource_allocations
-        where domain=${DOMAIN} and resource_id=${input.connectionId} and meter=${METER}
+        where domain=${DOMAIN} and resource_id=${connectionId} and meter=${METER}
         for update`),
     )[0];
     if (existing) {
@@ -231,7 +270,7 @@ export function createPublishingCapacity(
       if (existing.state === "pending" || existing.state === "live")
         return {
           allocationId: existing.id,
-          connectionId: input.connectionId,
+          connectionId,
           state: existing.state,
           replay: true,
         };
@@ -256,13 +295,13 @@ export function createPublishingCapacity(
       await tx.execute(sql`
         insert into billing_resource_allocations
           (domain,resource_id,workspace_id,account_id,funding_link_id,meter,state,units)
-        values(${DOMAIN},${input.connectionId},${context.workspaceId},${scope.accountId},
+        values(${DOMAIN},${connectionId},${context.workspaceId},${scope.accountId},
           ${scope.linkId},${METER},'pending',1)
         returning id`),
     )[0];
     return {
       allocationId: allocation.id,
-      connectionId: input.connectionId,
+      connectionId,
       state: "pending" as const,
       replay: false,
     };
@@ -274,20 +313,55 @@ export function createPublishingCapacity(
       action: "attached" | "definite_failure" | "deleted";
     },
   ) {
-    validateConnectionKey(evidence.connectionId, evidence.connectionId);
-    if (!evidence.evidenceId || !evidence.authority)
+    const connectionId = canonicalConnectionKey(
+      evidence.connectionId,
+      evidence.connectionId,
+    );
+    if (
+      !evidence.evidenceId ||
+      !evidence.authority ||
+      !UUID.test(evidence.workspaceId) ||
+      !UUID.test(evidence.operationId) ||
+      !UUID.test(evidence.initiatorUserId) ||
+      !evidence.providerRequestId ||
+      !evidence.leaseToken ||
+      !Number.isSafeInteger(evidence.fenceVersion) ||
+      evidence.fenceVersion < 1
+    )
       throw new BillingError("INVALID_INPUT", "Connection evidence is invalid");
-    const original = await auth.authorizeSocialConnectionEvidence(tx, evidence);
-    if (original.workspaceId !== evidence.workspaceId)
+    try {
+      assertServiceCapability(
+        evidence.serviceCapability,
+        "publishing.jobs.run",
+      );
+    } catch {
       throw new BillingError(
         "FORBIDDEN",
-        "Connection evidence does not match its original workspace",
+        "A live Publishing terminal service capability is required",
       );
-    const occupancy = await readOccupancy(
-      tx,
-      { ...original.context, workspaceId: original.workspaceId },
-      original.accountId,
-    );
+    }
+    const verified = await auth.verifyAndAuditTerminalSocialConnection(tx, {
+      ...evidence,
+      connectionId,
+    });
+    if (
+      !verified.auditId ||
+      verified.operationId !== evidence.operationId ||
+      verified.workspaceId !== evidence.workspaceId ||
+      verified.initiatorUserId !== evidence.initiatorUserId ||
+      verified.connectionId !== connectionId ||
+      verified.providerRequestId !== evidence.providerRequestId ||
+      verified.leaseToken !== evidence.leaseToken ||
+      verified.fenceVersion !== evidence.fenceVersion ||
+      verified.evidenceId !== evidence.evidenceId ||
+      verified.authority !== evidence.authority ||
+      verified.action !== evidence.action
+    )
+      throw new BillingError(
+        "FORBIDDEN",
+        "Connection evidence does not match its original operation and funding scope",
+      );
+    await readOccupancy(tx, verified.workspaceId, verified.accountId);
     const allocation = rows<{
       id: string;
       workspace_id: string;
@@ -299,13 +373,14 @@ export function createPublishingCapacity(
       await tx.execute(sql`
         select id,workspace_id,account_id,state,units::text,version
         from billing_resource_allocations
-        where domain=${DOMAIN} and resource_id=${evidence.connectionId} and meter=${METER}
+        where domain=${DOMAIN} and resource_id=${connectionId} and meter=${METER}
         for update`),
     )[0];
     if (
       !allocation ||
-      allocation.workspace_id !== original.workspaceId ||
-      allocation.account_id !== original.accountId
+      allocation.workspace_id !== verified.workspaceId ||
+      allocation.account_id !== verified.accountId ||
+      allocation.units !== "1"
     )
       throw new BillingError(
         "RECONCILIATION_PENDING",
@@ -318,13 +393,8 @@ export function createPublishingCapacity(
         ? "live"
         : evidence.action === "deleted"
           ? "deleted"
-          : "deleted";
-    if (allocation.state === expectedState)
-      return {
-        allocationId: allocation.id,
-        state: allocation.state,
-        replay: true,
-      };
+          : "failed";
+    if (allocation.state === expectedState) return;
     if (allocation.state !== "pending" && allocation.state !== "live")
       throw new BillingError(
         "RECONCILIATION_PENDING",
@@ -333,16 +403,15 @@ export function createPublishingCapacity(
       );
 
     if (evidence.action === "attached") {
-      if (allocation.state === "live")
-        return { allocationId: allocation.id, state: "live", replay: true };
+      if (allocation.state === "live") return;
       await tx.execute(sql`
         update billing_occupancy set reserved=reserved-1,used=used+1,version=version+1
-        where workspace_id=${original.workspaceId} and meter=${METER}`);
+        where workspace_id=${verified.workspaceId} and meter=${METER}`);
       await tx.execute(sql`
         update billing_resource_allocations
         set state='live',version=version+1,updated_at=now()
         where id=${allocation.id} and version=${allocation.version}`);
-      return { allocationId: allocation.id, state: "live", replay: false };
+      return;
     }
 
     if (evidence.action === "definite_failure") {
@@ -354,21 +423,21 @@ export function createPublishingCapacity(
         );
       await tx.execute(sql`
         update billing_occupancy set reserved=reserved-1,version=version+1
-        where workspace_id=${original.workspaceId} and meter=${METER}`);
+        where workspace_id=${verified.workspaceId} and meter=${METER}`);
     } else if (allocation.state === "live") {
       await tx.execute(sql`
         update billing_occupancy set used=used-1,version=version+1
-        where workspace_id=${original.workspaceId} and meter=${METER}`);
+        where workspace_id=${verified.workspaceId} and meter=${METER}`);
     } else {
       await tx.execute(sql`
         update billing_occupancy set reserved=reserved-1,version=version+1
-        where workspace_id=${original.workspaceId} and meter=${METER}`);
+        where workspace_id=${verified.workspaceId} and meter=${METER}`);
     }
     await tx.execute(sql`
       update billing_resource_allocations
-      set state='deleted',version=version+1,updated_at=now()
+      set state=${evidence.action === "definite_failure" ? "failed" : "deleted"},
+        version=version+1,updated_at=now()
       where id=${allocation.id} and version=${allocation.version}`);
-    return { allocationId: allocation.id, state: "deleted", replay: false };
   }
 
   return {
@@ -377,7 +446,7 @@ export function createPublishingCapacity(
     confirmSocialConnectionInTransaction: (
       tx: BillingTransaction,
       evidence: SocialConnectionEvidence,
-    ) =>
+    ): Promise<void> =>
       reconcileSocialConnectionInTransaction(tx, {
         ...evidence,
         action: "attached",
@@ -385,7 +454,7 @@ export function createPublishingCapacity(
     definitiveSocialConnectionFailureInTransaction: (
       tx: BillingTransaction,
       evidence: SocialConnectionEvidence,
-    ) =>
+    ): Promise<void> =>
       reconcileSocialConnectionInTransaction(tx, {
         ...evidence,
         action: "definite_failure",
@@ -393,7 +462,7 @@ export function createPublishingCapacity(
     releaseSocialConnectionInTransaction: (
       tx: BillingTransaction,
       evidence: SocialConnectionEvidence,
-    ) =>
+    ): Promise<void> =>
       reconcileSocialConnectionInTransaction(tx, {
         ...evidence,
         action: "deleted",
