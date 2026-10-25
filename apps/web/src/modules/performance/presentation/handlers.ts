@@ -21,7 +21,10 @@ import {
   touchpointsImportSchema,
   validate,
 } from "../domain/validation";
-import { performanceIdentityPort } from "../infrastructure/identity-runtime";
+import {
+  currentPerformanceSourceImportScope,
+  performanceIdentityPort,
+} from "../infrastructure/identity-runtime";
 import { performanceImportAuthority } from "../infrastructure/import-authority";
 import { performancePlanningHandoff } from "../infrastructure/planning-adapter";
 import { providerCatalog } from "../infrastructure/provider-adapter";
@@ -58,6 +61,66 @@ async function readBody(request: Request): Promise<unknown> {
       throw new PerformanceError("VALIDATION", error.message, error.status);
     throw error;
   }
+}
+
+async function readSignedImportBody<T>(
+  request: Request,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  if (!currentPerformanceSourceImportScope(request))
+    throw new PerformanceError(
+      "UPSTREAM_FAILED",
+      "Verified source import scope is unavailable",
+      503,
+    );
+  const maxBytes = 1_048_576;
+  const declared = request.headers.get("content-length");
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes))
+    throw new PerformanceError("VALIDATION", "Request body is too large", 413);
+  if (request.headers.has("content-encoding"))
+    throw new PerformanceError(
+      "VALIDATION",
+      "Encoded request bodies are not supported",
+      400,
+    );
+  const reader = request.body?.getReader();
+  if (!reader)
+    throw new PerformanceError("VALIDATION", "Request body is required", 400);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        throw new PerformanceError(
+          "VALIDATION",
+          "Request body is too large",
+          413,
+        );
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+    );
+  } catch {
+    throw new PerformanceError("VALIDATION", "Request body must be JSON", 400);
+  }
+  return validate(schema, payload);
 }
 
 function fail(error: unknown, logError: (error: unknown) => void): Response {
@@ -225,7 +288,10 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
     },
     async importAdjustments(request: Request): Promise<Response> {
       try {
-        const body = validate(adjustmentsImportSchema, await readBody(request));
+        const body = await readSignedImportBody(
+          request,
+          adjustmentsImportSchema,
+        );
         const grant = await imports.authorize(
           request,
           "adjustments",
@@ -256,7 +322,10 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
     },
     async importTouchpoints(request: Request): Promise<Response> {
       try {
-        const body = validate(touchpointsImportSchema, await readBody(request));
+        const body = await readSignedImportBody(
+          request,
+          touchpointsImportSchema,
+        );
         const grant = await imports.authorize(
           request,
           "touchpoints",

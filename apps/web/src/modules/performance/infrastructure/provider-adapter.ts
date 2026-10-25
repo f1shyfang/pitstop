@@ -35,6 +35,8 @@ export type ProviderObservation = {
   value: string | null;
   amountMinor: string | null;
   currency: string | null;
+  /** Opaque provider counter epoch; it must change when a cumulative counter resets. */
+  counterEpoch?: string | null;
   dimensions: Record<string, string | null>;
   providerAsOf: string;
 };
@@ -164,7 +166,11 @@ function observation(
     "payloadHash" | "revisionOrder" | "revisionKey"
   > & { generation: number },
 ): ProviderObservation {
-  const { generation, ...payload } = input;
+  const { generation, ...rawPayload } = input;
+  const payload = {
+    ...rawPayload,
+    counterEpoch: rawPayload.counterEpoch ?? null,
+  };
   const { providerAsOf: _providerAsOf, ...content } = payload;
   return {
     ...payload,

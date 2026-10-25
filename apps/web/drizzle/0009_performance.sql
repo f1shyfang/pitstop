@@ -45,7 +45,7 @@ CREATE TABLE performance_metric_revisions (
   revision_order bigint NOT NULL, payload_hash char(64) NOT NULL,
   metric varchar(80) NOT NULL, definition_version varchar(100) NOT NULL,
   interval_start timestamptz NOT NULL, interval_end timestamptz NOT NULL,
-  observation_kind varchar(16) NOT NULL, value bigint, amount_minor bigint, currency char(3),
+  observation_kind varchar(16) NOT NULL, counter_epoch varchar(100), value bigint, amount_minor bigint, currency char(3),
   dimensions jsonb NOT NULL DEFAULT '{}'::jsonb, provider_as_of timestamptz NOT NULL,
   received_at timestamptz NOT NULL DEFAULT now(), created_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY(workspace_id,source_id) REFERENCES performance_sources(workspace_id,id) ON DELETE CASCADE,

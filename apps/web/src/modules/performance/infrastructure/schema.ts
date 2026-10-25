@@ -148,6 +148,7 @@ export const performanceMetricRevisions = pgTable(
     }).notNull(),
     intervalEnd: timestamp("interval_end", { withTimezone: true }).notNull(),
     observationKind: varchar("observation_kind", { length: 16 }).notNull(),
+    counterEpoch: varchar("counter_epoch", { length: 100 }),
     value: bigint("value", { mode: "bigint" }),
     amountMinor: bigint("amount_minor", { mode: "bigint" }),
     currency: char("currency", { length: 3 }),

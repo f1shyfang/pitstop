@@ -12,6 +12,7 @@ import {
   PerformanceError,
   type PlanningHandoffPort,
 } from "../domain/contracts";
+import { cumulativeBoundaryDelta } from "../domain/cumulative";
 import { assertImportTime, parseBigintString } from "../domain/validation";
 import { type PerformanceQuery, withPerformanceTx } from "./database";
 import "./audit-registration";
@@ -270,14 +271,14 @@ export async function readAnalytics(
       "r.source_id = ANY($2::uuid[]) AND r.interval_start >= $3 AND r.interval_end <= $4";
     const revisions = await sql.unsafe(
       `SELECT r.id, r.source_id, r.logical_key, r.metric, r.definition_version, r.interval_start, r.interval_end,
-            r.observation_kind, r.value, r.amount_minor, r.currency, r.dimensions, r.provider_as_of,
+            r.observation_kind, r.counter_epoch, r.value, r.amount_minor, r.currency, r.dimensions, r.provider_as_of,
             h.revision_order
        FROM performance_metric_heads h
        JOIN performance_metric_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
       WHERE r.workspace_id=$1 AND ${sourceFilters}`,
       [context.workspaceId, sourceIds, query.from, query.to],
     );
-    const selected = revisions.filter((row) => {
+    const rawSelected = revisions.filter((row) => {
       const dimensions = row.dimensions as Record<string, unknown>;
       return (
         (!query.formatId || dimensions.formatId === query.formatId) &&
@@ -285,6 +286,102 @@ export async function readAnalytics(
         (!query.campaignId || dimensions.campaignId === query.campaignId)
       );
     });
+    const selected = rawSelected.filter(
+      (row) => row.observation_kind !== "cumulative",
+    ) as (typeof rawSelected)[number][];
+    const cumulativeSamples = new Map<string, (typeof rawSelected)[number]>();
+    for (const row of rawSelected.filter(
+      (item) => item.observation_kind === "cumulative",
+    )) {
+      const key = `${row.source_id}|${row.metric}|${row.definition_version}|${hash(row.dimensions)}`;
+      if (!cumulativeSamples.has(key)) cumulativeSamples.set(key, row);
+    }
+    for (const sample of cumulativeSamples.values()) {
+      const partition = hash(sample.dimensions);
+      const boundaryRows = await sql.unsafe(
+        `SELECT r.id,r.source_id,r.logical_key,r.metric,r.definition_version,r.interval_start,r.interval_end,
+                r.observation_kind,r.counter_epoch,r.value,r.amount_minor,r.currency,r.dimensions,r.provider_as_of,
+                h.revision_order
+         FROM performance_metric_heads h
+         JOIN performance_metric_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
+         WHERE r.workspace_id=$1 AND r.source_id=$2 AND r.metric=$3
+           AND r.observation_kind='cumulative' AND r.definition_version=$4
+           AND r.interval_end IN ($5,$6)`,
+        [
+          context.workspaceId,
+          sample.source_id,
+          sample.metric,
+          sample.definition_version,
+          query.from,
+          query.to,
+        ],
+      );
+      const matchingBoundaries = boundaryRows.filter(
+        (row) => hash(row.dimensions) === partition,
+      );
+      const baselineRows = matchingBoundaries.filter(
+        (row) => new Date(row.interval_end).getTime() === query.from.getTime(),
+      );
+      const endpointRows = matchingBoundaries.filter(
+        (row) => new Date(row.interval_end).getTime() === query.to.getTime(),
+      );
+      const result = cumulativeBoundaryDelta({
+        metric: String(sample.metric),
+        from: query.from,
+        to: query.to,
+        baseline:
+          baselineRows.length === 1
+            ? {
+                intervalEnd: new Date(baselineRows[0].interval_end),
+                counterEpoch: baselineRows[0].counter_epoch
+                  ? String(baselineRows[0].counter_epoch)
+                  : null,
+                value:
+                  baselineRows[0].value === null
+                    ? null
+                    : String(baselineRows[0].value),
+                amountMinor:
+                  baselineRows[0].amount_minor === null
+                    ? null
+                    : String(baselineRows[0].amount_minor),
+                currency: baselineRows[0].currency
+                  ? String(baselineRows[0].currency)
+                  : null,
+              }
+            : undefined,
+        endpoint:
+          endpointRows.length === 1
+            ? {
+                intervalEnd: new Date(endpointRows[0].interval_end),
+                counterEpoch: endpointRows[0].counter_epoch
+                  ? String(endpointRows[0].counter_epoch)
+                  : null,
+                value:
+                  endpointRows[0].value === null
+                    ? null
+                    : String(endpointRows[0].value),
+                amountMinor:
+                  endpointRows[0].amount_minor === null
+                    ? null
+                    : String(endpointRows[0].amount_minor),
+                currency: endpointRows[0].currency
+                  ? String(endpointRows[0].currency)
+                  : null,
+              }
+            : undefined,
+      });
+      selected.push({
+        ...sample,
+        interval_start: query.from,
+        interval_end: query.to,
+        observation_kind: "interval",
+        value: result.value,
+        amount_minor: result.amountMinor,
+        currency: result.currency ?? sample.currency,
+        cumulativeBoundaryUnavailable:
+          result.value === null && result.amountMinor === null,
+      });
+    }
     const overlap = selected.some((row, index) =>
       selected.some(
         (other, otherIndex) =>
@@ -344,7 +441,12 @@ export async function readAnalytics(
             row.dimensions_hash === hash({}),
         );
         const cumulativeSources = new Set(
-          sourceMetric.some((row) => row.observation_kind === "cumulative")
+          rawSelected.some(
+            (row) =>
+              row.source_id === source.id &&
+              row.metric === metric &&
+              row.observation_kind === "cumulative",
+          )
             ? [source.id]
             : [],
         );
@@ -405,7 +507,7 @@ export async function readAnalytics(
           reason: "incompatible_definitions",
           definitions,
         };
-      if (values.some((row) => row.observation_kind === "cumulative"))
+      if (values.some((row) => row.cumulativeBoundaryUnavailable))
         return {
           metric,
           value: null,
@@ -509,7 +611,10 @@ export async function readAnalytics(
       currency: row.currency,
       amountMinor: row.amount_minor === null ? null : String(row.amount_minor),
       definition: row.definition_version,
-      provenance: "provider_revision",
+      provenance:
+        row.cumulativeBoundaryUnavailable === undefined
+          ? "provider_revision"
+          : "cumulative_boundary_delta",
       revision: String(row.revision_order),
     }));
     const unmapped = selected.reduce(
@@ -554,9 +659,11 @@ export async function insertConversionBatch(input: {
   items: ConversionImport[];
   idempotencyKey: string;
 }) {
-  const requestHash = hash(
-    requestSafeConversions(input.items, input.namespaceId),
-  );
+  const requestHash = hash({
+    sourceId: input.sourceId,
+    namespaceId: input.namespaceId,
+    items: requestSafeConversions(input.items, input.namespaceId),
+  });
   return withPerformanceTx(input.context.transaction, async (sql) => {
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${input.context.workspaceId}:conversions.import:${input.context.actorId}:${input.idempotencyKey}`},0))`;
     const existingKey =
@@ -713,6 +820,8 @@ export async function insertTouchpointBatch(input: {
       );
   }
   const payloadHash = hash({
+    sourceId: input.sourceId,
+    namespaceId: input.namespaceId,
     items: input.items.map((item) => ({
       ...item,
       token: undefined,
@@ -865,11 +974,34 @@ export async function insertTouchpointBatch(input: {
         VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${input.consentGeneration}) ON CONFLICT DO NOTHING`;
       const [epoch] =
         await sql`SELECT epoch FROM performance_token_history_epochs WHERE workspace_id=${input.context.workspaceId} AND namespace_id=${input.namespaceId} AND token_hash=${tokenHash} FOR UPDATE`;
+      const [priorCoverage] =
+        await sql`SELECT closed_through,complete,purged_gap FROM performance_history_coverage
+          WHERE workspace_id=${input.context.workspaceId} AND namespace_id=${input.namespaceId}
+            AND token_hash=${tokenHash} AND interval_start=${segment.start}
+            AND interval_end=${segment.end} FOR UPDATE`;
+      const preservedPurgedGap = Boolean(priorCoverage?.purged_gap);
+      const effectiveComplete = segment.complete && !preservedPurgedGap;
+      const sameEvidence = Boolean(
+        priorCoverage &&
+          new Date(priorCoverage.closed_through).getTime() ===
+            segment.closedThrough.getTime() &&
+          Boolean(priorCoverage.complete) === effectiveComplete &&
+          Boolean(priorCoverage.purged_gap) === preservedPurgedGap,
+      );
+      const currentEpoch = sameEvidence
+        ? Number(epoch.epoch)
+        : Number(
+            (
+              await sql`UPDATE performance_token_history_epochs SET epoch=epoch+1,updated_at=now()
+                WHERE workspace_id=${input.context.workspaceId} AND namespace_id=${input.namespaceId}
+                  AND token_hash=${tokenHash} RETURNING epoch`
+            )[0].epoch,
+          );
       await sql`INSERT INTO performance_history_coverage(workspace_id,namespace_id,token_hash,interval_start,interval_end,closed_through,complete,purged_gap,verified_at,epoch)
-        VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${segment.start},${segment.end},${segment.closedThrough},${segment.complete},false,now(),${epoch.epoch})
+        VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${segment.start},${segment.end},${segment.closedThrough},${effectiveComplete},${preservedPurgedGap},now(),${currentEpoch})
         ON CONFLICT(workspace_id,namespace_id,token_hash,interval_start,interval_end) DO UPDATE SET
-          closed_through=EXCLUDED.closed_through,complete=EXCLUDED.complete AND NOT performance_history_coverage.purged_gap,
-          purged_gap=performance_history_coverage.purged_gap OR EXCLUDED.purged_gap,verified_at=EXCLUDED.verified_at,epoch=EXCLUDED.epoch`;
+          closed_through=EXCLUDED.closed_through,complete=EXCLUDED.complete,
+          purged_gap=EXCLUDED.purged_gap,verified_at=EXCLUDED.verified_at,epoch=EXCLUDED.epoch`;
       await enqueueAffectedAttributions(
         sql,
         input.context.workspaceId,
@@ -907,7 +1039,8 @@ export async function readConversions(
         ELSE (r.amount_minor + COALESCE(adj.adjustment_minor,0))::text END AS net_amount_minor,
       CASE WHEN NOT COALESCE(c.enabled,false) THEN 'disabled'
         WHEN a.id IS NULL OR r.token_hash IS NULL OR a.consent_generation<>COALESCE(c.generation,0)
-          OR a.history_epoch<>COALESCE(e.epoch,0) THEN 'unknown_history'
+          OR a.history_epoch<>COALESCE(e.epoch,0)
+          OR r.occurred_at + interval '1 day' <= now() THEN 'unknown_history'
         ELSE a.state END AS attribution_state
     FROM performance_conversion_heads h
     JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
@@ -942,7 +1075,7 @@ export async function insertAdjustmentBatch(input: {
   }[];
   idempotencyKey: string;
 }) {
-  const payloadHash = hash(input.items);
+  const payloadHash = hash({ sourceId: input.sourceId, items: input.items });
   return withPerformanceTx(input.context.transaction, async (sql) => {
     const operation = "conversions.adjustments.import";
     await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${input.context.workspaceId}:${operation}:${input.context.actorId}:${input.idempotencyKey}`},0))`;
@@ -1510,7 +1643,7 @@ export async function runRetentionSweep(input: {
     if (staleEpochs.length) {
       const namespaces = staleEpochs.map((row) => String(row.namespace_id));
       const hashes = staleEpochs.map((row) => String(row.token_hash));
-      const pairs = sql`SELECT * FROM UNNEST(${sql.array(namespaces)}::uuid[],${sql.array(hashes)}::char(64)[])`;
+      const pairs = sql`UNNEST(${sql.array(namespaces)}::uuid[],${sql.array(hashes)}::char(64)[])`;
       await sql`DELETE FROM performance_history_coverage c WHERE c.workspace_id=${input.workspaceId}
         AND (c.namespace_id,c.token_hash) IN (SELECT * FROM ${pairs})`;
       await sql`DELETE FROM performance_token_history_epochs e WHERE e.workspace_id=${input.workspaceId}
@@ -1528,7 +1661,11 @@ export async function runRetentionSweep(input: {
     }
     const expiredLearnings = await sql`WITH stale AS (
         SELECT id FROM performance_learnings WHERE workspace_id=${input.workspaceId}
-          AND created_at < now()-interval '374 days' ORDER BY created_at,id LIMIT 500
+          AND created_at < now()-interval '374 days'
+          AND NOT EXISTS (SELECT 1 FROM performance_decisions d
+            WHERE d.workspace_id=performance_learnings.workspace_id
+              AND d.learning_id=performance_learnings.id)
+        ORDER BY created_at,id LIMIT 500
       ) DELETE FROM performance_learnings l USING stale WHERE l.workspace_id=${input.workspaceId}
         AND l.id=stale.id RETURNING l.id`;
 
@@ -1542,7 +1679,7 @@ export async function runRetentionSweep(input: {
       const eventIds = expiredConversions.map((row) =>
         String(row.source_event_id),
       );
-      const pairs = sql`SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])`;
+      const pairs = sql`UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])`;
       await sql`DELETE FROM performance_attribution_heads h WHERE h.workspace_id=${input.workspaceId}
         AND (h.source_id,h.source_event_id) IN (SELECT * FROM ${pairs})`;
       await sql`DELETE FROM performance_attribution_results r WHERE r.workspace_id=${input.workspaceId}
@@ -1568,8 +1705,7 @@ export async function runRetentionSweep(input: {
       await sql`SELECT r.id FROM performance_metric_revisions r
       WHERE r.workspace_id=${input.workspaceId} AND r.interval_end < now()-interval '374 days'
         AND NOT EXISTS (SELECT 1 FROM performance_learnings l
-          WHERE l.workspace_id=r.workspace_id AND l.created_at >= now()-interval '374 days'
-            AND r.id=ANY(l.evidence_revision_ids))
+          WHERE l.workspace_id=r.workspace_id AND r.id=ANY(l.evidence_revision_ids))
       ORDER BY r.interval_end,r.id FOR UPDATE SKIP LOCKED LIMIT 500`;
     if (expiredMetricRevisions.length) {
       const ids = sql.array(
@@ -1587,7 +1723,7 @@ export async function runRetentionSweep(input: {
             JOIN performance_learnings l ON l.workspace_id=r.workspace_id AND r.id=ANY(l.evidence_revision_ids)
             WHERE r.workspace_id=c.workspace_id AND r.source_id=c.source_id AND r.metric=c.metric
               AND r.definition_version=c.definition_version AND r.interval_start < c.interval_end
-              AND r.interval_end > c.interval_start AND l.created_at >= now()-interval '374 days')
+              AND r.interval_end > c.interval_start)
         ORDER BY c.interval_end,c.ctid LIMIT 500
       ) DELETE FROM performance_coverage_segments c USING stale WHERE c.ctid=stale.ctid RETURNING c.id`;
     const expiredSyncRuns = await sql`WITH stale AS (
@@ -1779,8 +1915,8 @@ export async function persistProviderPage(input: {
         continue;
       }
       const [revision] = await sql`INSERT INTO performance_metric_revisions
-        (workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,value,amount_minor,currency,dimensions,provider_as_of)
-        VALUES(${input.workspaceId},${input.sourceId},${observation.logicalKey},${observation.revisionKey},${observation.revisionOrder},${observation.payloadHash},${observation.metric},${observation.definitionVersion},${new Date(observation.intervalStart)},${new Date(observation.intervalEnd)},${observation.kind},${observation.value},${observation.amountMinor},${observation.currency},${sql.json(observation.dimensions)},${new Date(observation.providerAsOf)}) RETURNING id`;
+        (workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,counter_epoch,value,amount_minor,currency,dimensions,provider_as_of)
+        VALUES(${input.workspaceId},${input.sourceId},${observation.logicalKey},${observation.revisionKey},${observation.revisionOrder},${observation.payloadHash},${observation.metric},${observation.definitionVersion},${new Date(observation.intervalStart)},${new Date(observation.intervalEnd)},${observation.kind},${observation.counterEpoch ?? null},${observation.value},${observation.amountMinor},${observation.currency},${sql.json(observation.dimensions)},${new Date(observation.providerAsOf)}) RETURNING id`;
       const [head] =
         await sql`SELECT h.revision_order,r.payload_hash FROM performance_metric_heads h
           JOIN performance_metric_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
@@ -2249,6 +2385,22 @@ export async function transitionDecision(
         "Decision is already terminal",
         409,
       );
+    if (nextState === "dismissed") {
+      const [row] =
+        await sql`UPDATE performance_decisions SET state='dismissed',version=version+1,updated_at=now()
+        WHERE workspace_id=${context.workspaceId} AND id=${decisionId} RETURNING id,state,version`;
+      if (context.transaction)
+        await appendAudit(context.transaction as AppTx, {
+          workspaceId: workspaceId(context.workspaceId),
+          actorUserId: userId(context.actorId),
+          actorKind: "user",
+          action: "performance.decision.transitioned",
+          targetType: "performance_decision",
+          targetId: decisionId,
+          metadata: { to: "dismissed" },
+        });
+      return row;
+    }
     if (
       decision.learning_status !== "ready" ||
       Date.now() - new Date(decision.computed_at).getTime() > 86400000
@@ -2301,22 +2453,6 @@ export async function transitionDecision(
           "Learning coverage is stale or incomplete",
           409,
         );
-    }
-    if (nextState === "dismissed") {
-      const [row] =
-        await sql`UPDATE performance_decisions SET state='dismissed',version=version+1,updated_at=now()
-        WHERE workspace_id=${context.workspaceId} AND id=${decisionId} RETURNING id,state,version`;
-      if (context.transaction)
-        await appendAudit(context.transaction as AppTx, {
-          workspaceId: workspaceId(context.workspaceId),
-          actorUserId: userId(context.actorId),
-          actorKind: "user",
-          action: "performance.decision.transitioned",
-          targetType: "performance_decision",
-          targetId: decisionId,
-          metadata: { to: "dismissed" },
-        });
-      return row;
     }
     if (!planningHandoff || !context.transaction)
       throw new PerformanceError(
