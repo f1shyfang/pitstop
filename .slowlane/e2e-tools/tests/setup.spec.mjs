@@ -85,7 +85,6 @@ setup('prepare isolated Clerk test authentication', async () => {
 			await persistManifest(users)
 			const organization = await clerk.organizations.createOrganization({
 				name: record.organizationName,
-				slug: `slowlane-e2e-${role}-${runId}`,
 				createdBy: user.id,
 			})
 			record.organizationId = organization.id

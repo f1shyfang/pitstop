@@ -56,6 +56,14 @@ Refreshed Brand backend into detached verification tree and ran all Brand module
 
 New task-owned localhost database slowlane_test_performance_20261025 created specifically for this suite; no production configuration. Exact repository.integration.test.ts6executed/6failed. First actual readAnalytics query fails repository.ts250 with malformeduuidarray parameter22P02: scalar UUID passed to ANY($2::uuid[]). Subsequent5tests timeout5sec and cleanup hook10sec. Root relayed actual driver adapter serialization and transaction/deadlock investigation. Database preserved for diagnosis, no native pass claimed.
 
+Performancef66ce75 on fresh localhost slowlane_test_performance_f66ce75:6executed,5passed,1failed;182ms total tests. Array serialization and fake-driver-timer cascade fixed. Refund test204 expects replayed but same request key returns original current acknowledgement. Root requested align fixture with exact request replay semantics while retaining subsequent net-revenue/count assertions; no full pass yet.
+
+Brand6b2f60f: exact new native concurrency suite3executed/3passed on PostgreSQL18.6 independent connections, in isolated random schema. Adds to80d2565 backend proof without clearing Creative binding/UI/finalreview.
+
+Provisioning95ce0ad: exact repository.integration.test.ts3executed/3passed:1embedded lifecycle plus2native lifecycle/contention tests. Actual production auth/payment mappings/new stock and cancellation races remain separate obligations.
+
+Creative1b91bdc: exact creative-asset.postgres.integration.test.ts plus0006migration1executed/1passed. Native independent transaction verifies asset row lock retained through association callback/commit and concurrent revocation blocked until commit. Actual readiness/Brand exports relayed to consumers; media/output/range/retention/composition/finalreview remain open.
+
 ## Billing 7ecb09d native checkpoint
 
 Exact credit-ledger.postgres.integration.test.ts and0010_billing.sql ran on PostgreSQL18.6 in an isolated random schema in task-owned localhost slowlane_backend_20261025. One test executed, one passed. Independent real connections competed for insufficient credits; one reservation won and one rejected, resulting lot available3/reserved7; cross-workspace replay conflict rejected. Authorization port is stubbed in this test, so production authorization/composition is not proven. Quota, payments, projections, UI and final independent review remain separate obligations. Root relayed the precise result to Billing.
