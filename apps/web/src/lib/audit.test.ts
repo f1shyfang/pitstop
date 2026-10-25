@@ -44,11 +44,17 @@ describe("server audit registry", () => {
     await expect(
       appendAudit(tx, { ...base, targetId: "x".repeat(121) }),
     ).rejects.toThrow("Invalid audit event");
+    await expect(
+      appendAudit(tx, {
+        ...base,
+        metadata: { outcome: "created".repeat(300) },
+      }),
+    ).rejects.toThrow("Invalid audit event");
     expect(insert).toHaveBeenCalledOnce();
   });
 
   it("lets domain modules register typed, prefix-scoped, constrained action definitions", async () => {
-    registerAuditActions("brand", {
+    const definitions = {
       "asset.updated": {
         targetType: "asset",
         metadata: {
@@ -56,7 +62,8 @@ describe("server audit registry", () => {
           changed: { kind: "fields", values: ["label", "color"] },
         },
       },
-    });
+    } as const;
+    registerAuditActions("brand", definitions);
     const { tx, insert } = transactionSpy();
     await appendAudit(tx, {
       ...base,
@@ -73,11 +80,15 @@ describe("server audit registry", () => {
         metadata: { result: "updated", changed: ["label", "label"] },
       }),
     ).rejects.toThrow("Invalid audit event");
+    expect(() => registerAuditActions("brand", definitions)).not.toThrow();
     expect(() =>
       registerAuditActions("brand", {
-        "asset.updated": { targetType: "asset", metadata: {} },
+        "asset.updated": {
+          targetType: "other",
+          metadata: definitions["asset.updated"].metadata,
+        },
       }),
-    ).toThrow("Invalid or duplicate audit action registration");
+    ).toThrow("Conflicting audit action registration");
     expect(() =>
       registerAuditActions("brand", {
         "user.changed": {
@@ -86,5 +97,45 @@ describe("server audit registry", () => {
         },
       }),
     ).toThrow("Unsafe audit metadata registration");
+  });
+
+  it("supports UUID related-resource evidence and bounded safe integers", async () => {
+    const definitions = {
+      "relation.created": {
+        targetType: "resource",
+        metadata: {
+          related_resource: { kind: "uuid" },
+          revision: { kind: "integer", min: 1, max: 99 },
+        },
+      },
+    } as const;
+    registerAuditActions("planning", definitions);
+    const { tx, insert } = transactionSpy();
+    const event = {
+      ...base,
+      action: "planning.relation.created",
+      targetType: "resource",
+      metadata: {
+        related_resource: "40000000-0000-4000-8000-000000000001",
+        revision: 42,
+      },
+    };
+    await appendAudit(tx, event);
+    expect(insert).toHaveBeenCalledOnce();
+    await expect(
+      appendAudit(tx, {
+        ...event,
+        metadata: { related_resource: "not-uuid", revision: 42 },
+      }),
+    ).rejects.toThrow("Invalid audit event");
+    await expect(
+      appendAudit(tx, {
+        ...event,
+        metadata: {
+          related_resource: "40000000-0000-4000-8000-000000000001",
+          revision: 100,
+        },
+      }),
+    ).rejects.toThrow("Invalid audit event");
   });
 });

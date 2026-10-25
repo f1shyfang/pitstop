@@ -2,7 +2,10 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { ApiFailure, ApiSuccess, ErrorCode } from "./contracts";
 import { IdentityError } from "./errors";
-export function guardMutation(request: Request): void {
+
+const MAX_BINARY_MUTATION_BYTES = 4 * 1024 * 1024;
+type BinaryMutationOptions = { contentType: string; maxBytes: number };
+function guardOrigin(request: Request): void {
   const origin = process.env.APP_ORIGIN;
   if (
     !origin ||
@@ -10,6 +13,9 @@ export function guardMutation(request: Request): void {
     request.headers.get("sec-fetch-site") !== "same-origin"
   )
     throw new IdentityError("FORBIDDEN", "Request origin is not allowed.");
+}
+export function guardMutation(request: Request): void {
+  guardOrigin(request);
   const type = request.headers
     .get("content-type")
     ?.split(";")[0]
@@ -20,6 +26,62 @@ export function guardMutation(request: Request): void {
   const length = Number(request.headers.get("content-length") ?? 0);
   if (length > 16_384)
     throw new IdentityError("VALIDATION_ERROR", "Request is too large.", 413);
+}
+export function guardBinaryMutation(
+  request: Request,
+  options: BinaryMutationOptions,
+): void {
+  guardOrigin(request);
+  if (
+    !Number.isSafeInteger(options.maxBytes) ||
+    options.maxBytes < 1 ||
+    options.maxBytes > MAX_BINARY_MUTATION_BYTES
+  )
+    throw new IdentityError("VALIDATION_ERROR", "Invalid binary size limit.");
+  const type = request.headers
+    .get("content-type")
+    ?.split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (type !== options.contentType.toLowerCase())
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Unsupported binary content type.",
+      415,
+    );
+  const declaredLength = Number(request.headers.get("content-length") ?? 0);
+  if (declaredLength > options.maxBytes)
+    throw new IdentityError("VALIDATION_ERROR", "Request is too large.", 413);
+  if (!request.body)
+    throw new IdentityError("VALIDATION_ERROR", "Request body is required.");
+}
+export async function readBinaryBody(
+  request: Request,
+  options: BinaryMutationOptions,
+): Promise<Uint8Array> {
+  guardBinaryMutation(request, options);
+  const reader = request.body?.getReader();
+  if (!reader)
+    throw new IdentityError("VALIDATION_ERROR", "Request body is required.");
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > options.maxBytes) {
+      await reader.cancel();
+      throw new IdentityError("VALIDATION_ERROR", "Request is too large.", 413);
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
 }
 export function identityRoute<T>(
   handler: (request: Request) => Promise<T>,

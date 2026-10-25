@@ -6,6 +6,7 @@ import {
   createWorkspace,
   listWorkspaces,
 } from "@/modules/identity/application/core";
+import { parseLimit } from "@/modules/identity/domain/cursor";
 
 const body = z
   .object({ name: z.string().min(1).max(100), operationId: z.string().uuid() })
@@ -13,9 +14,11 @@ const body = z
 export const runtime = "nodejs";
 export const GET = identityRoute(async (request) => {
   const actor = await requireActor();
+  const url = new URL(request.url);
   return listWorkspaces(
     actor,
-    new URL(request.url).searchParams.get("cursor") ?? undefined,
+    url.searchParams.get("cursor") ?? undefined,
+    parseLimit(url.searchParams.get("limit")),
   );
 });
 export const POST = identityRoute(async (request) => {

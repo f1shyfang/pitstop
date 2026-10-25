@@ -29,6 +29,8 @@ const domains = new Set<AuditDomain>([
 
 export type AuditMetadataRule =
   | { kind: "boolean" }
+  | { kind: "uuid" }
+  | { kind: "integer"; min: number; max: number }
   | { kind: "enum"; values: readonly [string, ...string[]] }
   | { kind: "fields"; values: readonly [string, ...string[]] };
 
@@ -70,7 +72,10 @@ export function registerAuditActions<
     if (
       !actionSuffix.test(suffix) ||
       !identifier.test(definition.targetType) ||
-      rules.has(`${domain}.${suffix}`)
+      !definition.metadata ||
+      typeof definition.metadata !== "object" ||
+      Array.isArray(definition.metadata) ||
+      Object.getPrototypeOf(definition.metadata) !== Object.prototype
     ) {
       throw new Error("Invalid or duplicate audit action registration");
     }
@@ -87,24 +92,49 @@ export function registerAuditActions<
       ) {
         throw new Error("Invalid audit metadata values");
       }
+      if (
+        rule.kind === "integer" &&
+        (!Number.isSafeInteger(rule.min) ||
+          !Number.isSafeInteger(rule.max) ||
+          rule.min > rule.max)
+      )
+        throw new Error("Invalid audit metadata values");
+      if (
+        rule.kind !== "boolean" &&
+        rule.kind !== "uuid" &&
+        rule.kind !== "integer" &&
+        rule.kind !== "enum" &&
+        rule.kind !== "fields"
+      )
+        throw new Error("Invalid audit metadata values");
     }
     const metadata: Record<string, AuditMetadataRule> = {};
     for (const [key, rule] of Object.entries(definition.metadata)) {
       metadata[key] =
-        rule.kind === "boolean"
-          ? Object.freeze({ kind: "boolean" })
-          : Object.freeze({
-              kind: rule.kind,
-              values: Object.freeze([...rule.values]) as readonly [
-                string,
-                ...string[],
-              ],
-            });
+        rule.kind === "boolean" || rule.kind === "uuid"
+          ? Object.freeze({ kind: rule.kind })
+          : rule.kind === "integer"
+            ? Object.freeze({ kind: "integer", min: rule.min, max: rule.max })
+            : Object.freeze({
+                kind: rule.kind,
+                values: Object.freeze([...rule.values]) as readonly [
+                  string,
+                  ...string[],
+                ],
+              });
     }
-    rules.set(`${domain}.${suffix}`, {
+    const action = {
       targetType: definition.targetType,
       metadata: Object.freeze(metadata),
-    });
+    };
+    const actionName = `${domain}.${suffix}`;
+    const previous = rules.get(actionName);
+    if (previous) {
+      if (JSON.stringify(previous) !== JSON.stringify(action))
+        throw new Error("Conflicting audit action registration");
+    } else {
+      rules.set(actionName, action);
+    }
   }
 }
 
@@ -127,7 +157,14 @@ registerAuditActions("identity", {
     metadata: {
       outcome: {
         kind: "enum",
-        values: ["queued", "accepted", "failed", "unknown", "cancelled"],
+        values: [
+          "queued",
+          "accepted",
+          "failed",
+          "unknown",
+          "cancelled",
+          "unavailable",
+        ],
       },
     },
   },
@@ -174,6 +211,15 @@ function validateMetadata(
     const value = metadata[key];
     const rule = rules[key];
     if (rule.kind === "boolean") return typeof value === "boolean";
+    if (rule.kind === "uuid")
+      return typeof value === "string" && uuid.test(value);
+    if (rule.kind === "integer")
+      return (
+        typeof value === "number" &&
+        Number.isSafeInteger(value) &&
+        value >= rule.min &&
+        value <= rule.max
+      );
     if (rule.kind === "enum")
       return typeof value === "string" && rule.values.includes(value);
     return (

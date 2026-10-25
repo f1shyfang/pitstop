@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { IdentityError } from "./errors";
-import { guardMutation, identityRoute } from "./route";
+import {
+  guardBinaryMutation,
+  guardMutation,
+  identityRoute,
+  readBinaryBody,
+} from "./route";
 
 const priorOrigin = process.env.APP_ORIGIN;
 afterEach(() => {
@@ -55,6 +60,92 @@ describe("identity route boundary", () => {
     );
     expect(() =>
       guardMutation(req("https://slowlane.example", "cross-site")),
+    ).toThrowError(IdentityError);
+  });
+
+  it("shares origin checks and streams bounded binary mutations", async () => {
+    process.env.APP_ORIGIN = "https://slowlane.example";
+    const headers = {
+      origin: "https://slowlane.example",
+      "sec-fetch-site": "same-origin",
+      "content-type": "application/octet-stream",
+    };
+    const request = (body: ReadableStream<Uint8Array>) =>
+      new Request("https://slowlane.example/api/upload", {
+        method: "POST",
+        headers,
+        body,
+        duplex: "half",
+      } as RequestInit);
+    guardBinaryMutation(
+      request(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(new Uint8Array([1]));
+            c.close();
+          },
+        }),
+      ),
+      {
+        contentType: "application/octet-stream",
+        maxBytes: 8,
+      },
+    );
+    expect(
+      await readBinaryBody(
+        request(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2]));
+              controller.enqueue(new Uint8Array([3]));
+              controller.close();
+            },
+          }),
+        ),
+        { contentType: "application/octet-stream", maxBytes: 8 },
+      ),
+    ).toEqual(new Uint8Array([1, 2, 3]));
+    expect(() =>
+      guardBinaryMutation(
+        new Request("https://slowlane.example/api/upload", {
+          method: "POST",
+          headers: { ...headers, origin: "https://attacker.example" },
+          body: new Uint8Array([1]),
+        }),
+        { contentType: "application/octet-stream", maxBytes: 8 },
+      ),
+    ).toThrowError(IdentityError);
+
+    let cancelled = false;
+    const oversized = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array([1, 2]));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    await expect(
+      readBinaryBody(request(oversized), {
+        contentType: "application/octet-stream",
+        maxBytes: 1,
+      }),
+    ).rejects.toMatchObject({ status: 413 });
+    expect(cancelled).toBe(true);
+    expect(() =>
+      guardBinaryMutation(
+        request(
+          new ReadableStream({
+            start(c) {
+              c.close();
+            },
+          }),
+        ),
+        {
+          contentType: "application/json",
+          maxBytes: 8,
+        },
+      ),
     ).toThrowError(IdentityError);
   });
 });

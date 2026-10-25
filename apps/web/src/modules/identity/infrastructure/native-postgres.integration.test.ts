@@ -1,6 +1,16 @@
 import { readFile } from "node:fs/promises";
+import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Actor } from "@/lib/auth/actor";
+import type { AppDb, AppTx } from "@/lib/db";
+import * as schemaExports from "@/lib/db/schema";
+import {
+  bootstrapWithDb,
+  createWorkspaceWithDb,
+} from "@/modules/identity/application/core";
+import { updateActorPreferences } from "@/modules/identity/application/preferences";
+import { userId } from "@/modules/identity/domain/ids";
 
 const connectionString = process.env.TEST_DATABASE_URL_UNPOOLED;
 const native = describe.skipIf(!connectionString)(
@@ -8,13 +18,21 @@ const native = describe.skipIf(!connectionString)(
   () => {
     let admin: ReturnType<typeof postgres>;
     let db: ReturnType<typeof postgres>;
+    let serviceClientOne: ReturnType<typeof postgres>;
+    let serviceClientTwo: ReturnType<typeof postgres>;
+    let serviceDbOne: AppDb;
+    let serviceDbTwo: AppDb;
     const schema = `identity_test_${crypto.randomUUID().replaceAll("-", "")}`;
     const owner = "10000000-0000-4000-8000-000000000001";
     const firstLegacy = "10000000-0000-4000-8000-000000000011";
     const secondLegacy = "10000000-0000-4000-8000-000000000012";
     const linked = "10000000-0000-4000-8000-000000000013";
     beforeAll(async () => {
-      const url = new URL(connectionString!);
+      if (!connectionString)
+        throw new Error(
+          "Native identity tests require TEST_DATABASE_URL_UNPOOLED.",
+        );
+      const url = new URL(connectionString);
       if (
         /neon\.tech$/i.test(url.hostname) ||
         /production|prod/i.test(url.pathname)
@@ -22,13 +40,13 @@ const native = describe.skipIf(!connectionString)(
         throw new Error(
           "Native identity tests require the isolated TEST_DATABASE_URL_UNPOOLED database.",
         );
-      admin = postgres(connectionString!, {
+      admin = postgres(connectionString, {
         max: 1,
         prepare: false,
         connect_timeout: 10,
       });
       await admin.unsafe(`create schema "${schema}"`);
-      db = postgres(connectionString!, {
+      db = postgres(connectionString, {
         max: 4,
         prepare: false,
         connect_timeout: 10,
@@ -45,11 +63,25 @@ const native = describe.skipIf(!connectionString)(
         );
       await runMigration(await read("0000_create_users.sql"));
       await runMigration(await read("0001_sudden_salo.sql"));
-      await db`insert into users (id,email) values (${firstLegacy},'legacy@example.test'),(${secondLegacy},'legacy@example.test')`;
       let migration = await read("0002_identity_foundation.sql");
       migration = migration.replaceAll('"public".', `"${schema}".`);
       await runMigration(migration);
+      await db`insert into users (id,email) values (${firstLegacy},'legacy@example.test'),(${secondLegacy},'legacy@example.test')`;
       await db`insert into users (id,clerk_user_id,email) values (${owner},'user_owner_test','owner@example.test')`;
+      const options = {
+        max: 1,
+        prepare: false,
+        connect_timeout: 10,
+        connection: {
+          search_path: schema,
+          statement_timeout: 10_000,
+          lock_timeout: 5_000,
+        },
+      } as const;
+      serviceClientOne = postgres(connectionString, options);
+      serviceClientTwo = postgres(connectionString, options);
+      serviceDbOne = drizzle(serviceClientOne, { schema: schemaExports });
+      serviceDbTwo = drizzle(serviceClientTwo, { schema: schemaExports });
     }, 30_000);
     async function runMigration(sqlText: string) {
       for (const statement of sqlText
@@ -59,6 +91,8 @@ const native = describe.skipIf(!connectionString)(
         await db.unsafe(statement);
     }
     afterAll(async () => {
+      if (serviceClientOne) await serviceClientOne.end({ timeout: 5 });
+      if (serviceClientTwo) await serviceClientTwo.end({ timeout: 5 });
       if (db) await db.end({ timeout: 5 });
       if (admin) {
         await admin.unsafe(`drop schema if exists "${schema}" cascade`);
@@ -82,7 +116,7 @@ const native = describe.skipIf(!connectionString)(
       expect(replay[0].id).toBe(linked);
       expect(
         await db`select id from users where email='legacy@example.test'`,
-      ).toHaveLength(3);
+      ).toHaveLength(2);
     });
 
     it("enforces deferred owner membership and composite tenant membership preferences", async () => {
@@ -104,57 +138,136 @@ const native = describe.skipIf(!connectionString)(
       ).rejects.toMatchObject({ code: "23503" });
     });
 
-    it("serializes duplicate actor operation keys across independent connections", async () => {
+    it("serializes actual workspace creation and authorizes operation replay across connections", async () => {
       const operation = "30000000-0000-4000-8000-000000000001";
-      await db`insert into identity_preferences (user_id) values (${owner}) on conflict do nothing`;
-      const second = postgres(connectionString!, {
-        max: 1,
-        prepare: false,
-        connect_timeout: 10,
-        connection: {
-          search_path: schema,
-          statement_timeout: 10_000,
-          lock_timeout: 5_000,
-        },
-      });
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const actor = {
+        userId: userId(owner),
+        clerkUserId: "user_owner_test",
+        sessionId: "session_test",
+      } as Actor;
+      const input = {
+        name: "Concurrent key workspace",
+        operationId: operation,
+      };
       let ready = 0;
-      let both!: () => void;
-      const joined = new Promise<void>((resolve) => {
-        both = resolve;
+      let bothReady!: () => void;
+      const barrier = new Promise<void>((resolve) => {
+        bothReady = resolve;
       });
-      const create = (client: ReturnType<typeof postgres>) =>
-        client.begin(async (tx) => {
-          ready++;
-          if (ready === 2) both();
-          await gate;
-          await tx`select user_id from identity_preferences where user_id=${owner} for update`;
-          const [prior] =
-            await tx`select result_workspace_id from identity_operations where actor_user_id=${owner} and operation_id=${operation}`;
-          if (prior?.result_workspace_id)
-            return prior.result_workspace_id as string;
-          const [workspace] =
-            await tx`insert into identity_workspaces (name,owner_user_id) values ('Concurrent key workspace',${owner}) returning id`;
-          await tx`insert into identity_memberships (workspace_id,user_id) values (${workspace.id},${owner})`;
-          await tx`insert into identity_operations (actor_user_id,operation_id,payload_hash,result_workspace_id) values (${owner},${operation},'same-payload',${workspace.id})`;
-          return workspace.id as string;
-        });
-      const left = create(db),
-        right = create(second);
-      await joined;
-      release();
+      const createAtBarrier = (client: AppDb) => {
+        ready++;
+        if (ready === 2) bothReady();
+        return barrier.then(() => createWorkspaceWithDb(client, actor, input));
+      };
+      const left = createAtBarrier(serviceDbOne);
+      const right = createAtBarrier(serviceDbTwo);
+      await barrier;
       const results = await Promise.all([left, right]);
-      expect(results[0]).toBe(results[1]);
+      expect(results[0].id).toBe(results[1].id);
       expect(
         await db`select id from identity_workspaces where name='Concurrent key workspace'`,
       ).toHaveLength(1);
       expect(
         await db`select id from identity_operations where actor_user_id=${owner} and operation_id=${operation}`,
       ).toHaveLength(1);
-      await second.end({ timeout: 5 });
+
+      const createdId = results[0].id;
+      const newOwner = "10000000-0000-4000-8000-000000000014";
+      await db`insert into users (id,clerk_user_id,email) values (${newOwner},'user_new_owner','new-owner@example.test')`;
+      await db.begin(async (tx) => {
+        await tx`insert into identity_memberships (workspace_id,user_id) values (${createdId},${newOwner})`;
+        await tx`update identity_workspaces set owner_user_id=${newOwner} where id=${createdId}`;
+      });
+      const replayAsMember = await createWorkspaceWithDb(
+        serviceDbOne,
+        actor,
+        input,
+      );
+      expect(replayAsMember.role).toBe("member");
+      await db`delete from identity_memberships where workspace_id=${createdId} and user_id=${owner}`;
+      await expect(
+        createWorkspaceWithDb(serviceDbTwo, actor, input),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+    });
+
+    it("serializes bootstrap repair against a concurrent preferences selection", async () => {
+      const actor = {
+        userId: userId(owner),
+        clerkUserId: "user_owner_test",
+        sessionId: "session_test",
+      } as Actor;
+      const first = await createWorkspaceWithDb(serviceDbOne, actor, {
+        name: "Bootstrap fallback",
+        operationId: "30000000-0000-4000-8000-000000000011",
+      });
+      const selectedByPatch = await createWorkspaceWithDb(serviceDbOne, actor, {
+        name: "Concurrent selected",
+        operationId: "30000000-0000-4000-8000-000000000012",
+      });
+      await db`update identity_preferences set selected_workspace_id=null,version=1 where user_id=${owner}`;
+
+      let notifyLocked!: () => void;
+      const lockReached = new Promise<void>((resolve) => {
+        notifyLocked = resolve;
+      });
+      let releaseBootstrap!: () => void;
+      const resume = new Promise<void>((resolve) => {
+        releaseBootstrap = resolve;
+      });
+      let interceptNextExecute = true;
+      const gatedDb = new Proxy(serviceDbOne, {
+        get(target, property) {
+          if (property === "transaction")
+            return (callback: (tx: AppTx) => Promise<unknown>) =>
+              serviceDbOne.transaction(async (tx) => {
+                const wrapped = new Proxy(tx, {
+                  get(txTarget, txProperty) {
+                    const value = Reflect.get(txTarget, txProperty, txTarget);
+                    if (txProperty === "execute")
+                      return async (...args: unknown[]) => {
+                        const result = await Reflect.apply(
+                          value as (...values: unknown[]) => unknown,
+                          txTarget,
+                          args,
+                        );
+                        if (interceptNextExecute) {
+                          interceptNextExecute = false;
+                          notifyLocked();
+                          await resume;
+                        }
+                        return result;
+                      };
+                    return typeof value === "function"
+                      ? value.bind(txTarget)
+                      : value;
+                  },
+                });
+                return callback(wrapped as AppTx);
+              });
+          return Reflect.get(target, property, target);
+        },
+      }) as AppDb;
+      const bootstrapRequest = bootstrapWithDb(gatedDb, actor);
+      await lockReached;
+      const patchRequest = updateActorPreferences(serviceDbTwo, actor, {
+        selectedWorkspaceId: selectedByPatch.id,
+        version: 1,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      releaseBootstrap();
+      const [bootstrapResult, patchResult] = await Promise.allSettled([
+        bootstrapRequest,
+        patchRequest,
+      ]);
+      expect(bootstrapResult.status).toBe("fulfilled");
+      expect(patchResult).toMatchObject({
+        status: "rejected",
+        reason: { code: "CONFLICT" },
+      });
+      const [prefs] =
+        await db`select selected_workspace_id,version from identity_preferences where user_id=${owner}`;
+      expect(prefs.selected_workspace_id).toBe(first.id);
+      expect(prefs.version).toBe(2);
     });
   },
 );

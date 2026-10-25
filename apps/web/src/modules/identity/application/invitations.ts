@@ -16,6 +16,7 @@ import {
 } from "@/lib/db/schema";
 import { decodeCursor, encodeCursor } from "@/modules/identity/domain/cursor";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
+import { isClerkInvitationConfigured } from "@/modules/identity/infrastructure/clerk-invitation-adapter";
 import {
   createInvitationToken,
   verifyInvitationToken,
@@ -100,6 +101,7 @@ export async function createInvitation(
       }
       const now2 = new Date();
       const expiresAt = new Date(now2.getTime() + 14 * 24 * 60 * 60 * 1000);
+      const deliveryAvailable = isClerkInvitationConfigured();
       const [row] = await tx
         .insert(identityInvitations)
         .values({
@@ -112,7 +114,7 @@ export async function createInvitation(
           tokenHash: token.tokenHash,
           status: "pending",
           expiresAt,
-          deliveryStatus: "queued",
+          deliveryStatus: deliveryAvailable ? "queued" : "unavailable",
           attemptSequence: 1,
         })
         .returning();
@@ -123,6 +125,16 @@ export async function createInvitation(
         status: "queued",
         requestedBy: actor.userId,
       });
+      if (!deliveryAvailable)
+        await appendAudit(tx, {
+          workspaceId: ctx.workspaceId,
+          actorUserId: null,
+          actorKind: "system",
+          action: "identity.invitation.delivery",
+          targetType: "invitation",
+          targetId: id,
+          metadata: { outcome: "unavailable" },
+        });
       await appendAudit(tx, {
         workspaceId: ctx.workspaceId,
         actorUserId: userId(actor.userId),
@@ -348,6 +360,7 @@ export async function resendInvitation(
           "Wait before requesting another invitation email.",
         );
       const sequence = invite.attemptSequence + 1;
+      const deliveryAvailable = isClerkInvitationConfigured();
       await tx.insert(identityInvitationAttempts).values({
         workspaceId: rawWorkspaceId,
         invitationId: id,
@@ -357,7 +370,10 @@ export async function resendInvitation(
       });
       const [updated] = await tx
         .update(identityInvitations)
-        .set({ attemptSequence: sequence, deliveryStatus: "queued" })
+        .set({
+          attemptSequence: sequence,
+          deliveryStatus: deliveryAvailable ? "queued" : "unavailable",
+        })
         .where(eq(identityInvitations.id, id))
         .returning();
       await appendAudit(tx, {
@@ -367,7 +383,7 @@ export async function resendInvitation(
         action: "identity.invitation.delivery",
         targetType: "invitation",
         targetId: id,
-        metadata: { outcome: "queued" },
+        metadata: { outcome: deliveryAvailable ? "queued" : "unavailable" },
       });
       return {
         invitation: dto(updated),
