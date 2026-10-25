@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   IdentityAccount,
   IdentityActivity,
@@ -10,6 +10,11 @@ import {
   IdentityProfilePreferences,
   IdentityWorkspaces,
 } from "@/modules/identity/client/settings";
+import {
+  idempotencyKey,
+  usePlanningFetch,
+  usePlanningWorkspace,
+} from "@/modules/planning/client/api";
 import { InfoRow, ThemeSwitch } from "./app";
 
 import { settingsGroups } from "./data";
@@ -155,50 +160,160 @@ function Language() {
 function Notifications() {
   return <IdentityNotifications />;
 }
+type PersistedPlanningPreferences = {
+  version: number;
+  people: "anyone" | "women" | "men";
+  businessName: "never" | "sometimes" | "always";
+  influencers: "never" | "sometimes" | "often";
+  captionStyle: "classic" | "outline" | "yellow_pop" | "headline" | "off";
+  textStyles: string[];
+  tiktokAiLabel: boolean;
+  warmedAdLabel: boolean;
+};
+type PersistedRelayPolicy = {
+  place: string;
+  enabled: boolean;
+  dailyLimit: number;
+  version: number;
+};
+const styleNames: Record<string, string> = {
+  tiktok_classic: "TikTok classic",
+  bold_impact: "Bold impact",
+  snapchat: "Snapchat",
+  white_box: "White box",
+  yellow_pop: "Yellow pop",
+  clean_karaoke: "Clean karaoke",
+  script_playful: "Script playful",
+};
+
+function usePlanningPreferences() {
+  const planningFetch = usePlanningFetch();
+  const { generation, isCurrent } = usePlanningWorkspace();
+  const [preferences, setPreferences] =
+    useState<PersistedPlanningPreferences | null>(null);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const version = useRef(0);
+  const queue = useRef(Promise.resolve());
+  useEffect(() => {
+    setPreferences(null);
+    setError("");
+    version.current = 0;
+    queue.current = Promise.resolve();
+    const requestedGeneration = generation;
+    void planningFetch<PersistedPlanningPreferences>(
+      "/api/planning/preferences",
+    ).then(
+      (value) => {
+        if (!isCurrent(requestedGeneration)) return;
+        setPreferences(value);
+        version.current = value.version;
+      },
+      (cause: unknown) => {
+        if (isCurrent(requestedGeneration))
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Preferences could not load.",
+          );
+      },
+    );
+  }, [generation, planningFetch, isCurrent]);
+  const save = (patch: Partial<PersistedPlanningPreferences>) => {
+    const requestedGeneration = generation;
+    setPreferences((current) => (current ? { ...current, ...patch } : current));
+    setSaving(true);
+    queue.current = queue.current
+      .then(async () => {
+        if (!isCurrent(requestedGeneration)) return;
+        const saved = await planningFetch<PersistedPlanningPreferences>(
+          "/api/planning/preferences",
+          {
+            method: "PATCH",
+            headers: { "Idempotency-Key": idempotencyKey() },
+            body: JSON.stringify({
+              expectedVersion: version.current,
+              ...patch,
+            }),
+          },
+        );
+        if (!isCurrent(requestedGeneration)) return;
+        version.current = saved.version;
+        setPreferences(saved);
+        setError("");
+      })
+      .catch((cause: unknown) => {
+        if (isCurrent(requestedGeneration))
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Preference could not save.",
+          );
+      })
+      .finally(() => {
+        if (isCurrent(requestedGeneration)) setSaving(false);
+      });
+  };
+  return { preferences, error, saving, save };
+}
+
 function PostChoices() {
-  const [prefs, setPrefs] = useStored<Record<string, string>>("postChoices", {
-    people: "Anyone",
-    name: "Sometimes",
-    influencers: "Sometimes",
-    captions: "Classic",
-  });
-  const [styles, setStyles] = useStored<string[]>("textStyles", []);
-  const select = (key: string, value: string) =>
-    setPrefs({ ...prefs, [key]: value });
+  const { preferences: prefs, error, saving, save } = usePlanningPreferences();
+  const values = [
+    {
+      title: "Who appears",
+      description:
+        "The people in new hooks, remixes, studio videos and influencer content.",
+      key: "people" as const,
+      options: ["anyone", "women", "men"],
+      labels: ["Anyone", "Women only", "Men only"],
+    },
+    {
+      title: "Name your business",
+      description: "How often new captions and scripts mention your business.",
+      key: "businessName" as const,
+      options: ["never", "sometimes", "always"],
+      labels: ["Never", "Sometimes", "Always"],
+    },
+    {
+      title: "Your influencers",
+      description: "How often influencers appear in new content.",
+      key: "influencers" as const,
+      options: ["never", "sometimes", "often"],
+      labels: ["Never", "Sometimes", "Often"],
+    },
+  ];
+  if (!prefs)
+    return (
+      <section className="surface section-space">
+        <p role={error ? "alert" : "status"}>
+          {error || "Loading saved post preferences…"}
+        </p>
+      </section>
+    );
   return (
     <>
-      <p>Changes save on their own. Only new posts change.</p>
+      <p>
+        Changes save to this workspace. Only new downstream content uses these
+        preferences. {saving ? "Saving…" : ""}
+      </p>
+      {error && <p role="alert">{error}</p>}
       <section className="surface section-space">
         <h2 className="label">Who and what your posts show</h2>
-        {[
-          [
-            "Who appears",
-            "The people in hook clips, remixes, studio videos and your influencers.",
-            "people",
-            ["Anyone", "Women only", "Men only"],
-          ],
-          [
-            "Name your business",
-            'Whether captions and scripts say "harbourhack". Sometimes means about half your posts.',
-            "name",
-            ["Never", "Sometimes", "Always"],
-          ],
-          [
-            "Your influencers",
-            "How often your influencers from Studio show up. Never keeps them out.",
-            "influencers",
-            ["Never", "Sometimes", "Often"],
-          ],
-        ].map(([title, desc, key, items]) => (
+        {values.map((field) => (
           <InfoRow
-            key={String(key)}
-            title={String(title)}
-            description={String(desc)}
+            key={field.key}
+            title={field.title}
+            description={field.description}
           >
             <Pills
-              items={items as string[]}
-              value={prefs[String(key)]}
-              onChange={(v) => select(String(key), v)}
+              items={field.labels}
+              value={field.labels[field.options.indexOf(prefs[field.key])]}
+              onChange={(label) =>
+                save({
+                  [field.key]: field.options[field.labels.indexOf(label)],
+                } as Partial<PersistedPlanningPreferences>)
+              }
             />
           </InfoRow>
         ))}
@@ -206,192 +321,250 @@ function PostChoices() {
       <section className="surface section-space">
         <h2 className="label">Text on your posts</h2>
         <h2>Spoken captions</h2>
-        <p>
-          The words Relay puts on a video as they are spoken. Used on every new
-          video with a voice.
-        </p>
+        <p>The words Relay puts on a new video as they are spoken.</p>
         <div className="caption-choices">
-          {["Classic", "Outline", "Yellow Pop", "Headline", "Off"].map(
+          {["classic", "outline", "yellow_pop", "headline", "off"].map(
             (style) => (
               <button
                 type="button"
-                className={prefs.captions === style ? "selected" : ""}
-                onClick={() => select("captions", style)}
+                className={prefs.captionStyle === style ? "selected" : ""}
+                onClick={() =>
+                  save({
+                    captionStyle:
+                      style as PersistedPlanningPreferences["captionStyle"],
+                  })
+                }
                 key={style}
-                aria-pressed={prefs.captions === style}
+                aria-pressed={prefs.captionStyle === style}
               >
                 <span
-                  className={`caption-preview ${style.toLowerCase().replace(" ", "-")}`}
+                  className={`caption-preview ${style.replaceAll("_", "-")}`}
                 >
-                  {style === "Off" ? "Off" : "Your words here"}
+                  {style === "off" ? "Off" : "Your words here"}
                 </span>
-                <strong>{style}</strong>
-                <small>
-                  {style === "Classic"
-                    ? "White on a dark box"
-                    : style === "Outline"
-                      ? "White, black edge"
-                      : style === "Yellow Pop"
-                        ? "Yellow, black edge"
-                        : style === "Headline"
-                          ? "Tall bold letters"
-                          : "No words"}
-                </small>
+                <strong>{style.replaceAll("_", " ")}</strong>
               </button>
             ),
           )}
         </div>
         <h3>Post text style</h3>
-        <p>
-          The text on slideshows, wall of text and hook videos. Relay mixes the
-          styles you tick. With none ticked, each format keeps its own.
-        </p>
+        <p>Choose the styles the Creative domain may use for new content.</p>
         <div className="pills">
-          {[
-            "TikTok classic",
-            "Bold impact",
-            "Snapchat",
-            "White box",
-            "Yellow pop",
-            "Clean karaoke",
-            "Script playful",
-          ].map((s) => (
+          {Object.entries(styleNames).map(([key, label]) => (
             <button
-              className={`button pill ${styles.includes(s) ? "dark" : ""}`}
+              className={`button pill ${prefs.textStyles.includes(key) ? "dark" : ""}`}
               type="button"
-              aria-pressed={styles.includes(s)}
-              key={s}
+              aria-pressed={prefs.textStyles.includes(key)}
+              key={key}
               onClick={() =>
-                setStyles(
-                  styles.includes(s)
-                    ? styles.filter((v) => v !== s)
-                    : [...styles, s],
-                )
+                save({
+                  textStyles: prefs.textStyles.includes(key)
+                    ? prefs.textStyles.filter((item) => item !== key)
+                    : [...prefs.textStyles, key],
+                })
               }
             >
-              {s}
+              {label}
             </button>
           ))}
         </div>
       </section>
       <p className="muted">
-        These are your workspace defaults. Every new post follows them where the
-        format fits. Posts already made keep how they were made.
+        Existing posts are unchanged. These settings do not create content or
+        publish it.
       </p>
     </>
   );
 }
+
 function PostLabels() {
-  const [ai, setAi] = useStored("aiLabels", false);
-  const [ads, setAds] = useStored("adLabels", false);
+  const { preferences: prefs, error, save } = usePlanningPreferences();
+  if (!prefs)
+    return (
+      <section className="surface">
+        <p role={error ? "alert" : "status"}>
+          {error || "Loading saved post label preferences…"}
+        </p>
+      </section>
+    );
   return (
     <section className="surface">
       <h2 className="label">Post labels</h2>
-      <p>Labels the platform shows on your post. Every label starts off.</p>
+      <p>
+        Saved as preferences for new work. Platform-required labels still apply.
+      </p>
       <InfoRow
         title="TikTok"
-        description="Made with AI label. Always on for realistic AI people formats."
+        description="Preference for the made-with-AI label on eligible new content."
       >
-        <span>{ai ? "On" : "Off"}</span>
-        <Toggle label="TikTok made with AI label" value={ai} onChange={setAi} />
+        <span>{prefs.tiktokAiLabel ? "On" : "Off"}</span>
+        <Toggle
+          label="TikTok made with AI label"
+          value={prefs.tiktokAiLabel}
+          onChange={(value) => save({ tiktokAiLabel: value })}
+        />
       </InfoRow>
-      <InfoRow title="Instagram" description="Instagram adds this itself">
-        <span className="tag">Not sent by Slowlane yet</span>
+      <InfoRow
+        title="Instagram"
+        description="Instagram labels are not sent by Planning."
+      >
+        <span className="tag">Platform-managed</span>
       </InfoRow>
-      <InfoRow title="YouTube" description="Saved for when we send it">
-        <span className="tag">Not offered</span>
+      <InfoRow
+        title="YouTube"
+        description="Planning does not set YouTube labels."
+      >
+        <span className="tag">Unavailable</span>
       </InfoRow>
       <InfoRow
         title="Warmed accounts"
-        description="Follows TikTok. Marks each warmed post as an ad."
+        description="Preference for the ad disclosure label on new warmed-account work."
       >
-        <span>{ads ? "On" : "Off"}</span>
+        <span>{prefs.warmedAdLabel ? "On" : "Off"}</span>
         <Toggle
           label="Warmed accounts disclose as ads"
-          value={ads}
-          onChange={setAds}
+          value={prefs.warmedAdLabel}
+          onChange={(value) => save({ warmedAdLabel: value })}
         />
       </InfoRow>
       <p>
-        Relay never turns a label on. Defaults apply to new posts, and a
-        campaign post can differ on its campaign&apos;s page.
+        Changing a preference does not change existing content or send anything
+        to a platform.
       </p>
     </section>
   );
 }
+
+const policyPlaces = [
+  "tiktok_direct",
+  "tiktok_inbox",
+  "instagram",
+  "youtube",
+  "warmed_tiktok",
+  "warmed_instagram",
+  "linkedin",
+] as const;
+const policyLabels: Record<(typeof policyPlaces)[number], string> = {
+  tiktok_direct: "TikTok (direct)",
+  tiktok_inbox: "TikTok (inbox)",
+  instagram: "Instagram",
+  youtube: "YouTube",
+  warmed_tiktok: "Warmed TikTok",
+  warmed_instagram: "Warmed Instagram",
+  linkedin: "LinkedIn",
+};
 function Agent() {
-  const [enabled, setEnabled] = useStored<Record<string, boolean>>(
-    "autopublish",
-    {},
+  const planningFetch = usePlanningFetch();
+  const { generation } = usePlanningWorkspace();
+  const generationRef = useRef(generation);
+  const [policies, setPolicies] = useState<PersistedRelayPolicy[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const load = useCallback(
+    () =>
+      planningFetch<{ items: PersistedRelayPolicy[] }>(
+        "/api/planning/relay-policies",
+      ).then(
+        (page) => {
+          setPolicies(page.items);
+          setError("");
+        },
+        (cause: unknown) =>
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Relay policies could not load.",
+          ),
+      ),
+    [planningFetch],
   );
-  const [limits, setLimits] = useStored<Record<string, string>>(
-    "dailyLimits",
-    {},
-  );
+  useEffect(() => {
+    const changed = generationRef.current !== generation;
+    generationRef.current = generation;
+    if (changed) {
+      setPolicies([]);
+      setError("");
+    }
+    void load();
+  }, [generation, load]);
+  const update = async (
+    place: (typeof policyPlaces)[number],
+    enabled: boolean,
+    dailyLimit: number,
+  ) => {
+    const existing = policies.find((policy) => policy.place === place);
+    setBusy(place);
+    setError("");
+    try {
+      const saved = await planningFetch<PersistedRelayPolicy>(
+        `/api/planning/relay-policies/${place}`,
+        {
+          method: "PATCH",
+          headers: { "Idempotency-Key": idempotencyKey() },
+          body: JSON.stringify({
+            expectedVersion: existing?.version ?? 0,
+            enabled,
+            dailyLimit,
+          }),
+        },
+      );
+      setPolicies((current) => [
+        ...current.filter((item) => item.place !== place),
+        saved,
+      ]);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Relay policy could not save.",
+      );
+    } finally {
+      setBusy("");
+    }
+  };
   return (
     <section className="surface">
+      <h2 className="label">Relay approval policies</h2>
       <p>
-        Turn a place on and Relay posts work you approved there without asking
-        again, up to a daily limit you set. Off, Relay asks before every post.
+        These saved preferences do not post or schedule anything. Publishing
+        checks the current approval and account rules before any later
+        execution.
       </p>
-      {[
-        "TikTok (direct)",
-        "TikTok (inbox)",
-        "Instagram",
-        "YouTube",
-        "Warmed TikTok",
-        "Warmed Instagram",
-        "LinkedIn",
-      ].map((name, i) => (
-        <InfoRow
-          key={name}
-          title={name}
-          description={
-            i === 0
-              ? "Posts straight to your TikTok account."
-              : i === 1
-                ? "Sends the video to your TikTok inbox, and you post it from the app."
-                : "Asks first. Connect an account to turn this on."
-          }
-        >
-          {i < 2 ? (
-            <>
-              <span>
-                {enabled[name] ? "Posts approved work" : "Asks first"}
-              </span>
-              {enabled[name] && (
-                <label>
-                  Daily limit
-                  <input
-                    type="number"
-                    min="1"
-                    max="10"
-                    value={limits[name] || "1"}
-                    onChange={(e) =>
-                      setLimits({ ...limits, [name]: e.target.value })
-                    }
-                  />
-                </label>
-              )}
-              <Toggle
-                label={`Turn on ${name}`}
-                value={!!enabled[name]}
-                onChange={(v) => setEnabled({ ...enabled, [name]: v })}
+      {error && <p role="alert">{error}</p>}
+      {policyPlaces.map((place) => {
+        const policy = policies.find((item) => item.place === place);
+        const enabled = policy?.enabled ?? false;
+        const dailyLimit = policy?.dailyLimit ?? 1;
+        return (
+          <InfoRow
+            key={place}
+            title={policyLabels[place]}
+            description="Publishing must confirm a connected compatible account before this preference can be enabled."
+          >
+            <span>
+              {enabled ? "Approval policy enabled" : "Approval required"}
+            </span>
+            <label>
+              Daily limit
+              <input
+                type="number"
+                min="1"
+                max="10"
+                value={dailyLimit}
+                disabled={!enabled || busy === place}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (Number.isInteger(next) && next >= 1 && next <= 10)
+                    void update(place, enabled, next);
+                }}
               />
-            </>
-          ) : (
-            <Button
-              href={
-                name.startsWith("Warmed")
-                  ? "/settings/warmed-accounts"
-                  : "/settings/integrations"
-              }
-            >
-              Connect an account
-            </Button>
-          )}
-        </InfoRow>
-      ))}
+            </label>
+            <Toggle
+              label={`Enable ${policyLabels[place]} policy`}
+              value={enabled}
+              onChange={(value) => void update(place, value, dailyLimit)}
+            />
+          </InfoRow>
+        );
+      })}
     </section>
   );
 }
