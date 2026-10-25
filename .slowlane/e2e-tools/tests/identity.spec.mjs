@@ -20,6 +20,18 @@ async function signIn(page, user) {
 	await page.getByRole('button', { name: 'Continue', exact: true }).click()
 	await page.getByRole('textbox', { name: /password/i }).fill(user.password)
 	await page.getByRole('button', { name: /^(?:Continue|Sign in)$/i }).click()
+	const verificationCode = page.getByRole('textbox', { name: 'Enter verification code', exact: true })
+	await expect.poll(async () => {
+		const signedIn = !page.url().includes('/sign-in')
+		return signedIn || await verificationCode.isVisible().catch(() => false)
+	}, { timeout: 25_000 }).toBe(true)
+	if (await verificationCode.isVisible().catch(() => false)) {
+		if (!user.email.includes('+clerk_test@')) {
+			throw new Error('The fixed Clerk test verification code is allowed only for +clerk_test synthetic users.')
+		}
+		await verificationCode.fill('424242')
+		await page.getByRole('button', { name: 'Continue', exact: true }).click()
+	}
 	await expect.poll(() => page.url(), { timeout: 25_000 }).not.toContain('/sign-in')
 }
 

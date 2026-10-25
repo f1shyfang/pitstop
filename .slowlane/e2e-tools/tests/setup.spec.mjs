@@ -27,7 +27,7 @@ setup('prepare isolated Clerk test authentication', async () => {
 	const users = []
 	try {
 		for (const role of ['owner', 'other']) {
-			const email = `slowlane-e2e-${role}-${runId}@example.com`
+			const email = `slowlane-e2e-${role}-${runId}+clerk_test@example.com`
 			const password = `E2e-${randomUUID()}-Aa9!`
 			const user = await clerk.users.createUser({
 				emailAddress: [email],
