@@ -5,15 +5,15 @@ import {
   BrandProfileWorkspace,
 } from "@/modules/brand/client/brand-workspace";
 import type { BrandMediaUploadPort } from "@/modules/brand/client/media-upload-port";
-import { CompetitorClient } from "@/modules/intelligence/presentation/client";
 import {
   uploadCreativeMedia,
   useWorkspace,
   useWorkspaceApi,
 } from "@/modules/creative/client/workspace-client";
+import { CompetitorClient } from "@/modules/intelligence/presentation/client";
 import { UploadArea } from "./app";
 import { brandTabs } from "./data";
-import { Button, Empty, Icon, Modal, PageHeader, Tabs, useStored } from "./ui";
+import { Button, Empty, PageHeader, Tabs } from "./ui";
 export const initialCompetitors = [
   { name: "MHacks", site: "michigandaily.com", description: "" },
   { name: "Treehacks", site: "treehacks.com", description: "" },
@@ -78,7 +78,12 @@ export function Competitors({ notify }: { notify: (s: string) => void }) {
 }
 function MediaUpload({ kind }: { kind: string }) {
   const workspace = useWorkspace();
-  return <MediaUploadContent key={`${kind}:${workspace.status}:${workspace.id ?? ""}:${workspace.generation}`} kind={kind} />;
+  return (
+    <MediaUploadContent
+      key={`${kind}:${workspace.status}:${workspace.id ?? ""}:${workspace.generation}`}
+      kind={kind}
+    />
+  );
 }
 
 function MediaUploadContent({ kind }: { kind: string }) {
@@ -87,7 +92,9 @@ function MediaUploadContent({ kind }: { kind: string }) {
   const scopeKey = `${workspace.status}:${workspace.id ?? ""}:${workspace.generation}`;
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;
-  const [items, setItems] = useState<{ id: string; name: string; type: string; url: string }[]>([]);
+  const [items, setItems] = useState<
+    { id: string; name: string; type: string; url: string }[]
+  >([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const demo = kind === "demo";
@@ -103,32 +110,87 @@ function MediaUploadContent({ kind }: { kind: string }) {
     void (async () => {
       try {
         const listContext = demo ? "demo_video" : "library";
-        const result = await api.request<{ media: { id: string; name?: string; fileName?: string; mimeType: string }[] }>(`/api/workspaces/:workspaceId/creative/media?limit=100&context=${listContext}`, { method: "GET" });
-        const visible = await Promise.all((result.media ?? []).map(async (media) => {
-          const access = await api.request<{ url?: string; accessUrl?: string }>(`/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(media.id)}/access`, { method: "GET" });
-          return { id: media.id, name: media.name ?? media.fileName ?? media.id, type: media.mimeType, url: access.url ?? access.accessUrl ?? "" };
-        }));
-        if (active && scopeRef.current === requestScope) setItems(visible.filter((item) => item.url));
+        const result = await api.request<{
+          media: {
+            id: string;
+            name?: string;
+            fileName?: string;
+            mimeType: string;
+          }[];
+        }>(
+          `/api/workspaces/:workspaceId/creative/media?limit=100&context=${listContext}`,
+          { method: "GET" },
+        );
+        const visible = await Promise.all(
+          (result.media ?? []).map(async (media) => {
+            const access = await api.request<{
+              url?: string;
+              accessUrl?: string;
+            }>(
+              `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(media.id)}/access`,
+              { method: "GET" },
+            );
+            return {
+              id: media.id,
+              name: media.name ?? media.fileName ?? media.id,
+              type: media.mimeType,
+              url: access.url ?? access.accessUrl ?? "",
+            };
+          }),
+        );
+        if (active && scopeRef.current === requestScope)
+          setItems(visible.filter((item) => item.url));
       } catch (error) {
-        if (active && scopeRef.current === requestScope && error instanceof Error) setMessage(error.message);
+        if (
+          active &&
+          scopeRef.current === requestScope &&
+          error instanceof Error
+        )
+          setMessage(error.message);
       }
     })();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [api, demo, scopeKey, workspace.id, workspace.status]);
   const upload = async (file: File) => {
     const requestScope = scopeRef.current;
     try {
-      if (scopeRef.current === requestScope) setMessage(`Uploading ${file.name}…`);
-      const media = await uploadCreativeMedia(api, file, demo ? "demo_video" : "library");
+      if (scopeRef.current === requestScope)
+        setMessage(`Uploading ${file.name}…`);
+      const media = await uploadCreativeMedia(
+        api,
+        file,
+        demo ? "demo_video" : "library",
+      );
       if (scopeRef.current !== requestScope) return;
-      const access = await api.request<{ url?: string; accessUrl?: string }>(`/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(media.id)}/access`, { method: "GET" });
+      const access = await api.request<{ url?: string; accessUrl?: string }>(
+        `/api/workspaces/:workspaceId/creative/media/${encodeURIComponent(media.id)}/access`,
+        { method: "GET" },
+      );
       if (scopeRef.current !== requestScope) return;
       const previewUrl = access.url ?? access.accessUrl;
-      if (!previewUrl) throw new Error("Media was verified, but preview access is unavailable.");
-      setItems((previous) => [...previous, { id: media.id, name: file.name, type: media.mimeType, url: previewUrl }]);
+      if (!previewUrl)
+        throw new Error(
+          "Media was verified, but preview access is unavailable.",
+        );
+      setItems((previous) => [
+        ...previous,
+        {
+          id: media.id,
+          name: file.name,
+          type: media.mimeType,
+          url: previewUrl,
+        },
+      ]);
       setMessage(`${file.name} uploaded and verified.`);
     } catch (error) {
-      if (scopeRef.current === requestScope) setMessage(error instanceof Error ? error.message : "Upload is unavailable. Try again later.");
+      if (scopeRef.current === requestScope)
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Upload is unavailable. Try again later.",
+        );
     }
   };
   const uploadFiles = async (files: File[]) => {
@@ -145,13 +207,27 @@ function MediaUploadContent({ kind }: { kind: string }) {
       <UploadArea
         label={demo ? "Upload videos" : "Choose files"}
         accept={
-          demo ? "video/mp4,video/quicktime,.mov" : "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.jpg,.jpeg,.png,.webp,.mov"
+          demo
+            ? "video/mp4,video/quicktime,.mov"
+            : "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.jpg,.jpeg,.png,.webp,.mov"
         }
         onFiles={(files) => void uploadFiles(files)}
       />
-      {workspace.status === "loading" && <p role="status" className="muted small">Checking the current workspace…</p>}
-      {busy && <p role="status" className="muted small">Uploading and verifying privately…</p>}
-      {message && <p role="status" className="muted small">{message}</p>}
+      {workspace.status === "loading" && (
+        <p role="status" className="muted small">
+          Checking the current workspace…
+        </p>
+      )}
+      {busy && (
+        <p role="status" className="muted small">
+          Uploading and verifying privately…
+        </p>
+      )}
+      {message && (
+        <p role="status" className="muted small">
+          {message}
+        </p>
+      )}
       {!items.length && demo && (
         <Empty
           title="No demo videos uploaded yet"
@@ -169,14 +245,19 @@ function MediaUploadContent({ kind }: { kind: string }) {
               </video>
             )}
             <p>{file.name}</p>
-            <Button onClick={() => setItems((current) => current.filter((_, n) => n !== i))}>
+            <Button
+              onClick={() =>
+                setItems((current) => current.filter((_, n) => n !== i))
+              }
+            >
               Hide preview
             </Button>
           </div>
         ))}
       </div>
       <p className="muted small">
-        Images up to 10 MiB and videos up to 50 MiB are checked before they are added. Private preview links expire after two minutes.
+        Images up to 10 MiB and videos up to 50 MiB are checked before they are
+        added. Private preview links expire after two minutes.
       </p>
     </>
   );

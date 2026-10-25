@@ -13,7 +13,6 @@ import {
   Empty,
   Icon,
   Modal,
-  Notice,
   PageHeader,
   Pills,
   Tabs,
