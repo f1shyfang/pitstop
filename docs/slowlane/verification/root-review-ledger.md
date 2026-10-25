@@ -13,3 +13,11 @@ Verified setup only: standalone Clerk TEST user/session/token creation and exact
 ## Cross-domain source conformance
 
 Independent GPT-6.1 Sol medium reviewer `program_contract_review` found explicit Creative/Billing composition obligations at Creative30e45fe: supplied Identity AppTx cannot be replaced by raw unsafe client; bytequota service absent; media routes/runtime unreachable; concrete storage/probe/materializer absent; stranded finalize/cleanup needs durable reconciliation. Root assigned exact ownership and transaction-aware quota interfaces in program.md and relayed to both domain coordinators. These remain open until actual code and tests prove closure.
+
+## Performance and Provisioning catch-up plan gates
+
+Fresh independent Sol6.1 medium reviewer remaining_plan_gates initially requested changes in both plans. Sol medium domain coordinators amended them; the same independent reviewer verified closure. Both PASS after implementation had begun; no historical earlier approval is claimed. Root resumed Luna high implementation automatically after these closures.
+
+Performance: amended commit b29067013a8ceebb9572aab98f0b71c877c21345; plan blob dfcca09e7a5d612f3791fa7cc11894ee31bf0ec2; disposition6484f4d621e27ec951fd630c7d22b71db055c4cc. Current consent/retention, metric provider responsibility, component ownership, supplied AppTx, executable composition and native verification now explicit.
+
+Provisioning: amended commit efdf2bbd35ca0492aac831baf6a068bacc51d472; plan blob dd3dd64137075c6e41b4922de65b48673d40273e; dispositioncf186bf2dd594632cd77f95f96bc239ead3e41db. Transaction reuse, lock order, atomic scoped reads, post-commit provider I/O, real customer/runner bindings and unavailable-supplier persisted reads now explicit.
