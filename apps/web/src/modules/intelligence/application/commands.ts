@@ -10,6 +10,7 @@ export type CompetitorInput = {
   name: string;
   website?: string | null;
   description?: string;
+  metaPageId?: string | null;
 };
 export type CompetitorDto = CompetitorInput & {
   id: string;
@@ -33,8 +34,11 @@ export async function addCompetitor(
   const name = normalizeName(input.name);
   const website = normalizeWebsite(input.website);
   const description = input.description?.trim() ?? "";
+  const metaPageId = input.metaPageId?.trim() || null;
   if (description.length > 4000)
     throw new IntelligenceError("validation", "invalid_description");
+  if (metaPageId && !/^\d{1,32}$/u.test(metaPageId))
+    throw new IntelligenceError("validation", "invalid_meta_page_id");
   await tx.lockWorkspace(context.workspaceId);
   if (
     website &&
@@ -48,6 +52,7 @@ export async function addCompetitor(
     name,
     website,
     description,
+    metaPageId,
     version: 1,
     archivedAt: null,
   };

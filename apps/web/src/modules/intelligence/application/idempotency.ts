@@ -30,9 +30,7 @@ export async function executeIdempotently<Tx, T>(args: {
   key: ReceiptKey;
   body: unknown;
   digestKey?: string;
-  execute(
-    tx: Tx,
-  ): Promise<{
+  execute(tx: Tx): Promise<{
     result: T;
     receiptMetadata: Record<string, unknown>;
     receiptSources?: string[];
@@ -99,24 +97,47 @@ function isSafeReceiptMetadata(metadata: Record<string, unknown>): boolean {
       return false;
     if (
       key === "id" &&
-      (typeof value !== "string" || !/^[0-9a-f-]{36}$/iu.test(value))
+      (typeof value !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
+          value,
+        ))
     )
       return false;
     if (
       key === "outcome" &&
-      !["created", "updated", "archived"].includes(String(value))
+      ![
+        "created",
+        "updated",
+        "archived",
+        "queued",
+        "cancelled",
+        "redacted",
+        "accepted",
+        "edited",
+        "replaced",
+      ].includes(String(value))
     )
       return false;
     if (
       key === "audiences" &&
       (!Array.isArray(value) ||
-        value.some(
-          (row) =>
-            !row ||
-            typeof row !== "object" ||
-            !/^[0-9a-f-]{36}$/iu.test(String((row as { id?: unknown }).id)) ||
-            !Number.isInteger((row as { version?: unknown }).version),
-        ))
+        value.length > 50 ||
+        value.some((row) => {
+          if (!row || typeof row !== "object" || Array.isArray(row))
+            return true;
+          const nested = row as { id?: unknown; version?: unknown };
+          return (
+            Object.keys(row).some(
+              (field) => field !== "id" && field !== "version",
+            ) ||
+            typeof nested.id !== "string" ||
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
+              nested.id,
+            ) ||
+            !Number.isInteger(nested.version) ||
+            Number(nested.version) < 1
+          );
+        }))
     )
       return false;
   }

@@ -12,6 +12,7 @@ export type WorkerResult = {
   jobsClaimed: number;
   jobsFinished: number;
   outboxDelivered: number;
+  outboxPending: number;
   continuation: boolean;
 };
 export interface WorkerRuntime {

@@ -95,4 +95,31 @@ describe("idempotency receipt lifecycle", () => {
     );
     expect(calls).toBe(0);
   });
+  it("rejects nested audience receipt content beyond stable IDs and versions", async () => {
+    const store = new Store();
+    await expect(
+      executeIdempotently({
+        store,
+        key,
+        body: { replace: true },
+        digestKey: "a sufficiently long test-only digest secret",
+        execute: async () => ({
+          result: null,
+          receiptMetadata: {
+            setVersion: 2,
+            audiences: [
+              {
+                id: "10000000-0000-4000-8000-000000000001",
+                version: 1,
+                name: "source content must not be persisted",
+              },
+            ],
+          },
+        }),
+        replay: async () => null,
+        saveSources: async () => {},
+      }),
+    ).rejects.toThrow("unsafe_receipt_metadata");
+    expect(store.value).toBeNull();
+  });
 });

@@ -536,6 +536,8 @@ export const intelligenceInvalidationOutbox = pgTable(
     insightId: uuid("insight_id"),
     destination: varchar("destination", { length: 48 }).notNull(),
     acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+    consumerReceiptId: varchar("consumer_receipt_id", { length: 256 }),
+    consumerGeneration: integer("consumer_generation"),
     attempts: integer("attempts").default(0).notNull(),
     safeError: varchar("safe_error", { length: 64 }),
     createdAt: created(),
@@ -563,6 +565,10 @@ export const intelligenceInvalidationOutbox = pgTable(
     check(
       "intelligence_outbox_event_ck",
       sql`${t.eventType} in ('corrected','redacted')`,
+    ),
+    check(
+      "intelligence_outbox_ack_receipt_ck",
+      sql`${t.acknowledgedAt} is null or (${t.consumerReceiptId} is not null and ${t.consumerGeneration} >= ${t.generation})`,
     ),
     foreignKey({
       columns: [t.workspaceId, t.evidenceId],

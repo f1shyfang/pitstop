@@ -2,6 +2,12 @@ import { z } from "zod";
 import { addCompetitor, type CompetitorInput } from "../application/commands";
 import { executeIdempotently } from "../application/idempotency";
 import type { TrustedWorkspace } from "../application/ports";
+import {
+  canonicalScope,
+  type IntelligenceBillingPort,
+  type ResearchType,
+  validateResearchCommand,
+} from "../application/research";
 import { IntelligenceError } from "../domain/errors";
 import type {
   AppTxExecutor,
@@ -24,7 +30,45 @@ export interface IntelligenceRuntime {
   ): Promise<T>;
   guardMutation(request: Request): void;
   repository: IntelligenceRepository;
+  /** Null until the shared Billing service defines research reservation semantics. */
+  billing?: IntelligenceBillingPort | null;
   idempotencySecret?: string;
+  config: {
+    metaReady: boolean;
+    tavilyReady: boolean;
+    analysisReady: boolean;
+    workerReady: boolean;
+    billingReady: boolean;
+    privacyReady: boolean;
+    maxCompetitors: number;
+  };
+  queueJob(
+    tx: AppTxExecutor,
+    input: {
+      id: string;
+      workspaceId: string;
+      requestedBy: string;
+      type: ResearchType;
+      provider: string;
+      configRevision: string;
+      scopeHash: string;
+      snapshots: Array<{ id: string; version: number }>;
+      generation: number;
+      reservationId: string;
+      query?: string;
+    },
+  ): Promise<{ id: string; state: string; deduplicated: boolean }>;
+  appendAudit(
+    tx: AppTxExecutor,
+    event: {
+      workspaceId: string;
+      actorUserId: string;
+      action: string;
+      targetType: string;
+      targetId: string;
+      outcome: string;
+    },
+  ): Promise<void>;
 }
 
 const competitorInput = z
@@ -32,6 +76,11 @@ const competitorInput = z
     name: z.string().trim().min(1).max(160),
     website: z.string().max(2048).nullable().optional(),
     description: z.string().max(4000).optional(),
+    metaPageId: z
+      .string()
+      .regex(/^\d{1,32}$/u)
+      .nullable()
+      .optional(),
   })
   .strict();
 const patchInput = competitorInput
@@ -102,6 +151,19 @@ const insightPatch = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
+const researchInput = z
+  .object({
+    type: z.enum([
+      "competitor_ads",
+      "customer_sources",
+      "trend_sources",
+      "customer_analysis",
+      "trends",
+    ]),
+    competitorIds: z.array(z.string().uuid()).max(10).optional(),
+    query: z.string().trim().min(3).max(500).optional(),
+  })
+  .strict();
 
 function requestId(request: Request) {
   return (
@@ -155,6 +217,267 @@ export function createIntelligenceHandlers(
 ) {
   const repo = runtime?.repository;
   return {
+    async capabilities(request: Request, workspaceId: string) {
+      return authenticated(
+        runtime,
+        request,
+        workspaceId,
+        "member",
+        async () => ({
+          competitors: { available: true },
+          audiences: { available: true },
+          evidence: { available: true },
+          insights: {
+            available: true,
+            synthesisAvailable: runtime?.config.analysisReady ?? false,
+          },
+          research: {
+            meta: runtime?.config.metaReady ?? false,
+            tavily: runtime?.config.tavilyReady ?? false,
+            analysis: runtime?.config.analysisReady ?? false,
+            durableWorker: runtime?.config.workerReady ?? false,
+            billing: runtime?.config.billingReady ?? false,
+            privacy: runtime?.config.privacyReady ?? false,
+            unavailableReasons: [
+              ...(!runtime?.config.metaReady
+                ? ["meta_research_not_configured"]
+                : []),
+              ...(!runtime?.config.tavilyReady
+                ? ["tavily_not_configured"]
+                : []),
+              ...(!runtime?.config.analysisReady
+                ? ["analysis_provider_not_configured"]
+                : []),
+              ...(!runtime?.config.workerReady
+                ? ["durable_worker_not_configured"]
+                : []),
+              ...(!runtime?.config.billingReady
+                ? ["billing_adapter_not_configured"]
+                : []),
+            ],
+          },
+        }),
+      );
+    },
+    async radar(request: Request, workspaceId: string) {
+      return authenticated(
+        runtime,
+        request,
+        workspaceId,
+        "member",
+        async (ctx, tx) =>
+          repo
+            ? repo.radarSnapshot(
+                tx,
+                ctx.workspaceId,
+                Boolean(
+                  runtime?.config.metaReady &&
+                    runtime.config.billingReady &&
+                    runtime.config.workerReady,
+                ),
+              )
+            : null,
+      );
+    },
+    async research(request: Request, workspaceId: string, jobId?: string) {
+      if (request.method === "GET")
+        return authenticated(
+          runtime,
+          request,
+          workspaceId,
+          "member",
+          async (ctx, tx) => {
+            if (!repo)
+              throw new IntelligenceError(
+                "unavailable",
+                "intelligence_composition_incomplete",
+              );
+            return jobId
+              ? repo.researchStatus(tx, ctx.workspaceId, jobId)
+              : repo.listResearchJobs(tx, ctx.workspaceId);
+          },
+        );
+      if (request.method === "POST" && jobId) {
+        try {
+          await strictJson(
+            request,
+            z.object({ action: z.literal("cancel") }).strict(),
+          );
+        } catch (error) {
+          return toFailure(error, requestId(request));
+        }
+        return authenticated(
+          runtime,
+          request,
+          workspaceId,
+          "owner",
+          async (ctx, tx, actor) => {
+            if (!repo || !runtime?.idempotencySecret)
+              throw new IntelligenceError(
+                "unavailable",
+                "intelligence_composition_incomplete",
+              );
+            const key = idempotencyKey(request);
+            return executeIdempotently({
+              store: createReceiptStore(repo, tx),
+              key: {
+                workspaceId: ctx.workspaceId,
+                actorId: actor.userId,
+                operation: "research.cancel",
+                key,
+              },
+              body: { jobId, action: "cancel" },
+              digestKey: runtime.idempotencySecret,
+              execute: async (innerTx) => {
+                const result = await repo.cancelResearchJob(
+                  innerTx,
+                  ctx.workspaceId,
+                  jobId,
+                );
+                if (result.state === "cancelled")
+                  await runtime.appendAudit(innerTx, {
+                    workspaceId: ctx.workspaceId,
+                    actorUserId: actor.userId,
+                    action: "research.cancelled",
+                    targetType: "research_job",
+                    targetId: jobId,
+                    outcome: "cancelled",
+                  });
+                return {
+                  result,
+                  receiptMetadata: { id: jobId, outcome: "cancelled" },
+                };
+              },
+              saveSources: async (innerTx, receiptKey, sources) =>
+                repo.saveReceiptSources(innerTx, receiptKey, sources),
+              replay: async (innerTx) =>
+                repo.researchStatus(innerTx, ctx.workspaceId, jobId),
+            });
+          },
+        );
+      }
+      if (request.method !== "POST" || jobId)
+        return failure("NOT_FOUND", "Not found.", requestId(request), 404);
+      let command: z.infer<typeof researchInput>;
+      try {
+        command = await strictJson(request, researchInput);
+      } catch (error) {
+        return toFailure(error, requestId(request));
+      }
+      return authenticated(
+        runtime,
+        request,
+        workspaceId,
+        "owner",
+        async (ctx, tx, actor) => {
+          if (!repo || !runtime)
+            throw new IntelligenceError(
+              "unavailable",
+              "intelligence_composition_incomplete",
+            );
+          validateResearchCommand(command, {
+            ...runtime.config,
+            maxCompetitors: runtime.config.maxCompetitors,
+          });
+          if (!runtime.config.billingReady || !runtime.billing)
+            throw new IntelligenceError(
+              "unavailable",
+              "billing_adapter_not_configured",
+            );
+          let snapshots: Array<{ id: string; version: number }> = [];
+          if (command.type === "competitor_ads")
+            snapshots = await repo.researchCompetitorInputs(
+              tx,
+              ctx.workspaceId,
+              command.competitorIds ?? [],
+            );
+          const scopeHash = canonicalScope(
+            command.type,
+            snapshots,
+            command.query,
+          );
+          const generation = await repo.currentGeneration(tx, ctx.workspaceId);
+          if (!runtime.idempotencySecret)
+            throw new IntelligenceError(
+              "unavailable",
+              "idempotency_digest_key_unavailable",
+            );
+          const key = idempotencyKey(request);
+          return executeIdempotently({
+            store: createReceiptStore(repo, tx),
+            key: {
+              workspaceId: ctx.workspaceId,
+              actorId: actor.userId,
+              operation: "research.create",
+              key,
+            },
+            body: command,
+            digestKey: runtime.idempotencySecret,
+            execute: async (innerTx) => {
+              const jobId = crypto.randomUUID();
+              const provider =
+                command.type === "competitor_ads"
+                  ? "meta_ad_library"
+                  : command.type.endsWith("sources")
+                    ? "tavily"
+                    : "analysis";
+              const reservation = await runtime.billing?.reserve(innerTx, {
+                jobId,
+                workspaceId: ctx.workspaceId,
+                actorId: actor.userId,
+                provider,
+                purpose: command.type,
+              });
+              if (!reservation)
+                throw new IntelligenceError(
+                  "unavailable",
+                  "billing_reservation_unavailable",
+                );
+              const queued = await runtime.queueJob(innerTx, {
+                id: jobId,
+                workspaceId: ctx.workspaceId,
+                requestedBy: actor.userId,
+                type: command.type,
+                provider:
+                  command.type === "competitor_ads"
+                    ? "meta_ad_library"
+                    : command.type.endsWith("sources")
+                      ? "tavily"
+                      : "analysis",
+                configRevision: "1",
+                scopeHash,
+                snapshots,
+                generation,
+                reservationId: reservation.reservationId,
+                query: command.query,
+              });
+              if (!queued.deduplicated)
+                await runtime.appendAudit(innerTx, {
+                  workspaceId: ctx.workspaceId,
+                  actorUserId: actor.userId,
+                  action: "research.queued",
+                  targetType: "research_job",
+                  targetId: queued.id,
+                  outcome: "queued",
+                });
+              return {
+                result: queued,
+                receiptMetadata: { id: queued.id, outcome: "queued" },
+              };
+            },
+            saveSources: async (innerTx, receiptKey, sources) =>
+              repo.saveReceiptSources(innerTx, receiptKey, sources),
+            replay: async (innerTx, metadata) =>
+              repo.researchStatus(
+                innerTx,
+                ctx.workspaceId,
+                String(metadata.id),
+              ),
+          });
+        },
+        202,
+      );
+    },
     async listCompetitors(request: Request, workspaceId: string) {
       return authenticated(
         runtime,
@@ -203,6 +526,14 @@ export function createIntelligenceHandlers(
                 ctx,
                 input,
               );
+              await runtime.appendAudit(innerTx, {
+                workspaceId: ctx.workspaceId,
+                actorUserId: actor.userId,
+                action: "competitor.created",
+                targetType: "competitor",
+                targetId: row.id,
+                outcome: "created",
+              });
               return {
                 result: row,
                 receiptMetadata: {
@@ -256,20 +587,31 @@ export function createIntelligenceHandlers(
             },
             body: { competitorId, ...input },
             digestKey: runtime.idempotencySecret,
-            execute: async (innerTx) => ({
-              result: await repo.patchCompetitor(
+            execute: async (innerTx) => {
+              const result = await repo.patchCompetitor(
                 innerTx,
                 ctx.workspaceId,
                 competitorId,
                 expectedVersion,
                 patch,
-              ),
-              receiptMetadata: {
-                id: competitorId,
-                version: expectedVersion + 1,
+              );
+              await runtime.appendAudit(innerTx, {
+                workspaceId: ctx.workspaceId,
+                actorUserId: actor.userId,
+                action: "competitor.updated",
+                targetType: "competitor",
+                targetId: competitorId,
                 outcome: "updated",
-              },
-            }),
+              });
+              return {
+                result,
+                receiptMetadata: {
+                  id: competitorId,
+                  version: expectedVersion + 1,
+                  outcome: "updated",
+                },
+              };
+            },
             saveSources: async (innerTx, receiptKey, sources) =>
               repo.saveReceiptSources(innerTx, receiptKey, sources),
             replay: async (innerTx, metadata) =>
@@ -315,19 +657,30 @@ export function createIntelligenceHandlers(
             },
             body: { competitorId, ...body },
             digestKey: runtime.idempotencySecret,
-            execute: async (innerTx) => ({
-              result: await repo.archiveCompetitor(
+            execute: async (innerTx) => {
+              const result = await repo.archiveCompetitor(
                 innerTx,
                 ctx.workspaceId,
                 competitorId,
                 body.expectedVersion,
-              ),
-              receiptMetadata: {
-                id: competitorId,
-                version: body.expectedVersion + 1,
+              );
+              await runtime.appendAudit(innerTx, {
+                workspaceId: ctx.workspaceId,
+                actorUserId: actor.userId,
+                action: "competitor.archived",
+                targetType: "competitor",
+                targetId: competitorId,
                 outcome: "archived",
-              },
-            }),
+              });
+              return {
+                result,
+                receiptMetadata: {
+                  id: competitorId,
+                  version: body.expectedVersion + 1,
+                  outcome: "archived",
+                },
+              };
+            },
             saveSources: async (innerTx, receiptKey, sources) =>
               repo.saveReceiptSources(innerTx, receiptKey, sources),
             replay: async (_innerTx, metadata) => metadata,
@@ -385,6 +738,14 @@ export function createIntelligenceHandlers(
                 body.expectedSetVersion,
                 body.items,
               );
+              await runtime.appendAudit(innerTx, {
+                workspaceId: ctx.workspaceId,
+                actorUserId: actor.userId,
+                action: "audience.replaced",
+                targetType: "audience_set",
+                targetId: ctx.workspaceId,
+                outcome: "replaced",
+              });
               return {
                 result: saved,
                 receiptMetadata: {
@@ -401,6 +762,25 @@ export function createIntelligenceHandlers(
             replay: async (innerTx) =>
               repo.listAudiences(innerTx, ctx.workspaceId),
           });
+        },
+      );
+    },
+    async audience(request: Request, workspaceId: string, audienceId: string) {
+      if (request.method !== "GET")
+        return failure("NOT_FOUND", "Not found.", requestId(request), 404);
+      return authenticated(
+        runtime,
+        request,
+        workspaceId,
+        "member",
+        async (ctx, tx) => {
+          if (!repo)
+            throw new IntelligenceError(
+              "unavailable",
+              "intelligence_composition_incomplete",
+            );
+          await repo.lockWorkspace(ctx.workspaceId, tx);
+          return repo.getAudience(tx, ctx.workspaceId, audienceId);
         },
       );
     },
@@ -456,6 +836,14 @@ export function createIntelligenceHandlers(
                   ctx.workspaceId,
                   input,
                 );
+                await runtime.appendAudit(innerTx, {
+                  workspaceId: ctx.workspaceId,
+                  actorUserId: actor.userId,
+                  action: "evidence.created",
+                  targetType: "evidence",
+                  targetId: saved.id,
+                  outcome: "created",
+                });
                 return {
                   result: saved,
                   receiptMetadata: {
@@ -515,6 +903,14 @@ export function createIntelligenceHandlers(
                   expectedVersion,
                   content,
                 );
+                await runtime.appendAudit(innerTx, {
+                  workspaceId: ctx.workspaceId,
+                  actorUserId: actor.userId,
+                  action: "evidence.corrected",
+                  targetType: "evidence",
+                  targetId: evidenceId,
+                  outcome: "corrected",
+                });
                 return {
                   result: saved,
                   receiptMetadata: {
@@ -567,6 +963,14 @@ export function createIntelligenceHandlers(
               digestKey: runtime.idempotencySecret,
               execute: async (innerTx) => {
                 await repo.scrubEvidence(innerTx, ctx.workspaceId, evidenceId);
+                await runtime.appendAudit(innerTx, {
+                  workspaceId: ctx.workspaceId,
+                  actorUserId: actor.userId,
+                  action: "evidence.redacted",
+                  targetType: "evidence",
+                  targetId: evidenceId,
+                  outcome: "redacted",
+                });
                 return {
                   result: { id: evidenceId, redacted: true },
                   receiptMetadata: {
@@ -636,6 +1040,14 @@ export function createIntelligenceHandlers(
                   ctx.workspaceId,
                   input,
                 );
+                await runtime.appendAudit(innerTx, {
+                  workspaceId: ctx.workspaceId,
+                  actorUserId: actor.userId,
+                  action: "insight.created",
+                  targetType: "insight",
+                  targetId: String(saved.id),
+                  outcome: "created",
+                });
                 return {
                   result: saved,
                   receiptMetadata: {
@@ -722,6 +1134,19 @@ export function createIntelligenceHandlers(
                           }>;
                         },
                       );
+              await runtime.appendAudit(innerTx, {
+                workspaceId: ctx.workspaceId,
+                actorUserId: actor.userId,
+                action: `insight.${action === "edit" ? "edited" : action === "accept" ? "accepted" : "archived"}`,
+                targetType: "insight",
+                targetId: insightId,
+                outcome:
+                  action === "edit"
+                    ? "edited"
+                    : action === "accept"
+                      ? "accepted"
+                      : "archived",
+              });
               return {
                 result: saved,
                 receiptMetadata: {

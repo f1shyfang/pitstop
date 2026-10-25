@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { RadarClient } from "@/modules/intelligence/presentation/client";
 import { Competitors } from "./brand";
 import { Button, Empty, Icon, Modal, PageHeader, Pills, useStored } from "./ui";
 export function Extras({
@@ -23,19 +24,14 @@ export function Extras({
       <>
         <PageHeader
           title="Radar"
-          description="What your competitors and brands in your space run on Meta"
+          description="Public competitor observations from the Meta Ad Library"
         >
-          <Button onClick={() => setModal(true)}>
-            Your competitors <span className="muted">4</span>
-          </Button>
+          <Button onClick={() => setModal(true)}>Your competitors</Button>
           <Button onClick={() => setModal(true)}>
             <Icon name="plus" size={18} /> Add competitor
           </Button>
         </PageHeader>
-        <Empty
-          title="No competitor ads yet"
-          description="No Meta ads to show from your competitors yet."
-        />
+        <RadarClient notify={notify} />
         {modal && (
           <Modal
             title="Your competitors"

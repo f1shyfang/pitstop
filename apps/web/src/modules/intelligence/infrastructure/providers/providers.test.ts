@@ -5,8 +5,9 @@ import { searchSources } from "./tavily-search";
 describe("Tavily HTTP adapter contract", () => {
   let server: ReturnType<typeof createServer> | undefined;
   afterEach(async () => {
-    if (server)
-      await new Promise<void>((resolve) => server!.close(() => resolve()));
+    const active = server;
+    if (active)
+      await new Promise<void>((resolve) => active.close(() => resolve()));
     server = undefined;
   });
   it("uses the fixed provider path, bearer auth and discovery-only output over a local HTTP test service", async () => {
@@ -36,7 +37,9 @@ describe("Tavily HTTP adapter contract", () => {
         );
       });
     }).listen(0, "127.0.0.1");
-    await new Promise<void>((resolve) => server!.once("listening", resolve));
+    const listening = server;
+    if (!listening) throw new Error("test_server_unavailable");
+    await new Promise<void>((resolve) => listening.once("listening", resolve));
     const address = server.address();
     if (!address || typeof address === "string")
       throw new Error("test_server_unavailable");

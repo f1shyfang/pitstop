@@ -37,21 +37,25 @@ insufficient.
 ## Planning: correction and redaction invalidation consumer
 
 Current Intelligence port: `apps/web/src/modules/intelligence/application/research-worker.ts`
-exports `IntelligenceInvalidationConsumer.deliver(event)`. Events contain only
+exports `IntelligenceInvalidationConsumer.deliver(tx, event)`. Events contain only
 `id`, `workspaceId`, `generation`, `eventType` (`corrected` or `redacted`),
 nullable `evidenceId`/`insightId`, and `destination`; they contain no source
-claims or excerpts. The consumer must be idempotent by event ID and acknowledge
-only after Planning has invalidated affected drafts/derived claims. Intelligence
-marks the durable outbox row acknowledged and appends a content-free audit event
-only after `deliver` succeeds, in a separately fenced workspace transaction.
-Delivery followed by acknowledgement failure can retry the same event, so
-idempotency is required. The consumer must preserve generation fencing so stale
-events cannot overwrite newer accepted edits.
+claims or excerpts. The consumer runs inside the caller's `AppTx` after Identity
+has locked and authorized the workspace. It must atomically apply the correction
+or redaction in Planning and return `{ receiptId, appliedGeneration }`. The
+receipt must be stable and idempotent by event ID; `appliedGeneration` must be at
+least the source event generation. Intelligence records the receipt ID and
+generation in the durable outbox row and appends a content-free audit event in
+that same transaction. Transaction rollback retries the same event without
+partially accepting or acknowledging it. Planning must define how accepted
+claims are revoked, drafts are cancelled, and generation fences reject stale
+events.
 
 Planning should publish the destination-specific adapter and specify its
 generation/claim invalidation semantics. Until then, pending outbox work remains
-durable and the worker reports `invalidation_consumer_not_configured`; it does
-not claim delivery.
+durable and is reported as pending; it is never counted as delivered. Public
+Meta/Tavily discovery is not blocked only because this private-claim consumer is
+absent.
 
 ## Performance/privacy boundary
 

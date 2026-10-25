@@ -14,6 +14,8 @@ export type ProviderResult = {
   observations: DiscoveredSource[];
   outcome: "succeeded" | "partial";
   requestId?: string;
+  /** Present only when the provider supplies verifiable billable usage. */
+  billingUsageReference?: string;
 };
 export async function boundedJson(
   response: Response,
