@@ -17,9 +17,9 @@ async function signIn(page, user) {
 	await page.goto('/sign-in')
 	const email = page.getByRole('textbox', { name: /email address/i })
 	await email.fill(user.email)
-	await page.getByRole('button', { name: /continue/i }).click()
+	await page.getByRole('button', { name: 'Continue', exact: true }).click()
 	await page.getByRole('textbox', { name: /password/i }).fill(user.password)
-	await page.getByRole('button', { name: /continue|sign in/i }).click()
+	await page.getByRole('button', { name: /^(?:Continue|Sign in)$/i }).click()
 	await expect.poll(() => page.url(), { timeout: 25_000 }).not.toContain('/sign-in')
 }
 
