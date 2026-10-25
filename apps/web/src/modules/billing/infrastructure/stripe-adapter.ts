@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export const STRIPE_API_VERSION = "2026-09-30.endive";
+export const STRIPE_API_VERSION = "2025-06-30.basil";
 const API = "https://api.stripe.com/v1";
 
 export type StripeConfig = {
@@ -152,7 +152,7 @@ export class StripeAdapter {
     if (!/^in_[A-Za-z0-9]+$/.test(invoiceId))
       throw new Error("Invalid Stripe invoice id");
     return this.request(
-      `/invoices/${encodeURIComponent(invoiceId)}?expand[]=lines.data.price`,
+      `/invoices/${encodeURIComponent(invoiceId)}?expand[]=lines.data.pricing.price_details.price`,
       "GET",
     );
   }

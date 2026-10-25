@@ -124,10 +124,11 @@ export function createBillingEffectHandler(input: {
         loaded.effect.initiatorUserId,
       );
       if (effect.kind === "purchase_capture") {
-        const expectedVersion = payload.expectedVersion;
+        const expectedVersion = loaded.effect.expectedVersion;
         if (
           !Number.isSafeInteger(expectedVersion) ||
-          Number(expectedVersion) < 1
+          Number(expectedVersion) < 1 ||
+          payload.expectedVersion !== expectedVersion
         )
           throw new BillingError(
             "RECONCILIATION_PENDING",
@@ -141,17 +142,37 @@ export function createBillingEffectHandler(input: {
           supplierEvidenceId: required(payload.supplierEvidenceId),
         });
       } else if (effect.kind === "purchase_cancel") {
+        if (
+          !Number.isSafeInteger(loaded.effect.expectedVersion) ||
+          payload.expectedVersion !== loaded.effect.expectedVersion ||
+          loaded.effect.amountMinor !== "0"
+        )
+          throw new BillingError(
+            "RECONCILIATION_PENDING",
+            "Cancellation effect binding is invalid",
+            true,
+          );
         await input.purchases.cancelPurchasePayment(context, {
           operationId,
           requestId,
-          expectedVersion: evidence.version,
+          expectedVersion: loaded.effect.expectedVersion as number,
         });
       } else {
+        if (
+          !Number.isSafeInteger(loaded.effect.expectedVersion) ||
+          payload.expectedVersion !== loaded.effect.expectedVersion ||
+          required(payload.amountMinor) !== loaded.effect.amountMinor
+        )
+          throw new BillingError(
+            "RECONCILIATION_PENDING",
+            "Refund effect binding is invalid",
+            true,
+          );
         await input.purchases.refundPurchasePayment(context, {
           operationId,
           requestId,
-          expectedVersion: evidence.version,
-          refundMinor: required(payload.amountMinor),
+          expectedVersion: loaded.effect.expectedVersion as number,
+          refundMinor: loaded.effect.amountMinor,
         });
       }
       return;

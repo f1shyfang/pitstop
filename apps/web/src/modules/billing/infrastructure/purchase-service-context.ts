@@ -33,6 +33,11 @@ export function issuePurchaseServiceContext(input: {
       "FORBIDDEN",
       "Purchase effect service capability is required",
     );
+  if (identity.role !== "owner")
+    throw new BillingError(
+      "FORBIDDEN",
+      "Purchase payment authority requires the current workspace owner",
+    );
   assertServiceCapability(identity.service, identity.service.purpose);
   const context: ServiceContext = Object.freeze({
     principal: "provisioning",

@@ -422,7 +422,7 @@ export async function readBillingLedger(
         ? sql`
             select id,workspace_id,event_kind,units::text,source_key,metadata,created_at
             from billing_ledger where account_id=${scope.accountId}
-              and (created_at,id) < (${cursor.createdAt},${cursor.id}::uuid)
+              and (created_at,id) < (${cursor.createdAt.toISOString()}::timestamptz,${cursor.id}::uuid)
             order by created_at desc,id desc limit ${limit + 1}
           `
         : sql`

@@ -7,8 +7,13 @@ import { appendAudit, registerAuditActions } from "@/lib/audit";
 import { type Actor, requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import { type AppDb, type AppTx, getDb } from "@/lib/db";
+import {
+  assertServiceCapability,
+  type ServiceWorkspaceContext,
+} from "@/lib/jobs/service";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import { createSubscriptionCheckoutService } from "../application/checkout";
+import type { WorkspaceOperationLookupAuthorization } from "../application/consumer-contracts";
 import {
   type ConfiguredBillingAction,
   canonicalizeConfiguredBillingInput,
@@ -95,6 +100,24 @@ export type BillingRuntimeBindings = BillingHttpBindings & {
     completed: number;
     retried: number;
   }>;
+  consumer: BillingIdentityConsumerBoundary;
+};
+
+export type BillingIdentityConsumerBoundary = {
+  authorization: BillingAuthorizationPort;
+  resolveAuthorizedContext(
+    tx: BillingQueryTx,
+    identity: { workspaceId: string; actorId: string },
+  ): Promise<WorkspaceContext>;
+  resolveLookupContext(
+    tx: BillingQueryTx,
+    identity: { workspaceId: string; actorId: string },
+  ): Promise<WorkspaceContext>;
+  resolveServiceContext(
+    tx: BillingQueryTx,
+    identity: ServiceWorkspaceContext,
+  ): Promise<WorkspaceContext>;
+  operationLookupAuthorization: WorkspaceOperationLookupAuthorization;
 };
 
 function rows<T>(value: unknown): T[] {
@@ -479,8 +502,129 @@ export function createBillingIdentityRuntime(
     },
     stripeConfig ? new StripeAdapter(stripeConfig) : null,
   );
+  const consumerBoundary: BillingIdentityConsumerBoundary = {
+    authorization: billingAuthorization,
+    resolveAuthorizedContext: async (tx, identity) => {
+      const actor = await currentActor();
+      if (actor.userId !== identity.actorId)
+        throw new BillingError(
+          "UNAUTHENTICATED",
+          "The authenticated actor changed.",
+        );
+      const [workspace] = rows<{ owner_user_id: string }>(
+        await tx.execute(sql`
+          select owner_user_id from identity_workspaces
+          where id=${identity.workspaceId}::uuid for update`),
+      );
+      const [membership] = rows<{ id: string }>(
+        await tx.execute(sql`
+          select id from identity_memberships
+          where workspace_id=${identity.workspaceId}::uuid
+            and user_id=${identity.actorId}::uuid`),
+      );
+      if (!workspace || !membership)
+        throw new BillingError("FORBIDDEN", "Workspace access is unavailable.");
+      const context: WorkspaceContext = {
+        actorId: identity.actorId,
+        workspaceId: identity.workspaceId,
+        role: workspace.owner_user_id === identity.actorId ? "owner" : "member",
+        membershipVersion: membership.id,
+        ownershipVersion: workspace.owner_user_id,
+      };
+      await resolveScope(tx as AppTx, context, false);
+      return context;
+    },
+    resolveServiceContext: async (tx, identity) => {
+      assertServiceCapability(identity.service, identity.service.purpose);
+      const [workspace] = rows<{ owner_user_id: string }>(
+        await tx.execute(sql`
+          select owner_user_id from identity_workspaces
+          where id=${identity.workspaceId}::uuid for update`),
+      );
+      const [membership] = rows<{ id: string }>(
+        await tx.execute(sql`
+          select id from identity_memberships
+          where workspace_id=${identity.workspaceId}::uuid
+            and user_id=${identity.initiatorUserId}::uuid`),
+      );
+      if (!workspace || !membership)
+        throw new BillingError("FORBIDDEN", "Workspace access is unavailable.");
+      const role =
+        workspace.owner_user_id === identity.initiatorUserId
+          ? "owner"
+          : "member";
+      if (role !== identity.role)
+        throw new BillingError("FORBIDDEN", "Service workspace role changed.");
+      const context: WorkspaceContext = {
+        actorId: identity.initiatorUserId,
+        workspaceId: identity.workspaceId,
+        role,
+        membershipVersion: membership.id,
+        ownershipVersion: workspace.owner_user_id,
+      };
+      await resolveScope(tx as AppTx, context, false);
+      return context;
+    },
+    resolveLookupContext: async (tx, identity) => {
+      const actor = await currentActor();
+      if (actor.userId !== identity.actorId)
+        throw new BillingError(
+          "UNAUTHENTICATED",
+          "The authenticated actor changed.",
+        );
+      const [workspace] = rows<{ owner_user_id: string }>(
+        await tx.execute(sql`
+          select owner_user_id from identity_workspaces
+          where id=${identity.workspaceId}::uuid for update`),
+      );
+      const [membership] = rows<{ id: string }>(
+        await tx.execute(sql`
+          select id from identity_memberships
+          where workspace_id=${identity.workspaceId}::uuid
+            and user_id=${identity.actorId}::uuid`),
+      );
+      if (!workspace || !membership)
+        throw new BillingError("FORBIDDEN", "Workspace access is unavailable.");
+      return {
+        actorId: identity.actorId,
+        workspaceId: identity.workspaceId,
+        role: workspace.owner_user_id === identity.actorId ? "owner" : "member",
+        membershipVersion: membership.id,
+        ownershipVersion: workspace.owner_user_id,
+      };
+    },
+    operationLookupAuthorization: {
+      authorizeWorkspaceMemberForOperationLookup: async (tx, context) => {
+        const actor = await currentActor();
+        if (actor.userId !== context.actorId)
+          throw new BillingError(
+            "UNAUTHENTICATED",
+            "The authenticated actor changed.",
+          );
+        const [workspace] = rows<{ owner_user_id: string }>(
+          await tx.execute(sql`
+            select owner_user_id from identity_workspaces
+            where id=${context.workspaceId}::uuid for update`),
+        );
+        const [membership] = rows<{ id: string }>(
+          await tx.execute(sql`
+            select id from identity_memberships
+            where workspace_id=${context.workspaceId}::uuid
+              and user_id=${context.actorId}::uuid`),
+        );
+        if (
+          !workspace ||
+          !membership ||
+          membership.id !== context.membershipVersion ||
+          workspace.owner_user_id !== context.ownershipVersion
+        )
+          throw new BillingError("FORBIDDEN", "Workspace access changed.");
+      },
+    },
+  };
 
   return {
+    consumer: consumerBoundary,
     requireActor: async (_request) => {
       try {
         const actor = await currentActor();
@@ -661,14 +805,16 @@ export function createBillingIdentityRuntime(
       });
     },
     checkout: async (context, input, idempotencyKey) => {
-      if (services.commercial)
-        return services.commercial.checkout(context, input, idempotencyKey);
       const value = input as { catalogKey?: unknown };
       if (typeof value.catalogKey !== "string")
         throw new BillingError("INVALID_INPUT", "Checkout request is invalid.");
-      return subscriptionCheckout.startCheckout(context, {
-        catalogKey: value.catalogKey,
-        idempotencyKey,
+      return withCurrentScope(context, "owner", (tx) => {
+        if (services.commercial)
+          return services.commercial.checkout(context, input, idempotencyKey);
+        return subscriptionCheckout.startCheckoutInTransaction(tx, context, {
+          catalogKey: value.catalogKey as string,
+          idempotencyKey,
+        });
       });
     },
     feedback: (context, input) =>
@@ -744,4 +890,41 @@ export function createBillingIdentityRuntime(
       return configuredEffects.runOnce(batchSize);
     },
   };
+}
+
+/** Reusable same-AppTx authorization for domain-owned consumer adapters. */
+export function createBillingIdentityAuthorization(
+  services: RuntimeServices = {},
+): BillingAuthorizationPort {
+  return createBillingIdentityRuntime(services).consumer.authorization;
+}
+
+/** Resolves current Clerk actor, workspace owner and membership on the caller's AppTx. */
+export function createBillingIdentityContextResolver(
+  services: RuntimeServices = {},
+): BillingIdentityConsumerBoundary["resolveAuthorizedContext"] {
+  return createBillingIdentityRuntime(services).consumer
+    .resolveAuthorizedContext;
+}
+
+/** Resolves a genuine shared service context against the supplied transaction. */
+export function createBillingIdentityServiceContextResolver(
+  services: RuntimeServices = {},
+): BillingIdentityConsumerBoundary["resolveServiceContext"] {
+  return createBillingIdentityRuntime(services).consumer.resolveServiceContext;
+}
+
+/** Resolves current workspace membership for old-operation lookup without requiring a live funding link. */
+export function createBillingIdentityLookupContextResolver(
+  services: RuntimeServices = {},
+): BillingIdentityConsumerBoundary["resolveLookupContext"] {
+  return createBillingIdentityRuntime(services).consumer.resolveLookupContext;
+}
+
+/** Membership-only original-workspace lookup fence for existing consumer reservations. */
+export function createBillingIdentityOperationLookupAuthorization(
+  services: RuntimeServices = {},
+): WorkspaceOperationLookupAuthorization {
+  return createBillingIdentityRuntime(services).consumer
+    .operationLookupAuthorization;
 }

@@ -101,7 +101,7 @@ export function createDefaultBillingEffects(db: BillingDatabase) {
     return withServiceWorkspaceMutation(
       capability,
       { workspaceId: binding.workspaceId, initiatorUserId },
-      "member",
+      "owner",
       async (_tx, identity) =>
         issuePurchaseServiceContext({
           operationId: binding.operationId,

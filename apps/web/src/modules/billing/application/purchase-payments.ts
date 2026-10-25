@@ -143,6 +143,12 @@ export interface PurchasePaymentDependencies {
     operationId: string,
     workspaceId: string,
   ): Promise<void>;
+  purchaseOrderAuthority?: {
+    verifyPersistedOrder(
+      tx: AppTx,
+      input: PurchaseBinding & { initiatorUserId: string },
+    ): Promise<PurchaseBinding & { verified: true }>;
+  };
   supplierEvidence?: {
     verifyDeliveredOrder(
       tx: AppTx,
@@ -330,6 +336,28 @@ export function createPurchasePaymentActions(
             );
           return existing;
         }
+        if (!tx.appTx || !deps.purchaseOrderAuthority)
+          throw new BillingError(
+            "CONFIGURATION_UNAVAILABLE",
+            "Provisioning order authority is not configured",
+            true,
+          );
+        const approved = await deps.purchaseOrderAuthority.verifyPersistedOrder(
+          tx.appTx,
+          { ...binding, initiatorUserId: context.initiatorUserId },
+        );
+        if (
+          approved.verified !== true ||
+          approved.operationId !== binding.operationId ||
+          approved.workspaceId !== binding.workspaceId ||
+          approved.orderId !== binding.orderId ||
+          approved.amountMinor !== binding.amountMinor ||
+          approved.currency !== binding.currency
+        )
+          throw new BillingError(
+            "FORBIDDEN",
+            "Purchase binding does not match the persisted Provisioning order",
+          );
         return tx.insert(binding, context.initiatorUserId);
       },
     );
@@ -674,6 +702,7 @@ export function createPurchasePaymentActions(
             evidence: current,
             replay: true,
             completed: prior.state === "confirmed",
+            needsVerification: prior.state === "pending_verification",
             effectCreatedAt: prior.createdAt,
           };
         }
@@ -719,11 +748,28 @@ export function createPurchasePaymentActions(
           evidence: current,
           replay: result === "replay",
           completed: false,
+          needsVerification: false,
           effectCreatedAt: effect.createdAt,
         };
       },
     );
     if (selected.completed) return selected.evidence;
+    if (selected.needsVerification) {
+      const reconciled = await lookupPurchasePayment(
+        context,
+        input.operationId,
+      );
+      const currentEffect = await deps.repository.transaction(
+        input.operationId,
+        (tx) => tx.effect(input.operationId, input.requestId),
+      );
+      if (currentEffect?.state === "confirmed") return reconciled;
+      throw new BillingError(
+        "RECONCILIATION_PENDING",
+        "Refund confirmation is still being reconciled",
+        true,
+      );
+    }
     const evidence = selected.evidence;
     try {
       if (
@@ -750,10 +796,34 @@ export function createPurchasePaymentActions(
           providerEffectId,
         ),
       );
-      return lookupPurchasePayment(context, input.operationId);
+      const reconciled = await lookupPurchasePayment(
+        context,
+        input.operationId,
+      );
+      const confirmed = await deps.repository.transaction(
+        input.operationId,
+        (tx) => tx.effect(input.operationId, input.requestId),
+      );
+      if (confirmed?.state !== "confirmed")
+        throw new BillingError(
+          "RECONCILIATION_PENDING",
+          "Refund confirmation is still being reconciled",
+          true,
+        );
+      return reconciled;
     } catch {
       await deps.repository.transaction(input.operationId, (tx) =>
-        tx.setEffectState(input.operationId, input.requestId, "unknown"),
+        tx
+          .effect(input.operationId, input.requestId)
+          .then((effect) =>
+            tx.setEffectState(
+              input.operationId,
+              input.requestId,
+              effect?.state === "pending_verification"
+                ? "pending_verification"
+                : "unknown",
+            ),
+          ),
       );
       throw new BillingError(
         "RECONCILIATION_PENDING",

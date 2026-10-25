@@ -113,7 +113,7 @@ export function createSubscriptionGrantService(
       const inserted = rows<{ id: string }>(
         await tx.execute(sql`
         insert into billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,expires_at)
-        values(${interval.accountId},'subscription',${sourceKey},${grantPeriod},${interval.units.toString()},${interval.units.toString()},${interval.expiresAt})
+        values(${interval.accountId},'subscription',${sourceKey},${grantPeriod},${interval.units.toString()},${interval.units.toString()},${interval.expiresAt?.toISOString() ?? null}::timestamptz)
         on conflict(account_id,origin_kind,origin_key,grant_period) do nothing returning id`),
       )[0];
       if (!inserted) {

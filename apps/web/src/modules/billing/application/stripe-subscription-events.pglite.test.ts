@@ -8,12 +8,21 @@ import { createStripeSubscriptionEventProcessor } from "./stripe-subscription-ev
 
 function subscriptionEventProcessor(
   db: BillingDatabase,
-  params: { subscriptionStatus?: string; amountPaid?: number },
+  params: {
+    subscriptionStatus?: string;
+    amountPaid?: number;
+    invoiceStart?: number;
+    invoiceEnd?: number;
+  },
 ) {
-  const start = Math.floor(
+  const currentStart = Math.floor(
     new Date("2026-10-01T00:00:00.000Z").getTime() / 1000,
   );
-  const end = Math.floor(new Date("2027-10-01T00:00:00.000Z").getTime() / 1000);
+  const currentEnd = Math.floor(
+    new Date("2027-10-01T00:00:00.000Z").getTime() / 1000,
+  );
+  const start = params.invoiceStart ?? currentStart;
+  const end = params.invoiceEnd ?? currentEnd;
   const stripe = new StripeAdapter(
     {
       secretKey: "sk_test_fixture_only",
@@ -33,7 +42,10 @@ function subscriptionEventProcessor(
           lines: {
             data: [
               {
-                price: { id: "price_annualfixture" },
+                pricing: {
+                  type: "price_details",
+                  price_details: { price: "price_annualfixture" },
+                },
                 amount: 1200,
                 period: { start, end },
               },
@@ -45,9 +57,8 @@ function subscriptionEventProcessor(
         customer: "cus_fixturecustomer",
         metadata: { billing_intent_id: "30000000-0000-4000-8000-000000000003" },
         status: params.subscriptionStatus ?? "active",
-        updated: Math.floor(Date.now() / 1000),
-        current_period_start: start,
-        current_period_end: end,
+        current_period_start: currentStart,
+        current_period_end: currentEnd,
         latest_invoice: "in_fixtureinvoice",
       });
     },
@@ -120,11 +131,43 @@ describe("Stripe invoice grant schedules in PGlite", () => {
     ).rejects.toMatchObject({
       code: "RECONCILIATION_PENDING",
     });
+    const trialLease = await client.query<{ count: string }>(
+      "select count(*)::text count from billing_provider_reconciliation_leases where resource_id='sub_fixtureplan'",
+    );
+    expect(trialLease.rows[0]?.count).toBe("0");
     const partial = subscriptionEventProcessor(db, { amountPaid: 600 });
     await expect(
       partial.processPaidInvoice("in_fixtureinvoice"),
     ).rejects.toMatchObject({
       code: "RECONCILIATION_PENDING",
     });
+    const account = await client.query<{ financial_hold: boolean }>(
+      "select financial_hold from billing_accounts where id='30000000-0000-4000-8000-000000000001'",
+    );
+    expect(account.rows[0]?.financial_hold).toBe(true);
+    const partialLease = await client.query<{ count: string }>(
+      "select count(*)::text count from billing_provider_reconciliation_leases where resource_id='sub_fixtureplan'",
+    );
+    expect(partialLease.rows[0]?.count).toBe("0");
+  });
+
+  it("does not roll a paid interval backward for an older invoice", async () => {
+    const oldStart = Math.floor(
+      new Date("2025-10-01T00:00:00.000Z").getTime() / 1000,
+    );
+    const oldEnd = Math.floor(
+      new Date("2026-10-01T00:00:00.000Z").getTime() / 1000,
+    );
+    const result = await subscriptionEventProcessor(db, {
+      invoiceStart: oldStart,
+      invoiceEnd: oldEnd,
+    }).processPaidInvoice("in_fixtureinvoice");
+    expect(result).toMatchObject({ stale: true, grants: 0 });
+    const subscription = await client.query<{ paid_period_start: Date }>(
+      "select paid_period_start from billing_subscriptions where provider_subscription_id='sub_fixtureplan'",
+    );
+    expect(
+      new Date(subscription.rows[0]!.paid_period_start).toISOString(),
+    ).toBe("2026-10-01T00:00:00.000Z");
   });
 });

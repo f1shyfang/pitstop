@@ -32,8 +32,7 @@ export function createBillingOutboxRunner(
         with candidates as (
           select id from billing_provider_outbox
           where ((state in ('pending','retry') and available_at <= now())
-            or (state='processing' and lease_until < now()))
-            and (lease_until is null or lease_until < now())
+            or (state='processing' and (lease_until is null or lease_until < now())))
           order by available_at asc, created_at asc
           for update skip locked limit ${boundedBatch}
         )
