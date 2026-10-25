@@ -178,7 +178,7 @@ export function operationRequestHash(review: ReviewState): string {
 }
 
 export function validatePreparedSteps(steps: ProviderDispatchStep[], kind: OperationKind = "create_paused"): ProviderDispatchStep[] {
-  if (steps.length < 1 || steps.length > 1_101)
+  if (steps.length < 1 || steps.length > 1_601)
     throw new Error("Provider returned an unsupported operation step count.");
   const ordered = [...steps].sort((a, b) => a.ordinal - b.ordinal);
   const keys = new Set<string>();
@@ -241,10 +241,34 @@ export function validatePausedProviderPlan(snapshot: CampaignSnapshot, steps: Pr
       providerKey: adSetKey, localId: set.id, parentLocalId: campaign.id,
     });
     for (const ad of set.ads) {
+      const imageKey = `image:${ad.id}`;
+      if (ad.creativeAsset) {
+        if (!ad.creativeReference || !ad.creativeVersion || !/^[a-f0-9]{64}$/i.test(ad.creativeAsset.checksumSha256) || !Number.isSafeInteger(ad.creativeAsset.measuredBytes) || ad.creativeAsset.measuredBytes <= 0)
+          throw new Error("Paused image upload must bind an approved immutable Creative asset manifest.");
+        expected.push({
+          ordinal: ordinal++, kind: "image_upload", method: "POST", path: `${accountId}/adimages`,
+          body: {
+            workspaceId: campaign.workspaceId,
+            assetId: ad.creativeReference,
+            assetVersion: ad.creativeVersion,
+            assetChecksum: ad.creativeAsset.checksumSha256,
+            contentType: ad.creativeAsset.mimeType,
+            byteSize: String(ad.creativeAsset.measuredBytes),
+          },
+          providerKey: imageKey, localId: ad.id,
+        });
+      }
       const creativeKey = `creative:${ad.id}`;
       expected.push({
         ordinal: ordinal++, kind: "ad_creative", method: "POST", path: `${accountId}/adcreatives`,
-        body: { name: ad.name, object_story_spec: { kind: "json", value: { page_id: ad.pageId, link_data: { image_hash: ad.providerImageHash, message: ad.message, link: ad.destinationUrl } } } },
+        body: {
+          name: ad.name,
+          object_story_spec: {
+            kind: "json",
+            value: { page_id: ad.pageId, link_data: { image_hash: ad.creativeAsset ? "" : ad.providerImageHash, message: ad.message, link: ad.destinationUrl } },
+            ...(ad.creativeAsset ? { references: [{ path: ["link_data", "image_hash"], providerKey: imageKey }] } : {}),
+          },
+        },
         providerKey: creativeKey, localId: ad.id,
       });
       expected.push({
@@ -279,4 +303,14 @@ export function validateActivationProviderPlan(
   if (stableJson(actualAds) !== stableJson(expectedAds) || stableJson(ordered) !== stableJson(expected))
     throw new Error("Activation plan must contain status-only requests matching the exact reviewed hierarchy.");
   return ordered;
+}
+
+/** Extract the provider campaign ID from immutable accepted-hierarchy evidence. */
+export function remoteCampaignIdFromExpected(expected: unknown): string {
+  if (!expected || typeof expected !== "object" || Array.isArray(expected))
+    throw new Error("Activation review is missing the accepted remote hierarchy.");
+  const campaignId = (expected as Record<string, unknown>).campaignId;
+  if (typeof campaignId !== "string" || !/^[1-9][0-9]{0,63}$/.test(campaignId))
+    throw new Error("Activation review is missing a valid accepted remote campaign ID.");
+  return campaignId;
 }

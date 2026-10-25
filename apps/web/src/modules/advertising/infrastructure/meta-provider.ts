@@ -39,6 +39,7 @@ export type MetaReadyImageReader = {
     assetChecksum: string;
     contentType: "image/jpeg" | "image/png" | "image/webp";
     byteSize: number;
+    signal?: AbortSignal;
   }): Promise<Uint8Array>;
 };
 
@@ -79,7 +80,7 @@ type MetaRemoteObject = MetaId & {
     object_story_spec?: Record<string, unknown>;
   };
 };
-type MetaReadBudget = { requests: number; deadline: number };
+type MetaReadBudget = { requests: number; deadline: number; signal?: AbortSignal };
 type MetaListKind = "ad_set" | "ad";
 const MAX_HIERARCHY_READ_REQUESTS = 150;
 const MAX_HIERARCHY_READ_MS = 90_000;
@@ -101,6 +102,7 @@ export function createMetaProvider(
   const call = async (
     token: string,
     step: { method: "POST"; path: string; body: Record<string, string> },
+    signal?: AbortSignal,
   ) => {
     if (!configured) throw new Error("Meta integration unavailable");
     const url = new URL(
@@ -116,7 +118,7 @@ export function createMetaProvider(
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: form,
       cache: "no-store",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: combineSignal(signal, REQUEST_TIMEOUT_MS),
     });
   };
 
@@ -491,13 +493,17 @@ export function createMetaProvider(
       token,
       expected,
       statuses = pausedHierarchyStatuses(expected),
+      signal,
     ) {
       const observedAt = new Date().toISOString();
       const blockers: Array<{ code: string; message: string }> = [];
       const budget: MetaReadBudget = {
         requests: 0,
         deadline: Date.now() + MAX_HIERARCHY_READ_MS,
+        signal,
       };
+      if (signal?.aborted)
+        return failedInspection(observedAt, null, [{ code: "deadline_exceeded", message: "The bounded verification window expired." }]);
       if (!validHierarchyStatuses(expected, statuses))
         return failedInspection(observedAt, null, [
           {
@@ -962,7 +968,10 @@ export function createMetaProvider(
             context, assetId, assetVersion, assetChecksum,
             contentType: contentType as "image/jpeg" | "image/png" | "image/webp",
             byteSize,
+            signal: context.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
           });
+          if (context.signal?.aborted)
+            return { state: "rejected", safeError: "The bounded worker window ended before Meta image upload." };
           if (bytes.byteLength !== byteSize || createHash("sha256").update(bytes).digest("hex") !== assetChecksum.toLowerCase())
             return { state: "rejected", safeError: "Creative bytes no longer match the reviewed immutable image manifest." };
           const ext = contentType === "image/jpeg" ? "jpg" : contentType === "image/png" ? "png" : "webp";
@@ -974,11 +983,12 @@ export function createMetaProvider(
           form.append("filename", new Blob([imageBuffer], { type: contentType }), filename);
           form.append("access_token", token);
           form.append("appsecret_proof", proof(token));
+          const uploadSignal = context.signal ? AbortSignal.any([context.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS);
           const response = await transport(url, {
             method: "POST",
             body: form,
             cache: "no-store",
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            signal: uploadSignal,
           });
           const payload = await safeJson(response);
           if (!response.ok)
@@ -991,7 +1001,9 @@ export function createMetaProvider(
           return { state: "confirmed", providerId: hash };
         }
         const resolved = resolvePathAndBody(step, remoteIds);
-        const response = await call(token, resolved);
+        if (context?.signal?.aborted)
+          return { state: "rejected", safeError: "The bounded worker window ended before Meta dispatch." };
+        const response = await call(token, resolved, context?.signal);
         const payload = await safeJson(response);
         if (!response.ok)
           return {
@@ -1611,11 +1623,18 @@ function dedupeIssues(issues: FieldIssue[]): FieldIssue[] {
   ];
 }
 function consumeReadBudget(budget: MetaReadBudget): AbortSignal | null {
+  if (budget.signal?.aborted) return null;
   const remaining = budget.deadline - Date.now();
   if (budget.requests >= MAX_HIERARCHY_READ_REQUESTS || remaining <= 0)
     return null;
   budget.requests += 1;
-  return AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, remaining));
+  const timeout = AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, remaining));
+  return budget.signal ? AbortSignal.any([budget.signal, timeout]) : timeout;
+}
+
+function combineSignal(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 function listFields(kind: MetaListKind): string {
   return kind === "ad_set"

@@ -44,11 +44,52 @@ type CampaignDetail = Campaign & {
   account: { id: string; name: string; currency: string; minorUnitExponent: number; providerTimezone: string; state: string } | null;
 };
 
-function toLocalDateTime(iso: string): string {
+function zonedParts(epochMs: number, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(epochMs));
+  const get = (key: string) => Number(parts.find((part) => part.type === key)?.value);
+  return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour"), minute: get("minute"), second: get("second") };
+}
+
+function toZonedDateTimeLocal(iso: string, timeZone: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return "";
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
+  const p = zonedParts(date.getTime(), timeZone);
+  return `${String(p.year).padStart(4, "0")}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}T${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+}
+
+function localDateTimeToIso(value: string, timeZone: string): string | null {
+  if (!value) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) throw new Error("Choose a valid local date and time.");
+  const [, y, mo, d, h, mi] = match;
+  const target = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi));
+  const check = new Date(target);
+  if (check.getUTCFullYear() !== Number(y) || check.getUTCMonth() + 1 !== Number(mo) || check.getUTCDate() !== Number(d) || check.getUTCHours() !== Number(h) || check.getUTCMinutes() !== Number(mi))
+    throw new Error("Choose a valid local date and time.");
+  const offsetAt = (instant: number) => {
+    const p = zonedParts(instant, timeZone);
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - instant;
+  };
+  const offsets = new Set([-36, -12, 0, 12, 36].map((hours) => offsetAt(target + hours * 3_600_000)));
+  const candidates = [...offsets]
+    .map((offset) => target - offset)
+    .filter((instant) => {
+      const p = zonedParts(instant, timeZone);
+      return p.year === Number(y) && p.month === Number(mo) && p.day === Number(d) && p.hour === Number(h) && p.minute === Number(mi) && p.second === 0;
+    });
+  const unique = [...new Set(candidates)];
+  if (unique.length === 0) throw new Error("That local time does not exist in the selected timezone because of a clock change.");
+  if (unique.length > 1) throw new Error("That local time occurs twice in the selected timezone. Choose a different time to avoid ambiguity.");
+  return new Date(unique[0]!).toISOString();
 }
 
 export function PaidAdvertisingSettings() {
@@ -130,9 +171,10 @@ export function PaidAdvertisingSettings() {
         setBudgetAmount(row.amountMinor && row.currency ? formatMinorUnits(row.amountMinor, row.account?.minorUnitExponent ?? 2) : "");
         setBudgetMode(row.budgetMode ?? "daily");
         setBudgetCurrency(row.account?.currency ?? row.currency ?? "USD");
-        setStartsAt(row.startsAt ? toLocalDateTime(row.startsAt) : "");
-        setEndsAt(row.endsAt ? toLocalDateTime(row.endsAt) : "");
-        setTimezone(row.displayTimezone ?? row.account?.providerTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
+        const zone = row.displayTimezone ?? row.account?.providerTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+        setTimezone(zone);
+        setStartsAt(row.startsAt ? toZonedDateTimeLocal(row.startsAt, zone) : "");
+        setEndsAt(row.endsAt ? toZonedDateTimeLocal(row.endsAt, zone) : "");
       }
     }).catch((error) => {
       if (!current) return;
@@ -153,9 +195,10 @@ export function PaidAdvertisingSettings() {
     setBudgetAmount(row.amountMinor && row.currency ? formatMinorUnits(row.amountMinor, row.account?.minorUnitExponent ?? 2) : "");
     setBudgetMode(row.budgetMode ?? "daily");
     setBudgetCurrency(row.account?.currency ?? row.currency ?? "USD");
-    setStartsAt(row.startsAt ? toLocalDateTime(row.startsAt) : "");
-    setEndsAt(row.endsAt ? toLocalDateTime(row.endsAt) : "");
-    setTimezone(row.displayTimezone ?? row.account?.providerTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
+    const zone = row.displayTimezone ?? row.account?.providerTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+    setTimezone(zone);
+    setStartsAt(row.startsAt ? toZonedDateTimeLocal(row.startsAt, zone) : "");
+    setEndsAt(row.endsAt ? toZonedDateTimeLocal(row.endsAt, zone) : "");
   };
 
   function createDraft(event: FormEvent<HTMLFormElement>) {
@@ -283,6 +326,15 @@ export function PaidAdvertisingSettings() {
       return;
     }
     const currency = detail.account?.currency ?? (hasAmount ? budgetCurrency.trim().toUpperCase() : null);
+    let startsAtIso: string | null;
+    let endsAtIso: string | null;
+    try {
+      startsAtIso = localDateTimeToIso(startsAt, timezone);
+      endsAtIso = localDateTimeToIso(endsAt, timezone);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Choose an unambiguous time in the selected timezone.");
+      return;
+    }
     startTransition(async () => {
       try {
         await requestRef.current<Campaign>(
@@ -295,8 +347,8 @@ export function PaidAdvertisingSettings() {
                 budgetMode: hasAmount ? budgetMode : null,
                 amount: hasAmount ? budgetAmount.trim() : null,
                 currency,
-                startsAt: startsAt ? new Date(startsAt).toISOString() : null,
-                endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+                startsAt: startsAtIso,
+                endsAt: endsAtIso,
                 timezone: timezone.trim() || null,
                 acknowledgeBudgetClear,
               },

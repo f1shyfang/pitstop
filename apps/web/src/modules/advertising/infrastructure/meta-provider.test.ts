@@ -399,6 +399,35 @@ describe("Meta Marketing API adapter", () => {
     expect(result).toEqual({ state: "confirmed", providerId: "aabbccddeeff0011" });
   });
 
+  it("does not send image bytes when the worker deadline expires during the private read", async () => {
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0x00, 0x01]);
+    const checksum = createHash("sha256").update(bytes).digest("hex");
+    const creativeSnapshot = structuredClone(snapshot);
+    creativeSnapshot.adSets[0]!.ads[0]!.providerImageHash = null;
+    creativeSnapshot.adSets[0]!.ads[0]!.creativeAsset = {
+      checksumSha256: checksum,
+      mimeType: "image/jpeg",
+      measuredBytes: bytes.byteLength,
+      width: 1,
+      height: 1,
+    };
+    const controller = new AbortController();
+    const transport = vi.fn(async () => Response.json({ images: {} }));
+    const reader = { readReadyImage: vi.fn(async () => { controller.abort(); return bytes; }) };
+    const provider = createMetaProvider({ appId: "app-id", appSecret: "app-secret" }, transport, reader);
+    const step = provider.buildPausedSteps(creativeSnapshot).find((item) => item.kind === "image_upload")!;
+    const context = {
+      workspaceId: snapshot.campaign.workspaceId,
+      initiatorUserId: "00000000-0000-4000-8000-000000000007",
+      operationId: "00000000-0000-4000-8000-000000000008",
+      serviceCapability: { purpose: "advertising.jobs.run" } as ServiceCapability,
+      signal: controller.signal,
+    };
+    const result = await provider.dispatchStep("secret-token", step, new Map(), context);
+    expect(result).toMatchObject({ state: "rejected" });
+    expect(transport).not.toHaveBeenCalled();
+  });
+
   it("substitutes provider references structurally and preserves literal template-like copy", async () => {
     const creativeSnapshot = structuredClone(snapshot);
     creativeSnapshot.adSets[0]!.ads[0]!.name = "Get {{offer}} today";

@@ -52,6 +52,7 @@ export type RunnerAuthorization = (input: {
   dependencyVersions?: Record<string, unknown>;
   accountRevision: number;
   connectionRevision: number;
+  signal: AbortSignal;
 }) => Promise<{ allowed: boolean; token?: string; safeReason?: string }>;
 
 export type PausedVerification = (input: {
@@ -60,6 +61,7 @@ export type PausedVerification = (input: {
   snapshot: CampaignSnapshot;
   dependencyVersions?: Record<string, unknown>;
   providerIds: ReadonlyMap<string, string>;
+  signal: AbortSignal;
 }) => Promise<{ confirmedPaused: boolean; safeReason?: string; evidence?: Record<string, unknown> }>;
 
 export type ActivationVerification = (input: {
@@ -68,18 +70,21 @@ export type ActivationVerification = (input: {
   token: string;
   completedStepOrdinals: number[];
   nextStep: RunnerStep;
+  signal: AbortSignal;
 }) => Promise<{ eligible: boolean; safeReason?: string; evidence?: Record<string, unknown> }>;
 
 export type ActivatedVerification = (input: {
   operation: RunnerOperation;
   provider: AdvertisingProvider;
   token: string;
+  signal: AbortSignal;
 }) => Promise<{ confirmedActive: boolean; safeReason?: string; evidence?: Record<string, unknown> }>;
 
 export type ReadOnlyReconciliation = (input: {
   operation: RunnerOperation;
   provider: AdvertisingProvider;
   token: string;
+  signal: AbortSignal;
 }) => Promise<{
   state: "accepted" | "no_effect" | "unresolved" | "manual_resolution_required";
   safeReason?: string;
@@ -97,7 +102,7 @@ export type RunnerInput = {
   verifyActivation?: ActivationVerification;
   verifyActivated?: ActivatedVerification;
   reconcile?: ReadOnlyReconciliation;
-  dispatchContext?: (operation: RunnerOperation) => ProviderDispatchContext;
+  dispatchContext?: (operation: RunnerOperation, signal: AbortSignal) => ProviderDispatchContext;
   workerId: string;
   now?: () => Date;
   maxOperations?: number;
@@ -114,6 +119,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
   const startedAt = now().getTime();
   const maxOps = Math.max(1, Math.min(input.maxOperations ?? MAX_RUN_OPERATIONS, MAX_RUN_OPERATIONS));
   const maxMs = Math.max(1, Math.min(input.maxDurationMs ?? MAX_RUN_MS, MAX_RUN_MS));
+  const deadlineSignal = AbortSignal.timeout(maxMs);
   const results: Array<{ operationId: string; state: string; detail?: string }> = [];
 
   for (let count = 0; count < maxOps && now().getTime() - startedAt < maxMs; count += 1) {
@@ -130,6 +136,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       campaignId: operation.campaignId, operationId: operation.id, snapshot,
       dependencyVersions: operation.dependencyVersions,
       accountRevision: operation.accountRevision, connectionRevision: operation.connectionRevision,
+      signal: deadlineSignal,
     });
     if (!auth.allowed || !auth.token) {
       if (operation.reconciliationOnly) {
@@ -154,7 +161,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
         results.push({ operationId: operation.id, state: "manual_resolution_required" });
         continue;
       }
-      const result = await input.reconcile({ operation, provider: input.provider, token: auth.token });
+      const result = await input.reconcile({ operation, provider: input.provider, token: auth.token, signal: deadlineSignal });
       if (result.state === "accepted") {
         await input.repository.finish({ operation, workerId: input.workerId, state: "accepted", outcome: { reconciled: true, evidence: result.evidence ?? null }, now: now() });
         results.push({ operationId: operation.id, state: "accepted" });
@@ -198,6 +205,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
         campaignId: operation.campaignId, operationId: operation.id, snapshot,
         dependencyVersions: operation.dependencyVersions,
         accountRevision: operation.accountRevision, connectionRevision: operation.connectionRevision,
+        signal: deadlineSignal,
       });
       if (!fresh.allowed || !fresh.token) {
         await input.repository.finish({ operation, workerId: input.workerId, state: priorEffect ? "reconciliation_required" : "rejected", outcome: { reason: fresh.safeReason ?? "Fresh dispatch check failed.", priorEffect }, safeError: fresh.safeReason ?? "Authorization or a launch prerequisite changed.", now: now() });
@@ -217,6 +225,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
           operation, provider: input.provider, token: fresh.token,
           completedStepOrdinals: operation.steps.filter((candidate) => candidate.state === "confirmed").map((candidate) => candidate.ordinal),
           nextStep: step,
+          signal: deadlineSignal,
         });
         if (!eligibility?.eligible) {
           const safeError = eligibility?.safeReason ?? "Fresh hierarchy, status, budget, schedule or dependency verification failed.";
@@ -232,6 +241,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
             campaignId: operation.campaignId, operationId: operation.id, snapshot,
             dependencyVersions: operation.dependencyVersions,
             accountRevision: operation.accountRevision, connectionRevision: operation.connectionRevision,
+            signal: deadlineSignal,
           })
         : fresh;
       if (!boundaryAuth.allowed || !boundaryAuth.token) {
@@ -265,7 +275,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       }
       let response: ProviderStepResult;
       try {
-        response = await input.provider.dispatchStep(dispatchToken, step.request, providerIds, input.dispatchContext?.(operation));
+        response = await input.provider.dispatchStep(dispatchToken, step.request, providerIds, input.dispatchContext?.(operation, deadlineSignal));
       } catch {
         // A thrown transport error has unknown effect. It is never a retry signal.
         response = { state: "unknown", safeError: "Provider response was not received; reconcile before further writes." };
@@ -297,7 +307,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
     }
     if (stopped) continue;
     if (operation.kind === "activate") {
-      const verification = await input.verifyActivated?.({ operation, provider: input.provider, token: auth.token });
+      const verification = await input.verifyActivated?.({ operation, provider: input.provider, token: auth.token, signal: deadlineSignal });
       if (now().getTime() - startedAt >= maxMs || !verification?.confirmedActive) {
         await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: verification?.safeReason ?? "Complete active hierarchy readback is missing.", evidence: verification?.evidence ?? null }, safeError: verification?.safeReason ?? "Activation outcome requires read-only reconciliation.", now: now() });
         results.push({ operationId: operation.id, state: "reconciliation_required" });
@@ -307,7 +317,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       results.push({ operationId: operation.id, state: "accepted" });
       continue;
     }
-    const verification = await input.verifyPaused({ provider: input.provider, token: auth.token, snapshot: snapshot as CampaignSnapshot, dependencyVersions: operation.dependencyVersions, providerIds });
+    const verification = await input.verifyPaused({ provider: input.provider, token: auth.token, snapshot: snapshot as CampaignSnapshot, dependencyVersions: operation.dependencyVersions, providerIds, signal: deadlineSignal });
     if (now().getTime() - startedAt >= maxMs || !verification.confirmedPaused) {
       await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: verification.safeReason ?? "Paused hierarchy verification did not confirm exact membership and status.", evidence: verification.evidence ?? null }, safeError: verification.safeReason ?? "Provider acceptance and paused status are not fully verified.", now: now() });
       results.push({ operationId: operation.id, state: "reconciliation_required" });
