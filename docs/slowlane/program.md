@@ -48,6 +48,8 @@ Do not migrate the current production database during development. Use a verifie
 
 Verified driver landmines: custom raw-SQL bridges must preserve arrays as one explicit parameter rather than Drizzle expression-list interpolation, encode JS Date values through proper timestamp encoders or validated ISO strings, and test JSON shape through the real postgres.js/Drizzle path. In-memory/PGlite passes cannot establish native parameter serialization. Exact source findings and regressions are recorded in verification/root-review-ledger.md and native-checkpoints.md.
 
+Measured cloud test resource policy: multiple domains observed8GiB cgroup limit/~7.3GiB used and killed PGlite/Vitest processes. Root now owns sequential heavy database verification locally. Cloud lanes defer new full PGlite batches, keep code/review/light tests moving, publish exact source/test commands and never kill another lane's processes. A killed/skipped run is not a pass. Root may grant a focused heavy run when needed; no human approval wait. This changes test scheduling, not acceptance criteria.
+
 Open questions: exact external providers and credentials are not supplied; inspect existing safe configuration names and use explicit configuration requirements. Preserve current auth provider. Report provider-dependent acceptance criteria as blocked rather than simulated complete.
 
 ## Running log

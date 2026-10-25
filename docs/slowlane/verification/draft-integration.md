@@ -1,0 +1,56 @@
+# Draft source integration checkpoint
+
+Status: mechanical draft integration only. This is not a formal restack, domain approval, migration generation, or final verification. Checkout: `MichaelF/slowlane-integration-draft`.
+
+## Integrated source pins
+
+Merged in the requested dependency order, preserving the commits as merge parents:
+
+| Domain | Pinned commit |
+| --- | --- |
+| Billing | `07d549c0efaa954ed577a908e868452aafdced94` |
+| Brand | `6b2f60ff583ae07f59d4849697a2edc6d5c6fc71` |
+| Intelligence | `d0d54f95176fed866ff009334e5cb359ea08807c` |
+| Planning | `5c7a45591e543ed53d56ac22f9b4211c724d4c80` |
+| Creative | `1b91bdcbd2ca62bc433fdd8b0cea11093eaeb7ea` |
+| Publishing | `bec339717048e5f61ba1007687772dba15a8f137` |
+| Advertising | `cee964ea6c4a072953e7c3a69bab05a2ac9bdb67` |
+| Performance | `fb59d8b78fe88e243d33dd82ec4d5c84f395afa3` |
+| Provisioning | `40093735dfa584d7c934aefa72ed14df9de88c4d` |
+
+No moving tips were fetched. The integration branch also retains the Identity and root commits from its supplied base.
+
+## Mechanical resolutions
+
+- `fastlane/app.tsx`: kept Identity's provider, workspace selector, actor identity, loading/error states, and content wrapper. Kept Billing's sidebar billing status, retained Planning's Home, Composer, Thread, and workspace workflows, and preserved Performance's Home summary import. The account menu now shows the authenticated actor/workspace with billing marked unavailable rather than the base fixture credit balance. Aligned the wrapper's Thread prop with Planning's `threadId` API.
+- `fastlane/brand.tsx`: retained Brand profile/product workspaces, Intelligence's Competitors entry, and Creative's workspace-scoped media upload implementation. Removed imports left unused by replacing the fixture profile/media components.
+- `fastlane/settings.tsx`: retained Identity's Account/Workspaces/Members/Activity/Language/Notifications components and Planning's Agent/PostChoices/PostLabels settings. Integrated Publishing's `ConnectionsClient` and Provisioning's `WarmedPanel` through their assigned settings sections.
+- `fastlane/strategy.tsx`: retained Planning's Strategy/Planner implementation and routed Calendar to Publishing's `CalendarClient`; restored the Planning `Empty` component import.
+- `fastlane/extras.tsx`: retained both Intelligence Radar and Performance Analytics branches.
+- Merged package manifests, worker scripts, and dependencies. Added the already-imported `@aws-sdk/s3-presigned-post` dependency at `^3.1156.0`; ran real `pnpm install` successfully. Vitest keeps the shared `@` and `server-only` aliases with portable `fileURLToPath` paths. Test-only `server-only.ts` remains an empty module with its explanatory comment.
+- Resolved all Git conflict markers. No domain business implementation was changed to mask type errors.
+
+## Migration metadata
+
+The canonical Drizzle journal and snapshots were left as inherited from the root/Identity base. The journal has entries only through `0002_identity_foundation`; snapshots exist only for `0000` through `0002`. Canonical SQL files exist for `0003_brand` and `0005` through `0011`, while Intelligence's `0004_intelligence.sql` is under `src/modules/intelligence/infrastructure/migrations/`, not `apps/web/drizzle/`. No journal entries or snapshots were invented and migration generation was not represented as successful. Root needs to perform the ordered migration metadata integration.
+
+## Full typecheck
+
+The initial typecheck runs set `UNPOOLED`, which is not the variable read by the app. After confirming the configuration expects `DATABASE_URL_UNPOOLED`, reran with both URLs set explicitly: `env DATABASE_URL=postgres://mf@localhost:5432/slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/slowlane_backend_20261025 pnpm --filter @repo/web typecheck`. Next route type generation succeeded. The remaining TypeScript failures are all in Creative:
+
+- `creative/application/media-service.test.ts`: storage mock still returns the previous `uploadHeaders` shape instead of `uploadMethod`/`uploadFields`; repository mock lacks `createIntent`, `markReserved`, `markUploadStaging`, `recordVerified`, and additional methods; quota mock lacks `lookup`.
+- `creative/infrastructure/media/media-runtime.ts`: a call supplies one argument to a zero-argument function.
+- `creative/infrastructure/media/postgres-media-repository.ts`: `MediaInspection` is not defined/imported.
+- `creative/infrastructure/media/s3-private-storage.ts`: an `async` modifier is syntactically invalid at the `putImmutable` object member (line 147).
+- `creative/presentation/media-handlers.ts`: the repository object supplied to the handler factory lacks the newer `MediaUploadRepository` methods listed above.
+
+After adding the declared S3 presigned-post dependency, there are no unresolved module errors. The prior Identity/Planning/Provisioning UI call-site errors are gone. No provider credentials or database operations were used.
+
+## Focused checks and final state
+
+- `pnpm install`: passed; lockfile is current.
+- Focused Biome check on the five integrated `fastlane` files: no errors, one `noImgElement` warning in Creative's media preview at `brand.tsx:241`.
+- Focused `git diff --check` on those five UI files: passed. A whole-branch whitespace check reports trailing whitespace/extra EOF blank lines in pinned Billing docs and Billing/Creative/Advertising source files; those domain files were left unchanged.
+- No tests or provider-backed checks were run.
+
+The integrated source checkpoint before adding this report was `cda7e56911b46df9652179610360ce60e5ad9d3c`. The report was committed separately as `4ef181aed3e15230557b448fbbda7d13f028b02c`; that is the current final HEAD, with a clean working tree. The merge history and source pins are available locally for independent mechanical review.

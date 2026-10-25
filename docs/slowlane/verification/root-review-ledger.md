@@ -1,5 +1,11 @@
 # Root independent review ledger
 
+## Mechanical all-domain draft integration
+
+Luna6 high draft_program_integration assembled Identity871df15 plus nine exact published domain pins in isolated /tmp/slowlane-program-integration-20261025, branch MichaelF/slowlane-integration-draft. Source checkpoint cda7e569, report4ef181a, correction-only report headf4f989a. Real dependencies installed; intended typecheck rerun with DATABASE_URL and DATABASE_URL_UNPOOLED both explicit localhost. Next typegen passes; seven Creative compile-error groups remain. Journal/snapshots still only through Identity and Intelligence0004 nested, disclosed and assigned, not fabricated.
+
+Fresh independent Sol6.1 medium draft_integration_review: scoped PASS, no verified mechanical preservation regressions. Module trees match source pins and owned UI regions/dependencies preserved. Advertising settings/Performance consent/Billing settings wiring absent in upstream pins remain upstream obligations. No final domain/runtime/migration approval implied. Full exact pins and resolution decisions in draft-integration.md.
+
 ## Native raw-Date serialization audit
 
 Independent Sol6.1 medium dependency_binding_audit reproduced installed Drizzle/postgres.js prepare:false raw-Date failure on isolated PostgreSQL: ERR_INVALID_ARG_TYPE. Casts do not fix client serialization. Concrete assigned findings:
