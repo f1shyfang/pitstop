@@ -55,6 +55,14 @@ export async function requireWorkspace(
 ): Promise<WorkspaceContext> {
   return getDb().transaction((tx) => check(tx, actor, id, required));
 }
+export async function requireWorkspaceInTransaction(
+  tx: AppTx,
+  actor: Actor,
+  id: string,
+  required: "member" | "owner" = "member",
+): Promise<WorkspaceContext> {
+  return check(tx, actor, id, required, true);
+}
 export async function withWorkspaceMutation<T>(
   actor: Actor,
   id: string,
