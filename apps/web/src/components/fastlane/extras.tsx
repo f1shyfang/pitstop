@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { HomeSummary } from "@/modules/performance/client/HomeSummary";
+import { AnalyticsDashboard } from "@/modules/performance/client/AnalyticsDashboard";
 import { Competitors } from "./brand";
 import { Button, Empty, Icon, Modal, PageHeader, Pills, useStored } from "./ui";
 export function Extras({
@@ -55,7 +55,7 @@ export function Extras({
           title="Analytics"
           description="Verified performance observations, coverage and source availability."
         />
-        <HomeSummary />
+        <AnalyticsDashboard />
       </div>
     );
   if (path === "/refer")

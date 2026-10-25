@@ -53,7 +53,7 @@ export interface PerformanceProviderPort {
 export interface PerformanceImportAuthorityPort {
   authorize(
     request: Request,
-    operation: "conversions" | "touchpoints",
+    operation: "conversions" | "touchpoints" | "adjustments",
   ): Promise<{
     context: PerformanceActorContext;
     sourceId: string;

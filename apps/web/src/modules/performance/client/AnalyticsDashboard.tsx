@@ -1,0 +1,447 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useWorkspace } from "@/components/providers/workspace-provider";
+import {
+  type AnalyticsSummary,
+  defaultRange,
+  usePerformanceRequest,
+} from "./api";
+
+type Conversion = {
+  source_event_id: string;
+  conversion_type: "signup" | "purchase";
+  occurred_at: string;
+  amount_minor: string | null;
+  currency: string | null;
+  adjustment_minor: string;
+  net_amount_minor: string | null;
+  attribution_state:
+    | "attributed"
+    | "unattributed"
+    | "unknown_history"
+    | "disabled";
+};
+type Learning = {
+  id: string;
+  status: string;
+  platform: string;
+  dimension: string;
+  suggestion?: string;
+};
+type Decision = {
+  id: string;
+  state: string;
+  version: number;
+  learning_id: string;
+};
+const platforms = [
+  "all",
+  "meta",
+  "youtube",
+  "instagram",
+  "tiktok",
+  "linkedin",
+] as const;
+
+export function AnalyticsDashboard() {
+  const request = usePerformanceRequest();
+  const workspace = useWorkspace();
+  const requestRef = useRef(request);
+  requestRef.current = request;
+  const generation = workspace.generation;
+  const generationRef = useRef(generation);
+  generationRef.current = generation;
+  const [days, setDays] = useState(28);
+  const [platform, setPlatform] = useState<(typeof platforms)[number]>("all");
+  const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
+  const [conversions, setConversions] = useState<Conversion[] | null>(null);
+  const [learnings, setLearnings] = useState<Learning[] | null>(null);
+  const [decisions, setDecisions] = useState<Decision[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setSummary(null);
+      setConversions(null);
+      setLearnings(null);
+      setDecisions(null);
+      setError(null);
+      const range = defaultRange(days);
+      const search = new URLSearchParams(range);
+      if (platform !== "all") search.set("platform", platform);
+      const conversionSearch = new URLSearchParams(range);
+      try {
+        const [nextSummary, nextConversions, nextLearnings, nextDecisions] =
+          await Promise.all([
+            requestRef.current<AnalyticsSummary>(
+              `/api/workspaces/:workspaceId/performance/analytics?${search}`,
+              { signal },
+            ),
+            requestRef.current<Conversion[]>(
+              `/api/workspaces/:workspaceId/performance/conversions?${conversionSearch}`,
+              { signal },
+            ),
+            requestRef.current<Learning[]>(
+              "/api/workspaces/:workspaceId/performance/learnings",
+              { signal },
+            ),
+            requestRef.current<Decision[]>(
+              "/api/workspaces/:workspaceId/performance/decisions",
+              { signal },
+            ),
+          ]);
+        if (generationRef.current !== generation) return;
+        setSummary(nextSummary);
+        setConversions(nextConversions);
+        setLearnings(nextLearnings);
+        setDecisions(nextDecisions);
+      } catch (reason) {
+        if (signal?.aborted || generationRef.current !== generation) return;
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : "Analytics could not be loaded",
+        );
+      } finally {
+        if (generationRef.current === generation && !signal?.aborted)
+          setLoading(false);
+      }
+    },
+    [days, platform, generation],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setSummary(null);
+    setConversions(null);
+    setLearnings(null);
+    setDecisions(null);
+    setError(null);
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
+
+  async function recomputeLearning() {
+    if (platform === "all") return;
+    const generationAtStart = generation;
+    setBusy(true);
+    setActionMessage("");
+    try {
+      const range = defaultRange(days);
+      await requestRef.current(
+        "/api/workspaces/:workspaceId/performance/learnings",
+        {
+          method: "POST",
+          body: JSON.stringify({ ...range, platform, dimension: "campaignId" }),
+        },
+      );
+      if (generationRef.current === generationAtStart) {
+        setActionMessage("Learning evidence refreshed.");
+        await load();
+      }
+    } catch (reason) {
+      if (generationRef.current === generationAtStart)
+        setActionMessage(
+          reason instanceof Error ? reason.message : "Learning refresh failed",
+        );
+    } finally {
+      if (generationRef.current === generationAtStart) setBusy(false);
+    }
+  }
+
+  async function propose(learningId: string) {
+    const generationAtStart = generation;
+    setBusy(true);
+    setActionMessage("");
+    try {
+      await requestRef.current(
+        "/api/workspaces/:workspaceId/performance/decisions",
+        {
+          method: "POST",
+          body: JSON.stringify({ learningId }),
+        },
+      );
+      if (generationRef.current === generationAtStart) {
+        setActionMessage("Decision proposal created.");
+        await load();
+      }
+    } catch (reason) {
+      if (generationRef.current === generationAtStart)
+        setActionMessage(
+          reason instanceof Error ? reason.message : "Proposal failed",
+        );
+    } finally {
+      if (generationRef.current === generationAtStart) setBusy(false);
+    }
+  }
+
+  async function decide(decision: Decision, state: "accepted" | "dismissed") {
+    const generationAtStart = generation;
+    setBusy(true);
+    setActionMessage("");
+    try {
+      await requestRef.current(
+        `/api/workspaces/:workspaceId/performance/decisions/${decision.id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ state, expectedVersion: decision.version }),
+        },
+      );
+      if (generationRef.current === generationAtStart) {
+        setActionMessage(
+          state === "accepted"
+            ? "Recommendation acknowledged."
+            : "Proposal dismissed.",
+        );
+        await load();
+      }
+    } catch (reason) {
+      if (generationRef.current === generationAtStart)
+        setActionMessage(
+          reason instanceof Error ? reason.message : "Decision update failed",
+        );
+    } finally {
+      if (generationRef.current === generationAtStart) setBusy(false);
+    }
+  }
+
+  return (
+    <div className="section-space">
+      <section
+        className="surface"
+        aria-labelledby="performance-analytics-title"
+      >
+        <div className="split-heading">
+          <div>
+            <h2 id="performance-analytics-title">Observed performance</h2>
+            <p className="muted">
+              Provider evidence only. Incomplete coverage stays unknown.
+            </p>
+          </div>
+          <div className="inline">
+            <label>
+              Range{" "}
+              <select
+                value={days}
+                onChange={(event) => setDays(Number(event.target.value))}
+              >
+                <option value={7}>7 days</option>
+                <option value={28}>28 days</option>
+                <option value={90}>90 days</option>
+                <option value={366}>366 days</option>
+              </select>
+            </label>
+            <label>
+              Platform{" "}
+              <select
+                value={platform}
+                onChange={(event) =>
+                  setPlatform(event.target.value as (typeof platforms)[number])
+                }
+              >
+                {platforms.map((item) => (
+                  <option key={item} value={item}>
+                    {item === "all" ? "All platforms" : item}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="button"
+              type="button"
+              disabled={loading}
+              onClick={() => void load()}
+            >
+              {loading ? "Loading…" : "Refresh"}
+            </button>
+          </div>
+        </div>
+        {error ? (
+          <p role="status">{error}</p>
+        ) : !summary ? (
+          <p role="status">
+            {loading ? "Loading verified observations…" : "No analytics data."}
+          </p>
+        ) : (
+          <>
+            <div className="referral-totals">
+              {summary.totals.map((item) => (
+                <div key={item.metric}>
+                  <h3>{item.metric}</h3>
+                  <strong>{item.value ?? "—"}</strong>
+                  <p>
+                    {item.value === null
+                      ? (item.reason ?? "Coverage is incomplete")
+                      : "Verified total"}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <p className="muted">
+              Range {new Date(summary.range.from).toLocaleDateString()}–
+              {new Date(summary.range.to).toLocaleDateString()} ·{" "}
+              {summary.completeness} · {summary.freshness}
+            </p>
+            <p className="muted">
+              Coverage:{" "}
+              {summary.coverage
+                .map((item) => `${item.metric}: ${item.state}`)
+                .join(" · ") || "No source coverage"}
+            </p>
+            <div className="inline">
+              {(summary.capabilities ?? []).map((item) => (
+                <span key={item.provider}>
+                  {item.provider}:{" "}
+                  {item.configured ? "connected" : "unavailable"}
+                  {item.reason ? ` (${item.reason})` : ""}
+                </span>
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+      <section
+        className="surface section-space"
+        aria-labelledby="performance-conversions-title"
+      >
+        <div className="split-heading">
+          <h2 id="performance-conversions-title">Conversions and revenue</h2>
+          <span>{conversions?.length ?? 0} records</span>
+        </div>
+        {conversions === null ? (
+          <p className="muted">
+            {loading ? "Loading conversions…" : "Conversion data unavailable."}
+          </p>
+        ) : conversions.length === 0 ? (
+          <p className="muted">No conversions were observed in this range.</p>
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Occurred</th>
+                  <th>Attribution</th>
+                  <th>Gross</th>
+                  <th>Adjustments</th>
+                  <th>Net</th>
+                </tr>
+              </thead>
+              <tbody>
+                {conversions.map((item) => (
+                  <tr key={item.source_event_id}>
+                    <td>{item.conversion_type}</td>
+                    <td>{new Date(item.occurred_at).toLocaleString()}</td>
+                    <td>{item.attribution_state.replaceAll("_", " ")}</td>
+                    <td>
+                      {item.amount_minor === null
+                        ? "Unknown"
+                        : `${item.amount_minor} ${item.currency}`}
+                    </td>
+                    <td>
+                      {item.adjustment_minor === "0"
+                        ? "—"
+                        : `${item.adjustment_minor} ${item.currency}`}
+                    </td>
+                    <td>
+                      {item.net_amount_minor === null
+                        ? "Unknown"
+                        : `${item.net_amount_minor} ${item.currency}`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section
+        className="surface section-space"
+        aria-labelledby="performance-learning-title"
+      >
+        <div className="split-heading">
+          <h2 id="performance-learning-title">Heuristic learning</h2>
+          <button
+            className="button"
+            type="button"
+            disabled={busy || platform === "all"}
+            onClick={() => void recomputeLearning()}
+          >
+            Refresh evidence
+          </button>
+        </div>
+        {platform === "all" && (
+          <p className="muted">
+            Choose a platform to calculate comparable learning evidence.
+          </p>
+        )}
+        {learnings?.length ? (
+          learnings.map((item) => (
+            <div className="split-heading" key={item.id}>
+              <p>
+                {item.platform} · {item.dimension} · {item.status}
+                {item.suggestion ? ` · ${item.suggestion}` : ""}
+              </p>
+              {item.status === "ready" && (
+                <button
+                  className="button"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void propose(item.id)}
+                >
+                  Propose to Planning
+                </button>
+              )}
+            </div>
+          ))
+        ) : learnings !== null ? (
+          <p className="muted">No ready learning evidence.</p>
+        ) : (
+          <p className="muted">Loading learning evidence…</p>
+        )}
+      </section>
+      <section
+        className="surface section-space"
+        aria-labelledby="performance-decisions-title"
+      >
+        <h2 id="performance-decisions-title">Planning proposals</h2>
+        {decisions?.length ? (
+          decisions.map((decision) => (
+            <div className="split-heading" key={decision.id}>
+              <p>{decision.state.replaceAll("_", " ")}</p>
+              {decision.state === "proposed" && (
+                <span className="inline">
+                  <button
+                    className="button dark"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void decide(decision, "accepted")}
+                  >
+                    Accept
+                  </button>
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void decide(decision, "dismissed")}
+                  >
+                    Dismiss
+                  </button>
+                </span>
+              )}
+            </div>
+          ))
+        ) : decisions !== null ? (
+          <p className="muted">No proposals.</p>
+        ) : (
+          <p className="muted">Loading proposals…</p>
+        )}
+        {actionMessage && <p role="status">{actionMessage}</p>}
+      </section>
+    </div>
+  );
+}

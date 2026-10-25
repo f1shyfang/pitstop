@@ -1,21 +1,32 @@
+import type { AppTx } from "@/lib/db";
 import type { ProviderConnection } from "./provider-adapter";
 import { concreteProviderAdapters } from "./provider-adapter";
-import { claimSyncBatch, finishSync, persistProviderPage } from "./repository";
+import { claimSyncRun, finishSync, persistProviderPage } from "./repository";
 
 export interface PerformanceConnectionLookupPort {
-  /** Publishing owns connection and credential storage; this returns a short-lived capability. */
-  resolve(
-    workspaceId: string,
-    sourceId: string,
-  ): Promise<ProviderConnection | null>;
+  /** Publishing/Advertising owns connection and credential storage. Resolve inside the service tenant fence. */
+  resolve(input: {
+    transaction: AppTx;
+    workspaceId: string;
+    sourceId: string;
+    initiatorUserId: string;
+  }): Promise<ProviderConnection | null>;
 }
 export interface PerformanceJobCapabilityPort {
   authorize(request: Request): unknown;
   authorizeCli(): unknown;
+  listRunnableIds(capability: unknown, limit: number): Promise<string[]>;
+  lookupScope(
+    capability: unknown,
+    runId: string,
+  ): Promise<{
+    workspaceId: string;
+    initiatorUserId: string;
+  } | null>;
   withWorkspace<T>(
     capability: unknown,
     input: { workspaceId: string; initiatorUserId: string },
-    run: (transaction: unknown) => Promise<T>,
+    run: (transaction: AppTx) => Promise<T>,
   ): Promise<T>;
 }
 
@@ -29,47 +40,74 @@ const sanitizedCode = (error: unknown) => {
     : "provider_failed";
 };
 
-/** Route and CLI entry points must obtain this opaque capability from Identity. */
+/** A persisted run ID is the only caller-selected work identity; authority comes from its stored initiator. */
 export async function runPerformanceJobsWithCapability(input: {
   capability: unknown;
   authority: PerformanceJobCapabilityPort;
   connections: PerformanceConnectionLookupPort;
-  workspaceId: string;
-  initiatorUserId: string;
+  jobIds?: readonly string[];
+  limit?: number;
 }) {
-  const runs = await input.authority.withWorkspace(
-    input.capability,
-    {
-      workspaceId: input.workspaceId,
-      initiatorUserId: input.initiatorUserId,
-    },
-    (transaction) => claimSyncBatch(10, 60, transaction, input.workspaceId),
-  );
-  const outcomes = [];
-  for (const run of runs) {
+  const limit = input.limit ?? Math.min(input.jobIds?.length ?? 10, 20);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20)
+    throw new Error("limit must be 1..20");
+  const ids = input.jobIds?.length
+    ? [...new Set(input.jobIds)].slice(0, limit)
+    : await input.authority.listRunnableIds(input.capability, limit);
+  const outcomes: {
+    runId: string;
+    status: string;
+    pages?: number;
+    error?: string;
+  }[] = [];
+  for (const runId of ids) {
+    const scope = await input.authority.lookupScope(input.capability, runId);
+    if (!scope) {
+      outcomes.push({ runId, status: "not_claimable" });
+      continue;
+    }
+    const run = await input.authority.withWorkspace(
+      input.capability,
+      scope,
+      (transaction) => claimSyncRun(runId, transaction, 60),
+    );
+    if (!run) {
+      outcomes.push({ runId, status: "not_claimable" });
+      continue;
+    }
     const job = {
       workspaceId: String(run.workspace_id),
       initiatorUserId: String(run.initiator_user_id),
     };
     try {
-      const connection = await input.connections.resolve(
-        job.workspaceId,
-        String(run.source_id),
+      const connection = await input.authority.withWorkspace(
+        input.capability,
+        job,
+        (transaction) =>
+          input.connections.resolve({
+            transaction,
+            workspaceId: job.workspaceId,
+            sourceId: String(run.source_id),
+            initiatorUserId: job.initiatorUserId,
+          }),
       );
       if (!connection) throw new Error("provider_connection_unavailable");
       const adapter = adapterByPlatform.get(connection.provider);
       if (!adapter) throw new Error("provider_adapter_unavailable");
       let cursor = run.cursor as Record<string, unknown> | null;
-      let pages = 0,
-        status = "running";
-      while (pages < 20) {
+      let pages = 0;
+      let status = "running";
+      const deadline = Date.now() + 50_000;
+      while (pages < 10 && Date.now() < deadline) {
         const page = await adapter.fetchPage({
           connection,
           from: new Date(run.range_start),
           to: new Date(run.range_end),
           generation: Number(run.fetch_generation),
           cursor: typeof cursor?.value === "string" ? cursor.value : null,
-          signal: AbortSignal.timeout(25_000),
+          signal: AbortSignal.timeout(
+            Math.min(20_000, Math.max(1, deadline - Date.now())),
+          ),
         });
         const saved = await input.authority.withWorkspace(
           input.capability,
@@ -100,7 +138,7 @@ export async function runPerformanceJobsWithCapability(input: {
               runId: String(run.id),
               fence: Number(run.lease_fence),
               status: "partial",
-              sanitizedError: "page_limit_reached",
+              sanitizedError: "runner_budget_reached",
               transaction,
             }),
         );
@@ -123,12 +161,16 @@ export async function runPerformanceJobsWithCapability(input: {
             }),
         );
       } catch {
-        /* An expired lease or revoked initiator cannot overwrite another worker. */
+        /* Expired, revoked, or superseded runs cannot be overwritten. */
       }
       outcomes.push({ runId: String(run.id), status: "failed", error: code });
     }
   }
-  return { claimed: runs.length, outcomes };
+  return {
+    claimed: outcomes.filter((outcome) => outcome.status !== "not_claimable")
+      .length,
+    outcomes,
+  };
 }
 
 export function unavailablePerformanceJobAuthority(): PerformanceJobCapabilityPort {
@@ -137,6 +179,12 @@ export function unavailablePerformanceJobAuthority(): PerformanceJobCapabilityPo
       throw new Error("performance_service_capability_unavailable");
     },
     async authorizeCli() {
+      throw new Error("performance_service_capability_unavailable");
+    },
+    async listRunnableIds() {
+      throw new Error("performance_service_capability_unavailable");
+    },
+    async lookupScope() {
       throw new Error("performance_service_capability_unavailable");
     },
     async withWorkspace() {

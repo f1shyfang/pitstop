@@ -48,6 +48,7 @@ const requestSafeConversions = (
 async function enqueueAffectedAttributions(
   sql: PerformanceQuery,
   workspaceId: string,
+  initiatorUserId: string,
   namespaceId: string,
   tokenHash: string,
   clickedAt: Date,
@@ -59,9 +60,9 @@ async function enqueueAffectedAttributions(
     WHERE r.workspace_id=${workspaceId} AND r.token_namespace_id=${namespaceId} AND r.token_hash=${tokenHash}
       AND r.occurred_at >= ${clickedAt} AND r.occurred_at <= ${through}`;
   for (const row of rows)
-    await sql`INSERT INTO performance_attribution_jobs(workspace_id,namespace_id,token_hash,source_id,source_event_id)
-    VALUES(${workspaceId},${namespaceId},${tokenHash},${row.source_id},${row.source_event_id})
-    ON CONFLICT(workspace_id,source_id,source_event_id) DO UPDATE SET state='queued',next_attempt_at=now()`;
+    await sql`INSERT INTO performance_attribution_jobs(workspace_id,initiator_user_id,namespace_id,token_hash,source_id,source_event_id)
+    VALUES(${workspaceId},${initiatorUserId},${namespaceId},${tokenHash},${row.source_id},${row.source_event_id})
+    ON CONFLICT(workspace_id,source_id,source_event_id) DO UPDATE SET initiator_user_id=EXCLUDED.initiator_user_id,state='queued',next_attempt_at=now()`;
 }
 
 export function assessCoverage(input: {
@@ -627,10 +628,10 @@ export async function insertConversionBatch(input: {
             VALUES(${input.context.workspaceId},${input.namespaceId},${tokenHash},${input.consentGeneration})
             ON CONFLICT(workspace_id,namespace_id,token_hash) DO UPDATE SET epoch=performance_token_history_epochs.epoch+1,updated_at=now()`;
         }
-        await sql`INSERT INTO performance_attribution_jobs(workspace_id,namespace_id,token_hash,source_id,source_event_id)
-          VALUES(${input.context.workspaceId},${tokenHash ? input.namespaceId : null},${tokenHash},${input.sourceId},${item.sourceEventId})
+        await sql`INSERT INTO performance_attribution_jobs(workspace_id,initiator_user_id,namespace_id,token_hash,source_id,source_event_id)
+          VALUES(${input.context.workspaceId},${input.context.actorId},${tokenHash ? input.namespaceId : null},${tokenHash},${input.sourceId},${item.sourceEventId})
           ON CONFLICT(workspace_id,source_id,source_event_id) DO UPDATE SET
-            namespace_id=EXCLUDED.namespace_id,token_hash=EXCLUDED.token_hash,state='queued',next_attempt_at=now()`;
+            initiator_user_id=EXCLUDED.initiator_user_id,namespace_id=EXCLUDED.namespace_id,token_hash=EXCLUDED.token_hash,state='queued',next_attempt_at=now()`;
       }
       outcomes.push({
         sourceEventId: item.sourceEventId,
@@ -761,6 +762,7 @@ export async function insertTouchpointBatch(input: {
           await enqueueAffectedAttributions(
             sql,
             input.context.workspaceId,
+            input.context.actorId,
             existing.namespace_id,
             existing.token_hash,
             new Date(existing.clicked_at),
@@ -776,6 +778,7 @@ export async function insertTouchpointBatch(input: {
         await enqueueAffectedAttributions(
           sql,
           input.context.workspaceId,
+          input.context.actorId,
           input.namespaceId,
           tokenHash,
           item.clickedAt,
@@ -796,6 +799,7 @@ export async function insertTouchpointBatch(input: {
         await enqueueAffectedAttributions(
           sql,
           input.context.workspaceId,
+          input.context.actorId,
           existing.namespace_id,
           existing.token_hash,
           new Date(existing.clicked_at),
@@ -817,6 +821,7 @@ export async function insertTouchpointBatch(input: {
       await enqueueAffectedAttributions(
         sql,
         input.context.workspaceId,
+        input.context.actorId,
         input.namespaceId,
         tokenHash,
         item.clickedAt,
@@ -837,6 +842,7 @@ export async function insertTouchpointBatch(input: {
       await enqueueAffectedAttributions(
         sql,
         input.context.workspaceId,
+        input.context.actorId,
         input.namespaceId,
         tokenHash,
         segment.start,
@@ -859,16 +865,118 @@ export async function readConversions(
   return withPerformanceTx(context.transaction, (sql) =>
     sql.unsafe(
       `SELECT r.source_event_id,r.conversion_type,r.occurred_at,r.amount_minor,r.currency,
+      COALESCE(adj.adjustment_minor,0)::text AS adjustment_minor,
+      CASE WHEN r.amount_minor IS NULL THEN NULL ELSE (r.amount_minor + COALESCE(adj.adjustment_minor,0))::text END AS net_amount_minor,
       COALESCE(a.state,CASE WHEN c.enabled THEN 'unknown_history' ELSE 'disabled' END) AS attribution_state
     FROM performance_conversion_heads h
     JOIN performance_conversion_revisions r ON r.workspace_id=h.workspace_id AND r.id=h.revision_id
+    LEFT JOIN LATERAL (SELECT sum(x.amount_minor) AS adjustment_minor FROM performance_conversion_adjustments x
+      WHERE x.workspace_id=h.workspace_id AND x.source_id=h.source_id AND x.source_event_id=h.source_event_id
+        AND x.conversion_revision_id=h.revision_id AND x.currency=r.currency) adj ON true
     LEFT JOIN performance_attribution_heads ah ON ah.workspace_id=h.workspace_id AND ah.source_id=h.source_id AND ah.source_event_id=h.source_event_id
     LEFT JOIN performance_attribution_results a ON a.workspace_id=ah.workspace_id AND a.id=ah.result_id AND a.conversion_revision_id=h.revision_id
     LEFT JOIN performance_attribution_consent c ON c.workspace_id=h.workspace_id
-    WHERE h.workspace_id=$1 AND r.occurred_at >= $2 AND r.occurred_at < $3 ORDER BY r.occurred_at DESC LIMIT 100`,
+      WHERE h.workspace_id=$1 AND r.occurred_at >= $2 AND r.occurred_at < $3 ORDER BY r.occurred_at DESC LIMIT 100`,
       [context.workspaceId, from, to],
     ),
   );
+}
+
+/** Apply an owner-verified revenue-only revision to an existing conversion. */
+export async function insertAdjustmentBatch(input: {
+  context: PerformanceActorContext;
+  sourceId: string;
+  items: readonly {
+    sourceEventId: string;
+    revision: number;
+    amountMinor: string;
+    currency: string;
+    reason: "refund" | "correction" | "chargeback";
+  }[];
+  idempotencyKey: string;
+}) {
+  const payloadHash = hash(input.items);
+  return withPerformanceTx(input.context.transaction, async (sql) => {
+    const operation = "conversions.adjustments.import";
+    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${input.context.workspaceId}:${operation}:${input.context.actorId}:${input.idempotencyKey}`},0))`;
+    const [oldKey] =
+      await sql`SELECT payload_hash,result,status FROM performance_request_keys
+      WHERE workspace_id=${input.context.workspaceId} AND actor_id=${input.context.actorId}
+        AND operation=${operation} AND idempotency_key=${input.idempotencyKey} FOR UPDATE`;
+    if (oldKey) {
+      if (oldKey.payload_hash !== payloadHash)
+        throw new PerformanceError(
+          "CONFLICT",
+          "Idempotency key payload changed",
+          409,
+        );
+      if (oldKey.status === "committed") return oldKey.result;
+      throw new PerformanceError(
+        "CONFLICT",
+        "Adjustment import is already in progress",
+        409,
+      );
+    }
+    await sql`INSERT INTO performance_request_keys(workspace_id,actor_id,operation,idempotency_key,payload_hash,status,expires_at)
+      VALUES(${input.context.workspaceId},${input.context.actorId},${operation},${input.idempotencyKey},${payloadHash},'pending',now()+interval '24 hours')`;
+    const [source] =
+      await sql`SELECT id FROM performance_sources WHERE workspace_id=${input.context.workspaceId}
+      AND id=${input.sourceId} AND state='active' FOR SHARE`;
+    if (!source)
+      throw new PerformanceError("NOT_FOUND", "Source not found", 404);
+    const outcomes: { sourceEventId: string; status: string }[] = [];
+    for (const item of input.items) {
+      const amount = parseBigintString(item.amountMinor);
+      await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${input.context.workspaceId}:conversion:${input.sourceId}:${item.sourceEventId}`},0))`;
+      const [head] =
+        await sql`SELECT revision_id FROM performance_conversion_heads WHERE workspace_id=${input.context.workspaceId}
+        AND source_id=${input.sourceId} AND source_event_id=${item.sourceEventId} FOR UPDATE`;
+      if (!head)
+        throw new PerformanceError("NOT_FOUND", "Conversion not found", 404);
+      const [conversion] =
+        await sql`SELECT currency FROM performance_conversion_revisions WHERE workspace_id=${input.context.workspaceId} AND id=${head.revision_id}`;
+      if (!conversion || conversion.currency !== item.currency)
+        throw new PerformanceError(
+          "CONFLICT",
+          "Adjustment currency must match the current conversion",
+          409,
+        );
+      const bodyHash = hash({ ...item, amountMinor: amount });
+      const [same] =
+        await sql`SELECT payload_hash FROM performance_conversion_adjustments WHERE workspace_id=${input.context.workspaceId}
+        AND source_id=${input.sourceId} AND source_event_id=${item.sourceEventId} AND revision=${item.revision} FOR UPDATE`;
+      if (same) {
+        if (same.payload_hash !== bodyHash)
+          throw new PerformanceError(
+            "CONFLICT",
+            "Adjustment revision has conflicting content",
+            409,
+          );
+        outcomes.push({
+          sourceEventId: item.sourceEventId,
+          status: "replayed",
+        });
+        continue;
+      }
+      const [latest] =
+        await sql`SELECT revision FROM performance_conversion_adjustments WHERE workspace_id=${input.context.workspaceId}
+        AND source_id=${input.sourceId} AND source_event_id=${item.sourceEventId} ORDER BY revision DESC LIMIT 1`;
+      if (latest && item.revision <= Number(latest.revision))
+        throw new PerformanceError(
+          "CONFLICT",
+          "Adjustment revision is not newer",
+          409,
+        );
+      await sql`INSERT INTO performance_conversion_adjustments(workspace_id,source_id,source_event_id,revision,payload_hash,
+        conversion_revision_id,amount_minor,currency,reason)
+        VALUES(${input.context.workspaceId},${input.sourceId},${item.sourceEventId},${item.revision},${bodyHash},${head.revision_id},${amount},${item.currency},${item.reason})`;
+      outcomes.push({ sourceEventId: item.sourceEventId, status: "current" });
+    }
+    const result = { accepted: outcomes.length, outcomes };
+    await sql`UPDATE performance_request_keys SET status='committed',result=${sql.json(result)},updated_at=now()
+      WHERE workspace_id=${input.context.workspaceId} AND actor_id=${input.context.actorId} AND operation=${operation} AND idempotency_key=${input.idempotencyKey}`;
+    return result;
+  });
 }
 
 export async function syncStatus(context: PerformanceActorContext, id: string) {
@@ -976,6 +1084,49 @@ export async function claimSyncBatch(
   );
 }
 
+/** Read only the immutable scope; claim repeats this after Identity locks the workspace. */
+export async function lookupSyncScope(runId: string) {
+  const [row] = await withPerformanceTx(
+    undefined,
+    (sql) => sql`SELECT workspace_id,initiator_user_id
+    FROM performance_sync_runs WHERE id=${runId} AND status IN ('queued','running')`,
+  );
+  return row
+    ? {
+        workspaceId: String(row.workspace_id),
+        initiatorUserId: String(row.initiator_user_id),
+      }
+    : null;
+}
+
+export async function listRunnableSyncIds(limit: number) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20)
+    throw new Error("limit must be 1..20");
+  return withPerformanceTx(
+    undefined,
+    async (sql) => sql`SELECT id FROM performance_sync_runs
+    WHERE (status='queued' AND (next_attempt_at IS NULL OR next_attempt_at <= now()))
+       OR (status='running' AND lease_until < now())
+    ORDER BY created_at,id LIMIT ${limit}`,
+  );
+}
+
+export async function claimSyncRun(
+  runId: string,
+  transaction: unknown,
+  leaseSeconds = 60,
+) {
+  return withPerformanceTx(transaction, async (sql) => {
+    const [row] =
+      await sql`UPDATE performance_sync_runs SET status='running',attempt=attempt+1,
+      lease_fence=lease_fence+1,lease_until=now()+(${leaseSeconds} * interval '1 second'),updated_at=now()
+      WHERE id=${runId} AND (status='queued' OR (status='running' AND lease_until < now()))
+        AND (next_attempt_at IS NULL OR next_attempt_at <= now())
+      RETURNING id,workspace_id,source_id,initiator_user_id,range_start,range_end,lease_fence,fetch_generation,cursor,attempt`;
+    return row ?? null;
+  });
+}
+
 export async function finishSync(input: {
   workspaceId: string;
   runId: string;
@@ -989,7 +1140,7 @@ export async function finishSync(input: {
     (
       sql,
     ) => sql`UPDATE performance_sync_runs SET status=${input.status},sanitized_error=${input.sanitizedError ?? null},lease_until=NULL,updated_at=now()
-    WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND status='running' AND lease_fence=${input.fence}
+      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND status='running' AND lease_fence=${input.fence} AND lease_until > now()
     RETURNING id`,
   );
   if (!rows.length)
@@ -1011,7 +1162,7 @@ export async function persistProviderPage(input: {
   return withPerformanceTx(input.transaction, async (sql) => {
     const run =
       await sql`SELECT range_start,range_end,cursor,lease_fence,fetch_generation FROM performance_sync_runs
-      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND source_id=${input.sourceId} AND status='running' FOR UPDATE`;
+      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND source_id=${input.sourceId} AND status='running' AND lease_until > now() FOR UPDATE`;
     if (!run.length || Number(run[0].lease_fence) !== input.fence)
       throw new PerformanceError(
         "CONFLICT",

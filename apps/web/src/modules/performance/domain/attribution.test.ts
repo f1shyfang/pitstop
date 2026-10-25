@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { assessCoverage } from "../infrastructure/repository";
 import { attributeLastClick, learningWinner } from "./attribution";
 import {
+  adjustmentItemSchema,
   analyticsQuerySchema,
   conversionItemSchema,
   conversionsQuerySchema,
@@ -224,5 +225,28 @@ describe("performance domain boundaries", () => {
         currency: "USD",
       }).success,
     ).toBe(true);
+  });
+
+  it("accepts bounded signed revenue adjustments and rejects fractional/exponent inputs", () => {
+    expect(
+      adjustmentItemSchema.safeParse({
+        sourceEventId: "order-17",
+        revision: 1,
+        amountMinor: "-1250",
+        currency: "USD",
+        reason: "refund",
+      }).success,
+    ).toBe(true);
+    for (const amountMinor of ["1.2", "1e3", "+5", "9223372036854775808"]) {
+      expect(
+        adjustmentItemSchema.safeParse({
+          sourceEventId: "order-17",
+          revision: 2,
+          amountMinor,
+          currency: "USD",
+          reason: "correction",
+        }).success,
+      ).toBe(false);
+    }
   });
 });

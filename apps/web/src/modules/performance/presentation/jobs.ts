@@ -3,11 +3,16 @@ import { z } from "zod";
 import { identityRoute } from "@/lib/api/route";
 import { readJson } from "@/lib/api/validation";
 import {
+  assertServiceCapability,
   requireServiceCapability,
   type ServiceCapability,
   serviceCapabilityForCli,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import {
+  listRunnableSyncIds,
+  lookupSyncScope,
+} from "../infrastructure/repository";
 import type {
   PerformanceConnectionLookupPort,
   PerformanceJobCapabilityPort,
@@ -24,10 +29,25 @@ export const performanceJobAuthority: PerformanceJobCapabilityPort = {
   authorizeCli() {
     return serviceCapabilityForCli("performance.jobs.run");
   },
+  async listRunnableIds(capability, limit) {
+    assertServiceCapability(
+      capability as ServiceCapability,
+      "performance.jobs.run",
+    );
+    const rows = await listRunnableSyncIds(limit);
+    return rows.map((row) => String(row.id));
+  },
+  async lookupScope(capability, runId) {
+    assertServiceCapability(
+      capability as ServiceCapability,
+      "performance.jobs.run",
+    );
+    return lookupSyncScope(runId);
+  },
   withWorkspace<T>(
     capability: unknown,
     input: { workspaceId: string; initiatorUserId: string },
-    run: (transaction: unknown) => Promise<T>,
+    run: (transaction: import("@/lib/db").AppTx) => Promise<T>,
   ) {
     return withServiceWorkspaceMutation(
       capability as ServiceCapability,
@@ -38,10 +58,10 @@ export const performanceJobAuthority: PerformanceJobCapabilityPort = {
   },
 };
 
-const jobRequestSchema = z
+export const performanceJobRequestSchema = z
   .object({
-    workspaceId: z.string().uuid(),
-    initiatorUserId: z.string().uuid(),
+    jobIds: z.array(z.string().uuid()).min(1).max(20).optional(),
+    limit: z.number().int().min(1).max(20).optional(),
   })
   .strict();
 
@@ -51,12 +71,12 @@ export function createPerformanceJobRoute(input: {
 }) {
   return identityRoute(async (request) => {
     const capability = await input.authority.authorize(request);
-    const body = await readJson(request, jobRequestSchema);
+    const body = await readJson(request, performanceJobRequestSchema);
     return runPerformanceJobsWithCapability({
       ...input,
       capability,
-      workspaceId: body.workspaceId,
-      initiatorUserId: body.initiatorUserId,
+      jobIds: body.jobIds,
+      limit: body.limit,
     });
   });
 }
@@ -69,8 +89,8 @@ export const performanceJobsHandler = createPerformanceJobRoute({
 /** CLI entry point uses Identity's purpose-scoped service capability directly. */
 export async function runPerformanceJobsCli(input: {
   connections: PerformanceConnectionLookupPort;
-  workspaceId: string;
-  initiatorUserId: string;
+  jobIds?: readonly string[];
+  limit?: number;
 }) {
   const capability = serviceCapabilityForCli("performance.jobs.run");
   return runPerformanceJobsWithCapability({

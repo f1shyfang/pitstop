@@ -11,6 +11,7 @@ import {
   unavailableImportAuthority,
 } from "../domain/contracts";
 import {
+  adjustmentsImportSchema,
   analyticsQuerySchema,
   conversionsImportSchema,
   conversionsQuerySchema,
@@ -26,6 +27,7 @@ import { providerCatalog } from "../infrastructure/provider-adapter";
 import {
   computeLearning,
   getConsent,
+  insertAdjustmentBatch,
   insertConversionBatch,
   insertTouchpointBatch,
   listDecisions,
@@ -210,6 +212,33 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
           await readConversions(context, query.from, query.to),
           { headers: { "cache-control": "private, no-store" } },
         );
+      } catch (error) {
+        return fail(error, logError);
+      }
+    },
+    async importAdjustments(request: Request): Promise<Response> {
+      try {
+        const grant = await imports.authorize(request, "adjustments");
+        const body = validate(adjustmentsImportSchema, await readBody(request));
+        if (
+          !grant.context.analyticsEntitled ||
+          !grant.context.permissions.has("performance:ingest")
+        )
+          throw new PerformanceError(
+            "FORBIDDEN",
+            "Revenue adjustment ingestion is unavailable",
+            403,
+          );
+        const result = await insertAdjustmentBatch({
+          context: grant.context,
+          sourceId: grant.sourceId,
+          items: body.items,
+          idempotencyKey: requestKey(request),
+        });
+        return Response.json(result, {
+          status: 202,
+          headers: { "cache-control": "no-store" },
+        });
       } catch (error) {
         return fail(error, logError);
       }

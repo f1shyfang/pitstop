@@ -117,6 +117,29 @@ export const conversionItemSchema = z
 export const conversionsImportSchema = z
   .object({ items: z.array(conversionItemSchema).min(1).max(100) })
   .strict();
+export const adjustmentItemSchema = z
+  .object({
+    sourceEventId: z.string().min(1).max(200),
+    revision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    amountMinor: decimal,
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    reason: z.enum(["refund", "correction", "chargeback"]),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    try {
+      parseBigintString(value.amountMinor);
+    } catch {
+      context.addIssue({
+        code: "custom",
+        path: ["amountMinor"],
+        message: "Invalid adjustment amount",
+      });
+    }
+  });
+export const adjustmentsImportSchema = z
+  .object({ items: z.array(adjustmentItemSchema).min(1).max(100) })
+  .strict();
 export const touchpointItemSchema = z
   .object({
     sourceEventId: z.string().min(1).max(200),
