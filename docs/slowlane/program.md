@@ -46,6 +46,8 @@ No domain is complete solely because CRUD endpoints exist: connect existing supp
 
 Do not migrate the current production database during development. Use a verified isolated database branch or local PostgreSQL. Never print secrets. No deployments or third-party paid effects are needed for local implementation. Each migration prefix belongs exclusively to the domain listed above. Shared Drizzle journal updates are serialized.
 
+Verified driver landmines: custom raw-SQL bridges must preserve arrays as one explicit parameter rather than Drizzle expression-list interpolation, encode JS Date values through proper timestamp encoders or validated ISO strings, and test JSON shape through the real postgres.js/Drizzle path. In-memory/PGlite passes cannot establish native parameter serialization. Exact source findings and regressions are recorded in verification/root-review-ledger.md and native-checkpoints.md.
+
 Open questions: exact external providers and credentials are not supplied; inspect existing safe configuration names and use explicit configuration requirements. Preserve current auth provider. Report provider-dependent acceptance criteria as blocked rather than simulated complete.
 
 ## Running log

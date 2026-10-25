@@ -1,5 +1,15 @@
 # Root independent review ledger
 
+## Native raw-Date serialization audit
+
+Independent Sol6.1 medium dependency_binding_audit reproduced installed Drizzle/postgres.js prepare:false raw-Date failure on isolated PostgreSQL: ERR_INVALID_ARG_TYPE. Casts do not fix client serialization. Concrete assigned findings:
+
+- Billing07d549c P1 configured quote expiry consumer-contracts.ts438–443; P2 ledger page2 cursor queries.ts425 (Date decoded393); P1 expiring credit grant subscriptions.ts116 from Stripe processor691.
+- Planning5c7a455 P1 planning-sql-connection.ts21 passes Dates unchanged, affecting campaign/thread cursors postgres-repository.ts232/1097 and pending-provider reconciliation schedule postgres-relay-store.ts619.
+- Creative1b91bdc P1 shared-identity.ts20/app-creative-sql.ts16 pass Dates unchanged, affecting upload expiry media/postgres-media-repository.ts65/91 and quote expiry/approval postgres-generation-repository.ts76/130.
+
+Root relayed exact paths and real driver regressions to owners. No new confirmed active Date path in Brand/Intelligence/Advertising/Provisioning; Publishing raw-Date methods had no non-test callers in inspected source and are not counted as active defects. Identity resend and pagination driver defects independently assigned from root871df15 native failure. All remain open until actual corrections and review.
+
 ## Creative 1b91bdc SQL bridge P1
 
 Independent Sol6.1 medium dependency_binding_audit verified shared-identity.ts20 and app-creative-sql.ts16 expand raw array parameters through sql interpolation. Actual nonempty media set create/replace reaches validMembers with ANY(uuid[]); native PostgreSQL gives22P02 for one member and42846 for two. Root relayed explicit sql.param preservation in both bridges and actual shared-adapter create/replace tests. Open until corrected and re-reviewed. No other confirmed new array/JSON bridge defects across remaining domains; Creative JSON probes matching prepare:false returned objects, so no speculative JSON finding recorded.
