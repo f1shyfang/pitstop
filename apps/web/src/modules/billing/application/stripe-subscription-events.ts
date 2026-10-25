@@ -640,7 +640,7 @@ export function createStripeSubscriptionEventProcessor(
         state: string;
       }>(
         await tx.execute(sql`
-        select * from billing_subscription_grant_schedules where id=${scheduleId} for update`),
+        select * from billing_subscription_grant_schedules where id=${scheduleId}`),
       );
       if (!row)
         throw new BillingError(
@@ -653,38 +653,6 @@ export function createStripeSubscriptionEventProcessor(
         throw new BillingError(
           "RECONCILIATION_PENDING",
           "Grant period has not started",
-          true,
-        );
-      const [subscription] = rows<{
-        account_id: string;
-        status: string;
-        paid_period_start: Date | string | null;
-        paid_period_end: Date | string | null;
-      }>(
-        await tx.execute(sql`
-        select account_id,status,paid_period_start,paid_period_end from billing_subscriptions
-        where id=${row.subscription_id} for update`),
-      );
-      const [account] = rows<{ financial_hold: boolean }>(
-        await tx.execute(sql`
-        select financial_hold from billing_accounts where id=${row.account_id} for update`),
-      );
-      if (
-        !subscription ||
-        subscription.account_id !== row.account_id ||
-        !["active", "cancel_at_end"].includes(subscription.status) ||
-        !subscription.paid_period_start ||
-        !subscription.paid_period_end ||
-        new Date(row.grant_start).getTime() <
-          new Date(subscription.paid_period_start).getTime() ||
-        new Date(row.grant_start).getTime() >=
-          new Date(subscription.paid_period_end).getTime() ||
-        !account ||
-        account.financial_hold
-      )
-        throw new BillingError(
-          "RECONCILIATION_PENDING",
-          "Paid service interval is no longer grantable",
           true,
         );
       return { ...row, replay: false as const };

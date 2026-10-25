@@ -69,6 +69,35 @@ describe("Stripe adapter", () => {
     expect(captured?.key).toBe("capture:purchase:request-1");
   });
 
+  it("retrieves Basil invoices without expanding a non-expandable price ID", async () => {
+    const calls: string[] = [];
+    const stripe = new StripeAdapter(config, async (url) => {
+      calls.push(url);
+      return Response.json({
+        id: "in_testfixture",
+        lines: {
+          data: [
+            {
+              pricing: {
+                price_details: { price: "price_approved_fixture" },
+              },
+            },
+          ],
+        },
+      });
+    });
+    const invoice = (await stripe.retrieveInvoice("in_testfixture")) as {
+      lines: {
+        data: Array<{ pricing: { price_details: { price: string } } }>;
+      };
+    };
+    expect(calls[0]).toBe("https://api.stripe.com/v1/invoices/in_testfixture");
+    expect(calls[0]).not.toContain("expand");
+    expect(invoice.lines.data[0].pricing.price_details.price).toBe(
+      "price_approved_fixture",
+    );
+  });
+
   it("verifies the exact raw-body Stripe signature with timestamp tolerance", () => {
     const stripe = new StripeAdapter(config, async () => Response.json({}));
     const raw = '{"id":"evt_fixture","type":"checkout.session.completed"}';

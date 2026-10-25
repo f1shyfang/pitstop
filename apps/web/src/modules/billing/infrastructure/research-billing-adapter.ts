@@ -308,16 +308,50 @@ export function createResearchBillingAdapter<
           quote_operation_id: string | null;
         }>(
           await settlementTx.execute(sql`
-            select o.account_id,o.workspace_id,q.link_id,o.actor_id,o.action,
-              o.idempotency_key,o.payload_hash,o.quote_id,o.units::text,
-              q.account_id as quote_account_id,q.workspace_id as quote_workspace_id,
-              q.link_id as quote_link_id,q.actor_id as quote_actor_id,
-              q.action as quote_action,q.input_hash as quote_input_hash,
-              q.units::text as quote_units,q.accepted_operation_id as quote_operation_id
-            from billing_operations o
-            left join billing_quotes q on q.id=o.quote_id
-            where o.id=${live.operationId} for update of o`),
+            select account_id from billing_operations where id=${live.operationId}`),
         )[0];
+        if (!row)
+          throw new BillingError(
+            "FORBIDDEN",
+            "Research reservation origin is unavailable",
+          );
+        await settlementTx.execute(sql`
+        select id from billing_accounts where id=${row.account_id} for update`);
+        const operation = rows<{
+          account_id: string;
+          workspace_id: string;
+          link_id: string;
+          actor_id: string;
+          action: string;
+          idempotency_key: string;
+          payload_hash: string;
+          quote_id: string | null;
+          units: string;
+          quote_account_id: string | null;
+          quote_workspace_id: string | null;
+          quote_link_id: string | null;
+          quote_actor_id: string | null;
+          quote_action: string | null;
+          quote_input_hash: string | null;
+          quote_units: string | null;
+          quote_operation_id: string | null;
+        }>(
+          await settlementTx.execute(sql`
+          select o.account_id,o.workspace_id,q.link_id,o.actor_id,o.action,
+            o.idempotency_key,o.payload_hash,o.quote_id,o.units::text,
+            q.account_id as quote_account_id,q.workspace_id as quote_workspace_id,
+            q.link_id as quote_link_id,q.actor_id as quote_actor_id,
+            q.action as quote_action,q.input_hash as quote_input_hash,
+            q.units::text as quote_units,q.accepted_operation_id as quote_operation_id
+          from billing_operations o
+          left join billing_quotes q on q.id=o.quote_id
+          where o.id=${live.operationId} for update of o`),
+        )[0];
+        if (!operation || operation.account_id !== row.account_id)
+          throw new BillingError(
+            "FORBIDDEN",
+            "Research reservation origin changed",
+          );
         const expectedPayloadHash = createHash("sha256")
           .update(
             canonicalizeConfiguredBillingInput({
@@ -330,27 +364,29 @@ export function createResearchBillingAdapter<
           )
           .digest("hex");
         if (
-          !row ||
-          row.action !== "intelligence.research" ||
-          row.workspace_id !== live.workspaceId ||
-          row.actor_id !== live.actorId ||
-          row.idempotency_key !== live.jobId ||
-          row.payload_hash !== expectedPayloadHash ||
-          !row.quote_id ||
-          row.quote_account_id !== row.account_id ||
-          row.quote_workspace_id !== live.workspaceId ||
-          row.quote_link_id !== row.link_id ||
-          row.quote_actor_id !== live.actorId ||
-          row.quote_action !== "intelligence.research" ||
-          row.quote_input_hash !== expectedPayloadHash ||
-          row.quote_units !== row.units ||
-          row.quote_operation_id !== live.operationId
+          operation.action !== "intelligence.research" ||
+          operation.workspace_id !== live.workspaceId ||
+          operation.actor_id !== live.actorId ||
+          operation.idempotency_key !== live.jobId ||
+          operation.payload_hash !== expectedPayloadHash ||
+          !operation.quote_id ||
+          operation.quote_account_id !== operation.account_id ||
+          operation.quote_workspace_id !== live.workspaceId ||
+          operation.quote_link_id !== operation.link_id ||
+          operation.quote_actor_id !== live.actorId ||
+          operation.quote_action !== "intelligence.research" ||
+          operation.quote_input_hash !== expectedPayloadHash ||
+          operation.quote_units !== operation.units ||
+          operation.quote_operation_id !== live.operationId
         )
           throw new BillingError(
             "FORBIDDEN",
             "Research reservation origin does not match verified evidence",
           );
-        return { accountId: row.account_id, workspaceId: row.workspace_id };
+        return {
+          accountId: operation.account_id,
+          workspaceId: operation.workspace_id,
+        };
       },
     };
     const sameTransactionDb = {
