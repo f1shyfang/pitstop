@@ -1,6 +1,6 @@
 # Paid Advertising implementation checkpoint
 
-Status: DRAFT — activation adapter and policy checkpoint. Not an integrated or complete domain.
+Status: DRAFT — offline draft journey checkpoint. Not an integrated or complete domain.
 Implementation model: GPT-6 Luna, high reasoning. Branch base: `503ae58d061cd247a8a8785c2a15d3c72ae4aab4`.
 
 ## Included in this checkpoint
@@ -12,24 +12,29 @@ Implementation model: GPT-6 Luna, high reasoning. Branch base: `503ae58d061cd247
 - Reviewed activation adapter and policy core: status-only activation steps are ordered ad → ad set → campaign; full provider hierarchy traversal reads every ad-set/ad page (100 page/object bounds), checks exact IDs, account/parent/creative/status/schedule/budget, rejects incomplete/truncated/cyclic/duplicate/untrusted pagination, and records a deterministic fingerprint. Activation review/confirmation policy is separately actor-bound, time-limited, revision/fingerprint/inventory checked, and does not reopen accepted creation. No durable activation repository, API or worker is connected yet.
 - Confidential-server Meta OAuth service following the approved focused protocol amendment: 256-bit single-use state, exact configured redirect, confidential code exchange, session-binding HMAC (no raw session ID persistence), verified `ads_read` and `ads_management` grants, server-side account discovery and opaque expiring selections. Secret storage, atomic state/selection persistence, fresh Identity authority checks and exact route composition remain injected contracts; no production binding is enabled here.
 - Deterministic unit and HTTP-transport tests; no live OAuth/API call was attempted.
+- Added transactional repository methods for workspace-scoped offline campaign list/detail/create/update and nested ad-set/ad creation. Mutations require the shared Identity owner role, lock account dependencies before campaigns, lock campaign before child writes, enforce the specified 100 ad-set / 100 ad-set-child / 500 campaign-ad limits, increment campaign revision and invalidate review rows.
+- Added same-origin route handlers using Identity `requireActor`, `withWorkspaceMutation`, `identityRoute`, `guardMutation` and `readJson`. Added the Advertising-owned Settings component using the shared workspace API helper. Its two-hunk authorized Integrations/ad-account import patch is available in `settings-entry.patch`; root will apply it because the connector rejected a full shared settings file upload.
+- Added PGlite execution of migration 0008 and repository tests for unattached offline draft persistence/reload, child hierarchy, literal brace copy and cross-parent database rejection.
+- Read-only test integration merged Identity commit `e835c14e1433015b1683f87c53844107c62e0c2b` into the feature branch to validate real shared imports. This is a shared-runtime merge; reviewer status for Identity remains external to Advertising.
 
 ## Verification performed
 
 | Command | Result |
 |---|---|
 | `pnpm --filter @repo/web exec tsc --noEmit` | Passed. |
-| `pnpm --filter @repo/web test` | Passed: 6 files, 45 tests. |
+| `pnpm --filter @repo/web test` | Passed: 10 files, 54 tests, including PGlite repository tests. |
 | `pnpm --filter @repo/web typecheck` | Blocked before TypeScript by existing `@repo/env` validation: `DATABASE_URL` is unset. No env file or production setting was read. |
-| Migration execution / PGlite / native PostgreSQL concurrency | Not run yet. PGlite is not installed in this checkout; root-run native test setup is not available in this branch checkout. |
+| Migration execution / PGlite | Passed against embedded PGlite for 0008 and repository tests; this does not prove postgres.js or multi-connection locking. |
+| Native PostgreSQL concurrency | Pending isolated root PostgreSQL run; not claimed passed. |
 
 ## Remaining gates and known scope gaps
 
-- Bind to Identity's actual `getDb`/`AppTx`, authenticated actor/workspace and owner/member authorization, audit, route envelope, CSRF and workspace client contracts. This checkpoint has no API routes or production DB repository adapter, so persistence and authorization are not integrated.
+- Reachable draft mutations register and append shared Identity audit actions using the same transaction. Root must include the updated Identity audit registry from `2fe6c95`; other reserved audit actions are for endpoints not yet implemented. Exact action list and request-size limit disposition are recorded in `contract-requests.md`.
 - Bind approved server secret vault and token/account selection lifecycle. Missing approved vault/route ports must continue to return unavailable; no plaintext token storage is present.
-- Implement actual transactional draft/hierarchy/review/operation repository methods, bounded authenticated worker with persistent leases/fences, per-step dispatch reservation and reconciliation; then bind fresh authorization, Creative, Planning and Billing checks. Activation remains unimplemented until the separate review and worker path are durable.
-- Implement assigned Settings Integrations ad-account entry and reachable offline draft journey using the shared workspace API hook. No shared UI file is changed yet.
+- Complete nested update/archive methods, transactional immutable review/confirmation/operations, bounded authenticated worker with persistent leases/fences, per-step dispatch reservation and reconciliation; then bind fresh authorization, Creative, Planning and Billing checks.
+- Activation remains disabled pending the six latest code-review fixes: include objective/targeting/placements/creative content/dependency versions in reviewed bindings; prove remote campaign schedule against accepted effective local schedule; use object-kind-specific Meta fields; model phase-specific expected statuses; bound total traversal time/requests; and canonicalize both ID sets before comparison.
 - `advertising_account_selections` carries hashes and binding metadata, but its 15-minute expiry, atomic single-use consumption and connection-parent lock protocol must be enforced by the real repository before use.
-- The separate reviewed activation amendment is still pending at checkpoint time. Do not treat paused provider acceptance as successful paid delivery or as complete activation support. Activation implementation, if approved, must use its own confirmed snapshot and safeguards.
+- The activation amendment is approved and the policy/adapter exist, but activation API, durable runner and fresh review fixes are not complete. Do not treat paused provider acceptance as successful paid delivery or as complete activation support.
 - The Meta app credentials, app permissions, redirect allowlist, secure secret store, live account, and version-specific provider budget minima/maximums have not been supplied/verified. Live OAuth, account connection, remote creation and spend were not attempted.
 
 ## Provider research used
