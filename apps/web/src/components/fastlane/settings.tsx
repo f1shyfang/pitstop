@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { ConnectionsClient } from "@/modules/publishing/client/connections-client";
 import { InfoRow, ThemeSwitch } from "./app";
 import { angles, audiences, initialPosts, settingsGroups } from "./data";
 import {
@@ -888,8 +889,6 @@ function Integrations({
   path: string;
   notify: (s: string) => void;
 }) {
-  const [modal, setModal] = useState("");
-  const [visits, setVisits] = useStored("websiteVisits", false);
   if (path.endsWith("ad-account"))
     return (
       <section className="surface">
@@ -905,32 +904,7 @@ function Integrations({
     );
   return (
     <>
-      <section className="surface section-space">
-        <h2 className="label">Where Relay posts · 1 of 0 connected</h2>
-        {["TikTok", "Instagram", "YouTube", "LinkedIn"].map((platform, i) => (
-          <InfoRow
-            key={platform}
-            title={platform}
-            description={
-              i === 0
-                ? "@harbourhack · Connected"
-                : `Your plan's connection limit is reached${i === 3 ? ". LinkedIn connections expire every 60 days; you will be prompted to reconnect." : ""}`
-            }
-          >
-            {i === 0 ? (
-              <Button onClick={() => setModal("TikTok accounts")}>
-                Manage TikTok accounts
-              </Button>
-            ) : (
-              <Button href="/settings/billing">Upgrade</Button>
-            )}
-          </InfoRow>
-        ))}
-        <p>
-          Ready-made accounts we run for you have their own page in Settings.
-        </p>
-        <Button href="/settings/warmed-accounts">Warmed accounts ›</Button>
-      </section>
+      <ConnectionsClient notify={notify} />
       <section className="surface section-space">
         <h2 className="label">Ads</h2>
         <InfoRow
@@ -942,76 +916,6 @@ function Integrations({
           </Button>
         </InfoRow>
       </section>
-      <section className="surface section-space">
-        <h2 className="label">Your website</h2>
-        <InfoRow
-          title="Website visits"
-          description="A small script counts visits so Analytics can show them"
-        >
-          <Button onClick={() => setVisits(!visits)}>
-            {visits ? "Turn off" : "Turn on"}
-          </Button>
-        </InfoRow>
-        {visits && (
-          <>
-            <p>
-              Add this snippet to your website to connect visit tracking. The
-              replica does not send tracking events.
-            </p>
-            <pre>
-              {
-                '<script src="https://app.usefastlane.ai/tracker.js" data-workspace="harbourhack" async></script>'
-              }
-            </pre>
-            <Button
-              onClick={() => {
-                navigator.clipboard?.writeText(
-                  '<script src="https://app.usefastlane.ai/tracker.js" data-workspace="harbourhack" async></script>',
-                );
-                notify("Snippet copied");
-              }}
-            >
-              Copy snippet
-            </Button>
-          </>
-        )}
-      </section>
-      <h2 className="label">Missing a platform?</h2>
-      <Button onClick={() => setModal("Request a platform")}>
-        Request a platform
-      </Button>
-      {modal && (
-        <Modal title={modal} onClose={() => setModal("")}>
-          {modal === "TikTok accounts" ? (
-            <>
-              <InfoRow title="@harbourhack" description="Connected">
-                <span className="tag">TikTok</span>
-              </InfoRow>
-              <Button href="/settings/billing">Connect another account</Button>
-            </>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                notify("Platform request saved locally. Nothing sent.");
-                setModal("");
-              }}
-            >
-              <label>
-                Which platform?
-                <input required placeholder="Platform name" />
-              </label>
-              <label>
-                Tell us more
-                <textarea rows={3} />
-              </label>
-              <Button type="submit" className="dark">
-                Save request
-              </Button>
-            </form>
-          )}
-        </Modal>
-      )}
     </>
   );
 }

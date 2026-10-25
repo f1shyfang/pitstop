@@ -1,11 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { CalendarClient } from "@/modules/publishing/client/calendar-client";
 import { audiences } from "./data";
 import {
   Button,
-  DotText,
-  Empty,
   Icon,
   Modal,
   Notice,
@@ -185,85 +184,7 @@ export function Strategy({
   );
 }
 function Calendar() {
-  const [date, setDate] = useState(new Date(2026, 9, 1));
-  const [day, setDay] = useState(0);
-  const [key, setKey] = useState(false);
-  const month = date.toLocaleDateString("en-AU", {
-    month: "long",
-    year: "numeric",
-  });
-  const start =
-    (new Date(date.getFullYear(), date.getMonth(), 1).getDay() + 6) % 7;
-  const total = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
-  const change = (n: number) =>
-    setDate(new Date(date.getFullYear(), date.getMonth() + n, 1));
-  return (
-    <>
-      <div className="calendar-toolbar">
-        <h2>{month}</h2>
-        <div className="inline">
-          <Button onClick={() => setKey(!key)}>
-            ◌ ● <span className="orange">■</span> Key
-          </Button>
-          <Button onClick={() => change(-1)} title="Previous month">
-            ‹
-          </Button>
-          <Button onClick={() => setDate(new Date(2026, 9, 1))}>Today</Button>
-          <Button onClick={() => change(1)} title="Next month">
-            ›
-          </Button>
-        </div>
-      </div>
-      {key && (
-        <div className="inline-notice">
-          ○ Draft · ● Scheduled · <span className="orange">■ Needs you</span>
-        </div>
-      )}
-      <p className="orange">
-        ◆ Plan ended.{" "}
-        <Button href="/settings/billing" className="compact">
-          Pick a plan
-        </Button>
-      </p>
-      <p className="muted">Nothing scheduled in {month}.</p>
-      <div className="calendar-grid">
-        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-          <div className="calendar-weekday" key={d}>
-            {d}
-          </div>
-        ))}
-        {Array.from({ length: Math.ceil((start + total) / 7) * 7 }, (_, i) => {
-          const d = i - start + 1;
-          return d > 0 && d <= total ? (
-            <button
-              type="button"
-              className={`calendar-day ${d === 24 && date.getMonth() === 9 && date.getFullYear() === 2026 ? "today" : ""}`}
-              key={`${date.getFullYear()}-${date.getMonth()}-${d}`}
-              onClick={() => setDay(d)}
-              aria-label={`${d} ${month}, nothing scheduled`}
-            >
-              <DotText text={String(d)} height={12} />
-              {d === 24 &&
-                date.getMonth() === 9 &&
-                date.getFullYear() === 2026 && <strong>Today</strong>}
-            </button>
-          ) : (
-            <div className="calendar-blank" key={`blank-${d}`} />
-          );
-        })}
-      </div>
-      {day > 0 && (
-        <Modal title={`${day} ${month}`} drawer onClose={() => setDay(0)}>
-          <Empty
-            title="Nothing scheduled"
-            description="Your posts for this day will appear here."
-          />
-          <Button href="/studio/library">Choose a post from Library</Button>
-          <Notice />
-        </Modal>
-      )}
-    </>
-  );
+  return <CalendarClient />;
 }
 function Planner({
   audience,

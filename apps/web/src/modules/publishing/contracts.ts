@@ -58,6 +58,7 @@ export type AccountSummary = Readonly<{
   displayName: string;
   handle: string | null;
   status: "connected" | "reconnect_required" | "disabled";
+  grantedScopes: readonly string[];
   capabilities: readonly Capability[];
 }>;
 

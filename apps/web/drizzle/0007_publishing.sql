@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS publishing_accounts (
   display_name text NOT NULL,
   handle text,
   status text NOT NULL DEFAULT 'connected' CHECK (status IN ('connected','reconnect_required','disabled')),
+  granted_scopes text[] NOT NULL DEFAULT '{}',
+  mode_capabilities jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(mode_capabilities)='object'),
   credential_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
