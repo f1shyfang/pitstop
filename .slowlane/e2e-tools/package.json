@@ -13,6 +13,7 @@
   "devDependencies": {
     "@clerk/backend": "^2.31.0",
     "@clerk/testing": "^2.0.0",
-    "@playwright/test": "^1.56.1"
+    "@playwright/test": "^1.56.1",
+    "postgres": "^3.4.9"
   }
 }

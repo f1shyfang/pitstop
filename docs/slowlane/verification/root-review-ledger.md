@@ -1,5 +1,17 @@
 # Root independent review ledger
 
+## Identity c5ebf85 source re-review
+
+Sol6.1 medium identity_checkpoint_review closed both remaining2fe findings: bootstrap preference concurrency and authorized empty member page. Audit UUID/integer rules, bounded binary guards and reviewed browser isolation deltas had no confirmed defects. New P2: disabled-provider queued attempts remain queued and can indefinitely starve newer expired-started lease recovery under oldest-first limited candidate selection; relayed prioritize/separate recovery pass plus repeated-run regression. Native fallback fixture expectation defect independently confirmed, matching root failed test.
+
+## Member invitation E2E harness
+
+Luna6 high member_e2e_harness extended real signed-in invitation acceptance/member denial/removal journeys and scoped local token reconstruction. Independent Sol6.1 medium member_harness_review found unavailable-vs-queued delivery assertion mismatch at c5ebf85. Luna fixed runner to force disabled delivery and test to expect unavailable. Independent re-review CLEAN, static guards/syntax passed. No app/browser journey execution claimed. Signed invitation token stays in memory, random signing key in ignored restricted PID-scoped file, exact invitation SQL read targets only task-owned local database and owned runner.
+
+## Billing purchase draft 7ecb09d
+
+Independent Sol6.1 medium purchase_contract_review verified P1 in purchase-payments.ts325–342: global operation evidence is read before authorization; refresh authorization failures are swallowed by provider recovery, returning full paid/refunded evidence or mutating foreign pending/canceled evidence to unknown. Root immediately relayed authorization-before-scoped-read and auth-outside-recovery-catch correction with no-read/no-write negative tests. Open until fixed and independently re-reviewed at exact head. Purchase authorization/expiry/capture contract reconciliation is separately recorded in program.md.
+
 ## Publishing draft 46ed2e5
 
 Fresh independent Sol6.1 medium publishing_runtime_checkpoint_review found one P2: accounts readiness in composition.ts77–93 ignores nullable, revoked or expired persisted credentials. Root relayed a fail-closed credential lookup and test requirement. Same supplied AppTx authorization/audit and media-reference fail-closed checks verified. OAuth connection writer, durable runner/dispatch and provider composition are unfinished; this checkpoint is not a completion verdict.

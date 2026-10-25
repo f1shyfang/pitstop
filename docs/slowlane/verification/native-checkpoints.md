@@ -37,3 +37,11 @@ Separate exact pinned extracted non-native Planning run: nine files,18tests pass
 ## Billing 7ecb09d native checkpoint
 
 Exact credit-ledger.postgres.integration.test.ts and0010_billing.sql ran on PostgreSQL18.6 in an isolated random schema in task-owned localhost slowlane_backend_20261025. One test executed, one passed. Independent real connections competed for insufficient credits; one reservation won and one rejected, resulting lot available3/reserved7; cross-workspace replay conflict rejected. Authorization port is stubbed in this test, so production authorization/composition is not proven. Quota, payments, projections, UI and final independent review remain separate obligations. Root relayed the precise result to Billing.
+
+## Identity c5ebf85 native checkpoint
+
+Refreshed detached verification worktree and installed frozen dependencies successfully. Focused web run:25tests executed,24passed,1failed. Native suite now executes all4tests:3passed, bootstrap/PATCH concurrency test failed only at expected fallback workspace assertion269. Independent Sol source review confirmed previous test leaves an earlier active owner membership; production bootstrap correctly chooses that earliest membership. Isolate fixture or assert real earliest membership; retain actual production-service interleaving and rejected stale PATCH assertions. Environment8tests passed. No complete native pass claimed yet.
+
+## Advertising 90203f8 deterministic checkpoint
+
+Exact extracted published module:5files,39tests passed using installed dependencies. This is deterministic draft evidence, not native composition, live provider or whole UI verification. Ongoing domain review/fixes remain required.

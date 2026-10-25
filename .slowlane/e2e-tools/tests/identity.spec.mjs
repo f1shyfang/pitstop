@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { test, expect } from '@playwright/test'
 import { setupClerkTestingToken } from '@clerk/testing/playwright'
 import { loadAppEnvironment } from '../scripts/env.mjs'
+import { reconstructOwnedInvitationToken } from '../scripts/invitation-token.mjs'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -108,4 +109,66 @@ test('a separate signed-in actor cannot read or rename another actor workspace',
 	expect(rename.status).toBe(404)
 	await ownerContext.close()
 	await otherContext.close()
+})
+
+test('owner invites a verified member, member access is limited, and owner revocation takes effect', async ({ browser }) => {
+	const [owner, member] = await users()
+	const ownerContext = await browser.newContext()
+	const ownerPage = await ownerContext.newPage()
+	await signIn(ownerPage, owner)
+	const ownerBootstrap = await expectOk(await browserApi(ownerPage, '/api/identity/bootstrap', { method: 'POST', data: {} }), 'owner bootstrap')
+	const operationId = crypto.randomUUID()
+	const created = await expectOk(await browserApi(ownerPage, '/api/identity/workspaces', {
+		method: 'POST', data: { name: `Membership ${operationId.slice(0, 8)}`, operationId },
+	}), 'create membership workspace')
+	const workspaceId = created.workspace.id
+	const invitationResult = await expectOk(await browserApi(ownerPage, `/api/identity/workspaces/${workspaceId}/invitations`, {
+		method: 'POST', data: { email: member.email },
+	}), 'create invitation')
+	expect(invitationResult.outcome).toBe('created')
+	expect(invitationResult.invitation.email).toBe(member.email)
+	expect(invitationResult.invitation.deliveryStatus).toBe('unavailable')
+	const token = await reconstructOwnedInvitationToken({
+		invitationId: invitationResult.invitation.id,
+		workspaceId,
+		creatorUserId: ownerBootstrap.actor.id,
+		email: member.email,
+	})
+
+	const memberContext = await browser.newContext()
+	const memberPage = await memberContext.newPage()
+	await signIn(memberPage, member)
+	const memberBootstrap = await expectOk(await browserApi(memberPage, '/api/identity/bootstrap', { method: 'POST', data: {} }), 'member bootstrap')
+	const acceptance = await expectOk(await browserApi(memberPage, '/api/identity/invitations/accept', {
+		method: 'POST', data: { token },
+	}), 'accept invitation')
+	expect(acceptance).toMatchObject({ workspaceId, outcome: 'joined', membershipActive: true })
+
+	const memberWorkspace = await expectOk(await browserApi(memberPage, `/api/identity/workspaces/${workspaceId}`), 'member read workspace')
+	expect(memberWorkspace.workspace.role).toBe('member')
+	const memberRename = await browserApi(memberPage, `/api/identity/workspaces/${workspaceId}`, {
+		method: 'PATCH', data: { name: 'Unauthorized member rename', version: memberWorkspace.version },
+	})
+	expect(memberRename.status).toBe(403)
+	expect(memberRename.body.error.code).toBe('FORBIDDEN')
+	const memberTransfer = await browserApi(memberPage, `/api/identity/workspaces/${workspaceId}/transfer`, {
+		method: 'POST', data: { targetUserId: ownerBootstrap.actor.id, version: memberWorkspace.version },
+	})
+	expect(memberTransfer.status).toBe(403)
+	expect(memberTransfer.body.error.code).toBe('FORBIDDEN')
+
+	const members = await expectOk(await browserApi(ownerPage, `/api/identity/workspaces/${workspaceId}/members`), 'list workspace members')
+	expect(members.items.some((item) => item.userId === memberBootstrap.actor.id)).toBe(true)
+	const revoked = await browserApi(ownerPage, `/api/identity/workspaces/${workspaceId}/members/${memberBootstrap.actor.id}`, {
+		method: 'DELETE', data: {},
+	})
+	expect(await expectOk(revoked, 'remove workspace member')).toEqual({ removed: true })
+	const deniedRead = await browserApi(memberPage, `/api/identity/workspaces/${workspaceId}`)
+	const deniedRename = await browserApi(memberPage, `/api/identity/workspaces/${workspaceId}`, {
+		method: 'PATCH', data: { name: 'After revocation', version: memberWorkspace.version },
+	})
+	expect(deniedRead.status).toBe(404)
+	expect(deniedRename.status).toBe(404)
+	await ownerContext.close()
+	await memberContext.close()
 })
