@@ -1,5 +1,11 @@
 # Root independent review ledger
 
+## Real Identity signed-in E2E PASS
+
+Root executed final reviewed harness605f381 against isolated app containing Identitybc186d0 plusadd3486, native PostgreSQL18.6 on test_slowlane_backend_20261025, origin127.0.0.1:3200. Four tests passed in40.5seconds: synthetic ClerkTEST setup; real workspace bootstrap/create/select/rename/persisted French preference reread+reload/UI signout and401; separate actor cross-workspace GET/PATCH404; invitation creation/verified secondactor acceptance/member read+owner-action denials/owner removal/subsequent404. Synthetic users, exact-owned test organizations and sessions cleaned up successfully. No real email delivery, paid/provider effects or production DB. This supersedes earlier unexecuted/failed browser attempts, not outstanding source-review/nativefixture obligations.
+
+Harness corrections were authored by Luna6 high and independently re-reviewed Sol6.1 medium after each observed failure: exact submit selectors, optional test-email verification auto-submit, Account signout navigation, test-address length, required session organization task with exact-owned cleanup, and disabled optional organization slug. Passing run uses configured real Clerk TEST instance without changing authentication policy.
+
 ## Identity 56194fa re-review
 
 Sol6.1 medium confirmed expired-lease recovery starvation closed and actual CLI import/pool cleanup source acceptable. New P2s relayed: removed-requester cancellation does not increment processed limit; settings mutation/pagination catches publish stale workspace errors and forms survive workspace switch; Identity shell deletes Billing-owned sidebar indicators. Source closure remains open on these until Luna fixes and Sol re-review. Root native5tests=4pass/1fixture-lifetime failure, separately recorded.
