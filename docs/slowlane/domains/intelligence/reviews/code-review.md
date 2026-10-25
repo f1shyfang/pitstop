@@ -116,3 +116,56 @@ Minimal closure: clear displayed sensitive snapshot/IDs and disable activation o
 - Updated evidence accurately preserves native/live/Billing/Planning/build limitations; no full production build pass is claimed. Root-owned live producer bindings and final Identity foundation remain unapproved by this domain review.
 
 No implementation source was edited by this reviewer. Two existing findings remain open, plus the observed bound-route regression needs explanation/fix before closure. All later changes require exact snapshot review and affected regression results.
+
+## Final independent source closure — 3219782
+
+**Source verdict: APPROVE WITH VERIFICATION BLOCKED. All INT-CODE-01 through INT-CODE-07 are closed in inspected code. Full domain acceptance, integration verification and production readiness are not approved.** This section supersedes the earlier checkpoint source verdicts; their test observations remain historical evidence, not rewritten passes.
+
+Exact reviewed local source commit: **`32197829e1eb4b5e7857f28355f27f9cf1926453`**, including `d8dace418f8fc848214b0de7d554c9f8efd46bab`. Reviewed incremental changes from `a6499ac7cf17550d8ff19f1d033015e3dd21ab6d`, writer dispositions and final evidence. Coordinator supplied remote `04c8db7f09d8a590d14e3bbec358d55d7609ebca` for d8dace4; the subsequent remote audit-fix pin was not independently retrieved. Requested/accepted reviewer continuation remains `gpt-6.1-sol`, medium; actual runtime identity is not introspectable.
+
+Final inspected content SHA-256:
+
+- Canonical `apps/web/drizzle/0004_intelligence.sql`: `8eef9802585a35181994212b443d8600dab73682e273193461eb6e5aafddf87b`
+- `infrastructure/drizzle-repository.ts`: `0ff1ce6731dae604766fcff5db055a93adcdd262869d990d488236a41e04a57e`
+- `presentation/client.tsx`: `9c861da93893f4f3ec60ff6e3c8e45cf121e4a39305604c27aba37637760681b`
+- `infrastructure/runtime.ts`: `da0585b5ac347072e0758839e9b6b4011494eaedb2d2a6f11e219ff8bde379cb`
+
+Remaining finding closure:
+
+- **INT-CODE-02 closed in source.** `activeResearchJob` takes the domain fence, tests queued deadline/running lease and terminalizes an expired matching record before returning reusable work. Database regressions exercise expired queued and running records, distinct fresh IDs, expected terminal reasons and exactly one new reservation each.
+- **INT-CODE-06 closed in source.** A monotonically increasing refresh sequence rejects old success/error/finally completions in the same workspace; a lower returned domain generation clears the view. Failed current freshness checks clear the snapshot, target IDs and executable readiness, including explicit authorization failures. Existing workspace epoch suppression remains. Regressions display an excerpt then revoke access, and resolve older pre-redaction data after a newer redacted response; neither path retains/restores the excerpt. Timers and mutation-event listeners retain cleanup. This is an active connected-view guarantee, not forced erasure of disconnected browser memory.
+- **INT-CODE-01/03/04/05/07 remain closed**, with their previous scope/production-binding limitations. No new concrete source defect was found in the final reviewed delta.
+
+The canonical migration move is byte-identical to the formerly reviewed domain payload. The old runtime migration file is deleted and both domain and bound-route tests now read `apps/web/drizzle/0004_intelligence.sql`. This is a single payload authority; root still owns journal/snapshot registration and native application/recovery verification.
+
+The audit delta removes the global registration boolean and invokes Identity's idempotent registry at each Intelligence runtime module initialization. Actual Identity `lib/audit.ts:125-139` keeps module-local rules and allows identical re-registration, so the change matches the real dependency contract. The added regression forces the legacy global flag and resets modules, then verifies registration and append. This fixes a demonstrated source mismatch; it is **not proof of the earlier bound-route 500's cause or resolution**.
+
+### Evidence boundary and pending root commands
+
+No PGlite/native/build or other test was launched during this source-only final closure, following root resource scheduling instructions. Writer reports 16/16 cheap unit/client tests, standalone TypeScript, scoped Biome and one audit-reset regression passed. Writer's focused 19/19 PGlite result predates the final null-snapshot guard and canonical path move; it is not relabelled as a final-snapshot run. Independent historical results remain 17/17 domain tests passed and a separate first bound POST returned 500. The failure body was not captured by that earlier assertion; the current test includes a response diagnostic for root's rerun.
+
+For exact reproduction, the earlier independent failing invocation was:
+
+`node /workspace/scratch/cf376961d333/pgtest/node_modules/@electric-sql/pglite-socket/dist/scripts/server.js --port 55435 --run /workspace/scratch/cf376961d333/run-intelligence-bound-route-overlay.sh`
+
+It used the default fresh `memory://` database and the temporary Identity overlay. The script set `TEST_DATABASE_URL` and `DATABASE_URL` to the same loopback disposable target, `INTELLIGENCE_TEST_DATABASE_CONFIRMED=1`, `APP_ORIGIN=https://local.test`; the test supplied test-only HMAC/service configuration. That server reported shutdown and stopped after the failure. The independent domain server on port 55438 was explicitly stopped after its successful test run; no reviewer test server was left running.
+
+Root must serialize the following on the exact final source plus reviewed Identity integration, using an explicitly verified disposable native PostgreSQL database; do not substitute a normal application DATABASE_URL or a production target:
+
+1. Set explicit `TEST_DATABASE_URL`, `INTELLIGENCE_TEST_DATABASE_CONFIRMED=1`, and for bound runtime only set `DATABASE_URL` to that **same disposable target** and `APP_ORIGIN=https://local.test`. Run from `apps/web`: `pnpm exec vitest run src/modules/intelligence/infrastructure/bound-routes.integration.test.ts` against a fresh empty isolated DB. Diagnose the first-POST 500 using the new assertion; no bound CRUD pass is claimed until it passes.
+2. Run `pnpm exec vitest run src/modules/intelligence/infrastructure/database.integration.test.ts` with the same explicit test confirmation contract (the suite creates/drops its random schema), then perform root-owned native independent-session race and canonical migration/recovery checks. Single-session PGlite cannot close these gates.
+3. In the integrated, reviewed foundation run the affected tests, route type generation/TypeScript and root-scheduled production build. The previous resource exit 137 is not a passing build.
+
+Actual Billing quote/catalog, trusted usage/settlement binding, Planning same-transaction consumer receipt/generation semantics, live providers/configuration/credentials, scheduler, root migration metadata and real authenticated browser acceptance remain separately blocked. Ordinary CRUD is wired to the real factory, but its final runtime verification remains blocked by the observed bound-route failure. This source approval waives none of those gates. No implementation code was edited by the reviewer.
+
+Final pin clarification from coordinator: source closure above is exactly local `32197829e1eb4b5e7857f28355f27f9cf1926453`, published as remote `089092772ec8228ff3976797fb5d10d0ed59c05c`. `git show` of that exact local commit confirms only the audit registration/runtime regression and evidence/disposition delta atop canonical-migration/freshness/expiry commit d8dace4. Any subsequently edited working files are outside this approval.
+
+Root's newly published Billing facade `71ec368...` and Luna's forthcoming real Billing binding are **outside the reviewed baseline** and require a fresh independent review of their exact implementation, runtime semantics and tests. Baseline code findings are closed; the earlier bound POST 500, native/migration/build gates and all actual producer/consumer integration verification remain explicitly blocked. No future Billing binding is approved by implication.
+
+## Attributed root native verification — 04c8db7 scope
+
+Coordinator relayed a new root-native report: exact remote domain checkpoint **`04c8db7f09d8a590d14e3bbec358d55d7609ebca`**, actual Identity checkpoint **`a6cec99`**, canonical `apps/web/drizzle/0004_intelligence.sql`, PostgreSQL **18.6**, fresh task database **`slowlane_test_intelligence_04c8db7`**. Root reports `database.integration.test.ts` and `bound-routes.integration.test.ts` both passed: **2 files / 2 tests**, including the first bound competitor POST returning **201**, actual membership transactions, replay/body conflict, member mutation denial, audit and worker checks. Root cleaned owned fixture rows and random schema; migration tables remain in that disposable database.
+
+This is **attributed root evidence**, not a test run independently performed by this reviewer. No tests were launched for this update. The earlier bound first-POST 500 was **not reproduced**, so that runtime concern is closed **only at the reported 04c8db7 + Identity a6cec99 native scope**. No cause is inferred and the later audit-registration fix is not credited as its proven resolution.
+
+The independently reviewed baseline source closure remains local `32197829e1eb4b5e7857f28355f27f9cf1926453` / remote `089092772ec8228ff3976797fb5d10d0ed59c05c`; all INT-CODE-01 through INT-CODE-07 are source-closed. This report does not extend the native result to later Billing or Planning bindings, the 321 audit delta's runtime execution, full independent-session concurrency, migration recovery, production build, real browser or live provider acceptance. Those remaining integration/release gates retain their documented status. The forthcoming real Billing binding still requires a fresh exact-snapshot independent review. Same requested/accepted Sol medium reviewer continuation applies; actual backend identity remains non-introspectable.
