@@ -16,7 +16,7 @@ The prior backend code review passed checkpoint `95ce0ad639cde2d9155ed5861c7e51f
 
 ## Billing integration
 
-Provisioning calls actual Billing purchase actions for lookup, cancellation, and refund. Before each effect it obtains a fresh `provisioning.jobs.run` service workspace context through Identity's current-owner fence; Billing calls happen after that fence transaction commits.
+Provisioning calls actual Billing purchase actions for lookup, cancellation, refund, and verified capture. Before each effect it obtains a fresh `provisioning.jobs.run` service workspace context through Identity's current-owner fence; Billing calls happen after that fence transaction commits.
 
 The verifier is exported as `verifyProvisioningDeliveryOnAppTx(tx: AppTx, input)` and aliased as `verifyProvisioningDelivery`. Its input matches Billing's callback: `{ operationId, workspaceId, orderId, initiatorUserId, supplierEvidenceId }`. It locks and checks the current authorized Billing payment against the persisted Provisioning order's immutable amount, currency, and authorization binding; it also checks the authenticated processed supplier event and monotonic source version, matching supplier operation, immutable quote platform and supplier, delivered unit, workspace, initiator, and fulfilled order. For local reservations it uses the reservation's release evidence to bind delivery while preserving original inventory-ingestion provenance. PGlite tests cover valid indicative and local deliveries, foreign order/workspace/initiator/evidence, amount/currency/authorization mismatches, wrong-supplier unit, unauthenticated, unprocessed or quarantined events, quarantined units, paid/revoked orders, expired authorization, and superseding source versions.
 
