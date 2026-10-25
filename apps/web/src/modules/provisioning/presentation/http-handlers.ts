@@ -1,3 +1,4 @@
+import { IdentityError } from "@/lib/api/errors";
 import type { SupplierPort } from "../adapters/supplier";
 import type {
 	ProvisioningIdentityPort,
@@ -18,6 +19,7 @@ import {
 } from "../application/validation";
 import { notFound, ProvisioningError } from "../domain/errors";
 import type {
+	ActorContext,
 	ProvisioningAssignment,
 	ProvisioningOffer,
 	ProvisioningOrder,
@@ -30,6 +32,16 @@ type Dependencies = {
 	supplier: SupplierPort;
 	supplierId: string;
 };
+
+function toActorContext(
+	context: Awaited<ReturnType<ProvisioningIdentityPort["requireWorkspace"]>>,
+): ActorContext {
+	return {
+		actorId: context.actor.userId,
+		workspaceId: context.workspaceId,
+		role: context.role,
+	};
+}
 
 export type ProvisioningHttpHandlers = {
 	offers(request: Request, workspaceId: string): Promise<Response>;
@@ -69,7 +81,7 @@ export function createProvisioningHttpHandlers(
 	return {
 		offers: (request, workspaceId) =>
 			respond(async () => {
-				const user = await dependencies.identity.requireActor(request);
+				const user = await dependencies.identity.requireActor();
 				await dependencies.identity.requireWorkspace(
 					user,
 					parseResourceId(workspaceId),
@@ -100,55 +112,70 @@ export function createProvisioningHttpHandlers(
 						sourceEvidenceRef: offer.sourceEvidenceRef,
 					})),
 				});
-				const offers = await dependencies.repository.listOffers({
-					supplierId: dependencies.supplierId,
-					platform: input.platform,
-					limit: input.limit,
-					cursor: input.cursor ? parseResourceId(input.cursor) : undefined,
-				});
-				return json({ ...offers, items: offers.items.map(toOfferDto) });
+				return dependencies.identity.withWorkspaceMutation(
+					user,
+					parseResourceId(workspaceId),
+					"member",
+					async (transaction) => {
+						const offers = await dependencies.repository.listOffers({
+							transaction,
+							supplierId: dependencies.supplierId,
+							platform: input.platform,
+							limit: input.limit,
+							cursor: input.cursor ? parseResourceId(input.cursor) : undefined,
+						});
+						return json({ ...offers, items: offers.items.map(toOfferDto) });
+					},
+				);
 			}),
 
 		orders: (request, workspaceId) =>
 			respond(async () => {
-				const user = await dependencies.identity.requireActor(request);
-				const actor = await dependencies.identity.requireWorkspace(
-					user,
-					parseResourceId(workspaceId),
-					"member",
-				);
+				const user = await dependencies.identity.requireActor();
+				const actualWorkspaceId = parseResourceId(workspaceId);
 				const query = new URL(request.url).searchParams;
 				const input = parseOrThrow(listOrdersSchema, {
 					limit: query.get("limit") ?? undefined,
 					cursor: query.get("cursor") ?? undefined,
 				});
-				const result = await dependencies.repository.listOrders({
-					workspaceId: actor.workspaceId,
-					...input,
-				});
-				return json({ ...result, items: result.items.map(toOrderDto) });
+				return dependencies.identity.withWorkspaceMutation(
+					user,
+					actualWorkspaceId,
+					"member",
+					async (transaction, context) => {
+						const result = await dependencies.repository.listOrders({
+							transaction,
+							workspaceId: context.workspaceId,
+							...input,
+						});
+						return json({ ...result, items: result.items.map(toOrderDto) });
+					},
+				);
 			}),
 
-		order: (request, workspaceId, orderId) =>
+		order: (_request, workspaceId, orderId) =>
 			respond(async () => {
-				const user = await dependencies.identity.requireActor(request);
-				const actor = await dependencies.identity.requireWorkspace(
+				const user = await dependencies.identity.requireActor();
+				return dependencies.identity.withWorkspaceMutation(
 					user,
 					parseResourceId(workspaceId),
 					"member",
+					async (transaction, context) => {
+						const order = await dependencies.repository.getOrder({
+							transaction,
+							workspaceId: context.workspaceId,
+							orderId: parseResourceId(orderId),
+						});
+						if (!order) throw notFound();
+						return json(toOrderDto(order));
+					},
 				);
-				const order = await dependencies.repository.getOrder({
-					workspaceId: actor.workspaceId,
-					orderId: parseResourceId(orderId),
-				});
-				if (!order) throw notFound();
-				return json(toOrderDto(order));
 			}),
 
 		createOrder: (request, workspaceId) =>
 			respond(async () => {
 				dependencies.identity.guardMutation(request);
-				const user = await dependencies.identity.requireActor(request);
+				const user = await dependencies.identity.requireActor();
 				const actualWorkspaceId = parseResourceId(workspaceId);
 				const body = parseOrThrow(
 					createOrderSchema,
@@ -160,7 +187,14 @@ export function createProvisioningHttpHandlers(
 					user,
 					actualWorkspaceId,
 					"owner",
-					async (transaction, actor) => {
+					async (transaction, context) => {
+						const actor = toActorContext(context);
+						if (!dependencies.purchasePayment.supportsAtomicAuthorization)
+							throw new ProvisioningError(
+								"billing_unavailable",
+								"Purchase authorization is not configured for this service.",
+								503,
+							);
 						const orderId = stableOperationId(
 							`${actor.workspaceId}:${actor.actorId}:order:${idempotencyKey}`,
 						);
@@ -195,13 +229,14 @@ export function createProvisioningHttpHandlers(
 		cancelOrder: (request, workspaceId, rawOrderId) =>
 			respond(async () => {
 				dependencies.identity.guardMutation(request);
-				const user = await dependencies.identity.requireActor(request);
+				const user = await dependencies.identity.requireActor();
 				const actualWorkspaceId = parseResourceId(workspaceId);
 				return dependencies.identity.withWorkspaceMutation(
 					user,
 					actualWorkspaceId,
 					"owner",
-					async (transaction, actor) => {
+					async (transaction, context) => {
+						const actor = toActorContext(context);
 						const orderId = parseResourceId(rawOrderId);
 						const body = parseOrThrow(
 							versionedCommandSchema,
@@ -236,13 +271,14 @@ export function createProvisioningHttpHandlers(
 		assignOrder: (request, workspaceId, rawOrderId) =>
 			respond(async () => {
 				dependencies.identity.guardMutation(request);
-				const user = await dependencies.identity.requireActor(request);
+				const user = await dependencies.identity.requireActor();
 				const actualWorkspaceId = parseResourceId(workspaceId);
 				return dependencies.identity.withWorkspaceMutation(
 					user,
 					actualWorkspaceId,
 					"owner",
-					async (transaction, actor) => {
+					async (transaction, context) => {
+						const actor = toActorContext(context);
 						const orderId = parseResourceId(rawOrderId);
 						const body = parseOrThrow(
 							versionedCommandSchema,
@@ -275,34 +311,42 @@ export function createProvisioningHttpHandlers(
 
 		assignments: (request, workspaceId) =>
 			respond(async () => {
-				const user = await dependencies.identity.requireActor(request);
-				const actor = await dependencies.identity.requireWorkspace(
-					user,
-					parseResourceId(workspaceId),
-					"member",
-				);
+				const user = await dependencies.identity.requireActor();
+				const actualWorkspaceId = parseResourceId(workspaceId);
 				const query = new URL(request.url).searchParams;
 				const input = parseOrThrow(listOrdersSchema, {
 					limit: query.get("limit") ?? undefined,
 					cursor: query.get("cursor") ?? undefined,
 				});
-				const result = await dependencies.repository.listAssignments({
-					workspaceId: actor.workspaceId,
-					...input,
-				});
-				return json({ ...result, items: result.items.map(toAssignmentDto) });
+				return dependencies.identity.withWorkspaceMutation(
+					user,
+					actualWorkspaceId,
+					"member",
+					async (transaction, context) => {
+						const result = await dependencies.repository.listAssignments({
+							transaction,
+							workspaceId: context.workspaceId,
+							...input,
+						});
+						return json({
+							...result,
+							items: result.items.map(toAssignmentDto),
+						});
+					},
+				);
 			}),
 
 		releaseAssignment: (request, workspaceId, rawAssignmentId) =>
 			respond(async () => {
 				dependencies.identity.guardMutation(request);
-				const user = await dependencies.identity.requireActor(request);
+				const user = await dependencies.identity.requireActor();
 				const actualWorkspaceId = parseResourceId(workspaceId);
 				return dependencies.identity.withWorkspaceMutation(
 					user,
 					actualWorkspaceId,
 					"owner",
-					async (transaction, actor) => {
+					async (transaction, context) => {
+						const actor = toActorContext(context);
 						const assignmentId = parseResourceId(rawAssignmentId);
 						const body = parseOrThrow(
 							versionedCommandSchema,
@@ -349,6 +393,11 @@ async function respond(action: () => Promise<Response>): Promise<Response> {
 	try {
 		return await action();
 	} catch (error) {
+		if (error instanceof IdentityError)
+			return json(
+				{ error: { code: error.code, message: error.message } },
+				error.status,
+			);
 		if (error instanceof ProvisioningError)
 			return json(
 				{ error: { code: error.code, message: error.message } },
@@ -375,6 +424,13 @@ function json(value: unknown, status = 200): Response {
 		const code =
 			(
 				{
+					UNAUTHENTICATED: "UNAUTHENTICATED",
+					NOT_FOUND: "NOT_FOUND",
+					FORBIDDEN: "FORBIDDEN",
+					VALIDATION_ERROR: "VALIDATION_ERROR",
+					CONFLICT: "CONFLICT",
+					PROVIDER_UNAVAILABLE: "PROVIDER_UNAVAILABLE",
+					INTERNAL_ERROR: "INTERNAL_ERROR",
 					unauthenticated: "UNAUTHENTICATED",
 					workspace_access_denied: "FORBIDDEN",
 					not_found: "NOT_FOUND",

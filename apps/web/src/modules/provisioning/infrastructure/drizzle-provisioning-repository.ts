@@ -5,13 +5,15 @@ import {
 	desc,
 	eq,
 	gt,
+	inArray,
 	isNotNull,
 	isNull,
 	lt,
 	lte,
+	ne,
 	or,
 } from "drizzle-orm";
-import { database } from "@/modules/users/infrastructure/database";
+import { type AppDb, type AppTx, getDb } from "@/lib/db";
 import type { ProvisioningRepository } from "../application/ports";
 import type {
 	ProvisioningJob,
@@ -31,9 +33,9 @@ import {
 	applySupplierOutcome,
 	assertDispatchEligible,
 } from "../domain/transitions";
+import { appendProvisioningAudit } from "./audit";
 import {
 	provisioningAssignments,
-	provisioningAudit,
 	provisioningEvents,
 	provisioningOffers,
 	provisioningOperations,
@@ -44,12 +46,12 @@ import {
 	provisioningUnits,
 } from "./schema";
 
-type Db = typeof database;
-type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type Db = AppDb;
+type DbTx = AppTx;
 type JsonRecord = Record<string, unknown>;
 
 export function createDrizzleProvisioningRepository(
-	db: Db = database,
+	db: Db = getDb(),
 ): ProvisioningRepository {
 	return {
 		async getOffer({ offerId }) {
@@ -124,7 +126,8 @@ export function createDrizzleProvisioningRepository(
 			});
 		},
 
-		async listOffers({ supplierId, platform, limit, cursor }) {
+		async listOffers({ transaction, supplierId, platform, limit, cursor }) {
+			const client = transaction ? (transaction as DbTx) : db;
 			const conditions = [
 				eq(provisioningOffers.active, true),
 				gt(provisioningOffers.validUntil, new Date()),
@@ -133,7 +136,7 @@ export function createDrizzleProvisioningRepository(
 				conditions.push(eq(provisioningOffers.supplierId, supplierId));
 			if (platform) conditions.push(eq(provisioningOffers.platform, platform));
 			if (cursor) conditions.push(lt(provisioningOffers.id, cursor));
-			const rows = await db
+			const rows = await client
 				.select()
 				.from(provisioningOffers)
 				.where(and(...conditions))
@@ -307,6 +310,9 @@ export function createDrizzleProvisioningRepository(
 						quotePriceMinor: input.quotedPriceMinor,
 						currency: input.currency,
 						quoteSnapshot: {
+							supplierId: offer.supplierId,
+							externalOfferId: offer.externalOfferId,
+							availabilityMode: offer.availabilityMode,
 							platform: offer.platform,
 							attributes: offer.attributes,
 							priceMinor: offer.priceMinor,
@@ -379,16 +385,13 @@ export function createDrizzleProvisioningRepository(
 						nextOperationId: operationId,
 					},
 				});
-				await tx.insert(provisioningAudit).values({
+				await appendProvisioningAudit({
+					tx,
 					workspaceId: input.actor.workspaceId,
-					orderId: id,
-					actorId: input.actor.actorId,
-					action: "order_created",
-					newState: {
-						fulfillment: "pending",
-						payment: "pending",
-						recovery: "clear",
-					},
+					actorUserId: input.actor.actorId,
+					action: "order.created",
+					targetType: "provisioning_order",
+					targetId: id,
 				});
 				await tx
 					.update(provisioningRequests)
@@ -548,6 +551,7 @@ export function createDrizzleProvisioningRepository(
 				}
 				const operationId = input.operationId;
 				if (dispatched) {
+					const correlation = submit?.externalReference ?? submit?.operationId;
 					await tx.insert(provisioningOperations).values({
 						workspaceId: input.actor.workspaceId,
 						orderId: order.id,
@@ -555,6 +559,7 @@ export function createDrizzleProvisioningRepository(
 						operationId,
 						providerNamespace: "supplier",
 						requestHash: input.requestHash,
+						externalReference: correlation ?? null,
 						dispatchStatus: "queued",
 					});
 					await tx.insert(provisioningOutbox).values({
@@ -595,21 +600,14 @@ export function createDrizzleProvisioningRepository(
 						payload: { orderId: order.id, operationId: paymentCancelId },
 					});
 				}
-				await tx.insert(provisioningAudit).values({
-					workspaceId: input.actor.workspaceId,
-					orderId: order.id,
-					actorId: input.actor.actorId,
-					action: dispatched
-						? "cancellation_requested_after_dispatch"
-						: "cancelled_before_dispatch",
-					oldState: {
-						fulfillment: order.fulfillment,
-						recovery: order.recovery,
-					},
-					newState: {
-						fulfillment: updated.fulfillment,
-						recovery: updated.recovery,
-					},
+				await appendProvisioningAudit({
+					tx,
+					workspaceId: order.workspaceId,
+					actorUserId: input.actor.actorId,
+					action: "order.cancel_requested",
+					targetType: "provisioning_order",
+					targetId: order.id,
+					metadata: { dispatched },
 				});
 				const result = {
 					orderId: updated.id,
@@ -722,16 +720,13 @@ export function createDrizzleProvisioningRepository(
 					.update(provisioningOrders)
 					.set({ version: order.version + 1, updatedAt: new Date() })
 					.where(eq(provisioningOrders.id, order.id));
-				await tx.insert(provisioningAudit).values({
+				await appendProvisioningAudit({
+					tx,
 					workspaceId: order.workspaceId,
-					orderId: order.id,
-					actorId: input.actor.actorId,
-					action: "assignment_activated",
-					newState: {
-						assignmentId: assignment.id,
-						unitId: unit.id,
-						version: assignment.version,
-					},
+					actorUserId: input.actor.actorId,
+					action: "assignment.activated",
+					targetType: "provisioning_assignment",
+					targetId: assignment.id,
 				});
 				await tx.insert(provisioningOutbox).values({
 					workspaceId: order.workspaceId,
@@ -839,16 +834,13 @@ export function createDrizzleProvisioningRepository(
 					.where(eq(provisioningUnits.id, assignment.unitId))
 					.limit(1);
 				if (!unit) throw notFound();
-				await tx.insert(provisioningAudit).values({
+				await appendProvisioningAudit({
+					tx,
 					workspaceId: assignment.workspaceId,
-					orderId: assignment.orderId,
-					actorId: input.actor.actorId,
-					action: "assignment_released",
-					oldState: {
-						assignmentId: assignment.id,
-						version: assignment.version,
-					},
-					newState: { assignmentId: updated.id, version: updated.version },
+					actorUserId: input.actor.actorId,
+					action: "assignment.released",
+					targetType: "provisioning_assignment",
+					targetId: assignment.id,
 				});
 				await tx.insert(provisioningOutbox).values({
 					workspaceId: assignment.workspaceId,
@@ -883,7 +875,11 @@ export function createDrizzleProvisioningRepository(
 }
 
 export function createDrizzleProvisioningRunnerStore(
-	db: Db = database,
+	db: Db,
+	withWorkspaceMutation: <T>(
+		job: { workspaceId: string; initiatorUserId: string },
+		run: (tx: DbTx) => Promise<T>,
+	) => Promise<T>,
 ): ProvisioningRunnerStore {
 	return {
 		async claimNext({ workerId, leaseMilliseconds }) {
@@ -905,6 +901,17 @@ export function createDrizzleProvisioningRunnerStore(
 							lte(provisioningOutbox.nextAttemptAt, now),
 						),
 						isNotNull(provisioningOutbox.orderId),
+						inArray(provisioningOutbox.topic, [
+							"provisioning.payment.reserve",
+							"provisioning.payment.lookup",
+							"provisioning.payment.cancel_or_refund",
+							"provisioning.payment.cancel_lookup",
+							"provisioning.payment.capture",
+							"provisioning.payment.capture_lookup",
+							"provisioning.supplier.submit",
+							"provisioning.supplier.lookup",
+							"provisioning.supplier.cancel",
+						]),
 					),
 				)
 				.orderBy(asc(provisioningOutbox.createdAt))
@@ -916,206 +923,326 @@ export function createDrizzleProvisioningRunnerStore(
 					typeof payload.operationId === "string" ? payload.operationId : null;
 				const orderId = candidate.orderId;
 				if (!orderId || !operationId) continue;
-				const claimed = await db.transaction(async (tx) => {
-					const [order] = await tx
-						.select()
-						.from(provisioningOrders)
-						.where(
-							and(
-								eq(provisioningOrders.id, orderId),
-								eq(provisioningOrders.workspaceId, candidate.workspaceId),
-							),
-						)
-						.for("update")
-						.limit(1);
-					const [operation] = await tx
-						.select()
-						.from(provisioningOperations)
-						.where(eq(provisioningOperations.operationId, operationId))
-						.for("update")
-						.limit(1);
-					const [outbox] = await tx
-						.select()
-						.from(provisioningOutbox)
-						.where(eq(provisioningOutbox.id, candidate.id))
-						.for("update", { skipLocked: true })
-						.limit(1);
-					if (
-						!order ||
-						!operation ||
-						!outbox ||
-						outbox.status === "delivered" ||
-						outbox.status === "dead_letter"
+				const [candidateOrder] = await db
+					.select({ creatorActorId: provisioningOrders.creatorActorId })
+					.from(provisioningOrders)
+					.where(
+						and(
+							eq(provisioningOrders.id, orderId),
+							eq(provisioningOrders.workspaceId, candidate.workspaceId),
+						),
 					)
-						return null;
-					if (
-						operation.leaseUntil &&
-						operation.leaseUntil > now &&
-						operation.leaseOwner !== workerId
-					)
-						return null;
-
-					if (
-						operation.dispatchStatus === "dispatching" &&
-						operation.leaseUntil &&
-						operation.leaseUntil <= now
-					) {
-						await markOperationUnknown(
-							tx,
-							order,
-							operation,
-							outbox,
-							now,
-							"worker lease expired; outcome requires lookup",
-						);
-						return null;
-					}
-					if (
-						["unknown", "dispatching"].includes(operation.dispatchStatus) &&
-						candidate.topic.includes("supplier.submit")
-					) {
-						await tx
-							.update(provisioningOutbox)
-							.set({
-								topic: "provisioning.supplier.lookup",
-								status: "pending",
-								nextAttemptAt: new Date(
-									now.getTime() + retryDelay(operation.attempts),
-								),
-								leaseOwner: null,
-								leaseUntil: null,
-							})
-							.where(eq(provisioningOutbox.id, outbox.id));
-						return null;
-					}
-
-					if (
-						operation.dispatchStatus !== "queued" &&
-						operation.dispatchStatus !== "unknown"
-					)
-						return null;
-					if (
-						order.cancelRequestedAt &&
-						candidate.topic.includes("supplier.submit")
-					) {
-						await tx
-							.update(provisioningOperations)
-							.set({ dispatchStatus: "failed", updatedAt: now })
-							.where(eq(provisioningOperations.id, operation.id));
-						await tx
-							.update(provisioningOutbox)
-							.set({ status: "delivered", deliveredAt: now })
-							.where(eq(provisioningOutbox.id, outbox.id));
-						return null;
-					}
-					if (
-						candidate.topic.includes("supplier.submit") &&
-						(!order.billingAuthorizationRef ||
-							order.fulfillment !== "pending" ||
-							order.recovery !== "clear")
-					) {
-						await tx
-							.update(provisioningOrders)
-							.set({ recovery: "reconciliation_required", updatedAt: now })
-							.where(eq(provisioningOrders.id, order.id));
-						await tx
-							.update(provisioningOutbox)
-							.set({ status: "dead_letter", deliveredAt: now })
-							.where(eq(provisioningOutbox.id, outbox.id));
-						return null;
-					}
-					if (candidate.topic.includes("supplier.submit")) {
-						const [offer] = await tx
+					.limit(1);
+				if (!candidateOrder) continue;
+				const claimed = await withWorkspaceMutation(
+					{
+						workspaceId: candidate.workspaceId,
+						initiatorUserId: candidateOrder.creatorActorId,
+					},
+					async (tx) => {
+						const [order] = await tx
 							.select()
-							.from(provisioningOffers)
-							.where(eq(provisioningOffers.id, order.offerId))
+							.from(provisioningOrders)
+							.where(
+								and(
+									eq(provisioningOrders.id, orderId),
+									eq(provisioningOrders.workspaceId, candidate.workspaceId),
+								),
+							)
+							.for("update")
 							.limit(1);
-						let reservationValid = true;
-						if (offer?.availabilityMode === "local") {
-							const [reservation] = await tx
-								.select()
-								.from(provisioningReservations)
-								.where(
-									and(
-										eq(provisioningReservations.orderId, order.id),
-										eq(provisioningReservations.workspaceId, order.workspaceId),
-										isNull(provisioningReservations.releasedAt),
-										gt(provisioningReservations.expiresAt, now),
-									),
-								)
-								.for("update")
-								.limit(1);
-							reservationValid = Boolean(reservation);
+						const [operation] = await tx
+							.select()
+							.from(provisioningOperations)
+							.where(eq(provisioningOperations.operationId, operationId))
+							.for("update")
+							.limit(1);
+						const [outbox] = await tx
+							.select()
+							.from(provisioningOutbox)
+							.where(eq(provisioningOutbox.id, candidate.id))
+							.for("update", { skipLocked: true })
+							.limit(1);
+						if (
+							!order ||
+							!operation ||
+							!outbox ||
+							outbox.status === "delivered" ||
+							outbox.status === "dead_letter"
+						)
+							return null;
+						if (
+							operation.leaseUntil &&
+							operation.leaseUntil > now &&
+							operation.leaseOwner !== workerId
+						)
+							return null;
+
+						if (
+							operation.dispatchStatus === "dispatching" &&
+							operation.leaseUntil &&
+							operation.leaseUntil <= now
+						) {
+							await markOperationUnknown(
+								tx,
+								order,
+								operation,
+								outbox,
+								now,
+								"worker lease expired; outcome requires lookup",
+							);
+							return null;
 						}
-						try {
-							assertDispatchEligible({
-								order: mapOrder(order),
-								operationStatus: operation.dispatchStatus,
-								hasBillingAuthorization: Boolean(order.billingAuthorizationRef),
-								reservationValid,
-							});
-						} catch {
+						if (operation.dispatchStatus === "failed") {
 							await tx
-								.update(provisioningOrders)
-								.set({ recovery: "reconciliation_required", updatedAt: now })
-								.where(eq(provisioningOrders.id, order.id));
+								.update(provisioningOutbox)
+								.set({
+									status: "dead_letter",
+									deliveredAt: now,
+									leaseOwner: null,
+									leaseUntil: null,
+								})
+								.where(eq(provisioningOutbox.id, outbox.id));
+							return null;
+						}
+						if (
+							operation.dispatchStatus === "confirmed" &&
+							candidate.topic !== "provisioning.supplier.lookup"
+						) {
+							await finishOutbox(tx, outbox.id);
+							return null;
+						}
+						if (
+							["unknown", "dispatching"].includes(operation.dispatchStatus) &&
+							candidate.topic.includes("supplier.submit")
+						) {
+							await tx
+								.update(provisioningOutbox)
+								.set({
+									topic: "provisioning.supplier.lookup",
+									status: "pending",
+									nextAttemptAt: new Date(
+										now.getTime() + retryDelay(operation.attempts),
+									),
+									leaseOwner: null,
+									leaseUntil: null,
+								})
+								.where(eq(provisioningOutbox.id, outbox.id));
+							return null;
+						}
+
+						const isLookup = candidate.topic === "provisioning.supplier.lookup";
+						if (
+							operation.dispatchStatus !== "queued" &&
+							operation.dispatchStatus !== "unknown" &&
+							!(isLookup && operation.dispatchStatus === "confirmed")
+						)
+							return null;
+						if (
+							order.cancelRequestedAt &&
+							candidate.topic.includes("supplier.submit")
+						) {
 							await tx
 								.update(provisioningOperations)
 								.set({ dispatchStatus: "failed", updatedAt: now })
 								.where(eq(provisioningOperations.id, operation.id));
 							await tx
 								.update(provisioningOutbox)
-								.set({ status: "dead_letter", deliveredAt: now })
+								.set({ status: "delivered", deliveredAt: now })
 								.where(eq(provisioningOutbox.id, outbox.id));
 							return null;
 						}
-					}
-					if (
-						candidate.topic.includes("payment.reserve") &&
-						(order.cancelRequestedAt || order.fulfillment !== "pending")
-					) {
+						if (
+							candidate.topic.includes("supplier.submit") &&
+							(!order.billingAuthorizationRef ||
+								!order.billingAuthorizationExpiresAt ||
+								order.billingAuthorizationExpiresAt <= now ||
+								order.fulfillment !== "pending" ||
+								order.recovery !== "clear")
+						) {
+							await tx
+								.update(provisioningOrders)
+								.set({ recovery: "reconciliation_required", updatedAt: now })
+								.where(eq(provisioningOrders.id, order.id));
+							await tx
+								.update(provisioningOutbox)
+								.set({ status: "dead_letter", deliveredAt: now })
+								.where(eq(provisioningOutbox.id, outbox.id));
+							if (
+								order.billingAuthorizationRef &&
+								order.billingAuthorizationExpiresAt &&
+								order.billingAuthorizationExpiresAt <= now
+							)
+								await queuePaymentCancellation(
+									tx,
+									order,
+									order.billingAuthorizationRef,
+								);
+							return null;
+						}
+						if (candidate.topic.includes("supplier.submit")) {
+							const [offer] = await tx
+								.select()
+								.from(provisioningOffers)
+								.where(eq(provisioningOffers.id, order.offerId))
+								.limit(1);
+							let reservationValid = true;
+							if (offer?.availabilityMode === "local") {
+								const [reservation] = await tx
+									.select()
+									.from(provisioningReservations)
+									.where(
+										and(
+											eq(provisioningReservations.orderId, order.id),
+											eq(
+												provisioningReservations.workspaceId,
+												order.workspaceId,
+											),
+											isNull(provisioningReservations.releasedAt),
+											gt(provisioningReservations.expiresAt, now),
+										),
+									)
+									.for("update")
+									.limit(1);
+								reservationValid = Boolean(reservation);
+							}
+							try {
+								assertDispatchEligible({
+									order: mapOrder(order),
+									operationStatus: operation.dispatchStatus,
+									hasBillingAuthorization: Boolean(
+										order.billingAuthorizationRef,
+									),
+									reservationValid,
+								});
+							} catch {
+								await tx
+									.update(provisioningOrders)
+									.set({ recovery: "reconciliation_required", updatedAt: now })
+									.where(eq(provisioningOrders.id, order.id));
+								await tx
+									.update(provisioningOperations)
+									.set({ dispatchStatus: "failed", updatedAt: now })
+									.where(eq(provisioningOperations.id, operation.id));
+								await tx
+									.update(provisioningOutbox)
+									.set({ status: "dead_letter", deliveredAt: now })
+									.where(eq(provisioningOutbox.id, outbox.id));
+								return null;
+							}
+						}
+						if (
+							candidate.topic.includes("payment.reserve") &&
+							(order.cancelRequestedAt || order.fulfillment !== "pending")
+						) {
+							await tx
+								.update(provisioningOperations)
+								.set({ dispatchStatus: "failed", updatedAt: now })
+								.where(eq(provisioningOperations.id, operation.id));
+							await tx
+								.update(provisioningOutbox)
+								.set({ status: "delivered", deliveredAt: now })
+								.where(eq(provisioningOutbox.id, outbox.id));
+							return null;
+						}
+						if (candidate.topic === "provisioning.payment.capture") {
+							const [deliveredUnit] = await tx
+								.select({ id: provisioningUnits.id })
+								.from(provisioningUnits)
+								.where(
+									and(
+										eq(provisioningUnits.originOrderId, order.id),
+										eq(provisioningUnits.state, "delivered"),
+									),
+								)
+								.limit(1);
+							if (
+								order.fulfillment !== "fulfilled" ||
+								order.recovery !== "clear" ||
+								!deliveredUnit ||
+								!order.billingAuthorizationExpiresAt ||
+								order.billingAuthorizationExpiresAt <= now
+							) {
+								await tx
+									.update(provisioningOrders)
+									.set({
+										recovery: "reconciliation_required",
+										version: order.version + 1,
+										updatedAt: now,
+									})
+									.where(eq(provisioningOrders.id, order.id));
+								await tx
+									.update(provisioningOperations)
+									.set({ dispatchStatus: "failed", updatedAt: now })
+									.where(eq(provisioningOperations.id, operation.id));
+								await tx
+									.update(provisioningOutbox)
+									.set({ status: "dead_letter", deliveredAt: now })
+									.where(eq(provisioningOutbox.id, outbox.id));
+								return null;
+							}
+						}
+
+						const leaseUntil = new Date(now.getTime() + leaseMilliseconds);
+						const fenceVersion = operation.fenceVersion + 1;
 						await tx
 							.update(provisioningOperations)
-							.set({ dispatchStatus: "failed", updatedAt: now })
+							.set({
+								dispatchStatus: "dispatching",
+								leaseOwner: workerId,
+								leaseUntil,
+								fenceVersion,
+								attempts: operation.attempts + 1,
+								updatedAt: now,
+							})
 							.where(eq(provisioningOperations.id, operation.id));
 						await tx
 							.update(provisioningOutbox)
-							.set({ status: "delivered", deliveredAt: now })
+							.set({
+								status: "leased",
+								leaseOwner: workerId,
+								leaseUntil,
+								attempts: outbox.attempts + 1,
+							})
 							.where(eq(provisioningOutbox.id, outbox.id));
-						return null;
-					}
-
-					const leaseUntil = new Date(now.getTime() + leaseMilliseconds);
-					const fenceVersion = operation.fenceVersion + 1;
-					await tx
-						.update(provisioningOperations)
-						.set({
-							dispatchStatus: "dispatching",
-							leaseOwner: workerId,
-							leaseUntil,
+		const job = mapJob(
+							outbox,
+							order,
+							operation,
+							workerId,
 							fenceVersion,
-							attempts: operation.attempts + 1,
-							updatedAt: now,
-						})
-						.where(eq(provisioningOperations.id, operation.id));
-					await tx
-						.update(provisioningOutbox)
-						.set({
-							status: "leased",
-							leaseOwner: workerId,
-							leaseUntil,
-							attempts: outbox.attempts + 1,
-						})
-						.where(eq(provisioningOutbox.id, outbox.id));
-					return mapJob(tx, outbox, order, operation, workerId, fenceVersion);
-				});
+						);
+						if (!job) {
+							await tx
+								.update(provisioningOperations)
+								.set({
+									dispatchStatus: "failed",
+									leaseOwner: null,
+									leaseUntil: null,
+									updatedAt: now,
+								})
+								.where(eq(provisioningOperations.id, operation.id));
+							await tx
+								.update(provisioningOutbox)
+								.set({
+									status: "dead_letter",
+									deliveredAt: now,
+									leaseOwner: null,
+									leaseUntil: null,
+								})
+								.where(eq(provisioningOutbox.id, outbox.id));
+							return null;
+						}
+						return job;
+					},
+				);
 				if (claimed) return claimed;
 			}
 			return null;
 		},
 
 		async recordPaymentReservation(job, result) {
-			await db.transaction(async (tx) => {
+			await withWorkspaceMutation(job, async (tx) => {
 				const { order, operation, outbox } = await lockJob(tx, job);
 				await tx
 					.update(provisioningOperations)
@@ -1132,6 +1259,7 @@ export function createDrizzleProvisioningRunnerStore(
 					.update(provisioningOrders)
 					.set({
 						billingAuthorizationRef: result.authorizationRef,
+						billingAuthorizationExpiresAt: new Date(result.expiresAt),
 						recovery: "clear",
 						version: order.version + 1,
 						updatedAt: new Date(),
@@ -1188,7 +1316,7 @@ export function createDrizzleProvisioningRunnerStore(
 				await this.markUnknown(job, "payment_response");
 				return;
 			}
-			await db.transaction(async (tx) => {
+			await withWorkspaceMutation(job, async (tx) => {
 				const { order, operation, outbox } = await lockJob(tx, job);
 				await tx
 					.update(provisioningOperations)
@@ -1212,20 +1340,71 @@ export function createDrizzleProvisioningRunnerStore(
 						updatedAt: new Date(),
 					})
 					.where(eq(provisioningOrders.id, order.id));
+				if (result.paymentState === "refunded") {
+					const assignments = await tx
+						.select()
+						.from(provisioningAssignments)
+						.where(
+							and(
+								eq(provisioningAssignments.orderId, order.id),
+								isNull(provisioningAssignments.releasedAt),
+							),
+						)
+						.for("update");
+					for (const assignment of assignments) {
+						const nextVersion = assignment.version + 1;
+						await tx
+							.update(provisioningAssignments)
+							.set({
+								releasedAt: new Date(),
+								releaseReason: "purchase_refunded",
+								version: nextVersion,
+							})
+							.where(eq(provisioningAssignments.id, assignment.id));
+						await tx
+							.update(provisioningUnits)
+							.set({ state: "quarantined", updatedAt: new Date() })
+							.where(eq(provisioningUnits.id, assignment.unitId));
+						await insertOutbox(tx, {
+							workspaceId: order.workspaceId,
+							orderId: order.id,
+							topic: "publishing.assignment.revoked",
+							idempotencyKey: `publishing-assignment-refund-revoked:${assignment.id}:${nextVersion}`,
+							payload: {
+								eventId: crypto.randomUUID(),
+								workspaceId: order.workspaceId,
+								assignmentId: assignment.id,
+								unitId: assignment.unitId,
+								version: nextVersion,
+								reason: "purchase_refunded",
+							},
+						});
+					}
+					await tx
+						.update(provisioningUnits)
+						.set({ state: "quarantined", updatedAt: new Date() })
+						.where(
+							and(
+								eq(provisioningUnits.originOrderId, order.id),
+								eq(provisioningUnits.state, "delivered"),
+							),
+						);
+				}
 				await finishOutbox(tx, outbox.id);
-				await tx.insert(provisioningAudit).values({
+				await appendProvisioningAudit({
+					tx,
 					workspaceId: order.workspaceId,
-					orderId: order.id,
-					actorId: null,
-					action: "payment_cancellation_confirmed",
-					evidenceRef: result.evidenceRef ?? null,
-					newState: { payment: result.paymentState },
+					actorUserId: null,
+					action: "payment.cancellation_confirmed",
+					targetType: "provisioning_order",
+					targetId: order.id,
+					metadata: { outcome: result.paymentState },
 				});
 			});
 		},
 
 		async recordPaymentCapture(job, result) {
-			await db.transaction(async (tx) => {
+			await withWorkspaceMutation(job, async (tx) => {
 				const { order, operation, outbox } = await lockJob(tx, job);
 				if (result.status === "unknown") {
 					await markOperationUnknown(
@@ -1273,19 +1452,19 @@ export function createDrizzleProvisioningRunnerStore(
 					})
 					.where(eq(provisioningOrders.id, order.id));
 				await finishOutbox(tx, outbox.id);
-				await tx.insert(provisioningAudit).values({
+				await appendProvisioningAudit({
+					tx,
 					workspaceId: order.workspaceId,
-					orderId: order.id,
-					actorId: null,
-					action: "payment_capture_confirmed",
-					evidenceRef: result.evidenceRef,
-					newState: { payment: "confirmed", recovery },
+					actorUserId: null,
+					action: "payment.capture_confirmed",
+					targetType: "provisioning_order",
+					targetId: order.id,
 				});
 			});
 		},
 
 		async recordSupplierOutcome(job, result) {
-			await db.transaction(async (tx) => {
+			await withWorkspaceMutation(job, async (tx) => {
 				const { order, operation, outbox } = await lockJob(tx, job);
 				const safePayload = {
 					operationId: result.operationId,
@@ -1332,13 +1511,106 @@ export function createDrizzleProvisioningRunnerStore(
 						.where(eq(provisioningOrders.id, order.id));
 					await markOperationUnknown(
 						tx,
-						order,
+						{
+							...order,
+							recovery: "reconciliation_required",
+							version: order.version + 1,
+						},
 						operation,
 						outbox,
 						new Date(),
 						"supplier event identity conflict",
 					);
 					return;
+				}
+				if (existingEvent) {
+					if (["pending", "accepted"].includes(result.status)) {
+						await markOperationUnknown(
+							tx,
+							order,
+							operation,
+							outbox,
+							new Date(),
+							"Supplier repeated a nonterminal event; lookup will continue",
+						);
+					} else {
+						await tx
+							.update(provisioningOperations)
+							.set({
+								dispatchStatus: "confirmed",
+								leaseOwner: null,
+								leaseUntil: null,
+								updatedAt: new Date(),
+							})
+							.where(eq(provisioningOperations.id, operation.id));
+						await finishOutbox(tx, outbox.id);
+					}
+					return;
+				}
+				if (result.sourceVersion !== undefined) {
+					const [latestVersion] = await tx
+						.select()
+						.from(provisioningEvents)
+						.where(
+							and(
+								eq(provisioningEvents.providerNamespace, "supplier"),
+								eq(provisioningEvents.operationId, operation.operationId),
+								isNotNull(provisioningEvents.sourceVersion),
+								ne(provisioningEvents.processingStatus, "quarantined"),
+							),
+						)
+						.orderBy(desc(provisioningEvents.receivedAt))
+						.limit(1);
+					const prior = latestVersion?.sourceVersion;
+					if (prior !== null && prior !== undefined) {
+						const decimalVersion = (value: string) =>
+							/^\d+$/.test(value) ? BigInt(value) : null;
+						const incomingNumber = decimalVersion(result.sourceVersion);
+						const priorNumber = decimalVersion(prior);
+						if (
+							incomingNumber === null ||
+							priorNumber === null ||
+							incomingNumber <= priorNumber
+						) {
+							await tx
+								.insert(provisioningEvents)
+								.values({
+									providerNamespace: "supplier",
+									eventId,
+									payloadDigest,
+									sanitizedPayload: safePayload,
+									evidenceRef: result.evidenceRef ?? null,
+									operationId: operation.operationId,
+									sourceVersion: result.sourceVersion,
+									authenticationMetadata: { transport: "https" },
+									processingStatus: "quarantined",
+									processingReason:
+										"supplier source version is stale or not monotonic",
+								})
+								.onConflictDoNothing();
+							await tx
+								.update(provisioningOrders)
+								.set({
+									recovery: "reconciliation_required",
+									version: order.version + 1,
+									updatedAt: new Date(),
+								})
+								.where(eq(provisioningOrders.id, order.id));
+							await markOperationUnknown(
+								tx,
+								{
+									...order,
+									recovery: "reconciliation_required",
+									version: order.version + 1,
+								},
+								operation,
+								outbox,
+								new Date(),
+								"supplier source version is stale or not monotonic",
+							);
+							return;
+						}
+					}
 				}
 				if (!existingEvent)
 					await tx.insert(provisioningEvents).values({
@@ -1357,9 +1629,27 @@ export function createDrizzleProvisioningRunnerStore(
 					});
 
 				const current = mapOrder(order);
-				const transition = applySupplierOutcome(current, result.status, {
+				const baseTransition = applySupplierOutcome(current, result.status, {
 					hasBillingAuthorization: Boolean(order.billingAuthorizationRef),
 				});
+				const [immutableOffer] = await tx
+					.select()
+					.from(provisioningOffers)
+					.where(eq(provisioningOffers.id, order.offerId))
+					.limit(1);
+				const platformMismatch =
+					result.status === "delivered" &&
+					(!immutableOffer ||
+						!result.platform ||
+						result.platform !== immutableOffer.platform);
+				const transition = platformMismatch
+					? {
+							...baseTransition,
+							recovery: "reconciliation_required" as const,
+							quarantineUnit: true,
+							requestPaymentReconciliation: false,
+						}
+					: baseTransition;
 				if (result.status === "pending") {
 					await markOperationUnknown(
 						tx,
@@ -1421,6 +1711,7 @@ export function createDrizzleProvisioningRunnerStore(
 							.for("update")
 							.limit(1);
 						const mismatch =
+							platformMismatch ||
 							!reservedUnit ||
 							reservedUnit.externalUnitId !== result.unitId ||
 							reservedUnit.platform !== result.platform;
@@ -1444,11 +1735,7 @@ export function createDrizzleProvisioningRunnerStore(
 								.set({ recovery: "reconciliation_required", updatedAt: now })
 								.where(eq(provisioningOrders.id, order.id));
 					} else {
-						const [offer] = await tx
-							.select()
-							.from(provisioningOffers)
-							.where(eq(provisioningOffers.id, order.offerId))
-							.limit(1);
+						const offer = immutableOffer;
 						const [createdUnit] = offer
 							? await tx
 									.insert(provisioningUnits)
@@ -1457,9 +1744,10 @@ export function createDrizzleProvisioningRunnerStore(
 										externalUnitId: result.unitId,
 										offerId: offer.id,
 										platform: result.platform,
-										state: transition.quarantineUnit
-											? "quarantined"
-											: "delivered",
+										state:
+											transition.quarantineUnit || platformMismatch
+												? "quarantined"
+												: "delivered",
 										sourceEvidenceRef: result.evidenceRef,
 										originWorkspaceId: order.workspaceId,
 										originOrderId: order.id,
@@ -1497,7 +1785,8 @@ export function createDrizzleProvisioningRunnerStore(
 					) {
 						if (
 							transition.fulfillment === "fulfilled" &&
-							!transition.quarantineUnit
+							!transition.quarantineUnit &&
+							!platformMismatch
 						) {
 							await queuePaymentCapture(tx, order, result.evidenceRef);
 						} else {
@@ -1508,6 +1797,22 @@ export function createDrizzleProvisioningRunnerStore(
 							);
 						}
 					}
+				}
+				if (result.status === "accepted") {
+					await markOperationUnknown(
+						tx,
+						{
+							...order,
+							fulfillment: transition.fulfillment,
+							recovery: transition.recovery,
+							version: order.version + 1,
+						},
+						operation,
+						outbox,
+						now,
+						"Supplier accepted the order; bounded lookup required for delivery confirmation",
+					);
+					return;
 				}
 				if (transition.releaseReservation)
 					await releaseReservation(
@@ -1528,26 +1833,20 @@ export function createDrizzleProvisioningRunnerStore(
 					);
 				}
 				await finishOutbox(tx, outbox.id);
-				await tx.insert(provisioningAudit).values({
+				await appendProvisioningAudit({
+					tx,
 					workspaceId: order.workspaceId,
-					orderId: order.id,
-					actorId: null,
-					action: `supplier_${result.status}`,
-					evidenceRef: result.evidenceRef ?? null,
-					oldState: {
-						fulfillment: order.fulfillment,
-						recovery: order.recovery,
-					},
-					newState: {
-						fulfillment: transition.fulfillment,
-						recovery: transition.recovery,
-					},
+					actorUserId: null,
+					action: "supplier.outcome",
+					targetType: "provisioning_order",
+					targetId: order.id,
+					metadata: { outcome: result.status },
 				});
 			});
 		},
 
 		async markUnknown(job, reason) {
-			await db.transaction(async (tx) => {
+			await withWorkspaceMutation(job, async (tx) => {
 				const { order, operation, outbox } = await lockJob(tx, job);
 				await markOperationUnknown(
 					tx,
@@ -1563,7 +1862,7 @@ export function createDrizzleProvisioningRunnerStore(
 		async markDefiniteFailure(job, reason) {
 			if (job.kind !== "payment.reserve" && job.kind !== "payment.lookup")
 				return;
-			await db.transaction(async (tx) => {
+			await withWorkspaceMutation(job, async (tx) => {
 				const { order, operation, outbox } = await lockJob(tx, job);
 				await tx
 					.update(provisioningOperations)
@@ -1586,13 +1885,13 @@ export function createDrizzleProvisioningRunnerStore(
 					.where(eq(provisioningOrders.id, order.id));
 				await releaseReservation(tx, order, reason, new Date());
 				await finishOutbox(tx, outbox.id);
-				await tx.insert(provisioningAudit).values({
+				await appendProvisioningAudit({
+					tx,
 					workspaceId: order.workspaceId,
-					orderId: order.id,
-					actorId: null,
-					action: "payment_reservation_rejected",
-					reason,
-					newState: { fulfillment: "rejected", payment: "failed" },
+					actorUserId: null,
+					action: "payment.reservation_rejected",
+					targetType: "provisioning_order",
+					targetId: order.id,
 				});
 			});
 		},
@@ -1697,14 +1996,13 @@ async function lockJob(tx: DbTx, job: ProvisioningJob): Promise<LockedJob> {
 	return { order, operation, outbox };
 }
 
-async function mapJob(
-	tx: DbTx,
+function mapJob(
 	outbox: typeof provisioningOutbox.$inferSelect,
 	order: typeof provisioningOrders.$inferSelect,
 	operation: typeof provisioningOperations.$inferSelect,
 	leaseOwner: string,
 	fenceVersion: number,
-): Promise<ProvisioningJob | null> {
+): ProvisioningJob | null {
 	const payload = outbox.payload;
 	const base = {
 		id: outbox.id,
@@ -1712,6 +2010,7 @@ async function mapJob(
 		workspaceId: order.workspaceId,
 		orderId: order.id,
 		operationId: operation.operationId,
+		initiatorUserId: order.creatorActorId,
 		leaseOwner,
 		fenceVersion,
 	};
@@ -1721,7 +2020,6 @@ async function mapJob(
 	) {
 		const common = {
 			...base,
-			initiatorUserId: order.creatorActorId,
 			amountMinor: order.quotePriceMinor,
 			currency: order.currency,
 		};
@@ -1763,18 +2061,22 @@ async function mapJob(
 		};
 	}
 	if (outbox.topic === "provisioning.supplier.submit") {
-		const [offer] = await tx
-			.select()
-			.from(provisioningOffers)
-			.where(eq(provisioningOffers.id, order.offerId))
-			.limit(1);
-		if (!offer || !order.billingAuthorizationRef) return null;
+		const snapshot = order.quoteSnapshot;
+		if (
+			!snapshot ||
+			typeof snapshot !== "object" ||
+			typeof snapshot.externalOfferId !== "string" ||
+			typeof snapshot.platform !== "string" ||
+			!(snapshot.platform === "tiktok" || snapshot.platform === "instagram") ||
+			!order.billingAuthorizationRef
+		)
+			return null;
 		return {
 			...base,
 			kind: "supplier.submit",
-			offerId: offer.id,
+			offerId: snapshot.externalOfferId,
 			offerVersion: order.offerVersion,
-			platform: offer.platform,
+			platform: snapshot.platform,
 			amountMinor: order.quotePriceMinor,
 			currency: order.currency,
 			billingAuthorizationRef: order.billingAuthorizationRef,
@@ -1848,17 +2150,13 @@ async function markOperationUnknown(
 			payload: { ...outbox.payload, reconciliationReason: reason },
 		})
 		.where(eq(provisioningOutbox.id, outbox.id));
-	await tx.insert(provisioningAudit).values({
+	await appendProvisioningAudit({
+		tx,
 		workspaceId: order.workspaceId,
-		orderId: order.id,
-		actorId: null,
-		action: "operation_outcome_unknown",
-		reason,
-		oldState: {
-			operationId: operation.operationId,
-			dispatchStatus: operation.dispatchStatus,
-		},
-		newState: { operationId: operation.operationId, dispatchStatus: "unknown" },
+		actorUserId: null,
+		action: "operation.outcome_unknown",
+		targetType: "provisioning_operation",
+		targetId: operation.operationId,
 	});
 }
 

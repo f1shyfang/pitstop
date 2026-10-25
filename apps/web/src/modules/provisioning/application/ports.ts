@@ -9,23 +9,38 @@ import type {
 
 export interface ProvisioningIdentityPort {
 	guardMutation(request: Request): void;
-	requireActor(
-		request: Request,
-	): Promise<{ userId: string; clerkUserId: string; sessionId: string }>;
+	requireActor(): Promise<{
+		userId: string;
+		clerkUserId: string;
+		sessionId: string;
+	}>;
 	requireWorkspace(
 		actor: { userId: string; clerkUserId: string; sessionId: string },
 		workspaceId: string,
 		required?: "member" | "owner",
-	): Promise<ActorContext>;
+	): Promise<{
+		workspaceId: string;
+		actor: { userId: string; clerkUserId: string; sessionId: string };
+		role: "owner" | "member";
+	}>;
 	withWorkspaceMutation<T>(
 		actor: { userId: string; clerkUserId: string; sessionId: string },
 		workspaceId: string,
 		required: "member" | "owner",
-		run: (transaction: unknown, context: ActorContext) => Promise<T>,
+		run: (
+			transaction: unknown,
+			context: {
+				workspaceId: string;
+				actor: { userId: string; clerkUserId: string; sessionId: string };
+				role: "owner" | "member";
+			},
+		) => Promise<T>,
 	): Promise<T>;
 }
 
 export interface PurchasePaymentPort {
+	/** True only when authorization can be reserved idempotently in the same AppTx as the order/outbox. */
+	supportsAtomicAuthorization: boolean;
 	reservePurchase(input: {
 		workspaceId: string;
 		initiatorUserId: string;
@@ -95,6 +110,7 @@ export interface ProvisioningRepository {
 		>;
 	}): Promise<ProvisioningOffer[]>;
 	listOffers(input: {
+		transaction?: unknown;
 		supplierId?: string;
 		platform?: ProvisioningPlatform;
 		limit: number;
