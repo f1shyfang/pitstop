@@ -15,8 +15,8 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
-import { ConnectionsClient } from "@/modules/publishing/client/connections-client";
 import { WarmedPanel } from "@/modules/provisioning/client/warmed-panel";
+import { ConnectionsClient } from "@/modules/publishing/client/connections-client";
 import { InfoRow, ThemeSwitch } from "./app";
 
 import { settingsGroups } from "./data";
@@ -119,7 +119,7 @@ export function Settings(props: Props) {
       ) : slug === "api" ? (
         <Api />
       ) : slug === "warmed-accounts" ? (
-        <Warmed workspace={workspace} />
+        <Warmed />
       ) : null}
       {modal === "tour" && (
         <Modal
@@ -691,8 +691,8 @@ function Api() {
     </section>
   );
 }
-function Warmed({ workspace }: { workspace: string }) {
-  return <WarmedPanel workspace={workspace} />;
+function Warmed() {
+  return <WarmedPanel />;
 }
 function Billing({ notify }: { notify: (s: string) => void }) {
   const [yearly, setYearly] = useState("Monthly");

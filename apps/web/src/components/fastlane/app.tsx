@@ -386,7 +386,12 @@ function WorkspaceContent({
   const home = path === "/" || path === "/home";
   const thread = path.startsWith("/home/");
   if (home) return <Home workspace={workspace} dark={dark} setDark={setDark} />;
-  if (thread) return <Thread welcome={path !== "/home/new"} />;
+  if (thread)
+    return (
+      <Thread
+        threadId={path === "/home/new" ? null : (path.split("/")[2] ?? null)}
+      />
+    );
   if (path.startsWith("/studio")) return <Studio path={path} notify={notify} />;
   if (path.startsWith("/brand")) return <Brand path={path} notify={notify} />;
   if (path.startsWith("/strategy"))
