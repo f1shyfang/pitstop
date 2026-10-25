@@ -27,3 +27,7 @@ Combined draft: environment6 passed; web59 executed,57 passed,2 Creative HTTP fi
 Merged corrected Identity2fe6c95 into the detached draft verification worktree. Explicit localhost test URLs set. Ran six focused unit files plus native-postgres.integration.test.ts:13 unit tests passed; native suite failed during beforeAll and all3 native tests were unreached/skipped. Error users_email_unique violation at setup line48: the fixture inserts duplicate legacyemails before0002 although actual0000/0001 preserve uniqueemail. Root relayed fixture correction and a later expected-count mismatch to Identity. No native pass claimed.
 
 Root also requested concurrency coverage invoke actual production application/repository functions rather than only reimplementing the same SQL algorithm in a test. Standalone protocol/schema evidence must not be presented as productionservice concurrency proof.
+
+## Planning 70be09e native checkpoint
+
+Ran the exact pinned postgres.integration.test.ts and 0005_planning.sql from an extracted checkpoint with installed dependencies and explicit localhost databases. PostgreSQL18.6: two tests executed, one passed and one failed. Schema, tenant FK and optimistic version checks passed. Actual repository concurrency test failed before competing writes: `TypeError: first.begin is not a function` at line106. postgres.js reserved connections do not expose begin. Root relayed correction to Planning for Luna implementation and Sol review; native concurrency remains unproven.

@@ -1,5 +1,9 @@
 # Root independent review ledger
 
+## Publishing draft 46ed2e5
+
+Fresh independent Sol6.1 medium publishing_runtime_checkpoint_review found one P2: accounts readiness in composition.ts77–93 ignores nullable, revoked or expired persisted credentials. Root relayed a fail-closed credential lookup and test requirement. Same supplied AppTx authorization/audit and media-reference fail-closed checks verified. OAuth connection writer, durable runner/dispatch and provider composition are unfinished; this checkpoint is not a completion verdict.
+
 ## Identity draft e835c14
 
 Independent GPT-6.1 Sol medium reviewer `identity_checkpoint_review`: NEEDS WORK. Eight additional verified source findings relayed to Identity coordinator for Luna correction and independent re-review: lazy DB client bypasses verified remote TLS validation; stale bootstrap/selection publishes previous actor context; roster read separated from membership check; rejected stale client requests escape isolation; JSON parser buffers before size bound; bootstrap returns obsolete repaired preference version; valid selected workspace beyond first page is lost; member/audit pagination truncates at100. Known service brand/runtime bug was separately already acknowledged by cloud reviewer and excluded from this list. Pinned tests/typecheck passed but do not clear these findings.
