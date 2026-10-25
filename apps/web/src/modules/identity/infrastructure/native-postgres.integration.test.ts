@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -10,9 +11,15 @@ import {
   bootstrapWithDb,
   createWorkspaceWithDb,
 } from "@/modules/identity/application/core";
+import {
+  acceptInvitationWithDb,
+  resendInvitationWithDb,
+  revokeInvitationWithDb,
+} from "@/modules/identity/application/invitations";
 import { updateActorPreferences } from "@/modules/identity/application/preferences";
 import { runInvitationDeliveriesWithDb } from "@/modules/identity/application/run-deliveries";
 import { userId } from "@/modules/identity/domain/ids";
+import { createInvitationToken } from "@/modules/identity/infrastructure/invitation-token";
 
 const connectionString = process.env.TEST_DATABASE_URL_UNPOOLED;
 const native = describe.skipIf(!connectionString)(
@@ -276,6 +283,213 @@ const native = describe.skipIf(!connectionString)(
       expect(prefs.version).toBe(2);
     });
 
+    it("serializes production invitation acceptance and revoke across independent clients", async () => {
+      const recipient = "10000000-0000-4000-8000-000000000031";
+      const recipientClerkId = "user_native_invitee";
+      await db`insert into users (id,clerk_user_id,email) values (${recipient},${recipientClerkId},'native-primary@example.test')`;
+      const ownerActor = {
+        userId: userId(owner),
+        clerkUserId: "user_owner_test",
+        sessionId: "session_test",
+      } as Actor;
+      const recipientActor = {
+        userId: userId(recipient),
+        clerkUserId: recipientClerkId,
+        sessionId: "session_native_invitee",
+      } as Actor;
+      const testWorkspace = await createWorkspaceWithDb(
+        serviceDbOne,
+        ownerActor,
+        {
+          name: "Native invitation race",
+          operationId: "30000000-0000-4000-8000-000000000031",
+        },
+      );
+      const invitationId = "40000000-0000-4000-8000-000000000031";
+      const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+      const previous = {
+        signingKeys: process.env.INVITATION_SIGNING_KEYS,
+        activeKey: process.env.INVITATION_ACTIVE_KEY_ID,
+      };
+      let releaseAccept = () => {};
+      process.env.INVITATION_SIGNING_KEYS = JSON.stringify({ native: key });
+      process.env.INVITATION_ACTIVE_KEY_ID = "native";
+      const token = createInvitationToken(invitationId);
+      await db`insert into identity_invitations
+        (id,workspace_id,email,created_by,key_id,nonce,token_hash,status,created_at,expires_at,attempt_sequence,delivery_status)
+        values (${invitationId},${testWorkspace.id},'secondary@example.test',${owner},${token.keyId},${token.nonce},${token.tokenHash},'pending',now(),now()+interval '14 days',0,'unavailable')`;
+
+      const verifiedSecondary = {
+        id: recipientClerkId,
+        emailAddresses: [
+          {
+            emailAddress: "native-primary@example.test",
+            verification: { status: "unverified" },
+          },
+          {
+            emailAddress: "secondary@example.test",
+            verification: { status: "verified" },
+          },
+        ],
+      } as const;
+      try {
+        await expect(
+          acceptInvitationWithDb(
+            serviceDbTwo,
+            recipientActor,
+            {
+              ...verifiedSecondary,
+              emailAddresses: [
+                {
+                  emailAddress: "someone-else@example.test",
+                  verification: { status: "verified" },
+                },
+              ],
+            },
+            token.token,
+          ),
+        ).rejects.toMatchObject({ code: "INVITATION_INVALID" });
+
+        let notifyLocked!: () => void;
+        const lockReached = new Promise<void>((resolve) => {
+          notifyLocked = resolve;
+        });
+        const resume = new Promise<void>((resolve) => {
+          releaseAccept = resolve;
+        });
+        let gateOnce = true;
+        const gatedDb = new Proxy(serviceDbOne, {
+          get(target, property) {
+            if (property === "transaction")
+              return (callback: (tx: AppTx) => Promise<unknown>) =>
+                serviceDbOne.transaction(async (tx) => {
+                  const wrapped = new Proxy(tx, {
+                    get(txTarget, txProperty) {
+                      const value = Reflect.get(txTarget, txProperty, txTarget);
+                      if (txProperty === "execute")
+                        return async (...args: unknown[]) => {
+                          const result = await Reflect.apply(
+                            value as (...values: unknown[]) => unknown,
+                            txTarget,
+                            args,
+                          );
+                          if (gateOnce) {
+                            gateOnce = false;
+                            notifyLocked();
+                            await resume;
+                          }
+                          return result;
+                        };
+                      return typeof value === "function"
+                        ? value.bind(txTarget)
+                        : value;
+                    },
+                  });
+                  return callback(wrapped as AppTx);
+                });
+            return Reflect.get(target, property, target);
+          },
+        }) as AppDb;
+        const accepting = acceptInvitationWithDb(
+          gatedDb,
+          recipientActor,
+          verifiedSecondary,
+          token.token,
+        );
+        await lockReached;
+        let notifyRevokeLock!: () => void;
+        const revokeLockStarted = new Promise<void>((resolve) => {
+          notifyRevokeLock = resolve;
+        });
+        const observedRevokeDb = new Proxy(serviceDbTwo, {
+          get(target, property) {
+            if (property === "transaction")
+              return (callback: (tx: AppTx) => Promise<unknown>) =>
+                serviceDbTwo.transaction(async (tx) => {
+                  const wrapped = new Proxy(tx, {
+                    get(txTarget, txProperty) {
+                      const value = Reflect.get(txTarget, txProperty, txTarget);
+                      if (txProperty === "execute")
+                        return (...args: unknown[]) => {
+                          notifyRevokeLock();
+                          return Reflect.apply(
+                            value as (...values: unknown[]) => unknown,
+                            txTarget,
+                            args,
+                          );
+                        };
+                      return typeof value === "function"
+                        ? value.bind(txTarget)
+                        : value;
+                    },
+                  });
+                  return callback(wrapped as AppTx);
+                });
+            return Reflect.get(target, property, target);
+          },
+        }) as AppDb;
+        const revoking = revokeInvitationWithDb(
+          observedRevokeDb,
+          ownerActor,
+          testWorkspace.id,
+          invitationId,
+        );
+        await revokeLockStarted;
+        releaseAccept();
+        const [accepted, revoked] = await Promise.allSettled([
+          accepting,
+          revoking,
+        ]);
+        expect(accepted.status).toBe("fulfilled");
+        expect(accepted).toMatchObject({
+          status: "fulfilled",
+          value: { outcome: "joined", membershipActive: true },
+        });
+        expect(revoked).toMatchObject({
+          status: "rejected",
+          reason: { code: "CONFLICT" },
+        });
+        const [saved] =
+          await db`select status,accepted_by,accepted_at,revoked_at
+          from identity_invitations where id=${invitationId}`;
+        expect(saved).toMatchObject({
+          status: "accepted",
+          accepted_by: recipient,
+          revoked_at: null,
+        });
+        expect(saved.accepted_at).toBeTruthy();
+        await serviceDbTwo
+          .delete(schemaExports.identityMemberships)
+          .where(
+            and(
+              eq(
+                schemaExports.identityMemberships.workspaceId,
+                testWorkspace.id,
+              ),
+              eq(schemaExports.identityMemberships.userId, recipient),
+            ),
+          );
+        const replay = await acceptInvitationWithDb(
+          serviceDbOne,
+          recipientActor,
+          verifiedSecondary,
+          token.token,
+        );
+        expect(replay).toMatchObject({
+          outcome: "already_accepted",
+          membershipActive: false,
+        });
+      } finally {
+        releaseAccept();
+        if (previous.signingKeys === undefined)
+          delete process.env.INVITATION_SIGNING_KEYS;
+        else process.env.INVITATION_SIGNING_KEYS = previous.signingKeys;
+        if (previous.activeKey === undefined)
+          delete process.env.INVITATION_ACTIVE_KEY_ID;
+        else process.env.INVITATION_ACTIVE_KEY_ID = previous.activeKey;
+      }
+    });
+
     it("skips a busy workspace and makes progress on another queued delivery", async () => {
       const actor = {
         userId: userId(owner),
@@ -344,7 +558,7 @@ const native = describe.skipIf(!connectionString)(
           { limit: 1 },
           { configured: false, send: async () => ({ invitationId: "unused" }) },
         );
-        expect(followup.remaining).toBe(false);
+        expect(followup.remaining).toBe(true);
         const finalState = await db`
           select delivery_status from identity_invitations where id=${busyInvite}`;
         expect(finalState[0].delivery_status).toBe("unavailable");
@@ -356,6 +570,183 @@ const native = describe.skipIf(!connectionString)(
         if (previousScopes === undefined)
           delete process.env.INTERNAL_JOB_SCOPES;
         else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+      }
+    });
+
+    it("fences concurrent workers and keeps late evidence off a newer delivery", async () => {
+      const actor = {
+        userId: userId(owner),
+        clerkUserId: "user_owner_test",
+        sessionId: "session_test",
+      } as Actor;
+      const deliveryWorkspace = await createWorkspaceWithDb(
+        serviceDbOne,
+        actor,
+        {
+          name: "Concurrent worker fence",
+          operationId: "30000000-0000-4000-8000-000000000041",
+        },
+      );
+      const invitationId = "40000000-0000-4000-8000-000000000041";
+      const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+      const previous = {
+        token: process.env.INTERNAL_JOB_TOKEN,
+        scopes: process.env.INTERNAL_JOB_SCOPES,
+        origin: process.env.APP_ORIGIN,
+        signingKeys: process.env.INVITATION_SIGNING_KEYS,
+        activeKey: process.env.INVITATION_ACTIVE_KEY_ID,
+        delivery: process.env.INVITATION_DELIVERY,
+        verifiedGate: process.env.CLERK_WORKSPACE_INVITES_VERIFIED,
+      };
+      process.env.INTERNAL_JOB_TOKEN = "native-runner-race-token-0123456789";
+      process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
+      process.env.APP_ORIGIN = "https://app.example.test";
+      process.env.INVITATION_SIGNING_KEYS = JSON.stringify({ native: key });
+      process.env.INVITATION_ACTIVE_KEY_ID = "native";
+      process.env.INVITATION_DELIVERY = "disabled";
+      process.env.CLERK_WORKSPACE_INVITES_VERIFIED = "false";
+      const token = createInvitationToken(invitationId);
+      await db`insert into identity_invitations
+        (id,workspace_id,email,created_by,key_id,nonce,token_hash,status,created_at,expires_at,attempt_sequence,delivery_status)
+        values (${invitationId},${deliveryWorkspace.id},'worker-race@example.test',${owner},${token.keyId},${token.nonce},${token.tokenHash},'pending',now(),now()+interval '14 days',1,'queued')`;
+      await db`insert into identity_invitation_attempts
+        (workspace_id,invitation_id,sequence,status,requested_by)
+        values (${deliveryWorkspace.id},${invitationId},1,'queued',${owner})`;
+      let signalFirstSend!: () => void;
+      const firstSendStarted = new Promise<void>((resolve) => {
+        signalFirstSend = resolve;
+      });
+      let resolveFirstSend!: (result: { invitationId: string }) => void;
+      const firstProviderResult = new Promise<{ invitationId: string }>(
+        (resolve) => {
+          resolveFirstSend = resolve;
+        },
+      );
+      let sends = 0;
+      try {
+        const firstWorker = runInvitationDeliveriesWithDb(
+          serviceDbOne,
+          serviceCapabilityForCli("identity.jobs.run"),
+          { limit: 1 },
+          {
+            configured: true,
+            async send() {
+              sends++;
+              signalFirstSend();
+              return firstProviderResult;
+            },
+          },
+        );
+        await firstSendStarted;
+        const competingWorker = await runInvitationDeliveriesWithDb(
+          serviceDbTwo,
+          serviceCapabilityForCli("identity.jobs.run"),
+          { limit: 1 },
+          {
+            configured: true,
+            async send() {
+              sends++;
+              return { invitationId: "duplicate_must_not_send" };
+            },
+          },
+        );
+        expect(competingWorker.claimed).toBe(0);
+        expect(sends).toBe(1);
+        await db`update identity_invitation_attempts
+          set lease_expires_at=now()-interval '1 second'
+          where invitation_id=${invitationId} and sequence=1`;
+        const expired = await runInvitationDeliveriesWithDb(
+          serviceDbTwo,
+          serviceCapabilityForCli("identity.jobs.run"),
+          { limit: 1 },
+          { configured: false, send: async () => ({ invitationId: "unused" }) },
+        );
+        expect(expired.unknown).toBe(1);
+        await db`update identity_invitation_attempts
+          set created_at=now()-interval '2 minutes'
+          where invitation_id=${invitationId} and sequence=1`;
+        const resent = await resendInvitationWithDb(
+          serviceDbTwo,
+          actor,
+          deliveryWorkspace.id,
+          invitationId,
+        );
+        expect(resent).toMatchObject({
+          invitation: { status: "pending" },
+          possibleDuplicate: true,
+        });
+        const latest = await runInvitationDeliveriesWithDb(
+          serviceDbTwo,
+          serviceCapabilityForCli("identity.jobs.run"),
+          { limit: 1 },
+          {
+            configured: true,
+            async send() {
+              sends++;
+              return { invitationId: "provider_newer" };
+            },
+          },
+        );
+        expect(latest.accepted).toBe(1);
+        const replacementOwner = "10000000-0000-4000-8000-000000000051";
+        await db.begin(async (tx) => {
+          await tx`insert into users (id,clerk_user_id,email)
+            values (${replacementOwner},'user_worker_new_owner','worker-owner@example.test')`;
+          await tx`insert into identity_memberships (workspace_id,user_id)
+            values (${deliveryWorkspace.id},${replacementOwner})`;
+          await tx`update identity_workspaces set owner_user_id=${replacementOwner}
+            where id=${deliveryWorkspace.id}`;
+          await tx`delete from identity_memberships
+            where workspace_id=${deliveryWorkspace.id} and user_id=${owner}`;
+        });
+        resolveFirstSend({ invitationId: "provider_late" });
+        const oldResult = await firstWorker;
+        expect(oldResult.accepted).toBe(1);
+        expect(sends).toBe(2);
+        const [savedInvite] = await db`select attempt_sequence,delivery_status
+          from identity_invitations where id=${invitationId}`;
+        expect(savedInvite).toEqual({
+          attempt_sequence: 2,
+          delivery_status: "accepted",
+        });
+        const savedAttempts =
+          await db`select sequence,status,provider_invitation_id
+          from identity_invitation_attempts where invitation_id=${invitationId}
+          order by sequence`;
+        expect(savedAttempts).toEqual([
+          {
+            sequence: 1,
+            status: "accepted",
+            provider_invitation_id: "provider_late",
+          },
+          {
+            sequence: 2,
+            status: "accepted",
+            provider_invitation_id: "provider_newer",
+          },
+        ]);
+      } finally {
+        resolveFirstSend({ invitationId: "provider_late" });
+        if (previous.token === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+        else process.env.INTERNAL_JOB_TOKEN = previous.token;
+        if (previous.scopes === undefined)
+          delete process.env.INTERNAL_JOB_SCOPES;
+        else process.env.INTERNAL_JOB_SCOPES = previous.scopes;
+        if (previous.origin === undefined) delete process.env.APP_ORIGIN;
+        else process.env.APP_ORIGIN = previous.origin;
+        if (previous.signingKeys === undefined)
+          delete process.env.INVITATION_SIGNING_KEYS;
+        else process.env.INVITATION_SIGNING_KEYS = previous.signingKeys;
+        if (previous.activeKey === undefined)
+          delete process.env.INVITATION_ACTIVE_KEY_ID;
+        else process.env.INVITATION_ACTIVE_KEY_ID = previous.activeKey;
+        if (previous.delivery === undefined)
+          delete process.env.INVITATION_DELIVERY;
+        else process.env.INVITATION_DELIVERY = previous.delivery;
+        if (previous.verifiedGate === undefined)
+          delete process.env.CLERK_WORKSPACE_INVITES_VERIFIED;
+        else
+          process.env.CLERK_WORKSPACE_INVITES_VERIFIED = previous.verifiedGate;
       }
     });
   },

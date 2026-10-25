@@ -100,6 +100,11 @@ export function useWorkspaceApi() {
           current.selectedWorkspace?.id !== workspaceId
         )
           throw new DOMException("Workspace context changed.", "AbortError");
+        if (error instanceof ApiError) {
+          if (error.status === 401) current.clear();
+          else if (error.status === 403 || error.status === 404)
+            void current.refresh();
+        }
         throw error;
       } finally {
         controllers.current.delete(controller);

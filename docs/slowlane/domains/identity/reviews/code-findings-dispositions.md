@@ -29,3 +29,20 @@ Status: working disposition for the full implementation. The next independent re
 - `DATABASE_URL=postgres://test:test@localhost:5432/test pnpm --filter @repo/web test` — 8 files passed, 1 native PostgreSQL file skipped; 21 tests passed, 3 skipped.
 - Biome passes on the backend hook/audit/contracts checkpoint paths. Full repository lint/build and rendered browser harness remain pending.
 - Native PostgreSQL fixture is ready but has not run because no isolated `TEST_DATABASE_URL_UNPOOLED` was supplied. It refuses Neon and production-named DBs; do not substitute a production database.
+
+## Backend review 3 dispositions (current source)
+
+This addendum supersedes stale “pending” entries above where noted. The review report is preserved in `code-backend-review-3.md`.
+
+| Review 3 finding | Disposition | Evidence and limitation |
+|---|---|---|
+| Standalone CLI cannot load `server-only`, and does not close DB | Fixed: the CLI runs with Node's `react-server` condition; `server-only` is a runtime dependency; CLI closes the pool in `finally`. | The CLI subprocess test invokes the real entrypoint without credentials and asserts safe configuration failure rather than module resolution failure. Manual smoke: `node --conditions=react-server --import tsx src/cli/identity-deliver-invitations.ts --once` exits safely with a generic configuration message. No provider or DB is opened. |
+| Native bootstrap test uses an actor with an earlier membership | Fixed: bootstrap/PATCH race now uses a dedicated newly inserted owner with no prior workspaces. A valid legacy user is inserted before migration 0002; a duplicate address is inserted only after 0002. | Typecheck passes. Native PostgreSQL suite compiles but is skipped in this workspace unless `TEST_DATABASE_URL_UNPOOLED` is set. Parent is running it against isolated PostgreSQL 18. |
+| Busy runner workspace blocks progress; repeated expired leases can starve later candidates | Fixed in runner: claims, lease recovery, cancellation, and unavailable marking use nonblocking workspace locks. A per-run bounded scan excludes busy workspaces; expired leases receive a separate priority pass that excludes a busy workspace and moves to the next candidate. | PGlite disabled-runner/repeated-limit-one tests pass. Added a native independent-connection test that holds a workspace lock and verifies the real runner processes a free workspace at limit one, then processes the formerly busy item on a later run. That native test remains unexecuted locally pending the isolated native DB. |
+
+## Remaining acceptance limits
+
+- Native PostgreSQL concurrency evidence is pending the root's isolated PostgreSQL 18 run. PGlite supplements SQL/migration tests but does not prove native row-lock semantics.
+- Clerk delivery is gated by `INVITATION_DELIVERY=clerk`, `CLERK_WORKSPACE_INVITES_VERIFIED=true`, and a valid secret. No live Clerk credentials or external invite send were used; configuration and injected-transport behavior are covered, but provider acceptance remains an environment-specific release check.
+- UI writer reports the actual browser harness passed on desktop/mobile with no page errors after actor switching and sign-out fixes. The harness uses a deterministic Clerk fixture, not a live Clerk session. Full repository build/lint results are owned by the root's broader verification run.
+- Lifecycle paths still needing direct production-service test evidence: expiry/revoke/accept terminal transitions, verified non-primary email acceptance, removal/transfer while a provider send is in flight, and late provider evidence after lease expiry. They are not claimed as directly verified by the current backend tests.

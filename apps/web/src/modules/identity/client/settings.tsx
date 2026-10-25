@@ -1,6 +1,12 @@
 "use client";
-import { UserProfile, useClerk } from "@clerk/nextjs";
-import { type ReactNode, useEffect, useState } from "react";
+import { SignInButton, UserProfile, useClerk } from "@clerk/nextjs";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button, Empty, Modal, Toggle } from "@/components/fastlane/ui";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { apiFetch, useWorkspaceApi } from "@/lib/client/api-fetch";
@@ -55,11 +61,16 @@ type Invitation = {
 const path = (suffix: string) =>
   `/api/identity/workspaces/:workspaceId${suffix}`;
 const messageOf = (error: unknown) =>
-  error instanceof Error
-    ? error.message
-    : "The request could not be completed.";
+  error instanceof Error && error.name === "AbortError"
+    ? ""
+    : error instanceof Error
+      ? error.message
+      : "The request could not be completed.";
 
-function useWorkspacePage<T>(suffix: string, enabled = true) {
+function useWorkspacePage<T extends { id: string }>(
+  suffix: string,
+  enabled = true,
+) {
   const { request } = useWorkspaceApi();
   const { selectedWorkspace } = useWorkspace();
   const selectedWorkspaceId = selectedWorkspace?.id ?? null;
@@ -68,6 +79,7 @@ function useWorkspacePage<T>(suffix: string, enabled = true) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   // This dependency is the explicit refresh trigger after a successful mutation.
@@ -108,15 +120,25 @@ function useWorkspacePage<T>(suffix: string, enabled = true) {
     return () => controller.abort();
   }, [enabled, reload, request, selectedWorkspaceId, suffix]);
   const loadMore = async () => {
-    if (!cursor) return;
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    setError("");
     try {
       const result = await request<Page<T>>(
         `${path(suffix)}?cursor=${encodeURIComponent(cursor)}`,
       );
-      setItems((previous) => [...previous, ...result.items]);
+      setItems((previous) => {
+        const seen = new Set(previous.map((item) => item.id));
+        return [
+          ...previous,
+          ...result.items.filter((item) => !seen.has(item.id)),
+        ];
+      });
       setCursor(result.nextCursor);
     } catch (cause) {
-      setError(messageOf(cause));
+      if ((cause as Error)?.name !== "AbortError") setError(messageOf(cause));
+    } finally {
+      setLoadingMore(false);
     }
   };
   return {
@@ -124,6 +146,7 @@ function useWorkspacePage<T>(suffix: string, enabled = true) {
     setItems,
     cursor,
     status,
+    loadingMore,
     error,
     refresh: () => setReload((n) => n + 1),
     loadMore,
@@ -159,9 +182,10 @@ export function IdentityAccount() {
             setBusy(true);
             setError("");
             try {
-              await clerk.signOut();
               identity.clear();
+              await clerk.signOut();
             } catch (cause) {
+              await identity.refresh();
               setError(messageOf(cause));
               setBusy(false);
             }
@@ -623,6 +647,19 @@ export function IdentityMembers({
               description="Invitations you send will be listed here."
             />
           )}
+          {invitations.error && invitations.status === "ready" && (
+            <p role="alert">{invitations.error}</p>
+          )}
+          {invitations.cursor && (
+            <Button
+              disabled={invitations.loadingMore}
+              onClick={() => void invitations.loadMore()}
+            >
+              {invitations.loadingMore
+                ? "Loading invitations…"
+                : "Load more invitations"}
+            </Button>
+          )}
         </section>
       )}
       {confirm && (
@@ -771,11 +808,9 @@ export function IdentityLanguage() {
     <section className="surface">
       <h2 className="label">Workspace language</h2>
       <p>Language Relay uses for new posts in this workspace.</p>
-      {identity.selectedWorkspace?.role !== "owner" && (
-        <p className="muted">
-          Only the workspace owner can change this setting.
-        </p>
-      )}
+      <p className="muted">
+        Workspace members can choose the language used for new posts.
+      </p>
       {!selectedWorkspaceId ? (
         <p role="status">Choose a workspace to load its language preference.</p>
       ) : !loaded ? (
@@ -786,7 +821,7 @@ export function IdentityLanguage() {
           <select
             id="identity-language"
             value={language}
-            disabled={busy || identity.selectedWorkspace?.role !== "owner"}
+            disabled={busy}
             onChange={(e) => void save(e.target.value)}
           >
             {[
@@ -1052,6 +1087,9 @@ export function IdentityProfilePreferences() {
     };
   }, [actorId]);
   const save = async (key: "timezone" | "region", value: string) => {
+    const started = identity.current();
+    const actorId = started.actor?.id;
+    const generation = started.generation;
     setBusy(true);
     setError("");
     try {
@@ -1062,6 +1100,14 @@ export function IdentityProfilePreferences() {
           body: JSON.stringify({ version, [key]: value || null }),
         },
       );
+      const current = identity.current();
+      if (
+        !actorId ||
+        current.actor?.id !== actorId ||
+        current.generation !== generation
+      )
+        throw new DOMException("Account context changed.", "AbortError");
+      identity.updatePreferenceVersion(r.preferences.version);
       setVersion(r.preferences.version);
       if (key === "timezone") setTimezone(value);
       else setRegion(value);
@@ -1120,35 +1166,70 @@ export function InvitationAcceptance() {
   >("loading");
   const [error, setError] = useState("");
   const [token, setToken] = useState("");
-  useEffect(() => {
-    const read = () => {
-      const value =
-        new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
-      setToken(value);
-      setState(value ? "ready" : "error");
-      if (!value)
-        setError(
-          "This invitation link is incomplete. Ask the workspace owner to send a new invitation.",
-        );
-    };
-    read();
+  const capturedToken = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (capturedToken.current !== null) return;
+    const value =
+      new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
+    capturedToken.current = value;
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.search}`,
+    );
+    setToken(value);
+    setState(value ? "ready" : "error");
+    if (!value)
+      setError(
+        "This invitation link is incomplete. Ask the workspace owner to send a new invitation.",
+      );
   }, []);
   const accept = async () => {
+    const started = identity.current();
+    const actorId = started.actor?.id;
+    const generation = started.generation;
     setState("submitting");
     setError("");
     try {
-      await apiFetch("/api/identity/invitations/accept", {
+      if (started.status !== "ready" || !actorId)
+        throw new Error("Sign in and wait for workspace access to load first.");
+      const result = await apiFetch<{
+        workspaceId: string;
+        membershipActive: boolean;
+      }>("/api/identity/invitations/accept", {
         method: "POST",
         body: JSON.stringify({ token }),
       });
+      const current = identity.current();
+      if (current.actor?.id !== actorId || current.generation !== generation)
+        throw new DOMException("Account context changed.", "AbortError");
+      if (!result.membershipActive) {
+        await identity.refresh();
+        if (identity.current().actor?.id !== actorId)
+          throw new DOMException("Account context changed.", "AbortError");
+        throw new Error(
+          "The invitation did not activate workspace access. Ask the owner to review it.",
+        );
+      }
       await identity.refresh();
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${window.location.search}`,
-      );
+      const refreshed = identity.current();
+      if (
+        refreshed.actor?.id !== actorId ||
+        refreshed.status !== "ready" ||
+        !refreshed.workspaces.some(
+          (workspace) => workspace.id === result.workspaceId,
+        )
+      )
+        throw new Error(
+          "Your workspace access could not be refreshed. Retry after signing in again.",
+        );
       setState("accepted");
     } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") {
+        setError("");
+        setState("ready");
+        return;
+      }
       setError(messageOf(e));
       setState("error");
     }
@@ -1158,11 +1239,32 @@ export function InvitationAcceptance() {
       <section className="surface section-space">
         <h1>Join a workspace</h1>
         {state === "loading" ? (
-          <p role="status">Checking invitation…</p>
+          <p role="status">Securing invitation link…</p>
         ) : state === "accepted" ? (
           <>
             <p>Invitation accepted. Your workspace access is ready.</p>
             <a href="/home">Continue to Slowlane</a>
+          </>
+        ) : !token ? (
+          <p role="alert">{error}</p>
+        ) : identity.status === "signed_out" ? (
+          <>
+            <p>
+              Sign in to the account with the verified email address that
+              received this invitation.
+            </p>
+            <SignInButton mode="modal">
+              <button type="button" className="button">
+                Sign in to accept invitation
+              </button>
+            </SignInButton>
+          </>
+        ) : identity.status === "loading" ? (
+          <p role="status">Loading your workspace access before accepting…</p>
+        ) : identity.status === "error" ? (
+          <>
+            <p role="alert">Your workspace access could not be loaded.</p>
+            <Button onClick={() => void identity.refresh()}>Retry</Button>
           </>
         ) : (
           <>
@@ -1172,10 +1274,14 @@ export function InvitationAcceptance() {
             </p>
             {error && <p role="alert">{error}</p>}
             <Button
-              disabled={!token || state === "submitting"}
+              disabled={state === "submitting"}
               onClick={() => void accept()}
             >
-              {state === "submitting" ? "Accepting…" : "Accept invitation"}
+              {state === "submitting"
+                ? "Accepting…"
+                : state === "error"
+                  ? "Try again"
+                  : "Accept invitation"}
             </Button>
           </>
         )}

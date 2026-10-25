@@ -155,6 +155,19 @@ export const identityInvitations = pgTable(
     uniqueIndex("identity_invitations_workspace_pending_email_unique")
       .on(t.workspaceId, t.email)
       .where(sql`${t.status} = 'pending'`),
+    check(
+      "identity_invitations_exact_14_day_expiry_check",
+      sql`${t.expiresAt} = ${t.createdAt} + interval '14 days'`,
+    ),
+    check(
+      "identity_invitations_state_timestamps_check",
+      sql`(
+        (${t.status} = 'pending' and ${t.acceptedBy} is null and ${t.acceptedAt} is null and ${t.revokedAt} is null) or
+        (${t.status} = 'accepted' and ${t.acceptedBy} is not null and ${t.acceptedAt} is not null and ${t.revokedAt} is null) or
+        (${t.status} = 'revoked' and ${t.acceptedBy} is null and ${t.acceptedAt} is null and ${t.revokedAt} is not null) or
+        (${t.status} = 'expired' and ${t.acceptedBy} is null and ${t.acceptedAt} is null and ${t.revokedAt} is null)
+      )`,
+    ),
   ],
 );
 export const identityInvitationAttempts = pgTable(
