@@ -19,6 +19,7 @@ import { StripePurchasePaymentProvider } from "@/modules/billing/infrastructure/
 import {
 	authorizePurchasePaymentContext,
 	createConfiguredPurchasePaymentPort,
+	verifyProvisioningDeliveryOnAppTx,
 } from "../adapters/billing-purchase-payment";
 import type { SupplierPort } from "../adapters/supplier";
 import { supplierFromEnvironment } from "../adapters/supplier";
@@ -82,6 +83,10 @@ function configuredPurchasePayment(
 			: null,
 		authorize: async (context, operationId, workspaceId) =>
 			authorizePurchasePaymentContext(context, operationId, workspaceId),
+		supplierEvidence: {
+			verifyDeliveredOrder: (transaction, evidence) =>
+				verifyProvisioningDeliveryOnAppTx(transaction, evidence),
+		},
 	});
 	return createConfiguredPurchasePaymentPort({ capability, actions });
 }

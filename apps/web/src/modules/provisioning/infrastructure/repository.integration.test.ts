@@ -8,6 +8,12 @@ import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import * as appSchema from "@/lib/db/schema";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import type { BillingDatabase } from "@/modules/billing/application/credit-ledger";
+import type { PurchasePaymentProvider } from "@/modules/billing/application/purchase-payments";
+import { createPurchasePaymentActions } from "@/modules/billing/application/purchase-payments";
+import { createPostgresPurchasePaymentRepository } from "@/modules/billing/infrastructure/postgres-purchase-repository";
+import { issuePurchaseServiceContext } from "@/modules/billing/infrastructure/purchase-service-context";
 import { verifyProvisioningDeliveryOnAppTx } from "../adapters/billing-purchase-payment";
 import {
 	createDrizzleProvisioningRepository,
@@ -33,7 +39,9 @@ CREATE TABLE users (id uuid PRIMARY KEY, email varchar(254));
 CREATE TABLE identity_workspaces (id uuid PRIMARY KEY, name varchar(80) NOT NULL, owner_user_id uuid NOT NULL REFERENCES users(id));
 CREATE TABLE identity_memberships (workspace_id uuid NOT NULL REFERENCES identity_workspaces(id), user_id uuid NOT NULL REFERENCES users(id), PRIMARY KEY (workspace_id, user_id));
 CREATE TABLE identity_audit_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL REFERENCES identity_workspaces(id), actor_user_id uuid REFERENCES users(id), actor_kind varchar(8) NOT NULL, action varchar(100) NOT NULL, target_type varchar(40) NOT NULL, target_id varchar(120) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now());
-CREATE TABLE billing_purchase_payments (operation_id uuid PRIMARY KEY, workspace_id uuid NOT NULL, initiator_user_id uuid NOT NULL, order_id uuid NOT NULL, amount_minor bigint NOT NULL, currency varchar(3) NOT NULL, state varchar(24) NOT NULL, authorized_minor bigint NOT NULL, authorization_expires_at timestamptz, provider_payment_id varchar(256), evidence_version integer NOT NULL);
+CREATE TABLE billing_purchase_payments (operation_id uuid PRIMARY KEY, workspace_id uuid NOT NULL, initiator_user_id uuid NOT NULL, order_id uuid NOT NULL, amount_minor bigint NOT NULL, currency varchar(3) NOT NULL, state varchar(24) NOT NULL, authorized_minor bigint NOT NULL, authorization_expires_at timestamptz, refunded_minor bigint NOT NULL DEFAULT 0, provider varchar(64) DEFAULT 'stripe', provider_payment_id varchar(256), evidence_version integer NOT NULL, checkout_url text, checkout_session_id varchar(256), checkout_intent_key varchar(256), created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE billing_purchase_effects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), operation_id uuid NOT NULL, request_id varchar(128) NOT NULL, initiator_user_id uuid NOT NULL, kind varchar(24) NOT NULL, amount_minor bigint NOT NULL, expected_version integer, supplier_evidence_id uuid, supplier_evidence_revision integer, supplier_evidence_hash varchar(64), state varchar(32) NOT NULL, provider_effect_id varchar(256), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(operation_id, request_id));
+CREATE TABLE billing_provider_outbox (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), kind varchar(64) NOT NULL, effect_key varchar(256) NOT NULL UNIQUE, payload jsonb NOT NULL, state varchar(32) NOT NULL, lease_token varchar(128), lease_until timestamptz);
 `;
 const actor = {
 	actorId: "00000000-0000-4000-8000-000000000003",
@@ -421,10 +429,6 @@ async function verifyRepositoryLifecycle(database: unknown) {
 		orderId: refundOrder.orderId,
 		initiatorUserId: actor.actorId,
 		supplierEvidenceId: deliveryEvent.id,
-		amountMinor: "1200",
-		currency: "USD",
-		authorizationRef: "refund-auth",
-		paymentVersion: 4,
 	};
 	const verifyProof = (overrides: Partial<typeof deliveryProof> = {}) =>
 		databaseClient.transaction((transaction: unknown) =>
@@ -449,12 +453,35 @@ async function verifyRepositoryLifecycle(database: unknown) {
 	await expect(
 		verifyProof({ supplierEvidenceId: "00000000-0000-4000-8000-000000000097" }),
 	).rejects.toThrow();
-	await expect(verifyProof({ amountMinor: "1201" })).rejects.toThrow();
-	await expect(verifyProof({ currency: "EUR" })).rejects.toThrow();
-	await expect(
-		verifyProof({ authorizationRef: "forged-provider-reference" }),
-	).rejects.toThrow();
-	await expect(verifyProof({ paymentVersion: 3 })).rejects.toThrow();
+	await databaseClient.execute(sql`
+		update billing_purchase_payments set amount_minor=1201,authorized_minor=1201
+		where operation_id=${refundOrder.billingOperationId}
+	`);
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient.execute(sql`
+		update billing_purchase_payments set amount_minor=1200,authorized_minor=1200,currency='EUR'
+		where operation_id=${refundOrder.billingOperationId}
+	`);
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient.execute(sql`
+		update billing_purchase_payments set currency='USD',provider_payment_id='forged-provider-reference'
+		where operation_id=${refundOrder.billingOperationId}
+	`);
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient.execute(sql`
+		update billing_purchase_payments set provider_payment_id='refund-auth',evidence_version=0
+		where operation_id=${refundOrder.billingOperationId}
+	`);
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient.execute(sql`
+		update billing_purchase_payments set evidence_version=4,state='paid'
+		where operation_id=${refundOrder.billingOperationId}
+	`);
+	await expect(verifyProof()).rejects.toThrow();
+	await databaseClient.execute(sql`
+		update billing_purchase_payments set state='authorized'
+		where operation_id=${refundOrder.billingOperationId}
+	`);
 	await databaseClient
 		.update(provisioningOrders)
 		.set({ billingAuthorizationRef: "different-order-authorization" })
@@ -553,10 +580,82 @@ async function verifyRepositoryLifecycle(database: unknown) {
 		processingStatus: "processed",
 	});
 	await expect(verifyProof()).rejects.toThrow();
-	await runner.recordPaymentCapture(capture, {
-		status: "confirmed",
-		evidenceRef: "captured-payment",
-	});
+	await databaseClient.execute(sql`
+		delete from provisioning_events where event_id=${`${refundSubmit.operationId}:2`}
+	`);
+	const priorJobToken = process.env.INTERNAL_JOB_TOKEN;
+	const priorJobScopes = process.env.INTERNAL_JOB_SCOPES;
+	process.env.INTERNAL_JOB_TOKEN = "integration-test-token";
+	process.env.INTERNAL_JOB_SCOPES = "provisioning.jobs.run";
+	let verifiedAppTx: unknown;
+	try {
+		const service = serviceCapabilityForCli("provisioning.jobs.run");
+		const serviceContext = issuePurchaseServiceContext({
+			operationId: refundOrder.billingOperationId,
+			identity: {
+				workspaceId: actor.workspaceId,
+				initiatorUserId: actor.actorId,
+				role: "owner",
+				service,
+			} as never,
+		});
+		const provider: PurchasePaymentProvider = {
+			createCheckout: async () => ({
+				url: "https://checkout.invalid",
+				paymentId: "session-test",
+			}),
+			retrieve: async (binding, payment) => ({
+				provider: "stripe",
+				providerPaymentId: payment.providerPaymentId,
+				currency: binding.currency,
+				amountMinor: binding.amountMinor,
+				paidMinor: binding.amountMinor,
+				authorizedMinor: "0",
+				authorizationExpiresAt: null,
+				authorizationValid: false,
+				refundedMinor: "0",
+				canceled: false,
+				settled: true,
+			}),
+			cancel: async () => {},
+			refund: async () => "refund-test",
+			capture: async () => {},
+		};
+		const purchaseActions = createPurchasePaymentActions({
+			repository: createPostgresPurchasePaymentRepository(
+				database as unknown as BillingDatabase,
+			),
+			provider,
+			authorize: async () => {},
+			supplierEvidence: {
+				verifyDeliveredOrder: async (transaction, evidence) => {
+					verifiedAppTx = transaction;
+					return verifyProvisioningDeliveryOnAppTx(transaction, evidence);
+				},
+			},
+		});
+		const settled = await purchaseActions.captureVerifiedPurchase(
+			serviceContext,
+			{
+				operationId: refundOrder.billingOperationId,
+				expectedVersion: 4,
+				requestId: "00000000-0000-4000-8000-000000000077",
+				supplierEvidenceId: deliveryEvent.id,
+			},
+		);
+		expect(settled.state).toBe("paid");
+		expect(settled.paidMinor).toBe("1200");
+		expect(verifiedAppTx).toBeTruthy();
+		await runner.recordPaymentCapture(capture, {
+			status: "confirmed",
+			evidenceRef: settled.evidenceId,
+		});
+	} finally {
+		if (priorJobToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+		else process.env.INTERNAL_JOB_TOKEN = priorJobToken;
+		if (priorJobScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+		else process.env.INTERNAL_JOB_SCOPES = priorJobScopes;
+	}
 	await databaseClient
 		.update(provisioningUnits)
 		.set({ secretRef: "secret://integration-unit" })
@@ -707,10 +806,6 @@ async function verifyRepositoryLifecycle(database: unknown) {
 				orderId: localCaptureOrder.orderId,
 				initiatorUserId: actor.actorId,
 				supplierEvidenceId: localCaptureEvent.id,
-				amountMinor: "1400",
-				currency: "USD",
-				authorizationRef: "local-capture-auth",
-				paymentVersion: 4,
 			}),
 		),
 	).resolves.toMatchObject({

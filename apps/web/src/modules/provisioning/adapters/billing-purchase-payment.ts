@@ -228,11 +228,11 @@ export function createConfiguredPurchasePaymentPort(input: {
 	return createBillingPurchasePaymentPort({
 		actions: input.actions,
 		serviceContext: provisioningPurchaseServiceContextFactory(input.capability),
-		sameAppTxCaptureVerifier: false,
+		sameAppTxCaptureVerifier: true,
 	});
 }
 
-/** Billing must supply its active AppTx here before capture can be enabled. */
+/** Runs from Billing's capture transaction, so every proof read uses its locked AppTx. */
 export async function verifyProvisioningDelivery(
 	tx: AppTx,
 	input: {
@@ -241,10 +241,6 @@ export async function verifyProvisioningDelivery(
 		orderId: string;
 		initiatorUserId: string;
 		supplierEvidenceId: string;
-		amountMinor: string;
-		currency: string;
-		authorizationRef: string;
-		paymentVersion: number;
 	},
 ) {
 	const [row] = await tx
@@ -380,17 +376,16 @@ export async function verifyProvisioningDelivery(
 		billingPayment.workspace_id !== input.workspaceId ||
 		billingPayment.order_id !== input.orderId ||
 		billingPayment.initiator_user_id !== input.initiatorUserId ||
-		billingPayment.amount_minor !== input.amountMinor ||
-		billingPayment.currency !== input.currency ||
+		billingPayment.amount_minor !== String(row.order.quotePriceMinor) ||
+		billingPayment.currency !== row.order.currency ||
 		billingPayment.state !== "authorized" ||
-		billingPayment.authorized_minor !== input.amountMinor ||
-		billingPayment.provider_payment_id !== input.authorizationRef ||
-		billingPayment.evidence_version !== input.paymentVersion ||
+		billingPayment.authorized_minor !== billingPayment.amount_minor ||
+		!Number.isSafeInteger(billingPayment.evidence_version) ||
+		billingPayment.evidence_version < 1 ||
 		!billingPayment.authorization_expires_at ||
 		new Date(billingPayment.authorization_expires_at).getTime() <= Date.now() ||
-		row.order.quotePriceMinor !== Number(input.amountMinor) ||
-		row.order.currency !== input.currency ||
-		row.order.billingAuthorizationRef !== input.authorizationRef ||
+		!row.order.billingAuthorizationRef ||
+		billingPayment.provider_payment_id !== row.order.billingAuthorizationRef ||
 		row.order.payment !== "pending" ||
 		row.operation.providerNamespace !== "supplier" ||
 		row.operation.dispatchStatus !== "confirmed" ||
