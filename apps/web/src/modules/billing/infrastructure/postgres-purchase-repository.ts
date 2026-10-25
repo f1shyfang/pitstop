@@ -14,11 +14,14 @@ type Row = {
   id: string;
   operation_id: string;
   workspace_id: string;
+  initiator_user_id: string;
   order_id: string;
   amount_minor: string | number | bigint;
   currency: string;
   state: PurchaseEvidence["state"];
   paid_minor: string | number | bigint;
+  authorized_minor: string | number | bigint;
+  authorization_expires_at: Date | string | null;
   refunded_minor: string | number | bigint;
   evidence_version: number;
   provider: string | null;
@@ -35,6 +38,7 @@ function map(row: Row): PurchaseEvidence {
   return {
     operationId: row.operation_id,
     workspaceId: row.workspace_id,
+    initiatorUserId: row.initiator_user_id,
     orderId: row.order_id,
     amountMinor: String(row.amount_minor),
     currency: row.currency,
@@ -42,6 +46,10 @@ function map(row: Row): PurchaseEvidence {
     version: row.evidence_version,
     state: row.state,
     paidMinor: String(row.paid_minor),
+    authorizedMinor: String(row.authorized_minor),
+    authorizationExpiresAt: row.authorization_expires_at
+      ? new Date(row.authorization_expires_at).toISOString()
+      : null,
     refundedMinor: String(row.refunded_minor),
     provider: row.provider ?? "stripe",
     providerPaymentId: row.provider_payment_id,
@@ -68,11 +76,11 @@ export function createPostgresPurchasePaymentRepository(
             )[0];
             return row ? map(row) : null;
           },
-          insert: async (binding: PurchaseBinding) => {
+          insert: async (binding: PurchaseBinding, initiatorUserId: string) => {
             const row = rows<Row>(
               await tx.execute(sql`
-              insert into billing_purchase_payments(operation_id,workspace_id,order_id,amount_minor,currency,state,checkout_intent_key)
-              values(${binding.operationId},${binding.workspaceId},${binding.orderId},${binding.amountMinor},${binding.currency},'pending',${`purchase:${binding.operationId}`})
+              insert into billing_purchase_payments(operation_id,workspace_id,initiator_user_id,order_id,amount_minor,currency,state,checkout_intent_key)
+              values(${binding.operationId},${binding.workspaceId},${initiatorUserId},${binding.orderId},${binding.amountMinor},${binding.currency},'pending',${`purchase:${binding.operationId}`})
               returning *`),
             )[0];
             await tx.execute(sql`
@@ -82,44 +90,14 @@ export function createPostgresPurchasePaymentRepository(
             return map(row);
           },
           save: async (evidence) => {
-            const previous = rows<{ refunded_minor: string }>(
-              await tx.execute(
-                sql`select refunded_minor::text from billing_purchase_payments where operation_id=${evidence.operationId} for update`,
-              ),
-            )[0];
-            const refundedDelta =
-              previous &&
-              BigInt(evidence.refundedMinor) > BigInt(previous.refunded_minor)
-                ? BigInt(evidence.refundedMinor) -
-                  BigInt(previous.refunded_minor)
-                : BigInt(0);
-            const updated = rows<{ operation_id: string }>(
-              await tx.execute(sql`
-              update billing_purchase_payments set state=${evidence.state}, paid_minor=${evidence.paidMinor},
-                refunded_minor=${evidence.refundedMinor}, provider=${evidence.provider},
-                pending_refund_minor=greatest(0,pending_refund_minor-${refundedDelta.toString()}),
-                provider_payment_id=${evidence.providerPaymentId}, evidence_version=${evidence.version}, updated_at=${evidence.observedAt}
-              where operation_id=${evidence.operationId} and evidence_version < ${evidence.version} returning operation_id`),
-            );
-            if (updated.length && refundedDelta > BigInt(0)) {
-              let remaining = refundedDelta;
-              const effects = rows<{
-                request_id: string;
-                amount_minor: string;
-              }>(
-                await tx.execute(
-                  sql`select request_id,amount_minor::text from billing_purchase_effects where operation_id=${evidence.operationId} and kind='refund' and state in ('pending_verification','unknown') order by created_at asc for update`,
-                ),
-              );
-              for (const effect of effects) {
-                const amount = BigInt(effect.amount_minor);
-                if (amount > remaining) break;
-                await tx.execute(
-                  sql`update billing_purchase_effects set state='confirmed' where operation_id=${evidence.operationId} and request_id=${effect.request_id}`,
-                );
-                remaining -= amount;
-              }
-            }
+            await tx.execute(sql`
+              update billing_purchase_payments set state=${evidence.state},
+                paid_minor=greatest(paid_minor,${evidence.paidMinor}),
+                authorized_minor=greatest(authorized_minor,${evidence.authorizedMinor}),
+                authorization_expires_at=${evidence.authorizationExpiresAt},
+                refunded_minor=greatest(refunded_minor,${evidence.refundedMinor}),provider=${evidence.provider},
+                provider_payment_id=${evidence.providerPaymentId},evidence_version=${evidence.version},updated_at=${evidence.observedAt}
+              where operation_id=${evidence.operationId} and evidence_version < ${evidence.version}`);
           },
           saveCheckout: async (id, checkoutUrl, checkoutSessionId) => {
             await tx.execute(
@@ -140,25 +118,30 @@ export function createPostgresPurchasePaymentRepository(
           reserveEffect: async (input) => {
             const inserted = rows<{ id: string }>(
               await tx.execute(sql`
-              insert into billing_purchase_effects(operation_id,request_id,kind,amount_minor,state)
-              values(${input.operationId},${input.requestId},${input.kind},${input.amountMinor},'pending')
+              insert into billing_purchase_effects(operation_id,request_id,initiator_user_id,kind,amount_minor,state)
+              values(${input.operationId},${input.requestId},${input.initiatorUserId},${input.kind},${input.amountMinor},'pending')
               on conflict(operation_id,request_id) do nothing returning id`),
             )[0];
             if (inserted) {
               const effectKey = `purchase:${input.operationId}:${input.kind}:${input.requestId}`;
               await tx.execute(sql`
                 insert into billing_provider_outbox(kind,effect_key,payload,state)
-                values(${`purchase_${input.kind}`},${effectKey},${JSON.stringify({ operationId: input.operationId, requestId: input.requestId, amountMinor: input.amountMinor })}::jsonb,'pending')
+              values(${`purchase_${input.kind}`},${effectKey},${JSON.stringify({ operationId: input.operationId, requestId: input.requestId, amountMinor: input.amountMinor, expectedVersion: input.expectedVersion, supplierEvidenceId: input.supplierEvidenceId })}::jsonb,'pending')
                 on conflict(effect_key) do nothing`);
               return "created";
             }
-            const existing = rows<{ kind: string; amount_minor: string }>(
+            const existing = rows<{
+              kind: string;
+              amount_minor: string;
+              initiator_user_id: string;
+            }>(
               await tx.execute(
-                sql`select kind,amount_minor::text from billing_purchase_effects where operation_id=${input.operationId} and request_id=${input.requestId}`,
+                sql`select kind,amount_minor::text,initiator_user_id from billing_purchase_effects where operation_id=${input.operationId} and request_id=${input.requestId}`,
               ),
             )[0];
             return existing?.kind === input.kind &&
-              existing.amount_minor === input.amountMinor
+              existing.amount_minor === input.amountMinor &&
+              existing.initiator_user_id === input.initiatorUserId
               ? "replay"
               : "conflict";
           },
@@ -167,9 +150,10 @@ export function createPostgresPurchasePaymentRepository(
               kind: string;
               amount_minor: string;
               state: string;
+              initiator_user_id: string;
             }>(
               await tx.execute(
-                sql`select kind,amount_minor::text,state from billing_purchase_effects where operation_id=${id} and request_id=${requestId}`,
+                sql`select kind,amount_minor::text,state,initiator_user_id from billing_purchase_effects where operation_id=${id} and request_id=${requestId}`,
               ),
             )[0];
             return effect
@@ -177,13 +161,24 @@ export function createPostgresPurchasePaymentRepository(
                   kind: effect.kind,
                   amountMinor: effect.amount_minor,
                   state: effect.state,
+                  initiatorUserId: effect.initiator_user_id,
                 }
               : null;
           },
-          setEffectState: async (id, requestId, state) => {
+          setEffectState: async (
+            id,
+            requestId,
+            state,
+            providerEffectId = null,
+          ) => {
             await tx.execute(
-              sql`update billing_purchase_effects set state=${state} where operation_id=${id} and request_id=${requestId}`,
+              sql`update billing_purchase_effects set state=${state},provider_effect_id=coalesce(${providerEffectId},provider_effect_id) where operation_id=${id} and request_id=${requestId}`,
             );
+            await tx.execute(sql`
+              update billing_provider_outbox set state=${state === "confirmed" ? "completed" : state === "unknown" ? "retry" : "processing"},
+                lease_token=case when ${state === "confirmed" || state === "unknown"} then null else lease_token end,
+                lease_until=case when ${state === "confirmed" || state === "unknown"} then null else lease_until end
+              where effect_key like ${`purchase:${id}:%:${requestId}`}`);
           },
           reserveRefund: async (id, value) => {
             const updated = rows<{ operation_id: string }>(
@@ -193,6 +188,20 @@ export function createPostgresPurchasePaymentRepository(
               returning operation_id`),
             );
             return updated.length === 1;
+          },
+          reconcileRefundReceipts: async (id, receipts) => {
+            for (const receipt of receipts) {
+              if (!/^re_[A-Za-z0-9]+$/.test(receipt.id)) continue;
+              const confirmed = rows<{ amount_minor: string }>(
+                await tx.execute(sql`
+                update billing_purchase_effects set state='confirmed'
+                where operation_id=${id} and kind='refund' and provider_effect_id=${receipt.id}
+                  and state in ('pending_verification','unknown') returning amount_minor::text as amount_minor`),
+              )[0];
+              if (confirmed)
+                await tx.execute(sql`
+                update billing_purchase_payments set pending_refund_minor=greatest(0,pending_refund_minor-${confirmed.amount_minor}) where operation_id=${id}`);
+            }
           },
         };
         return work(repositoryTx);

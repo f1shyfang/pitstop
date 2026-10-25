@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export const STRIPE_API_VERSION = "2025-06-30.basil";
+export const STRIPE_API_VERSION = "2026-09-30.endive";
 const API = "https://api.stripe.com/v1";
 
 export type StripeConfig = {
@@ -13,6 +13,7 @@ export type StripeTransport = (
   url: string,
   init: RequestInit,
 ) => Promise<Response>;
+const STRIPE_REQUEST_TIMEOUT_MS = 8_000;
 
 export class StripeAdapter {
   constructor(
@@ -39,6 +40,7 @@ export class StripeAdapter {
       client_reference_id: input.accountId,
       "metadata[billing_intent_id]": input.intentId,
       "subscription_data[metadata][billing_account_id]": input.accountId,
+      "subscription_data[metadata][billing_intent_id]": input.intentId,
       success_url: `${this.config.returnBaseUrl}/settings/billing?checkout=complete`,
       cancel_url: `${this.config.returnBaseUrl}/settings/billing?checkout=cancelled`,
     });
@@ -77,6 +79,7 @@ export class StripeAdapter {
       "metadata[order_id]": input.orderId,
       "metadata[amount_minor]": input.amountMinor.toString(),
       "metadata[currency]": currency,
+      "payment_intent_data[capture_method]": "manual",
       success_url: `${this.config.returnBaseUrl}/settings/billing?purchase=complete`,
       cancel_url: `${this.config.returnBaseUrl}/settings/billing?purchase=cancelled`,
     });
@@ -101,8 +104,72 @@ export class StripeAdapter {
     if (!/^pi_[A-Za-z0-9]+$/.test(paymentIntentId))
       throw new Error("Invalid Stripe payment intent id");
     return this.request(
-      `/payment_intents/${encodeURIComponent(paymentIntentId)}?expand[]=latest_charge`,
+      `/payment_intents/${encodeURIComponent(paymentIntentId)}?expand[]=latest_charge&expand[]=latest_charge.refunds`,
       "GET",
+    );
+  }
+
+  async capturePaymentIntent(
+    paymentIntentId: string,
+    amountMinor: bigint,
+    idempotencyKey: string,
+  ) {
+    if (!/^pi_[A-Za-z0-9]+$/.test(paymentIntentId) || amountMinor <= BigInt(0))
+      throw new Error("Invalid payment capture request");
+    return this.request(
+      `/payment_intents/${encodeURIComponent(paymentIntentId)}/capture`,
+      "POST",
+      new URLSearchParams({ amount_to_capture: amountMinor.toString() }),
+      idempotencyKey,
+    );
+  }
+
+  async cancelPaymentIntent(paymentIntentId: string, idempotencyKey: string) {
+    if (!/^pi_[A-Za-z0-9]+$/.test(paymentIntentId))
+      throw new Error("Invalid payment cancellation request");
+    return this.request(
+      `/payment_intents/${encodeURIComponent(paymentIntentId)}/cancel`,
+      "POST",
+      new URLSearchParams(),
+      idempotencyKey,
+    );
+  }
+
+  async retrieveSubscription(subscriptionId: string) {
+    if (!/^sub_[A-Za-z0-9]+$/.test(subscriptionId))
+      throw new Error("Invalid Stripe subscription id");
+    return this.request(
+      `/subscriptions/${encodeURIComponent(subscriptionId)}`,
+      "GET",
+    );
+  }
+
+  async retrieveInvoice(invoiceId: string) {
+    if (!/^in_[A-Za-z0-9]+$/.test(invoiceId))
+      throw new Error("Invalid Stripe invoice id");
+    return this.request(`/invoices/${encodeURIComponent(invoiceId)}`, "GET");
+  }
+
+  async createBillingPortalSession(
+    customerId: string,
+    returnUrl: string,
+    idempotencyKey: string,
+  ) {
+    if (!/^cus_[A-Za-z0-9]+$/.test(customerId))
+      throw new Error("Invalid Stripe customer id");
+    const returnTarget = new URL(returnUrl);
+    const base = new URL(this.config.returnBaseUrl);
+    if (returnTarget.origin !== base.origin)
+      throw new Error("Billing portal return URL must be same-origin");
+    const body = new URLSearchParams({
+      customer: customerId,
+      return_url: returnTarget.toString(),
+    });
+    return this.request(
+      "/billing_portal/sessions",
+      "POST",
+      body,
+      idempotencyKey,
     );
   }
 
@@ -121,6 +188,8 @@ export class StripeAdapter {
     paymentIntentId: string,
     amountMinor: bigint,
     idempotencyKey: string,
+    operationId?: string,
+    requestId?: string,
   ) {
     if (!/^pi_[A-Za-z0-9]+$/.test(paymentIntentId) || amountMinor <= BigInt(0))
       throw new Error("Invalid refund request");
@@ -130,6 +199,8 @@ export class StripeAdapter {
       new URLSearchParams({
         payment_intent: paymentIntentId,
         amount: amountMinor.toString(),
+        ...(operationId ? { "metadata[operation_id]": operationId } : {}),
+        ...(requestId ? { "metadata[request_id]": requestId } : {}),
       }),
       idempotencyKey,
     );
@@ -179,11 +250,22 @@ export class StripeAdapter {
     });
     if (body) headers.set("content-type", "application/x-www-form-urlencoded");
     if (idempotencyKey) headers.set("idempotency-key", idempotencyKey);
-    const response = await this.transport(`${API}${path}`, {
-      method,
-      headers,
-      body,
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(
+      () => controller.abort(),
+      STRIPE_REQUEST_TIMEOUT_MS,
+    );
+    let response: Response;
+    try {
+      response = await this.transport(`${API}${path}`, {
+        method,
+        headers,
+        body,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       const code = payload?.error?.code;

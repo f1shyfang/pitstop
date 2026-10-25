@@ -58,6 +58,8 @@ export type ServiceContext = {
   readonly principal: "provisioning";
   readonly operationId: string;
   readonly workspaceId: string;
+  readonly initiatorUserId: string;
   readonly capability: "purchase-payment";
-  readonly authorization: string;
+  /** Opaque module-issued token; plain caller-provided strings are never accepted. */
+  readonly authorization: object;
 };

@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, DotText, Pills } from "@/components/fastlane/ui";
 
 export type BillingSummary = {
   plan: { name: string; status: string } | null;
-  credits: { available: string; reserved: string };
+  credits: { available: string; reserved: string } | null;
   capabilities: Array<{
     capability: string;
     decision: "allowed" | "denied" | "unavailable";
@@ -130,10 +130,75 @@ export function BillingSettings({
     summaryQuery.state === "loading" ||
     catalogQuery.state === "loading";
   const [interval, setInterval] = useState("Monthly");
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [feedbackCategory, setFeedbackCategory] = useState("other");
+  const [feedbackMessage, setFeedbackMessage] = useState("");
+  const [feedbackState, setFeedbackState] = useState("");
+  const checkoutIdempotencyKey = useRef<string | null>(null);
   const yearly = interval.startsWith("Yearly");
   const selected = currentOffers.filter(
     (offer) => offer.interval === (yearly ? "year" : "month"),
   );
+  async function startCheckout(offer: BillingOffer) {
+    if (!request || checkoutBusy) return;
+    setCheckoutBusy(true);
+    setFeedbackState("");
+    checkoutIdempotencyKey.current ??= crypto.randomUUID();
+    try {
+      const result = await request<{ checkoutUrl: string | null }>(
+        "/api/billing/workspaces/:workspaceId/checkouts",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": checkoutIdempotencyKey.current,
+          },
+          body: JSON.stringify({
+            catalogKey: offer.key,
+            interval: offer.interval,
+          }),
+        },
+      );
+      if (!result.checkoutUrl) {
+        setFeedbackState(
+          "Checkout is pending provider confirmation. Retry shortly.",
+        );
+        return;
+      }
+      const checkoutUrl = new URL(result.checkoutUrl);
+      if (
+        checkoutUrl.protocol !== "https:" ||
+        checkoutUrl.hostname !== "checkout.stripe.com"
+      )
+        throw new Error("Checkout URL failed validation.");
+      window.location.assign(checkoutUrl.toString());
+    } catch {
+      setFeedbackState(
+        "Checkout could not be started. Your request key is retained for safe retry.",
+      );
+    } finally {
+      setCheckoutBusy(false);
+    }
+  }
+  async function sendFeedback(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!request) return;
+    setFeedbackState("Saving feedback…");
+    try {
+      await request("/api/billing/workspaces/:workspaceId/feedback", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          category: feedbackCategory,
+          message: feedbackMessage,
+        }),
+      });
+      setFeedbackMessage("");
+      setFeedbackState("Feedback saved.");
+    } catch {
+      setFeedbackState("Feedback could not be saved. Please retry.");
+    }
+  }
   return (
     <>
       <section className="surface ended-banner">
@@ -178,7 +243,12 @@ export function BillingSettings({
               {offer.features.map((feature) => (
                 <p key={feature}>{feature}</p>
               ))}
-              <Button disabled>Choose {offer.name}</Button>
+              <Button
+                disabled={!request || checkoutBusy}
+                onClick={() => void startCheckout(offer)}
+              >
+                {checkoutBusy ? "Starting checkout…" : `Choose ${offer.name}`}
+              </Button>
             </section>
           ))
         ) : (
@@ -215,13 +285,13 @@ export function BillingSettings({
             <span className="label">Credits</span>
             <h2>
               <DotText
-                text={currentSummary?.credits.available ?? "—"}
+                text={currentSummary?.credits?.available ?? "—"}
                 height={35}
               />{" "}
               credits
             </h2>
             <Info title="Reserved" description="Credits held for an operation.">
-              <span>{currentSummary?.credits.reserved ?? "Unavailable"}</span>
+              <span>{currentSummary?.credits?.reserved ?? "Unavailable"}</span>
             </Info>
             <Info
               title="Plan credits"
@@ -272,7 +342,32 @@ export function BillingSettings({
           Feedback is saved only after the workspace billing endpoint confirms
           it.
         </p>
-        <Button disabled={!currentSummary}>Send feedback</Button>
+        <form className="stack" onSubmit={(event) => void sendFeedback(event)}>
+          <label>
+            Feedback type
+            <select
+              value={feedbackCategory}
+              onChange={(event) => setFeedbackCategory(event.target.value)}
+            >
+              <option value="too_expensive">Too expensive</option>
+              <option value="not_ready">Not ready</option>
+              <option value="missing_feature">Missing feature</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label>
+            Message
+            <textarea
+              value={feedbackMessage}
+              maxLength={2000}
+              onChange={(event) => setFeedbackMessage(event.target.value)}
+            />
+          </label>
+          <Button type="submit" disabled={!request || !currentSummary}>
+            Send feedback
+          </Button>
+          {feedbackState && <p role="status">{feedbackState}</p>}
+        </form>
       </section>
     </>
   );
@@ -325,7 +420,7 @@ export function BillingCreditBalance({
   const text =
     state === "loading"
       ? "Checking credits…"
-      : summary?.credits.available
+      : summary?.credits?.available
         ? `${summary.credits.available} credits`
         : "Credits unavailable";
   return <small>{text}</small>;

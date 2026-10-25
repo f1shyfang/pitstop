@@ -1,11 +1,12 @@
 diff --git a/apps/web/src/components/fastlane/settings.tsx b/apps/web/src/components/fastlane/settings.tsx
-index a8f5bab..23ecc1c 100644
+index a8f5bab..a6c2604 100644
 --- a/apps/web/src/components/fastlane/settings.tsx
 +++ b/apps/web/src/components/fastlane/settings.tsx
-@@ -1,11 +1,11 @@
+@@ -1,11 +1,12 @@
  "use client";
  import Link from "next/link";
  import { useState } from "react";
++import { useWorkspaceApi } from "@/lib/client/api-fetch";
 +import { BillingSettings } from "@/modules/billing/client/BillingSettings";
  import { InfoRow, ThemeSwitch } from "./app";
  import { angles, audiences, initialPosts, settingsGroups } from "./data";
@@ -15,7 +16,7 @@ index a8f5bab..23ecc1c 100644
    Empty,
    Icon,
    Modal,
-@@ -80,7 +80,7 @@ export function Settings(props: Props) {
+@@ -80,7 +81,7 @@ export function Settings(props: Props) {
            </section>
          </>
        ) : slug === "billing" ? (
@@ -24,7 +25,7 @@ index a8f5bab..23ecc1c 100644
        ) : slug === "account" ? (
          <Account notify={notify} />
        ) : slug === "workspaces" ? (
-@@ -1018,12 +1018,11 @@ function Integrations({
+@@ -1018,12 +1019,11 @@ function Integrations({
  function Api() {
    return (
      <section className="surface">
@@ -42,7 +43,7 @@ index a8f5bab..23ecc1c 100644
        <InfoRow title="API docs" description="Endpoints, sign-in and examples">
          <Button href="https://developers.usefastlane.ai/">Open docs ↗</Button>
        </InfoRow>
-@@ -1059,298 +1058,6 @@ function Warmed({ notify }: { notify: (s: string) => void }) {
+@@ -1059,298 +1059,7 @@ function Warmed({ notify }: { notify: (s: string) => void }) {
      </>
    );
  }
@@ -341,5 +342,6 @@ index a8f5bab..23ecc1c 100644
 -    </>
 -  );
 +function Billing() {
-+  return <BillingSettings />;
++  const { request } = useWorkspaceApi();
++  return <BillingSettings request={request} />;
  }

@@ -66,7 +66,9 @@ export function createEntitlementResolver(
         !subscription.approved_by ||
         !subscription.approved_at ||
         !subscription.enabled_at ||
+        new Date(subscription.paid_period_start).getTime() > Date.now() ||
         new Date(subscription.paid_period_end).getTime() <= Date.now() ||
+        new Date(subscription.enabled_at).getTime() > Date.now() ||
         !["active", "cancel_at_end"].includes(subscription.status)
       )
         return unavailable("subscription_not_verified");

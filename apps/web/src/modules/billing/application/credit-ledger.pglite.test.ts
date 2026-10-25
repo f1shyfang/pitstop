@@ -4,7 +4,13 @@ import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import {
+  workspaceId as brandWorkspaceId,
+  userId,
+} from "@/modules/identity/domain/ids";
 import { createPostgresPurchasePaymentRepository } from "../infrastructure/postgres-purchase-repository";
+import { issuePurchaseServiceContext } from "../infrastructure/purchase-service-context";
 import type { BillingDatabase } from "./credit-ledger";
 import { createCreditLedger } from "./credit-ledger";
 import { createResourceOccupancy } from "./occupancy";
@@ -186,23 +192,36 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
           currency: "USD",
           amountMinor: "100",
           paidMinor: "100",
+          authorizedMinor: "0",
+          authorizationExpiresAt: null,
+          authorizationValid: false,
           refundedMinor,
           canceled: false,
           settled: true,
+          refundReceipts:
+            refundedMinor === "0"
+              ? []
+              : [{ id: "re_testrefund", amountMinor: refundedMinor }],
         }),
         cancel: async () => {},
         refund: async () => {
           refundedMinor = "40";
+          return "re_testrefund";
         },
+        capture: async () => {},
       },
     });
-    const serviceContext = {
-      principal: "provisioning" as const,
+    process.env.INTERNAL_JOB_TOKEN = "billing-test-only-token";
+    process.env.INTERNAL_JOB_SCOPES = "billing.jobs.run";
+    const serviceContext = issuePurchaseServiceContext({
       operationId,
-      workspaceId: purchaseWorkspaceId,
-      capability: "purchase-payment" as const,
-      authorization: "test_capability",
-    };
+      identity: {
+        workspaceId: brandWorkspaceId(purchaseWorkspaceId),
+        initiatorUserId: userId("20000000-0000-4000-8000-000000000004"),
+        role: "owner",
+        service: serviceCapabilityForCli("billing.jobs.run"),
+      },
+    });
     const binding = {
       operationId,
       workspaceId: purchaseWorkspaceId,
@@ -214,6 +233,27 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
       (await actions.createPurchaseCheckout(serviceContext, binding))
         .checkoutUrl,
     ).toBe("https://checkout.stripe.com/c/pay/test");
+    const beforeForbiddenLookup = resultRows<{
+      evidence_version: number;
+      state: string;
+    }>(
+      await rawDb.execute(
+        sql`select evidence_version,state from billing_purchase_payments where operation_id=${operationId}`,
+      ),
+    )[0];
+    await expect(
+      actions.lookupPurchasePayment(
+        { ...serviceContext, authorization: Object.freeze({}) },
+        operationId,
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(
+      resultRows<{ evidence_version: number; state: string }>(
+        await rawDb.execute(
+          sql`select evidence_version,state from billing_purchase_payments where operation_id=${operationId}`,
+        ),
+      )[0],
+    ).toEqual(beforeForbiddenLookup);
     const paid = await actions.lookupPurchasePayment(
       serviceContext,
       operationId,
@@ -226,6 +266,22 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
       refundMinor: "40",
     });
     expect(partial.state).toBe("partially_refunded");
+    expect(
+      resultRows<{ state: string; provider_effect_id: string | null }>(
+        await rawDb.execute(
+          sql`select state,provider_effect_id from billing_purchase_effects where operation_id=${operationId} and request_id='refund-40-request'`,
+        ),
+      )[0],
+    ).toEqual({ state: "confirmed", provider_effect_id: "re_testrefund" });
+    const pendingDebug = resultRows<{
+      pending_refund_minor: string;
+      effect_amount: string;
+    }>(
+      await rawDb.execute(
+        sql`select p.pending_refund_minor::text,pending.amount_minor::text as effect_amount from billing_purchase_payments p join billing_purchase_effects pending on pending.operation_id=p.operation_id where p.operation_id=${operationId} and pending.request_id='refund-40-request'`,
+      ),
+    )[0];
+    expect(pendingDebug.pending_refund_minor).toBe("0");
     await expect(
       actions.refundPurchasePayment(serviceContext, {
         operationId,
@@ -316,6 +372,11 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
   });
 
   it("keeps resource occupancy across renewals and reconciles duplicate/late events once", async () => {
+    let cap = BigInt(5);
+    const crossWorkspaceId = "10000000-0000-4000-8000-000000000099";
+    await rawDb.execute(
+      sql`insert into billing_workspace_links(account_id,workspace_id,ownership_version,state) values(${accountId},${crossWorkspaceId},'1','active')`,
+    );
     const resourceAuth = {
       lockAuthorizedBillingScope: async (tx: {
         execute: (query: ReturnType<typeof sql>) => Promise<unknown>;
@@ -330,7 +391,7 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
       authorizeOperation: async () => {},
       assertEntitled: async () => {},
       authorizeSettlement: async () => ({ accountId, workspaceId }),
-      resolveMeterCap: async () => BigInt(5),
+      resolveMeterCap: async () => cap,
       authorizeResourceEvidence: async (
         tx: unknown,
         evidence: { workspaceId: string },
@@ -395,6 +456,40 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
         units: BigInt(4),
       }),
     ).rejects.toMatchObject({ code: "ENTITLEMENT_DENIED" });
+    cap = BigInt(20);
+    await occupancy.reserve(context, {
+      domain: "creative",
+      resourceId: "asset-growth",
+      meter: "storage_bytes",
+      units: BigInt(3),
+    });
+    await occupancy.reconcile({
+      domain: "creative",
+      resourceId: "asset-growth",
+      meter: "storage_bytes",
+      workspaceId,
+      evidenceId: "growth-created",
+      authority: "test-verified",
+      action: "created",
+      measuredUnits: BigInt(5),
+    });
+    const growth = resultRows<{ used: string; reserved: string }>(
+      await rawDb.execute(
+        sql`select used::text,reserved::text from billing_occupancy where workspace_id=${workspaceId} and meter='storage_bytes'`,
+      ),
+    )[0];
+    expect(growth).toEqual({ used: "7", reserved: "0" });
+    await expect(
+      occupancy.reconcile({
+        domain: "creative",
+        resourceId: "asset-growth",
+        meter: "storage_bytes",
+        workspaceId: crossWorkspaceId,
+        evidenceId: "cross-workspace-delete",
+        authority: "test-verified",
+        action: "deleted",
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(
       (
         await occupancy.reconcile({

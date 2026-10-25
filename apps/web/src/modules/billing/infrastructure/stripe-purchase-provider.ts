@@ -45,6 +45,9 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
         currency: binding.currency,
         amountMinor: binding.amountMinor,
         paidMinor: "0",
+        authorizedMinor: "0",
+        authorizationExpiresAt: null,
+        authorizationValid: false,
         refundedMinor: "0",
         canceled: false,
         settled: false,
@@ -63,6 +66,9 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
         currency: sessionCurrency,
         amountMinor: sessionAmount,
         paidMinor: session.payment_status === "paid" ? sessionAmount : "0",
+        authorizedMinor: "0",
+        authorizationExpiresAt: null,
+        authorizationValid: false,
         refundedMinor: "0",
         canceled: session.status === "expired",
         settled: session.payment_status === "paid",
@@ -73,6 +79,50 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
       typeof intent.latest_charge === "object" && intent.latest_charge !== null
         ? (intent.latest_charge as Record<string, unknown>)
         : null;
+    const refundData =
+      typeof charge?.refunds === "object" && charge.refunds !== null
+        ? (charge.refunds as Record<string, unknown>).data
+        : null;
+    const refundReceipts = Array.isArray(refundData)
+      ? refundData.flatMap((item) => {
+          if (typeof item !== "object" || item === null) return [];
+          const refund = item as Record<string, unknown>;
+          if (
+            typeof refund.id !== "string" ||
+            typeof refund.amount !== "number" ||
+            !Number.isSafeInteger(refund.amount) ||
+            refund.amount < 0
+          )
+            return [];
+          return [{ id: refund.id, amountMinor: String(refund.amount) }];
+        })
+      : [];
+    const status = intent.status;
+    const amount = integerString(intent.amount);
+    const amountCapturable = integerString(intent.amount_capturable);
+    const latestCharge = charge;
+    const cardDetails =
+      typeof latestCharge?.payment_method_details === "object" &&
+      latestCharge.payment_method_details !== null
+        ? (latestCharge.payment_method_details as Record<string, unknown>).card
+        : null;
+    const captureBefore =
+      typeof cardDetails === "object" && cardDetails !== null
+        ? (cardDetails as Record<string, unknown>).capture_before
+        : null;
+    const authorizationExpiresAt =
+      typeof captureBefore === "number" &&
+      Number.isSafeInteger(captureBefore) &&
+      captureBefore > 0
+        ? new Date(captureBefore * 1000).toISOString()
+        : null;
+    const authorizationValid = Boolean(
+      status === "requires_capture" &&
+        amountCapturable === binding.amountMinor &&
+        amount === binding.amountMinor &&
+        authorizationExpiresAt &&
+        Date.parse(authorizationExpiresAt) > Date.now(),
+    );
     return {
       provider: "stripe",
       // Keep the Checkout Session ID in the contract so subsequent lookups can re-fetch authoritative state.
@@ -81,14 +131,18 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
         typeof intent.currency === "string"
           ? intent.currency.toUpperCase()
           : sessionCurrency,
-      amountMinor: integerString(intent.amount),
+      amountMinor: amount,
       paidMinor: integerString(intent.amount_received),
+      authorizedMinor: status === "requires_capture" ? amountCapturable : "0",
+      authorizationExpiresAt,
+      authorizationValid,
       refundedMinor:
         charge === null && intent.status !== "succeeded"
           ? "0"
           : integerString(charge?.amount_refunded),
       canceled: session.status === "expired" || intent.status === "canceled",
       settled: intent.status === "succeeded" || intent.status === "canceled",
+      refundReceipts,
     };
   }
 
@@ -105,9 +159,50 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
     const state = await this.retrieve(binding, evidence);
     if (BigInt(state.paidMinor) > BigInt(0))
       throw new Error("Paid Checkout Sessions must be refunded, not canceled");
+    const session = await this.stripe.retrieveCheckout(sessionId);
+    const paymentIntentId = id(session.payment_intent);
+    if (paymentIntentId && state.authorizationValid) {
+      await this.stripe.cancelPaymentIntent(
+        paymentIntentId,
+        `purchase-cancel:${binding.operationId}:${requestId}`,
+      );
+      return;
+    }
     await this.stripe.expireCheckout(
       sessionId,
       `purchase-cancel:${binding.operationId}:${requestId}`,
+    );
+  }
+
+  async capture(
+    binding: PurchaseBinding,
+    evidence: { providerPaymentId: string | null; amountMinor: string },
+    requestId: string,
+  ) {
+    const sessionId = evidence.providerPaymentId;
+    if (!sessionId) throw new Error("Stripe Checkout Session is unavailable");
+    const session = await this.stripe.retrieveCheckout(sessionId);
+    const paymentIntentId = id(session.payment_intent);
+    if (!paymentIntentId)
+      throw new Error("Stripe PaymentIntent is unavailable");
+    const intent = await this.stripe.retrievePaymentIntent(paymentIntentId);
+    const amount = integerString(intent.amount);
+    const capturable = integerString(intent.amount_capturable);
+    const currency =
+      typeof intent.currency === "string" ? intent.currency.toUpperCase() : "";
+    if (
+      intent.status !== "requires_capture" ||
+      amount !== binding.amountMinor ||
+      capturable !== binding.amountMinor ||
+      currency !== binding.currency
+    )
+      throw new Error(
+        "Stripe authorization does not match the immutable order",
+      );
+    await this.stripe.capturePaymentIntent(
+      paymentIntentId,
+      BigInt(evidence.amountMinor),
+      `purchase-capture:${binding.operationId}:${requestId}`,
     );
   }
 
@@ -116,7 +211,7 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
     evidence: { providerPaymentId: string | null },
     amountMinor: string,
     requestId: string,
-  ) {
+  ): Promise<string> {
     const sessionId = evidence.providerPaymentId;
     if (!sessionId)
       throw new Error("Stripe Checkout Session is not available for refund");
@@ -126,10 +221,15 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
       throw new Error(
         "Stripe Checkout Session has no payment intent to refund",
       );
-    await this.stripe.createRefund(
+    const refund = await this.stripe.createRefund(
       paymentIntentId,
       BigInt(amountMinor),
       `purchase-refund:${binding.operationId}:${requestId}`,
+      binding.operationId,
+      requestId,
     );
+    if (typeof refund.id !== "string" || !/^re_[A-Za-z0-9]+$/.test(refund.id))
+      throw new Error("Stripe refund response is missing its stable refund id");
+    return refund.id;
   }
 }

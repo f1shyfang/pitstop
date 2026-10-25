@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import { BillingError } from "../domain/contracts";
+import { issuePurchaseServiceContext } from "../infrastructure/purchase-service-context";
 import type {
+  ProviderPurchaseState,
   PurchaseEvidence,
   PurchasePaymentDependencies,
   PurchasePaymentTx,
@@ -14,40 +18,57 @@ const binding = {
   amountMinor: "9900",
   currency: "USD",
 };
-const context = {
-  principal: "provisioning" as const,
+process.env.INTERNAL_JOB_TOKEN = "billing-test-only-token";
+process.env.INTERNAL_JOB_SCOPES = "billing.jobs.run";
+const context = issuePurchaseServiceContext({
   operationId: binding.operationId,
-  workspaceId: binding.workspaceId,
-  capability: "purchase-payment" as const,
-  authorization: "service-capability",
-};
+  identity: {
+    workspaceId: workspaceId(binding.workspaceId),
+    initiatorUserId: userId("40000000-0000-4000-8000-000000000001"),
+    role: "owner",
+    service: serviceCapabilityForCli("billing.jobs.run"),
+  },
+});
 
 function setup(
-  providerState = {
+  providerState: ProviderPurchaseState = {
     provider: "stripe",
     providerPaymentId: "pi_test_1",
     currency: "USD",
     amountMinor: "9900",
     paidMinor: "9900",
+    authorizedMinor: "0",
+    authorizationExpiresAt: null,
+    authorizationValid: false,
     refundedMinor: "0",
     canceled: false,
     settled: true,
   },
+  proofOverride: Record<string, unknown> = {},
 ) {
+  let currentProviderState = providerState;
+  let captureCount = 0;
   let evidence: PurchaseEvidence | null = null;
-  let effect: { kind: string; amountMinor: string; state: string } | null =
-    null;
+  let effect: {
+    kind: string;
+    amountMinor: string;
+    state: string;
+    initiatorUserId: string;
+  } | null = null;
   let checkoutUrl: string | null = null;
   let refundCapacity = true;
   const tx: PurchasePaymentTx = {
     find: async () => evidence,
-    insert: async (b) =>
+    insert: async (b, initiatorUserId) =>
       (evidence = {
         ...b,
+        initiatorUserId,
         evidenceId: "evidence-1",
         version: 1,
         state: "pending",
         paidMinor: "0",
+        authorizedMinor: "0",
+        authorizationExpiresAt: null,
         refundedMinor: "0",
         provider: "stripe",
         providerPaymentId: null,
@@ -63,12 +84,14 @@ function setup(
     reserveEffect: async (input) => {
       if (effect)
         return effect.kind === input.kind &&
-          effect.amountMinor === input.amountMinor
+          effect.amountMinor === input.amountMinor &&
+          effect.initiatorUserId === input.initiatorUserId
           ? "replay"
           : "conflict";
       effect = {
         kind: input.kind,
         amountMinor: input.amountMinor,
+        initiatorUserId: input.initiatorUserId,
         state: "pending",
       };
       return "created";
@@ -86,11 +109,32 @@ function setup(
         url: "https://checkout.stripe.com/c/pay/test",
         paymentId: "cs_test_1",
       }),
-      retrieve: async () => providerState,
+      retrieve: async () => currentProviderState,
       cancel: async () => {},
-      refund: async () => {},
+      refund: async () => "re_fixture",
+      capture: async () => {
+        captureCount += 1;
+        currentProviderState = {
+          ...currentProviderState,
+          paidMinor: "9900",
+          authorizedMinor: "0",
+          authorizationValid: false,
+          authorizationExpiresAt: null,
+          settled: true,
+        };
+      },
     },
     authorize: async () => {},
+    supplierEvidence: {
+      verifyDeliveredOrder: async (_tx, input) =>
+        ({
+          verified: true as const,
+          ...input,
+          revision: 3,
+          deliveredAt: "2026-10-23T00:00:00.000Z",
+          ...proofOverride,
+        }) as never,
+    },
     now: () => new Date("2026-10-24T00:00:00.000Z"),
   };
   return {
@@ -99,6 +143,7 @@ function setup(
       refundCapacity = value;
     },
     getEvidence: () => evidence,
+    getCaptureCount: () => captureCount,
   };
 }
 
@@ -122,6 +167,9 @@ describe("Provisioning purchase payment contracts", () => {
       currency: "USD",
       amountMinor: "9900",
       paidMinor: "9899",
+      authorizedMinor: "0",
+      authorizationExpiresAt: null,
+      authorizationValid: false,
       refundedMinor: "0",
       canceled: false,
       settled: true,
@@ -141,6 +189,9 @@ describe("Provisioning purchase payment contracts", () => {
       currency: "EUR",
       amountMinor: "9900",
       paidMinor: "9900",
+      authorizedMinor: "0",
+      authorizationExpiresAt: null,
+      authorizationValid: false,
       refundedMinor: "0",
       canceled: false,
       settled: true,
@@ -160,6 +211,101 @@ describe("Provisioning purchase payment contracts", () => {
       (await full.actions.lookupPurchasePayment(context, binding.operationId))
         .state,
     ).toBe("paid");
+  });
+
+  it("captures only a current full manual authorization after matching supplier delivery proof", async () => {
+    const authorized = setup({
+      provider: "stripe",
+      providerPaymentId: "cs_test_1",
+      currency: "USD",
+      amountMinor: "9900",
+      paidMinor: "0",
+      authorizedMinor: "9900",
+      authorizationExpiresAt: "2026-10-25T00:00:00.000Z",
+      authorizationValid: true,
+      refundedMinor: "0",
+      canceled: false,
+      settled: false,
+    });
+    await authorized.actions.createPurchaseCheckout(context, binding);
+    const current = await authorized.actions.lookupPurchasePayment(
+      context,
+      binding.operationId,
+    );
+    expect(current.state).toBe("authorized");
+    const paid = await authorized.actions.captureVerifiedPurchase(context, {
+      operationId: binding.operationId,
+      expectedVersion: current.version,
+      requestId: "capture-request-1",
+      supplierEvidenceId: binding.orderId,
+    });
+    expect(paid.state).toBe("paid");
+    expect(paid.paidMinor).toBe(binding.amountMinor);
+    expect(authorized.getCaptureCount()).toBe(1);
+  });
+
+  it("keeps partial or mismatched authorization from capture", async () => {
+    const partial = setup({
+      provider: "stripe",
+      providerPaymentId: "cs_test_1",
+      currency: "USD",
+      amountMinor: "9900",
+      paidMinor: "0",
+      authorizedMinor: "9800",
+      authorizationExpiresAt: "2026-10-25T00:00:00.000Z",
+      authorizationValid: false,
+      refundedMinor: "0",
+      canceled: false,
+      settled: false,
+    });
+    await partial.actions.createPurchaseCheckout(context, binding);
+    const current = await partial.actions.lookupPurchasePayment(
+      context,
+      binding.operationId,
+    );
+    expect(current.state).toBe("unknown");
+    await expect(
+      partial.actions.captureVerifiedPurchase(context, {
+        operationId: binding.operationId,
+        expectedVersion: current.version,
+        requestId: "capture-request-2",
+        supplierEvidenceId: binding.orderId,
+      }),
+    ).rejects.toMatchObject({ code: "RECONCILIATION_PENDING" });
+    expect(partial.getCaptureCount()).toBe(0);
+  });
+
+  it("rejects supplier evidence for another order before reserving capture", async () => {
+    const authorized = setup(
+      {
+        provider: "stripe",
+        providerPaymentId: "cs_test_1",
+        currency: "USD",
+        amountMinor: "9900",
+        paidMinor: "0",
+        authorizedMinor: "9900",
+        authorizationExpiresAt: "2026-10-25T00:00:00.000Z",
+        authorizationValid: true,
+        refundedMinor: "0",
+        canceled: false,
+        settled: false,
+      },
+      { orderId: "10000000-0000-4000-8000-000000000099" },
+    );
+    await authorized.actions.createPurchaseCheckout(context, binding);
+    const current = await authorized.actions.lookupPurchasePayment(
+      context,
+      binding.operationId,
+    );
+    await expect(
+      authorized.actions.captureVerifiedPurchase(context, {
+        operationId: binding.operationId,
+        expectedVersion: current.version,
+        requestId: "capture-request-3",
+        supplierEvidenceId: binding.orderId,
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(authorized.getCaptureCount()).toBe(0);
   });
 
   it("does not treat cancellation of an already-paid order as a refund", async () => {

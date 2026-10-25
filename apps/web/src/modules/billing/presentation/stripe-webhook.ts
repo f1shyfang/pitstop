@@ -1,7 +1,10 @@
+import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { getDb } from "@/lib/db";
 import type { BillingDatabase } from "../application/credit-ledger";
-import type { StripeAdapter } from "../infrastructure/stripe-adapter";
+import { StripeAdapter } from "../infrastructure/stripe-adapter";
+import { stripeConfigFromEnvironment } from "../infrastructure/stripe-environment";
 
 const MAX_WEBHOOK_BYTES = 1_048_576;
 type StripeEvent = { id: string; type: string; data: unknown };
@@ -98,6 +101,14 @@ export function configureStripeWebhook(
   configuredHandler = createStripeWebhookHandler(db, stripe);
 }
 export async function handleStripeWebhook(request: Request) {
+  if (!configuredHandler) {
+    const config = stripeConfigFromEnvironment();
+    if (config)
+      configuredHandler = createStripeWebhookHandler(
+        getDb() as unknown as BillingDatabase,
+        new StripeAdapter(config),
+      );
+  }
   if (!configuredHandler)
     return failure(
       503,

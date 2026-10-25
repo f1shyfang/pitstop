@@ -75,6 +75,7 @@ export const billingSubscriptions = pgTable(
     providerSubscriptionId: text("provider_subscription_id"),
     status: varchar("status", { length: 32 }).notNull(),
     catalogVersion: varchar("catalog_version", { length: 80 }).notNull(),
+    planKey: varchar("plan_key", { length: 80 }).notNull().default(""),
     paidPeriodStart: timestamp("paid_period_start", { withTimezone: true }),
     paidPeriodEnd: timestamp("paid_period_end", { withTimezone: true }),
     cancelAtEnd: boolean("cancel_at_end").notNull().default(false),
@@ -389,6 +390,82 @@ export const billingProviderInbox = pgTable(
   ],
 );
 
+export const billingFeedback = pgTable("billing_feedback", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workspaceId: text("workspace_id").notNull(),
+  accountId: uuid("account_id")
+    .notNull()
+    .references(() => billingAccounts.id),
+  actorId: text("actor_id").notNull(),
+  category: varchar("category", { length: 32 }).notNull(),
+  message: text("message").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+export const billingMediaQuotaReservations = pgTable(
+  "billing_media_quota_reservations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    actorId: text("actor_id").notNull(),
+    uploadId: text("upload_id").notNull(),
+    reservationKey: varchar("reservation_key", { length: 128 }).notNull(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => billingAccounts.id),
+    requestedBytes: bigint("requested_bytes", { mode: "bigint" }).notNull(),
+    actualBytes: bigint("actual_bytes", { mode: "bigint" }),
+    state: varchar("state", { length: 16 }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("billing_media_quota_reservation_key_unique").on(
+      t.workspaceId,
+      t.reservationKey,
+    ),
+    uniqueIndex("billing_media_quota_upload_unique").on(
+      t.workspaceId,
+      t.uploadId,
+    ),
+    uniqueIndex("billing_media_quota_reservation_scope_unique").on(
+      t.workspaceId,
+      t.id,
+    ),
+  ],
+);
+
+export const billingMediaQuotaDeletions = pgTable(
+  "billing_media_quota_deletions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    reservationId: uuid("reservation_id").notNull(),
+    evidenceId: text("evidence_id").notNull(),
+    deletedBytes: bigint("deleted_bytes", { mode: "bigint" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("billing_media_quota_deletion_reservation_unique").on(
+      t.workspaceId,
+      t.reservationId,
+    ),
+    uniqueIndex("billing_media_quota_deletion_evidence_unique").on(
+      t.workspaceId,
+      t.evidenceId,
+    ),
+    foreignKey({
+      columns: [t.workspaceId, t.reservationId],
+      foreignColumns: [
+        billingMediaQuotaReservations.workspaceId,
+        billingMediaQuotaReservations.id,
+      ],
+    }),
+  ],
+);
+
 export const billingProviderOutbox = pgTable("billing_provider_outbox", {
   id: uuid("id").defaultRandom().primaryKey(),
   accountId: uuid("account_id").references(() => billingAccounts.id),
@@ -411,6 +488,7 @@ export const billingPurchasePayments = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     operationId: uuid("operation_id").notNull().unique(),
     workspaceId: text("workspace_id").notNull(),
+    initiatorUserId: uuid("initiator_user_id").notNull(),
     orderId: uuid("order_id").notNull().unique(),
     amountMinor: bigint("amount_minor", { mode: "bigint" }).notNull(),
     currency: varchar("currency", { length: 3 }).notNull(),
@@ -418,6 +496,12 @@ export const billingPurchasePayments = pgTable(
     paidMinor: bigint("paid_minor", { mode: "bigint" })
       .notNull()
       .default(BigInt(0)),
+    authorizedMinor: bigint("authorized_minor", { mode: "bigint" })
+      .notNull()
+      .default(BigInt(0)),
+    authorizationExpiresAt: timestamp("authorization_expires_at", {
+      withTimezone: true,
+    }),
     refundedMinor: bigint("refunded_minor", { mode: "bigint" })
       .notNull()
       .default(BigInt(0)),
@@ -454,6 +538,7 @@ export const billingPurchaseEffects = pgTable(
       .notNull()
       .references(() => billingPurchasePayments.operationId),
     requestId: text("request_id").notNull(),
+    initiatorUserId: uuid("initiator_user_id").notNull(),
     kind: varchar("kind", { length: 24 }).notNull(),
     amountMinor: bigint("amount_minor", { mode: "bigint" })
       .notNull()
@@ -467,6 +552,9 @@ export const billingPurchaseEffects = pgTable(
       t.operationId,
       t.requestId,
     ),
+    uniqueIndex("billing_purchase_capture_once")
+      .on(t.operationId)
+      .where(sql`${t.kind} = 'capture'`),
   ],
 );
 

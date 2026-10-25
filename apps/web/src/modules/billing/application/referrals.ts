@@ -119,7 +119,12 @@ export interface ReferralAuthority {
       lineEnd: Date;
       sourceHash: string;
     },
-  ): Promise<{ settled: true; serviceStart: Date; serviceEnd: Date }>;
+  ): Promise<{
+    settled: true;
+    serviceStart: Date;
+    serviceEnd: Date;
+    firstPaidStart: Date;
+  }>;
 }
 
 export function createReferralAccounting(
@@ -234,8 +239,6 @@ export function createReferralAccounting(
       if (
         !attribution ||
         new Date(attribution.attributed_at).getTime() >
-          input.lineStart.getTime() ||
-        new Date(attribution.qualifies_until).getTime() <=
           input.lineStart.getTime()
       )
         throw new BillingError(
@@ -243,12 +246,21 @@ export function createReferralAccounting(
           "Referral is outside its attribution window",
         );
       const paid = await authority.verifySettledInvoiceLine(tx, input);
+      if (
+        !attribution.service_start &&
+        (paid.firstPaidStart < new Date(attribution.attributed_at) ||
+          paid.firstPaidStart >= new Date(attribution.qualifies_until))
+      )
+        throw new BillingError(
+          "ENTITLEMENT_DENIED",
+          "First paid service began outside the referral attribution window",
+        );
       const serviceStart = attribution.service_start
         ? new Date(attribution.service_start)
-        : paid.serviceStart;
+        : paid.firstPaidStart;
       const serviceEnd = attribution.service_end
         ? new Date(attribution.service_end)
-        : referralAnniversary(paid.serviceStart);
+        : referralAnniversary(paid.firstPaidStart);
       if (!attribution.service_start || !attribution.service_end) {
         await tx.execute(
           sql`update billing_referral_attributions set service_start=${serviceStart.toISOString()},service_end=${serviceEnd.toISOString()},state='qualified' where id=${attribution.id} and service_start is null`,
@@ -306,23 +318,33 @@ export function createReferralAccounting(
   }
 
   async function ownSummary(actorId: string) {
+    if (!policy?.enabled)
+      throw new BillingError(
+        "CONFIGURATION_UNAVAILABLE",
+        "Referral accounting is not enabled",
+        true,
+      );
     return db.transaction(async (tx) => {
       await authority.assertReferralPrincipal(tx, actorId);
-      const rowsOut = rows<{
-        referral_count: string;
-        customer_count: string;
+      const totals = rows<{
         accrued_minor: string;
         reversed_minor: string;
-        currency: string | null;
+        currency: string;
       }>(
         await tx.execute(sql`
-        select count(distinct a.id)::text referral_count,count(distinct a.referred_customer_id)::text customer_count,
-          coalesce(sum(c.commission_minor),0)::text accrued_minor,coalesce(sum(c.reversed_minor),0)::text reversed_minor,
-          min(c.currency) currency from billing_referral_attributions a left join billing_referral_commissions c on c.attribution_id=a.id
-        where a.referrer_actor_id=${actorId}`),
+        select coalesce(sum(c.commission_minor),0)::text accrued_minor,coalesce(sum(c.reversed_minor),0)::text reversed_minor,
+          c.currency from billing_referral_attributions a join billing_referral_commissions c on c.attribution_id=a.id
+        where a.referrer_actor_id=${actorId} group by c.currency order by c.currency`),
       );
+      const counts = rows<{ referral_count: string; customer_count: string }>(
+        await tx.execute(
+          sql`select count(*)::text referral_count,count(distinct a.referred_customer_id) filter(where exists(select 1 from billing_referral_commissions c where c.attribution_id=a.id))::text customer_count from billing_referral_attributions a where referrer_actor_id=${actorId}`,
+        ),
+      )[0];
       return {
-        ...rowsOut[0],
+        currencies: totals,
+        referralCount: counts?.referral_count ?? "0",
+        customerCount: counts?.customer_count ?? "0",
         payoutStatus: "unavailable" as const,
         payoutAuthorityConfigured: false,
       };

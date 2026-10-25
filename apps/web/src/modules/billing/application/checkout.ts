@@ -35,15 +35,45 @@ export function createSubscriptionCheckoutService(
       !/^[a-zA-Z0-9:_-]{1,80}$/.test(input.catalogKey)
     )
       throw new BillingError("INVALID_INPUT", "Checkout request is invalid");
-    if (!stripe)
-      throw new BillingError(
-        "CONFIGURATION_UNAVAILABLE",
-        "Stripe checkout is not configured",
-        true,
-      );
     return db.transaction(async (tx) => {
       const scope = await auth.lockAuthorizedBillingScope(tx, context);
       await auth.assertBillingAdministrator(tx, context, scope.accountId);
+      const replay = rows<{
+        id: string;
+        target_key: string;
+        workspace_id: string;
+        actor_id: string;
+        state: string;
+        checkout_url: string | null;
+        idempotency_key: string;
+      }>(
+        await tx.execute(sql`
+        select id,target_key,workspace_id,actor_id,state,checkout_url,idempotency_key from billing_checkout_intents
+        where account_id=${scope.accountId} and idempotency_key=${input.idempotencyKey} for update`),
+      )[0];
+      if (replay) {
+        if (
+          replay.target_key !== input.catalogKey ||
+          replay.workspace_id !== context.workspaceId ||
+          replay.actor_id !== context.actorId
+        )
+          throw new BillingError(
+            "IDEMPOTENCY_CONFLICT",
+            "Checkout key is bound to another scope or target",
+          );
+        return {
+          intentId: replay.id,
+          state: replay.state,
+          checkoutUrl: replay.checkout_url,
+          replay: true,
+        };
+      }
+      if (!stripe)
+        throw new BillingError(
+          "CONFIGURATION_UNAVAILABLE",
+          "Stripe checkout is not configured",
+          true,
+        );
       const account = rows<{ financial_hold: boolean }>(
         await tx.execute(
           sql`select financial_hold from billing_accounts where id=${scope.accountId} for update`,
@@ -76,35 +106,6 @@ export function createSubscriptionCheckoutService(
           "Requested offer is not approved and enabled",
           true,
         );
-      const replay = rows<{
-        id: string;
-        target_key: string;
-        workspace_id: string;
-        actor_id: string;
-        state: string;
-        checkout_url: string | null;
-      }>(
-        await tx.execute(sql`
-        select id,target_key,workspace_id,actor_id,state,checkout_url from billing_checkout_intents
-        where account_id=${scope.accountId} and idempotency_key=${input.idempotencyKey} for update`),
-      )[0];
-      if (replay) {
-        if (
-          replay.target_key !== input.catalogKey ||
-          replay.workspace_id !== context.workspaceId ||
-          replay.actor_id !== context.actorId
-        )
-          throw new BillingError(
-            "IDEMPOTENCY_CONFLICT",
-            "Checkout key is bound to another scope or target",
-          );
-        return {
-          intentId: replay.id,
-          state: replay.state,
-          checkoutUrl: replay.checkout_url,
-          replay: true,
-        };
-      }
       const active = rows<{ status: string; paid_period_end: Date | null }>(
         await tx.execute(sql`
         select status,paid_period_end from billing_subscriptions where account_id=${scope.accountId}
@@ -122,16 +123,18 @@ export function createSubscriptionCheckoutService(
         actor_id: string;
         state: string;
         checkout_url: string | null;
+        idempotency_key: string;
       }>(
         await tx.execute(sql`
-        select id,target_key,workspace_id,actor_id,state,checkout_url from billing_checkout_intents
+        select id,target_key,workspace_id,actor_id,state,checkout_url,idempotency_key from billing_checkout_intents
         where account_id=${scope.accountId} and state in ('pending','creating','open','unknown') for update`),
       )[0];
       if (unresolved) {
         if (
           unresolved.target_key !== input.catalogKey ||
           unresolved.workspace_id !== context.workspaceId ||
-          unresolved.actor_id !== context.actorId
+          unresolved.actor_id !== context.actorId ||
+          unresolved.idempotency_key !== input.idempotencyKey
         )
           throw new BillingError(
             "IDEMPOTENCY_CONFLICT",
@@ -180,9 +183,10 @@ export function createSubscriptionCheckoutService(
         catalog_version: string;
         state: string;
         checkout_url: string | null;
+        updated_at: Date | string;
       }>(
         await tx.execute(
-          sql`select id,account_id,target_key,catalog_version,state,checkout_url from billing_checkout_intents where id=${effect.intentId} for update`,
+          sql`select id,account_id,target_key,catalog_version,state,checkout_url,updated_at from billing_checkout_intents where id=${effect.intentId} for update`,
         ),
       )[0];
       if (
@@ -195,12 +199,30 @@ export function createSubscriptionCheckoutService(
           "Subscription checkout intent is invalid",
         );
       if (row.checkout_url) return row;
+      if (row.state === "unknown") return row;
+      // Stripe may prune idempotency records after 24 hours. Never repeat an
+      // ambiguous create after 20 hours; quarantine it for metadata reconciliation.
+      if (
+        row.state === "creating" &&
+        Date.now() - new Date(row.updated_at).getTime() > 20 * 60 * 60 * 1000
+      ) {
+        await tx.execute(
+          sql`update billing_checkout_intents set state='unknown',updated_at=now() where id=${row.id} and state='creating'`,
+        );
+        return { ...row, state: "unknown" };
+      }
       await tx.execute(
-        sql`update billing_checkout_intents set state='creating',updated_at=now() where id=${row.id} and state in ('pending','creating','open','unknown')`,
+        sql`update billing_checkout_intents set state='creating',updated_at=case when state='creating' then updated_at else now() end where id=${row.id} and state in ('pending','creating','open')`,
       );
       return row;
     });
     if (intent.checkout_url) return intent.checkout_url;
+    if (intent.state === "unknown")
+      throw new BillingError(
+        "RECONCILIATION_PENDING",
+        "Ambiguous checkout requires provider metadata reconciliation",
+        true,
+      );
     const result = await stripe.createSubscriptionCheckout({
       accountId: effect.accountId,
       intentId: intent.id,

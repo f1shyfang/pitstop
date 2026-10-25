@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { IdentityError } from "@/lib/api/errors";
+import { requireServiceCapability } from "@/lib/jobs/service";
 import { BillingError, type WorkspaceContext } from "../domain/contracts";
+import { createBillingIdentityRuntime } from "../infrastructure/identity-runtime";
 
 export interface BillingHttpBindings {
   requireActor(request: Request): Promise<{ userId: string }>;
@@ -31,8 +34,16 @@ export interface BillingHttpBindings {
   ): Promise<unknown>;
   feedback(context: WorkspaceContext, input: unknown): Promise<unknown>;
   referralSummary(actorId: string): Promise<unknown>;
+  runEffects?(
+    limit: number,
+  ): Promise<{ claimed: number; completed: number; retried: number }>;
 }
 let bindings: BillingHttpBindings | null = null;
+function getBillingHttpBindings(): BillingHttpBindings {
+  bindings ??= createBillingIdentityRuntime();
+  return bindings;
+}
+/** Test/composition override. Production routes use the lazy shared Identity composition above. */
 export function configureBillingHttp(next: BillingHttpBindings) {
   bindings = next;
 }
@@ -44,13 +55,13 @@ export async function readBilling(
 ) {
   const requestId = randomUUID();
   try {
-    const runtime = bindings;
-    if (!runtime)
-      throw new BillingError(
-        "CONFIGURATION_UNAVAILABLE",
-        "Billing identity and service bindings are unavailable",
-        true,
-      );
+    const runtime = getBillingHttpBindings();
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        workspaceId,
+      )
+    )
+      throw new BillingError("INVALID_INPUT", "Workspace id is invalid");
     const context = await runtime.resolveWorkspace(
       request,
       workspaceId,
@@ -62,10 +73,10 @@ export async function readBilling(
     else if (kind === "catalog") data = await runtime.catalog(context);
     else if (kind === "usage") data = await runtime.usage(context);
     else {
-      const limit = Math.max(
-        1,
-        Math.min(100, Number(url.searchParams.get("limit") ?? "50") || 50),
-      );
+      const rawLimit = url.searchParams.get("limit") ?? "50";
+      if (!/^\d{1,3}$/.test(rawLimit) || Number(rawLimit) < 1)
+        throw new BillingError("INVALID_INPUT", "Ledger limit is invalid");
+      const limit = Math.min(100, Number(rawLimit));
       const cursor = url.searchParams.get("cursor");
       if (cursor && cursor.length > 512)
         throw new BillingError("INVALID_INPUT", "Cursor is invalid");
@@ -80,13 +91,7 @@ export async function readBilling(
 export async function readReferralSummary(request: Request) {
   const requestId = randomUUID();
   try {
-    const runtime = bindings;
-    if (!runtime)
-      throw new BillingError(
-        "CONFIGURATION_UNAVAILABLE",
-        "Referral identity and billing bindings are unavailable",
-        true,
-      );
+    const runtime = getBillingHttpBindings();
     const actor = await runtime.requireActor(request);
     const data = await runtime.referralSummary(actor.userId);
     return success(data, requestId);
@@ -133,13 +138,13 @@ export async function mutateBilling(
 ) {
   const requestId = randomUUID();
   try {
-    const runtime = bindings;
-    if (!runtime)
-      throw new BillingError(
-        "CONFIGURATION_UNAVAILABLE",
-        "Billing identity and service bindings are unavailable",
-        true,
-      );
+    const runtime = getBillingHttpBindings();
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        workspaceId,
+      )
+    )
+      throw new BillingError("INVALID_INPUT", "Workspace id is invalid");
     await runtime.guardMutation(request);
     const role = kind === "checkout" ? "owner" : "member";
     const context = await runtime.resolveWorkspace(request, workspaceId, role);
@@ -175,17 +180,85 @@ export async function mutateBilling(
   }
 }
 
+/** Bounded service-token endpoint for the durable billing outbox. */
+export async function runBillingOutbox(request: Request) {
+  const requestId = randomUUID();
+  try {
+    await requireServiceCapability(request, "billing.jobs.run");
+    const raw =
+      request.headers.get("content-length") === null && !request.body
+        ? { limit: 10 }
+        : await boundedJson(request);
+    const schema = z
+      .object({ limit: z.number().int().min(1).max(25).default(10) })
+      .strict();
+    const { limit } = schema.parse(raw);
+    const runtime = getBillingHttpBindings();
+    if (!runtime.runEffects)
+      throw new BillingError(
+        "CONFIGURATION_UNAVAILABLE",
+        "Billing provider effects are not configured",
+        true,
+      );
+    return success(await runtime.runEffects(limit), requestId);
+  } catch (error) {
+    return failure(error, requestId);
+  }
+}
+
 async function boundedJson(request: Request): Promise<unknown> {
   const size = Number(request.headers.get("content-length") ?? "0");
   if (size > 32_768)
     throw new BillingError("INVALID_INPUT", "Request body is too large");
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > 32_768)
-    throw new BillingError("INVALID_INPUT", "Request body is too large");
+  const contentType = request.headers
+    .get("content-type")
+    ?.split(";", 1)[0]
+    ?.trim()
+    .toLowerCase();
+  if (contentType !== "application/json")
+    throw new BillingError(
+      "INVALID_INPUT",
+      "Content-Type must be application/json",
+    );
+  const text = await readBounded(request, 32_768);
   try {
     return JSON.parse(text) as unknown;
   } catch {
     throw new BillingError("INVALID_INPUT", "Request body must be valid JSON");
+  }
+}
+async function readBounded(
+  request: Request,
+  maxBytes: number,
+): Promise<string> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new BillingError("INVALID_INPUT", "Request body is too large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new BillingError("INVALID_INPUT", "Request body must be valid UTF-8");
   }
 }
 function success(data: unknown, requestId: string) {
@@ -195,7 +268,24 @@ function success(data: unknown, requestId: string) {
   );
 }
 function failure(error: unknown, requestId: string) {
-  const known = error instanceof BillingError ? error : null;
+  const known =
+    error instanceof BillingError
+      ? error
+      : error instanceof IdentityError
+        ? new BillingError(
+            error.code === "UNAUTHENTICATED"
+              ? "UNAUTHENTICATED"
+              : error.code === "FORBIDDEN" || error.code === "NOT_FOUND"
+                ? "FORBIDDEN"
+                : error.code === "VALIDATION_ERROR"
+                  ? "INVALID_INPUT"
+                  : error.code === "PROVIDER_UNAVAILABLE"
+                    ? "CONFIGURATION_UNAVAILABLE"
+                    : "RECONCILIATION_PENDING",
+            "Billing request could not be authorized or completed.",
+            error.code === "PROVIDER_UNAVAILABLE",
+          )
+        : null;
   const status =
     known?.code === "UNAUTHENTICATED"
       ? 401
@@ -207,9 +297,11 @@ function failure(error: unknown, requestId: string) {
             ? 409
             : known?.code === "CONFIGURATION_UNAVAILABLE"
               ? 503
-              : known
-                ? 409
-                : 500;
+              : error instanceof z.ZodError
+                ? 400
+                : known
+                  ? 409
+                  : 500;
   const code =
     known?.code ??
     (error instanceof z.ZodError ? "INVALID_INPUT" : "INTERNAL_ERROR");

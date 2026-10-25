@@ -38,6 +38,35 @@ describe("Stripe adapter", () => {
     expect(form.get("line_items[0][price_data][unit_amount]")).toBe("12345");
     expect(form.get("metadata[amount_minor]")).toBe("12345");
     expect(form.get("metadata[currency]")).toBe("usd");
+    expect(form.get("payment_intent_data[capture_method]")).toBe("manual");
+  });
+
+  it("captures only through an idempotent PaymentIntent endpoint with an exact amount", async () => {
+    const calls: Array<{
+      url: string;
+      form: URLSearchParams;
+      key: string | null;
+    }> = [];
+    const stripe = new StripeAdapter(config, async (url, init) => {
+      calls.push({
+        url,
+        form: new URLSearchParams(init.body as string),
+        key: new Headers(init.headers).get("idempotency-key"),
+      });
+      return Response.json({ id: "pi_test_fixture", status: "succeeded" });
+    });
+    await stripe.capturePaymentIntent(
+      "pi_testfixture",
+      BigInt(12345),
+      "capture:purchase:request-1",
+    );
+    const captured = calls[0];
+    if (!captured) throw new Error("Stripe transport was not called");
+    expect(captured?.url).toBe(
+      "https://api.stripe.com/v1/payment_intents/pi_testfixture/capture",
+    );
+    expect(captured?.form.get("amount_to_capture")).toBe("12345");
+    expect(captured?.key).toBe("capture:purchase:request-1");
   });
 
   it("verifies the exact raw-body Stripe signature with timestamp tolerance", () => {

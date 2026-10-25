@@ -19,7 +19,7 @@ CREATE TABLE billing_catalog_versions (
 CREATE TABLE billing_subscriptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES billing_accounts(id),
   provider varchar(32) NOT NULL, provider_customer_id text, provider_subscription_id text,
-  status varchar(32) NOT NULL, catalog_version varchar(80) NOT NULL, paid_period_start timestamptz,
+  status varchar(32) NOT NULL, catalog_version varchar(80) NOT NULL, plan_key varchar(80) NOT NULL DEFAULT '', paid_period_start timestamptz,
   paid_period_end timestamptz, cancel_at_end boolean NOT NULL DEFAULT false, provider_revision text,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -99,6 +99,45 @@ CREATE TABLE billing_provider_inbox (
   payload_hash varchar(128) NOT NULL, event_type text NOT NULL, payload jsonb NOT NULL, received_at timestamptz NOT NULL DEFAULT now(),
   processed_at timestamptz, attempts integer NOT NULL DEFAULT 0, UNIQUE(provider,provider_event_id)
 );
+CREATE TABLE billing_feedback (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id text NOT NULL,
+  account_id uuid NOT NULL REFERENCES billing_accounts(id), actor_id text NOT NULL,
+  category varchar(32) NOT NULL CHECK(category IN ('too_expensive','not_ready','missing_feature','other')),
+  message text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX billing_feedback_scope_idx ON billing_feedback(workspace_id,created_at DESC);
+-- Reservation records reference the existing billing_occupancy storage_bytes meter.
+CREATE TABLE billing_media_quota_reservations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL,
+  actor_id text NOT NULL,
+  upload_id text NOT NULL,
+  reservation_key varchar(128) NOT NULL,
+  account_id uuid NOT NULL REFERENCES billing_accounts(id),
+  requested_bytes bigint NOT NULL CHECK (requested_bytes > 0 AND requested_bytes <= 9000000000000000),
+  actual_bytes bigint CHECK (actual_bytes IS NULL OR (actual_bytes >= 0 AND actual_bytes <= 9000000000000000)),
+  state varchar(16) NOT NULL CHECK (state IN ('held', 'committed', 'released')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (workspace_id, reservation_key),
+  UNIQUE (workspace_id, upload_id),
+  UNIQUE (workspace_id, id),
+  CHECK ((state = 'committed' AND actual_bytes IS NOT NULL) OR (state <> 'committed' AND actual_bytes IS NULL))
+);
+CREATE INDEX billing_media_quota_reservations_actor_idx
+  ON billing_media_quota_reservations(workspace_id, actor_id, created_at);
+CREATE TABLE billing_media_quota_deletions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL,
+  reservation_id uuid NOT NULL,
+  evidence_id text NOT NULL,
+  deleted_bytes bigint NOT NULL CHECK (deleted_bytes >= 0 AND deleted_bytes <= 9000000000000000),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (workspace_id, reservation_id),
+  UNIQUE (workspace_id, evidence_id),
+  FOREIGN KEY (workspace_id, reservation_id)
+    REFERENCES billing_media_quota_reservations(workspace_id, id)
+);
 CREATE TABLE billing_provider_outbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid REFERENCES billing_accounts(id), kind varchar(48) NOT NULL,
   effect_key text NOT NULL UNIQUE, payload jsonb NOT NULL, state varchar(24) NOT NULL DEFAULT 'pending',
@@ -108,8 +147,9 @@ CREATE TABLE billing_provider_outbox (
 CREATE INDEX billing_outbox_claim_idx ON billing_provider_outbox(available_at,created_at) WHERE state IN ('pending','retry');
 CREATE TABLE billing_purchase_payments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), operation_id uuid NOT NULL UNIQUE,
-  workspace_id text NOT NULL, order_id uuid NOT NULL UNIQUE, amount_minor bigint NOT NULL CHECK(amount_minor>0),
+  workspace_id text NOT NULL, initiator_user_id uuid NOT NULL, order_id uuid NOT NULL UNIQUE, amount_minor bigint NOT NULL CHECK(amount_minor>0),
   currency varchar(3) NOT NULL, state varchar(32) NOT NULL DEFAULT 'pending', paid_minor bigint NOT NULL DEFAULT 0 CHECK(paid_minor>=0),
+  authorized_minor bigint NOT NULL DEFAULT 0 CHECK(authorized_minor>=0), authorization_expires_at timestamptz,
   refunded_minor bigint NOT NULL DEFAULT 0 CHECK(refunded_minor>=0), pending_refund_minor bigint NOT NULL DEFAULT 0 CHECK(pending_refund_minor>=0),
   evidence_version integer NOT NULL DEFAULT 1, provider varchar(32), provider_payment_id text,
   checkout_url text, checkout_session_id text,
@@ -119,10 +159,11 @@ CREATE TABLE billing_purchase_payments (
 CREATE INDEX billing_purchase_workspace_idx ON billing_purchase_payments(workspace_id);
 CREATE TABLE billing_purchase_effects (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), operation_id uuid NOT NULL REFERENCES billing_purchase_payments(operation_id),
-  request_id text NOT NULL, kind varchar(24) NOT NULL, amount_minor bigint NOT NULL DEFAULT 0,
+  request_id text NOT NULL, initiator_user_id uuid NOT NULL, kind varchar(24) NOT NULL, amount_minor bigint NOT NULL DEFAULT 0,
   state varchar(24) NOT NULL, provider_effect_id text, created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(operation_id,request_id)
 );
+CREATE UNIQUE INDEX billing_purchase_capture_once ON billing_purchase_effects(operation_id) WHERE kind='capture';
 CREATE TABLE billing_adjustments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES billing_accounts(id),
   origin_reversal_key text NOT NULL UNIQUE, credit_debt_units bigint NOT NULL DEFAULT 0,

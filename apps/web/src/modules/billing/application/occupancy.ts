@@ -169,14 +169,25 @@ export function createResourceOccupancy(
         );
       const existing = rows<{
         id: string;
+        workspace_id: string;
+        account_id: string;
         state: string;
         units: string;
         version: number;
       }>(
         await tx.execute(
-          sql`select id,state,units::text,version from billing_resource_allocations where domain=${evidence.domain} and resource_id=${evidence.resourceId} and meter=${evidence.meter} for update`,
+          sql`select id,workspace_id,account_id,state,units::text,version from billing_resource_allocations where domain=${evidence.domain} and resource_id=${evidence.resourceId} and meter=${evidence.meter} for update`,
         ),
       )[0];
+      if (
+        existing &&
+        (existing.workspace_id !== scope.workspaceId ||
+          existing.account_id !== scope.accountId)
+      )
+        throw new BillingError(
+          "FORBIDDEN",
+          "Resource evidence is outside its original workspace funding scope",
+        );
       if (!existing && evidence.action === "deleted") {
         const tombstone = rows<{ id: string }>(
           await tx.execute(
@@ -241,8 +252,9 @@ export function createResourceOccupancy(
             sql`update billing_occupancy set reserved=reserved+${delta.toString()} where workspace_id=${scope.workspaceId} and meter=${evidence.meter}`,
           );
         }
+        const held = measured > units ? measured : units;
         await tx.execute(
-          sql`update billing_occupancy set reserved=reserved-${units.toString()},used=used+${measured.toString()},version=version+1 where workspace_id=${scope.workspaceId} and meter=${evidence.meter}`,
+          sql`update billing_occupancy set reserved=reserved-${held.toString()},used=used+${measured.toString()},version=version+1 where workspace_id=${scope.workspaceId} and meter=${evidence.meter}`,
         );
         await tx.execute(
           sql`update billing_resource_allocations set state='live',units=${measured.toString()},version=version+1,updated_at=now() where id=${existing.id} and version=${existing.version}`,
