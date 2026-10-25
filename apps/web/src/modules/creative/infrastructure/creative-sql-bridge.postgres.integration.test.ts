@@ -173,7 +173,7 @@ describe.skipIf(!enabled)("Creative SQL bridge PostgreSQL integration", () => {
       { id: string; expires_at: Date | string }[]
     >(
       `SELECT id,expires_at FROM creative_media WHERE workspace_id=$1 AND id=ANY($2::uuid[]) ORDER BY id`,
-      [[intentId, stagingId]],
+      [workspaceId, [intentId, stagingId]],
     );
     const expiryById = new Map(
       uploadRows.map((row) => [row.id, new Date(row.expires_at).toISOString()]),
