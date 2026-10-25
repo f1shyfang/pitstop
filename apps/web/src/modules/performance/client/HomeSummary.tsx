@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useWorkspace } from "@/components/providers/workspace-provider";
 import {
   type AnalyticsSummary,
   defaultRange,
@@ -8,18 +9,29 @@ import {
 
 export function HomeSummary() {
   const request = usePerformanceRequest();
+  const workspace = useWorkspace();
+  const generation = workspace.generation;
+  const requestRef = useRef(request);
+  requestRef.current = request;
+  const generationRef = useRef(generation);
+  generationRef.current = generation;
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    setSummary(null);
+    setError(null);
     const controller = new AbortController();
     const range = defaultRange(7);
-    request<AnalyticsSummary>(
-      `/api/workspaces/:workspaceId/performance/summary?${new URLSearchParams(range)}`,
-      { signal: controller.signal },
-    )
-      .then(setSummary)
+    requestRef
+      .current<AnalyticsSummary>(
+        `/api/workspaces/:workspaceId/performance/summary?${new URLSearchParams(range)}`,
+        { signal: controller.signal },
+      )
+      .then((value) => {
+        if (generationRef.current === generation) setSummary(value);
+      })
       .catch((reason: unknown) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted && generationRef.current === generation)
           setError(
             reason instanceof Error
               ? reason.message
@@ -27,7 +39,7 @@ export function HomeSummary() {
           );
       });
     return () => controller.abort();
-  }, [request]);
+  }, [generation]);
   return (
     <section
       className="surface section-space"

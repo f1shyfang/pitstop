@@ -6,6 +6,25 @@ import { type AppTx, getDb } from "@/lib/db";
 // execute type otherwise erases column names to unknown.
 // biome-ignore lint/suspicious/noExplicitAny: Driver rows are dynamically shaped; each query is narrowed by its repository operation.
 type Rows = Record<string, any>[];
+const timestampColumn =
+  /(?:_at|_start|_end|_through|^start$|^end$|^from$|^to$|^oldest$)/i;
+
+function normalizeRows(result: unknown): Rows {
+  if (!Array.isArray(result)) return result as Rows;
+  return result.map((row) => {
+    if (typeof row !== "object" || row === null) return row;
+    return Object.fromEntries(
+      Object.entries(row).map(([key, value]) => [
+        key,
+        typeof value === "string" && timestampColumn.test(key)
+          ? new Date(value)
+          : value,
+      ]),
+    );
+  });
+}
+const encodeValue = (value: unknown) =>
+  value instanceof Date ? value.toISOString() : value;
 export type PerformanceQuery = {
   (strings: TemplateStringsArray, ...values: unknown[]): Promise<Rows>;
   begin<T>(callback: (query: PerformanceQuery) => Promise<T>): Promise<T>;
@@ -25,10 +44,14 @@ function queryFor(tx: AppTx): PerformanceQuery {
       if (strings[index]) fragments.push(drizzleSql.raw(strings[index]));
       if (index < values.length) {
         const value = values[index];
-        fragments.push(isSql(value) ? value : drizzleSql`${value}`);
+        fragments.push(
+          isSql(value) ? value : drizzleSql`${encodeValue(value)}`,
+        );
       }
     }
-    return tx.execute(drizzleSql.join(fragments)) as unknown as Promise<Rows>;
+    return tx
+      .execute(drizzleSql.join(fragments))
+      .then(normalizeRows) as unknown as Promise<Rows>;
   };
   const query = tag as unknown as PerformanceQuery;
   query.begin = (
@@ -49,16 +72,18 @@ function queryFor(tx: AppTx): PerformanceQuery {
       if (index > offset)
         fragments.push(drizzleSql.raw(text.slice(offset, index)));
       const value = values[Number(match[1]) - 1];
-      fragments.push(drizzleSql`${value}`);
+      fragments.push(drizzleSql`${encodeValue(value)}`);
       offset = index + match[0].length;
     }
     if (offset < text.length)
       fragments.push(drizzleSql.raw(text.slice(offset)));
-    return tx.execute(drizzleSql.join(fragments)) as unknown as Promise<Rows>;
+    return tx
+      .execute(drizzleSql.join(fragments))
+      .then(normalizeRows) as unknown as Promise<Rows>;
   };
   query.json = (value: unknown) => drizzleSql`${JSON.stringify(value)}::jsonb`;
   query.array = (values: readonly unknown[]) =>
-    drizzleSql`ARRAY[${drizzleSql.join(values.map((value) => drizzleSql`${value}`))}]`;
+    drizzleSql`ARRAY[${drizzleSql.join(values.map((value) => drizzleSql`${encodeValue(value)}`))}]`;
   return query;
 }
 

@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useWorkspace } from "@/components/providers/workspace-provider";
 import { usePerformanceRequest } from "./api";
 
 type Consent = {
@@ -9,17 +10,31 @@ type Consent = {
 };
 export function AttributionConsent() {
   const request = usePerformanceRequest();
+  const workspace = useWorkspace();
+  const requestRef = useRef(request);
+  requestRef.current = request;
+  const generationRef = useRef(workspace.generation);
+  generationRef.current = workspace.generation;
   const [consent, setConsent] = useState<Consent | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
+    setConsent(null);
+    setBusy(false);
+    setMessage("");
     const controller = new AbortController();
-    request<Consent>("/api/workspaces/:workspaceId/performance/consent", {
-      signal: controller.signal,
-    })
-      .then(setConsent)
+    requestRef
+      .current<Consent>("/api/workspaces/:workspaceId/performance/consent", {
+        signal: controller.signal,
+      })
+      .then((value) => {
+        if (generationRef.current === workspace.generation) setConsent(value);
+      })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted)
+        if (
+          !controller.signal.aborted &&
+          generationRef.current === workspace.generation
+        )
           setMessage(
             error instanceof Error
               ? error.message
@@ -27,31 +42,33 @@ export function AttributionConsent() {
           );
       });
     return () => controller.abort();
-  }, [request]);
+  }, [workspace.generation]);
   async function change(enabled: boolean) {
+    const generation = workspace.generation;
     setBusy(true);
     setMessage("");
     try {
-      setConsent(
-        await request<Consent>(
-          "/api/workspaces/:workspaceId/performance/consent",
-          {
-            method: "PUT",
-            body: JSON.stringify({ enabled }),
-          },
-        ),
+      const result = await requestRef.current<Consent>(
+        "/api/workspaces/:workspaceId/performance/consent",
+        {
+          method: "PUT",
+          body: JSON.stringify({ enabled }),
+        },
       );
+      if (generationRef.current !== generation) return;
+      setConsent(result);
       setMessage(
         enabled
           ? "Attribution enabled for this workspace."
           : "Attribution disabled. Existing linkage will be erased.",
       );
     } catch (error) {
+      if (generationRef.current !== generation) return;
       setMessage(
         error instanceof Error ? error.message : "Consent update failed",
       );
     } finally {
-      setBusy(false);
+      if (generationRef.current === generation) setBusy(false);
     }
   }
   return (

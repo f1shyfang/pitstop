@@ -110,7 +110,7 @@ export function createPerformanceWorkspaceRoute(input: {
     return withWorkspaceMutation(
       actor,
       workspaceId,
-      "member",
+      input.mutation ? "owner" : "member",
       async (transaction, workspace) => {
         const entitlement = input.entitlement
           ? await input.entitlement({
@@ -119,14 +119,14 @@ export function createPerformanceWorkspaceRoute(input: {
               userId: String(actor.userId),
             })
           : { entitled: false, version: 0 };
+        const permissions = new Set<
+          "performance:read" | "performance:write" | "performance:ingest"
+        >(["performance:read"]);
+        if (input.mutation) permissions.add("performance:write");
         const context: PerformanceActorContext = {
           actorId: String(actor.userId),
           workspaceId: String(workspace.workspaceId),
-          permissions: new Set([
-            "performance:read",
-            "performance:write",
-            "performance:ingest",
-          ]),
+          permissions,
           analyticsEntitled: entitlement.entitled,
           entitlementVersion: entitlement.version,
           membershipVersion: 1,

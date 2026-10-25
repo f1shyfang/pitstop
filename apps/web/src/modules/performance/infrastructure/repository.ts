@@ -1591,10 +1591,10 @@ export async function transitionDecision(
         });
       return row;
     }
-    if (!planningHandoff)
+    if (!planningHandoff || !context.transaction)
       throw new PerformanceError(
         "UPSTREAM_FAILED",
-        "Planning transaction adapter is unavailable",
+        "Planning shared transaction adapter is unavailable",
         503,
       );
     const requestKey = `performance:${context.workspaceId}:${decisionId}`;
@@ -1605,7 +1605,7 @@ export async function transitionDecision(
       suggestion: decision.canonical_query,
     };
     const ack = await planningHandoff.acceptRecommendation({
-      transaction: sql,
+      transaction: context.transaction,
       workspaceId: context.workspaceId,
       requestKey,
       actorId: context.actorId,

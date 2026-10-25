@@ -7,6 +7,9 @@ export const utcTimestamp = z
   .datetime({ offset: false })
   .transform((value) => new Date(value));
 export const idempotencyKey = z.string().trim().min(8).max(200);
+function millis(value: string | Date): number {
+  return value instanceof Date ? value.getTime() : Date.parse(value);
+}
 const decimal = z
   .string()
   .regex(/^(0|[1-9][0-9]*|-[1-9][0-9]*)$/)
@@ -57,8 +60,8 @@ export const analyticsQuerySchema = z
   .strict()
   .superRefine((value, context) => {
     const span =
-      Date.parse(value.to as unknown as string) -
-      Date.parse(value.from as unknown as string);
+      millis(value.to as unknown as string | Date) -
+      millis(value.from as unknown as string | Date);
     if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
       context.addIssue({
         code: "custom",
@@ -144,8 +147,8 @@ export const conversionsQuerySchema = z
   .strict()
   .superRefine((value, context) => {
     const span =
-      Date.parse(value.to as unknown as string) -
-      Date.parse(value.from as unknown as string);
+      millis(value.to as unknown as string | Date) -
+      millis(value.from as unknown as string | Date);
     if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
       context.addIssue({
         code: "custom",
@@ -161,8 +164,8 @@ export const syncRequestSchema = z
   .strict()
   .superRefine((value, context) => {
     const span =
-      Date.parse(value.to as unknown as string) -
-      Date.parse(value.from as unknown as string);
+      millis(value.to as unknown as string | Date) -
+      millis(value.from as unknown as string | Date);
     if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
       context.addIssue({
         code: "custom",
@@ -179,8 +182,8 @@ export const learningRequestSchema = z
   .strict()
   .superRefine((value, context) => {
     const span =
-      Date.parse(value.to as unknown as string) -
-      Date.parse(value.from as unknown as string);
+      millis(value.to as unknown as string | Date) -
+      millis(value.from as unknown as string | Date);
     if (span <= 0 || span > 366 * 24 * 60 * 60 * 1000)
       context.addIssue({
         code: "custom",
