@@ -1,12 +1,13 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
 import { appendAudit } from "@/lib/audit";
 import { type AppDb, getDb } from "@/lib/db";
 import {
   identityInvitationAttempts,
   identityInvitations,
+  identityWorkspaces,
 } from "@/lib/db/schema";
 import type { ServiceCapability } from "@/lib/jobs/service";
 import {
@@ -39,15 +40,26 @@ const INVITE_PURPOSE = "identity.jobs.run";
 function assertIdentityCapability(capability: ServiceCapability): void {
   assertServiceCapability(capability, INVITE_PURPOSE);
 }
+async function lockWorkspaceIfAvailable(
+  tx: Parameters<Parameters<AppDb["transaction"]>[0]>[0],
+  rawWorkspaceId: string,
+): Promise<boolean> {
+  const [workspace] = await tx
+    .select({ id: identityWorkspaces.id })
+    .from(identityWorkspaces)
+    .where(eq(identityWorkspaces.id, rawWorkspaceId))
+    .for("update", { skipLocked: true })
+    .limit(1);
+  return !!workspace;
+}
 async function markCancelled(
   db: AppDb,
   candidate: Candidate,
   reason: string,
-): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select id from identity_workspaces where id=${candidate.workspaceId} for update`,
-    );
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    if (!(await lockWorkspaceIfAvailable(tx, candidate.workspaceId)))
+      return false;
     await tx.execute(
       sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
     );
@@ -56,7 +68,7 @@ async function markCancelled(
       .from(identityInvitationAttempts)
       .where(eq(identityInvitationAttempts.id, candidate.attemptId))
       .limit(1);
-    if (!attempt || attempt.status !== "queued") return;
+    if (!attempt || attempt.status !== "queued") return true;
     const [invite] = await tx
       .select()
       .from(identityInvitations)
@@ -80,13 +92,16 @@ async function markCancelled(
       targetId: candidate.invitationId,
       metadata: { outcome: "cancelled" },
     });
+    return true;
   });
 }
-async function markUnavailable(db: AppDb, candidate: Candidate): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select id from identity_workspaces where id=${candidate.workspaceId} for update`,
-    );
+async function markUnavailable(
+  db: AppDb,
+  candidate: Candidate,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    if (!(await lockWorkspaceIfAvailable(tx, candidate.workspaceId)))
+      return false;
     await tx.execute(
       sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
     );
@@ -95,14 +110,14 @@ async function markUnavailable(db: AppDb, candidate: Candidate): Promise<void> {
       .from(identityInvitationAttempts)
       .where(eq(identityInvitationAttempts.id, candidate.attemptId))
       .limit(1);
-    if (!attempt || attempt.status !== "queued") return;
+    if (!attempt || attempt.status !== "queued") return true;
     const [invite] = await tx
       .select()
       .from(identityInvitations)
       .where(eq(identityInvitations.id, candidate.invitationId))
       .limit(1);
-    if (!invite || invite.status !== "pending") return;
-    if (invite.deliveryStatus === "unavailable") return;
+    if (!invite || invite.status !== "pending") return true;
+    if (invite.deliveryStatus === "unavailable") return true;
     await tx
       .update(identityInvitations)
       .set({ deliveryStatus: "unavailable" })
@@ -116,13 +131,13 @@ async function markUnavailable(db: AppDb, candidate: Candidate): Promise<void> {
       targetId: candidate.invitationId,
       metadata: { outcome: "unavailable" },
     });
+    return true;
   });
 }
 async function expireLease(db: AppDb, candidate: Candidate): Promise<boolean> {
   return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select id from identity_workspaces where id=${candidate.workspaceId} for update`,
-    );
+    if (!(await lockWorkspaceIfAvailable(tx, candidate.workspaceId)))
+      return false;
     await tx.execute(
       sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
     );
@@ -283,42 +298,100 @@ export async function runInvitationDeliveriesWithDb(
     remaining: false,
   };
   const providerConfigured = provider.configured;
-  const candidates = (await db
-    .select({
-      attemptId: identityInvitationAttempts.id,
-      invitationId: identityInvitations.id,
-      workspaceId: identityInvitations.workspaceId,
-      initiatorUserId: identityInvitationAttempts.requestedBy,
-      email: identityInvitations.email,
-      keyId: identityInvitations.keyId,
-      nonce: identityInvitations.nonce,
-      expiresAt: identityInvitations.expiresAt,
-      status: identityInvitationAttempts.status,
-    })
-    .from(identityInvitationAttempts)
-    .innerJoin(
-      identityInvitations,
-      eq(identityInvitations.id, identityInvitationAttempts.invitationId),
-    )
-    .where(
-      or(
-        eq(identityInvitationAttempts.status, "queued"),
+  const candidateColumns = {
+    attemptId: identityInvitationAttempts.id,
+    invitationId: identityInvitations.id,
+    workspaceId: identityInvitations.workspaceId,
+    initiatorUserId: identityInvitationAttempts.requestedBy,
+    email: identityInvitations.email,
+    keyId: identityInvitations.keyId,
+    nonce: identityInvitations.nonce,
+    expiresAt: identityInvitations.expiresAt,
+    status: identityInvitationAttempts.status,
+  };
+  let processed = 0;
+  const expiredSkippedWorkspaces: string[] = [];
+  const expiredSeenAttempts: string[] = [];
+  let expiredScanned = 0;
+  while (
+    processed < limit &&
+    expiredScanned < Math.max(limit * 20, 100) &&
+    Date.now() - started < budget
+  ) {
+    const expiredExclusions = [
+      ...(expiredSkippedWorkspaces.length
+        ? [
+            notInArray(
+              identityInvitations.workspaceId,
+              expiredSkippedWorkspaces,
+            ),
+          ]
+        : []),
+      ...(expiredSeenAttempts.length
+        ? [notInArray(identityInvitationAttempts.id, expiredSeenAttempts)]
+        : []),
+    ];
+    const [candidate] = (await db
+      .select(candidateColumns)
+      .from(identityInvitationAttempts)
+      .innerJoin(
+        identityInvitations,
+        eq(identityInvitations.id, identityInvitationAttempts.invitationId),
+      )
+      .where(
         and(
           eq(identityInvitationAttempts.status, "started"),
           lte(identityInvitationAttempts.leaseExpiresAt, new Date()),
+          ...expiredExclusions,
         ),
-      ),
-    )
-    .orderBy(asc(identityInvitationAttempts.createdAt))
-    .limit(limit)) as Candidate[];
-  for (const candidate of candidates) {
-    if (Date.now() - started >= budget) break;
-    if (candidate.status === "started") {
-      if (await expireLease(db, candidate)) stats.unknown++;
-      continue;
+      )
+      .orderBy(asc(identityInvitationAttempts.leaseExpiresAt))
+      .limit(1)) as Candidate[];
+    if (!candidate) break;
+    expiredScanned++;
+    const recovered = await expireLease(db, candidate);
+    if (recovered) {
+      stats.unknown++;
+      processed++;
+    } else {
+      expiredSeenAttempts.push(candidate.attemptId);
+      expiredSkippedWorkspaces.push(candidate.workspaceId);
     }
+  }
+  const skippedWorkspaces: string[] = [];
+  const seenAttempts: string[] = [];
+  let scanned = 0;
+  while (
+    processed < limit &&
+    scanned < Math.max(limit * 20, 100) &&
+    Date.now() - started < budget
+  ) {
+    const exclusions = [
+      ...(skippedWorkspaces.length
+        ? [notInArray(identityInvitations.workspaceId, skippedWorkspaces)]
+        : []),
+      ...(seenAttempts.length
+        ? [notInArray(identityInvitationAttempts.id, seenAttempts)]
+        : []),
+    ];
+    const [candidate] = (await db
+      .select(candidateColumns)
+      .from(identityInvitationAttempts)
+      .innerJoin(
+        identityInvitations,
+        eq(identityInvitations.id, identityInvitationAttempts.invitationId),
+      )
+      .where(
+        and(eq(identityInvitationAttempts.status, "queued"), ...exclusions),
+      )
+      .orderBy(asc(identityInvitationAttempts.createdAt))
+      .limit(1)) as Candidate[];
+    if (!candidate) break;
+    scanned++;
+    seenAttempts.push(candidate.attemptId);
     if (!providerConfigured) {
-      await markUnavailable(db, candidate);
+      if (await markUnavailable(db, candidate)) processed++;
+      else skippedWorkspaces.push(candidate.workspaceId);
       continue;
     }
     const leaseToken = randomUUID();
@@ -425,17 +498,23 @@ export async function runInvitationDeliveriesWithDb(
       );
     } catch (error) {
       if (error instanceof IdentityError && error.code === "NOT_FOUND") {
-        await markCancelled(db, candidate, "requester_removed");
-        stats.cancelled++;
+        if (await markCancelled(db, candidate, "requester_removed"))
+          stats.cancelled++;
+        else skippedWorkspaces.push(candidate.workspaceId);
         continue;
       }
       throw error;
     }
-    if (claim === undefined) continue;
-    if (!claim) {
-      stats.cancelled++;
+    if (claim === undefined) {
+      skippedWorkspaces.push(candidate.workspaceId);
       continue;
     }
+    if (!claim) {
+      stats.cancelled++;
+      processed++;
+      continue;
+    }
+    processed++;
     stats.claimed++;
     let providerId = "",
       outcome: Outcome = "accepted";
