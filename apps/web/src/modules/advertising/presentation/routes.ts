@@ -14,6 +14,8 @@ import {
   createAd,
   createAdSet,
   createCampaign,
+  archiveAd,
+  archiveAdSet,
   archiveCampaign,
   getCampaign,
   listCampaigns,
@@ -75,7 +77,6 @@ const adInput = z
     name: z.string().trim().min(1).max(120),
     creativeReference: z.string().uuid().nullable().optional(),
     creativeVersion: z.string().max(128).nullable().optional(),
-    providerImageHash: z.string().max(255).nullable().optional(),
     pageId: z.string().max(128).nullable().optional(),
     message: z.string().max(10_000).nullable().optional(),
     destinationUrl: z.string().url().max(2048).nullable().optional(),
@@ -308,6 +309,24 @@ export const putAdSet = identityRoute(async (request) => {
   });
 });
 
+export const deleteAdSet = identityRoute(async (request) => {
+  guardMutation(request);
+  const input = await readJson(request, z.object({ expectedRevision: z.number().int().positive() }).strict());
+  const actor = await requireActor();
+  const workspaceId = workspaceIdFrom(request);
+  const campaignId = pathId(request, "campaigns");
+  const adSetId = pathId(request, "ad-sets");
+  return withWorkspaceMutation(actor, workspaceId, "owner", async (tx, ctx) => {
+    try {
+      const row = await archiveAdSet(tx, ctx.workspaceId, campaignId, adSetId, input.expectedRevision);
+      await recordAdvertisingAudit(tx, { actor, workspaceId: ctx.workspaceId, action: "adset.archived", targetType: "ad_set", targetId: row.id, metadata: {} });
+      return dto(row as unknown as Record<string, unknown>);
+    } catch (error) {
+      return advertisingHttpError(error);
+    }
+  });
+});
+
 export const postAd = identityRoute(async (request) => {
   guardMutation(request);
   const body = await readJson(
@@ -380,6 +399,25 @@ export const putAd = identityRoute(async (request) => {
         targetId: row.id,
         metadata: {},
       });
+      return dto(row as unknown as Record<string, unknown>);
+    } catch (error) {
+      return advertisingHttpError(error);
+    }
+  });
+});
+
+export const deleteAd = identityRoute(async (request) => {
+  guardMutation(request);
+  const input = await readJson(request, z.object({ expectedRevision: z.number().int().positive() }).strict());
+  const actor = await requireActor();
+  const workspaceId = workspaceIdFrom(request);
+  const campaignId = pathId(request, "campaigns");
+  const adSetId = pathId(request, "ad-sets");
+  const adId = pathId(request, "ads");
+  return withWorkspaceMutation(actor, workspaceId, "owner", async (tx, ctx) => {
+    try {
+      const row = await archiveAd(tx, ctx.workspaceId, campaignId, adSetId, adId, input.expectedRevision);
+      await recordAdvertisingAudit(tx, { actor, workspaceId: ctx.workspaceId, action: "ad.archived", targetType: "ad", targetId: row.id, metadata: {} });
       return dto(row as unknown as Record<string, unknown>);
     } catch (error) {
       return advertisingHttpError(error);

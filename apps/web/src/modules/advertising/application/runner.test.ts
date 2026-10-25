@@ -34,7 +34,7 @@ describe("durable advertising runner", () => {
       ...ctx, workerId: "worker", authorize: async () => ({ allowed: true, token: "server-token" }),
       verifyPaused: async () => { ctx.log.push("verify"); return { confirmedPaused: ctx.verify, evidence: { exact: ctx.verify } }; },
     });
-    expect(ctx.log).toEqual(["claim", "heartbeat", "reserve", "record", "verify", "finish:accepted", "claim"]);
+    expect(ctx.log).toEqual(["claim", "heartbeat", "heartbeat", "reserve", "record", "verify", "finish:accepted", "claim"]);
     expect(response.results[0]?.state).toBe("accepted");
   });
 
@@ -56,5 +56,20 @@ describe("durable advertising runner", () => {
       verifyPaused: async () => ({ confirmedPaused: false, safeReason: "incomplete traversal" }),
     });
     expect(ctx.repository.finish).toHaveBeenCalledWith(expect.objectContaining({ state: "reconciliation_required" }));
+  });
+
+  it("keeps a revoked actor's uncertain reconciliation blocked instead of labeling no effect", async () => {
+    const ctx = setup({ state: "unknown" });
+    ctx.operation.reconciliationOnly = true;
+    ctx.operation.state = "running";
+    ctx.operation.outcome = { reconcileAttempts: 2 };
+    await runAdvertisingOperations({
+      ...ctx, workerId: "worker", authorize: async () => ({ allowed: false, safeReason: "owner membership revoked" }),
+      verifyPaused: async () => ({ confirmedPaused: false }),
+      reconcile: async () => ({ state: "no_effect", providerEnforcedFenceOrExpiry: false, originalDispatcherQuiesced: false, authoritativeNoEffects: false }),
+    });
+    expect(ctx.repository.finish).toHaveBeenCalledWith(expect.objectContaining({ state: "reconciliation_required", reconcileDelayMs: 30_000 }));
+    expect(ctx.repository.finish).not.toHaveBeenCalledWith(expect.objectContaining({ state: "rejected" }));
+    expect(ctx.provider.dispatchStep).not.toHaveBeenCalled();
   });
 });

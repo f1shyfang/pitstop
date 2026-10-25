@@ -1,13 +1,12 @@
 import "server-only";
-import { runAdvertisingOperations, type RunnerInput } from "./runner";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { runAdvertisingJobBatch } from "./server-composition";
 
-/** Thin CLI/scheduler entry point. Production dependencies are injected by the server composition root. */
-export async function runAdvertisingOperationsCli(input: RunnerInput) {
-  if (!input.workerId || input.workerId.length > 128)
-    throw new Error("A bounded trusted worker identity is required.");
-  return runAdvertisingOperations({
-    ...input,
-    maxOperations: Math.min(input.maxOperations ?? 25, 25),
-    maxDurationMs: Math.min(input.maxDurationMs ?? 30_000, 30_000),
+/** Trusted scheduler/CLI entry point. Tenant and actor IDs always come from persisted jobs. */
+export async function runAdvertisingOperationsCli(options: { limit?: number; budgetMs?: number } = {}) {
+  const capability = serviceCapabilityForCli("advertising.jobs.run");
+  return runAdvertisingJobBatch(capability, {
+    limit: Math.max(1, Math.min(25, Math.floor(options.limit ?? 10))),
+    budgetMs: Math.max(1_000, Math.min(30_000, Math.floor(options.budgetMs ?? 25_000))),
   });
 }

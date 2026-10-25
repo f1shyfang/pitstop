@@ -85,6 +85,28 @@ export function snapshotHash(snapshot: CampaignSnapshot | Record<string, unknown
   return sha256(stableJson(snapshot));
 }
 
+export function reviewSnapshotHash(input: {
+  kind: OperationKind;
+  snapshot: CampaignSnapshot | Record<string, unknown>;
+  dependencyVersions: Record<string, unknown>;
+  accountRevision: number;
+  connectionRevision: number;
+  creationOperationId?: string | null;
+  providerInventory?: { adSetIds: string[]; adIds: string[] } | null;
+  providerFingerprint?: string | null;
+  providerObservedAt?: string | null;
+}): string {
+  return sha256(stableJson({
+    version: 1, kind: input.kind, snapshot: input.snapshot,
+    dependencyVersions: input.dependencyVersions,
+    accountRevision: input.accountRevision, connectionRevision: input.connectionRevision,
+    creationOperationId: input.creationOperationId ?? null,
+    providerInventory: input.providerInventory ?? null,
+    providerFingerprint: input.providerFingerprint ?? null,
+    providerObservedAt: input.providerObservedAt ?? null,
+  }));
+}
+
 export function createReviewState(input: {
   id: string;
   workspaceId: string;
@@ -104,10 +126,10 @@ export function createReviewState(input: {
     kind: "create_paused",
     campaignRevision: snapshot.campaign.revision,
     snapshot,
-    snapshotHash: snapshotHash(snapshot),
     dependencyVersions: input.dependencyVersions,
     accountRevision: snapshot.account.revision,
     connectionRevision: input.connectionRevision,
+    snapshotHash: reviewSnapshotHash({ kind: "create_paused", snapshot, dependencyVersions: input.dependencyVersions, accountRevision: snapshot.account.revision, connectionRevision: input.connectionRevision }),
     createdAt: input.now.toISOString(),
     expiresAt: expiresAt.toISOString(),
   };
@@ -117,7 +139,7 @@ export function confirmOperation(input: ConfirmOperationInput): ConfirmOperation
   const { review } = input;
   if (review.workspaceId !== input.workspaceId || review.actorId !== input.actorId)
     throw new Error("Review is not bound to this actor and workspace.");
-  if (review.snapshotHash !== input.snapshotHash || snapshotHash(review.snapshot) !== review.snapshotHash)
+  if (review.snapshotHash !== input.snapshotHash || reviewSnapshotHash(review) !== review.snapshotHash)
     throw new Error("Review snapshot hash is invalid or stale.");
   if (Date.parse(review.expiresAt) <= input.now.getTime())
     throw new Error("Review expired; review the campaign again.");
@@ -156,7 +178,7 @@ export function operationRequestHash(review: ReviewState): string {
 }
 
 export function validatePreparedSteps(steps: ProviderDispatchStep[], kind: OperationKind = "create_paused"): ProviderDispatchStep[] {
-  if (steps.length < 1 || steps.length > 1_000)
+  if (steps.length < 1 || steps.length > 1_101)
     throw new Error("Provider returned an unsupported operation step count.");
   const ordered = [...steps].sort((a, b) => a.ordinal - b.ordinal);
   const keys = new Set<string>();
@@ -193,5 +215,68 @@ export function validatePreparedSteps(steps: ProviderDispatchStep[], kind: Opera
     }
     if (campaignCount !== 1) throw new Error("Activation requires one final campaign step.");
   }
+  return ordered;
+}
+
+export function validatePausedProviderPlan(snapshot: CampaignSnapshot, steps: ProviderDispatchStep[]): ProviderDispatchStep[] {
+  const ordered = validatePreparedSteps(steps, "create_paused");
+  const accountId = snapshot.account.externalAccountId.startsWith("act_") ? snapshot.account.externalAccountId : `act_${snapshot.account.externalAccountId}`;
+  const campaign = snapshot.campaign;
+  const budgetField = campaign.budgetMode === "daily" ? "daily_budget" : "lifetime_budget";
+  const expected: ProviderDispatchStep[] = [{
+    ordinal: 0, kind: "campaign", method: "POST", path: `${accountId}/campaigns`,
+    body: { name: campaign.name, objective: campaign.objective ?? "", special_ad_categories: "[]", status: "PAUSED", buying_type: "AUCTION", [budgetField]: campaign.amountMinor ?? "" },
+    providerKey: `campaign:${campaign.id}`, localId: campaign.id,
+  }];
+  const accountLimits = snapshot.account as CampaignSnapshot["account"] & { trafficOptimizationGoal?: string; trafficBillingEvent?: string };
+  let ordinal = 1;
+  for (const set of snapshot.adSets) {
+    const adSetKey = `ad_set:${set.id}`;
+    const targeting = { ...set.targeting };
+    for (const key of ["publisher_platforms", "facebook_positions", "instagram_positions", "messenger_positions", "audience_network_positions"])
+      if (set.placements[key] !== undefined) targeting[key] = set.placements[key];
+    expected.push({
+      ordinal: ordinal++, kind: "ad_set", method: "POST", path: `${accountId}/adsets`,
+      body: { name: set.name, optimization_goal: accountLimits.trafficOptimizationGoal ?? "", billing_event: accountLimits.trafficBillingEvent ?? "", targeting: { kind: "json", value: targeting }, campaign_id: { kind: "reference", providerKey: `campaign:${campaign.id}` }, status: "PAUSED", ...((set.startsAt ?? campaign.startsAt) ? { start_time: set.startsAt ?? campaign.startsAt ?? "" } : {}), ...((set.endsAt ?? campaign.endsAt) ? { end_time: set.endsAt ?? campaign.endsAt ?? "" } : {}) },
+      providerKey: adSetKey, localId: set.id, parentLocalId: campaign.id,
+    });
+    for (const ad of set.ads) {
+      const creativeKey = `creative:${ad.id}`;
+      expected.push({
+        ordinal: ordinal++, kind: "ad_creative", method: "POST", path: `${accountId}/adcreatives`,
+        body: { name: ad.name, object_story_spec: { kind: "json", value: { page_id: ad.pageId, link_data: { image_hash: ad.providerImageHash, message: ad.message, link: ad.destinationUrl } } } },
+        providerKey: creativeKey, localId: ad.id,
+      });
+      expected.push({
+        ordinal: ordinal++, kind: "ad", method: "POST", path: `${accountId}/ads`,
+        body: { name: ad.name, adset_id: { kind: "reference", providerKey: adSetKey }, creative: { kind: "json", value: { creative_id: "" }, references: [{ path: ["creative_id"], providerKey: creativeKey }] }, status: "PAUSED" },
+        providerKey: `ad:${ad.id}`, localId: ad.id, parentLocalId: set.id,
+      });
+    }
+  }
+  if (stableJson(ordered) !== stableJson(expected)) throw new Error("Paused plan effects do not exactly match the immutable campaign snapshot.");
+  return ordered;
+}
+
+export function validateActivationProviderPlan(
+  inventory: { adSetIds: string[]; adIds: string[] },
+  campaignId: string,
+  steps: ProviderDispatchStep[],
+): ProviderDispatchStep[] {
+  const ordered = validatePreparedSteps(steps, "activate");
+  const expectedSets = [...inventory.adSetIds].sort();
+  const expectedAds = [...inventory.adIds].sort();
+  const expected: ProviderDispatchStep[] = [];
+  let ordinal = 0;
+  for (const adId of expectedAds) {
+    const parentLocalId = ordered.find((step) => step.kind === "activate_ad" && step.localId === adId)?.parentLocalId;
+    if (!parentLocalId || !expectedSets.includes(parentLocalId)) throw new Error("Activation ad does not belong to a reviewed ad set.");
+    expected.push({ ordinal: ordinal++, kind: "activate_ad", method: "POST", path: adId, body: { status: "ACTIVE" }, providerKey: `activate:ad:${adId}`, localId: adId, parentLocalId });
+  }
+  for (const adSetId of expectedSets) expected.push({ ordinal: ordinal++, kind: "activate_ad_set", method: "POST", path: adSetId, body: { status: "ACTIVE" }, providerKey: `activate:ad_set:${adSetId}`, localId: adSetId, parentLocalId: campaignId });
+  expected.push({ ordinal, kind: "activate_campaign", method: "POST", path: campaignId, body: { status: "ACTIVE" }, providerKey: `activate:campaign:${campaignId}`, localId: campaignId });
+  const actualAds = ordered.filter((step) => step.kind === "activate_ad").map((step) => step.localId).sort();
+  if (stableJson(actualAds) !== stableJson(expectedAds) || stableJson(ordered) !== stableJson(expected))
+    throw new Error("Activation plan must contain status-only requests matching the exact reviewed hierarchy.");
   return ordered;
 }

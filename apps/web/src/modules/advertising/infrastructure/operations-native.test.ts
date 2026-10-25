@@ -37,7 +37,9 @@ describe.skipIf(!enabled)("advertising durable runner on explicitly supplied TES
 
   beforeAll(async () => {
     if (!nativeUrl || !expectedDatabase) throw new Error("Set TEST_DATABASE_URL and TEST_DATABASE_NAME explicitly; DATABASE_URL is never used by this suite.");
-    if (!/^slowlane_(test|backend)_|^test_/i.test(expectedDatabase)) throw new Error("TEST_DATABASE_NAME must identify an isolated test database.");
+    if (!/^(?:slowlane_test_[a-z0-9_]+|slowlane_backend_[0-9]{8}|test_[a-z0-9_]+)$/i.test(expectedDatabase)) throw new Error("TEST_DATABASE_NAME must identify an isolated test database.");
+    const testHost = new URL(nativeUrl).hostname;
+    if (!new Set(["localhost", "127.0.0.1", "::1"]).has(testHost)) throw new Error("Native advertising tests accept only an explicitly named local test database.");
     admin = postgres(nativeUrl, { max: 1, prepare: false, connect_timeout: 5, idle_timeout: 5 });
     const identity = await admin`select current_database() as name`;
     if (identity[0]?.name !== expectedDatabase) throw new Error(`TEST_DATABASE_URL resolved to ${identity[0]?.name ?? "unknown"}, not TEST_DATABASE_NAME.`);
@@ -47,8 +49,10 @@ describe.skipIf(!enabled)("advertising durable runner on explicitly supplied TES
     await admin.begin(async (tx) => {
       await tx.unsafe(`SET LOCAL search_path TO ${schemaName}, public`);
       await tx.unsafe(migration);
-      await tx.unsafe("CREATE TABLE identity_workspaces (id uuid PRIMARY KEY)");
-      await tx.unsafe(`INSERT INTO identity_workspaces VALUES ('${wid}')`);
+      await tx.unsafe("CREATE TABLE identity_workspaces (id uuid PRIMARY KEY, owner_user_id uuid NOT NULL)");
+      await tx.unsafe("CREATE TABLE identity_memberships (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, user_id uuid NOT NULL)");
+      await tx.unsafe(`INSERT INTO identity_workspaces VALUES ('${wid}', '${actor}')`);
+      await tx.unsafe(`INSERT INTO identity_memberships (workspace_id, user_id) VALUES ('${wid}', '${actor}')`);
     });
     clientA = postgres(nativeUrl, { max: 1, prepare: false, connect_timeout: 5, idle_timeout: 5 });
     clientB = postgres(nativeUrl, { max: 1, prepare: false, connect_timeout: 5, idle_timeout: 5 });
@@ -95,11 +99,13 @@ describe.skipIf(!enabled)("advertising durable runner on explicitly supplied TES
     const owner = winner.operation.leaseOwner as string;
     const renewed = await transaction(owner === "worker-a" ? dbA : dbB, (tx) => renewAdvertisingLease(tx, { workspaceId: wid, operationId: operation, workerId: owner, fence: winner.operation.fence, now: new Date(), leaseMs: 60_000 }));
     expect(renewed).toBe(true);
-    const reserved = await transaction(owner === "worker-a" ? dbA : dbB, (tx) => reserveAdvertisingStep(tx, { workspaceId: wid, operationId: operation, ordinal: 0, workerId: owner, fence: winner.operation.fence, now: new Date() }));
+    const reserved = await transaction(owner === "worker-a" ? dbA : dbB, (tx) => reserveAdvertisingStep(tx, { workspaceId: wid, operationId: operation, actorId: actor, ordinal: 0, workerId: owner, fence: winner.operation.fence, now: new Date() }));
     expect(reserved.step.state).toBe("dispatching");
     const stale = await transaction(owner === "worker-a" ? dbB : dbA, (tx) => recordAdvertisingStepResult(tx, { workspaceId: wid, operationId: operation, ordinal: 0, workerId: "stale-worker", fence: winner.operation.fence - 1, result: { state: "confirmed", providerId: "late-id" }, now: new Date() }));
     expect(stale.acceptedByFence).toBe(false);
     const evidence = await admin`select state, provider_id from ${admin(schemaName)}.advertising_operation_steps where operation_id = ${operation}`;
     expect(evidence[0]).toMatchObject({ state: "dispatching", provider_id: null });
+    await admin.unsafe(`UPDATE ${schemaName}.identity_workspaces SET owner_user_id = '00000000-0000-4000-8000-000000000199' WHERE id = '${wid}'`);
+    await expect(transaction(owner === "worker-a" ? dbA : dbB, (tx) => reserveAdvertisingStep(tx, { workspaceId: wid, operationId: operation, actorId: actor, ordinal: 0, workerId: owner, fence: winner.operation.fence, now: new Date() }))).rejects.toThrow(/owner authorization/);
   }, 60_000);
 });

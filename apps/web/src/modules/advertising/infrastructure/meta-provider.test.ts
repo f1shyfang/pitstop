@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
+import type { ServiceCapability } from "@/lib/jobs/service";
 import type { CampaignSnapshot } from "../domain/advertising";
 import type { ExpectedRemoteHierarchy } from "../domain/provider";
 import {
@@ -31,6 +33,8 @@ const snapshot: CampaignSnapshot = {
     currency: "USD",
     timezone: "UTC",
     revision: 1,
+    trafficOptimizationGoal: "LINK_CLICKS",
+    trafficBillingEvent: "IMPRESSIONS",
   },
   adSets: [
     {
@@ -75,6 +79,9 @@ const remoteHierarchy: ExpectedRemoteHierarchy = {
       id: "200001",
       startsAt: "2030-05-01T00:00:00.000Z",
       endsAt: "2030-05-07T00:00:00.000Z",
+      optimizationGoal: "LINK_CLICKS",
+      billingEvent: "IMPRESSIONS",
+      promotedObject: null,
       providerTargeting: {
         geo_locations: { countries: ["US"] },
         publisher_platforms: ["facebook"],
@@ -108,6 +115,9 @@ function hierarchyTransport(
     adStatus?: string;
     targetCountryChange?: string;
     creativeMessageChange?: string;
+    optimizationGoalChange?: string;
+    billingEventChange?: string;
+    promotedObjectChange?: Record<string, unknown>;
   } = {},
 ) {
   return vi.fn(async (url: URL) => {
@@ -129,6 +139,9 @@ function hierarchyTransport(
               account_id: "123456",
               campaign_id: "100001",
               status: options.adSetStatus ?? "PAUSED",
+              optimization_goal: options.optimizationGoalChange ?? "LINK_CLICKS",
+              billing_event: options.billingEventChange ?? "IMPRESSIONS",
+              promoted_object: options.promotedObjectChange ?? null,
               start_time: "2030-05-01T00:00:00.000Z",
               end_time: "2030-05-07T00:00:00.000Z",
               targeting: {
@@ -151,6 +164,9 @@ function hierarchyTransport(
               account_id: "123456",
               campaign_id: "100001",
               status: options.adSetStatus ?? "PAUSED",
+              optimization_goal: options.optimizationGoalChange ?? "LINK_CLICKS",
+              billing_event: options.billingEventChange ?? "IMPRESSIONS",
+              promoted_object: options.promotedObjectChange ?? null,
               start_time: "2030-05-01T00:00:00.000Z",
               end_time: "2030-05-07T00:00:00.000Z",
             },
@@ -162,6 +178,9 @@ function hierarchyTransport(
           account_id: "123456",
           campaign_id: "100001",
           status: options.adSetStatus ?? "PAUSED",
+          optimization_goal: options.optimizationGoalChange ?? "LINK_CLICKS",
+          billing_event: options.billingEventChange ?? "IMPRESSIONS",
+          promoted_object: options.promotedObjectChange ?? null,
           start_time: "2030-05-01T00:00:00.000Z",
           end_time: "2030-05-07T00:00:00.000Z",
           targeting: {
@@ -343,6 +362,43 @@ describe("Meta Marketing API adapter", () => {
     });
   });
 
+  it("uploads only reviewed private image bytes and accepts the returned Meta hash", async () => {
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0x00, 0x01]);
+    const checksum = createHash("sha256").update(bytes).digest("hex");
+    const creativeSnapshot = structuredClone(snapshot);
+    creativeSnapshot.adSets[0]!.ads[0]!.providerImageHash = null;
+    creativeSnapshot.adSets[0]!.ads[0]!.creativeAsset = {
+      checksumSha256: checksum,
+      mimeType: "image/jpeg",
+      measuredBytes: bytes.byteLength,
+      width: 1,
+      height: 1,
+    };
+    const transport = vi.fn(async (_url: URL, init: RequestInit) => {
+      expect(init.method).toBe("POST");
+      expect(init.body).toBeInstanceOf(FormData);
+      expect((init.body as FormData).get("access_token")).toBe("secret-token");
+      return Response.json({ images: { "advertising-00000000-0000-4000-8000-000000000006.jpg": { hash: "aabbccddeeff0011" } } });
+    });
+    const reader = { readReadyImage: vi.fn(async () => bytes) };
+    const provider = createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      transport,
+      reader,
+    );
+    const step = provider.buildPausedSteps(creativeSnapshot).find((item) => item.kind === "image_upload")!;
+    const context = {
+      workspaceId: snapshot.campaign.workspaceId,
+      initiatorUserId: "00000000-0000-4000-8000-000000000007",
+      operationId: "00000000-0000-4000-8000-000000000008",
+      serviceCapability: { purpose: "advertising.jobs.run" } as ServiceCapability,
+    };
+    const result = await provider.dispatchStep("secret-token", step, new Map(), context);
+    expect(transport).toHaveBeenCalledOnce();
+    expect(reader.readReadyImage).toHaveBeenCalledWith(expect.objectContaining({ assetChecksum: checksum, assetVersion: "7", contentType: "image/jpeg" }));
+    expect(result).toEqual({ state: "confirmed", providerId: "aabbccddeeff0011" });
+  });
+
   it("substitutes provider references structurally and preserves literal template-like copy", async () => {
     const creativeSnapshot = structuredClone(snapshot);
     creativeSnapshot.adSets[0]!.ads[0]!.name = "Get {{offer}} today";
@@ -451,6 +507,33 @@ describe("Meta Marketing API adapter", () => {
     expect(creative.blockers.map((blocker) => blocker.code)).toContain(
       "creative_drift",
     );
+
+    const optimization = await createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      hierarchyTransport({ optimizationGoalChange: "REACH" }),
+    ).inspectHierarchy("secret-token", remoteHierarchy);
+    expect(optimization.complete).toBe(false);
+    expect(optimization.blockers.map((blocker) => blocker.code)).toContain(
+      "delivery_optimization_drift",
+    );
+
+    const billing = await createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      hierarchyTransport({ billingEventChange: "CLICKS" }),
+    ).inspectHierarchy("secret-token", remoteHierarchy);
+    expect(billing.complete).toBe(false);
+    expect(billing.blockers.map((blocker) => blocker.code)).toContain(
+      "delivery_optimization_drift",
+    );
+
+    const promotedObject = await createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      hierarchyTransport({ promotedObjectChange: { page_id: "unexpected" } }),
+    ).inspectHierarchy("secret-token", remoteHierarchy);
+    expect(promotedObject.complete).toBe(false);
+    expect(promotedObject.blockers.map((blocker) => blocker.code)).toContain(
+      "delivery_optimization_drift",
+    );
   });
 
   it("accepts only the explicit child status phase supplied by the durable activation operation", async () => {
@@ -486,6 +569,9 @@ describe("Meta Marketing API adapter", () => {
       id: String(200100 + index),
       startsAt: remoteHierarchy.startsAt,
       endsAt: remoteHierarchy.endsAt,
+      optimizationGoal: remoteHierarchy.adSets[0]!.optimizationGoal,
+      billingEvent: remoteHierarchy.adSets[0]!.billingEvent,
+      promotedObject: null,
       providerTargeting: { geo_locations: { countries: ["US"] } },
       ads: [],
     }));
@@ -507,6 +593,8 @@ describe("Meta Marketing API adapter", () => {
             account_id: "123456",
             campaign_id: "100001",
             status: "PAUSED",
+            optimization_goal: set.optimizationGoal,
+            billing_event: set.billingEvent,
             start_time: set.startsAt,
             end_time: set.endsAt,
             targeting: set.providerTargeting,
@@ -585,6 +673,7 @@ describe("Meta Marketing API adapter", () => {
       accountId: "act_123456",
       campaignId: "100001",
       parentId: "200001",
+      expectedStatus: "PAUSED",
     });
     expect(result.state).toBe("unknown");
     expect(result.safeError).toContain("parent");
@@ -593,6 +682,37 @@ describe("Meta Marketing API adapter", () => {
     expect(fields).toContain("adset_id");
     expect(fields).not.toContain("start_time");
     expect(fields).not.toContain("targeting");
+  });
+
+  it("verifies creative lookup by content without inventing an ad status", async () => {
+    const creative = remoteHierarchy.adSets[0]!.ads[0]!.creative;
+    const transport = vi.fn(async (url: URL) => {
+      expect(url.searchParams.get("fields")).not.toContain("status");
+      return Response.json({
+        id: "400001",
+        account_id: "123456",
+        name: creative.name,
+        object_story_spec: {
+          page_id: creative.pageId,
+          link_data: {
+            image_hash: creative.imageHash,
+            message: creative.message,
+            link: creative.destinationUrl,
+          },
+        },
+      });
+    });
+    const result = await createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      transport,
+    ).lookupStep("secret-token", "400001", {
+      kind: "ad_creative",
+      accountId: "act_123456",
+      campaignId: "100001",
+      expectedCreative: creative,
+    });
+    expect(result).toMatchObject({ state: "confirmed", providerId: "400001" });
+    expect(result.providerStatus).toBeUndefined();
   });
 
   it("preflight rejects unverified provider budget limits", async () => {

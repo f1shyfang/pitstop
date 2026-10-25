@@ -31,6 +31,9 @@ const expected: ExpectedRemoteHierarchy = {
       id: "200001",
       startsAt: "2030-05-01T00:00:00.000Z",
       endsAt: "2030-05-07T00:00:00.000Z",
+      optimizationGoal: "LINK_CLICKS",
+      billingEvent: "IMPRESSIONS",
+      promotedObject: null,
       providerTargeting: {},
       ads: [
         {

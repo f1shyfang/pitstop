@@ -1,6 +1,6 @@
 import "server-only";
 import type { CampaignSnapshot } from "../domain/advertising";
-import type { AdvertisingProvider, ProviderDispatchStep, ProviderStepResult } from "../domain/provider";
+import type { AdvertisingProvider, ProviderDispatchContext, ProviderDispatchStep, ProviderStepResult } from "../domain/provider";
 import { MAX_RUN_MS, MAX_RUN_OPERATIONS, OPERATION_LEASE_MS } from "./operations";
 
 export type RunnerStep = {
@@ -23,6 +23,7 @@ export type RunnerOperation = {
   fence: number;
   snapshot: CampaignSnapshot | Record<string, unknown>;
   snapshotHash: string;
+  dependencyVersions?: Record<string, unknown>;
   accountRevision: number;
   connectionRevision: number;
   leaseOwner: string | null;
@@ -48,6 +49,7 @@ export type RunnerAuthorization = (input: {
   campaignId: string;
   operationId: string;
   snapshot: CampaignSnapshot | Record<string, unknown>;
+  dependencyVersions?: Record<string, unknown>;
   accountRevision: number;
   connectionRevision: number;
 }) => Promise<{ allowed: boolean; token?: string; safeReason?: string }>;
@@ -56,6 +58,7 @@ export type PausedVerification = (input: {
   provider: AdvertisingProvider;
   token: string;
   snapshot: CampaignSnapshot;
+  dependencyVersions?: Record<string, unknown>;
   providerIds: ReadonlyMap<string, string>;
 }) => Promise<{ confirmedPaused: boolean; safeReason?: string; evidence?: Record<string, unknown> }>;
 
@@ -94,6 +97,7 @@ export type RunnerInput = {
   verifyActivation?: ActivationVerification;
   verifyActivated?: ActivatedVerification;
   reconcile?: ReadOnlyReconciliation;
+  dispatchContext?: (operation: RunnerOperation) => ProviderDispatchContext;
   workerId: string;
   now?: () => Date;
   maxOperations?: number;
@@ -124,9 +128,15 @@ export async function runAdvertisingOperations(input: RunnerInput) {
     const auth = await input.authorize({
       workspaceId: operation.workspaceId, actorId: operation.actorId,
       campaignId: operation.campaignId, operationId: operation.id, snapshot,
+      dependencyVersions: operation.dependencyVersions,
       accountRevision: operation.accountRevision, connectionRevision: operation.connectionRevision,
     });
     if (!auth.allowed || !auth.token) {
+      if (operation.reconciliationOnly) {
+        await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { ...(operation.outcome ?? {}), authorizationUnavailable: true }, safeError: auth.safeReason ?? "Authorization or provider access is unavailable; the uncertain outcome remains blocked.", reconcileDelayMs: 30_000, now: now() });
+        results.push({ operationId: operation.id, state: "reconciliation_required" });
+        continue;
+      }
       // No dispatch reservation yet, so this is a definitive pre-effect block.
       await input.repository.finish({ operation, workerId: input.workerId, state: "rejected", outcome: { reason: auth.safeReason ?? "Fresh authorization or prerequisites failed." }, safeError: auth.safeReason ?? "Authorization or prerequisites changed before dispatch.", now: now() });
       results.push({ operationId: operation.id, state: "rejected" });
@@ -171,8 +181,9 @@ export async function runAdvertisingOperations(input: RunnerInput) {
     let stopped = false;
     for (const step of operation.steps.sort((a, b) => a.ordinal - b.ordinal)) {
       if (now().getTime() - startedAt >= maxMs - 20_000) {
-        // Leave lease evidence; recovery will quarantine it, never resend.
-        results.push({ operationId: operation.id, state: "running", detail: "Invocation budget reached after claim." });
+        const state = priorEffect ? "reconciliation_required" : "rejected";
+        await input.repository.finish({ operation, workerId: input.workerId, state, outcome: { reason: "Invocation budget reached before the next provider step.", priorEffect }, safeError: "The bounded runner window ended before another provider write.", now: now() });
+        results.push({ operationId: operation.id, state });
         stopped = true;
         break;
       }
@@ -185,6 +196,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       const fresh = await input.authorize({
         workspaceId: operation.workspaceId, actorId: operation.actorId,
         campaignId: operation.campaignId, operationId: operation.id, snapshot,
+        dependencyVersions: operation.dependencyVersions,
         accountRevision: operation.accountRevision, connectionRevision: operation.connectionRevision,
       });
       if (!fresh.allowed || !fresh.token) {
@@ -214,6 +226,36 @@ export async function runAdvertisingOperations(input: RunnerInput) {
           break;
         }
       }
+      const boundaryAuth = operation.kind === "activate"
+        ? await input.authorize({
+            workspaceId: operation.workspaceId, actorId: operation.actorId,
+            campaignId: operation.campaignId, operationId: operation.id, snapshot,
+            dependencyVersions: operation.dependencyVersions,
+            accountRevision: operation.accountRevision, connectionRevision: operation.connectionRevision,
+          })
+        : fresh;
+      if (!boundaryAuth.allowed || !boundaryAuth.token) {
+        const safeError = boundaryAuth.safeReason ?? "Launch authority or prerequisites changed at the dispatch boundary.";
+        await input.repository.finish({ operation, workerId: input.workerId, state: priorEffect ? "reconciliation_required" : "rejected", outcome: { reason: safeError, beforeOrdinal: step.ordinal, priorEffect }, safeError, now: now() });
+        results.push({ operationId: operation.id, state: priorEffect ? "reconciliation_required" : "rejected" });
+        stopped = true;
+        break;
+      }
+      const dispatchToken = boundaryAuth.token;
+      const finalHeartbeat = await input.repository.heartbeat({ operation, workerId: input.workerId, now: now(), leaseMs: OPERATION_LEASE_MS });
+      if (!finalHeartbeat) {
+        await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "Lease expired during final provider verification.", ordinal: step.ordinal }, safeError: "Operation ownership could not be renewed; reconcile before continuing.", now: now() });
+        results.push({ operationId: operation.id, state: "reconciliation_required" });
+        stopped = true;
+        break;
+      }
+      if (now().getTime() - startedAt >= maxMs) {
+        const state = priorEffect ? "reconciliation_required" : "rejected";
+        await input.repository.finish({ operation, workerId: input.workerId, state, outcome: { reason: "Invocation budget expired during final provider verification.", ordinal: step.ordinal, priorEffect }, safeError: "The provider step was not reserved because the bounded runner window expired.", now: now() });
+        results.push({ operationId: operation.id, state });
+        stopped = true;
+        break;
+      }
       const reserved = await input.repository.reserve({ operation, step, workerId: input.workerId, now: now() });
       if (!reserved) {
         await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "Could not prove current step ownership.", ordinal: step.ordinal }, safeError: "Step ownership changed; reconcile before continuing.", now: now() });
@@ -223,7 +265,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       }
       let response: ProviderStepResult;
       try {
-        response = await input.provider.dispatchStep(fresh.token, step.request, providerIds);
+        response = await input.provider.dispatchStep(dispatchToken, step.request, providerIds, input.dispatchContext?.(operation));
       } catch {
         // A thrown transport error has unknown effect. It is never a retry signal.
         response = { state: "unknown", safeError: "Provider response was not received; reconcile before further writes." };
@@ -256,7 +298,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
     if (stopped) continue;
     if (operation.kind === "activate") {
       const verification = await input.verifyActivated?.({ operation, provider: input.provider, token: auth.token });
-      if (!verification?.confirmedActive) {
+      if (now().getTime() - startedAt >= maxMs || !verification?.confirmedActive) {
         await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: verification?.safeReason ?? "Complete active hierarchy readback is missing.", evidence: verification?.evidence ?? null }, safeError: verification?.safeReason ?? "Activation outcome requires read-only reconciliation.", now: now() });
         results.push({ operationId: operation.id, state: "reconciliation_required" });
         continue;
@@ -265,8 +307,8 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       results.push({ operationId: operation.id, state: "accepted" });
       continue;
     }
-    const verification = await input.verifyPaused({ provider: input.provider, token: auth.token, snapshot: snapshot as CampaignSnapshot, providerIds });
-    if (!verification.confirmedPaused) {
+    const verification = await input.verifyPaused({ provider: input.provider, token: auth.token, snapshot: snapshot as CampaignSnapshot, dependencyVersions: operation.dependencyVersions, providerIds });
+    if (now().getTime() - startedAt >= maxMs || !verification.confirmedPaused) {
       await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: verification.safeReason ?? "Paused hierarchy verification did not confirm exact membership and status.", evidence: verification.evidence ?? null }, safeError: verification.safeReason ?? "Provider acceptance and paused status are not fully verified.", now: now() });
       results.push({ operationId: operation.id, state: "reconciliation_required" });
       continue;

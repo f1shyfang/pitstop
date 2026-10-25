@@ -17,10 +17,60 @@ import {
 import { advertisingAccounts, advertisingConnections } from "./schema";
 import * as schema from "./schema";
 import type { AppTx } from "@/lib/db";
+import { AdvertisingValidationError } from "../domain/advertising";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 
 describe("advertising repository on embedded PostgreSQL", () => {
+  it("saves and edits an explicit offline budget before a verified account exists", async () => {
+    const client = new PGlite();
+    try {
+      const migration = await readFile(
+        new URL("../../../../drizzle/0008_advertising.sql", import.meta.url),
+        "utf8",
+      );
+      await client.exec(migration);
+      const db = drizzle({ client, schema });
+      const campaign = await db.transaction((tx) =>
+        createCampaign(tx as unknown as AppTx, workspaceId, {
+          name: "Unattached budget",
+          budgetMode: "daily",
+          amount: "12.34",
+          currency: "USD",
+        }),
+      );
+      expect(campaign.amountMinor).toBe(BigInt("1234"));
+      expect(campaign.currency).toBe("USD");
+      const renamed = await db.transaction((tx) =>
+        updateCampaign(tx as unknown as AppTx, workspaceId, campaign.id, 1, {
+          name: "Renamed budget",
+        }),
+      );
+      expect(renamed.amountMinor).toBe(BigInt("1234"));
+      expect(renamed.currency).toBe("USD");
+      const budget = await db.transaction((tx) =>
+        updateCampaign(tx as unknown as AppTx, workspaceId, campaign.id, 2, {
+          amount: "8.99",
+          budgetMode: "lifetime",
+        }),
+      );
+      expect(budget.amountMinor).toBe(BigInt("899"));
+      expect(budget.budgetMode).toBe("lifetime");
+      await expect(
+        db.transaction((tx) =>
+          createCampaign(tx as unknown as AppTx, workspaceId, {
+            name: "Unknown currency",
+            budgetMode: "daily",
+            amount: "1.00",
+            currency: "ZZZ",
+          }),
+        ),
+      ).rejects.toBeInstanceOf(AdvertisingValidationError);
+    } finally {
+      await client.close();
+    }
+  });
+
   it("persists and reloads unattached offline drafts without provider config", async () => {
     const client = new PGlite();
     try {

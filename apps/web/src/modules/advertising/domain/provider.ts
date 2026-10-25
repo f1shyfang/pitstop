@@ -9,6 +9,7 @@ export type ProviderDispatchStep = {
   kind:
     | "campaign"
     | "ad_set"
+    | "image_upload"
     | "ad_creative"
     | "ad"
     | "activate_ad"
@@ -42,6 +43,9 @@ export type ExpectedRemoteHierarchy = {
     id: string;
     startsAt: string;
     endsAt: string;
+    optimizationGoal: string;
+    billingEvent: string;
+    promotedObject: Record<string, unknown> | null;
     providerTargeting: Record<string, unknown>;
     ads: Array<{
       id: string;
@@ -88,6 +92,13 @@ export type ProviderStepResult = {
   providerStatus?: string;
 };
 
+export type ProviderDispatchContext = {
+  workspaceId: string;
+  initiatorUserId: string;
+  operationId: string;
+  serviceCapability: import("@/lib/jobs/service").ServiceCapability;
+};
+
 export interface AdvertisingProvider {
   availability(): ProviderAvailability;
   preflight(snapshot: CampaignSnapshot): Promise<FieldIssue[]>;
@@ -104,17 +115,24 @@ export interface AdvertisingProvider {
     token: string,
     step: ProviderDispatchStep,
     remoteIds?: ReadonlyMap<string, string>,
+    context?: ProviderDispatchContext,
   ): Promise<ProviderStepResult>;
   lookupStep(
     token: string,
     providerId: string,
-    expected: {
-      kind: "campaign" | "ad_set" | "ad_creative" | "ad";
-      accountId: string;
-      campaignId: string;
-      parentId?: string;
-      expectedStatus?: "PAUSED" | "ACTIVE";
-      expectedCreative?: ExpectedRemoteHierarchy["adSets"][number]["ads"][number]["creative"];
-    },
+    expected:
+      | {
+          kind: "campaign" | "ad_set" | "ad";
+          accountId: string;
+          campaignId: string;
+          parentId?: string;
+          expectedStatus: "PAUSED" | "ACTIVE";
+        }
+      | {
+          kind: "ad_creative";
+          accountId: string;
+          campaignId: string;
+          expectedCreative: ExpectedRemoteHierarchy["adSets"][number]["ads"][number]["creative"];
+        },
   ): Promise<ProviderStepResult>;
 }

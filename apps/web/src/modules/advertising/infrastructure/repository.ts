@@ -1,6 +1,8 @@
 import "server-only";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
+import { createCreativeAssetPort } from "@/modules/creative/infrastructure/creative-asset";
+import { workspaceId as brandWorkspaceId } from "@/modules/identity/domain/ids";
 import { conflict, notFound } from "@/lib/api/errors";
 import {
   advertisingAccounts,
@@ -13,6 +15,7 @@ import {
 import {
   AdvertisingValidationError,
   AdvertisingDependencyUnavailableError,
+  currencyMinorUnitExponent,
   formatMinorUnits,
   parseMoneyToMinorUnits,
   validateDestinationUrl,
@@ -58,20 +61,56 @@ export type AdUpdateInput = AdDraftInput;
 const dateOrNull = (value: string | null | undefined) =>
   value ? new Date(value) : null;
 
+const creativeAssets = createCreativeAssetPort();
+const adImageConstraints = {
+  allowedMimeTypes: ["image/jpeg", "image/png", "image/webp"] as const,
+  maxBytes: 10 * 1024 * 1024,
+  maxWidth: 4096,
+  maxHeight: 4096,
+  maxPixels: 40_000_000,
+};
+
+async function withValidatedAdAsset<T>(
+  tx: AppTx,
+  workspaceId: string,
+  input: AdDraftInput,
+  persist: (creativeVersion: string | null) => Promise<T>,
+): Promise<T> {
+  if (!input.creativeReference) {
+    if (input.creativeVersion)
+      throw new AdvertisingValidationError([
+        { path: "creativeVersion", code: "orphan_version", message: "Select a ready image asset before setting its version." },
+      ]);
+    return persist(null);
+  }
+  if (!input.creativeVersion)
+    throw new AdvertisingValidationError([
+      { path: "creativeVersion", code: "required", message: "Refresh the selected image asset and choose its current version." },
+    ]);
+  return creativeAssets.withReadyAssets(
+    tx,
+    [{
+      workspaceId: brandWorkspaceId(workspaceId),
+      assetId: input.creativeReference,
+      usage: "advertising",
+      expectedVersion: input.creativeVersion,
+      constraints: adImageConstraints,
+    }],
+    async ([asset]) => {
+      if (!asset) throw new AdvertisingDependencyUnavailableError("Creative asset validation");
+      return persist(asset.version);
+    },
+  );
+}
+
 function getBudgetValues(
   input: CampaignDraftInput,
   account: typeof advertisingAccounts.$inferSelect | null,
 ) {
-  const hasAny = Boolean(input.amount || input.budgetMode);
-  if (!account && (hasAny || input.currency))
-    throw new AdvertisingValidationError([
-      {
-        path: "budgetAmount",
-        code: "account_required",
-        message:
-          "Attach a verified ad account before entering a currency or budget amount.",
-      },
-    ]);
+  const hasAmount = input.amount !== undefined && input.amount !== null;
+  const hasMode = input.budgetMode !== undefined && input.budgetMode !== null;
+  const hasCurrency = input.currency !== undefined && input.currency !== null;
+  const hasAny = hasAmount || hasMode;
   if (account && input.currency && input.currency !== account.currency)
     throw new AdvertisingValidationError([
       {
@@ -80,7 +119,14 @@ function getBudgetValues(
         message: "Campaign currency must match the selected ad account.",
       },
     ]);
-  if (input.amount && !input.budgetMode)
+  if (!hasAny) {
+    if (!account && hasCurrency)
+      throw new AdvertisingValidationError([
+        { path: "budgetAmount", code: "incomplete_budget", message: "Provide a budget mode and amount with the selected currency, or leave the budget empty." },
+      ]);
+    return { budgetMode: null, amountMinor: null, currency: null };
+  }
+  if (hasAmount && !hasMode)
     throw new AdvertisingValidationError([
       {
         path: "budgetMode",
@@ -88,24 +134,22 @@ function getBudgetValues(
         message: "Choose a daily or lifetime budget mode.",
       },
     ]);
-  if (hasAny && (!input.amount || !input.budgetMode || !account))
+  if (hasAny && (!hasAmount || !hasMode || (!account && !hasCurrency)))
     throw new AdvertisingValidationError([
       {
         path: "budgetAmount",
         code: "incomplete_budget",
         message:
-          "Leave all budget fields empty or provide a verified account, mode and amount.",
+          "Leave every budget field empty or provide mode, amount and a recognized currency.",
       },
     ]);
+  const exponent = account?.minorUnitExponent ?? (input.currency ? currencyMinorUnitExponent(input.currency) : null);
   return {
     budgetMode: input.budgetMode ?? null,
-    amountMinor:
-      input.amount && account
-        ? BigInt(
-            parseMoneyToMinorUnits(input.amount, account.minorUnitExponent),
-          )
-        : null,
-    currency: hasAny ? (account?.currency ?? null) : null,
+    amountMinor: input.amount && exponent !== null
+      ? BigInt(parseMoneyToMinorUnits(input.amount, exponent))
+      : null,
+    currency: hasAny ? (account?.currency ?? input.currency ?? null) : null,
   };
 }
 
@@ -232,8 +276,28 @@ export async function getCampaign(
       ),
     )
     .orderBy(asc(advertisingAds.id));
+  const [account] = campaign.accountId
+    ? await tx
+        .select({
+          id: advertisingAccounts.id,
+          name: advertisingAccounts.name,
+          currency: advertisingAccounts.currency,
+          minorUnitExponent: advertisingAccounts.minorUnitExponent,
+          providerTimezone: advertisingAccounts.providerTimezone,
+          state: advertisingAccounts.state,
+        })
+        .from(advertisingAccounts)
+        .where(
+          and(
+            eq(advertisingAccounts.workspaceId, workspaceId),
+            eq(advertisingAccounts.id, campaign.accountId),
+          ),
+        )
+        .limit(1)
+    : [null];
   return {
     ...campaign,
+    account: account ?? null,
     adSets: adSets.map((set) => ({
       ...set,
       ads: ads.filter((ad) => ad.adSetId === set.id),
@@ -312,20 +376,21 @@ export async function updateCampaign(
   let effectiveBudgetMode: CampaignDraftInput["budgetMode"] =
     input.budgetMode === undefined ? previousBudgetMode : input.budgetMode;
   let effectiveAmount = input.amount;
-  if (
-    effectiveAmount === undefined &&
-    current.amountMinor !== null &&
-    oldAccount
-  )
+  const currentExponent = oldAccount?.minorUnitExponent ?? (current.currency ? currencyMinorUnitExponent(current.currency) : null);
+  if (effectiveAmount === undefined && current.amountMinor !== null && currentExponent !== null)
     effectiveAmount = formatMinorUnits(
       current.amountMinor.toString(),
-      oldAccount.minorUnitExponent,
+      currentExponent,
     );
   const accountChanged = requestedAccountId !== current.accountId;
-  const currencyChanged =
-    accountChanged &&
-    (oldAccount?.currency ?? null) !== (account?.currency ?? null);
-  if (currencyChanged && effectiveAmount) {
+  const currentCurrency = current.currency ?? oldAccount?.currency ?? null;
+  const requestedCurrency = account?.currency ?? (input.currency === undefined
+    ? accountChanged && current.accountId
+      ? null
+      : currentCurrency
+    : input.currency);
+  const currencyChanged = currentCurrency !== requestedCurrency;
+  if (currencyChanged && effectiveAmount && input.amount === undefined) {
     if (!input.acknowledgeBudgetClear)
       throw new AdvertisingValidationError([
         {
@@ -339,7 +404,7 @@ export async function updateCampaign(
     effectiveBudgetMode = null;
   }
   if (!account && effectiveAmount) {
-    if (!input.acknowledgeBudgetClear)
+    if (current.accountId && !input.acknowledgeBudgetClear)
       throw new AdvertisingValidationError([
         {
           path: "acknowledgeBudgetClear",
@@ -348,8 +413,10 @@ export async function updateCampaign(
             "Detaching this account requires explicit confirmation to clear the existing budget.",
         },
       ]);
-    effectiveAmount = null;
-    effectiveBudgetMode = null;
+    if (current.accountId) {
+      effectiveAmount = null;
+      effectiveBudgetMode = null;
+    }
   }
   const budget = getBudgetValues(
     {
@@ -358,7 +425,7 @@ export async function updateCampaign(
       accountId: requestedAccountId,
       budgetMode: effectiveBudgetMode,
       amount: effectiveAmount,
-      currency: account?.currency ?? null,
+      currency: requestedCurrency,
     },
     account,
   );
@@ -492,6 +559,7 @@ export async function updateAdSet(
   const campaign = await requireDraftCampaign(tx, workspaceId, campaignId);
   if (campaign.revision !== expectedRevision)
     throw conflict("Campaign changed. Refresh and try again.");
+  await tx.execute(sql`select id from advertising_ad_sets where workspace_id = ${workspaceId} and campaign_id = ${campaignId} and id = ${adSetId} for update`);
   const [updated] = await tx
     .update(advertisingAdSets)
     .set({
@@ -507,6 +575,7 @@ export async function updateAdSet(
         eq(advertisingAdSets.workspaceId, workspaceId),
         eq(advertisingAdSets.campaignId, campaignId),
         eq(advertisingAdSets.id, adSetId),
+        sql`${advertisingAdSets.archivedAt} is null`,
       ),
     )
     .returning();
@@ -527,12 +596,12 @@ export async function createAd(
   if (campaign.revision !== expectedRevision)
     throw conflict("Campaign changed. Refresh and try again.");
   assertAdInput(input);
-  if (input.creativeReference)
-    throw new AdvertisingDependencyUnavailableError(
-      "Creative approval and workspace lookup",
-    );
+  if (input.providerImageHash)
+    throw new AdvertisingValidationError([
+      { path: "providerImageHash", code: "server_managed", message: "Provider image hashes are assigned by a verified upload and cannot be supplied by the browser." },
+    ]);
   const [adSet] = await tx
-    .select({ id: advertisingAdSets.id })
+    .select({ id: advertisingAdSets.id, archivedAt: advertisingAdSets.archivedAt })
     .from(advertisingAdSets)
     .where(
       and(
@@ -542,7 +611,7 @@ export async function createAd(
       ),
     )
     .limit(1);
-  if (!adSet) throw notFound();
+  if (!adSet || adSet.archivedAt) throw notFound();
   const existing = await tx
     .select({ id: advertisingAds.id })
     .from(advertisingAds)
@@ -566,16 +635,21 @@ export async function createAd(
     throw conflict(
       "The ad set or campaign has reached its supported ad limit.",
     );
-  const [created] = await tx
-    .insert(advertisingAds)
-    .values({
-      workspaceId,
-      campaignId,
-      adSetId,
-      ...input,
-      name: input.name.trim(),
-    })
-    .returning();
+  const created = await withValidatedAdAsset(tx, workspaceId, input, async (creativeVersion) => {
+    const [row] = await tx
+      .insert(advertisingAds)
+      .values({
+        workspaceId,
+        campaignId,
+        adSetId,
+        ...input,
+        creativeVersion,
+        providerImageHash: null,
+        name: input.name.trim(),
+      })
+      .returning();
+    return row;
+  });
   await bumpCampaignRevision(tx, workspaceId, campaignId);
   return created;
 }
@@ -593,25 +667,94 @@ export async function updateAd(
   if (campaign.revision !== expectedRevision)
     throw conflict("Campaign changed. Refresh and try again.");
   assertAdInput(input);
-  if (input.creativeReference)
-    throw new AdvertisingDependencyUnavailableError(
-      "Creative approval and workspace lookup",
-    );
-  const [updated] = await tx
-    .update(advertisingAds)
-    .set({ ...input, name: input.name.trim(), updatedAt: new Date() })
-    .where(
-      and(
-        eq(advertisingAds.workspaceId, workspaceId),
-        eq(advertisingAds.campaignId, campaignId),
-        eq(advertisingAds.adSetId, adSetId),
-        eq(advertisingAds.id, adId),
-      ),
-    )
-    .returning();
+  if (input.providerImageHash)
+    throw new AdvertisingValidationError([
+      { path: "providerImageHash", code: "server_managed", message: "Provider image hashes are assigned by a verified upload and cannot be supplied by the browser." },
+    ]);
+  const updated = await withValidatedAdAsset(tx, workspaceId, input, async (creativeVersion) => {
+    const [row] = await tx
+      .update(advertisingAds)
+      .set({ ...input, creativeVersion, providerImageHash: null, name: input.name.trim(), updatedAt: new Date() })
+      .where(
+        and(
+          eq(advertisingAds.workspaceId, workspaceId),
+          eq(advertisingAds.campaignId, campaignId),
+          eq(advertisingAds.adSetId, adSetId),
+          eq(advertisingAds.id, adId),
+          sql`${advertisingAds.archivedAt} is null`,
+        ),
+      )
+      .returning();
+    return row;
+  });
   if (!updated) throw notFound();
   await bumpCampaignRevision(tx, workspaceId, campaignId);
   return updated;
+}
+
+export async function archiveAdSet(
+  tx: AppTx,
+  workspaceId: string,
+  campaignId: string,
+  adSetId: string,
+  expectedRevision: number,
+) {
+  const campaign = await requireDraftCampaign(tx, workspaceId, campaignId);
+  if (campaign.revision !== expectedRevision)
+    throw conflict("Campaign changed. Refresh and try again.");
+  await tx.execute(sql`select id from advertising_ad_sets where workspace_id = ${workspaceId} and campaign_id = ${campaignId} and id = ${adSetId} for update`);
+  const now = new Date();
+  const [archived] = await tx
+    .update(advertisingAdSets)
+    .set({ archivedAt: now, updatedAt: now })
+    .where(and(
+      eq(advertisingAdSets.workspaceId, workspaceId),
+      eq(advertisingAdSets.campaignId, campaignId),
+      eq(advertisingAdSets.id, adSetId),
+      sql`${advertisingAdSets.archivedAt} is null`,
+    ))
+    .returning();
+  if (!archived) throw notFound();
+  await tx.update(advertisingAds)
+    .set({ archivedAt: now, updatedAt: now })
+    .where(and(
+      eq(advertisingAds.workspaceId, workspaceId),
+      eq(advertisingAds.campaignId, campaignId),
+      eq(advertisingAds.adSetId, adSetId),
+      sql`${advertisingAds.archivedAt} is null`,
+    ));
+  await bumpCampaignRevision(tx, workspaceId, campaignId);
+  return archived;
+}
+
+export async function archiveAd(
+  tx: AppTx,
+  workspaceId: string,
+  campaignId: string,
+  adSetId: string,
+  adId: string,
+  expectedRevision: number,
+) {
+  const campaign = await requireDraftCampaign(tx, workspaceId, campaignId);
+  if (campaign.revision !== expectedRevision)
+    throw conflict("Campaign changed. Refresh and try again.");
+  await tx.execute(sql`select id from advertising_ad_sets where workspace_id = ${workspaceId} and campaign_id = ${campaignId} and id = ${adSetId} for update`);
+  await tx.execute(sql`select id from advertising_ads where workspace_id = ${workspaceId} and campaign_id = ${campaignId} and ad_set_id = ${adSetId} and id = ${adId} for update`);
+  const now = new Date();
+  const [archived] = await tx
+    .update(advertisingAds)
+    .set({ archivedAt: now, updatedAt: now })
+    .where(and(
+      eq(advertisingAds.workspaceId, workspaceId),
+      eq(advertisingAds.campaignId, campaignId),
+      eq(advertisingAds.adSetId, adSetId),
+      eq(advertisingAds.id, adId),
+      sql`${advertisingAds.archivedAt} is null`,
+    ))
+    .returning();
+  if (!archived) throw notFound();
+  await bumpCampaignRevision(tx, workspaceId, campaignId);
+  return archived;
 }
 
 function assertAdInput(input: AdDraftInput) {

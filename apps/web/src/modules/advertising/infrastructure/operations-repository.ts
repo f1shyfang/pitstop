@@ -3,21 +3,26 @@ import { and, asc, eq, isNull, lt, lte, sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
 import { conflict, notFound } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
+import { identityMemberships, identityWorkspaces } from "@/lib/db/schema";
 import { workspaceId } from "@/modules/identity/domain/ids";
 import { recordAdvertisingAudit } from "../application/audit";
+import { createCreativeAssetPort } from "@/modules/creative/infrastructure/creative-asset";
 import {
   confirmOperation,
   canonicalSnapshot,
   createReviewState,
   operationRequestHash,
+  reviewSnapshotHash,
   sha256,
   snapshotHash,
   stableJson,
-  validatePreparedSteps,
+  validatePausedProviderPlan,
+  validateActivationProviderPlan,
   type OperationKind,
 } from "../application/operations";
 import type { CampaignSnapshot } from "../domain/advertising";
 import type { ProviderDispatchStep } from "../domain/provider";
+import type { RemoteHierarchyInspection } from "../domain/provider";
 import {
   advertisingAccounts,
   advertisingAdSets,
@@ -30,8 +35,13 @@ import {
   advertisingReviews,
 } from "./schema";
 
+function safeProviderEvidence(value: string | undefined) {
+  if (!value) return null;
+  return value.replace(/(access_token|appsecret_proof|code|state)=([^&\s]+)/gi, "$1=[redacted]").replace(/Bearer\s+\S+/gi, "Bearer [redacted]").slice(0, 300);
+}
+
 async function lockOperationParents(tx: AppTx, workspace: string, operationId: string) {
-  const [ref] = await tx.select({ campaignId: advertisingOperations.campaignId, accountId: advertisingCampaigns.accountId, connectionId: advertisingAccounts.connectionId })
+  const [ref] = await tx.select({ campaignId: advertisingOperations.campaignId, accountId: advertisingCampaigns.accountId, connectionId: advertisingAccounts.connectionId, reviewId: advertisingOperations.reviewId, actorId: advertisingOperations.actorId })
     .from(advertisingOperations)
     .innerJoin(advertisingCampaigns, and(eq(advertisingCampaigns.workspaceId, advertisingOperations.workspaceId), eq(advertisingCampaigns.id, advertisingOperations.campaignId)))
     .innerJoin(advertisingAccounts, and(eq(advertisingAccounts.workspaceId, advertisingCampaigns.workspaceId), eq(advertisingAccounts.id, advertisingCampaigns.accountId)))
@@ -40,6 +50,7 @@ async function lockOperationParents(tx: AppTx, workspace: string, operationId: s
   await tx.execute(sql`select id from advertising_connections where workspace_id = ${workspace} and id = ${ref.connectionId} for update`);
   await tx.execute(sql`select id from advertising_accounts where workspace_id = ${workspace} and id = ${ref.accountId} for update`);
   await tx.execute(sql`select id from advertising_campaigns where workspace_id = ${workspace} and id = ${ref.campaignId} for update`);
+  await tx.execute(sql`select id from advertising_reviews where workspace_id = ${workspace} and id = ${ref.reviewId} for update`);
   await tx.execute(sql`select id from advertising_operations where workspace_id = ${workspace} and id = ${operationId} for update`);
   return ref;
 }
@@ -58,6 +69,7 @@ export async function createAdvertisingReview(
     campaignId: string;
     id: string;
     snapshot: CampaignSnapshot;
+    buildProviderSteps: (snapshot: CampaignSnapshot) => ProviderDispatchStep[];
     dependencyVersions: Record<string, unknown>;
     connectionRevision: number;
     now?: Date;
@@ -104,6 +116,9 @@ export async function createAdvertisingReview(
       id: lockedAccount.id, provider: "meta", externalAccountId: lockedAccount.externalAccountId,
       name: lockedAccount.name, currency: lockedAccount.currency, timezone: lockedAccount.providerTimezone,
       revision: lockedAccount.revision,
+      trafficOptimizationGoal: typeof lockedAccount.capabilities.trafficOptimizationGoal === "string" ? lockedAccount.capabilities.trafficOptimizationGoal : undefined,
+      trafficBillingEvent: typeof lockedAccount.capabilities.trafficBillingEvent === "string" ? lockedAccount.capabilities.trafficBillingEvent : undefined,
+      trafficPromotedObject: lockedAccount.capabilities.trafficPromotedObject && typeof lockedAccount.capabilities.trafficPromotedObject === "object" && !Array.isArray(lockedAccount.capabilities.trafficPromotedObject) ? lockedAccount.capabilities.trafficPromotedObject as Record<string, unknown> : null,
     },
     adSets: adSets.map((set) => ({
       id: set.id, name: set.name, targeting: set.targeting, placements: set.placements,
@@ -115,8 +130,47 @@ export async function createAdvertisingReview(
       })),
     })),
   };
-  const review = createReviewState({ id: input.id, workspaceId: input.workspaceId, actorId: input.actor.userId, snapshot: currentSnapshot, dependencyVersions: input.dependencyVersions, connectionRevision: connection.revision, now });
-  if (snapshotHash(canonicalSnapshot(input.snapshot)) !== review.snapshotHash) throw conflict("Campaign content changed during preflight; review it again.");
+  const assetRequests = ads.map((ad) => {
+    if (!ad.creativeReference || !ad.creativeVersion) throw conflict("Every reviewed ad needs an approved immutable Creative asset version.");
+    return {
+      workspaceId: workspaceId(input.workspaceId), assetId: ad.creativeReference,
+      usage: "advertising", expectedVersion: ad.creativeVersion,
+      constraints: { allowedMimeTypes: ["image/jpeg", "image/png", "image/webp"], maxBytes: 10_485_760, maxWidth: 4096, maxHeight: 4096, maxPixels: 40_000_000 },
+    } as const;
+  });
+  const creativeAssets = createCreativeAssetPort();
+  const hydratedSnapshot = await creativeAssets.withReadyAssets(tx, assetRequests, async (readyAssets) => {
+    const readyById = new Map(readyAssets.map((asset) => [asset.assetId, asset]));
+    return {
+      ...currentSnapshot,
+      adSets: currentSnapshot.adSets.map((set) => ({
+        ...set,
+        ads: set.ads.map((ad) => {
+          const asset = readyById.get(ad.creativeReference ?? "");
+          if (!asset || asset.version !== ad.creativeVersion) throw conflict("Creative asset changed during review; review the campaign again.");
+          return {
+            ...ad,
+            creativeAsset: {
+              checksumSha256: asset.checksumSha256,
+              mimeType: asset.mimeType,
+              measuredBytes: asset.measuredBytes,
+              width: asset.width,
+              height: asset.height,
+            },
+          };
+        }),
+      })),
+    } as CampaignSnapshot;
+  });
+  const stripAssetManifest = (snapshot: CampaignSnapshot) => ({
+    ...snapshot,
+    adSets: snapshot.adSets.map((set) => ({ ...set, ads: set.ads.map(({ creativeAsset: _manifest, ...ad }) => ad) })),
+  });
+  if (snapshotHash(canonicalSnapshot(stripAssetManifest(input.snapshot))) !== snapshotHash(canonicalSnapshot(stripAssetManifest(hydratedSnapshot)))) throw conflict("Campaign content changed during preflight; review it again.");
+  const providerSteps = validatePausedProviderPlan(hydratedSnapshot, input.buildProviderSteps(hydratedSnapshot));
+  const providerPlanHash = sha256(stableJson(providerSteps));
+  const boundDependencies = { ...input.dependencyVersions, advertisingExecution: { accountRevision: lockedAccount.revision, connectionRevision: connection.revision, providerSteps, providerPlanHash } };
+  const review = createReviewState({ id: input.id, workspaceId: input.workspaceId, actorId: input.actor.userId, snapshot: hydratedSnapshot, dependencyVersions: boundDependencies, connectionRevision: connection.revision, now });
   const [created] = await tx.insert(advertisingReviews).values({
     id: review.id, workspaceId: review.workspaceId, campaignId: review.campaignId,
     kind: "create_paused", actorId: input.actor.userId, campaignRevision: review.campaignRevision,
@@ -142,7 +196,9 @@ export async function createAdvertisingActivationReview(
     providerStatuses: { campaign: string; adSets: Record<string, string>; ads: Record<string, string> };
     providerFingerprint: string;
     providerObservedAt: Date;
+    inspection: RemoteHierarchyInspection;
     connectionRevision: number;
+    providerSteps: ProviderDispatchStep[];
     now?: Date;
   },
 ) {
@@ -158,16 +214,40 @@ export async function createAdvertisingActivationReview(
   const [account] = await tx.select().from(advertisingAccounts).where(and(eq(advertisingAccounts.workspaceId, input.workspaceId), eq(advertisingAccounts.id, campaignRef.accountId))).limit(1);
   const [connection] = await tx.select().from(advertisingConnections).where(and(eq(advertisingConnections.workspaceId, input.workspaceId), eq(advertisingConnections.id, accountRef.connectionId))).limit(1);
   if (!campaign || !account || !connection) throw notFound();
-  if (campaign.lifecycle !== "accepted" || campaign.acceptedOperationId !== input.creationOperationId || account.state !== "connected" || connection.state !== "connected" || connection.revision !== input.connectionRevision || !/^[a-f0-9]{64}$/.test(input.providerFingerprint))
+  if (campaign.lifecycle !== "accepted" || campaign.acceptedOperationId !== input.creationOperationId || account.state !== "connected" || connection.state !== "connected" || connection.revision !== input.connectionRevision)
     throw conflict("Only the current provider-accepted paused campaign can be reviewed for activation.");
-  await tx.execute(sql`select id from advertising_operations where workspace_id = ${input.workspaceId} and id = ${input.creationOperationId} for update`);
-  const [creationOperation] = await tx.select().from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, input.creationOperationId))).limit(1);
-  if (!creationOperation || creationOperation.kind !== "create_paused" || creationOperation.state !== "accepted" || creationOperation.campaignId !== campaign.id)
+  if (!["not_requested", "failed_no_effect"].includes(campaign.activationState) || campaign.acceptedActivationOperationId !== null)
+    throw conflict("An activation operation is already accepted or unresolved.");
+  const [creationOperationRef] = await tx.select().from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, input.creationOperationId))).limit(1);
+  if (!creationOperationRef || creationOperationRef.kind !== "create_paused" || creationOperationRef.state !== "accepted" || creationOperationRef.campaignId !== campaign.id)
     throw conflict("Activation requires the locally accepted paused-creation operation.");
+  const priorActivations = await tx.select({ id: advertisingOperations.id, state: advertisingOperations.state }).from(advertisingOperations)
+    .where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.campaignId, campaign.id), eq(advertisingOperations.kind, "activate")))
+    .orderBy(asc(advertisingOperations.id));
+  for (const operationId of [...new Set([input.creationOperationId, ...priorActivations.map((item) => item.id)])].sort())
+    await tx.execute(sql`select id from advertising_operations where workspace_id = ${input.workspaceId} and id = ${operationId} for update`);
+  await tx.execute(sql`select id from advertising_operation_steps where workspace_id = ${input.workspaceId} and operation_id = ${input.creationOperationId} order by ordinal for update`);
+  const lockedActivations = await tx.select({ id: advertisingOperations.id, state: advertisingOperations.state }).from(advertisingOperations)
+    .where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.campaignId, campaign.id), eq(advertisingOperations.kind, "activate")))
+    .orderBy(asc(advertisingOperations.id));
+  const [creationOperation] = await tx.select().from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, input.creationOperationId))).limit(1);
+  if (!creationOperation || creationOperation.kind !== "create_paused" || creationOperation.state !== "accepted" || creationOperation.campaignId !== campaign.id) throw conflict("Paused-creation operation changed during activation review.");
+  const creationSteps = await tx.select().from(advertisingOperationSteps).where(and(eq(advertisingOperationSteps.workspaceId, input.workspaceId), eq(advertisingOperationSteps.operationId, input.creationOperationId))).orderBy(asc(advertisingOperationSteps.ordinal));
+  if (creationSteps.some((step) => step.state !== "confirmed" || !step.providerId)) throw conflict("Paused creation is missing provider-confirmed object identifiers.");
+  const remoteCampaignId = creationSteps.find((step) => step.kind === "campaign")?.providerId;
+  const localIdOf = (step: typeof creationSteps[number]) => (step.request as unknown as ProviderDispatchStep).localId;
+  const remoteAdSetIds = creationSteps.filter((step) => step.kind === "ad_set").map((step) => step.providerId as string).sort();
+  const remoteAdIds = creationSteps.filter((step) => step.kind === "ad").map((step) => step.providerId as string).sort();
+  const remoteCreativeIds = new Map(creationSteps.filter((step) => step.kind === "ad_creative").map((step) => [localIdOf(step), step.providerId as string]));
+  if (lockedActivations.some((item) => ["queued", "running", "reconciliation_required", "manual_resolution_required", "accepted"].includes(item.state)))
+    throw conflict("An activation attempt is already accepted or unresolved.");
   const inventory = {
     adSetIds: [...new Set(input.providerInventory.adSetIds)].sort(),
     adIds: [...new Set(input.providerInventory.adIds)].sort(),
   };
+  const inspectedInventory = input.inspection.membership ? { adSetIds: [...input.inspection.membership.adSetIds].sort(), adIds: [...input.inspection.membership.adIds].sort() } : null;
+  if (!input.inspection.complete || input.inspection.blockers.length || input.inspection.campaignStatus !== "PAUSED" || !input.inspection.fingerprint || !inspectedInventory || input.inspection.fingerprint !== input.providerFingerprint || input.inspection.observedAt !== input.providerObservedAt.toISOString() || stableJson(inspectedInventory) !== stableJson(inventory))
+    throw conflict("Activation review requires a fresh complete readback of the exact paused hierarchy.");
   if (inventory.adSetIds.length !== input.providerInventory.adSetIds.length || inventory.adIds.length !== input.providerInventory.adIds.length || inventory.adSetIds.length > 100 || inventory.adIds.length > 500 || !inventory.adSetIds.length || !inventory.adIds.length)
     throw conflict("Activation inventory is incomplete or exceeds supported bounds.");
   if (input.providerStatuses.campaign !== "PAUSED" || inventory.adSetIds.some((id) => input.providerStatuses.adSets[id] !== "PAUSED") || inventory.adIds.some((id) => input.providerStatuses.ads[id] !== "PAUSED") || Object.keys(input.providerStatuses.adSets).length !== inventory.adSetIds.length || Object.keys(input.providerStatuses.ads).length !== inventory.adIds.length)
@@ -181,13 +261,21 @@ export async function createAdvertisingActivationReview(
   } else {
     throw conflict("Activation snapshot is missing the expected full hierarchy.");
   }
-  const evidence = { schemaVersion: 1, campaignId: campaign.id, campaignRevision: campaign.revision, accountId: account.id, accountRevision: account.revision, connectionRevision: connection.revision, creationOperationId: input.creationOperationId, providerFingerprint: input.providerFingerprint, providerObservedAt: input.providerObservedAt.toISOString(), providerInventory: inventory, providerStatuses: input.providerStatuses, dependencies: input.dependencyVersions, expected: input.snapshot };
+  const expectedRemote = input.snapshot as { accountId?: string; campaignId?: string; adSets?: Array<{ id?: string; ads?: Array<{ id?: string; creativeId?: string }> }> };
+  const expectedCreativeBindings = expectedRemote.adSets?.flatMap((set) => set.ads ?? []).every((ad) => ad.id && ad.creativeId === remoteCreativeIds.get(localIdOf(creationSteps.find((step) => step.kind === "ad" && step.providerId === ad.id)!)));
+  if (expectedRemote.accountId !== account.externalAccountId || expectedRemote.campaignId !== remoteCampaignId || stableJson(inventory.adSetIds) !== stableJson(remoteAdSetIds) || stableJson(inventory.adIds) !== stableJson(remoteAdIds) || !expectedCreativeBindings)
+    throw conflict("Activation review hierarchy does not match the exact accepted creation-operation identifiers.");
+  const evidence = { schemaVersion: 1, campaignId: campaign.id, campaignRevision: campaign.revision, accountId: account.id, accountRevision: account.revision, connectionRevision: connection.revision, creationOperationId: input.creationOperationId, providerFingerprint: input.providerFingerprint, providerObservedAt: input.providerObservedAt.toISOString(), providerInventory: inventory, providerStatuses: input.providerStatuses, dependencies: input.dependencyVersions, expected: input.snapshot, inspection: input.inspection };
   const canonical = JSON.parse(stableJson(evidence)) as Record<string, unknown>;
+  const providerSteps = validateActivationProviderPlan(inventory, campaign.id, input.providerSteps);
+  const providerPlanHash = sha256(stableJson(providerSteps));
+  const boundDependencies = { ...input.dependencyVersions, advertisingExecution: { accountRevision: account.revision, connectionRevision: connection.revision, providerSteps, providerPlanHash } };
+  const boundHash = reviewSnapshotHash({ kind: "activate", snapshot: canonical, dependencyVersions: boundDependencies, accountRevision: account.revision, connectionRevision: connection.revision, creationOperationId: input.creationOperationId, providerInventory: inventory, providerFingerprint: input.providerFingerprint, providerObservedAt: input.providerObservedAt.toISOString() });
   const [created] = await tx.insert(advertisingReviews).values({
     id: input.id, workspaceId: input.workspaceId, campaignId: campaign.id, kind: "activate",
     creationOperationId: input.creationOperationId, actorId: input.actor.userId,
     campaignRevision: campaign.revision, canonicalSnapshot: canonical,
-    snapshotHash: snapshotHash(canonical), dependencyVersions: input.dependencyVersions,
+    snapshotHash: boundHash, dependencyVersions: boundDependencies,
     providerInventory: inventory, providerFingerprint: input.providerFingerprint,
     providerObservedAt: input.providerObservedAt, expiresAt: new Date(now.getTime() + 10 * 60_000), createdAt: now,
   }).returning();
@@ -205,7 +293,6 @@ export async function enqueueAdvertisingOperation(
     snapshotHash: string;
     requestKey: string;
     operationId: string;
-    steps: ProviderDispatchStep[];
     now?: Date;
   },
 ) {
@@ -225,20 +312,25 @@ export async function enqueueAdvertisingOperation(
   const [account] = await tx.select().from(advertisingAccounts).where(and(eq(advertisingAccounts.workspaceId, input.workspaceId), eq(advertisingAccounts.id, campaignRef.accountId))).limit(1);
   const [connection] = await tx.select().from(advertisingConnections).where(and(eq(advertisingConnections.workspaceId, input.workspaceId), eq(advertisingConnections.id, accountRef.connectionId))).limit(1);
   if (!review || !campaign || !account || !connection) throw notFound();
-  if (review.kind === "activate" && review.creationOperationId)
-    await tx.execute(sql`select id from advertising_operations where workspace_id = ${input.workspaceId} and id = ${review.creationOperationId} for update`);
   const [prior] = await tx.select().from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.actorId, input.actor.userId), eq(advertisingOperations.requestKey, input.requestKey))).limit(1);
+  const reviewSnapshot = review.canonicalSnapshot as CampaignSnapshot;
+  const dependencyVersions = review.dependencyVersions as Record<string, unknown>;
+  const executionVersion = dependencyVersions.advertisingExecution as { accountRevision?: number; connectionRevision?: number } | undefined;
+  const evidenceVersions = review.canonicalSnapshot as { accountRevision?: number; connectionRevision?: number };
+  const reviewedAccountRevision = executionVersion?.accountRevision ?? (review.kind === "activate" ? evidenceVersions.accountRevision : (reviewSnapshot as CampaignSnapshot).account.revision);
+  const reviewedConnectionRevision = executionVersion?.connectionRevision ?? evidenceVersions.connectionRevision;
+  if (!Number.isInteger(reviewedAccountRevision) || !Number.isInteger(reviewedConnectionRevision)) throw conflict("Review is missing immutable account and connection revisions.");
   const reviewState = {
       id: review.id, workspaceId: review.workspaceId, campaignId: review.campaignId, actorId: review.actorId,
       kind: review.kind as OperationKind, campaignRevision: review.campaignRevision,
-      snapshot: review.canonicalSnapshot as CampaignSnapshot, snapshotHash: review.snapshotHash,
-      dependencyVersions: review.dependencyVersions, accountRevision: account.revision,
-      connectionRevision: connection.revision, creationOperationId: review.creationOperationId,
+      snapshot: review.canonicalSnapshot as Record<string, unknown>, snapshotHash: review.snapshotHash,
+      dependencyVersions, accountRevision: reviewedAccountRevision as number,
+      connectionRevision: reviewedConnectionRevision as number, creationOperationId: review.creationOperationId,
       providerInventory: review.providerInventory as { adSetIds: string[]; adIds: string[] } | null,
       providerFingerprint: review.providerFingerprint, providerObservedAt: review.providerObservedAt?.toISOString() ?? null,
       createdAt: review.createdAt.toISOString(), expiresAt: review.expiresAt.toISOString(),
     };
-  if (reviewState.workspaceId !== input.workspaceId || reviewState.actorId !== input.actor.userId || reviewState.snapshotHash !== input.snapshotHash || snapshotHash(reviewState.snapshot) !== reviewState.snapshotHash || !/^[\x21-\x7e]{16,128}$/.test(input.requestKey))
+  if (reviewState.workspaceId !== input.workspaceId || reviewState.actorId !== input.actor.userId || reviewState.snapshotHash !== input.snapshotHash || reviewSnapshotHash(reviewState) !== reviewState.snapshotHash || !/^[\x21-\x7e]{16,128}$/.test(input.requestKey))
     throw conflict("Review is not valid for this actor, workspace or confirmation request.");
   const replayHash = operationRequestHash(reviewState);
   if (prior) {
@@ -251,9 +343,23 @@ export async function enqueueAdvertisingOperation(
     snapshotHash: input.snapshotHash, now, operationId: input.operationId,
   });
   if (review.consumedAt || review.invalidatedAt) throw conflict("Review has already been consumed or invalidated.");
-  if ((review.kind === "create_paused" && campaign.lifecycle !== "draft") || (review.kind === "activate" && (campaign.lifecycle !== "accepted" || campaign.acceptedOperationId !== review.creationOperationId)) || campaign.revision !== review.campaignRevision || campaign.accountId !== account.id || account.revision !== confirmed.accountRevision || connection.revision !== confirmed.connectionRevision || account.state !== "connected" || connection.state !== "connected") throw conflict("Campaign or account changed; review the campaign again.");
-  const steps = validatePreparedSteps(input.steps, review.kind as OperationKind);
-  if (snapshotHash(confirmed.snapshot as CampaignSnapshot) !== confirmed.snapshotHash) throw conflict("Review snapshot is invalid.");
+  if ((review.kind === "create_paused" && campaign.lifecycle !== "draft") || (review.kind === "activate" && (campaign.lifecycle !== "accepted" || campaign.acceptedOperationId !== review.creationOperationId || !["not_requested", "failed_no_effect"].includes(campaign.activationState) || campaign.acceptedActivationOperationId !== null)) || campaign.revision !== review.campaignRevision || campaign.accountId !== account.id || account.revision !== confirmed.accountRevision || connection.revision !== confirmed.connectionRevision || account.state !== "connected" || connection.state !== "connected") throw conflict("Campaign or account changed; review the campaign again.");
+  if (review.kind === "activate") {
+    const pendingActivations = await tx.select({ id: advertisingOperations.id, state: advertisingOperations.state }).from(advertisingOperations)
+      .where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.campaignId, campaign.id), eq(advertisingOperations.kind, "activate")))
+      .orderBy(asc(advertisingOperations.id));
+    for (const operationId of [...new Set([...(review.creationOperationId ? [review.creationOperationId] : []), ...pendingActivations.map((item) => item.id)])].sort())
+      await tx.execute(sql`select id from advertising_operations where workspace_id = ${input.workspaceId} and id = ${operationId} for update`);
+    const lockedActivations = await tx.select({ id: advertisingOperations.id, state: advertisingOperations.state }).from(advertisingOperations)
+      .where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.campaignId, campaign.id), eq(advertisingOperations.kind, "activate")))
+      .orderBy(asc(advertisingOperations.id));
+    if (lockedActivations.some((item) => ["queued", "running", "reconciliation_required", "manual_resolution_required", "accepted"].includes(item.state))) throw conflict("An activation attempt is already accepted or unresolved.");
+  }
+  const execution = dependencyVersions.advertisingExecution as { providerSteps?: ProviderDispatchStep[]; providerPlanHash?: string } | undefined;
+  if (!execution?.providerSteps || !execution.providerPlanHash || sha256(stableJson(execution.providerSteps)) !== execution.providerPlanHash) throw conflict("Review is missing its immutable provider plan.");
+  const steps = review.kind === "create_paused"
+    ? validatePausedProviderPlan(review.canonicalSnapshot as CampaignSnapshot, execution.providerSteps)
+    : validateActivationProviderPlan(review.providerInventory as { adSetIds: string[]; adIds: string[] }, campaign.id, execution.providerSteps);
   await tx.update(advertisingReviews).set({ consumedAt: now }).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.id, review.id), isNull(advertisingReviews.consumedAt), isNull(advertisingReviews.invalidatedAt)));
   const [operation] = await tx.insert(advertisingOperations).values({
     id: confirmed.operationId, workspaceId: confirmed.workspaceId, campaignId: confirmed.campaignId,
@@ -279,32 +385,36 @@ export async function enqueueAdvertisingOperation(
 
 export type ClaimedOperation = {
   operation: typeof advertisingOperations.$inferSelect;
+  review: typeof advertisingReviews.$inferSelect;
   steps: Array<typeof advertisingOperationSteps.$inferSelect>;
 };
 
 /** Bounded claim with workspace first, then connection/account/campaign/op/steps locks. */
 export async function claimAdvertisingOperation(
   tx: AppTx,
-  input: { workspaceId: string; workerId: string; now: Date; leaseMs: number },
+  input: { workspaceId: string; workerId: string; now: Date; leaseMs: number; operationId?: string },
 ): Promise<ClaimedOperation | null> {
   const [row] = await tx.select({
     id: advertisingOperations.id,
     campaignId: advertisingOperations.campaignId,
+    reviewId: advertisingOperations.reviewId,
     accountId: advertisingCampaigns.accountId,
     connectionId: advertisingAccounts.connectionId,
   }).from(advertisingOperations)
     .innerJoin(advertisingCampaigns, and(eq(advertisingCampaigns.workspaceId, advertisingOperations.workspaceId), eq(advertisingCampaigns.id, advertisingOperations.campaignId)))
     .innerJoin(advertisingAccounts, and(eq(advertisingAccounts.workspaceId, advertisingCampaigns.workspaceId), eq(advertisingAccounts.id, advertisingCampaigns.accountId)))
-    .where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.state, "queued")))
+    .where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.state, "queued"), ...(input.operationId ? [eq(advertisingOperations.id, input.operationId)] : [])))
     .orderBy(asc(advertisingOperations.createdAt), asc(advertisingOperations.id)).limit(1);
   if (!row) return null;
   await tx.execute(sql`select id from advertising_connections where workspace_id = ${input.workspaceId} and id = ${row.connectionId} for update`);
   await tx.execute(sql`select id from advertising_accounts where workspace_id = ${input.workspaceId} and id = ${row.accountId} for update`);
   await tx.execute(sql`select id from advertising_campaigns where workspace_id = ${input.workspaceId} and id = ${row.campaignId} for update`);
+  await tx.execute(sql`select id from advertising_reviews where workspace_id = ${input.workspaceId} and id = ${row.reviewId} for update`);
   await tx.execute(sql`select id from advertising_operations where workspace_id = ${input.workspaceId} and id = ${row.id} for update`);
   await tx.execute(sql`select id from advertising_operation_steps where workspace_id = ${input.workspaceId} and operation_id = ${row.id} order by ordinal for update`);
   const [operation] = await tx.select().from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, row.id), eq(advertisingOperations.state, "queued"))).limit(1);
-  if (!operation) return null;
+  const [review] = await tx.select().from(advertisingReviews).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.id, row.reviewId))).limit(1);
+  if (!operation || !review) return null;
   const now = input.now;
   const [claimed] = await tx.update(advertisingOperations).set({
     state: "running", fence: operation.fence + 1, leaseOwner: input.workerId,
@@ -313,51 +423,67 @@ export async function claimAdvertisingOperation(
   if (!claimed) return null;
   const steps = await tx.select().from(advertisingOperationSteps).where(and(eq(advertisingOperationSteps.workspaceId, input.workspaceId), eq(advertisingOperationSteps.operationId, operation.id))).orderBy(asc(advertisingOperationSteps.ordinal));
   await tx.update(advertisingOperationSteps).set({ fence: claimed.fence, updatedAt: now }).where(and(eq(advertisingOperationSteps.workspaceId, input.workspaceId), eq(advertisingOperationSteps.operationId, operation.id)));
-  return { operation: claimed, steps: steps.map((step) => ({ ...step, fence: claimed.fence })) };
+  return { operation: claimed, review, steps: steps.map((step) => ({ ...step, fence: claimed.fence })) };
 }
 
 /** Claim due rows for lookup-only reconciliation; the caller must never dispatch these steps. */
 export async function claimAdvertisingReconciliationOperation(
   tx: AppTx,
-  input: { workspaceId: string; workerId: string; now: Date; leaseMs: number },
+  input: { workspaceId: string; workerId: string; now: Date; leaseMs: number; operationId?: string },
 ): Promise<(ClaimedOperation & { reconciliationOnly: true }) | null> {
   const [row] = await tx.select({
     id: advertisingOperations.id,
     campaignId: advertisingOperations.campaignId,
+    reviewId: advertisingOperations.reviewId,
     accountId: advertisingCampaigns.accountId,
     connectionId: advertisingAccounts.connectionId,
   }).from(advertisingOperations)
     .innerJoin(advertisingCampaigns, and(eq(advertisingCampaigns.workspaceId, advertisingOperations.workspaceId), eq(advertisingCampaigns.id, advertisingOperations.campaignId)))
     .innerJoin(advertisingAccounts, and(eq(advertisingAccounts.workspaceId, advertisingCampaigns.workspaceId), eq(advertisingAccounts.id, advertisingCampaigns.accountId)))
-    .where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.state, "reconciliation_required"), lte(advertisingOperations.nextReconcileAt, input.now)))
+    .where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.state, "reconciliation_required"), lte(advertisingOperations.nextReconcileAt, input.now), ...(input.operationId ? [eq(advertisingOperations.id, input.operationId)] : [])))
     .orderBy(asc(advertisingOperations.nextReconcileAt), asc(advertisingOperations.id)).limit(1);
   if (!row) return null;
   await tx.execute(sql`select id from advertising_connections where workspace_id = ${input.workspaceId} and id = ${row.connectionId} for update`);
   await tx.execute(sql`select id from advertising_accounts where workspace_id = ${input.workspaceId} and id = ${row.accountId} for update`);
   await tx.execute(sql`select id from advertising_campaigns where workspace_id = ${input.workspaceId} and id = ${row.campaignId} for update`);
+  await tx.execute(sql`select id from advertising_reviews where workspace_id = ${input.workspaceId} and id = ${row.reviewId} for update`);
   await tx.execute(sql`select id from advertising_operations where workspace_id = ${input.workspaceId} and id = ${row.id} for update`);
   await tx.execute(sql`select id from advertising_operation_steps where workspace_id = ${input.workspaceId} and operation_id = ${row.id} order by ordinal for update`);
   const [operation] = await tx.select().from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, row.id), eq(advertisingOperations.state, "reconciliation_required"), lte(advertisingOperations.nextReconcileAt, input.now))).limit(1);
-  if (!operation) return null;
+  const [review] = await tx.select().from(advertisingReviews).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.id, row.reviewId))).limit(1);
+  if (!operation || !review) return null;
   const [claimed] = await tx.update(advertisingOperations).set({ state: "running", fence: operation.fence + 1, leaseOwner: input.workerId, leaseExpiresAt: new Date(input.now.getTime() + input.leaseMs), updatedAt: input.now }).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, operation.id), eq(advertisingOperations.state, "reconciliation_required"), eq(advertisingOperations.fence, operation.fence))).returning();
   if (!claimed) return null;
   const steps = await tx.select().from(advertisingOperationSteps).where(and(eq(advertisingOperationSteps.workspaceId, input.workspaceId), eq(advertisingOperationSteps.operationId, operation.id))).orderBy(asc(advertisingOperationSteps.ordinal));
   await tx.update(advertisingOperationSteps).set({ fence: claimed.fence, updatedAt: input.now }).where(and(eq(advertisingOperationSteps.workspaceId, input.workspaceId), eq(advertisingOperationSteps.operationId, operation.id)));
-  return { operation: claimed, steps: steps.map((step) => ({ ...step, fence: claimed.fence })), reconciliationOnly: true };
+  return { operation: claimed, review, steps: steps.map((step) => ({ ...step, fence: claimed.fence })), reconciliationOnly: true };
 }
 
 /** Persist a step's dispatch reservation before external I/O. */
 export async function reserveAdvertisingStep(
   tx: AppTx,
-  input: { workspaceId: string; operationId: string; ordinal: number; workerId: string; fence: number; now: Date },
+  input: { workspaceId: string; operationId: string; actorId: string; ordinal: number; workerId: string; fence: number; now: Date },
 ) {
-  await lockOperationParents(tx, input.workspaceId, input.operationId);
+  const parentRef = await lockOperationParents(tx, input.workspaceId, input.operationId);
+  const [workspace] = await tx.select({ ownerUserId: identityWorkspaces.ownerUserId }).from(identityWorkspaces).where(and(eq(identityWorkspaces.id, input.workspaceId), eq(identityWorkspaces.ownerUserId, input.actorId))).limit(1);
+  const [membership] = await tx.select({ userId: identityMemberships.userId }).from(identityMemberships).where(and(eq(identityMemberships.workspaceId, input.workspaceId), eq(identityMemberships.userId, input.actorId))).limit(1);
+  if (!workspace || !membership || parentRef.actorId !== input.actorId) throw conflict("Initiating workspace owner authorization is no longer valid.");
   await tx.execute(sql`select id from advertising_operation_steps where workspace_id = ${input.workspaceId} and operation_id = ${input.operationId} and ordinal = ${input.ordinal} for update`);
   const [operation] = await tx.select().from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, input.operationId))).limit(1);
   const [step] = await tx.select().from(advertisingOperationSteps).where(and(eq(advertisingOperationSteps.workspaceId, input.workspaceId), eq(advertisingOperationSteps.operationId, input.operationId), eq(advertisingOperationSteps.ordinal, input.ordinal))).limit(1);
-  if (!operation || !step) throw notFound();
+  const [review] = await tx.select().from(advertisingReviews).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.id, operation?.reviewId ?? ""))).limit(1);
+  const [campaign] = await tx.select().from(advertisingCampaigns).where(and(eq(advertisingCampaigns.workspaceId, input.workspaceId), eq(advertisingCampaigns.id, operation?.campaignId ?? ""))).limit(1);
+  const [account] = await tx.select().from(advertisingAccounts).where(and(eq(advertisingAccounts.workspaceId, input.workspaceId), eq(advertisingAccounts.id, parentRef.accountId ?? ""))).limit(1);
+  const [connection] = account ? await tx.select().from(advertisingConnections).where(and(eq(advertisingConnections.workspaceId, input.workspaceId), eq(advertisingConnections.id, account.connectionId))).limit(1) : [];
+  if (!operation || !step || !review || !campaign || !account || !connection) throw notFound();
   if (operation.state !== "running" || operation.leaseOwner !== input.workerId || operation.fence !== input.fence || !operation.leaseExpiresAt || operation.leaseExpiresAt <= input.now || step.state !== "prepared" || step.fence !== input.fence)
     throw conflict("Operation lease is stale; no provider request was sent.");
+  const versions = review.dependencyVersions as { advertisingExecution?: { accountRevision?: number; connectionRevision?: number } };
+  const validLifecycle = operation.kind === "activate"
+    ? campaign.lifecycle === "accepted" && campaign.activationState === "submitting" && campaign.acceptedActivationOperationId === operation.id
+    : campaign.lifecycle === "submitting";
+  if (review.invalidatedAt || review.campaignRevision !== campaign.revision || review.snapshotHash !== operation.snapshotHash || account.revision !== operation.accountRevision || connection.revision !== operation.connectionRevision || versions.advertisingExecution?.accountRevision !== account.revision || versions.advertisingExecution?.connectionRevision !== connection.revision || account.state !== "connected" || connection.state !== "connected" || !validLifecycle)
+    throw conflict("A reviewed campaign, account, connection or dependency version changed before dispatch.");
   const [reserved] = await tx.update(advertisingOperationSteps).set({ state: "dispatching", dispatchedAt: input.now, updatedAt: input.now }).where(and(eq(advertisingOperationSteps.workspaceId, input.workspaceId), eq(advertisingOperationSteps.operationId, input.operationId), eq(advertisingOperationSteps.ordinal, input.ordinal), eq(advertisingOperationSteps.state, "prepared"), eq(advertisingOperationSteps.fence, input.fence))).returning();
   if (!reserved) throw conflict("Step was already reserved.");
   await tx.update(advertisingOperations).set({ dispatchStartedAt: operation.dispatchStartedAt ?? input.now, updatedAt: input.now }).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, input.operationId), eq(advertisingOperations.fence, input.fence)));
@@ -389,7 +515,12 @@ export async function recordAdvertisingStepResult(
     await tx.insert(advertisingAuditEvents).values({
       workspaceId: input.workspaceId, operationId: operation.id, campaignId: operation.campaignId,
       eventType: "worker.stale_result", fence: input.fence,
-      metadata: { ordinal: input.ordinal, state: input.result.state, receivedAt: input.now.toISOString() },
+      metadata: {
+        ordinal: input.ordinal, state: input.result.state, receivedAt: input.now.toISOString(),
+        providerId: input.result.providerId ?? null, parentProviderId: input.result.parentProviderId ?? null,
+        providerStatus: input.result.providerStatus?.slice(0, 40) ?? null,
+        safeError: safeProviderEvidence(input.result.safeError),
+      },
       createdAt: input.now,
     });
     return { acceptedByFence: false, operation };

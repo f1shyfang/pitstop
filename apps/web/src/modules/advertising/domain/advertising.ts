@@ -56,7 +56,12 @@ export type CampaignSnapshot = {
     | "currency"
     | "timezone"
     | "revision"
-  >;
+  > & {
+    /** Provider-confirmed delivery settings; absent values block launch. */
+    trafficOptimizationGoal?: string;
+    trafficBillingEvent?: string;
+    trafficPromotedObject?: Record<string, unknown> | null;
+  };
   adSets: Array<{
     id: string;
     name: string;
@@ -73,6 +78,14 @@ export type CampaignSnapshot = {
       pageId: string | null;
       message: string | null;
       destinationUrl: string | null;
+      /** Immutable ready-media manifest captured and hashed at review time. */
+      creativeAsset?: {
+        checksumSha256: string;
+        mimeType: "image/jpeg" | "image/png" | "image/webp";
+        measuredBytes: number;
+        width: number;
+        height: number;
+      } | null;
     }>;
   }>;
 };
@@ -139,6 +152,21 @@ export function parseMoneyToMinorUnits(
     ]);
   }
   return minor.toString();
+}
+
+/** Uses ISO 4217 metadata for offline draft precision before an account exists. */
+export function currencyMinorUnitExponent(currency: string): number {
+  const code = currency.toUpperCase();
+  if (
+    !/^[A-Z]{3}$/.test(code) ||
+    !Intl.supportedValuesOf("currency").includes(code) ||
+    ["XXX", "XTS", "ZZZ"].includes(code)
+  )
+    throw new AdvertisingValidationError([
+      { path: "currency", code: "unknown_currency", message: "Use a recognized ISO 4217 currency code." },
+    ]);
+  return new Intl.NumberFormat("en", { style: "currency", currency: code })
+    .resolvedOptions().maximumFractionDigits ?? 2;
 }
 
 export function formatMinorUnits(

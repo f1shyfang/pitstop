@@ -21,8 +21,10 @@ registerAuditActions("advertising", {
   "campaign.archived": { targetType: "campaign", metadata: {} },
   "adset.created": { targetType: "ad_set", metadata: {} },
   "adset.updated": { targetType: "ad_set", metadata: {} },
+  "adset.archived": { targetType: "ad_set", metadata: {} },
   "ad.created": { targetType: "ad", metadata: {} },
   "ad.updated": { targetType: "ad", metadata: {} },
+  "ad.archived": { targetType: "ad", metadata: {} },
   "review.created": { targetType: "review", metadata: {} },
   "operation.enqueued": {
     targetType: "operation",

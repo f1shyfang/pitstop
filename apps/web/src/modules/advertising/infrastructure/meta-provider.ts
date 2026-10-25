@@ -10,6 +10,7 @@ import type {
   ExpectedRemoteHierarchy,
   ProviderAvailability,
   ProviderBodyValue,
+  ProviderDispatchContext,
   ProviderDispatchStep,
   ProviderStepResult,
   RemoteHierarchyInspection,
@@ -29,6 +30,17 @@ export type MetaHttpTransport = (
   url: URL,
   init: RequestInit,
 ) => Promise<Response>;
+
+export type MetaReadyImageReader = {
+  readReadyImage(input: {
+    context: ProviderDispatchContext;
+    assetId: string;
+    assetVersion: string;
+    assetChecksum: string;
+    contentType: "image/jpeg" | "image/png" | "image/webp";
+    byteSize: number;
+  }): Promise<Uint8Array>;
+};
 
 type MetaGraphError = {
   error?: {
@@ -75,6 +87,7 @@ const MAX_HIERARCHY_READ_MS = 90_000;
 export function createMetaProvider(
   config: MetaProviderConfig,
   transport: MetaHttpTransport = fetch,
+  media?: MetaReadyImageReader,
 ): AdvertisingProvider {
   const apiVersion = config.apiVersion ?? SUPPORTED_API_VERSION;
   const configured =
@@ -233,6 +246,14 @@ export function createMetaProvider(
             "The account's traffic optimization and billing fields have not been verified.",
           ),
         );
+      if (accountLimits.trafficPromotedObject && Object.keys(accountLimits.trafficPromotedObject).length > 0)
+        issues.push(
+          issue(
+            "accountCapabilities.trafficPromotedObject",
+            "unsupported_promoted_object",
+            "This launch flow does not support a provider promoted object; use a verified campaign configuration that does not require one.",
+          ),
+        );
       if (snapshot.adSets.length < 1 || snapshot.adSets.length > 100)
         issues.push(
           issue("adSets", "ad_set_count", "Add between 1 and 100 ad sets."),
@@ -262,7 +283,7 @@ export function createMetaProvider(
         );
         for (const ad of set.ads) {
           if (
-            !ad.providerImageHash ||
+            (!ad.providerImageHash && !ad.creativeAsset) ||
             !ad.pageId ||
             !ad.message ||
             !ad.destinationUrl
@@ -271,7 +292,7 @@ export function createMetaProvider(
               issue(
                 `ads.${ad.id}`,
                 "creative_not_ready",
-                "Creative must have an approved Meta image hash, Page, copy and destination URL.",
+                "Creative needs a ready image asset or provider hash, Page, copy and destination URL.",
               ),
             );
           if (ad.destinationUrl)
@@ -398,6 +419,24 @@ export function createMetaProvider(
           parentLocalId: campaign.id,
         });
         for (const ad of set.ads) {
+          const imageKey = `image:${ad.id}`;
+          if (ad.creativeAsset) {
+            const { checksumSha256, mimeType, measuredBytes } = ad.creativeAsset;
+            steps.push({
+              ordinal: ordinal++, kind: "image_upload", method: "POST",
+              path: `act_${account}/adimages`,
+              body: {
+                workspaceId: campaign.workspaceId,
+                assetId: ad.creativeReference ?? "",
+                assetVersion: ad.creativeVersion ?? "",
+                assetChecksum: checksumSha256,
+                contentType: mimeType,
+                byteSize: String(measuredBytes),
+              },
+              providerKey: imageKey,
+              localId: ad.id,
+            });
+          }
           const creativeLocalId = `creative:${ad.id}`;
           steps.push({
             ordinal: ordinal++,
@@ -411,11 +450,12 @@ export function createMetaProvider(
                 value: {
                   page_id: ad.pageId,
                   link_data: {
-                    image_hash: ad.providerImageHash,
+                    image_hash: ad.creativeAsset ? "" : ad.providerImageHash,
                     message: ad.message,
                     link: ad.destinationUrl,
                   },
                 },
+                ...(ad.creativeAsset ? { references: [{ path: ["link_data", "image_hash"], providerKey: imageKey }] } : {}),
               },
             },
             providerKey: creativeLocalId,
@@ -639,6 +679,18 @@ export function createMetaProvider(
               message:
                 "Provider targeting differs from the reviewed targeting and placements.",
             });
+          if (
+            expectedSet &&
+            (set.optimization_goal !== expectedSet.optimizationGoal ||
+              set.billing_event !== expectedSet.billingEvent ||
+              stableJson(normalizePromotedObject(set.promoted_object)) !==
+                stableJson(normalizePromotedObject(expectedSet.promotedObject)))
+          )
+            blockers.push({
+              code: "delivery_optimization_drift",
+              message:
+                "Provider optimization or billing settings differ from the reviewed plan.",
+            });
         }
         if (!sameIds(observedSetIds, [...expectedSets.keys()]))
           blockers.push({
@@ -783,6 +835,9 @@ export function createMetaProvider(
                   startsAt: set.start_time,
                   endsAt: set.end_time,
                   targeting: set.targeting ?? {},
+                  optimizationGoal: set.optimization_goal ?? null,
+                  billingEvent: set.billing_event ?? null,
+                  promotedObject: normalizePromotedObject(set.promoted_object),
                 }))
                 .sort((a, b) => String(a.id).localeCompare(String(b.id))),
               ads: allAds
@@ -879,6 +934,7 @@ export function createMetaProvider(
       token: string,
       step: ProviderDispatchStep,
       remoteIds = new Map<string, string>(),
+      context?: ProviderDispatchContext,
     ): Promise<ProviderStepResult> {
       if (this.availability().status !== "available")
         return {
@@ -886,6 +942,54 @@ export function createMetaProvider(
           safeError: "Meta provider is unavailable.",
         };
       try {
+        if (step.kind === "image_upload") {
+          if (!media || !context)
+            return {
+              state: "rejected",
+              safeError: "Private Creative image upload is not configured.",
+            };
+          const assetId = stringBody(step.body.assetId);
+          const assetVersion = stringBody(step.body.assetVersion);
+          const assetChecksum = stringBody(step.body.assetChecksum);
+          const contentType = stringBody(step.body.contentType);
+          const byteSize = Number(stringBody(step.body.byteSize));
+          if (
+            !assetId || !assetVersion || !/^[a-f0-9]{64}$/i.test(assetChecksum) ||
+            !["image/jpeg", "image/png", "image/webp"].includes(contentType) ||
+            !Number.isSafeInteger(byteSize) || byteSize < 1 || byteSize > 10 * 1024 * 1024
+          ) return { state: "rejected", safeError: "Reviewed image manifest is invalid." };
+          const bytes = await media.readReadyImage({
+            context, assetId, assetVersion, assetChecksum,
+            contentType: contentType as "image/jpeg" | "image/png" | "image/webp",
+            byteSize,
+          });
+          if (bytes.byteLength !== byteSize || createHash("sha256").update(bytes).digest("hex") !== assetChecksum.toLowerCase())
+            return { state: "rejected", safeError: "Creative bytes no longer match the reviewed immutable image manifest." };
+          const ext = contentType === "image/jpeg" ? "jpg" : contentType === "image/png" ? "png" : "webp";
+          const filename = `advertising-${assetId}.${ext}`;
+          const url = new URL(`${GRAPH_ROOT}/${apiVersion}/${step.path.replace(/^\/+/, "")}`);
+          const form = new FormData();
+          const imageBuffer = new ArrayBuffer(bytes.byteLength);
+          new Uint8Array(imageBuffer).set(bytes);
+          form.append("filename", new Blob([imageBuffer], { type: contentType }), filename);
+          form.append("access_token", token);
+          form.append("appsecret_proof", proof(token));
+          const response = await transport(url, {
+            method: "POST",
+            body: form,
+            cache: "no-store",
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          });
+          const payload = await safeJson(response);
+          if (!response.ok)
+            return { state: isDefinitiveNoEffect(response.status, payload) ? "rejected" : "unknown", safeError: safeGraphError(payload) };
+          const images = isRecord(payload) && isRecord(payload.images) ? payload.images : null;
+          const uploaded = images && isRecord(images[filename]) ? images[filename] : null;
+          const hash = uploaded?.hash;
+          if (typeof hash !== "string" || !/^[a-f0-9]{16,128}$/i.test(hash))
+            return { state: "unknown", safeError: "Meta image upload returned no authoritative image hash; reconcile before any further writes." };
+          return { state: "confirmed", providerId: hash };
+        }
         const resolved = resolvePathAndBody(step, remoteIds);
         const response = await call(token, resolved);
         const payload = await safeJson(response);
@@ -937,12 +1041,16 @@ export function createMetaProvider(
       token: string,
       providerId: string,
       expected: {
-        kind: "campaign" | "ad_set" | "ad_creative" | "ad";
+        kind: "campaign" | "ad_set" | "ad";
         accountId: string;
         campaignId: string;
         parentId?: string;
-        expectedStatus?: "PAUSED" | "ACTIVE";
-        expectedCreative?: ExpectedRemoteHierarchy["adSets"][number]["ads"][number]["creative"];
+        expectedStatus: "PAUSED" | "ACTIVE";
+      } | {
+        kind: "ad_creative";
+        accountId: string;
+        campaignId: string;
+        expectedCreative: ExpectedRemoteHierarchy["adSets"][number]["ads"][number]["creative"];
       },
     ): Promise<ProviderStepResult> {
       if (!/^[0-9]+$/.test(providerId))
@@ -968,7 +1076,11 @@ export function createMetaProvider(
           typeof result.configured_status === "string"
             ? result.configured_status
             : result.status;
-        if (result.id !== providerId || typeof configuredStatus !== "string")
+        if (
+          result.id !== providerId ||
+          (expected.kind !== "ad_creative" &&
+            typeof configuredStatus !== "string")
+        )
           return {
             state: "unknown",
             safeError:
@@ -1001,10 +1113,7 @@ export function createMetaProvider(
             state: "unknown",
             safeError: "Meta ad parent does not match the reviewed hierarchy.",
           };
-        if (
-          expected.expectedStatus &&
-          configuredStatus !== expected.expectedStatus
-        )
+        if (expected.kind !== "ad_creative" && configuredStatus !== expected.expectedStatus)
           return {
             state: "unknown",
             safeError:
@@ -1012,7 +1121,6 @@ export function createMetaProvider(
           };
         if (
           expected.kind === "ad_creative" &&
-          expected.expectedCreative &&
           (result.name !== expected.expectedCreative.name ||
             stableJson(result.object_story_spec ?? {}) !==
               stableJson(expectedCreativeStory(expected.expectedCreative)))
@@ -1024,8 +1132,12 @@ export function createMetaProvider(
         return {
           state: "confirmed",
           providerId,
-          providerStatus: configuredStatus,
-          ...(expected.parentId ? { parentProviderId: expected.parentId } : {}),
+          ...(typeof configuredStatus === "string"
+            ? { providerStatus: configuredStatus }
+            : {}),
+          ...(expected.kind !== "ad_creative" && expected.parentId
+            ? { parentProviderId: expected.parentId }
+            : {}),
         };
       } catch {
         return {
@@ -1043,6 +1155,11 @@ export function buildExpectedRemoteHierarchy(
   dependencyVersions: Record<string, string>,
 ): ExpectedRemoteHierarchy {
   const campaign = snapshot.campaign;
+  const account = snapshot.account as CampaignSnapshot["account"] & {
+    trafficOptimizationGoal?: string;
+    trafficBillingEvent?: string;
+    trafficPromotedObject?: Record<string, unknown> | null;
+  };
   if (
     campaign.objective !== "OUTCOME_TRAFFIC" ||
     !snapshot.account ||
@@ -1051,7 +1168,10 @@ export function buildExpectedRemoteHierarchy(
     !campaign.timezone ||
     !campaign.budgetMode ||
     !campaign.amountMinor ||
-    !campaign.currency
+    !campaign.currency ||
+    !account.trafficOptimizationGoal ||
+    !account.trafficBillingEvent ||
+    (account.trafficPromotedObject && Object.keys(account.trafficPromotedObject).length > 0)
   )
     throw new Error(
       "Paused creation snapshot is incomplete for activation review",
@@ -1083,6 +1203,9 @@ export function buildExpectedRemoteHierarchy(
         id,
         startsAt,
         endsAt,
+        optimizationGoal: account.trafficOptimizationGoal as string,
+        billingEvent: account.trafficBillingEvent as string,
+        promotedObject: null,
         providerTargeting: mergeTargetingPlacements(
           set.targeting,
           set.placements,
@@ -1427,6 +1550,11 @@ function hasExplicitOffset(value: string): boolean {
 
 function buildableSnapshotIssues(snapshot: CampaignSnapshot): FieldIssue[] {
   const issues: FieldIssue[] = [];
+  const capabilities = snapshot.account as CampaignSnapshot["account"] & {
+    trafficOptimizationGoal?: string;
+    trafficBillingEvent?: string;
+    trafficPromotedObject?: Record<string, unknown> | null;
+  };
   if (
     snapshot.campaign.objective !== "OUTCOME_TRAFFIC" ||
     snapshot.campaign.accountId !== snapshot.account.id ||
@@ -1439,6 +1567,10 @@ function buildableSnapshotIssues(snapshot: CampaignSnapshot): FieldIssue[] {
         "Snapshot is outside the supported Meta traffic matrix.",
       ),
     );
+  if (!capabilities.trafficOptimizationGoal || !capabilities.trafficBillingEvent)
+    issues.push(issue("accountCapabilities", "provider_capability_unverified", "Verified traffic optimization and billing values are required."));
+  if (capabilities.trafficPromotedObject && Object.keys(capabilities.trafficPromotedObject).length > 0)
+    issues.push(issue("accountCapabilities.trafficPromotedObject", "unsupported_promoted_object", "This launch flow cannot safely bind a promoted object."));
   for (const set of snapshot.adSets) {
     if (
       !isRecord(set.targeting.geo_locations) ||
@@ -1450,7 +1582,7 @@ function buildableSnapshotIssues(snapshot: CampaignSnapshot): FieldIssue[] {
       );
     for (const ad of set.ads)
       if (
-        !ad.providerImageHash ||
+        (!ad.providerImageHash && !ad.creativeAsset) ||
         !ad.pageId ||
         !ad.message ||
         !ad.destinationUrl
@@ -1467,6 +1599,9 @@ function issue(path: string, code: string, message: string): FieldIssue {
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+function stringBody(value: ProviderBodyValue | undefined): string {
+  return typeof value === "string" ? value : "";
 }
 function dedupeIssues(issues: FieldIssue[]): FieldIssue[] {
   return [
@@ -1506,6 +1641,9 @@ function expectedCreativeStory(
       link: creative.destinationUrl,
     },
   };
+}
+function normalizePromotedObject(value: Record<string, unknown> | null | undefined) {
+  return value && Object.keys(value).length > 0 ? value : null;
 }
 function pausedHierarchyStatuses(
   expected: ExpectedRemoteHierarchy,
