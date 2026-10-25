@@ -2,11 +2,16 @@ import { IdentityError } from "@/lib/api/errors";
 export type Cursor = { t: string; id: string };
 export function encodeCursor(
   kind: "workspaces" | "members" | "invitations" | "audit",
-  date: Date,
+  timestamp: Date | string,
   id: string,
 ): string {
   return Buffer.from(
-    JSON.stringify({ v: 1, kind, t: date.toISOString(), id }),
+    JSON.stringify({
+      v: 1,
+      kind,
+      t: timestamp instanceof Date ? timestamp.toISOString() : timestamp,
+      id,
+    }),
   ).toString("base64url");
 }
 export function decodeCursor(
@@ -24,6 +29,7 @@ export function decodeCursor(
       value.v !== 1 ||
       value.kind !== kind ||
       typeof value.t !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(value.t) ||
       !Number.isFinite(Date.parse(value.t)) ||
       typeof value.id !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -31,7 +37,9 @@ export function decodeCursor(
       )
     )
       throw new Error();
-    return { t: new Date(value.t).toISOString(), id: value.id };
+    // Keep PostgreSQL's full microsecond precision. Normalizing through Date
+    // would silently truncate tuple cursors to milliseconds.
+    return { t: value.t, id: value.id };
   } catch {
     throw new IdentityError("VALIDATION_ERROR", "Invalid cursor.");
   }

@@ -14,6 +14,12 @@ describe("identity tuple cursors and page limits", () => {
     expect(() => decodeCursor(cursor, "members")).toThrow();
   });
 
+  it("preserves PostgreSQL microseconds in tuple timestamps", () => {
+    const timestamp = "2026-10-24T12:00:00.123456Z";
+    const cursor = encodeCursor("members", timestamp, id);
+    expect(decodeCursor(cursor, "members")).toEqual({ t: timestamp, id });
+  });
+
   it("rejects malformed and oversized cursors", () => {
     expect(decodeCursor(undefined, "audit")).toBeNull();
     for (const cursor of ["not-base64-json", "eyJ2IjoyfQ", "x".repeat(257)])

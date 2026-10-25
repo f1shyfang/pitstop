@@ -77,8 +77,7 @@ function Probe() {
   if (view === "invitation") return <InvitationAcceptance />;
   return (
     <main>
-      <style>{`body{margin:0;background:#f5f3ef;color:#24221f;font:15px/1.5 system-ui,sans-serif}.harness{max-width:920px;margin:32px auto;padding:24px}.surface{background:white;border:1px solid #e5e1db;border-radius:16px;padding:24px;margin:16px 0}.label{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#76716a}.info-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #eee}.row-control{display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%}.button,button{border:1px solid #d5d0c8;border-radius:8px;background:white;padding:9px 14px;color:inherit;cursor:pointer}.dark{background:#282522;color:white}.section-space{margin-top:20px}label{display:grid;gap:6px;margin:10px 0}input{padding:10px;border:1px solid #d5d0c8;border-radius:8px}`}</style>
-      <div className="harness">
+      <div className="settings-page">
         <h1>Identity provider browser harness</h1>
         <output id="workspace-state">
           {JSON.stringify({

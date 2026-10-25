@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -106,6 +106,14 @@ if (process.env.CHROMIUM_RUNTIME_DIR) {
 }
 const browser = await chromium.launch(launchOptions);
 const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+await page.addInitScript(() => {
+  let nextIdentityOperation = 0;
+  Object.defineProperty(window.crypto, "randomUUID", {
+    configurable: true,
+    value: () =>
+      `00000000-0000-4000-8000-${String(++nextIdentityOperation).padStart(12, "0")}`,
+  });
+});
 const browserErrors = [];
 page.on("pageerror", (error) =>
   browserErrors.push(`${error.message}\n${error.stack || ""}`),
@@ -113,13 +121,34 @@ page.on("pageerror", (error) =>
 page.on("console", (message) => {
   if (message.type() === "error") browserErrors.push(message.text());
 });
-await page.route("http://identity.test/**", (route) =>
-  route.fulfill({
+await page.route("http://identity.test/**", (route) => {
+  const pathname = new URL(route.request().url()).pathname;
+  if (pathname.startsWith("/fonts/")) {
+    const fontName = path.basename(pathname);
+    const fontPath = path.join(app, "public/fonts", fontName);
+    try {
+      return route.fulfill({
+        contentType: "font/ttf",
+        body: readFileSync(fontPath),
+      });
+    } catch {
+      return route.fulfill({ status: 404, body: "Font not found" });
+    }
+  }
+  return route.fulfill({
     contentType: "text/html",
-    body: '<div id="root"></div>',
-  }),
-);
+    body: '<div id="root"></div><span style="position:fixed;visibility:hidden;font:14px Inter">Slowlane</span>',
+  });
+});
 await page.goto("http://identity.test/settings/identity");
+await page.addStyleTag({
+  content: readFileSync(path.join(app, "src/app/globals.css"), "utf8"),
+});
+await page.evaluate(() => document.fonts.ready);
+if (!(await page.evaluate(() => document.fonts.check("14px Inter"))))
+  throw new Error(
+    "The application Inter font did not load in the browser harness.",
+  );
 await page.evaluate(() => {
   window.__identityPath = "/settings/identity";
   window.__identityAuth = { isLoaded: false, isSignedIn: false, userId: null };
@@ -129,7 +158,12 @@ await page.evaluate(() => {
   window.__identityResult = null;
   window.__holdNextBootstrap = false;
   window.__holdNextSelection = false;
+  window.__holdNextCreate = false;
+  window.__resumeCreate = null;
   window.__canonicalSelection = { a: "workspace-a", b: "workspace-b" };
+  window.__noWorkspaces = false;
+  window.__createdWorkspaces = [];
+  window.__nextCreatedWorkspace = 0;
   window.__workspaceOwner = { "workspace-a": "actor-a" };
   window.__acceptedInvitation = false;
   window.__rejectInvitation = false;
@@ -186,6 +220,7 @@ await page.evaluate(() => {
   window.__profilePreferences = {
     a: { timezone: "UTC", region: null, version: 1 },
     b: { timezone: "UTC", region: null, version: 1 },
+    new: { timezone: "UTC", region: null, version: 1 },
   };
   window.__profilePreference = window.__profilePreferences.a;
   window.__delayNextProfilePatch = false;
@@ -197,7 +232,11 @@ await page.evaluate(() => {
     const method = (init.method || "GET").toUpperCase();
     window.__fetchLog.push({ value, method });
     const activeActorSuffix = () =>
-      window.__identityAuth.userId === "clerk-b" ? "b" : "a";
+      window.__identityAuth.userId === "clerk-b"
+        ? "b"
+        : window.__identityAuth.userId === "clerk-new"
+          ? "new"
+          : "a";
     const activeProfile = () =>
       window.__profilePreferences[activeActorSuffix()];
     const envelope = (data) =>
@@ -207,41 +246,46 @@ await page.evaluate(() => {
       );
     if (value.startsWith("/api/identity/bootstrap") && method === "POST") {
       const subject = window.__identityAuth.userId;
-      const actorSuffix = subject === "clerk-b" ? "b" : "a";
+      const actorSuffix =
+        subject === "clerk-b" ? "b" : subject === "clerk-new" ? "new" : "a";
       const rows =
-        actorSuffix === "b"
-          ? [
-              {
-                id: "workspace-b",
-                name: "Beta workspace",
-                role: "owner",
-                joinedAt: "2026-01-01T00:00:00.000Z",
-              },
-            ]
-          : [
-              {
-                id: "workspace-a",
-                name: "Alpha workspace",
-                role: "owner",
-                joinedAt: "2026-01-01T00:00:00.000Z",
-              },
-              {
-                id: "workspace-b",
-                name: "Beta workspace",
-                role: "member",
-                joinedAt: "2026-01-02T00:00:00.000Z",
-              },
-              ...(window.__acceptedInvitation
-                ? [
-                    {
-                      id: "workspace-invited",
-                      name: "Invited workspace",
-                      role: "member",
-                      joinedAt: "2026-10-25T00:00:00.000Z",
-                    },
-                  ]
-                : []),
-            ];
+        actorSuffix === "new"
+          ? window.__noWorkspaces
+            ? []
+            : [...window.__createdWorkspaces]
+          : actorSuffix === "b"
+            ? [
+                {
+                  id: "workspace-b",
+                  name: "Beta workspace",
+                  role: "owner",
+                  joinedAt: "2026-01-01T00:00:00.000Z",
+                },
+              ]
+            : [
+                {
+                  id: "workspace-a",
+                  name: "Alpha workspace",
+                  role: "owner",
+                  joinedAt: "2026-01-01T00:00:00.000Z",
+                },
+                {
+                  id: "workspace-b",
+                  name: "Beta workspace",
+                  role: "member",
+                  joinedAt: "2026-01-02T00:00:00.000Z",
+                },
+                ...(window.__acceptedInvitation
+                  ? [
+                      {
+                        id: "workspace-invited",
+                        name: "Invited workspace",
+                        role: "member",
+                        joinedAt: "2026-10-25T00:00:00.000Z",
+                      },
+                    ]
+                  : []),
+              ];
       window.__bootstrapCalls += 1;
       for (const row of rows)
         row.name = window.__workspaceNames?.[row.id] || row.name;
@@ -250,7 +294,9 @@ await page.evaluate(() => {
           (window.__workspaceOwner[row.id] ||
             (row.id === "workspace-b" || row.id === "workspace-invited"
               ? "actor-b"
-              : "actor-a")) === `actor-${actorSuffix}`
+              : row.id.startsWith("workspace-created-")
+                ? "actor-new"
+                : "actor-a")) === `actor-${actorSuffix}`
             ? "owner"
             : "member";
       const result = envelope({
@@ -264,7 +310,11 @@ await page.evaluate(() => {
         },
         workspaces: rows,
         selectedWorkspaceId:
-          window.__canonicalSelection?.[actorSuffix] || rows[0].id,
+          rows.find(
+            (row) => row.id === window.__canonicalSelection?.[actorSuffix],
+          )?.id ||
+          rows[0]?.id ||
+          null,
         preferenceVersion: window.__profilePreferences[actorSuffix].version,
         nextWorkspaceCursor: null,
       });
@@ -275,6 +325,34 @@ await page.evaluate(() => {
         });
       }
       return result;
+    }
+    if (value === "/api/identity/workspaces" && method === "POST") {
+      const body = JSON.parse(init.body || "{}");
+      if (window.__holdNextCreate) {
+        window.__holdNextCreate = false;
+        return await new Promise((resolve) => {
+          window.__resumeCreate = () =>
+            resolve(
+              envelope({
+                workspace: {
+                  id: "workspace-created-stale",
+                  name: body.name,
+                },
+              }),
+            );
+        });
+      }
+      const id = `workspace-created-${++window.__nextCreatedWorkspace}`;
+      const workspace = {
+        id,
+        name: body.name,
+        role: "owner",
+        joinedAt: "2026-10-25T00:00:00.000Z",
+      };
+      window.__createdWorkspaces = [...window.__createdWorkspaces, workspace];
+      window.__workspaceOwner[id] = "actor-new";
+      window.__noWorkspaces = false;
+      return envelope({ workspace: { id, name: workspace.name } });
     }
     if (
       value.startsWith("/api/identity/me/preferences") &&
@@ -298,8 +376,7 @@ await page.evaluate(() => {
         window.__holdNextSelection = false;
         return await new Promise((resolve) => {
           window.__resumeSelection = () => {
-            const suffix =
-              window.__identityAuth.userId === "clerk-b" ? "b" : "a";
+            const suffix = activeActorSuffix();
             window.__canonicalSelection = {
               ...window.__canonicalSelection,
               [suffix]: body.selectedWorkspaceId,
@@ -478,8 +555,24 @@ await page.evaluate(() => {
         const owner =
           window.__workspaceOwner[workspaceId] ||
           (workspaceId === "workspace-b" ? "actor-b" : "actor-a");
-        const scopedMembers =
-          workspaceId === "workspace-a"
+        const scopedMembers = workspaceId.startsWith("workspace-created-")
+          ? [
+              {
+                id: "actor-new",
+                userId: "actor-new",
+                displayName: "Fixture new",
+                email: "new@example.test",
+                joinedAt: "2026-10-25T00:00:00.000Z",
+              },
+              {
+                id: "member-1",
+                userId: "member-1",
+                displayName: "Workspace Owner",
+                email: "owner@example.test",
+                joinedAt: "2026-10-25T00:00:00.000Z",
+              },
+            ]
+          : workspaceId === "workspace-a"
             ? window.__members
             : window.__members.filter((member) => member.userId === "actor-a");
         const items = scopedMembers.map((member) => ({
@@ -594,6 +687,14 @@ await page.evaluate(() => {
         ownerUserId: body.targetUserId,
         version: body.version + 1,
       });
+    }
+    const leave = value.match(/^\/api\/identity\/workspaces\/([^?]+)\/leave$/);
+    if (leave && method === "POST") {
+      const workspaceId = leave[1];
+      window.__createdWorkspaces = window.__createdWorkspaces.filter(
+        (workspace) => workspace.id !== workspaceId,
+      );
+      return envelope({ left: true });
     }
     const workspaceDetails = value.match(
       /^\/api\/identity\/workspaces\/([^?]+)$/,
@@ -1173,6 +1274,21 @@ await page.setViewportSize({ width: 1280, height: 850 });
 await page.evaluate(() => window.__identityOpenShell());
 await page.evaluate(() => window.__identityNavigate("/settings/members"));
 await page.getByRole("heading", { name: "People" }).waitFor();
+await page.locator(".workspace-select").click();
+await page.getByRole("button", { name: "Beta workspace", exact: true }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-b",
+);
+await page.locator(".workspace-select").click();
+await page.getByRole("button", { name: "Alpha renamed", exact: true }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-a",
+);
+await page.getByRole("heading", { name: "People" }).waitFor();
 await page
   .locator(".info-row")
   .filter({ hasText: "Member Two" })
@@ -1182,8 +1298,9 @@ await page.getByRole("dialog").getByText("Member Two").waitFor();
 await page.evaluate(() => {
   window.__holdNextSelection = true;
 });
-await page.locator(".workspace-select").click();
-await page.getByRole("button", { name: "Beta workspace", exact: true }).click();
+await page.evaluate(() => {
+  void window.__identitySelect("workspace-b");
+});
 await page.getByRole("status").getByText("Loading your workspace…").waitFor();
 assert(
   (await page.getByRole("dialog").count()) === 0 &&
@@ -1348,6 +1465,149 @@ assert(
     )),
   "Removed-member invitation replay claimed active access.",
 );
+await page.evaluate(() => {
+  window.__noWorkspaces = true;
+  window.__createdWorkspaces = [];
+  window.__workspaceOwner = {};
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-new",
+  });
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-new" &&
+    window.__identityWorkspaces?.().length === 0,
+);
+await page.evaluate(() => {
+  window.__identityOpenShell();
+  window.__identityNavigate("/home");
+});
+await page
+  .getByRole("heading", { name: "Create or join a workspace" })
+  .waitFor();
+assert(
+  await page.getByRole("link", { name: "Create a workspace" }).count(),
+  "A signed-in account with no workspaces did not get a create-workspace CTA.",
+);
+assert(
+  await page.getByRole("link", { name: "Account and security" }).count(),
+  "Account access was unavailable before workspace creation.",
+);
+await page.evaluate(() => window.__identityNavigate("/settings/account"));
+await page.getByRole("heading", { name: "Profile and security" }).waitFor();
+await page.getByLabel("Timezone").waitFor();
+await page.evaluate(() => window.__identityNavigate("/settings/workspaces"));
+await page.getByRole("heading", { name: "Your workspaces" }).waitFor();
+await page.getByText("No workspaces", { exact: true }).waitFor();
+await page.getByRole("button", { name: "New workspace" }).click();
+await page.getByLabel("Name").fill("First workspace");
+await page.getByRole("button", { name: "Create workspace" }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-new" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-created-1" &&
+    window.__identitySnapshot?.().role === "owner",
+);
+await page.getByRole("heading", { name: "Workspace details" }).waitFor();
+await page.evaluate(() => {
+  window.__workspaceOwner["workspace-created-1"] = "member-1";
+  void window.__identityRefresh();
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().role === "member",
+);
+await page.evaluate(() => window.__identityNavigate("/settings/members"));
+await page.getByRole("button", { name: "Leave workspace" }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-new" &&
+    window.__identitySnapshot?.().workspaceId === null &&
+    window.__identityWorkspaces?.().length === 0,
+);
+await page
+  .getByRole("heading", { name: "Create or join a workspace" })
+  .waitFor();
+assert(
+  (await page.getByRole("link", { name: "Create a workspace" }).count()) > 0 &&
+    (await page.getByRole("link", { name: "Account and security" }).count()) >
+      0,
+  "Leaving the last workspace did not return the user to actor-scoped setup.",
+);
+await page.evaluate(() => window.__identityNavigate("/settings/account"));
+await page.getByRole("heading", { name: "Profile and security" }).waitFor();
+await page.evaluate(() => window.__identityNavigate("/settings/workspaces"));
+await page.getByRole("button", { name: "New workspace" }).click();
+await page.getByLabel("Name").fill("Second workspace");
+await page.getByRole("button", { name: "Create workspace" }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-created-2",
+);
+await page.evaluate(() => {
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-a",
+  });
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-a",
+);
+await page.evaluate(() => window.__identityNavigate("/settings/workspaces"));
+await page.getByRole("heading", { name: "Your workspaces" }).waitFor();
+await page.getByRole("button", { name: "New workspace" }).click();
+await page.getByLabel("Name").fill("Actor A pending workspace");
+await page.evaluate(() => {
+  window.__holdNextCreate = true;
+});
+await page.getByRole("button", { name: "Create workspace" }).click();
+await page.waitForFunction(() => typeof window.__resumeCreate === "function");
+await page.evaluate(() => {
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-b",
+  });
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-b" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-b",
+);
+const actorBRequestStart = await page.evaluate(() => window.__fetchLog.length);
+await page.evaluate(() => window.__resumeCreate?.());
+await page.waitForTimeout(400);
+const delayedCreateResult = await page.evaluate(
+  (start) => ({
+    snapshot: window.__identitySnapshot?.(),
+    requests: window.__fetchLog.slice(start),
+    toast: document.querySelector(".toast")?.textContent || "",
+  }),
+  actorBRequestStart,
+);
+assert(
+  delayedCreateResult.snapshot?.actorId === "actor-b" &&
+    delayedCreateResult.snapshot?.workspaceId === "workspace-b" &&
+    !delayedCreateResult.requests.some(
+      (request) =>
+        request.value.startsWith("/api/identity/bootstrap") ||
+        (request.value.includes("/api/identity/me/preferences") &&
+          request.method === "PATCH"),
+    ) &&
+    !delayedCreateResult.toast.includes("Workspace created."),
+  "A delayed actor-A workspace creation refreshed or selected into actor B's context.",
+);
 console.log(
   "PASS: production WorkspaceProvider + useWorkspaceApi in isolated mocked-Clerk browser harness",
 );
@@ -1359,5 +1619,7 @@ console.log(
   failedSelection,
   JSON.stringify(await snapshot()),
 );
+if (browserErrors.length)
+  throw new Error(`Browser reported errors: ${JSON.stringify(browserErrors)}`);
 console.log("browser errors:", JSON.stringify(browserErrors));
 await browser.close();
