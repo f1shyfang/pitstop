@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -18,6 +17,12 @@ import {
 } from "@/modules/identity/application/invitations";
 import { updateActorPreferences } from "@/modules/identity/application/preferences";
 import { runInvitationDeliveriesWithDb } from "@/modules/identity/application/run-deliveries";
+import {
+  leaveWorkspaceWithDb,
+  listMembersWithDb,
+  removeMemberWithDb,
+  transferOwnershipWithDb,
+} from "@/modules/identity/application/workspaces";
 import { userId } from "@/modules/identity/domain/ids";
 import { createInvitationToken } from "@/modules/identity/infrastructure/invitation-token";
 
@@ -458,17 +463,13 @@ const native = describe.skipIf(!connectionString)(
           revoked_at: null,
         });
         expect(saved.accepted_at).toBeTruthy();
-        await serviceDbTwo
-          .delete(schemaExports.identityMemberships)
-          .where(
-            and(
-              eq(
-                schemaExports.identityMemberships.workspaceId,
-                testWorkspace.id,
-              ),
-              eq(schemaExports.identityMemberships.userId, recipient),
-            ),
-          );
+        const removal = await removeMemberWithDb(
+          serviceDbTwo,
+          ownerActor,
+          testWorkspace.id,
+          recipient,
+        );
+        expect(removal.removed).toBe(true);
         const replay = await acceptInvitationWithDb(
           serviceDbOne,
           recipientActor,
@@ -488,6 +489,166 @@ const native = describe.skipIf(!connectionString)(
           delete process.env.INVITATION_ACTIVE_KEY_ID;
         else process.env.INVITATION_ACTIVE_KEY_ID = previous.activeKey;
       }
+    });
+
+    it("serializes owner transfer against stale removal, supports member leave, and scopes foreign reads", async () => {
+      const memberId = "10000000-0000-4000-8000-000000000061";
+      const foreignOwnerId = "10000000-0000-4000-8000-000000000062";
+      await db`insert into users (id,clerk_user_id,email) values
+        (${memberId},'user_transfer_target','transfer-target@example.test'),
+        (${foreignOwnerId},'user_foreign_owner','foreign-owner@example.test')`;
+      const ownerActor = {
+        userId: userId(owner),
+        clerkUserId: "user_owner_test",
+        sessionId: "session_owner",
+      } as Actor;
+      const memberActor = {
+        userId: userId(memberId),
+        clerkUserId: "user_transfer_target",
+        sessionId: "session_target",
+      } as Actor;
+      const foreignActor = {
+        userId: userId(foreignOwnerId),
+        clerkUserId: "user_foreign_owner",
+        sessionId: "session_foreign_owner",
+      } as Actor;
+      const targetWorkspace = await createWorkspaceWithDb(
+        serviceDbOne,
+        ownerActor,
+        {
+          name: "Transfer removal race",
+          operationId: "30000000-0000-4000-8000-000000000061",
+        },
+      );
+      await serviceDbOne
+        .insert(schemaExports.identityMemberships)
+        .values({ workspaceId: targetWorkspace.id, userId: memberId });
+
+      let signalTransferLocked!: () => void;
+      const transferLocked = new Promise<void>((resolve) => {
+        signalTransferLocked = resolve;
+      });
+      let releaseTransfer!: () => void;
+      const transferGate = new Promise<void>((resolve) => {
+        releaseTransfer = resolve;
+      });
+      let gateTransferOnce = true;
+      const gatedTransferDb = new Proxy(serviceDbOne, {
+        get(target, property) {
+          if (property === "transaction")
+            return (callback: (tx: AppTx) => Promise<unknown>) =>
+              serviceDbOne.transaction(async (tx) => {
+                const wrapped = new Proxy(tx, {
+                  get(txTarget, txProperty) {
+                    const value = Reflect.get(txTarget, txProperty, txTarget);
+                    if (txProperty === "execute")
+                      return async (...args: unknown[]) => {
+                        const result = await Reflect.apply(
+                          value as (...values: unknown[]) => unknown,
+                          txTarget,
+                          args,
+                        );
+                        if (gateTransferOnce) {
+                          gateTransferOnce = false;
+                          signalTransferLocked();
+                          await transferGate;
+                        }
+                        return result;
+                      };
+                    return typeof value === "function"
+                      ? value.bind(txTarget)
+                      : value;
+                  },
+                });
+                return callback(wrapped as AppTx);
+              });
+          return Reflect.get(target, property, target);
+        },
+      }) as AppDb;
+      const transferring = transferOwnershipWithDb(
+        gatedTransferDb,
+        ownerActor,
+        targetWorkspace.id,
+        memberId,
+        1,
+      );
+      try {
+        await transferLocked;
+        let notifyRemoveLock!: () => void;
+        const removeLockStarted = new Promise<void>((resolve) => {
+          notifyRemoveLock = resolve;
+        });
+        const observedRemoveDb = new Proxy(serviceDbTwo, {
+          get(target, property) {
+            if (property === "transaction")
+              return (callback: (tx: AppTx) => Promise<unknown>) =>
+                serviceDbTwo.transaction(async (tx) => {
+                  const wrapped = new Proxy(tx, {
+                    get(txTarget, txProperty) {
+                      const value = Reflect.get(txTarget, txProperty, txTarget);
+                      if (txProperty === "execute")
+                        return (...args: unknown[]) => {
+                          notifyRemoveLock();
+                          return Reflect.apply(
+                            value as (...values: unknown[]) => unknown,
+                            txTarget,
+                            args,
+                          );
+                        };
+                      return typeof value === "function"
+                        ? value.bind(txTarget)
+                        : value;
+                    },
+                  });
+                  return callback(wrapped as AppTx);
+                });
+            return Reflect.get(target, property, target);
+          },
+        }) as AppDb;
+        const removing = removeMemberWithDb(
+          observedRemoveDb,
+          ownerActor,
+          targetWorkspace.id,
+          memberId,
+        );
+        await removeLockStarted;
+        releaseTransfer();
+        const [transferResult, removeResult] = await Promise.allSettled([
+          transferring,
+          removing,
+        ]);
+        expect(transferResult).toMatchObject({
+          status: "fulfilled",
+          value: { ownerUserId: memberId, version: 2 },
+        });
+        expect(removeResult).toMatchObject({
+          status: "rejected",
+          reason: { code: "FORBIDDEN" },
+        });
+      } finally {
+        releaseTransfer();
+      }
+
+      const left = await leaveWorkspaceWithDb(
+        serviceDbTwo,
+        ownerActor,
+        targetWorkspace.id,
+      );
+      expect(left.left).toBe(true);
+      const foreignWorkspace = await createWorkspaceWithDb(
+        serviceDbOne,
+        foreignActor,
+        {
+          name: "Foreign workspace",
+          operationId: "30000000-0000-4000-8000-000000000062",
+        },
+      );
+      await expect(
+        listMembersWithDb(serviceDbTwo, memberActor, foreignWorkspace.id),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      const [state] =
+        await db`select owner_user_id from identity_workspaces where id=${targetWorkspace.id}`;
+      expect(state.owner_user_id).toBe(memberId);
     });
 
     it("skips a busy workspace and makes progress on another queued delivery", async () => {
@@ -565,6 +726,9 @@ const native = describe.skipIf(!connectionString)(
       } finally {
         releaseLock();
         await lockHolder;
+        await db`update identity_invitation_attempts
+          set status='cancelled',outcome_code='native_test_cleanup',updated_at=now()
+          where invitation_id in (${busyInvite},${freeInvite}) and status='queued'`;
         if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
         else process.env.INTERNAL_JOB_TOKEN = previousToken;
         if (previousScopes === undefined)
@@ -623,8 +787,10 @@ const native = describe.skipIf(!connectionString)(
         },
       );
       let sends = 0;
+      let firstWorker: ReturnType<typeof runInvitationDeliveriesWithDb> | null =
+        null;
       try {
-        const firstWorker = runInvitationDeliveriesWithDb(
+        firstWorker = runInvitationDeliveriesWithDb(
           serviceDbOne,
           serviceCapabilityForCli("identity.jobs.run"),
           { limit: 1 },
@@ -637,7 +803,18 @@ const native = describe.skipIf(!connectionString)(
             },
           },
         );
-        await firstSendStarted;
+        const enteredProvider = await Promise.race([
+          firstSendStarted.then(() => ({ started: true as const })),
+          firstWorker.then(
+            () => ({ started: false as const }),
+            (error: unknown) => ({ started: false as const, error }),
+          ),
+        ]);
+        if (!enteredProvider.started)
+          throw (
+            ("error" in enteredProvider && enteredProvider.error) ||
+            new Error("Worker finished before the provider barrier.")
+          );
         const competingWorker = await runInvitationDeliveriesWithDb(
           serviceDbTwo,
           serviceCapabilityForCli("identity.jobs.run"),
@@ -689,16 +866,26 @@ const native = describe.skipIf(!connectionString)(
         );
         expect(latest.accepted).toBe(1);
         const replacementOwner = "10000000-0000-4000-8000-000000000051";
-        await db.begin(async (tx) => {
-          await tx`insert into users (id,clerk_user_id,email)
-            values (${replacementOwner},'user_worker_new_owner','worker-owner@example.test')`;
-          await tx`insert into identity_memberships (workspace_id,user_id)
-            values (${deliveryWorkspace.id},${replacementOwner})`;
-          await tx`update identity_workspaces set owner_user_id=${replacementOwner}
-            where id=${deliveryWorkspace.id}`;
-          await tx`delete from identity_memberships
-            where workspace_id=${deliveryWorkspace.id} and user_id=${owner}`;
+        await db`insert into users (id,clerk_user_id,email)
+          values (${replacementOwner},'user_worker_new_owner','worker-owner@example.test')`;
+        await serviceDbTwo.insert(schemaExports.identityMemberships).values({
+          workspaceId: deliveryWorkspace.id,
+          userId: replacementOwner,
         });
+        const transfer = await transferOwnershipWithDb(
+          serviceDbTwo,
+          actor,
+          deliveryWorkspace.id,
+          replacementOwner,
+          1,
+        );
+        expect(transfer.ownerUserId).toBe(replacementOwner);
+        const leave = await leaveWorkspaceWithDb(
+          serviceDbTwo,
+          actor,
+          deliveryWorkspace.id,
+        );
+        expect(leave.left).toBe(true);
         resolveFirstSend({ invitationId: "provider_late" });
         const oldResult = await firstWorker;
         expect(oldResult.accepted).toBe(1);
@@ -727,6 +914,7 @@ const native = describe.skipIf(!connectionString)(
         ]);
       } finally {
         resolveFirstSend({ invitationId: "provider_late" });
+        await firstWorker?.catch(() => undefined);
         if (previous.token === undefined) delete process.env.INTERNAL_JOB_TOKEN;
         else process.env.INTERNAL_JOB_TOKEN = previous.token;
         if (previous.scopes === undefined)

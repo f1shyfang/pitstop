@@ -92,6 +92,8 @@ export function requireWorkspaceInTransaction(tx:AppTx,actor:Actor,id:string,
  required?:"member"|"owner"):Promise<WorkspaceContext>;
 export function withWorkspaceMutation<T>(actor:Actor,id:string,
  required:"member"|"owner",run:(tx:AppTx,ctx:WorkspaceContext)=>Promise<T>):Promise<T>;
+export function withWorkspaceMutationInDb<T>(db:AppDb,actor:Actor,id:string,
+ required:"member"|"owner",run:(tx:AppTx,ctx:WorkspaceContext)=>Promise<T>):Promise<T>;
 
 // @/lib/audit — server-only typed action registry; supplied tx required
 export type AuditDomain = "identity"|"brand"|"intelligence"|"planning"|"creative"|
