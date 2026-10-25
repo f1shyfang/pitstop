@@ -8,6 +8,7 @@ import {
   type AppTxExecutor,
   IntelligenceRepository,
 } from "./drizzle-repository";
+import { researchProviderConfigRevision } from "./provider-config";
 
 const auditGlobal = globalThis as typeof globalThis & {
   __intelligenceAuditActionsRegistered?: boolean;
@@ -116,6 +117,7 @@ export function getIntelligenceRuntime(): IntelligenceRuntime | null {
     },
     guardMutation,
     repository,
+    researchConfigRevision: researchProviderConfigRevision,
     idempotencySecret: process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY,
     config: {
       metaReady: Boolean(

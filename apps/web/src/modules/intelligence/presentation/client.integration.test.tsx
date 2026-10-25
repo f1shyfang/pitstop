@@ -41,6 +41,12 @@ let calls: Array<{
 let failNextCompetitorCreate = false;
 let holdWorkspaceA = false;
 let releaseWorkspaceA: (() => void) | null = null;
+let radarReads = 0;
+let radarProgress = "idle";
+let radarExcerpt: string | null = null;
+let failRadarAccess = false;
+let holdNextRadarRead = false;
+let releaseHeldRadar: (() => void) | null = null;
 
 function response(data: unknown, status = 200) {
   return new Response(JSON.stringify({ data, meta: { requestId: "test" } }), {
@@ -62,6 +68,12 @@ beforeEach(() => {
   failNextCompetitorCreate = false;
   holdWorkspaceA = false;
   releaseWorkspaceA = null;
+  radarReads = 0;
+  radarProgress = "idle";
+  radarExcerpt = null;
+  failRadarAccess = false;
+  holdNextRadarRead = false;
+  releaseHeldRadar = null;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -80,6 +92,20 @@ beforeEach(() => {
         });
       if (path === "/api/identity/me/preferences")
         return response({ preferences: { version: 2 } });
+      if (
+        failRadarAccess &&
+        (path.endsWith("/radar") || path.endsWith("/capabilities"))
+      )
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: "FORBIDDEN",
+              message: "Workspace access was revoked.",
+              requestId: "test",
+            },
+          }),
+          { status: 403, headers: { "Content-Type": "application/json" } },
+        );
       const workspaceId = path.includes("workspace-b")
         ? "workspace-b"
         : "workspace-a";
@@ -157,12 +183,33 @@ beforeEach(() => {
         audiences.set(workspaceId, saved);
         return response({ setVersion: 2, items: saved });
       }
-      if (path.endsWith("/radar"))
-        return response({
-          status: "partial",
+      if (path.endsWith("/radar")) {
+        radarReads++;
+        const running = radarProgress === "running" && radarReads === 1;
+        const radarSnapshot = {
+          generation: radarReads,
+          status: running ? "queued" : "observations",
           activeCompetitorCount: competitors.get(workspaceId)?.length ?? 0,
-          observations: [],
-        });
+          newestRefresh: running ? { id: "job-1", state: "running" } : null,
+          observations: radarExcerpt
+            ? [
+                {
+                  id: "observation-1",
+                  excerpt: radarExcerpt,
+                  reference_url: "https://example.test/source",
+                  stale: false,
+                },
+              ]
+            : [],
+        };
+        if (holdNextRadarRead) {
+          holdNextRadarRead = false;
+          return await new Promise<Response>((resolve) => {
+            releaseHeldRadar = () => resolve(response(radarSnapshot));
+          });
+        }
+        return response(radarSnapshot);
+      }
       if (path.endsWith("/capabilities"))
         return response({
           research: {
@@ -186,6 +233,7 @@ function SwitchWorkspace() {
       type="button"
       onClick={() => void workspace.selectWorkspace("workspace-b")}
     >
+      <span data-testid="workspace-status">{workspace.status}</span>
       Switch workspace
     </button>
   );
@@ -205,6 +253,10 @@ describe("workspace-backed Intelligence clients", () => {
     const notify = vi.fn();
     failNextCompetitorCreate = true;
     renderClient(<CompetitorClient notify={notify} />);
+    await screen.findByTestId("workspace-status");
+    await waitFor(() =>
+      expect(screen.getByTestId("workspace-status").textContent).toBe("ready"),
+    );
     await screen.findByText("No competitors yet");
     fireEvent.click(screen.getByRole("button", { name: /Add/ }));
     fireEvent.change(screen.getByLabelText("Name"), {
@@ -261,7 +313,7 @@ describe("workspace-backed Intelligence clients", () => {
     ]);
     const notify = vi.fn();
     renderClient(<RadarClient notify={notify} />);
-    await screen.findByText("1 active competitors · partial");
+    await screen.findByText("1 active competitors · observations");
     fireEvent.click(screen.getByRole("button", { name: "Refresh ads" }));
     await waitFor(() =>
       expect(
@@ -272,6 +324,77 @@ describe("workspace-backed Intelligence clients", () => {
       ).toBe(true),
     );
     expect(notify).toHaveBeenCalledWith("Competitor research queued");
+  });
+
+  it("refreshes Radar after a competitor drawer mutation in the active workspace", async () => {
+    const notify = vi.fn();
+    renderClient(
+      <>
+        <CompetitorClient notify={notify} />
+        <RadarClient notify={notify} />
+      </>,
+    );
+    await screen.findByText("0 active competitors · observations");
+    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Instant Radar" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add competitor" }));
+    await screen.findByText("1 active competitors · observations");
+  });
+
+  it("clears displayed Radar evidence and disables refresh when access is revoked", async () => {
+    competitors.set("workspace-a", [
+      {
+        id: "competitor-a",
+        name: "A",
+        website: null,
+        description: "",
+        metaPageId: "123456789",
+        version: 1,
+      },
+    ]);
+    radarExcerpt = "Previously visible excerpt";
+    renderClient(<RadarClient notify={vi.fn()} />);
+    await screen.findByText("Previously visible excerpt");
+    expect(
+      (screen.getByRole("button", { name: "Refresh ads" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+
+    failRadarAccess = true;
+    act(() =>
+      window.dispatchEvent(new Event("intelligence:competitors-changed")),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Previously visible excerpt")).toBeNull(),
+    );
+    expect(
+      (screen.getByRole("button", { name: "Refresh ads" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  it("does not restore an older same-workspace response after a newer redaction snapshot", async () => {
+    radarExcerpt = "Pre-redaction excerpt";
+    renderClient(<RadarClient notify={vi.fn()} />);
+    await screen.findByText("Pre-redaction excerpt");
+
+    holdNextRadarRead = true;
+    act(() =>
+      window.dispatchEvent(new Event("intelligence:competitors-changed")),
+    );
+    await waitFor(() => expect(releaseHeldRadar).toBeTruthy());
+    radarExcerpt = null;
+    act(() =>
+      window.dispatchEvent(new Event("intelligence:competitors-changed")),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Pre-redaction excerpt")).toBeNull(),
+    );
+
+    await act(async () => releaseHeldRadar?.());
+    expect(screen.queryByText("Pre-redaction excerpt")).toBeNull();
   });
 
   it("keeps audience edits as a draft until one atomic Done and supports discard", async () => {
@@ -321,7 +444,7 @@ describe("workspace-backed Intelligence clients", () => {
     holdWorkspaceA = true;
     renderClient(<CompetitorClient notify={vi.fn()} />);
     await waitFor(() => expect(releaseWorkspaceA).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: /Switch workspace/ }));
     await screen.findByText("No competitors yet");
     expect(screen.queryByText("Old workspace row")).toBeNull();
     holdWorkspaceA = false;
@@ -329,5 +452,23 @@ describe("workspace-backed Intelligence clients", () => {
     await waitFor(() =>
       expect(screen.queryByText("Old workspace row")).toBeNull(),
     );
+  });
+
+  it("polls an active job every three seconds and clears polling at terminal state", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    radarProgress = "running";
+    renderClient(<RadarClient notify={vi.fn()} />);
+    await screen.findByText("0 active competitors · queued");
+    expect(radarReads).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    await screen.findByText("0 active competitors · observations");
+    expect(radarReads).toBe(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(27_000);
+    });
+    expect(radarReads).toBe(3);
+    vi.useRealTimers();
   });
 });

@@ -5,10 +5,11 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { Button, Empty, Icon, Modal } from "@/components/fastlane/ui";
-import { useWorkspaceApi } from "@/lib/client/api-fetch";
+import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 
 type Competitor = {
   id: string;
@@ -28,6 +29,7 @@ type Audience = {
 const competitorsPath = "/api/intelligence/workspaces/:workspaceId/competitors";
 const audiencesPath = "/api/intelligence/workspaces/:workspaceId/audiences";
 const key = () => crypto.randomUUID();
+const competitorChangedEvent = "intelligence:competitors-changed";
 const json = (
   method: string,
   body?: unknown,
@@ -140,6 +142,7 @@ function ConnectedCompetitors({
         );
       await reload();
       close();
+      window.dispatchEvent(new Event(competitorChangedEvent));
       notify(selected ? "Competitor saved" : "Competitor added");
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
@@ -165,6 +168,7 @@ function ConnectedCompetitors({
       );
       await reload();
       close();
+      window.dispatchEvent(new Event(competitorChangedEvent));
       notify("Competitor removed");
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
@@ -494,8 +498,10 @@ export function AudienceClient({
 function ConnectedRadar({ notify }: { notify: (message: string) => void }) {
   const { request } = useWorkspaceApi();
   const [snapshot, setSnapshot] = useState<{
+    generation: number;
     status: string;
     activeCompetitorCount: number;
+    newestRefresh: { id: string; state: string } | null;
     observations: Array<{
       id: string;
       excerpt: string;
@@ -508,7 +514,20 @@ function ConnectedRadar({ notify }: { notify: (message: string) => void }) {
   const [unavailableReasons, setUnavailableReasons] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const pollingStartedAt = useRef<{ id: string; startedAt: number } | null>(
+    null,
+  );
+  const refreshSequence = useRef(0);
+  const snapshotRef = useRef<typeof snapshot>(null);
+  const clearSnapshot = useCallback(() => {
+    snapshotRef.current = null;
+    setSnapshot(null);
+    setIds([]);
+    setReady(false);
+    setUnavailableReasons([]);
+  }, []);
   const refresh = useCallback(async () => {
+    const sequence = ++refreshSequence.current;
     setLoading(true);
     try {
       const [radar, competitors, capabilities] = await Promise.all([
@@ -526,6 +545,19 @@ function ConnectedRadar({ notify }: { notify: (message: string) => void }) {
           };
         }>("/api/intelligence/workspaces/:workspaceId/capabilities"),
       ]);
+      if (!radar) throw new Error("Radar snapshot is unavailable.");
+      if (sequence !== refreshSequence.current) return;
+      if (
+        snapshotRef.current &&
+        radar.generation < snapshotRef.current.generation
+      ) {
+        clearSnapshot();
+        setError(
+          "Radar returned an older workspace snapshot. Refresh to retry.",
+        );
+        return;
+      }
+      snapshotRef.current = radar;
       setSnapshot(radar);
       setIds(competitors.map((item) => item.id));
       setReady(
@@ -538,21 +570,51 @@ function ConnectedRadar({ notify }: { notify: (message: string) => void }) {
       setUnavailableReasons(capabilities.research.unavailableReasons);
       setError("");
     } catch (cause) {
+      if (sequence !== refreshSequence.current) return;
       if (cause instanceof Error && cause.name === "AbortError") return;
+      clearSnapshot();
       setError(
         cause instanceof Error ? cause.message : "Radar could not be loaded.",
       );
     } finally {
-      setLoading(false);
+      if (sequence === refreshSequence.current) setLoading(false);
     }
-  }, [request]);
+  }, [clearSnapshot, request]);
   useEffect(() => {
-    setSnapshot(null);
-    setIds([]);
+    refreshSequence.current++;
+    clearSnapshot();
     setReady(false);
     setUnavailableReasons([]);
     void refresh();
+  }, [clearSnapshot, refresh]);
+  useEffect(() => {
+    const interval = window.setInterval(() => void refresh(), 30_000);
+    const competitorChanged = () => void refresh();
+    window.addEventListener(competitorChangedEvent, competitorChanged);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener(competitorChangedEvent, competitorChanged);
+    };
   }, [refresh]);
+  useEffect(() => {
+    const state = snapshot?.newestRefresh?.state;
+    const jobId = snapshot?.newestRefresh?.id;
+    if (!jobId || (state !== "queued" && state !== "running")) {
+      pollingStartedAt.current = null;
+      return;
+    }
+    if (pollingStartedAt.current?.id !== jobId)
+      pollingStartedAt.current = { id: jobId, startedAt: Date.now() };
+    const startedAt = pollingStartedAt.current?.startedAt ?? Date.now();
+    const interval = window.setInterval(() => {
+      if (Date.now() - startedAt >= 30_000) {
+        window.clearInterval(interval);
+        return;
+      }
+      void refresh();
+    }, 3_000);
+    return () => window.clearInterval(interval);
+  }, [refresh, snapshot?.newestRefresh?.id, snapshot?.newestRefresh?.state]);
   const start = async () => {
     try {
       await request(
@@ -562,6 +624,8 @@ function ConnectedRadar({ notify }: { notify: (message: string) => void }) {
       notify("Competitor research queued");
       await refresh();
     } catch (cause) {
+      if (cause instanceof ApiError && [401, 403, 404].includes(cause.status))
+        clearSnapshot();
       setError(
         cause instanceof Error ? cause.message : "Research is unavailable.",
       );

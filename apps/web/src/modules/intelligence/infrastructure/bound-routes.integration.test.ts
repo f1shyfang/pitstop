@@ -77,10 +77,7 @@ describe.skipIf(!enabled)(
         await admin`select to_regclass('public.intelligence_competitors') as name`;
       if (!hasIntelligence[0]?.name) {
         const migration = await readFile(
-          resolve(
-            process.cwd(),
-            "src/modules/intelligence/infrastructure/migrations/0004_intelligence.sql",
-          ),
+          resolve(process.cwd(), "drizzle/0004_intelligence.sql"),
           "utf8",
         );
         await admin.unsafe(migration);
@@ -131,7 +128,7 @@ describe.skipIf(!enabled)(
         context,
       );
       const body = await first.json();
-      expect(first.status).toBe(201);
+      expect(first.status, JSON.stringify(body)).toBe(201);
       expect(first.headers.get("cache-control")).toContain("no-store");
       expect(body.data).toMatchObject({
         name: "Bound Route Brand",

@@ -9,7 +9,7 @@
     "format": "biome format --write .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "intelligence:worker": "tsx src/modules/intelligence/cli.ts",
+    "intelligence:worker": "node --conditions=react-server --import tsx src/modules/intelligence/cli.ts",
     "creative:runner": "node scripts/creative-runner.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
