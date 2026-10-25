@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
+import { access, chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadAppEnvironment } from './env.mjs'
@@ -16,6 +16,7 @@ loadAppEnvironment()
 const host = '127.0.0.1'
 const port = 3200
 const databaseUrl = `postgresql://mf@localhost:5432/test_slowlane_backend_20261025`
+const workspaceRoot = resolve(process.cwd(), '../..')
 const privateDir = resolve(process.cwd(), '.private')
 const attestationPath = resolve(privateDir, 'runtime-attestation.json')
 const invitationKeyPath = resolve(privateDir, `invitation-signing-key-${process.pid}.json`)
@@ -45,9 +46,16 @@ process.env.INVITATION_ACTIVE_KEY_ID = invitationKeyId
 process.env.INVITATION_DELIVERY = 'disabled'
 process.env.CLERK_WORKSPACE_INVITES_VERIFIED = 'false'
 
+try {
+	await access(resolve(workspaceRoot, 'apps/web/package.json'))
+} catch {
+	throw new Error('Could not verify apps/web/package.json from the E2E tools directory.')
+}
+
 const child = spawn('pnpm', ['--filter', '@repo/web', 'dev', '--', '--hostname', host, '--port', String(port)], {
 	stdio: ['inherit', 'pipe', 'pipe'],
 	env: process.env,
+	cwd: workspaceRoot,
 })
 let outputTail = ''
 let attested = false
@@ -88,7 +96,12 @@ child.on('exit', (code, signal) => {
 	clearTimeout(readyTimer)
 	rm(attestationPath, { force: true }).catch(() => undefined)
 	rm(invitationKeyPath, { force: true }).catch(() => undefined)
-	process.exitCode = code ?? (signal ? 1 : 0)
+	if (!attested) {
+		console.error('Local Next.js process exited before readiness; no E2E runner attestation was issued.')
+		process.exitCode = 1
+	} else {
+		process.exitCode = code ?? (signal ? 1 : 0)
+	}
 })
 for (const signal of ['SIGINT', 'SIGTERM']) {
 	process.on(signal, () => {
