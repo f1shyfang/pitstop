@@ -77,10 +77,9 @@ describe.skipIf(!testUrl)(
     });
 
     it("runs the repository concurrently on two PostgreSQL connections with exact idempotent replay", async () => {
-      const client = postgres(requireTestUrl(), { max: 2, idle_timeout: 1 });
+      const first = postgres(requireTestUrl(), { max: 1, idle_timeout: 1 });
+      const second = postgres(requireTestUrl(), { max: 1, idle_timeout: 1 });
       const schema = `planning_it_${randomUUID().replaceAll("-", "")}`;
-      const first = await client.reserve();
-      const second = await client.reserve();
       type QuerySession = Pick<typeof first, "unsafe">;
       const connection = (session: QuerySession): PlanningSqlConnection => ({
         async query<T>(statement: string, parameters: readonly unknown[] = []) {
@@ -95,46 +94,59 @@ describe.skipIf(!testUrl)(
       const key = randomUUID();
       try {
         await first.unsafe(`CREATE SCHEMA ${schema}`);
-        await first.unsafe(`SET search_path TO ${schema}`);
-        await second.unsafe(`SET search_path TO ${schema}`);
         const migration = await readFile(
           `${process.cwd()}/drizzle/0005_planning.sql`,
           "utf8",
         );
-        await first.unsafe(migration);
+        await first.begin(async (tx) => {
+          await tx.unsafe(`SET LOCAL search_path TO ${schema}`);
+          await tx.unsafe(migration);
+        });
         const [left, right] = await Promise.all([
-          first.begin((tx) =>
-            new PlanningPostgresRepository(connection(tx)).saveObjective({
-              workspaceId: workspace,
-              actorId: actor,
-              text: "One durable result",
-              expectedVersion: null,
-              idempotencyKey: key,
-            }),
-          ),
-          second.begin((tx) =>
-            new PlanningPostgresRepository(connection(tx)).saveObjective({
-              workspaceId: workspace,
-              actorId: actor,
-              text: "One durable result",
-              expectedVersion: null,
-              idempotencyKey: key,
-            }),
-          ),
+          first.begin(async (tx) => {
+            await tx.unsafe(`SET LOCAL search_path TO ${schema}`);
+            return new PlanningPostgresRepository(connection(tx)).saveObjective(
+              {
+                workspaceId: workspace,
+                actorId: actor,
+                text: "One durable result",
+                expectedVersion: null,
+                idempotencyKey: key,
+              },
+            );
+          }),
+          second.begin(async (tx) => {
+            await tx.unsafe(`SET LOCAL search_path TO ${schema}`);
+            return new PlanningPostgresRepository(connection(tx)).saveObjective(
+              {
+                workspaceId: workspace,
+                actorId: actor,
+                text: "One durable result",
+                expectedVersion: null,
+                idempotencyKey: key,
+              },
+            );
+          }),
         ]);
-        expect(left).toEqual(right);
-        const rows = await first<{ id: string }[]>`
-          SELECT id FROM planning_objectives WHERE workspace_id=${workspace}`;
+        expect(JSON.parse(JSON.stringify(right))).toEqual(
+          JSON.parse(JSON.stringify(left)),
+        );
+        const rows = await first.begin(async (tx) => {
+          await tx.unsafe(`SET LOCAL search_path TO ${schema}`);
+          return tx<{ id: string }[]>`
+            SELECT id FROM planning_objectives WHERE workspace_id=${workspace}`;
+        });
         expect(rows).toHaveLength(1);
         const unrelatedWorkspace = randomUUID();
-        const hidden = await first<{ id: string }[]>`
-          SELECT id FROM planning_objectives WHERE workspace_id=${unrelatedWorkspace}`;
+        const hidden = await first.begin(async (tx) => {
+          await tx.unsafe(`SET LOCAL search_path TO ${schema}`);
+          return tx<{ id: string }[]>`
+            SELECT id FROM planning_objectives WHERE workspace_id=${unrelatedWorkspace}`;
+        });
         expect(hidden).toHaveLength(0);
       } finally {
         await first.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-        first.release();
-        second.release();
-        await client.end();
+        await Promise.all([first.end(), second.end()]);
       }
     });
   },
