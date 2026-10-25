@@ -198,9 +198,10 @@ export function createPostgresPurchasePaymentRepository(
               sql`update billing_purchase_effects set state=${state},provider_effect_id=coalesce(${providerEffectId},provider_effect_id) where operation_id=${id} and request_id=${requestId}`,
             );
             await tx.execute(sql`
-              update billing_provider_outbox set state=${state === "confirmed" ? "completed" : state === "unknown" ? "retry" : "processing"},
-                lease_token=case when ${state === "confirmed" || state === "unknown"} then null else lease_token end,
-                lease_until=case when ${state === "confirmed" || state === "unknown"} then null else lease_until end
+              update billing_provider_outbox set state=${state === "confirmed" ? "completed" : state === "unknown" || state === "pending_verification" ? "retry" : "processing"},
+                available_at=case when ${state === "pending_verification"} then now()+interval '15 seconds' else available_at end,
+                lease_token=case when ${state === "confirmed" || state === "unknown" || state === "pending_verification"} then null else lease_token end,
+                lease_until=case when ${state === "confirmed" || state === "unknown" || state === "pending_verification"} then null else lease_until end
               where effect_key = (
                 select concat('purchase:',operation_id,':',kind,':',request_id)
                 from billing_purchase_effects where operation_id=${id} and request_id=${requestId}
@@ -227,6 +228,11 @@ export function createPostgresPurchasePaymentRepository(
               if (confirmed)
                 await tx.execute(sql`
                 update billing_purchase_payments set pending_refund_minor=greatest(0,pending_refund_minor-${confirmed.amount_minor}) where operation_id=${id}`);
+              if (confirmed)
+                await tx.execute(sql`
+                  update billing_provider_outbox set state='completed',lease_token=null,lease_until=null
+                  where effect_key=(select concat('purchase:',operation_id,':refund:',request_id)
+                    from billing_purchase_effects where operation_id=${id} and provider_effect_id=${receipt.id})`);
             }
           },
         };

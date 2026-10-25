@@ -440,7 +440,7 @@ export async function issueConfiguredActionQuoteInTransaction<
     await tx.execute(sql`
       insert into billing_quotes(account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at)
       values(${scope.accountId},${context.workspaceId},${scope.linkId},${context.actorId},${input.action},${inputHash},
-        ${subscription.catalog_version},${units.toString()},${expiresAt})
+        ${subscription.catalog_version},${units.toString()},${expiresAt.toISOString()}::timestamptz)
       returning id
     `),
   )[0];

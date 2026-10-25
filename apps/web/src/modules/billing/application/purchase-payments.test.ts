@@ -66,6 +66,7 @@ function setup(
   },
   proofOverride: Record<string, unknown> = {},
   failFirstCaptureSave = false,
+  includeOrderAuthority = true,
 ) {
   let currentProviderState = providerState;
   let captureCount = 0;
@@ -86,6 +87,7 @@ function setup(
   } | null = null;
   let checkoutUrl: string | null = null;
   let refundCapacity = true;
+  let checkoutCount = 0;
   let failedCaptureSave = false;
   let lostCaptureResponse = false;
   const tx: PurchasePaymentTx = {
@@ -163,10 +165,13 @@ function setup(
       },
     },
     provider: {
-      createCheckout: async () => ({
-        url: "https://checkout.stripe.com/c/pay/test",
-        paymentId: "cs_test_1",
-      }),
+      createCheckout: async () => {
+        checkoutCount += 1;
+        return {
+          url: "https://checkout.stripe.com/c/pay/test",
+          paymentId: "cs_test_1",
+        };
+      },
       retrieve: async () => currentProviderState,
       cancel: async () => {},
       refund: async () => {
@@ -198,6 +203,20 @@ function setup(
       )
         throw new BillingError("FORBIDDEN", "Purchase is outside order origin");
     },
+    ...(includeOrderAuthority
+      ? {
+          purchaseOrderAuthority: {
+            verifyPersistedOrder: async (_tx, input) => ({
+              verified: true as const,
+              operationId: input.operationId,
+              workspaceId: input.workspaceId,
+              orderId: input.orderId,
+              amountMinor: input.amountMinor,
+              currency: input.currency,
+            }),
+          },
+        }
+      : {}),
     supplierEvidence: {
       verifyDeliveredOrder: async (_tx, input) =>
         ({
@@ -222,10 +241,20 @@ function setup(
       nowValue = value;
     },
     getRefundCount: () => refundCount,
+    getCheckoutCount: () => checkoutCount,
   };
 }
 
 describe("Provisioning purchase payment contracts", () => {
+  it("fails closed before persisting or calling Stripe without persisted order authority", async () => {
+    const unbound = setup(undefined, {}, false, false);
+    await expect(
+      unbound.actions.createPurchaseCheckout(context, binding),
+    ).rejects.toMatchObject({ code: "CONFIGURATION_UNAVAILABLE" });
+    expect(unbound.getEvidence()).toBeNull();
+    expect(unbound.getCheckoutCount()).toBe(0);
+  });
+
   it("binds an operation UUID immutably to order, workspace, amount, and currency", async () => {
     const { actions } = setup();
     const created = await actions.createPurchaseCheckout(context, binding);
@@ -496,14 +525,6 @@ describe("Provisioning purchase payment contracts", () => {
       context,
       binding.operationId,
     );
-    await paid.actions.refundPurchasePayment(context, {
-      operationId: binding.operationId,
-      expectedVersion: evidence.version,
-      requestId: "aged-refund-replay",
-      refundMinor: "100",
-    });
-    paid.setNow(new Date("2026-10-25T01:00:00.000Z"));
-    await paid.actions.lookupPurchasePayment(context, binding.operationId);
     await expect(
       paid.actions.refundPurchasePayment(context, {
         operationId: binding.operationId,
@@ -511,7 +532,24 @@ describe("Provisioning purchase payment contracts", () => {
         requestId: "aged-refund-replay",
         refundMinor: "100",
       }),
-    ).rejects.toMatchObject({ code: "RECONCILIATION_PENDING" });
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof BillingError &&
+        error.code === "RECONCILIATION_PENDING",
+    );
+    paid.setNow(new Date("2026-10-25T01:00:00.000Z"));
+    await paid.actions.lookupPurchasePayment(context, binding.operationId);
+    const agedRetry = paid.actions.refundPurchasePayment(context, {
+      operationId: binding.operationId,
+      expectedVersion: evidence.version,
+      requestId: "aged-refund-replay",
+      refundMinor: "100",
+    });
+    await expect(agedRetry).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof BillingError &&
+        error.code === "RECONCILIATION_PENDING",
+    );
     expect(paid.getRefundCount()).toBe(1);
   });
 
