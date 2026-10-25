@@ -18,6 +18,9 @@ route only.
   checkpoint. CRUD, evidence correction/redaction, insight create/edit/accept/
   archive, audiences, research acceptance/status/cancel, capabilities, Radar,
   and the internal worker route have handler/repository implementations.
+- Audit action definitions are registered idempotently on runtime module
+  initialization through Identity's module-local registry; no cross-module
+  global boolean suppresses registration after a module reload.
 - Research acceptance uses metadata-only receipts and semantic active-job
   deduplication before reservation. Workers revalidate target versions,
   workspace generation and provider configuration at claim and fenced result
@@ -82,6 +85,11 @@ single-session PGlite 18.6 test service:
   non-database client/idempotency/worker unit suites passed **16 tests across
   3 files**. `pnpm exec tsc --noEmit`, scoped Intelligence Biome and
   `git diff --check` also passed on that tree.
+- Audit module-reset regression passed **1 test**. It reloads the Intelligence
+  runtime and the mocked Identity audit module registry while a legacy global
+  flag is set, then verifies the fresh registry contains the action before
+  append. This is a plausible contributor to the bound-route 500, not proof
+  that the first-post failure is fixed; root must rerun the actual route.
 - `pnpm exec biome check src/modules/intelligence
   src/components/fastlane/brand.tsx src/components/fastlane/extras.tsx` passed
   with one warning at the existing `brand.tsx:452` `<img>` usage. Intelligence

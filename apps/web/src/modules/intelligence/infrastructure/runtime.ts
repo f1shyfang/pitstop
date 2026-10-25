@@ -10,82 +10,76 @@ import {
 } from "./drizzle-repository";
 import { researchProviderConfigRevision } from "./provider-config";
 
-const auditGlobal = globalThis as typeof globalThis & {
-  __intelligenceAuditActionsRegistered?: boolean;
-};
-if (!auditGlobal.__intelligenceAuditActionsRegistered) {
-  registerAuditActions("intelligence", {
-    "competitor.created": {
-      targetType: "competitor",
-      metadata: { outcome: { kind: "enum", values: ["created"] } },
-    },
-    "competitor.updated": {
-      targetType: "competitor",
-      metadata: { outcome: { kind: "enum", values: ["updated"] } },
-    },
-    "competitor.archived": {
-      targetType: "competitor",
-      metadata: { outcome: { kind: "enum", values: ["archived"] } },
-    },
-    "audience.replaced": {
-      targetType: "audience_set",
-      metadata: { outcome: { kind: "enum", values: ["replaced"] } },
-    },
-    "evidence.created": {
-      targetType: "evidence",
-      metadata: { outcome: { kind: "enum", values: ["created"] } },
-    },
-    "evidence.corrected": {
-      targetType: "evidence",
-      metadata: { outcome: { kind: "enum", values: ["corrected"] } },
-    },
-    "evidence.redacted": {
-      targetType: "evidence",
-      metadata: { outcome: { kind: "enum", values: ["redacted"] } },
-    },
-    "insight.created": {
-      targetType: "insight",
-      metadata: { outcome: { kind: "enum", values: ["created"] } },
-    },
-    "insight.edited": {
-      targetType: "insight",
-      metadata: { outcome: { kind: "enum", values: ["edited"] } },
-    },
-    "insight.accepted": {
-      targetType: "insight",
-      metadata: { outcome: { kind: "enum", values: ["accepted"] } },
-    },
-    "insight.archived": {
-      targetType: "insight",
-      metadata: { outcome: { kind: "enum", values: ["archived"] } },
-    },
-    "research.queued": {
-      targetType: "research_job",
-      metadata: { outcome: { kind: "enum", values: ["queued"] } },
-    },
-    "research.cancelled": {
-      targetType: "research_job",
-      metadata: { outcome: { kind: "enum", values: ["cancelled"] } },
-    },
-    "research.succeeded": {
-      targetType: "research_job",
-      metadata: { outcome: { kind: "enum", values: ["succeeded"] } },
-    },
-    "research.partial": {
-      targetType: "research_job",
-      metadata: { outcome: { kind: "enum", values: ["partial"] } },
-    },
-    "research.failed": {
-      targetType: "research_job",
-      metadata: { outcome: { kind: "enum", values: ["failed"] } },
-    },
-    "research.invalidation_delivered": {
-      targetType: "invalidation_event",
-      metadata: { outcome: { kind: "enum", values: ["delivered"] } },
-    },
-  });
-  auditGlobal.__intelligenceAuditActionsRegistered = true;
-}
+registerAuditActions("intelligence", {
+  "competitor.created": {
+    targetType: "competitor",
+    metadata: { outcome: { kind: "enum", values: ["created"] } },
+  },
+  "competitor.updated": {
+    targetType: "competitor",
+    metadata: { outcome: { kind: "enum", values: ["updated"] } },
+  },
+  "competitor.archived": {
+    targetType: "competitor",
+    metadata: { outcome: { kind: "enum", values: ["archived"] } },
+  },
+  "audience.replaced": {
+    targetType: "audience_set",
+    metadata: { outcome: { kind: "enum", values: ["replaced"] } },
+  },
+  "evidence.created": {
+    targetType: "evidence",
+    metadata: { outcome: { kind: "enum", values: ["created"] } },
+  },
+  "evidence.corrected": {
+    targetType: "evidence",
+    metadata: { outcome: { kind: "enum", values: ["corrected"] } },
+  },
+  "evidence.redacted": {
+    targetType: "evidence",
+    metadata: { outcome: { kind: "enum", values: ["redacted"] } },
+  },
+  "insight.created": {
+    targetType: "insight",
+    metadata: { outcome: { kind: "enum", values: ["created"] } },
+  },
+  "insight.edited": {
+    targetType: "insight",
+    metadata: { outcome: { kind: "enum", values: ["edited"] } },
+  },
+  "insight.accepted": {
+    targetType: "insight",
+    metadata: { outcome: { kind: "enum", values: ["accepted"] } },
+  },
+  "insight.archived": {
+    targetType: "insight",
+    metadata: { outcome: { kind: "enum", values: ["archived"] } },
+  },
+  "research.queued": {
+    targetType: "research_job",
+    metadata: { outcome: { kind: "enum", values: ["queued"] } },
+  },
+  "research.cancelled": {
+    targetType: "research_job",
+    metadata: { outcome: { kind: "enum", values: ["cancelled"] } },
+  },
+  "research.succeeded": {
+    targetType: "research_job",
+    metadata: { outcome: { kind: "enum", values: ["succeeded"] } },
+  },
+  "research.partial": {
+    targetType: "research_job",
+    metadata: { outcome: { kind: "enum", values: ["partial"] } },
+  },
+  "research.failed": {
+    targetType: "research_job",
+    metadata: { outcome: { kind: "enum", values: ["failed"] } },
+  },
+  "research.invalidation_delivered": {
+    targetType: "invalidation_event",
+    metadata: { outcome: { kind: "enum", values: ["delivered"] } },
+  },
+});
 
 /** Production composition uses Identity's verified actor, workspace fence, and transaction. */
 export function getIntelligenceRuntime(): IntelligenceRuntime | null {

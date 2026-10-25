@@ -14,6 +14,18 @@ not independently introspectable. Independent closure review is still pending.
 | INT-CODE-06 P1 | Addressed in code; fresh review pending | `presentation/client.tsx:ConnectedRadar` refreshes generation/content at a bounded 30-second interval, polls queued/running jobs every 3 seconds for no more than 30 seconds, listens for competitor mutations, and cleans timers/listeners on workspace change or unmount. A monotonically increasing request sequence rejects older same-workspace responses; returned generations cannot go backwards. The current request failure path clears excerpts, competitor IDs and activation readiness. Client integration tests use the real `WorkspaceProvider` and mock only Clerk/HTTP: active polling to terminal, mutation-triggered refresh, late workspace-A response suppression, revoked access clears content/disables research, and an older pre-redaction same-workspace response cannot restore its excerpt. |
 | INT-CODE-07 P2 | Addressed in code; fresh review pending | `presentation/handlers.ts` rejects trusted `reserve(...).billable === false` with `nonbillable_research_not_supported` before durable enqueue; the enclosing transaction rolls back. No free provider tier is guessed. `contract-requests.md` records this normalized port contract. PGlite DB regression toggles the trusted Billing test port to false and verifies the request fails with `503` and no job row is inserted. The test port records the reserve call outside SQL transaction scope; no capture/dispatch path can run because there is no queued job. |
 
+## Additional closure delta
+
+Root identified a plausible module-reload failure mode for the previously
+reported bound-route 500: a global registration boolean could outlive the
+module-local Identity audit action map. `infrastructure/runtime.ts` now calls
+Identity's idempotent `registerAuditActions` every time the runtime module
+initializes. `infrastructure/runtime.audit-registration.test.ts` simulates a
+module reload with the legacy global flag set and verifies the new registry
+accepts an Intelligence append (**1 passed**). This source finding is fixed,
+but the bound-route 500 remains unconfirmed until the current route test is
+rerun with its diagnostic response assertion.
+
 ## Verification scope
 
 - Combined Intelligence database, idempotency, provider, worker lifecycle and
