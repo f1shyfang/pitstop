@@ -1,5 +1,15 @@
 # Root independent review ledger
 
+## Identity 56194fa re-review
+
+Sol6.1 medium confirmed expired-lease recovery starvation closed and actual CLI import/pool cleanup source acceptable. New P2s relayed: removed-requester cancellation does not increment processed limit; settings mutation/pagination catches publish stale workspace errors and forms survive workspace switch; Identity shell deletes Billing-owned sidebar indicators. Source closure remains open on these until Luna fixes and Sol re-review. Root native5tests=4pass/1fixture-lifetime failure, separately recorded.
+
+## Actual signed-in browser execution
+
+Root created isolated detached /tmp/slowlane-identity-browser-c5ebf85 with real installed deps and only verified Clerk TEST keys plus explicit local DB config. Real migrations passed to local test_slowlane_backend_20261025. App launcher defects discovered by execution (nested package cwd, pnpm12 separator forwarding) fixed by Luna and independently reviewed Sol; latest launcher uses explicit workspace-root cwd and exec next dev. First actual app request failed due NextURL loopback normalization plus Clerk rewrite self-proxy. Luna isolated temporary skipProxyUrlNormalize:true experiment changed same curl timeout/500 to200; Identity parent owns reviewed final source fix. Main root app source was not modified.
+
+Clerk TEST synthetic setup/cleanup passed on each attempt; three actual backend journeys have not passed yet. Broad Continue selector fixed/reviewed after real UI showed social buttons. Next attempt stopped at Clerk client-trust email verification; following official clerk-testing guidance, Luna is updating synthetic addresses to +clerk_test and handling fixed424242 code without email delivery or auth policy changes. No authenticated backend journey pass is claimed.
+
 ## Identity c5ebf85 source re-review
 
 Sol6.1 medium identity_checkpoint_review closed both remaining2fe findings: bootstrap preference concurrency and authorized empty member page. Audit UUID/integer rules, bounded binary guards and reviewed browser isolation deltas had no confirmed defects. New P2: disabled-provider queued attempts remain queued and can indefinitely starve newer expired-started lease recovery under oldest-first limited candidate selection; relayed prioritize/separate recovery pass plus repeated-run regression. Native fallback fixture expectation defect independently confirmed, matching root failed test.

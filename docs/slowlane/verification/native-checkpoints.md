@@ -36,6 +36,12 @@ Separate exact pinned extracted non-native Planning run: nine files,18tests pass
 
 Planning365df6c rerun: reserved-connection issue fixed, both native tests execute; schema passes but actual concurrent repository replay fails exact acknowledgement shape. Fresh result is an object, replay is a JSON string containing the object. Root relayed production idempotency JSON serialization/decoding investigation, retaining exact response assertion. No concurrency pass claimed.
 
+Planning18d26e2 rerun:2native tests executed,2passed. Actual concurrent repository calls return identical complete object acknowledgements and one durable row. Schema/tenant FK/version checks pass. Native checkpoint failure and replay shape issue closed at this pin; unfinished worker JSON/composition/acceptance integration/final domain review remain separate.
+
+## Identity 56194fa native checkpoint
+
+Five native tests executed:4passed,1failed. Production bootstrap/PATCH concurrency now passes after fixture isolation. New busy-workspace runner test fails its followup because finally restores INTERNAL_JOB_TOKEN/SCOPES before a subsequent serviceCapabilityForCli call350. Initial busy/free workspace assertions executed successfully; root relayed fixture-lifetime correction. No full suite pass claimed.
+
 ## Billing 7ecb09d native checkpoint
 
 Exact credit-ledger.postgres.integration.test.ts and0010_billing.sql ran on PostgreSQL18.6 in an isolated random schema in task-owned localhost slowlane_backend_20261025. One test executed, one passed. Independent real connections competed for insufficient credits; one reservation won and one rejected, resulting lot available3/reserved7; cross-workspace replay conflict rejected. Authorization port is stubbed in this test, so production authorization/composition is not proven. Quota, payments, projections, UI and final independent review remain separate obligations. Root relayed the precise result to Billing.
@@ -47,3 +53,5 @@ Refreshed detached verification worktree and installed frozen dependencies succe
 ## Advertising 90203f8 deterministic checkpoint
 
 Exact extracted published module:5files,39tests passed using installed dependencies. This is deterministic draft evidence, not native composition, live provider or whole UI verification. Ongoing domain review/fixes remain required.
+
+Advertising6db41eb native checkpoint: exact operations-native.test.ts plus0008migration, PostgreSQL18.6 isolated random schema, explicit localhost TEST_DATABASE_URL and TEST_DATABASE_NAME. One executed/one passed. Real independent sessions serialize claims; lease renewal and dispatching transition work; stale worker/fence late result rejected. Fixture uses workspace lock, not full production actor authorization. Vault/media bindings, UI, provider composition and final review remain separate.
