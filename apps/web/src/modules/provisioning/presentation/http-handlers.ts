@@ -195,6 +195,12 @@ export function createProvisioningHttpHandlers(
 								"Purchase authorization is not configured for this service.",
 								503,
 							);
+						if (!dependencies.supplier.isConfigured())
+							throw new ProvisioningError(
+								"provider_unavailable",
+								"Supplier integration is not configured.",
+								503,
+							);
 						const orderId = stableOperationId(
 							`${actor.workspaceId}:${actor.actorId}:order:${idempotencyKey}`,
 						);

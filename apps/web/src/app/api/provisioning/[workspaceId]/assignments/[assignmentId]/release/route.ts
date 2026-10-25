@@ -1,9 +1,14 @@
-import { unavailableProvisioningResponse } from "@/modules/provisioning/presentation/http-handlers";
+import {
+	getProvisioningHandlers,
+	provisioningIdentityRoute,
+} from "@/modules/provisioning/presentation/runtime";
 
 export async function POST(
-	_request: Request,
+	request: Request,
 	context: { params: Promise<{ workspaceId: string; assignmentId: string }> },
 ) {
-	await context.params;
-	return unavailableProvisioningResponse();
+	const { workspaceId, assignmentId } = await context.params;
+	return provisioningIdentityRoute((req) =>
+		getProvisioningHandlers().releaseAssignment(req, workspaceId, assignmentId),
+	)(request);
 }

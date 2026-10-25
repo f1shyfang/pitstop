@@ -25,6 +25,14 @@ import { createProvisioningHttpHandlers } from "./http-handlers";
 
 function configuredSupplier(): SupplierPort {
 	return {
+		isConfigured: () => {
+			try {
+				supplierFromEnvironment();
+				return true;
+			} catch {
+				return false;
+			}
+		},
 		listOffers: (input) => supplierFromEnvironment().listOffers(input),
 		submitOrder: (input) => supplierFromEnvironment().submitOrder(input),
 		cancelOrder: (input) => supplierFromEnvironment().cancelOrder(input),
@@ -141,7 +149,7 @@ export async function runProvisioningJobs(request: Request, raw: unknown) {
 	const { maxJobs, leaseMilliseconds } = parseRunnerRequest(raw);
 	const db = getDb();
 	const store = createDrizzleProvisioningRunnerStore(db, (job, run) =>
-		withServiceWorkspaceMutation(capability, job, "member", (tx) => run(tx)),
+		withServiceWorkspaceMutation(capability, job, "owner", (tx) => run(tx)),
 	);
 	return runProvisioningJobBatch({
 		store,

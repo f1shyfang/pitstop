@@ -4,6 +4,7 @@ import {
 	asc,
 	desc,
 	eq,
+	exists,
 	gt,
 	inArray,
 	isNotNull,
@@ -12,8 +13,10 @@ import {
 	lte,
 	ne,
 	or,
+	sql,
 } from "drizzle-orm";
 import { type AppDb, type AppTx, getDb } from "@/lib/db";
+import { identityMemberships, identityWorkspaces } from "@/lib/db/schema";
 import type { ProvisioningRepository } from "../application/ports";
 import type {
 	ProvisioningJob,
@@ -901,6 +904,34 @@ export function createDrizzleProvisioningRunnerStore(
 							lte(provisioningOutbox.nextAttemptAt, now),
 						),
 						isNotNull(provisioningOutbox.orderId),
+						exists(
+							db
+								.select({ id: provisioningOrders.id })
+								.from(provisioningOrders)
+								.innerJoin(
+									identityWorkspaces,
+									and(
+										eq(identityWorkspaces.id, provisioningOutbox.workspaceId),
+										sql`${identityWorkspaces.ownerUserId}::text = ${provisioningOrders.creatorActorId}`,
+									),
+								)
+								.innerJoin(
+									identityMemberships,
+									and(
+										eq(identityMemberships.workspaceId, identityWorkspaces.id),
+										sql`${identityMemberships.userId}::text = ${provisioningOrders.creatorActorId}`,
+									),
+								)
+								.where(
+									and(
+										eq(provisioningOrders.id, provisioningOutbox.orderId),
+										eq(
+											provisioningOrders.workspaceId,
+											provisioningOutbox.workspaceId,
+										),
+									),
+								),
+						),
 						inArray(provisioningOutbox.topic, [
 							"provisioning.payment.reserve",
 							"provisioning.payment.lookup",
@@ -934,308 +965,316 @@ export function createDrizzleProvisioningRunnerStore(
 					)
 					.limit(1);
 				if (!candidateOrder) continue;
-				const claimed = await withWorkspaceMutation(
-					{
-						workspaceId: candidate.workspaceId,
-						initiatorUserId: candidateOrder.creatorActorId,
-					},
-					async (tx) => {
-						const [order] = await tx
-							.select()
-							.from(provisioningOrders)
-							.where(
-								and(
-									eq(provisioningOrders.id, orderId),
-									eq(provisioningOrders.workspaceId, candidate.workspaceId),
-								),
-							)
-							.for("update")
-							.limit(1);
-						const [operation] = await tx
-							.select()
-							.from(provisioningOperations)
-							.where(eq(provisioningOperations.operationId, operationId))
-							.for("update")
-							.limit(1);
-						const [outbox] = await tx
-							.select()
-							.from(provisioningOutbox)
-							.where(eq(provisioningOutbox.id, candidate.id))
-							.for("update", { skipLocked: true })
-							.limit(1);
-						if (
-							!order ||
-							!operation ||
-							!outbox ||
-							outbox.status === "delivered" ||
-							outbox.status === "dead_letter"
-						)
-							return null;
-						if (
-							operation.leaseUntil &&
-							operation.leaseUntil > now &&
-							operation.leaseOwner !== workerId
-						)
-							return null;
-
-						if (
-							operation.dispatchStatus === "dispatching" &&
-							operation.leaseUntil &&
-							operation.leaseUntil <= now
-						) {
-							await markOperationUnknown(
-								tx,
-								order,
-								operation,
-								outbox,
-								now,
-								"worker lease expired; outcome requires lookup",
-							);
-							return null;
-						}
-						if (operation.dispatchStatus === "failed") {
-							await tx
-								.update(provisioningOutbox)
-								.set({
-									status: "dead_letter",
-									deliveredAt: now,
-									leaseOwner: null,
-									leaseUntil: null,
-								})
-								.where(eq(provisioningOutbox.id, outbox.id));
-							return null;
-						}
-						if (
-							operation.dispatchStatus === "confirmed" &&
-							candidate.topic !== "provisioning.supplier.lookup"
-						) {
-							await finishOutbox(tx, outbox.id);
-							return null;
-						}
-						if (
-							["unknown", "dispatching"].includes(operation.dispatchStatus) &&
-							candidate.topic.includes("supplier.submit")
-						) {
-							await tx
-								.update(provisioningOutbox)
-								.set({
-									topic: "provisioning.supplier.lookup",
-									status: "pending",
-									nextAttemptAt: new Date(
-										now.getTime() + retryDelay(operation.attempts),
+				let claimed: ProvisioningJob | null;
+				try {
+					claimed = await withWorkspaceMutation(
+						{
+							workspaceId: candidate.workspaceId,
+							initiatorUserId: candidateOrder.creatorActorId,
+						},
+						async (tx) => {
+							const [order] = await tx
+								.select()
+								.from(provisioningOrders)
+								.where(
+									and(
+										eq(provisioningOrders.id, orderId),
+										eq(provisioningOrders.workspaceId, candidate.workspaceId),
 									),
-									leaseOwner: null,
-									leaseUntil: null,
-								})
-								.where(eq(provisioningOutbox.id, outbox.id));
-							return null;
-						}
-
-						const isLookup = candidate.topic === "provisioning.supplier.lookup";
-						if (
-							operation.dispatchStatus !== "queued" &&
-							operation.dispatchStatus !== "unknown" &&
-							!(isLookup && operation.dispatchStatus === "confirmed")
-						)
-							return null;
-						if (
-							order.cancelRequestedAt &&
-							candidate.topic.includes("supplier.submit")
-						) {
-							await tx
-								.update(provisioningOperations)
-								.set({ dispatchStatus: "failed", updatedAt: now })
-								.where(eq(provisioningOperations.id, operation.id));
-							await tx
-								.update(provisioningOutbox)
-								.set({ status: "delivered", deliveredAt: now })
-								.where(eq(provisioningOutbox.id, outbox.id));
-							return null;
-						}
-						if (
-							candidate.topic.includes("supplier.submit") &&
-							(!order.billingAuthorizationRef ||
-								!order.billingAuthorizationExpiresAt ||
-								order.billingAuthorizationExpiresAt <= now ||
-								order.fulfillment !== "pending" ||
-								order.recovery !== "clear")
-						) {
-							await tx
-								.update(provisioningOrders)
-								.set({ recovery: "reconciliation_required", updatedAt: now })
-								.where(eq(provisioningOrders.id, order.id));
-							await tx
-								.update(provisioningOutbox)
-								.set({ status: "dead_letter", deliveredAt: now })
-								.where(eq(provisioningOutbox.id, outbox.id));
+								)
+								.for("update")
+								.limit(1);
+							const [operation] = await tx
+								.select()
+								.from(provisioningOperations)
+								.where(eq(provisioningOperations.operationId, operationId))
+								.for("update")
+								.limit(1);
+							const [outbox] = await tx
+								.select()
+								.from(provisioningOutbox)
+								.where(eq(provisioningOutbox.id, candidate.id))
+								.for("update", { skipLocked: true })
+								.limit(1);
 							if (
-								order.billingAuthorizationRef &&
-								order.billingAuthorizationExpiresAt &&
-								order.billingAuthorizationExpiresAt <= now
+								!order ||
+								!operation ||
+								!outbox ||
+								outbox.status === "delivered" ||
+								outbox.status === "dead_letter"
 							)
-								await queuePaymentCancellation(
+								return null;
+							if (
+								operation.leaseUntil &&
+								operation.leaseUntil > now &&
+								operation.leaseOwner !== workerId
+							)
+								return null;
+
+							if (
+								operation.dispatchStatus === "dispatching" &&
+								operation.leaseUntil &&
+								operation.leaseUntil <= now
+							) {
+								await markOperationUnknown(
 									tx,
 									order,
-									order.billingAuthorizationRef,
+									operation,
+									outbox,
+									now,
+									"worker lease expired; outcome requires lookup",
 								);
-							return null;
-						}
-						if (candidate.topic.includes("supplier.submit")) {
-							const [offer] = await tx
-								.select()
-								.from(provisioningOffers)
-								.where(eq(provisioningOffers.id, order.offerId))
-								.limit(1);
-							let reservationValid = true;
-							if (offer?.availabilityMode === "local") {
-								const [reservation] = await tx
-									.select()
-									.from(provisioningReservations)
-									.where(
-										and(
-											eq(provisioningReservations.orderId, order.id),
-											eq(
-												provisioningReservations.workspaceId,
-												order.workspaceId,
-											),
-											isNull(provisioningReservations.releasedAt),
-											gt(provisioningReservations.expiresAt, now),
-										),
-									)
-									.for("update")
-									.limit(1);
-								reservationValid = Boolean(reservation);
+								return null;
 							}
-							try {
-								assertDispatchEligible({
-									order: mapOrder(order),
-									operationStatus: operation.dispatchStatus,
-									hasBillingAuthorization: Boolean(
-										order.billingAuthorizationRef,
-									),
-									reservationValid,
-								});
-							} catch {
+							if (operation.dispatchStatus === "failed") {
+								await tx
+									.update(provisioningOutbox)
+									.set({
+										status: "dead_letter",
+										deliveredAt: now,
+										leaseOwner: null,
+										leaseUntil: null,
+									})
+									.where(eq(provisioningOutbox.id, outbox.id));
+								return null;
+							}
+							if (
+								operation.dispatchStatus === "confirmed" &&
+								candidate.topic !== "provisioning.supplier.lookup"
+							) {
+								await finishOutbox(tx, outbox.id);
+								return null;
+							}
+							if (
+								["unknown", "dispatching"].includes(operation.dispatchStatus) &&
+								candidate.topic.includes("supplier.submit")
+							) {
+								await tx
+									.update(provisioningOutbox)
+									.set({
+										topic: "provisioning.supplier.lookup",
+										status: "pending",
+										nextAttemptAt: new Date(
+											now.getTime() + retryDelay(operation.attempts),
+										),
+										leaseOwner: null,
+										leaseUntil: null,
+									})
+									.where(eq(provisioningOutbox.id, outbox.id));
+								return null;
+							}
+
+							const isLookup =
+								candidate.topic === "provisioning.supplier.lookup";
+							if (
+								operation.dispatchStatus !== "queued" &&
+								operation.dispatchStatus !== "unknown" &&
+								!(isLookup && operation.dispatchStatus === "confirmed")
+							)
+								return null;
+							if (
+								order.cancelRequestedAt &&
+								candidate.topic.includes("supplier.submit")
+							) {
+								await tx
+									.update(provisioningOperations)
+									.set({ dispatchStatus: "failed", updatedAt: now })
+									.where(eq(provisioningOperations.id, operation.id));
+								await tx
+									.update(provisioningOutbox)
+									.set({ status: "delivered", deliveredAt: now })
+									.where(eq(provisioningOutbox.id, outbox.id));
+								return null;
+							}
+							if (
+								candidate.topic.includes("supplier.submit") &&
+								(!order.billingAuthorizationRef ||
+									!order.billingAuthorizationExpiresAt ||
+									order.billingAuthorizationExpiresAt <= now ||
+									order.fulfillment !== "pending" ||
+									order.recovery !== "clear")
+							) {
 								await tx
 									.update(provisioningOrders)
 									.set({ recovery: "reconciliation_required", updatedAt: now })
 									.where(eq(provisioningOrders.id, order.id));
 								await tx
-									.update(provisioningOperations)
-									.set({ dispatchStatus: "failed", updatedAt: now })
-									.where(eq(provisioningOperations.id, operation.id));
-								await tx
 									.update(provisioningOutbox)
 									.set({ status: "dead_letter", deliveredAt: now })
 									.where(eq(provisioningOutbox.id, outbox.id));
+								if (
+									order.billingAuthorizationRef &&
+									order.billingAuthorizationExpiresAt &&
+									order.billingAuthorizationExpiresAt <= now
+								)
+									await queuePaymentCancellation(
+										tx,
+										order,
+										order.billingAuthorizationRef,
+									);
 								return null;
 							}
-						}
-						if (
-							candidate.topic.includes("payment.reserve") &&
-							(order.cancelRequestedAt || order.fulfillment !== "pending")
-						) {
-							await tx
-								.update(provisioningOperations)
-								.set({ dispatchStatus: "failed", updatedAt: now })
-								.where(eq(provisioningOperations.id, operation.id));
-							await tx
-								.update(provisioningOutbox)
-								.set({ status: "delivered", deliveredAt: now })
-								.where(eq(provisioningOutbox.id, outbox.id));
-							return null;
-						}
-						if (candidate.topic === "provisioning.payment.capture") {
-							const [deliveredUnit] = await tx
-								.select({ id: provisioningUnits.id })
-								.from(provisioningUnits)
-								.where(
-									and(
-										eq(provisioningUnits.originOrderId, order.id),
-										eq(provisioningUnits.state, "delivered"),
-									),
-								)
-								.limit(1);
+							if (candidate.topic.includes("supplier.submit")) {
+								let reservationValid = true;
+								const quoteAvailability = order.quoteSnapshot.availabilityMode;
+								if (quoteAvailability === "local") {
+									const [reservation] = await tx
+										.select()
+										.from(provisioningReservations)
+										.where(
+											and(
+												eq(provisioningReservations.orderId, order.id),
+												eq(
+													provisioningReservations.workspaceId,
+													order.workspaceId,
+												),
+												isNull(provisioningReservations.releasedAt),
+												gt(provisioningReservations.expiresAt, now),
+											),
+										)
+										.for("update")
+										.limit(1);
+									reservationValid = Boolean(reservation);
+								} else if (quoteAvailability !== "indicative") {
+									reservationValid = false;
+								}
+								try {
+									assertDispatchEligible({
+										order: mapOrder(order),
+										operationStatus: operation.dispatchStatus,
+										hasBillingAuthorization: Boolean(
+											order.billingAuthorizationRef,
+										),
+										reservationValid,
+									});
+								} catch {
+									await tx
+										.update(provisioningOrders)
+										.set({
+											recovery: "reconciliation_required",
+											updatedAt: now,
+										})
+										.where(eq(provisioningOrders.id, order.id));
+									await tx
+										.update(provisioningOperations)
+										.set({ dispatchStatus: "failed", updatedAt: now })
+										.where(eq(provisioningOperations.id, operation.id));
+									await tx
+										.update(provisioningOutbox)
+										.set({ status: "dead_letter", deliveredAt: now })
+										.where(eq(provisioningOutbox.id, outbox.id));
+									return null;
+								}
+							}
 							if (
-								order.fulfillment !== "fulfilled" ||
-								order.recovery !== "clear" ||
-								!deliveredUnit ||
-								!order.billingAuthorizationExpiresAt ||
-								order.billingAuthorizationExpiresAt <= now
+								candidate.topic.includes("payment.reserve") &&
+								(order.cancelRequestedAt || order.fulfillment !== "pending")
 							) {
 								await tx
-									.update(provisioningOrders)
-									.set({
-										recovery: "reconciliation_required",
-										version: order.version + 1,
-										updatedAt: now,
-									})
-									.where(eq(provisioningOrders.id, order.id));
-								await tx
 									.update(provisioningOperations)
 									.set({ dispatchStatus: "failed", updatedAt: now })
 									.where(eq(provisioningOperations.id, operation.id));
 								await tx
 									.update(provisioningOutbox)
-									.set({ status: "dead_letter", deliveredAt: now })
+									.set({ status: "delivered", deliveredAt: now })
 									.where(eq(provisioningOutbox.id, outbox.id));
 								return null;
 							}
-						}
+							if (candidate.topic === "provisioning.payment.capture") {
+								const [deliveredUnit] = await tx
+									.select({ id: provisioningUnits.id })
+									.from(provisioningUnits)
+									.where(
+										and(
+											eq(provisioningUnits.originOrderId, order.id),
+											eq(provisioningUnits.state, "delivered"),
+										),
+									)
+									.limit(1);
+								if (
+									order.fulfillment !== "fulfilled" ||
+									order.recovery !== "clear" ||
+									!deliveredUnit ||
+									!order.billingAuthorizationExpiresAt ||
+									order.billingAuthorizationExpiresAt <= now
+								) {
+									await tx
+										.update(provisioningOrders)
+										.set({
+											recovery: "reconciliation_required",
+											version: order.version + 1,
+											updatedAt: now,
+										})
+										.where(eq(provisioningOrders.id, order.id));
+									await tx
+										.update(provisioningOperations)
+										.set({ dispatchStatus: "failed", updatedAt: now })
+										.where(eq(provisioningOperations.id, operation.id));
+									await tx
+										.update(provisioningOutbox)
+										.set({ status: "dead_letter", deliveredAt: now })
+										.where(eq(provisioningOutbox.id, outbox.id));
+									return null;
+								}
+							}
 
-						const leaseUntil = new Date(now.getTime() + leaseMilliseconds);
-						const fenceVersion = operation.fenceVersion + 1;
-						await tx
-							.update(provisioningOperations)
-							.set({
-								dispatchStatus: "dispatching",
-								leaseOwner: workerId,
-								leaseUntil,
-								fenceVersion,
-								attempts: operation.attempts + 1,
-								updatedAt: now,
-							})
-							.where(eq(provisioningOperations.id, operation.id));
-						await tx
-							.update(provisioningOutbox)
-							.set({
-								status: "leased",
-								leaseOwner: workerId,
-								leaseUntil,
-								attempts: outbox.attempts + 1,
-							})
-							.where(eq(provisioningOutbox.id, outbox.id));
-		const job = mapJob(
-							outbox,
-							order,
-							operation,
-							workerId,
-							fenceVersion,
-						);
-						if (!job) {
+							const leaseUntil = new Date(now.getTime() + leaseMilliseconds);
+							const fenceVersion = operation.fenceVersion + 1;
 							await tx
 								.update(provisioningOperations)
 								.set({
-									dispatchStatus: "failed",
-									leaseOwner: null,
-									leaseUntil: null,
+									dispatchStatus: "dispatching",
+									leaseOwner: workerId,
+									leaseUntil,
+									fenceVersion,
+									attempts: operation.attempts + 1,
 									updatedAt: now,
 								})
 								.where(eq(provisioningOperations.id, operation.id));
 							await tx
 								.update(provisioningOutbox)
 								.set({
-									status: "dead_letter",
-									deliveredAt: now,
-									leaseOwner: null,
-									leaseUntil: null,
+									status: "leased",
+									leaseOwner: workerId,
+									leaseUntil,
+									attempts: outbox.attempts + 1,
 								})
 								.where(eq(provisioningOutbox.id, outbox.id));
-							return null;
-						}
-						return job;
-					},
-				);
+							const job = mapJob(
+								outbox,
+								order,
+								operation,
+								workerId,
+								fenceVersion,
+							);
+							if (!job) {
+								await tx
+									.update(provisioningOperations)
+									.set({
+										dispatchStatus: "failed",
+										leaseOwner: null,
+										leaseUntil: null,
+										updatedAt: now,
+									})
+									.where(eq(provisioningOperations.id, operation.id));
+								await tx
+									.update(provisioningOutbox)
+									.set({
+										status: "dead_letter",
+										deliveredAt: now,
+										leaseOwner: null,
+										leaseUntil: null,
+									})
+									.where(eq(provisioningOutbox.id, outbox.id));
+								return null;
+							}
+							return job;
+						},
+					);
+				} catch (error) {
+					if (isServiceWorkspaceAccessError(error)) continue;
+					throw error;
+				}
 				if (claimed) return claimed;
 			}
 			return null;
@@ -1632,16 +1671,12 @@ export function createDrizzleProvisioningRunnerStore(
 				const baseTransition = applySupplierOutcome(current, result.status, {
 					hasBillingAuthorization: Boolean(order.billingAuthorizationRef),
 				});
-				const [immutableOffer] = await tx
-					.select()
-					.from(provisioningOffers)
-					.where(eq(provisioningOffers.id, order.offerId))
-					.limit(1);
+				const quotePlatform = order.quoteSnapshot.platform;
 				const platformMismatch =
 					result.status === "delivered" &&
-					(!immutableOffer ||
+					(!isPlatform(quotePlatform) ||
 						!result.platform ||
-						result.platform !== immutableOffer.platform);
+						result.platform !== quotePlatform);
 				const transition = platformMismatch
 					? {
 							...baseTransition,
@@ -1735,14 +1770,17 @@ export function createDrizzleProvisioningRunnerStore(
 								.set({ recovery: "reconciliation_required", updatedAt: now })
 								.where(eq(provisioningOrders.id, order.id));
 					} else {
-						const offer = immutableOffer;
-						const [createdUnit] = offer
+						const supplierId =
+							typeof order.quoteSnapshot.supplierId === "string"
+								? order.quoteSnapshot.supplierId
+								: null;
+						const [createdUnit] = supplierId
 							? await tx
 									.insert(provisioningUnits)
 									.values({
-										supplierId: offer.supplierId,
+										supplierId,
 										externalUnitId: result.unitId,
-										offerId: offer.id,
+										offerId: order.offerId,
 										platform: result.platform,
 										state:
 											transition.quarantineUnit || platformMismatch
@@ -1755,13 +1793,13 @@ export function createDrizzleProvisioningRunnerStore(
 									.onConflictDoNothing()
 									.returning({ id: provisioningUnits.id })
 							: [];
-						if (!createdUnit && offer) {
+						if (!createdUnit && supplierId) {
 							const [existingUnit] = await tx
 								.select()
 								.from(provisioningUnits)
 								.where(
 									and(
-										eq(provisioningUnits.supplierId, offer.supplierId),
+										eq(provisioningUnits.supplierId, supplierId),
 										eq(provisioningUnits.externalUnitId, result.unitId),
 									),
 								)
@@ -2281,6 +2319,16 @@ async function releaseReservation(
 				eq(provisioningUnits.state, "reserved"),
 			),
 		);
+}
+
+function isServiceWorkspaceAccessError(error: unknown): boolean {
+	if (!(error instanceof Error) || !("code" in error)) return false;
+	const code = (error as Error & { code?: unknown }).code;
+	return ["NOT_FOUND", "FORBIDDEN", "UNAUTHENTICATED"].includes(String(code));
+}
+
+function isPlatform(value: unknown): value is ProvisioningPlatform {
+	return value === "tiktok" || value === "instagram";
 }
 
 function retryDelay(attempts: number): number {

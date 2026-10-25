@@ -61,6 +61,7 @@ export type ProvisioningJob =
 			leaseOwner: string;
 			fenceVersion: number;
 			kind: "payment.capture";
+			initiatorUserId: string;
 			amountMinor: number;
 			currency: string;
 			authorizationRef: string;
@@ -75,6 +76,7 @@ export type ProvisioningJob =
 			leaseOwner: string;
 			fenceVersion: number;
 			kind: "payment.capture_lookup";
+			initiatorUserId: string;
 			amountMinor: number;
 			currency: string;
 			authorizationRef: string;
@@ -89,6 +91,7 @@ export type ProvisioningJob =
 			leaseOwner: string;
 			fenceVersion: number;
 			kind: "supplier.submit";
+			initiatorUserId: string;
 			offerId: string;
 			offerVersion: number;
 			platform: "tiktok" | "instagram";
@@ -105,6 +108,7 @@ export type ProvisioningJob =
 			leaseOwner: string;
 			fenceVersion: number;
 			kind: "supplier.lookup";
+			initiatorUserId: string;
 			externalReference?: string;
 	  }
 	| {
@@ -116,6 +120,7 @@ export type ProvisioningJob =
 			leaseOwner: string;
 			fenceVersion: number;
 			kind: "supplier.cancel";
+			initiatorUserId: string;
 			externalReference: string;
 	  };
 

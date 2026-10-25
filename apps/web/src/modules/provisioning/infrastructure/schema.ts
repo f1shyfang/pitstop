@@ -109,6 +109,12 @@ export const provisioningOrders = pgTable(
 		billingAuthorizationRef: varchar("billing_authorization_ref", {
 			length: 256,
 		}),
+		billingAuthorizationExpiresAt: timestamp(
+			"billing_authorization_expires_at",
+			{
+				withTimezone: true,
+			},
+		),
 		fulfillment: fulfillmentState("fulfillment_state")
 			.notNull()
 			.default("pending"),
@@ -382,35 +388,6 @@ export const provisioningRequests = pgTable(
 			sql`${t.status} in ('started', 'completed', 'failed')`,
 		),
 		index("provisioning_requests_resource_idx").on(t.workspaceId, t.resourceId),
-	],
-);
-
-export const provisioningAudit = pgTable(
-	"provisioning_audit",
-	{
-		id: uuid("id").defaultRandom().primaryKey(),
-		workspaceId: uuid("workspace_id").notNull(),
-		orderId: uuid("order_id").notNull(),
-		actorId: varchar("actor_id", { length: 128 }),
-		action: varchar("action", { length: 64 }).notNull(),
-		oldState: jsonb("old_state").$type<Record<string, unknown>>(),
-		newState: jsonb("new_state").$type<Record<string, unknown>>(),
-		evidenceRef: varchar("evidence_ref", { length: 256 }),
-		reason: varchar("reason", { length: 256 }),
-		createdAt: timestamp("created_at", { withTimezone: true })
-			.notNull()
-			.defaultNow(),
-	},
-	(t) => [
-		foreignKey({
-			columns: [t.orderId, t.workspaceId],
-			foreignColumns: [provisioningOrders.id, provisioningOrders.workspaceId],
-		}),
-		index("provisioning_audit_order_created_idx").on(
-			t.workspaceId,
-			t.orderId,
-			t.createdAt,
-		),
 	],
 );
 

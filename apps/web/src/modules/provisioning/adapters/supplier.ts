@@ -45,6 +45,7 @@ const supplierOfferSchema = z
 export type SupplierResult = z.infer<typeof supplierResultSchema>;
 
 export interface SupplierPort {
+	isConfigured(): boolean;
 	listOffers(input: {
 		platform?: ProvisioningPlatform;
 	}): Promise<z.infer<typeof supplierOfferSchema>[]>;
@@ -143,6 +144,7 @@ export function createHttpSupplierAdapter(
 	}
 
 	return {
+		isConfigured: () => true,
 		async listOffers(input) {
 			const query = input.platform
 				? `?platform=${encodeURIComponent(input.platform)}`

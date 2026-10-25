@@ -1,10 +1,14 @@
-import { unavailableProvisioningResponse } from "@/modules/provisioning/presentation/http-handlers";
+import {
+	getProvisioningHandlers,
+	provisioningIdentityRoute,
+} from "@/modules/provisioning/presentation/runtime";
 
 export async function GET(
-	_request: Request,
+	request: Request,
 	context: { params: Promise<{ workspaceId: string }> },
 ) {
-	// Fail closed until Identity's reviewed requireActor/requireWorkspace exports are integrated.
-	await context.params;
-	return unavailableProvisioningResponse();
+	const { workspaceId } = await context.params;
+	return provisioningIdentityRoute((req) =>
+		getProvisioningHandlers().offers(req, workspaceId),
+	)(request);
 }

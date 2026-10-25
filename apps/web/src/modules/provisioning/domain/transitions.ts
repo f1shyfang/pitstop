@@ -75,9 +75,12 @@ export function applySupplierOutcome(
 		const cancelled =
 			order.cancelRequestedAt !== null ||
 			["cancelled", "expired", "rejected"].includes(order.fulfillment);
-		const prerequisiteMissing = !["submitted", "accepted"].includes(
-			order.fulfillment,
-		);
+		const immediateDelivery =
+			order.fulfillment === "pending" &&
+			options.hasBillingAuthorization === true;
+		const prerequisiteMissing =
+			!immediateDelivery &&
+			!["submitted", "accepted"].includes(order.fulfillment);
 		return {
 			fulfillment:
 				cancelled || prerequisiteMissing ? order.fulfillment : "fulfilled",
@@ -85,13 +88,15 @@ export function applySupplierOutcome(
 			recovery:
 				cancelled ||
 				prerequisiteMissing ||
-				order.recovery === "reconciliation_required"
+				order.recovery === "reconciliation_required" ||
+				options.hasBillingAuthorization !== true
 					? "reconciliation_required"
-					: "confirmation_pending",
+					: "clear",
 			quarantineUnit:
 				cancelled ||
 				prerequisiteMissing ||
-				order.recovery === "reconciliation_required",
+				order.recovery === "reconciliation_required" ||
+				options.hasBillingAuthorization !== true,
 			releaseReservation: false,
 			requestPaymentReconciliation: cancelled
 				? options.hasBillingAuthorization === true ||
@@ -141,7 +146,7 @@ export function applySupplierOutcome(
 	}
 
 	return {
-		fulfillment: order.fulfillment === "pending" ? "submitted" : "accepted",
+		fulfillment: "accepted",
 		payment: order.payment,
 		recovery: order.recovery,
 		quarantineUnit: false,

@@ -32,6 +32,8 @@ function createHarness(
 	overrides: {
 		requireActor?: ProvisioningIdentityPort["requireActor"];
 		withWorkspaceMutation?: ProvisioningIdentityPort["withWorkspaceMutation"];
+		atomicAuthorization?: boolean;
+		supplierConfigured?: boolean;
 	} = {},
 ) {
 	const repository = {
@@ -83,6 +85,7 @@ function createHarness(
 			),
 	};
 	const purchasePayment = {
+		supportsAtomicAuthorization: overrides.atomicAuthorization ?? false,
 		reservePurchase: vi.fn(),
 		cancelOrRefundPurchase: vi.fn(),
 		captureVerifiedPurchase: vi.fn(),
@@ -91,6 +94,7 @@ function createHarness(
 		lookupCaptureOperation: vi.fn(),
 	} as unknown as PurchasePaymentPort;
 	const supplier = {
+		isConfigured: () => overrides.supplierConfigured ?? false,
 		listOffers: vi.fn(),
 		submitOrder: vi.fn(),
 		cancelOrder: vi.fn(),
@@ -107,6 +111,7 @@ function createHarness(
 		repository,
 		identity,
 		purchasePayment,
+		supplier,
 	};
 }
 
@@ -170,6 +175,38 @@ describe("provisioning HTTP boundaries", () => {
 						origin: "https://app.example",
 						"content-type": "application/json",
 						"idempotency-key": "payment-unavailable-1",
+					},
+					body: JSON.stringify({
+						offerId: order.offerId,
+						offerVersion: 1,
+						quotedPriceMinor: 5000,
+						currency: "USD",
+						quantity: 1,
+					}),
+				},
+			),
+			workspaceId,
+		);
+
+		expect(response.status).toBe(503);
+		expect((await response.json()).error.code).toBe("PROVIDER_UNAVAILABLE");
+		expect(repository.createOrder).not.toHaveBeenCalled();
+	});
+
+	it("fails before order writes when supplier credentials are missing even with payment ready", async () => {
+		const { handlers, repository } = createHarness({
+			atomicAuthorization: true,
+			supplierConfigured: false,
+		});
+		const response = await handlers.createOrder(
+			new Request(
+				`https://app.example/api/provisioning/${workspaceId}/orders`,
+				{
+					method: "POST",
+					headers: {
+						origin: "https://app.example",
+						"content-type": "application/json",
+						"idempotency-key": "supplier-unavailable-1",
 					},
 					body: JSON.stringify({
 						offerId: order.offerId,

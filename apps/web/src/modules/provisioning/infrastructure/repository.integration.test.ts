@@ -7,14 +7,17 @@ import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
+import * as appSchema from "@/lib/db/schema";
 import {
 	createDrizzleProvisioningRepository,
 	createDrizzleProvisioningRunnerStore,
 } from "./drizzle-provisioning-repository";
 import {
 	provisioningEvents,
+	provisioningOffers,
 	provisioningOperations,
 	provisioningOutbox,
+	provisioningReservations,
 	provisioningUnits,
 } from "./schema";
 
@@ -26,6 +29,7 @@ const migration = await readFile(migrationPath, "utf8");
 const auditFixture = `
 CREATE TABLE users (id uuid PRIMARY KEY, email varchar(254));
 CREATE TABLE identity_workspaces (id uuid PRIMARY KEY, name varchar(80) NOT NULL, owner_user_id uuid NOT NULL REFERENCES users(id));
+CREATE TABLE identity_memberships (workspace_id uuid NOT NULL REFERENCES identity_workspaces(id), user_id uuid NOT NULL REFERENCES users(id), PRIMARY KEY (workspace_id, user_id));
 CREATE TABLE identity_audit_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL REFERENCES identity_workspaces(id), actor_user_id uuid REFERENCES users(id), actor_kind varchar(8) NOT NULL, action varchar(100) NOT NULL, target_type varchar(40) NOT NULL, target_id varchar(120) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now());
 `;
 const actor = {
@@ -41,6 +45,9 @@ async function verifyRepositoryLifecycle(database: unknown) {
 	);
 	await (database as any).execute(
 		sql`insert into identity_workspaces (id, name, owner_user_id) values (${actor.workspaceId}::uuid, 'Integration', ${actor.actorId}::uuid) on conflict (id) do nothing`,
+	);
+	await (database as any).execute(
+		sql`insert into identity_memberships (workspace_id, user_id) values (${actor.workspaceId}::uuid, ${actor.actorId}::uuid) on conflict do nothing`,
 	);
 	const [offer] = await repository.synchronizeSupplierOffers({
 		supplierId: "supplier-test",
@@ -98,6 +105,35 @@ async function verifyRepositoryLifecycle(database: unknown) {
 		limit: 10,
 	});
 	expect(sameWorkspace.items).toHaveLength(1);
+	const skippedActor = {
+		actorId: "00000000-0000-4000-8000-000000000004",
+		workspaceId: "00000000-0000-4000-8000-000000000005",
+		role: "owner" as const,
+	};
+	await (database as any).execute(
+		sql`insert into users (id, email) values (${skippedActor.actorId}::uuid, 'other@example.invalid') on conflict (id) do nothing`,
+	);
+	await (database as any).execute(
+		sql`insert into identity_workspaces (id, name, owner_user_id) values (${skippedActor.workspaceId}::uuid, 'Other', ${skippedActor.actorId}::uuid) on conflict (id) do nothing`,
+	);
+	await (database as any).execute(
+		sql`insert into identity_memberships (workspace_id, user_id) values (${skippedActor.workspaceId}::uuid, ${skippedActor.actorId}::uuid) on conflict do nothing`,
+	);
+	const skippedOrder = create(
+		"create-skipped-actor",
+		"00000000-0000-4000-8000-000000000014",
+	);
+	await (database as any).transaction((transaction: unknown) =>
+		repository.createOrder({
+			...skippedOrder,
+			actor: skippedActor,
+			transaction,
+		}),
+	);
+	await (database as any)
+		.update(provisioningOutbox)
+		.set({ createdAt: new Date(0) })
+		.where(eq(provisioningOutbox.workspaceId, skippedActor.workspaceId));
 	const databaseClient = database as any;
 	await databaseClient.insert(provisioningOutbox).values({
 		workspaceId: actor.workspaceId,
@@ -109,7 +145,16 @@ async function verifyRepositoryLifecycle(database: unknown) {
 	});
 	const runner = createDrizzleProvisioningRunnerStore(
 		database as never,
-		(job, run) => (database as any).transaction(run),
+		(job, run) => {
+			if (job.initiatorUserId === skippedActor.actorId) {
+				const error = new Error("Initiator lost owner access") as Error & {
+					code: string;
+				};
+				error.code = "NOT_FOUND";
+				throw error;
+			}
+			return (database as any).transaction(run);
+		},
 	);
 	const reservation = await runner.claimNext({
 		workerId: "integration-worker",
@@ -238,6 +283,74 @@ async function verifyRepositoryLifecycle(database: unknown) {
 		evidenceRef: "expired-reservation-released",
 	});
 
+	const [localOffer] = await repository.synchronizeSupplierOffers({
+		supplierId: "supplier-local",
+		offers: [
+			{
+				externalOfferId: "offer-local",
+				platform: "tiktok",
+				version: 1,
+				attributes: { region: "US" },
+				priceMinor: 1200,
+				currency: "USD",
+				availableCount: 1,
+				verifiedAt: new Date().toISOString(),
+				validUntil: new Date(Date.now() + 60_000).toISOString(),
+				availability: "local",
+				sourceEvidenceRef: "local-catalog-evidence",
+			},
+		],
+	});
+	if (!localOffer) throw new Error("local offer missing");
+	await databaseClient.insert(provisioningUnits).values({
+		supplierId: "supplier-local",
+		externalUnitId: "unit-local-reservation",
+		offerId: localOffer.id,
+		platform: "tiktok",
+		state: "available",
+		sourceEvidenceRef: "local-unit-evidence",
+	});
+	const localOrder = create(
+		"create-local-reservation",
+		"00000000-0000-4000-8000-000000000015",
+	);
+	const localCreated = await (database as any).transaction(
+		(transaction: unknown) =>
+			repository.createOrder({
+				...localOrder,
+				offerId: localOffer.id,
+				offerVersion: localOffer.version,
+				quotedPriceMinor: localOffer.priceMinor,
+				currency: localOffer.currency,
+				transaction,
+			}),
+	);
+	const localPayment = await runner.claimNext({
+		workerId: "local-quote-worker",
+		leaseMilliseconds: 10_000,
+	});
+	if (!localPayment || localPayment.kind !== "payment.reserve")
+		throw new Error("local quote payment reservation was not claimed");
+	await runner.recordPaymentReservation(localPayment, {
+		authorizationRef: "local-quote-auth",
+		expiresAt: new Date(Date.now() + 60_000).toISOString(),
+		evidenceRef: "local-quote-auth-evidence",
+	});
+	await databaseClient
+		.update(provisioningReservations)
+		.set({ expiresAt: new Date(Date.now() - 1000) })
+		.where(eq(provisioningReservations.orderId, localCreated.order.id));
+	await databaseClient
+		.update(provisioningOffers)
+		.set({ availabilityMode: "indicative" })
+		.where(eq(provisioningOffers.id, localOffer.id));
+	expect(
+		await runner.claimNext({
+			workerId: "local-quote-worker",
+			leaseMilliseconds: 10_000,
+		}),
+	).toBeNull();
+
 	const refundOrder = create(
 		"create-test-refund",
 		"00000000-0000-4000-8000-000000000013",
@@ -262,33 +375,16 @@ async function verifyRepositoryLifecycle(database: unknown) {
 	});
 	if (refundSubmit?.kind !== "supplier.submit")
 		throw new Error("refund test supplier submission was not claimed");
+	await databaseClient
+		.update(provisioningOffers)
+		.set({ platform: "instagram" })
+		.where(eq(provisioningOffers.id, offer.id));
 	await runner.recordSupplierOutcome(refundSubmit, {
 		operationId: refundSubmit.operationId,
-		status: "accepted",
-		externalReference: "refund-supplier-ref",
-		sourceVersion: "1",
-	});
-	await databaseClient
-		.update(provisioningOutbox)
-		.set({ nextAttemptAt: new Date(0) })
-		.where(
-			and(
-				eq(provisioningOutbox.orderId, refundOrder.orderId),
-				eq(provisioningOutbox.topic, "provisioning.supplier.lookup"),
-			),
-		);
-	const refundLookup = await runner.claimNext({
-		workerId: "refund-worker",
-		leaseMilliseconds: 10_000,
-	});
-	if (refundLookup?.kind !== "supplier.lookup")
-		throw new Error("refund test supplier lookup was not claimed");
-	await runner.recordSupplierOutcome(refundLookup, {
-		operationId: refundLookup.operationId,
 		status: "delivered",
 		externalReference: "refund-supplier-ref",
 		evidenceRef: "delivered-evidence",
-		sourceVersion: "2",
+		sourceVersion: "1",
 		unitId: "supplier-unit-refund",
 		platform: "tiktok",
 	});
@@ -416,5 +512,168 @@ describe("provisioning Drizzle repository integration", () => {
 			}
 		},
 		30_000,
+	);
+	nativeTest(
+		"serializes native two-client reservation and cancel dispatch contention",
+		async () => {
+			if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required");
+			const schemaName = `provisioning_race_${crypto.randomUUID().replaceAll("-", "")}`;
+			const firstClient = postgres(databaseUrl, { max: 1 });
+			const secondClient = postgres(databaseUrl, { max: 1 });
+			try {
+				await firstClient.unsafe(`CREATE SCHEMA "${schemaName}"`);
+				await Promise.all([
+					firstClient.unsafe(`SET search_path TO "${schemaName}"`),
+					secondClient.unsafe(`SET search_path TO "${schemaName}"`),
+				]);
+				await firstClient.unsafe(auditFixture);
+				await firstClient.unsafe(migration);
+				const firstDb = drizzlePostgres(firstClient, { schema: appSchema });
+				const secondDb = drizzlePostgres(secondClient, { schema: appSchema });
+				const firstRepository = createDrizzleProvisioningRepository(firstDb);
+				const secondRepository = createDrizzleProvisioningRepository(secondDb);
+				await firstClient.unsafe(
+					`insert into users (id, email) values ('${actor.actorId}', 'race@example.invalid'); insert into identity_workspaces (id, name, owner_user_id) values ('${actor.workspaceId}', 'Race', '${actor.actorId}'); insert into identity_memberships (workspace_id, user_id) values ('${actor.workspaceId}', '${actor.actorId}')`,
+				);
+				const [offer] = await firstRepository.synchronizeSupplierOffers({
+					supplierId: "supplier-race",
+					offers: [
+						{
+							externalOfferId: "offer-race",
+							platform: "tiktok",
+							version: 1,
+							attributes: { region: "US" },
+							priceMinor: 1200,
+							currency: "USD",
+							availableCount: 2,
+							verifiedAt: new Date().toISOString(),
+							validUntil: new Date(Date.now() + 60_000).toISOString(),
+							availability: "indicative",
+							sourceEvidenceRef: "race-catalog-evidence",
+						},
+					],
+				});
+				if (!offer) throw new Error("native race offer missing");
+				const orderInput = {
+					actor,
+					orderId: "00000000-0000-4000-8000-000000000031",
+					operationId: "00000000-0000-4000-8000-000000000032",
+					billingOperationId: "00000000-0000-4000-8000-000000000033",
+					offerId: offer.id,
+					offerVersion: offer.version,
+					quotedPriceMinor: offer.priceMinor,
+					currency: offer.currency,
+					idempotencyKey: "native-race-create",
+					requestHash: "native-race-create-hash",
+					billingAuthorizationRef: null,
+				};
+				const creates = await Promise.all([
+					firstDb.transaction((transaction) =>
+						firstRepository.createOrder({ ...orderInput, transaction }),
+					),
+					secondDb.transaction((transaction) =>
+						secondRepository.createOrder({ ...orderInput, transaction }),
+					),
+				]);
+				expect(creates.filter((result) => result.replayed).length).toBe(1);
+				const firstRunner = createDrizzleProvisioningRunnerStore(
+					firstDb,
+					(_job, run) => firstDb.transaction(run),
+				);
+				const secondRunner = createDrizzleProvisioningRunnerStore(
+					secondDb,
+					(_job, run) => secondDb.transaction(run),
+				);
+				const initialClaims = await Promise.all([
+					firstRunner.claimNext({
+						workerId: "race-a",
+						leaseMilliseconds: 10_000,
+					}),
+					secondRunner.claimNext({
+						workerId: "race-b",
+						leaseMilliseconds: 10_000,
+					}),
+				]);
+				expect(
+					initialClaims.filter((job) => job?.kind === "payment.reserve"),
+				).toHaveLength(1);
+				const reservationIndex = initialClaims.findIndex(
+					(job) => job?.kind === "payment.reserve",
+				);
+				const reservation = initialClaims[reservationIndex];
+				if (!reservation || reservation.kind !== "payment.reserve")
+					throw new Error("native reservation claim missing");
+				await (reservationIndex === 0
+					? firstRunner
+					: secondRunner
+				).recordPaymentReservation(reservation, {
+					authorizationRef: "native-auth",
+					expiresAt: new Date(Date.now() + 60_000).toISOString(),
+					evidenceRef: "native-auth-evidence",
+				});
+				const submitClaims = await Promise.all([
+					firstRunner.claimNext({
+						workerId: "race-a",
+						leaseMilliseconds: 10_000,
+					}),
+					secondRunner.claimNext({
+						workerId: "race-b",
+						leaseMilliseconds: 10_000,
+					}),
+				]);
+				expect(
+					submitClaims.filter((job) => job?.kind === "supplier.submit"),
+				).toHaveLength(1);
+				const currentOrder = await firstRepository.getOrder({
+					workspaceId: actor.workspaceId,
+					orderId: orderInput.orderId,
+				});
+				if (!currentOrder) throw new Error("native contention order missing");
+				const cancel = (
+					repository: typeof firstRepository,
+					db: typeof firstDb,
+				) =>
+					db.transaction((transaction) =>
+						repository.requestCancellation({
+							transaction,
+							actor,
+							operationId: "00000000-0000-4000-8000-000000000034",
+							orderId: orderInput.orderId,
+							expectedVersion: currentOrder.version,
+							idempotencyKey: "native-race-cancel",
+							requestHash: "native-race-cancel-hash",
+						}),
+					);
+				const cancellations = await Promise.all([
+					cancel(firstRepository, firstDb),
+					cancel(secondRepository, secondDb),
+				]);
+				expect(cancellations.filter((result) => result.replayed).length).toBe(
+					1,
+				);
+				const cancelClaims = await Promise.all([
+					firstRunner.claimNext({
+						workerId: "race-a",
+						leaseMilliseconds: 10_000,
+					}),
+					secondRunner.claimNext({
+						workerId: "race-b",
+						leaseMilliseconds: 10_000,
+					}),
+				]);
+				expect(
+					cancelClaims.filter((job) => job?.kind === "supplier.cancel"),
+				).toHaveLength(1);
+			} finally {
+				await Promise.all([
+					firstClient
+						.unsafe(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`)
+						.catch(() => []),
+					secondClient.end({ timeout: 1 }),
+					firstClient.end({ timeout: 1 }),
+				]);
+			}
+		},
+		45_000,
 	);
 });

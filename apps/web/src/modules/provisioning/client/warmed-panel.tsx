@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useWorkspace } from "@/components/providers/workspace-provider";
+import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 import { InfoRow } from "../../../components/fastlane/app";
 import { Button, Pills } from "../../../components/fastlane/ui";
 import type {
@@ -11,13 +13,16 @@ import type {
 	ProvisioningPlatform,
 } from "../domain/model";
 
-type Props = { workspace: string };
-type ApiError = { error?: { code?: string; message?: string } };
-type OfferList = { data?: { items?: ProvisioningOffer[] } };
-type OrderList = { data?: { items?: ProvisioningOrder[] } };
-type AssignmentList = { data?: { items?: ProvisioningAssignment[] } };
+type OfferList = { items: ProvisioningOffer[]; nextCursor: string | null };
+type OrderList = { items: ProvisioningOrder[]; nextCursor: string | null };
+type AssignmentList = {
+	items: ProvisioningAssignment[];
+	nextCursor: string | null;
+};
 
-export function WarmedPanel({ workspace }: Props) {
+export function WarmedPanel(_props?: { workspace?: string }) {
+	const workspace = useWorkspace();
+	const { request } = useWorkspaceApi();
 	const [platform, setPlatform] = useState<ProvisioningPlatform>("tiktok");
 	const [offers, setOffers] = useState<ProvisioningOffer[]>([]);
 	const [orders, setOrders] = useState<ProvisioningOrder[]>([]);
@@ -26,81 +31,94 @@ export function WarmedPanel({ workspace }: Props) {
 		"Loading verified supplier offers and workspace orders…",
 	);
 	const [loading, setLoading] = useState(true);
+	const [ordersLoaded, setOrdersLoaded] = useState(false);
+	const [assignmentsLoaded, setAssignmentsLoaded] = useState(false);
 	const [pendingKey, setPendingKey] = useState("");
-	const workspaceKey = useMemo(() => workspace.trim(), [workspace]);
-	const apiBase = `/api/provisioning/${encodeURIComponent(workspaceKey)}`;
+	const workspaceKey = useMemo(
+		() => workspace.selectedWorkspace?.id ?? "",
+		[workspace.selectedWorkspace?.id],
+	);
+	const apiBase = "/api/provisioning/:workspaceId";
 	const generation = useRef(0);
 
 	useEffect(() => {
+		if (workspace.status !== "ready" || !workspaceKey) {
+			setOffers([]);
+			setOrders([]);
+			setAssignments([]);
+			setOrdersLoaded(false);
+			setAssignmentsLoaded(false);
+			setLoading(false);
+			setMessage(
+				workspace.status === "loading"
+					? "Loading your workspace…"
+					: "Choose an available workspace to view accounts.",
+			);
+			return;
+		}
 		const controller = new AbortController();
 		let active = true;
 		const currentGeneration = ++generation.current;
 		setOffers([]);
 		setOrders([]);
 		setAssignments([]);
+		setOrdersLoaded(false);
+		setAssignmentsLoaded(false);
 		setLoading(true);
 		setMessage("Loading verified supplier offers and workspace orders…");
 		async function load() {
 			try {
-				const [offerResponse, orderResponse, assignmentResponse] =
-					await Promise.all([
-						fetch(`${apiBase}/offers?platform=${platform}`, {
-							cache: "no-store",
+				const [offerResult, orderResult, assignmentResult] =
+					await Promise.allSettled([
+						request<OfferList>(`${apiBase}/offers?platform=${platform}`, {
 							signal: controller.signal,
 						}),
-						fetch(`${apiBase}/orders`, {
-							cache: "no-store",
+						request<OrderList>(`${apiBase}/orders`, {
 							signal: controller.signal,
 						}),
-						fetch(`${apiBase}/accounts`, {
-							cache: "no-store",
+						request<AssignmentList>(`${apiBase}/accounts`, {
 							signal: controller.signal,
 						}),
 					]);
-				const offerBody = (await offerResponse.json()) as OfferList & ApiError;
-				const orderBody = (await orderResponse.json()) as OrderList & ApiError;
-				const assignmentBody =
-					(await assignmentResponse.json()) as AssignmentList & ApiError;
 				if (!active || currentGeneration !== generation.current) return;
-				if (!offerResponse.ok || !orderResponse.ok || !assignmentResponse.ok) {
-					const err = !offerResponse.ok
-						? offerBody.error
-						: !orderResponse.ok
-							? orderBody.error
-							: assignmentBody.error;
-					setMessage(
-						err?.code === "PROVIDER_UNAVAILABLE"
-							? "Supplier, payment, or workspace services are unavailable. No stock or account is being claimed."
-							: err?.code === "FORBIDDEN"
-								? "This workspace is not available to your account."
-								: (err?.message ?? "Could not load provisioning data."),
-					);
-					return;
-				}
 				setOffers(
-					Array.isArray(offerBody.data?.items) ? offerBody.data.items : [],
-				);
-				setOrders(
-					Array.isArray(orderBody.data?.items) ? orderBody.data.items : [],
-				);
-				setAssignments(
-					Array.isArray(assignmentBody.data?.items)
-						? assignmentBody.data.items
+					offerResult.status === "fulfilled" &&
+						Array.isArray(offerResult.value.items)
+						? offerResult.value.items
 						: [],
 				);
-				setMessage(
-					offerBody.data?.items?.length
-						? "Offers show factual supplier attributes and their verification window."
-						: "No verified offers were returned by the configured supplier.",
-				);
-			} catch (error) {
-				if (
-					active &&
-					currentGeneration === generation.current &&
-					!(error instanceof DOMException && error.name === "AbortError")
+				if (orderResult.status === "fulfilled") {
+					setOrders(
+						Array.isArray(orderResult.value.items)
+							? orderResult.value.items
+							: [],
+					);
+					setOrdersLoaded(true);
+				}
+				if (assignmentResult.status === "fulfilled") {
+					setAssignments(
+						Array.isArray(assignmentResult.value.items)
+							? assignmentResult.value.items
+							: [],
+					);
+					setAssignmentsLoaded(true);
+				}
+				if (offerResult.status === "rejected") {
+					setMessage(
+						"Supplier catalogue is unavailable. Persisted workspace orders and assignments remain visible.",
+					);
+				} else if (
+					orderResult.status === "rejected" ||
+					assignmentResult.status === "rejected"
 				) {
 					setMessage(
-						"Could not reach the provisioning service. Refresh to try again.",
+						"Some workspace data could not be loaded. Refresh to retry.",
+					);
+				} else {
+					setMessage(
+						offerResult.value.items?.length
+							? "Offers show factual supplier attributes and their verification window."
+							: "No verified offers were returned by the configured supplier.",
 					);
 				}
 			} finally {
@@ -113,7 +131,7 @@ export function WarmedPanel({ workspace }: Props) {
 			active = false;
 			controller.abort();
 		};
-	}, [platform, apiBase]);
+	}, [platform, workspaceKey, workspace.status, request]);
 
 	async function requestOffer(offer: ProvisioningOffer) {
 		const bodyValue = {
@@ -132,7 +150,7 @@ export function WarmedPanel({ workspace }: Props) {
 		setPendingKey(offer.id);
 		setMessage("Submitting your order request…");
 		try {
-			const response = await fetch(`${apiBase}/orders`, {
+			await request(`${apiBase}/orders`, {
 				method: "POST",
 				headers: {
 					"content-type": "application/json",
@@ -140,27 +158,22 @@ export function WarmedPanel({ workspace }: Props) {
 				},
 				body: JSON.stringify(bodyValue),
 			});
-			const body = (await response.json()) as ApiError;
 			if (currentGeneration !== generation.current) return;
-			if (!response.ok) {
-				if (response.status < 500) clearKey(workspaceKey, `create:${offer.id}`);
-				setMessage(
-					body.error?.code === "PROVIDER_UNAVAILABLE"
-						? "Ordering is unavailable because a required supplier, payment, or workspace service is not connected."
-						: (body.error?.message ??
-								"The order request could not be submitted."),
-				);
-				return;
-			}
 			clearKey(workspaceKey, `create:${offer.id}`);
 			setMessage(
 				"Order request saved. Check its payment and fulfillment state below before taking any further action.",
 			);
 			await reloadOrders(currentGeneration);
-		} catch {
+		} catch (error) {
+			if (error instanceof ApiError && error.status < 500)
+				clearKey(workspaceKey, `create:${offer.id}`);
 			if (currentGeneration === generation.current)
 				setMessage(
-					"The result is uncertain. Retry this offer to reuse the same request key, or refresh the order list.",
+					error instanceof ApiError && error.code === "PROVIDER_UNAVAILABLE"
+						? "Ordering is unavailable because a required supplier, payment, or workspace service is not connected."
+						: error instanceof ApiError
+							? error.message
+							: "The result is uncertain. Retry this offer to reuse the same request key, or refresh the order list.",
 				);
 		} finally {
 			if (currentGeneration === generation.current) setPendingKey("");
@@ -177,7 +190,7 @@ export function WarmedPanel({ workspace }: Props) {
 		const currentGeneration = generation.current;
 		setPendingKey(order.id);
 		try {
-			const response = await fetch(`${apiBase}/orders/${order.id}/cancel`, {
+			await request(`${apiBase}/orders/${order.id}/cancel`, {
 				method: "POST",
 				headers: {
 					"content-type": "application/json",
@@ -185,20 +198,20 @@ export function WarmedPanel({ workspace }: Props) {
 				},
 				body: JSON.stringify({ expectedVersion: order.version }),
 			});
-			const body = (await response.json()) as ApiError;
 			if (currentGeneration !== generation.current) return;
-			if (response.ok || response.status < 500)
-				clearKey(workspaceKey, `cancel:${order.id}`);
+			clearKey(workspaceKey, `cancel:${order.id}`);
 			setMessage(
-				response.ok
-					? "Cancellation state updated. The order remains on hold until any external outcome is known."
-					: (body.error?.message ?? "Cancellation could not be completed."),
+				"Cancellation state updated. The order remains on hold until any external outcome is known.",
 			);
 			await reloadOrders(currentGeneration);
-		} catch {
+		} catch (error) {
+			if (error instanceof ApiError && error.status < 500)
+				clearKey(workspaceKey, `cancel:${order.id}`);
 			if (currentGeneration === generation.current)
 				setMessage(
-					"The cancellation result is uncertain. Retry to reuse the same request key, or refresh the order list.",
+					error instanceof ApiError
+						? error.message
+						: "The cancellation result is uncertain. Retry to reuse the same request key, or refresh the order list.",
 				);
 		} finally {
 			if (currentGeneration === generation.current) setPendingKey("");
@@ -206,21 +219,27 @@ export function WarmedPanel({ workspace }: Props) {
 	}
 
 	async function reloadOrders(currentGeneration: number) {
-		const [response, assignmentResponse] = await Promise.all([
-			fetch(`${apiBase}/orders`, { cache: "no-store" }),
-			fetch(`${apiBase}/accounts`, { cache: "no-store" }),
-		]);
-		const [body, assignmentBody] = await Promise.all([
-			response.json() as Promise<OrderList>,
-			assignmentResponse.json() as Promise<AssignmentList>,
+		const [ordersResult, assignmentsResult] = await Promise.allSettled([
+			request<OrderList>(`${apiBase}/orders`),
+			request<AssignmentList>(`${apiBase}/accounts`),
 		]);
 		if (currentGeneration === generation.current) {
-			setOrders(Array.isArray(body.data?.items) ? body.data.items : []);
-			setAssignments(
-				Array.isArray(assignmentBody.data?.items)
-					? assignmentBody.data.items
-					: [],
-			);
+			if (ordersResult.status === "fulfilled") {
+				setOrders(
+					Array.isArray(ordersResult.value.items)
+						? ordersResult.value.items
+						: [],
+				);
+				setOrdersLoaded(true);
+			}
+			if (assignmentsResult.status === "fulfilled") {
+				setAssignments(
+					Array.isArray(assignmentsResult.value.items)
+						? assignmentsResult.value.items
+						: [],
+				);
+				setAssignmentsLoaded(true);
+			}
 		}
 	}
 
@@ -231,7 +250,7 @@ export function WarmedPanel({ workspace }: Props) {
 		const idempotencyKey = getOrCreateKey(workspaceKey, keyName, bodyValue);
 		setPendingKey(order.id);
 		try {
-			const response = await fetch(`${apiBase}/orders/${order.id}/assign`, {
+			await request(`${apiBase}/orders/${order.id}/assign`, {
 				method: "POST",
 				headers: {
 					"content-type": "application/json",
@@ -239,19 +258,20 @@ export function WarmedPanel({ workspace }: Props) {
 				},
 				body: JSON.stringify(bodyValue),
 			});
-			const body = (await response.json()) as ApiError;
 			if (currentGeneration !== generation.current) return;
-			if (response.ok || response.status < 500) clearKey(workspaceKey, keyName);
+			clearKey(workspaceKey, keyName);
 			setMessage(
-				response.ok
-					? "Account assignment saved. Publishing eligibility and connection remain separate."
-					: (body.error?.message ?? "Assignment could not be completed."),
+				"Account assignment saved. Publishing eligibility and connection remain separate.",
 			);
 			await reloadOrders(currentGeneration);
-		} catch {
+		} catch (error) {
+			if (error instanceof ApiError && error.status < 500)
+				clearKey(workspaceKey, keyName);
 			if (currentGeneration === generation.current)
 				setMessage(
-					"Assignment result is uncertain. Retry to reuse the same request key.",
+					error instanceof ApiError
+						? error.message
+						: "Assignment result is uncertain. Retry to reuse the same request key.",
 				);
 		} finally {
 			if (currentGeneration === generation.current) setPendingKey("");
@@ -265,30 +285,28 @@ export function WarmedPanel({ workspace }: Props) {
 		const idempotencyKey = getOrCreateKey(workspaceKey, keyName, bodyValue);
 		setPendingKey(assignment.id);
 		try {
-			const response = await fetch(
-				`${apiBase}/assignments/${assignment.id}/release`,
-				{
-					method: "POST",
-					headers: {
-						"content-type": "application/json",
-						"idempotency-key": idempotencyKey,
-					},
-					body: JSON.stringify(bodyValue),
+			await request(`${apiBase}/assignments/${assignment.id}/release`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					"idempotency-key": idempotencyKey,
 				},
-			);
-			const body = (await response.json()) as ApiError;
+				body: JSON.stringify(bodyValue),
+			});
 			if (currentGeneration !== generation.current) return;
-			if (response.ok || response.status < 500) clearKey(workspaceKey, keyName);
+			clearKey(workspaceKey, keyName);
 			setMessage(
-				response.ok
-					? "Assignment released. The account remains unavailable for general resale."
-					: (body.error?.message ?? "Release could not be completed."),
+				"Assignment released. The account remains unavailable for general resale.",
 			);
 			await reloadOrders(currentGeneration);
-		} catch {
+		} catch (error) {
+			if (error instanceof ApiError && error.status < 500)
+				clearKey(workspaceKey, keyName);
 			if (currentGeneration === generation.current)
 				setMessage(
-					"Release result is uncertain. Retry to reuse the same request key.",
+					error instanceof ApiError
+						? error.message
+						: "Release result is uncertain. Retry to reuse the same request key.",
 				);
 		} finally {
 			if (currentGeneration === generation.current) setPendingKey("");
@@ -351,7 +369,7 @@ export function WarmedPanel({ workspace }: Props) {
 					Order, payment, recovery and assignment states are stored separately.
 					Publishing connection status is managed in Integrations.
 				</p>
-				{orders.length === 0 ? (
+				{ordersLoaded && orders.length === 0 ? (
 					<p className="muted">
 						No provisioning orders are recorded for this workspace.
 					</p>
@@ -409,6 +427,11 @@ export function WarmedPanel({ workspace }: Props) {
 						</InfoRow>
 					))}
 				</section>
+			)}
+			{!assignmentsLoaded && !loading && (
+				<p className="muted">
+					Assignment data could not be loaded. Refresh to retry.
+				</p>
 			)}
 			<section className="surface section-space">
 				<h2 className="label">Publishing connection</h2>

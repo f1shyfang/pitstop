@@ -34,6 +34,7 @@ CREATE TABLE provisioning_orders (
   currency varchar(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
   quote_snapshot jsonb NOT NULL,
   billing_authorization_ref varchar(256),
+  billing_authorization_expires_at timestamptz,
   fulfillment_state provisioning_fulfillment_state NOT NULL DEFAULT 'pending',
   payment_state provisioning_payment_state NOT NULL DEFAULT 'pending',
   recovery_state provisioning_recovery_state NOT NULL DEFAULT 'clear',
@@ -159,22 +160,6 @@ CREATE TABLE provisioning_requests (
   CONSTRAINT provisioning_requests_dedupe_uq UNIQUE (workspace_id, actor_id, action, client_key)
 );
 CREATE INDEX provisioning_requests_resource_idx ON provisioning_requests (workspace_id, resource_id);
-
-CREATE TABLE provisioning_audit (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  workspace_id uuid NOT NULL,
-  order_id uuid NOT NULL,
-  actor_id varchar(128),
-  action varchar(64) NOT NULL,
-  old_state jsonb,
-  new_state jsonb,
-  evidence_ref varchar(256),
-  reason varchar(256),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT provisioning_audit_order_workspace_fk FOREIGN KEY (order_id, workspace_id)
-    REFERENCES provisioning_orders(id, workspace_id) ON DELETE RESTRICT
-);
-CREATE INDEX provisioning_audit_order_created_idx ON provisioning_audit (workspace_id, order_id, created_at);
 
 CREATE TABLE provisioning_outbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

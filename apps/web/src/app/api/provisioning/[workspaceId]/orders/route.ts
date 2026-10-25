@@ -1,18 +1,24 @@
-import { unavailableProvisioningResponse } from "@/modules/provisioning/presentation/http-handlers";
+import {
+	getProvisioningHandlers,
+	provisioningIdentityRoute,
+} from "@/modules/provisioning/presentation/runtime";
 
 export async function GET(
-	_request: Request,
+	request: Request,
 	context: { params: Promise<{ workspaceId: string }> },
 ) {
-	await context.params;
-	return unavailableProvisioningResponse();
+	const { workspaceId } = await context.params;
+	return provisioningIdentityRoute((req) =>
+		getProvisioningHandlers().orders(req, workspaceId),
+	)(request);
 }
 
 export async function POST(
-	_request: Request,
+	request: Request,
 	context: { params: Promise<{ workspaceId: string }> },
 ) {
-	await context.params;
-	// No order can be created until the shared owner and Purchase Payment ports are wired.
-	return unavailableProvisioningResponse();
+	const { workspaceId } = await context.params;
+	return provisioningIdentityRoute((req) =>
+		getProvisioningHandlers().createOrder(req, workspaceId),
+	)(request);
 }

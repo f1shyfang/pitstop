@@ -34,6 +34,7 @@ describe("bounded provisioning runner", () => {
 			markDefiniteFailure: vi.fn(),
 		};
 		const supplier: SupplierPort = {
+			isConfigured: () => true,
 			listOffers: vi.fn(),
 			submitOrder: vi
 				.fn()
