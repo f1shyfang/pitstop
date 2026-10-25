@@ -1,0 +1,138 @@
+import type { WorkspaceContext } from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
+import type {
+  PlanningRecommendationAcknowledgment,
+  PlanningRecommendationCommand,
+} from "@/modules/planning/application/accept-recommendation";
+
+export type PerformancePermission =
+  | "performance:read"
+  | "performance:write"
+  | "performance:ingest";
+
+/** Supplied by Identity. The browser never establishes workspace authority. */
+export type PerformanceActorContext = {
+  actorId: string;
+  workspaceId: string;
+  permissions: ReadonlySet<PerformancePermission>;
+  analyticsEntitled: boolean;
+  entitlementVersion: number;
+  membershipVersion: number;
+  /** Shared Identity AppTx. Present only inside a guarded workspace callback. */
+  transaction?: AppTx;
+  /** Genuine Identity context from the same guarded AppTx. */
+  workspaceContext?: WorkspaceContext;
+};
+
+/** Verified server-source grant propagated only inside the import handler scope. */
+export type PerformanceSourceImportScope = Readonly<{
+  sourceId: string;
+  tokenNamespaceId: string | null;
+  operation: "conversions" | "touchpoints" | "adjustments";
+  nonce: string;
+  requestHash: string;
+  idempotencyKey: string;
+}>;
+
+export interface PerformanceIdentityPort {
+  resolve(
+    request: Request,
+    permission: PerformancePermission,
+  ): Promise<PerformanceActorContext>;
+}
+
+export type ProviderCapability = {
+  provider: string;
+  configured: boolean;
+  metrics: readonly string[];
+  filters: readonly string[];
+  reason?: "not_configured" | "contract_pending" | "unsupported";
+};
+
+export interface PerformanceProviderPort {
+  capabilities(
+    context: PerformanceActorContext,
+  ): Promise<readonly ProviderCapability[]>;
+  requestSync(input: {
+    context: PerformanceActorContext;
+    from: Date;
+    to: Date;
+    idempotencyKey: string;
+  }): Promise<{
+    status: "queued" | "unavailable";
+    runId?: string;
+    reason?: string;
+  }>;
+}
+
+/**
+ * Import callers must have owner-level ingest permission. Source and consent
+ * data are looked up inside the authenticated workspace transaction.
+ */
+export interface PerformanceImportAuthorityPort {
+  authorize(
+    request: Request,
+    operation: "conversions" | "touchpoints" | "adjustments",
+    sourceId: string,
+  ): Promise<{
+    context: PerformanceActorContext;
+    sourceId: string;
+    tokenNamespaceId: string | null;
+    consentGeneration: number;
+    attributionAllowed: boolean;
+  }>;
+}
+
+export interface PerformancePlacementPort {
+  assertPlacement(
+    context: PerformanceActorContext,
+    placementId: string,
+  ): Promise<void>;
+}
+
+export const unavailableImportAuthority: PerformanceImportAuthorityPort = {
+  async authorize() {
+    throw new PerformanceError(
+      "UPSTREAM_FAILED",
+      "Verified server import authority is not configured",
+      503,
+    );
+  },
+};
+
+export interface PlanningHandoffPort {
+  acceptRecommendation(input: {
+    transaction: AppTx;
+    context: WorkspaceContext;
+    command: PlanningRecommendationCommand;
+  }): Promise<PlanningRecommendationAcknowledgment>;
+}
+
+export class PerformanceError extends Error {
+  constructor(
+    readonly code:
+      | "VALIDATION"
+      | "CONFLICT"
+      | "NOT_FOUND"
+      | "FORBIDDEN"
+      | "PLAN_REQUIRED"
+      | "PROVIDER_UNAVAILABLE"
+      | "UPSTREAM_FAILED"
+      | "IDENTITY_UNAVAILABLE",
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "PerformanceError";
+  }
+}
+
+export const unavailableIdentity: PerformanceIdentityPort = {
+  async resolve() {
+    throw new PerformanceError(
+      "IDENTITY_UNAVAILABLE",
+      "Workspace identity integration is unavailable",
+      503,
+    );
+  },
+};
