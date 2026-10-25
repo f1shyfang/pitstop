@@ -13,3 +13,9 @@ Changes requested / clarification:
 3. **Test deficiency:** no forged plain ServiceCapability assertion appears in publishing tests, despite reported forged/foreign/stale coverage; foreign and stale return-proof tests exist. Add direct forged object rejection before verifier, test overcap gate and canonical identity, and isolate mutable flags in finally to avoid cascade failures. Native transaction races and actual persisted Publishing verifier need root/domain integration tests.
 
 Narrow status: pending policy/fixes/tests, no PASS yet. These observations do not require live provider effects.
+
+## Revised narrow verdict
+
+**PASS for Publishing capacity port enforcement**, subject to concrete Publishing persisted verifier/audit and caller AppTx integration. Verified over-cap publication gate now denies while retaining occupancy, connection UUID canonicalized before every resource query/insert and verifier comparison, and explicit forged plain capability test added. Regression tests inspect uppercase-key replay and cap downgrade; worker reports3PGlite pass. Independent test execution deferred per coordinator memory-contention instruction; this is source review plus worker test evidence, not independent execution.
+
+No outstanding narrow code blocker found after these fixes. Actual service verifier remains injected obligation; no claim that fixture implements persisted operation/provider/livelease/audit. Full billing acceptance remains pending other blockers and final immutable combined SHA.
