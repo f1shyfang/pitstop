@@ -21,6 +21,20 @@ export default async function cleanup() {
 			failed += 1
 			continue
 		}
+		if (user.organizationId !== undefined && user.organizationId !== null) {
+			if (typeof user.organizationId !== 'string' || user.organizationOwnerId !== user.userId) {
+				failed += 1
+				continue
+			}
+			try {
+				await clerk.organizations.deleteOrganization(user.organizationId)
+			} catch (error) {
+				if (error?.status !== 404) {
+					failed += 1
+					continue
+				}
+			}
+		}
 		if (typeof user.sessionId === 'string') {
 			try {
 				await clerk.sessions.revokeSession(user.sessionId)
@@ -45,5 +59,5 @@ export default async function cleanup() {
 	}
 	if (failed) throw new Error(`Could not confirm cleanup for ${failed} synthetic Clerk TEST users; private manifest retained for retry.`)
 	await rm(manifestPath, { force: true })
-	console.log(`Cleaned up ${initialCount} synthetic Clerk TEST users and their sessions.`)
+	console.log(`Cleaned up ${initialCount} synthetic Clerk TEST users, owned organizations and their sessions.`)
 }
