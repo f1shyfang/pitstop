@@ -5,6 +5,7 @@ import {
   BrandProfileWorkspace,
 } from "@/modules/brand/client/brand-workspace";
 import type { BrandMediaUploadPort } from "@/modules/brand/client/media-upload-port";
+import { CompetitorClient } from "@/modules/intelligence/presentation/client";
 import { UploadArea } from "./app";
 import { brandTabs } from "./data";
 import { Button, Empty, Icon, Modal, PageHeader, Tabs, useStored } from "./ui";
@@ -68,121 +69,7 @@ export function Brand({
   );
 }
 export function Competitors({ notify }: { notify: (s: string) => void }) {
-  const [competitors, setCompetitors] = useStored(
-    "competitors",
-    initialCompetitors,
-  );
-  const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState(-1);
-  const [name, setName] = useState("");
-  const [site, setSite] = useState("");
-  const close = () => {
-    setOpen(false);
-    setSelected(-1);
-    setName("");
-    setSite("");
-  };
-  return (
-    <>
-      <div className="split-heading">
-        <h2>
-          Competitors <span className="tag">{competitors.length}</span>
-        </h2>
-        <Button onClick={() => setOpen(true)}>
-          <Icon name="plus" size={16} /> Add
-        </Button>
-      </div>
-      <div className="surface field-list">
-        {competitors.map((c, i) => (
-          <button
-            className="competitor-row"
-            key={c.site}
-            type="button"
-            onClick={() => {
-              setSelected(i);
-              setName(c.name);
-              setSite(c.site);
-              setOpen(true);
-            }}
-          >
-            <span className="competitor-avatar">{c.name.slice(0, 2)}</span>
-            <span>
-              <strong>{c.name}</strong>
-              <small>{c.site}</small>
-              {c.description && <p>{c.description}</p>}
-            </span>
-            <Icon name="chevron" size={16} />
-          </button>
-        ))}
-      </div>
-      {open && (
-        <Modal
-          title={selected >= 0 ? "Competitor" : "Add a competitor"}
-          onClose={close}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const updated = {
-                name,
-                site,
-                description:
-                  selected >= 0 ? competitors[selected].description : "",
-              };
-              setCompetitors(
-                selected >= 0
-                  ? competitors.map((c, i) => (i === selected ? updated : c))
-                  : [...competitors, updated],
-              );
-              notify("Competitor saved locally");
-              close();
-            }}
-          >
-            <p>
-              Add a name or a site. Relay uses these to understand your space.
-            </p>
-            <label>
-              Name
-              <input
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Competitor name"
-              />
-            </label>
-            <label>
-              Website
-              <input
-                value={site}
-                onChange={(e) => setSite(e.target.value)}
-                placeholder="example.com"
-              />
-            </label>
-            <div className="modal-actions">
-              {selected >= 0 && (
-                <Button
-                  className="danger"
-                  onClick={() => {
-                    setCompetitors(
-                      competitors.filter((_, i) => i !== selected),
-                    );
-                    close();
-                    notify("Competitor removed locally");
-                  }}
-                >
-                  Remove
-                </Button>
-              )}
-              <Button onClick={close}>Cancel</Button>
-              <Button className="dark" type="submit">
-                {selected >= 0 ? "Save" : "Add competitor"}
-              </Button>
-            </div>
-          </form>
-        </Modal>
-      )}
-    </>
-  );
+  return <CompetitorClient notify={notify} />;
 }
 function MediaUpload({ kind }: { kind: string }) {
   const [items, setItems] = useStored<
