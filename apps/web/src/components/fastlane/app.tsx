@@ -51,16 +51,29 @@ export default function Slowlane() {
     document.getElementById("v2-main")?.scrollTo(0, 0);
     document.title = `${path === "/" || path === "/home" ? "Home" : path.split("/").filter(Boolean).pop()?.replaceAll("-", " ") || "Home"} · Slowlane`;
   }, [path]);
+  // Reset shell-local overlays whenever the authoritative workspace scope changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these values intentionally act as a change key.
+  useEffect(() => {
+    setMenu("");
+    setMobile(false);
+    setToast("");
+  }, [
+    identity.actor?.id,
+    identity.generation,
+    identity.selectedWorkspace?.id,
+    identity.status,
+  ]);
   const home = path === "/" || path === "/home";
   const thread = path.startsWith("/home/");
   const workspace = identity.selectedWorkspace?.name ?? "No workspace";
   const actorName =
     identity.actor?.displayName || identity.actor?.email || "Account";
   const signOut = async () => {
+    identity.clear();
     try {
       await clerk.signOut();
-      identity.clear();
     } catch (error) {
+      await identity.refresh();
       notify(
         error instanceof Error
           ? error.message
@@ -261,6 +274,11 @@ export default function Slowlane() {
               <strong>{actorName}</strong>
               <small>{identity.actor?.email ?? ""}</small>
               <small>{workspace}</small>
+              <small>610 credits</small>
+              <small>
+                Shared by your 2<br />
+                workspaces
+              </small>
             </span>
             <Icon name={menu === "account" ? "down" : "up"} size={15} />
           </button>
@@ -280,20 +298,31 @@ export default function Slowlane() {
         id="v2-main"
         className={`main-panel ${home ? "home-panel" : ""} ${thread ? "thread-panel" : ""} ${path.includes("/create/") || path.includes("influencers") ? "plain-panel" : ""}`}
       >
-        {home ? (
-          <Home workspace={workspace} dark={dark} setDark={setDark} />
-        ) : thread ? (
-          <Thread welcome={path !== "/home/new"} />
-        ) : path.startsWith("/studio") ? (
-          <Studio path={path} notify={notify} />
-        ) : path.startsWith("/brand") ? (
-          <Brand path={path} notify={notify} />
-        ) : path.startsWith("/strategy") ? (
-          <Strategy path={path} notify={notify} />
-        ) : path.startsWith("/settings") ? (
-          <Settings path={path} dark={dark} setDark={setDark} notify={notify} />
+        {identity.status === "ready" &&
+        identity.actor &&
+        identity.selectedWorkspace ? (
+          <WorkspaceContent
+            key={`${identity.actor.id}:${identity.selectedWorkspace.id}:${identity.generation}`}
+            path={path}
+            workspace={identity.selectedWorkspace.name}
+            dark={dark}
+            setDark={setDark}
+            notify={notify}
+          />
+        ) : identity.status === "loading" ? (
+          <p role="status">Loading your workspace…</p>
+        ) : identity.status === "signed_out" ? (
+          <section className="surface section-space">
+            <h1>Sign in to continue</h1>
+            <p>Your workspace content appears after your account is loaded.</p>
+            <Button href="/sign-in">Sign in</Button>
+          </section>
         ) : (
-          <Extras path={path} notify={notify} />
+          <section className="surface section-space" role="alert">
+            <h1>Workspace identity could not be loaded.</h1>
+            <p>Refresh to try again.</p>
+            <Button onClick={() => void identity.refresh()}>Retry</Button>
+          </section>
         )}
       </main>
       {toast && (
@@ -336,6 +365,33 @@ export default function Slowlane() {
       )}
     </div>
   );
+}
+function WorkspaceContent({
+  path,
+  workspace,
+  dark,
+  setDark,
+  notify,
+}: {
+  path: string;
+  workspace: string;
+  dark: boolean;
+  setDark: (value: boolean) => void;
+  notify: (message: string) => void;
+}) {
+  const home = path === "/" || path === "/home";
+  const thread = path.startsWith("/home/");
+  if (home) return <Home workspace={workspace} dark={dark} setDark={setDark} />;
+  if (thread) return <Thread welcome={path !== "/home/new"} />;
+  if (path.startsWith("/studio")) return <Studio path={path} notify={notify} />;
+  if (path.startsWith("/brand")) return <Brand path={path} notify={notify} />;
+  if (path.startsWith("/strategy"))
+    return <Strategy path={path} notify={notify} />;
+  if (path.startsWith("/settings"))
+    return (
+      <Settings path={path} dark={dark} setDark={setDark} notify={notify} />
+    );
+  return <Extras path={path} notify={notify} />;
 }
 function ThemeSwitch({
   dark,

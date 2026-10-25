@@ -157,4 +157,13 @@ ALTER TABLE "identity_invitation_attempts" ADD CONSTRAINT "identity_invitation_a
 --> statement-breakpoint
 ALTER TABLE "identity_invitation_attempts" ADD CONSTRAINT "identity_invitation_attempt_sequence_positive" CHECK ("sequence" >= 1);
 --> statement-breakpoint
+ALTER TABLE "identity_invitations" ADD CONSTRAINT "identity_invitations_exact_14_day_expiry_check" CHECK ("expires_at" = "created_at" + interval '14 days');
+--> statement-breakpoint
+ALTER TABLE "identity_invitations" ADD CONSTRAINT "identity_invitations_state_timestamps_check" CHECK (
+  ("status" = 'pending' AND "accepted_by" IS NULL AND "accepted_at" IS NULL AND "revoked_at" IS NULL) OR
+  ("status" = 'accepted' AND "accepted_by" IS NOT NULL AND "accepted_at" IS NOT NULL AND "revoked_at" IS NULL) OR
+  ("status" = 'revoked' AND "accepted_by" IS NULL AND "accepted_at" IS NULL AND "revoked_at" IS NOT NULL) OR
+  ("status" = 'expired' AND "accepted_by" IS NULL AND "accepted_at" IS NULL AND "revoked_at" IS NULL)
+);
+--> statement-breakpoint
 ALTER TABLE "identity_audit_events" ADD CONSTRAINT "identity_audit_actor_kind_check" CHECK ("actor_kind" IN ('user','system'));

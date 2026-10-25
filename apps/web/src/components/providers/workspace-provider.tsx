@@ -26,12 +26,17 @@ export type WorkspaceState = {
   selectWorkspace(id: string): Promise<void>;
   refresh(): Promise<void>;
   clear(): void;
+  updatePreferenceVersion(version: number): void;
   current(): WorkspaceState;
 };
 const Context = createContext<WorkspaceState | null>(null);
 type WorkspaceSnapshot = Omit<
   WorkspaceState,
-  "selectWorkspace" | "refresh" | "clear" | "current"
+  | "selectWorkspace"
+  | "refresh"
+  | "clear"
+  | "updatePreferenceVersion"
+  | "current"
 > & { clerkSubject: string | null };
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { isLoaded, isSignedIn, userId: clerkUserId } = useAuth();
@@ -63,6 +68,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     stateRef.current = next;
     setState(next);
   }, [clerkSubject]);
+  const updatePreferenceVersion = useCallback((version: number) => {
+    if (!Number.isSafeInteger(version) || version < 1) return;
+    const current = stateRef.current;
+    if (current.status !== "ready" || !current.actor) return;
+    const next = { ...current, preferenceVersion: version };
+    stateRef.current = next;
+    setState(next);
+  }, []);
   const visibleState = useMemo<WorkspaceSnapshot>(
     () =>
       state.clerkSubject === clerkSubject
@@ -159,6 +172,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !clerkSubject) return;
+    const reconcile = () => void refresh();
+    window.addEventListener("focus", reconcile);
+    window.addEventListener("online", reconcile);
+    return () => {
+      window.removeEventListener("focus", reconcile);
+      window.removeEventListener("online", reconcile);
+    };
+  }, [clerkSubject, isLoaded, isSignedIn, refresh]);
   const selectWorkspace = useCallback(
     async (id: string) => {
       const before = stateRef.current;
@@ -230,6 +253,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     selectWorkspace,
     refresh,
     clear,
+    updatePreferenceVersion,
     current,
   });
   const value: WorkspaceState = {
@@ -237,6 +261,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     selectWorkspace,
     refresh,
     clear,
+    updatePreferenceVersion,
     current,
   };
   return <Context.Provider value={value}>{children}</Context.Provider>;

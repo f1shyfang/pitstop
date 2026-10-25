@@ -1,5 +1,5 @@
 {
-  "id": "19af1c8b-2109-474b-83aa-ffe723b320ac",
+  "id": "267fe7e1-2ab5-4726-bb8b-7b5ad5179324",
   "prevId": "15db18a7-9b73-4ca2-881f-0c69102f5e3f",
   "version": "7",
   "dialect": "postgresql",
@@ -467,7 +467,16 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "identity_invitations_exact_14_day_expiry_check": {
+          "name": "identity_invitations_exact_14_day_expiry_check",
+          "value": "\"identity_invitations\".\"expires_at\" = \"identity_invitations\".\"created_at\" + interval '14 days'"
+        },
+        "identity_invitations_state_timestamps_check": {
+          "name": "identity_invitations_state_timestamps_check",
+          "value": "(\n        (\"identity_invitations\".\"status\" = 'pending' and \"identity_invitations\".\"accepted_by\" is null and \"identity_invitations\".\"accepted_at\" is null and \"identity_invitations\".\"revoked_at\" is null) or\n        (\"identity_invitations\".\"status\" = 'accepted' and \"identity_invitations\".\"accepted_by\" is not null and \"identity_invitations\".\"accepted_at\" is not null and \"identity_invitations\".\"revoked_at\" is null) or\n        (\"identity_invitations\".\"status\" = 'revoked' and \"identity_invitations\".\"accepted_by\" is null and \"identity_invitations\".\"accepted_at\" is null and \"identity_invitations\".\"revoked_at\" is not null) or\n        (\"identity_invitations\".\"status\" = 'expired' and \"identity_invitations\".\"accepted_by\" is null and \"identity_invitations\".\"accepted_at\" is null and \"identity_invitations\".\"revoked_at\" is null)\n      )"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.identity_member_preferences": {

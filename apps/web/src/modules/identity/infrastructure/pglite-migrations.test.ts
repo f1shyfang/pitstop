@@ -1,10 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { appendAudit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import { identityWorkspaces } from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import {
   bootstrapWithDb,
@@ -14,7 +17,10 @@ import {
 import { runInvitationDeliveriesWithDb } from "@/modules/identity/application/run-deliveries";
 import { listMembersWithDb } from "@/modules/identity/application/workspaces";
 import { encodeCursor } from "@/modules/identity/domain/cursor";
-import { userId } from "@/modules/identity/domain/ids";
+import {
+  workspaceId as brandedWorkspaceId,
+  userId,
+} from "@/modules/identity/domain/ids";
 
 const database = new PGlite();
 const owner = "10000000-0000-4000-8000-000000000001";
@@ -107,23 +113,71 @@ describe("identity migrations on PGlite", () => {
     );
   });
 
+  it("rolls audit and business writes back together on mutation failure", async () => {
+    const before = await database.query<{ name: string }>(
+      "select name from identity_workspaces where id=$1",
+      [workspace],
+    );
+    const attemptedName = "must roll back with audit";
+    await expect(
+      applicationDb.transaction(async (tx) => {
+        await tx
+          .update(identityWorkspaces)
+          .set({ name: attemptedName })
+          .where(eq(identityWorkspaces.id, workspace));
+        await appendAudit(tx, {
+          workspaceId: brandedWorkspaceId(workspace),
+          actorUserId: userId(owner),
+          actorKind: "user",
+          action: "identity.workspace.renamed",
+          targetType: "workspace",
+          targetId: workspace,
+          metadata: { fields: ["name"] },
+        });
+        throw new Error("force transaction rollback");
+      }),
+    ).rejects.toThrow("force transaction rollback");
+    const after = await database.query<{ name: string }>(
+      "select name from identity_workspaces where id=$1",
+      [workspace],
+    );
+    expect(after.rows[0].name).toBe(before.rows[0].name);
+    const audit = await database.query(
+      `select id from identity_audit_events
+       where workspace_id=$1 and target_id=$2 and action='identity.workspace.renamed'`,
+      [workspace, workspace],
+    );
+    expect(audit.rows).toHaveLength(0);
+  });
+
   it("enforces invitation state, pending-email, attempt-tenant and lease uniqueness", async () => {
+    const inviteWorkspace = "20000000-0000-4000-8000-000000000010";
+    await database.transaction(async (tx) => {
+      await tx.query(
+        "insert into identity_workspaces (id,name,owner_user_id) values ($1,'Invitation constraints',$2)",
+        [inviteWorkspace, owner],
+      );
+      await tx.query(
+        "insert into identity_memberships (workspace_id,user_id) values ($1,$2)",
+        [inviteWorkspace, owner],
+      );
+    });
     await database.query(
       `insert into identity_invitations
        (id,workspace_id,email,created_by,key_id,nonce,token_hash,status,expires_at,attempt_sequence,delivery_status)
        values ($1,$2,'invite@example.test',$3,'key1','nonce1','hash1','pending',now()+interval '14 days',1,'queued')`,
-      [invitation, workspace, owner],
+      [invitation, inviteWorkspace, owner],
     );
     await database.query(
       "insert into identity_invitation_attempts (workspace_id,invitation_id,sequence,status,requested_by) values ($1,$2,1,'queued',$3)",
-      [workspace, invitation, owner],
+      [inviteWorkspace, invitation, owner],
     );
     await expect(
       database.query(
         `insert into identity_invitations
          (workspace_id,email,created_by,key_id,nonce,token_hash,status,expires_at)
          values ($1,'invite@example.test',$2,'key1','nonce2','hash2','pending',now()+interval '14 days')`,
-        [workspace, owner],
+        [inviteWorkspace, owner],
       ),
     ).rejects.toThrow();
     await expect(
@@ -144,12 +198,30 @@ describe("identity migrations on PGlite", () => {
         [invitation],
       ),
     ).rejects.toThrow();
+    await expect(
+      database.query(
+        "update identity_invitations set expires_at=expires_at+interval '1 second' where id=$1",
+        [invitation],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      database.query(
+        "update identity_invitations set status='accepted' where id=$1",
+        [invitation],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      database.query(
+        "update identity_invitations set status='revoked',revoked_at=now(),accepted_at=now() where id=$1",
+        [invitation],
+      ),
+    ).rejects.toThrow();
     await database.query(
       "update identity_invitation_attempts set status='cancelled' where invitation_id=$1",
       [invitation],
     );
     await database.query(
-      "update identity_invitations set status='revoked' where id=$1",
+      "update identity_invitations set status='revoked',revoked_at=now() where id=$1",
       [invitation],
     );
   });
@@ -321,6 +393,80 @@ describe("identity migrations on PGlite", () => {
         "update identity_invitation_attempts set status='cancelled' where invitation_id=$1",
         [queuedId],
       );
+    } finally {
+      if (priorToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+      else process.env.INTERNAL_JOB_TOKEN = priorToken;
+      if (priorScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+      else process.env.INTERNAL_JOB_SCOPES = priorScopes;
+    }
+  });
+
+  it("honors the runner batch limit while cancelling removed-requester jobs", async () => {
+    const priorToken = process.env.INTERNAL_JOB_TOKEN;
+    const priorScopes = process.env.INTERNAL_JOB_SCOPES;
+    process.env.INTERNAL_JOB_TOKEN = "synthetic-pglite-runner-token-0123456789";
+    process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
+    const removedWorkspace = await createWorkspaceWithDb(
+      applicationDb,
+      ownerActor,
+      {
+        name: "Removed requester runner",
+        operationId: "30000000-0000-4000-8000-000000000091",
+      },
+    );
+    const firstId = "50000000-0000-4000-8000-000000000091";
+    const secondId = "50000000-0000-4000-8000-000000000092";
+    try {
+      await database.query(
+        `insert into identity_invitations
+         (id,workspace_id,email,created_by,key_id,nonce,token_hash,status,expires_at,attempt_sequence,delivery_status)
+         values
+         ($1,$3,'removed-one@example.test',$2,'key1','removednonce1','removedhash1','pending',now()+interval '14 days',1,'queued'),
+         ($4,$3,'removed-two@example.test',$2,'key1','removednonce2','removedhash2','pending',now()+interval '14 days',1,'queued')`,
+        [firstId, owner, removedWorkspace.id, secondId],
+      );
+      await database.query(
+        `insert into identity_invitation_attempts
+         (workspace_id,invitation_id,sequence,status,requested_by,created_at)
+         values
+         ($1,$2,1,'queued',$3,now()-interval '2 minutes'),
+         ($1,$4,1,'queued',$3,now()-interval '1 minute')`,
+        [removedWorkspace.id, firstId, member, secondId],
+      );
+      const provider = {
+        configured: true,
+        async send() {
+          throw new Error("removed requester must never reach provider");
+        },
+      };
+      const first = await runInvitationDeliveriesWithDb(
+        applicationDb,
+        serviceCapabilityForCli("identity.jobs.run"),
+        { limit: 1 },
+        provider,
+      );
+      expect(first.cancelled).toBe(1);
+      expect(first.remaining).toBe(true);
+      const afterFirst = await database.query<{
+        id: string;
+        status: string;
+      }>(
+        `select invitation_id as id,status from identity_invitation_attempts
+         where invitation_id in ($1,$2) order by invitation_id`,
+        [firstId, secondId],
+      );
+      expect(afterFirst.rows.map((row) => row.status)).toEqual([
+        "cancelled",
+        "queued",
+      ]);
+      const second = await runInvitationDeliveriesWithDb(
+        applicationDb,
+        serviceCapabilityForCli("identity.jobs.run"),
+        { limit: 1 },
+        provider,
+      );
+      expect(second.cancelled).toBe(1);
+      expect(second.remaining).toBe(false);
     } finally {
       if (priorToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
       else process.env.INTERNAL_JOB_TOKEN = priorToken;
