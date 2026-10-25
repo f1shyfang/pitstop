@@ -1,8 +1,10 @@
 "use client";
 
+import { useClerk } from "@clerk/nextjs";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { useWorkspace } from "@/components/providers/workspace-provider";
 import { Brand } from "./brand";
 import { Extras } from "./extras";
 import { Settings } from "./settings";
@@ -22,9 +24,10 @@ import {
 
 export default function Slowlane() {
   const path = usePathname();
-  const router = useRouter();
+  const clerk = useClerk();
+  const identity = useWorkspace();
   const [dark, setDark] = useStored("dark", false);
-  const [workspace, setWorkspace] = useStored("workspace", "harbourhack");
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [menu, setMenu] = useState("");
   const [storedChatTitle, setChatTitle] = useStored(
     "chatTitle",
@@ -50,6 +53,21 @@ export default function Slowlane() {
   }, [path]);
   const home = path === "/" || path === "/home";
   const thread = path.startsWith("/home/");
+  const workspace = identity.selectedWorkspace?.name ?? "No workspace";
+  const actorName =
+    identity.actor?.displayName || identity.actor?.email || "Account";
+  const signOut = async () => {
+    try {
+      await clerk.signOut();
+      identity.clear();
+    } catch (error) {
+      notify(
+        error instanceof Error
+          ? error.message
+          : "Sign out could not be completed.",
+      );
+    }
+  };
   return (
     <div className={`app-shell ${dark ? "dark-theme" : ""}`}>
       <a className="skip-link" href="#v2-main">
@@ -83,25 +101,45 @@ export default function Slowlane() {
             className="button workspace-select"
             type="button"
             onClick={() => setMenu(menu === "workspace" ? "" : "workspace")}
+            disabled={
+              identity.status !== "ready" || !identity.workspaces.length
+            }
           >
-            {workspace}
+            {identity.status === "loading" ? "Loading workspaces…" : workspace}
             <Icon name="down" size={16} />
           </button>
         </div>
         {menu === "workspace" && (
           <div className="popover workspace-popover">
             <strong>Workspaces</strong>
-            {["harbourhack", "CEUSUNSW"].map((w) => (
+            {identity.workspaces.map((w) => (
               <button
                 type="button"
-                key={w}
-                onClick={() => {
-                  setWorkspace(w);
-                  setMenu("");
+                key={w.id}
+                disabled={
+                  workspaceBusy || identity.selectedWorkspace?.id === w.id
+                }
+                onClick={async () => {
+                  setWorkspaceBusy(true);
+                  try {
+                    await identity.selectWorkspace(w.id);
+                    setMenu("");
+                    notify(`Switched to ${w.name}`);
+                  } catch (error) {
+                    notify(
+                      error instanceof Error
+                        ? error.message
+                        : "Workspace could not be changed.",
+                    );
+                  } finally {
+                    setWorkspaceBusy(false);
+                  }
                 }}
               >
-                {w}
-                {w === workspace && <Icon name="check" size={16} />}
+                {w.name}
+                {w.id === identity.selectedWorkspace?.id && (
+                  <Icon name="check" size={16} />
+                )}
               </button>
             ))}
             <Link href="/settings/workspaces">
@@ -215,15 +253,14 @@ export default function Slowlane() {
             onClick={() => setMenu(menu === "account" ? "" : "account")}
           >
             <span className="avatar">
-              {workspace === "harbourhack" ? "HH" : "CU"}
+              {(identity.actor?.displayName || identity.actor?.email || "?")
+                .slice(0, 2)
+                .toUpperCase()}
             </span>
             <span>
-              <strong>{workspace}</strong>
-              <small>610 credits</small>
-              <small>
-                Shared by your 2<br />
-                workspaces
-              </small>
+              <strong>{actorName}</strong>
+              <small>{identity.actor?.email ?? ""}</small>
+              <small>{workspace}</small>
             </span>
             <Icon name={menu === "account" ? "down" : "up"} size={15} />
           </button>
@@ -232,7 +269,7 @@ export default function Slowlane() {
               <Link href="/settings">
                 <Icon name="settings" size={18} /> Settings
               </Link>
-              <button type="button" onClick={() => setMenu("signout")}>
+              <button type="button" onClick={() => void signOut()}>
                 Sign out
               </button>
             </div>
@@ -254,14 +291,7 @@ export default function Slowlane() {
         ) : path.startsWith("/strategy") ? (
           <Strategy path={path} notify={notify} />
         ) : path.startsWith("/settings") ? (
-          <Settings
-            path={path}
-            dark={dark}
-            setDark={setDark}
-            workspace={workspace}
-            setWorkspace={setWorkspace}
-            notify={notify}
-          />
+          <Settings path={path} dark={dark} setDark={setDark} notify={notify} />
         ) : (
           <Extras path={path} notify={notify} />
         )}
@@ -272,20 +302,17 @@ export default function Slowlane() {
           {toast}
         </div>
       )}
-      {menu === "signout" && (
-        <Modal title="Sign out" onClose={() => setMenu("")}>
-          <p>
-            Slowlane runs independently. Your source account stays signed in.
-          </p>
-          <Button
-            onClick={() => {
-              setMenu("");
-              router.push("/home");
-            }}
+      {identity.status === "error" && (
+        <div className="toast" role="alert">
+          Workspace identity could not be loaded. Refresh to try again.
+          <button
+            type="button"
+            className="button"
+            onClick={() => void identity.refresh()}
           >
-            Back to Home
-          </Button>
-        </Modal>
+            Retry
+          </button>
+        </div>
       )}
       {menu === "rename" && (
         <Modal title="Rename chat" onClose={() => setMenu("")}>

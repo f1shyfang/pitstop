@@ -223,7 +223,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       ? stateRef.current
       : {
           ...visibleState,
-          status: "loading" as const,
           actor: null,
           workspaces: [],
           selectedWorkspace: null,
