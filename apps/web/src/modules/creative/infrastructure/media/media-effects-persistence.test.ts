@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it, vi } from "vitest";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
 vi.mock("server-only", () => ({}));
 import { creativeSqlStatement } from "../drizzle-sql-bridge";
 import { mediaDeleteBindingSha256 } from "./media-quota-evidence";
@@ -14,12 +15,16 @@ const migrationPath = fileURLToPath(new URL("../../../../../drizzle/0006_creativ
 describe("persisted media external effect receipts", () => {
   it("stores delete intent before receipt and binds the real request ID to the recovery fence", async () => {
     const db = new PGlite();
+    const previousToken = process.env.INTERNAL_JOB_TOKEN;
+    const previousScopes = process.env.INTERNAL_JOB_SCOPES;
+    process.env.INTERNAL_JOB_TOKEN = "creative-effects-synthetic-test-token";
+    process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
     try {
       await db.exec(await readFile(migrationPath, "utf8"));
       await db.exec("CREATE TABLE identity_workspaces (id uuid PRIMARY KEY);");
       await db.exec("CREATE TABLE identity_memberships (workspace_id uuid NOT NULL, user_id uuid NOT NULL);");
       const appDb = drizzle(db);
-      const access = createAppMediaRecoverySql({ database: appDb as never, authorizeCapability: () => undefined });
+      const access = createAppMediaRecoverySql({ database: appDb as never, authorizeCapability: () => serviceCapabilityForCli("creative.jobs.run") });
       const inTransaction = async <T>(run: (tx: MediaSqlTx) => Promise<T>) => appDb.transaction(async (tx) => run({
         async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) {
           const result = await tx.execute(creativeSqlStatement(query, values ?? []));
@@ -104,6 +109,10 @@ describe("persisted media external effect receipts", () => {
         lease: { ...lease, fence: 2 },
       }))).rejects.toThrow("receipt could not be fenced");
     } finally {
+      if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+      else process.env.INTERNAL_JOB_TOKEN = previousToken;
+      if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+      else process.env.INTERNAL_JOB_SCOPES = previousScopes;
       await db.close();
     }
   });

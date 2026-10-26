@@ -1,15 +1,31 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it, vi } from "vitest";
+import type { AppDb } from "@/lib/db";
+import * as schema from "@/lib/db/schema";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import { createMediaRecoveryRunner, type MediaRecoveryAction, type MediaRecoveryRepository } from "../../application/media-recovery";
 import type { MediaQuotaPort, MediaProbePort, PrivateObjectStoragePort, RecoverableMediaUpload } from "../../application/media-service";
+import { createAppMediaRecoverySql } from "./app-media-recovery-sql";
+import { createPostgresMediaRecoveryRepository } from "./postgres-media-recovery-repository";
+import type { CreativeSql, CreativeSqlTransaction } from "../postgres-creative-repository";
 import { createPostgresMediaUploadRepository, type MediaSqlTx } from "./postgres-media-repository";
+
+vi.mock("server-only", () => ({}));
 
 const migrationPath = fileURLToPath(new URL("../../../../../drizzle/0006_creative.sql", import.meta.url));
 const workspaceId = "00000000-0000-4000-8000-000000000101";
 const actorId = "00000000-0000-4000-8000-000000000102";
 const imageBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0]);
+
+async function applyRecoveryMigration(db: PGlite) {
+  await db.exec(await readFile(migrationPath, "utf8"));
+  await db.exec("CREATE TABLE identity_workspaces (id uuid PRIMARY KEY)");
+  await db.query("INSERT INTO identity_workspaces (id) VALUES ($1)", [workspaceId]);
+}
 
 function adapters(input: { quotaState?: "held" | "committed" | "released" | "absent" | "unknown"; storageState?: "complete" | "incomplete" }) {
   let state = input.quotaState ?? "held";
@@ -67,11 +83,102 @@ function testRecoveryRepository(tx: MediaSqlTx): MediaRecoveryRepository {
   };
 }
 
+async function applyProductionRecoverySchema(db: PGlite) {
+  for (const migration of [
+    "0000_create_users.sql",
+    "0001_sudden_salo.sql",
+    "0002_identity_foundation.sql",
+    "0006_creative.sql",
+  ]) {
+    await db.exec(await readFile(`drizzle/${migration}`, "utf8"));
+  }
+}
+
+async function addWorkspace(db: PGlite, input: { workspaceId: string; actorId: string }) {
+  await db.transaction(async (tx) => {
+    await tx.query("INSERT INTO users (id,email) VALUES ($1,$2)", [
+      input.actorId,
+      `${input.actorId}@creative-recovery.example.test`,
+    ]);
+    await tx.query(
+      "INSERT INTO identity_workspaces (id,name,owner_user_id) VALUES ($1,'Recovery',$2)",
+      [input.workspaceId, input.actorId],
+    );
+    await tx.query(
+      "INSERT INTO identity_memberships (workspace_id,user_id) VALUES ($1,$2)",
+      [input.workspaceId, input.actorId],
+    );
+  });
+}
+
+function productionRecoveryBindings(db: PGlite) {
+  const sql: CreativeSql = {
+    async unsafe<T extends Record<string, unknown>>(query: string, values: readonly unknown[] = []) {
+      return (await db.query<T>(query, [...values])).rows;
+    },
+    async begin<T>(run: (transaction: CreativeSqlTransaction) => Promise<T>) {
+      return db.transaction(async (tx) => run({
+        async unsafe<R extends Record<string, unknown>>(query: string, values: readonly unknown[] = []) {
+          return (await tx.query<R>(query, [...values])).rows;
+        },
+      }));
+    },
+  };
+  const access = createAppMediaRecoverySql({
+    database: drizzle(db, { schema }) as unknown as AppDb,
+    authorizeCapability: () => serviceCapabilityForCli("creative.jobs.run"),
+  });
+  return { repository: createPostgresMediaRecoveryRepository(sql, access), access };
+}
+
+async function insertRecoveryMedia(
+  db: PGlite,
+  input: {
+    id: string;
+    workspaceId: string;
+    actorId: string;
+    objectKey?: string;
+    status?: "staging" | "validating" | "ready" | "rejected" | "archived";
+    uploadState?: string;
+    quotaState?: string;
+    recoveryFence?: string | number;
+    updatedAt?: Date;
+    expiresAt?: Date;
+    storageVersion?: string | null;
+    byteSize?: number | null;
+  },
+) {
+  const canonicalKey = `creative/private/${input.workspaceId}/uploads/${input.id}`;
+  const ready = input.status === "ready";
+  await db.query(
+    `INSERT INTO creative_media
+       (workspace_id,created_by,id,object_key,context,declared_bytes,expires_at,status,upload_state,quota_state,
+        updated_at,recovery_fence,storage_version,byte_size,mime,checksum_sha256)
+     VALUES ($1,$2,$3,$4,'library',100,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+    [
+      input.workspaceId,
+      input.actorId,
+      input.id,
+      input.objectKey ?? canonicalKey,
+      input.expiresAt ?? new Date(Date.now() - 60_000),
+      input.status ?? "rejected",
+      input.uploadState ?? "cleanup_pending",
+      input.quotaState ?? "unknown",
+      input.updatedAt ?? new Date(Date.now() - 24 * 60 * 60_000),
+      input.recoveryFence ?? 0,
+      input.storageVersion ?? (ready ? "ready-version" : null),
+      input.byteSize ?? (ready ? 1 : null),
+      ready ? "image/png" : null,
+      ready ? "a".repeat(64) : null,
+    ],
+  );
+}
+
 describe("persisted media upload recovery", () => {
   it("does not claim or expire an active multipart session while its owner is uploading", async () => {
     const db = new PGlite();
     try {
-      await db.exec(await readFile(migrationPath, "utf8"));
+      await applyRecoveryMigration(db);
       const tx: MediaSqlTx = { async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) { return (await db.query<R>(query, values ? [...values] : undefined)).rows; } };
       const repo = createPostgresMediaUploadRepository(tx);
       const id = "00000000-0000-4000-8000-000000000115";
@@ -90,7 +197,7 @@ describe("persisted media upload recovery", () => {
   it("recovers completion plus quota commit from a fresh runner and repository", async () => {
     const db = new PGlite();
     try {
-      await db.exec(await readFile(migrationPath, "utf8"));
+      await applyRecoveryMigration(db);
       const tx: MediaSqlTx = { async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) { return (await db.query<R>(query, values ? [...values] : undefined)).rows; } };
       const repo = createPostgresMediaUploadRepository(tx);
       const id = "00000000-0000-4000-8000-000000000111";
@@ -114,7 +221,7 @@ describe("persisted media upload recovery", () => {
   it("aborts expired multipart parts before releasing reserved quota", async () => {
     const db = new PGlite();
     try {
-      await db.exec(await readFile(migrationPath, "utf8"));
+      await applyRecoveryMigration(db);
       const tx: MediaSqlTx = { async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) { return (await db.query<R>(query, values ? [...values] : undefined)).rows; } };
       const repo = createPostgresMediaUploadRepository(tx);
       const id = "00000000-0000-4000-8000-000000000112";
@@ -133,7 +240,7 @@ describe("persisted media upload recovery", () => {
   it("leaves an ambiguous quota outcome pending without marking the row ready", async () => {
     const db = new PGlite();
     try {
-      await db.exec(await readFile(migrationPath, "utf8"));
+      await applyRecoveryMigration(db);
       const tx: MediaSqlTx = { async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) { return (await db.query<R>(query, values ? [...values] : undefined)).rows; } };
       const repo = createPostgresMediaUploadRepository(tx);
       const id = "00000000-0000-4000-8000-000000000113";
@@ -155,7 +262,7 @@ describe("persisted media upload recovery", () => {
   it("keeps a committed quota cleanup durable without deleting bytes or claiming completion", async () => {
     const db = new PGlite();
     try {
-      await db.exec(await readFile(migrationPath, "utf8"));
+      await applyRecoveryMigration(db);
       const tx: MediaSqlTx = { async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) { return (await db.query<R>(query, values ? [...values] : undefined)).rows; } };
       const repo = createPostgresMediaUploadRepository(tx);
       const id = "00000000-0000-4000-8000-000000000114";
@@ -169,5 +276,201 @@ describe("persisted media upload recovery", () => {
       expect(external.storage.remove).not.toHaveBeenCalled();
       expect(await createPostgresMediaUploadRepository(tx).getStaging({ workspaceId, uploadId: id })).toMatchObject({ status: "staging", uploadState: "multipart_uploading" });
     } finally { await db.close(); }
+  });
+
+  it("uses the production selector and service claim to progress past invalid prefixes", async () => {
+    const previousToken = process.env.INTERNAL_JOB_TOKEN;
+    const previousScopes = process.env.INTERNAL_JOB_SCOPES;
+    process.env.INTERNAL_JOB_TOKEN = "creative-recovery-pglite-synthetic-token";
+    process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
+    const db = new PGlite();
+    try {
+      await applyProductionRecoverySchema(db);
+      const currentWorkspaceId = randomUUID();
+      const actorId = randomUUID();
+      await addWorkspace(db, { workspaceId: currentWorkspaceId, actorId });
+
+      const invalidIds: string[] = [];
+      const invalidUpdatedAt = new Date(Date.now() - 30 * 24 * 60 * 60_000);
+      for (let index = 0; index < 24; index++) {
+        const archivedId = randomUUID();
+        const malformedKeyId = randomUUID();
+        const orphanId = randomUUID();
+        const unsafeFenceId = randomUUID();
+        for (const id of [archivedId, malformedKeyId, orphanId, unsafeFenceId])
+          invalidIds.push(id);
+        await insertRecoveryMedia(db, {
+          id: archivedId,
+          workspaceId: currentWorkspaceId,
+          actorId,
+          status: "archived",
+          updatedAt: invalidUpdatedAt,
+        });
+        await insertRecoveryMedia(db, {
+          id: malformedKeyId,
+          workspaceId: currentWorkspaceId,
+          actorId,
+          objectKey: `creative/private/${currentWorkspaceId}/wrong/${malformedKeyId}`,
+          updatedAt: invalidUpdatedAt,
+        });
+        await insertRecoveryMedia(db, {
+          id: orphanId,
+          workspaceId: randomUUID(),
+          actorId,
+          updatedAt: invalidUpdatedAt,
+        });
+        await insertRecoveryMedia(db, {
+          id: unsafeFenceId,
+          workspaceId: currentWorkspaceId,
+          actorId,
+          recoveryFence: "9007199254740991",
+          updatedAt: invalidUpdatedAt,
+        });
+      }
+      const readyId = randomUUID();
+      invalidIds.push(readyId);
+      await insertRecoveryMedia(db, {
+        id: readyId,
+        workspaceId: currentWorkspaceId,
+        actorId,
+        status: "ready",
+        uploadState: "complete",
+        quotaState: "committed",
+        updatedAt: invalidUpdatedAt,
+      });
+
+      const unknownQuotaId = "00000000-0000-4000-8000-000000000202";
+      const committedQuotaId = "00000000-0000-4000-8000-000000000203";
+      const unknownUpdatedAt = new Date(Date.now() - 10 * 24 * 60 * 60_000);
+      const committedUpdatedAt = new Date(Date.now() - 9 * 24 * 60 * 60_000);
+      await insertRecoveryMedia(db, {
+        id: unknownQuotaId,
+        workspaceId: currentWorkspaceId,
+        actorId,
+        status: "rejected",
+        uploadState: "cleanup_pending",
+        quotaState: "unknown",
+        recoveryFence: "9007199254740990",
+        updatedAt: unknownUpdatedAt,
+      });
+      await insertRecoveryMedia(db, {
+        id: committedQuotaId,
+        workspaceId: currentWorkspaceId,
+        actorId,
+        status: "rejected",
+        uploadState: "cleanup_pending",
+        quotaState: "committed",
+        updatedAt: committedUpdatedAt,
+      });
+
+      const excludedBefore = await db.query<{
+        id: string;
+        row_data: unknown;
+      }>(
+        `SELECT id,to_jsonb(m) AS row_data FROM creative_media m
+          WHERE id=ANY($1::uuid[]) ORDER BY id`,
+        [invalidIds],
+      );
+      const unknownBefore = await db.query<{
+        recovery_lease_token: string | null;
+        recovery_fence: string | number;
+        updated_at: Date;
+      }>(
+        `SELECT recovery_lease_token,recovery_fence,updated_at
+           FROM creative_media WHERE id=$1`,
+        [unknownQuotaId],
+      );
+      const committedBefore = await db.query<{ updated_at: Date }>(
+        `SELECT updated_at FROM creative_media WHERE id=$1`,
+        [committedQuotaId],
+      );
+
+      const unknownExternal = adapters({ quotaState: "unknown" });
+      const firstRunner = createMediaRecoveryRunner({
+        repository: productionRecoveryBindings(db).repository,
+        ...unknownExternal,
+      });
+      await expect(firstRunner.run({ limit: 1 })).resolves.toMatchObject({
+        visited: 1,
+        deferred: 1,
+        cleaned: 0,
+      });
+      expect(unknownExternal.quota.lookup).toHaveBeenCalledTimes(1);
+      expect(unknownExternal.quota.release).not.toHaveBeenCalled();
+      expect(unknownExternal.quota.commit).not.toHaveBeenCalled();
+      expect(unknownExternal.storage.remove).not.toHaveBeenCalled();
+      expect(unknownExternal.storage.recoverMultipart).not.toHaveBeenCalled();
+
+      const afterUnknown = await db.query<{
+        recovery_lease_token: string | null;
+        recovery_fence: string | number;
+        updated_at: Date;
+      }>(
+        `SELECT recovery_lease_token,recovery_fence,updated_at
+           FROM creative_media WHERE id=$1`,
+        [unknownQuotaId],
+      );
+      expect(afterUnknown.rows[0]?.recovery_lease_token).toBeTruthy();
+      expect(String(afterUnknown.rows[0]?.recovery_fence)).toBe("9007199254740991");
+      expect(afterUnknown.rows[0]?.updated_at.getTime()).toBeGreaterThan(
+        unknownBefore.rows[0]?.updated_at.getTime() ?? 0,
+      );
+      const { access } = productionRecoveryBindings(db);
+      await expect(
+        access.claim({
+          workspaceId: currentWorkspaceId,
+          uploadId: unknownQuotaId,
+          actorId,
+          leaseToken: randomUUID(),
+          leaseUntil: new Date(Date.now() + 120_000),
+        }),
+      ).resolves.toBeNull();
+
+      const committedExternal = adapters({ quotaState: "committed" });
+      const nextRunner = createMediaRecoveryRunner({
+        repository: productionRecoveryBindings(db).repository,
+        ...committedExternal,
+      });
+      await expect(nextRunner.run({ limit: 1 })).resolves.toMatchObject({
+        visited: 1,
+        deferred: 1,
+        cleaned: 0,
+      });
+      expect(committedExternal.quota.lookup).toHaveBeenCalledTimes(1);
+      expect(committedExternal.quota.release).not.toHaveBeenCalled();
+      expect(committedExternal.quota.commit).not.toHaveBeenCalled();
+      expect(committedExternal.storage.remove).not.toHaveBeenCalled();
+      expect(committedExternal.storage.recoverMultipart).not.toHaveBeenCalled();
+      const committedAfter = await db.query<{
+        recovery_lease_token: string | null;
+        recovery_fence: string | number;
+        updated_at: Date;
+      }>(
+        `SELECT recovery_lease_token,recovery_fence,updated_at
+           FROM creative_media WHERE id=$1`,
+        [committedQuotaId],
+      );
+      expect(committedAfter.rows[0]?.recovery_lease_token).toBeTruthy();
+      expect(String(committedAfter.rows[0]?.recovery_fence)).toBe("1");
+      expect(committedAfter.rows[0]?.updated_at.getTime()).toBeGreaterThan(
+        committedBefore.rows[0]?.updated_at.getTime() ?? 0,
+      );
+
+      const excludedAfter = await db.query<{
+        id: string;
+        row_data: unknown;
+      }>(
+        `SELECT id,to_jsonb(m) AS row_data FROM creative_media m
+          WHERE id=ANY($1::uuid[]) ORDER BY id`,
+        [invalidIds],
+      );
+      expect(excludedAfter.rows).toEqual(excludedBefore.rows);
+    } finally {
+      if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+      else process.env.INTERNAL_JOB_TOKEN = previousToken;
+      if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+      else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+      await db.close();
+    }
   });
 });

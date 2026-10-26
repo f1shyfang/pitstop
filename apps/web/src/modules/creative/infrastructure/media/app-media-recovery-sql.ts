@@ -14,13 +14,24 @@ function fragments(query: string, values: readonly unknown[]) {
   return creativeSqlStatement(query, values);
 }
 
+function driverRows<T extends Record<string, unknown>>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  if (
+    result !== null &&
+    typeof result === "object" &&
+    "rows" in result &&
+    Array.isArray(result.rows)
+  ) {
+    return result.rows as T[];
+  }
+  throw new TypeError("Creative media recovery received an unsupported database result shape.");
+}
+
 function bind(tx: AppTx, scope: { workspaceId: string; actorId: string }): CreativeTransaction {
   return {
     async unsafe<T extends Record<string, unknown>>(query: string, values: readonly unknown[] = []) {
       const result = await tx.execute(fragments(query, values));
-      if (Array.isArray(result)) return result as T[];
-      const rows = (result as unknown as { rows?: T[] }).rows;
-      return rows ?? Array.from(result as unknown as Iterable<T>);
+      return driverRows<T>(result);
     },
     audit: (event) => appendCreativeAudit(tx, { ...event, ...scope }),
   };
@@ -48,7 +59,7 @@ export interface AppMediaRecoverySql {
 }
 
 type MediaRecoveryDatabase = { transaction<T>(run: (tx: AppTx) => Promise<T>): Promise<T> };
-type MediaRecoverySqlOptions = { database?: MediaRecoveryDatabase; authorizeCapability?: () => ServiceCapability | void };
+type MediaRecoverySqlOptions = { database?: MediaRecoveryDatabase; authorizeCapability?: () => ServiceCapability };
 
 const actions = new Set<MediaRecoveryAction>([
   "lookup_quota", "reconcile_complete", "cleanup_storage", "release_quota", "commit_quota",
@@ -61,7 +72,8 @@ export function createAppMediaRecoverySql(options: MediaRecoverySqlOptions = {})
   const capability = () => {
     if (options.authorizeCapability) {
       const value = options.authorizeCapability();
-      return value as ServiceCapability;
+      assertServiceCapability(value, "creative.jobs.run");
+      return value;
     }
     const value = serviceCapabilityForCli("creative.jobs.run");
     assertServiceCapability(value, "creative.jobs.run");
@@ -115,20 +127,34 @@ export function createAppMediaRecoverySql(options: MediaRecoverySqlOptions = {})
     authorize() { return capability(); },
 
     async claim(input) {
-      capability();
+      const serviceCapability = capability();
       return db.transaction(async (tx) => {
-        await tx.execute(drizzleSql`SELECT id FROM identity_workspaces WHERE id = ${input.workspaceId} FOR UPDATE`);
+        assertServiceCapability(serviceCapability, "creative.jobs.run");
+        const workspace = driverRows<{ id: string }>(
+          await tx.execute(drizzleSql`SELECT id FROM identity_workspaces WHERE id = ${input.workspaceId} FOR UPDATE`),
+        )[0];
+        if (!workspace) return null;
         const bound = bind(tx, { workspaceId: input.workspaceId, actorId: input.actorId });
         const expected = expectedKey(input.workspaceId, input.uploadId);
+        assertServiceCapability(serviceCapability, "creative.jobs.run");
         const [row] = await bound.unsafe<{ recovery_fence: number }>(
-          `UPDATE creative_media SET recovery_lease_token=$4, recovery_lease_until=$5, recovery_fence=recovery_fence+1, updated_at=now()
+          `UPDATE creative_media SET recovery_lease_token=$4, recovery_lease_until=$5, recovery_fence=recovery_fence+1, updated_at=clock_timestamp()
             WHERE workspace_id=$1 AND id=$2 AND created_by=$3 AND object_key=$6
               AND status IN ('staging','validating','rejected') AND upload_state <> 'complete'
-              AND (recovery_lease_token IS NULL OR recovery_lease_until <= now())
+              AND (upload_state IN ('multipart_completing','quota_commit_pending','cleanup_pending')
+                   OR expires_at <= clock_timestamp())
+              AND (recovery_lease_token IS NULL OR recovery_lease_until <= clock_timestamp())
+              AND $5::timestamptz > clock_timestamp()
+              AND recovery_fence >= 0 AND recovery_fence < 9007199254740991
+              AND EXISTS (SELECT 1 FROM identity_workspaces w WHERE w.id=creative_media.workspace_id)
             RETURNING recovery_fence`,
           [input.workspaceId, input.uploadId, input.actorId, input.leaseToken, input.leaseUntil, expected],
         );
-        return row ? Number(row.recovery_fence) : null;
+        if (!row) return null;
+        const fence = Number(row.recovery_fence);
+        if (!Number.isSafeInteger(fence) || fence < 1)
+          throw new Error("Media recovery fence cannot be represented safely.");
+        return fence;
       });
     },
 
