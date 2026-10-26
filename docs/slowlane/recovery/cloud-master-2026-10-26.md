@@ -116,3 +116,12 @@ The Identity lifecycle fixture-only correction `3b24b3c33d09e48a237051374a501ca6
 
 
 Evidence-byte preservation: the documentation commit hook reformatted the controls summary in5a31303. Root immediately detected its changed digest and restored the exact hash-pinned399359... bytes in48f74dc using a narrow evidence-only commit with formatting hooks disabled. Prefix summary retained c1a229... throughout; all151 report inputs again match. This changes no source or admission gate.
+
+
+## Post-fixture combined gate
+
+At source58269b5 (documentation checkpoint4226843), root combined round3 **PASS:615 tests passed,80 skipped;134 files passed,19 skipped;424.55 seconds** using one worker and30-second test/hook limits, no application/native database variables or provider credentials. Log: `/workspace/slowlane-cloud-combined-round3-20261026.log`. Proper typecheck atfc8313f already PASS; production build of this source is running with explicit loopback database/origin. Skips remain acceptance gaps.
+
+Root selected metadata **Policy B strategy only** after fresh independent Sol medium docs review PASS. See `metadata-baseline-policy-decision-cloud-2026-10-26.md`: original history remains frozen; distinct prospective lineage, no fabricated historical snapshots or applied-ledger markers. New baseline generation, source changes, native grants, installer/adoption and metadata acceptance remain separately blocked pending exact reviewed packages. Pure P1 implementation planning is underway, not source GO.
+
+Additional independent plans: Publishing two-file latent deadline correction PLAN PASS/source GO; Advertising four-file campaign-parent binding PLAN PASS/source GO; Creative three-file provenance/hash coherence PLAN PASS, not yet assigned. Each has an isolated non-overlapping scope and requires fresh implementation review before integration. Provisioning stage1 source747af is **not accepted**: omitted quote selection, historical-status preservation and missing positive proof-path coverage require correction; proper typecheck also found incompatible BigInt literals. Remaining projection files are held until that staged gate passes. Intelligence private seven-file repair continues in isolation; no financial/production enablement.
