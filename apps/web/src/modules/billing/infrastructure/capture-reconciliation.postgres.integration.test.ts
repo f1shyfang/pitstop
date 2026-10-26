@@ -748,7 +748,19 @@ describe.skipIf(!connectionString)(
           ["GET", `/v1/checkout/sessions/cs_test_${operationId.slice(0, 8)}`],
           ["GET", "/v1/payment_intents/pi_terminalcapture"],
         ]);
-        expect(await originalRows()).toEqual(before);
+        const stolenRows = await originalRows();
+        expect(stolenRows.payment).toEqual(before.payment);
+        expect(stolenRows.effect).toEqual(before.effect);
+        const [stolenOutbox] = await observer.unsafe(
+          "select state,lease_token,lease_until > clock_timestamp() as lease_live,payload from billing_provider_outbox where effect_key=$1",
+          [effectKey],
+        );
+        expect(stolenOutbox).toMatchObject({
+          state: "processing",
+          lease_token: "80000000-0000-4000-8000-000000000008",
+          lease_live: true,
+          payload: originalOutbox?.payload,
+        });
         await unlockRetry();
 
         transportMode = "expire";
@@ -766,7 +778,19 @@ describe.skipIf(!connectionString)(
           ["GET", `/v1/checkout/sessions/cs_test_${operationId.slice(0, 8)}`],
           ["GET", "/v1/payment_intents/pi_terminalcapture"],
         ]);
-        expect(await originalRows()).toEqual(before);
+        const expiredRows = await originalRows();
+        expect(expiredRows.payment).toEqual(before.payment);
+        expect(expiredRows.effect).toEqual(before.effect);
+        const [expiredLookupOutbox] = await observer.unsafe(
+          "select state,lease_token,lease_until <= clock_timestamp() as lease_expired,payload from billing_provider_outbox where effect_key=$1",
+          [effectKey],
+        );
+        expect(expiredLookupOutbox).toMatchObject({
+          state: "processing",
+          lease_expired: true,
+          payload: originalOutbox?.payload,
+        });
+        expect(expiredLookupOutbox?.lease_token).toBeTruthy();
         await unlockRetry();
 
         transportMode = "cas";
@@ -884,12 +908,18 @@ describe.skipIf(!connectionString)(
           ["GET", `/v1/checkout/sessions/cs_test_${operationId.slice(0, 8)}`],
           ["GET", "/v1/payment_intents/pi_terminalcapture"],
         ]);
-        expect(await originalRows()).toEqual(before);
+        const expiredCommitRows = await originalRows();
+        expect(expiredCommitRows.payment).toEqual(before.payment);
+        expect(expiredCommitRows.effect).toEqual(before.effect);
         const [expiredOutbox] = await observer.unsafe(
-          "select state,lease_token,lease_until from billing_provider_outbox where effect_key=$1",
+          "select state,lease_token,lease_until <= clock_timestamp() as lease_expired,payload from billing_provider_outbox where effect_key=$1",
           [effectKey],
         );
-        expect(expiredOutbox?.state).toBe("processing");
+        expect(expiredOutbox).toMatchObject({
+          state: "processing",
+          lease_expired: true,
+          payload: originalOutbox?.payload,
+        });
         expect(expiredOutbox?.lease_token).toBeTruthy();
         await unlockRetry();
 
