@@ -6,7 +6,9 @@ import { createCanonicalCatalogBinding } from "./canonical-catalog-binding";
 import type { CanonicalCliRuntime } from "./canonical-cli";
 import {
   acquirePostgresJsReservedSession,
+  assertLocalTargetUrl,
   type PostgresJsFactory,
+  withExplicitTransaction,
 } from "./canonical-driver";
 import type { CanonicalGrant, CanonicalMode } from "./canonical-grant";
 import { runCanonicalInstaller } from "./canonical-installer";
@@ -14,13 +16,14 @@ import {
   createCanonicalLedgerReaders,
   type LedgerQuery,
 } from "./canonical-ledger-reader";
-import { stableJson } from "./canonical-protocol";
+import { CANONICAL_FILE_MANIFEST, stableJson } from "./canonical-protocol";
 import {
   isLoadedRuntimeEvidence,
   loadRuntimeEvidence,
   observeRuntimeSource,
   P4_SOURCE_COMMIT,
   P4_SOURCE_TREE_SHA256,
+  RUNTIME_BINDING_PATHS,
   type RuntimeBindingEnvelope,
   validateRuntimeEnvelope,
   validateRuntimeGrant,
@@ -48,6 +51,8 @@ export async function validateRuntimePreflight(
   envelope: RuntimeBindingEnvelope;
   evidence: Awaited<ReturnType<typeof loadRuntimeEvidence>>;
   grantSha256: string;
+  envelopeSha256: string;
+  envelopeCanonicalSha256: string;
 }> {
   const [grantBytes, envelopeBytes, source] = await Promise.all([
     readFile(input.grantPath, "utf8"),
@@ -72,8 +77,9 @@ export async function validateRuntimePreflight(
     source,
     input.now ?? Date.now(),
   );
+  const envelopeCanonicalSha256 = sha256(stableJson(envelopeValue));
   const envelope = validateRuntimeEnvelope(envelopeValue, {
-    envelopeSha256: input.envelopeSha256,
+    envelopeSha256: envelopeCanonicalSha256,
     grantSha256: input.grantSha256,
     grant,
     source,
@@ -86,7 +92,14 @@ export async function validateRuntimePreflight(
   });
   if (!isLoadedRuntimeEvidence(evidence))
     fail("evidence bundle did not retain verified provenance");
-  return { grant, envelope, evidence, grantSha256: input.grantSha256 };
+  return {
+    grant,
+    envelope,
+    evidence,
+    grantSha256: input.grantSha256,
+    envelopeSha256: input.envelopeSha256,
+    envelopeCanonicalSha256,
+  };
 }
 
 /**
@@ -100,15 +113,45 @@ export async function createPreflightedRuntime(input: {
   webRoot: string;
   databaseUrl: string;
   preflight: Awaited<ReturnType<typeof validateRuntimePreflight>>;
-  importDriver?: () => Promise<unknown>;
 }): Promise<CanonicalCliRuntime> {
-  const { envelope, evidence, grantSha256 } = input.preflight;
+  const { grant, envelope, evidence, grantSha256, envelopeCanonicalSha256 } =
+    input.preflight;
+  if (
+    !isLoadedRuntimeEvidence(evidence) ||
+    stableJson(evidence.envelope) !== stableJson(envelope)
+  )
+    fail(
+      "runtime evidence brand is absent, altered, or bound to another envelope",
+    );
   if (evidence.missingProofs.length > 0)
     fail(evidence.missingProofs.join("; "));
   if (!input.databaseUrl)
     fail("explicit SLOWLANE_METADATA_DATABASE_URL is required");
+  const assertRuntimeSource = async () => {
+    const source = await observeRuntimeSource({
+      cwd: input.repoRoot,
+      webRoot: input.webRoot,
+    });
+    if (
+      source.commit !== envelope.runtimeSource.commit ||
+      source.treeSha256 !== envelope.runtimeSource.treeSha256 ||
+      stableJson(source.files) !== stableJson(envelope.runtimeSource.files) ||
+      stableJson(source.files.map(({ path }) => path).sort()) !==
+        stableJson(RUNTIME_BINDING_PATHS)
+    )
+      fail("loaded runtime source differs from root envelope before operation");
+    validateRuntimeGrant(grant, grantSha256, source, Date.now());
+    validateRuntimeEnvelope(envelope, {
+      envelopeSha256: envelopeCanonicalSha256,
+      grantSha256,
+      grant,
+      source,
+      now: Date.now(),
+    });
+    return source;
+  };
   const sourceIdentity = async () => {
-    await observeRuntimeSource({ cwd: input.repoRoot, webRoot: input.webRoot });
+    await assertRuntimeSource();
     return { commit: P4_SOURCE_COMMIT, treeSha256: P4_SOURCE_TREE_SHA256 };
   };
   const modeAuthority = (mode: CanonicalMode) => {
@@ -122,22 +165,27 @@ export async function createPreflightedRuntime(input: {
     activeGrant: CanonicalGrant,
     databaseUrl: string,
   ): Promise<unknown> => {
+    if (!isLoadedRuntimeEvidence(evidence))
+      fail("runtime evidence was changed after preflight");
+    if (stableJson(activeGrant) !== stableJson(grant))
+      fail("runtime caller supplied a grant object different from preflight");
+    if (mode !== activeGrant.mode || mode !== envelope.canonicalMode)
+      fail("requested runtime mode differs from root grant and envelope");
     if (mode === "adopt")
       fail(
         "the exact adoption attestation is absent from the evidence manifest",
       );
-    const source = await observeRuntimeSource({
-      cwd: input.repoRoot,
-      webRoot: input.webRoot,
+    const source = await assertRuntimeSource();
+    const authority = modeAuthority(mode);
+    assertLocalTargetUrl({
+      connectionString: databaseUrl,
+      role: envelope.target.role,
+      databaseName: envelope.target.databaseName,
+      host: `${envelope.target.clientHost}:${envelope.target.clientPort}`,
     });
-    const driver = (
-      (await (input.importDriver ?? (() => import("postgres"))())) as {
-        default?: PostgresJsFactory;
-      }
-    ).default;
+    const driver = (await import("postgres")).default as PostgresJsFactory;
     if (typeof driver !== "function")
       fail("pinned postgres-js factory is unavailable");
-    const authority = modeAuthority(mode);
     const session = await acquirePostgresJsReservedSession({
       connectionString: databaseUrl,
       target: {
@@ -197,8 +245,8 @@ export async function createPreflightedRuntime(input: {
         if (timer !== undefined) clearTimeout(timer);
       }
     };
-    try {
-      const identity = await query(`
+    const checkTarget = async (targetQuery: LedgerQuery) => {
+      const identity = await targetQuery(`
         SELECT d.oid::text AS database_oid, current_database() AS database_name,
                session_user AS session_user, current_user AS role,
                pg_get_userbyid(d.datdba) AS database_owner,
@@ -209,7 +257,7 @@ export async function createPreflightedRuntime(input: {
       `);
       if (identity.length !== 1)
         fail("connected target identity query returned no unique database");
-      const observedTarget = {
+      const actual = {
         databaseName: identity[0].database_name,
         databaseOid: String(identity[0].database_oid),
         sessionUser: identity[0].session_user,
@@ -219,7 +267,7 @@ export async function createPreflightedRuntime(input: {
         serverPort: Number(identity[0].server_port),
         serverVersionNum: String(identity[0].server_version_num),
       };
-      const expectedTarget = {
+      const expected = {
         databaseName: envelope.target.databaseName,
         databaseOid: envelope.target.databaseOid,
         sessionUser: envelope.target.sessionUser,
@@ -229,37 +277,81 @@ export async function createPreflightedRuntime(input: {
         serverPort: envelope.target.serverPort,
         serverVersionNum: envelope.target.serverVersionNum,
       };
-      if (stableJson(observedTarget) !== stableJson(expectedTarget))
+      if (stableJson(actual) !== stableJson(expected))
         fail(
           "connected database OID, owner, role, or server endpoint differs from root envelope",
         );
-      const originalLedger = await readers.readOriginalLedger(query);
-      const canonicalFiles = Object.fromEntries(
-        evidence.manifest.canonicalInputs
-          .filter(({ path }) => /\/000[0-9]_.*\.sql$/u.test(path))
-          .map(({ path, sha256: digest }) => {
-            const filename = path.split("/").at(-1);
-            const contents = evidence.artifacts.get(path);
-            if (!filename || contents === undefined)
-              fail(`verified canonical SQL input is unavailable: ${path}`);
-            return [filename, { contents, sha256: digest }];
-          }),
-      );
+    };
+    const loadCanonicalFiles = () => {
+      const files: Record<string, { contents: string; sha256: string }> = {};
+      for (const file of CANONICAL_FILE_MANIFEST) {
+        const path = `apps/web/drizzle/${file.filename}`;
+        const reference = evidence.manifest.canonicalInputs.find(
+          (item) => item.path === path,
+        );
+        const contents = evidence.artifacts.get(path);
+        if (
+          !reference ||
+          contents === undefined ||
+          reference.sha256 !== file.sha256
+        )
+          fail(
+            `verified canonical SQL input is missing or differs: ${file.filename}`,
+          );
+        files[file.filename] = { contents, sha256: reference.sha256 };
+      }
+      return files;
+    };
+    if (mode === "proposal") {
+      try {
+        const proposal = await withExplicitTransaction({
+          session,
+          budgets: {
+            statementMs: authority.budgets.statementMs,
+            inspectionMs: authority.budgets.inspectionMs,
+            cleanupMs: authority.budgets.cleanupMs,
+          },
+          deadlineAt: inspectionDeadline,
+          clock: () => performance.now(),
+          work: async (transaction) => {
+            await transaction.query(
+              "SET TRANSACTION READ ONLY",
+              [],
+              false,
+              inspectionDeadline,
+            );
+            const txQuery: LedgerQuery = (sql, parameters = []) =>
+              transaction.query(sql, parameters, false, inspectionDeadline);
+            await checkTarget(txQuery);
+            const originalLedger = await readers.readOriginalLedger(txQuery);
+            const catalog = createCanonicalCatalogBinding({
+              evidence,
+              envelope,
+              canonicalFiles: loadCanonicalFiles(),
+            });
+            return proposeCanonicalAdoption({
+              databaseIdentitySha256: envelope.target.databaseIdentitySha256,
+              throughOrdinal: originalLedger.rows.length - 1,
+              originalLedger,
+              catalog: { binding: catalog, query: txQuery },
+            });
+          },
+        });
+        await session.release();
+        return proposal;
+      } catch (error) {
+        await session.discard().catch(() => undefined);
+        throw error;
+      }
+    }
+    try {
+      await checkTarget(query);
+      const canonicalFiles = loadCanonicalFiles();
       const catalog = createCanonicalCatalogBinding({
         evidence,
         envelope,
         canonicalFiles,
       });
-      if (mode === "proposal") {
-        const proposal = await proposeCanonicalAdoption({
-          databaseIdentitySha256: envelope.target.databaseIdentitySha256,
-          throughOrdinal: originalLedger.rows.length - 1,
-          originalLedger,
-          catalog: { binding: catalog, query },
-        });
-        await session.release();
-        return proposal;
-      }
       return await runCanonicalInstaller({
         mode,
         grant: activeGrant,

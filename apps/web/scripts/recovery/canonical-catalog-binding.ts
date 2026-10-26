@@ -32,6 +32,11 @@ export type SupplementalCatalogInventory = {
   triggers: Array<Record<string, unknown>>;
   policies: Array<Record<string, unknown>>;
   constraints: Array<Record<string, unknown>>;
+  collations: Array<Record<string, unknown>>;
+  operators: Array<Record<string, unknown>>;
+  operatorClasses: Array<Record<string, unknown>>;
+  operatorFamilies: Array<Record<string, unknown>>;
+  dependencies: Array<Record<string, unknown>>;
 };
 
 export type CatalogProjection = {
@@ -157,11 +162,70 @@ export const SUPPLEMENTAL_CATALOG_SQL = {
            con.condeferrable AS deferrable, con.condeferred AS initially_deferred,
            con.convalidated AS validated, con.conislocal AS is_local,
            con.coninhcount AS inheritance_count, con.connoinherit AS no_inherit,
-           con.connullsnotdistinct AS nulls_not_distinct
+           CASE WHEN con.contype IN ('p', 'u') THEN idx.indnullsnotdistinct ELSE NULL END AS nulls_not_distinct
       FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid
       JOIN pg_namespace n ON n.oid = c.relnamespace
+      LEFT JOIN pg_index idx ON idx.indexrelid = con.conindid
      WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
      ORDER BY n.nspname, c.relname, con.conname
+  `,
+  collations: `
+    SELECT n.nspname AS schema, c.oid::text AS object_oid, c.collname AS name,
+           pg_get_userbyid(c.collowner) AS owner, c.collprovider AS provider,
+           c.collisdeterministic AS deterministic, c.collencoding AS encoding,
+           c.collcollate AS locale, c.collctype AS ctype, c.collversion AS version,
+           pg_collation_actual_version(c.oid) AS actual_version
+      FROM pg_collation c JOIN pg_namespace n ON n.oid = c.collnamespace
+     WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY n.nspname, c.collname
+  `,
+  operators: `
+    SELECT n.nspname AS schema, o.oid::text AS object_oid, o.oprname AS name,
+           pg_get_userbyid(o.oprowner) AS owner, o.oprkind AS kind,
+           o.oprleft::regtype::text AS left_type, o.oprright::regtype::text AS right_type,
+           o.oprcode::regprocedure::text AS procedure_identity,
+           o.oprrest::regprocedure::text AS restriction_identity,
+           o.oprjoin::regprocedure::text AS join_identity, o.oprcanhash AS can_hash,
+           o.oprcanmerge AS can_merge
+      FROM pg_operator o JOIN pg_namespace n ON n.oid = o.oprnamespace
+     WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY n.nspname, o.oprname, o.oprleft, o.oprright
+  `,
+  operatorClasses: `
+    SELECT n.nspname AS schema, oc.oid::text AS object_oid, oc.opcname AS name,
+           pg_get_userbyid(oc.opcowner) AS owner, am.amname AS access_method,
+           oc.opcintype::regtype::text AS input_type,
+           oc.opckeytype::regtype::text AS key_type,
+           oc.opcdefault AS is_default, ofn.nspname AS family_schema, opf.opfname AS family_name
+      FROM pg_opclass oc JOIN pg_namespace n ON n.oid = oc.opcnamespace
+      JOIN pg_am am ON am.oid = oc.opcmethod
+      JOIN pg_opfamily opf ON opf.oid = oc.opcfamily
+      JOIN pg_namespace ofn ON ofn.oid = opf.opfnamespace
+     WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY n.nspname, oc.opcname, am.amname
+  `,
+  operatorFamilies: `
+    SELECT n.nspname AS schema, opf.oid::text AS object_oid, opf.opfname AS name,
+           pg_get_userbyid(opf.opfowner) AS owner, am.amname AS access_method
+      FROM pg_opfamily opf JOIN pg_namespace n ON n.oid = opf.opfnamespace
+      JOIN pg_am am ON am.oid = opf.opfmethod
+     WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY n.nspname, opf.opfname, am.amname
+  `,
+  dependencies: `
+    SELECT obj_ident.schema AS schema, obj_ident.type AS object_type,
+           obj_ident.identity AS object_identity, dep.deptype AS dependency_kind,
+           dep.classid::regclass::text AS object_catalog,
+           ref_ident.type AS referenced_type,
+           ref_ident.schema AS referenced_schema,
+           ref_ident.identity AS referenced_identity,
+           dep.refclassid::regclass::text AS referenced_catalog
+      FROM pg_depend dep
+      CROSS JOIN LATERAL pg_identify_object(dep.classid, dep.objid, dep.objsubid) obj_ident
+      CROSS JOIN LATERAL pg_identify_object(dep.refclassid, dep.refobjid, dep.refobjsubid) ref_ident
+     WHERE obj_ident.schema IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY obj_ident.schema, obj_ident.type, obj_ident.identity,
+              dep.deptype, ref_ident.type, ref_ident.identity
   `,
 } as const;
 
@@ -292,40 +356,216 @@ function portableInventory(inventory: P2CompleteCatalogInventoryV2): unknown {
 
 function portableSupplement(
   supplemental: SupplementalCatalogInventory,
-  expectedTarget: RuntimeBindingEnvelope["target"],
+  expectedTarget?: RuntimeBindingEnvelope["target"],
 ): unknown {
   const observed = supplemental.target;
-  const targetValues = {
-    databaseName: observed.databaseName,
-    databaseOid: String(observed.databaseOid),
-    sessionUser: observed.sessionUser,
-    databaseOwner: observed.databaseOwner,
-    role: observed.role,
-    host: observed.serverAddress,
-    port: Number(observed.serverPort),
-    serverVersionNum: String(observed.serverVersionNum),
-  };
-  const expectedValues = {
-    databaseName: expectedTarget.databaseName,
-    databaseOid: expectedTarget.databaseOid,
-    sessionUser: expectedTarget.sessionUser,
-    databaseOwner: expectedTarget.databaseOwner,
-    role: expectedTarget.role,
-    host: expectedTarget.serverAddress,
-    port: expectedTarget.serverPort,
-    serverVersionNum: expectedTarget.serverVersionNum,
-  };
-  if (stableJson(targetValues) !== stableJson(expectedValues))
-    fail("observed live catalog target differs from root-attested identity");
+  if (expectedTarget) {
+    const targetValues = {
+      databaseName: observed.databaseName,
+      databaseOid: String(observed.databaseOid),
+      sessionUser: observed.sessionUser,
+      databaseOwner: observed.databaseOwner,
+      role: observed.role,
+      host: observed.serverAddress,
+      port: Number(observed.serverPort),
+      serverVersionNum: String(observed.serverVersionNum),
+    };
+    const expectedValues = {
+      databaseName: expectedTarget.databaseName,
+      databaseOid: expectedTarget.databaseOid,
+      sessionUser: expectedTarget.sessionUser,
+      databaseOwner: expectedTarget.databaseOwner,
+      role: expectedTarget.role,
+      host: expectedTarget.serverAddress,
+      port: expectedTarget.serverPort,
+      serverVersionNum: expectedTarget.serverVersionNum,
+    };
+    if (stableJson(targetValues) !== stableJson(expectedValues))
+      fail("observed live catalog target differs from root-attested identity");
+  }
   const { target: _target, ...portable } = supplemental;
-  return portable;
+  const oidFields = new Set([
+    "namespace_oid",
+    "object_oid",
+    "constraint_oid",
+    "trigger_oid",
+    "function_oid",
+  ]);
+  return Object.fromEntries(
+    Object.entries(portable).map(([section, rows]) => [
+      section,
+      section === "protocol"
+        ? rows
+        : (rows as Array<Record<string, unknown>>).map((row) =>
+            Object.fromEntries(
+              Object.entries(row).filter(([key]) => !oidFields.has(key)),
+            ),
+          ),
+    ]),
+  );
+}
+
+function assertSupplementalP2Joins(
+  inventory: P2CompleteCatalogInventoryV2,
+  supplemental: SupplementalCatalogInventory,
+): void {
+  const routineByOid = new Map(
+    inventory.sections.routines
+      .filter((row) =>
+        ["public", "drizzle", "slowlane_install"].includes(row.schema),
+      )
+      .map((row) => [String(row.routine_oid), row]),
+  );
+  const supplementalRoutineIds = new Set<string>();
+  for (const row of supplemental.routines) {
+    const oid = String(row.object_oid);
+    const routine = routineByOid.get(oid);
+    if (
+      !routine ||
+      supplementalRoutineIds.has(oid) ||
+      routine.schema !== row.schema ||
+      routine.name !== row.name ||
+      routine.kind !== row.kind ||
+      routine.identity_arguments !== row.identity_arguments
+    )
+      fail(
+        "supplemental routine OID does not join to the exact P2 qualified identity",
+      );
+    supplementalRoutineIds.add(oid);
+  }
+  if (supplementalRoutineIds.size !== routineByOid.size)
+    fail(
+      "supplemental routine coverage differs from the complete P2 inventory",
+    );
+  const p2Triggers = new Map(
+    inventory.sections.triggers
+      .filter((row) =>
+        ["public", "drizzle", "slowlane_install"].includes(row.schema),
+      )
+      .map((row) => [String(row.trigger_oid), row]),
+  );
+  const supplementalTriggerIds = new Set<string>();
+  for (const row of supplemental.triggers) {
+    const oid = String(row.trigger_oid);
+    const trigger = p2Triggers.get(oid);
+    if (
+      !trigger ||
+      supplementalTriggerIds.has(oid) ||
+      trigger.schema !== row.schema ||
+      trigger.table_name !== row.table_name ||
+      trigger.name !== row.name ||
+      trigger.function_oid !== String(row.function_oid) ||
+      trigger.routine_schema !== row.function_schema ||
+      trigger.routine_name !== row.function_name ||
+      trigger.routine_identity_arguments !== row.function_identity_arguments
+    )
+      fail(
+        "supplemental trigger/function OIDs do not join to P2 qualified identities",
+      );
+    supplementalTriggerIds.add(oid);
+  }
+  if (supplementalTriggerIds.size !== p2Triggers.size)
+    fail(
+      "supplemental trigger coverage differs from the complete P2 inventory",
+    );
+}
+
+function installerProjection(
+  inventory: P2CompleteCatalogInventoryV2,
+  supplemental: SupplementalCatalogInventory,
+): CatalogProjection {
+  const full = portableInventory(inventory) as CatalogProjection;
+  const application = Object.fromEntries(
+    Object.entries(full.application as Record<string, unknown[]>).map(
+      ([section, rows]) => [
+        section,
+        rows.filter((row) =>
+          section === "schemas"
+            ? (row as Record<string, unknown>).name === "slowlane_install"
+            : (row as Record<string, unknown>).schema === "slowlane_install",
+        ),
+      ],
+    ),
+  );
+  const supplementary = Object.fromEntries(
+    Object.entries(supplemental)
+      .filter(([key]) => key !== "protocol" && key !== "target")
+      .map(([section, rows]) => [
+        section,
+        (rows as Array<Record<string, unknown>>).filter((row) =>
+          section === "namespaces"
+            ? row.name === "slowlane_install"
+            : row.schema === "slowlane_install",
+        ),
+      ]),
+  );
+  return {
+    application,
+    routines: full.routines.filter(
+      (row) => (row as Record<string, unknown>).schema === "slowlane_install",
+    ),
+    triggers: full.triggers.filter(
+      (row) => (row as Record<string, unknown>).schema === "slowlane_install",
+    ),
+    extensionMembership: full.extensionMembership.filter(
+      (row) =>
+        (row as Record<string, unknown>).object_schema === "slowlane_install",
+    ),
+    supplemental: supplementary,
+  };
+}
+
+function applicationProjectionWithoutInstaller(
+  inventory: P2CompleteCatalogInventoryV2,
+  supplemental: SupplementalCatalogInventory,
+): CatalogProjection {
+  const full = portableInventory(inventory) as CatalogProjection;
+  const application = Object.fromEntries(
+    Object.entries(full.application as Record<string, unknown[]>).map(
+      ([section, rows]) => [
+        section,
+        rows.filter((row) =>
+          section === "schemas"
+            ? (row as Record<string, unknown>).name !== "slowlane_install"
+            : (row as Record<string, unknown>).schema !== "slowlane_install",
+        ),
+      ],
+    ),
+  );
+  const supplementary = Object.fromEntries(
+    Object.entries(supplemental)
+      .filter(([key]) => key !== "protocol" && key !== "target")
+      .map(([section, rows]) => [
+        section,
+        (rows as Array<Record<string, unknown>>).filter((row) =>
+          section === "namespaces"
+            ? row.name !== "slowlane_install"
+            : row.schema !== "slowlane_install",
+        ),
+      ]),
+  );
+  return {
+    application,
+    routines: full.routines.filter(
+      (row) => (row as Record<string, unknown>).schema !== "slowlane_install",
+    ),
+    triggers: full.triggers.filter(
+      (row) => (row as Record<string, unknown>).schema !== "slowlane_install",
+    ),
+    extensionMembership: full.extensionMembership.filter(
+      (row) =>
+        (row as Record<string, unknown>).object_schema !== "slowlane_install",
+    ),
+    supplemental: supplementary,
+  };
 }
 
 export function catalogProjection(
   inventory: P2CompleteCatalogInventoryV2,
   supplemental: SupplementalCatalogInventory,
-  expectedTarget: RuntimeBindingEnvelope["target"],
+  expectedTarget?: RuntimeBindingEnvelope["target"],
 ): CatalogProjection {
+  assertSupplementalP2Joins(inventory, supplemental);
   return {
     ...(portableInventory(inventory) as Omit<
       CatalogProjection,
@@ -364,14 +604,26 @@ export function createCanonicalCatalogBinding(input: {
     ]),
   );
   const unsupportedSpec = buildUnsupportedSemanticsSpec(input.canonicalFiles);
+  const assertEvidenceIntegrity = () => {
+    if (!isLoadedRuntimeEvidence(input.evidence))
+      fail("runtime evidence bytes or proof status changed after binding");
+    if (input.evidence.missingProofs.length > 0)
+      fail(
+        `required root evidence is unavailable: ${input.evidence.missingProofs.join("; ")}`,
+      );
+    if (stableJson(input.evidence.envelope) !== stableJson(input.envelope))
+      fail("runtime evidence is bound to another runtime envelope");
+  };
   const binding: CanonicalCatalogBinding = {
     async captureCompleteCatalog(query) {
+      assertEvidenceIntegrity();
       const queryFn: LedgerQuery = (sql, parameters = []) =>
         query(sql, parameters);
       const inventory = await captureP2CompleteCatalog(queryFn);
       assertP2CompleteCatalogV2(inventory);
       assertDrizzleInfrastructure(inventory.sections);
       const supplemental = await captureSupplementalCatalog(queryFn);
+      assertSupplementalP2Joins(inventory, supplemental);
       const unsupportedAssessment = assessUnsupportedSemanticsV2(
         unsupportedSpec,
         inventory,
@@ -395,6 +647,7 @@ export function createCanonicalCatalogBinding(input: {
       return inventory as unknown as CompleteCatalogInventoryV2;
     },
     assertCompleteCatalogV2(inventory) {
+      assertEvidenceIntegrity();
       const sidecar = sidecars.get(inventory);
       if (!sidecar)
         fail(
@@ -407,6 +660,7 @@ export function createCanonicalCatalogBinding(input: {
         fail("captured P2 V2 inventory mutated after collection");
     },
     assertCanonicalPrefix(inventory, throughOrdinal) {
+      assertEvidenceIntegrity();
       const sidecar = requireSidecar(sidecars, inventory);
       const reference = references.get(throughOrdinal);
       if (!reference)
@@ -420,20 +674,30 @@ export function createCanonicalCatalogBinding(input: {
         input.evidence,
         reference.supplemental.path,
       );
+      assertSupplementalP2Joins(expectedInventory, expectedSupplement);
+      const installerExists = sidecar.supplemental.namespaces.some(
+        (row) => row.name === "slowlane_install",
+      );
+      if (installerExists) {
+        binding.assertInstallerInfrastructure(inventory, true);
+        portableSupplement(sidecar.supplemental, input.envelope.target);
+      }
       assertExactCatalogProjection(
-        catalogProjection(
-          inventory as unknown as P2CompleteCatalogInventoryV2,
-          sidecar.supplemental,
-          input.envelope.target,
-        ),
-        catalogProjection(
-          expectedInventory,
-          expectedSupplement,
-          input.envelope.target,
-        ),
+        installerExists
+          ? applicationProjectionWithoutInstaller(
+              inventory as unknown as P2CompleteCatalogInventoryV2,
+              sidecar.supplemental,
+            )
+          : catalogProjection(
+              inventory as unknown as P2CompleteCatalogInventoryV2,
+              sidecar.supplemental,
+              input.envelope.target,
+            ),
+        catalogProjection(expectedInventory, expectedSupplement),
       );
     },
     assertInstallerInfrastructure(inventory, present) {
+      assertEvidenceIntegrity();
       const sidecar = requireSidecar(sidecars, inventory);
       const installObjects = sidecar.supplemental.relations.filter(
         (row) => row.schema === "slowlane_install",
@@ -448,6 +712,11 @@ export function createCanonicalCatalogBinding(input: {
           "triggers",
           "policies",
           "constraints",
+          "collations",
+          "operators",
+          "operatorClasses",
+          "operatorFamilies",
+          "dependencies",
         ].some((section) =>
           (
             sidecar.supplemental[
@@ -473,20 +742,17 @@ export function createCanonicalCatalogBinding(input: {
         input.evidence,
         reference.supplemental.path,
       );
+      assertSupplementalP2Joins(expectedInventory, expectedSupplement);
       assertExactCatalogProjection(
-        catalogProjection(
+        installerProjection(
           inventory as unknown as P2CompleteCatalogInventoryV2,
           sidecar.supplemental,
-          input.envelope.target,
         ),
-        catalogProjection(
-          expectedInventory,
-          expectedSupplement,
-          input.envelope.target,
-        ),
+        installerProjection(expectedInventory, expectedSupplement),
       );
     },
     assertFreshTargetEmpty(inventory) {
+      assertEvidenceIntegrity();
       binding.assertCanonicalPrefix(inventory, -1);
       const sidecar = requireSidecar(sidecars, inventory);
       const applicationObjects = sidecar.supplemental.relations.filter(
@@ -498,6 +764,7 @@ export function createCanonicalCatalogBinding(input: {
         );
     },
     assertCanonicalFileAdmissible(inventory, ordinal) {
+      assertEvidenceIntegrity();
       const sidecar = requireSidecar(sidecars, inventory);
       if (
         !Number.isInteger(ordinal) ||
@@ -591,6 +858,11 @@ async function captureSupplementalCatalog(
     "triggers",
     "policies",
     "constraints",
+    "collations",
+    "operators",
+    "operatorClasses",
+    "operatorFamilies",
+    "dependencies",
   ] as const) {
     sections[section] = asRows(
       await query(SUPPLEMENTAL_CATALOG_SQL[section]),

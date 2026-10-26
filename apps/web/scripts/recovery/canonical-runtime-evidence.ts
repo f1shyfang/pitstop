@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import { isAbsolute, resolve, sep } from "node:path";
 import {
   type CanonicalGrant,
@@ -177,7 +177,7 @@ export type LoadedRuntimeEvidence = {
   missingProofs: readonly string[];
 };
 
-const verifiedBundles = new WeakSet<object>();
+const verifiedBundles = new WeakMap<object, string>();
 
 function fail(message: string): never {
   throw new Error(`Canonical runtime evidence rejected: ${message}`);
@@ -618,6 +618,11 @@ export function parseRuntimeEvidenceManifest(
   );
   pathRef(manifest.admissibilityRecord, "canonical file admissibility record");
   pathRef(manifest.projectionSpecification, "catalog projection specification");
+  const referencePaths = collectEvidenceReferences(manifest).map(
+    ({ path }) => path,
+  );
+  if (new Set(referencePaths).size !== referencePaths.length)
+    fail("evidence manifest contains duplicate artifact paths");
   return manifest;
 }
 
@@ -644,6 +649,30 @@ async function readContained(
   return bytes;
 }
 
+async function inventoryEvidenceTree(
+  root: string,
+  relativePath = "",
+): Promise<string[]> {
+  const absolute = relativePath ? resolve(root, relativePath) : root;
+  const entries = await readdir(absolute, { withFileTypes: true });
+  const paths: string[] = [];
+  for (const entry of entries) {
+    const relative = relativePath
+      ? `${relativePath}/${entry.name}`
+      : entry.name;
+    if (entry.isSymbolicLink())
+      fail(`evidence tree contains a symbolic link: ${relative}`);
+    if (entry.isDirectory()) {
+      paths.push(...(await inventoryEvidenceTree(root, relative)));
+    } else if (entry.isFile()) {
+      paths.push(relative);
+    } else {
+      fail(`evidence tree contains a non-file entry: ${relative}`);
+    }
+  }
+  return paths;
+}
+
 export async function loadRuntimeEvidence(input: {
   repoRoot: string;
   webRoot: string;
@@ -664,6 +693,13 @@ export async function loadRuntimeEvidence(input: {
   const refPaths = refs.map(({ path }) => path);
   if (new Set(refPaths).size !== refPaths.length)
     fail("evidence bundle contains duplicate artifact paths");
+  const expectedTreePaths = [
+    ...refPaths,
+    input.envelope.evidenceBundle.manifestPath,
+  ].sort();
+  const actualTreePaths = (await inventoryEvidenceTree(evidenceRoot)).sort();
+  if (stableJson(actualTreePaths) !== stableJson(expectedTreePaths))
+    fail("evidence root contains missing or unreferenced files");
   const bundleDigest = sha256(
     stableJson({
       manifestSha256: input.envelope.evidenceBundle.manifestSha256,
@@ -688,22 +724,38 @@ export async function loadRuntimeEvidence(input: {
     artifacts,
     input.envelope,
   );
-  const loaded = {
+  const loaded: LoadedRuntimeEvidence = {
     envelope: input.envelope,
     manifest,
     artifacts,
-    missingProofs,
+    missingProofs: Object.freeze([...missingProofs]),
   };
-  verifiedBundles.add(loaded);
+  verifiedBundles.set(loaded, loadedEvidenceDigest(loaded));
   return loaded;
+}
+
+function loadedEvidenceDigest(value: LoadedRuntimeEvidence): string {
+  return sha256(
+    stableJson({
+      envelope: value.envelope,
+      manifest: value.manifest,
+      artifacts: [...value.artifacts.entries()],
+      missingProofs: value.missingProofs,
+    }),
+  );
 }
 
 export function isLoadedRuntimeEvidence(
   value: unknown,
 ): value is LoadedRuntimeEvidence {
-  return Boolean(
-    value && typeof value === "object" && verifiedBundles.has(value),
-  );
+  if (!value || typeof value !== "object") return false;
+  const expected = verifiedBundles.get(value);
+  if (!expected) return false;
+  try {
+    return loadedEvidenceDigest(value as LoadedRuntimeEvidence) === expected;
+  } catch {
+    return false;
+  }
 }
 
 function collectEvidenceReferences(
@@ -763,6 +815,23 @@ function validateEvidenceArtifacts(
     artifacts.get(manifest.p2NativeReceipt.path) ?? "",
     "P2 native receipt",
   );
+  exactKeys(
+    receipt,
+    [
+      "protocol",
+      "status",
+      "collectorCommit",
+      "querySha256",
+      "targetIdentitySha256",
+      "serverIdentityAttestationSha256",
+      "serverVersionNum",
+      "serverAddress",
+      "issuedBy",
+      "reviewId",
+      "proofStatus",
+    ],
+    "P2 native receipt",
+  );
   if (
     receipt.protocol !== 1 ||
     receipt.status !== "native-query-controls-passed" ||
@@ -773,6 +842,8 @@ function validateEvidenceArtifacts(
     !/^[a-f0-9]{64}$/.test(receipt.targetIdentitySha256) ||
     receipt.serverIdentityAttestationSha256 !==
       envelope.target.serverIdentityAttestationSha256 ||
+    receipt.serverVersionNum !== envelope.target.serverVersionNum ||
+    receipt.serverAddress !== envelope.target.serverAddress ||
     receipt.issuedBy !== "root" ||
     typeof receipt.reviewId !== "string" ||
     receipt.reviewId.length === 0
@@ -865,7 +936,43 @@ function validateEvidenceArtifacts(
     artifacts.get(manifest.installerInfrastructure.receipt.path) ?? "",
     "installer infrastructure receipt",
   );
+  const infraInventory = parseJson<CompleteCatalogInventoryV2>(
+    artifacts.get(manifest.installerInfrastructure.inventory.path) ?? "",
+    "installer infrastructure inventory",
+  );
+  try {
+    assertCompleteCatalogV2(infraInventory);
+  } catch {
+    fail("installer infrastructure inventory is not complete P2 V2 evidence");
+  }
+  const infraSupplement = validateSupplementalInventory(
+    parseJson<unknown>(
+      artifacts.get(manifest.installerInfrastructure.supplemental.path) ?? "",
+      "installer supplemental inventory",
+    ),
+  );
+  exactKeys(
+    infrastructure,
+    [
+      "protocol",
+      "kind",
+      "ddlSha256",
+      "inventorySha256",
+      "supplementalSha256",
+      "targetIdentitySha256",
+      "serverIdentityAttestationSha256",
+      "serverVersionNum",
+      "serverAddress",
+      "status",
+      "proofStatus",
+      "issuedBy",
+      "reviewId",
+    ],
+    "installer infrastructure receipt",
+  );
   if (
+    infrastructure.protocol !== 1 ||
+    infrastructure.kind !== "installer-infrastructure-fixture" ||
     infrastructure.ddlSha256 !== manifest.installerInfrastructure.ddlSha256 ||
     infrastructure.inventorySha256 !==
       manifest.installerInfrastructure.inventory.sha256 ||
@@ -875,7 +982,11 @@ function validateEvidenceArtifacts(
     infrastructure.serverIdentityAttestationSha256 !==
       envelope.target.serverIdentityAttestationSha256 ||
     infrastructure.serverVersionNum !== envelope.target.serverVersionNum ||
-    infrastructure.serverAddress !== envelope.target.serverAddress
+    infrastructure.serverAddress !== envelope.target.serverAddress ||
+    infrastructure.targetIdentitySha256 !== infraSupplement.identitySha256 ||
+    infrastructure.issuedBy !== "root" ||
+    typeof infrastructure.reviewId !== "string" ||
+    infrastructure.reviewId.length === 0
   )
     fail("installer infrastructure receipt linkage is inconsistent");
   if (infrastructure.proofStatus !== "independently-root-ratified")
@@ -896,6 +1007,26 @@ function validateEvidenceArtifacts(
     ordinal += 1
   ) {
     const entry = admissibility.files[ordinal] as Record<string, unknown>;
+    const predecessor = manifest.catalogReferences.find(
+      (reference) => reference.throughOrdinal === ordinal - 1,
+    );
+    exactKeys(
+      entry,
+      [
+        "ordinal",
+        "filename",
+        "sha256",
+        "reviewStatus",
+        "reviewId",
+        "reviewedBy",
+        "predecessorThroughOrdinal",
+        "predecessorCatalogSha256",
+        "runtimePredicateSha256",
+        "serverVersionNum",
+        "extensionPreconditions",
+      ],
+      `admissibility entry ${ordinal}`,
+    );
     if (
       !entry ||
       entry.ordinal !== ordinal ||
@@ -905,9 +1036,59 @@ function validateEvidenceArtifacts(
       typeof entry.reviewId !== "string" ||
       entry.reviewId.length === 0 ||
       typeof entry.reviewedBy !== "string" ||
-      entry.reviewedBy.length === 0
+      entry.reviewedBy.length === 0 ||
+      entry.predecessorThroughOrdinal !== ordinal - 1 ||
+      entry.predecessorCatalogSha256 !== predecessor?.inventory.sha256 ||
+      entry.runtimePredicateSha256 !==
+        manifest.projectionSpecification.sha256 ||
+      entry.serverVersionNum !== envelope.target.serverVersionNum ||
+      !Array.isArray(entry.extensionPreconditions)
     )
       fail(`canonical file ${ordinal} lacks exact independent review linkage`);
+    if (ordinal === 9) {
+      if (entry.extensionPreconditions.length !== 1)
+        fail("canonical 0009 extension preconditions are absent or ambiguous");
+      const extension = entry.extensionPreconditions[0] as Record<
+        string,
+        unknown
+      >;
+      exactKeys(
+        extension,
+        [
+          "name",
+          "beforePrefix",
+          "afterPrefix",
+          "schema",
+          "version",
+          "beforeState",
+          "afterState",
+          "sqlSha256",
+          "controlFileSha256",
+          "privilegeReviewId",
+        ],
+        "0009 pgcrypto precondition",
+      );
+      if (
+        extension.name !== "pgcrypto" ||
+        extension.beforePrefix !== 8 ||
+        extension.afterPrefix !== 9 ||
+        extension.schema !== "public" ||
+        typeof extension.version !== "string" ||
+        extension.version.length === 0 ||
+        extension.beforeState !== "absent" ||
+        extension.afterState !== "present" ||
+        extension.sqlSha256 !== CANONICAL_FILE_MANIFEST[ordinal].sha256 ||
+        typeof extension.controlFileSha256 !== "string" ||
+        !/^[a-f0-9]{64}$/.test(extension.controlFileSha256) ||
+        typeof extension.privilegeReviewId !== "string" ||
+        extension.privilegeReviewId.length === 0
+      )
+        fail(
+          "canonical 0009 pgcrypto identity/schema/privilege assumptions are not concretely bound",
+        );
+    } else if (entry.extensionPreconditions.length !== 0) {
+      fail(`canonical file ${ordinal} has unexpected extension preconditions`);
+    }
   }
   if (admissibility.status !== "independently-root-ratified")
     missing.push("independent 13-file transactional admissibility review");
@@ -944,6 +1125,11 @@ function validateSupplementalInventory(value: unknown): {
       "triggers",
       "policies",
       "constraints",
+      "collations",
+      "operators",
+      "operatorClasses",
+      "operatorFamilies",
+      "dependencies",
     ],
     "supplemental catalog inventory",
   );
@@ -957,6 +1143,11 @@ function validateSupplementalInventory(value: unknown): {
     "triggers",
     "policies",
     "constraints",
+    "collations",
+    "operators",
+    "operatorClasses",
+    "operatorFamilies",
+    "dependencies",
   ]) {
     if (!Array.isArray(supplement[section]))
       fail(`supplemental catalog section ${section} is missing`);
@@ -1039,6 +1230,20 @@ export async function observeRuntimeSource(input: {
         .update(gitBytes(["show", `${sourceCommit}:${path}`]))
         .digest("hex"),
     }));
+  for (const [sourceCommit, paths] of [
+    [P4_SOURCE_COMMIT, P4_SOURCE_PATHS],
+    [P2_SOURCE_COMMIT, P2_SOURCE_PATHS],
+  ] as const) {
+    for (const path of paths) {
+      const historical = gitBytes(["show", `${sourceCommit}:${path}`]);
+      const loadedHead = gitBytes(["show", `HEAD:${path}`]);
+      if (
+        createHash("sha256").update(historical).digest("hex") !==
+        createHash("sha256").update(loadedHead).digest("hex")
+      )
+        fail(`loaded HEAD dependency bytes differ from reviewed pin: ${path}`);
+    }
+  }
   const p4TreeSha256 = inventoryDigest(
     commitInventory(P4_SOURCE_COMMIT, P4_SOURCE_PATHS),
   );
