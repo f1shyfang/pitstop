@@ -1884,9 +1884,15 @@ export async function persistProviderPage(input: {
         409,
       );
     const [source] =
-      await sql`SELECT id,fetch_generation,capabilities FROM performance_sources WHERE workspace_id=${input.workspaceId} AND id=${input.sourceId} FOR UPDATE`;
+      await sql`SELECT id,state,fetch_generation,capabilities FROM performance_sources WHERE workspace_id=${input.workspaceId} AND id=${input.sourceId} FOR UPDATE`;
     if (!source)
       throw new PerformanceError("NOT_FOUND", "Source not found", 404);
+    if (source.state !== "active")
+      throw new PerformanceError(
+        "PROVIDER_UNAVAILABLE",
+        "Provider source is not active",
+        503,
+      );
     if (Number(source.fetch_generation) !== Number(run[0].fetch_generation))
       throw new PerformanceError(
         "CONFLICT",
