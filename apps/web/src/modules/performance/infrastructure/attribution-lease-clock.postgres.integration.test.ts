@@ -37,7 +37,6 @@ vi.mock("@/lib/db", async (importOriginal) => {
 const nativeUrl =
   process.env.SLOWLANE_PERFORMANCE_ATTRIBUTION_CLOCK_DATABASE_URL;
 const targetDatabase = "slowlane_test_performance_attribution_clock_20261026";
-const serviceApplication = "performance-attribution-clock-service";
 const migrationHashes: Record<string, string> = {
   "0000_create_users.sql":
     "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
@@ -82,12 +81,20 @@ describe.skipIf(!nativeUrl)(
     let previousScopes: string | undefined;
     let previousToken: string | undefined;
     let schemaCreated = false;
+    const runTag = randomUUID().replaceAll("-", "").slice(0, 12);
+    const adminApplication = `perf-attrib-admin-${runTag}`;
+    const observerApplication = `perf-attrib-observer-${runTag}`;
+    const fixtureApplication = `perf-attrib-fixture-${runTag}`;
+    const serviceApplication = `perf-attrib-service-${runTag}`;
     const schema = `performance_attribution_clock_${randomUUID().replaceAll("-", "")}`;
     const ownerId = randomUUID();
     const workspaceId = randomUUID();
     const activeReleases = new Set<() => void>();
     const activePromises = new Set<Promise<unknown>>();
-    const observedServicePids = new Set<number>();
+    const observedServicePids = new Map<
+      number,
+      { backendStart: string; query: string }
+    >();
 
     function track<T>(promise: Promise<T>): Promise<T> {
       activePromises.add(promise);
@@ -177,7 +184,7 @@ describe.skipIf(!nativeUrl)(
         prepare: false,
         connect_timeout: 10,
         connection: {
-          application_name: "performance-attribution-clock-admin",
+          application_name: adminApplication,
           statement_timeout: 8_000,
           lock_timeout: 5_000,
         },
@@ -223,14 +230,14 @@ describe.skipIf(!nativeUrl)(
         max: 2,
         connection: {
           ...connectionOptions.connection,
-          application_name: "performance-attribution-clock-observer",
+          application_name: observerApplication,
         },
       });
       fixture = postgres(url.toString(), {
         ...connectionOptions,
         connection: {
           ...connectionOptions.connection,
-          application_name: "performance-attribution-clock-fixture",
+          application_name: fixtureApplication,
         },
       });
       serviceClient = postgres(url.toString(), {
@@ -390,10 +397,13 @@ describe.skipIf(!nativeUrl)(
       while (Date.now() < deadline) {
         const [activity] = await admin`
           select blocked.pid,blocked.wait_event_type,blocked.wait_event,blocked.query,
+            blocked.backend_start::text as backend_start,
             exists (
               select 1 from pg_stat_activity blocker
               where blocker.pid=any(pg_blocking_pids(blocked.pid))
-                and blocker.application_name='performance-attribution-clock-fixture'
+                and blocker.datname=${targetDatabase}
+                and blocker.usename='slowlane_test'
+                and blocker.application_name=${fixtureApplication}
             ) as blocked_by_fixture
           from pg_stat_activity blocked
           where blocked.datname=current_database()
@@ -408,7 +418,14 @@ describe.skipIf(!nativeUrl)(
             throw new Error(
               "Observed Performance service backend PID is invalid",
             );
-          observedServicePids.add(pid);
+          if (!activity.blocked_by_fixture || !activity.backend_start)
+            throw new Error(
+              "Observed Performance service lock wait is not blocked by this fixture",
+            );
+          observedServicePids.set(pid, {
+            backendStart: String(activity.backend_start),
+            query: String(activity.query),
+          });
           return activity;
         }
         await new Promise((resolve) => setTimeout(resolve, 20));
@@ -449,19 +466,25 @@ describe.skipIf(!nativeUrl)(
 
     async function cancelOwnedBlockedBackends() {
       if (!admin) return;
-      for (const pid of observedServicePids)
+      for (const [pid, observed] of observedServicePids)
         await admin`
-          select pg_cancel_backend(pid)
-          from pg_stat_activity
-          where pid=${pid} and application_name=${serviceApplication}
-            and wait_event_type='Lock'
+          select pg_cancel_backend(blocked.pid)
+          from pg_stat_activity blocked
+          where blocked.pid=${pid}
+            and blocked.datname=${targetDatabase}
+            and blocked.usename='slowlane_test'
+            and blocked.application_name=${serviceApplication}
+            and blocked.backend_start::text=${observed.backendStart}
+            and blocked.wait_event_type='Lock'
+            and blocked.query=${observed.query}
+            and exists (
+              select 1 from pg_stat_activity blocker
+              where blocker.pid=any(pg_blocking_pids(blocked.pid))
+                and blocker.datname=${targetDatabase}
+                and blocker.usename='slowlane_test'
+                and blocker.application_name=${fixtureApplication}
+            )
         `.catch(() => undefined);
-      await admin`
-        select pg_cancel_backend(pid)
-        from pg_stat_activity
-        where application_name=${serviceApplication}
-          and wait_event_type='Lock' and pid<>pg_backend_pid()
-      `.catch(() => undefined);
     }
 
     async function seedJob(input: JobSeed = {}) {
