@@ -41,7 +41,14 @@ CREATE TABLE identity_memberships (workspace_id uuid NOT NULL REFERENCES identit
 CREATE TABLE identity_audit_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL REFERENCES identity_workspaces(id), actor_user_id uuid REFERENCES users(id), actor_kind varchar(8) NOT NULL, action varchar(100) NOT NULL, target_type varchar(40) NOT NULL, target_id varchar(120) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE billing_purchase_payments (operation_id uuid PRIMARY KEY, workspace_id uuid NOT NULL, initiator_user_id uuid NOT NULL, order_id uuid NOT NULL, amount_minor bigint NOT NULL, currency varchar(3) NOT NULL, state varchar(24) NOT NULL, authorized_minor bigint NOT NULL, authorization_expires_at timestamptz, refunded_minor bigint NOT NULL DEFAULT 0, provider varchar(64) DEFAULT 'stripe', provider_payment_id varchar(256), evidence_version integer NOT NULL, checkout_url text, checkout_session_id varchar(256), checkout_intent_key varchar(256), created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE billing_purchase_effects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), operation_id uuid NOT NULL, request_id varchar(128) NOT NULL, initiator_user_id uuid NOT NULL, kind varchar(24) NOT NULL, amount_minor bigint NOT NULL, expected_version integer, supplier_evidence_id uuid, supplier_evidence_revision integer, supplier_evidence_hash varchar(64), state varchar(32) NOT NULL, provider_effect_id varchar(256), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(operation_id, request_id));
-CREATE TABLE billing_provider_outbox (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), kind varchar(64) NOT NULL, effect_key varchar(256) NOT NULL UNIQUE, payload jsonb NOT NULL, state varchar(32) NOT NULL, lease_token varchar(128), lease_until timestamptz);
+CREATE TABLE billing_accounts (id uuid PRIMARY KEY);
+CREATE TABLE billing_provider_outbox (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid REFERENCES billing_accounts(id),
+  kind varchar(48) NOT NULL, effect_key text NOT NULL UNIQUE, payload jsonb NOT NULL,
+  state varchar(24) NOT NULL DEFAULT 'pending', attempts integer NOT NULL DEFAULT 0,
+  lease_token uuid, lease_until timestamptz, available_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 `;
 const actor = {
   actorId: "00000000-0000-4000-8000-000000000003",
