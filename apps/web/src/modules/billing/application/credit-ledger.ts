@@ -242,7 +242,13 @@ export function createCreditLedger(
     operationId: string,
     target: "captured" | "released",
     evidence: { evidenceId: string; authority: string },
-    verifiedScope?: { accountId: string; workspaceId: string },
+    verifiedScope?: {
+      accountId: string;
+      workspaceId: string;
+      actorId?: string;
+      action?: string;
+      units?: string;
+    },
   ) {
     if (
       !/^[a-zA-Z0-9:_-]{8,180}$/.test(evidence.evidenceId) ||
@@ -264,16 +270,24 @@ export function createCreditLedger(
       id: string;
       account_id: string;
       workspace_id: string;
+      actor_id: string;
+      action: string;
+      units: string;
       state: string;
     }>(
       await tx.execute(
-        sql`select id, account_id, workspace_id, state from billing_operations where id=${operationId} for update`,
+        sql`select id, account_id, workspace_id, actor_id, action, units::text, state from billing_operations where id=${operationId} for update`,
       ),
     )[0];
     if (
       !op ||
       op.account_id !== scope.accountId ||
-      op.workspace_id !== scope.workspaceId
+      op.workspace_id !== scope.workspaceId ||
+      (verifiedScope?.actorId !== undefined &&
+        op.actor_id !== verifiedScope.actorId) ||
+      (verifiedScope?.action !== undefined &&
+        op.action !== verifiedScope.action) ||
+      (verifiedScope?.units !== undefined && op.units !== verifiedScope.units)
     )
       throw new BillingError("FORBIDDEN", "Reservation is unavailable");
     if (op.state === target)

@@ -259,6 +259,8 @@ export function createBillingConsumerRuntime(
         "FORBIDDEN",
         "Creative terminal proof does not match its persisted job and service scope",
       );
+    // Read immutable reservation scope without taking its row lock. Replay/reserve and settlement
+    // both acquire the account before the operation row, avoiding a cross-session deadlock.
     const operation = rows<{
       account_id: string;
       workspace_id: string;
@@ -268,7 +270,7 @@ export function createBillingConsumerRuntime(
     }>(
       await tx.execute(sql`
         select account_id,workspace_id,actor_id,action,units::text
-        from billing_operations where id=${input.operationId} for update
+        from billing_operations where id=${input.operationId}
       `),
     )[0];
     if (
@@ -286,6 +288,9 @@ export function createBillingConsumerRuntime(
     const verifiedScope = {
       accountId: operation.account_id,
       workspaceId: operation.workspace_id,
+      actorId: operation.actor_id,
+      action: operation.action,
+      units: operation.units,
     };
     return outcome === "captured"
       ? creditLedger.captureInTransaction(
