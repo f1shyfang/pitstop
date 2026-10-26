@@ -639,6 +639,73 @@ describe("catalog projection binding", () => {
           throw new Error(`Synthetic fixture artifact missing: ${path}`);
         return JSON.parse(bytes) as T;
       };
+      const appReference = fixture.evidence.manifest.catalogReferences.find(
+        ({ throughOrdinal }) => throughOrdinal === 12,
+      );
+      if (!appReference) throw new Error("Synthetic app reference is absent");
+      const appReferenceInventory = parseEvidence<CompleteCatalogInventoryV2>(
+        appReference.inventory.path,
+      );
+      const appReferenceSupplemental =
+        parseEvidence<SupplementalCatalogInventory>(
+          appReference.supplemental.path,
+        );
+      const liveAppInventory = structuredClone(appReferenceInventory);
+      const liveInstallerInventory = parseEvidence<CompleteCatalogInventoryV2>(
+        installerInventoryRef.path,
+      );
+      liveAppInventory.sections.schemas.push(
+        ...liveInstallerInventory.sections.schemas,
+      );
+      liveAppInventory.sections.tablesAndColumns.push(
+        ...liveInstallerInventory.sections.tablesAndColumns,
+      );
+      liveAppInventory.sections.routines[0].routine_oid = "1101";
+      liveAppInventory.sections.triggers[0].trigger_oid = "2201";
+      liveAppInventory.sections.triggers[0].function_oid = "1101";
+      liveAppInventory.sections.triggers[0].routine_oid = "1101";
+      liveAppInventory.sections.triggers[0].routine.routine_oid = "1101";
+      const liveAppSupplemental = structuredClone(appReferenceSupplemental);
+      const liveInstallerSupplemental =
+        parseEvidence<SupplementalCatalogInventory>(
+          installerSupplementalRef.path,
+        );
+      liveAppSupplemental.namespaces[0].namespace_oid = "91";
+      liveAppSupplemental.relations[0].object_oid = "9201";
+      liveAppSupplemental.routines[0].object_oid = "1101";
+      liveAppSupplemental.triggers[0].trigger_oid = "2201";
+      liveAppSupplemental.triggers[0].object_oid = "2201";
+      liveAppSupplemental.triggers[0].function_oid = "1101";
+      liveAppSupplemental.namespaces.push(
+        ...liveInstallerSupplemental.namespaces.map((row) => ({
+          ...row,
+          namespace_oid: "92",
+        })),
+      );
+      liveAppSupplemental.relations.push(
+        ...liveInstallerSupplemental.relations.map((row) => ({
+          ...row,
+          object_oid: "9202",
+        })),
+      );
+      assertExactCatalogProjection(
+        applicationCatalogProjectionWithoutInstaller(
+          liveAppInventory,
+          liveAppSupplemental,
+        ),
+        catalogProjection(
+          appReferenceInventory,
+          appReferenceSupplemental,
+          fixture.envelope.target,
+        ),
+      );
+      assertExactCatalogProjection(
+        installerCatalogProjection(liveAppInventory, liveAppSupplemental),
+        installerCatalogProjection(
+          liveInstallerInventory,
+          liveInstallerSupplemental,
+        ),
+      );
       const capturedRows = parseEvidence<CompleteCatalogInventoryV2>(
         emptyReference.inventory.path,
       );
