@@ -1179,6 +1179,10 @@ async function boundedDiscard(
         "dedicated postgres-js client discard did not settle within the cleanup grant",
       );
     }
+    if (clock() >= cleanupDeadlineAt)
+      fail(
+        "dedicated postgres-js client discard completed after its shared cleanup deadline",
+      );
   } finally {
     if (timer) clearTimeout(timer);
   }
