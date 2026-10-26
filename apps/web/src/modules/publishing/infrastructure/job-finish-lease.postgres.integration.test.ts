@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import net from "node:net";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -42,6 +44,81 @@ const migrationRoot = fileURLToPath(
 );
 const targetName = "slowlane_test_publishing_finish_lease_20261026";
 const serviceToken = "publishing-finish-native-test-token-0123456789";
+
+function assertGuardedSocketTarget(port: unknown, host: unknown) {
+  if (host !== "127.0.0.1" || port !== 55432)
+    throw new Error("Native socket guard blocked a non-target connection");
+}
+
+function installSocketGuard() {
+  const descriptor = Object.getOwnPropertyDescriptor(
+    net.Socket.prototype,
+    "connect",
+  );
+  if (!descriptor || typeof descriptor.value !== "function")
+    throw new Error("Native socket guard could not inspect net.Socket.connect");
+  const original = descriptor.value as (...args: unknown[]) => unknown;
+  Object.defineProperty(net.Socket.prototype, "connect", {
+    ...descriptor,
+    value: function guardedConnect(this: net.Socket, ...args: unknown[]) {
+      const [first, second] = args;
+      if (typeof first === "object" && first !== null) {
+        const options = first as {
+          port?: unknown;
+          host?: unknown;
+          path?: unknown;
+        };
+        if (options.path !== undefined)
+          throw new Error("Native socket guard blocked a socket path");
+        assertGuardedSocketTarget(options.port, options.host);
+      } else {
+        assertGuardedSocketTarget(first, second);
+      }
+      return original.apply(this, args);
+    },
+  });
+  return () =>
+    Object.defineProperty(net.Socket.prototype, "connect", descriptor);
+}
+
+describe("Publishing native socket guard", () => {
+  it("permits only the literal guarded PostgreSQL endpoint", () => {
+    assertGuardedSocketTarget(55432, "127.0.0.1");
+    expect(() => assertGuardedSocketTarget(5432, "127.0.0.1")).toThrow(
+      "Native socket guard blocked",
+    );
+    expect(() => assertGuardedSocketTarget("55432", "127.0.0.1")).toThrow(
+      "Native socket guard blocked",
+    );
+    expect(() => assertGuardedSocketTarget(55432, "localhost")).toThrow(
+      "Native socket guard blocked",
+    );
+    expect(() => assertGuardedSocketTarget(55432, "192.0.2.1")).toThrow(
+      "Native socket guard blocked",
+    );
+    const before = Object.getOwnPropertyDescriptor(
+      net.Socket.prototype,
+      "connect",
+    );
+    const restore = installSocketGuard();
+    const socket = new net.Socket();
+    try {
+      expect(() => socket.connect(5432, "192.0.2.1")).toThrow(
+        "Native socket guard blocked",
+      );
+      expect(
+        Object.getOwnPropertyDescriptor(net.Socket.prototype, "connect")?.value,
+      ).not.toBe(before?.value);
+    } finally {
+      socket.destroy();
+      restore();
+    }
+    expect(
+      Object.getOwnPropertyDescriptor(net.Socket.prototype, "connect"),
+    ).toEqual(before);
+  });
+});
+
 const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
   "Publishing finish lease fence on guarded native PostgreSQL",
   () => {
@@ -55,6 +132,7 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
     let previousToken: string | undefined;
     let previousScopes: string | undefined;
     let previousFetchDescriptor: PropertyDescriptor | undefined;
+    let restoreSocketGuard: (() => void) | undefined;
     let outboundCalls = 0;
     const ownedClients: ReturnType<typeof postgres>[] = [];
 
@@ -139,6 +217,91 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       } finally {
         if (timer) clearTimeout(timer);
       }
+    }
+
+    async function withinDeadline<T>(
+      promise: Promise<T>,
+      label: string,
+      deadline: number,
+    ) {
+      const remaining = Math.max(0, deadline - performance.now());
+      return within(promise, label, remaining);
+    }
+
+    function ownedActivityMatches(
+      activity: Record<string, unknown> | undefined,
+      applicationName: string,
+    ): activity is Record<string, unknown> & {
+      pid: number;
+      backend_start: string;
+      query: string;
+    } {
+      return Boolean(
+        activity &&
+          typeof activity.pid === "number" &&
+          activity.pid > 0 &&
+          activity.datname === targetName &&
+          activity.usename === "slowlane_test" &&
+          activity.application_name === applicationName &&
+          typeof activity.backend_start === "string" &&
+          typeof activity.query === "string" &&
+          activity.query.includes("publishing_jobs"),
+      );
+    }
+
+    async function cancelOwnedWaiter(
+      applicationName: string,
+      deadline: number,
+    ) {
+      if (!observer || !admin)
+        throw new Error("Cannot safely cancel without fixture observer/admin");
+      const [candidate] = await withinDeadline(
+        observer.unsafe(
+          `select pid, datname, usename, application_name, backend_start::text as backend_start,
+                  query, clock_timestamp() as observed_at
+           from pg_stat_activity
+           where application_name=$1 and datname=current_database() and usename=current_user`,
+          [applicationName],
+        ),
+        "waiter activity observation",
+        deadline,
+      );
+      if (!ownedActivityMatches(candidate, applicationName))
+        throw new Error("Refusing to cancel an unverified Publishing waiter");
+
+      const [rechecked] = await withinDeadline(
+        observer.unsafe(
+          `select pid, datname, usename, application_name, backend_start::text as backend_start,
+                  query, clock_timestamp() as observed_at
+           from pg_stat_activity where pid=$1`,
+          [candidate.pid],
+        ),
+        "waiter activity revalidation",
+        deadline,
+      );
+      if (
+        !ownedActivityMatches(rechecked, applicationName) ||
+        rechecked.backend_start !== candidate.backend_start ||
+        rechecked.query !== candidate.query
+      )
+        throw new Error("Publishing waiter changed before safe cancellation");
+
+      const [canceled] = await withinDeadline(
+        admin`with owned as materialized (
+          select pid from pg_stat_activity
+          where pid=${candidate.pid}
+            and datname=current_database()
+            and usename=current_user
+            and application_name=${applicationName}
+            and backend_start=${candidate.backend_start}::timestamptz
+            and query=${candidate.query}
+        )
+        select pg_cancel_backend(pid) as canceled from owned`,
+        "owned waiter cancellation",
+        deadline,
+      );
+      if (canceled?.canceled !== true)
+        throw new Error("PostgreSQL did not cancel the verified waiter");
     }
 
     async function readJob(jobId: string) {
@@ -269,6 +432,7 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
         globalThis,
         "fetch",
       );
+      restoreSocketGuard = installSocketGuard();
       outboundCalls = 0;
       globalThis.fetch = async () => {
         outboundCalls += 1;
@@ -303,7 +467,11 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
         max: 1,
         prepare: false,
         connect_timeout: 10,
-        connection: { statement_timeout: 15_000, lock_timeout: 5_000 },
+        connection: {
+          statement_timeout: 15_000,
+          lock_timeout: 5_000,
+          application_name: `publishing-finish-admin-${randomUUID()}`,
+        },
         onnotice: () => {},
       });
       const [identity] = await admin`
@@ -333,17 +501,9 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
 
       await admin.unsafe(`create schema "${ownedSchema}"`);
       schemaCreated = true;
-      const appClient = makeClient(
-        `publishing-finish-main-${ownedSchema.slice(-8)}`,
-        3,
-      );
-      seedClient = makeClient(
-        `publishing-finish-seed-${ownedSchema.slice(-8)}`,
-        2,
-      );
-      observer = makeClient(
-        `publishing-finish-observer-${ownedSchema.slice(-8)}`,
-      );
+      const appClient = makeClient(`publishing-finish-main-${randomUUID()}`, 3);
+      seedClient = makeClient(`publishing-finish-seed-${randomUUID()}`, 2);
+      observer = makeClient(`publishing-finish-observer-${randomUUID()}`);
       applicationDb = drizzle(appClient, {
         schema: dbSchema,
       }) as unknown as AppDb;
@@ -369,6 +529,7 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
 
     afterAll(async () => {
       const cleanupErrors: unknown[] = [];
+      const deadline = performance.now() + 20_000;
       try {
         expect(outboundCalls).toBe(0);
       } catch (error) {
@@ -381,24 +542,44 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
           delete process.env.INTERNAL_JOB_SCOPES;
         else process.env.INTERNAL_JOB_SCOPES = previousScopes;
         try {
-          const closed = await Promise.allSettled(
-            ownedClients.map((client) => client.end({ timeout: 5 })),
+          const closed = await withinDeadline(
+            Promise.allSettled(
+              ownedClients.map((client) => client.end({ timeout: 5 })),
+            ),
+            "fixture client close",
+            deadline,
           );
           for (const result of closed)
             if (result.status === "rejected") cleanupErrors.push(result.reason);
-          if (admin && schemaCreated)
-            await admin.unsafe(
-              `drop schema if exists "${ownedSchema}" cascade`,
-            );
         } catch (error) {
           cleanupErrors.push(error);
         } finally {
-          if (admin) {
+          if (admin && schemaCreated) {
             try {
-              await admin.end({ timeout: 5 });
+              await withinDeadline(
+                admin.unsafe(`drop schema if exists "${ownedSchema}" cascade`),
+                "owned schema drop",
+                deadline,
+              );
             } catch (error) {
               cleanupErrors.push(error);
             }
+          }
+          if (admin) {
+            try {
+              await withinDeadline(
+                admin.end({ timeout: 5 }),
+                "admin client close",
+                deadline,
+              );
+            } catch (error) {
+              cleanupErrors.push(error);
+            }
+          }
+          try {
+            restoreSocketGuard?.();
+          } catch (error) {
+            cleanupErrors.push(error);
           }
           if (previousFetchDescriptor)
             Object.defineProperty(globalThis, "fetch", previousFetchDescriptor);
@@ -498,28 +679,34 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
           await releaseGate;
         }),
       );
-
-      const waiterName = `publishing-finish-waiter-${ownedSchema.slice(-8)}`;
-      const waiter = makeClient(waiterName);
-      nativeDatabase.current = drizzle(waiter, {
-        schema: dbSchema,
-      }) as unknown as AppDb;
-      const finishOutcome = settle(
-        withServiceWorkspaceMutation(
-          issueCapability(),
-          { workspaceId, initiatorUserId: ownerId },
-          "owner",
-          (tx) =>
-            new PublishingRepository(tx, workspaceId).finishJob({
-              jobId,
-              fence: 7,
-              status: "complete",
-              reason: "must not finish after expiry",
-            }),
-        ),
-      );
+      let waiter: ReturnType<typeof postgres> | undefined;
+      let finishOutcome: ReturnType<typeof settle<boolean>> | undefined;
+      let waiterName = "";
+      let primaryError: unknown;
+      const cleanupErrors: unknown[] = [];
       try {
+        // The blocker must hold the row before the actual Identity-fenced
+        // finish call starts. This removes the readiness/launch race.
         await within(blockerReady, "job blocker acquisition", 2_500);
+        waiterName = `publishing-finish-waiter-${randomUUID()}`;
+        waiter = makeClient(waiterName);
+        nativeDatabase.current = drizzle(waiter, {
+          schema: dbSchema,
+        }) as unknown as AppDb;
+        finishOutcome = settle(
+          withServiceWorkspaceMutation(
+            issueCapability(),
+            { workspaceId, initiatorUserId: ownerId },
+            "owner",
+            (tx) =>
+              new PublishingRepository(tx, workspaceId).finishJob({
+                jobId,
+                fence: 7,
+                status: "complete",
+                reason: "must not finish after expiry",
+              }),
+          ),
+        );
         const blockedActivity = await waitForJobBlocker(
           waiterName,
           jobId,
@@ -542,19 +729,94 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
           status: "fulfilled",
           value: false,
         });
+      } catch (error) {
+        primaryError = error;
       } finally {
+        const cleanupDeadline = performance.now() + 20_000;
         releaseBlocker();
-        await Promise.all([
-          within(blockerOperation, "blocker cleanup", 4_000).catch(
-            () => undefined,
-          ),
-          within(finishOutcome, "finish waiter cleanup", 4_000).catch(
-            () => undefined,
-          ),
-        ]);
-        await Promise.all([closeClient(waiter), closeClient(blocker)]);
+        try {
+          const blockerSettlement = await withinDeadline(
+            blockerOperation,
+            "blocker transaction settlement",
+            cleanupDeadline,
+          );
+          if (blockerSettlement.status === "rejected")
+            cleanupErrors.push(blockerSettlement.reason);
+        } catch (error) {
+          cleanupErrors.push(error);
+        }
+        if (finishOutcome) {
+          try {
+            const finishSettlement = await withinDeadline(
+              finishOutcome,
+              "finish waiter settlement",
+              cleanupDeadline,
+            );
+            if (finishSettlement.status === "rejected")
+              cleanupErrors.push(finishSettlement.reason);
+          } catch {
+            try {
+              await cancelOwnedWaiter(waiterName, cleanupDeadline);
+              const finishSettlement = await withinDeadline(
+                finishOutcome,
+                "canceled finish waiter settlement",
+                cleanupDeadline,
+              );
+              if (finishSettlement.status === "rejected")
+                cleanupErrors.push(finishSettlement.reason);
+            } catch (cancelError) {
+              cleanupErrors.push(cancelError);
+            }
+          }
+        }
+        for (const client of [waiter, blocker]) {
+          if (!client) continue;
+          try {
+            await withinDeadline(
+              closeClient(client),
+              "contender client close",
+              cleanupDeadline,
+            );
+          } catch (error) {
+            cleanupErrors.push(error);
+          }
+        }
+        const postCloseSettlements: Array<[string, Promise<unknown>]> = [
+          ["blocker post-close settlement", blockerOperation],
+        ];
+        if (finishOutcome)
+          postCloseSettlements.push([
+            "waiter post-close settlement",
+            finishOutcome,
+          ]);
+        for (const [label, pending] of postCloseSettlements) {
+          try {
+            const settlement = await withinDeadline(
+              pending,
+              label,
+              cleanupDeadline,
+            );
+            if (
+              settlement &&
+              typeof settlement === "object" &&
+              "status" in settlement &&
+              settlement.status === "rejected" &&
+              "reason" in settlement
+            )
+              cleanupErrors.push(settlement.reason);
+          } catch (error) {
+            cleanupErrors.push(error);
+          }
+        }
       }
       nativeDatabase.current = applicationDb;
+      if (cleanupErrors.length) {
+        const errors = primaryError
+          ? [primaryError, ...cleanupErrors]
+          : cleanupErrors;
+        throw new AggregateError(errors, "Publishing waiter cleanup failed");
+      }
+      if (primaryError) throw primaryError;
       expect(await readJob(jobId)).toEqual(before);
     }, 30_000);
   },
