@@ -285,7 +285,7 @@ export async function listPublishingCalendar(
   input: PublishingCalendarQuery,
 ): Promise<PublishingCalendarPage> {
   ensurePublishingAuditActionsRegistered();
-  return repositoryInWorkspace(input.workspaceId, async (repository) => {
+  return repositoryInWorkspace<PublishingCalendarPage>(input.workspaceId, async (repository) => {
     const rows = await repository.listCalendar(input);
     const hasMore = rows.length > input.limit;
     const items = rows
