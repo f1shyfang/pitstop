@@ -33,6 +33,15 @@ type FixtureFk = {
   delete: "a" | "c";
   deferred: boolean;
 };
+const syntheticPg18RiOids: Record<string, string> = {
+  RI_FKey_check_ins: "1644",
+  RI_FKey_check_upd: "1645",
+  RI_FKey_cascade_del: "1646",
+  RI_FKey_restrict_del: "1648",
+  RI_FKey_setnull_del: "1650",
+  RI_FKey_noaction_del: "1654",
+  RI_FKey_noaction_upd: "1655",
+};
 // Synthetic labels and OIDs use the preserved Stage A PG18 prefix 2/12
 // observations for FK flags, empty UPDATE OF arrays, and dependency edges.
 const foreignKeyFixtures: FixtureFk[] = [
@@ -64,7 +73,7 @@ const foreignKeyFixtures: FixtureFk[] = [
     parentTable: "users",
     parentAttnums: [2, 1],
     supportingIndexOid: "4301",
-    update: "r",
+    update: "a",
     delete: "c",
     deferred: false,
   },
@@ -247,7 +256,7 @@ function rowsFor(): {
         related_schema: "public",
         related_table:
           role[2] === fk.childRelationOid ? fk.childTable : fk.parentTable,
-        function_oid: String(7000 + fkIndex * 10 + roleIndex),
+        function_oid: syntheticPg18RiOids[String(role[0])] ?? "99999",
         function_schema: "pg_catalog",
         function_name: role[0],
         function_kind: "f",
@@ -255,26 +264,15 @@ function rowsFor(): {
         function_language: "internal",
       };
       triggers.push(trigger);
-      dependencies.push(
-        {
-          object_catalog: "pg_trigger",
-          object_oid: oid,
-          object_subid: 0,
-          dependency_kind: "n",
-          referenced_catalog: "pg_proc",
-          referenced_oid: trigger.function_oid,
-          referenced_subid: 0,
-        },
-        {
-          object_catalog: "pg_trigger",
-          object_oid: oid,
-          object_subid: 0,
-          dependency_kind: "i",
-          referenced_catalog: "pg_constraint",
-          referenced_oid: fk.oid,
-          referenced_subid: 0,
-        },
-      );
+      dependencies.push({
+        object_catalog: "pg_trigger",
+        object_oid: oid,
+        object_subid: 0,
+        dependency_kind: "i",
+        referenced_catalog: "pg_constraint",
+        referenced_oid: fk.oid,
+        referenced_subid: 0,
+      });
     }
   }
   const supplemental = {
@@ -397,6 +395,13 @@ describe("canonical reference FK relationship collector", () => {
     expect(captured.foreignKeys[2]?.child_relation_oid).toBe(
       captured.foreignKeys[2]?.parent_relation_oid,
     );
+    expect(
+      captured.dependencies.some(
+        (dependency) =>
+          dependency.object_catalog === "pg_trigger" &&
+          dependency.referenced_catalog === "pg_proc",
+      ),
+    ).toBe(false);
     expect(() =>
       assertCanonicalReferenceRelationshipClosure(
         captured,
@@ -496,6 +501,15 @@ describe("canonical reference FK relationship collector", () => {
         fixture.p2,
         fixture.supplemental,
       );
+    const validateWithSupplemental = (
+      candidate: CanonicalReferenceRelationshipInventory,
+      supplemental: SupplementalCatalogInventory,
+    ) =>
+      assertCanonicalReferenceRelationshipClosure(
+        candidate,
+        fixture.p2,
+        supplemental,
+      );
     expect(() =>
       validate(
         changed((value) => {
@@ -552,6 +566,51 @@ describe("canonical reference FK relationship collector", () => {
         }),
       ),
     ).toThrow(/lacks an exact FK parent handle/);
+    expect(() =>
+      validate(
+        changed((value) => {
+          const trigger = at(value.triggers, 0);
+          value.dependencies.push({
+            object_catalog: "pg_trigger",
+            object_oid: String(trigger.trigger_oid),
+            object_subid: 0,
+            dependency_kind: "n",
+            referenced_catalog: "pg_proc",
+            referenced_oid: String(trigger.function_oid),
+            referenced_subid: 0,
+          });
+        }),
+      ),
+    ).toThrow(/fabricated dependency edge set/);
+    const wrongQualifiedFunction = structuredClone(base);
+    const wrongQualifiedSupplemental = structuredClone(fixture.supplemental);
+    at(wrongQualifiedFunction.triggers, 0).function_schema = "public";
+    const wrongQualifiedRow = wrongQualifiedSupplemental.triggers.find(
+      (row) =>
+        String(row.trigger_oid) ===
+        String(at(wrongQualifiedFunction.triggers, 0).trigger_oid),
+    );
+    if (!wrongQualifiedRow) throw new Error("missing synthetic trigger");
+    wrongQualifiedRow.function_schema = "public";
+    expect(() =>
+      validateWithSupplemental(
+        wrongQualifiedFunction,
+        wrongQualifiedSupplemental,
+      ),
+    ).toThrow(/exact PG18 FK role matrix/);
+    const wrongFunctionOid = structuredClone(base);
+    const wrongFunctionOidSupplemental = structuredClone(fixture.supplemental);
+    at(wrongFunctionOid.triggers, 0).function_oid = "99999";
+    const wrongFunctionOidRow = wrongFunctionOidSupplemental.triggers.find(
+      (row) =>
+        String(row.trigger_oid) ===
+        String(at(wrongFunctionOid.triggers, 0).trigger_oid),
+    );
+    if (!wrongFunctionOidRow) throw new Error("missing synthetic trigger");
+    wrongFunctionOidRow.function_oid = "99999";
+    expect(() =>
+      validateWithSupplemental(wrongFunctionOid, wrongFunctionOidSupplemental),
+    ).toThrow(/pinned PG18 builtin RI profile/);
     expect(() =>
       validate(
         changed((value) => {

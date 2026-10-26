@@ -749,6 +749,15 @@ const ACTION_FUNCTION: Record<string, string> = {
   n: "setnull",
   d: "setdefault",
 };
+const PG18_BUILTIN_RI_FUNCTION_OIDS: Record<string, string> = {
+  RI_FKey_check_ins: "1644",
+  RI_FKey_check_upd: "1645",
+  RI_FKey_cascade_del: "1646",
+  RI_FKey_restrict_del: "1648",
+  RI_FKey_setnull_del: "1650",
+  RI_FKey_noaction_del: "1654",
+  RI_FKey_noaction_upd: "1655",
+};
 
 function requireDependency(
   dependencies: Array<Record<string, unknown>>,
@@ -1049,15 +1058,6 @@ export function assertCanonicalReferenceRelationshipClosure(
       dependencies,
       "pg_trigger",
       id,
-      "pg_proc",
-      String(trigger.function_oid),
-      "n",
-      `trigger ${id} function`,
-    );
-    requireDependency(
-      dependencies,
-      "pg_trigger",
-      id,
       "pg_constraint",
       String(trigger.constraint_oid),
       "i",
@@ -1077,6 +1077,38 @@ export function assertCanonicalReferenceRelationshipClosure(
       `RI_FKey_${ACTION_FUNCTION[String(fk.delete_action)]}_del`,
       `RI_FKey_${ACTION_FUNCTION[String(fk.update_action)]}_upd`,
     ];
+    for (const trigger of roles) {
+      const functionName = String(trigger.function_name);
+      if (
+        PG18_BUILTIN_RI_FUNCTION_OIDS[functionName] !==
+        String(trigger.function_oid)
+      )
+        fail(
+          `FK ${id} trigger function is outside the exact pinned PG18 builtin RI profile`,
+        );
+      const triggerDependencies = dependencies.filter(
+        (row) =>
+          row.object_catalog === "pg_trigger" &&
+          row.object_oid === trigger.trigger_oid,
+      );
+      const expectedDependency = [
+        {
+          object_catalog: "pg_trigger",
+          object_oid: trigger.trigger_oid,
+          object_subid: 0,
+          dependency_kind: "i",
+          referenced_catalog: "pg_constraint",
+          referenced_oid: id,
+          referenced_subid: 0,
+        },
+      ];
+      if (
+        sortedStable(triggerDependencies) !== sortedStable(expectedDependency)
+      )
+        fail(
+          `FK ${id} trigger has an unsupported or fabricated dependency edge set`,
+        );
+    }
     if (
       names.length !==
         new Set(
