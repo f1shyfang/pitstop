@@ -1078,22 +1078,41 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 						throw new Error("payment lookup success did not produce its paired supplier submit");
 					await claimStore.recordSupplierOutcome(submit, {
 						operationId: submit.operationId,
-						status: "accepted",
+						status: "delivered",
 						externalReference: `route-followup-supplier-${label}`,
 						sourceVersion: "10",
+						unitId: `route-followup-unit-${label}`,
+						platform: "tiktok",
+						evidenceRef: `route-followup-evidence-${label}`,
 					});
+					const capture = await claimStore.claimNext({ workerId: `route-capture-${label}`.slice(0, 128), leaseMilliseconds: 30_000 });
+					if (capture?.kind !== "payment.capture" || capture.orderId !== tuple.orderId)
+						throw new Error("supplier delivery did not produce its paired payment capture");
+					await claimStore.recordPaymentCapture(capture, { status: "confirmed", evidenceRef: `route-capture-evidence-${label}` });
 				}
 			} else if (job.kind === "payment.cancel_or_refund" || job.kind === "payment.cancel_lookup") {
 				await claimStore.recordPaymentCancellation(job, { status: "confirmed", paymentState: "failed", evidenceRef: `route-evidence-${label}` });
 			} else if (job.kind === "payment.capture") {
 				await claimStore.recordPaymentCapture(job, { status: "confirmed", evidenceRef: `route-capture-${label}` });
 			} else {
+				const supplierDelivery = job.kind === "supplier.submit" || job.kind === "supplier.lookup";
 				await claimStore.recordSupplierOutcome(job, {
 					operationId: job.operationId,
-					status: job.kind === "supplier.cancel" ? "cancelled" : "accepted",
+					status: supplierDelivery ? "delivered" : "cancelled",
 					externalReference: `route-supplier-${label}`,
 					sourceVersion: "10",
+					...(supplierDelivery ? {
+						unitId: `route-unit-${label}`,
+						platform: "tiktok",
+						evidenceRef: `route-evidence-${label}`,
+					} : {}),
 				});
+				if (supplierDelivery) {
+					const capture = await claimStore.claimNext({ workerId: `route-capture-${label}`.slice(0, 128), leaseMilliseconds: 30_000 });
+					if (capture?.kind !== "payment.capture" || capture.orderId !== tuple.orderId)
+						throw new Error("supplier delivery did not produce its paired payment capture");
+					await claimStore.recordPaymentCapture(capture, { status: "confirmed", evidenceRef: `route-capture-evidence-${label}` });
+				}
 			}
 			const [outbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, job.id));
 			const [operation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId));
