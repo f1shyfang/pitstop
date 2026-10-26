@@ -93,6 +93,61 @@ function routineFixture(
   };
 }
 
+function extensionRoutineFixture(
+  overrides: Partial<CompleteRoutineRow>,
+): CompleteRoutineRow {
+  return {
+    routine_oid: "701",
+    schema: "public",
+    name: "digest",
+    kind: "f",
+    identity_arguments: "bytea, text",
+    arguments_declaration: "bytea, text",
+    input_argument_count: 2,
+    default_argument_count: 0,
+    argument_defaults: null,
+    argument_types: [
+      {
+        position: 1,
+        schema: "pg_catalog",
+        name: "bytea",
+        formatted: "bytea",
+        mode: "i",
+        argument_name: null,
+      },
+      {
+        position: 2,
+        schema: "pg_catalog",
+        name: "text",
+        formatted: "text",
+        mode: "i",
+        argument_name: null,
+      },
+    ],
+    return_type: {
+      schema: "pg_catalog",
+      name: "bytea",
+      formatted: "bytea",
+    },
+    returns_set: false,
+    language: "c",
+    definition: "CREATE FUNCTION public.digest(bytea, text) ...",
+    source: "pg_digest",
+    volatility: "i",
+    strict: true,
+    security_definer: false,
+    leakproof: false,
+    parallel_safety: "s",
+    cost: 1,
+    estimated_rows: 0,
+    owner: "postgres",
+    acl: null,
+    configuration: null,
+    coverage_gaps: [],
+    ...overrides,
+  } as CompleteRoutineRow;
+}
+
 function triggerFixture(
   inventoryRoutine: CompleteRoutineRow,
   name: string,
@@ -121,7 +176,7 @@ function triggerFixture(
     on_update: onUpdate,
     on_truncate: false,
     update_of_columns: updateColumns,
-    when_expression: null,
+    when_expression_raw: null,
     arguments_hex: "",
     old_transition_table: null,
     new_transition_table: null,
@@ -153,6 +208,28 @@ function completeUnsupportedFixture(
   const planning = routineFixture(planningEntry, "501");
   const advertising = routineFixture(adsEntry, "502");
   const billing = routineFixture(billingEntry, "503");
+  const digest = extensionRoutineFixture({});
+  const plpgsqlHandler = extensionRoutineFixture({
+    routine_oid: "702",
+    schema: "pg_catalog",
+    name: "plpgsql_call_handler",
+    identity_arguments: "",
+    arguments_declaration: "",
+    input_argument_count: 0,
+    argument_types: [],
+    return_type: {
+      schema: "pg_catalog",
+      name: "language_handler",
+      formatted: "language_handler",
+    },
+    language: "c",
+    definition: "CREATE FUNCTION pg_catalog.plpgsql_call_handler() ...",
+    source: "plpgsql_call_handler",
+    volatility: "v",
+    strict: false,
+    parallel_safety: "u",
+    cost: 1,
+  });
   const triggerSpecs = [
     [
       "advertising_audit_events_immutable",
@@ -212,6 +289,18 @@ function completeUnsupportedFixture(
     object_name: "digest",
     object_identity: "public.digest(bytea, text)",
   };
+  const plpgsqlMembership: ExtensionMembershipRow = {
+    extension_name: "plpgsql",
+    extension_version: "1.0",
+    extension_schema: "pg_catalog",
+    object_class: "pg_proc",
+    object_oid: "702",
+    object_subid: 0,
+    object_type: "function",
+    object_schema: "pg_catalog",
+    object_name: "plpgsql_call_handler",
+    object_identity: "pg_catalog.plpgsql_call_handler()",
+  };
   return {
     formatVersion: 2,
     sections: {
@@ -263,8 +352,8 @@ function completeUnsupportedFixture(
         { name: "pgcrypto", version: "1.4", schema: "public" },
         { name: "plpgsql", version: "1.0", schema: "pg_catalog" },
       ],
-      routines: [planning, advertising, billing],
-      extensionMembership: [membership],
+      routines: [planning, advertising, billing, digest, plpgsqlHandler],
+      extensionMembership: [membership, plpgsqlMembership],
     },
   };
 }
@@ -488,9 +577,10 @@ describe("SQL-only semantics inventory specification", () => {
   });
 
   it("assesses exact V2 routine and trigger catalog fields without granting behavior", async () => {
-    const spec = buildUnsupportedSemanticsSpec(await canonicalEvidence());
+    const files = await canonicalEvidence();
+    const spec = buildUnsupportedSemanticsSpec(files);
     const inventory = completeUnsupportedFixture(spec);
-    const assessments = assessUnsupportedSemanticsV2(spec, inventory);
+    const assessments = assessUnsupportedSemanticsV2(spec, inventory, files);
     expect(assessments).toHaveLength(11);
     expect(
       assessments.find(({ id }) => id === "identity-owner-membership-deferred")
@@ -539,7 +629,8 @@ describe("SQL-only semantics inventory specification", () => {
   });
 
   it("rejects V2 body, overload target, trigger mode/column, and dependency-class mutations", async () => {
-    const spec = buildUnsupportedSemanticsSpec(await canonicalEvidence());
+    const files = await canonicalEvidence();
+    const spec = buildUnsupportedSemanticsSpec(files);
     const source = completeUnsupportedFixture(spec);
     const changedBody = structuredClone(source);
     const advertising = changedBody.sections.routines.find(
@@ -551,7 +642,11 @@ describe("SQL-only semantics inventory specification", () => {
       if (trigger.function_oid === advertising.routine_oid)
         trigger.routine.source = advertising.source;
     }
-    const bodyAssessment = assessUnsupportedSemanticsV2(spec, changedBody);
+    const bodyAssessment = assessUnsupportedSemanticsV2(
+      spec,
+      changedBody,
+      files,
+    );
     expect(
       bodyAssessment.find(({ id }) => id === "advertising-mutation-routine")
         ?.status,
@@ -574,7 +669,11 @@ describe("SQL-only semantics inventory specification", () => {
         trigger.routine_schema = "lookalike";
       }
     }
-    const schemaAssessment = assessUnsupportedSemanticsV2(spec, wrongSchema);
+    const schemaAssessment = assessUnsupportedSemanticsV2(
+      spec,
+      wrongSchema,
+      files,
+    );
     expect(
       schemaAssessment.find(({ id }) => id === "advertising-mutation-routine")
         ?.status,
@@ -589,6 +688,7 @@ describe("SQL-only semantics inventory specification", () => {
     const disabledAssessment = assessUnsupportedSemanticsV2(
       spec,
       changedTrigger,
+      files,
     );
     expect(
       disabledAssessment.find(
@@ -603,7 +703,11 @@ describe("SQL-only semantics inventory specification", () => {
     if (!operationTrigger)
       throw new Error("Expected operations trigger fixture");
     operationTrigger.update_of_columns = ["request_key", "snapshot"];
-    const columnAssessment = assessUnsupportedSemanticsV2(spec, changedColumns);
+    const columnAssessment = assessUnsupportedSemanticsV2(
+      spec,
+      changedColumns,
+      files,
+    );
     expect(
       columnAssessment.find(
         ({ id }) => id === "trigger-advertising_operations_snapshot_immutable",
@@ -617,6 +721,7 @@ describe("SQL-only semantics inventory specification", () => {
     const membershipAssessment = assessUnsupportedSemanticsV2(
       spec,
       changedDependency,
+      files,
     );
     const pgcryptoAssessment = membershipAssessment.find(
       ({ id }) => id === "pgcrypto-extension",
@@ -628,5 +733,48 @@ describe("SQL-only semantics inventory specification", () => {
         | undefined
     )?.extensionMembership;
     expect(observedMembership?.[0]?.object_class).toBe("pg_class");
+  });
+
+  it("requires the exact ordered ledger regenerated from hash-pinned canonical SQL", async () => {
+    const files = await canonicalEvidence();
+    const spec = buildUnsupportedSemanticsSpec(files);
+    const inventory = completeUnsupportedFixture(spec);
+    expect(() =>
+      assessUnsupportedSemanticsV2(spec, inventory, files),
+    ).not.toThrow();
+
+    expect(() =>
+      assessUnsupportedSemanticsV2(spec.slice(1), inventory, files),
+    ).toThrow(/missing, reordered, duplicated, or differs/);
+    const first = spec[0];
+    if (!first) throw new Error("Expected first canonical ledger row");
+    expect(() =>
+      assessUnsupportedSemanticsV2([...spec, first], inventory, files),
+    ).toThrow(/missing, reordered, duplicated, or differs/);
+
+    for (const [field, value] of [
+      ["statement", "SELECT 1;"],
+      ["migrationSha256", "0".repeat(64)],
+      ["object", "public.unrelated()"],
+      ["catalogRequirement", "weakened catalog descriptor"],
+      ["behavioralProof", "proof omitted"],
+      ["preservationRule", "weakened preservation descriptor"],
+    ] as const) {
+      const mutated = structuredClone(spec);
+      const first = mutated[0] as unknown as Record<string, unknown>;
+      first[field] = value;
+      expect(() =>
+        assessUnsupportedSemanticsV2(mutated, inventory, files),
+      ).toThrow(/missing, reordered, duplicated, or differs/);
+    }
+
+    const changedFiles = { ...files };
+    changedFiles["0008_advertising.sql"] = {
+      ...changedFiles["0008_advertising.sql"],
+      contents: `${changedFiles["0008_advertising.sql"].contents}\n-- changed`,
+    };
+    expect(() =>
+      assessUnsupportedSemanticsV2(spec, inventory, changedFiles),
+    ).toThrow(/Canonical SQL hash mismatch/);
   });
 });

@@ -325,7 +325,7 @@ const completeInventoryQueries = {
                JOIN pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = attr.attnum
               ORDER BY attr.ordinality
            ) AS update_of_columns,
-           pg_get_expr(t.tgqual, t.tgrelid) AS when_expression,
+           t.tgqual::text AS when_expression_raw,
            encode(t.tgargs, 'hex') AS arguments_hex,
            t.tgoldtable AS old_transition_table,
            t.tgnewtable AS new_transition_table,
@@ -611,7 +611,7 @@ export function assertCompleteCatalogV2(
         "on_update",
         "on_truncate",
         "update_of_columns",
-        "when_expression",
+        "when_expression_raw",
         "arguments_hex",
         "old_transition_table",
         "new_transition_table",
@@ -648,8 +648,8 @@ export function assertCompleteCatalogV2(
       !trigger.update_of_columns.every(
         (column) => typeof column === "string",
       ) ||
-      (trigger.when_expression !== null &&
-        typeof trigger.when_expression !== "string") ||
+      (trigger.when_expression_raw !== null &&
+        typeof trigger.when_expression_raw !== "string") ||
       typeof trigger.arguments_hex !== "string" ||
       (trigger.old_transition_table !== null &&
         typeof trigger.old_transition_table !== "string") ||
@@ -694,8 +694,30 @@ export function assertCompleteCatalogV2(
         `Complete catalog V2 trigger target is not joined to its routine row: ${trigger.schema}.${trigger.table_name}.${trigger.name}`,
       );
   }
+  const triggerIdentities = new Set<string>();
+  const triggerOids = new Set<string>();
+  for (const trigger of record.triggers as CompleteTriggerRow[]) {
+    const triggerOid = trigger.trigger_oid as string;
+    const identity = JSON.stringify([
+      trigger.schema,
+      trigger.table_name,
+      trigger.name,
+    ]);
+    if (triggerIdentities.has(identity))
+      throw new Error(
+        `Complete catalog V2 has duplicate trigger identity ${identity}`,
+      );
+    if (triggerOids.has(triggerOid))
+      throw new Error(
+        `Complete catalog V2 has duplicate trigger OID ${triggerOid}`,
+      );
+    triggerIdentities.add(identity);
+    triggerOids.add(triggerOid);
+  }
   const memberships = record.extensionMembership as ExtensionMembershipRow[];
   const membershipIdentities = new Set<string>();
+  const membershipHandles = new Set<string>();
+  const extensionRows = record.extensions as Record<string, unknown>[];
   for (const member of memberships) {
     assertExactCatalogRowKeys(
       member,
@@ -732,11 +754,45 @@ export function assertCompleteCatalogV2(
       );
     if (
       member.object_class === "pg_proc" &&
-      !isNonemptyString(member.object_schema)
+      (!isNonemptyString(member.object_schema) ||
+        !isNonemptyString(member.object_name))
     )
       throw new Error(
         "Complete catalog V2 routine member is not schema-qualified",
       );
+    const matchingExtensionRows = extensionRows.filter(
+      (extension) =>
+        extension.name === member.extension_name &&
+        extension.version === member.extension_version &&
+        extension.schema === member.extension_schema,
+    );
+    if (matchingExtensionRows.length !== 1)
+      throw new Error(
+        `Complete catalog V2 extension identity is missing or ambiguous: ${member.extension_name}`,
+      );
+    if (member.object_class === "pg_proc") {
+      const routine = routineByOid.get(member.object_oid);
+      if (
+        member.object_subid !== 0 ||
+        !routine ||
+        routine.schema !== member.object_schema ||
+        routine.name !== member.object_name
+      )
+        throw new Error(
+          `Complete catalog V2 extension routine member does not resolve to its captured pg_proc row: ${member.object_identity}`,
+        );
+    }
+    const handle = JSON.stringify([
+      member.extension_name,
+      member.object_class,
+      member.object_oid,
+      member.object_subid,
+    ]);
+    if (membershipHandles.has(handle))
+      throw new Error(
+        `Complete catalog V2 has duplicate or contradictory extension member handle ${handle}`,
+      );
+    membershipHandles.add(handle);
     const identity = JSON.stringify([
       member.extension_name,
       member.object_class,

@@ -459,8 +459,11 @@ export function assertCompleteCatalogControlEvidence(
     "ordered UPDATE OF columns are retained",
   );
   assert(
-    String(trigger?.when_expression).includes("payload IS NOT NULL"),
-    "WHEN expression is retained",
+    typeof trigger?.when_expression_raw === "string" &&
+      typeof trigger.definition === "string" &&
+      trigger.definition.includes("WHEN") &&
+      trigger.definition.includes("payload IS NOT NULL"),
+    "raw tgqual and trigger-aware WHEN definition are retained",
   );
   assertions.push("qualified trigger target, event, enabled mode, and WHEN");
 

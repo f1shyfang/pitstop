@@ -122,7 +122,7 @@ function completeTriggerQueryRow(
     on_update: false,
     on_truncate: false,
     update_of_columns: [],
-    when_expression: null,
+    when_expression_raw: null,
     arguments_hex: "",
     old_transition_table: null,
     new_transition_table: null,
@@ -151,6 +151,43 @@ function extensionMemberRow(): ExtensionMembershipRow {
     object_name: "digest",
     object_identity: "public.digest(bytea, text)",
   };
+}
+
+function digestRoutineRow(): CompleteRoutineRow {
+  return completeRoutineRow({
+    routine_oid: "3001",
+    name: "digest",
+    kind: "f",
+    identity_arguments: "bytea, text",
+    arguments_declaration: "bytea, text",
+    input_argument_count: 2,
+    argument_types: [
+      {
+        position: 1,
+        schema: "pg_catalog",
+        name: "bytea",
+        formatted: "bytea",
+        mode: "i",
+        argument_name: null,
+      },
+      {
+        position: 2,
+        schema: "pg_catalog",
+        name: "text",
+        formatted: "text",
+        mode: "i",
+        argument_name: null,
+      },
+    ],
+    return_type: {
+      schema: "pg_catalog",
+      name: "bytea",
+      formatted: "bytea",
+    },
+    language: "c",
+    definition: "CREATE FUNCTION public.digest(bytea, text) ...",
+    source: "pg_digest",
+  });
 }
 
 describe("metadata recovery inputs", () => {
@@ -833,17 +870,20 @@ describe("metadata recovery inputs", () => {
     expect(Object.keys(legacy)).toHaveLength(12);
 
     const routine = completeRoutineRow();
+    const digest = digestRoutineRow();
     const triggerRow = completeTriggerQueryRow(routine);
     const membership = extensionMemberRow();
     const calls: string[] = [];
     const query: Query = async (sql) => {
       calls.push(sql);
       if (sql.includes("recovery:complete-catalog-v2:routines"))
-        return [routine];
+        return [routine, digest];
       if (sql.includes("recovery:complete-catalog-v2:extension-membership"))
         return [membership];
       if (sql.includes("recovery:complete-catalog-v2:triggers"))
         return [triggerRow];
+      if (sql.includes("SELECT e.extname AS name"))
+        return [{ name: "pgcrypto", version: "1.4", schema: "public" }];
       return [];
     };
     const complete = await captureCompleteCatalog(query);
@@ -870,18 +910,23 @@ describe("metadata recovery inputs", () => {
       "n.nspname NOT IN ('pg_catalog', 'information_schema', 'drizzle')",
     );
     expect(calls.at(-3)).toContain("n.nspname NOT LIKE 'pg_temp_%'");
+    expect(calls.at(-1)).toContain("t.tgqual::text AS when_expression_raw");
+    expect(calls.at(-1)).not.toContain("pg_get_expr(t.tgqual");
   });
 
   it("rejects missing V2 evidence, unresolved members, and unjoined trigger routines", async () => {
     const routine = completeRoutineRow();
+    const digest = digestRoutineRow();
     const triggerRow = completeTriggerQueryRow(routine);
     const queryRows: Query = async (sql) => {
       if (sql.includes("recovery:complete-catalog-v2:routines"))
-        return [routine];
+        return [routine, digest];
       if (sql.includes("recovery:complete-catalog-v2:extension-membership"))
         return [extensionMemberRow()];
       if (sql.includes("recovery:complete-catalog-v2:triggers"))
         return [triggerRow];
+      if (sql.includes("SELECT e.extname AS name"))
+        return [{ name: "pgcrypto", version: "1.4", schema: "public" }];
       return [];
     };
     const captured = await captureCompleteCatalog(queryRows);
@@ -904,6 +949,43 @@ describe("metadata recovery inputs", () => {
     unresolvedMember.object_identity = null as unknown as string;
     expect(() => assertCompleteCatalogV2(unresolved)).toThrow(
       /member identity is unresolved/,
+    );
+
+    const missingMemberRoutine = structuredClone(captured);
+    missingMemberRoutine.sections.routines = [routine];
+    expect(() => assertCompleteCatalogV2(missingMemberRoutine)).toThrow(
+      /does not resolve to its captured pg_proc row/,
+    );
+
+    const duplicateTrigger = structuredClone(captured);
+    const firstTrigger = duplicateTrigger.sections.triggers[0];
+    if (!firstTrigger)
+      throw new Error("Expected trigger fixture row for duplicate test");
+    duplicateTrigger.sections.triggers.push({ ...firstTrigger });
+    expect(() => assertCompleteCatalogV2(duplicateTrigger)).toThrow(
+      /duplicate trigger identity/,
+    );
+
+    const wrongExtensionIdentity = structuredClone(captured);
+    const wrongExtension = wrongExtensionIdentity.sections.extensions[0];
+    if (!wrongExtension)
+      throw new Error("Expected extension fixture row for mismatch test");
+    wrongExtension.version = "0.0";
+    expect(() => assertCompleteCatalogV2(wrongExtensionIdentity)).toThrow(
+      /extension identity is missing or ambiguous/,
+    );
+
+    const contradictoryMemberHandle = structuredClone(captured);
+    const originalMember =
+      contradictoryMemberHandle.sections.extensionMembership[0];
+    if (!originalMember)
+      throw new Error("Expected extension membership fixture row");
+    contradictoryMemberHandle.sections.extensionMembership.push({
+      ...originalMember,
+      object_identity: "public.other_function()",
+    });
+    expect(() => assertCompleteCatalogV2(contradictoryMemberHandle)).toThrow(
+      /duplicate or contradictory extension member handle/,
     );
 
     const unexpectedArgumentField = structuredClone(captured);
@@ -1103,7 +1185,9 @@ describe("metadata recovery inputs", () => {
       on_insert: false,
       on_update: true,
       update_of_columns: ["payload"],
-      when_expression: "(payload IS NOT NULL)",
+      when_expression_raw: "{RAW WHEN NODE TREE}",
+      definition:
+        'CREATE TRIGGER "target_capture" BEFORE UPDATE OF payload ON "metadata_control_a"."trigger_target" FOR EACH ROW WHEN ((payload IS NOT NULL)) EXECUTE FUNCTION "metadata_control_a"."body_control"();',
       routine_schema: schemaA,
       routine_name: "body_control",
       routine: bodyControl,
@@ -1122,7 +1206,6 @@ describe("metadata recovery inputs", () => {
         views: [],
         policies: [],
         triggers: [trigger],
-        extensions: [],
         routines: [
           sameNameIntegerA,
           sameNameTextA,
@@ -1131,13 +1214,15 @@ describe("metadata recovery inputs", () => {
           bodyControlB,
           guarded,
           lookalike,
+          digestRoutineRow(),
         ],
+        extensions: [{ name: "pgcrypto", version: "1.4", schema: "public" }],
         extensionMembership: [extensionMemberRow()],
       },
     };
     const result = assertCompleteCatalogControlEvidence(inventory);
     expect(result.assertions).toHaveLength(4);
-    expect(result.observed.routines).toHaveLength(7);
+    expect(result.observed.routines).toHaveLength(8);
 
     const changedBody = structuredClone(inventory);
     const bodyRow = changedBody.sections.routines.find(
@@ -1193,7 +1278,7 @@ describe("metadata recovery inputs", () => {
     lookalikeMember.object_identity = `${schemaA}.digest(bytea, text)`;
     expect(() =>
       assertCompleteCatalogControlEvidence(lookalikeMembership),
-    ).toThrow(/qualified extension member identity/);
+    ).toThrow(/does not resolve to its captured pg_proc row/);
   });
 
   it("records a missing diagnostic baseline without masking the original failure", () => {

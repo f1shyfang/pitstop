@@ -736,7 +736,7 @@ function triggerMatchesExpected(
       trigger.on_truncate === false &&
       JSON.stringify(trigger.update_of_columns) ===
         JSON.stringify(expected.updateColumns) &&
-      trigger.when_expression === null &&
+      trigger.when_expression_raw === null &&
       trigger.arguments_hex === "" &&
       trigger.old_transition_table === null &&
       trigger.new_transition_table === null &&
@@ -755,15 +755,21 @@ function triggerMatchesExpected(
 export function assessUnsupportedSemanticsV2(
   spec: UnsupportedSpec[],
   inventory: CompleteCatalogInventoryV2,
+  canonicalFiles: Record<string, CanonicalFileEvidence>,
 ): UnsupportedEvidenceAssessment[] {
+  const authoritativeSpec = buildUnsupportedSemanticsSpec(canonicalFiles);
+  if (stablePolicyJson(spec) !== stablePolicyJson(authoritativeSpec))
+    throw new Error(
+      "V2 unsupported semantics ledger is missing, reordered, duplicated, or differs from hash-verified canonical SQL",
+    );
   assertCompleteCatalogV2(inventory);
   const sections = inventory.sections;
-  const base = assessUnsupportedSemantics(spec, sections);
+  const base = assessUnsupportedSemantics(authoritativeSpec, sections);
   const baseById = new Map(
     base.map((assessment) => [assessment.id, assessment]),
   );
   const result: UnsupportedEvidenceAssessment[] = [];
-  for (const entry of spec) {
+  for (const entry of authoritativeSpec) {
     const behaviorGap = `behavioral proof not run: ${entry.behavioralProof}`;
     if (entry.id === "pgcrypto-extension") {
       const pgcrypto = sections.extensions.find(
@@ -818,7 +824,7 @@ export function assessUnsupportedSemanticsV2(
     }
     const triggerExpected = triggerExpectations[entry.id];
     if (triggerExpected) {
-      const routineEntry = spec.find(
+      const routineEntry = authoritativeSpec.find(
         ({ id }) => id === triggerExpected.routineId,
       );
       const matches = sections.triggers.filter(
