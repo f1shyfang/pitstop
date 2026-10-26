@@ -22,8 +22,11 @@ Source-write allowlist, all beneath `apps/web/scripts/recovery/`:
 - NEW `catalog-controls.ts`: grant-bound control runner, fixture SQL, assertions and sanitized receipt.
 - `cli.ts`: explicit control command and bounded dispatch, preserving the registered blocker.
 - `recovery.test.ts`: focused pure negative/guard/output-validation tests; no native tests in this ordinary pure suite.
+- `replay.ts`: root-ratified amendment below permits only grant/harness preflight, actual driver/server identity checks, and forwarding that identity into diagnostic receipts; canonical replay behavior must not widen.
 
 Documentation updates are limited to this plan and `docs/slowlane/recovery/metadata-recovery-harness-2026-10-26.md`. If another source file is necessary, amend and review the allowlist before editing it. No package/lockfile/config/schema changes or dependency installation are part of A.
+
+Scope disposition after source review of `612fbce99f0f6565976bf15aeb2b850fb5d2a37f`: the original A1 allowlist did not include `replay.ts`; the author edited it before obtaining the required amendment. Independent inspection found its exact delta limited to grant/harness preflight, driver/server identity validation and diagnostic receipt identity, with no change to canonical SQL selection, order or execution range. Root now ratifies only that narrow scope through the added bullet. This records a subsequent authorization, not a claim that the original scope covered the edit. The three reported catalog-control blockers and source/integration gates remain open; no native grant or acceptance is supplied by this amendment.
 
 ### Connection and identity preflight
 
