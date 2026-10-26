@@ -1,5 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
-import type { CampaignSnapshot, FieldIssue } from "../domain/advertising";
+import { validateCampaignBudget, type CampaignSnapshot, type FieldIssue } from "../domain/advertising";
 import {
   validateDestinationUrl,
   validateSchedule,
@@ -170,10 +170,11 @@ export function createMetaProvider(
             "Choose one campaign-level daily or lifetime budget.",
           ),
         );
-      if (!campaign.amountMinor || !/^\d+$/.test(campaign.amountMinor))
-        issues.push(
-          issue("amountMinor", "required", "Enter a verified campaign budget."),
-        );
+      issues.push(...validateCampaignBudget({
+        budgetMode: campaign.budgetMode,
+        amountMinor: campaign.amountMinor,
+        limits: snapshot.account,
+      }));
       if (campaign.currency !== snapshot.account.currency)
         issues.push(
           issue(
@@ -205,38 +206,7 @@ export function createMetaProvider(
             "Campaign schedule timezone must match the verified account timezone.",
           ),
         );
-      const accountLimits = snapshot.account as CampaignSnapshot["account"] & {
-        minimumDailyMinor?: string;
-        minimumLifetimeMinor?: string;
-        maximumBudgetMinor?: string;
-        trafficOptimizationGoal?: string;
-        trafficBillingEvent?: string;
-      };
-      const minimum =
-        campaign.budgetMode === "daily"
-          ? accountLimits.minimumDailyMinor
-          : accountLimits.minimumLifetimeMinor;
-      if (!minimum || !accountLimits.maximumBudgetMinor)
-        issues.push(
-          issue(
-            "budget",
-            "limits_unverified",
-            "Meta budget limits have not been verified for this account; launch is blocked.",
-          ),
-        );
-      else if (
-        campaign.amountMinor &&
-        (BigInt(campaign.amountMinor) < BigInt(minimum) ||
-          BigInt(campaign.amountMinor) >
-            BigInt(accountLimits.maximumBudgetMinor))
-      )
-        issues.push(
-          issue(
-            "amountMinor",
-            "provider_budget_limit",
-            "Budget is outside the verified provider limits.",
-          ),
-        );
+      const accountLimits = snapshot.account;
       if (
         !accountLimits.trafficOptimizationGoal ||
         !accountLimits.trafficBillingEvent

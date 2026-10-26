@@ -21,7 +21,7 @@ import {
   remoteCampaignIdFromExpected,
   type OperationKind,
 } from "../application/operations";
-import type { CampaignSnapshot } from "../domain/advertising";
+import { projectCampaignBudgetLimits, validateCampaignBudget, type CampaignSnapshot } from "../domain/advertising";
 import type { ProviderDispatchStep } from "../domain/provider";
 import type { RemoteHierarchyInspection } from "../domain/provider";
 import {
@@ -106,7 +106,6 @@ export async function createAdvertisingReview(
   const activeAds = ads.filter((ad) => activeAdSetIds.has(ad.adSetId));
   if (adSets.length === 0 || adSets.some((set) => activeAds.every((ad) => ad.adSetId !== set.id)))
     throw conflict("At least one active ad set and one active ad per ad set are required for provider review.");
-  if (existingReviews.length) await tx.update(advertisingReviews).set({ invalidatedAt: now }).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.campaignId, input.campaignId), isNull(advertisingReviews.consumedAt), isNull(advertisingReviews.invalidatedAt)));
   const currentSnapshot: CampaignSnapshot = {
     schemaVersion: 1,
     campaign: {
@@ -121,6 +120,7 @@ export async function createAdvertisingReview(
       id: lockedAccount.id, provider: "meta", externalAccountId: lockedAccount.externalAccountId,
       name: lockedAccount.name, currency: lockedAccount.currency, timezone: lockedAccount.providerTimezone,
       revision: lockedAccount.revision,
+      ...projectCampaignBudgetLimits(lockedAccount.capabilities),
       trafficOptimizationGoal: typeof lockedAccount.capabilities.trafficOptimizationGoal === "string" ? lockedAccount.capabilities.trafficOptimizationGoal : undefined,
       trafficBillingEvent: typeof lockedAccount.capabilities.trafficBillingEvent === "string" ? lockedAccount.capabilities.trafficBillingEvent : undefined,
       trafficPromotedObject: lockedAccount.capabilities.trafficPromotedObject && typeof lockedAccount.capabilities.trafficPromotedObject === "object" && !Array.isArray(lockedAccount.capabilities.trafficPromotedObject) ? lockedAccount.capabilities.trafficPromotedObject as Record<string, unknown> : null,
@@ -135,6 +135,21 @@ export async function createAdvertisingReview(
       })),
     })),
   };
+  if (
+    (currentSnapshot.campaign.budgetMode !== "daily" && currentSnapshot.campaign.budgetMode !== "lifetime") ||
+    (input.snapshot.campaign.budgetMode !== "daily" && input.snapshot.campaign.budgetMode !== "lifetime") ||
+    validateCampaignBudget({
+      budgetMode: currentSnapshot.campaign.budgetMode,
+      amountMinor: currentSnapshot.campaign.amountMinor,
+      limits: currentSnapshot.account,
+    }).length ||
+    validateCampaignBudget({
+      budgetMode: input.snapshot.campaign.budgetMode,
+      amountMinor: input.snapshot.campaign.amountMinor,
+      limits: input.snapshot.account,
+    }).length
+  )
+    throw conflict("The selected campaign budget is outside verified account limits; review the campaign again.");
   const assetRequests = ads.map((ad) => {
     if (!ad.creativeReference || !ad.creativeVersion) throw conflict("Every reviewed ad needs an approved immutable Creative asset version.");
     return {
@@ -172,6 +187,7 @@ export async function createAdvertisingReview(
     adSets: snapshot.adSets.map((set) => ({ ...set, ads: set.ads.map(({ creativeAsset: _manifest, ...ad }) => ad) })),
   });
   if (snapshotHash(canonicalSnapshot(stripAssetManifest(input.snapshot))) !== snapshotHash(canonicalSnapshot(stripAssetManifest(hydratedSnapshot)))) throw conflict("Campaign content changed during preflight; review it again.");
+  if (existingReviews.length) await tx.update(advertisingReviews).set({ invalidatedAt: now }).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.campaignId, input.campaignId), isNull(advertisingReviews.consumedAt), isNull(advertisingReviews.invalidatedAt)));
   const providerSteps = validatePausedProviderPlan(hydratedSnapshot, input.buildProviderSteps(hydratedSnapshot));
   const providerPlanHash = sha256(stableJson(providerSteps));
   const boundDependencies = { ...input.dependencyVersions, advertisingExecution: { accountRevision: lockedAccount.revision, connectionRevision: connection.revision, providerSteps, providerPlanHash } };
