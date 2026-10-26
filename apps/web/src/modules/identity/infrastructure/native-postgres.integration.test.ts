@@ -1,12 +1,19 @@
 import { readFile } from "node:fs/promises";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appendAudit } from "@/lib/audit";
+import { IdentityError } from "@/lib/api/errors";
+import { appendAudit, appendAuditReturningId } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as schemaExports from "@/lib/db/schema";
-import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import {
+  assertServiceCapability,
+  requireServiceCapability,
+  requireServiceWorkspaceInTransaction,
+  serviceCapabilityForCli,
+} from "@/lib/jobs/service";
 import {
   bootstrapWithDb,
   createWorkspaceWithDb,
@@ -1118,6 +1125,186 @@ const native = describe.skipIf(!connectionString)(
         else
           process.env.CLERK_WORKSPACE_INVITES_VERIFIED = previous.verifiedGate;
       }
+    });
+    it("reauthorizes a genuine service capability in the supplied transaction", async () => {
+      const previousToken = process.env.INTERNAL_JOB_TOKEN;
+      const previousScopes = process.env.INTERNAL_JOB_SCOPES;
+      const token = "native-same-tx-service-token-0123456789";
+      process.env.INTERNAL_JOB_TOKEN = token;
+      process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
+      try {
+        const capability = requireServiceCapability(
+          new Request("https://app.test/api/internal", {
+            headers: { authorization: `Bearer ${token}` },
+          }),
+          "identity.jobs.run",
+        );
+        const actor = {
+          userId: userId(owner),
+          clerkUserId: "user_owner_test",
+          sessionId: "session_test",
+        } as Actor;
+        const workspace = await createWorkspaceWithDb(serviceDbOne, actor, {
+          name: "Same transaction service workspace",
+          operationId: "30000000-0000-4000-8000-000000000081",
+        });
+        const job = { workspaceId: workspace.id, initiatorUserId: owner };
+        const context = await serviceDbOne.transaction((tx) =>
+          requireServiceWorkspaceInTransaction(tx, capability, job, "owner"),
+        );
+        expect(context.role).toBe("owner");
+        expect(context.service).toBe(capability);
+
+        await expect(
+          serviceDbOne.transaction(async (tx) => {
+            const checked = await requireServiceWorkspaceInTransaction(
+              tx,
+              capability,
+              job,
+              "owner",
+            );
+            expect(checked.role).toBe("owner");
+            await tx
+              .update(schemaExports.identityWorkspaces)
+              .set({ name: "rolled back" })
+              .where(eq(schemaExports.identityWorkspaces.id, workspace.id));
+            throw new Error("rollback same transaction");
+          }),
+        ).rejects.toThrow("rollback same transaction");
+        const [persisted] =
+          await db`select name from identity_workspaces where id=${workspace.id}`;
+        expect(persisted.name).toBe("Same transaction service workspace");
+
+        const replacementOwner = "10000000-0000-4000-8000-000000000081";
+        await db`insert into users (id,clerk_user_id,email)
+          values (${replacementOwner},'user_service_new_owner','service-new-owner@example.test')`;
+        await db`insert into identity_memberships (workspace_id,user_id)
+          values (${workspace.id},${replacementOwner})`;
+        await db`update identity_workspaces set owner_user_id=${replacementOwner}
+          where id=${workspace.id}`;
+        const demoted = await serviceDbOne.transaction((tx) =>
+          requireServiceWorkspaceInTransaction(tx, capability, job, "member"),
+        );
+        expect(demoted.role).toBe("member");
+        await expect(
+          serviceDbOne.transaction((tx) =>
+            requireServiceWorkspaceInTransaction(tx, capability, job, "owner"),
+          ),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(
+          serviceDbOne.transaction((tx) =>
+            requireServiceWorkspaceInTransaction(
+              tx,
+              capability,
+              {
+                workspaceId: workspace.id,
+                initiatorUserId: firstLegacy,
+              },
+              "member",
+            ),
+          ),
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
+        await db`delete from identity_memberships
+          where workspace_id=${workspace.id} and user_id=${owner}`;
+        await expect(
+          serviceDbOne.transaction((tx) =>
+            requireServiceWorkspaceInTransaction(tx, capability, job, "member"),
+          ),
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+        const forged = { purpose: "identity.jobs.run" } as Parameters<
+          typeof requireServiceWorkspaceInTransaction
+        >[1];
+        await expect(
+          serviceDbOne.transaction((tx) =>
+            requireServiceWorkspaceInTransaction(tx, forged, job, "member"),
+          ),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run,billing.jobs.run";
+        expect(() =>
+          assertServiceCapability(capability, "billing.jobs.run"),
+        ).toThrowError(IdentityError);
+        process.env.INTERNAL_JOB_SCOPES = "billing.jobs.run";
+        await expect(
+          serviceDbOne.transaction((tx) =>
+            requireServiceWorkspaceInTransaction(tx, capability, job, "member"),
+          ),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      } finally {
+        if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+        else process.env.INTERNAL_JOB_TOKEN = previousToken;
+        if (previousScopes === undefined)
+          delete process.env.INTERNAL_JOB_SCOPES;
+        else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+      }
+    });
+
+    it("returns the inserted audit UUID and preserves transaction validation and rollback", async () => {
+      const actor = {
+        userId: userId(owner),
+        clerkUserId: "user_owner_test",
+        sessionId: "session_test",
+      } as Actor;
+      const workspace = await createWorkspaceWithDb(serviceDbOne, actor, {
+        name: "Audit receipt workspace",
+        operationId: "30000000-0000-4000-8000-000000000091",
+      });
+      const event = {
+        workspaceId: workspaceId(workspace.id),
+        actorUserId: userId(owner),
+        actorKind: "user" as const,
+        action: "identity.workspace.renamed",
+        targetType: "workspace",
+        targetId: "audit-receipt-target",
+        metadata: { fields: ["name"] },
+      };
+      const returnedId = await serviceDbOne.transaction((tx) =>
+        appendAuditReturningId(tx, event),
+      );
+      expect(returnedId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      );
+      const [inserted] =
+        await db`select id from identity_audit_events where id=${returnedId}`;
+      expect(inserted.id).toBe(returnedId);
+
+      let rolledBackId: string | undefined;
+      await expect(
+        serviceDbOne.transaction(async (tx) => {
+          rolledBackId = await appendAuditReturningId(tx, {
+            ...event,
+            targetId: "audit-rollback-target",
+          });
+          throw new Error("rollback audit receipt");
+        }),
+      ).rejects.toThrow("rollback audit receipt");
+      expect(rolledBackId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      );
+      if (!rolledBackId)
+        throw new Error("Expected audit receipt before rollback");
+      const rolledBack =
+        await db`select id from identity_audit_events where id=${rolledBackId}`;
+      expect(rolledBack).toHaveLength(0);
+
+      await expect(
+        serviceDbOne.transaction((tx) =>
+          appendAuditReturningId(tx, {
+            ...event,
+            action: "identity.workspace.unregistered",
+            targetId: "audit-invalid-action",
+          }),
+        ),
+      ).rejects.toThrow("Invalid audit event");
+      await expect(
+        serviceDbOne.transaction((tx) =>
+          appendAudit(tx, {
+            ...event,
+            action: "identity.workspace.unregistered",
+            targetId: "audit-invalid-backcompat",
+          }),
+        ),
+      ).rejects.toThrow("Invalid audit event");
     });
   },
 );

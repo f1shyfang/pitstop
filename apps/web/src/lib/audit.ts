@@ -235,7 +235,10 @@ function validateMetadata(
   });
 }
 
-export async function appendAudit(tx: AppTx, event: AuditInput): Promise<void> {
+export async function appendAuditReturningId(
+  tx: AppTx,
+  event: AuditInput,
+): Promise<string> {
   const definition = rules.get(event.action);
   if (
     !definition ||
@@ -259,13 +262,22 @@ export async function appendAudit(tx: AppTx, event: AuditInput): Promise<void> {
     Buffer.byteLength(serialized, "utf8") > 2048
   )
     throw new Error("Invalid audit event");
-  await tx.insert(identityAuditEvents).values({
-    workspaceId: event.workspaceId,
-    actorUserId: event.actorUserId,
-    actorKind: event.actorKind,
-    action: event.action,
-    targetType: event.targetType,
-    targetId: event.targetId,
-    metadata: event.metadata,
-  });
+  const [inserted] = await tx
+    .insert(identityAuditEvents)
+    .values({
+      workspaceId: event.workspaceId,
+      actorUserId: event.actorUserId,
+      actorKind: event.actorKind,
+      action: event.action,
+      targetType: event.targetType,
+      targetId: event.targetId,
+      metadata: event.metadata,
+    })
+    .returning({ id: identityAuditEvents.id });
+  if (!inserted) throw new Error("Invalid audit event");
+  return inserted.id;
+}
+
+export async function appendAudit(tx: AppTx, event: AuditInput): Promise<void> {
+  await appendAuditReturningId(tx, event);
 }
