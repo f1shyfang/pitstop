@@ -5,3 +5,5 @@ Run from `apps/web` with `node test-harness/identity-provider-browser.mjs`. The 
 By default, Playwright locates its own Chromium. Set `PLAYWRIGHT_MODULE` to a Playwright package location when it is installed outside normal Node module resolution. For an external browser runtime, set `CHROMIUM_EXECUTABLE_PATH` to its executable; set `CHROMIUM_RUNTIME_DIR` to the directory containing its shared libraries and `fonts` folder when needed. Set `IDENTITY_EVIDENCE_DIR` to choose where screenshots are written; the default `test-harness/artifacts` directory is ignored by git.
 
 The fixture data and screenshots are test evidence only. This harness does not verify a live Clerk session or production API credentials.
+
+Run the long-identity workspace pointer regression with `WORKSPACE_LAYOUT_REGRESSION=1 node test-harness/identity-provider-browser.mjs` from `apps/web`. It uses the production shell and styles with mocked Clerk and fetch, checks the submit button hit target at desktop, tablet, and mobile widths, and performs a normal click at the default desktop size. Set `PLAYWRIGHT_MODULE` when Playwright is installed outside the workspace.

@@ -169,6 +169,16 @@ Capability is constructed server-side after constant-time configured bearer vali
 
 Identity runner purpose `identity.jobs.run`, internal POST `/api/internal/jobs/identity-invitations/run` with `{limit?}`, max25/budget20s; CLI `identity:deliver-invitations --once --limit 10`. Lease30s/network10s. Expired started lease -> unknown, not blind resend; terminal invitation cannot resurrect on late delivery. Root configures actual scheduler and reports unavailable if none.
 
+## Same-transaction service workspace authorization
+
+`requireServiceWorkspaceInTransaction(tx, capability, job, required)` is the additive authorization handoff for an already-open `AppTx`. It verifies the runtime-branded service capability and currently enabled scope, locks the persisted job's workspace row first, then re-reads workspace ownership and the initiator's membership through that same transaction. It derives `owner` from the current workspace owner ID; other active members receive `member`. Missing workspace or membership is `NOT_FOUND`; an unmet owner requirement is `FORBIDDEN`.
+
+The helper returns `ServiceWorkspaceContext` and never opens or commits a transaction. Its caller owns transaction lifetime and rollback. `withServiceWorkspaceMutation` continues to open a transaction and delegates to the helper. `tryWithServiceWorkspaceMutation` retains its `SKIP LOCKED` acquisition and returns `undefined` when it cannot acquire the workspace row. A handler must check the capability against its own expected `JobPurpose` before invoking a generic workspace handoff; a generic persisted workspace/initiator pair does not establish which domain queued the job.
+
+## Audit append receipt
+
+`appendAuditReturningId(tx, event)` applies the same registered action, actor/workspace ID, target type and ID, metadata schema, and serialized byte-limit validation as `appendAudit`. It inserts through the supplied `AppTx` and returns the database-generated audit-event UUID from `INSERT ... RETURNING id`. It creates no transaction or authorization context: callers pass their current `AppTx` and build the event from the already-authorized context. Invalid/unregistered actions continue to throw `Invalid audit event`. The existing `appendAudit(tx, event): Promise<void>` remains source-compatible and delegates to the returning API, discarding the UUID.
+
 ## Client exports
 
 ```ts

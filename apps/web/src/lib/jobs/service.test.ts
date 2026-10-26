@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { IdentityError } from "@/lib/api/errors";
 import {
+  assertServiceCapability,
   requireServiceCapability,
+  requireServiceWorkspaceInTransaction,
   serviceCapabilityForCli,
   withServiceWorkspaceMutation,
 } from "./service";
@@ -47,12 +49,60 @@ describe("purpose-scoped service capabilities", () => {
       requireServiceCapability(request, "identity.jobs.run"),
     ).toThrowError(IdentityError);
   });
-  it("permits trusted CLI construction and rejects structural forgery before database access", () => {
+  it("locks the workspace first and derives role from current transaction rows", async () => {
     process.env.INTERNAL_JOB_TOKEN = validToken;
     process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
-    expect(serviceCapabilityForCli("identity.jobs.run").purpose).toBe(
-      "identity.jobs.run",
+    const capability = serviceCapabilityForCli("identity.jobs.run");
+    const events: string[] = [];
+    const rows = [
+      [{ ownerUserId: "owner-current" }],
+      [{ userId: "owner-current" }],
+    ];
+    let selectIndex = 0;
+    const tx = {
+      execute: vi.fn(async () => {
+        events.push("workspace-lock");
+      }),
+      select: vi.fn(() => {
+        const index = selectIndex++;
+        return {
+          from: () => ({
+            where: () => ({
+              limit: async () => {
+                events.push(index === 0 ? "workspace-read" : "membership-read");
+                return rows[index];
+              },
+            }),
+          }),
+        };
+      }),
+    } as never;
+
+    const context = await requireServiceWorkspaceInTransaction(
+      tx,
+      capability,
+      { workspaceId: "workspace-id", initiatorUserId: "owner-current" },
+      "owner",
     );
+    expect(events).toEqual([
+      "workspace-lock",
+      "workspace-read",
+      "membership-read",
+    ]);
+    expect(context.role).toBe("owner");
+    expect(context.service).toBe(capability);
+  });
+
+  it("permits trusted CLI construction and rejects structural forgery before database access", async () => {
+    process.env.INTERNAL_JOB_TOKEN = validToken;
+    process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
+    const genuine = serviceCapabilityForCli("identity.jobs.run");
+    expect(genuine.purpose).toBe("identity.jobs.run");
+    process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run,billing.jobs.run";
+    expect(() =>
+      assertServiceCapability(genuine, "billing.jobs.run"),
+    ).toThrowError(IdentityError);
+    process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
     const forged = { purpose: "identity.jobs.run" } as Parameters<
       typeof withServiceWorkspaceMutation
     >[0];
@@ -64,5 +114,16 @@ describe("purpose-scoped service capabilities", () => {
         async () => undefined,
       ),
     ).toThrowError(IdentityError);
+    const execute = vi.fn();
+    const tx = { execute } as never;
+    await expect(
+      requireServiceWorkspaceInTransaction(
+        tx,
+        forged,
+        { workspaceId: "x", initiatorUserId: "y" },
+        "owner",
+      ),
+    ).rejects.toThrowError(IdentityError);
+    expect(execute).not.toHaveBeenCalled();
   });
 });
