@@ -395,7 +395,7 @@ function syntheticCatalog(bootstrap: boolean, disabled = false, drift = false) {
       validated: true,
       is_local: true,
       inheritance_count: 0,
-      no_inherit: false,
+      no_inherit: kind === "p" || kind === "u" || kind === "f",
       nulls_not_distinct: kind === "p" || kind === "u" ? false : null,
     });
   }
@@ -783,6 +783,12 @@ type FakeScenario = {
   pidAdvanceMs?: number;
   cancelAdvanceMs?: number;
   cleanupMsOverride?: number;
+  noInheritMutation?:
+    | "primary-key"
+    | "unique"
+    | "foreign-key"
+    | "check"
+    | "not-null";
   changePidAfterFirstDdl?: boolean;
   hangOnP2?: boolean;
   statementMsOverride?: number;
@@ -1181,8 +1187,29 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
         queryFn: (sql: string) => Promise<unknown[]>,
       ) => {
         await queryFn("SELECT synthetic supplemental catalog");
-        return syntheticCatalog(fake.state.bootstrap, fake.state.disabled)
-          .supplemental;
+        const supplemental = syntheticCatalog(
+          fake.state.bootstrap,
+          fake.state.disabled,
+        ).supplemental as {
+          constraints: Array<Record<string, unknown>>;
+        };
+        const noInheritMutant = scenario.noInheritMutation
+          ? {
+              "primary-key": "installations_pkey",
+              unique: "executions_installation_id_execution_sha256_key",
+              "foreign-key": "executions_installation_id_fkey",
+              check: "executions_backend_pid_check",
+              "not-null": "executions_backend_pid_not_null",
+            }[scenario.noInheritMutation]
+          : null;
+        if (noInheritMutant) {
+          const row = supplemental.constraints.find(
+            (constraint) => constraint.name === noInheritMutant,
+          );
+          if (!row) throw new Error("synthetic no_inherit target is missing");
+          row.no_inherit = !row.no_inherit;
+        }
+        return supplemental;
       },
       installerCatalogProjection: () => ({
         application: { schemas: [{ name: "slowlane_install" }] },
@@ -1558,6 +1585,25 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
     "fails closed on tampered internal FK relationship evidence (%s)",
     async (triggerProofMutation) => {
       const run = await runSyntheticOrchestrator({ triggerProofMutation });
+      expect(run.error).toBeInstanceOf(Error);
+      expect(run.state.ddl).toEqual(INSTALLER_BOOTSTRAP_DDL);
+      expect(
+        run.state.queries.some((sql) => sql.startsWith("INSERT INTO")),
+      ).toBe(false);
+      expect(run.artifacts.has("failure.json")).toBe(true);
+    },
+  );
+
+  it.each([
+    "primary-key",
+    "unique",
+    "foreign-key",
+    "check",
+    "not-null",
+  ] as const)(
+    "checks the PG18 no_inherit flag for the exact %s constraint profile",
+    async (noInheritMutation) => {
+      const run = await runSyntheticOrchestrator({ noInheritMutation });
       expect(run.error).toBeInstanceOf(Error);
       expect(run.state.ddl).toEqual(INSTALLER_BOOTSTRAP_DDL);
       expect(

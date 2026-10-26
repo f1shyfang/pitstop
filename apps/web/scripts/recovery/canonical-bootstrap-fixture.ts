@@ -2003,6 +2003,17 @@ function assertInstallerInfrastructure(
     for (const column of columns)
       notNullKeys.add(`${table}.${table}_${column}_not_null|n`);
   }
+  const expectedConstraintNoInherit = new Map<string, boolean>();
+  for (const [table, constraints] of Object.entries(INSTALLER_CONSTRAINTS)) {
+    for (const [name, kind] of Object.entries(constraints)) {
+      const key = `${table}.${name}|${kind}`;
+      expectedConstraintNoInherit.set(
+        key,
+        kind === "p" || kind === "u" || kind === "f",
+      );
+    }
+  }
+  for (const key of notNullKeys) expectedConstraintNoInherit.set(key, false);
   const expectedConstraintColumns: Record<string, string[]> = {
     "installations.installations_pkey|p": ["installation_id"],
     "installations.installations_manifest_sha256_check|c": ["manifest_sha256"],
@@ -2042,7 +2053,8 @@ function assertInstallerInfrastructure(
   const supplementalConstraints = inInstallerSchema(supplemental.constraints);
   if (
     p2Constraints.length !== explicitConstraintKeys.size + notNullKeys.size ||
-    supplementalConstraints.length !== p2Constraints.length
+    supplementalConstraints.length !== p2Constraints.length ||
+    expectedConstraintNoInherit.size !== p2Constraints.length
   )
     hold(
       "installer constraints are not the exact PG18 explicit/NOT NULL closure",
@@ -2086,7 +2098,7 @@ function assertInstallerInfrastructure(
       row.validated !== true ||
       row.is_local !== true ||
       row.inheritance_count !== 0 ||
-      row.no_inherit !== false ||
+      row.no_inherit !== expectedConstraintNoInherit.get(key) ||
       row.nulls_not_distinct !==
         (row.kind === "p" || row.kind === "u" ? false : null) ||
       (isNotNull &&
