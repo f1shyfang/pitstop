@@ -277,15 +277,14 @@ export async function listInvitationsWithDb(
         );
     }
     const pageRows = rows.slice(0, pageLimit);
-    const lastPageRow = pageRows.at(-1);
     return {
       items: pageRows.map((r) => dto(r.invitation)),
       nextCursor:
-        rows.length > pageLimit && lastPageRow
+        rows.length > pageLimit
           ? encodeCursor(
               "invitations",
-              lastPageRow.cursorTime,
-              lastPageRow.invitation.id,
+              pageRows.at(-1)!.cursorTime,
+              pageRows.at(-1)!.invitation.id,
             )
           : null,
     };

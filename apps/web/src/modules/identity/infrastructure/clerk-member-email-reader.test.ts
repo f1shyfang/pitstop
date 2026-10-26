@@ -69,6 +69,21 @@ describe("bounded Clerk member email reader", () => {
     ["missing address list", () => ({ id: "subject" })],
     ["malformed address", () => profile("subject", [{ emailAddress: 4 }])],
     [
+      "invalid email syntax",
+      () => profile("subject", [address("not-an-email", "verified")]),
+    ],
+    [
+      "control-bearing email",
+      () => profile("subject", [address("member@example.\ntest", "verified")]),
+    ],
+    [
+      "overlong email",
+      () =>
+        profile("subject", [
+          address(`${"a".repeat(250)}@example.test`, "verified"),
+        ]),
+    ],
+    [
       "malformed verification",
       () => profile("subject", [{ emailAddress: "a@example.test" }]),
     ],

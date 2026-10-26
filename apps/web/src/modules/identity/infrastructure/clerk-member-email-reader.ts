@@ -16,6 +16,13 @@ function unavailable(): IdentityError {
   );
 }
 
+function normalizeProfileEmail(value: string): string {
+  const normalized = value.trim().toLowerCase();
+  if (normalized.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized))
+    throw unavailable();
+  return normalized;
+}
+
 function verifiedEmailMatch(profile: unknown, subject: string, email: string) {
   if (typeof profile !== "object" || profile === null) throw unavailable();
   const user = profile as { id?: unknown; emailAddresses?: unknown };
@@ -29,11 +36,8 @@ function verifiedEmailMatch(profile: unknown, subject: string, email: string) {
       emailAddress?: unknown;
       verification?: unknown;
     };
-    if (
-      typeof candidate.emailAddress !== "string" ||
-      !candidate.emailAddress.trim()
-    )
-      throw unavailable();
+    if (typeof candidate.emailAddress !== "string") throw unavailable();
+    const candidateEmail = normalizeProfileEmail(candidate.emailAddress);
     if (candidate.verification === null) continue;
     if (typeof candidate.verification !== "object") throw unavailable();
     const verification = candidate.verification as { status?: unknown };
@@ -43,10 +47,7 @@ function verifiedEmailMatch(profile: unknown, subject: string, email: string) {
       )
     )
       throw unavailable();
-    if (
-      verification.status === "verified" &&
-      candidate.emailAddress.trim().toLowerCase() === email
-    )
+    if (verification.status === "verified" && candidateEmail === email)
       matched = true;
   }
   return matched;
