@@ -367,11 +367,32 @@ function validateCatalogShape(
         if (
           row.included_columns !== null &&
           (!Array.isArray(row.included_columns) ||
-            !row.included_columns.every((item) => typeof item === "string"))
+            !row.included_columns.every(record))
         )
           throw new Error(
-            `${path}.included_columns must be string array or null`,
+            `${path}.included_columns must be object array or null`,
           );
+        if (Array.isArray(row.included_columns))
+          for (
+            let includeIndex = 0;
+            includeIndex < row.included_columns.length;
+            includeIndex += 1
+          ) {
+            const included = row.included_columns[includeIndex];
+            const includePath = `${path}.included_columns[${includeIndex}]`;
+            addUnknownKeys(
+              result,
+              included,
+              new Set(["position", "column", "expression"]),
+              includePath,
+            );
+            if (!Number.isInteger(included.position))
+              throw new Error(`${includePath}.position must be an integer`);
+            if (typeof included.column !== "string")
+              throw new Error(`${includePath}.column must be a string`);
+            if (typeof included.expression !== "string")
+              throw new Error(`${includePath}.expression must be a string`);
+          }
         if (row.expressions !== null && typeof row.expressions !== "string")
           throw new Error(`${path}.expressions must be string or null`);
         if (
@@ -691,6 +712,13 @@ function compareConstraintGroups(
           requireString(
             item.name,
             `${tableId}.compositePrimaryKeys.${name}.name`,
+          );
+        if (item.name !== undefined)
+          compareValue(
+            result,
+            `${tableId}.compositePrimaryKeys.${name}.name`,
+            item.name,
+            name,
           );
         return item.columns as string[];
       })(),
@@ -1340,19 +1368,22 @@ export function compareSnapshotToCatalog(
         COLUMN_KEYS,
         `tables.${identity}.columns.${columnName}`,
       );
-      const observed = colByName.get(columnName);
-      if (!observed) continue;
       const path = `tables.${identity}.columns.${columnName}`;
       requireString(column.name, `${path}.name`);
+      compareValue(result, `${path}.name`, column.name, columnName);
       requireString(column.type, `${path}.type`);
       requireBoolean(column.primaryKey, `${path}.primaryKey`);
       requireBoolean(column.notNull, `${path}.notNull`);
       if (
         column.default !== undefined &&
         column.default !== null &&
-        typeof column.default !== "string"
+        typeof column.default !== "string" &&
+        typeof column.default !== "boolean" &&
+        !(typeof column.default === "number" && Number.isFinite(column.default))
       )
-        throw new Error(`${path}.default must be string or null`);
+        throw new Error(
+          `${path}.default must be a string, boolean, or finite number`,
+        );
       if (column.identity !== undefined) {
         const identityValue = requireRecord(
           column.identity,
@@ -1387,6 +1418,8 @@ export function compareSnapshotToCatalog(
           `${path}.generated`,
         );
       }
+      const observed = colByName.get(columnName);
+      if (!observed) continue;
       compareValue(result, `${path}.type`, column.type, observed.type);
       compareValue(
         result,
@@ -1400,6 +1433,14 @@ export function compareSnapshotToCatalog(
         column.default ?? null,
         observed.default_expr ?? null,
       );
+      if (
+        typeof column.default !== "undefined" &&
+        column.default !== null &&
+        typeof column.default !== "string"
+      )
+        result.coverageGaps.push(
+          `${path}.default:JSON-scalar-vs-catalog-expression-preserved-without-normalization`,
+        );
       const identityKind = record(column.identity)
         ? column.identity.type === "always"
           ? "a"

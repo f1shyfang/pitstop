@@ -345,21 +345,24 @@ export function assessUnsupportedSemantics(
     const functionName = entry.id.includes("advertising")
       ? "advertising_reject_evidence_mutation"
       : "billing_reject_ledger_mutation";
+    const unqualifiedTarget = definition.includes(
+      `EXECUTE FUNCTION ${functionName}()`,
+    );
+    const qualifiedTarget = definition.includes(
+      `EXECUTE FUNCTION public.${functionName}()`,
+    );
     const correct =
       row.schema === "public" &&
       row.table_name === tableName &&
       definition.includes("BEFORE") &&
-      definition.includes(`EXECUTE FUNCTION ${functionName}()`);
-    const qualifiedTarget = definition.includes(
-      `EXECUTE FUNCTION public.${functionName}()`,
-    );
-    if (correct && !qualifiedTarget)
+      (unqualifiedTarget || qualifiedTarget);
+    if (correct && unqualifiedTarget)
       missingEvidence.push(
-        `captured trigger definition is unqualified; qualified pg_proc target and function body are missing: ${definition}`,
+        `captured trigger definition is unqualified; qualified pg_proc identity and function body are missing: ${definition}`,
       );
     else if (correct)
       missingEvidence.push(
-        "trigger enabled mode, full event-column set, function definition and ownership require direct catalog inventory",
+        "qualified trigger function identity is present; function body, complete event-column set, enabled mode and ownership require direct catalog inventory",
       );
     return {
       id: entry.id,

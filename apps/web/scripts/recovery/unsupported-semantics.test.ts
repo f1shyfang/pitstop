@@ -159,5 +159,22 @@ describe("SQL-only semantics inventory specification", () => {
     expect(triggerAssessment?.missingEvidence.join(" ")).toContain(
       "captured trigger definition is unqualified",
     );
+
+    const qualified = {
+      ...trigger,
+      definition: trigger.definition.replace(
+        "EXECUTE FUNCTION advertising_reject_evidence_mutation()",
+        "EXECUTE FUNCTION public.advertising_reject_evidence_mutation()",
+      ),
+    };
+    const qualifiedAssessment = assessUnsupportedSemantics(spec, {
+      constraints: [],
+      triggers: [qualified],
+    }).find(({ id }) => id === "trigger-advertising_audit_events_immutable");
+    expect(qualifiedAssessment?.status).toBe("missing-evidence");
+    expect(qualifiedAssessment?.observed).toEqual(qualified);
+    expect(qualifiedAssessment?.missingEvidence.join(" ")).toContain(
+      "qualified trigger function identity is present; function body",
+    );
   });
 });

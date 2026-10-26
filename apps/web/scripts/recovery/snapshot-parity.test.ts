@@ -30,7 +30,7 @@ type TestColumn = {
   type: string;
   primaryKey: boolean;
   notNull: boolean;
-  default?: string;
+  default?: string | number | boolean | null;
   [key: string]: unknown;
 };
 type TestIndexKey = {
@@ -511,6 +511,82 @@ describe("offline snapshot/catalog comparison", () => {
     const result = compareSnapshotToCatalog({ snapshot, catalog, prefix: 0 });
     expect(result.observedNotNullConstraints).toHaveLength(1);
     expect(result.differences).toEqual([]);
+  });
+
+  it("accepts finite numeric and boolean v7 defaults without expression normalization", () => {
+    for (const [value, expression] of [
+      [0, "0"],
+      [1, "1"],
+      [true, "true"],
+      [false, "false"],
+    ] as const) {
+      const { snapshot, catalog } = fixture();
+      snapshot.tables["public.items"].columns.value.default = value;
+      catalog.tablesAndColumns[1].default_expr = expression;
+      const result = compareSnapshotToCatalog({ snapshot, catalog, prefix: 2 });
+      expect(result.differences).toContainEqual({
+        path: "tables.public.items.columns.value.default",
+        expected: value,
+        observed: expression,
+        kind: "different",
+      });
+      expect(result.coverageGaps).toContain(
+        "tables.public.items.columns.value.default:JSON-scalar-vs-catalog-expression-preserved-without-normalization",
+      );
+    }
+    const malformed = fixture();
+    malformed.snapshot.tables["public.items"].columns.value.default =
+      Number.POSITIVE_INFINITY;
+    expect(() => compareSnapshotToCatalog({ ...malformed, prefix: 2 })).toThrow(
+      /finite number/,
+    );
+  });
+
+  it("compares embedded column and composite-primary-key names", () => {
+    const columnName = fixture();
+    columnName.snapshot.tables["public.items"].columns.value.name = "renamed";
+    const columnResult = compareSnapshotToCatalog({ ...columnName, prefix: 0 });
+    expect(columnResult.differences).toContainEqual({
+      path: "tables.public.items.columns.value.name",
+      expected: "renamed",
+      observed: "value",
+      kind: "different",
+    });
+
+    const primaryName = fixture();
+    const primaryKeys = primaryName.snapshot.tables["public.items"]
+      .compositePrimaryKeys as Record<string, Record<string, unknown>>;
+    primaryKeys.items_pkey.name = "renamed_pkey";
+    const primaryResult = compareSnapshotToCatalog({
+      ...primaryName,
+      prefix: 0,
+    });
+    expect(primaryResult.differences).toContainEqual({
+      path: "public.items.compositePrimaryKeys.items_pkey.name",
+      expected: "renamed_pkey",
+      observed: "items_pkey",
+      kind: "different",
+    });
+  });
+
+  it("accepts the catalog's included-column object shape and reports its unmodeled semantics", () => {
+    const { snapshot, catalog } = fixture();
+    catalog.indexes[1].included_columns = [
+      { position: 3, column: "included_value", expression: "included_value" },
+    ];
+    catalog.indexes[1].attribute_count = 3;
+    const result = compareSnapshotToCatalog({ snapshot, catalog, prefix: 2 });
+    expect(result.verdict).toBe("INCOMPLETE");
+    expect(result.differences).toEqual([]);
+    expect(result.coverageGaps).toContain(
+      "public.items.indexes.items_value_idx:snapshot-format-does-not-encode-included-columns",
+    );
+
+    const malformed = fixture();
+    malformed.catalog.indexes[1].included_columns = ["included_value"];
+    expect(() => compareSnapshotToCatalog({ ...malformed, prefix: 2 })).toThrow(
+      /included_columns must be object array/,
+    );
   });
 
   it("turns nested unknown fields into coverage gaps and compares captured index state", () => {
