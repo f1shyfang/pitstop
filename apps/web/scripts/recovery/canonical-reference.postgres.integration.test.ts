@@ -24,7 +24,8 @@ import { CANONICAL_MIGRATIONS, sha256 } from "./manifest";
 
 const EXPLICIT_RUN_VALUE = "execute-on-fresh-root-grant";
 const enabled =
-  process.env.SLOWLANE_METADATA_REFERENCE_FIXTURE_ENABLE === EXPLICIT_RUN_VALUE;
+  process.env.SLOWLANE_METADATA_RELATIONSHIP_FIXTURE_ENABLE ===
+  EXPLICIT_RUN_VALUE;
 
 async function readGrantFile(
   path: string,
@@ -163,12 +164,12 @@ describe.skipIf(!enabled)(
         throw new Error("reference fixture requires pinned pnpm 12.14.0");
       const webRoot = process.cwd();
       const repoRoot = resolve(webRoot, "../..");
-      const runId = process.env.SLOWLANE_METADATA_REFERENCE_FIXTURE_RUN_ID;
+      const runId = process.env.SLOWLANE_METADATA_RELATIONSHIP_FIXTURE_RUN_ID;
       if (!runId) throw new Error("root fixture run ID is required");
       const grantPath = referenceFixtureGrantPath(webRoot, runId);
       const grantRoot = resolve(
         webRoot,
-        "scripts/recovery/.work/canonical-reference-grants",
+        "scripts/recovery/.work/canonical-reference-relationship-grants",
       );
       const grantBytes = await readGrantFile(grantPath, grantRoot);
       const grant = JSON.parse(grantBytes) as ReferenceFixtureGrant;
@@ -182,7 +183,7 @@ describe.skipIf(!enabled)(
       await verifyCanonicalInputs(webRoot);
 
       const connectionString =
-        process.env.SLOWLANE_METADATA_REFERENCE_FIXTURE_DATABASE_URL;
+        process.env.SLOWLANE_METADATA_RELATIONSHIP_FIXTURE_DATABASE_URL;
       if (!connectionString)
         throw new Error(
           "explicit local reference-fixture connection URL is required",
@@ -225,9 +226,9 @@ describe.skipIf(!enabled)(
         executedUnits: CANONICAL_UNIT_COUNT,
       });
       expect(summary.evidenceRoot).toContain(
-        "apps/web/scripts/recovery/.work/canonical-runtime-evidence/",
+        "apps/web/scripts/recovery/.work/canonical-runtime-relationship-evidence/",
       );
-      expect(FIXTURE_SOURCE_PATHS).toHaveLength(5);
+      expect(FIXTURE_SOURCE_PATHS).toHaveLength(6);
     }, 260_000);
   },
 );

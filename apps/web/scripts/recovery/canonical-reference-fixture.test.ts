@@ -18,6 +18,7 @@ import {
   canonicalStatementUnits,
   canonicalUnitInventorySha256,
   executeCanonicalFileTransaction,
+  FIXTURE_DEPENDENCY_PATHS,
   FIXTURE_SOURCE_PATHS,
   REFERENCE_FIXTURE_BUDGET_CAPS,
   REFERENCE_FIXTURE_PLAN_SHA256,
@@ -30,6 +31,10 @@ import {
   validateReferenceFixtureGrant,
   writeReferenceArtifactOnce,
 } from "./canonical-reference-fixture";
+import {
+  CANONICAL_REFERENCE_RELATIONSHIP_QUERY_HASHES,
+  type CanonicalReferenceRelationshipInventory,
+} from "./canonical-reference-relationships";
 import { P2_SOURCE_COMMIT } from "./canonical-runtime-evidence";
 import type { CompleteCatalogInventoryV2 } from "./catalog";
 import { CANONICAL_MIGRATIONS, sha256 } from "./manifest";
@@ -64,6 +69,13 @@ function syntheticGrant(now = Date.now()): ReferenceFixtureGrant {
       path,
       sha256: "b".repeat(64),
     })),
+    dependencyFiles: FIXTURE_DEPENDENCY_PATHS.map((path) => ({
+      path,
+      sha256: "d".repeat(64),
+    })),
+    relationshipQueryHashes: CANONICAL_REFERENCE_RELATIONSHIP_QUERY_HASHES.map(
+      (row) => ({ ...row }),
+    ),
     planSha256: REFERENCE_FIXTURE_PLAN_SHA256,
     p2CollectorCommit: P2_SOURCE_COMMIT,
     nativeCollectorCommit: REFERENCE_NATIVE_COLLECTOR_COMMIT,
@@ -84,9 +96,23 @@ function syntheticGrant(now = Date.now()): ReferenceFixtureGrant {
       serverIdentityAttestationSha256: "c".repeat(64),
       emptyBaselineInventorySha256: "d".repeat(64),
       emptyBaselineSupplementalSha256: "e".repeat(64),
+      emptyBaselineRelationshipsSha256: "f".repeat(64),
       pgcryptoAvailableVersion: REFERENCE_TARGET.pgcryptoAvailableVersion,
       plpgsqlVersion: REFERENCE_TARGET.plpgsqlVersion,
     },
+  };
+}
+
+function syntheticRelationships(): CanonicalReferenceRelationshipInventory {
+  return {
+    protocol: 1,
+    formatVersion: 1,
+    queryHashes: CANONICAL_REFERENCE_RELATIONSHIP_QUERY_HASHES.map((row) => ({
+      ...row,
+    })),
+    triggers: [],
+    foreignKeys: [],
+    dependencies: [],
   };
 }
 
@@ -258,6 +284,14 @@ function bindGrantToCurrentSource(grant: ReferenceFixtureGrant): void {
       ),
     ),
   }));
+  grant.dependencyFiles = FIXTURE_DEPENDENCY_PATHS.map((path) => ({
+    path,
+    sha256: sha256(
+      execFileSync("git", ["show", `HEAD:${path}`], { cwd: repoRoot }).toString(
+        "utf8",
+      ),
+    ),
+  }));
 }
 
 function prepareRootAttestedSyntheticGrant(
@@ -271,6 +305,9 @@ function prepareRootAttestedSyntheticGrant(
   );
   grant.target.emptyBaselineSupplementalSha256 = sha256(
     stableJson(syntheticSupplemental(grant)),
+  );
+  grant.target.emptyBaselineRelationshipsSha256 = sha256(
+    stableJson(syntheticRelationships()),
   );
   return grant;
 }
@@ -418,6 +455,10 @@ function syntheticFactory(
       ) {
         profileExtensionPending = false;
         rows = syntheticCatalog(committedFiles >= 10).sections.extensions;
+      } else if (
+        normalized.includes("recovery:canonical-reference-relationships:")
+      ) {
+        rows = [];
       } else if (p2Index < P2_SECTIONS.length) {
         const index = p2Index++;
         if (index === 0 && options.expireWorkOnFirstSchemaQuery)
@@ -559,6 +600,7 @@ describe("canonical prefix reference fixture source guards", () => {
       now: Date.now(),
       currentSourceCommit: grant.sourceCommit,
       currentSourceFiles: grant.sourceFiles,
+      currentDependencyFiles: grant.dependencyFiles,
     };
     expect(() => validateReferenceFixtureGrant(grant, input)).not.toThrow();
     expect(grant).not.toHaveProperty("reviewId");
@@ -573,6 +615,7 @@ describe("canonical prefix reference fixture source guards", () => {
       now: Date.now(),
       currentSourceCommit: grant.sourceCommit,
       currentSourceFiles: grant.sourceFiles,
+      currentDependencyFiles: grant.dependencyFiles,
     };
     expect(() => validateReferenceFixtureGrant(grant, input)).not.toThrow();
     expect(grant.target.host).toBe("127.0.0.1");
@@ -594,6 +637,7 @@ describe("canonical prefix reference fixture source guards", () => {
     const input = {
       currentSourceCommit: source.sourceCommit,
       currentSourceFiles: source.sourceFiles,
+      currentDependencyFiles: source.dependencyFiles,
     };
     const changedIssuer = structuredClone(source);
     (changedIssuer as unknown as Record<string, unknown>).issuedBy = "caller";
@@ -638,6 +682,7 @@ describe("canonical prefix reference fixture source guards", () => {
       validateReferenceFixtureGrant(expired, {
         currentSourceCommit: expired.sourceCommit,
         currentSourceFiles: expired.sourceFiles,
+        currentDependencyFiles: expired.dependencyFiles,
       }),
     ).toThrow(/expired or has an invalid cleanup window/);
     const cleanup = syntheticGrant();
@@ -646,6 +691,7 @@ describe("canonical prefix reference fixture source guards", () => {
       validateReferenceFixtureGrant(cleanup, {
         currentSourceCommit: cleanup.sourceCommit,
         currentSourceFiles: cleanup.sourceFiles,
+        currentDependencyFiles: cleanup.dependencyFiles,
       }),
     ).toThrow(/expired or has an invalid cleanup window/);
   });
@@ -693,7 +739,7 @@ describe("canonical prefix reference fixture source guards", () => {
     const runId = "synthetic-full-run-0001";
     const evidenceRoot = resolve(
       process.cwd(),
-      "scripts/recovery/.work/canonical-runtime-evidence",
+      "scripts/recovery/.work/canonical-runtime-relationship-evidence",
       runId,
     );
     try {
@@ -710,6 +756,40 @@ describe("canonical prefix reference fixture source guards", () => {
       ]);
       expect(initial.sections.routines).toHaveLength(1);
       expect(initial.sections.extensionMembership).toHaveLength(1);
+      const relationships = JSON.parse(
+        await readFile(
+          resolve(evidenceRoot, "catalog/-1/relationships.json"),
+          "utf8",
+        ),
+      ) as CanonicalReferenceRelationshipInventory;
+      expect(relationships).toMatchObject({
+        protocol: 1,
+        formatVersion: 1,
+        triggers: [],
+        foreignKeys: [],
+        dependencies: [],
+      });
+      for (const ordinal of [
+        -1,
+        ...Array.from({ length: 13 }, (_, index) => index),
+      ]) {
+        const prefix = String(ordinal);
+        const prefixRelationships = JSON.parse(
+          await readFile(
+            resolve(evidenceRoot, `catalog/${prefix}/relationships.json`),
+            "utf8",
+          ),
+        ) as CanonicalReferenceRelationshipInventory;
+        const receipt = JSON.parse(
+          await readFile(
+            resolve(evidenceRoot, `catalog/${prefix}/receipt.json`),
+            "utf8",
+          ),
+        ) as Record<string, unknown>;
+        expect(receipt.relationshipsSha256).toBe(
+          sha256(stableJson(prefixRelationships)),
+        );
+      }
       const performancePrefix = JSON.parse(
         await readFile(
           resolve(evidenceRoot, "catalog/9/inventory.json"),
@@ -779,7 +859,7 @@ describe("canonical prefix reference fixture source guards", () => {
     const runId = "synthetic-unit-failure-0001";
     const evidenceRoot = resolve(
       process.cwd(),
-      "scripts/recovery/.work/canonical-runtime-evidence",
+      "scripts/recovery/.work/canonical-runtime-relationship-evidence",
       runId,
     );
     try {
@@ -824,7 +904,7 @@ describe("canonical prefix reference fixture source guards", () => {
     const runId = "synthetic-uncertain-commit-0001";
     const evidenceRoot = resolve(
       process.cwd(),
-      "scripts/recovery/.work/canonical-runtime-evidence",
+      "scripts/recovery/.work/canonical-runtime-relationship-evidence",
       runId,
     );
     try {
@@ -876,7 +956,7 @@ describe("canonical prefix reference fixture source guards", () => {
     const runId = "synthetic-expired-work-0001";
     const evidenceRoot = resolve(
       process.cwd(),
-      "scripts/recovery/.work/canonical-runtime-evidence",
+      "scripts/recovery/.work/canonical-runtime-relationship-evidence",
       runId,
     );
     let monotonic = performance.now();
@@ -909,7 +989,7 @@ describe("canonical prefix reference fixture source guards", () => {
     const runId = "synthetic-shared-cleanup-0001";
     const evidenceRoot = resolve(
       process.cwd(),
-      "scripts/recovery/.work/canonical-runtime-evidence",
+      "scripts/recovery/.work/canonical-runtime-relationship-evidence",
       runId,
     );
     let monotonic = performance.now();

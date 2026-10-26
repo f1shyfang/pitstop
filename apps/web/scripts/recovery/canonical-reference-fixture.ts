@@ -20,6 +20,14 @@ import {
 import { createCanonicalLedgerReaders } from "./canonical-ledger-reader";
 import { CANONICAL_FILE_MANIFEST, stableJson } from "./canonical-protocol";
 import {
+  assertCanonicalReferenceRelationshipClosure,
+  assertIndependentCanonicalReferenceRelationships,
+  CANONICAL_REFERENCE_RELATIONSHIP_QUERY_HASHES,
+  type CanonicalReferenceRelationshipInventory,
+  canonicalReferenceRelationshipSha256,
+  captureCanonicalReferenceRelationships,
+} from "./canonical-reference-relationships";
+import {
   P2_SOURCE_COMMIT,
   runtimeDatabaseIdentitySha256,
 } from "./canonical-runtime-evidence";
@@ -31,11 +39,11 @@ import {
 import { CANONICAL_MIGRATIONS, sha256 } from "./manifest";
 
 export const REFERENCE_FIXTURE_PURPOSE =
-  "slowlane-metadata-prefix-reference-fixture" as const;
+  "slowlane-metadata-prefix-relationship-fixture" as const;
 export const REFERENCE_FIXTURE_PLAN_SHA256 =
-  "d96627eddc93ae0516deb9c0f01c708f8acfd58710e3020279e12419a2a97236" as const;
+  "fe49795bc26c48a900838264b9f7ec08483f51d039dde01066a6ad15150a3739" as const;
 export const REFERENCE_FIXTURE_BASE_COMMIT =
-  "a470a9ed2661f6b0f34dfc04f1da0f4c302941a2" as const;
+  "2cd585f953f0ece5a73b8095004550f55f396dfd" as const;
 export const REFERENCE_NATIVE_COLLECTOR_COMMIT =
   "714096ce604cead515df68f392733a3efe33282c" as const;
 export const REFERENCE_NATIVE_RECEIPT_SHA256 =
@@ -43,7 +51,7 @@ export const REFERENCE_NATIVE_RECEIPT_SHA256 =
 export const REFERENCE_TARGET = {
   host: "127.0.0.1",
   port: 55432,
-  databaseName: "slowlane_metadata_prefix_refs_20261026",
+  databaseName: "slowlane_metadata_prefix_relationships_20261026",
   role: "slowlane_test",
   databaseOwner: "slowlane_test",
   serverVersionNum: "180006",
@@ -66,16 +74,29 @@ export const CANONICAL_UNIT_COUNTS_BY_FILE = [
   1, 1, 51, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 ] as const;
 export const FIXTURE_SOURCE_PATHS = [
-  "apps/web/scripts/recovery/canonical-catalog-binding.ts",
+  "apps/web/scripts/recovery/canonical-reference-relationships.ts",
+  "apps/web/scripts/recovery/canonical-reference-relationships.test.ts",
   "apps/web/scripts/recovery/canonical-reference-fixture.ts",
   "apps/web/scripts/recovery/canonical-reference-fixture.test.ts",
   "apps/web/scripts/recovery/canonical-reference.postgres.integration.test.ts",
   "apps/web/scripts/recovery/vitest.canonical-reference.config.ts",
 ] as const;
+export const FIXTURE_DEPENDENCY_PATHS = [
+  "apps/web/scripts/recovery/canonical-catalog-binding.ts",
+  "apps/web/scripts/recovery/canonical-driver.ts",
+  "apps/web/scripts/recovery/canonical-ledger-reader.ts",
+  "apps/web/scripts/recovery/canonical-protocol.ts",
+  "apps/web/scripts/recovery/canonical-runtime-evidence.ts",
+  "apps/web/scripts/recovery/canonical-grant.ts",
+  "apps/web/scripts/recovery/canonical-installer.ts",
+  "apps/web/scripts/recovery/catalog.ts",
+  "apps/web/scripts/recovery/unsupported-semantics.ts",
+  "apps/web/scripts/recovery/manifest.ts",
+] as const;
 const ARTIFACT_ROOT_RELATIVE =
-  "apps/web/scripts/recovery/.work/canonical-runtime-evidence";
+  "apps/web/scripts/recovery/.work/canonical-runtime-relationship-evidence";
 const FIXTURE_GRANT_ROOT_RELATIVE =
-  "apps/web/scripts/recovery/.work/canonical-reference-grants";
+  "apps/web/scripts/recovery/.work/canonical-reference-relationship-grants";
 const STATEMENT_BREAKPOINT = "--> statement-breakpoint";
 const EMPTY_ORIGINAL_LEDGER_SHAPE_SHA256 = sha256(
   stableJson({
@@ -109,6 +130,8 @@ export type ReferenceFixtureGrant = {
   cleanupExpiresAt: string;
   sourceCommit: string;
   sourceFiles: Array<{ path: string; sha256: string }>;
+  dependencyFiles: Array<{ path: string; sha256: string }>;
+  relationshipQueryHashes: Array<{ name: string; sha256: string }>;
   planSha256: typeof REFERENCE_FIXTURE_PLAN_SHA256;
   p2CollectorCommit: typeof P2_SOURCE_COMMIT;
   nativeCollectorCommit: typeof REFERENCE_NATIVE_COLLECTOR_COMMIT;
@@ -129,6 +152,7 @@ export type ReferenceFixtureGrant = {
     serverIdentityAttestationSha256: string;
     emptyBaselineInventorySha256: string;
     emptyBaselineSupplementalSha256: string;
+    emptyBaselineRelationshipsSha256: string;
     pgcryptoAvailableVersion: typeof REFERENCE_TARGET.pgcryptoAvailableVersion;
     plpgsqlVersion: typeof REFERENCE_TARGET.plpgsqlVersion;
   };
@@ -348,6 +372,7 @@ export function validateReferenceFixtureGrant(
     now?: number;
     currentSourceCommit: string;
     currentSourceFiles: Array<{ path: string; sha256: string }>;
+    currentDependencyFiles: Array<{ path: string; sha256: string }>;
   },
 ): asserts value is ReferenceFixtureGrant {
   exactKeys(
@@ -362,6 +387,8 @@ export function validateReferenceFixtureGrant(
       "cleanupExpiresAt",
       "sourceCommit",
       "sourceFiles",
+      "dependencyFiles",
+      "relationshipQueryHashes",
       "planSha256",
       "p2CollectorCommit",
       "nativeCollectorCommit",
@@ -408,19 +435,42 @@ export function validateReferenceFixtureGrant(
     stableJson(grant.sourceFiles) !== stableJson(input.currentSourceFiles)
   )
     fail("root grant is not bound to the clean exact source checkout");
-  if (!Array.isArray(grant.sourceFiles))
-    fail("root grant source file pins are missing");
-  for (const [index, source] of grant.sourceFiles.entries()) {
-    exactKeys(source, ["path", "sha256"], `source file pin ${index}`);
-    hash(source.sha256, `source file pin ${index} hash`);
-  }
   if (
-    grant.sourceFiles.length !== FIXTURE_SOURCE_PATHS.length ||
-    grant.sourceFiles.some(
-      (source, index) => source.path !== FIXTURE_SOURCE_PATHS[index],
-    )
+    stableJson(grant.dependencyFiles) !==
+    stableJson(input.currentDependencyFiles)
   )
-    fail("root grant source file path set is not the exact five-file scope");
+    fail(
+      "root grant inherited dependency hashes differ from exact loaded files",
+    );
+  const validatePathPins = (
+    pins: Array<{ path: string; sha256: string }>,
+    paths: readonly string[],
+    label: string,
+  ) => {
+    if (
+      !Array.isArray(pins) ||
+      pins.length !== paths.length ||
+      pins.some((pin, index) => pin.path !== paths[index])
+    )
+      fail(
+        `root grant ${label} path set differs from the exact reviewed inventory`,
+      );
+    for (const [index, pin] of pins.entries()) {
+      exactKeys(pin, ["path", "sha256"], `${label} ${index}`);
+      hash(pin.sha256, `${label} ${index} hash`);
+    }
+  };
+  validatePathPins(grant.sourceFiles, FIXTURE_SOURCE_PATHS, "source file");
+  validatePathPins(
+    grant.dependencyFiles,
+    FIXTURE_DEPENDENCY_PATHS,
+    "inherited dependency",
+  );
+  if (
+    stableJson(grant.relationshipQueryHashes) !==
+    stableJson(CANONICAL_REFERENCE_RELATIONSHIP_QUERY_HASHES)
+  )
+    fail("root grant relationship query hashes differ from fixed query source");
   exactCanonicalInputs(grant.canonicalInputs);
   exactKeys(
     grant.budgets,
@@ -461,6 +511,7 @@ export function validateReferenceFixtureGrant(
       "serverIdentityAttestationSha256",
       "emptyBaselineInventorySha256",
       "emptyBaselineSupplementalSha256",
+      "emptyBaselineRelationshipsSha256",
       "pgcryptoAvailableVersion",
       "plpgsqlVersion",
     ],
@@ -480,6 +531,7 @@ export function validateReferenceFixtureGrant(
     !/^[a-f0-9]{64}$/.test(grant.target.serverIdentityAttestationSha256) ||
     !/^[a-f0-9]{64}$/.test(grant.target.emptyBaselineInventorySha256) ||
     !/^[a-f0-9]{64}$/.test(grant.target.emptyBaselineSupplementalSha256) ||
+    !/^[a-f0-9]{64}$/.test(grant.target.emptyBaselineRelationshipsSha256) ||
     grant.target.pgcryptoAvailableVersion !==
       REFERENCE_TARGET.pgcryptoAvailableVersion ||
     grant.target.plpgsqlVersion !== REFERENCE_TARGET.plpgsqlVersion
@@ -498,6 +550,20 @@ function expectedSourceFiles(
   repoRoot: string,
 ): Array<{ path: string; sha256: string }> {
   return FIXTURE_SOURCE_PATHS.map((path) => ({
+    path,
+    sha256: sha256(
+      execFileSync("git", ["show", `HEAD:${path}`], {
+        cwd: repoRoot,
+        timeout: 5_000,
+      }),
+    ),
+  }));
+}
+
+function expectedDependencyFiles(
+  repoRoot: string,
+): Array<{ path: string; sha256: string }> {
+  return FIXTURE_DEPENDENCY_PATHS.map((path) => ({
     path,
     sha256: sha256(
       execFileSync("git", ["show", `HEAD:${path}`], {
@@ -541,13 +607,16 @@ export function validateReferenceFixturePreflight(input: {
 }): {
   sourceCommit: string;
   sourceFiles: Array<{ path: string; sha256: string }>;
+  dependencyFiles: Array<{ path: string; sha256: string }>;
 } {
   const sourceCommit = requireCleanSource(input.repoRoot);
   const sourceFiles = expectedSourceFiles(input.repoRoot);
+  const dependencyFiles = expectedDependencyFiles(input.repoRoot);
   validateReferenceFixtureGrant(input.grant, {
     now: input.now,
     currentSourceCommit: sourceCommit,
     currentSourceFiles: sourceFiles,
+    currentDependencyFiles: dependencyFiles,
   });
   hash(input.grantSha256, "root grant digest");
   let parsedGrant: unknown;
@@ -563,7 +632,7 @@ export function validateReferenceFixturePreflight(input: {
     fail(
       "root grant bytes differ from the reviewed grant digest or parsed grant",
     );
-  return { sourceCommit, sourceFiles };
+  return { sourceCommit, sourceFiles, dependencyFiles };
 }
 
 async function readCanonicalInputs(
@@ -874,10 +943,14 @@ function assertNoInstallerInfrastructure(
 function assertEmptyBaseline(
   inventory: CompleteCatalogInventoryV2,
   supplemental: SupplementalCatalogInventory,
+  relationships: CanonicalReferenceRelationshipInventory,
   ledger: LedgerSnapshot,
   grant: ReferenceFixtureGrant,
 ): void {
   if (
+    relationships.triggers.length !== 0 ||
+    relationships.foreignKeys.length !== 0 ||
+    relationships.dependencies.length !== 0 ||
     stableJson(inventory.sections.schemas.map((row) => row.name)) !==
       stableJson(["public"]) ||
     stableJson(supplemental.namespaces.map((row) => row.name).sort()) !==
@@ -927,7 +1000,9 @@ function assertEmptyBaseline(
     sha256(stableJson(inventory)) !==
       grant.target.emptyBaselineInventorySha256 ||
     sha256(stableJson(supplemental)) !==
-      grant.target.emptyBaselineSupplementalSha256
+      grant.target.emptyBaselineSupplementalSha256 ||
+    canonicalReferenceRelationshipSha256(relationships) !==
+      grant.target.emptyBaselineRelationshipsSha256
   )
     fail(
       "empty target catalog closure differs from the root-attested baseline hashes",
@@ -1374,13 +1449,14 @@ export async function runCanonicalReferenceFixture(
   const wallClock = input.wallClock ?? (() => Date.now());
   const overallStarted = clock();
   const preflightWallStarted = wallClock();
-  const { sourceCommit, sourceFiles } = validateReferenceFixturePreflight({
-    repoRoot: input.repoRoot,
-    grant: input.grant,
-    grantBytes: input.grantBytes,
-    grantSha256: input.grantSha256,
-    now: preflightWallStarted,
-  });
+  const { sourceCommit, sourceFiles, dependencyFiles } =
+    validateReferenceFixturePreflight({
+      repoRoot: input.repoRoot,
+      grant: input.grant,
+      grantBytes: input.grantBytes,
+      grantSha256: input.grantSha256,
+      now: preflightWallStarted,
+    });
   assertLocalTargetUrl({
     connectionString: input.connectionString,
     role: REFERENCE_TARGET.role,
@@ -1423,6 +1499,7 @@ export async function runCanonicalReferenceFixture(
   let lastCapture: {
     inventory: CompleteCatalogInventoryV2;
     supplemental: SupplementalCatalogInventory;
+    relationships: CanonicalReferenceRelationshipInventory;
     ledger: LedgerSnapshot;
     profile: Profile;
   } | null = null;
@@ -1452,6 +1529,8 @@ export async function runCanonicalReferenceFixture(
       planSha256: REFERENCE_FIXTURE_PLAN_SHA256,
       sourceCommit,
       sourceFiles,
+      dependencyFiles,
+      relationshipQueryHashes: CANONICAL_REFERENCE_RELATIONSHIP_QUERY_HASHES,
       grantSha256: input.grantSha256,
       p2CollectorCommit: P2_SOURCE_COMMIT,
       nativeCollectorCommit: REFERENCE_NATIVE_COLLECTOR_COMMIT,
@@ -1491,6 +1570,8 @@ export async function runCanonicalReferenceFixture(
           "separate-read-only-P2-and-supplemental-capture-before-grant-issuance",
         inventorySha256: input.grant.target.emptyBaselineInventorySha256,
         supplementalSha256: input.grant.target.emptyBaselineSupplementalSha256,
+        relationshipsSha256:
+          input.grant.target.emptyBaselineRelationshipsSha256,
         syntheticValuesAccepted: false,
       },
     });
@@ -1592,6 +1673,17 @@ export async function runCanonicalReferenceFixture(
           const inventory = await captureCompleteCatalog(query);
           assertCompleteCatalogV2(inventory);
           const supplemental = await captureSupplementalCatalog(query);
+          const relationships =
+            await captureCanonicalReferenceRelationships(query);
+          assertCanonicalReferenceRelationshipClosure(
+            relationships,
+            inventory,
+            supplemental,
+          );
+          await assertIndependentCanonicalReferenceRelationships(
+            query,
+            relationships,
+          );
           const ledger = await readers.readOriginalLedger(query);
           if (
             ledger.rows.length !== 0 ||
@@ -1612,12 +1704,19 @@ export async function runCanonicalReferenceFixture(
           assertNoInstallerInfrastructure(inventory, supplemental);
           assertExtensionMembership(inventory, throughOrdinal);
           if (throughOrdinal === -1)
-            assertEmptyBaseline(inventory, supplemental, ledger, input.grant);
-          return { inventory, supplemental, ledger, profile };
+            assertEmptyBaseline(
+              inventory,
+              supplemental,
+              relationships,
+              ledger,
+              input.grant,
+            );
+          return { inventory, supplemental, relationships, ledger, profile };
         },
       });
       assertTransactionPids(transaction, backendPid);
-      const { inventory, supplemental, ledger, profile } = captured;
+      const { inventory, supplemental, relationships, ledger, profile } =
+        captured;
       const targetIdentity = {
         databaseName: profile.databaseName,
         databaseOid: profile.databaseOid,
@@ -1638,11 +1737,17 @@ export async function runCanonicalReferenceFixture(
       const targetIdentitySha256 = targetIdentity.databaseIdentitySha256;
       const inventorySha256 = sha256(stableJson(inventory));
       const supplementalSha256 = sha256(stableJson(supplemental));
+      const relationshipsSha256 =
+        canonicalReferenceRelationshipSha256(relationships);
       const ledgerSha256 = sha256(stableJson(ledger));
       const prefix = String(throughOrdinal);
       artifactDeadlineAt = Math.min(captureDeadlineAt, overallDeadlineAt);
       await appendArtifact(`catalog/${prefix}/inventory.json`, inventory);
       await appendArtifact(`catalog/${prefix}/supplemental.json`, supplemental);
+      await appendArtifact(
+        `catalog/${prefix}/relationships.json`,
+        relationships,
+      );
       await appendArtifact(`catalog/${prefix}/original-ledger-absence.json`, {
         evidenceClassification: "observed-unreviewed",
         namespacePresent: false,
@@ -1654,7 +1759,12 @@ export async function runCanonicalReferenceFixture(
       const captureReceipt = {
         evidenceClassification: "observed-unreviewed",
         throughOrdinal,
+        predecessorThroughOrdinal:
+          throughOrdinal < 0 ? null : throughOrdinal - 1,
         sourceCommit,
+        sourceFiles,
+        dependencyFiles,
+        relationshipQueryHashes: CANONICAL_REFERENCE_RELATIONSHIP_QUERY_HASHES,
         p2CollectorCommit: P2_SOURCE_COMMIT,
         nativeCollectorCommit: REFERENCE_NATIVE_COLLECTOR_COMMIT,
         nativeReceiptSha256: REFERENCE_NATIVE_RECEIPT_SHA256,
@@ -1662,7 +1772,19 @@ export async function runCanonicalReferenceFixture(
         targetIdentitySha256,
         inventorySha256,
         supplementalSha256,
+        relationshipsSha256,
         originalLedgerSha256: ledgerSha256,
+        canonicalInputInventorySha256: sha256(
+          stableJson(
+            inputs.map(({ ordinal, filename, path, sha256: digest }) => ({
+              ordinal,
+              filename,
+              path,
+              sha256: digest,
+            })),
+          ),
+        ),
+        canonicalUnitInventorySha256: canonicalUnitInventorySha256(units),
         emptyBaselinePrerequisite:
           throughOrdinal === -1
             ? {
@@ -1673,6 +1795,8 @@ export async function runCanonicalReferenceFixture(
                   input.grant.target.emptyBaselineInventorySha256,
                 supplementalSha256:
                   input.grant.target.emptyBaselineSupplementalSha256,
+                relationshipsSha256:
+                  input.grant.target.emptyBaselineRelationshipsSha256,
               }
             : null,
         profile,
@@ -1686,6 +1810,7 @@ export async function runCanonicalReferenceFixture(
       lastCapture = {
         inventory,
         supplemental,
+        relationships,
         ledger,
         profile,
       };

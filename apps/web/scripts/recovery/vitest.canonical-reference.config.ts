@@ -6,9 +6,11 @@ export default defineConfig({
   test: {
     include: [
       "scripts/recovery/canonical-reference-fixture.test.ts",
+      "scripts/recovery/canonical-reference-relationships.test.ts",
       "scripts/recovery/canonical-reference.postgres.integration.test.ts",
     ],
     environment: "node",
     testTimeout: 260_000,
+    maxWorkers: 1,
   },
 });
