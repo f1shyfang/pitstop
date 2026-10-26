@@ -1,0 +1,2952 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { lstat, mkdir, readFile, realpath, stat } from "node:fs/promises";
+import { isIP } from "node:net";
+import { resolve } from "node:path";
+import {
+  captureSupplementalCatalog,
+  installerCatalogProjection,
+  type SupplementalCatalogInventory,
+} from "./canonical-catalog-binding";
+import {
+  acquirePostgresJsReservedSession,
+  assertLocalTargetUrl,
+  type CanonicalSession,
+  type PostgresJsFactory,
+  readPinnedBackendPid,
+} from "./canonical-driver";
+import {
+  INSTALLER_BOOTSTRAP_DDL,
+  INSTALLER_INFRASTRUCTURE_OBJECTS,
+} from "./canonical-installer";
+import { createCanonicalLedgerReaders } from "./canonical-ledger-reader";
+import {
+  CANONICAL_MANIFEST_SHA256,
+  type OriginalLedgerSnapshot,
+  stableJson,
+} from "./canonical-protocol";
+import { writeReferenceArtifactOnce } from "./canonical-reference-fixture";
+import {
+  P2_SOURCE_COMMIT,
+  P2_SOURCE_TREE_SHA256,
+  P4_SOURCE_COMMIT,
+  P4_SOURCE_TREE_SHA256,
+  PINNED_LOCKFILE_SHA256,
+  runtimeDatabaseIdentitySha256,
+} from "./canonical-runtime-evidence";
+import {
+  assertCompleteCatalogV2,
+  type CompleteCatalogInventoryV2,
+  captureCompleteCatalog,
+} from "./catalog";
+import { CANONICAL_MIGRATIONS, sha256 } from "./manifest";
+
+export const BOOTSTRAP_FIXTURE_PURPOSE =
+  "slowlane-metadata-bootstrap-fixture" as const;
+export const BOOTSTRAP_FIXTURE_PLAN_SHA256 =
+  "805b87cd5feee28cc88c28460862bde9112ff38e1a0626f4a464592e36413ab2" as const;
+export const BOOTSTRAP_FIXTURE_BASE_COMMIT =
+  "2cd585f953f0ece5a73b8095004550f55f396dfd" as const;
+export const BOOTSTRAP_FIXTURE_TARGET = {
+  clientHost: "127.0.0.1",
+  clientPort: 55432,
+  databaseName: "slowlane_metadata_bootstrap_fixture_20261026",
+  role: "slowlane_test",
+  databaseOwner: "slowlane_test",
+  serverVersionNum: "180006",
+  pgcryptoAvailableVersion: "1.4",
+  plpgsqlVersion: "1.0",
+} as const;
+export const BOOTSTRAP_FIXTURE_BUDGET_CAPS = {
+  connectMs: 10_000,
+  lockMs: 3_000,
+  statementMs: 15_000,
+  captureMs: 30_000,
+  controlMs: 20_000,
+  overallMs: 180_000,
+  artifactMs: 10_000,
+  cleanupMs: 20_000,
+} as const;
+export const BOOTSTRAP_FIXTURE_SOURCE_PATHS = [
+  "apps/web/scripts/recovery/canonical-bootstrap-fixture.ts",
+  "apps/web/scripts/recovery/canonical-bootstrap-fixture.test.ts",
+  "apps/web/scripts/recovery/canonical-bootstrap.postgres.integration.test.ts",
+  "apps/web/scripts/recovery/vitest.canonical-bootstrap.config.ts",
+] as const;
+export const BOOTSTRAP_FIXTURE_DEPENDENCY_PATHS = [
+  "apps/web/package.json",
+  "apps/web/scripts/recovery/canonical-catalog-binding.ts",
+  "apps/web/scripts/recovery/canonical-driver.ts",
+  "apps/web/scripts/recovery/canonical-installer.ts",
+  "apps/web/scripts/recovery/canonical-ledger-reader.ts",
+  "apps/web/scripts/recovery/canonical-protocol.ts",
+  "apps/web/scripts/recovery/canonical-reference-fixture.ts",
+  "apps/web/scripts/recovery/canonical-runtime-evidence.ts",
+  "apps/web/scripts/recovery/catalog.ts",
+  "apps/web/scripts/recovery/manifest.ts",
+  "pnpm-lock.yaml",
+] as const;
+
+const ARTIFACT_ROOT =
+  "apps/web/scripts/recovery/.work/canonical-bootstrap-evidence";
+const FIXTURE_CONTROL_PROFILE = {
+  immutable: [
+    "UPDATE slowlane_install.installations",
+    "DELETE FROM slowlane_install.installations",
+    "UPDATE slowlane_install.executions",
+    "DELETE FROM slowlane_install.executions",
+  ],
+  truncate: [
+    "TRUNCATE TABLE slowlane_install.executions",
+    "ALTER TABLE slowlane_install.executions DISABLE TRIGGER executions_no_truncate",
+    "TRUNCATE TABLE slowlane_install.installations CASCADE",
+  ],
+  savepoints: [
+    "installations_update",
+    "installations_delete",
+    "executions_update",
+    "executions_delete",
+    "executions_truncate",
+    "installations_truncate",
+  ],
+} as const;
+export const BOOTSTRAP_FIXTURE_CONTROL_PROFILE_SHA256 = sha256(
+  stableJson(FIXTURE_CONTROL_PROFILE),
+);
+const EMPTY_SHAPE_HASH = sha256(
+  stableJson({
+    protocol: 1,
+    namespacePresent: false,
+    shape: { namespace: [], relations: [], columns: [], constraints: [] },
+  }),
+);
+const PROFILE_SQL = {
+  target: `
+    SELECT d.oid::text AS database_oid, current_database() AS database_name,
+           session_user AS session_user, current_user AS role,
+           pg_get_userbyid(d.datdba) AS database_owner,
+           inet_server_addr()::text AS server_address,
+           inet_server_port() AS server_port,
+           current_setting('server_version_num') AS server_version_num,
+           pg_postmaster_start_time()::text AS postmaster_start
+      FROM pg_database d WHERE d.datname = current_database()
+  `,
+  availableExtensions: `
+    SELECT name, default_version, installed_version
+      FROM pg_available_extensions WHERE name = 'pgcrypto'
+     ORDER BY name
+  `,
+  otherSessions: `
+    SELECT pid::text AS pid
+      FROM pg_stat_activity
+     WHERE datid = (SELECT oid FROM pg_database WHERE datname = current_database())
+       AND pid <> pg_backend_pid()
+     ORDER BY pid
+  `,
+} as const;
+
+export type BootstrapFixtureBudgets = typeof BOOTSTRAP_FIXTURE_BUDGET_CAPS;
+export type BootstrapFixtureGrant = {
+  protocol: 1;
+  purpose: typeof BOOTSTRAP_FIXTURE_PURPOSE;
+  issuedBy: "root";
+  runId: string;
+  issuedAt: string;
+  expiresAt: string;
+  cleanupExpiresAt: string;
+  sourceCommit: string;
+  sourceFiles: Array<{ path: string; sha256: string }>;
+  dependencyCommits: {
+    runtimeCommit: typeof P4_SOURCE_COMMIT;
+    runtimeTreeSha256: typeof P4_SOURCE_TREE_SHA256;
+    collectorCommit: typeof P2_SOURCE_COMMIT;
+    collectorTreeSha256: typeof P2_SOURCE_TREE_SHA256;
+    files: Array<{ path: string; sha256: string }>;
+  };
+  toolchain: {
+    node: "24.22.1";
+    pnpm: "12.14.0";
+    postgresJs: "3.4.9";
+    drizzleOrm: "0.44.7";
+    drizzleKit: "0.31.11";
+    lockfileSha256: typeof PINNED_LOCKFILE_SHA256;
+  };
+  canonicalInputs: Array<{ filename: string; sha256: string }>;
+  bootstrapDdlSha256: string;
+  controlProfileSha256: string;
+  budgets: Record<keyof BootstrapFixtureBudgets, number>;
+  target: {
+    clientHost: typeof BOOTSTRAP_FIXTURE_TARGET.clientHost;
+    clientPort: typeof BOOTSTRAP_FIXTURE_TARGET.clientPort;
+    databaseName: typeof BOOTSTRAP_FIXTURE_TARGET.databaseName;
+    databaseOid: string;
+    role: typeof BOOTSTRAP_FIXTURE_TARGET.role;
+    databaseOwner: typeof BOOTSTRAP_FIXTURE_TARGET.databaseOwner;
+    serverAddress: string;
+    serverPort: number;
+    serverVersionNum: typeof BOOTSTRAP_FIXTURE_TARGET.serverVersionNum;
+    postmasterStart: string;
+    serverIdentityAttestationSha256: string;
+    emptyInventorySha256: string;
+    emptySupplementalSha256: string;
+    emptyOriginalLedgerSha256: string;
+  };
+};
+
+export type BootstrapFixtureResult = {
+  runId: string;
+  outcome: "observed-unreviewed";
+  artifactRoot: string;
+  sourceCommit: string;
+  completedDdlStatements: number;
+  completedControls: number;
+  baselineInventorySha256: string;
+  baselineSupplementalSha256: string;
+  afterRollbackInventorySha256: string;
+  afterRollbackSupplementalSha256: string;
+};
+
+type Pin = { path: string; sha256: string };
+type Profile = {
+  databaseOid: string;
+  databaseName: string;
+  sessionUser: string;
+  role: string;
+  databaseOwner: string;
+  serverAddress: string;
+  serverPort: number;
+  serverVersionNum: string;
+  postmasterStart: string;
+  pgcryptoAvailableVersion: string;
+};
+type Snapshot = {
+  inventory: CompleteCatalogInventoryV2;
+  supplemental: SupplementalCatalogInventory;
+  originalLedger: OriginalLedgerSnapshot;
+  profile: Profile;
+  inventorySha256: string;
+  supplementalSha256: string;
+  originalLedgerSha256: string;
+  identitySha256: string;
+};
+type Artifact = { path: string; sha256: string; bytes: number };
+type TxEvent = Record<string, unknown>;
+type FixtureRows = {
+  installations: Array<Record<string, unknown>>;
+  executions: Array<Record<string, unknown>>;
+};
+
+function hold(message: string): never {
+  throw new Error(`Canonical bootstrap fixture HOLD: ${message}`);
+}
+
+function exactKeys(
+  value: unknown,
+  expected: readonly string[],
+  label: string,
+): asserts value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    hold(`${label} is malformed`);
+  if (
+    JSON.stringify(Object.keys(value).sort()) !==
+    JSON.stringify([...expected].sort())
+  )
+    hold(`${label} has unknown or missing properties`);
+}
+
+function digest(value: unknown, label: string): asserts value is string {
+  if (typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))
+    hold(`${label} must be a lowercase SHA-256 digest`);
+}
+
+function safeRunId(value: unknown): asserts value is string {
+  if (
+    typeof value !== "string" ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{7,79}$/.test(value) ||
+    value === "." ||
+    value === ".."
+  )
+    hold("run ID is malformed or unsafe");
+}
+
+function validIpCidr(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const parts = value.split("/");
+  if (parts.length > 2) return false;
+  const family = isIP(parts[0]);
+  if (!family) return false;
+  if (parts.length === 1) return true;
+  if (!/^(0|[1-9][0-9]*)$/.test(parts[1])) return false;
+  return Number(parts[1]) <= (family === 4 ? 32 : 128);
+}
+
+function expectedCanonicalInputs(): Array<{
+  filename: string;
+  sha256: string;
+}> {
+  return CANONICAL_MIGRATIONS.map(([filename, fileSha256]) => ({
+    filename,
+    sha256: fileSha256,
+  }));
+}
+
+function exactSourcePins(
+  repoRoot: string,
+  sourceCommit: string,
+  paths: readonly string[],
+): Pin[] {
+  return paths.map((path) => ({
+    path,
+    sha256: createHash("sha256")
+      .update(
+        execFileSync("git", ["show", `${sourceCommit}:${path}`], {
+          cwd: repoRoot,
+        }),
+      )
+      .digest("hex"),
+  }));
+}
+
+function requireCleanSource(repoRoot: string): string {
+  const status = execFileSync(
+    "git",
+    ["status", "--porcelain", "--untracked-files=all"],
+    {
+      cwd: repoRoot,
+      encoding: "utf8",
+      timeout: 5_000,
+    },
+  );
+  if (status !== "") hold("source checkout has tracked or untracked drift");
+  const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    timeout: 5_000,
+  }).trim();
+  if (!/^[a-f0-9]{40}$/.test(commit))
+    hold("source checkout commit is malformed");
+  for (const dependency of [P4_SOURCE_COMMIT, P2_SOURCE_COMMIT]) {
+    try {
+      execFileSync("git", ["merge-base", "--is-ancestor", dependency, "HEAD"], {
+        cwd: repoRoot,
+        stdio: "ignore",
+        timeout: 5_000,
+      });
+    } catch {
+      hold(`required source dependency is not an ancestor: ${dependency}`);
+    }
+  }
+  try {
+    execFileSync(
+      "git",
+      ["merge-base", "--is-ancestor", BOOTSTRAP_FIXTURE_BASE_COMMIT, "HEAD"],
+      { cwd: repoRoot, stdio: "ignore", timeout: 5_000 },
+    );
+  } catch {
+    hold(
+      "Stage A reviewed source base is not an ancestor of this fixture checkout",
+    );
+  }
+  return commit;
+}
+
+async function installedToolVersions(
+  webRoot: string,
+): Promise<BootstrapFixtureGrant["toolchain"]> {
+  const packageVersion = async (name: string) => {
+    const value = JSON.parse(
+      await readFile(
+        resolve(webRoot, "node_modules", name, "package.json"),
+        "utf8",
+      ),
+    ) as Record<string, unknown>;
+    if (typeof value.version !== "string")
+      hold(`${name} package version is malformed`);
+    return value.version;
+  };
+  const pnpm = execFileSync("pnpm", ["--version"], {
+    cwd: webRoot,
+    encoding: "utf8",
+    timeout: 5_000,
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+  return {
+    node: process.version.replace(/^v/, "") as "24.22.1",
+    pnpm: pnpm as "12.14.0",
+    postgresJs: (await packageVersion("postgres")) as "3.4.9",
+    drizzleOrm: (await packageVersion("drizzle-orm")) as "0.44.7",
+    drizzleKit: (await packageVersion("drizzle-kit")) as "0.31.11",
+    lockfileSha256: sha256(
+      await readFile(resolve(webRoot, "..", "..", "pnpm-lock.yaml"), "utf8"),
+    ) as typeof PINNED_LOCKFILE_SHA256,
+  };
+}
+
+export function validateBootstrapFixtureGrant(
+  value: unknown,
+  input: {
+    now: number;
+    currentSourceCommit: string;
+    currentSourceFiles: Pin[];
+    currentDependencyFiles: Pin[];
+    currentToolchain: BootstrapFixtureGrant["toolchain"];
+  },
+): asserts value is BootstrapFixtureGrant {
+  exactKeys(
+    value,
+    [
+      "protocol",
+      "purpose",
+      "issuedBy",
+      "runId",
+      "issuedAt",
+      "expiresAt",
+      "cleanupExpiresAt",
+      "sourceCommit",
+      "sourceFiles",
+      "dependencyCommits",
+      "toolchain",
+      "canonicalInputs",
+      "bootstrapDdlSha256",
+      "controlProfileSha256",
+      "budgets",
+      "target",
+    ],
+    "bootstrap fixture grant",
+  );
+  const grant = value as unknown as BootstrapFixtureGrant;
+  if (
+    grant.protocol !== 1 ||
+    grant.purpose !== BOOTSTRAP_FIXTURE_PURPOSE ||
+    grant.issuedBy !== "root" ||
+    grant.sourceCommit !== input.currentSourceCommit
+  )
+    hold("grant purpose, issuer, protocol or reviewed source commit differs");
+  safeRunId(grant.runId);
+  const issuedAt = Date.parse(grant.issuedAt);
+  const expiresAt = Date.parse(grant.expiresAt);
+  const cleanupExpiresAt = Date.parse(grant.cleanupExpiresAt);
+  if (
+    !Number.isFinite(issuedAt) ||
+    !Number.isFinite(expiresAt) ||
+    !Number.isFinite(cleanupExpiresAt) ||
+    issuedAt > input.now ||
+    expiresAt <= input.now ||
+    cleanupExpiresAt <= expiresAt
+  )
+    hold("grant validity or separate cleanup interval is invalid");
+  if (stableJson(grant.sourceFiles) !== stableJson(input.currentSourceFiles))
+    hold("grant source-file pins differ from clean HEAD bytes");
+  if (
+    grant.sourceFiles.length !== BOOTSTRAP_FIXTURE_SOURCE_PATHS.length ||
+    grant.sourceFiles.some(
+      (pin, index) => pin.path !== BOOTSTRAP_FIXTURE_SOURCE_PATHS[index],
+    )
+  )
+    hold("grant source path set is not the exact four-file scope");
+  for (const [index, pin] of grant.sourceFiles.entries()) {
+    exactKeys(pin, ["path", "sha256"], `source pin ${index}`);
+    digest(pin.sha256, `source pin ${index}`);
+  }
+  exactKeys(
+    grant.dependencyCommits,
+    [
+      "runtimeCommit",
+      "runtimeTreeSha256",
+      "collectorCommit",
+      "collectorTreeSha256",
+      "files",
+    ],
+    "dependency pins",
+  );
+  if (
+    grant.dependencyCommits.runtimeCommit !== P4_SOURCE_COMMIT ||
+    grant.dependencyCommits.runtimeTreeSha256 !== P4_SOURCE_TREE_SHA256 ||
+    grant.dependencyCommits.collectorCommit !== P2_SOURCE_COMMIT ||
+    grant.dependencyCommits.collectorTreeSha256 !== P2_SOURCE_TREE_SHA256 ||
+    stableJson(grant.dependencyCommits.files) !==
+      stableJson(input.currentDependencyFiles)
+  )
+    hold(
+      "runtime or collector dependency pins differ from the accepted source lineage",
+    );
+  if (
+    grant.dependencyCommits.files.length !==
+      BOOTSTRAP_FIXTURE_DEPENDENCY_PATHS.length ||
+    grant.dependencyCommits.files.some(
+      (pin, index) => pin.path !== BOOTSTRAP_FIXTURE_DEPENDENCY_PATHS[index],
+    )
+  )
+    hold("dependency file path set is not exact");
+  exactKeys(
+    grant.toolchain,
+    [
+      "node",
+      "pnpm",
+      "postgresJs",
+      "drizzleOrm",
+      "drizzleKit",
+      "lockfileSha256",
+    ],
+    "toolchain pins",
+  );
+  if (
+    stableJson(grant.toolchain) !== stableJson(input.currentToolchain) ||
+    stableJson(grant.toolchain) !==
+      stableJson({
+        node: "24.22.1",
+        pnpm: "12.14.0",
+        postgresJs: "3.4.9",
+        drizzleOrm: "0.44.7",
+        drizzleKit: "0.31.11",
+        lockfileSha256: PINNED_LOCKFILE_SHA256,
+      })
+  )
+    hold("runtime toolchain or lockfile differs from the pinned toolchain");
+  if (
+    stableJson(grant.canonicalInputs) !== stableJson(expectedCanonicalInputs())
+  )
+    hold(
+      "canonical input prerequisite hashes differ from the immutable manifest",
+    );
+  if (
+    grant.canonicalInputs.length !== CANONICAL_MIGRATIONS.length ||
+    grant.canonicalInputs.some(
+      (row, index) => row.filename !== CANONICAL_MIGRATIONS[index][0],
+    )
+  )
+    hold("canonical input prerequisite set is incomplete or reordered");
+  for (const [index, row] of grant.canonicalInputs.entries()) {
+    exactKeys(row, ["filename", "sha256"], `canonical input ${index}`);
+    digest(row.sha256, `canonical input ${index}`);
+  }
+  digest(grant.bootstrapDdlSha256, "bootstrap DDL hash");
+  digest(grant.controlProfileSha256, "fixed control profile hash");
+  if (
+    grant.bootstrapDdlSha256 !== sha256(stableJson(INSTALLER_BOOTSTRAP_DDL)) ||
+    grant.controlProfileSha256 !== BOOTSTRAP_FIXTURE_CONTROL_PROFILE_SHA256
+  )
+    hold(
+      "bootstrap DDL or append-only control profile differs from reviewed source",
+    );
+  exactKeys(
+    grant.budgets,
+    Object.keys(BOOTSTRAP_FIXTURE_BUDGET_CAPS),
+    "fixture budgets",
+  );
+  for (const [key, cap] of Object.entries(BOOTSTRAP_FIXTURE_BUDGET_CAPS)) {
+    const budget = grant.budgets[key as keyof BootstrapFixtureBudgets];
+    if (!Number.isSafeInteger(budget) || budget <= 0 || budget > cap)
+      hold(`budget ${key} is invalid or exceeds its fixed cap`);
+  }
+  exactKeys(
+    grant.target,
+    [
+      "clientHost",
+      "clientPort",
+      "databaseName",
+      "databaseOid",
+      "role",
+      "databaseOwner",
+      "serverAddress",
+      "serverPort",
+      "serverVersionNum",
+      "postmasterStart",
+      "serverIdentityAttestationSha256",
+      "emptyInventorySha256",
+      "emptySupplementalSha256",
+      "emptyOriginalLedgerSha256",
+    ],
+    "root target attestation",
+  );
+  if (
+    grant.target.clientHost !== BOOTSTRAP_FIXTURE_TARGET.clientHost ||
+    grant.target.clientPort !== BOOTSTRAP_FIXTURE_TARGET.clientPort ||
+    grant.target.databaseName !== BOOTSTRAP_FIXTURE_TARGET.databaseName ||
+    grant.target.role !== BOOTSTRAP_FIXTURE_TARGET.role ||
+    grant.target.databaseOwner !== BOOTSTRAP_FIXTURE_TARGET.databaseOwner ||
+    grant.target.serverVersionNum !== BOOTSTRAP_FIXTURE_TARGET.serverVersionNum
+  )
+    hold(
+      "client endpoint, database or PG18 owner profile differs from the fixed target",
+    );
+  if (
+    !/^[1-9][0-9]*$/.test(grant.target.databaseOid) ||
+    !validIpCidr(grant.target.serverAddress) ||
+    !Number.isSafeInteger(grant.target.serverPort) ||
+    grant.target.serverPort < 1 ||
+    grant.target.serverPort > 65_535
+  )
+    hold(
+      "root-attested database OID, raw server address/CIDR or port is malformed",
+    );
+  const postmasterStart = Date.parse(grant.target.postmasterStart);
+  if (!Number.isFinite(postmasterStart) || postmasterStart > input.now)
+    hold("postmaster start time is malformed or in the future");
+  for (const [name, value] of Object.entries({
+    serverIdentityAttestationSha256:
+      grant.target.serverIdentityAttestationSha256,
+    emptyInventorySha256: grant.target.emptyInventorySha256,
+    emptySupplementalSha256: grant.target.emptySupplementalSha256,
+    emptyOriginalLedgerSha256: grant.target.emptyOriginalLedgerSha256,
+  }))
+    digest(value, `target ${name}`);
+}
+
+type GrantFile = {
+  grant: BootstrapFixtureGrant;
+  bytes: string;
+  sha256: string;
+};
+
+async function readPrivateGrant(
+  webRoot: string,
+  runId: string,
+): Promise<GrantFile> {
+  safeRunId(runId);
+  const root = resolve(
+    webRoot,
+    "scripts/recovery/.work/canonical-bootstrap-grants",
+  );
+  const physicalRoot = await realpath(root).catch(() =>
+    hold("private bootstrap grant root is absent"),
+  );
+  if (physicalRoot !== root)
+    hold("private bootstrap grant root traverses a symlink");
+  const rootStat = await lstat(root);
+  if (
+    !rootStat.isDirectory() ||
+    rootStat.isSymbolicLink() ||
+    (rootStat.mode & 0o777) !== 0o700 ||
+    (typeof process.getuid === "function" && rootStat.uid !== process.getuid())
+  )
+    hold("bootstrap grant root must be an owned private physical directory");
+  const grantPath = resolve(root, `${runId}.json`);
+  const before = await lstat(grantPath).catch(() =>
+    hold("root bootstrap grant file is absent"),
+  );
+  if (
+    !before.isFile() ||
+    before.isSymbolicLink() ||
+    (before.mode & 0o777) !== 0o600 ||
+    (typeof process.getuid === "function" && before.uid !== process.getuid())
+  )
+    hold("bootstrap grant must be an owned private regular file");
+  if (before.size <= 0 || before.size > 64 * 1024)
+    hold("bootstrap grant file size is invalid");
+  const bytes = await readFile(grantPath, "utf8");
+  const after = await stat(grantPath);
+  if (
+    after.ino !== before.ino ||
+    after.dev !== before.dev ||
+    after.size !== before.size ||
+    (after.mode & 0o777) !== 0o600
+  )
+    hold("bootstrap grant changed while it was read");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(bytes) as unknown;
+  } catch {
+    hold("bootstrap grant is not valid JSON");
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    (parsed as Record<string, unknown>).runId !== runId
+  )
+    hold("bootstrap grant run ID differs from its private filename");
+  if (`${stableJson(parsed)}\n` !== bytes)
+    hold("bootstrap grant bytes are not the exact canonical serialized JSON");
+  return {
+    grant: parsed as BootstrapFixtureGrant,
+    bytes,
+    sha256: sha256(bytes),
+  };
+}
+
+function sourceObservation(
+  repoRoot: string,
+  sourceCommit: string,
+): { sourceFiles: Pin[]; dependencyFiles: Pin[] } {
+  const sourceFiles = exactSourcePins(
+    repoRoot,
+    sourceCommit,
+    BOOTSTRAP_FIXTURE_SOURCE_PATHS,
+  );
+  const dependencyFiles = exactSourcePins(
+    repoRoot,
+    sourceCommit,
+    BOOTSTRAP_FIXTURE_DEPENDENCY_PATHS,
+  );
+  return { sourceFiles, dependencyFiles };
+}
+
+async function createArtifactRoot(
+  repoRoot: string,
+  runId: string,
+): Promise<string> {
+  safeRunId(runId);
+  const physicalRepo = await realpath(repoRoot);
+  const parent = resolve(physicalRepo, ARTIFACT_ROOT);
+  await mkdir(parent, { recursive: true, mode: 0o700 });
+  if ((await realpath(parent)) !== parent)
+    hold("bootstrap artifact root traverses a symlink");
+  const parentStat = await lstat(parent);
+  if (
+    !parentStat.isDirectory() ||
+    parentStat.isSymbolicLink() ||
+    (parentStat.mode & 0o777) !== 0o700 ||
+    (typeof process.getuid === "function" &&
+      parentStat.uid !== process.getuid())
+  )
+    hold("bootstrap artifact root must be an owned private physical directory");
+  const root = resolve(parent, runId);
+  await mkdir(root, { recursive: false, mode: 0o700 });
+  const rootStat = await lstat(root);
+  if (
+    !rootStat.isDirectory() ||
+    rootStat.isSymbolicLink() ||
+    (rootStat.mode & 0o777) !== 0o700 ||
+    (typeof process.getuid === "function" && rootStat.uid !== process.getuid())
+  )
+    hold(
+      "bootstrap run artifact directory is not a private physical directory",
+    );
+  return root;
+}
+
+function exactRowKeys(
+  row: unknown,
+  keys: readonly string[],
+  label: string,
+): asserts row is Record<string, unknown> {
+  exactKeys(row, keys, label);
+}
+
+function parseProfile(targetRows: unknown, availableRows: unknown): Profile {
+  if (
+    !Array.isArray(targetRows) ||
+    targetRows.length !== 1 ||
+    !Array.isArray(availableRows) ||
+    availableRows.length !== 1
+  )
+    hold(
+      "target or extension availability query returned an unexpected row count",
+    );
+  const target = targetRows[0];
+  const available = availableRows[0];
+  exactRowKeys(
+    target,
+    [
+      "database_oid",
+      "database_name",
+      "session_user",
+      "role",
+      "database_owner",
+      "server_address",
+      "server_port",
+      "server_version_num",
+      "postmaster_start",
+    ],
+    "target profile row",
+  );
+  exactRowKeys(
+    available,
+    ["name", "default_version", "installed_version"],
+    "pgcrypto availability row",
+  );
+  if (
+    available.name !== "pgcrypto" ||
+    available.default_version !==
+      BOOTSTRAP_FIXTURE_TARGET.pgcryptoAvailableVersion ||
+    available.installed_version !== null
+  )
+    hold(
+      "pgcrypto availability differs from the uninstalled root-attested profile",
+    );
+  const databaseOid = String(target.database_oid ?? "");
+  const serverPort = Number(target.server_port);
+  const serverVersionNum = String(target.server_version_num ?? "");
+  if (
+    !/^[1-9][0-9]*$/.test(databaseOid) ||
+    !Number.isSafeInteger(serverPort) ||
+    serverPort < 1 ||
+    serverPort > 65_535 ||
+    !/^\d+$/.test(serverVersionNum) ||
+    typeof target.postmaster_start !== "string"
+  )
+    hold(
+      "live target identity contains malformed OID, port, version or postmaster time",
+    );
+  return {
+    databaseOid,
+    databaseName: String(target.database_name ?? ""),
+    sessionUser: String(target.session_user ?? ""),
+    role: String(target.role ?? ""),
+    databaseOwner: String(target.database_owner ?? ""),
+    serverAddress: String(target.server_address ?? ""),
+    serverPort,
+    serverVersionNum,
+    postmasterStart: target.postmaster_start,
+    pgcryptoAvailableVersion: String(available.default_version),
+  };
+}
+
+function assertTargetProfile(
+  profile: Profile,
+  grant: BootstrapFixtureGrant,
+): string {
+  const target = grant.target;
+  if (
+    profile.databaseOid !== target.databaseOid ||
+    profile.databaseName !== target.databaseName ||
+    profile.sessionUser !== target.role ||
+    profile.role !== target.role ||
+    profile.databaseOwner !== target.databaseOwner ||
+    profile.serverAddress !== target.serverAddress ||
+    profile.serverPort !== target.serverPort ||
+    profile.serverVersionNum !== target.serverVersionNum ||
+    profile.postmasterStart !== target.postmasterStart ||
+    profile.pgcryptoAvailableVersion !==
+      BOOTSTRAP_FIXTURE_TARGET.pgcryptoAvailableVersion
+  )
+    hold(
+      "live server/database identity differs from the independent root attestation",
+    );
+  return runtimeDatabaseIdentitySha256({
+    databaseName: profile.databaseName,
+    databaseOid: profile.databaseOid,
+    databaseOwner: profile.databaseOwner,
+    role: profile.role,
+    sessionUser: profile.sessionUser,
+    clientHost: target.clientHost,
+    clientPort: target.clientPort,
+    serverAddress: profile.serverAddress,
+    serverPort: profile.serverPort,
+    serverVersionNum: profile.serverVersionNum,
+    serverIdentityAttestationSha256: target.serverIdentityAttestationSha256,
+    databaseIdentitySha256: "",
+  });
+}
+
+function sha(value: unknown): string {
+  return sha256(stableJson(value));
+}
+
+function assertEmptyBaseline(
+  snapshot: Snapshot,
+  grant: BootstrapFixtureGrant,
+): void {
+  const sections = snapshot.inventory.sections as Record<string, unknown>;
+  const expectedExtensions = [
+    {
+      name: "plpgsql",
+      version: BOOTSTRAP_FIXTURE_TARGET.plpgsqlVersion,
+      schema: "pg_catalog",
+    },
+  ];
+  if (
+    stableJson(snapshot.inventory.sections.schemas.map((row) => row.name)) !==
+      stableJson(["public"]) ||
+    stableJson(snapshot.inventory.sections.extensions) !==
+      stableJson(expectedExtensions) ||
+    snapshot.inventory.sections.drizzleInfrastructure.length !== 0 ||
+    snapshot.inventory.sections.routines.some(
+      (routine) => routine.schema !== "pg_catalog",
+    ) ||
+    snapshot.inventory.sections.extensionMembership.some(
+      (member) => member.extension_name !== "plpgsql",
+    ) ||
+    stableJson(
+      snapshot.supplemental.namespaces.map((row) => row.name).sort(),
+    ) !== stableJson(["public"]) ||
+    snapshot.originalLedger.rows.length !== 0 ||
+    snapshot.originalLedger.schemaSha256 !== EMPTY_SHAPE_HASH
+  )
+    hold(
+      "root target is not the exact empty public/plpgsql/Drizzle-free baseline",
+    );
+  for (const [section, rows] of Object.entries(sections)) {
+    if (
+      ["schemas", "extensions", "routines", "extensionMembership"].includes(
+        section,
+      )
+    )
+      continue;
+    if (!Array.isArray(rows) || rows.length !== 0)
+      hold(`empty target contains application objects in ${section}`);
+  }
+  for (const section of Object.keys(snapshot.supplemental) as Array<
+    keyof SupplementalCatalogInventory
+  >) {
+    if (["protocol", "target", "namespaces"].includes(section)) continue;
+    const rows = snapshot.supplemental[section];
+    if (!Array.isArray(rows) || rows.length !== 0)
+      hold(`empty target contains supplemental objects in ${section}`);
+  }
+  if (
+    snapshot.inventorySha256 !== grant.target.emptyInventorySha256 ||
+    snapshot.supplementalSha256 !== grant.target.emptySupplementalSha256 ||
+    snapshot.originalLedgerSha256 !== grant.target.emptyOriginalLedgerSha256
+  )
+    hold(
+      "raw empty inventory, supplemental inventory or original-ledger hash differs from pre-grant root attestation",
+    );
+}
+
+async function captureSnapshot(input: {
+  controller: RollbackController;
+  grant: BootstrapFixtureGrant;
+  readers: ReturnType<typeof createCanonicalLedgerReaders>;
+  deadlineAt: number;
+  label: string;
+  clock: () => number;
+}): Promise<Snapshot> {
+  const query = (sql: string, parameters: readonly unknown[] = []) =>
+    input.controller.query(
+      sql,
+      parameters,
+      input.deadlineAt,
+      `${input.label}-collector`,
+    );
+  const targetRows = await query(PROFILE_SQL.target);
+  const availableRows = await query(PROFILE_SQL.availableExtensions);
+  const profile = parseProfile(targetRows, availableRows);
+  const identitySha256 = assertTargetProfile(profile, input.grant);
+  const sessions = await query(PROFILE_SQL.otherSessions);
+  if (sessions.length !== 0)
+    hold(
+      "unexpected concurrent target sessions invalidate exclusive fixture assumptions",
+    );
+  const inventory = await captureCompleteCatalog(query);
+  assertCompleteCatalogV2(inventory);
+  const supplemental = await captureSupplementalCatalog(query);
+  const originalLedger = await input.readers.readOriginalLedger(query);
+  const result: Snapshot = {
+    inventory,
+    supplemental,
+    originalLedger,
+    profile,
+    inventorySha256: sha(inventory),
+    supplementalSha256: sha(supplemental),
+    originalLedgerSha256: sha(originalLedger),
+    identitySha256,
+  };
+  assertDeadline(input.deadlineAt, input.clock, `${input.label} capture`);
+  return result;
+}
+
+function assertDeadline(
+  deadlineAt: number,
+  clock: () => number,
+  label: string,
+): void {
+  if (clock() >= deadlineAt) hold(`${label} deadline expired`);
+}
+
+type ControllerState =
+  | "idle"
+  | "read-only"
+  | "write"
+  | "rolled-back"
+  | "unusable"
+  | "discarded";
+const SAVEPOINTS = FIXTURE_CONTROL_PROFILE.savepoints;
+
+class RollbackController {
+  private state: ControllerState = "idle";
+  private busy = false;
+  private readonly savepoints: string[] = [];
+  private cleanupDeadlineAt: number | null = null;
+  readonly events: TxEvent[] = [];
+
+  constructor(
+    private readonly session: CanonicalSession,
+    readonly backendPid: number,
+    private readonly grant: BootstrapFixtureGrant,
+    private readonly clock: () => number,
+    private readonly wallClock: () => number,
+  ) {}
+
+  get currentState(): ControllerState {
+    return this.state;
+  }
+
+  get cleanupDeadline(): number | null {
+    return this.cleanupDeadlineAt;
+  }
+
+  startCleanupWindow(): number {
+    if (this.cleanupDeadlineAt !== null) return this.cleanupDeadlineAt;
+    const started = this.clock();
+    const remainingGrant =
+      Date.parse(this.grant.cleanupExpiresAt) - this.wallClock();
+    this.cleanupDeadlineAt = Math.min(
+      started + this.grant.budgets.cleanupMs,
+      started + Math.max(0, remainingGrant),
+    );
+    return this.cleanupDeadlineAt;
+  }
+
+  private assertUsable(): void {
+    if (
+      this.state === "unusable" ||
+      this.state === "discarded" ||
+      this.state === "rolled-back"
+    )
+      hold(`session controller is terminal (${this.state})`);
+    if (this.busy) hold("overlapping session operations are forbidden");
+  }
+
+  private checkTime(deadlineAt: number): number {
+    const remaining = Math.floor(
+      Math.min(
+        this.grant.budgets.statementMs,
+        deadlineAt - this.clock(),
+        Date.parse(this.grant.expiresAt) - this.wallClock(),
+      ),
+    );
+    if (remaining <= 0) hold("statement, overall or grant deadline expired");
+    return remaining;
+  }
+
+  private async settleAfterCancel<T>(
+    pending: Promise<T>,
+    deadlineAt: number,
+  ): Promise<boolean> {
+    const remaining = Math.floor(
+      Math.min(
+        deadlineAt - this.clock(),
+        Date.parse(this.grant.cleanupExpiresAt) - this.wallClock(),
+      ),
+    );
+    if (remaining <= 0) return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        pending.then(
+          () => true,
+          () => true,
+        ),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(false), remaining);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  private async raw(
+    sql: string,
+    parameters: readonly unknown[],
+    deadlineAt: number,
+  ): Promise<Array<Record<string, unknown>>> {
+    const budget = this.checkTime(deadlineAt);
+    let pending: ReturnType<CanonicalSession["query"]> | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
+    try {
+      pending = this.session.query(sql, parameters);
+      const rows = await Promise.race([
+        pending,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            reject(new Error("bootstrap fixture query deadline expired"));
+          }, budget);
+        }),
+      ]);
+      return rows;
+    } catch (error) {
+      if (timedOut && pending) {
+        this.startCleanupWindow();
+        try {
+          this.session.cancelCurrent();
+        } catch (cancelError) {
+          this.state = "unusable";
+          await this.discard(this.cleanupDeadlineAt ?? deadlineAt).catch(
+            () => undefined,
+          );
+          hold(
+            `query cancellation failed (${errorName(cancelError)}); reserved session discarded`,
+          );
+        }
+        const settled = await this.settleAfterCancel(
+          pending,
+          this.cleanupDeadlineAt ?? deadlineAt,
+        );
+        if (!settled) {
+          this.state = "unusable";
+          await this.discard(this.cleanupDeadlineAt ?? deadlineAt).catch(
+            () => undefined,
+          );
+          hold(
+            "query cancellation settlement is uncertain; reserved session discarded",
+          );
+        }
+      }
+      throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  private async assertPid(deadlineAt: number): Promise<void> {
+    this.checkTime(deadlineAt);
+    let observed: number;
+    try {
+      observed = await readPinnedBackendPid({
+        session: this.session,
+        budgetMs: this.checkTime(deadlineAt),
+        cleanupMs: Math.max(
+          1,
+          Math.min(
+            this.grant.budgets.cleanupMs,
+            Date.parse(this.grant.cleanupExpiresAt) - this.wallClock(),
+          ),
+        ),
+      });
+    } catch (error) {
+      this.state = "unusable";
+      throw error;
+    }
+    if (observed !== this.backendPid) {
+      this.state = "unusable";
+      this.startCleanupWindow();
+      await this.discard(this.cleanupDeadlineAt ?? deadlineAt).catch(
+        () => undefined,
+      );
+      hold("physical backend PID changed during rollback-only fixture");
+    }
+  }
+
+  private async dispatch(
+    sql: string,
+    parameters: readonly unknown[],
+    deadlineAt: number,
+    label: string,
+  ): Promise<Array<Record<string, unknown>>> {
+    this.assertUsable();
+    if (
+      /^\s*(BEGIN|START\s+TRANSACTION|COMMIT|END|ROLLBACK|SAVEPOINT|RELEASE|ALTER\s+TABLE|TRUNCATE|CREATE)\b/i.test(
+        sql,
+      )
+    )
+      hold(
+        "raw SQL transaction boundaries and DDL are forbidden through the generic query path",
+      );
+    this.busy = true;
+    try {
+      await this.assertPid(deadlineAt);
+      assertDeadline(deadlineAt, this.clock, label);
+      const startedAt = new Date(this.wallClock()).toISOString();
+      const rows = await this.raw(sql, parameters, deadlineAt);
+      await this.assertPid(deadlineAt);
+      this.events.push({
+        label,
+        statementSha256: sha256(sql),
+        statementBytes: Buffer.byteLength(sql),
+        startedAt,
+        acknowledgedAt: new Date(this.wallClock()).toISOString(),
+        rowCount: rows.length,
+        status: "acknowledged",
+      });
+      return rows;
+    } catch (error) {
+      this.events.push({
+        label,
+        statementSha256: sha256(sql),
+        statementBytes: Buffer.byteLength(sql),
+        status: "rejected-or-uncertain",
+        errorName: errorName(error),
+      });
+      throw error;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async query(
+    sql: string,
+    parameters: readonly unknown[],
+    deadlineAt: number,
+    label: string,
+  ): Promise<Array<Record<string, unknown>>> {
+    return this.dispatch(sql, parameters, deadlineAt, label);
+  }
+
+  private async boundary(
+    sql: string,
+    deadlineAt: number,
+    label: string,
+  ): Promise<void> {
+    this.assertUsable();
+    this.busy = true;
+    const attempt: TxEvent = {
+      label,
+      boundary: sql,
+      status: "preflight",
+      startedAt: new Date(this.wallClock()).toISOString(),
+    };
+    this.events.push(attempt);
+    try {
+      await this.assertPid(deadlineAt);
+      this.checkTime(deadlineAt);
+      attempt.status = "dispatched";
+      await this.raw(sql, [], deadlineAt);
+      await this.assertPid(deadlineAt);
+      attempt.status = "acknowledged";
+      attempt.acknowledgedAt = new Date(this.wallClock()).toISOString();
+    } catch (error) {
+      attempt.status =
+        attempt.status === "preflight"
+          ? "not-dispatched"
+          : "rejected-or-outcome-uncertain";
+      attempt.errorName = errorName(error);
+      this.state = "unusable";
+      throw error;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async beginReadOnly(deadlineAt: number): Promise<void> {
+    if (this.state !== "idle" && this.state !== "rolled-back")
+      hold(
+        "read-only baseline transaction cannot start from the current session state",
+      );
+    this.state = "idle";
+    await this.boundary("BEGIN READ ONLY", deadlineAt, "begin-read-only");
+    this.state = "read-only";
+  }
+
+  async beginWrite(deadlineAt: number): Promise<void> {
+    if (this.state !== "idle" && this.state !== "rolled-back")
+      hold(
+        "bootstrap write transaction cannot start from the current session state",
+      );
+    this.state = "idle";
+    await this.boundary("BEGIN", deadlineAt, "begin-bootstrap");
+    this.state = "write";
+  }
+
+  async executeBootstrapDdl(
+    statement: string,
+    index: number,
+    deadlineAt: number,
+  ): Promise<void> {
+    if (this.state !== "write" || INSTALLER_BOOTSTRAP_DDL[index] !== statement)
+      hold("bootstrap DDL is not the exact next exported statement");
+    this.busy = true;
+    const attempt: TxEvent = {
+      label: "bootstrap-ddl",
+      ordinal: index,
+      statementSha256: sha256(statement),
+      statementBytes: Buffer.byteLength(statement),
+      status: "preflight",
+      startedAt: new Date(this.wallClock()).toISOString(),
+    };
+    this.events.push(attempt);
+    try {
+      await this.assertPid(deadlineAt);
+      assertDeadline(deadlineAt, this.clock, "bootstrap DDL");
+      this.checkTime(deadlineAt);
+      attempt.status = "dispatched";
+      await this.raw(statement, [], deadlineAt);
+      await this.assertPid(deadlineAt);
+      attempt.status = "acknowledged";
+      attempt.acknowledgedAt = new Date(this.wallClock()).toISOString();
+    } catch (error) {
+      attempt.status =
+        attempt.status === "preflight"
+          ? "not-dispatched"
+          : "rejected-or-outcome-uncertain";
+      attempt.errorName = errorName(error);
+      throw error;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async createSavepoint(name: string, deadlineAt: number): Promise<void> {
+    if (
+      this.state !== "write" ||
+      !SAVEPOINTS.includes(name as (typeof SAVEPOINTS)[number]) ||
+      this.savepoints.includes(name)
+    )
+      hold("savepoint is outside the fixed append-only control plan");
+    await this.boundary(`SAVEPOINT ${name}`, deadlineAt, `savepoint-${name}`);
+    this.savepoints.push(name);
+  }
+
+  async rollbackToSavepoint(name: string, deadlineAt: number): Promise<void> {
+    if (this.state !== "write" || this.savepoints.at(-1) !== name)
+      hold("savepoint rollback is out of order");
+    await this.boundary(
+      `ROLLBACK TO SAVEPOINT ${name}`,
+      deadlineAt,
+      `rollback-to-${name}`,
+    );
+  }
+
+  async releaseSavepoint(name: string, deadlineAt: number): Promise<void> {
+    if (this.state !== "write" || this.savepoints.at(-1) !== name)
+      hold("savepoint release is out of order");
+    await this.boundary(
+      `RELEASE SAVEPOINT ${name}`,
+      deadlineAt,
+      `release-savepoint-${name}`,
+    );
+    this.savepoints.pop();
+  }
+
+  async executeOneControlDdl(sql: string, deadlineAt: number): Promise<void> {
+    const onlyAllowed =
+      "ALTER TABLE slowlane_install.executions DISABLE TRIGGER executions_no_truncate";
+    if (
+      this.state !== "write" ||
+      sql !== onlyAllowed ||
+      !this.savepoints.includes("installations_truncate")
+    )
+      hold(
+        "only the savepoint-scoped executions TRUNCATE trigger disable is authorized",
+      );
+    this.busy = true;
+    const attempt: TxEvent = {
+      label: "savepoint-control-ddl",
+      statementSha256: sha256(sql),
+      statementBytes: Buffer.byteLength(sql),
+      status: "preflight",
+      startedAt: new Date(this.wallClock()).toISOString(),
+    };
+    this.events.push(attempt);
+    try {
+      await this.assertPid(deadlineAt);
+      this.checkTime(deadlineAt);
+      attempt.status = "dispatched";
+      await this.raw(sql, [], deadlineAt);
+      await this.assertPid(deadlineAt);
+      attempt.status = "acknowledged";
+      attempt.acknowledgedAt = new Date(this.wallClock()).toISOString();
+    } catch (error) {
+      attempt.status =
+        attempt.status === "preflight"
+          ? "not-dispatched"
+          : "rejected-or-outcome-uncertain";
+      attempt.errorName = errorName(error);
+      throw error;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async rollbackOuter(deadlineAt: number): Promise<void> {
+    if (this.state !== "write" && this.state !== "read-only")
+      hold("outer ROLLBACK requested without an active fixture transaction");
+    if (this.savepoints.length !== 0)
+      hold("outer ROLLBACK cannot run with an unreleased control savepoint");
+    await this.boundary("ROLLBACK", deadlineAt, "outer-rollback");
+    this.state = "rolled-back";
+  }
+
+  async discard(deadlineAt: number): Promise<void> {
+    if (this.state === "discarded") return;
+    const remaining = Math.floor(deadlineAt - this.clock());
+    if (remaining <= 0)
+      hold("cleanup deadline expired before reserved-session discard");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const pending = this.session.discard();
+    try {
+      const done = await Promise.race([
+        pending.then(() => true),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(false), remaining);
+        }),
+      ]);
+      if (!done || this.clock() >= deadlineAt) {
+        void pending.catch(() => undefined);
+        this.state = "unusable";
+        hold(
+          "reserved-session discard did not settle inside cleanup allowance",
+        );
+      }
+      this.state = "discarded";
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+}
+
+function errorName(error: unknown): string {
+  return error && typeof error === "object" && "name" in error
+    ? String(error.name)
+    : "FixtureError";
+}
+
+function sanitizedSqlError(error: unknown): {
+  code: string | null;
+  message: string | null;
+} {
+  if (!error || typeof error !== "object") return { code: null, message: null };
+  const record = error as Record<string, unknown>;
+  return {
+    code:
+      typeof record.code === "string" && /^[A-Z0-9]{5}$/.test(record.code)
+        ? record.code
+        : null,
+    message:
+      typeof record.message === "string" && record.message.length <= 256
+        ? record.message
+        : null,
+  };
+}
+
+const EXPECTED_TRIGGER_DEFINITIONS = {
+  installations_immutable:
+    "CREATE TRIGGER installations_immutable BEFORE UPDATE OR DELETE ON slowlane_install.installations FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
+  installations_no_truncate:
+    "CREATE TRIGGER installations_no_truncate BEFORE TRUNCATE ON slowlane_install.installations FOR EACH STATEMENT EXECUTE FUNCTION slowlane_install.reject_mutation()",
+  executions_immutable:
+    "CREATE TRIGGER executions_immutable BEFORE UPDATE OR DELETE ON slowlane_install.executions FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
+  executions_no_truncate:
+    "CREATE TRIGGER executions_no_truncate BEFORE TRUNCATE ON slowlane_install.executions FOR EACH STATEMENT EXECUTE FUNCTION slowlane_install.reject_mutation()",
+} as const;
+const TRIGGER_STATE_ENABLED = {
+  installations_immutable: "O",
+  installations_no_truncate: "O",
+  executions_immutable: "O",
+  executions_no_truncate: "O",
+} as const;
+
+function installerObjectInventory(
+  inventory: CompleteCatalogInventoryV2,
+): string[] {
+  const sections = inventory.sections;
+  const rows: string[] = [];
+  for (const schema of sections.schemas) {
+    if (schema.name === "slowlane_install")
+      rows.push("schema:slowlane_install");
+  }
+  const tables = new Set<string>();
+  for (const row of sections.tablesAndColumns) {
+    if (row.schema === "slowlane_install") tables.add(String(row.name));
+  }
+  for (const table of tables) rows.push(`table:slowlane_install.${table}`);
+  for (const row of sections.constraints) {
+    if (row.schema === "slowlane_install")
+      rows.push(`constraint:slowlane_install.${String(row.name)}`);
+  }
+  for (const row of sections.indexes) {
+    if (row.schema === "slowlane_install")
+      rows.push(`index:slowlane_install.${String(row.name)}`);
+  }
+  for (const row of sections.routines) {
+    if (row.schema === "slowlane_install")
+      rows.push(
+        `function:slowlane_install.${String(row.name)}(${String(row.identity_arguments)})`,
+      );
+  }
+  for (const row of sections.triggers) {
+    if (row.schema === "slowlane_install")
+      rows.push(
+        `trigger:slowlane_install.${String(row.table_name)}.${String(row.name)}`,
+      );
+  }
+  for (const section of [
+    "enums",
+    "userTypes",
+    "sequences",
+    "views",
+    "policies",
+  ] as const) {
+    if (sections[section].some((row) => row.schema === "slowlane_install"))
+      hold(`unexpected installer object in ${section}`);
+  }
+  if (
+    sections.extensionMembership.some(
+      (row) => row.object_schema === "slowlane_install",
+    )
+  )
+    hold("installer infrastructure unexpectedly belongs to an extension");
+  return rows.sort();
+}
+
+function assertInstallerInfrastructure(
+  inventory: CompleteCatalogInventoryV2,
+  supplemental: SupplementalCatalogInventory,
+  present: boolean,
+  triggerState: Record<string, "O" | "D"> = TRIGGER_STATE_ENABLED,
+): void {
+  const objects = installerObjectInventory(inventory);
+  const expected = present ? [...INSTALLER_INFRASTRUCTURE_OBJECTS].sort() : [];
+  if (stableJson(objects) !== stableJson(expected))
+    hold(
+      `captured bootstrap object inventory differs from exported infrastructure: ${objects.join(",")}`,
+    );
+  const inInstallerSchema = <T extends Record<string, unknown>>(rows: T[]) =>
+    rows.filter((row) => row.schema === "slowlane_install");
+  if (
+    supplemental.namespaces.filter((row) => row.name === "slowlane_install")
+      .length !== (present ? 1 : 0) ||
+    inInstallerSchema(supplemental.relations).length !== (present ? 2 : 0) ||
+    inInstallerSchema(supplemental.types).length !== 0 ||
+    inInstallerSchema(supplemental.routines).length !== (present ? 1 : 0) ||
+    inInstallerSchema(supplemental.triggers).length !== (present ? 4 : 0) ||
+    inInstallerSchema(supplemental.policies).length !== 0 ||
+    inInstallerSchema(supplemental.constraints).length !== (present ? 15 : 0) ||
+    inInstallerSchema(supplemental.collations).length !== 0 ||
+    inInstallerSchema(supplemental.operators).length !== 0 ||
+    inInstallerSchema(supplemental.operatorClasses).length !== 0 ||
+    inInstallerSchema(supplemental.operatorFamilies).length !== 0
+  )
+    hold(
+      "supplemental bootstrap object scope differs from the exact installer profile",
+    );
+  const triggers = inventory.sections.triggers.filter(
+    (row) => row.schema === "slowlane_install",
+  );
+  const expectedNames = present
+    ? Object.keys(EXPECTED_TRIGGER_DEFINITIONS).sort()
+    : [];
+  if (
+    stableJson(triggers.map((row) => row.name).sort()) !==
+    stableJson(expectedNames)
+  )
+    hold("installer TRIGGER names differ from the exported bootstrap profile");
+  for (const row of triggers) {
+    const name = String(row.name) as keyof typeof EXPECTED_TRIGGER_DEFINITIONS;
+    const definition = EXPECTED_TRIGGER_DEFINITIONS[name];
+    const truncate = name.endsWith("no_truncate");
+    const expectedEnabled = triggerState[name];
+    if (
+      !definition ||
+      row.definition !== definition ||
+      row.enabled !== expectedEnabled ||
+      row.function_oid !== row.routine_oid ||
+      row.routine_schema !== "slowlane_install" ||
+      row.routine_name !== "reject_mutation" ||
+      row.routine_identity_arguments !== "" ||
+      row.internal !== false ||
+      row.timing !== "BEFORE" ||
+      row.row_level !== !truncate ||
+      row.on_insert !== false ||
+      row.on_delete !== !truncate ||
+      row.on_update !== !truncate ||
+      row.on_truncate !== truncate
+    )
+      hold(
+        `installer trigger identity, definition, event or enabled state differs: ${name}`,
+      );
+  }
+}
+
+function outsideInstallerSchema(
+  inventory: CompleteCatalogInventoryV2,
+): Record<string, unknown[]> {
+  const sections: Record<string, unknown[]> = {};
+  for (const [name, rows] of Object.entries(inventory.sections)) {
+    if (!Array.isArray(rows)) hold(`catalog section ${name} is malformed`);
+    if (name === "schemas") {
+      sections[name] = rows.filter((row) => row.name !== "slowlane_install");
+    } else if (name === "extensionMembership") {
+      sections[name] = rows.filter(
+        (row) => row.object_schema !== "slowlane_install",
+      );
+    } else {
+      sections[name] = rows.filter(
+        (row) =>
+          !row ||
+          typeof row !== "object" ||
+          !("schema" in row) ||
+          (row as Record<string, unknown>).schema !== "slowlane_install",
+      );
+    }
+  }
+  return sections;
+}
+
+function assertOutsideInstallerUnchanged(
+  before: CompleteCatalogInventoryV2,
+  after: CompleteCatalogInventoryV2,
+  label: string,
+): void {
+  if (
+    stableJson(outsideInstallerSchema(before)) !==
+    stableJson(outsideInstallerSchema(after))
+  )
+    hold(`${label} changed catalog objects outside slowlane_install`);
+}
+
+function assertProjectionContainsInfrastructure(
+  inventory: CompleteCatalogInventoryV2,
+  supplemental: SupplementalCatalogInventory,
+): Record<string, unknown> {
+  const projection = installerCatalogProjection(
+    inventory,
+    supplemental,
+  ) as unknown as Record<string, unknown>;
+  const application = projection.application as Record<string, unknown[]>;
+  const firstSchema = Array.isArray(application?.schemas)
+    ? application.schemas[0]
+    : null;
+  if (
+    !application ||
+    !Array.isArray(application.schemas) ||
+    application.schemas.length !== 1 ||
+    !firstSchema ||
+    typeof firstSchema !== "object" ||
+    (firstSchema as Record<string, unknown>).name !== "slowlane_install"
+  )
+    hold(
+      "derived installer projection is not limited to the exact installer schema",
+    );
+  return projection;
+}
+
+function sameTriggerState(
+  inventory: CompleteCatalogInventoryV2,
+): Record<string, "O" | "D"> {
+  const rows = inventory.sections.triggers.filter(
+    (row) => row.schema === "slowlane_install",
+  );
+  const state: Record<string, "O" | "D"> = {};
+  for (const row of rows) {
+    const name = String(row.name);
+    if (
+      !(name in EXPECTED_TRIGGER_DEFINITIONS) ||
+      (row.enabled !== "O" && row.enabled !== "D")
+    )
+      hold("captured installer trigger has an unknown name or enabled state");
+    state[name] = row.enabled;
+  }
+  return state;
+}
+
+export function fixtureOnlyRows(input: {
+  grant: BootstrapFixtureGrant;
+  backendPid: number;
+  originalLedgerSha256: string;
+  committedAt: string;
+}): {
+  installation: Record<string, unknown>;
+  execution: Record<string, unknown>;
+} {
+  const installationId = `fixture-only:${input.grant.runId}`;
+  const fileName = "fixture-only-not-a-migration.sql";
+  const fileSha256 = sha256(fileName);
+  const executionSha256 = sha256(
+    stableJson({
+      purpose: "bootstrap-shape-control-only",
+      runId: input.grant.runId,
+      installationId,
+      ordinal: 0,
+      filename: fileName,
+      fileSha256,
+    }),
+  );
+  return {
+    installation: {
+      installation_id: installationId,
+      manifest_sha256: CANONICAL_MANIFEST_SHA256,
+      origin_kind: "fresh",
+      origin_through_ordinal: -1,
+      attestation_sha256: null,
+      original_ledger_sha256: input.originalLedgerSha256,
+    },
+    execution: {
+      installation_id: installationId,
+      ordinal: 0,
+      filename: fileName,
+      file_sha256: fileSha256,
+      previous_execution_sha256: null,
+      execution_sha256: executionSha256,
+      backend_pid: input.backendPid,
+      committed_at: input.committedAt,
+    },
+  };
+}
+
+function assertFixtureRows(
+  rows: FixtureRows,
+  values: ReturnType<typeof fixtureOnlyRows>,
+): void {
+  if (rows.installations.length !== 1 || rows.executions.length !== 1)
+    hold("fixture-only installation/execution row count is not exactly one");
+  const installation = rows.installations[0];
+  const execution = rows.executions[0];
+  for (const [label, row, keys] of [
+    [
+      "fixture installation row",
+      installation,
+      [
+        "installation_id",
+        "manifest_sha256",
+        "origin_kind",
+        "origin_through_ordinal",
+        "attestation_sha256",
+        "original_ledger_sha256",
+        "created_at",
+      ],
+    ],
+    [
+      "fixture execution row",
+      execution,
+      [
+        "installation_id",
+        "ordinal",
+        "filename",
+        "file_sha256",
+        "previous_execution_sha256",
+        "execution_sha256",
+        "backend_pid",
+        "committed_at",
+      ],
+    ],
+  ] as const)
+    exactRowKeys(row, keys, label);
+  for (const [key, value] of Object.entries(values.installation)) {
+    if (installation[key] !== value)
+      hold(`fixture installation row differs from fixed shape value ${key}`);
+  }
+  for (const [key, value] of Object.entries(values.execution)) {
+    if (key === "committed_at") {
+      if (Date.parse(String(execution[key])) !== Date.parse(String(value)))
+        hold(
+          "fixture execution committed timestamp differs from its inserted instant",
+        );
+    } else if (execution[key] !== value)
+      hold(`fixture execution row differs from fixed shape value ${key}`);
+  }
+  if (
+    typeof installation.created_at !== "string" ||
+    typeof execution.committed_at !== "string"
+  )
+    hold(
+      "fixture-only created/committed timestamp is not preserved as raw text",
+    );
+}
+
+function parseFixtureRows(
+  installationRows: unknown,
+  executionRows: unknown,
+): FixtureRows {
+  if (
+    !Array.isArray(installationRows) ||
+    !Array.isArray(executionRows) ||
+    !installationRows.every(
+      (row) => row && typeof row === "object" && !Array.isArray(row),
+    ) ||
+    !executionRows.every(
+      (row) => row && typeof row === "object" && !Array.isArray(row),
+    )
+  )
+    hold("fixture row query returned malformed data");
+  return {
+    installations: installationRows as Array<Record<string, unknown>>,
+    executions: executionRows as Array<Record<string, unknown>>,
+  };
+}
+
+const FIXTURE_ROW_SQL = {
+  installations: `SELECT installation_id, manifest_sha256, origin_kind, origin_through_ordinal, attestation_sha256, original_ledger_sha256, created_at::text AS created_at FROM slowlane_install.installations ORDER BY installation_id`,
+  executions: `SELECT installation_id, ordinal, filename, file_sha256, previous_execution_sha256, execution_sha256, backend_pid, committed_at::text AS committed_at FROM slowlane_install.executions ORDER BY installation_id, ordinal`,
+  insertInstallation: `INSERT INTO slowlane_install.installations (installation_id, manifest_sha256, origin_kind, origin_through_ordinal, attestation_sha256, original_ledger_sha256) VALUES ($1, $2, 'fresh', -1, NULL, $3) RETURNING installation_id`,
+  insertExecution: `INSERT INTO slowlane_install.executions (installation_id, ordinal, filename, file_sha256, previous_execution_sha256, execution_sha256, backend_pid, committed_at) VALUES ($1, $2, $3, $4, NULL, $5, $6, $7) RETURNING installation_id`,
+} as const;
+
+async function readFixtureRows(
+  controller: RollbackController,
+  deadlineAt: number,
+  label: string,
+): Promise<FixtureRows> {
+  const installations = await controller.query(
+    FIXTURE_ROW_SQL.installations,
+    [],
+    deadlineAt,
+    `${label}-installations`,
+  );
+  const executions = await controller.query(
+    FIXTURE_ROW_SQL.executions,
+    [],
+    deadlineAt,
+    `${label}-executions`,
+  );
+  return parseFixtureRows(installations, executions);
+}
+
+function rawTriggerState(
+  inventory: CompleteCatalogInventoryV2,
+): Record<string, "O" | "D"> {
+  const state = sameTriggerState(inventory);
+  if (Object.keys(state).length !== 4)
+    hold("bootstrap capture does not contain all four exact trigger rows");
+  return state;
+}
+
+function assertRowsPreserved(
+  before: FixtureRows,
+  after: FixtureRows,
+  label: string,
+): void {
+  if (stableJson(before) !== stableJson(after))
+    hold(`${label} changed fixture rows after savepoint rollback`);
+}
+
+export function expectAppendOnlyError(
+  error: unknown,
+  label: string,
+): { sqlState: string; message: string } {
+  const observed = sanitizedSqlError(error);
+  if (
+    observed.code !== "P0001" ||
+    observed.message !== "canonical installer ledger is append-only"
+  )
+    hold(
+      `${label} did not produce the exact append-only trigger error (observed SQLSTATE ${observed.code ?? "unknown"})`,
+    );
+  return { sqlState: observed.code, message: observed.message };
+}
+
+async function expectMutationRejected(input: {
+  controller: RollbackController;
+  savepoint: string;
+  statement: string;
+  parameters: readonly unknown[];
+  label: string;
+  deadlineAt: number;
+}): Promise<{ sqlState: string; message: string }> {
+  await input.controller.createSavepoint(input.savepoint, input.deadlineAt);
+  let observed: { sqlState: string; message: string } | null = null;
+  try {
+    await input.controller.query(
+      input.statement,
+      input.parameters,
+      input.deadlineAt,
+      input.label,
+    );
+  } catch (error) {
+    observed = expectAppendOnlyError(error, input.label);
+  }
+  if (!observed)
+    hold(
+      `${input.label} unexpectedly succeeded; outer transaction must roll back`,
+    );
+  await input.controller.rollbackToSavepoint(input.savepoint, input.deadlineAt);
+  await input.controller.releaseSavepoint(input.savepoint, input.deadlineAt);
+  return observed;
+}
+
+async function verifyTriggerProfile(
+  controller: RollbackController,
+  grant: BootstrapFixtureGrant,
+  readers: ReturnType<typeof createCanonicalLedgerReaders>,
+  deadlineAt: number,
+  label: string,
+  expectedState: Record<string, "O" | "D">,
+  clock: () => number,
+): Promise<Snapshot> {
+  const snapshot = await captureSnapshot({
+    controller,
+    grant,
+    readers,
+    deadlineAt,
+    label,
+    clock,
+  });
+  assertInstallerInfrastructure(
+    snapshot.inventory,
+    snapshot.supplemental,
+    true,
+    expectedState,
+  );
+  if (
+    stableJson(rawTriggerState(snapshot.inventory)) !==
+    stableJson(expectedState)
+  )
+    hold(`${label} trigger state differs from the expected explicit state map`);
+  return snapshot;
+}
+
+async function executeRowControls(input: {
+  controller: RollbackController;
+  grant: BootstrapFixtureGrant;
+  values: ReturnType<typeof fixtureOnlyRows>;
+  root: string;
+  append: (
+    path: string,
+    value: unknown,
+    deadlineAt: number,
+  ) => Promise<Artifact>;
+  clock: () => number;
+  overallDeadlineAt: number;
+}): Promise<number> {
+  let completed = 0;
+  const controls = [
+    {
+      name: "installations-update",
+      savepoint: "installations_update",
+      sql: "UPDATE slowlane_install.installations SET manifest_sha256 = $2 WHERE installation_id = $1 RETURNING installation_id",
+      parameters: [
+        input.values.installation.installation_id,
+        input.values.installation.manifest_sha256,
+      ],
+    },
+    {
+      name: "installations-delete",
+      savepoint: "installations_delete",
+      sql: "DELETE FROM slowlane_install.installations WHERE installation_id = $1 RETURNING installation_id",
+      parameters: [input.values.installation.installation_id],
+    },
+    {
+      name: "executions-update",
+      savepoint: "executions_update",
+      sql: "UPDATE slowlane_install.executions SET filename = $3 WHERE installation_id = $1 AND ordinal = $2 RETURNING installation_id",
+      parameters: [
+        input.values.execution.installation_id,
+        input.values.execution.ordinal,
+        input.values.execution.filename,
+      ],
+    },
+    {
+      name: "executions-delete",
+      savepoint: "executions_delete",
+      sql: "DELETE FROM slowlane_install.executions WHERE installation_id = $1 AND ordinal = $2 RETURNING installation_id",
+      parameters: [
+        input.values.execution.installation_id,
+        input.values.execution.ordinal,
+      ],
+    },
+  ] as const;
+  for (const control of controls) {
+    const deadlineAt = Math.min(
+      input.overallDeadlineAt,
+      input.clock() + input.grant.budgets.controlMs,
+    );
+    const before = await readFixtureRows(
+      input.controller,
+      deadlineAt,
+      `${control.name}-before`,
+    );
+    assertFixtureRows(before, input.values);
+    const error = await expectMutationRejected({
+      controller: input.controller,
+      savepoint: control.savepoint,
+      statement: control.sql,
+      parameters: control.parameters,
+      label: control.name,
+      deadlineAt,
+    });
+    const after = await readFixtureRows(
+      input.controller,
+      deadlineAt,
+      `${control.name}-after`,
+    );
+    assertRowsPreserved(before, after, control.name);
+    assertFixtureRows(after, input.values);
+    const receipt = {
+      evidenceClassification: "observed-unreviewed",
+      fixtureOnly: true,
+      purpose: "append-only-ledger-trigger-shape-control",
+      control: control.name,
+      sqlSha256: sha256(control.sql),
+      expected: {
+        sqlState: "P0001",
+        message: "canonical installer ledger is append-only",
+      },
+      observed: error,
+      backendPid: input.controller.backendPid,
+      beforeRows: before,
+      afterSavepointRollbackRows: after,
+      rowPreservationSha256: sha256(stableJson({ before, after })),
+      noCanonicalExecutionClaim: true,
+    };
+    await input.append(
+      `controls/${control.name}/receipt.json`,
+      receipt,
+      deadlineAt,
+    );
+    completed += 1;
+  }
+  return completed;
+}
+
+async function executeTruncateControls(input: {
+  controller: RollbackController;
+  grant: BootstrapFixtureGrant;
+  readers: ReturnType<typeof createCanonicalLedgerReaders>;
+  values: ReturnType<typeof fixtureOnlyRows>;
+  bootstrapSnapshot: Snapshot;
+  append: (
+    path: string,
+    value: unknown,
+    deadlineAt: number,
+  ) => Promise<Artifact>;
+  clock: () => number;
+  overallDeadlineAt: number;
+}): Promise<number> {
+  let completed = 0;
+  const executionsDeadline = Math.min(
+    input.overallDeadlineAt,
+    input.clock() + input.grant.budgets.controlMs,
+  );
+  const executionsBefore = await readFixtureRows(
+    input.controller,
+    executionsDeadline,
+    "executions-truncate-before",
+  );
+  assertFixtureRows(executionsBefore, input.values);
+  const triggerBefore = rawTriggerState(input.bootstrapSnapshot.inventory);
+  await input.controller.createSavepoint(
+    "executions_truncate",
+    executionsDeadline,
+  );
+  const executionsError = await expectMutationErrorDirect({
+    controller: input.controller,
+    statement: "TRUNCATE TABLE slowlane_install.executions",
+    label: "executions-truncate",
+    deadlineAt: executionsDeadline,
+  });
+  await input.controller.rollbackToSavepoint(
+    "executions_truncate",
+    executionsDeadline,
+  );
+  await input.controller.releaseSavepoint(
+    "executions_truncate",
+    executionsDeadline,
+  );
+  const executionsRestoredSnapshot = await verifyTriggerProfile(
+    input.controller,
+    input.grant,
+    input.readers,
+    executionsDeadline,
+    "executions-truncate-restored",
+    TRIGGER_STATE_ENABLED,
+    input.clock,
+  );
+  const executionsAfter = await readFixtureRows(
+    input.controller,
+    executionsDeadline,
+    "executions-truncate-after",
+  );
+  assertRowsPreserved(executionsBefore, executionsAfter, "executions TRUNCATE");
+  assertFixtureRows(executionsAfter, input.values);
+  if (
+    stableJson(executionsRestoredSnapshot.inventory) !==
+      stableJson(input.bootstrapSnapshot.inventory) ||
+    stableJson(executionsRestoredSnapshot.supplemental) !==
+      stableJson(input.bootstrapSnapshot.supplemental) ||
+    stableJson(triggerBefore) !==
+      stableJson(rawTriggerState(executionsRestoredSnapshot.inventory))
+  )
+    hold(
+      "executions TRUNCATE savepoint rollback did not restore exact catalog/trigger state",
+    );
+  await input.append(
+    "controls/executions-truncate/receipt.json",
+    {
+      evidenceClassification: "observed-unreviewed",
+      fixtureOnly: true,
+      control: "executions-truncate",
+      sqlSha256: sha256("TRUNCATE TABLE slowlane_install.executions"),
+      expected: {
+        sqlState: "P0001",
+        message: "canonical installer ledger is append-only",
+      },
+      observed: executionsError,
+      triggerStateBefore: triggerBefore,
+      triggerStateAfterRollback: rawTriggerState(
+        executionsRestoredSnapshot.inventory,
+      ),
+      beforeRows: executionsBefore,
+      afterSavepointRollbackRows: executionsAfter,
+      rawCatalogRestored: true,
+      backendPid: input.controller.backendPid,
+      noCanonicalExecutionClaim: true,
+    },
+    executionsDeadline,
+  );
+  completed += 1;
+
+  const installationsDeadline = Math.min(
+    input.overallDeadlineAt,
+    input.clock() + input.grant.budgets.controlMs,
+  );
+  const installationsBefore = await readFixtureRows(
+    input.controller,
+    installationsDeadline,
+    "installations-truncate-before",
+  );
+  assertFixtureRows(installationsBefore, input.values);
+  const beforeTriggerState = rawTriggerState(input.bootstrapSnapshot.inventory);
+  await input.controller.createSavepoint(
+    "installations_truncate",
+    installationsDeadline,
+  );
+  const disableSql =
+    "ALTER TABLE slowlane_install.executions DISABLE TRIGGER executions_no_truncate";
+  await input.controller.executeOneControlDdl(
+    disableSql,
+    installationsDeadline,
+  );
+  const disabledSnapshot = await captureSnapshot({
+    controller: input.controller,
+    grant: input.grant,
+    readers: input.readers,
+    deadlineAt: installationsDeadline,
+    label: "installations-truncate-intermediate-disabled-trigger",
+    clock: input.clock,
+  });
+  const disabledState = {
+    ...TRIGGER_STATE_ENABLED,
+    executions_no_truncate: "D" as const,
+  };
+  assertInstallerInfrastructure(
+    disabledSnapshot.inventory,
+    disabledSnapshot.supplemental,
+    true,
+    disabledState,
+  );
+  if (
+    stableJson(rawTriggerState(disabledSnapshot.inventory)) !==
+    stableJson(disabledState)
+  )
+    hold(
+      "temporary TRUNCATE-control DDL changed any trigger except executions_no_truncate",
+    );
+  assertOutsideInstallerUnchanged(
+    input.bootstrapSnapshot.inventory,
+    disabledSnapshot.inventory,
+    "temporary TRUNCATE control",
+  );
+  await input.append(
+    "controls/installations-truncate/trigger-disabled.json",
+    {
+      evidenceClassification: "observed-unreviewed",
+      fixtureOnly: true,
+      control: "installations-truncate-cascade",
+      exactAuthorizedDdl: disableSql,
+      sqlSha256: sha256(disableSql),
+      triggerStateBefore: beforeTriggerState,
+      triggerStateInsideSavepoint: rawTriggerState(disabledSnapshot.inventory),
+      fullInventorySha256: disabledSnapshot.inventorySha256,
+      supplementalSha256: disabledSnapshot.supplementalSha256,
+      noTriggerRepair: true,
+    },
+    installationsDeadline,
+  );
+  const installationsError = await expectMutationErrorDirect({
+    controller: input.controller,
+    statement: "TRUNCATE TABLE slowlane_install.installations CASCADE",
+    label: "installations-truncate-cascade",
+    deadlineAt: installationsDeadline,
+  });
+  await input.controller.rollbackToSavepoint(
+    "installations_truncate",
+    installationsDeadline,
+  );
+  await input.controller.releaseSavepoint(
+    "installations_truncate",
+    installationsDeadline,
+  );
+  const installationsRestoredSnapshot = await verifyTriggerProfile(
+    input.controller,
+    input.grant,
+    input.readers,
+    installationsDeadline,
+    "installations-truncate-rollback-restored",
+    TRIGGER_STATE_ENABLED,
+    input.clock,
+  );
+  const installationsAfter = await readFixtureRows(
+    input.controller,
+    installationsDeadline,
+    "installations-truncate-after",
+  );
+  assertRowsPreserved(
+    installationsBefore,
+    installationsAfter,
+    "installations TRUNCATE CASCADE",
+  );
+  assertFixtureRows(installationsAfter, input.values);
+  if (
+    stableJson(installationsRestoredSnapshot.inventory) !==
+      stableJson(input.bootstrapSnapshot.inventory) ||
+    stableJson(installationsRestoredSnapshot.supplemental) !==
+      stableJson(input.bootstrapSnapshot.supplemental) ||
+    stableJson(beforeTriggerState) !==
+      stableJson(rawTriggerState(installationsRestoredSnapshot.inventory))
+  )
+    hold(
+      "installation TRUNCATE savepoint rollback did not restore exact DDL trigger state and rows",
+    );
+  await input.append(
+    "controls/installations-truncate/receipt.json",
+    {
+      evidenceClassification: "observed-unreviewed",
+      fixtureOnly: true,
+      control: "installations-truncate-cascade",
+      sqlSha256: sha256(
+        "TRUNCATE TABLE slowlane_install.installations CASCADE",
+      ),
+      expected: {
+        sqlState: "P0001",
+        message: "canonical installer ledger is append-only",
+      },
+      observed: installationsError,
+      triggerStateBefore: beforeTriggerState,
+      triggerStateWhileExecutionsTriggerDisabled: rawTriggerState(
+        disabledSnapshot.inventory,
+      ),
+      triggerStateAfterSavepointRollback: rawTriggerState(
+        installationsRestoredSnapshot.inventory,
+      ),
+      beforeRows: installationsBefore,
+      afterSavepointRollbackRows: installationsAfter,
+      rawCatalogRestored: true,
+      backendPid: input.controller.backendPid,
+      noCanonicalExecutionClaim: true,
+    },
+    installationsDeadline,
+  );
+  completed += 1;
+  return completed;
+}
+
+async function expectMutationErrorDirect(input: {
+  controller: RollbackController;
+  statement: string;
+  label: string;
+  deadlineAt: number;
+}): Promise<{ sqlState: string; message: string }> {
+  try {
+    await input.controller.query(
+      input.statement,
+      [],
+      input.deadlineAt,
+      input.label,
+    );
+  } catch (error) {
+    return expectAppendOnlyError(error, input.label);
+  }
+  hold(
+    `${input.label} unexpectedly succeeded; outer transaction must roll back`,
+  );
+}
+
+async function verifyCanonicalInputs(
+  webRoot: string,
+  grant: BootstrapFixtureGrant,
+  deadlineAt: number,
+  clock: () => number,
+): Promise<
+  Array<{ ordinal: number; filename: string; sha256: string; bytes: number }>
+> {
+  const result: Array<{
+    ordinal: number;
+    filename: string;
+    sha256: string;
+    bytes: number;
+  }> = [];
+  for (const [ordinal, input] of grant.canonicalInputs.entries()) {
+    assertDeadline(deadlineAt, clock, "canonical input verification");
+    const bytes = await readFile(
+      resolve(webRoot, "drizzle", input.filename),
+      "utf8",
+    );
+    if (sha256(bytes) !== input.sha256)
+      hold(
+        `canonical SQL prerequisite ${input.filename} differs from its fixed manifest hash`,
+      );
+    result.push({
+      ordinal,
+      filename: input.filename,
+      sha256: input.sha256,
+      bytes: Buffer.byteLength(bytes),
+    });
+  }
+  return result;
+}
+
+function targetIdentityRecord(
+  grant: BootstrapFixtureGrant,
+  identitySha256: string,
+): Record<string, unknown> {
+  return {
+    clientHost: grant.target.clientHost,
+    clientPort: grant.target.clientPort,
+    databaseName: grant.target.databaseName,
+    databaseOid: grant.target.databaseOid,
+    role: grant.target.role,
+    databaseOwner: grant.target.databaseOwner,
+    serverAddress: grant.target.serverAddress,
+    serverPort: grant.target.serverPort,
+    serverVersionNum: grant.target.serverVersionNum,
+    postmasterStart: grant.target.postmasterStart,
+    serverIdentityAttestationSha256:
+      grant.target.serverIdentityAttestationSha256,
+    databaseIdentitySha256: identitySha256,
+  };
+}
+
+function originalLedgerArtifact(
+  snapshot: OriginalLedgerSnapshot,
+): Record<string, unknown> {
+  return {
+    evidenceClassification: "observed-unreviewed",
+    namespacePresent: false,
+    schemaSha256: snapshot.schemaSha256,
+    ledgerSha256: sha(snapshot),
+    rowsSha256: sha(snapshot.rows),
+    rowCount: snapshot.rows.length,
+    rows: snapshot.rows,
+  };
+}
+
+export function bootstrapFixtureGrantPath(
+  webRoot: string,
+  runId: string,
+): string {
+  safeRunId(runId);
+  return resolve(
+    webRoot,
+    "scripts/recovery/.work/canonical-bootstrap-grants",
+    `${runId}.json`,
+  );
+}
+
+export async function runCanonicalBootstrapFixture(input: {
+  repoRoot: string;
+  webRoot: string;
+  runId: string;
+  connectionString: string;
+  factory: PostgresJsFactory;
+}): Promise<BootstrapFixtureResult> {
+  const clock = () => performance.now();
+  const wallClock = () => Date.now();
+  const workStartedAt = clock();
+  const runId = input.runId;
+  safeRunId(runId);
+  const grantFile = await readPrivateGrant(input.webRoot, runId);
+  const sourceCommit = requireCleanSource(input.repoRoot);
+  const sourcePins = sourceObservation(input.repoRoot, sourceCommit);
+  const currentToolchain = await installedToolVersions(input.webRoot);
+  validateBootstrapFixtureGrant(grantFile.grant, {
+    now: wallClock(),
+    currentSourceCommit: sourceCommit,
+    currentSourceFiles: sourcePins.sourceFiles,
+    currentDependencyFiles: sourcePins.dependencyFiles,
+    currentToolchain,
+  });
+  assertLocalTargetUrl({
+    connectionString: input.connectionString,
+    role: BOOTSTRAP_FIXTURE_TARGET.role,
+    databaseName: BOOTSTRAP_FIXTURE_TARGET.databaseName,
+    host: `${BOOTSTRAP_FIXTURE_TARGET.clientHost}:${BOOTSTRAP_FIXTURE_TARGET.clientPort}`,
+  });
+  const grant = grantFile.grant;
+  const overallDeadlineAt = Math.min(
+    workStartedAt + grant.budgets.overallMs,
+    workStartedAt + Math.max(0, Date.parse(grant.expiresAt) - wallClock()),
+  );
+  const clockLimit = (cap: number) =>
+    Math.min(overallDeadlineAt, clock() + cap);
+  const canonicalInputs = await verifyCanonicalInputs(
+    input.webRoot,
+    grant,
+    overallDeadlineAt,
+    clock,
+  );
+  const artifactRoot = await createArtifactRoot(input.repoRoot, runId);
+  const artifacts: Artifact[] = [];
+  const append = async (
+    path: string,
+    value: unknown,
+    deadlineAt: number,
+  ): Promise<Artifact> => {
+    const boundedDeadline = Math.min(
+      deadlineAt,
+      clock() + grant.budgets.artifactMs,
+    );
+    const artifact = await writeReferenceArtifactOnce(
+      artifactRoot,
+      path,
+      `${stableJson(value)}\n`,
+      boundedDeadline,
+      clock,
+    );
+    artifacts.push(artifact);
+    return artifact;
+  };
+  let phase = "preflight";
+  const progress = {
+    ddlAcknowledgements: 0,
+    controlsAcknowledged: 0,
+    baselineCaptured: false,
+    bootstrapCaptured: false,
+    outerRollbackAcknowledged: false,
+    afterRollbackCaptured: false,
+    backendPid: null as number | null,
+  };
+  let session: CanonicalSession | null = null;
+  let controller: RollbackController | null = null;
+  let readers: ReturnType<typeof createCanonicalLedgerReaders> | null = null;
+  let terminalFailure: unknown = null;
+  let cleanupFailure: unknown = null;
+  let bootstrapStarted = false;
+  let baselineSnapshot: Snapshot | null = null;
+  let bootstrapSnapshot: Snapshot | null = null;
+  let finalSnapshot: Snapshot | null = null;
+  let fixtureRows: FixtureRows | null = null;
+  let controlsCompleted = 0;
+  let cleanupDeadlineAt: number | null = null;
+  try {
+    assertDeadline(overallDeadlineAt, clock, "overall fixture");
+    phase = "inputs-artifact";
+    await append(
+      "inputs.json",
+      {
+        evidenceClassification: "observed-unreviewed",
+        purpose: BOOTSTRAP_FIXTURE_PURPOSE,
+        runId,
+        planSha256: BOOTSTRAP_FIXTURE_PLAN_SHA256,
+        sourceCommit,
+        sourceFiles: sourcePins.sourceFiles,
+        dependencyCommits: grant.dependencyCommits,
+        dependencyFilePins: sourcePins.dependencyFiles,
+        toolchain: currentToolchain,
+        grantSha256: grantFile.sha256,
+        canonicalInputs,
+        bootstrapDdlSha256: grant.bootstrapDdlSha256,
+        bootstrapDdlStatementCount: INSTALLER_BOOTSTRAP_DDL.length,
+        bootstrapDdlStatementHashes: INSTALLER_BOOTSTRAP_DDL.map(
+          (statement, index) => ({
+            index,
+            sha256: sha256(statement),
+            bytes: Buffer.byteLength(statement),
+          }),
+        ),
+        controlProfileSha256: grant.controlProfileSha256,
+        rootEmptyBaselinePrerequisite: {
+          binding: "separate-root-read-only-capture-before-execution-grant",
+          inventorySha256: grant.target.emptyInventorySha256,
+          supplementalSha256: grant.target.emptySupplementalSha256,
+          originalLedgerSha256: grant.target.emptyOriginalLedgerSha256,
+          syntheticHashesAccepted: false,
+        },
+        target: {
+          clientHost: grant.target.clientHost,
+          clientPort: grant.target.clientPort,
+          databaseName: grant.target.databaseName,
+          databaseOid: grant.target.databaseOid,
+          role: grant.target.role,
+          databaseOwner: grant.target.databaseOwner,
+          serverAddress: grant.target.serverAddress,
+          serverPort: grant.target.serverPort,
+          serverVersionNum: grant.target.serverVersionNum,
+          postmasterStart: grant.target.postmasterStart,
+          serverIdentityAttestationSha256:
+            grant.target.serverIdentityAttestationSha256,
+        },
+        limitations: [
+          "bootstrap DDL and fixture rows are rolled back and are not applied migrations",
+          "fixture-only execution row is not canonical execution-chain evidence",
+          "observations are unreviewed and do not admit installer or adoption state",
+        ],
+      },
+      overallDeadlineAt,
+    );
+
+    phase = "reserved-session-acquisition";
+    session = await acquirePostgresJsReservedSession({
+      connectionString: input.connectionString,
+      target: {
+        role: BOOTSTRAP_FIXTURE_TARGET.role,
+        databaseName: BOOTSTRAP_FIXTURE_TARGET.databaseName,
+        host: `${BOOTSTRAP_FIXTURE_TARGET.clientHost}:${BOOTSTRAP_FIXTURE_TARGET.clientPort}`,
+      },
+      connectTimeoutMs: grant.budgets.connectMs,
+      cleanupMs: grant.budgets.cleanupMs,
+      verifiedPackageVersion: currentToolchain.postgresJs,
+      factory: input.factory,
+    });
+    const backendPid = await readPinnedBackendPid({
+      session,
+      budgetMs: Math.min(grant.budgets.statementMs, grant.budgets.connectMs),
+      cleanupMs: grant.budgets.cleanupMs,
+    });
+    progress.backendPid = backendPid;
+    controller = new RollbackController(
+      session,
+      backendPid,
+      grant,
+      clock,
+      wallClock,
+    );
+    readers = createCanonicalLedgerReaders({
+      expectedOwner: grant.target.databaseOwner,
+    });
+
+    phase = "before-ddl-read-only-capture";
+    const beforeDeadline = clockLimit(grant.budgets.captureMs);
+    await controller.beginReadOnly(beforeDeadline);
+    await controller.query(
+      "SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)",
+      [`${grant.budgets.lockMs}ms`, `${grant.budgets.statementMs}ms`],
+      beforeDeadline,
+      "before-capture-timeouts",
+    );
+    baselineSnapshot = await captureSnapshot({
+      controller,
+      grant,
+      readers,
+      deadlineAt: beforeDeadline,
+      label: "before-ddl",
+      clock,
+    });
+    progress.baselineCaptured = true;
+    await append(
+      "before/inventory.json",
+      baselineSnapshot.inventory,
+      beforeDeadline,
+    );
+    await append(
+      "before/supplemental.json",
+      baselineSnapshot.supplemental,
+      beforeDeadline,
+    );
+    await append(
+      "before/original-ledger.json",
+      originalLedgerArtifact(baselineSnapshot.originalLedger),
+      beforeDeadline,
+    );
+    await append(
+      "before/receipt.json",
+      {
+        evidenceClassification: "observed-unreviewed",
+        rawInventorySha256: baselineSnapshot.inventorySha256,
+        rawSupplementalSha256: baselineSnapshot.supplementalSha256,
+        originalLedgerSha256: baselineSnapshot.originalLedgerSha256,
+        targetIdentity: targetIdentityRecord(
+          grant,
+          baselineSnapshot.identitySha256,
+        ),
+        rootPreGrantReadOnlyHashesMatched: true,
+        transaction: controller.events,
+      },
+      beforeDeadline,
+    );
+    assertEmptyBaseline(baselineSnapshot, grant);
+    await controller.rollbackOuter(beforeDeadline);
+
+    phase = "bootstrap-transaction";
+    const ddlDeadline = clockLimit(grant.budgets.overallMs);
+    await controller.beginWrite(ddlDeadline);
+    await controller.query(
+      "SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)",
+      [`${grant.budgets.lockMs}ms`, `${grant.budgets.statementMs}ms`],
+      ddlDeadline,
+      "bootstrap-timeouts",
+    );
+    for (const [index, statement] of INSTALLER_BOOTSTRAP_DDL.entries()) {
+      bootstrapStarted = true;
+      await controller.executeBootstrapDdl(statement, index, ddlDeadline);
+      progress.ddlAcknowledgements += 1;
+    }
+    phase = "post-bootstrap-capture";
+    const bootstrapCaptureDeadline = Math.min(
+      ddlDeadline,
+      clock() + grant.budgets.captureMs,
+    );
+    bootstrapSnapshot = await captureSnapshot({
+      controller,
+      grant,
+      readers,
+      deadlineAt: bootstrapCaptureDeadline,
+      label: "post-bootstrap",
+      clock,
+    });
+    await append(
+      "bootstrap/inventory.json",
+      bootstrapSnapshot.inventory,
+      bootstrapCaptureDeadline,
+    );
+    await append(
+      "bootstrap/supplemental.json",
+      bootstrapSnapshot.supplemental,
+      bootstrapCaptureDeadline,
+    );
+    await append(
+      "bootstrap/original-ledger.json",
+      originalLedgerArtifact(bootstrapSnapshot.originalLedger),
+      bootstrapCaptureDeadline,
+    );
+    assertInstallerInfrastructure(
+      bootstrapSnapshot.inventory,
+      bootstrapSnapshot.supplemental,
+      true,
+    );
+    assertOutsideInstallerUnchanged(
+      baselineSnapshot.inventory,
+      bootstrapSnapshot.inventory,
+      "bootstrap DDL",
+    );
+    if (
+      bootstrapSnapshot.originalLedgerSha256 !==
+        baselineSnapshot.originalLedgerSha256 ||
+      bootstrapSnapshot.originalLedger.rows.length !== 0
+    )
+      hold("bootstrap DDL changed the original Drizzle ledger snapshot");
+    const derivedProjection = assertProjectionContainsInfrastructure(
+      bootstrapSnapshot.inventory,
+      bootstrapSnapshot.supplemental,
+    );
+    await append(
+      "bootstrap/installer-projection.derived.json",
+      {
+        evidenceClassification: "derived-unreviewed",
+        derivation:
+          "installerCatalogProjection(raw P2 V2 inventory, raw supplemental inventory)",
+        sourceInventorySha256: bootstrapSnapshot.inventorySha256,
+        sourceSupplementalSha256: bootstrapSnapshot.supplementalSha256,
+        projection: derivedProjection,
+        doesNotReplaceRawInventories: true,
+        doesNotAuthorizeInstallerBinding: true,
+      },
+      bootstrapCaptureDeadline,
+    );
+    await append(
+      "bootstrap/receipt.json",
+      {
+        evidenceClassification: "observed-unreviewed",
+        bootstrapDdlSha256: grant.bootstrapDdlSha256,
+        ddlAcknowledgements: progress.ddlAcknowledgements,
+        inventorySha256: bootstrapSnapshot.inventorySha256,
+        supplementalSha256: bootstrapSnapshot.supplementalSha256,
+        originalLedgerSha256: bootstrapSnapshot.originalLedgerSha256,
+        identitySha256: bootstrapSnapshot.identitySha256,
+        triggers: bootstrapSnapshot.inventory.sections.triggers.filter(
+          (row) => row.schema === "slowlane_install",
+        ),
+      },
+      bootstrapCaptureDeadline,
+    );
+    progress.bootstrapCaptured = true;
+
+    phase = "fixture-row-inserts";
+    const controlDeadline = clockLimit(grant.budgets.controlMs);
+    const committedAt = new Date(wallClock()).toISOString();
+    const values = fixtureOnlyRows({
+      grant,
+      backendPid,
+      originalLedgerSha256: baselineSnapshot.originalLedgerSha256,
+      committedAt,
+    });
+    const installationInsert = await controller.query(
+      FIXTURE_ROW_SQL.insertInstallation,
+      [
+        values.installation.installation_id,
+        values.installation.manifest_sha256,
+        values.installation.original_ledger_sha256,
+      ],
+      controlDeadline,
+      "fixture-only-installation-insert",
+    );
+    if (installationInsert.length !== 1)
+      hold("fixture-only installation INSERT acknowledgement is missing");
+    const executionInsert = await controller.query(
+      FIXTURE_ROW_SQL.insertExecution,
+      [
+        values.execution.installation_id,
+        values.execution.ordinal,
+        values.execution.filename,
+        values.execution.file_sha256,
+        values.execution.execution_sha256,
+        values.execution.backend_pid,
+        values.execution.committed_at,
+      ],
+      controlDeadline,
+      "fixture-only-execution-insert",
+    );
+    if (executionInsert.length !== 1)
+      hold("fixture-only execution INSERT acknowledgement is missing");
+    fixtureRows = await readFixtureRows(
+      controller,
+      controlDeadline,
+      "fixture-only-readback",
+    );
+    assertFixtureRows(fixtureRows, values);
+    await append(
+      "controls/fixture-rows.json",
+      {
+        evidenceClassification: "observed-unreviewed",
+        purpose: "database-shape-and-trigger-controls-only",
+        fixtureOnly: true,
+        canonicalExecutionEvidence: false,
+        installation: values.installation,
+        execution: values.execution,
+        readBack: fixtureRows,
+        backendPid,
+        createdTimestampPreserved: true,
+      },
+      controlDeadline,
+    );
+
+    phase = "append-only-controls";
+    controlsCompleted = await executeRowControls({
+      controller,
+      grant,
+      values,
+      root: artifactRoot,
+      append,
+      clock,
+      overallDeadlineAt,
+    });
+    controlsCompleted += await executeTruncateControls({
+      controller,
+      grant,
+      readers,
+      values,
+      bootstrapSnapshot,
+      append,
+      clock,
+      overallDeadlineAt,
+    });
+    progress.controlsAcknowledged = controlsCompleted;
+
+    phase = "outer-rollback";
+    cleanupDeadlineAt = controller.startCleanupWindow();
+    await controller.rollbackOuter(cleanupDeadlineAt);
+    progress.outerRollbackAcknowledged = true;
+    phase = "post-rollback-read-only-capture";
+    const afterCaptureDeadline = Math.min(
+      cleanupDeadlineAt,
+      clock() + grant.budgets.captureMs,
+    );
+    await controller.beginReadOnly(afterCaptureDeadline);
+    const afterRollback = await captureSnapshot({
+      controller,
+      grant,
+      readers,
+      deadlineAt: afterCaptureDeadline,
+      label: "after-rollback",
+      clock,
+    });
+    finalSnapshot = afterRollback;
+    await append(
+      "after-rollback/inventory.json",
+      afterRollback.inventory,
+      cleanupDeadlineAt,
+    );
+    await append(
+      "after-rollback/supplemental.json",
+      afterRollback.supplemental,
+      cleanupDeadlineAt,
+    );
+    await append(
+      "after-rollback/original-ledger.json",
+      originalLedgerArtifact(afterRollback.originalLedger),
+      cleanupDeadlineAt,
+    );
+    assertEmptyBaseline(afterRollback, grant);
+    assertInstallerInfrastructure(
+      afterRollback.inventory,
+      afterRollback.supplemental,
+      false,
+    );
+    if (
+      afterRollback.inventorySha256 !== baselineSnapshot.inventorySha256 ||
+      afterRollback.supplementalSha256 !==
+        baselineSnapshot.supplementalSha256 ||
+      afterRollback.originalLedgerSha256 !==
+        baselineSnapshot.originalLedgerSha256
+    )
+      hold(
+        "outer ROLLBACK did not restore exact independently root-attested raw baseline hashes",
+      );
+    await controller.rollbackOuter(cleanupDeadlineAt);
+    progress.afterRollbackCaptured = true;
+  } catch (error) {
+    terminalFailure = error;
+  }
+
+  if (!cleanupDeadlineAt) {
+    if (controller) cleanupDeadlineAt = controller.startCleanupWindow();
+    else {
+      const cleanupStarted = clock();
+      cleanupDeadlineAt = Math.min(
+        cleanupStarted + grant.budgets.cleanupMs,
+        cleanupStarted +
+          Math.max(0, Date.parse(grant.cleanupExpiresAt) - wallClock()),
+      );
+    }
+  }
+  if (controller) {
+    if (
+      controller.currentState === "write" ||
+      controller.currentState === "read-only"
+    ) {
+      try {
+        await controller.rollbackOuter(cleanupDeadlineAt);
+        progress.outerRollbackAcknowledged = true;
+      } catch (error) {
+        cleanupFailure = error;
+      }
+    }
+    if (
+      bootstrapStarted &&
+      progress.outerRollbackAcknowledged &&
+      !progress.afterRollbackCaptured &&
+      controller.currentState === "rolled-back" &&
+      readers
+    ) {
+      try {
+        const postFailureDeadline = Math.min(
+          cleanupDeadlineAt,
+          clock() + grant.budgets.captureMs,
+        );
+        await controller.beginReadOnly(postFailureDeadline);
+        const afterRollback = await captureSnapshot({
+          controller,
+          grant,
+          readers,
+          deadlineAt: postFailureDeadline,
+          label: "after-rollback-hold-inspection",
+          clock,
+        });
+        finalSnapshot = afterRollback;
+        await append(
+          "after-rollback/inventory.json",
+          afterRollback.inventory,
+          cleanupDeadlineAt,
+        );
+        await append(
+          "after-rollback/supplemental.json",
+          afterRollback.supplemental,
+          cleanupDeadlineAt,
+        );
+        await append(
+          "after-rollback/original-ledger.json",
+          originalLedgerArtifact(afterRollback.originalLedger),
+          cleanupDeadlineAt,
+        );
+        assertEmptyBaseline(afterRollback, grant);
+        assertInstallerInfrastructure(
+          afterRollback.inventory,
+          afterRollback.supplemental,
+          false,
+        );
+        progress.afterRollbackCaptured = true;
+        await controller.rollbackOuter(cleanupDeadlineAt);
+      } catch (error) {
+        cleanupFailure = error;
+      }
+    }
+    try {
+      await controller.discard(cleanupDeadlineAt);
+    } catch (error) {
+      cleanupFailure ??= error;
+    }
+  }
+
+  if (
+    terminalFailure ||
+    cleanupFailure ||
+    !progress.outerRollbackAcknowledged ||
+    !progress.afterRollbackCaptured
+  ) {
+    const failure = {
+      evidenceClassification: "HOLD",
+      purpose: BOOTSTRAP_FIXTURE_PURPOSE,
+      runId,
+      phase,
+      completedDdlStatements: progress.ddlAcknowledgements,
+      completedControls: controlsCompleted,
+      baselineCaptured: progress.baselineCaptured,
+      bootstrapCaptured: progress.bootstrapCaptured,
+      outerRollbackAcknowledged: progress.outerRollbackAcknowledged,
+      afterRollbackCaptured: progress.afterRollbackCaptured,
+      backendPid: progress.backendPid,
+      transactionEvents: controller?.events ?? [],
+      terminalErrorName: errorName(terminalFailure),
+      terminalSqlError: sanitizedSqlError(terminalFailure),
+      cleanupErrorName: cleanupFailure ? errorName(cleanupFailure) : null,
+      grantSha256: grantFile.sha256,
+      artifacts,
+      reviewed: false,
+      rootRatified: false,
+      noCanonicalExecutionClaim: true,
+    };
+    let artifactFailure: unknown = null;
+    try {
+      await append("failure.json", failure, cleanupDeadlineAt);
+      await append(
+        "attempt.json",
+        {
+          ...failure,
+          outcome: "HOLD",
+          finalInventorySha256: finalSnapshot?.inventorySha256 ?? null,
+          finalSupplementalSha256: finalSnapshot?.supplementalSha256 ?? null,
+        },
+        cleanupDeadlineAt,
+      );
+    } catch (error) {
+      artifactFailure = error;
+    }
+    if (artifactFailure)
+      hold(
+        `fixture HOLD at ${phase}; cleanup/artifact failure: ${errorName(artifactFailure)}`,
+      );
+    hold(
+      `fixture stopped at ${phase}; no success or rollback state was inferred (${terminalFailure ? errorName(terminalFailure) : errorName(cleanupFailure)})`,
+    );
+  }
+
+  const successDeadline = cleanupDeadlineAt;
+  const terminal = {
+    evidenceClassification: "observed-unreviewed",
+    purpose: BOOTSTRAP_FIXTURE_PURPOSE,
+    runId,
+    sourceCommit,
+    ddlAcknowledgements: progress.ddlAcknowledgements,
+    controlsAcknowledged: progress.controlsAcknowledged,
+    backendPid: progress.backendPid,
+    outerRollbackAcknowledged: progress.outerRollbackAcknowledged,
+    baselineInventorySha256: baselineSnapshot?.inventorySha256,
+    baselineSupplementalSha256: baselineSnapshot?.supplementalSha256,
+    afterRollbackInventorySha256: finalSnapshot?.inventorySha256,
+    afterRollbackSupplementalSha256: finalSnapshot?.supplementalSha256,
+    transactionEvents: controller?.events ?? [],
+    artifacts,
+    reviewed: false,
+    rootRatified: false,
+    metadataAdmission: false,
+    noCanonicalExecutionClaim: true,
+  };
+  await append("attempt.json", terminal, successDeadline);
+  await append(
+    "artifact-index.json",
+    {
+      evidenceClassification: "observed-unreviewed",
+      includesIndexItself: false,
+      artifacts,
+      terminalSha256: sha256(stableJson(terminal)),
+      reviewed: false,
+      rootRatified: false,
+    },
+    successDeadline,
+  );
+  return {
+    runId,
+    outcome: "observed-unreviewed",
+    artifactRoot,
+    sourceCommit,
+    completedDdlStatements: progress.ddlAcknowledgements,
+    completedControls: progress.controlsAcknowledged,
+    baselineInventorySha256: baselineSnapshot?.inventorySha256 ?? "",
+    baselineSupplementalSha256: baselineSnapshot?.supplementalSha256 ?? "",
+    afterRollbackInventorySha256: finalSnapshot?.inventorySha256 ?? "",
+    afterRollbackSupplementalSha256: finalSnapshot?.supplementalSha256 ?? "",
+  };
+}
