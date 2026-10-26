@@ -163,6 +163,7 @@ await page.evaluate(() => {
   window.__canonicalSelection = { a: "workspace-a", b: "workspace-b" };
   window.__noWorkspaces = false;
   window.__createdWorkspaces = [];
+  window.__actorACreatedWorkspaces = [];
   window.__nextCreatedWorkspace = 0;
   window.__workspaceOwner = { "workspace-a": "actor-a" };
   window.__acceptedInvitation = false;
@@ -285,6 +286,7 @@ await page.evaluate(() => {
                       },
                     ]
                   : []),
+                ...window.__actorACreatedWorkspaces,
               ];
       window.__bootstrapCalls += 1;
       for (const row of rows)
@@ -343,15 +345,24 @@ await page.evaluate(() => {
         });
       }
       const id = `workspace-created-${++window.__nextCreatedWorkspace}`;
+      const actorSuffix = activeActorSuffix();
       const workspace = {
         id,
         name: body.name,
         role: "owner",
         joinedAt: "2026-10-25T00:00:00.000Z",
       };
-      window.__createdWorkspaces = [...window.__createdWorkspaces, workspace];
-      window.__workspaceOwner[id] = "actor-new";
-      window.__noWorkspaces = false;
+      if (actorSuffix === "a") {
+        window.__actorACreatedWorkspaces = [
+          ...window.__actorACreatedWorkspaces,
+          workspace,
+        ];
+        window.__workspaceOwner[id] = "actor-a";
+      } else {
+        window.__createdWorkspaces = [...window.__createdWorkspaces, workspace];
+        window.__workspaceOwner[id] = "actor-new";
+        window.__noWorkspaces = false;
+      }
       return envelope({ workspace: { id, name: workspace.name } });
     }
     if (
@@ -1566,7 +1577,87 @@ await page.waitForFunction(
 await page.evaluate(() => window.__identityNavigate("/settings/workspaces"));
 await page.getByRole("heading", { name: "Your workspaces" }).waitFor();
 await page.getByRole("button", { name: "New workspace" }).click();
-await page.getByLabel("Name").fill("Actor A pending workspace");
+await page.getByLabel("Name").fill("Actor A third workspace");
+await page.getByRole("button", { name: "Create workspace" }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-a" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-created-3" &&
+    window.__identitySnapshot?.().role === "owner",
+);
+await page.getByRole("status").getByText("Workspace created.").waitFor();
+await page.evaluate(() => {
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-b",
+  });
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-b" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-b",
+);
+await page.locator(".toast").waitFor({ state: "detached" });
+await page.evaluate(() => {
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-a",
+  });
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-a" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-created-3",
+);
+await page.locator(".toast").waitFor({ state: "detached" });
+await page.getByRole("button", { name: "New workspace" }).click();
+await page.getByLabel("Name").fill("Actor A pending after workspace switch");
+await page.evaluate(() => {
+  window.__holdNextCreate = true;
+});
+await page.getByRole("button", { name: "Create workspace" }).click();
+await page.waitForFunction(() => typeof window.__resumeCreate === "function");
+await page.locator(".workspace-select").click();
+await page.getByRole("button", { name: "Beta workspace", exact: true }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-a" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-b",
+);
+await page.locator(".toast").waitFor({ state: "detached" });
+const switchedWorkspaceRequestStart = await page.evaluate(
+  () => window.__fetchLog.length,
+);
+await page.evaluate(() => window.__resumeCreate?.());
+await page.waitForTimeout(400);
+const delayedSameActorCreateResult = await page.evaluate(
+  (start) => ({
+    snapshot: window.__identitySnapshot?.(),
+    requests: window.__fetchLog.slice(start),
+    toast: document.querySelector(".toast")?.textContent || "",
+  }),
+  switchedWorkspaceRequestStart,
+);
+assert(
+  delayedSameActorCreateResult.snapshot?.actorId === "actor-a" &&
+    delayedSameActorCreateResult.snapshot?.workspaceId === "workspace-b" &&
+    !delayedSameActorCreateResult.requests.some(
+      (request) =>
+        request.value.startsWith("/api/identity/bootstrap") ||
+        (request.value.includes("/api/identity/me/preferences") &&
+          request.method === "PATCH"),
+    ) &&
+    !delayedSameActorCreateResult.toast.includes("Workspace created."),
+  "A delayed create selected into the changed workspace context for the same actor.",
+);
+await page.getByRole("button", { name: "New workspace" }).click();
+await page.getByLabel("Name").fill("Actor A pending after actor switch");
 await page.evaluate(() => {
   window.__holdNextCreate = true;
 });
