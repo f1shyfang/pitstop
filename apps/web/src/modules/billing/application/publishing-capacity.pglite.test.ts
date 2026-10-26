@@ -78,7 +78,8 @@ describe("publishing connection capacity transaction contract", () => {
   });
 
   beforeAll(async () => {
-    process.env.INTERNAL_JOB_TOKEN = "publishing-capacity-test-token";
+    process.env.INTERNAL_JOB_TOKEN =
+      "publishing-capacity-test-token-01234567890123456789";
     process.env.INTERNAL_JOB_SCOPES = "publishing.jobs.run";
     serviceCapability = serviceCapabilityForCli("publishing.jobs.run");
     await client.exec(await readFile("drizzle/0010_billing.sql", "utf8"));
@@ -104,8 +105,10 @@ describe("publishing connection capacity transaction contract", () => {
     `);
   });
   afterAll(async () => {
-    process.env.INTERNAL_JOB_TOKEN = originalJobToken;
-    process.env.INTERNAL_JOB_SCOPES = originalJobScopes;
+    if (originalJobToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+    else process.env.INTERNAL_JOB_TOKEN = originalJobToken;
+    if (originalJobScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+    else process.env.INTERNAL_JOB_SCOPES = originalJobScopes;
     await client.close();
   });
 

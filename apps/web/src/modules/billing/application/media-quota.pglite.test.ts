@@ -120,7 +120,8 @@ describe("workspace media byte quota PGlite contract", () => {
   const secondPort = quota.forWorkspace(secondContext);
 
   beforeAll(async () => {
-    process.env.INTERNAL_JOB_TOKEN = "media-quota-test-token";
+    process.env.INTERNAL_JOB_TOKEN =
+      "media-quota-test-token-012345678901234567890123";
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
     serviceCapability = serviceCapabilityForCli("creative.jobs.run");
     await client.exec("CREATE TABLE billing_accounts (id uuid PRIMARY KEY)");
