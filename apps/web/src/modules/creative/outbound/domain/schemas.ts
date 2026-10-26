@@ -1,0 +1,239 @@
+import { z } from "zod";
+
+export const normalizeText = (value: string): string =>
+  value.replace(/\r\n?/g, "\n");
+export const codePointCount = (value: string): number =>
+  [...normalizeText(value)].length;
+const bounded = (max: number, required = false) =>
+  z
+    .string()
+    .transform(normalizeText)
+    .refine((v) => codePointCount(v) <= max, `Maximum ${max} characters.`)
+    .refine((v) => !required || v.trim().length > 0, "Required.");
+const reference = bounded(2048).refine((v) => {
+  try {
+    return ["https:", "http:"].includes(new URL(v).protocol);
+  } catch {
+    return false;
+  }
+}, "Use an HTTP or HTTPS reference URL.");
+export const modeSchema = z.enum(["connection_request", "existing_connection"]);
+export const slotSchema = z.enum([
+  "note",
+  "initial",
+  "follow_up_1",
+  "follow_up_2",
+]);
+export const factSchema = z.strictObject({
+  id: z.uuid(),
+  subject: bounded(200, true),
+  attribute: bounded(200, true).optional(),
+  text: bounded(1000, true),
+  classification: z.enum(["confirmed", "hypothesis", "excluded"]),
+  sourceLabel: bounded(200).optional(),
+  sourceUrl: reference.optional(),
+});
+export const factsSchema = z
+  .array(factSchema)
+  .max(20)
+  .refine(
+    (facts) => new Set(facts.map((f) => f.id)).size === facts.length,
+    "Fact IDs must be unique.",
+  );
+export const briefSchema = z
+  .strictObject({
+    sender: bounded(200, true),
+    offer: bounded(1000, true),
+    audience: bounded(1000).default(""),
+    cta: bounded(1000, true),
+    tone: bounded(200).default("concise, professional, conversational"),
+    language: z.literal("en").default("en"),
+    facts: factsSchema.default([]),
+  })
+  .superRefine((v, ctx) => {
+    if (
+      codePointCount(
+        [
+          v.sender,
+          v.offer,
+          v.audience,
+          v.cta,
+          v.tone,
+          ...v.facts.map(
+            (f) =>
+              `${f.subject}${f.attribute ?? ""}${f.text}${f.sourceLabel ?? ""}${f.sourceUrl ?? ""}`,
+          ),
+        ].join(""),
+      ) > 8000
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Context exceeds 8,000 characters.",
+      });
+  });
+export const prospectSchema = z
+  .strictObject({
+    name: bounded(200, true),
+    role: bounded(200).default(""),
+    company: bounded(200).default(""),
+    profileUrl: reference.optional(),
+    facts: factsSchema.default([]),
+  })
+  .refine((v) => v.role.trim().length > 0 || v.company.trim().length > 0, {
+    path: ["role"],
+    message: "Add recipient role or company context.",
+  });
+export const savedTextSchema = bounded(10000);
+export const findingSchema = z.strictObject({
+  id: bounded(200, true),
+  code: bounded(200, true),
+  severity: z.enum(["blocking", "advisory"]),
+  message: bounded(1000, true),
+  factIds: z.array(z.uuid()).max(20).optional(),
+});
+export const conflictSchema = z.strictObject({
+  id: bounded(200, true),
+  factIds: z.array(z.uuid()).min(2).max(20),
+  reason: bounded(1000, true),
+});
+export const semanticReviewSchema = z.strictObject({
+  conflicts: z.array(conflictSchema).max(20),
+  findings: z.array(findingSchema).max(50),
+  mappings: z
+    .array(
+      z.strictObject({
+        claim: bounded(1000, true),
+        factIds: z.array(z.uuid()).min(1).max(20),
+      }),
+    )
+    .max(50),
+});
+export const generationOutputSchema = z.strictObject({
+  candidates: z
+    .array(
+      z.strictObject({
+        slot: slotSchema,
+        text: bounded(800, true),
+        factIds: z.array(z.uuid()).max(20),
+      }),
+    )
+    .min(1)
+    .max(3),
+  conflicts: z.array(conflictSchema).max(20),
+});
+
+export const resolutionSchema = z.discriminatedUnion("choice", [
+  z.strictObject({
+    conflictId: bounded(200, true),
+    choice: z.literal("select"),
+    selectedFactId: z.uuid(),
+  }),
+  z.strictObject({
+    conflictId: bounded(200, true),
+    choice: z.literal("exclude_all"),
+  }),
+  z.strictObject({
+    conflictId: bounded(200, true),
+    choice: z.literal("replace"),
+    replacement: factSchema,
+  }),
+]);
+export const contextSchema = z
+  .strictObject({
+    id: z.uuid(),
+    workspaceId: z.uuid(),
+    prospectId: z.uuid(),
+    briefRevisionId: z.uuid(),
+    prospectRevisionId: z.uuid(),
+    briefSnapshot: briefSchema,
+    prospectSnapshot: prospectSchema,
+    requiredFactIds: z.array(z.uuid()).max(20),
+    fieldBindings: z.strictObject({
+      sender: z.uuid().optional(),
+      offer: z.uuid().optional(),
+      audience: z.uuid().optional(),
+      cta: z.uuid().optional(),
+      tone: z.uuid().optional(),
+      recipient_name: z.uuid().optional(),
+      recipient_role: z.uuid().optional(),
+      recipient_company: z.uuid().optional(),
+    }),
+    reviewVersion: z.number().int().positive(),
+    reviewerVersion: bounded(200, true),
+    status: z.enum([
+      "pending",
+      "clear",
+      "blocked",
+      "unavailable",
+      "incomplete",
+    ]),
+    confirmedReviewVersion: z.number().int().positive().nullable(),
+    facts: factsSchema,
+    conflicts: z.array(conflictSchema).max(20),
+    parentContextId: z.uuid().optional(),
+    resolutions: z.array(resolutionSchema).max(20).optional(),
+  })
+  .superRefine((value, ctx) => {
+    const ids = new Set(value.facts.map((fact) => fact.id));
+    if (
+      value.requiredFactIds.some((id) => !ids.has(id)) ||
+      Object.values(value.fieldBindings).some((id) => !ids.has(id)) ||
+      value.conflicts.some((conflict) =>
+        conflict.factIds.some((id) => !ids.has(id)),
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Context references unknown facts.",
+      });
+    if (
+      value.confirmedReviewVersion !== null &&
+      value.confirmedReviewVersion !== value.reviewVersion
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Confirmation must match the context review version.",
+      });
+    if (
+      value.facts.reduce(
+        (count, fact) =>
+          count +
+          codePointCount(
+            fact.subject +
+              (fact.attribute ?? "") +
+              fact.text +
+              (fact.sourceLabel ?? "") +
+              (fact.sourceUrl ?? ""),
+          ),
+        0,
+      ) > 8000
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Context exceeds 8,000 characters.",
+      });
+  });
+export const validationIdentitySchema = z.strictObject({
+  workspaceId: z.uuid(),
+  draftId: z.uuid(),
+  slot: slotSchema,
+  textRevisionId: z.uuid(),
+  contextId: z.uuid(),
+  contextReviewVersion: z.number().int().positive(),
+  precedingRevisionIds: z.array(z.uuid()).max(2),
+  validatorVersion: bounded(200, true),
+});
+export const validationResultSchema = z.strictObject({
+  id: z.uuid(),
+  identity: validationIdentitySchema,
+  status: z.enum(["pending", "pass", "block", "unavailable"]),
+  findings: z.array(findingSchema).max(50),
+  mappings: z
+    .array(
+      z.strictObject({
+        claim: bounded(1000, true),
+        factIds: z.array(z.uuid()).min(1).max(20),
+      }),
+    )
+    .max(50),
+});
