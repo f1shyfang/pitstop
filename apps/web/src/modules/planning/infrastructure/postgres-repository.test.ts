@@ -278,6 +278,109 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
     }
   });
 
+  it("replays the original audience snapshot after current audience state changes", async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(
+        await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
+      );
+      const repo = new PlanningPostgresRepository({
+        async query<T>(statement: string, parameters: readonly unknown[] = []) {
+          const result = await db.query(statement, [...parameters]);
+          return { rows: result.rows as T[], rowCount: result.affectedRows };
+        },
+      });
+      const workspaceId = "10000000-0000-4000-8000-000000000031";
+      const actorId = "20000000-0000-4000-8000-000000000031";
+      const audienceId = "30000000-0000-4000-8000-000000000031";
+      const createKey = "40000000-0000-4000-8000-000000000031";
+      const first = await repo.createCampaign({
+        workspaceId,
+        actorId,
+        audienceId,
+        resolveAudienceSnapshot: async () => ({
+          label: "Audience before rename",
+          version: 1,
+        }),
+        idempotencyKey: createKey,
+      });
+      const createReplay = await repo.createCampaign({
+        workspaceId,
+        actorId,
+        audienceId,
+        resolveAudienceSnapshot: async () => {
+          throw new Error("A replay must not resolve mutable audience state.");
+        },
+        idempotencyKey: createKey,
+      });
+      expect(createReplay).toEqual(first);
+      expect(createReplay.audienceSnapshot).toEqual({
+        label: "Audience before rename",
+        version: 1,
+      });
+
+      const campaignId = first.id;
+      await db.exec("BEGIN");
+      await expect(
+        repo.createCampaign({
+          workspaceId,
+          actorId,
+          audienceId: "30000000-0000-4000-8000-000000000033",
+          resolveAudienceSnapshot: async () => {
+            throw new Error("Audience not found.");
+          },
+          idempotencyKey: "40000000-0000-4000-8000-000000000033",
+        }),
+      ).rejects.toThrow("Audience not found.");
+      await db.exec("ROLLBACK");
+      expect(
+        (
+          await db.query(
+            "SELECT id FROM planning_idempotency WHERE workspace_id=$1 AND key=$2",
+            [workspaceId, "40000000-0000-4000-8000-000000000033"],
+          )
+        ).rows,
+      ).toHaveLength(0);
+      const changedAudienceId = "30000000-0000-4000-8000-000000000032";
+      const patchKey = "50000000-0000-4000-8000-000000000031";
+      const patched = await repo.patchCampaign({
+        workspaceId,
+        campaignId,
+        actorId,
+        expectedVersion: first.version,
+        idempotencyKey: patchKey,
+        resolveAudienceSnapshot: async () => ({
+          label: "Second audience before rename",
+          version: 3,
+        }),
+        patch: {
+          audienceId: changedAudienceId,
+        },
+      });
+      const patchReplay = await repo.patchCampaign({
+        workspaceId,
+        campaignId,
+        actorId,
+        expectedVersion: first.version,
+        idempotencyKey: patchKey,
+        resolveAudienceSnapshot: async () => {
+          throw new Error("A replay must not resolve mutable audience state.");
+        },
+        patch: {
+          audienceId: changedAudienceId,
+        },
+      });
+      expect(patchReplay).toEqual(patched);
+      expect(patchReplay.audienceSnapshot).toEqual({
+        label: "Second audience before rename",
+        version: 3,
+      });
+      expect(patchReplay.audienceId).toBe(changedAudienceId);
+    } finally {
+      await db.close();
+    }
+  });
+
   it("preserves JSON receipt objects through the production Drizzle SQL adapter", async () => {
     const db = new PGlite();
     try {

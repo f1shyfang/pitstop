@@ -127,9 +127,14 @@ export class PlanningPostgresRepository {
     workspaceId: string;
     actorId: string;
     idempotencyKey: string;
+    audienceId?: string | null;
+    resolveAudienceSnapshot?: () => Promise<{ label: string; version: number }>;
   }): Promise<CampaignRow> {
     const operation = "campaign.create";
-    const digest = hash({});
+    const digest =
+      input.audienceId == null
+        ? hash({})
+        : hash({ audienceId: input.audienceId });
     const claimed = await this.claimIdempotency(
       input.workspaceId,
       input.actorId,
@@ -157,10 +162,22 @@ export class PlanningPostgresRepository {
         409,
       );
     }
+    const audienceSnapshot =
+      input.audienceId == null
+        ? null
+        : await input.resolveAudienceSnapshot?.();
+    if (input.audienceId != null && !audienceSnapshot)
+      throw new PlanningError("NOT_FOUND", "Audience not found.", 404);
     const inserted = await this.connection.query<CampaignRow>(
-      `INSERT INTO planning_campaigns(workspace_id,created_by) VALUES($1,$2)
+      `INSERT INTO planning_campaigns(workspace_id,created_by,audience_id,audience_snapshot)
+       VALUES($1,$2,$3,$4::text::jsonb)
        RETURNING id,workspace_id,version,state,audience_id,objective_text,objective_version,audience_snapshot,channel,format,pace,spoken_captions,current_step,review_brief_id,archived_at`,
-      [input.workspaceId, input.actorId],
+      [
+        input.workspaceId,
+        input.actorId,
+        input.audienceId ?? null,
+        audienceSnapshot ? JSON.stringify(audienceSnapshot) : null,
+      ],
     );
     const row = inserted.rows[0];
     if (!row) throw new Error("CAMPAIGN_INSERT_FAILED");
@@ -370,6 +387,7 @@ export class PlanningPostgresRepository {
         sourceVersion: string;
       }>;
     };
+    resolveAudienceSnapshot?: () => Promise<{ label: string; version: number }>;
   }): Promise<CampaignRow> {
     const operation = `campaign.${input.campaignId}.patch`;
     const digest = hash({
@@ -445,9 +463,22 @@ export class PlanningPostgresRepository {
         "Choose an audience before adding angles.",
         422,
       );
+    const audienceSnapshot =
+      patch.audienceId === undefined
+        ? current.audience_snapshot
+        : patch.audienceId === null
+          ? null
+          : await input.resolveAudienceSnapshot?.();
+    if (
+      patch.audienceId !== undefined &&
+      patch.audienceId !== null &&
+      !audienceSnapshot
+    )
+      throw new PlanningError("NOT_FOUND", "Audience not found.", 404);
     const updated = await this.connection.query<CampaignRow>(
       `UPDATE planning_campaigns SET audience_id=$3,objective_text=$4,objective_version=$5,channel=$6,format=$7,pace=$8,
-       spoken_captions=$9,current_step=$10,version=version+1,updated_at=now()
+       spoken_captions=$9,current_step=$10,audience_snapshot=CASE WHEN $12::text IS NULL THEN NULL ELSE $12::text::jsonb END,
+       version=version+1,updated_at=now()
        WHERE workspace_id=$1 AND id=$2 AND version=$11 AND state='draft'
        RETURNING id,workspace_id,version,state,audience_id,objective_text,objective_version,audience_snapshot,channel,format,pace,spoken_captions,current_step,review_brief_id,archived_at`,
       [
@@ -468,6 +499,7 @@ export class PlanningPostgresRepository {
           : patch.spokenCaptions,
         patch.currentStep ?? current.current_step,
         input.expectedVersion,
+        audienceSnapshot ? JSON.stringify(audienceSnapshot) : null,
       ],
     );
     const result = updated.rows[0];

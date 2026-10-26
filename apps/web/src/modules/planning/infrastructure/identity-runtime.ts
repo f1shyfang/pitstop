@@ -15,6 +15,7 @@ import { createCampaignReviewService } from "../application/campaign-review";
 import type { PlanningCapability } from "../domain/contracts";
 import type { BriefSnapshot } from "../domain/model";
 import { ensurePlanningAuditActionsRegistered } from "./audit-actions";
+import { PlanningAngleRepository } from "./angle-repository";
 
 ensurePlanningAuditActionsRegistered();
 
@@ -86,10 +87,12 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
       const workspaceId = command.scope.workspaceId;
       const path = command.segments.join("/");
       const body = command.body ?? {};
+      const isAudienceWrite =
+        (path === "audiences" || path.startsWith("audiences/")) &&
+        command.method !== "GET";
       const mutationRole =
         path.endsWith("/approve") ||
-        path === "audiences" ||
-        path.startsWith("audiences/") ||
+        isAudienceWrite ||
         (path.startsWith("relay-policies/") && body.enabled === true)
           ? "owner"
           : "member";
@@ -113,9 +116,27 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             connection,
             onMutationApplied,
           );
+          const angles = new PlanningAngleRepository(
+            connection,
+            onMutationApplied,
+          );
           const intelligence = new IntelligenceRepository(async () => {
             throw new Error("The caller owns the shared transaction.");
           });
+          const resolveAudienceSnapshot = async (audienceId: string) => {
+            const page = await intelligence.listAudiences(
+              tx as unknown as AppTxExecutor,
+              workspaceId,
+            );
+            const selected = page.items.find((item) => item.id === audienceId);
+            if (!selected)
+              throw new PlanningError(
+                "NOT_FOUND",
+                "Audience not found.",
+                404,
+              );
+            return { label: selected.name, version: selected.version };
+          };
           if (path === "audiences" && command.method === "GET") {
             const page = await intelligence.listAudiences(
               tx as unknown as AppTxExecutor,
@@ -306,6 +327,157 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               throw mapIntelligenceError(error);
             }
           }
+          if (path === "angles" && command.method === "GET") {
+            const audienceId = requireUuid(
+              command.query.get("audienceId"),
+              "audienceId",
+            );
+            await resolveAudienceSnapshot(audienceId);
+            const pageSize = boundedPageSize(command.query.get("pageSize"));
+            const cursor = decodeAngleCursor(
+              command.query.get("cursor"),
+              workspaceId,
+              audienceId,
+            );
+            const rows = await angles.list(
+              workspaceId,
+              audienceId,
+              cursor,
+              pageSize + 1,
+            );
+            const page = rows.slice(0, pageSize);
+            const last = page.at(-1);
+            return {
+              data: {
+                items: page.map(angleDto),
+                nextCursor:
+                  rows.length > pageSize && last
+                    ? encodeAngleCursor(
+                        workspaceId,
+                        audienceId,
+                        last.created_at,
+                        last.id,
+                      )
+                    : null,
+              },
+            };
+          }
+          if (path === "angles" && command.method === "POST") {
+            assertFields(body, ["audienceId", "name", "description"]);
+            const audienceId = requireUuid(body.audienceId, "audienceId");
+            const name = angleName(body.name);
+            const description = angleDescription(body.description);
+            const normalizedName = normalizeAngleName(name);
+            const result = await angles.create({
+              workspaceId,
+              actorId: actor.userId,
+              audienceId,
+              name,
+              description,
+              normalizedName,
+              idempotencyKey: requireKey(command.idempotencyKey),
+              ensureAudienceActive: async () => {
+                await resolveAudienceSnapshot(audienceId);
+              },
+            });
+            if (mutationApplied)
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "angle.created",
+                "angle",
+                result.id,
+                {},
+              );
+            return { data: angleDto(result) };
+          }
+          if (path.startsWith("angles/") && command.method === "PATCH") {
+            assertFields(body, ["name", "description", "expectedVersion"]);
+            const angleId = requireUuid(command.segments[1], "angleId");
+            const current = await angles.get(workspaceId, angleId);
+            if (!current || current.archived_at)
+              throw new PlanningError("NOT_FOUND", "Angle not found.", 404);
+            const name =
+              body.name === undefined
+                ? current.name
+                : angleName(body.name);
+            const description =
+              body.description === undefined
+                ? current.description
+                : angleDescription(body.description);
+            if (body.name === undefined && body.description === undefined)
+              throw new PlanningError(
+                "INVALID_INPUT",
+                "Provide a name or description to update.",
+                422,
+              );
+            const expectedVersion = positiveInteger(
+              body.expectedVersion,
+              "expectedVersion",
+            );
+            const result = await angles.update({
+              workspaceId,
+              actorId: actor.userId,
+              angleId,
+              expectedVersion,
+              name,
+              description,
+              normalizedName: normalizeAngleName(name),
+              idempotencyKey: requireKey(command.idempotencyKey),
+              ensureAudienceActive: async (audienceId) => {
+                await resolveAudienceSnapshot(audienceId);
+              },
+            });
+            if (mutationApplied)
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "angle.updated",
+                "angle",
+                result.id,
+                {
+                  fields: [
+                    ...(body.name === undefined ? [] : ["name"]),
+                    ...(body.description === undefined ? [] : ["description"]),
+                  ],
+                },
+              );
+            return { data: angleDto(result) };
+          }
+          if (
+            path.startsWith("angles/") &&
+            command.method === "POST" &&
+            command.segments[2] === "archive"
+          ) {
+            assertFields(body, ["expectedVersion"]);
+            const angleId = requireUuid(command.segments[1], "angleId");
+            const result = await angles.archive({
+              workspaceId,
+              actorId: actor.userId,
+              angleId,
+              expectedVersion: positiveInteger(
+                body.expectedVersion,
+                "expectedVersion",
+              ),
+              idempotencyKey: requireKey(command.idempotencyKey),
+              ensureAudienceActive: async (audienceId) => {
+                await resolveAudienceSnapshot(audienceId);
+              },
+            });
+            if (mutationApplied)
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "angle.archived",
+                "angle",
+                result.id,
+                {},
+              );
+            return { data: angleDto(result) };
+          }
           if (path === "objective" && command.method === "GET")
             return { data: await repo.getObjective(workspaceId) };
           if (path === "objective" && command.method === "PATCH") {
@@ -330,14 +502,14 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             });
             if (mutationApplied) {
               await recordAudit(
-                            tx,
-                            context.workspaceId,
-                            actor.userId,
-                            "objective.updated",
-                            "objective",
-                            saved.id,
-                            { fields: ["text"] },
-                          );
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "objective.updated",
+                "objective",
+                saved.id,
+                { fields: ["text"] },
+              );
             }
             return { data: saved };
           }
@@ -379,27 +551,29 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           }
           if (path === "campaigns" && command.method === "POST") {
             assertFields(body, ["audienceId"]);
-            if (body.audienceId)
-              throw new PlanningError(
-                "DEPENDENCY_UNAVAILABLE",
-                "Intelligence audience validation is not bound yet.",
-                503,
-              );
+            const audienceId =
+              body.audienceId === undefined || body.audienceId === null
+                ? null
+                : requireUuid(body.audienceId, "audienceId");
             const result = await repo.createCampaign({
               workspaceId,
               actorId: actor.userId,
+              audienceId,
+              resolveAudienceSnapshot: audienceId
+                ? () => resolveAudienceSnapshot(audienceId)
+                : undefined,
               idempotencyKey: requireKey(command.idempotencyKey),
             });
             if (mutationApplied) {
               await recordAudit(
-                            tx,
-                            context.workspaceId,
-                            actor.userId,
-                            "campaign.created",
-                            "campaign",
-                            result.id,
-                            {},
-                          );
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "campaign.created",
+                "campaign",
+                result.id,
+                {},
+              );
             }
             return { data: campaignDto(result) };
           }
@@ -453,12 +627,10 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 : body.audienceId === undefined
                   ? undefined
                   : requireUuid(body.audienceId, "audienceId");
-            if (audienceId)
-              throw new PlanningError(
-                "DEPENDENCY_UNAVAILABLE",
-                "Intelligence audience references are not bound yet. The draft was not changed.",
-                503,
-              );
+            const resolveSelectedAudience =
+              audienceId === undefined || audienceId === null
+                ? undefined
+                : () => resolveAudienceSnapshot(audienceId);
             const objectiveText =
               body.objectiveText === null
                 ? null
@@ -533,6 +705,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               actorId: actor.userId,
               idempotencyKey: requireKey(command.idempotencyKey),
               expectedVersion,
+              resolveAudienceSnapshot: resolveSelectedAudience,
               patch: {
                 audienceId,
                 objectiveText,
@@ -555,14 +728,14 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             const fields = campaignAuditFields(body);
             if (mutationApplied) {
               await recordAudit(
-                            tx,
-                            context.workspaceId,
-                            actor.userId,
-                            "campaign.updated",
-                            "campaign",
-                            result.id,
-                            { fields },
-                          );
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "campaign.updated",
+                "campaign",
+                result.id,
+                { fields },
+              );
             }
             return { data: campaignDto(result) };
           }
@@ -601,14 +774,14 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               });
               if (mutationApplied) {
                 await recordAudit(
-                                tx,
-                                context.workspaceId,
-                                actor.userId,
-                                "campaign.review_submitted",
-                                "campaign",
-                                campaignId,
-                                {},
-                              );
+                  tx,
+                  context.workspaceId,
+                  actor.userId,
+                  "campaign.review_submitted",
+                  "campaign",
+                  campaignId,
+                  {},
+                );
               }
               return {
                 data: {
@@ -630,14 +803,14 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               });
               if (mutationApplied) {
                 await recordAudit(
-                                tx,
-                                context.workspaceId,
-                                actor.userId,
-                                "campaign.approved",
-                                "campaign",
-                                campaignId,
-                                {},
-                              );
+                  tx,
+                  context.workspaceId,
+                  actor.userId,
+                  "campaign.approved",
+                  "campaign",
+                  campaignId,
+                  {},
+                );
               }
               return { data: { campaign: campaignDto(result) } };
             }
@@ -651,14 +824,14 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             });
             if (mutationApplied) {
               await recordAudit(
-                            tx,
-                            context.workspaceId,
-                            actor.userId,
-                            action === "archive" ? "campaign.archived" : "campaign.revised",
-                            "campaign",
-                            result.id,
-                            {},
-                          );
+                tx,
+                context.workspaceId,
+                actor.userId,
+                action === "archive" ? "campaign.archived" : "campaign.revised",
+                "campaign",
+                result.id,
+                {},
+              );
             }
             return { data: { campaign: campaignDto(result) } };
           }
@@ -912,14 +1085,14 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             });
             if (mutationApplied) {
               await recordAudit(
-                            tx,
-                            context.workspaceId,
-                            actor.userId,
-                            "preferences.updated",
-                            "preferences",
-                            workspaceId,
-                            { fields: preferenceAuditFields(body) },
-                          );
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "preferences.updated",
+                "preferences",
+                workspaceId,
+                { fields: preferenceAuditFields(body) },
+              );
             }
             return { data: updated };
           }
@@ -977,14 +1150,14 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             });
             if (mutationApplied) {
               await recordAudit(
-                            tx,
-                            context.workspaceId,
-                            actor.userId,
-                            "relay_policy.updated",
-                            "relay_policy",
-                            `${workspaceId}:${place}`,
-                            { fields: ["enabled", "daily_limit"] },
-                          );
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "relay_policy.updated",
+                "relay_policy",
+                `${workspaceId}:${place}`,
+                { fields: ["enabled", "daily_limit"] },
+              );
             }
             return { data: policyDto(updated) };
           }
@@ -1365,6 +1538,149 @@ function signCursor(payload: string): string {
     .update(`planning-cursor:v1:${payload}`)
     .digest("base64url");
 }
+function angleDto(row: {
+  id: string;
+  audience_id: string;
+  version: number;
+  name: string;
+  description: string;
+  provenance: "manual" | "provider";
+  created_at: Date | string;
+  updated_at: Date | string;
+  archived_at: Date | string | null;
+}) {
+  return {
+    id: row.id,
+    audienceId: row.audience_id,
+    version: row.version,
+    name: row.name,
+    description: row.description,
+    provenance: row.provenance,
+    active: row.archived_at === null,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+    archivedAt: row.archived_at ? new Date(row.archived_at).toISOString() : null,
+  };
+}
+
+function angleName(value: unknown): string {
+  if (typeof value !== "string" || !value.trim())
+    throw new PlanningError("INVALID_INPUT", "name is required.", 422, {
+      name: ["Enter a value."],
+    });
+  if ([...value].length > 120)
+    throw new PlanningError("INVALID_INPUT", "Name exceeds 120 characters.", 422, {
+      name: ["Use at most 120 characters."],
+    });
+  return value;
+}
+
+function angleDescription(value: unknown): string {
+  if (typeof value !== "string")
+    throw new PlanningError("INVALID_INPUT", "description is required.", 422, {
+      description: ["Enter a description."],
+    });
+  const description = value.trim();
+  if ([...description].length > 2000)
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Description exceeds 2000 characters.",
+      422,
+      { description: ["Use at most 2000 characters."] },
+    );
+  return description;
+}
+
+function normalizeAngleName(value: string): string {
+  const normalized = value
+    .normalize("NFKC")
+    .trim()
+    .replace(/\s+/gu, " ")
+    .toLocaleLowerCase("und");
+  if (!normalized)
+    throw new PlanningError("INVALID_INPUT", "name is required.", 422, {
+      name: ["Enter a value."],
+    });
+  if ([...normalized].length > 120)
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Normalized name exceeds 120 characters.",
+      422,
+      { name: ["Use a name that normalizes to at most 120 characters."] },
+    );
+  return normalized;
+}
+
+function decodeAngleCursor(
+  value: string | null,
+  workspaceId: string,
+  audienceId: string,
+): { createdAt: Date; id: string } | null {
+  if (value === null) return null;
+  if (value.length > 1024)
+    throw new PlanningError("INVALID_INPUT", "Cursor is invalid.", 422);
+  try {
+    const [payload, signature, extra] = value.split(".");
+    if (!payload || !signature || extra !== undefined) throw new Error("CURSOR");
+    const expected = signCursor(payload);
+    const actualBytes = Buffer.from(signature, "base64url");
+    const expectedBytes = Buffer.from(expected, "base64url");
+    if (
+      actualBytes.length !== expectedBytes.length ||
+      !timingSafeEqual(actualBytes, expectedBytes)
+    )
+      throw new Error("CURSOR");
+    const parsed = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    ) as Record<string, unknown>;
+    if (
+      Object.keys(parsed).sort().join(",") !==
+        "audienceId,createdAt,expiresAt,id,kind,workspaceId" ||
+      parsed.workspaceId !== workspaceId ||
+      parsed.audienceId !== audienceId ||
+      parsed.kind !== "angles" ||
+      typeof parsed.createdAt !== "string" ||
+      typeof parsed.expiresAt !== "number" ||
+      parsed.expiresAt <= Date.now()
+    )
+      throw new Error("CURSOR");
+    const id = requireUuid(parsed.id, "cursor");
+    const createdAt = new Date(parsed.createdAt);
+    if (
+      !Number.isFinite(createdAt.getTime()) ||
+      createdAt.toISOString() !== parsed.createdAt
+    )
+      throw new Error("CURSOR");
+    return { createdAt, id };
+  } catch {
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "Cursor is invalid for this audience.",
+      422,
+    );
+  }
+}
+
+function encodeAngleCursor(
+  workspaceId: string,
+  audienceId: string,
+  createdAt: Date | string,
+  id: string,
+): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      workspaceId,
+      kind: "angles",
+      audienceId,
+      createdAt: new Date(createdAt).toISOString(),
+      id,
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+    }),
+    "utf8",
+  ).toString("base64url");
+  return `${payload}.${signCursor(payload)}`;
+}
+
 function campaignDto(row: Record<string, unknown>) {
   return {
     id: row.id,
