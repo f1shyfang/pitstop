@@ -57,21 +57,6 @@ describe("server billing consumer facade with shared Identity and PGlite", () =>
   const runtime = createBillingConsumerRuntime({
     identity: identity.consumer,
     mediaQuotaEntitlements: { resolveStorageCap: async () => BigInt(100) },
-    // These verifier stubs deliberately reject use. This test covers identity/transaction
-    // composition only; production callbacks must verify their domain's persisted proof.
-    verifyAndAuditTerminalUpload: async () => {
-      throw new Error("terminal upload verifier was not expected in this test");
-    },
-    verifyAndAuditTerminalSocialConnection: async () => {
-      throw new Error(
-        "terminal publishing verifier was not expected in this test",
-      );
-    },
-    resolveResearchBillingEvidence: async () => {
-      throw new Error(
-        "research evidence verifier was not expected in this test",
-      );
-    },
   });
 
   beforeAll(async () => {
@@ -109,7 +94,7 @@ describe("server billing consumer facade with shared Identity and PGlite", () =>
     else process.env.INTERNAL_JOB_SCOPES = previousScopes;
   });
 
-  it("resolves the real Identity scope and passes the caller-owned transaction boundary", async () => {
+  it("composes a purpose-specific consumer without unrelated terminal verifiers", async () => {
     let transactionCount = 0;
     const context = await rawDb.transaction(async (tx) => {
       transactionCount += 1;

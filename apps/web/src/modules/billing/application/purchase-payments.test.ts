@@ -413,9 +413,8 @@ describe("Provisioning purchase payment contracts", () => {
     });
     expect(paid.state).toBe("paid");
     expect(paid.paidMinor).toBe("9900");
-    // The replay does retrieve the already-succeeded provider payment, but Stripe's adapter
-    // must not issue a second capture request.
-    expect(authorized.getCaptureCount()).toBe(2);
+    // A replay looks up the exact bound payment effect first, then persists the paid result.
+    expect(authorized.getCaptureCount()).toBe(1);
   });
 
   it("keeps partial or mismatched authorization from capture", async () => {

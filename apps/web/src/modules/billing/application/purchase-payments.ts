@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
 import type { ServiceContext } from "../domain/contracts";
 import { BillingError } from "../domain/contracts";
@@ -143,12 +144,7 @@ export interface PurchasePaymentDependencies {
     operationId: string,
     workspaceId: string,
   ): Promise<void>;
-  purchaseOrderAuthority?: {
-    verifyPersistedOrder(
-      tx: AppTx,
-      input: PurchaseBinding & { initiatorUserId: string },
-    ): Promise<PurchaseBinding & { verified: true }>;
-  };
+  purchaseOrderAuthority?: PurchaseOrderAuthority;
   supplierEvidence?: {
     verifyDeliveredOrder(
       tx: AppTx,
@@ -170,6 +166,177 @@ export interface PurchasePaymentDependencies {
     }>;
   };
   now?: () => Date;
+}
+
+export type PurchaseOrderAuthority = {
+  verifyPersistedOrder(
+    tx: AppTx,
+    input: PurchaseBinding & { initiatorUserId: string },
+  ): Promise<PurchaseBinding & { verified: true }>;
+};
+
+/*
+ * This operation is intentionally separate from `createPurchaseCheckout`: Provisioning uses it
+ * from its already-open owner/order transaction to atomically persist the immutable cash intent
+ * and Billing outbox. It never opens a transaction and never calls a payment provider.
+ */
+export async function reservePurchaseIntentOnAppTx(input: {
+  tx: AppTx;
+  identity: {
+    resolveAuthorizedContext(
+      tx: AppTx,
+      identity: { workspaceId: string; actorId: string },
+    ): Promise<{
+      actorId: string;
+      workspaceId: string;
+      role: "owner" | "member";
+    }>;
+  };
+  actor: { userId: string };
+  workspaceId: string;
+  binding: PurchaseBinding;
+  orderAuthority: PurchaseOrderAuthority;
+}) {
+  validateBinding(input.binding);
+  const context = await input.identity.resolveAuthorizedContext(input.tx, {
+    workspaceId: input.workspaceId,
+    actorId: input.actor.userId,
+  });
+  if (
+    context.workspaceId !== input.binding.workspaceId ||
+    context.actorId !== input.actor.userId ||
+    context.role !== "owner"
+  )
+    throw new BillingError(
+      "FORBIDDEN",
+      "A current workspace owner is required to reserve a purchase payment",
+    );
+
+  const approved = await input.orderAuthority.verifyPersistedOrder(input.tx, {
+    ...input.binding,
+    initiatorUserId: context.actorId,
+  });
+  if (
+    approved.verified !== true ||
+    approved.operationId !== input.binding.operationId ||
+    approved.workspaceId !== context.workspaceId ||
+    approved.orderId !== input.binding.orderId ||
+    approved.amountMinor !== input.binding.amountMinor ||
+    approved.currency !== input.binding.currency
+  )
+    throw new BillingError(
+      "FORBIDDEN",
+      "Purchase binding does not match the persisted Provisioning order",
+    );
+
+  const priorRows = await input.tx.execute(sql`
+    select id,operation_id,workspace_id,initiator_user_id,order_id,amount_minor::text,
+      currency,state,paid_minor::text,authorized_minor::text,authorization_expires_at,
+      refunded_minor::text,evidence_version,provider,provider_payment_id,updated_at
+    from billing_purchase_payments
+    where operation_id=${input.binding.operationId} or order_id=${input.binding.orderId}
+    order by operation_id for update
+  `);
+  const prior = (
+    Array.isArray(priorRows)
+      ? priorRows
+      : ((priorRows as { rows?: unknown[] }).rows ?? [])
+  )[0] as
+    | {
+        id: string;
+        operation_id: string;
+        workspace_id: string;
+        initiator_user_id: string;
+        order_id: string;
+        amount_minor: string;
+        currency: string;
+        state: PurchaseEvidence["state"];
+        paid_minor: string;
+        authorized_minor: string;
+        authorization_expires_at: Date | string | null;
+        refunded_minor: string;
+        evidence_version: number;
+        provider: string | null;
+        provider_payment_id: string | null;
+        updated_at: Date | string;
+      }
+    | undefined;
+  if (prior) {
+    if (
+      prior.operation_id !== input.binding.operationId ||
+      prior.workspace_id !== context.workspaceId ||
+      prior.initiator_user_id !== context.actorId ||
+      prior.order_id !== input.binding.orderId ||
+      prior.amount_minor !== input.binding.amountMinor ||
+      prior.currency !== input.binding.currency
+    )
+      throw new BillingError(
+        "IDEMPOTENCY_CONFLICT",
+        "Purchase operation or order is already bound to different immutable terms",
+      );
+    return {
+      operationId: prior.operation_id,
+      workspaceId: prior.workspace_id,
+      orderId: prior.order_id,
+      amountMinor: prior.amount_minor,
+      currency: prior.currency,
+      initiatorUserId: prior.initiator_user_id,
+      evidenceId: prior.id,
+      version: prior.evidence_version,
+      state: prior.state,
+      paidMinor: prior.paid_minor,
+      authorizedMinor: prior.authorized_minor,
+      authorizationExpiresAt: prior.authorization_expires_at
+        ? new Date(prior.authorization_expires_at).toISOString()
+        : null,
+      refundedMinor: prior.refunded_minor,
+      provider: prior.provider ?? "stripe",
+      providerPaymentId: prior.provider_payment_id,
+      observedAt: new Date(prior.updated_at).toISOString(),
+      replay: true as const,
+    };
+  }
+
+  const insertedRows = await input.tx.execute(sql`
+    insert into billing_purchase_payments
+      (operation_id,workspace_id,initiator_user_id,order_id,amount_minor,currency,state,checkout_intent_key)
+    values(${input.binding.operationId},${context.workspaceId},${context.actorId},
+      ${input.binding.orderId},${input.binding.amountMinor},${input.binding.currency},
+      'pending',${`purchase:${input.binding.operationId}`})
+    returning id,operation_id
+  `);
+  const inserted = (
+    Array.isArray(insertedRows)
+      ? insertedRows
+      : ((insertedRows as { rows?: unknown[] }).rows ?? [])
+  )[0] as { id: string; operation_id: string } | undefined;
+  if (!inserted)
+    throw new BillingError(
+      "IDEMPOTENCY_CONFLICT",
+      "Purchase intent could not be reserved",
+      true,
+    );
+  await input.tx.execute(sql`
+    insert into billing_provider_outbox(kind,effect_key,payload,state)
+    values('purchase_checkout_create',${`purchase:${input.binding.operationId}`},
+      ${JSON.stringify(input.binding)}::jsonb,'pending')
+    on conflict(effect_key) do nothing
+  `);
+  return {
+    ...input.binding,
+    initiatorUserId: context.actorId,
+    evidenceId: inserted.id,
+    version: 1,
+    state: "pending" as const,
+    paidMinor: "0",
+    authorizedMinor: "0",
+    authorizationExpiresAt: null,
+    refundedMinor: "0",
+    provider: "stripe",
+    providerPaymentId: null,
+    observedAt: new Date().toISOString(),
+    replay: false as const,
+  };
 }
 
 const uuid =
@@ -994,14 +1161,46 @@ export function createPurchasePaymentActions(
     const evidence = selection.evidence;
     try {
       let observed: ProviderPurchaseState;
-      try {
-        await deps.provider.capture(evidence, evidence, input.requestId);
+      if (selection.replay) {
+        // An earlier request may have reached Stripe even though the local commit did not.
+        // Retrieve this exact immutable payment intent before any retry can issue another capture.
         observed = await deps.provider.retrieve(evidence, evidence);
-      } catch (captureError) {
-        try {
+        const recovered = asEvidence(
+          evidence,
+          evidence.initiatorUserId,
+          observed,
+          evidence.version + 1,
+          now().toISOString(),
+          evidence.evidenceId,
+        );
+        if (
+          recovered.state !== "paid" ||
+          recovered.paidMinor !== evidence.amountMinor
+        ) {
+          if (
+            recovered.state !== "authorized" ||
+            recovered.authorizedMinor !== evidence.amountMinor ||
+            !recovered.authorizationExpiresAt ||
+            Date.parse(recovered.authorizationExpiresAt) <= now().getTime()
+          )
+            throw new BillingError(
+              "RECONCILIATION_PENDING",
+              "Capture retry has no exact paid effect or current full authorization",
+              true,
+            );
+          await deps.provider.capture(evidence, evidence, input.requestId);
           observed = await deps.provider.retrieve(evidence, evidence);
-        } catch {
-          throw captureError;
+        }
+      } else {
+        try {
+          await deps.provider.capture(evidence, evidence, input.requestId);
+          observed = await deps.provider.retrieve(evidence, evidence);
+        } catch (captureError) {
+          try {
+            observed = await deps.provider.retrieve(evidence, evidence);
+          } catch {
+            throw captureError;
+          }
         }
       }
       const next = asEvidence(
@@ -1022,10 +1221,36 @@ export function createPurchasePaymentActions(
         input.operationId,
         async (tx) => {
           const current = await tx.find(input.operationId);
-          if (!current || current.version !== evidence.version)
+          if (
+            !current ||
+            current.operationId !== evidence.operationId ||
+            current.workspaceId !== evidence.workspaceId ||
+            current.orderId !== evidence.orderId ||
+            current.amountMinor !== evidence.amountMinor ||
+            current.currency !== evidence.currency ||
+            current.initiatorUserId !== evidence.initiatorUserId ||
+            current.version > evidence.version
+          )
             throw new BillingError(
               "RECONCILIATION_PENDING",
-              "Capture evidence changed during settlement",
+              "Capture evidence binding changed during settlement",
+              true,
+            );
+          const persisted = asEvidence(
+            current,
+            current.initiatorUserId,
+            observed,
+            current.version + 1,
+            now().toISOString(),
+            current.evidenceId,
+          );
+          if (
+            persisted.state !== "paid" ||
+            persisted.paidMinor !== current.amountMinor
+          )
+            throw new BillingError(
+              "RECONCILIATION_PENDING",
+              "Capture is not authoritatively settled",
               true,
             );
           await tx.setEffectState(
@@ -1033,8 +1258,8 @@ export function createPurchasePaymentActions(
             input.requestId,
             "confirmed",
           );
-          await tx.save(next);
-          return next;
+          await tx.save(persisted);
+          return persisted;
         },
       );
     } catch (error) {

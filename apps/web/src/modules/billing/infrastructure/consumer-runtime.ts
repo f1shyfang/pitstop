@@ -1,9 +1,13 @@
 import "server-only";
+import { sql } from "drizzle-orm";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppTx } from "@/lib/db";
 import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
+import { assertServiceCapability } from "@/lib/jobs/service";
 import {
   type ConfiguredActionQuoteInput,
+  type ConfiguredBillingAction,
+  canonicalizeConfiguredBillingInput,
   type GenerationReservationLookup,
   issueConfiguredActionQuoteInTransaction,
   lookupGenerationReservationInTransaction,
@@ -15,6 +19,7 @@ import type {
   BillingDatabase,
   BillingTransaction,
 } from "../application/credit-ledger";
+import { createCreditLedger } from "../application/credit-ledger";
 import {
   createBillingOccupancyMediaStorageAdapter,
   createMediaQuota,
@@ -27,12 +32,18 @@ import {
 } from "../application/media-quota";
 import {
   createPublishingCapacity,
+  type OwnerSocialConnectionEvidence,
   type PublishingCapacityAuthorization,
   type PublishingCapacityDecision,
   type SocialConnectionEvidence,
 } from "../application/publishing-capacity";
+import {
+  type PurchaseBinding,
+  type PurchaseOrderAuthority,
+  reservePurchaseIntentOnAppTx,
+} from "../application/purchase-payments";
 import { resolveStorageCapForAuthorizedScope } from "../application/queries";
-import type { WorkspaceContext } from "../domain/contracts";
+import { BillingError, type WorkspaceContext } from "../domain/contracts";
 import {
   type BillingIdentityConsumerBoundary,
   createBillingIdentityRuntime,
@@ -55,6 +66,26 @@ type ServicePrincipal = {
 };
 export type BillingConsumerPrincipal = IdentityPrincipal | ServicePrincipal;
 type ConsumerTx = AppTx & BillingTransaction;
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export type CreativeBillingTerminalEvidence = {
+  operationId: string;
+  jobId: string;
+  workspaceId: string;
+  initiatorUserId: string;
+  action: "creative.static" | "creative.video";
+  provider: string;
+  providerRequestId: string;
+  providerEvidenceVersion: string;
+  /** Exact reserved credit units confirmed billable by the persisted terminal job. */
+  units: string;
+  outcome: "captured" | "released";
+  evidenceId: string;
+  authority: string;
+  leaseToken: string;
+  fenceVersion: number;
+};
 
 export type BillingConsumerRuntimeOptions = {
   identityServices?: Services;
@@ -63,11 +94,26 @@ export type BillingConsumerRuntimeOptions = {
   /** Optional test override; production defaults to Billing's approved-catalog resolver. */
   mediaQuotaEntitlements?: MediaQuotaEntitlementPort;
   /** Must read the persisted operation/provider/lease and append terminal audit on this tx. */
-  verifyAndAuditTerminalUpload: MediaQuotaEvidencePort["verifyAndAuditTerminalUpload"];
+  verifyAndAuditTerminalUpload?: MediaQuotaEvidencePort["verifyAndAuditTerminalUpload"];
   /** Must read the persisted Publishing operation/connection/lease and append audit on this tx. */
-  verifyAndAuditTerminalSocialConnection: PublishingCapacityAuthorization["verifyAndAuditTerminalSocialConnection"];
+  verifyAndAuditTerminalSocialConnection?: PublishingCapacityAuthorization["verifyAndAuditTerminalSocialConnection"];
+  verifyAndAuditOwnerSocialConnection?: NonNullable<
+    PublishingCapacityAuthorization["verifyAndAuditOwnerSocialConnection"]
+  >;
   /** Intelligence-owned persisted job/provider/lease verifier; mandatory. */
-  resolveResearchBillingEvidence: ResearchEvidenceResolver<ConsumerTx>;
+  resolveResearchBillingEvidence?: ResearchEvidenceResolver<ConsumerTx>;
+  /** Creative must reload its persisted terminal job/provider/lease proof on this exact AppTx. */
+  resolveCreativeBillingEvidence?: (
+    tx: ConsumerTx,
+    input: {
+      operationId: string;
+      jobId: string;
+      workspaceId: string;
+      initiatorUserId: string;
+      outcome: "captured" | "released";
+    },
+    capability: ServiceWorkspaceContext["service"],
+  ) => Promise<CreativeBillingTerminalEvidence | null>;
   mediaStorage?: MediaQuotaStorageAdapter;
 };
 
@@ -77,6 +123,12 @@ function unopenedDatabase(): BillingDatabase {
       throw new Error("Billing consumer ports require the caller-owned AppTx");
     },
   } as unknown as BillingDatabase;
+}
+
+function rows<T>(value: unknown): T[] {
+  return Array.isArray(value)
+    ? (value as T[])
+    : ((value as { rows?: T[] }).rows ?? []);
 }
 
 /**
@@ -91,28 +143,63 @@ export function createBillingConsumerRuntime(
     options.identity ??
     createBillingIdentityRuntime(options.identityServices).consumer;
   const authorization: BillingAuthorizationPort = identity.authorization;
+  const creditLedger = createCreditLedger(unopenedDatabase(), authorization);
   const mediaQuotaEntitlements: MediaQuotaEntitlementPort =
     options.mediaQuotaEntitlements ?? {
       resolveStorageCap: (tx, scope) =>
         resolveStorageCapForAuthorizedScope(tx, scope),
     };
-  const mediaQuota = createMediaQuota(
-    unopenedDatabase(),
-    authorization,
-    mediaQuotaEntitlements,
-    { verifyAndAuditTerminalUpload: options.verifyAndAuditTerminalUpload },
-    options.mediaStorage ?? createBillingOccupancyMediaStorageAdapter(),
-  );
-  const publishing = createPublishingCapacity({
-    ...authorization,
-    verifyAndAuditTerminalSocialConnection:
-      options.verifyAndAuditTerminalSocialConnection,
-  });
-  const research = createResearchBillingAdapter<ConsumerTx>({
-    authorization,
-    currentContext: (tx, input) => identity.resolveAuthorizedContext(tx, input),
-    resolveResearchBillingEvidence: options.resolveResearchBillingEvidence,
-  });
+  const missingVerifier = (purpose: string): never => {
+    throw new BillingError(
+      "CONFIGURATION_UNAVAILABLE",
+      `${purpose} verification is not configured`,
+      true,
+    );
+  };
+  let mediaQuotaInstance: ReturnType<typeof createMediaQuota> | undefined;
+  const mediaQuota = () =>
+    (mediaQuotaInstance ??= createMediaQuota(
+      unopenedDatabase(),
+      authorization,
+      mediaQuotaEntitlements,
+      {
+        verifyAndAuditTerminalUpload: (...args) =>
+          options.verifyAndAuditTerminalUpload
+            ? options.verifyAndAuditTerminalUpload(...args)
+            : missingVerifier("Creative upload terminal"),
+      },
+      options.mediaStorage ?? createBillingOccupancyMediaStorageAdapter(),
+    ));
+  let publishingInstance:
+    | ReturnType<typeof createPublishingCapacity>
+    | undefined;
+  const publishing = () =>
+    (publishingInstance ??= createPublishingCapacity({
+      ...authorization,
+      verifyAndAuditTerminalSocialConnection: (...args) =>
+        options.verifyAndAuditTerminalSocialConnection
+          ? options.verifyAndAuditTerminalSocialConnection(...args)
+          : missingVerifier("Publishing terminal"),
+      verifyAndAuditOwnerSocialConnection: (...args) =>
+        options.verifyAndAuditOwnerSocialConnection
+          ? options.verifyAndAuditOwnerSocialConnection(...args)
+          : missingVerifier("Publishing OAuth"),
+    }));
+  let researchInstance:
+    | ReturnType<typeof createResearchBillingAdapter<ConsumerTx>>
+    | undefined;
+  const research = () => {
+    if (!options.resolveResearchBillingEvidence)
+      return missingVerifier("Research usage");
+    if (researchInstance) return researchInstance;
+    researchInstance = createResearchBillingAdapter<ConsumerTx>({
+      authorization,
+      currentContext: (tx, input) =>
+        identity.resolveAuthorizedContext(tx, input),
+      resolveResearchBillingEvidence: options.resolveResearchBillingEvidence,
+    });
+    return researchInstance;
+  };
 
   async function resolveContext(
     tx: ConsumerTx,
@@ -124,6 +211,95 @@ export function createBillingConsumerRuntime(
         actorId: principal.actor.userId,
       });
     return identity.resolveServiceContext(tx, principal.context);
+  }
+
+  async function settleCreative(
+    tx: ConsumerTx,
+    principal: ServicePrincipal,
+    input: { operationId: string; jobId: string },
+    outcome: "captured" | "released",
+  ) {
+    if (!UUID.test(input.operationId) || !UUID.test(input.jobId))
+      throw new BillingError(
+        "INVALID_INPUT",
+        "Creative settlement identifiers are invalid",
+      );
+    assertServiceCapability(principal.context.service, "creative.jobs.run");
+    if (!options.resolveCreativeBillingEvidence)
+      return missingVerifier("Creative generation terminal");
+    const evidence = await options.resolveCreativeBillingEvidence(
+      tx,
+      {
+        operationId: input.operationId,
+        jobId: input.jobId,
+        workspaceId: principal.context.workspaceId,
+        initiatorUserId: principal.context.initiatorUserId,
+        outcome,
+      },
+      principal.context.service,
+    );
+    if (
+      !evidence ||
+      evidence.operationId !== input.operationId ||
+      evidence.jobId !== input.jobId ||
+      evidence.workspaceId !== principal.context.workspaceId ||
+      evidence.initiatorUserId !== principal.context.initiatorUserId ||
+      !evidence.provider ||
+      !evidence.providerRequestId ||
+      !evidence.providerEvidenceVersion ||
+      !/^(0|[1-9]\d{0,15})$/.test(evidence.units) ||
+      evidence.outcome !== outcome ||
+      !evidence.evidenceId ||
+      !evidence.authority ||
+      !evidence.leaseToken ||
+      !Number.isSafeInteger(evidence.fenceVersion) ||
+      evidence.fenceVersion < 1
+    )
+      throw new BillingError(
+        "FORBIDDEN",
+        "Creative terminal proof does not match its persisted job and service scope",
+      );
+    const operation = rows<{
+      account_id: string;
+      workspace_id: string;
+      actor_id: string;
+      action: string;
+      units: string;
+    }>(
+      await tx.execute(sql`
+        select account_id,workspace_id,actor_id,action,units::text
+        from billing_operations where id=${input.operationId} for update
+      `),
+    )[0];
+    if (
+      !operation ||
+      operation.workspace_id !== evidence.workspaceId ||
+      operation.actor_id !== evidence.initiatorUserId ||
+      !["creative.static", "creative.video"].includes(operation.action) ||
+      evidence.action !== operation.action ||
+      evidence.units !== operation.units
+    )
+      throw new BillingError(
+        "FORBIDDEN",
+        "Creative reservation binding is unavailable",
+      );
+    const verifiedScope = {
+      accountId: operation.account_id,
+      workspaceId: operation.workspace_id,
+    };
+    return outcome === "captured"
+      ? creditLedger.captureInTransaction(
+          tx,
+          input.operationId,
+          { evidenceId: evidence.evidenceId, authority: evidence.authority },
+          verifiedScope,
+        )
+      : creditLedger.releaseInTransaction(
+          tx,
+          input.operationId,
+          { evidenceId: evidence.evidenceId, authority: evidence.authority },
+          verifiedScope,
+        );
   }
 
   return {
@@ -140,6 +316,90 @@ export function createBillingConsumerRuntime(
         await resolveContext(tx, principal),
         input,
       ),
+
+    /** Transaction-aware Creative generation facade. Its operation ID is Billing's persisted
+     * reservation ID; every method uses the same AppTx supplied by Creative. */
+    generation: {
+      quote: async (
+        tx: ConsumerTx,
+        principal: BillingConsumerPrincipal,
+        input: ConfiguredActionQuoteInput,
+      ) =>
+        issueConfiguredActionQuoteInTransaction(
+          tx,
+          authorization,
+          await resolveContext(tx, principal),
+          input,
+        ),
+      reserve: async (
+        tx: ConsumerTx,
+        principal: IdentityPrincipal,
+        input: {
+          action: Extract<
+            ConfiguredBillingAction,
+            "creative.static" | "creative.video"
+          >;
+          quoteId: string;
+          inputs: Record<string, unknown>;
+          idempotencyKey: string;
+        },
+      ) => {
+        const context = await resolveContext(tx, principal);
+        if (!UUID.test(input.quoteId))
+          throw new BillingError(
+            "INVALID_INPUT",
+            "Generation quote identifier is invalid",
+          );
+        if (!/^[a-zA-Z0-9:_-]{16,128}$/.test(input.idempotencyKey))
+          throw new BillingError(
+            "INVALID_INPUT",
+            "Generation idempotency key is invalid",
+          );
+        const quote = rows<{ action: string; units: string }>(
+          await tx.execute(sql`
+            select action,units::text from billing_quotes where id=${input.quoteId}
+          `),
+        )[0];
+        if (!quote || quote.action !== input.action)
+          throw new BillingError(
+            "RECONCILIATION_PENDING",
+            "Generation quote is unavailable",
+          );
+        return creditLedger.reserveInTransaction(tx, context, {
+          action: input.action,
+          quoteId: input.quoteId,
+          canonicalPayload: canonicalizeConfiguredBillingInput(input.inputs),
+          idempotencyKey: input.idempotencyKey,
+          cost: BigInt(quote.units),
+        });
+      },
+      lookup: async (
+        tx: ConsumerTx,
+        principal: IdentityPrincipal,
+        operationId: string,
+      ): Promise<GenerationReservationLookup | null> => {
+        const context = await identity.resolveLookupContext(tx, {
+          workspaceId: principal.workspaceId,
+          actorId: principal.actor.userId,
+        });
+        return lookupGenerationReservationInTransaction(
+          tx,
+          identity.operationLookupAuthorization as WorkspaceOperationLookupAuthorization,
+          context,
+          operationId,
+        );
+      },
+      capture: (
+        tx: ConsumerTx,
+        principal: ServicePrincipal,
+        input: { operationId: string; jobId: string },
+      ) => settleCreative(tx, principal, input, "captured"),
+      release: (
+        tx: ConsumerTx,
+        principal: ServicePrincipal,
+        input: { operationId: string; jobId: string },
+      ) => settleCreative(tx, principal, input, "released"),
+    },
 
     lookupGenerationReservation: async (
       tx: ConsumerTx,
@@ -158,6 +418,26 @@ export function createBillingConsumerRuntime(
       );
     },
 
+    /**
+     * Provisioning calls this inside its current owner/order AppTx. Identity rechecks the current
+     * membership and role on that same transaction; the persisted-order verifier must read and
+     * bind the actual order there. This inserts Billing intent + outbox only, with no provider IO.
+     */
+    reservePurchaseIntentOnAppTx: (
+      tx: ConsumerTx,
+      principal: IdentityPrincipal,
+      binding: PurchaseBinding,
+      orderAuthority: PurchaseOrderAuthority,
+    ) =>
+      reservePurchaseIntentOnAppTx({
+        tx,
+        identity,
+        actor: principal.actor,
+        workspaceId: principal.workspaceId,
+        binding,
+        orderAuthority,
+      }),
+
     analyticsEntitlement: async (
       tx: ConsumerTx,
       principal: BillingConsumerPrincipal,
@@ -175,7 +455,7 @@ export function createBillingConsumerRuntime(
         command: Omit<MediaQuotaReserveCommand, "workspaceId" | "actorId">,
       ): Promise<{ id: string }> => {
         const context = await resolveContext(tx, principal);
-        return mediaQuota.reserveInTransaction(tx, context, command);
+        return mediaQuota().reserveInTransaction(tx, context, command);
       },
       commit: async (
         tx: ConsumerTx,
@@ -183,7 +463,7 @@ export function createBillingConsumerRuntime(
         reservationId: string,
         actualBytes: bigint | number | string,
       ): Promise<void> =>
-        mediaQuota.commitInTransaction(
+        mediaQuota().commitInTransaction(
           tx,
           await resolveContext(tx, principal),
           reservationId,
@@ -194,7 +474,7 @@ export function createBillingConsumerRuntime(
         principal: BillingConsumerPrincipal,
         reservationId: string,
       ): Promise<void> =>
-        mediaQuota.releaseInTransaction(
+        mediaQuota().releaseInTransaction(
           tx,
           await resolveContext(tx, principal),
           reservationId,
@@ -204,7 +484,7 @@ export function createBillingConsumerRuntime(
         principal: BillingConsumerPrincipal,
         reservationId: string,
       ): Promise<MediaQuotaReservation | null> =>
-        mediaQuota.lookupInTransaction(
+        mediaQuota().lookupInTransaction(
           tx,
           await resolveContext(tx, principal),
           reservationId,
@@ -213,7 +493,7 @@ export function createBillingConsumerRuntime(
         tx: ConsumerTx,
         facts: VerifiedUploadFacts,
       ): Promise<void> =>
-        mediaQuota.reconcileVerifiedUploadInTransaction(tx, facts),
+        mediaQuota().reconcileVerifiedUploadInTransaction(tx, facts),
     },
 
     publishing: {
@@ -221,7 +501,7 @@ export function createBillingConsumerRuntime(
         tx: ConsumerTx,
         principal: BillingConsumerPrincipal,
       ): Promise<PublishingCapacityDecision> =>
-        publishing.requirePublishingEntitlementInTransaction(
+        publishing().requirePublishingEntitlementInTransaction(
           tx,
           await resolveContext(tx, principal),
         ),
@@ -230,7 +510,7 @@ export function createBillingConsumerRuntime(
         principal: BillingConsumerPrincipal,
         input: { connectionId: string; reservationKey: string },
       ) =>
-        publishing.reserveSocialConnectionInTransaction(
+        publishing().reserveSocialConnectionInTransaction(
           tx,
           await resolveContext(tx, principal),
           input,
@@ -239,27 +519,65 @@ export function createBillingConsumerRuntime(
         tx: ConsumerTx,
         evidence: SocialConnectionEvidence,
       ): Promise<void> =>
-        publishing.confirmSocialConnectionInTransaction(tx, evidence),
+        publishing().confirmSocialConnectionInTransaction(tx, evidence),
       failConnection: (
         tx: ConsumerTx,
         evidence: SocialConnectionEvidence,
       ): Promise<void> =>
-        publishing.definitiveSocialConnectionFailureInTransaction(tx, evidence),
+        publishing().definitiveSocialConnectionFailureInTransaction(
+          tx,
+          evidence,
+        ),
       releaseConnection: (
         tx: ConsumerTx,
         evidence: SocialConnectionEvidence,
       ): Promise<void> =>
-        publishing.releaseSocialConnectionInTransaction(tx, evidence),
+        publishing().releaseSocialConnectionInTransaction(tx, evidence),
+      confirmOwnerConnection: async (
+        tx: ConsumerTx,
+        principal: IdentityPrincipal,
+        evidence: OwnerSocialConnectionEvidence,
+      ): Promise<void> =>
+        publishing().confirmOwnerSocialConnectionInTransaction(
+          tx,
+          await resolveContext(tx, principal),
+          evidence,
+        ),
+      failOwnerConnection: async (
+        tx: ConsumerTx,
+        principal: IdentityPrincipal,
+        evidence: OwnerSocialConnectionEvidence,
+      ): Promise<void> =>
+        publishing().failOwnerSocialConnectionInTransaction(
+          tx,
+          await resolveContext(tx, principal),
+          evidence,
+        ),
+      releaseOwnerConnection: async (
+        tx: ConsumerTx,
+        principal: IdentityPrincipal,
+        evidence: OwnerSocialConnectionEvidence,
+      ): Promise<void> =>
+        publishing().releaseOwnerSocialConnectionInTransaction(
+          tx,
+          await resolveContext(tx, principal),
+          evidence,
+        ),
     },
 
-    research,
+    get research() {
+      return research();
+    },
     researchForService: (serviceContext: ServiceWorkspaceContext) =>
       createServiceResearchBillingAdapter<ConsumerTx>({
         authorization,
         serviceContext,
         resolveServiceContext: (tx, context) =>
           identity.resolveServiceContext(tx, context),
-        resolveResearchBillingEvidence: options.resolveResearchBillingEvidence,
+        resolveResearchBillingEvidence: (...args) =>
+          options.resolveResearchBillingEvidence
+            ? options.resolveResearchBillingEvidence(...args)
+            : missingVerifier("Research usage"),
       }),
   };
 }
