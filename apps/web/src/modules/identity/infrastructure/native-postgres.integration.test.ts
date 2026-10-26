@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { IdentityError } from "@/lib/api/errors";
 import { appendAudit, appendAuditReturningId } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
@@ -13,6 +13,7 @@ import {
   requireServiceCapability,
   requireServiceWorkspaceInTransaction,
   serviceCapabilityForCli,
+  tryWithServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
 import {
   bootstrapWithDb,
@@ -1231,6 +1232,82 @@ const native = describe.skipIf(!connectionString)(
           ),
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
       } finally {
+        if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+        else process.env.INTERNAL_JOB_TOKEN = previousToken;
+        if (previousScopes === undefined)
+          delete process.env.INTERNAL_JOB_SCOPES;
+        else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+      }
+    });
+
+    it("skips a busy workspace before release and reauthorizes after unlock", async () => {
+      const previousToken = process.env.INTERNAL_JOB_TOKEN;
+      const previousScopes = process.env.INTERNAL_JOB_SCOPES;
+      const token = "native-skip-locked-service-token-0123456789";
+      process.env.INTERNAL_JOB_TOKEN = token;
+      process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
+      const capability = requireServiceCapability(
+        new Request("https://app.test/api/internal", {
+          headers: { authorization: `Bearer ${token}` },
+        }),
+        "identity.jobs.run",
+      );
+      const actor = {
+        userId: userId(owner),
+        clerkUserId: "user_owner_test",
+        sessionId: "session_test",
+      } as Actor;
+      const workspace = await createWorkspaceWithDb(serviceDbOne, actor, {
+        name: "Service skip locked workspace",
+        operationId: "30000000-0000-4000-8000-000000000101",
+      });
+      let releaseHolder!: () => void;
+      let signalHeld!: () => void;
+      const held = new Promise<void>((resolve) => {
+        signalHeld = resolve;
+      });
+      const release = new Promise<void>((resolve) => {
+        releaseHolder = resolve;
+      });
+      let holderReleased = false;
+      const holder = (async () => {
+        await serviceClientOne.begin(async (tx) => {
+          await tx`select id from identity_workspaces where id=${workspace.id} for update`;
+          signalHeld();
+          await release;
+        });
+        holderReleased = true;
+      })();
+      try {
+        await held;
+        const callback = vi.fn(
+          async (_tx: AppTx, ctx: { role: string }) => ctx.role,
+        );
+        const skipped = await tryWithServiceWorkspaceMutation(
+          serviceDbTwo,
+          capability,
+          { workspaceId: workspace.id, initiatorUserId: owner },
+          "owner",
+          callback,
+        );
+        expect(skipped).toBeUndefined();
+        expect(holderReleased).toBe(false);
+        expect(callback).not.toHaveBeenCalled();
+
+        releaseHolder();
+        await holder;
+        const afterUnlock = await tryWithServiceWorkspaceMutation(
+          serviceDbTwo,
+          capability,
+          { workspaceId: workspace.id, initiatorUserId: owner },
+          "owner",
+          async (_tx, context) => context.role,
+        );
+        expect(afterUnlock).toBe("owner");
+        expect(holderReleased).toBe(true);
+      } finally {
+        releaseHolder();
+        await holder;
         if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
         else process.env.INTERNAL_JOB_TOKEN = previousToken;
         if (previousScopes === undefined)
