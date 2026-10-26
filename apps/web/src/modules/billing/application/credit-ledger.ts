@@ -232,90 +232,116 @@ export function createCreditLedger(
     target: "captured" | "released",
     evidence: { evidenceId: string; authority: string },
   ) {
+    return db.transaction((tx) =>
+      settleInTransaction(tx, operationId, target, evidence),
+    );
+  }
+
+  async function settleInTransaction(
+    tx: BillingTransaction,
+    operationId: string,
+    target: "captured" | "released",
+    evidence: { evidenceId: string; authority: string },
+    verifiedScope?: {
+      accountId: string;
+      workspaceId: string;
+      actorId?: string;
+      action?: string;
+      units?: string;
+    },
+  ) {
     if (
       !/^[a-zA-Z0-9:_-]{8,180}$/.test(evidence.evidenceId) ||
       !evidence.authority
     )
       throw new BillingError("INVALID_INPUT", "Settlement evidence is invalid");
-    return db.transaction(async (tx) => {
-      const scope = await authorization.authorizeSettlement(tx, {
+    const scope =
+      verifiedScope ??
+      (await authorization.authorizeSettlement(tx, {
         operationId,
         outcome: target,
         evidenceId: evidence.evidenceId,
         authority: evidence.authority,
-      });
+      }));
+    await tx.execute(
+      sql`select id from billing_accounts where id=${scope.accountId} for update`,
+    );
+    const op = rows<{
+      id: string;
+      account_id: string;
+      workspace_id: string;
+      actor_id: string;
+      action: string;
+      units: string;
+      state: string;
+    }>(
       await tx.execute(
-        sql`select id from billing_accounts where id=${scope.accountId} for update`,
+        sql`select id, account_id, workspace_id, actor_id, action, units::text, state from billing_operations where id=${operationId} for update`,
+      ),
+    )[0];
+    if (
+      !op ||
+      op.account_id !== scope.accountId ||
+      op.workspace_id !== scope.workspaceId ||
+      (verifiedScope?.actorId !== undefined &&
+        op.actor_id !== verifiedScope.actorId) ||
+      (verifiedScope?.action !== undefined &&
+        op.action !== verifiedScope.action) ||
+      (verifiedScope?.units !== undefined && op.units !== verifiedScope.units)
+    )
+      throw new BillingError("FORBIDDEN", "Reservation is unavailable");
+    if (op.state === target)
+      return { operationId, state: target, replay: true };
+    if (op.state !== "reserved")
+      throw new BillingError(
+        "RECONCILIATION_PENDING",
+        "Reservation is no longer settleable",
       );
-      const op = rows<{
-        id: string;
-        account_id: string;
-        workspace_id: string;
-        state: string;
-      }>(
-        await tx.execute(
-          sql`select id, account_id, workspace_id, state from billing_operations where id=${operationId} for update`,
-        ),
-      )[0];
-      if (
-        !op ||
-        op.account_id !== scope.accountId ||
-        op.workspace_id !== scope.workspaceId
-      )
-        throw new BillingError("FORBIDDEN", "Reservation is unavailable");
-      if (op.state === target)
-        return { operationId, state: target, replay: true };
-      if (op.state !== "reserved")
-        throw new BillingError(
-          "RECONCILIATION_PENDING",
-          "Reservation is no longer settleable",
-        );
-      const allocations = rows<{
-        lot_id: string;
-        units: string;
-        expires_at: Date | string | null;
-      }>(
-        await tx.execute(sql`
+    const allocations = rows<{
+      lot_id: string;
+      units: string;
+      expires_at: Date | string | null;
+    }>(
+      await tx.execute(sql`
         select a.lot_id, a.units::text, l.expires_at from billing_allocations a join billing_credit_lots l on l.id=a.lot_id
         where a.operation_id=${operationId} and a.state='reserved' order by l.expires_at asc nulls last, l.id asc for update of l`),
-      );
-      for (const allocation of allocations) {
-        const units = BigInt(allocation.units).toString();
-        if (target === "captured") {
-          await tx.execute(
-            sql`update billing_credit_lots set reserved=reserved-${units}, captured=captured+${units} where id=${allocation.lot_id}`,
-          );
-          await tx.execute(
-            sql`update billing_allocations set state='captured' where operation_id=${operationId} and lot_id=${allocation.lot_id}`,
-          );
-        } else if (
-          allocation.expires_at &&
-          new Date(allocation.expires_at).getTime() <= Date.now()
-        ) {
-          await tx.execute(
-            sql`update billing_credit_lots set reserved=reserved-${units}, expired=expired+${units} where id=${allocation.lot_id}`,
-          );
-          await tx.execute(
-            sql`update billing_allocations set state='expired' where operation_id=${operationId} and lot_id=${allocation.lot_id}`,
-          );
-        } else {
-          await tx.execute(
-            sql`update billing_credit_lots set reserved=reserved-${units}, available=available+${units} where id=${allocation.lot_id}`,
-          );
-          await tx.execute(
-            sql`update billing_allocations set state='released' where operation_id=${operationId} and lot_id=${allocation.lot_id}`,
-          );
-        }
-        const sourceKey = `${evidence.evidenceId}:${allocation.lot_id}`;
+    );
+    for (const allocation of allocations) {
+      const units = BigInt(allocation.units).toString();
+      if (target === "captured") {
         await tx.execute(
-          sql`insert into billing_ledger(account_id,workspace_id,operation_id,lot_id,event_kind,source_key,units) values(${scope.accountId},${scope.workspaceId},${operationId},${allocation.lot_id},${target},${sourceKey},${units}) on conflict(account_id,event_kind,source_key) do nothing`,
+          sql`update billing_credit_lots set reserved=reserved-${units}, captured=captured+${units} where id=${allocation.lot_id}`,
+        );
+        await tx.execute(
+          sql`update billing_allocations set state='captured' where operation_id=${operationId} and lot_id=${allocation.lot_id}`,
+        );
+      } else if (
+        allocation.expires_at &&
+        new Date(allocation.expires_at).getTime() <= Date.now()
+      ) {
+        await tx.execute(
+          sql`update billing_credit_lots set reserved=reserved-${units}, expired=expired+${units} where id=${allocation.lot_id}`,
+        );
+        await tx.execute(
+          sql`update billing_allocations set state='expired' where operation_id=${operationId} and lot_id=${allocation.lot_id}`,
+        );
+      } else {
+        await tx.execute(
+          sql`update billing_credit_lots set reserved=reserved-${units}, available=available+${units} where id=${allocation.lot_id}`,
+        );
+        await tx.execute(
+          sql`update billing_allocations set state='released' where operation_id=${operationId} and lot_id=${allocation.lot_id}`,
         );
       }
+      const sourceKey = `${evidence.evidenceId}:${allocation.lot_id}`;
       await tx.execute(
-        sql`update billing_operations set state=${target}, evidence_version=evidence_version+1, updated_at=now() where id=${operationId}`,
+        sql`insert into billing_ledger(account_id,workspace_id,operation_id,lot_id,event_kind,source_key,units) values(${scope.accountId},${scope.workspaceId},${operationId},${allocation.lot_id},${target},${sourceKey},${units}) on conflict(account_id,event_kind,source_key) do nothing`,
       );
-      return { operationId, state: target, replay: false };
-    });
+    }
+    await tx.execute(
+      sql`update billing_operations set state=${target}, evidence_version=evidence_version+1, updated_at=now() where id=${operationId}`,
+    );
+    return { operationId, state: target, replay: false };
   }
 
   return {
@@ -329,6 +355,20 @@ export function createCreditLedger(
       operationId: string,
       trustedFailureEvidence: { evidenceId: string; authority: string },
     ) => settle(operationId, "released", trustedFailureEvidence),
+    captureInTransaction: (
+      tx: BillingTransaction,
+      operationId: string,
+      evidence: { evidenceId: string; authority: string },
+      verifiedScope: { accountId: string; workspaceId: string },
+    ) =>
+      settleInTransaction(tx, operationId, "captured", evidence, verifiedScope),
+    releaseInTransaction: (
+      tx: BillingTransaction,
+      operationId: string,
+      evidence: { evidenceId: string; authority: string },
+      verifiedScope: { accountId: string; workspaceId: string },
+    ) =>
+      settleInTransaction(tx, operationId, "released", evidence, verifiedScope),
   };
 }
 
