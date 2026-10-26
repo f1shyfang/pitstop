@@ -93,6 +93,8 @@ export type AdvertisingServerDependencies = {
   credentials: ProviderCredentialResolver;
   planning: AdvertisingDependencyPolicy;
   billing: AdvertisingDependencyPolicy;
+  /** True only when the provider is composed with a workspace-safe private image reader. */
+  imageUploadReady?: boolean;
   listCandidates?: (limit: number, now: Date) => Promise<AdvertisingJobCandidate[]>;
   withServiceMutation?: typeof withServiceWorkspaceMutation;
   now?: () => Date;
@@ -307,9 +309,51 @@ function makeAuthorizer(
       const [operation] = await tx.select().from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, input.operationId), eq(advertisingOperations.actorId, input.actorId))).limit(1);
       if (!connection || !operation || account.state !== "connected" || connection.state !== "connected" || account.revision !== input.accountRevision || connection.revision !== input.connectionRevision) return null;
       if (!(await assetsReadyInTransaction(tx, deps.creativeAssets, { ...operation, snapshot: input.snapshot, kind: operation.kind, steps: [] } as unknown as RunnerOperation))) return null;
-      return { accountId: account.id, secretRef: connection.secretRef, planningReference: campaign.planningReference, planningVersion: campaign.planningVersion };
+      const caps = account.capabilities;
+      const trafficOptimizationGoal = typeof caps.trafficOptimizationGoal === "string" ? caps.trafficOptimizationGoal : null;
+      const trafficBillingEvent = typeof caps.trafficBillingEvent === "string" ? caps.trafficBillingEvent : null;
+      const minimumDailyMinor = typeof caps.minimumDailyMinor === "string" ? caps.minimumDailyMinor : null;
+      const minimumLifetimeMinor = typeof caps.minimumLifetimeMinor === "string" ? caps.minimumLifetimeMinor : null;
+      const maximumBudgetMinor = typeof caps.maximumBudgetMinor === "string" ? caps.maximumBudgetMinor : null;
+      const amountMinor = campaign.amountMinor?.toString() ?? null;
+      const minimum = campaign.budgetMode === "daily" ? minimumDailyMinor : campaign.budgetMode === "lifetime" ? minimumLifetimeMinor : null;
+      if (!amountMinor || !minimum || !maximumBudgetMinor || !/^\d+$/.test(amountMinor) || !/^\d+$/.test(minimum) || !/^\d+$/.test(maximumBudgetMinor)) return null;
+      try {
+        const amount = BigInt(amountMinor);
+        if (amount < BigInt(minimum) || amount > BigInt(maximumBudgetMinor)) return null;
+      } catch { return null; }
+      if (!trafficOptimizationGoal || !trafficBillingEvent || campaign.currency !== account.currency || campaign.displayTimezone !== account.providerTimezone) return null;
+      const campaignStart = campaign.startsAt?.toISOString() ?? null;
+      const campaignEnd = campaign.endsAt?.toISOString() ?? null;
+      const nowMs = (deps.now ?? (() => new Date()))().getTime();
+      if (!campaignStart || !campaignEnd || Date.parse(campaignStart) <= nowMs || Date.parse(campaignEnd) <= nowMs) return null;
+      let validationSnapshot: CampaignSnapshot | null = null;
+      if (operation.kind === "create_paused") {
+        const snapshot = input.snapshot as CampaignSnapshot;
+        if (campaign.lifecycle !== "submitting" || snapshot.campaign.revision !== campaign.revision || snapshot.campaign.accountId !== account.id ||
+          snapshot.campaign.name !== campaign.name || snapshot.campaign.objective !== campaign.objective || snapshot.campaign.budgetMode !== campaign.budgetMode ||
+          snapshot.campaign.amountMinor !== amountMinor || snapshot.campaign.currency !== campaign.currency || snapshot.campaign.startsAt !== campaignStart ||
+          snapshot.campaign.endsAt !== campaignEnd || snapshot.campaign.timezone !== campaign.displayTimezone ||
+          snapshot.account.currency !== account.currency || snapshot.account.timezone !== account.providerTimezone ||
+          snapshot.account.trafficOptimizationGoal !== trafficOptimizationGoal || snapshot.account.trafficBillingEvent !== trafficBillingEvent) return null;
+        validationSnapshot = { ...snapshot, account: { ...snapshot.account, minimumDailyMinor, minimumLifetimeMinor, maximumBudgetMinor } } as CampaignSnapshot;
+      } else {
+        const expected = expectedHierarchyFor({ ...operation, snapshot: input.snapshot } as unknown as RunnerOperation);
+        if (!expected || campaign.lifecycle !== "accepted" || expected.accountLocalId !== account.id || expected.accountId !== account.externalAccountId ||
+          expected.campaignObjective !== campaign.objective || expected.currency !== campaign.currency || expected.timezone !== campaign.displayTimezone ||
+          expected.budgetMode !== campaign.budgetMode || expected.amountMinor !== amountMinor || expected.startsAt !== campaignStart || expected.endsAt !== campaignEnd ||
+          expected.adSets.some((set) => set.optimizationGoal !== trafficOptimizationGoal || set.billingEvent !== trafficBillingEvent)) return null;
+      }
+      return { accountId: account.id, secretRef: connection.secretRef, planningReference: campaign.planningReference, planningVersion: campaign.planningVersion, validationSnapshot };
     });
     if (!local?.secretRef) return { allowed: false, safeReason: "Secure Meta credential access is unavailable." };
+    if (input.snapshot && (input.snapshot as CampaignSnapshot).schemaVersion === 1) {
+      const snapshot = input.snapshot as CampaignSnapshot;
+      if (snapshot.adSets.some((set) => set.ads.some((ad) => ad.creativeAsset)) && deps.imageUploadReady !== true)
+        return { allowed: false, safeReason: "Private Creative image delivery is unavailable; no provider object was created." };
+      const issues = await deps.provider.preflight(local.validationSnapshot ?? snapshot);
+      if (issues.length) return { allowed: false, safeReason: issues[0]?.message ?? "Fresh Meta schedule or account limits failed." };
+    }
     const dependencyVersions = input.dependencyVersions ?? {};
     if (local.planningReference !== null) {
       const reviewed = dependencyVersions.planning;
@@ -337,20 +381,21 @@ function makeRunnerInput(
   return {
     repository: makeRepository(deps, capability, job),
     provider: deps.provider,
-    dispatchContext: (operation) => ({
+    dispatchContext: (operation, signal) => ({
       workspaceId: operation.workspaceId,
       initiatorUserId: operation.actorId,
       operationId: operation.id,
       serviceCapability: capability,
+      signal,
     } satisfies ProviderDispatchContext),
     authorize: makeAuthorizer(deps, capability, job),
     workerId: deps.workerId?.() ?? randomUUID(),
     now: deps.now,
-    verifyPaused: async ({ provider, token, snapshot, dependencyVersions, providerIds }) => {
+    verifyPaused: async ({ provider, token, snapshot, dependencyVersions, providerIds, signal }) => {
       try {
         const resolved = providerImageSnapshot(snapshot, providerIds);
         const expected = buildExpectedRemoteHierarchy(resolved, providerIds, dependencyStrings(dependencyVersions));
-        const inspected = await provider.inspectHierarchy(token, expected);
+        const inspected = await provider.inspectHierarchy(token, expected, undefined, signal);
         const expectedSets = expected.adSets.map((set) => set.id).sort();
         const expectedAds = expected.adSets.flatMap((set) => set.ads.map((ad) => ad.id)).sort();
         const matches = inspected.complete && inspected.blockers.length === 0 && inspected.campaignStatus === "PAUSED" && inspected.fingerprint !== null && inspected.membership !== null && JSON.stringify([...inspected.membership.adSetIds].sort()) === JSON.stringify(expectedSets) && JSON.stringify([...inspected.membership.adIds].sort()) === JSON.stringify(expectedAds);
@@ -359,29 +404,39 @@ function makeRunnerInput(
         return { confirmedPaused: false, safeReason: "Exact paused hierarchy verification is unavailable." };
       }
     },
-    verifyActivation: async ({ operation, provider, token, completedStepOrdinals, nextStep }) => {
-      const expected = expectedHierarchyFor(operation);
-      if (!expected) return { eligible: false, safeReason: "Activation review hierarchy is unavailable." };
-      const statuses = activationStatuses(expected, completedStepOrdinals, operation);
-      const inspected = await provider.inspectHierarchy(token, expected, statuses);
-      const exact = inspected.complete && inspected.blockers.length === 0 && inspected.campaignStatus === "PAUSED" && inspected.membership !== null;
-      const campaignLastReady = nextStep.kind !== "activate_campaign" || completedStepOrdinals.length === operation.steps.length - 1;
-      return { eligible: exact && campaignLastReady, safeReason: "Fresh complete hierarchy, child status and campaign paused checks did not pass.", evidence: { observedAt: inspected.observedAt, fingerprint: inspected.fingerprint, blockers: inspected.blockers, beforeOrdinal: nextStep.ordinal } };
+    verifyActivation: async ({ operation, provider, token, completedStepOrdinals, nextStep, signal }) => {
+      try {
+        const expected = expectedHierarchyFor(operation);
+        if (!expected) return { eligible: false, safeReason: "Activation review hierarchy is unavailable." };
+        const statuses = activationStatuses(expected, completedStepOrdinals, operation);
+        const inspected = await provider.inspectHierarchy(token, expected, statuses, signal);
+        const exact = inspected.complete && inspected.blockers.length === 0 && inspected.campaignStatus === "PAUSED" && inspected.membership !== null;
+        const campaignLastReady = nextStep.kind !== "activate_campaign" || completedStepOrdinals.length === operation.steps.length - 1;
+        return { eligible: exact && campaignLastReady, safeReason: "Fresh complete hierarchy, child status and campaign paused checks did not pass.", evidence: { observedAt: inspected.observedAt, fingerprint: inspected.fingerprint, blockers: inspected.blockers, beforeOrdinal: nextStep.ordinal } };
+      } catch {
+        return { eligible: false, safeReason: "Fresh complete hierarchy verification did not finish within the worker deadline." };
+      }
     },
-    verifyActivated: async ({ operation, provider, token }) => {
-      const expected = expectedHierarchyFor(operation);
-      if (!expected) return { confirmedActive: false, safeReason: "Activation review hierarchy is unavailable." };
-      const statuses: ExpectedHierarchyStatuses = { campaign: "ACTIVE", adSets: Object.fromEntries(expected.adSets.map((set) => [set.id, "ACTIVE"])), ads: Object.fromEntries(expected.adSets.flatMap((set) => set.ads.map((ad) => [ad.id, "ACTIVE"]))) };
-      const inspected = await provider.inspectHierarchy(token, expected, statuses);
-      const complete = inspected.complete && inspected.blockers.length === 0 && inspected.campaignStatus === "ACTIVE" && inspected.membership !== null;
-      return { confirmedActive: complete, safeReason: complete ? undefined : "Complete exact ACTIVE hierarchy readback is unavailable.", evidence: { observedAt: inspected.observedAt, fingerprint: inspected.fingerprint, blockers: inspected.blockers } };
+    verifyActivated: async ({ operation, provider, token, signal }) => {
+      try {
+        const expected = expectedHierarchyFor(operation);
+        if (!expected) return { confirmedActive: false, safeReason: "Activation review hierarchy is unavailable." };
+        const statuses: ExpectedHierarchyStatuses = { campaign: "ACTIVE", adSets: Object.fromEntries(expected.adSets.map((set) => [set.id, "ACTIVE"])), ads: Object.fromEntries(expected.adSets.flatMap((set) => set.ads.map((ad) => [ad.id, "ACTIVE"]))) };
+        const inspected = await provider.inspectHierarchy(token, expected, statuses, signal);
+        const complete = inspected.complete && inspected.blockers.length === 0 && inspected.campaignStatus === "ACTIVE" && inspected.membership !== null;
+        return { confirmedActive: complete, safeReason: complete ? undefined : "Complete exact ACTIVE hierarchy readback is unavailable.", evidence: { observedAt: inspected.observedAt, fingerprint: inspected.fingerprint, blockers: inspected.blockers } };
+      } catch {
+        return { confirmedActive: false, safeReason: "Complete exact ACTIVE hierarchy readback did not finish within the worker deadline." };
+      }
     },
-    reconcile: async ({ operation, provider, token }) => {
+    reconcile: async ({ operation, provider, token, signal }) => {
       if (operation.kind === "activate") {
         const expected = expectedHierarchyFor(operation);
         if (!expected) return { state: "unresolved", safeReason: "Activation expected hierarchy is unavailable." };
         const statuses: ExpectedHierarchyStatuses = { campaign: "ACTIVE", adSets: Object.fromEntries(expected.adSets.map((set) => [set.id, "ACTIVE"])), ads: Object.fromEntries(expected.adSets.flatMap((set) => set.ads.map((ad) => [ad.id, "ACTIVE"]))) };
-        const inspected = await provider.inspectHierarchy(token, expected, statuses);
+        let inspected;
+        try { inspected = await provider.inspectHierarchy(token, expected, statuses, signal); }
+        catch { return { state: "unresolved", safeReason: "Activation reconciliation did not finish within the worker deadline." }; }
         if (inspected.complete && inspected.blockers.length === 0 && inspected.campaignStatus === "ACTIVE" && inspected.membership) return { state: "accepted", evidence: { observedAt: inspected.observedAt, fingerprint: inspected.fingerprint } };
         return { state: "unresolved", safeReason: "Activation remains uncertain; provider status does not prove the delayed write is quiescent.", evidence: { blockers: inspected.blockers } };
       }
@@ -390,7 +445,7 @@ function makeRunnerInput(
       if (!snapshot || operation.steps.some((step) => !ids.has(step.request.providerKey))) return { state: "unresolved", safeReason: "A provider write lacks a durable ID; no safe retry or complete hierarchy lookup is available." };
       try {
         const expected = buildExpectedRemoteHierarchy(providerImageSnapshot(snapshot, ids), ids, dependencyStrings(operation.dependencyVersions));
-        const inspected = await provider.inspectHierarchy(token, expected);
+        const inspected = await provider.inspectHierarchy(token, expected, undefined, signal);
         const exact = inspected.complete && inspected.blockers.length === 0 && inspected.campaignStatus === "PAUSED" && inspected.membership !== null;
         if (exact) return { state: "accepted", evidence: { observedAt: inspected.observedAt, fingerprint: inspected.fingerprint } };
         return { state: "unresolved", safeReason: "Paused creation remains uncertain; provider absence is not dispatcher quiescence.", evidence: { blockers: inspected.blockers } };

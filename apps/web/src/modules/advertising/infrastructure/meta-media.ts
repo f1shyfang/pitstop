@@ -23,6 +23,8 @@ export function createMetaReadyImageReader(
 ): MetaReadyImageReader {
   return {
     async readReadyImage(input) {
+      const signal = input.signal ?? AbortSignal.timeout(15_000);
+      if (signal.aborted) throw new Error("Private Creative read was cancelled.");
       const manifest = await withServiceWorkspaceMutation(
         input.context.serviceCapability,
         {
@@ -51,12 +53,15 @@ export function createMetaReadyImageReader(
             },
           ),
       );
+      if (signal.aborted) throw new Error("Private Creative read was cancelled.");
       const bytes = await storage.readImmutable({
         workspaceId: input.context.workspaceId,
         objectKey: manifest.objectKey,
         objectVersion: manifest.objectVersion,
         maxBytes: input.byteSize,
+        signal,
       });
+      if (signal.aborted) throw new Error("Private Creative read was cancelled.");
       if (
         bytes.byteLength !== input.byteSize ||
         createHash("sha256").update(bytes).digest("hex") !== input.assetChecksum.toLowerCase()

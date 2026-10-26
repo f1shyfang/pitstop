@@ -18,6 +18,7 @@ import {
   stableJson,
   validatePausedProviderPlan,
   validateActivationProviderPlan,
+  remoteCampaignIdFromExpected,
   type OperationKind,
 } from "../application/operations";
 import type { CampaignSnapshot } from "../domain/advertising";
@@ -98,9 +99,13 @@ export async function createAdvertisingReview(
     throw conflict("Campaign, account or connection changed; review the campaign again.");
   const [existingReviews, adSets, ads] = await Promise.all([
     tx.select().from(advertisingReviews).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.campaignId, input.campaignId), isNull(advertisingReviews.consumedAt), isNull(advertisingReviews.invalidatedAt))),
-    tx.select().from(advertisingAdSets).where(and(eq(advertisingAdSets.workspaceId, input.workspaceId), eq(advertisingAdSets.campaignId, input.campaignId))).orderBy(asc(advertisingAdSets.id)),
-    tx.select().from(advertisingAds).where(and(eq(advertisingAds.workspaceId, input.workspaceId), eq(advertisingAds.campaignId, input.campaignId))).orderBy(asc(advertisingAds.id)),
+    tx.select().from(advertisingAdSets).where(and(eq(advertisingAdSets.workspaceId, input.workspaceId), eq(advertisingAdSets.campaignId, input.campaignId), isNull(advertisingAdSets.archivedAt))).orderBy(asc(advertisingAdSets.id)),
+    tx.select().from(advertisingAds).where(and(eq(advertisingAds.workspaceId, input.workspaceId), eq(advertisingAds.campaignId, input.campaignId), isNull(advertisingAds.archivedAt))).orderBy(asc(advertisingAds.id)),
   ]);
+  const activeAdSetIds = new Set(adSets.map((set) => set.id));
+  const activeAds = ads.filter((ad) => activeAdSetIds.has(ad.adSetId));
+  if (adSets.length === 0 || adSets.some((set) => activeAds.every((ad) => ad.adSetId !== set.id)))
+    throw conflict("At least one active ad set and one active ad per ad set are required for provider review.");
   if (existingReviews.length) await tx.update(advertisingReviews).set({ invalidatedAt: now }).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.campaignId, input.campaignId), isNull(advertisingReviews.consumedAt), isNull(advertisingReviews.invalidatedAt)));
   const currentSnapshot: CampaignSnapshot = {
     schemaVersion: 1,
@@ -123,7 +128,7 @@ export async function createAdvertisingReview(
     adSets: adSets.map((set) => ({
       id: set.id, name: set.name, targeting: set.targeting, placements: set.placements,
       startsAt: set.startsAt?.toISOString() ?? null, endsAt: set.endsAt?.toISOString() ?? null,
-      ads: ads.filter((ad) => ad.adSetId === set.id).map((ad) => ({
+      ads: activeAds.filter((ad) => ad.adSetId === set.id).map((ad) => ({
         id: ad.id, name: ad.name, creativeReference: ad.creativeReference,
         creativeVersion: ad.creativeVersion, providerImageHash: ad.providerImageHash,
         pageId: ad.pageId, message: ad.message, destinationUrl: ad.destinationUrl,
@@ -267,7 +272,14 @@ export async function createAdvertisingActivationReview(
     throw conflict("Activation review hierarchy does not match the exact accepted creation-operation identifiers.");
   const evidence = { schemaVersion: 1, campaignId: campaign.id, campaignRevision: campaign.revision, accountId: account.id, accountRevision: account.revision, connectionRevision: connection.revision, creationOperationId: input.creationOperationId, providerFingerprint: input.providerFingerprint, providerObservedAt: input.providerObservedAt.toISOString(), providerInventory: inventory, providerStatuses: input.providerStatuses, dependencies: input.dependencyVersions, expected: input.snapshot, inspection: input.inspection };
   const canonical = JSON.parse(stableJson(evidence)) as Record<string, unknown>;
-  const providerSteps = validateActivationProviderPlan(inventory, campaign.id, input.providerSteps);
+  let acceptedRemoteCampaignId: string;
+  try {
+    acceptedRemoteCampaignId = remoteCampaignIdFromExpected(expectedRemote);
+  } catch {
+    throw conflict("Activation plan requires the accepted remote campaign identifier.");
+  }
+  if (acceptedRemoteCampaignId !== remoteCampaignId) throw conflict("Activation plan requires the accepted remote campaign identifier.");
+  const providerSteps = validateActivationProviderPlan(inventory, acceptedRemoteCampaignId, input.providerSteps);
   const providerPlanHash = sha256(stableJson(providerSteps));
   const boundDependencies = { ...input.dependencyVersions, advertisingExecution: { accountRevision: account.revision, connectionRevision: connection.revision, providerSteps, providerPlanHash } };
   const boundHash = reviewSnapshotHash({ kind: "activate", snapshot: canonical, dependencyVersions: boundDependencies, accountRevision: account.revision, connectionRevision: connection.revision, creationOperationId: input.creationOperationId, providerInventory: inventory, providerFingerprint: input.providerFingerprint, providerObservedAt: input.providerObservedAt.toISOString() });
@@ -357,9 +369,19 @@ export async function enqueueAdvertisingOperation(
   }
   const execution = dependencyVersions.advertisingExecution as { providerSteps?: ProviderDispatchStep[]; providerPlanHash?: string } | undefined;
   if (!execution?.providerSteps || !execution.providerPlanHash || sha256(stableJson(execution.providerSteps)) !== execution.providerPlanHash) throw conflict("Review is missing its immutable provider plan.");
-  const steps = review.kind === "create_paused"
-    ? validatePausedProviderPlan(review.canonicalSnapshot as CampaignSnapshot, execution.providerSteps)
-    : validateActivationProviderPlan(review.providerInventory as { adSetIds: string[]; adIds: string[] }, campaign.id, execution.providerSteps);
+  let steps: ProviderDispatchStep[];
+  if (review.kind === "create_paused") {
+    steps = validatePausedProviderPlan(review.canonicalSnapshot as CampaignSnapshot, execution.providerSteps);
+  } else {
+    const activationEvidence = review.canonicalSnapshot as { expected?: unknown };
+    let remoteCampaignId: string;
+    try {
+      remoteCampaignId = remoteCampaignIdFromExpected(activationEvidence.expected);
+    } catch {
+      throw conflict("Activation review is missing the accepted remote campaign identifier.");
+    }
+    steps = validateActivationProviderPlan(review.providerInventory as { adSetIds: string[]; adIds: string[] }, remoteCampaignId, execution.providerSteps);
+  }
   await tx.update(advertisingReviews).set({ consumedAt: now }).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.id, review.id), isNull(advertisingReviews.consumedAt), isNull(advertisingReviews.invalidatedAt)));
   const [operation] = await tx.insert(advertisingOperations).values({
     id: confirmed.operationId, workspaceId: confirmed.workspaceId, campaignId: confirmed.campaignId,
@@ -381,6 +403,40 @@ export async function enqueueAdvertisingOperation(
     await tx.update(advertisingCampaigns).set({ lifecycle: "submitting", updatedAt: now }).where(and(eq(advertisingCampaigns.workspaceId, input.workspaceId), eq(advertisingCampaigns.id, campaign.id), eq(advertisingCampaigns.lifecycle, "draft")));
   await recordAdvertisingAudit(tx, { actor: input.actor, workspaceId: workspaceId(input.workspaceId), action: "operation.enqueued", targetType: "operation", targetId: operation.id, metadata: { kind: operation.kind } });
   return operation;
+}
+
+/** Workspace-scoped status surface; provider requests and credentials stay server-only. */
+export async function getAdvertisingOperationStatus(
+  tx: AppTx,
+  input: { workspaceId: string; operationId: string },
+) {
+  const [operation] = await tx.select({
+    id: advertisingOperations.id,
+    campaignId: advertisingOperations.campaignId,
+    actorId: advertisingOperations.actorId,
+    kind: advertisingOperations.kind,
+    state: advertisingOperations.state,
+    safeError: advertisingOperations.safeError,
+    createdAt: advertisingOperations.createdAt,
+    updatedAt: advertisingOperations.updatedAt,
+    acceptedAt: advertisingOperations.acceptedAt,
+    outcome: advertisingOperations.outcome,
+  }).from(advertisingOperations).where(and(
+    eq(advertisingOperations.workspaceId, input.workspaceId),
+    eq(advertisingOperations.id, input.operationId),
+  )).limit(1);
+  if (!operation) throw notFound();
+  const steps = await tx.select({
+    ordinal: advertisingOperationSteps.ordinal,
+    kind: advertisingOperationSteps.kind,
+    state: advertisingOperationSteps.state,
+    providerId: advertisingOperationSteps.providerId,
+    safeEvidence: advertisingOperationSteps.safeEvidence,
+  }).from(advertisingOperationSteps).where(and(
+    eq(advertisingOperationSteps.workspaceId, input.workspaceId),
+    eq(advertisingOperationSteps.operationId, input.operationId),
+  )).orderBy(asc(advertisingOperationSteps.ordinal));
+  return { ...operation, steps };
 }
 
 export type ClaimedOperation = {

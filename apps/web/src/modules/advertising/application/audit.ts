@@ -34,6 +34,8 @@ registerAuditActions("advertising", {
   "activation.confirmed": { targetType: "campaign", metadata: {} },
   "connection.updated": { targetType: "connection", metadata: {} },
   "account.selected": { targetType: "account", metadata: {} },
+  "oauth.started": { targetType: "workspace", metadata: {} },
+  "oauth.completed": { targetType: "connection", metadata: {} },
 });
 
 export async function recordAdvertisingAudit(

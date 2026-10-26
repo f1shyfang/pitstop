@@ -97,6 +97,7 @@ export type ProviderDispatchContext = {
   initiatorUserId: string;
   operationId: string;
   serviceCapability: import("@/lib/jobs/service").ServiceCapability;
+  signal?: AbortSignal;
 };
 
 export interface AdvertisingProvider {
@@ -107,6 +108,7 @@ export interface AdvertisingProvider {
     token: string,
     expected: ExpectedRemoteHierarchy,
     statuses?: ExpectedHierarchyStatuses,
+    signal?: AbortSignal,
   ): Promise<RemoteHierarchyInspection>;
   buildActivationSteps(
     expected: ExpectedRemoteHierarchy,

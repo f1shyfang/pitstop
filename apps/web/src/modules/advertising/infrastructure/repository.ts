@@ -280,11 +280,14 @@ export async function getCampaign(
     ? await tx
         .select({
           id: advertisingAccounts.id,
+          externalAccountId: advertisingAccounts.externalAccountId,
           name: advertisingAccounts.name,
           currency: advertisingAccounts.currency,
           minorUnitExponent: advertisingAccounts.minorUnitExponent,
           providerTimezone: advertisingAccounts.providerTimezone,
           state: advertisingAccounts.state,
+          revision: advertisingAccounts.revision,
+          capabilities: advertisingAccounts.capabilities,
         })
         .from(advertisingAccounts)
         .where(
