@@ -544,6 +544,7 @@ export class PublishingRepository {
     return Boolean(job);
   }
 
+  /** Finish only after locking this exact job and checking its live lease. */
   async finishJob(input: {
     jobId: string;
     fence: number;
@@ -551,6 +552,19 @@ export class PublishingRepository {
     reason: string | null;
     notBefore?: Date;
   }) {
+    const [locked] = await this.tx
+      .select({ id: publishingJobs.id })
+      .from(publishingJobs)
+      .where(
+        and(
+          eq(publishingJobs.workspaceId, this.workspaceId),
+          eq(publishingJobs.id, input.jobId),
+        ),
+      )
+      .for("update")
+      .limit(1);
+    if (!locked) return false;
+
     const [job] = await this.tx
       .update(publishingJobs)
       .set({
@@ -565,6 +579,7 @@ export class PublishingRepository {
           eq(publishingJobs.id, input.jobId),
           eq(publishingJobs.fence, input.fence),
           eq(publishingJobs.status, "leased"),
+          sql`${publishingJobs.leaseUntil} > clock_timestamp()`,
         ),
       )
       .returning({ id: publishingJobs.id });
