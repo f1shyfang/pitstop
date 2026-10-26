@@ -473,10 +473,6 @@ export const intelligenceMutationReceipts = pgTable(
       "intelligence_receipt_scrubbed_ck",
       sql`${t.state}<>'scrubbed' or (${t.inputDigest} is null and ${t.result} is null)`,
     ),
-    check(
-      "intelligence_receipt_state_ck",
-      sql`${t.state} in ('committed','scrubbed')`,
-    ),
   ],
 );
 
