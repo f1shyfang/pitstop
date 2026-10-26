@@ -312,12 +312,19 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 	await expect(workspaceSelector).toContainText(otherWorkspace.name)
 	const switchedActor = await expectOk(await browserApi(page, '/api/identity/me'), 'verify switched workspace')
 	expect(switchedActor.selectedWorkspaceId).toBe(otherWorkspace.id)
+	const switchedBillingSummary = await expectOk(await browserApi(page, `/api/billing/workspaces/${otherWorkspace.id}/summary`), 'read selected workspace billing summary')
+	const apiAccess = switchedBillingSummary.capabilities.find(({ capability }) => capability === 'api.access')
+	expect(apiAccess).toEqual({
+		capability: 'api.access',
+		decision: 'unavailable',
+		reason: 'approved_mapping_unavailable',
+	})
 	await expect.poll(() => brandReadWorkspaceIds.has(otherWorkspace.id), { timeout: 15_000 }).toBe(true)
 
 	const pages = [
 		{ path: '/brand', heading: 'Brand' },
 		{ path: '/brand/products', heading: 'Products' },
-		{ path: '/brand/competitors', heading: 'Competitors' },
+		{ path: '/brand/competitors', heading: 'Competitors 0' },
 		{ path: '/radar', heading: 'Competitor Radar' },
 		{ path: '/strategy', heading: 'Campaign drafts' },
 		{ path: '/strategy/new', heading: 'Your audiences' },
@@ -332,8 +339,18 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 	]
 	for (const { path, heading } of pages) {
 		await page.goto(path)
+		if (path === '/brand/competitors') {
+			await expect(page.getByRole('heading', { name: 'Competitors 0', exact: true, level: 2 })).toBeVisible()
+			await expect(page.getByRole('heading', { name: 'No competitors yet', exact: true })).toBeVisible()
+			await expect(page.getByRole('alert')).toBeHidden()
+			continue
+		}
 		await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible()
 	}
+
+	await page.goto('/settings/api')
+	await expect(page.getByRole('heading', { name: 'API access', exact: true, level: 2 })).toBeVisible()
+	await expect(page.getByText('API access could not be verified right now.', { exact: true })).toBeVisible()
 
 	await page.goto('/strategy/calendar')
 	await expect(page.locator('.calendar-toolbar h2')).toBeVisible()
