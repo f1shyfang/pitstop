@@ -23,8 +23,8 @@ export const CATALOG_CONTROL_FIXTURE = [
   'CREATE TABLE "{{schema}}"."target" (tenant_id integer NOT NULL, code text NOT NULL, external_code text NOT NULL, payload text DEFAULT \'seed\', status "{{schema}}"."control_status" DEFAULT \'queued\' NOT NULL, CONSTRAINT "target_pk" PRIMARY KEY (tenant_id, code), CONSTRAINT "target_tenant_external_code_uq" UNIQUE (tenant_id, external_code));',
   'CREATE TABLE "{{schema}}"."source_a" (tenant_id integer NOT NULL, target_code text NOT NULL, CONSTRAINT "source_a_target_fk" FOREIGN KEY (tenant_id, target_code) REFERENCES "{{schema}}"."target" (tenant_id, external_code) ON UPDATE CASCADE DEFERRABLE INITIALLY DEFERRED);',
   'CREATE TABLE "{{schema}}"."source_b" (tenant_id integer NOT NULL, target_code text NOT NULL, CONSTRAINT "source_b_target_fk" FOREIGN KEY (tenant_id, target_code) REFERENCES "{{schema}}"."target" (tenant_id, external_code) ON DELETE CASCADE);',
-  'CREATE INDEX "{{schema}}"."mixed_flags_idx" ON "{{schema}}"."target" (tenant_id ASC NULLS FIRST, code DESC NULLS LAST) INCLUDE (payload);',
-  'CREATE INDEX "{{schema}}"."expression_partial_idx" ON "{{schema}}"."target" (lower(code)) WHERE payload IS NOT NULL;',
+  'CREATE INDEX "mixed_flags_idx" ON "{{schema}}"."target" (tenant_id ASC NULLS FIRST, code DESC NULLS LAST) INCLUDE (payload);',
+  'CREATE INDEX "expression_partial_idx" ON "{{schema}}"."target" (lower(code)) WHERE payload IS NOT NULL;',
   'CREATE TABLE "{{schema}}"."sequence_control" (serial_id serial, identity_id bigint GENERATED ALWAYS AS IDENTITY, observed_not_null text CONSTRAINT "observed_not_null_control" NOT NULL);',
   'CREATE TABLE "{{schema}}"."exclusion_control" (during int4range NOT NULL, CONSTRAINT "exclusion_range_control" EXCLUDE USING gist (during WITH &&));',
 ] as const;
@@ -45,6 +45,10 @@ function asArray(value: unknown): Array<Record<string, unknown>> {
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`Catalog control failed: ${message}`);
+}
+
+export function optionalDiagnosticHash(value: unknown): string | null {
+  return value === undefined ? null : sha256(JSON.stringify(value));
 }
 
 export function assertCatalogControlEvidence(
@@ -494,7 +498,7 @@ export async function runCatalogControls(options: {
     const infrastructureCatalog = await captureCatalog(connection.query);
     assertDrizzleInfrastructure(infrastructureCatalog);
     if (
-      JSON.stringify(applicationCatalogProjection(emptyCatalog)) !==
+      JSON.stringify(applicationCatalogProjection(firstCapture)) !==
       JSON.stringify(applicationCatalogProjection(infrastructureCatalog))
     ) {
       throw new Error(
@@ -635,8 +639,8 @@ export async function runCatalogControls(options: {
     observed: controlObserved,
     observedNotNullConstraintRows,
     catalogHashes,
-    baselineBeforeSha256: sha256(JSON.stringify(baselineBefore)),
-    baselineAfterSha256: sha256(JSON.stringify(baselineAfter)),
+    baselineBeforeSha256: optionalDiagnosticHash(baselineBefore),
+    baselineAfterSha256: optionalDiagnosticHash(baselineAfter),
     baselineRestored,
     rollbackAttempted,
     rollbackSucceeded,

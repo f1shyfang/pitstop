@@ -14,6 +14,7 @@ import {
 import {
   assertCatalogControlEvidence,
   CATALOG_CONTROL_FIXTURE,
+  optionalDiagnosticHash,
 } from "./catalog-controls";
 import {
   assertSameGrantedDatabase,
@@ -537,6 +538,12 @@ describe("metadata recovery inputs", () => {
     );
     expect(CATALOG_CONTROL_FIXTURE.join("\n")).toContain("INCLUDE (payload)");
     expect(CATALOG_CONTROL_FIXTURE.join("\n")).toContain("lower(code)");
+    expect(CATALOG_CONTROL_FIXTURE.join("\n")).toContain(
+      'CREATE INDEX "mixed_flags_idx" ON "{{schema}}"."target"',
+    );
+    expect(CATALOG_CONTROL_FIXTURE.join("\n")).not.toContain(
+      'CREATE INDEX "{{schema}}"."mixed_flags_idx"',
+    );
   });
 
   it("validates standalone installed-pull artifacts and sanitizes captured output", () => {
@@ -693,6 +700,15 @@ describe("metadata recovery inputs", () => {
     } as CatalogInventory;
     expect(catalogsMatchApplicationObjects(base, withLedger)).toBe(true);
     expect(
+      catalogsMatchApplicationObjects(
+        {
+          ...base,
+          tablesAndColumns: [],
+        } as CatalogInventory,
+        withLedger,
+      ),
+    ).toBe(false);
+    expect(
       catalogsMatchApplicationObjects(base, {
         ...base,
         tablesAndColumns: [
@@ -709,6 +725,22 @@ describe("metadata recovery inputs", () => {
         ],
       } as CatalogInventory),
     ).toThrow(/Unexpected objects/);
+  });
+
+  it("records a missing diagnostic baseline without masking the original failure", () => {
+    const originalFailure =
+      "Could not capture the pre-control database baseline";
+    const receipt = {
+      baselineBeforeSha256: optionalDiagnosticHash(undefined),
+      baselineAfterSha256: optionalDiagnosticHash(undefined),
+      controlFailure: originalFailure,
+    };
+    expect(receipt).toEqual({
+      baselineBeforeSha256: null,
+      baselineAfterSha256: null,
+      controlFailure: originalFailure,
+    });
+    expect(optionalDiagnosticHash({ baseline: [] })).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it("requires the smoke snapshot to preserve seeded tables and add exactly one table", () => {
