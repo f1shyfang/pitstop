@@ -3957,7 +3957,7 @@ export async function runCanonicalBootstrapFixture(input: {
       acknowledged: false,
       errorName: null,
     },
-    artifacts,
+    artifacts: artifacts.map((artifact) => ({ ...artifact })),
     reviewed: false,
     rootRatified: false,
     metadataAdmission: false,

@@ -1392,6 +1392,38 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
 }
 
 describe("synthetic rollback-only bootstrap orchestration", () => {
+  it("hashes the persisted terminal receipt independently of the later artifact index", async () => {
+    const run = await runSyntheticOrchestrator({});
+    if (!run.result)
+      throw new Error(
+        `${String(run.error)}; ${run.artifacts.get("failure.json")}`,
+      );
+    const persistedAttempt = run.artifacts.get("attempt.json");
+    const persistedIndex = run.artifacts.get("artifact-index.json");
+    expect(persistedAttempt).toBeDefined();
+    expect(persistedIndex).toBeDefined();
+    const terminal = JSON.parse(persistedAttempt ?? "null") as {
+      artifacts: Array<Record<string, unknown>>;
+    };
+    const index = JSON.parse(persistedIndex ?? "null") as {
+      artifacts: Array<Record<string, unknown>>;
+      terminalSha256: string;
+    };
+    const persistedTerminalHash = sha256(stableJson(terminal));
+    expect(index.terminalSha256).toBe(persistedTerminalHash);
+    expect(
+      index.artifacts.some((artifact) => artifact.path === "attempt.json"),
+    ).toBe(true);
+    expect(
+      index.artifacts.some(
+        (artifact) => artifact.path === "artifact-index.json",
+      ),
+    ).toBe(false);
+    expect(
+      terminal.artifacts.some((artifact) => artifact.path === "attempt.json"),
+    ).toBe(false);
+  });
+
   it("dispatches the exact DDL and exercises every savepoint control with 25P02-aware recovery", async () => {
     const run = await runSyntheticOrchestrator({});
     if (!run.result)
