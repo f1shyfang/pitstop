@@ -1,11 +1,21 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync, realpathSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const envFile = resolve(process.cwd(), '../../apps/web/.env.local')
+const modulePath = realpathSync(fileURLToPath(import.meta.url))
+const harnessDirectory = realpathSync(resolve(dirname(modulePath), '..'))
+const envFile = resolve(harnessDirectory, '../../apps/web/.env.local')
 
-export function loadAppEnvironment() {
+function assertHarnessWorkingDirectory() {
+	if (realpathSync(process.cwd()) !== harnessDirectory) {
+		throw new Error('Run the E2E environment loader from its private harness directory.')
+	}
+}
+
+export function loadAppEnvironment({ readFile = readFileSync } = {}) {
+	assertHarnessWorkingDirectory()
 	try {
-		const contents = readFileSync(envFile, 'utf8')
+		const contents = readFile(envFile, 'utf8')
 		for (const line of contents.split(/\r?\n/u)) {
 			const match = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)\s*$/u)
 			if (!match || Object.hasOwn(process.env, match[1])) continue
