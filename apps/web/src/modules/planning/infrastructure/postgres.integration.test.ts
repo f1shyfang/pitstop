@@ -285,23 +285,141 @@ describe.skipIf(!testUrl)(
             )
             .then(() => undefined),
         );
-        await expect(
-          new PostgresRelayJobStore(database, authorize).markDispatchPossible(
-            job,
-          ),
-        ).resolves.toBe(false);
-        await new PostgresRelayJobStore(database, authorize).claim(1, 120_000);
+        const store = new PostgresRelayJobStore(database, authorize);
+        await expect(store.markDispatchPossible(job)).resolves.toBe(false);
+        await store.claim(1, 120_000);
         const recovered = await withTransaction(first, async (tx) => {
-          const result = await tx.query<{ state: string; error_code: string }>(
-            "SELECT state,error_code FROM planning_requests WHERE id=$1 AND workspace_id=$2",
+          const result = await tx.query<{
+            state: string;
+            error_code: string;
+            attempt_phase: string;
+            settlement_action: string;
+          }>(
+            `SELECT r.state,r.error_code,a.phase AS attempt_phase,s.action AS settlement_action
+               FROM planning_requests r
+               JOIN planning_request_attempts a ON a.request_id=r.id AND a.workspace_id=r.workspace_id
+               LEFT JOIN planning_billing_settlement_outbox s ON s.attempt_id=a.id
+              WHERE r.id=$1 AND r.workspace_id=$2`,
             [job.requestId, workspaceId],
           );
           return result.rows[0];
         });
         expect(recovered).toMatchObject({
           state: "failed",
-          error_code: "OUTCOME_UNKNOWN",
+          error_code: "PROVIDER_FAILED",
+          attempt_phase: "confirmed_no_execution",
+          settlement_action: "release",
         });
+        expect(auditEvents).toContainEqual({
+          state: "failed",
+          phase: "confirmed_no_execution",
+        });
+
+        const secondThreadId = randomUUID();
+        const secondInserted = await withTransaction(first, async (tx) => {
+          await tx.query(
+            `INSERT INTO planning_threads(id,workspace_id,created_by,title)
+             VALUES($1,$2,$3,'Relay dispatch recovery')`,
+            [secondThreadId, workspaceId, actorId],
+          );
+          const inserted = await tx.query<{ id: string }>(
+            `INSERT INTO planning_requests(workspace_id,actor_id,created_by,kind,thread_id,state,input,input_hash)
+             VALUES($1,$2,$2,'chat',$3,'pending',$4::text::jsonb,$5) RETURNING id`,
+            [
+              workspaceId,
+              actorId,
+              secondThreadId,
+              JSON.stringify({ intent: "general" }),
+              "c".repeat(64),
+            ],
+          );
+          return inserted.rows[0]?.id;
+        });
+        if (!secondInserted)
+          throw new Error("Second request insert returned no id.");
+        await withTransaction(first, async (tx) => {
+          await tx.query(
+            `INSERT INTO planning_messages(workspace_id,thread_id,sequence,role,text,intent,request_id,created_by)
+             VALUES($1,$2,1,'user','Dispatch may have reached provider','general',$3,$4)`,
+            [workspaceId, secondThreadId, secondInserted, actorId],
+          );
+        });
+        const [dispatchJob] = await store.claim(1, 120_000);
+        if (!dispatchJob) throw new Error("Second Relay job was not claimed.");
+        await expect(
+          store.recordReservation(dispatchJob, "reservation-unknown-1"),
+        ).resolves.toBe(true);
+        await expect(store.markDispatchPossible(dispatchJob)).resolves.toBe(
+          true,
+        );
+        await store.recordOperation(dispatchJob, "remote-operation-unknown-1");
+        await withTransaction(first, (tx) =>
+          tx
+            .query(
+              `UPDATE planning_requests SET lease_expires_at=now()-interval '1 second'
+              WHERE id=$1 AND workspace_id=$2`,
+              [dispatchJob.requestId, workspaceId],
+            )
+            .then(() => undefined),
+        );
+        await store.claim(1, 120_000);
+        const unknown = await withTransaction(first, async (tx) => {
+          const result = await tx.query<{
+            state: string;
+            error_code: string;
+            provider_operation_id: string;
+            attempt_phase: string;
+            reservation_id: string;
+            settlement_action: string;
+            settlement_count: number;
+          }>(
+            `SELECT r.state,r.error_code,r.provider_operation_id,a.phase AS attempt_phase,
+                    a.billing_reservation_id AS reservation_id,s.action AS settlement_action,
+                    (SELECT count(*)::int FROM planning_billing_settlement_outbox x
+                      WHERE x.attempt_id=a.id) AS settlement_count
+               FROM planning_requests r
+               JOIN planning_request_attempts a ON a.request_id=r.id AND a.workspace_id=r.workspace_id
+               LEFT JOIN planning_billing_settlement_outbox s ON s.attempt_id=a.id
+              WHERE r.id=$1 AND r.workspace_id=$2`,
+            [dispatchJob.requestId, workspaceId],
+          );
+          return result.rows[0];
+        });
+        expect(unknown).toMatchObject({
+          state: "failed",
+          error_code: "OUTCOME_UNKNOWN",
+          provider_operation_id: "remote-operation-unknown-1",
+          attempt_phase: "unknown",
+          reservation_id: "reservation-unknown-1",
+          settlement_action: "retain",
+          settlement_count: 1,
+        });
+        await expect(store.markDispatchPossible(dispatchJob)).resolves.toBe(
+          false,
+        );
+        const recoveryClaims = await store.claimReconciliation(1, 120_000);
+        expect(recoveryClaims).toHaveLength(1);
+        expect(recoveryClaims[0]).toMatchObject({
+          requestId: dispatchJob.requestId,
+          attemptId: dispatchJob.attemptId,
+          providerOperationId: "remote-operation-unknown-1",
+        });
+        expect(recoveryClaims[0]?.leaseToken).not.toBe(dispatchJob.leaseToken);
+        await expect(store.claim(1, 120_000)).resolves.toHaveLength(0);
+        const effects = await withTransaction(first, async (tx) => {
+          const result = await tx.query<{
+            actions: string[];
+            settlement_effect_count: number;
+          }>(
+            `SELECT array_agg(action ORDER BY action) AS actions,
+                    count(*) FILTER (WHERE action IN ('capture','release'))::int AS settlement_effect_count
+               FROM planning_billing_settlement_outbox WHERE request_id=$1 AND workspace_id=$2`,
+            [dispatchJob.requestId, workspaceId],
+          );
+          return result.rows[0];
+        });
+        expect(effects?.actions).toEqual(["retain"]);
+        expect(effects?.settlement_effect_count).toBe(0);
         expect(auditEvents.length).toBeGreaterThan(0);
         expect(auditEvents.every((event) => event.state && event.phase)).toBe(
           true,
