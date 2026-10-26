@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -74,15 +74,40 @@ describe("native catalog V2 preconnection guards", () => {
     const root = await mkdtemp(resolve(tmpdir(), "native-postgres-layout-"));
     const packageRoot = resolve(root, "node_modules/postgres");
     const entryPath = resolve(packageRoot, "src/index.js");
+    const publicEntryPath = resolve(packageRoot, "public/index.js");
+    const nestedPackageRoot = resolve(packageRoot, "nested-package");
     try {
       await mkdir(resolve(packageRoot, "src"), { recursive: true });
+      await mkdir(resolve(packageRoot, "public"), { recursive: true });
+      await mkdir(nestedPackageRoot, { recursive: true });
       await writeFile(entryPath, "export default {};");
+      await writeFile(
+        resolve(packageRoot, "src/package.json"),
+        '{"type":"commonjs"}',
+      );
+      await symlink("../src/index.js", publicEntryPath, "file");
       await writeFile(
         resolve(packageRoot, "package.json"),
         JSON.stringify({ name: "postgres", version: "3.4.9" }),
       );
       expect(await postgresPackageVersionFromEntry(entryPath)).toBe("3.4.9");
+      expect(await postgresPackageVersionFromEntry(publicEntryPath)).toBe(
+        "3.4.9",
+      );
       expect(() => assertPinnedPostgresVersion("3.4.9")).not.toThrow();
+
+      const nestedEntryPath = resolve(nestedPackageRoot, "index.js");
+      await writeFile(nestedEntryPath, "export default {};");
+      await writeFile(
+        resolve(nestedPackageRoot, "package.json"),
+        JSON.stringify({ name: "not-postgres", version: "3.4.9" }),
+      );
+      const nestedPackageVersion =
+        await postgresPackageVersionFromEntry(nestedEntryPath);
+      expect(nestedPackageVersion).toBeUndefined();
+      expect(() => assertPinnedPostgresVersion(nestedPackageVersion)).toThrow(
+        /requires postgres 3\.4\.9; found unknown/,
+      );
 
       await writeFile(
         resolve(packageRoot, "package.json"),

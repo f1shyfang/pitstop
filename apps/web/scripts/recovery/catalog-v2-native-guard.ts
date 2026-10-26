@@ -745,6 +745,7 @@ export async function postgresPackageVersionFromEntry(
         await readFile(resolve(directory, "package.json"), "utf8"),
       ) as { name?: string; version?: string };
       if (manifest.name === "postgres") return manifest.version;
+      if (manifest.name !== undefined) return undefined;
     } catch (error) {
       if (
         !error ||
