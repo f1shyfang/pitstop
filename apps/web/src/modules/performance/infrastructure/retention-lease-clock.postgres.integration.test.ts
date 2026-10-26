@@ -423,7 +423,7 @@ describe.skipIf(!nativeUrl)(
             };
           if (property === "end")
             return (...args: unknown[]) => {
-              if (!cleanupMode)
+              if (!cleanupMode || remainingCleanup() <= 0)
                 throw new Error(
                   "Retention client close exceeded cleanup reserve",
                 );
@@ -549,16 +549,59 @@ describe.skipIf(!nativeUrl)(
           ["observer", observer],
           ["admin", admin],
         ];
+      const closeTasks: Array<{
+        name: string;
+        promise: Promise<unknown>;
+        settled: boolean;
+      }> = [];
       for (const [name, client] of clients) {
         if (!client || clientCloseAttempts.has(name)) continue;
+        if (remainingCleanup() <= 0) {
+          preserveTarget = true;
+          latchCleanupFailure(
+            `closing owned ${name} client`,
+            new Error("shared cleanup reserve expired before close dispatch"),
+          );
+          continue;
+        }
         clientCloseAttempts.add(name);
         try {
-          await client.end({
-            timeout: Math.max(0, Math.min(5, remainingCleanup() / 1_000)),
-          });
+          const task = {
+            name,
+            promise: client.end({
+              timeout: Math.min(5, remainingCleanup() / 1_000),
+            }),
+            settled: false,
+          };
+          closeTasks.push(task);
+          void task.promise.then(
+            () => {
+              task.settled = true;
+            },
+            (error: unknown) => {
+              task.settled = true;
+              preserveTarget = true;
+              latchCleanupFailure(`closing owned ${name} client`, error);
+            },
+          );
         } catch (error) {
           preserveTarget = true;
-          latchCleanupFailure(`closing owned ${name} client`, error);
+          latchCleanupFailure(`starting close for owned ${name} client`, error);
+        }
+      }
+      while (closeTasks.some((task) => !task.settled) && remainingCleanup() > 0)
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(25, remainingCleanup())),
+        );
+      for (const task of closeTasks) {
+        if (!task.settled) {
+          preserveTarget = true;
+          latchCleanupFailure(
+            `closing owned ${task.name} client`,
+            new Error(
+              "close acknowledgement exceeded the shared cleanup reserve",
+            ),
+          );
         }
       }
     }
@@ -1091,12 +1134,16 @@ describe.skipIf(!nativeUrl)(
           } catch (error) {
             primaryFailure = error;
             hasPrimaryFailure = true;
+            preserveTarget = true;
+            latchCleanupFailure(`primary failure in ${name}`, error);
           }
           let cleanupFailure: unknown;
           try {
             await drainOwnedControl();
           } catch (error) {
             cleanupFailure = error;
+            preserveTarget = true;
+            latchCleanupFailure(`cleanup after ${name}`, error);
           } finally {
             activeControlDeadline = previousControlDeadline;
           }
@@ -1306,7 +1353,10 @@ describe.skipIf(!nativeUrl)(
     async function cancelOwnedServiceBackends() {
       const connection = requiredAdmin();
       for (const [pid, backendStart] of ownedServicePids) {
-        if (cleanupMode && remainingCleanup() < 10_000) return;
+        if (cleanupMode && remainingCleanup() < 10_000)
+          throw new Error(
+            "Insufficient cleanup reserve to inspect owned backends",
+          );
         const [activity] = await connection`
           select a.pid::int as pid,a.backend_start::text as backend_start,a.query,
                  a.wait_event_type,pg_blocking_pids(a.pid) as blocking_pids,
