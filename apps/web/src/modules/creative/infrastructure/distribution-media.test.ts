@@ -153,7 +153,7 @@ function persistedPolicyTx() {
   const execute = vi.fn(async (statement: SQL) => {
     const query = dialect.sqlToQuery(statement);
     statements.push(query);
-    if (/quote_input_hash AS/.test(query.sql)) return [policyFacts];
+    if (/AS quote_input_hash/gi.test(query.sql)) return [policyFacts];
     if (/FROM creative_media/.test(query.sql)) return [media];
     if (/FROM creative_variants/.test(query.sql))
       return [{ ...provenance, input_snapshot: snapshot }];
@@ -204,7 +204,7 @@ describe("Publishing CreativePort media adapter", () => {
       () =>
         createPublishingDistributionMediaPortFromEnvironment({
           storage,
-          approvedPolicyConfiguration: undefined,
+          approvedPolicyConfiguration: "",
         }),
     ).toThrow(DistributionPolicyConfigurationError);
 
@@ -221,7 +221,7 @@ describe("Publishing CreativePort media adapter", () => {
       provenance: { approvalId: quoteId, sourceId: jobId },
     });
     const evidenceQuery = statements.find((statement) =>
-      /quote_input_hash AS/.test(statement.sql),
+      /AS quote_input_hash/gi.test(statement.sql),
     );
     expect(evidenceQuery?.sql).toMatch(/FOR SHARE OF v, m, j, q, a/i);
     expect(evidenceQuery?.params).toContain(annotationRevisionId);
