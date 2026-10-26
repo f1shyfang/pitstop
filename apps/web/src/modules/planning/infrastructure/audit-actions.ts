@@ -58,7 +58,7 @@ export function ensurePlanningAuditActionsRegistered(): void {
       targetType: "request",
       metadata: { state: { kind: "enum", values: ["pending"] } },
     },
-    "planning.relay_job_changed": {
+    relay_job_changed: {
       targetType: "request",
       metadata: {
         state: {

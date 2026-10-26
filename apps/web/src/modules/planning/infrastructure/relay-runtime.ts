@@ -40,7 +40,7 @@ function relayGatewayFromEnvironment() {
   return createRelayGateway({ endpoint, credential, model });
 }
 
-function auditWithTransaction(tx: AppTx, event: RelayAuditEvent) {
+export function auditWithTransaction(tx: AppTx, event: RelayAuditEvent) {
   return appendAudit(tx, {
     workspaceId: event.workspaceId as WorkspaceId,
     actorUserId: event.actorUserId as UserId,
