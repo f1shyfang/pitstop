@@ -89,7 +89,15 @@ function grant(mode: CanonicalGrant["mode"] = "fresh"): CanonicalGrant {
   };
 }
 
-function catalogBinding(): CanonicalCatalogBinding {
+function catalogBinding(
+  onCapture?: (
+    query: (
+      sql: string,
+      parameters?: readonly unknown[],
+    ) => Promise<Array<Record<string, unknown>>>,
+    captureIndex: number,
+  ) => Promise<void>,
+): CanonicalCatalogBinding {
   const inventory: CompleteCatalogInventoryV2 = {
     formatVersion: 2,
     sections: {
@@ -99,8 +107,11 @@ function catalogBinding(): CanonicalCatalogBinding {
       triggers: [],
     },
   };
+  let captureIndex = 0;
   return {
-    async captureCompleteCatalog() {
+    async captureCompleteCatalog(query) {
+      captureIndex += 1;
+      await onCapture?.(query, captureIndex);
       return structuredClone(inventory);
     },
     assertCompleteCatalogV2(value) {
@@ -399,6 +410,47 @@ describe("canonical installation state machine", () => {
     await expect(runCanonicalInstaller(rerun)).rejects.toThrow(
       /schema or rows drifted from immutable origin evidence/,
     );
+  });
+
+  it("bounds the entire catalog capture and dispatches no query after cumulative expiry", async () => {
+    const db = fakeDatabase();
+    let now = performance.now();
+    const input = config(db);
+    input.clock = () => now;
+    input.budgets.inspectionMs = 100;
+    input.catalog = catalogBinding(async (query, captureIndex) => {
+      if (captureIndex !== 1) return;
+      await query("SELECT catalog inspection first");
+      now += 101;
+      await query("SELECT catalog inspection second");
+    });
+    await expect(runCanonicalInstaller(input)).rejects.toThrow(
+      /deadline|budget/,
+    );
+    expect(db.statements).toContain("SELECT catalog inspection first");
+    expect(db.statements).not.toContain("SELECT catalog inspection second");
+    expect(db.statements.some((sql) => sql.startsWith("CREATE "))).toBe(false);
+  });
+
+  it("uses the injected clock for transaction-local bootstrap catalog deadlines", async () => {
+    const db = fakeDatabase();
+    const start = performance.now();
+    let now = start;
+    const input = config(db);
+    input.clock = () => now;
+    input.budgets.inspectionMs = 100;
+    input.catalog = catalogBinding(async (query, captureIndex) => {
+      if (captureIndex !== 2) return;
+      await query("SELECT bootstrap inspection first");
+      now = start + 101;
+      await query("SELECT bootstrap inspection second");
+    });
+    await expect(runCanonicalInstaller(input)).rejects.toThrow(
+      /deadline|budget/,
+    );
+    expect(db.statements).toContain("SELECT bootstrap inspection first");
+    expect(db.statements).not.toContain("SELECT bootstrap inspection second");
+    expect(db.statements.some((sql) => sql.startsWith("CREATE "))).toBe(false);
   });
 
   it("keeps append-only attempt receipts separate from commit facts", async () => {

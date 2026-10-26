@@ -414,12 +414,16 @@ function createQuery(
   return async (
     sql: string,
     parameters: readonly unknown[] = [],
+    absoluteDeadlineAt?: number,
   ): Promise<Array<Record<string, unknown>>> => {
     const remaining = Math.floor(
       Math.min(
         statementMs,
         deadlineAt - clock(),
         operationDeadline() - clock(),
+        absoluteDeadlineAt === undefined
+          ? Number.POSITIVE_INFINITY
+          : absoluteDeadlineAt - clock(),
       ),
     );
     if (remaining <= 0)
@@ -487,11 +491,21 @@ async function captureAndValidate(
   query: (
     sql: string,
     parameters?: readonly unknown[],
+    absoluteDeadlineAt?: number,
   ) => Promise<Array<Record<string, unknown>>>,
   throughOrdinal: number,
   infrastructurePresent: boolean,
+  clock: () => number,
+  inspectionMs: number,
+  outerDeadlineAt: number,
 ): Promise<CompleteCatalogInventoryV2> {
-  const inventory = await catalog.captureCompleteCatalog(query);
+  const inventory = await captureCompleteCatalogWithinDeadline(
+    catalog,
+    query,
+    clock,
+    inspectionMs,
+    outerDeadlineAt,
+  );
   if (inventory?.formatVersion !== 2)
     reject("catalog collection did not return formatVersion 2");
   catalog.assertCompleteCatalogV2(inventory);
@@ -501,10 +515,32 @@ async function captureAndValidate(
   return inventory;
 }
 
+async function captureCompleteCatalogWithinDeadline(
+  catalog: CanonicalCatalogBinding,
+  query: (
+    sql: string,
+    parameters?: readonly unknown[],
+    absoluteDeadlineAt?: number,
+  ) => Promise<Array<Record<string, unknown>>>,
+  clock: () => number,
+  inspectionMs: number,
+  outerDeadlineAt: number,
+): Promise<CompleteCatalogInventoryV2> {
+  const deadlineAt = Math.min(outerDeadlineAt, clock() + inspectionMs);
+  if (deadlineAt <= clock())
+    throw new CanonicalHoldError(
+      "complete catalog inspection deadline expired before its first query",
+    );
+  return catalog.captureCompleteCatalog((sql, parameters = []) =>
+    query(sql, parameters, deadlineAt),
+  );
+}
+
 async function assertTargetIdentity(
   query: (
     sql: string,
     parameters?: readonly unknown[],
+    absoluteDeadlineAt?: number,
   ) => Promise<Array<Record<string, unknown>>>,
   expectedSha256: string,
 ): Promise<void> {
@@ -644,6 +680,20 @@ async function runCanonicalInstallerBound(
     },
     () => activeFileDeadline,
   );
+  const capture = (
+    throughOrdinal: number,
+    infrastructurePresent: boolean,
+    outerDeadlineAt = activeFileDeadline,
+  ) =>
+    captureAndValidate(
+      catalog,
+      query,
+      throughOrdinal,
+      infrastructurePresent,
+      clock,
+      Math.min(config.budgets.inspectionMs, config.grant.budgets.inspectionMs),
+      outerDeadlineAt,
+    );
   const pidInspectionBudget = () =>
     Math.min(
       config.budgets.inspectionMs,
@@ -700,7 +750,7 @@ async function runCanonicalInstallerBound(
           "original Drizzle ledger schema or rows drifted from immutable origin evidence",
         );
       if (verified.throughOrdinal === files.length - 1) {
-        await captureAndValidate(catalog, query, verified.throughOrdinal, true);
+        await capture(verified.throughOrdinal, true);
         result = {
           status: "already-current",
           installationId: existing.installationId,
@@ -742,7 +792,7 @@ async function runCanonicalInstallerBound(
         before.throughOrdinal < 0
       )
         reject(`${config.mode} requires an established prior prefix`);
-      await captureAndValidate(catalog, query, before.throughOrdinal, true);
+      await capture(before.throughOrdinal, true);
       for (
         let ordinal = before.throughOrdinal + 1;
         ordinal < files.length;
@@ -768,7 +818,7 @@ async function runCanonicalInstallerBound(
         const chain = validateExecutionLedger(latest);
         if (chain.throughOrdinal !== ordinal - 1)
           reject("execution ledger is stale, gapped, or advanced concurrently");
-        await captureAndValidate(catalog, query, ordinal - 1, true);
+        await capture(ordinal - 1, true);
         const currentPid = await readPinnedBackendPid({
           session: config.session,
           budgetMs: pidInspectionBudget(),
@@ -781,12 +831,7 @@ async function runCanonicalInstallerBound(
           throw new CanonicalHoldError(
             "backend PID changed before canonical BEGIN",
           );
-        const beforeFile = await captureAndValidate(
-          catalog,
-          query,
-          ordinal - 1,
-          true,
-        );
+        const beforeFile = await capture(ordinal - 1, true);
         catalog.assertCanonicalFileAdmissible(beforeFile, ordinal);
         const beforeFileDigest = sha256(stableJson(beforeFile));
         if (
@@ -845,8 +890,16 @@ async function runCanonicalInstallerBound(
               reject(
                 "original Drizzle ledger changed before canonical SQL inside transaction",
               );
-            const preSqlInventory = await catalog.captureCompleteCatalog(
-              tx.query,
+            const preSqlInventory = await captureCompleteCatalogWithinDeadline(
+              catalog,
+              (sql, parameters, deadlineAt) =>
+                tx.query(sql, parameters, true, deadlineAt),
+              clock,
+              Math.min(
+                config.budgets.inspectionMs,
+                config.grant.budgets.inspectionMs,
+              ),
+              fileDeadline,
             );
             if (preSqlInventory.formatVersion !== 2)
               reject(
@@ -876,8 +929,16 @@ async function runCanonicalInstallerBound(
               throw new CanonicalHoldError(
                 "grant expired during canonical SQL",
               );
-            const currentInventory = await catalog.captureCompleteCatalog(
-              tx.query,
+            const currentInventory = await captureCompleteCatalogWithinDeadline(
+              catalog,
+              (sql, parameters, deadlineAt) =>
+                tx.query(sql, parameters, true, deadlineAt),
+              clock,
+              Math.min(
+                config.budgets.inspectionMs,
+                config.grant.budgets.inspectionMs,
+              ),
+              fileDeadline,
             );
             if (currentInventory.formatVersion !== 2)
               reject("in-transaction catalog completeness evidence missing");
@@ -954,7 +1015,7 @@ async function runCanonicalInstallerBound(
             "post-COMMIT execution ledger differs from exact transaction record",
           );
         try {
-          await captureAndValidate(catalog, query, ordinal, true);
+          await capture(ordinal, true);
         } catch (error) {
           throw new CanonicalHoldError(
             "post-COMMIT catalog inspection is incomplete; do not schedule the next file",
@@ -968,7 +1029,7 @@ async function runCanonicalInstallerBound(
       const final = validateExecutionLedger(finalLedger);
       if (final.throughOrdinal !== files.length - 1)
         reject("canonical chain did not reach ordinal 0012");
-      await captureAndValidate(catalog, query, final.throughOrdinal, true);
+      await capture(final.throughOrdinal, true, runDeadline);
       result = {
         status: "committed",
         installationId: config.installationId,
@@ -1064,6 +1125,9 @@ async function createInstallationOrigin(
       query,
       throughOrdinal,
       false,
+      clock,
+      transactionBudgets.inspectionMs,
+      bootstrapDeadline,
     );
     catalog.assertCanonicalPrefix(inventory, throughOrdinal);
     const attestationSha256 = config.grant.adoptionAttestationSha256;
@@ -1088,6 +1152,7 @@ async function createInstallationOrigin(
       session: config.session,
       budgets: transactionBudgets,
       deadlineAt: bootstrapDeadline,
+      clock,
       beforeCommit: () => {
         if (Date.now() >= Date.parse(config.grant.expiresAt))
           throw new CanonicalHoldError(
@@ -1098,7 +1163,14 @@ async function createInstallationOrigin(
         const currentOriginal = await config.readOriginalLedger(tx.query);
         if (originalLedgerDigest(currentOriginal) !== originalRowsDigest)
           reject("original Drizzle ledger changed before adoption bootstrap");
-        const beforeDdl = await catalog.captureCompleteCatalog(tx.query);
+        const beforeDdl = await captureCompleteCatalogWithinDeadline(
+          catalog,
+          (sql, parameters, deadlineAt) =>
+            tx.query(sql, parameters, true, deadlineAt),
+          clock,
+          transactionBudgets.inspectionMs,
+          bootstrapDeadline,
+        );
         catalog.assertCompleteCatalogV2(beforeDdl);
         catalog.assertInstallerInfrastructure(beforeDdl, false);
         catalog.assertCanonicalPrefix(beforeDdl, throughOrdinal);
@@ -1108,7 +1180,14 @@ async function createInstallationOrigin(
           );
         for (const statement of INSTALLER_BOOTSTRAP_DDL)
           await tx.query(statement);
-        const afterDdl = await catalog.captureCompleteCatalog(tx.query);
+        const afterDdl = await captureCompleteCatalogWithinDeadline(
+          catalog,
+          (sql, parameters, deadlineAt) =>
+            tx.query(sql, parameters, true, deadlineAt),
+          clock,
+          transactionBudgets.inspectionMs,
+          bootstrapDeadline,
+        );
         catalog.assertCompleteCatalogV2(afterDdl);
         catalog.assertInstallerInfrastructure(afterDdl, true);
         catalog.assertCanonicalPrefix(afterDdl, throughOrdinal);
@@ -1119,6 +1198,7 @@ async function createInstallationOrigin(
       session: config.session,
       budgets: transactionBudgets,
       deadlineAt: bootstrapDeadline,
+      clock,
       beforeCommit: () => {
         if (Date.now() >= Date.parse(config.grant.expiresAt))
           throw new CanonicalHoldError(
@@ -1129,7 +1209,14 @@ async function createInstallationOrigin(
         const currentOriginal = await config.readOriginalLedger(tx.query);
         if (originalLedgerDigest(currentOriginal) !== originalRowsDigest)
           reject("original Drizzle ledger changed after adoption attestation");
-        const after = await catalog.captureCompleteCatalog(tx.query);
+        const after = await captureCompleteCatalogWithinDeadline(
+          catalog,
+          (sql, parameters, deadlineAt) =>
+            tx.query(sql, parameters, true, deadlineAt),
+          clock,
+          transactionBudgets.inspectionMs,
+          bootstrapDeadline,
+        );
         catalog.assertCompleteCatalogV2(after);
         catalog.assertInstallerInfrastructure(after, true);
         catalog.assertCanonicalPrefix(after, throughOrdinal);
@@ -1160,7 +1247,15 @@ async function createInstallationOrigin(
   }
   if (config.mode !== "fresh" || originalLedger.rows.length !== 0)
     reject("only fresh mode may initialize an empty canonical ledger");
-  const inventory = await captureAndValidate(catalog, query, -1, false);
+  const inventory = await captureAndValidate(
+    catalog,
+    query,
+    -1,
+    false,
+    clock,
+    transactionBudgets.inspectionMs,
+    bootstrapDeadline,
+  );
   catalog.assertFreshTargetEmpty(inventory);
   const emptyCatalogSha256 = sha256(stableJson(inventory));
   let postBootstrapCatalogSha256 = "";
@@ -1168,6 +1263,7 @@ async function createInstallationOrigin(
     session: config.session,
     budgets: transactionBudgets,
     deadlineAt: bootstrapDeadline,
+    clock,
     beforeCommit: () => {
       if (Date.now() >= Date.parse(config.grant.expiresAt))
         throw new CanonicalHoldError(
@@ -1181,7 +1277,14 @@ async function createInstallationOrigin(
         sha256(stableJson(currentOriginal)) !== originalRowsDigest
       )
         reject("original Drizzle ledger changed before fresh bootstrap");
-      const beforeDdl = await catalog.captureCompleteCatalog(tx.query);
+      const beforeDdl = await captureCompleteCatalogWithinDeadline(
+        catalog,
+        (sql, parameters, deadlineAt) =>
+          tx.query(sql, parameters, true, deadlineAt),
+        clock,
+        transactionBudgets.inspectionMs,
+        bootstrapDeadline,
+      );
       catalog.assertCompleteCatalogV2(beforeDdl);
       catalog.assertInstallerInfrastructure(beforeDdl, false);
       catalog.assertFreshTargetEmpty(beforeDdl);
@@ -1189,7 +1292,14 @@ async function createInstallationOrigin(
         reject("fresh catalog changed before installer bootstrap");
       for (const statement of INSTALLER_BOOTSTRAP_DDL)
         await tx.query(statement);
-      const postBootstrap = await catalog.captureCompleteCatalog(tx.query);
+      const postBootstrap = await captureCompleteCatalogWithinDeadline(
+        catalog,
+        (sql, parameters, deadlineAt) =>
+          tx.query(sql, parameters, true, deadlineAt),
+        clock,
+        transactionBudgets.inspectionMs,
+        bootstrapDeadline,
+      );
       catalog.assertCompleteCatalogV2(postBootstrap);
       catalog.assertInstallerInfrastructure(postBootstrap, true);
       postBootstrapCatalogSha256 = sha256(stableJson(postBootstrap));
@@ -1199,6 +1309,7 @@ async function createInstallationOrigin(
     session: config.session,
     budgets: transactionBudgets,
     deadlineAt: bootstrapDeadline,
+    clock,
     beforeCommit: () => {
       if (Date.now() >= Date.parse(config.grant.expiresAt))
         throw new CanonicalHoldError(
@@ -1212,7 +1323,14 @@ async function createInstallationOrigin(
         sha256(stableJson(currentOriginal)) !== originalRowsDigest
       )
         reject("original Drizzle ledger changed during fresh bootstrap");
-      const after = await catalog.captureCompleteCatalog(tx.query);
+      const after = await captureCompleteCatalogWithinDeadline(
+        catalog,
+        (sql, parameters, deadlineAt) =>
+          tx.query(sql, parameters, true, deadlineAt),
+        clock,
+        transactionBudgets.inspectionMs,
+        bootstrapDeadline,
+      );
       catalog.assertCompleteCatalogV2(after);
       catalog.assertInstallerInfrastructure(after, true);
       if (sha256(stableJson(after)) !== postBootstrapCatalogSha256)

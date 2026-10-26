@@ -31,6 +31,7 @@ export interface TransactionSession {
     sql: string,
     parameters?: readonly unknown[],
     inspection?: boolean,
+    absoluteDeadlineAt?: number,
   ): Promise<QueryResult>;
 }
 
@@ -295,13 +296,16 @@ export async function withExplicitTransaction<T>(input: {
     if (clock() >= input.deadlineAt)
       throw new CanonicalHoldError("file deadline exhausted");
   };
-  const assertPid = async () => {
+  const assertPid = async (absoluteDeadlineAt?: number) => {
     assertLive();
     const observed = await readPinnedBackendPid({
       session: input.session,
       budgetMs: Math.min(
         input.budgets.inspectionMs,
         Math.floor(input.deadlineAt - clock()),
+        absoluteDeadlineAt === undefined
+          ? Number.POSITIVE_INFINITY
+          : Math.floor(absoluteDeadlineAt - clock()),
       ),
       cleanupMs: input.budgets.cleanupMs,
     });
@@ -318,6 +322,7 @@ export async function withExplicitTransaction<T>(input: {
     sql: string,
     parameters: readonly unknown[] = [],
     inspection = false,
+    absoluteDeadlineAt?: number,
   ): Promise<QueryResult> => {
     assertLive();
     if (
@@ -335,17 +340,23 @@ export async function withExplicitTransaction<T>(input: {
     const budget = Math.min(
       inspection ? input.budgets.inspectionMs : input.budgets.statementMs,
       Math.floor(input.deadlineAt - clock()),
+      absoluteDeadlineAt === undefined
+        ? Number.POSITIVE_INFINITY
+        : Math.floor(absoluteDeadlineAt - clock()),
     );
     if (budget <= 0) throw new CanonicalHoldError("query budget exhausted");
     pendingOperation = true;
     let operation: Promise<QueryResult> | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await assertPid();
+      await assertPid(absoluteDeadlineAt);
       // Recheck after the PID inspection wait; no SQL is dispatched after expiry.
       const effectiveBudget = Math.min(
         inspection ? input.budgets.inspectionMs : input.budgets.statementMs,
         Math.floor(input.deadlineAt - clock()),
+        absoluteDeadlineAt === undefined
+          ? Number.POSITIVE_INFINITY
+          : Math.floor(absoluteDeadlineAt - clock()),
       );
       if (effectiveBudget <= 0)
         throw new CanonicalHoldError("query budget exhausted after PID check");
@@ -411,7 +422,11 @@ export async function withExplicitTransaction<T>(input: {
         `${Math.min(input.budgets.statementMs, Math.floor(input.deadlineAt - clock()))}ms`,
       ],
     );
-    const work = input.work({ backendPid: initialPid, query: execute });
+    const work = input.work({
+      backendPid: initialPid,
+      query: (sql, parameters = [], inspection = false, absoluteDeadlineAt) =>
+        execute(sql, parameters, inspection, absoluteDeadlineAt),
+    });
     let workTimer: ReturnType<typeof setTimeout> | undefined;
     let result: T;
     try {
