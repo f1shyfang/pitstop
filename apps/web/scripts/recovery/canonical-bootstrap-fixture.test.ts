@@ -1193,15 +1193,16 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
         ).supplemental as {
           constraints: Array<Record<string, unknown>>;
         };
-        const noInheritMutant = scenario.noInheritMutation
-          ? {
-              "primary-key": "installations_pkey",
-              unique: "executions_installation_id_execution_sha256_key",
-              "foreign-key": "executions_installation_id_fkey",
-              check: "executions_backend_pid_check",
-              "not-null": "executions_backend_pid_not_null",
-            }[scenario.noInheritMutation]
-          : null;
+        const noInheritMutant =
+          fake.state.bootstrap && scenario.noInheritMutation
+            ? {
+                "primary-key": "installations_pkey",
+                unique: "executions_installation_id_execution_sha256_key",
+                "foreign-key": "executions_installation_id_fkey",
+                check: "executions_backend_pid_check",
+                "not-null": "executions_backend_pid_not_null",
+              }[scenario.noInheritMutation]
+            : null;
         if (noInheritMutant) {
           const row = supplemental.constraints.find(
             (constraint) => constraint.name === noInheritMutant,
