@@ -45,6 +45,8 @@ export const REFERENCE_TARGET = {
   databaseName: "slowlane_metadata_prefix_refs_20261026",
   role: "slowlane_test",
   databaseOwner: "slowlane_test",
+  serverAddress: "172.17.0.2",
+  serverPort: 5432,
   serverVersionNum: "180006",
   pgcryptoAvailableVersion: "1.4",
   plpgsqlVersion: "1.0",
@@ -121,11 +123,13 @@ export type ReferenceFixtureGrant = {
     databaseOid: string;
     role: typeof REFERENCE_TARGET.role;
     databaseOwner: typeof REFERENCE_TARGET.databaseOwner;
-    serverAddress: "127.0.0.1";
-    serverPort: typeof REFERENCE_TARGET.port;
+    serverAddress: typeof REFERENCE_TARGET.serverAddress;
+    serverPort: typeof REFERENCE_TARGET.serverPort;
     serverVersionNum: typeof REFERENCE_TARGET.serverVersionNum;
     postmasterStart: string;
     serverIdentityAttestationSha256: string;
+    emptyBaselineInventorySha256: string;
+    emptyBaselineSupplementalSha256: string;
     pgcryptoAvailableVersion: typeof REFERENCE_TARGET.pgcryptoAvailableVersion;
     plpgsqlVersion: typeof REFERENCE_TARGET.plpgsqlVersion;
   };
@@ -444,6 +448,8 @@ export function validateReferenceFixtureGrant(
       "serverVersionNum",
       "postmasterStart",
       "serverIdentityAttestationSha256",
+      "emptyBaselineInventorySha256",
+      "emptyBaselineSupplementalSha256",
       "pgcryptoAvailableVersion",
       "plpgsqlVersion",
     ],
@@ -455,10 +461,12 @@ export function validateReferenceFixtureGrant(
     grant.target.databaseName !== REFERENCE_TARGET.databaseName ||
     grant.target.role !== REFERENCE_TARGET.role ||
     grant.target.databaseOwner !== REFERENCE_TARGET.databaseOwner ||
-    grant.target.serverAddress !== "127.0.0.1" ||
-    grant.target.serverPort !== REFERENCE_TARGET.port ||
+    grant.target.serverAddress !== REFERENCE_TARGET.serverAddress ||
+    grant.target.serverPort !== REFERENCE_TARGET.serverPort ||
     grant.target.serverVersionNum !== REFERENCE_TARGET.serverVersionNum ||
     !/^[a-f0-9]{64}$/.test(grant.target.serverIdentityAttestationSha256) ||
+    !/^[a-f0-9]{64}$/.test(grant.target.emptyBaselineInventorySha256) ||
+    !/^[a-f0-9]{64}$/.test(grant.target.emptyBaselineSupplementalSha256) ||
     grant.target.pgcryptoAvailableVersion !==
       REFERENCE_TARGET.pgcryptoAvailableVersion ||
     grant.target.plpgsqlVersion !== REFERENCE_TARGET.plpgsqlVersion
@@ -773,24 +781,62 @@ function assertExtensionMembership(
   throughOrdinal: number,
 ): void {
   const memberships = inventory.sections.extensionMembership;
-  const expectedNames =
-    throughOrdinal >= 9 ? ["pgcrypto", "plpgsql"] : ["plpgsql"];
-  const names = [
-    ...new Set(memberships.map((row) => row.extension_name)),
-  ].sort();
-  if (stableJson(names) !== stableJson(expectedNames))
-    fail(`captured extension membership differs from prefix ${throughOrdinal}`);
+  const expectedExtensions =
+    throughOrdinal >= 9
+      ? [
+          { name: "pgcrypto", version: "1.4", schema: "public" },
+          { name: "plpgsql", version: "1.0", schema: "pg_catalog" },
+        ]
+      : [{ name: "plpgsql", version: "1.0", schema: "pg_catalog" }];
+  if (
+    stableJson(inventory.sections.extensions) !== stableJson(expectedExtensions)
+  )
+    fail(`installed extension profile differs from prefix ${throughOrdinal}`);
+  const allowedNames = new Set(expectedExtensions.map(({ name }) => name));
+  const routineMembers = new Map<string, (typeof memberships)[number]>();
   for (const membership of memberships) {
-    const expectedVersion =
-      membership.extension_name === "plpgsql" ? "1.0" : "1.4";
+    const expectedExtension = expectedExtensions.find(
+      ({ name }) => name === membership.extension_name,
+    );
     if (
-      membership.extension_version !== expectedVersion ||
-      (membership.extension_name === "plpgsql" &&
-        membership.extension_schema !== "pg_catalog")
+      !expectedExtension ||
+      membership.extension_version !== expectedExtension.version ||
+      membership.extension_schema !== expectedExtension.schema
     )
       fail(
-        `captured extension membership has an unexpected ${membership.extension_name} identity`,
+        `captured extension membership has an unexpected ${membership.extension_name} identity at prefix ${throughOrdinal}`,
       );
+    if (membership.object_class === "pg_proc") {
+      if (routineMembers.has(membership.object_oid))
+        fail("extension routine membership repeats a routine OID");
+      routineMembers.set(membership.object_oid, membership);
+    }
+    if (!allowedNames.has(membership.extension_name))
+      fail(
+        "extension membership names an extension outside the installed profile",
+      );
+  }
+  for (const routine of inventory.sections.routines) {
+    if (routine.schema === "pg_catalog") {
+      const membership = routineMembers.get(String(routine.routine_oid));
+      if (
+        membership?.extension_name !== "plpgsql" ||
+        membership?.object_schema !== routine.schema ||
+        membership?.object_name !== routine.name
+      )
+        fail("catalog routine lacks exact root-profile extension membership");
+    }
+  }
+  for (const membership of routineMembers.values()) {
+    const routine = inventory.sections.routines.find(
+      ({ routine_oid }) => String(routine_oid) === membership.object_oid,
+    );
+    if (
+      !routine ||
+      routine.schema !== membership.object_schema ||
+      routine.name !== membership.object_name
+    )
+      fail("extension membership lacks its exact captured routine closure");
   }
 }
 
@@ -816,6 +862,7 @@ function assertEmptyBaseline(
   inventory: CompleteCatalogInventoryV2,
   supplemental: SupplementalCatalogInventory,
   ledger: LedgerSnapshot,
+  grant: ReferenceFixtureGrant,
 ): void {
   if (
     stableJson(inventory.sections.schemas.map((row) => row.name)) !==
@@ -827,11 +874,51 @@ function assertEmptyBaseline(
     fail(
       "target is not a genuine empty application database with no original ledger",
     );
+  const expectedExtensionMembership = inventory.sections.extensionMembership;
+  const rootProfileRoutineIds = new Set(
+    expectedExtensionMembership
+      .filter(
+        (member) =>
+          member.extension_name === "plpgsql" &&
+          member.object_class === "pg_proc",
+      )
+      .map((member) => member.object_oid),
+  );
+  if (
+    inventory.sections.extensions.length !== 1 ||
+    inventory.sections.extensions[0].name !== "plpgsql" ||
+    inventory.sections.extensions[0].version !== "1.0" ||
+    inventory.sections.extensions[0].schema !== "pg_catalog" ||
+    expectedExtensionMembership.some(
+      (member) => member.extension_name !== "plpgsql",
+    ) ||
+    inventory.sections.routines.some(
+      (routine) =>
+        routine.schema !== "pg_catalog" ||
+        !rootProfileRoutineIds.has(String(routine.routine_oid)),
+    )
+  )
+    fail("empty target does not match the exact root-attested plpgsql closure");
   for (const [section, rows] of Object.entries(inventory.sections)) {
-    if (section === "schemas" || section === "extensionMembership") continue;
+    if (
+      section === "schemas" ||
+      section === "extensions" ||
+      section === "extensionMembership" ||
+      section === "routines"
+    )
+      continue;
     if (!Array.isArray(rows) || rows.length !== 0)
       fail(`empty target contains application catalog objects in ${section}`);
   }
+  if (
+    sha256(stableJson(inventory)) !==
+      grant.target.emptyBaselineInventorySha256 ||
+    sha256(stableJson(supplemental)) !==
+      grant.target.emptyBaselineSupplementalSha256
+  )
+    fail(
+      "empty target catalog closure differs from the root-attested baseline hashes",
+    );
   for (const section of Object.keys(supplemental) as Array<
     keyof SupplementalCatalogInventory
   >) {
@@ -864,32 +951,53 @@ function transactionBudgets(
 function createObservedSession(
   session: CanonicalSession,
   transaction: Record<string, unknown>,
+  wallClock: () => number,
 ): CanonicalSession {
   return {
     query(sql, parameters) {
+      const boundary = /^\s*(BEGIN|COMMIT|ROLLBACK)\s*$/i
+        .exec(sql)?.[1]
+        ?.toUpperCase();
+      const attempts = transaction.boundaryAttempts;
+      const attempt = boundary
+        ? {
+            boundary,
+            status: "dispatched",
+            startedAt: new Date(wallClock()).toISOString(),
+            acknowledgedAt: null as string | null,
+            errorName: null as string | null,
+          }
+        : null;
+      if (attempt && Array.isArray(attempts)) attempts.push(attempt);
       const pending = session.query(sql, parameters);
-      if (/^\s*SELECT\s+pg_backend_pid\(\)\s+AS\s+pid\s*$/i.test(sql)) {
-        void pending.then(
-          (rows) => {
+      return pending.then(
+        (rows) => {
+          if (/^\s*SELECT\s+pg_backend_pid\(\)\s+AS\s+pid\s*$/i.test(sql)) {
             const observed = Number(rows[0]?.pid);
             const pids = transaction.backendPids;
             if (Array.isArray(pids)) pids.push(observed);
-          },
-          () => undefined,
-        );
-      }
-      const boundary = /^\s*(BEGIN|COMMIT|ROLLBACK)\s*$/i
-        .exec(sql)?.[1]
-        ?.toLowerCase();
-      if (boundary) {
-        void pending.then(
-          () => {
-            transaction[`${boundary}AcknowledgedAt`] = new Date().toISOString();
-          },
-          () => undefined,
-        );
-      }
-      return pending;
+          }
+          if (attempt) {
+            attempt.status = "acknowledged";
+            attempt.acknowledgedAt = new Date(wallClock()).toISOString();
+            transaction[`${boundary?.toLowerCase()}AcknowledgedAt`] =
+              attempt.acknowledgedAt;
+          }
+          return rows;
+        },
+        (error: unknown) => {
+          if (attempt) {
+            attempt.status = "rejected-or-outcome-uncertain";
+            attempt.errorName =
+              error && typeof error === "object" && "name" in error
+                ? String(error.name)
+                : "QueryFailure";
+          }
+          throw error;
+        },
+      ) as CanonicalSession["query"] extends (...args: never[]) => infer R
+        ? R
+        : never;
     },
     release: () => session.release(),
     discard: () => session.discard(),
@@ -1095,6 +1203,7 @@ export async function executeCanonicalFileTransaction(input: {
   deadlineAt: number;
   clock?: () => number;
   wallClock?: () => number;
+  onTransaction?: (transaction: Record<string, unknown>) => void;
 }): Promise<Record<string, unknown>> {
   const clock = input.clock ?? (() => performance.now());
   const wallClock = input.wallClock ?? (() => Date.now());
@@ -1145,11 +1254,14 @@ export async function executeCanonicalFileTransaction(input: {
     fileSha256: input.file.sha256,
     unitCount: input.units.length,
     backendPids: [],
+    boundaryAttempts: [],
     unitAcknowledgements: [],
+    executionAttempts: [],
     beginAcknowledgedAt: null,
     commitAcknowledgedAt: null,
     rollbackAcknowledgedAt: null,
   };
+  input.onTransaction?.(transaction);
   const cleanupRemaining = Math.min(
     input.grant.budgets.cleanupMs,
     Date.parse(input.grant.cleanupExpiresAt) - wallClock(),
@@ -1157,7 +1269,7 @@ export async function executeCanonicalFileTransaction(input: {
   if (cleanupRemaining <= 0) fail("separate root cleanup window is expired");
   const budgets = transactionBudgets(input.grant, cleanupRemaining);
   await withExplicitTransaction({
-    session: createObservedSession(input.session, transaction),
+    session: createObservedSession(input.session, transaction, wallClock),
     budgets,
     deadlineAt: overallDeadlineAt,
     clock,
@@ -1181,7 +1293,33 @@ export async function executeCanonicalFileTransaction(input: {
           `canonical file ${input.file.ordinal}`,
         );
         const startedAt = new Date(wallClock()).toISOString();
-        await tx.query(unit.sql, []);
+        const attempt: Record<string, unknown> = {
+          globalOrdinal: unit.globalOrdinal,
+          fileOrdinal: unit.fileOrdinal,
+          filename: unit.filename,
+          fileSha256: unit.fileSha256,
+          unitOrdinal: unit.unitOrdinal,
+          unitSha256: unit.unitSha256,
+          startedAt,
+          status: "dispatched",
+          acknowledgedAt: null,
+          errorName: null,
+        };
+        (transaction.executionAttempts as Array<Record<string, unknown>>).push(
+          attempt,
+        );
+        try {
+          await tx.query(unit.sql, []);
+        } catch (error) {
+          attempt.status = "rejected-or-outcome-uncertain";
+          attempt.errorName =
+            error && typeof error === "object" && "name" in error
+              ? String(error.name)
+              : "QueryFailure";
+          throw error;
+        }
+        attempt.status = "acknowledged";
+        attempt.acknowledgedAt = new Date(wallClock()).toISOString();
         (
           transaction.unitAcknowledgements as Array<Record<string, unknown>>
         ).push({
@@ -1192,7 +1330,7 @@ export async function executeCanonicalFileTransaction(input: {
           unitOrdinal: unit.unitOrdinal,
           unitSha256: unit.unitSha256,
           startedAt,
-          acknowledgedAt: new Date(wallClock()).toISOString(),
+          acknowledgedAt: attempt.acknowledgedAt,
         });
       }
     },
@@ -1228,9 +1366,9 @@ export async function runCanonicalReferenceFixture(
   });
   assertLocalTargetUrl({
     connectionString: input.connectionString,
-    role: input.grant.target.role,
-    databaseName: input.grant.target.databaseName,
-    host: `${input.grant.target.host}:${input.grant.target.port}`,
+    role: REFERENCE_TARGET.role,
+    databaseName: REFERENCE_TARGET.databaseName,
+    host: `${REFERENCE_TARGET.host}:${REFERENCE_TARGET.port}`,
   });
   if (!isPositiveOid(input.grant.target.databaseOid))
     fail("root grant database OID is not positive");
@@ -1260,6 +1398,7 @@ export async function runCanonicalReferenceFixture(
     executedUnits: 0,
     backendPid: null as number | null,
     ledgerSchemaSha256: null as string | null,
+    transactions: [] as Array<Record<string, unknown>>,
   };
   let session: CanonicalSession | null = null;
   let artifactDeadlineAt = overallDeadlineAt;
@@ -1270,12 +1409,16 @@ export async function runCanonicalReferenceFixture(
     ledger: LedgerSnapshot;
     profile: Profile;
   } | null = null;
-  const appendArtifact = async (path: string, value: unknown) => {
+  const appendArtifact = async (
+    path: string,
+    value: unknown,
+    deadlineOverride?: number,
+  ) => {
     const entry = await boundedWriteOnce(
       evidenceRoot,
       path,
       artifactJson(value),
-      Math.min(artifactDeadlineAt, overallDeadlineAt),
+      deadlineOverride ?? Math.min(artifactDeadlineAt, overallDeadlineAt),
       clock,
     );
     artifactEntries.push(entry);
@@ -1332,9 +1475,9 @@ export async function runCanonicalReferenceFixture(
     const activeSession = await acquirePostgresJsReservedSession({
       connectionString: input.connectionString,
       target: {
-        role: input.grant.target.role,
-        databaseName: input.grant.target.databaseName,
-        host: `${input.grant.target.host}:${input.grant.target.port}`,
+        role: REFERENCE_TARGET.role,
+        databaseName: REFERENCE_TARGET.databaseName,
+        host: `${REFERENCE_TARGET.host}:${REFERENCE_TARGET.port}`,
       },
       connectTimeoutMs: input.grant.budgets.connectMs,
       cleanupMs: input.grant.budgets.cleanupMs,
@@ -1381,11 +1524,17 @@ export async function runCanonicalReferenceFixture(
         purpose: "read-only-prefix-capture",
         throughOrdinal,
         backendPids: [],
+        boundaryAttempts: [],
         beginAcknowledgedAt: null,
         commitAcknowledgedAt: null,
         rollbackAcknowledgedAt: null,
       };
-      const observedSession = createObservedSession(activeSession, transaction);
+      observed.transactions.push(transaction);
+      const observedSession = createObservedSession(
+        activeSession,
+        transaction,
+        wallClock,
+      );
       const bounded = transactionBudgetsAt(captureDeadlineAt);
       const assertCaptureLive = () => {
         assertGrantActive(input.grant, wallClock);
@@ -1438,7 +1587,7 @@ export async function runCanonicalReferenceFixture(
           assertNoInstallerInfrastructure(inventory, supplemental);
           assertExtensionMembership(inventory, throughOrdinal);
           if (throughOrdinal === -1)
-            assertEmptyBaseline(inventory, supplemental, ledger);
+            assertEmptyBaseline(inventory, supplemental, ledger, input.grant);
           return { inventory, supplemental, ledger, profile };
         },
       });
@@ -1566,6 +1715,7 @@ export async function runCanonicalReferenceFixture(
         deadlineAt: fileDeadlineAt,
         clock,
         wallClock,
+        onTransaction: (attempt) => observed.transactions.push(attempt),
       });
       observed.executedUnits += unitsForFile.length;
       await appendArtifact(`executions/${inputFile.ordinal}/receipt.json`, {
@@ -1592,13 +1742,18 @@ export async function runCanonicalReferenceFixture(
 
   let cleanupConfirmed = false;
   let cleanupFailure: unknown = null;
+  const cleanupStartedAt = clock();
+  const cleanupWallStartedAt = wallClock();
+  const cleanupDeadlineAt = Math.min(
+    cleanupStartedAt + input.grant.budgets.cleanupMs,
+    cleanupStartedAt + Math.max(0, cleanupExpiresAt - cleanupWallStartedAt),
+  );
+  const cleanupRemainingMs = Math.max(0, cleanupDeadlineAt - cleanupStartedAt);
+  const artifactReserveMs = Math.min(5_000, Math.floor(cleanupRemainingMs / 2));
+  const discardDeadlineAt = cleanupDeadlineAt - artifactReserveMs;
   if (session) {
     try {
-      const cleanupDeadlineAt = Math.min(
-        clock() + input.grant.budgets.cleanupMs,
-        clock() + Math.max(0, cleanupExpiresAt - wallClock()),
-      );
-      await boundedDiscard(session, cleanupDeadlineAt, clock);
+      await boundedDiscard(session, discardDeadlineAt, clock);
       cleanupConfirmed = true;
     } catch (error) {
       cleanupFailure = error;
@@ -1607,41 +1762,49 @@ export async function runCanonicalReferenceFixture(
     cleanupConfirmed = true;
   }
 
-  const finalDeadlineAt = Math.min(
-    clock() + input.grant.budgets.cleanupMs,
-    clock() + Math.max(0, cleanupExpiresAt - wallClock()),
-  );
-  artifactDeadlineAt = finalDeadlineAt;
+  artifactDeadlineAt = cleanupDeadlineAt;
   if (terminalFailure || cleanupFailure) {
+    let artifactFailure: unknown = null;
     try {
-      await appendArtifact("failure.json", {
-        evidenceClassification: "observed-unreviewed",
-        outcome: "HOLD",
-        phase: observed.phase,
-        completedThroughOrdinal: observed.completedThroughOrdinal,
-        captures: observed.captures,
-        executedUnits: observed.executedUnits,
-        backendPid: observed.backendPid,
-        cleanupConfirmed,
-        errorName:
-          terminalFailure &&
-          typeof terminalFailure === "object" &&
-          "name" in terminalFailure
-            ? String(terminalFailure.name)
-            : "FixtureFailure",
-        cleanupErrorName:
-          cleanupFailure &&
-          typeof cleanupFailure === "object" &&
-          "name" in cleanupFailure
-            ? String(cleanupFailure.name)
-            : null,
-        grantSha256: input.grantSha256,
-      });
-    } catch {
-      // The write failure is itself a HOLD; no retry/overwrite is allowed.
+      await appendArtifact(
+        "failure.json",
+        {
+          evidenceClassification: "observed-unreviewed",
+          outcome: "HOLD",
+          phase: observed.phase,
+          completedThroughOrdinal: observed.completedThroughOrdinal,
+          captures: observed.captures,
+          executedUnits: observed.executedUnits,
+          backendPid: observed.backendPid,
+          transactions: observed.transactions,
+          cleanupConfirmed,
+          errorName:
+            terminalFailure &&
+            typeof terminalFailure === "object" &&
+            "name" in terminalFailure
+              ? String(terminalFailure.name)
+              : "FixtureFailure",
+          cleanupErrorName:
+            cleanupFailure &&
+            typeof cleanupFailure === "object" &&
+            "name" in cleanupFailure
+              ? String(cleanupFailure.name)
+              : null,
+          grantSha256: input.grantSha256,
+        },
+        cleanupDeadlineAt,
+      );
+    } catch (error) {
+      artifactFailure = error;
     }
     if (!cleanupConfirmed)
-      fail("fixture failed and owned postgres-js session cleanup is uncertain");
+      fail(
+        `fixture failed and owned postgres-js session cleanup is uncertain${artifactFailure ? `; failure artifact also failed: ${artifactFailure instanceof Error ? artifactFailure.message : String(artifactFailure)}` : ""}`,
+      );
+    if (artifactFailure)
+      fail(
+        `fixture stopped at ${observed.phase}; terminal failure artifact could not be written: ${artifactFailure instanceof Error ? artifactFailure.message : String(artifactFailure)}`,
+      );
     if (terminalFailure instanceof Error)
       fail(
         `fixture stopped at ${observed.phase}; no blind retry is permitted (${terminalFailure.name})`,
@@ -1650,26 +1813,35 @@ export async function runCanonicalReferenceFixture(
   }
   if (!cleanupConfirmed)
     fail("successful fixture did not confirm dedicated session discard");
-  const terminalArtifact = await appendArtifact("terminal.json", {
-    evidenceClassification: "observed-unreviewed",
-    outcome: "observed-unreviewed",
-    runId: input.grant.runId,
-    completedThroughOrdinal: observed.completedThroughOrdinal,
-    captures: observed.captures,
-    executedUnits: observed.executedUnits,
-    backendPid: observed.backendPid,
-    cleanupConfirmed,
-    reviewed: false,
-    rootRatified: false,
-  });
-  const indexArtifact = await appendArtifact("artifact-index.json", {
-    evidenceClassification: "observed-unreviewed",
-    includesIndexItself: false,
-    artifacts: artifactEntries,
-    terminalArtifactSha256: terminalArtifact.sha256,
-    reviewed: false,
-    rootRatified: false,
-  });
+  const terminalArtifact = await appendArtifact(
+    "terminal.json",
+    {
+      evidenceClassification: "observed-unreviewed",
+      outcome: "observed-unreviewed",
+      runId: input.grant.runId,
+      completedThroughOrdinal: observed.completedThroughOrdinal,
+      captures: observed.captures,
+      executedUnits: observed.executedUnits,
+      backendPid: observed.backendPid,
+      transactions: observed.transactions,
+      cleanupConfirmed,
+      reviewed: false,
+      rootRatified: false,
+    },
+    cleanupDeadlineAt,
+  );
+  const indexArtifact = await appendArtifact(
+    "artifact-index.json",
+    {
+      evidenceClassification: "observed-unreviewed",
+      includesIndexItself: false,
+      artifacts: artifactEntries,
+      terminalArtifactSha256: terminalArtifact.sha256,
+      reviewed: false,
+      rootRatified: false,
+    },
+    cleanupDeadlineAt,
+  );
   return {
     runId: input.grant.runId,
     outcome: "observed-unreviewed",

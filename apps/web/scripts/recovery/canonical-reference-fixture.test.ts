@@ -1,9 +1,15 @@
+import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { CanonicalSession } from "./canonical-driver";
-import { CANONICAL_FILE_MANIFEST } from "./canonical-protocol";
+import type { SupplementalCatalogInventory } from "./canonical-catalog-binding";
+import type {
+  CancelableQuery,
+  CanonicalSession,
+  PostgresJsFactory,
+} from "./canonical-driver";
+import { CANONICAL_FILE_MANIFEST, stableJson } from "./canonical-protocol";
 import {
   CANONICAL_UNIT_COUNT,
   CANONICAL_UNIT_COUNTS_BY_FILE,
@@ -20,10 +26,12 @@ import {
   REFERENCE_NATIVE_RECEIPT_SHA256,
   REFERENCE_TARGET,
   type ReferenceFixtureGrant,
+  runCanonicalReferenceFixture,
   validateReferenceFixtureGrant,
   writeReferenceArtifactOnce,
 } from "./canonical-reference-fixture";
 import { P2_SOURCE_COMMIT } from "./canonical-runtime-evidence";
+import type { CompleteCatalogInventoryV2 } from "./catalog";
 import { CANONICAL_MIGRATIONS, sha256 } from "./manifest";
 
 async function actualCanonicalInputs(): Promise<CanonicalInputBytes[]> {
@@ -69,15 +77,426 @@ function syntheticGrant(now = Date.now()): ReferenceFixtureGrant {
       databaseOid: "337779",
       role: REFERENCE_TARGET.role,
       databaseOwner: REFERENCE_TARGET.databaseOwner,
-      serverAddress: "127.0.0.1",
-      serverPort: REFERENCE_TARGET.port,
+      serverAddress: REFERENCE_TARGET.serverAddress,
+      serverPort: REFERENCE_TARGET.serverPort,
       serverVersionNum: REFERENCE_TARGET.serverVersionNum,
       postmasterStart: new Date(now - 5_000).toISOString(),
       serverIdentityAttestationSha256: "c".repeat(64),
+      emptyBaselineInventorySha256: "d".repeat(64),
+      emptyBaselineSupplementalSha256: "e".repeat(64),
       pgcryptoAvailableVersion: REFERENCE_TARGET.pgcryptoAvailableVersion,
       plpgsqlVersion: REFERENCE_TARGET.plpgsqlVersion,
     },
   };
+}
+
+function syntheticRoutine(input: {
+  oid: string;
+  schema: string;
+  name: string;
+}): Record<string, unknown> {
+  return {
+    routine_oid: input.oid,
+    schema: input.schema,
+    name: input.name,
+    kind: "f",
+    identity_arguments: "",
+    arguments_declaration: "",
+    input_argument_count: 0,
+    default_argument_count: 0,
+    argument_defaults: null,
+    argument_types: "[]",
+    return_type: JSON.stringify({
+      schema: "pg_catalog",
+      name: "language_handler",
+      formatted: "language_handler",
+    }),
+    returns_set: false,
+    language: "c",
+    definition: `CREATE FUNCTION ${input.schema}.${input.name}() RETURNS language_handler`,
+    source: input.name,
+    volatility: "v",
+    strict: false,
+    security_definer: false,
+    leakproof: false,
+    parallel_safety: "u",
+    cost: 1,
+    estimated_rows: 0,
+    owner: "postgres",
+    acl: null,
+    configuration: null,
+    coverage_gaps: [],
+  };
+}
+
+function syntheticMembership(
+  input: { oid: string; schema: string; name: string },
+  extensionName: "plpgsql" | "pgcrypto",
+): Record<string, unknown> {
+  const extensionSchema = extensionName === "plpgsql" ? "pg_catalog" : "public";
+  return {
+    extension_name: extensionName,
+    extension_version: extensionName === "plpgsql" ? "1.0" : "1.4",
+    extension_schema: extensionSchema,
+    object_class: "pg_proc",
+    object_oid: input.oid,
+    object_subid: 0,
+    object_type: "function",
+    object_schema: input.schema,
+    object_name: input.name,
+    object_identity: `function ${input.schema}.${input.name}()`,
+  };
+}
+
+function syntheticCatalog(
+  pgcryptoInstalled = false,
+): CompleteCatalogInventoryV2 {
+  const plpgsqlRoutine = syntheticRoutine({
+    oid: "16384",
+    schema: "pg_catalog",
+    name: "plpgsql_call_handler",
+  });
+  const routines = [plpgsqlRoutine];
+  const extensionMembership = [
+    syntheticMembership(
+      { oid: "16384", schema: "pg_catalog", name: "plpgsql_call_handler" },
+      "plpgsql",
+    ),
+  ];
+  const extensions = [
+    { name: "plpgsql", version: "1.0", schema: "pg_catalog" },
+  ];
+  if (pgcryptoInstalled) {
+    const pgcryptoRoutine = syntheticRoutine({
+      oid: "16385",
+      schema: "public",
+      name: "digest",
+    });
+    routines.push(pgcryptoRoutine);
+    extensionMembership.push(
+      syntheticMembership(
+        { oid: "16385", schema: "public", name: "digest" },
+        "pgcrypto",
+      ),
+    );
+    extensions.push({ name: "pgcrypto", version: "1.4", schema: "public" });
+  }
+  return {
+    formatVersion: 2,
+    sections: {
+      schemas: [{ name: "public", owner: "slowlane_test" }],
+      drizzleInfrastructure: [],
+      tablesAndColumns: [],
+      enums: [],
+      userTypes: [],
+      constraints: [],
+      indexes: [],
+      sequences: [],
+      views: [],
+      policies: [],
+      triggers: [],
+      extensions,
+      routines: routines as CompleteCatalogInventoryV2["sections"]["routines"],
+      extensionMembership:
+        extensionMembership as CompleteCatalogInventoryV2["sections"]["extensionMembership"],
+    },
+  };
+}
+
+function syntheticSupplemental(
+  grant: ReferenceFixtureGrant,
+): SupplementalCatalogInventory {
+  return {
+    protocol: 1,
+    target: {
+      databaseName: grant.target.databaseName,
+      databaseOid: grant.target.databaseOid,
+      sessionUser: grant.target.role,
+      role: grant.target.role,
+      databaseOwner: grant.target.databaseOwner,
+      serverAddress: grant.target.serverAddress,
+      serverPort: grant.target.serverPort,
+      serverVersionNum: grant.target.serverVersionNum,
+    },
+    namespaces: [
+      {
+        namespace_oid: "2200",
+        name: "public",
+        owner: grant.target.databaseOwner,
+        acl: null,
+      },
+    ],
+    relations: [],
+    types: [],
+    routines: [],
+    triggers: [],
+    policies: [],
+    constraints: [],
+    collations: [],
+    operators: [],
+    operatorClasses: [],
+    operatorFamilies: [],
+    dependencies: [],
+  };
+}
+
+function bindGrantToCurrentSource(grant: ReferenceFixtureGrant): void {
+  const repoRoot = resolve(process.cwd(), "../..");
+  grant.sourceCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  }).trim();
+  grant.sourceFiles = FIXTURE_SOURCE_PATHS.map((path) => ({
+    path,
+    sha256: sha256(
+      execFileSync("git", ["show", `HEAD:${path}`], { cwd: repoRoot }).toString(
+        "utf8",
+      ),
+    ),
+  }));
+}
+
+function prepareRootAttestedSyntheticGrant(
+  runId: string,
+): ReferenceFixtureGrant {
+  const grant = syntheticGrant();
+  grant.runId = runId;
+  bindGrantToCurrentSource(grant);
+  grant.target.emptyBaselineInventorySha256 = sha256(
+    stableJson(syntheticCatalog(false)),
+  );
+  grant.target.emptyBaselineSupplementalSha256 = sha256(
+    stableJson(syntheticSupplemental(grant)),
+  );
+  return grant;
+}
+
+const P2_SECTIONS = [
+  "schemas",
+  "drizzleInfrastructure",
+  "tablesAndColumns",
+  "enums",
+  "userTypes",
+  "constraints",
+  "indexes",
+  "sequences",
+  "views",
+  "policies",
+  "triggers",
+  "extensions",
+  "routines",
+  "extensionMembership",
+  "triggers",
+] as const;
+const SUPPLEMENTAL_SECTIONS = [
+  "namespaces",
+  "relations",
+  "types",
+  "routines",
+  "triggers",
+  "policies",
+  "constraints",
+  "collations",
+  "operators",
+  "operatorClasses",
+  "operatorFamilies",
+  "dependencies",
+] as const;
+
+function syntheticFactory(
+  options: {
+    failUnit?: boolean;
+    uncertainSecondCommit?: boolean;
+    expireWorkOnFirstSchemaQuery?: () => void;
+  } = {},
+): PostgresJsFactory {
+  const repoRoot = resolve(process.cwd(), "../..");
+  const webRoot = process.cwd();
+  const inputs = CANONICAL_MIGRATIONS.map(
+    ([filename, fileSha256], ordinal) => ({
+      ordinal,
+      filename,
+      sql: execFileSync("git", ["show", `HEAD:apps/web/drizzle/${filename}`], {
+        cwd: repoRoot,
+        encoding: "utf8",
+      }),
+      fileSha256,
+    }),
+  );
+  const units = new Set(
+    canonicalStatementUnits(
+      inputs.map(({ ordinal, filename, sql, fileSha256 }) => ({
+        ordinal,
+        filename,
+        path: `apps/web/drizzle/${filename}`,
+        sql,
+        sha256: fileSha256,
+      })),
+    ).map(({ sql }) => sql),
+  );
+  return () => {
+    let profileExtensionPending = false;
+    let p2Index = 0;
+    let supplementalIndex = -1;
+    let committedFiles = 0;
+    let fileUnits = 0;
+    let commitCount = 0;
+    let discardCount = 0;
+    let currentTransaction = false;
+    const catalogRows = (pgcrypto = committedFiles >= 10) => {
+      const inventory = syntheticCatalog(pgcrypto);
+      return P2_SECTIONS.map((section) => inventory.sections[section]);
+    };
+    const supplementalRows = (grant: ReferenceFixtureGrant) => {
+      const value = syntheticSupplemental(grant);
+      return SUPPLEMENTAL_SECTIONS.map((section) => value[section]);
+    };
+    const grant = activeSyntheticGrant;
+    const unsafe = (sql: string, _parameters: readonly unknown[] = []) => {
+      const normalized = sql.trim();
+      let rows: Array<Record<string, unknown>> = [];
+      if (/^SELECT pg_backend_pid\(\) AS pid$/i.test(normalized)) {
+        rows = [{ pid: 42_424 }];
+      } else if (/^BEGIN$/i.test(normalized)) {
+        currentTransaction = true;
+        fileUnits = 0;
+      } else if (/^ROLLBACK$/i.test(normalized)) {
+        currentTransaction = false;
+        fileUnits = 0;
+      } else if (/^COMMIT$/i.test(normalized)) {
+        commitCount += 1;
+        if (options.uncertainSecondCommit && commitCount === 2) {
+          committedFiles += 1;
+          currentTransaction = false;
+          return Promise.reject(
+            new Error("synthetic lost COMMIT acknowledgement"),
+          ) as CancelableQuery;
+        }
+        if (fileUnits > 0) committedFiles += 1;
+        currentTransaction = false;
+        fileUnits = 0;
+      } else if (units.has(normalized)) {
+        if (options.failUnit && committedFiles === 0)
+          return Promise.reject(
+            new Error("synthetic unit rejection"),
+          ) as CancelableQuery;
+        fileUnits += 1;
+      } else if (normalized.includes("pg_postmaster_start_time()")) {
+        profileExtensionPending = false;
+        p2Index = 0;
+        supplementalIndex = -1;
+        rows = [
+          {
+            database_oid: grant.target.databaseOid,
+            database_name: grant.target.databaseName,
+            session_user: grant.target.role,
+            role: grant.target.role,
+            database_owner: grant.target.databaseOwner,
+            server_address: grant.target.serverAddress,
+            server_port: grant.target.serverPort,
+            server_version_num: grant.target.serverVersionNum,
+            postmaster_start: grant.target.postmasterStart,
+          },
+        ];
+      } else if (normalized.includes("FROM pg_available_extensions")) {
+        profileExtensionPending = true;
+        rows = [
+          {
+            name: "pgcrypto",
+            default_version: "1.4",
+            installed_version: committedFiles >= 10 ? "1.4" : null,
+          },
+        ];
+      } else if (
+        profileExtensionPending &&
+        normalized.includes("FROM pg_extension e JOIN pg_namespace n")
+      ) {
+        profileExtensionPending = false;
+        rows = syntheticCatalog(committedFiles >= 10).sections.extensions;
+      } else if (p2Index < P2_SECTIONS.length) {
+        const index = p2Index++;
+        if (index === 0 && options.expireWorkOnFirstSchemaQuery)
+          options.expireWorkOnFirstSchemaQuery();
+        rows = catalogRows()[index];
+      } else if (
+        normalized.includes("SELECT d.oid::text AS database_oid") &&
+        !normalized.includes("pg_postmaster_start_time()")
+      ) {
+        supplementalIndex = 0;
+        rows = [
+          {
+            database_oid: grant.target.databaseOid,
+            database_name: grant.target.databaseName,
+            session_user: grant.target.role,
+            role: grant.target.role,
+            database_owner: grant.target.databaseOwner,
+            server_address: grant.target.serverAddress,
+            server_port: grant.target.serverPort,
+            server_version_num: grant.target.serverVersionNum,
+          },
+        ];
+      } else if (
+        supplementalIndex >= 0 &&
+        supplementalIndex < SUPPLEMENTAL_SECTIONS.length
+      ) {
+        const index = supplementalIndex++;
+        rows = supplementalRows(grant)[index];
+      } else if (normalized.includes("WHERE n.nspname = $1")) {
+        rows = [];
+      } else if (normalized.includes("set_config(")) {
+        rows = [];
+      } else {
+        throw new Error(
+          `unrouted synthetic query: ${normalized.slice(0, 100)}`,
+        );
+      }
+      return Promise.resolve(rows) as CancelableQuery;
+    };
+    const session: CanonicalSession = {
+      query: unsafe,
+      async release() {},
+      async discard() {
+        discardCount += 1;
+        currentTransaction = false;
+      },
+      cancelCurrent() {},
+    };
+    void webRoot;
+    void currentTransaction;
+    void discardCount;
+    return {
+      reserve: async () => ({ unsafe, release: async () => undefined }),
+      end: async () => session.discard(),
+    };
+  };
+}
+
+let activeSyntheticGrant: ReferenceFixtureGrant;
+
+async function runSyntheticFixture(
+  runId: string,
+  options: Parameters<typeof syntheticFactory>[0] = {},
+  clock?: () => number,
+): Promise<{
+  grant: ReferenceFixtureGrant;
+  evidenceRoot: string;
+}> {
+  const webRoot = process.cwd();
+  const repoRoot = resolve(webRoot, "../..");
+  const grant = prepareRootAttestedSyntheticGrant(runId);
+  activeSyntheticGrant = grant;
+  const grantBytes = stableJson(grant);
+  const summary = await runCanonicalReferenceFixture({
+    repoRoot,
+    webRoot,
+    grant,
+    grantBytes,
+    grantSha256: sha256(grantBytes),
+    connectionString: `postgres://${grant.target.role}@${REFERENCE_TARGET.host}:${REFERENCE_TARGET.port}/${grant.target.databaseName}`,
+    factory: syntheticFactory(options),
+    ...(clock ? { clock } : {}),
+  });
+  return { grant, evidenceRoot: summary.evidenceRoot };
 }
 
 describe("canonical prefix reference fixture source guards", () => {
@@ -238,6 +657,207 @@ describe("canonical prefix reference fixture source guards", () => {
     expect(transaction.unitAcknowledgements).toHaveLength(51);
     expect(transaction).not.toHaveProperty("reviewId");
     expect(transaction).not.toHaveProperty("rootRatified");
+  });
+
+  it("runs the full synthetic PG18 collector profile from empty through prefix 12", async () => {
+    const runId = "synthetic-full-run-0001";
+    const evidenceRoot = resolve(
+      process.cwd(),
+      "scripts/recovery/.work/canonical-runtime-evidence",
+      runId,
+    );
+    try {
+      const { evidenceRoot: actualRoot } = await runSyntheticFixture(runId);
+      expect(actualRoot).toBe(evidenceRoot);
+      const initial = JSON.parse(
+        await readFile(
+          resolve(evidenceRoot, "catalog/-1/inventory.json"),
+          "utf8",
+        ),
+      ) as CompleteCatalogInventoryV2;
+      expect(initial.sections.extensions).toEqual([
+        { name: "plpgsql", version: "1.0", schema: "pg_catalog" },
+      ]);
+      expect(initial.sections.routines).toHaveLength(1);
+      expect(initial.sections.extensionMembership).toHaveLength(1);
+      const performancePrefix = JSON.parse(
+        await readFile(
+          resolve(evidenceRoot, "catalog/9/inventory.json"),
+          "utf8",
+        ),
+      ) as CompleteCatalogInventoryV2;
+      expect(performancePrefix.sections.extensions).toEqual([
+        { name: "pgcrypto", version: "1.4", schema: "public" },
+        { name: "plpgsql", version: "1.0", schema: "pg_catalog" },
+      ]);
+      const terminal = JSON.parse(
+        await readFile(resolve(evidenceRoot, "terminal.json"), "utf8"),
+      ) as Record<string, unknown>;
+      expect(terminal).toMatchObject({
+        completedThroughOrdinal: 12,
+        captures: 14,
+        executedUnits: 63,
+        cleanupConfirmed: true,
+        reviewed: false,
+        rootRatified: false,
+      });
+      const transactions = terminal.transactions as Array<
+        Record<string, unknown>
+      >;
+      expect(transactions).toHaveLength(27);
+      expect(
+        transactions.every(
+          (transaction) =>
+            Array.isArray(transaction.boundaryAttempts) &&
+            (
+              transaction.boundaryAttempts as Array<Record<string, unknown>>
+            ).some(
+              (attempt) =>
+                attempt.boundary === "BEGIN" &&
+                attempt.status === "acknowledged",
+            ) &&
+            (
+              transaction.boundaryAttempts as Array<Record<string, unknown>>
+            ).some(
+              (attempt) =>
+                attempt.boundary === "COMMIT" &&
+                attempt.status === "acknowledged",
+            ),
+        ),
+      ).toBe(true);
+    } finally {
+      await rm(evidenceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("writes incremental unit and rollback HOLD state after a SQL rejection", async () => {
+    const runId = "synthetic-unit-failure-0001";
+    const evidenceRoot = resolve(
+      process.cwd(),
+      "scripts/recovery/.work/canonical-runtime-evidence",
+      runId,
+    );
+    try {
+      await expect(
+        runSyntheticFixture(runId, { failUnit: true }),
+      ).rejects.toThrow(/no blind retry is permitted/);
+      const failure = JSON.parse(
+        await readFile(resolve(evidenceRoot, "failure.json"), "utf8"),
+      ) as Record<string, unknown>;
+      expect(failure).toMatchObject({
+        outcome: "HOLD",
+        completedThroughOrdinal: -1,
+        executedUnits: 0,
+        cleanupConfirmed: true,
+      });
+      const transactions = failure.transactions as Array<
+        Record<string, unknown>
+      >;
+      const attemptedFile = transactions.find(
+        (transaction) => transaction.purpose === "canonical-file-execution",
+      );
+      expect(attemptedFile).toBeDefined();
+      expect(attemptedFile?.executionAttempts).toMatchObject([
+        { globalOrdinal: 1, status: "rejected-or-outcome-uncertain" },
+      ]);
+      const failedTransaction = attemptedFile as Record<string, unknown>;
+      expect(
+        (
+          failedTransaction.boundaryAttempts as Array<Record<string, unknown>>
+        ).some(
+          (attempt) =>
+            attempt.boundary === "ROLLBACK" &&
+            attempt.status === "acknowledged",
+        ),
+      ).toBe(true);
+    } finally {
+      await rm(evidenceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("records an uncertain COMMIT without inferring the file or prefix succeeded", async () => {
+    const runId = "synthetic-uncertain-commit-0001";
+    const evidenceRoot = resolve(
+      process.cwd(),
+      "scripts/recovery/.work/canonical-runtime-evidence",
+      runId,
+    );
+    try {
+      await expect(
+        runSyntheticFixture(runId, { uncertainSecondCommit: true }),
+      ).rejects.toThrow(/no blind retry is permitted/);
+      const failure = JSON.parse(
+        await readFile(resolve(evidenceRoot, "failure.json"), "utf8"),
+      ) as Record<string, unknown>;
+      expect(failure).toMatchObject({
+        outcome: "HOLD",
+        completedThroughOrdinal: -1,
+        executedUnits: 0,
+      });
+      const transactions = failure.transactions as Array<
+        Record<string, unknown>
+      >;
+      const attemptedFile = transactions.find(
+        (transaction) => transaction.purpose === "canonical-file-execution",
+      );
+      expect(attemptedFile).toBeDefined();
+      const uncertainTransaction = attemptedFile as Record<string, unknown>;
+      expect(
+        (
+          uncertainTransaction.executionAttempts as Array<
+            Record<string, unknown>
+          >
+        ).every((attempt) => attempt.status === "acknowledged"),
+      ).toBe(true);
+      expect(
+        (
+          uncertainTransaction.boundaryAttempts as Array<
+            Record<string, unknown>
+          >
+        ).find((attempt) => attempt.boundary === "COMMIT"),
+      ).toMatchObject({ status: "rejected-or-outcome-uncertain" });
+      expect(
+        await readFile(
+          resolve(evidenceRoot, "executions/0/receipt.json"),
+          "utf8",
+        ).catch(() => null),
+      ).toBeNull();
+    } finally {
+      await rm(evidenceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the cleanup deadline available for HOLD artifacts after work timeout", async () => {
+    const runId = "synthetic-expired-work-0001";
+    const evidenceRoot = resolve(
+      process.cwd(),
+      "scripts/recovery/.work/canonical-runtime-evidence",
+      runId,
+    );
+    let monotonic = performance.now();
+    try {
+      await expect(
+        runSyntheticFixture(
+          runId,
+          {
+            expireWorkOnFirstSchemaQuery: () => {
+              monotonic += REFERENCE_FIXTURE_BUDGET_CAPS.overallMs + 1;
+            },
+          },
+          () => monotonic,
+        ),
+      ).rejects.toThrow(/no blind retry is permitted/);
+      const failure = JSON.parse(
+        await readFile(resolve(evidenceRoot, "failure.json"), "utf8"),
+      ) as Record<string, unknown>;
+      expect(failure).toMatchObject({
+        outcome: "HOLD",
+        cleanupConfirmed: true,
+      });
+      expect(failure.transactions).toBeDefined();
+    } finally {
+      await rm(evidenceRoot, { recursive: true, force: true });
+    }
   });
 
   it("rejects changed unit hashes before opening a transaction", async () => {
