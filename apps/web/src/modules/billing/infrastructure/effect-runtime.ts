@@ -4,6 +4,7 @@ import {
   serviceCapabilityForCli,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import { verifyProvisioningDeliveryOnAppTx } from "@/modules/provisioning/adapters/billing-purchase-payment";
 import { createSubscriptionCheckoutService } from "../application/checkout";
 import type { BillingDatabase } from "../application/credit-ledger";
 import { createBillingEffectHandler } from "../application/effect-dispatcher";
@@ -18,7 +19,7 @@ import { stripeConfigFromEnvironment } from "./stripe-environment";
 import { StripePurchasePaymentProvider } from "./stripe-purchase-provider";
 
 /** Lazy public purchase API composition. It has durable persistence even when Stripe is absent;
- * provider mutations and delivery capture stay closed until their server authorities exist. */
+ * delivery capture requires the persisted Provisioning verifier on the same AppTx. */
 export function createDefaultPurchasePaymentActions(
   database: BillingDatabase = getDb() as unknown as BillingDatabase,
 ) {
@@ -38,6 +39,10 @@ export function createDefaultPurchasePaymentActions(
           "Purchase service scope is invalid",
         );
     },
+    supplierEvidence: {
+      verifyDeliveredOrder: (transaction, evidence) =>
+        verifyProvisioningDeliveryOnAppTx(transaction, evidence),
+    },
   });
 }
 
@@ -47,7 +52,7 @@ export function createDefaultBillingEffects(db: BillingDatabase) {
   if (!config) return null;
   const stripe = new StripeAdapter(config);
   const purchaseRepository = createPostgresPurchasePaymentRepository(db);
-  // Capture also remains closed until Provisioning binds its authoritative delivery verifier.
+  // The default actions bind Provisioning's persisted delivery verifier to Billing's active AppTx.
   const purchases = createDefaultPurchasePaymentActions(db);
   // Checkout effects originate only from already persisted, owner-authorized billing intents.
   // User checkout initiation has a separate Identity fence in the HTTP composition.
