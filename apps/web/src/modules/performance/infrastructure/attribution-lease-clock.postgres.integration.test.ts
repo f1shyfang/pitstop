@@ -1148,7 +1148,7 @@ describe.skipIf(!nativeUrl)(
         await completionState(seeded.sourceId, seeded.eventId, seeded.jobId),
       ).toEqual(before);
       expect(before.results).toHaveLength(1);
-      expect(before.head?.calculation_version).toBe(1);
+      expect(before.head?.calculation_version).toBe("1");
     });
 
     it("returns superseded without changing failure state after a job-row wait passes expiry", async () => {
@@ -1215,7 +1215,7 @@ describe.skipIf(!nativeUrl)(
       expect(doneState.results[0]?.touchpoint_id).not.toBeNull();
       expect(doneState.head).toMatchObject({
         result_id: result.id,
-        calculation_version: 1,
+        calculation_version: "1",
       });
       await expect(
         serviceMutation((tx) =>
