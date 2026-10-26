@@ -24,6 +24,7 @@ export type PersistedCaptureProjection =
       refundPending: boolean;
       supplierEvidenceProcessingStatus: string;
       preserveHold: boolean;
+      confirmationPendingRequiresAttribution: boolean;
     };
 
 type Row = Record<string, unknown>;
@@ -314,7 +315,7 @@ export async function readProvisioningCaptureResultOnAppTx(
   const pendingRefund = BigInt(String(payment.pending_refund_minor));
   let preserveHold =
     event.processing_status !== "processed" ||
-    verifiedClaim.orderRecovery !== "clear" ||
+    verifiedClaim.orderRecovery === "reconciliation_required" ||
     verifiedClaim.orderFulfillment !== "fulfilled" ||
     verifiedClaim.orderCancelRequestedAt !== null ||
     !(["pending", "confirmed"] as string[]).includes(
@@ -392,5 +393,7 @@ export async function readProvisioningCaptureResultOnAppTx(
     refundPending: pendingRefund > BigInt(0),
     supplierEvidenceProcessingStatus: String(event.processing_status),
     preserveHold,
+    confirmationPendingRequiresAttribution:
+      verifiedClaim.orderRecovery === "confirmation_pending",
   };
 }

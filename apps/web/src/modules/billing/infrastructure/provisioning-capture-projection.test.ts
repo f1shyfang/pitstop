@@ -77,6 +77,7 @@ function fixture(input?: {
   eventStatus?: string;
   leaseValid?: boolean;
   billingOutboxState?: string;
+  orderRecovery?: string;
 }) {
   const supplierPayload = {
     operationId: supplierOperationId,
@@ -201,7 +202,7 @@ function fixture(input?: {
         version: 93,
         payment: "pending",
         fulfillment: "fulfilled",
-        recovery: "clear",
+        recovery: input?.orderRecovery ?? "clear",
         cancelRequestedAt: null,
         quotePriceMinor: 1200,
         currency: "USD",
@@ -325,6 +326,7 @@ describe("readProvisioningCaptureResultOnAppTx", () => {
       refundPending: false,
       supplierEvidenceProcessingStatus: "processed",
       preserveHold: false,
+      confirmationPendingRequiresAttribution: false,
     });
     expect(claim.eventId).not.toBe(supplierEvidenceId);
     expect(`${supplierOperationId}:7`).not.toBe(supplierEvidenceId);
@@ -344,6 +346,22 @@ describe("readProvisioningCaptureResultOnAppTx", () => {
       state: "captured",
       supplierEvidenceProcessingStatus: "quarantined",
       preserveHold: true,
+    });
+  });
+
+  it("separates attributable confirmation-pending from a hard hold", async () => {
+    enabledCapability();
+    const { tx } = fixture({ orderRecovery: "confirmation_pending" });
+    const result = await readProvisioningCaptureResultOnAppTx(
+      tx,
+      serviceCapabilityForCli("provisioning.jobs.run"),
+      claim,
+    );
+
+    expect(result).toMatchObject({
+      state: "captured",
+      preserveHold: false,
+      confirmationPendingRequiresAttribution: true,
     });
   });
 
