@@ -16,6 +16,7 @@ import {
 } from "./canonical-relationship-projection";
 
 type Row = Record<string, unknown>;
+type ColumnHandle = { position: number; attnum: number; name: string };
 type SyntheticFk = {
   oid: string;
   name: string;
@@ -117,6 +118,19 @@ function keyHandles(names: string[], attnums: number[]): Row[] {
     attnum: attnums[index],
     name,
   }));
+}
+
+function typedColumnHandles(value: unknown): ColumnHandle[] {
+  if (!Array.isArray(value) || !value.every((entry): entry is ColumnHandle => {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return false;
+    const row = entry as Row;
+    return Object.keys(row).sort().join(",") === "attnum,name,position" &&
+      typeof row.position === "number" && Number.isSafeInteger(row.position) && row.position > 0 &&
+      typeof row.attnum === "number" && Number.isSafeInteger(row.attnum) && row.attnum > 0 &&
+      typeof row.name === "string" && row.name.length > 0;
+  }))
+    throw new Error("Synthetic relationship fixture contains malformed column handles");
+  return value;
 }
 
 function emptySections(): CompleteCatalogInventoryV2["sections"] {
@@ -574,8 +588,8 @@ function syncFkCounterparts(
   index: number,
 ): void {
   const fk = input.relationships.foreignKeys[index]!;
-  const childColumns = fk.key_columns as Array<{ name: string }>;
-  const parentColumns = fk.referenced_key_columns as Array<{ name: string }>;
+  const childColumns = typedColumnHandles(fk.key_columns);
+  const parentColumns = typedColumnHandles(fk.referenced_key_columns);
   const p2 = input.inventory.sections.constraints.find(
     (row) => row.kind === "f" && row.schema === fk.child_schema &&
       row.table_name === fk.child_table && row.name === fk.constraint_name,
@@ -741,7 +755,7 @@ describe("canonical relationship projection diagnostics", () => {
     expect(() => derive(badAction)).toThrow(/P2 identity evidence|FK dependency rows/);
 
     const badAttnum = structuredClone(base);
-    badAttnum.relationships.foreignKeys[0]!.key_columns[0]!.attnum = 99;
+    typedColumnHandles(badAttnum.relationships.foreignKeys[0]!.key_columns)[0]!.attnum = 99;
     const badAttnumDependency = badAttnum.relationships.dependencies.find(
       (dependency) => dependency.object_catalog === "pg_constraint" &&
         String(dependency.object_oid) === String(badAttnum.relationships.foreignKeys[0]!.constraint_oid) &&
@@ -1062,7 +1076,7 @@ describe("canonical relationship projection diagnostics", () => {
 
     const remappedAttnum = makeInputs();
     const fk = remappedAttnum.relationships.foreignKeys[0]!;
-    fk.key_columns[0]!.attnum = 8;
+    typedColumnHandles(fk.key_columns)[0]!.attnum = 8;
     remappedAttnum.relationships.dependencies.find(
       (row) => row.object_catalog === "pg_constraint" && row.object_oid === fk.constraint_oid &&
         row.referenced_oid === fk.child_relation_oid && row.dependency_kind === "a",
@@ -1080,7 +1094,10 @@ describe("canonical relationship projection diagnostics", () => {
 
     const reordered = makeInputs();
     const composite = reordered.relationships.foreignKeys[1]!;
-    for (const columns of [composite.key_columns, composite.referenced_key_columns]) {
+    for (const columns of [
+      typedColumnHandles(composite.key_columns),
+      typedColumnHandles(composite.referenced_key_columns),
+    ]) {
       [columns[0]!.name, columns[1]!.name] = [columns[1]!.name, columns[0]!.name];
       [columns[0]!.attnum, columns[1]!.attnum] = [columns[1]!.attnum, columns[0]!.attnum];
     }
