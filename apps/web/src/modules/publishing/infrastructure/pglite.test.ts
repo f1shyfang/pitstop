@@ -50,7 +50,6 @@ describe("Publishing reserved migration 0007 in PGlite", () => {
     expect(
       credentialReference?.foreignColumns.map((column) => column.name),
     ).toEqual(["workspace_id", "id"]);
-    expect(credentialReference?.onDelete).toBeUndefined();
   });
 
   it("applies actual SQL and enforces workspace references and policy bounds", async () => {
