@@ -488,7 +488,7 @@ describe("catalog projection binding", () => {
       const envelopePath = resolve(preflightRoot, "envelope.json");
       await writeFile(grantPath, grantBytes, "utf8");
       await writeFile(envelopePath, envelopeBytes, "utf8");
-      const preflight = await validateRuntimePreflight({
+      const preflightInput = {
         repoRoot: fixture.repoRoot,
         webRoot,
         grantPath,
@@ -496,7 +496,8 @@ describe("catalog projection binding", () => {
         envelopePath,
         envelopeSha256: sha256(envelopeBytes),
         now,
-      });
+      };
+      const preflight = await validateRuntimePreflight(preflightInput);
       expect(preflight.evidence.missingProofs).toEqual([]);
       const binding = createCanonicalCatalogBinding({
         evidence: preflight.evidence,
@@ -505,6 +506,10 @@ describe("catalog projection binding", () => {
       });
       expect(binding).toHaveProperty("captureCompleteCatalog");
       expect(binding).toHaveProperty("assertCanonicalPrefix");
+      await writeFile(envelopePath, `${envelopeBytes} `, "utf8");
+      await expect(validateRuntimePreflight(preflightInput)).rejects.toThrow(
+        /runtime envelope bytes changed/,
+      );
     } finally {
       await rm(preflightRoot, { recursive: true, force: true });
       await fixture.cleanup();
