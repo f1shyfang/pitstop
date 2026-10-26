@@ -1,0 +1,65 @@
+# Integration metadata recovery harness — 2026-10-26
+
+## Scope and evidence pin
+
+This harness is isolated on `MichaelF/slowlane-metadata-recovery-20261026`, based on integration source `5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98`. The source contains the reviewed Publishing typed-FK prerequisite `432ea9e127de3fe2671e335ad812b0b373780eb1`, the Brand metadata prerequisite `0d57457a34d3a45246d989663464a454db44dbd3`, and reviewed Billing integration `9806a6ec5159cc560e691e79a26982a2d1e2b661` at source/report pins supplied by root.
+
+The installed locked packages must resolve to drizzle-kit **0.31.11** and drizzle-orm **0.44.7**. The harness checks these versions and uses the installed Kit driver precedence (`pg` before `postgres`), recording the selected driver in runtime receipts. It never loads `apps/web/drizzle.config.ts`, reads `.env`, or falls back to `DATABASE_URL`.
+
+The actual explicit schema union consists of **12 files**, not 13: Users, Identity, Billing, Brand, Brand media, Intelligence, Planning, Creative, Publishing, Advertising, Performance, and Provisioning. The media schema is listed separately because a schema glob would miss it. The pure loader verifies there are 158 qualified table identities, four enums, no export-name collisions, and no two distinct Drizzle table/enum objects with the same qualified identity.
+
+The frozen SQL manifest covers canonical migrations 0000–0012 and their SHA-256 values. SQL 0012 is pinned to `643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de`. The four inherited metadata files (snapshots 0000–0002 and `_journal.json`) are byte-hash pinned. Their existing IDs, previous-ID chain, journal rows, table counts and timestamps are checked; no inherited metadata is rewritten.
+
+## Commands and authorization gates
+
+Run all commands from `apps/web` with the worktree's own frozen pnpm install. `verify-inputs` is pure: it checks the source hashes, inherited history, tool versions and schema union.
+
+```text
+pnpm exec tsx scripts/recovery/cli.ts verify-inputs
+```
+
+Native work requires a **fresh independent Sol code review** of the committed harness and a root-issued nonsecret JSON grant at `/tmp/slowlane-metadata-grant-20261026.json`. Root writes that file only after database reservation and an explicit native GO. Merely finding an old file does not grant permission. The manifest must match the exact source commit and every canonical SQL hash, and enumerate the permitted command modes plus exact localhost host, port, database name, expected OID, role and issue time. Database names are selected by root from the isolated prefix/registered reservations; their existence is never assumed.
+
+The only accepted connection variable is `SLOWLANE_METADATA_DATABASE_URL`. Before any write, the harness checks the grant, URL host/port/database, reads the connected database OID and current role, requires the granted owner role, and for prefix replay requires an empty database (allowing only PostgreSQL's default `public` namespace and `plpgsql`). Replay applies the canonical SQL bytes in numeric order and stops on the first SQL error. It captures each prefix's independent catalog and runs a fresh installed `pull` into a new ignored work directory before applying the next migration. Prefix replay and pull require both modes in the root grant.
+
+```text
+SLOWLANE_METADATA_DATABASE_URL='postgres://…' \
+  pnpm exec tsx scripts/recovery/cli.ts replay-prefix --through 12 \
+  --grant-file /tmp/slowlane-metadata-grant-20261026.json
+```
+
+The command records catalog inventories, fresh pull outputs, tool versions, SQL hashes and command output under `apps/web/scripts/recovery/.work/`. That path is narrowly ignored by Git. It is outside `.next`, build outputs and the committed canonical migration directory.
+
+After prefix replay/pull review, `generate-prefix` runs exactly one normal installed Kit generation against the matching extracted prefix schema and the isolated history seeded with unchanged 0000–0002. A tool-created UUID, snapshot, journal entry and timestamp are required; index/tag/strictly increasing timestamp and inherited byte preservation are checked. The generated SQL is archived as a candidate, then the exact canonical SQL bytes are restored to the candidate history and hash-checked. `--custom-zero-delta` enables a custom entry only after both directional installed `generateMigration` comparisons are empty and the independent previous/current catalog JSON is identical.
+
+```text
+pnpm exec tsx scripts/recovery/cli.ts generate-prefix --index 3 \
+  --run-root /absolute/path/to/apps/web/scripts/recovery/.work/prefix-run-ID \
+  --grant-file /tmp/slowlane-metadata-grant-20261026.json
+```
+
+The separate `registered-fresh` and `registered-upgrade` commands use the actual installed Kit migration reader/migrator on a separately granted registered database. They require all 13 candidate entries and canonical SQL hashes, verify the ledger hashes/timestamps, compare the final independent catalog to canonical replay and the complete source table/enum union, check Publishing deferrability, and rerun the migrator to verify idempotence. `registered-upgrade` first requires the selected existing canonical-prefix catalog and applied ledger rows to match. It rejects unknown or conflicting ledger history. These commands do not create a database or write an applied-ledger baseline.
+
+```text
+pnpm exec tsx scripts/recovery/cli.ts registered-fresh \
+  --catalog-root /absolute/path/to/apps/web/scripts/recovery/.work/prefix-run-ID \
+  --grant-file /tmp/slowlane-metadata-grant-20261026.json
+
+pnpm exec tsx scripts/recovery/cli.ts registered-upgrade --base-index 2 \
+  --catalog-root /absolute/path/to/apps/web/scripts/recovery/.work/prefix-run-ID \
+  --grant-file /tmp/slowlane-metadata-grant-20261026.json
+```
+
+The final `source-serialize` and `source-noop` commands require `kit-generate` in a current root grant. The latter works on a scratch copy of the full candidate history and asserts normal full-source generation changes no files. No recovery command is invoked automatically by importing a module or running `verify-inputs`.
+
+## Catalog and unsupported semantics
+
+The independent inventory records qualified schemas and relations; ordered columns, type, nullability, default, identity/generated flags and collation; ordered enum values; constraint kind/name/columns/target/actions/validation/deferrability; index definition, key elements, direction/null placement, predicate, uniqueness, method, operator classes and constraint ownership; sequence ownership/options; domains/ranges; views, policies, triggers, RLS state and extensions. It excludes PostgreSQL system namespaces and the installed migrator's exact `drizzle.__drizzle_migrations` table, its owned sequence and primary-key index from schema parity (the applied ledger is independently inspected and recorded). The `drizzle` schema's catalog members are separately asserted to be either empty or exactly those three objects. Any other extra object remains visible and stops capture.
+
+The unsupported-semantics ledger records `0007_publishing.sql` and `public.publishing_accounts.publishing_accounts_credential_fk`: its ordered composite key and vault target, default NO ACTION actions, validation, `DEFERRABLE`, and `INITIALLY DEFERRED` flags are checked on every prefix at or beyond 0007. Drizzle Kit 0.31.11 metadata cannot encode deferrability. Any future generated migration that drops or recreates that key needs reviewed canonical SQL restoring this behavior.
+
+## Current implementation boundary
+
+At this checkpoint only the pure input/guard/hash/union/history/catalog/grant tests and a TypeScript check have run. The focused recovery suite passes **9/9**. Full app `tsc --noEmit` remains blocked by existing generated Next route typing errors (`RouteContext` missing in Intelligence routes); after correcting one recovery-helper type diagnostic, the check reported only those route errors. No local database connection, replay, pull, generate, migrator, native test, PGlite, or browser command has run. The worktree has no grant file.
+
+This commit is a **harness implementation candidate**, not metadata acceptance. Prefix/catalog receipts, fresh pull snapshots, generated snapshots, source-union snapshot parity, deferred-constraint behavioral probes, failure/partial-ledger behavior, final fresh migration and upgrade receipts, and independent Sol review remain required. Catalog capture and source identity/enum checks are implemented, but no candidate should be called parity-complete until an independent review confirms object-by-object snapshot/catalog parity and the catalog query behavior against a freshly reserved local database. Root retains metadata admission and all domain acceptance.

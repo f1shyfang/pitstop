@@ -9,3 +9,6 @@ dist/
 !.env.example
 .DS_Store
 .neon
+
+# Recovery extracts, pull results, catalogs and generated candidates are local-only.
+/apps/web/scripts/recovery/.work/
