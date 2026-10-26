@@ -105,6 +105,24 @@ describe("bounded provider transport", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("returns unknown when the envelope expires inside fetch invocation, including a null body", async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    const fetcher = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+      signal = init?.signal as AbortSignal;
+      vi.advanceTimersByTime(25);
+      return Promise.resolve(new Response(null));
+    });
+    const request = createProviderTransport(fetcher as typeof fetch).request(
+      "youtube",
+      { url, timeoutMs: 25 },
+    );
+    await expect(request).rejects.toBeInstanceOf(ProviderRequestUnknownError);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(signal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("marks synchronous and asynchronous mutation failures unknown and sanitizes them", async () => {
     const secretUrl = "https://upload.youtube.com/session?token=private-value";
     for (const fetcher of [
@@ -154,9 +172,16 @@ describe("bounded provider transport", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(vi.getTimerCount()).toBe(0);
 
+    let bodyCancelled!: () => void;
+    const bodyCancellation = new Promise<void>((resolve) => {
+      bodyCancelled = resolve;
+    });
     const stalledBody = new ReadableStream<Uint8Array>({
-      pull: () => new Promise<void>(() => undefined),
-      cancel: () => Promise.reject(new Error("late cancel failure")),
+      pull: () => undefined,
+      cancel: () => {
+        bodyCancelled();
+        return Promise.reject(new Error("late cancel failure"));
+      },
     });
     const bodyFetcher = vi.fn(async () => new Response(stalledBody));
     const body = createProviderTransport(bodyFetcher as typeof fetch).request(
@@ -168,8 +193,60 @@ describe("bounded provider transport", () => {
     );
     await vi.advanceTimersByTimeAsync(75);
     await bodyFailure;
+    await bodyCancellation;
     await vi.runAllTimersAsync();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("cancels a late response body when an uncooperative fetch resolves after timeout", async () => {
+    vi.useFakeTimers();
+    let bodyCancelled!: () => void;
+    const bodyCancellation = new Promise<void>((resolve) => {
+      bodyCancelled = resolve;
+    });
+    const lateBody = new ReadableStream<Uint8Array>({
+      cancel: () => bodyCancelled(),
+    });
+    const fetcher = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          setTimeout(() => resolve(new Response(lateBody)), 100);
+        }),
+    );
+    const request = createProviderTransport(fetcher as typeof fetch).request(
+      "youtube",
+      { url, timeoutMs: 25 },
+    );
+    const failure = expect(request).rejects.toBeInstanceOf(
+      ProviderRequestUnknownError,
+    );
+    await vi.advanceTimersByTimeAsync(25);
+    await failure;
+    await vi.advanceTimersByTimeAsync(75);
+    await bodyCancellation;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("cancels a rejected redirect body without awaiting its cleanup", async () => {
+    let bodyCancelled!: () => void;
+    const bodyCancellation = new Promise<void>((resolve) => {
+      bodyCancelled = resolve;
+    });
+    const redirectBody = new ReadableStream<Uint8Array>({
+      cancel: () => {
+        bodyCancelled();
+        return Promise.reject(new Error("late redirect cleanup failure"));
+      },
+    });
+    const fetcher = vi.fn(
+      async () => new Response(redirectBody, { status: 302 }),
+    );
+    await expect(
+      createProviderTransport(fetcher as typeof fetch).request("youtube", {
+        url,
+      }),
+    ).rejects.toThrow("Provider redirect was rejected.");
+    await bodyCancellation;
   });
 
   it("classifies caller cancellation during body consumption as unknown", async () => {
@@ -196,6 +273,24 @@ describe("bounded provider transport", () => {
     controller.abort();
     await failure;
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not return an already-ready body read after caller cancellation", async () => {
+    const controller = new AbortController();
+    const body = new ReadableStream<Uint8Array>({
+      start(stream) {
+        stream.enqueue(new Uint8Array([1]));
+        stream.close();
+        queueMicrotask(() => controller.abort());
+      },
+    });
+    const fetcher = vi.fn(async () => new Response(body));
+    await expect(
+      createProviderTransport(fetcher as typeof fetch, {
+        callerAbortSignal: controller.signal,
+      }).request("youtube", { url }),
+    ).rejects.toBeInstanceOf(ProviderRequestUnknownError);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("keeps URL and bounded HTTP redirect failures distinct", async () => {
