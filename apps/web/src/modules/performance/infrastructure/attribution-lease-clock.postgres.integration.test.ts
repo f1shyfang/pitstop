@@ -69,6 +69,164 @@ type JobSeed = {
   priorHead?: boolean;
 };
 
+function isValidAttestedServerAddress(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0) return false;
+  const [host, prefix, ...remainder] = value.split("/");
+  const family = host ? isIP(host) : 0;
+  if (family === 0 || remainder.length > 0) return false;
+  if (prefix === undefined) return true;
+  const maximum = family === 4 ? 32 : 128;
+  return /^\d+$/.test(prefix) && Number(prefix) <= maximum;
+}
+
+function isValidPostmasterStart(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function guardedTargetUrl(value: string | undefined) {
+  if (!value)
+    throw new Error("Performance attribution clock database is not configured");
+  const url = new URL(value);
+  if (
+    !["postgres:", "postgresql:"].includes(url.protocol) ||
+    url.hostname !== "127.0.0.1" ||
+    url.port !== "55432" ||
+    url.pathname !== `/${targetDatabase}` ||
+    decodeURIComponent(url.username) !== "slowlane_test" ||
+    url.password !== "" ||
+    url.search ||
+    url.hash ||
+    value === process.env.DATABASE_URL ||
+    value === process.env.DATABASE_URL_UNPOOLED ||
+    value === process.env.TEST_DATABASE_URL ||
+    value === process.env.TEST_DATABASE_URL_UNPOOLED
+  )
+    throw new Error(
+      "Performance attribution clock database identity is invalid",
+    );
+  return url;
+}
+
+function matchesServerIdentity(
+  identity: {
+    database_name?: unknown;
+    session_role?: unknown;
+    current_role?: unknown;
+    database_owner?: unknown;
+    database_oid?: unknown;
+    version?: unknown;
+    server_address?: unknown;
+    server_port?: unknown;
+    postmaster_start?: unknown;
+  } | null,
+  expected: {
+    databaseOid: number;
+    serverAddress: string;
+    serverPort: number;
+    postmasterStart: string;
+  },
+) {
+  return (
+    identity?.database_name === targetDatabase &&
+    identity.session_role === "slowlane_test" &&
+    identity.current_role === "slowlane_test" &&
+    identity.database_owner === "slowlane_test" &&
+    Number(identity.database_oid) === expected.databaseOid &&
+    Number(identity.version) === 180006 &&
+    identity.server_address === expected.serverAddress &&
+    Number(identity.server_port) === expected.serverPort &&
+    identity.postmaster_start === expected.postmasterStart
+  );
+}
+
+describe("Performance attribution native guard controls", () => {
+  it.each([
+    ["IPv4 address", "172.17.0.2", true],
+    ["IPv4 CIDR", "172.17.0.2/32", true],
+    ["IPv6 CIDR", "2001:db8::1/128", true],
+    ["malformed address", "172.17.0.999/32", false],
+    ["malformed prefix", "172.17.0.2/nope", false],
+    ["out of range IPv4 prefix", "172.17.0.2/33", false],
+    ["out of range IPv6 prefix", "2001:db8::1/129", false],
+    ["extra CIDR segment", "172.17.0.2/32/1", false],
+  ])(
+    "validates %s without rewriting the attested value",
+    (_label, value, valid) => {
+      expect(isValidAttestedServerAddress(value)).toBe(valid);
+    },
+  );
+
+  it("rejects passwords and unsafe URLs before a database client can be created", () => {
+    const valid =
+      "postgres://slowlane_test@127.0.0.1:55432/slowlane_test_performance_attribution_clock_20261026";
+    expect(guardedTargetUrl(valid).pathname).toBe(
+      "/slowlane_test_performance_attribution_clock_20261026",
+    );
+    expect(() =>
+      guardedTargetUrl(
+        valid.replace("slowlane_test@", "slowlane_test:secret@"),
+      ),
+    ).toThrow("database identity is invalid");
+    expect(() =>
+      guardedTargetUrl(valid.replace("127.0.0.1", "localhost")),
+    ).toThrow("database identity is invalid");
+  });
+
+  it("requires exact postmaster, session role, and current role attestations", () => {
+    const expected = {
+      databaseOid: 12345,
+      serverAddress: "172.17.0.2/32",
+      serverPort: 55432,
+      postmasterStart: "2026-10-26 12:34:56+00",
+    };
+    const identity = {
+      database_name: "slowlane_test_performance_attribution_clock_20261026",
+      session_role: "slowlane_test",
+      current_role: "slowlane_test",
+      database_owner: "slowlane_test",
+      database_oid: "12345",
+      version: 180006,
+      server_address: "172.17.0.2/32",
+      server_port: 55432,
+      postmaster_start: "2026-10-26 12:34:56+00",
+    };
+    expect(matchesServerIdentity(identity, expected)).toBe(true);
+    expect(isValidPostmasterStart(undefined)).toBe(false);
+    expect(isValidPostmasterStart("")).toBe(false);
+    expect(isValidPostmasterStart(expected.postmasterStart)).toBe(true);
+    expect(
+      matchesServerIdentity(
+        { ...identity, postmaster_start: undefined },
+        expected,
+      ),
+    ).toBe(false);
+    expect(
+      matchesServerIdentity(
+        { ...identity, postmaster_start: "other" },
+        expected,
+      ),
+    ).toBe(false);
+    expect(
+      matchesServerIdentity(
+        { ...identity, session_role: "postgres" },
+        expected,
+      ),
+    ).toBe(false);
+    expect(
+      matchesServerIdentity(
+        { ...identity, current_role: "postgres" },
+        expected,
+      ),
+    ).toBe(false);
+    expect(
+      matchesServerIdentity(
+        { ...identity, server_address: "172.17.0.2" },
+        expected,
+      ),
+    ).toBe(false);
+  });
+});
+
 describe.skipIf(!nativeUrl)(
   "Performance attribution lease clocks on guarded native PostgreSQL",
   () => {
@@ -77,9 +235,10 @@ describe.skipIf(!nativeUrl)(
     let fixture: ReturnType<typeof postgres> | undefined;
     let serviceClient: ReturnType<typeof postgres> | undefined;
     let previousDb: unknown;
-    let previousFetch: typeof globalThis.fetch | undefined;
+    let previousFetchDescriptor: PropertyDescriptor | undefined;
     let previousScopes: string | undefined;
     let previousToken: string | undefined;
+    let outboundFetchAttempts = 0;
     let schemaCreated = false;
     const runTag = randomUUID().replaceAll("-", "").slice(0, 12);
     const adminApplication = `perf-attrib-admin-${runTag}`;
@@ -121,36 +280,19 @@ describe.skipIf(!nativeUrl)(
     }
 
     function guardedUrl() {
-      if (!nativeUrl)
-        throw new Error(
-          "Performance attribution clock database is not configured",
-        );
-      const url = new URL(nativeUrl);
-      if (
-        !["postgres:", "postgresql:"].includes(url.protocol) ||
-        url.hostname !== "127.0.0.1" ||
-        url.port !== "55432" ||
-        url.pathname !== `/${targetDatabase}` ||
-        decodeURIComponent(url.username) !== "slowlane_test" ||
-        url.search ||
-        url.hash ||
-        nativeUrl === process.env.DATABASE_URL ||
-        nativeUrl === process.env.DATABASE_URL_UNPOOLED ||
-        nativeUrl === process.env.TEST_DATABASE_URL ||
-        nativeUrl === process.env.TEST_DATABASE_URL_UNPOOLED
-      )
-        throw new Error(
-          "Performance attribution clock database identity is invalid",
-        );
-      return url;
+      return guardedTargetUrl(nativeUrl);
     }
 
     beforeAll(async () => {
       previousDb = performanceAttributionClockDbRef.current;
-      previousFetch = globalThis.fetch;
+      previousFetchDescriptor = Object.getOwnPropertyDescriptor(
+        globalThis,
+        "fetch",
+      );
       previousScopes = process.env.INTERNAL_JOB_SCOPES;
       previousToken = process.env.INTERNAL_JOB_TOKEN;
       globalThis.fetch = (async () => {
+        outboundFetchAttempts += 1;
         throw new Error(
           "Unexpected outbound request in Performance attribution clock test",
         );
@@ -166,14 +308,18 @@ describe.skipIf(!nativeUrl)(
       const expectedPort = Number(
         process.env.SLOWLANE_PERFORMANCE_ATTRIBUTION_CLOCK_EXPECTED_SERVER_PORT,
       );
+      const expectedPostmasterStart =
+        process.env
+          .SLOWLANE_PERFORMANCE_ATTRIBUTION_CLOCK_EXPECTED_POSTMASTER_START;
       if (
         !Number.isSafeInteger(expectedOid) ||
         expectedOid <= 0 ||
         !expectedAddress ||
-        isIP(expectedAddress) === 0 ||
+        !isValidAttestedServerAddress(expectedAddress) ||
         !Number.isSafeInteger(expectedPort) ||
         expectedPort < 1 ||
-        expectedPort > 65535
+        expectedPort > 65535 ||
+        !isValidPostmasterStart(expectedPostmasterStart)
       )
         throw new Error(
           "Performance attribution clock target attestation is incomplete",
@@ -191,22 +337,23 @@ describe.skipIf(!nativeUrl)(
       });
       const [identity] = await admin`
         select current_database() as database_name,
-               current_user as role_name,
+               session_user as session_role,
+               current_user as current_role,
                d.oid::text as database_oid,
                pg_get_userbyid(d.datdba) as database_owner,
                current_setting('server_version_num')::int as version,
                inet_server_addr()::text as server_address,
-               inet_server_port() as server_port
+               inet_server_port() as server_port,
+               pg_postmaster_start_time()::text as postmaster_start
         from pg_database d where d.datname=current_database()
       `;
       if (
-        identity?.database_name !== targetDatabase ||
-        identity?.role_name !== "slowlane_test" ||
-        identity?.database_owner !== "slowlane_test" ||
-        Number(identity?.database_oid) !== expectedOid ||
-        Number(identity?.version) !== 180006 ||
-        identity?.server_address !== expectedAddress ||
-        Number(identity?.server_port) !== expectedPort
+        !matchesServerIdentity(identity, {
+          databaseOid: expectedOid,
+          serverAddress: expectedAddress,
+          serverPort: expectedPort,
+          postmasterStart: expectedPostmasterStart,
+        })
       )
         throw new Error(
           "Performance attribution clock database identity is invalid",
@@ -303,65 +450,82 @@ describe.skipIf(!nativeUrl)(
     }, 30_000);
 
     afterAll(async () => {
-      for (const release of [...activeReleases]) release();
       let cleanupFailure: unknown;
-      if (activePromises.size) {
-        try {
-          await bounded(
-            Promise.allSettled([...activePromises]),
-            "draining Performance attribution clock operations",
-            8_000,
-          );
-        } catch {
-          await cancelOwnedBlockedBackends();
+      try {
+        expect(outboundFetchAttempts).toBe(0);
+      } catch (error) {
+        cleanupFailure = error;
+      }
+      try {
+        for (const release of [...activeReleases]) release();
+        if (activePromises.size) {
           try {
             await bounded(
               Promise.allSettled([...activePromises]),
-              "draining cancelled Performance attribution clock operations",
+              "draining Performance attribution clock operations",
               8_000,
             );
-          } catch (error) {
-            cleanupFailure = error;
+          } catch {
+            await cancelOwnedBlockedBackends();
+            try {
+              await bounded(
+                Promise.allSettled([...activePromises]),
+                "draining cancelled Performance attribution clock operations",
+                8_000,
+              );
+            } catch (error) {
+              cleanupFailure ??= error;
+            }
           }
         }
-      }
-      performanceAttributionClockDbRef.current = previousDb;
-      if (previousFetch) globalThis.fetch = previousFetch;
-      if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
-      else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-      if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
-      else process.env.INTERNAL_JOB_TOKEN = previousToken;
-      const close = async (label: string, run: () => Promise<unknown>) => {
+        const close = async (label: string, run: () => Promise<unknown>) => {
+          try {
+            await bounded(run(), `closing ${label}`, 7_000);
+          } catch (error) {
+            cleanupFailure ??= error;
+          }
+        };
+        const serviceToClose = serviceClient;
+        const fixtureToClose = fixture;
+        const observerToClose = observer;
+        const adminToClose = admin;
+        if (serviceToClose)
+          await close("Performance service client", () =>
+            serviceToClose.end({ timeout: 5 }),
+          );
+        if (fixtureToClose)
+          await close("Performance fixture client", () =>
+            fixtureToClose.end({ timeout: 5 }),
+          );
+        if (observerToClose)
+          await close("Performance observer client", () =>
+            observerToClose.end({ timeout: 5 }),
+          );
+        if (adminToClose && schemaCreated)
+          await close("owned Performance schema", () =>
+            adminToClose.unsafe(`drop schema if exists "${schema}" cascade`),
+          );
+        if (adminToClose)
+          await close("Performance admin client", () =>
+            adminToClose.end({ timeout: 5 }),
+          );
+      } catch (error) {
+        cleanupFailure ??= error;
+      } finally {
         try {
-          await bounded(run(), `closing ${label}`, 7_000);
-        } catch (error) {
-          cleanupFailure ??= error;
+          performanceAttributionClockDbRef.current = previousDb;
+          if (previousScopes === undefined)
+            delete process.env.INTERNAL_JOB_SCOPES;
+          else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+          if (previousToken === undefined)
+            delete process.env.INTERNAL_JOB_TOKEN;
+          else process.env.INTERNAL_JOB_TOKEN = previousToken;
+        } finally {
+          if (previousFetchDescriptor)
+            Object.defineProperty(globalThis, "fetch", previousFetchDescriptor);
+          else Reflect.deleteProperty(globalThis, "fetch");
         }
-      };
-      const serviceToClose = serviceClient;
-      const fixtureToClose = fixture;
-      const observerToClose = observer;
-      const adminToClose = admin;
-      if (serviceToClose)
-        await close("Performance service client", () =>
-          serviceToClose.end({ timeout: 5 }),
-        );
-      if (fixtureToClose)
-        await close("Performance fixture client", () =>
-          fixtureToClose.end({ timeout: 5 }),
-        );
-      if (observerToClose)
-        await close("Performance observer client", () =>
-          observerToClose.end({ timeout: 5 }),
-        );
-      if (adminToClose && schemaCreated)
-        await close("owned Performance schema", () =>
-          adminToClose.unsafe(`drop schema if exists "${schema}" cascade`),
-        );
-      if (adminToClose)
-        await close("Performance admin client", () =>
-          adminToClose.end({ timeout: 5 }),
-        );
+      }
       if (cleanupFailure)
         throw new Error(
           `Performance attribution fixture cleanup failed: ${String(cleanupFailure)}`,
