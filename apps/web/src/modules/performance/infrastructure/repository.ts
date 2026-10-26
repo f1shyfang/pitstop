@@ -1573,11 +1573,15 @@ export async function runRetentionSweep(input: {
   return withPerformanceTx(input.transaction, async (sql) => {
     await sql`INSERT INTO performance_retention_jobs(workspace_id,initiator_user_id,run_date)
       VALUES(${input.workspaceId},${input.initiatorUserId},current_date) ON CONFLICT(workspace_id,run_date) DO NOTHING`;
+    const [lockedJob] = await sql`SELECT id FROM performance_retention_jobs
+      WHERE workspace_id=${input.workspaceId} AND run_date=current_date FOR UPDATE`;
+    if (!lockedJob)
+      return { state: "not_claimable", expiredClicks: 0, expiredTokens: 0 };
     const [job] =
       await sql`UPDATE performance_retention_jobs SET initiator_user_id=${input.initiatorUserId},
-      status='running',attempts=attempts+1,fence=fence+1,lease_until=now()+interval '60 seconds',updated_at=now()
+      status='running',attempts=attempts+1,fence=fence+1,lease_until=clock_timestamp()+interval '60 seconds',updated_at=now()
       WHERE workspace_id=${input.workspaceId} AND run_date=current_date AND status IN ('queued','running')
-        AND (status='queued' OR lease_until < now()) AND next_attempt_at <= now()
+        AND (status='queued' OR lease_until < clock_timestamp()) AND next_attempt_at <= clock_timestamp()
       RETURNING id,fence`;
     if (!job)
       return { state: "not_claimable", expiredClicks: 0, expiredTokens: 0 };
@@ -1786,9 +1790,9 @@ export async function runRetentionSweep(input: {
       expiredRetentionJobs.length === 500;
     const [done] =
       await sql`UPDATE performance_retention_jobs SET status=${remaining ? "queued" : "done"},
-      next_attempt_at=CASE WHEN ${remaining} THEN now()+interval '1 second' ELSE next_attempt_at END,
+      next_attempt_at=CASE WHEN ${remaining} THEN clock_timestamp()+interval '1 second' ELSE next_attempt_at END,
       lease_until=NULL,updated_at=now() WHERE workspace_id=${input.workspaceId} AND id=${job.id}
-        AND fence=${job.fence} AND status='running' AND lease_until > now() RETURNING id`;
+        AND fence=${job.fence} AND status='running' AND lease_until > clock_timestamp() RETURNING id`;
     if (!done)
       throw new PerformanceError(
         "CONFLICT",
