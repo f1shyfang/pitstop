@@ -1,0 +1,626 @@
+import type {
+  CanonicalCatalogBinding,
+  CompleteCatalogInventoryV2,
+} from "./canonical-installer";
+import type { LedgerQuery } from "./canonical-ledger-reader";
+import { CANONICAL_FILE_MANIFEST, stableJson } from "./canonical-protocol";
+import {
+  isLoadedRuntimeEvidence,
+  type LoadedRuntimeEvidence,
+  type RuntimeBindingEnvelope,
+} from "./canonical-runtime-evidence";
+import {
+  applicationCatalogProjection,
+  assertDrizzleInfrastructure,
+  assertCompleteCatalogV2 as assertP2CompleteCatalogV2,
+  captureCompleteCatalog as captureP2CompleteCatalog,
+  type CompleteCatalogInventoryV2 as P2CompleteCatalogInventoryV2,
+} from "./catalog";
+import { sha256 } from "./manifest";
+import {
+  assessUnsupportedSemanticsV2,
+  buildUnsupportedSemanticsSpec,
+} from "./unsupported-semantics";
+
+export type SupplementalCatalogInventory = {
+  protocol: 1;
+  target: Record<string, unknown>;
+  namespaces: Array<Record<string, unknown>>;
+  relations: Array<Record<string, unknown>>;
+  types: Array<Record<string, unknown>>;
+  routines: Array<Record<string, unknown>>;
+  triggers: Array<Record<string, unknown>>;
+  policies: Array<Record<string, unknown>>;
+  constraints: Array<Record<string, unknown>>;
+};
+
+export type CatalogProjection = {
+  application: unknown;
+  routines: unknown[];
+  triggers: unknown[];
+  extensionMembership: unknown[];
+  supplemental: unknown;
+};
+
+type CapturedSidecar = {
+  p2Sha256: string;
+  supplemental: SupplementalCatalogInventory;
+  supplementalSha256: string;
+  unsupportedAssessment: ReturnType<typeof assessUnsupportedSemanticsV2>;
+};
+
+const captureSidecars = new WeakMap<object, CapturedSidecar>();
+
+export const SUPPLEMENTAL_CATALOG_SQL = {
+  target: `
+    SELECT d.oid::text AS database_oid, current_database() AS database_name,
+           session_user AS session_user, current_user AS role,
+           pg_get_userbyid(d.datdba) AS database_owner,
+           inet_server_addr()::text AS server_address,
+           inet_server_port() AS server_port,
+           current_setting('server_version_num') AS server_version_num
+      FROM pg_database d WHERE d.datname = current_database()
+  `,
+  namespaces: `
+    SELECT n.oid::text AS namespace_oid, n.nspname AS name,
+           pg_get_userbyid(n.nspowner) AS owner, n.nspacl AS acl
+      FROM pg_namespace n
+     WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY n.nspname
+  `,
+  relations: `
+    SELECT n.nspname AS schema, c.oid::text AS object_oid,
+           c.relname AS name, c.relkind AS kind, c.relpersistence AS persistence,
+           pg_get_userbyid(c.relowner) AS owner, c.relacl AS acl,
+           c.relrowsecurity AS row_security,
+           c.relforcerowsecurity AS force_row_security,
+           CASE WHEN c.relkind = 'i' THEN (
+             SELECT parent_ns.nspname || '.' || parent.relname
+               FROM pg_index i JOIN pg_class parent ON parent.oid = i.indrelid
+               JOIN pg_namespace parent_ns ON parent_ns.oid = parent.relnamespace
+              WHERE i.indexrelid = c.oid
+           ) WHEN c.relkind = 'S' THEN (
+             SELECT owner_ns.nspname || '.' || owner_table.relname || '.' || owner_column.attname
+               FROM pg_depend dep JOIN pg_class owner_table ON owner_table.oid = dep.refobjid
+               JOIN pg_namespace owner_ns ON owner_ns.oid = owner_table.relnamespace
+               JOIN pg_attribute owner_column ON owner_column.attrelid = owner_table.oid AND owner_column.attnum = dep.refobjsubid
+              WHERE dep.objid = c.oid AND dep.classid = 'pg_class'::regclass
+                AND dep.refclassid = 'pg_class'::regclass AND dep.deptype IN ('a', 'i')
+           ) ELSE NULL END AS owner_reference
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY n.nspname, c.relname
+  `,
+  types: `
+    SELECT n.nspname AS schema, t.oid::text AS object_oid,
+           t.typname AS name, t.typtype AS kind,
+           pg_get_userbyid(t.typowner) AS owner, t.typacl AS acl,
+           t.typnotnull AS not_null, t.typdefault AS default_expr,
+           CASE WHEN t.typrelid = 0 THEN NULL ELSE
+             (SELECT c.relname FROM pg_class c WHERE c.oid = t.typrelid)
+           END AS relation_name
+      FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+     WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY n.nspname, t.typname
+  `,
+  routines: `
+    SELECT n.nspname AS schema, p.oid::text AS object_oid,
+           p.proname AS name, p.prokind AS kind,
+           pg_get_function_identity_arguments(p.oid) AS identity_arguments,
+           pg_get_userbyid(p.proowner) AS owner, p.proacl AS acl,
+           p.proconfig AS configuration, p.prosecdef AS security_definer,
+           p.provolatile AS volatility,
+           CASE WHEN p.prokind = 'a' THEN NULL ELSE pg_get_functiondef(p.oid) END AS definition
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY n.nspname, p.proname,
+              pg_get_function_identity_arguments(p.oid), p.prokind
+  `,
+  triggers: `
+    SELECT n.nspname AS schema, c.relname AS table_name,
+           t.oid::text AS trigger_oid, t.tgname AS name,
+           t.tgfoid::text AS function_oid, fn_ns.nspname AS function_schema,
+           p.proname AS function_name,
+           pg_get_function_identity_arguments(p.oid) AS function_identity_arguments,
+           t.tgenabled AS enabled, t.tgtype::int AS event_bits,
+           t.tgisinternal AS internal,
+           ARRAY(SELECT a.attname FROM unnest(t.tgattr::smallint[]) WITH ORDINALITY x(attnum, ord)
+                 JOIN pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = x.attnum
+                 ORDER BY x.ord) AS update_of_columns,
+           t.tgqual::text AS when_expression_raw,
+           pg_get_triggerdef(t.oid, true) AS definition,
+           t.tgoldtable AS old_transition_table, t.tgnewtable AS new_transition_table
+      FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN pg_proc p ON p.oid = t.tgfoid
+      JOIN pg_namespace fn_ns ON fn_ns.oid = p.pronamespace
+     WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY n.nspname, c.relname, t.tgname
+  `,
+  policies: `
+    SELECT n.nspname AS schema, c.relname AS table_name,
+           p.polname AS name, p.polcmd AS command,
+           p.polpermissive AS permissive,
+           ARRAY(SELECT r.rolname FROM unnest(p.polroles) role_ref(oid)
+                 JOIN pg_roles r ON r.oid = role_ref.oid ORDER BY r.rolname) AS roles,
+           pg_get_expr(p.polqual, p.polrelid) AS using_expr,
+           pg_get_expr(p.polwithcheck, p.polrelid) AS check_expr
+      FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY n.nspname, c.relname, p.polname
+  `,
+  constraints: `
+    SELECT n.nspname AS schema, c.relname AS table_name,
+           con.oid::text AS constraint_oid, con.conname AS name,
+           con.contype AS kind, pg_get_constraintdef(con.oid, true) AS definition,
+           con.condeferrable AS deferrable, con.condeferred AS initially_deferred,
+           con.convalidated AS validated, con.conislocal AS is_local,
+           con.coninhcount AS inheritance_count, con.connoinherit AS no_inherit,
+           con.connullsnotdistinct AS nulls_not_distinct
+      FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname IN ('public', 'drizzle', 'slowlane_install')
+     ORDER BY n.nspname, c.relname, con.conname
+  `,
+} as const;
+
+function fail(message: string): never {
+  throw new Error(`Canonical catalog binding unavailable: ${message}`);
+}
+
+function asRows(value: unknown, label: string): Array<Record<string, unknown>> {
+  if (
+    !Array.isArray(value) ||
+    !value.every((row) => row && typeof row === "object" && !Array.isArray(row))
+  )
+    fail(`supplemental query ${label} did not return complete row evidence`);
+  return value as Array<Record<string, unknown>>;
+}
+
+function parseArtifact<T>(evidence: LoadedRuntimeEvidence, path: string): T {
+  const bytes = evidence.artifacts.get(path);
+  if (!bytes) fail(`verified reference artifact is absent: ${path}`);
+  try {
+    return JSON.parse(bytes) as T;
+  } catch {
+    fail(`verified reference artifact is not valid JSON: ${path}`);
+  }
+}
+
+function portableRoutine(
+  row: Record<string, unknown>,
+): Record<string, unknown> {
+  const { routine_oid: _routineOid, ...portable } = row;
+  return portable;
+}
+
+function portableInventory(inventory: P2CompleteCatalogInventoryV2): unknown {
+  assertP2CompleteCatalogV2(inventory);
+  const sections = inventory.sections;
+  const application = applicationCatalogProjection(sections);
+  const routineByOid = new Map<string, Record<string, unknown>>();
+  const portableRoutines = sections.routines.map((routine) => {
+    const oid = String(routine.routine_oid);
+    if (!/^\d+$/.test(oid) || routineByOid.has(oid))
+      fail("routine OID join handles are malformed or duplicate");
+    routineByOid.set(oid, routine);
+    return portableRoutine(routine);
+  });
+  const triggerIdentityByOid = new Map<string, string>();
+  for (const trigger of sections.triggers) {
+    const oid = String(trigger.trigger_oid);
+    const identity = `${trigger.schema}.${trigger.table_name}.${trigger.name}`;
+    if (!/^\d+$/.test(oid) || triggerIdentityByOid.has(oid))
+      fail("trigger OID join handles are malformed or duplicate");
+    triggerIdentityByOid.set(oid, identity);
+  }
+  const portableTriggers = sections.triggers.map((trigger) => {
+    const routine = routineByOid.get(String(trigger.function_oid));
+    if (
+      !routine ||
+      routine.schema !== trigger.routine_schema ||
+      routine.name !== trigger.routine_name ||
+      routine.kind !== trigger.routine_kind ||
+      routine.identity_arguments !== trigger.routine_identity_arguments
+    )
+      fail(
+        "trigger routine OID does not resolve to its exact qualified routine identity",
+      );
+    return {
+      schema: trigger.schema,
+      table_name: trigger.table_name,
+      name: trigger.name,
+      definition: trigger.definition,
+      enabled: trigger.enabled,
+      event_bits: trigger.event_bits,
+      internal: trigger.internal,
+      timing: trigger.timing,
+      row_level: trigger.row_level,
+      on_insert: trigger.on_insert,
+      on_delete: trigger.on_delete,
+      on_update: trigger.on_update,
+      on_truncate: trigger.on_truncate,
+      update_of_columns: trigger.update_of_columns,
+      when_expression_raw: trigger.when_expression_raw,
+      arguments_hex: trigger.arguments_hex,
+      old_transition_table: trigger.old_transition_table,
+      new_transition_table: trigger.new_transition_table,
+      is_constraint: trigger.is_constraint,
+      deferrable: trigger.deferrable,
+      initially_deferred: trigger.initially_deferred,
+      parent_trigger:
+        trigger.parent_trigger_oid === null
+          ? null
+          : (triggerIdentityByOid.get(String(trigger.parent_trigger_oid)) ??
+            fail("parent trigger OID is unresolved")),
+      routine: portableRoutine(routine),
+    };
+  });
+  const membershipIdentities = new Set<string>();
+  const portableMembership = sections.extensionMembership.map((member) => {
+    if (
+      !/^[0-9]+$/.test(String(member.object_oid)) ||
+      typeof member.object_identity !== "string" ||
+      member.object_identity.length === 0 ||
+      !Number.isSafeInteger(member.object_subid)
+    )
+      fail("extension member lacks a qualified portable identity");
+    const key = `${member.extension_name}|${member.object_class}|${member.object_identity}|${member.object_subid}`;
+    if (membershipIdentities.has(key))
+      fail("extension membership contains duplicate identities");
+    membershipIdentities.add(key);
+    return {
+      extension_name: member.extension_name,
+      extension_version: member.extension_version,
+      extension_schema: member.extension_schema,
+      object_class: member.object_class,
+      object_subid: member.object_subid,
+      object_type: member.object_type,
+      object_schema: member.object_schema,
+      object_name: member.object_name,
+      object_identity: member.object_identity,
+    };
+  });
+  return {
+    application,
+    routines: portableRoutines,
+    triggers: portableTriggers,
+    extensionMembership: portableMembership,
+  };
+}
+
+function portableSupplement(
+  supplemental: SupplementalCatalogInventory,
+  expectedTarget: RuntimeBindingEnvelope["target"],
+): unknown {
+  const observed = supplemental.target;
+  const targetValues = {
+    databaseName: observed.databaseName,
+    databaseOid: String(observed.databaseOid),
+    sessionUser: observed.sessionUser,
+    databaseOwner: observed.databaseOwner,
+    role: observed.role,
+    host: observed.serverAddress,
+    port: Number(observed.serverPort),
+    serverVersionNum: String(observed.serverVersionNum),
+  };
+  const expectedValues = {
+    databaseName: expectedTarget.databaseName,
+    databaseOid: expectedTarget.databaseOid,
+    sessionUser: expectedTarget.sessionUser,
+    databaseOwner: expectedTarget.databaseOwner,
+    role: expectedTarget.role,
+    host: expectedTarget.serverAddress,
+    port: expectedTarget.serverPort,
+    serverVersionNum: expectedTarget.serverVersionNum,
+  };
+  if (stableJson(targetValues) !== stableJson(expectedValues))
+    fail("observed live catalog target differs from root-attested identity");
+  const { target: _target, ...portable } = supplemental;
+  return portable;
+}
+
+export function catalogProjection(
+  inventory: P2CompleteCatalogInventoryV2,
+  supplemental: SupplementalCatalogInventory,
+  expectedTarget: RuntimeBindingEnvelope["target"],
+): CatalogProjection {
+  return {
+    ...(portableInventory(inventory) as Omit<
+      CatalogProjection,
+      "supplemental"
+    >),
+    supplemental: portableSupplement(supplemental, expectedTarget),
+  };
+}
+
+export function assertExactCatalogProjection(
+  actual: CatalogProjection,
+  expected: CatalogProjection,
+): void {
+  if (stableJson(actual) !== stableJson(expected))
+    fail(
+      "complete raw catalog projection differs from the genuine same-prefix reference",
+    );
+}
+
+export function createCanonicalCatalogBinding(input: {
+  evidence: LoadedRuntimeEvidence;
+  envelope: RuntimeBindingEnvelope;
+  canonicalFiles: Record<string, { contents: string; sha256: string }>;
+}): CanonicalCatalogBinding {
+  if (!isLoadedRuntimeEvidence(input.evidence))
+    fail("runtime evidence bundle was not loaded from hash-verified files");
+  if (input.evidence.missingProofs.length > 0)
+    fail(
+      `required root evidence is unavailable: ${input.evidence.missingProofs.join("; ")}`,
+    );
+  const sidecars = new WeakMap<object, CapturedSidecar>();
+  const references = new Map(
+    input.evidence.manifest.catalogReferences.map((reference) => [
+      reference.throughOrdinal,
+      reference,
+    ]),
+  );
+  const unsupportedSpec = buildUnsupportedSemanticsSpec(input.canonicalFiles);
+  const binding: CanonicalCatalogBinding = {
+    async captureCompleteCatalog(query) {
+      const queryFn: LedgerQuery = (sql, parameters = []) =>
+        query(sql, parameters);
+      const inventory = await captureP2CompleteCatalog(queryFn);
+      assertP2CompleteCatalogV2(inventory);
+      assertDrizzleInfrastructure(inventory.sections);
+      const supplemental = await captureSupplementalCatalog(queryFn);
+      const unsupportedAssessment = assessUnsupportedSemanticsV2(
+        unsupportedSpec,
+        inventory,
+        input.canonicalFiles,
+      );
+      const mismatches = unsupportedAssessment.filter(
+        (assessment) => assessment.status === "catalog-mismatch",
+      );
+      if (mismatches.length > 0)
+        fail(
+          `unsupported semantics catalog mismatch: ${mismatches.map(({ id }) => id).join(",")}`,
+        );
+      const sidecar: CapturedSidecar = {
+        p2Sha256: sha256(stableJson(inventory)),
+        supplemental,
+        supplementalSha256: sha256(stableJson(supplemental)),
+        unsupportedAssessment,
+      };
+      sidecars.set(inventory, sidecar);
+      captureSidecars.set(inventory, sidecar);
+      return inventory as unknown as CompleteCatalogInventoryV2;
+    },
+    assertCompleteCatalogV2(inventory) {
+      const sidecar = sidecars.get(inventory);
+      if (!sidecar)
+        fail(
+          "catalog object did not originate from the actual P2 collector binding",
+        );
+      assertP2CompleteCatalogV2(
+        inventory as unknown as P2CompleteCatalogInventoryV2,
+      );
+      if (sha256(stableJson(inventory)) !== sidecar.p2Sha256)
+        fail("captured P2 V2 inventory mutated after collection");
+    },
+    assertCanonicalPrefix(inventory, throughOrdinal) {
+      const sidecar = requireSidecar(sidecars, inventory);
+      const reference = references.get(throughOrdinal);
+      if (!reference)
+        fail(`genuine V2 reference for prefix ${throughOrdinal} is absent`);
+      const expectedInventory = parseArtifact<P2CompleteCatalogInventoryV2>(
+        input.evidence,
+        reference.inventory.path,
+      );
+      assertP2CompleteCatalogV2(expectedInventory);
+      const expectedSupplement = parseArtifact<SupplementalCatalogInventory>(
+        input.evidence,
+        reference.supplemental.path,
+      );
+      assertExactCatalogProjection(
+        catalogProjection(
+          inventory as unknown as P2CompleteCatalogInventoryV2,
+          sidecar.supplemental,
+          input.envelope.target,
+        ),
+        catalogProjection(
+          expectedInventory,
+          expectedSupplement,
+          input.envelope.target,
+        ),
+      );
+    },
+    assertInstallerInfrastructure(inventory, present) {
+      const sidecar = requireSidecar(sidecars, inventory);
+      const installObjects = sidecar.supplemental.relations.filter(
+        (row) => row.schema === "slowlane_install",
+      );
+      const installNamespace = sidecar.supplemental.namespaces.filter(
+        (row) => row.name === "slowlane_install",
+      );
+      if (!present) {
+        const otherInstallerObjects = [
+          "types",
+          "routines",
+          "triggers",
+          "policies",
+          "constraints",
+        ].some((section) =>
+          (
+            sidecar.supplemental[
+              section as keyof SupplementalCatalogInventory
+            ] as Array<Record<string, unknown>>
+          ).some((row) => row.schema === "slowlane_install"),
+        );
+        if (
+          installNamespace.length !== 0 ||
+          installObjects.length !== 0 ||
+          otherInstallerObjects
+        )
+          fail("installer namespace exists before authorized bootstrap");
+        return;
+      }
+      const reference = input.evidence.manifest.installerInfrastructure;
+      const expectedInventory = parseArtifact<P2CompleteCatalogInventoryV2>(
+        input.evidence,
+        reference.inventory.path,
+      );
+      assertP2CompleteCatalogV2(expectedInventory);
+      const expectedSupplement = parseArtifact<SupplementalCatalogInventory>(
+        input.evidence,
+        reference.supplemental.path,
+      );
+      assertExactCatalogProjection(
+        catalogProjection(
+          inventory as unknown as P2CompleteCatalogInventoryV2,
+          sidecar.supplemental,
+          input.envelope.target,
+        ),
+        catalogProjection(
+          expectedInventory,
+          expectedSupplement,
+          input.envelope.target,
+        ),
+      );
+    },
+    assertFreshTargetEmpty(inventory) {
+      binding.assertCanonicalPrefix(inventory, -1);
+      const sidecar = requireSidecar(sidecars, inventory);
+      const applicationObjects = sidecar.supplemental.relations.filter(
+        (row) => row.schema === "public",
+      );
+      if (applicationObjects.length > 0)
+        fail(
+          "fresh target contains application relations despite empty-prefix reference parity",
+        );
+    },
+    assertCanonicalFileAdmissible(inventory, ordinal) {
+      const sidecar = requireSidecar(sidecars, inventory);
+      if (
+        !Number.isInteger(ordinal) ||
+        ordinal < 0 ||
+        ordinal >= CANONICAL_FILE_MANIFEST.length
+      )
+        fail("canonical file ordinal is outside 0000 through 0012");
+      binding.assertCanonicalPrefix(inventory, ordinal - 1);
+      const record = parseArtifact<Record<string, unknown>>(
+        input.evidence,
+        input.evidence.manifest.admissibilityRecord.path,
+      );
+      assertAdmissibilityRecord(record, ordinal);
+      if (
+        sidecar.unsupportedAssessment.some(
+          ({ status }) => status === "catalog-mismatch",
+        )
+      )
+        fail(
+          "unsupported semantics catalog evidence does not match canonical source",
+        );
+    },
+  };
+  return binding;
+}
+
+function requireSidecar(
+  sidecars: WeakMap<object, CapturedSidecar>,
+  inventory: object,
+): CapturedSidecar {
+  const sidecar = sidecars.get(inventory);
+  if (!sidecar || !captureSidecars.has(inventory))
+    fail(
+      "catalog projection sidecar is absent or belongs to another captured object",
+    );
+  return sidecar;
+}
+
+async function captureSupplementalCatalog(
+  query: LedgerQuery,
+): Promise<SupplementalCatalogInventory> {
+  const targetRows = asRows(
+    await query(SUPPLEMENTAL_CATALOG_SQL.target),
+    "target",
+  );
+  if (targetRows.length !== 1)
+    fail("target identity query did not return exactly one row");
+  const targetRow = targetRows[0];
+  const targetKeys = [
+    "database_oid",
+    "database_name",
+    "session_user",
+    "role",
+    "database_owner",
+    "server_address",
+    "server_port",
+    "server_version_num",
+  ];
+  if (
+    JSON.stringify(Object.keys(targetRow).sort()) !==
+    JSON.stringify([...targetKeys].sort())
+  )
+    fail(
+      "supplemental target identity query returned unknown or missing fields",
+    );
+  if (
+    !/^\d+$/.test(String(targetRow.database_oid ?? "")) ||
+    !Number.isSafeInteger(Number(targetRow.server_port)) ||
+    !/^\d+$/.test(String(targetRow.server_version_num ?? ""))
+  )
+    fail("supplemental target identity has malformed OID, port, or version");
+  const target = {
+    databaseName: targetRow.database_name,
+    databaseOid: String(targetRow.database_oid),
+    sessionUser: targetRow.session_user,
+    role: targetRow.role,
+    databaseOwner: targetRow.database_owner,
+    serverAddress: targetRow.server_address,
+    serverPort: Number(targetRow.server_port),
+    serverVersionNum: String(targetRow.server_version_num),
+  };
+  const sections = {} as Omit<
+    SupplementalCatalogInventory,
+    "protocol" | "target"
+  >;
+  for (const section of [
+    "namespaces",
+    "relations",
+    "types",
+    "routines",
+    "triggers",
+    "policies",
+    "constraints",
+  ] as const) {
+    sections[section] = asRows(
+      await query(SUPPLEMENTAL_CATALOG_SQL[section]),
+      section,
+    );
+  }
+  return { protocol: 1, target, ...sections };
+}
+
+function assertAdmissibilityRecord(
+  value: Record<string, unknown>,
+  ordinal: number,
+): void {
+  if (
+    value.protocol !== 1 ||
+    value.status !== "independently-root-ratified" ||
+    !Array.isArray(value.files) ||
+    value.files.length !== CANONICAL_FILE_MANIFEST.length
+  )
+    fail("independent 13-file admissibility evidence is absent");
+  const entry = value.files[ordinal] as Record<string, unknown>;
+  if (
+    entry.ordinal !== ordinal ||
+    entry.filename !== CANONICAL_FILE_MANIFEST[ordinal].filename ||
+    entry.sha256 !== CANONICAL_FILE_MANIFEST[ordinal].sha256 ||
+    entry.reviewStatus !== "transactional-whole-file-approved" ||
+    typeof entry.reviewId !== "string" ||
+    typeof entry.reviewedBy !== "string"
+  )
+    fail(
+      `canonical file ${ordinal} lacks exact independent transactional admissibility`,
+    );
+}
