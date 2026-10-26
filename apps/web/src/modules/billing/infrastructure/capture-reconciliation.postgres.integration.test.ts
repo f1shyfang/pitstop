@@ -43,6 +43,17 @@ describe.skipIf(!connectionString)(
         throw new Error(
           `Capture reconciliation requires loopback port 55432 and database ${TEST_DATABASE}.`,
         );
+      const expectedDatabaseOid =
+        process.env.BILLING_CAPTURE_TERMINAL_EXPECTED_DATABASE_OID;
+      if (!expectedDatabaseOid || !/^[1-9][0-9]*$/.test(expectedDatabaseOid))
+        throw new Error(
+          "Capture reconciliation requires BILLING_CAPTURE_TERMINAL_EXPECTED_DATABASE_OID.",
+        );
+      const expectedDatabaseOidNumber = Number(expectedDatabaseOid);
+      if (!Number.isSafeInteger(expectedDatabaseOidNumber))
+        throw new Error(
+          "Capture reconciliation requires a safe positive database OID.",
+        );
       admin = postgres(connectionString, {
         max: 1,
         prepare: false,
@@ -51,13 +62,23 @@ describe.skipIf(!connectionString)(
         onnotice: () => {},
       });
       const [server] = await admin.unsafe(
-        "select current_setting('server_version_num')::int as version_num",
+        `select current_database() as database_name,
+          d.oid::text as database_oid,
+          current_user as current_user,
+          pg_get_userbyid(d.datdba) as database_owner,
+          current_setting('server_version_num')::int as version_num
+        from pg_database d where d.datname=current_database()`,
       );
       if (
-        Number(server?.version_num) < 180_006 ||
-        Number(server?.version_num) >= 180_100
+        server?.database_name !== TEST_DATABASE ||
+        Number(server.database_oid) !== expectedDatabaseOidNumber ||
+        server.current_user !== "slowlane_test" ||
+        server.database_owner !== "slowlane_test" ||
+        Number(server.version_num) !== 180_006
       )
-        throw new Error("Capture reconciliation requires PostgreSQL 18.6.");
+        throw new Error(
+          "Capture reconciliation requires the pinned isolated database OID, owner, role, and PostgreSQL 18.6.",
+        );
       await admin.unsafe(`create schema "${schema}"`);
       const testOptions = {
         max: 8,
@@ -176,6 +197,7 @@ describe.skipIf(!connectionString)(
         | "steal"
         | "expire"
         | "cas"
+        | "effect_amount"
         | "commit_expire"
         | "pause_lookup" = "normal";
       let pauseLookupEntered: (() => void) | null = null;
@@ -264,6 +286,14 @@ describe.skipIf(!connectionString)(
             await observer.unsafe(
               "update billing_purchase_payments set evidence_version=evidence_version+1 where operation_id=$1",
               [operationId],
+            );
+          if (
+            transportMode === "effect_amount" &&
+            url.pathname.includes("payment_intents")
+          )
+            await observer.unsafe(
+              "update billing_purchase_effects set amount_minor=1199 where operation_id=$1 and request_id=$2",
+              [operationId, requestId],
             );
           if (
             transportMode === "commit_expire" &&
@@ -577,12 +607,16 @@ describe.skipIf(!connectionString)(
           );
         const originalRows = async () => ({
           payment: await observer.unsafe(
-            "select state,paid_minor::text as paid_minor,refunded_minor::text as refunded_minor,pending_refund_minor::text as pending_refund_minor,evidence_version from billing_purchase_payments where operation_id=$1",
+            "select workspace_id,initiator_user_id,order_id,amount_minor::text as amount_minor,currency,provider,provider_payment_id,checkout_session_id,state,paid_minor::text as paid_minor,refunded_minor::text as refunded_minor,pending_refund_minor::text as pending_refund_minor,evidence_version from billing_purchase_payments where operation_id=$1",
             [operationId],
           ),
           effect: await observer.unsafe(
-            "select state,supplier_evidence_id,supplier_evidence_revision,supplier_evidence_hash from billing_purchase_effects where operation_id=$1 and request_id=$2",
+            "select amount_minor::text as amount_minor,initiator_user_id,expected_version,state,supplier_evidence_id,supplier_evidence_revision,supplier_evidence_hash from billing_purchase_effects where operation_id=$1 and request_id=$2",
             [operationId, requestId],
+          ),
+          outbox: await observer.unsafe(
+            "select state,lease_token,payload from billing_provider_outbox where effect_key=$1",
+            [effectKey],
           ),
         });
         let before = await originalRows();
@@ -756,6 +790,38 @@ describe.skipIf(!connectionString)(
         });
         expect(casRows.effect).toEqual(before.effect);
         before = casRows;
+        await unlockRetry();
+
+        transportMode = "effect_amount";
+        const effectAmountOffset = requestLog.length;
+        expect(await runner.runOnce()).toEqual({
+          claimed: 1,
+          completed: 0,
+          retried: 1,
+        });
+        expect(
+          requestLog
+            .slice(effectAmountOffset)
+            .map(({ method, path }) => [method, path]),
+        ).toEqual([
+          ["GET", `/v1/checkout/sessions/cs_test_${operationId.slice(0, 8)}`],
+          ["GET", "/v1/payment_intents/pi_terminalcapture"],
+        ]);
+        const amountTampered = await originalRows();
+        expect(amountTampered.payment).toEqual(before.payment);
+        expect(amountTampered.effect[0]).toMatchObject({
+          amount_minor: "1199",
+          state: "unknown",
+          supplier_evidence_id: evidenceId,
+          supplier_evidence_revision: 1,
+          supplier_evidence_hash: originalProofHash,
+        });
+        expect(amountTampered.outbox[0]?.state).toBe("retry");
+        await observer.unsafe(
+          "update billing_purchase_effects set amount_minor=1200 where operation_id=$1 and request_id=$2",
+          [operationId, requestId],
+        );
+        expect(await originalRows()).toEqual(before);
         await unlockRetry();
 
         const advisoryKey = 913_570_021;
