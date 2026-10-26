@@ -78,6 +78,7 @@ describe.skipIf(!enabled)("Creative PostgreSQL server integration", () => {
       [ids, JSON.stringify({ ids }), timestamp],
     );
     const rows = await drizzle(sql).execute(statement);
-    expect(rows[0]).toMatchObject({ ids, payload: { ids }, count: 2, timestamp });
+    expect(rows[0]).toMatchObject({ ids, payload: { ids }, count: 2 });
+    expect(new Date(String(rows[0].timestamp)).toISOString()).toBe(timestamp.toISOString());
   });
 });
