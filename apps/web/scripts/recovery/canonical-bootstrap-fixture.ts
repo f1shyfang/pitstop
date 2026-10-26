@@ -1656,11 +1656,11 @@ function sanitizedSqlError(error: unknown): {
 
 const EXPECTED_TRIGGER_DEFINITIONS = {
   installations_immutable:
-    "CREATE TRIGGER installations_immutable BEFORE UPDATE OR DELETE ON slowlane_install.installations FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
+    "CREATE TRIGGER installations_immutable BEFORE DELETE OR UPDATE ON slowlane_install.installations FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
   installations_no_truncate:
     "CREATE TRIGGER installations_no_truncate BEFORE TRUNCATE ON slowlane_install.installations FOR EACH STATEMENT EXECUTE FUNCTION slowlane_install.reject_mutation()",
   executions_immutable:
-    "CREATE TRIGGER executions_immutable BEFORE UPDATE OR DELETE ON slowlane_install.executions FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
+    "CREATE TRIGGER executions_immutable BEFORE DELETE OR UPDATE ON slowlane_install.executions FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
   executions_no_truncate:
     "CREATE TRIGGER executions_no_truncate BEFORE TRUNCATE ON slowlane_install.executions FOR EACH STATEMENT EXECUTE FUNCTION slowlane_install.reject_mutation()",
 } as const;
@@ -2239,6 +2239,7 @@ function assertInstallerInfrastructure(
         (name.startsWith("installations_") ? "installations" : "executions") ||
       row.definition !== definition ||
       row.enabled !== expectedEnabled ||
+      row.event_bits !== (truncate ? 34 : 27) ||
       row.function_oid !== row.routine_oid ||
       row.routine_schema !== "slowlane_install" ||
       row.routine_name !== "reject_mutation" ||
@@ -2249,7 +2250,16 @@ function assertInstallerInfrastructure(
       row.on_insert !== false ||
       row.on_delete !== !truncate ||
       row.on_update !== !truncate ||
-      row.on_truncate !== truncate
+      row.on_truncate !== truncate ||
+      row.arguments_hex !== "" ||
+      row.deferrable !== false ||
+      row.initially_deferred !== false ||
+      row.is_constraint !== false ||
+      row.new_transition_table !== null ||
+      row.old_transition_table !== null ||
+      row.parent_trigger_oid !== null ||
+      stableJson(row.update_of_columns) !== stableJson([]) ||
+      row.when_expression_raw !== null
     )
       hold(
         `installer trigger identity, definition, event or enabled state differs: ${name}`,
@@ -2316,7 +2326,14 @@ function assertInstallerInfrastructure(
         row.function_name !== p2.routine_name ||
         row.function_identity_arguments !== p2.routine_identity_arguments ||
         row.definition !== p2.definition ||
-        row.enabled !== p2.enabled
+        row.enabled !== p2.enabled ||
+        row.internal !== false ||
+        row.event_bits !==
+          (String(row.name).endsWith("no_truncate") ? 34 : 27) ||
+        stableJson(row.update_of_columns) !== stableJson([]) ||
+        row.when_expression_raw !== null ||
+        row.old_transition_table !== null ||
+        row.new_transition_table !== null
       )
         hold(
           "application trigger identity does not join exactly between P2 and supplemental catalogs",

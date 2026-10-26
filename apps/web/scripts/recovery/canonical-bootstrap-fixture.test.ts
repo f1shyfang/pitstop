@@ -136,16 +136,21 @@ const SYNTHETIC_TARGET = {
 };
 const APP_TRIGGER_DEFINITIONS = {
   installations_immutable:
-    "CREATE TRIGGER installations_immutable BEFORE UPDATE OR DELETE ON slowlane_install.installations FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
+    "CREATE TRIGGER installations_immutable BEFORE DELETE OR UPDATE ON slowlane_install.installations FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
   installations_no_truncate:
     "CREATE TRIGGER installations_no_truncate BEFORE TRUNCATE ON slowlane_install.installations FOR EACH STATEMENT EXECUTE FUNCTION slowlane_install.reject_mutation()",
   executions_immutable:
-    "CREATE TRIGGER executions_immutable BEFORE UPDATE OR DELETE ON slowlane_install.executions FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
+    "CREATE TRIGGER executions_immutable BEFORE DELETE OR UPDATE ON slowlane_install.executions FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
   executions_no_truncate:
     "CREATE TRIGGER executions_no_truncate BEFORE TRUNCATE ON slowlane_install.executions FOR EACH STATEMENT EXECUTE FUNCTION slowlane_install.reject_mutation()",
 } as const;
 
-function syntheticCatalog(bootstrap: boolean, disabled = false, drift = false) {
+function syntheticCatalog(
+  bootstrap: boolean,
+  disabled = false,
+  drift = false,
+  sourceOrderImmutableTriggerDefinition = false,
+) {
   const sections: Record<string, unknown[]> = {
     schemas: [{ name: "public", owner: "pg_database_owner" }],
     drizzleInfrastructure: [],
@@ -705,6 +710,28 @@ function syntheticCatalog(bootstrap: boolean, disabled = false, drift = false) {
   ];
   supplemental.triggers = appSupplementalTriggers;
   supplemental.constraints = supplementalConstraints;
+  if (sourceOrderImmutableTriggerDefinition) {
+    const sourceOrderDefinitions = {
+      installations_immutable:
+        "CREATE TRIGGER installations_immutable BEFORE UPDATE OR DELETE ON slowlane_install.installations FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
+      executions_immutable:
+        "CREATE TRIGGER executions_immutable BEFORE UPDATE OR DELETE ON slowlane_install.executions FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
+    };
+    for (const row of sections.triggers as Array<Record<string, unknown>>) {
+      if (typeof row.name === "string" && row.name in sourceOrderDefinitions)
+        row.definition =
+          sourceOrderDefinitions[
+            row.name as keyof typeof sourceOrderDefinitions
+          ];
+    }
+    for (const row of supplemental.triggers as Array<Record<string, unknown>>) {
+      if (typeof row.name === "string" && row.name in sourceOrderDefinitions)
+        row.definition =
+          sourceOrderDefinitions[
+            row.name as keyof typeof sourceOrderDefinitions
+          ];
+    }
+  }
   return { inventory: { formatVersion: 2, sections }, supplemental };
 }
 
@@ -789,6 +816,7 @@ type FakeScenario = {
     | "foreign-key"
     | "check"
     | "not-null";
+  sourceOrderImmutableTriggerDefinition?: boolean;
   changePidAfterFirstDdl?: boolean;
   hangOnP2?: boolean;
   statementMsOverride?: number;
@@ -1190,6 +1218,8 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
         const supplemental = syntheticCatalog(
           fake.state.bootstrap,
           fake.state.disabled,
+          false,
+          scenario.sourceOrderImmutableTriggerDefinition,
         ).supplemental as {
           constraints: Array<Record<string, unknown>>;
         };
@@ -1296,6 +1326,7 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
           fake.state.bootstrap,
           fake.state.disabled,
           scenario.baselineDrift && !fake.state.bootstrap,
+          scenario.sourceOrderImmutableTriggerDefinition,
         ).inventory;
       },
     }));
@@ -1372,6 +1403,15 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
     );
     expect(run.result.completedControls).toBe(6);
     expect(run.state.ddl).toEqual(INSTALLER_BOOTSTRAP_DDL);
+    const normalizedDdl = INSTALLER_BOOTSTRAP_DDL.map((statement) =>
+      statement.replace(/\s+/g, " "),
+    );
+    expect(normalizedDdl).toContain(
+      "CREATE TRIGGER installations_immutable BEFORE UPDATE OR DELETE ON slowlane_install.installations FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
+    );
+    expect(normalizedDdl).toContain(
+      "CREATE TRIGGER executions_immutable BEFORE UPDATE OR DELETE ON slowlane_install.executions FOR EACH ROW EXECUTE FUNCTION slowlane_install.reject_mutation()",
+    );
     expect(run.state.maxActive).toBe(1);
     expect(run.state.savepoints).toHaveLength(0);
     expect(run.state.discarded).toBe(true);
@@ -1394,6 +1434,26 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
     expect(run.state.ddl).toHaveLength(0);
     expect(run.state.discarded).toBe(true);
     expect(run.artifacts.has("failure.json")).toBe(true);
+    expect(run.artifacts.has("bootstrap/receipt.json")).toBe(false);
+  });
+
+  it("rejects source-order SQL instead of the exact PG18 deparsed trigger profile", async () => {
+    const run = await runSyntheticOrchestrator({
+      sourceOrderImmutableTriggerDefinition: true,
+    });
+    expect(run.error).toBeInstanceOf(Error);
+    expect(run.state.ddl).toEqual(INSTALLER_BOOTSTRAP_DDL);
+    expect(run.state.ddl).toHaveLength(INSTALLER_BOOTSTRAP_DDL.length);
+    expect(run.state.discarded).toBe(true);
+    const failure = JSON.parse(
+      run.artifacts.get("failure.json") ?? "null",
+    ) as Record<string, unknown>;
+    expect(failure.evidenceClassification).toBe("HOLD");
+    expect(
+      String((failure.terminalSqlError as Record<string, unknown>)?.message),
+    ).toContain(
+      "installer trigger identity, definition, event or enabled state differs: installations_immutable",
+    );
     expect(run.artifacts.has("bootstrap/receipt.json")).toBe(false);
   });
 
