@@ -1,0 +1,55 @@
+# Metrics source configuration and owner binding amendment
+
+Author: Performance coordinator, GPT-6.1 Sol medium, 2026-10-26. Basis: inspected integration-draft 8ebb082/current source; root source-configuration delegation. This is a proposed narrow amendment pending independent Sol medium closure. Luna inspection made no code edits. Root local Publishing Luna owns the credential resolver; Performance must not duplicate it. Additional migration request: 0013 (0012 is Publishing); no new migration is authorized by this document before root reservation confirmation.
+
+## Actual protocol requirements
+
+Approved implemented protocols are youtube_analytics_v2 and meta_ads_insights. YouTube Analytics reports use Pacific calendar days, including DST; use the protocol constant America/Los_Angeles and v2 endpoint. No fictional channel-specific zone or configurable YouTube API version is required. Official reference: https://developers.google.com/youtube/analytics/dimensions and https://developers.google.com/youtube/analytics/reference/reports/query .
+
+Meta daily Insights uses the ad-account reporting calendar. Require authoritative IANA timezone_name from Meta account metadata or server-verified owner-domain metadata, not browser/workspace timezone, UTC fallback or UTC offset. Meta official reference: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account ; direct pages returned429 during inspection. Official Meta SDK exposes timezone_name: https://github.com/facebook/facebook-nodejs-business-sdk/blob/main/src/objects/ad-account.js . Require an explicitly configured deployment Graph API version in a reviewed supported-version allowlist; arbitrary vNN.N regex or hard-coded latest lookup value is insufficient. Version lifecycle changes remain an operational configuration prerequisite; do not silently default. This amendment does not claim live Meta metadata verification.
+
+## Durable configuration
+
+Performance owns immutable versioned metrics source configuration keyed (workspaceId,sourceId,configurationRevision), plus a current pointer under the existing source. Persist canonical external account identity, upstream owner/account UUID, protocol/definition version, active/disabled state, protocol metadata and server authority provenance. Existing legacy rows remain unavailable until explicitly configured by a trusted owner-domain/server operation inside the workspace authorization transaction; no backfill invented from names.
+
+The upstream binding is a discriminated union:
+- publishing_social / youtube / actual Publishing account UUID and verified channel external ID.
+- advertising / meta / actual Advertising account UUID and verified Meta ad account external ID.
+Do not treat Meta Ads as an Instagram Publishing social account, or treat the Performance source UUID as an upstream account UUID.
+
+Each version pins owner-generated upstreamBindingRevision, derived from actual current authorized owner account identity/state/scopes/credential reference and credential revision (or native account+connection revisions). It is opaque immutable authority evidence, never a token. Do not invent revision1 or rely on updatedAt as a reliable revision. Provider metadata authority includes origin, verifiedAt, and opaque evidenceRevision binding to that same account/external ID. YouTube metadata is protocol-defined; Meta requires provider/verified-owner provenance. Store no access token in Performance.
+
+Trusted configuration writer validates actual owner snapshot under same AppTx, then CAS expected source config revision, writes revision and current pointer, audits safe IDs/revisions, invalidates pending coverage/learnings and supersedes old-config runs. Browser input alone cannot assert identity, timezone, metadata verification or provider revision. Configuration update is atomic and tenant scoped.
+
+## Typed consumer contract for producer alignment
+
+Export server-only types and factory from modules/performance/infrastructure/source-configuration.ts (configuration persistence) and source-connection.ts (factory). Identity supplies AppTx and genuine ServiceWorkspaceContext; Publishing/Advertising supply owner-specific verifier and credential capability.
+
+MetricsSourceBinding is a discriminated union including workspaceId, sourceId, configurationRevision, upstreamKind, upstreamAccountId, externalAccountId, upstreamBindingRevision, protocol; Meta additionally includes explicit supported apiVersion and verified reportingTimeZone+metadata evidence. YouTube includes no arbitrary metadata fields.
+
+OwnerMetricsCredentialPort.resolve(tx:AppTx, context:ServiceWorkspaceContext, binding:MetricsSourceBinding):Promise<VerifiedMetricsCredential|null> authenticates exact current workspace/account/provider/externalID and required analytics scopes, validates current credential expiry/revocation, and returns accessToken plus the exact binding revision. Separate verifyBinding(tx,context,binding):Promise<boolean> performs the same current authority/metadata check without returning secrets for page commit. Producers may implement these through their actual vault and native account rows; no unscoped secret lookup. Both are server-only. Context is the unmodified real service callback context, not actorId-only or fabricated Actor.
+
+createPerformanceSourceConnectionLookup({publishing,advertising,configuration,metaVersionPolicy}) returns a Performance-owned resolver dispatching by upstreamKind/protocol. Missing unsupported/disabled/mismatched state yields an explicit unavailable/error path without provider network. Accept credentials only when all returned binding identities and revision equal the pinned configuration. Network transport remains outside the database transaction. Do not make a nullable uninitialized registry the final production binding; bind actual producer exports when root publishes them.
+
+## Run and commit fencing
+
+Queue sync pins configurationRevision and upstreamBindingRevision on the persisted run. Claim, prefetch resolution, and every page completion recheck current source active state, exact source config pointer, owner binding, lease/fence, current entitlement and initiating-owner authorization using the supplied transaction. On mismatch discard the fetched page, mark configuration_changed/unavailable (or superseded), and do not publish coverage. Fetch generation alone is not a configuration fence.
+
+Do not resolve credentials once and trust them across all pages without checking current source/owner state. Resolve current capability before each bounded provider request; perform pure current binding verification at commit. Source configuration changes supersede the run; identical reconnection retries cannot silently remap external account identity.
+
+## Verification and delivery
+
+Luna high implements only after this design's independent Sol medium approval. Fresh Sol medium code review follows. Deterministic tests cover YouTube without fictitious metadata, Pacific DST days, Meta missing/unsupported version and missing/unverified/mismatched timezone, foreign source/account/workspace, sourceId/accountId confusion, missing scopes, token expiry/revocation, owner revision changes before fetch and before page commit, disabled source after fetch, configuration CAS/idempotency, and exact current source pin. Include same-AppTx genuine-context forwarding and actual bound runner tests. Native multi-connection cases run sequentially on root's isolated PostgreSQL; terminal here unavailable, so no local check can be claimed. Preserve root fixture/schema corrections in integration-draft/test-corrections. Publish exact source pins, test commands and unmet live acceptance; no production effects.
+
+## Normative independent-review refinements (gate closure)
+
+Independent reviewer /root/source_configuration_review was freshly launched as gpt-6.1-sol, medium, fork_turns=none. It APPROVED the design with the following mandatory refinements; all are normative here before implementation. No historical code/native/UI approval is inferred.
+
+- Source identity (owner kind/account UUID/provider/external subject) is immutable after initial verified configuration; remapping identities requires a new source. Legacy unconfigured identity must be verified, not guessed. Protocol metadata/version changes create a successor configuration. Credential rotation must be verified against the unchanged account identity; conservatively create a successor binding/configuration revision and restart the affected run without carrying its old cursor. Do not mix silent credential-refresh authority with reporting changes or call old fetch work current.
+- On every successor configuration, transactionally retire that source's current metric heads, coverage and staged coverage and invalidate dependent current learnings/proposed decisions/queued handoffs under the workspace lock; historical revisions/evidence and already completed acknowledgements remain historical. Current Analytics reads then cannot include old configuration heads. This conservative restart policy is explicit for credential rotation too; no automatic remapping or implicit acceptance of refreshed credentials.
+- Queue uses genuine authorized user WorkspaceContext and its AppTx; no browser-derived ServiceWorkspaceContext. Worker resolve/verify consumes the unmodified genuine service callback context.
+- Owner verifyBinding checks live connected/enabled state, provider subject/account UUID, credential reference/revision, scopes, expiry/revocation, and current Meta metadata evidence revision; serialize with owner mutations via shared workspace and owner row locks. Producer implements the canonical opaque binding revision from authoritative state; never use secrets as revision evidence.
+- Strict runtime union validation rejects extra/unsupported protocol/owner combinations. Compare the entire binding, including Meta API version/timezone/evidence and YouTube fixed protocol. Recheck current deployment version support and metadata evidence validity on commit, not just configuration write.
+- Same idempotency key with identical normalized configuration returns the original configuration revision/result; changed content conflicts. Atomically claim and persist receipt with configuration; CAS checks expected current revision including disabled/legacy state. Configuration writer may not trust an arbitrary caller-created verified object: it must call the actual owner verifier under the supplied authorization transaction.
+- Configuration-changed termination requires current run lease/fence, discards all staged coverage and publishes no page. Revocation of the initiating owner/entitlement may prevent recording terminal status; do not fabricate a successful status write or bypass membership to obtain it.
+- Missing Advertising binding is explicitly unavailable; Publishing social Meta credentials cannot substitute for an Advertising account. No duplicate credential resolver implementation in Performance.
