@@ -183,6 +183,32 @@ function isSqlDispatchAllowed(input: {
   return true;
 }
 
+function parseOwnedBackendIdentity(result: unknown) {
+  let rows: unknown[] | undefined;
+  if (Array.isArray(result)) rows = result;
+  else if (
+    typeof result === "object" &&
+    result !== null &&
+    "rows" in result &&
+    Array.isArray(result.rows)
+  )
+    rows = result.rows;
+  const first = rows?.[0];
+  if (typeof first !== "object" || first === null || Array.isArray(first))
+    return null;
+  const record = first as Record<string, unknown>;
+  const pid = Number(record.pid);
+  const backendStart = record.backend_start;
+  if (
+    !Number.isSafeInteger(pid) ||
+    pid <= 0 ||
+    typeof backendStart !== "string" ||
+    backendStart.length === 0
+  )
+    return null;
+  return { pid, backendStart };
+}
+
 function guardDeferredQuery<T>(query: T, assertDispatch: () => void): T {
   if (
     (typeof query !== "object" && typeof query !== "function") ||
@@ -359,47 +385,28 @@ describe("Performance retention native guard controls", () => {
       if (held && cleanupAuthority.getStore() !== true)
         throw new Error("retained SQL held after failure");
     };
-    const rawQuery = new Proxy(
-      {
-        values() {
-          calls.push("values");
-          return this;
-        },
-        raw() {
-          calls.push("raw");
-          return this;
-        },
-        catch(reject: (error: Error) => unknown) {
-          calls.push("catch");
-          return Promise.reject(new Error("query failed")).catch(reject);
-        },
-        finally(callback: () => void) {
-          calls.push("finally");
-          return Promise.resolve("dispatched").finally(callback);
-        },
-        execute() {
-          calls.push("execute");
-          return Promise.resolve("dispatched");
-        },
-      },
-      {
-        get(target, property) {
-          if (property === "then")
-            return (resolve: (value: string) => unknown) => {
-              calls.push("then");
-              return Promise.resolve("dispatched").then(resolve);
-            };
-          return Reflect.get(target, property, target);
-        },
-      },
-    ) as {
-      values(): { raw(): unknown };
-      raw(): unknown;
-      then(resolve: (value: string) => unknown): Promise<unknown>;
-      catch(reject: (error: Error) => unknown): Promise<unknown>;
-      finally(callback: () => void): Promise<string>;
-      execute(): Promise<string>;
-    };
+    class RetainedQuery extends PgRaw<string> {
+      constructor() {
+        super(
+          async () => {
+            calls.push("execute");
+            return "dispatched";
+          },
+          drizzleSql.raw("select 1"),
+          { sql: "select 1", params: [] },
+          (result) => result,
+        );
+      }
+      values() {
+        calls.push("values");
+        return this;
+      }
+      raw() {
+        calls.push("raw");
+        return this;
+      }
+    }
+    const rawQuery = new RetainedQuery();
     const retained = guardDeferredQuery(rawQuery, assertDispatch);
     retained.values().raw();
     held = true;
@@ -434,7 +441,7 @@ describe("Performance retention native guard controls", () => {
       "expired before dispatch",
     );
     expect(() => expiredQuery.execute()).toThrow("expired before dispatch");
-    expect(calls).toEqual(["values", "raw", "then"]);
+    expect(calls).toEqual(["values", "raw", "execute"]);
   });
 
   it("guards the actual PgRaw returned by AppTx.execute until deferred dispatch", async () => {
@@ -538,6 +545,24 @@ describe("Performance retention native guard controls", () => {
         expected,
       ),
     ).toBe(false);
+  });
+
+  it("validates actual owned backend identity rows before recording ownership", () => {
+    expect(
+      parseOwnedBackendIdentity([
+        { pid: 2401, backend_start: "2026-10-26 12:00:00+00" },
+      ]),
+    ).toEqual({ pid: 2401, backendStart: "2026-10-26 12:00:00+00" });
+    expect(
+      parseOwnedBackendIdentity({
+        rows: [{ pid: "2401", backend_start: "2026-10-26 12:00:00+00" }],
+      }),
+    ).toEqual({ pid: 2401, backendStart: "2026-10-26 12:00:00+00" });
+    expect(
+      parseOwnedBackendIdentity([{ pid: 0, backend_start: "start" }]),
+    ).toBe(null);
+    expect(parseOwnedBackendIdentity([{ pid: 2401 }])).toBeNull();
+    expect(parseOwnedBackendIdentity({ rows: "not an array" })).toBeNull();
   });
 });
 
@@ -1175,25 +1200,12 @@ describe.skipIf(!nativeUrl)(
                     "select a.pid::int as pid,a.backend_start::text as backend_start from pg_stat_activity a where a.pid=pg_backend_pid()",
                   ),
                 );
-                const identityRows = Array.isArray(identityResult)
-                  ? (identityResult as Array<{
-                      pid: number;
-                      backend_start: string;
-                    }>)
-                  : (
-                      identityResult as {
-                        rows?: Array<{ pid: number; backend_start: string }>;
-                      }
-                    ).rows;
-                const identity = identityRows?.[0];
-                if (!identity || !Number.isSafeInteger(Number(identity.pid)))
+                const identity = parseOwnedBackendIdentity(identityResult);
+                if (!identity)
                   throw new Error(
                     "Retention service backend ownership probe failed",
                   );
-                ownedServicePids.set(
-                  Number(identity.pid),
-                  String(identity.backend_start),
-                );
+                ownedServicePids.set(identity.pid, identity.backendStart);
                 await guardedTx.execute(
                   drizzleSql.raw(`SET LOCAL search_path TO "${schema}",public`),
                 );
