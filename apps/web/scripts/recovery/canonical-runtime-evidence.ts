@@ -443,7 +443,7 @@ export function validateRuntimeEnvelope(
       .split(/[\\/]/u)
       .some((part) => part === ".." || part === "") ||
     !envelope.evidenceBundle.rootPath.startsWith(
-      "apps/web/.work/canonical-runtime-evidence/",
+      "apps/web/scripts/recovery/.work/canonical-runtime-evidence/",
     )
   )
     fail(

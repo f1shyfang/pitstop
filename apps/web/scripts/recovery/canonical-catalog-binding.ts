@@ -496,7 +496,7 @@ function assertSupplementalP2Joins(
     );
 }
 
-function installerProjection(
+export function installerCatalogProjection(
   inventory: P2CompleteCatalogInventoryV2,
   supplemental: SupplementalCatalogInventory,
 ): CatalogProjection {
@@ -543,7 +543,7 @@ function installerProjection(
   };
 }
 
-function applicationProjectionWithoutInstaller(
+export function applicationCatalogProjectionWithoutInstaller(
   inventory: P2CompleteCatalogInventoryV2,
   supplemental: SupplementalCatalogInventory,
 ): CatalogProjection {
@@ -714,7 +714,7 @@ export function createCanonicalCatalogBinding(input: {
       }
       assertExactCatalogProjection(
         installerExists
-          ? applicationProjectionWithoutInstaller(
+          ? applicationCatalogProjectionWithoutInstaller(
               inventory as unknown as P2CompleteCatalogInventoryV2,
               sidecar.supplemental,
             )
@@ -774,11 +774,11 @@ export function createCanonicalCatalogBinding(input: {
       );
       assertSupplementalP2Joins(expectedInventory, expectedSupplement);
       assertExactCatalogProjection(
-        installerProjection(
+        installerCatalogProjection(
           inventory as unknown as P2CompleteCatalogInventoryV2,
           sidecar.supplemental,
         ),
-        installerProjection(expectedInventory, expectedSupplement),
+        installerCatalogProjection(expectedInventory, expectedSupplement),
       );
     },
     assertFreshTargetEmpty(inventory) {

@@ -1,11 +1,322 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  applicationCatalogProjectionWithoutInstaller,
   assertExactCatalogProjection,
   catalogProjection,
+  createCanonicalCatalogBinding,
+  installerCatalogProjection,
   SUPPLEMENTAL_CATALOG_SQL,
   type SupplementalCatalogInventory,
 } from "./canonical-catalog-binding";
+import { canonicalGrantAllowedPaths } from "./canonical-grant";
+import { INSTALLER_BOOTSTRAP_DDL } from "./canonical-installer";
+import {
+  CANONICAL_FILE_MANIFEST,
+  CANONICAL_MANIFEST_SHA256,
+  stableJson,
+} from "./canonical-protocol";
+import { validateRuntimePreflight } from "./canonical-runtime";
+import {
+  canonicalInputPaths,
+  loadRuntimeEvidence,
+  observeRuntimeSource,
+  P2_SOURCE_COMMIT,
+  P4_SOURCE_COMMIT,
+  P4_SOURCE_TREE_SHA256,
+  RUNTIME_BINDING_PURPOSE,
+  type RuntimeBindingEnvelope,
+  type RuntimeEvidenceManifest,
+  runtimeDatabaseIdentitySha256,
+} from "./canonical-runtime-evidence";
 import type { CompleteCatalogInventoryV2 } from "./catalog";
+import { sha256 } from "./manifest";
+
+async function syntheticEvidenceFixture() {
+  const repoRoot = resolve(process.cwd(), "../..");
+  const fixtureId = randomUUID();
+  const evidenceRoot = resolve(
+    repoRoot,
+    `apps/web/scripts/recovery/.work/canonical-runtime-evidence/synthetic-${fixtureId}`,
+  );
+  const target = {
+    databaseName: "synthetic-db",
+    databaseOid: "42",
+    role: "synthetic-owner",
+    sessionUser: "synthetic-owner",
+    databaseOwner: "synthetic-owner",
+    clientHost: "127.0.0.1",
+    clientPort: 55432,
+    serverAddress: "127.0.0.1",
+    serverPort: 55432,
+    serverVersionNum: "180000",
+    serverIdentityAttestationSha256: "a".repeat(64),
+    databaseIdentitySha256: "",
+  };
+  target.databaseIdentitySha256 = runtimeDatabaseIdentitySha256(target);
+  const supplemental = {
+    protocol: 1,
+    target: {
+      databaseName: target.databaseName,
+      databaseOid: target.databaseOid,
+      sessionUser: target.sessionUser,
+      role: target.role,
+      databaseOwner: target.databaseOwner,
+      serverAddress: target.serverAddress,
+      serverPort: target.serverPort,
+      serverVersionNum: target.serverVersionNum,
+    },
+    namespaces: [],
+    relations: [],
+    types: [],
+    routines: [],
+    triggers: [],
+    policies: [],
+    constraints: [],
+    collations: [],
+    operators: [],
+    operatorClasses: [],
+    operatorFamilies: [],
+    dependencies: [],
+  };
+  const targetIdentitySha256 = sha256(
+    stableJson({
+      databaseName: target.databaseName,
+      databaseOid: target.databaseOid,
+      databaseOwner: target.databaseOwner,
+      role: target.role,
+      host: target.serverAddress,
+      port: target.serverPort,
+      serverVersionNum: target.serverVersionNum,
+    }),
+  );
+  const sectionNames = [
+    "schemas",
+    "drizzleInfrastructure",
+    "tablesAndColumns",
+    "enums",
+    "userTypes",
+    "constraints",
+    "indexes",
+    "sequences",
+    "views",
+    "policies",
+    "triggers",
+    "extensions",
+    "routines",
+    "extensionMembership",
+  ];
+  const inventory = {
+    formatVersion: 2,
+    sections: Object.fromEntries(sectionNames.map((name) => [name, []])),
+  };
+  const put = async (path: string, value: unknown) => {
+    const bytes = stableJson(value);
+    const fullPath = resolve(evidenceRoot, path);
+    await mkdir(dirname(fullPath), { recursive: true });
+    await writeFile(fullPath, bytes, "utf8");
+    return { path, sha256: sha256(bytes) };
+  };
+  const catalogReferences: RuntimeEvidenceManifest["catalogReferences"] = [];
+  for (const throughOrdinal of [
+    -1,
+    ...Array.from({ length: 13 }, (_, n) => n),
+  ]) {
+    const inventoryRef = await put(
+      `catalog/${throughOrdinal}/inventory.json`,
+      inventory,
+    );
+    const supplementalRef = await put(
+      `catalog/${throughOrdinal}/supplemental.json`,
+      supplemental,
+    );
+    const receipt = {
+      protocol: 1,
+      kind: "canonical-prefix-catalog",
+      throughOrdinal,
+      inventorySha256: inventoryRef.sha256,
+      supplementalSha256: supplementalRef.sha256,
+      targetIdentitySha256,
+      collectorCommit: P2_SOURCE_COMMIT,
+      canonicalManifestSha256: CANONICAL_MANIFEST_SHA256,
+      sourceCommit: "synthetic-test-fixture",
+      serverVersionNum: target.serverVersionNum,
+      serverIdentityAttestationSha256: target.serverIdentityAttestationSha256,
+      serverAddress: target.serverAddress,
+      querySha256: "c".repeat(64),
+      status: "complete",
+      proofStatus: "independently-root-ratified",
+      issuedBy: "root",
+      reviewId: "synthetic-test-fixture",
+    };
+    const receiptRef = await put(
+      `catalog/${throughOrdinal}/receipt.json`,
+      receipt,
+    );
+    catalogReferences.push({
+      throughOrdinal,
+      inventory: inventoryRef,
+      supplemental: supplementalRef,
+      receipt: receiptRef,
+    });
+  }
+  const p2NativeReceipt = await put("receipts/p2-native.json", {
+    protocol: 1,
+    status: "native-query-controls-passed",
+    collectorCommit: P2_SOURCE_COMMIT,
+    querySha256: "d".repeat(64),
+    targetIdentitySha256,
+    serverIdentityAttestationSha256: target.serverIdentityAttestationSha256,
+    serverVersionNum: target.serverVersionNum,
+    serverAddress: target.serverAddress,
+    issuedBy: "root",
+    reviewId: "synthetic-test-fixture",
+    proofStatus: "independently-root-ratified",
+  });
+  const infraInventory = await put("installer/inventory.json", inventory);
+  const infraSupplemental = await put(
+    "installer/supplemental.json",
+    supplemental,
+  );
+  const infraReceipt = await put("installer/receipt.json", {
+    protocol: 1,
+    kind: "installer-infrastructure-fixture",
+    ddlSha256: sha256(stableJson(INSTALLER_BOOTSTRAP_DDL)),
+    inventorySha256: infraInventory.sha256,
+    supplementalSha256: infraSupplemental.sha256,
+    targetIdentitySha256,
+    serverIdentityAttestationSha256: target.serverIdentityAttestationSha256,
+    serverVersionNum: target.serverVersionNum,
+    serverAddress: target.serverAddress,
+    status: "complete",
+    proofStatus: "independently-root-ratified",
+    issuedBy: "root",
+    reviewId: "synthetic-test-fixture",
+  });
+  const projectionSpecification = await put("projection.json", {
+    protocol: 1,
+    status: "independently-root-ratified",
+  });
+  const admissibilityRecord = await put("admissibility.json", {
+    protocol: 1,
+    status: "independently-root-ratified",
+    files: CANONICAL_FILE_MANIFEST.map((file, ordinal) => ({
+      ordinal,
+      filename: file.filename,
+      sha256: file.sha256,
+      reviewStatus: "transactional-whole-file-approved",
+      reviewId: "synthetic-test-fixture",
+      reviewedBy: "root",
+      predecessorThroughOrdinal: ordinal - 1,
+      predecessorCatalogSha256: catalogReferences.find(
+        ({ throughOrdinal }) => throughOrdinal === ordinal - 1,
+      )?.inventory.sha256,
+      runtimePredicateSha256: projectionSpecification.sha256,
+      serverVersionNum: target.serverVersionNum,
+      extensionPreconditions:
+        ordinal === 9
+          ? [
+              {
+                name: "pgcrypto",
+                beforePrefix: 8,
+                afterPrefix: 9,
+                schema: "public",
+                version: "1.4",
+                beforeState: "absent",
+                afterState: "present",
+                sqlSha256: file.sha256,
+                controlFileSha256: "e".repeat(64),
+                privilegeReviewId: "synthetic-test-fixture",
+              },
+            ]
+          : [],
+    })),
+  });
+  const canonicalInputs = [];
+  for (const path of canonicalInputPaths()) {
+    const bytes = await readFile(resolve(repoRoot, path), "utf8");
+    canonicalInputs.push({ path, sha256: sha256(bytes) });
+  }
+  const manifest = {
+    protocol: 1,
+    purpose: "slowlane-canonical-metadata-runtime-evidence",
+    p2NativeReceipt,
+    canonicalInputs,
+    catalogReferences,
+    installerInfrastructure: {
+      ddlSha256: sha256(stableJson(INSTALLER_BOOTSTRAP_DDL)),
+      inventory: infraInventory,
+      supplemental: infraSupplemental,
+      receipt: infraReceipt,
+    },
+    admissibilityRecord,
+    projectionSpecification,
+  };
+  const manifestBytes = stableJson(manifest);
+  const manifestSha256 = sha256(manifestBytes);
+  const manifestPath = "manifest.json";
+  await writeFile(resolve(evidenceRoot, manifestPath), manifestBytes, "utf8");
+  const references = [
+    p2NativeReceipt,
+    ...catalogReferences.flatMap(
+      ({ inventory: inv, supplemental: supp, receipt }) => [inv, supp, receipt],
+    ),
+    infraInventory,
+    infraSupplemental,
+    infraReceipt,
+    admissibilityRecord,
+    projectionSpecification,
+  ];
+  const bundleSha256 = sha256(
+    stableJson({
+      manifestSha256,
+      artifacts: references.map(({ path, sha256: digest }) => ({
+        path,
+        sha256: digest,
+      })),
+    }),
+  );
+  const envelope = {
+    target,
+    evidenceBundle: {
+      rootPath: `apps/web/scripts/recovery/.work/canonical-runtime-evidence/synthetic-${fixtureId}`,
+      manifestPath,
+      manifestSha256,
+      bundleSha256,
+    },
+  } as RuntimeBindingEnvelope;
+  try {
+    const evidence = await loadRuntimeEvidence({
+      repoRoot,
+      webRoot: "",
+      envelope,
+    });
+    const canonicalFiles: Record<string, { contents: string; sha256: string }> =
+      {};
+    for (const file of CANONICAL_FILE_MANIFEST) {
+      canonicalFiles[file.filename] = {
+        contents: await readFile(
+          resolve(repoRoot, "apps/web/drizzle", file.filename),
+          "utf8",
+        ),
+        sha256: file.sha256,
+      };
+    }
+    return {
+      repoRoot,
+      fixtureId,
+      evidence,
+      envelope,
+      canonicalFiles,
+      cleanup: () => rm(evidenceRoot, { recursive: true, force: true }),
+    };
+  } catch (error) {
+    await rm(evidenceRoot, { recursive: true, force: true });
+    throw error;
+  }
+}
 
 function routineFixture() {
   return {
@@ -78,6 +389,128 @@ function triggerFixture(routine: ReturnType<typeof routineFixture>) {
 }
 
 describe("catalog projection binding", () => {
+  it("passes source preflight and creates the production binding from a complete synthetic evidence bundle", async () => {
+    const fixture = await syntheticEvidenceFixture();
+    const preflightRoot = resolve(
+      fixture.repoRoot,
+      `apps/web/scripts/recovery/.work/preflight-${fixture.fixtureId}`,
+    );
+    try {
+      const webRoot = resolve(fixture.repoRoot, "apps/web");
+      const source = await observeRuntimeSource({
+        cwd: fixture.repoRoot,
+        webRoot,
+      });
+      const now = Date.now();
+      const issuedAt = new Date(now - 1_000).toISOString();
+      const expiresAt = new Date(now + 60 * 60_000).toISOString();
+      const grant = {
+        protocol: 1,
+        grantId: `synthetic-${fixture.fixtureId}`,
+        issuedBy: "root",
+        issuedAt,
+        expiresAt,
+        mode: "proposal",
+        source: {
+          commit: P4_SOURCE_COMMIT,
+          treeSha256: P4_SOURCE_TREE_SHA256,
+          manifestSha256: CANONICAL_MANIFEST_SHA256,
+          allowedPaths: [...canonicalGrantAllowedPaths()],
+        },
+        target: {
+          databaseIdentitySha256:
+            fixture.envelope.target.databaseIdentitySha256,
+          role: fixture.envelope.target.role,
+          databaseName: fixture.envelope.target.databaseName,
+          host: `${fixture.envelope.target.clientHost}:${fixture.envelope.target.clientPort}`,
+        },
+        budgets: {
+          connectMs: 5_000,
+          lockMs: 2_000,
+          statementMs: 10_000,
+          inspectionMs: 5_000,
+          fileMs: 60_000,
+          runMs: 300_000,
+          postFailureInspectionMs: 15_000,
+          cleanupMs: 5_000,
+        },
+        adoptionAttestationSha256: null,
+      };
+      const grantBytes = stableJson(grant);
+      const grantSha256 = sha256(grantBytes);
+      const envelope: RuntimeBindingEnvelope = {
+        protocol: 1,
+        purpose: RUNTIME_BINDING_PURPOSE,
+        issuedBy: "root",
+        issuedAt,
+        expiresAt,
+        canonicalGrantSha256: grantSha256,
+        canonicalMode: "proposal",
+        runtimeSource: {
+          commit: source.commit,
+          treeSha256: source.treeSha256,
+          files: source.files,
+        },
+        dependencies: {
+          p4Commit: source.p4Commit,
+          p4TreeSha256: source.p4TreeSha256,
+          p2Commit: source.p2Commit,
+          p2TreeSha256: source.p2TreeSha256,
+          lockfileSha256: source.lockfileSha256,
+          nodeVersion: source.nodeVersion,
+          pnpmVersion: source.pnpmVersion,
+          postgresVersion: source.postgresVersion,
+          drizzleKitVersion: source.drizzleKitVersion,
+          drizzleOrmVersion: source.drizzleOrmVersion,
+        },
+        target: fixture.envelope.target,
+        evidenceBundle: fixture.envelope.evidenceBundle,
+        modeAuthorities: [
+          {
+            mode: "proposal",
+            authority: "read-only-proposal",
+            expiresAt,
+            budgets: {
+              connectMs: 5_000,
+              lockMs: 2_000,
+              statementMs: 10_000,
+              inspectionMs: 5_000,
+              fileMs: 60_000,
+              runMs: 300_000,
+              cleanupMs: 5_000,
+            },
+          },
+        ],
+      };
+      const envelopeBytes = stableJson(envelope);
+      await mkdir(preflightRoot, { recursive: true });
+      const grantPath = resolve(preflightRoot, "grant.json");
+      const envelopePath = resolve(preflightRoot, "envelope.json");
+      await writeFile(grantPath, grantBytes, "utf8");
+      await writeFile(envelopePath, envelopeBytes, "utf8");
+      const preflight = await validateRuntimePreflight({
+        repoRoot: fixture.repoRoot,
+        webRoot,
+        grantPath,
+        grantSha256,
+        envelopePath,
+        envelopeSha256: sha256(envelopeBytes),
+        now,
+      });
+      expect(preflight.evidence.missingProofs).toEqual([]);
+      const binding = createCanonicalCatalogBinding({
+        evidence: preflight.evidence,
+        envelope: preflight.envelope,
+        canonicalFiles: fixture.canonicalFiles,
+      });
+      expect(binding).toHaveProperty("captureCompleteCatalog");
+      expect(binding).toHaveProperty("assertCanonicalPrefix");
+    } finally {
+      await rm(preflightRoot, { recursive: true, force: true });
+      await fixture.cleanup();
+    }
+  });
+
   it("keeps each category and definition significant", () => {
     const reference = {
       application: { tables: [{ name: "accounts", columns: ["id"] }] },
@@ -232,6 +665,58 @@ describe("catalog projection binding", () => {
     expect(() =>
       catalogProjection(unreviewedOid, supplemental, target),
     ).toThrow(/unjoined raw OID field/);
+    const withInstaller = structuredClone(inventory);
+    withInstaller.sections.schemas.push({
+      name: "slowlane_install",
+      owner: "owner",
+    });
+    withInstaller.sections.tablesAndColumns.push({
+      schema: "slowlane_install",
+      name: "installations",
+      kind: "r",
+      ordinal: 1,
+      column_name: "id",
+      type: "text",
+    });
+    const installerSupplemental = structuredClone(supplemental);
+    installerSupplemental.namespaces.push({
+      namespace_oid: "12",
+      name: "slowlane_install",
+      owner: "owner",
+      acl: null,
+    });
+    installerSupplemental.relations.push({
+      schema: "slowlane_install",
+      object_oid: "102",
+      name: "installations",
+      kind: "r",
+      persistence: "p",
+      owner: "owner",
+      acl: null,
+      row_security: false,
+      force_row_security: false,
+      owner_reference: null,
+    });
+    assertExactCatalogProjection(
+      applicationCatalogProjectionWithoutInstaller(
+        withInstaller,
+        installerSupplemental,
+      ),
+      projection,
+    );
+    const installerOnly = installerCatalogProjection(
+      withInstaller,
+      installerSupplemental,
+    );
+    const installerTables = (
+      installerOnly.application as Record<
+        string,
+        Array<Record<string, unknown>>
+      >
+    ).tablesAndColumns;
+    expect(installerTables).toHaveLength(1);
+    expect(installerTables[0].schema).toBe("slowlane_install");
+    expect(installerOnly.supplemental).not.toHaveProperty("protocol");
     const changedOwner = structuredClone(supplemental);
     changedOwner.relations[0].owner = "attacker";
     expect(() =>
