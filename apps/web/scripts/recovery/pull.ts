@@ -21,6 +21,7 @@ import {
   validateOrderedPrefix,
   verifyManifest,
 } from "./manifest";
+import { webRelativeWorkPath } from "./paths";
 import { localToolEnv } from "./tool-env";
 import { assertToolchain } from "./toolchain";
 
@@ -69,11 +70,7 @@ export async function pullCurrentPrefix(options: {
     "pulls",
     String(options.index).padStart(4, "0"),
   );
-  if (
-    !output.startsWith(`${resolve(options.webRoot, "scripts/recovery/.work")}/`)
-  ) {
-    throw new Error("Pull output must stay under scripts/recovery/.work");
-  }
+  const relativeOutput = webRelativeWorkPath(options.webRoot, output);
   try {
     await stat(output);
     throw new Error(`Pull output already exists; refusing to reuse ${output}`);
@@ -124,7 +121,6 @@ export async function pullCurrentPrefix(options: {
   if (options.index >= 7) assertCredentialFkSemantics(currentCatalog);
 
   await mkdir(output, { recursive: true });
-  const relativeOutput = `./scripts/recovery/.work/pulls/${String(options.index).padStart(4, "0")}`;
   const env = localToolEnv({
     SLOWLANE_METADATA_DATABASE_URL: url,
     SLOWLANE_METADATA_OUTPUT_DIR: relativeOutput,

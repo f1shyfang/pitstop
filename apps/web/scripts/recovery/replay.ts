@@ -6,7 +6,7 @@ import {
   captureCatalog,
   UNSUPPORTED_SEMANTICS,
 } from "./catalog";
-import { assertUrlMatchesGrant, loadGrant } from "./grant";
+import { loadGrant, preflightReplayAndPullGrants } from "./grant";
 import {
   assertDisposableOwnedDatabase,
   assertEmptyOwnedDatabase,
@@ -35,13 +35,18 @@ export async function replayCanonicalPrefix(
   options: ReplayOptions,
 ): Promise<void> {
   validateOrderedPrefix(options.prefixCount);
-  const grant = await loadGrant(options.grantFile, "prefix-replay");
+  const replayGrant = await loadGrant(options.grantFile, "prefix-replay");
+  const pullGrant = await loadGrant(options.grantFile, "drizzle-pull");
   const url = process.env.SLOWLANE_METADATA_DATABASE_URL;
   if (!url)
     throw new Error(
       "Set only SLOWLANE_METADATA_DATABASE_URL from the root grant; DATABASE_URL fallback is forbidden",
     );
-  assertUrlMatchesGrant(url, grant);
+  const { replay: grant } = preflightReplayAndPullGrants(
+    replayGrant,
+    pullGrant,
+    url,
+  );
   assertLocalConnectionUrl(url, grant.database.name);
   const manifest = await verifyManifest(options.webRoot);
   const toolchain = await assertToolchain(options.webRoot);

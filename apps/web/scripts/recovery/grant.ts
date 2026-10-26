@@ -115,3 +115,37 @@ export function assertUrlMatchesGrant(
   }
   return url;
 }
+
+export function assertSameGrantedDatabase(
+  first: RecoveryGrant,
+  second: RecoveryGrant,
+): void {
+  const firstHashes = Object.entries(first.canonicalMigrations).sort();
+  const secondHashes = Object.entries(second.canonicalMigrations).sort();
+  if (
+    first.sourceCommit !== second.sourceCommit ||
+    JSON.stringify(firstHashes) !== JSON.stringify(secondHashes) ||
+    first.database.host !== second.database.host ||
+    first.database.port !== second.database.port ||
+    first.database.name !== second.database.name ||
+    first.database.expectedOid !== second.database.expectedOid ||
+    first.database.role !== second.database.role
+  ) {
+    throw new Error(
+      "Prefix replay and pull grants must identify the exact same source, hashes, database, OID and role",
+    );
+  }
+}
+
+export function preflightReplayAndPullGrants(
+  replayValue: unknown,
+  pullValue: unknown,
+  rawUrl: string,
+): { replay: RecoveryGrant; pull: RecoveryGrant } {
+  const replay = validateGrantShape(replayValue, "prefix-replay");
+  const pull = validateGrantShape(pullValue, "drizzle-pull");
+  assertSameGrantedDatabase(replay, pull);
+  assertUrlMatchesGrant(rawUrl, replay);
+  assertUrlMatchesGrant(rawUrl, pull);
+  return { replay, pull };
+}

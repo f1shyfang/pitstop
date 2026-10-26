@@ -1,5 +1,6 @@
 import { defineConfig } from "drizzle-kit";
 import { assertLocalConnectionUrl } from "./local-guard";
+import { assertWorkRelativePath } from "./paths";
 
 const url = process.env.SLOWLANE_METADATA_DATABASE_URL;
 if (!url) {
@@ -11,11 +12,7 @@ assertLocalConnectionUrl(url);
 const output =
   process.env.SLOWLANE_METADATA_OUTPUT_DIR ??
   "./scripts/recovery/.work/tool-output";
-if (!output.replaceAll("\\", "/").startsWith("./scripts/recovery/.work/")) {
-  throw new Error(
-    "Recovery tool output must stay under apps/web/scripts/recovery/.work",
-  );
-}
+const safeOutput = assertWorkRelativePath(process.cwd(), output);
 
 export default defineConfig({
   schema: [
@@ -32,7 +29,7 @@ export default defineConfig({
     "./src/modules/performance/infrastructure/schema.ts",
     "./src/modules/provisioning/infrastructure/schema.ts",
   ],
-  out: output,
+  out: safeOutput,
   dialect: "postgresql",
   dbCredentials: { url },
 });

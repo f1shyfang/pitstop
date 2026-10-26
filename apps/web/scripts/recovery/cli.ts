@@ -12,6 +12,7 @@ import {
   collectSchemaUnion,
   EXPLICIT_SCHEMA_FILES,
 } from "./schema-union";
+import { runFileOnlyKitSmoke } from "./smoke";
 import {
   checkFullSourceNoChange,
   serializeCompleteSourceUnion,
@@ -74,7 +75,7 @@ async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === "help" || command === "--help") {
     console.log(
-      "Commands: verify-inputs | replay-prefix --through N --grant-file PATH | generate-prefix --index N --grant-file PATH --run-root DIR [--custom-zero-delta] | source-serialize --grant-file PATH | source-noop --grant-file PATH | registered-fresh --grant-file PATH --catalog-root DIR | registered-upgrade --base-index N --grant-file PATH --catalog-root DIR",
+      "Commands: verify-inputs | kit-smoke | replay-prefix --through N --grant-file PATH | generate-prefix --index N --grant-file PATH --run-root DIR [--custom-zero-delta] | source-serialize --grant-file PATH | source-noop --grant-file PATH | registered-fresh --grant-file PATH --catalog-root DIR | registered-upgrade --base-index N --grant-file PATH --catalog-root DIR",
     );
     return;
   }
@@ -101,6 +102,11 @@ async function main(): Promise<void> {
         2,
       ),
     );
+    return;
+  }
+  if (command === "kit-smoke") {
+    const receipt = await runFileOnlyKitSmoke(webRoot);
+    console.log(`File-only installed Kit smoke passed; receipt: ${receipt}`);
     return;
   }
   if (command === "replay-prefix") {

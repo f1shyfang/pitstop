@@ -1,13 +1,24 @@
-import { resolve } from "node:path";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assertCatalogMatchesUnion,
   assertCredentialFkSemantics,
+  assertDrizzleInfrastructure,
   type CatalogInventory,
   UNSUPPORTED_SEMANTICS,
 } from "./catalog";
-import { assertUrlMatchesGrant, validateGrantShape } from "./grant";
-import { verifyInheritedHistory } from "./history";
+import {
+  assertUrlMatchesGrant,
+  preflightReplayAndPullGrants,
+  validateGrantShape,
+} from "./grant";
+import {
+  initializeReconstruction,
+  verifyInheritedHistory,
+  verifySeededPrefix,
+} from "./history";
+import { assertKitNoChangeEvidence } from "./kit-evidence";
 import {
   assertDisposableOwnedDatabase,
   assertEmptyOwnedDatabase,
@@ -20,6 +31,12 @@ import {
   RECOVERY_SOURCE,
   validateOrderedPrefix,
 } from "./manifest";
+import { migrationTagParts } from "./naming";
+import { webRelativeWorkPath } from "./paths";
+import {
+  assertRegisteredAdmission,
+  createRegisteredConfig,
+} from "./registered";
 import { assertExpectedUnion, collectSchemaUnion } from "./schema-union";
 import { assertToolchain } from "./toolchain";
 
@@ -42,6 +59,33 @@ describe("metadata recovery inputs", () => {
           "drizzle/0012_billing_resource_allocation_workspace_id_unique.sql",
       )?.sha256,
     ).toBe(EXPECTED_SQL_0012_SHA256);
+  });
+
+  it("seeds and verifies only immutable files 0000–0002 in reconstruction output", async () => {
+    const webRoot = resolve(import.meta.dirname, "../..");
+    await mkdir(join(webRoot, "scripts/recovery/.work"), { recursive: true });
+    const scratch = await mkdtemp(
+      join(webRoot, "scripts/recovery/.work/seed-test-"),
+    );
+    const target = join(scratch, "drizzle");
+    try {
+      await initializeReconstruction(resolve(webRoot, "drizzle"), target);
+      expect(await verifySeededPrefix(target)).toHaveLength(7);
+      expect(
+        (await readdir(target)).filter((file) => file.endsWith(".sql")),
+      ).toHaveLength(3);
+      expect(await readdir(join(target, "meta"))).toEqual([
+        "0000_snapshot.json",
+        "0001_snapshot.json",
+        "0002_snapshot.json",
+        "_journal.json",
+      ]);
+      await expect(
+        readFile(join(scratch, "recovery-input-receipts.json"), "utf8"),
+      ).resolves.toContain("0002_identity_foundation.sql");
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
   });
 
   it("pins the installed Kit/ORM versions and records Kit driver precedence", async () => {
@@ -196,6 +240,71 @@ describe("metadata recovery inputs", () => {
     ).toThrow(/hash inventory/);
   });
 
+  it("preflights both replay and pull modes against one exact grant identity", () => {
+    const base = {
+      version: 1 as const,
+      purpose: "metadata-recovery" as const,
+      sourceCommit: RECOVERY_SOURCE,
+      canonicalMigrations: Object.fromEntries(CANONICAL_MIGRATIONS),
+      database: {
+        host: "127.0.0.1" as const,
+        port: 5432,
+        name: "slowlane_metadata_prefix_20261026" as const,
+        expectedOid: "4321",
+        role: "recovery",
+      },
+      issuedAt: new Date().toISOString(),
+    };
+    const replayGrant = { ...base, allowedModes: ["prefix-replay"] as const };
+    const pullGrant = { ...base, allowedModes: ["drizzle-pull"] as const };
+    expect(
+      preflightReplayAndPullGrants(
+        replayGrant,
+        pullGrant,
+        "postgres://recovery@127.0.0.1:5432/slowlane_metadata_prefix_20261026",
+      ),
+    ).toMatchObject({ replay: replayGrant, pull: pullGrant });
+    expect(() =>
+      preflightReplayAndPullGrants(
+        replayGrant,
+        { ...pullGrant, allowedModes: ["registered-fresh"] },
+        "postgres://recovery@127.0.0.1:5432/slowlane_metadata_prefix_20261026",
+      ),
+    ).toThrow(/does not allow mode/);
+    expect(() =>
+      preflightReplayAndPullGrants(
+        replayGrant,
+        {
+          ...pullGrant,
+          database: { ...pullGrant.database, expectedOid: "4322" },
+        },
+        "postgres://recovery@127.0.0.1:5432/slowlane_metadata_prefix_20261026",
+      ),
+    ).toThrow(/same source, hashes, database, OID and role/);
+  });
+
+  it("uses Kit's numeric prefix plus canonical suffix and accepts only explicit no-op evidence", () => {
+    expect(migrationTagParts("0003_brand.sql")).toEqual({
+      index: 3,
+      tag: "0003_brand",
+      suffix: "brand",
+    });
+    expect(() => migrationTagParts("brand.sql")).toThrow(/malformed/);
+    expect(() =>
+      assertKitNoChangeEvidence("No schema changes, nothing to migrate", ""),
+    ).not.toThrow();
+    expect(() =>
+      assertKitNoChangeEvidence(
+        "No schema changes, nothing to migrate",
+        "Error: schema loader failed",
+      ),
+    ).toThrow(/error evidence/);
+    expect(() =>
+      assertKitNoChangeEvidence("", "Error: caught but exit 0"),
+    ).toThrow(/error evidence/);
+    expect(() => assertKitNoChangeEvidence("", "")).toThrow(/success marker/);
+  });
+
   it("asserts the unsupported initially-deferred Publishing credential FK exactly", () => {
     const inventory = {
       constraints: [
@@ -257,5 +366,85 @@ describe("metadata recovery inputs", () => {
         [{ name: "status", values: ["done", "queued"] }],
       ),
     ).toThrow(/enum identity or value-order mismatch/);
+  });
+
+  it("excludes only the exact owned Drizzle ledger table, sequence and primary key", () => {
+    const inventory = {
+      drizzleInfrastructure: [
+        { kind: "r", name: "__drizzle_migrations", owner_reference: null },
+        {
+          kind: "S",
+          name: "__drizzle_migrations_id_seq",
+          owner_reference: "drizzle.__drizzle_migrations.id",
+        },
+        {
+          kind: "i",
+          name: "__drizzle_migrations_pkey",
+          owner_reference: "drizzle.__drizzle_migrations",
+        },
+      ],
+    } as unknown as CatalogInventory;
+    expect(() => assertDrizzleInfrastructure(inventory)).not.toThrow();
+    inventory.drizzleInfrastructure.push({
+      kind: "r",
+      name: "unreviewed",
+      owner_reference: null,
+    });
+    expect(() => assertDrizzleInfrastructure(inventory)).toThrow(
+      /Unexpected objects/,
+    );
+  });
+
+  it("blocks registered migrations before grant loading or database access", async () => {
+    await expect(
+      import("./registered").then(({ registeredFresh }) =>
+        registeredFresh({
+          grantFile: "/not-a-grant",
+          webRoot: "/not-a-project",
+          drizzleRoot: "/not-a-history",
+          catalogRoot: "/not-a-catalog",
+          finalPrefixCatalogFile: "/not-a-prefix",
+          outputRoot: "/not-an-output",
+        }),
+      ),
+    ).rejects.toThrow(
+      /NOT ADMITTED.*snapshot-to-catalog.*deferred-constraint.*partial-failure/,
+    );
+    expect(() => assertRegisteredAdmission()).toThrow(/NOT ADMITTED/);
+  });
+
+  it("derives tool configs from unique run paths inside ignored work", async () => {
+    const webRoot = resolve(import.meta.dirname, "../..");
+    await mkdir(join(webRoot, "scripts/recovery/.work"), { recursive: true });
+    const scratch = await mkdtemp(
+      join(webRoot, "scripts/recovery/.work/config-test-"),
+    );
+    const drizzleRoot = join(scratch, "candidate", "drizzle");
+    try {
+      const first = await createRegisteredConfig(
+        webRoot,
+        drizzleRoot,
+        "registered-upgrade",
+      );
+      const second = await createRegisteredConfig(
+        webRoot,
+        drizzleRoot,
+        "registered-upgrade",
+      );
+      expect(first.configPath).not.toBe(second.configPath);
+      expect(first.configArg).toContain(
+        "scripts/recovery/.work/configs/registered-upgrade-",
+      );
+      expect(await readFile(first.configPath, "utf8")).toContain(
+        webRelativeWorkPath(webRoot, drizzleRoot),
+      );
+      expect(await readFile(first.configPath, "utf8")).toContain(
+        "SLOWLANE_METADATA_DATABASE_URL",
+      );
+      await rm(first.directory, { recursive: true, force: true });
+      await rm(second.directory, { recursive: true, force: true });
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
   });
 });

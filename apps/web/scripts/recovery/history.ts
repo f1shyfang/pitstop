@@ -10,6 +10,8 @@ import { join, resolve } from "node:path";
 import {
   CANONICAL_MIGRATIONS,
   type FileHash,
+  INHERITED_METADATA_SHA256,
+  sha256,
   verifyManifest,
 } from "./manifest";
 
@@ -57,6 +59,26 @@ export async function verifyInheritedHistory(
   drizzleRoot: string,
 ): Promise<FileHash[]> {
   const receipts = await verifyManifest(resolve(drizzleRoot, ".."));
+  await verifySeededPrefix(drizzleRoot);
+  return receipts;
+}
+
+export async function verifySeededPrefix(
+  drizzleRoot: string,
+): Promise<FileHash[]> {
+  const receipts: FileHash[] = [];
+  for (const [file, expected] of CANONICAL_MIGRATIONS.slice(0, 3)) {
+    const digest = sha256(await readFile(join(drizzleRoot, file)));
+    if (digest !== expected)
+      throw new Error(`Seeded SQL prefix changed: ${file}`);
+    receipts.push({ path: `drizzle/${file}`, sha256: digest });
+  }
+  for (const [file, expected] of Object.entries(INHERITED_METADATA_SHA256)) {
+    const digest = sha256(await readFile(join(drizzleRoot, file)));
+    if (digest !== expected)
+      throw new Error(`Seeded inherited metadata changed: ${file}`);
+    receipts.push({ path: `drizzle/${file}`, sha256: digest });
+  }
   const metaRoot = join(drizzleRoot, "meta");
   const journal = JSON.parse(
     await readFile(join(metaRoot, "_journal.json"), "utf8"),
@@ -143,7 +165,7 @@ export async function initializeReconstruction(
     join(sourceDrizzle, "meta", "_journal.json"),
     join(targetDrizzle, "meta", "_journal.json"),
   );
-  const copiedHashes = await verifyManifest(resolve(targetDrizzle, ".."));
+  const copiedHashes = await verifySeededPrefix(targetDrizzle);
   await writeFile(
     join(targetDrizzle, "..", "recovery-input-receipts.json"),
     `${JSON.stringify(copiedHashes, null, 2)}\n`,

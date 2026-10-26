@@ -9,8 +9,13 @@ import {
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { generateDrizzleJson } from "drizzle-kit/api";
+import {
+  type DrizzleSnapshotJSON,
+  generateDrizzleJson,
+  generateMigration,
+} from "drizzle-kit/api";
 import { loadGrant } from "./grant";
+import { assertKitNoChangeEvidence } from "./kit-evidence";
 import { RECOVERY_SOURCE, sha256, verifyManifest } from "./manifest";
 import { assertCandidateHistory } from "./registered";
 import {
@@ -72,11 +77,32 @@ export async function checkFullSourceNoChange(options: {
   await loadGrant(options.grantFile, "kit-generate");
   await assertToolchain(options.webRoot);
   await verifyManifest(options.webRoot);
-  assertExpectedUnion(collectSchemaUnion());
+  const union = collectSchemaUnion();
+  assertExpectedUnion(union);
   const entries = await assertCandidateHistory(options.acceptedDrizzleRoot);
   if (entries.length !== 13)
     throw new Error(
       "Full source no-change check requires all 13 registered entries",
+    );
+  const lastIndex = entries.length - 1;
+  const acceptedSnapshot = JSON.parse(
+    await readFile(
+      join(
+        options.acceptedDrizzleRoot,
+        "meta",
+        `${String(lastIndex).padStart(4, "0")}_snapshot.json`,
+      ),
+      "utf8",
+    ),
+  ) as DrizzleSnapshotJSON;
+  const sourceSnapshot = generateDrizzleJson(
+    union.imports,
+    acceptedSnapshot.id,
+  );
+  const apiDiff = await generateMigration(acceptedSnapshot, sourceSnapshot);
+  if (apiDiff.length !== 0)
+    throw new Error(
+      `Full source API serialization found ${apiDiff.length} structural migration statements; no-change check is not admitted`,
     );
   const scratchRoot = resolve(options.outputRoot, "source-noop");
   const scratchDrizzle = join(scratchRoot, "drizzle");
@@ -94,6 +120,15 @@ export async function checkFullSourceNoChange(options: {
     errorOnExist: true,
   });
   const before = await treeHashes(scratchDrizzle);
+  const sourceSnapshotPath = join(
+    scratchRoot,
+    "complete-source-union.snapshot.json",
+  );
+  await writeFile(
+    sourceSnapshotPath,
+    `${JSON.stringify(sourceSnapshot, null, 2)}\n`,
+    { flag: "wx" },
+  );
   const configPath = join(scratchRoot, "source-noop.config.ts");
   const outRel = `./${scratchDrizzle.slice(options.webRoot.length + 1)}`;
   await writeFile(
@@ -126,6 +161,7 @@ export async function checkFullSourceNoChange(options: {
   );
   const after = await treeHashes(scratchDrizzle);
   const changed = JSON.stringify(before) !== JSON.stringify(after);
+  assertKitNoChangeEvidence(result.stdout, result.stderr);
   const receipt = {
     source: RECOVERY_SOURCE,
     command: [
@@ -140,6 +176,9 @@ export async function checkFullSourceNoChange(options: {
     stderr: result.stderr,
     before,
     after,
+    apiGeneratedMigrationStatementCount: apiDiff.length,
+    sourceSnapshotSha256: sha256(await readFile(sourceSnapshotPath)),
+    kitNoChangeMarker: true,
     noChange: !changed,
     status: changed
       ? "STOP: full source generated or modified scratch metadata"

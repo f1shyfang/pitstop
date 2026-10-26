@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
   assertCatalogMatchesUnion,
@@ -20,6 +20,7 @@ import {
   sha256,
   verifyManifest,
 } from "./manifest";
+import { webRelativeWorkPath } from "./paths";
 import { assertExpectedUnion, collectSchemaUnion } from "./schema-union";
 import { localToolEnv } from "./tool-env";
 import { assertToolchain } from "./toolchain";
@@ -34,6 +35,38 @@ type JournalEntry = {
   breakpoints: boolean;
 };
 type LedgerRow = { hash: string; created_at: number | string };
+
+export function assertRegisteredAdmission(): void {
+  throw new Error(
+    "NOT ADMITTED: registered fresh/upgrade execution is blocked until full snapshot-to-catalog object parity, deferred-constraint behavioral proof, and partial-failure ledger behavior are implemented and independently reviewed",
+  );
+}
+
+export async function createRegisteredConfig(
+  webRoot: string,
+  drizzleRoot: string,
+  mode: "registered-fresh" | "registered-upgrade",
+): Promise<{ directory: string; configPath: string; configArg: string }> {
+  const configRoot = resolve(webRoot, "scripts/recovery/.work/configs");
+  await mkdir(configRoot, { recursive: true });
+  const directory = await mkdtemp(join(configRoot, `${mode}-`));
+  const configPath = join(directory, "migrate.config.ts");
+  const outRel = webRelativeWorkPath(webRoot, drizzleRoot);
+  await writeFile(
+    configPath,
+    [
+      'import { defineConfig } from "drizzle-kit";',
+      "export default defineConfig({",
+      `  out: ${JSON.stringify(outRel)},`,
+      '  dialect: "postgresql",',
+      "  dbCredentials: { url: process.env.SLOWLANE_METADATA_DATABASE_URL },",
+      "});",
+      "",
+    ].join("\n"),
+    { flag: "wx" },
+  );
+  return { directory, configPath, configArg: relative(webRoot, configPath) };
+}
 
 export async function assertCandidateHistory(
   drizzleRoot: string,
@@ -123,6 +156,7 @@ async function runRegisteredGate(options: {
   finalPrefixCatalogFile: string;
   outputRoot: string;
 }): Promise<void> {
+  assertRegisteredAdmission();
   const grant = await loadGrant(options.grantFile, options.mode);
   const url = process.env.SLOWLANE_METADATA_DATABASE_URL;
   if (!url)
@@ -178,34 +212,14 @@ async function runRegisteredGate(options: {
       assertLedgerPrefix(beforeLedger, entries, options.baseIndex);
     }
 
-    const configPath = resolve(
+    const config = await createRegisteredConfig(
       options.webRoot,
-      "scripts/recovery/.work/configs/registered-migrate.config.ts",
-    );
-    await mkdir(resolve(configPath, ".."), { recursive: true });
-    const outRel = `./${resolve(options.drizzleRoot).slice(options.webRoot.length + 1)}`;
-    await writeFile(
-      configPath,
-      [
-        'import { defineConfig } from "drizzle-kit";',
-        "export default defineConfig({",
-        `  out: ${JSON.stringify(outRel)},`,
-        '  dialect: "postgresql",',
-        "  dbCredentials: { url: process.env.SLOWLANE_METADATA_DATABASE_URL },",
-        "});",
-        "",
-      ].join("\n"),
-      { flag: "wx" },
+      options.drizzleRoot,
+      options.mode,
     );
     const result = await execFileAsync(
       "pnpm",
-      [
-        "exec",
-        "drizzle-kit",
-        "migrate",
-        "--config",
-        configPath.slice(options.webRoot.length + 1),
-      ],
+      ["exec", "drizzle-kit", "migrate", "--config", config.configArg],
       {
         cwd: options.webRoot,
         env: localToolEnv({ SLOWLANE_METADATA_DATABASE_URL: url }),
@@ -228,13 +242,7 @@ async function runRegisteredGate(options: {
 
     await execFileAsync(
       "pnpm",
-      [
-        "exec",
-        "drizzle-kit",
-        "migrate",
-        "--config",
-        configPath.slice(options.webRoot.length + 1),
-      ],
+      ["exec", "drizzle-kit", "migrate", "--config", config.configArg],
       {
         cwd: options.webRoot,
         env: localToolEnv({ SLOWLANE_METADATA_DATABASE_URL: url }),

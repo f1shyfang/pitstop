@@ -11,7 +11,23 @@ const inventoryQueries: Record<string, string> = {
      ORDER BY n.nspname
   `,
   drizzleInfrastructure: `
-    SELECT c.relname AS name, c.relkind AS kind
+    SELECT c.relname AS name, c.relkind AS kind,
+           CASE WHEN c.relkind = 'i' THEN (
+             SELECT table_ns.nspname || '.' || table_class.relname
+               FROM pg_index idx
+               JOIN pg_class table_class ON table_class.oid = idx.indrelid
+               JOIN pg_namespace table_ns ON table_ns.oid = table_class.relnamespace
+              WHERE idx.indexrelid = c.oid
+           ) WHEN c.relkind = 'S' THEN (
+             SELECT owner_ns.nspname || '.' || owner_table.relname || '.' || owner_column.attname
+               FROM pg_depend dep
+               JOIN pg_class owner_table ON owner_table.oid = dep.refobjid
+               JOIN pg_namespace owner_ns ON owner_ns.oid = owner_table.relnamespace
+               JOIN pg_attribute owner_column ON owner_column.attrelid = owner_table.oid AND owner_column.attnum = dep.refobjsubid
+              WHERE dep.objid = c.oid AND dep.classid = 'pg_class'::regclass
+                AND dep.refclassid = 'pg_class'::regclass AND dep.deptype = 'a'
+              LIMIT 1
+           ) ELSE NULL END AS owner_reference
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = 'drizzle'
      ORDER BY c.relname
@@ -33,7 +49,10 @@ const inventoryQueries: Record<string, string> = {
      WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
        AND n.nspname NOT LIKE 'pg_toast%'
        AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-       AND NOT (n.nspname = 'drizzle' AND c.relname = '__drizzle_migrations')
+       AND NOT (
+         n.nspname = 'drizzle' AND
+         c.relname IN ('__drizzle_migrations', '__drizzle_migrations_id_seq', '__drizzle_migrations_pkey')
+       )
      ORDER BY n.nspname, c.relname, a.attnum
   `,
   enums: `
@@ -191,12 +210,15 @@ export async function captureCatalog(query: Query): Promise<CatalogInventory> {
 
 export function assertDrizzleInfrastructure(inventory: CatalogInventory): void {
   const actual = inventory.drizzleInfrastructure
-    .map((row) => `${String(row.kind)}:${String(row.name)}`)
+    .map(
+      (row) =>
+        `${String(row.kind)}:${String(row.name)}:${row.owner_reference == null ? "" : String(row.owner_reference)}`,
+    )
     .sort();
   const allowed = [
-    "i:__drizzle_migrations_pkey",
-    "r:__drizzle_migrations",
-    "S:__drizzle_migrations_id_seq",
+    "i:__drizzle_migrations_pkey:drizzle.__drizzle_migrations",
+    "r:__drizzle_migrations:",
+    "S:__drizzle_migrations_id_seq:drizzle.__drizzle_migrations.id",
   ].sort();
   if (actual.length && JSON.stringify(actual) !== JSON.stringify(allowed)) {
     throw new Error(

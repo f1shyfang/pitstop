@@ -23,6 +23,8 @@ import {
   sha256,
   verifyManifest,
 } from "./manifest";
+import { migrationTagParts } from "./naming";
+import { webRelativeWorkPath } from "./paths";
 import { localToolEnv } from "./tool-env";
 import { assertToolchain } from "./toolchain";
 
@@ -152,10 +154,13 @@ export async function generateNextPrefix(options: {
     await verifyInheritedHistory(resolve(options.webRoot, "drizzle"));
   await assertOnlyRegisteredSql(options.drizzleRoot);
   const prefix = String(options.index).padStart(4, "0");
-  const migrationName = CANONICAL_MIGRATIONS[options.index][0].replace(
-    /\.sql$/,
-    "",
-  );
+  const {
+    tag: expectedTag,
+    suffix: nameSuffix,
+    index: filenameIndex,
+  } = migrationTagParts(CANONICAL_MIGRATIONS[options.index][0]);
+  if (filenameIndex !== options.index)
+    throw new Error(`Canonical migration index disagrees with ${expectedTag}`);
   const pullRoot = resolve(options.pullRoot, "pulls", prefix);
   const extractedSchema = join(pullRoot, "schema.ts");
   if (
@@ -164,7 +169,7 @@ export async function generateNextPrefix(options: {
   ) {
     throw new Error(`Missing fresh installed-tool pull for prefix ${prefix}`);
   }
-  const output = join(options.drizzleRoot, `${migrationName}.sql`);
+  const output = join(options.drizzleRoot, `${expectedTag}.sql`);
   if (await exists(output))
     throw new Error(`Unregistered target migration already exists: ${output}`);
 
@@ -203,8 +208,8 @@ export async function generateNextPrefix(options: {
     `${prefix}-generate.config.ts`,
   );
   await mkdir(resolve(configPath, ".."), { recursive: true });
-  const schemaRel = `./scripts/recovery/.work/pulls/${prefix}/schema.ts`;
-  const outRel = `./${resolve(options.drizzleRoot).slice(options.webRoot.length + 1)}`;
+  const schemaRel = webRelativeWorkPath(options.webRoot, extractedSchema);
+  const outRel = webRelativeWorkPath(options.webRoot, options.drizzleRoot);
   await writeFile(
     configPath,
     [
@@ -225,7 +230,7 @@ export async function generateNextPrefix(options: {
     "--config",
     configPath.slice(options.webRoot.length + 1),
     "--name",
-    migrationName,
+    nameSuffix,
   ];
   if (custom) args.push("--custom");
   const result = await execFileAsync("pnpm", args, {
@@ -247,17 +252,14 @@ export async function generateNextPrefix(options: {
     beforeDir,
     afterDir,
     options.index,
-    migrationName,
+    expectedTag,
   );
   await assertOnlyRegisteredSql(options.drizzleRoot);
   if (!(await exists(output)))
     throw new Error(
-      `Installed Kit did not emit expected migration ${migrationName}.sql`,
+      `Installed Kit did not emit expected migration ${expectedTag}.sql`,
     );
-  const proposal = resolve(
-    options.proposalRoot,
-    `${migrationName}.proposed.sql`,
-  );
+  const proposal = resolve(options.proposalRoot, `${expectedTag}.proposed.sql`);
   await archiveAndRestoreCanonicalSql(
     output,
     resolve(options.webRoot, "drizzle", CANONICAL_MIGRATIONS[options.index][0]),
@@ -267,9 +269,7 @@ export async function generateNextPrefix(options: {
   if (
     sha256(await readFile(output)) !== CANONICAL_MIGRATIONS[options.index][1]
   ) {
-    throw new Error(
-      `Canonical SQL restoration failed for ${migrationName}.sql`,
-    );
+    throw new Error(`Canonical SQL restoration failed for ${expectedTag}.sql`);
   }
   await verifyManifest(options.webRoot);
   await writeFile(
@@ -279,7 +279,7 @@ export async function generateNextPrefix(options: {
         source: RECOVERY_SOURCE,
         index: options.index,
         mode: custom ? "custom-after-proven-zero-delta" : "ordinary",
-        tag: migrationName,
+        tag: expectedTag,
         proposedSqlSha256: sha256(await readFile(proposal)),
         restoredCanonicalSha256: CANONICAL_MIGRATIONS[options.index][1],
         toolchain,
