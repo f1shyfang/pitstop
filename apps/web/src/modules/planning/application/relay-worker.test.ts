@@ -55,6 +55,7 @@ function harness() {
       calls.push("completion-outbox");
       settlements.push({
         id: "settlement",
+        initiatorId: job.initiatorId,
         workspaceId: job.workspaceId,
         requestId: job.requestId,
         attemptId: job.attemptId,
@@ -70,6 +71,7 @@ function harness() {
     queueSettlement: vi.fn(async (_job, input) => {
       settlements.push({
         id: `settlement-${settlements.length}`,
+        initiatorId: job.initiatorId,
         workspaceId: job.workspaceId,
         requestId: job.requestId,
         attemptId: job.attemptId,

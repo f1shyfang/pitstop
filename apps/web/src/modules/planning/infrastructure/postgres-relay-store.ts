@@ -610,13 +610,37 @@ export class PostgresRelayJobStore implements RelayJobStore {
   ): Promise<void> {
     await this.withJob(job, async (tx, appendAudit) => {
       const changed = await tx.query<{ id: string }>(
-        `UPDATE planning_requests SET provider_operation_id=$3,
+        `WITH eligible AS (
+           SELECT id,workspace_id FROM planning_requests
+            WHERE id=$1 AND workspace_id=$2 AND state='running'
+              AND lease_token=$5 AND lease_expires_at>now()
+              AND cancel_requested_at IS NULL
+            FOR UPDATE
+         ), attempt AS (
+           UPDATE planning_request_attempts a
+              SET phase='unknown',remote_operation_id=$3,
+                  safe_evidence='RECONCILIATION_SCHEDULED',ended_at=now()
+             FROM eligible e
+            WHERE a.id=$6 AND a.workspace_id=e.workspace_id
+              AND a.request_id=e.id AND a.lease_token=$5
+              AND a.phase IN ('dispatch_possible','unknown')
+            RETURNING a.id
+         )
+         UPDATE planning_requests SET provider_operation_id=$3,
             next_attempt_at=$4,state='failed',error_code='OUTCOME_UNKNOWN',
             lease_token=NULL,lease_expires_at=NULL,updated_at=now(),version=version+1
           WHERE id=$1 AND workspace_id=$2 AND state='running' AND lease_token=$5
             AND lease_expires_at>now() AND cancel_requested_at IS NULL
+            AND EXISTS (SELECT 1 FROM attempt)
           RETURNING id`,
-        [job.requestId, job.workspaceId, operationId, runAt, job.leaseToken],
+        [
+          job.requestId,
+          job.workspaceId,
+          operationId,
+          runAt,
+          job.leaseToken,
+          job.attemptId,
+        ],
       );
       if (changed.rows.length)
         await this.auditForJob(appendAudit, job, "failed", "unknown");
@@ -726,7 +750,7 @@ export class PostgresRelayJobStore implements RelayJobStore {
             RelaySettlement & { requestState: RelayAuditState }
           >(
             `WITH selected AS (
-               SELECT o.id,r.state AS request_state FROM planning_billing_settlement_outbox o
+               SELECT o.id,r.state AS request_state,r.actor_id AS initiator_id FROM planning_billing_settlement_outbox o
                JOIN planning_requests r ON r.id=o.request_id AND r.workspace_id=o.workspace_id
                WHERE o.workspace_id=$1 AND o.request_id=$2 AND r.actor_id=$3
                  AND (o.state='pending' OR (o.state='running' AND o.lease_expires_at < now()))
@@ -737,7 +761,8 @@ export class PostgresRelayJobStore implements RelayJobStore {
                     lease_expires_at=now() + interval '60 seconds',
                     attempts=attempts+1,updated_at=now()
                FROM selected WHERE o.id=selected.id AND o.workspace_id=$1
-             RETURNING o.id,selected.request_state AS "requestState",
+             RETURNING o.id,selected.initiator_id AS "initiatorId",
+                       selected.request_state AS "requestState",
                        o.workspace_id AS "workspaceId",o.request_id AS "requestId",
                        o.attempt_id AS "attemptId",o.reservation_id AS "reservationId",
                        o.action,o.delivery_reference AS "deliveryReference",o.units::float8 AS units,
@@ -768,33 +793,40 @@ export class PostgresRelayJobStore implements RelayJobStore {
     settlement: RelaySettlement,
     outcome: "succeeded" | "unknown",
   ): Promise<void> {
-    const candidates = await this.database.listSettlementCandidates(100);
-    const candidate = candidates.find(
-      (item) =>
-        item.workspaceId === settlement.workspaceId &&
-        item.requestId === settlement.requestId,
-    );
-    if (!candidate) return;
     await this.database.withServiceWorkspaceMutation(
       {
-        workspaceId: candidate.workspaceId,
-        initiatorUserId: candidate.initiatorId,
+        workspaceId: settlement.workspaceId,
+        initiatorUserId: settlement.initiatorId,
       },
       async (tx, appendAudit) => {
         const request = await tx.query<{ state: RelayAuditState }>(
-          `SELECT state FROM planning_requests WHERE id=$1 AND workspace_id=$2`,
-          [settlement.requestId, settlement.workspaceId],
+          `SELECT state FROM planning_requests
+            WHERE id=$1 AND workspace_id=$2 AND actor_id=$3`,
+          [settlement.requestId, settlement.workspaceId, settlement.initiatorId],
         );
+        if (!request.rows[0]) return;
         const changed = await tx.query<{ id: string }>(
-          `UPDATE planning_billing_settlement_outbox SET state=$3::text,completed_at=CASE WHEN $3::text='succeeded' THEN now() ELSE NULL END,
-              lease_token=NULL,lease_expires_at=NULL,updated_at=now()
-            WHERE id=$1 AND workspace_id=$2 AND state='running' AND lease_token=$4
+          `UPDATE planning_billing_settlement_outbox
+              SET state=$6::text,
+                  completed_at=CASE WHEN $6::text='succeeded' THEN now() ELSE NULL END,
+                  lease_token=NULL,lease_expires_at=NULL,updated_at=now()
+            WHERE id=$1 AND workspace_id=$2 AND request_id=$3
+              AND attempt_id=$4 AND reservation_id=$5
+              AND state='running' AND lease_token=$7 AND lease_expires_at>now()
+              AND EXISTS (
+                SELECT 1 FROM planning_requests r
+                 WHERE r.id=$3 AND r.workspace_id=$2 AND r.actor_id=$8
+              )
           RETURNING id`,
           [
             settlement.id,
             settlement.workspaceId,
+            settlement.requestId,
+            settlement.attemptId,
+            settlement.reservationId,
             outcome,
             settlement.leaseToken,
+            settlement.initiatorId,
           ],
         );
         if (!changed.rows.length) return;
@@ -808,12 +840,14 @@ export class PostgresRelayJobStore implements RelayJobStore {
             : "unknown";
         const updatedAttempt = await tx.query<{ id: string }>(
           `UPDATE planning_request_attempts SET settlement_state=$3
-            WHERE id=$1 AND workspace_id=$2 AND billing_reservation_id=$4
+            WHERE id=$1 AND workspace_id=$2 AND request_id=$4
+              AND billing_reservation_id=$5
           RETURNING id`,
           [
             settlement.attemptId,
             settlement.workspaceId,
             settlementState,
+            settlement.requestId,
             settlement.reservationId,
           ],
         );
@@ -828,7 +862,11 @@ export class PostgresRelayJobStore implements RelayJobStore {
                   : "unknown";
           await this.audit(
             appendAudit,
-            candidate,
+            {
+              requestId: settlement.requestId,
+              workspaceId: settlement.workspaceId,
+              initiatorId: settlement.initiatorId,
+            },
             request.rows[0].state,
             phase,
           );
@@ -854,6 +892,19 @@ export class PostgresRelayJobStore implements RelayJobStore {
         ? attempt.rows[0]?.billing_reservation_id
         : input.reservationId;
     if (!reservationId) return;
+    const boundAttempt = await tx.query<{ id: string }>(
+      `UPDATE planning_request_attempts
+          SET billing_reservation_id=COALESCE(billing_reservation_id,$4),
+              settlement_state=CASE
+                WHEN billing_reservation_id IS NULL THEN 'reserved'
+                ELSE settlement_state
+              END
+        WHERE id=$1 AND workspace_id=$2 AND request_id=$3
+          AND (billing_reservation_id IS NULL OR billing_reservation_id=$4)
+      RETURNING id`,
+      [job.attemptId, job.workspaceId, job.requestId, reservationId],
+    );
+    if (!boundAttempt.rows.length) return;
     const inserted = await tx.query<{ id: string }>(
       `INSERT INTO planning_billing_settlement_outbox
          (workspace_id,request_id,attempt_id,reservation_id,action,delivery_reference,units,reason,idempotency_key,state)

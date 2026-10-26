@@ -171,7 +171,7 @@ function testDatabase(
                 r.actor_id AS "initiatorId"
            FROM planning_billing_settlement_outbox o
            JOIN planning_requests r ON r.id=o.request_id AND r.workspace_id=o.workspace_id
-          WHERE o.state IN ('pending','running')
+          WHERE o.state='pending' OR (o.state='running' AND o.lease_expires_at <= now())
           ORDER BY r.workspace_id,r.id LIMIT $1`,
         [limit],
       );
@@ -333,6 +333,173 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
     }
   });
 
+  it("persists a scheduled provider reconciliation as an unknown attempt", async () => {
+    const db = new PGlite();
+    const auditEvents: RelayAuditEvent[] = [];
+    try {
+      await applyMigration(db);
+      const connection = sqlConnection(db);
+      const fixture = await seedRunningSuggestion(connection);
+      const store = new PostgresRelayJobStore(
+        testDatabase(connection, auditEvents),
+        async () => "allowed",
+      );
+
+      await store.scheduleReconcile(
+        fixture.job,
+        "provider-operation-1",
+        new Date(Date.now() + 60_000),
+      );
+
+      const attempt = await db.query<{ phase: string; remote_operation_id: string }>(
+        `SELECT phase,remote_operation_id FROM planning_request_attempts
+          WHERE id=$1 AND workspace_id=$2`,
+        [fixture.job.attemptId, fixture.job.workspaceId],
+      );
+      const request = await db.query<{ state: string; error_code: string; provider_operation_id: string }>(
+        `SELECT state,error_code,provider_operation_id FROM planning_requests
+          WHERE id=$1 AND workspace_id=$2`,
+        [fixture.job.requestId, fixture.job.workspaceId],
+      );
+      expect(attempt.rows[0]).toEqual({
+        phase: "unknown",
+        remote_operation_id: "provider-operation-1",
+      });
+      expect(request.rows[0]).toMatchObject({
+        state: "failed",
+        error_code: "OUTCOME_UNKNOWN",
+        provider_operation_id: "provider-operation-1",
+      });
+
+      const recoveryToken = randomUUID();
+      await connection.query(
+        `UPDATE planning_requests
+            SET state='running',lease_token=$2,lease_expires_at=now()+interval '2 minutes'
+          WHERE id=$1 AND workspace_id=$3`,
+        [fixture.job.requestId, recoveryToken, fixture.job.workspaceId],
+      );
+      await connection.query(
+        `UPDATE planning_request_attempts SET lease_token=$2
+          WHERE id=$1 AND workspace_id=$3`,
+        [fixture.job.attemptId, recoveryToken, fixture.job.workspaceId],
+      );
+      await store.scheduleReconcile(
+        { ...fixture.job, leaseToken: recoveryToken },
+        "provider-operation-1",
+        new Date(Date.now() + 60_000),
+      );
+      const repeated = await db.query<{ phase: string; remote_operation_id: string }>(
+        `SELECT phase,remote_operation_id FROM planning_request_attempts
+          WHERE id=$1 AND workspace_id=$2`,
+        [fixture.job.attemptId, fixture.job.workspaceId],
+      );
+      expect(repeated.rows[0]).toEqual({
+        phase: "unknown",
+        remote_operation_id: "provider-operation-1",
+      });
+
+      const expiredToken = randomUUID();
+      await connection.query(
+        `UPDATE planning_requests
+            SET state='running',lease_token=$2,lease_expires_at=now()-interval '1 second'
+          WHERE id=$1 AND workspace_id=$3`,
+        [fixture.job.requestId, expiredToken, fixture.job.workspaceId],
+      );
+      await connection.query(
+        `UPDATE planning_request_attempts SET lease_token=$2
+          WHERE id=$1 AND workspace_id=$3`,
+        [fixture.job.attemptId, expiredToken, fixture.job.workspaceId],
+      );
+      await store.scheduleReconcile(
+        { ...fixture.job, leaseToken: expiredToken },
+        "stale-operation",
+        new Date(Date.now() + 60_000),
+      );
+      const expiredRequest = await db.query<{ state: string; provider_operation_id: string }>(
+        `SELECT state,provider_operation_id FROM planning_requests
+          WHERE id=$1 AND workspace_id=$2`,
+        [fixture.job.requestId, fixture.job.workspaceId],
+      );
+      expect(expiredRequest.rows[0]).toEqual({
+        state: "running",
+        provider_operation_id: "provider-operation-1",
+      });
+
+      const cancelledToken = randomUUID();
+      await connection.query(
+        `UPDATE planning_requests
+            SET state='running',lease_token=$2,
+                lease_expires_at=now()+interval '2 minutes',cancel_requested_at=now()
+          WHERE id=$1 AND workspace_id=$3`,
+        [fixture.job.requestId, cancelledToken, fixture.job.workspaceId],
+      );
+      await connection.query(
+        `UPDATE planning_request_attempts SET lease_token=$2
+          WHERE id=$1 AND workspace_id=$3`,
+        [fixture.job.attemptId, cancelledToken, fixture.job.workspaceId],
+      );
+      await store.scheduleReconcile(
+        { ...fixture.job, leaseToken: cancelledToken },
+        "cancelled-operation",
+        new Date(Date.now() + 60_000),
+      );
+      const cancelledRequest = await db.query<{ provider_operation_id: string }>(
+        `SELECT provider_operation_id FROM planning_requests
+          WHERE id=$1 AND workspace_id=$2`,
+        [fixture.job.requestId, fixture.job.workspaceId],
+      );
+      expect(cancelledRequest.rows[0]?.provider_operation_id).toBe(
+        "provider-operation-1",
+      );
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("binds a late billing reservation to its attempt before enqueueing release", async () => {
+    const db = new PGlite();
+    const auditEvents: RelayAuditEvent[] = [];
+    try {
+      await applyMigration(db);
+      const connection = sqlConnection(db);
+      const fixture = await seedRunningSuggestion(connection);
+      const reservationId = "late-billing-reservation";
+      await connection.query(
+        `UPDATE planning_request_attempts SET billing_reservation_id=NULL
+          WHERE id=$1 AND workspace_id=$2 AND request_id=$3`,
+        [fixture.job.attemptId, fixture.job.workspaceId, fixture.job.requestId],
+      );
+      const store = new PostgresRelayJobStore(
+        testDatabase(connection, auditEvents),
+        async () => "allowed",
+      );
+
+      await store.queueSettlement(fixture.job, {
+        action: "release",
+        reservationId,
+        reason: "DISPATCH_NOT_STARTED",
+      });
+
+      const attempt = await db.query<{ billing_reservation_id: string; settlement_state: string }>(
+        `SELECT billing_reservation_id,settlement_state
+          FROM planning_request_attempts WHERE id=$1 AND workspace_id=$2`,
+        [fixture.job.attemptId, fixture.job.workspaceId],
+      );
+      const settlement = await db.query<{ reservation_id: string; action: string }>(
+        `SELECT reservation_id,action FROM planning_billing_settlement_outbox
+          WHERE attempt_id=$1 AND workspace_id=$2`,
+        [fixture.job.attemptId, fixture.job.workspaceId],
+      );
+      expect(attempt.rows[0]?.billing_reservation_id).toBe(reservationId);
+      expect(settlement.rows[0]).toEqual({
+        reservation_id: reservationId,
+        action: "release",
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
   it("rolls back completion, JSON rows, outbox and audit when the second same-AppTx append fails", async () => {
     const db = new PGlite();
     const auditEvents: RelayAuditEvent[] = [];
@@ -413,6 +580,7 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
       const [settlement] = await store.pendingSettlements(1);
       expect(settlement).toMatchObject({
         workspaceId: fixture.workspaceId,
+        initiatorId: fixture.actorId,
         requestId: fixture.requestId,
         attemptId: fixture.attemptId,
         reservationId: fixture.reservationId,
@@ -421,6 +589,16 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
         units: 1,
       });
       expect(settlement?.leaseToken).toBeTruthy();
+      await store.finishSettlement(
+        { ...(settlement as RelaySettlement), leaseToken: randomUUID() },
+        "succeeded",
+      );
+      const stillRunning = await db.query<{ state: string }>(
+        `SELECT state FROM planning_billing_settlement_outbox
+          WHERE id=$1 AND workspace_id=$2`,
+        [settlement?.id, fixture.workspaceId],
+      );
+      expect(stillRunning.rows[0]?.state).toBe("running");
       await store.finishSettlement(settlement as RelaySettlement, "succeeded");
       await store.finishSettlement(settlement as RelaySettlement, "succeeded");
 

@@ -77,6 +77,7 @@ export interface RelayJobStore {
 
 export type RelaySettlement = {
   id: string;
+  initiatorId: string;
   workspaceId: string;
   requestId: string;
   attemptId: string;
