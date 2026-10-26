@@ -585,7 +585,8 @@ async function verifyRepositoryLifecycle(database: unknown) {
 	`);
   const priorJobToken = process.env.INTERNAL_JOB_TOKEN;
   const priorJobScopes = process.env.INTERNAL_JOB_SCOPES;
-  process.env.INTERNAL_JOB_TOKEN = "integration-test-token";
+  process.env.INTERNAL_JOB_TOKEN =
+    "integration-test-token-012345678901234567890123";
   process.env.INTERNAL_JOB_SCOPES = "provisioning.jobs.run";
   let verifiedAppTx: unknown;
   try {
