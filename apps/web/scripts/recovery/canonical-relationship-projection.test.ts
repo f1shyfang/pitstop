@@ -559,6 +559,66 @@ function makeInputs(): {
   return { inventory, supplemental, relationships };
 }
 
+function syncFkCounterparts(
+  input: ReturnType<typeof makeInputs>,
+  index: number,
+): void {
+  const fk = input.relationships.foreignKeys[index]!;
+  const childColumns = fk.key_columns as Array<{ name: string }>;
+  const parentColumns = fk.referenced_key_columns as Array<{ name: string }>;
+  const p2 = input.inventory.sections.constraints.find(
+    (row) => row.kind === "f" && row.schema === fk.child_schema &&
+      row.table_name === fk.child_table && row.name === fk.constraint_name,
+  )!;
+  Object.assign(p2, {
+    kind: fk.constraint_type,
+    definition: fk.definition,
+    deferrable: fk.deferrable,
+    initially_deferred: fk.initially_deferred,
+    validated: fk.validated,
+    columns: childColumns.map((column) => column.name),
+    target_columns: parentColumns.map((column) => column.name),
+    target: fk.parent_schema + "." + fk.parent_table,
+    update_action: fk.update_action,
+    delete_action: fk.delete_action,
+    match_type: fk.match_type,
+  });
+  const supplemental = input.supplemental.constraints.find(
+    (row) => String(row.constraint_oid) === String(fk.constraint_oid),
+  )!;
+  Object.assign(supplemental, {
+    schema: fk.child_schema,
+    table_name: fk.child_table,
+    name: fk.constraint_name,
+    kind: fk.constraint_type,
+    definition: fk.definition,
+    deferrable: fk.deferrable,
+    initially_deferred: fk.initially_deferred,
+    validated: fk.validated,
+    is_local: fk.is_local,
+    inheritance_count: fk.inheritance_count,
+    no_inherit: fk.no_inherit,
+    nulls_not_distinct: null,
+  });
+}
+
+function setInternalTriggerDeferral(
+  input: ReturnType<typeof makeInputs>,
+  fkOid: string,
+  deferrable: boolean,
+): void {
+  for (const trigger of input.relationships.triggers.filter(
+    (row) => String(row.constraint_oid) === fkOid,
+  )) {
+    const deferredRole = trigger.function_name === "RI_FKey_check_ins" ||
+      trigger.function_name === "RI_FKey_check_upd" ||
+      trigger.function_name === "RI_FKey_noaction_del" ||
+      trigger.function_name === "RI_FKey_noaction_upd";
+    trigger.deferrable = deferredRole && deferrable;
+    trigger.initially_deferred = deferredRole && deferrable;
+  }
+}
+
 function deepFreeze<T>(value: T): T {
   if (value && typeof value === "object" && !Object.isFrozen(value)) {
     Object.freeze(value);
@@ -717,5 +777,249 @@ describe("canonical relationship projection diagnostics", () => {
     const changedProjection = derive(changedDefinition);
     const comparison = compareCanonicalRelationshipProjections(baseProjection, changedProjection);
     expect(comparison.semanticDifferences.some((difference) => difference.path.includes("/definition"))).toBe(true);
+  });
+
+  it("retains every raw evidence field and holds on internally inconsistent qualified RI tuples", () => {
+    const input = makeInputs();
+    const projection = deriveCanonicalRelationshipProjection(input);
+    expect(projection.localPhysicalEvidence).toEqual(input);
+
+    const badTuple = structuredClone(input);
+    const trigger = badTuple.relationships.triggers[0]!;
+    const row = badTuple.supplemental.triggers.find(
+      (candidate) => String(candidate.trigger_oid) === String(trigger.trigger_oid),
+    )!;
+    trigger.table_name = "other_table";
+    row.table_name = "other_table";
+    expect(() => deriveCanonicalRelationshipProjection(badTuple)).toThrow(/qualified relation or FK tuple/);
+
+    for (const [field, value] of [
+      ["schema", "drizzle"],
+      ["related_schema", "drizzle"],
+      ["related_table", "other_table"],
+      ["relation_kind", "p"],
+      ["constraint_name", "other_fk"],
+    ] as const) {
+      const inconsistent = structuredClone(input);
+      const candidate = inconsistent.relationships.triggers[0]!;
+      candidate[field] = value;
+      if (field === "schema") {
+        inconsistent.supplemental.triggers.find(
+          (item) => String(item.trigger_oid) === String(candidate.trigger_oid),
+        )!.schema = value;
+      }
+      expect(() => deriveCanonicalRelationshipProjection(inconsistent)).toThrow(/tuple|role matrix/);
+    }
+
+    const badRelatedTuple = structuredClone(input);
+    const relatedTrigger = badRelatedTuple.relationships.triggers[0]!;
+    relatedTrigger.related_schema = "drizzle";
+    expect(() => deriveCanonicalRelationshipProjection(badRelatedTuple)).toThrow(/qualified relation or FK tuple/);
+  });
+
+  it("holds on missing, duplicate, cross-FK, lookalike, and unsupported dependency roles", () => {
+    const base = makeInputs();
+    const missingColumn = structuredClone(base);
+    missingColumn.relationships.dependencies.splice(
+      missingColumn.relationships.dependencies.findIndex(
+        (row) => row.object_catalog === "pg_constraint" && row.dependency_kind === "a",
+      ), 1,
+    );
+    expect(() => deriveCanonicalRelationshipProjection(missingColumn)).toThrow(/dependency|column/);
+
+    const wrongSupportKind = structuredClone(base);
+    const supportEdge = wrongSupportKind.relationships.dependencies.find(
+      (row) => row.object_catalog === "pg_constraint" && row.referenced_subid === 0,
+    )!;
+    supportEdge.dependency_kind = "a";
+    expect(() => deriveCanonicalRelationshipProjection(wrongSupportKind)).toThrow(/dependency|supporting index/);
+
+    const missingIndex = structuredClone(base);
+    missingIndex.relationships.dependencies.splice(
+      missingIndex.relationships.dependencies.findIndex(
+        (row) => row.object_catalog === "pg_constraint" && row.referenced_subid === 0,
+      ), 1,
+    );
+    expect(() => deriveCanonicalRelationshipProjection(missingIndex)).toThrow(/dependency|supporting index/);
+
+    const wrongColumnKind = structuredClone(base);
+    const childColumnEdge = wrongColumnKind.relationships.dependencies.find(
+      (row) => row.object_catalog === "pg_constraint" && row.dependency_kind === "a",
+    )!;
+    childColumnEdge.dependency_kind = "n";
+    expect(() => deriveCanonicalRelationshipProjection(wrongColumnKind)).toThrow(/dependency|column/);
+
+    const missingRole = structuredClone(base);
+    const removedRole = missingRole.relationships.triggers.shift()!;
+    missingRole.supplemental.triggers = missingRole.supplemental.triggers.filter(
+      (row) => String(row.trigger_oid) !== String(removedRole.trigger_oid),
+    );
+    missingRole.relationships.dependencies = missingRole.relationships.dependencies.filter(
+      (row) => !(row.object_catalog === "pg_trigger" && row.object_oid === removedRole.trigger_oid),
+    );
+    expect(() => deriveCanonicalRelationshipProjection(missingRole)).toThrow(/role|trigger/);
+
+    const duplicateRole = structuredClone(base);
+    const role = structuredClone(duplicateRole.relationships.triggers[0]!);
+    role.trigger_oid = "69999";
+    role.name = "RI_ConstraintTrigger_c_69999";
+    role.definition = "CREATE CONSTRAINT TRIGGER RI_ConstraintTrigger_c_69999";
+    duplicateRole.relationships.triggers.push(role);
+    duplicateRole.supplemental.triggers.push({
+      ...duplicateRole.supplemental.triggers.find(
+        (row) => String(row.trigger_oid) === String(duplicateRole.relationships.triggers[0]!.trigger_oid),
+      )!,
+      trigger_oid: role.trigger_oid,
+      name: role.name,
+      definition: role.definition,
+    });
+    duplicateRole.relationships.dependencies.push({
+      object_catalog: "pg_trigger",
+      object_oid: role.trigger_oid,
+      object_subid: 0,
+      dependency_kind: "i",
+      referenced_catalog: "pg_constraint",
+      referenced_oid: role.constraint_oid,
+      referenced_subid: 0,
+    });
+    expect(() => deriveCanonicalRelationshipProjection(duplicateRole)).toThrow(/role|trigger/);
+
+    const crossFkRole = structuredClone(base);
+    const crossTrigger = crossFkRole.relationships.triggers[0]!;
+    crossTrigger.constraint_oid = crossFkRole.relationships.foreignKeys[1]!.constraint_oid;
+    crossTrigger.constraint_name = crossFkRole.relationships.foreignKeys[1]!.constraint_name;
+    for (const edge of crossFkRole.relationships.dependencies.filter(
+      (row) => row.object_catalog === "pg_trigger" && row.object_oid === crossTrigger.trigger_oid,
+    )) edge.referenced_oid = crossTrigger.constraint_oid;
+    expect(() => deriveCanonicalRelationshipProjection(crossFkRole)).toThrow(/role|tuple|trigger/);
+
+    const publicLookalike = structuredClone(base);
+    publicLookalike.relationships.triggers[0]!.function_schema = "public";
+    const lookalikeSupplement = publicLookalike.supplemental.triggers.find(
+      (row) => row.internal && String(row.trigger_oid) === String(publicLookalike.relationships.triggers[0]!.trigger_oid),
+    )!;
+    lookalikeSupplement.function_schema = "public";
+    expect(() => deriveCanonicalRelationshipProjection(publicLookalike)).toThrow(/PG18 FK role matrix/);
+  });
+
+  it("holds on inherited/unknown FK profiles and unmatched application counterparts", () => {
+    const base = makeInputs();
+    const inherited = structuredClone(base);
+    inherited.relationships.foreignKeys[0]!.inheritance_count = 1;
+    inherited.supplemental.constraints.find((row) => row.constraint_oid === "5001")!.inheritance_count = 1;
+    expect(() => deriveCanonicalRelationshipProjection(inherited)).toThrow(/inheritance/);
+
+    for (const [field, value] of [
+      ["validated", false],
+      ["is_local", false],
+      ["inheritance_count", 1],
+      ["no_inherit", false],
+      ["nulls_not_distinct", false],
+    ] as const) {
+      const badSupplementalFlags = structuredClone(base);
+      const supplementalFk = badSupplementalFlags.supplemental.constraints.find(
+        (row) => row.constraint_oid === "5001",
+      )!;
+      supplementalFk[field] = value;
+      expect(() => deriveCanonicalRelationshipProjection(badSupplementalFlags)).toThrow(/supplemental FK counterpart/);
+    }
+
+    const badP2MatchType = structuredClone(base);
+    badP2MatchType.inventory.sections.constraints.find((row) => row.kind === "f")!.match_type = "f";
+    expect(() => deriveCanonicalRelationshipProjection(badP2MatchType)).toThrow(/P2 FK counterpart/);
+
+    const unsupportedProfile = structuredClone(base);
+    unsupportedProfile.relationships.foreignKeys[0]!.child_schema = "other_schema";
+    expect(() => deriveCanonicalRelationshipProjection(unsupportedProfile)).toThrow(/namespace profile/);
+
+    const unknownP2Field = structuredClone(base);
+    (unknownP2Field.inventory.sections.constraints.find((row) => row.kind === "f") as Row).future_attr = true;
+    expect(() => deriveCanonicalRelationshipProjection(unknownP2Field)).toThrow(/unsupported shape/);
+
+    const extraApplicationTrigger = structuredClone(base);
+    extraApplicationTrigger.supplemental.triggers.push({
+      ...extraApplicationTrigger.supplemental.triggers.find((row) => row.internal === false)!,
+      trigger_oid: "7299",
+      name: "extra_application_event",
+    });
+    expect(() => deriveCanonicalRelationshipProjection(extraApplicationTrigger)).toThrow(/trigger coverage|unmatched/);
+
+    const extraApplicationRoutine = structuredClone(base);
+    extraApplicationRoutine.supplemental.routines.push({
+      ...extraApplicationRoutine.supplemental.routines[0]!,
+      object_oid: "7199",
+      name: "extra_application_function",
+    });
+    expect(() => deriveCanonicalRelationshipProjection(extraApplicationRoutine)).toThrow(/routine coverage/);
+
+    const unmatchedP2Routine = structuredClone(base);
+    const routine = structuredClone(unmatchedP2Routine.inventory.sections.routines[0]!);
+    routine.routine_oid = "7199";
+    routine.name = "extra_application_function";
+    unmatchedP2Routine.inventory.sections.routines.push(routine);
+    expect(() => deriveCanonicalRelationshipProjection(unmatchedP2Routine)).toThrow(/routine coverage/);
+
+    const unmatchedP2Trigger = structuredClone(base);
+    const appTrigger = structuredClone(unmatchedP2Trigger.inventory.sections.triggers[0]!);
+    appTrigger.trigger_oid = "7299";
+    appTrigger.name = "extra_application_event";
+    unmatchedP2Trigger.inventory.sections.triggers.push(appTrigger);
+    expect(() => deriveCanonicalRelationshipProjection(unmatchedP2Trigger)).toThrow(/trigger coverage/);
+  });
+
+  it("reports physical attnum remapping, ordered key changes, validation, and deferral as semantic changes", () => {
+    const original = deriveCanonicalRelationshipProjection(makeInputs());
+
+    const remappedAttnum = makeInputs();
+    const fk = remappedAttnum.relationships.foreignKeys[0]!;
+    fk.key_columns[0]!.attnum = 8;
+    remappedAttnum.relationships.dependencies.find(
+      (row) => row.object_catalog === "pg_constraint" && row.object_oid === fk.constraint_oid &&
+        row.referenced_oid === fk.child_relation_oid && row.dependency_kind === "a",
+    )!.referenced_subid = 8;
+    remappedAttnum.inventory.sections.tablesAndColumns.find(
+      (row) => row.schema === fk.child_schema && row.name === fk.child_table && row.ordinal === 4,
+    )!.ordinal = 8;
+    const remappedComparison = compareCanonicalRelationshipProjections(
+      original,
+      deriveCanonicalRelationshipProjection(remappedAttnum),
+    );
+    expect(remappedComparison.semanticDifferences.some((difference) =>
+      difference.path.includes("childAttnum") || difference.path.includes("attnum"),
+    )).toBe(true);
+
+    const reordered = makeInputs();
+    const composite = reordered.relationships.foreignKeys[1]!;
+    for (const columns of [composite.key_columns, composite.referenced_key_columns]) {
+      [columns[0]!.name, columns[1]!.name] = [columns[1]!.name, columns[0]!.name];
+      [columns[0]!.attnum, columns[1]!.attnum] = [columns[1]!.attnum, columns[0]!.attnum];
+    }
+    composite.definition = "FOREIGN KEY (manager_id, tenant_id) REFERENCES public.users (id, tenant_id) ON DELETE CASCADE";
+    syncFkCounterparts(reordered, 1);
+    const reorderedComparison = compareCanonicalRelationshipProjections(
+      original,
+      deriveCanonicalRelationshipProjection(reordered),
+    );
+    expect(reorderedComparison.semanticDifferences.some((difference) => difference.path.includes("/columns"))).toBe(true);
+
+    const unvalidated = makeInputs();
+    unvalidated.relationships.foreignKeys[0]!.validated = false;
+    syncFkCounterparts(unvalidated, 0);
+    const validationComparison = compareCanonicalRelationshipProjections(
+      original,
+      deriveCanonicalRelationshipProjection(unvalidated),
+    );
+    expect(validationComparison.semanticDifferences.some((difference) => difference.path.includes("validated"))).toBe(true);
+
+    const nondeferrable = makeInputs();
+    nondeferrable.relationships.foreignKeys[0]!.deferrable = false;
+    nondeferrable.relationships.foreignKeys[0]!.initially_deferred = false;
+    setInternalTriggerDeferral(nondeferrable, "5001", false);
+    syncFkCounterparts(nondeferrable, 0);
+    const deferralComparison = compareCanonicalRelationshipProjections(
+      original,
+      deriveCanonicalRelationshipProjection(nondeferrable),
+    );
+    expect(deferralComparison.semanticDifferences.some((difference) => difference.path.includes("deferrable"))).toBe(true);
   });
 });

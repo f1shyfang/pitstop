@@ -79,6 +79,11 @@ const P2_TABLE_COLUMN_KEYS = [
   "force_row_security", "ordinal", "column_name", "type", "not_null",
   "default_expr", "identity_kind", "generated_kind", "collation",
 ];
+const P2_FOREIGN_KEY_KEYS = [
+  "schema", "table_name", "name", "kind", "definition", "deferrable",
+  "initially_deferred", "validated", "columns", "target_columns", "target",
+  "update_action", "delete_action", "match_type",
+];
 const PG18_BUILTIN_RI_FUNCTION_OIDS: Record<string, string> = {
   RI_FKey_check_ins: "1644",
   RI_FKey_check_upd: "1645",
@@ -242,6 +247,59 @@ function assertSupplementalRoutineCoverage(
   return p2ByOid;
 }
 
+function assertForeignKeyCounterparts(
+  relationships: CanonicalReferenceRelationshipInventory,
+  inventory: CompleteCatalogInventoryV2,
+  supplementalConstraints: Row[],
+): void {
+  const p2ForeignKeys = (inventory.sections.constraints as Row[]).filter(
+    (row) => row.kind === "f" && APPLICATION_SCHEMAS.has(String(row.schema)),
+  );
+  const p2ByIdentity = new Map<string, Row>();
+  for (const [index, row] of p2ForeignKeys.entries()) {
+    exactKeys(row, P2_FOREIGN_KEY_KEYS, "P2 FK constraint " + index);
+    const identity = stableJson([row.schema, row.table_name, row.name]);
+    if (p2ByIdentity.has(identity)) hold("P2 FK qualified identities are duplicated");
+    p2ByIdentity.set(identity, row);
+  }
+  const supplementalForeignKeys = supplementalConstraints.filter(
+    (row) => row.kind === "f" && APPLICATION_SCHEMAS.has(String(row.schema)),
+  );
+  const supplementalByOid = new Map<string, Row>();
+  for (const row of supplementalForeignKeys) {
+    const oid = String(row.constraint_oid);
+    if (supplementalByOid.has(oid)) hold("supplemental FK OIDs are duplicated");
+    supplementalByOid.set(oid, row);
+  }
+  if (p2ByIdentity.size !== relationships.foreignKeys.length ||
+      supplementalByOid.size !== relationships.foreignKeys.length)
+    hold("P2, supplemental, and relationship FK coverage differs");
+  for (const fk of relationships.foreignKeys) {
+    const oid = String(fk.constraint_oid);
+    const identity = stableJson([fk.child_schema, fk.child_table, fk.constraint_name]);
+    const p2 = p2ByIdentity.get(identity);
+    const supplemental = supplementalByOid.get(oid);
+    const childColumns = fk.key_columns as Array<{ name: string }>;
+    const parentColumns = fk.referenced_key_columns as Array<{ name: string }>;
+    if (!p2 || !supplemental || p2.kind !== fk.constraint_type ||
+        p2.definition !== fk.definition || p2.deferrable !== fk.deferrable ||
+        p2.initially_deferred !== fk.initially_deferred || p2.validated !== fk.validated ||
+        p2.update_action !== fk.update_action || p2.delete_action !== fk.delete_action ||
+        p2.match_type !== fk.match_type || p2.target !== fk.parent_schema + "." + fk.parent_table ||
+        stableJson(p2.columns) !== stableJson(childColumns.map((column) => column.name)) ||
+        stableJson(p2.target_columns) !== stableJson(parentColumns.map((column) => column.name)))
+      hold("P2 FK counterpart differs from its exact relationship identity or attributes");
+    const supplementalIdentity = [supplemental.schema, supplemental.table_name, supplemental.name];
+    if (String(supplemental.constraint_oid) !== oid ||
+        stableJson(supplementalIdentity) !== stableJson([fk.child_schema, fk.child_table, fk.constraint_name]) ||
+        supplemental.definition !== fk.definition || supplemental.deferrable !== fk.deferrable ||
+        supplemental.initially_deferred !== fk.initially_deferred || supplemental.validated !== fk.validated ||
+        supplemental.is_local !== fk.is_local || supplemental.inheritance_count !== fk.inheritance_count ||
+        supplemental.no_inherit !== fk.no_inherit || supplemental.nulls_not_distinct !== null)
+      hold("supplemental FK counterpart differs from its exact relationship identity or attributes");
+  }
+}
+
 function assertApplicationTriggerCoverage(
   inventory: CompleteCatalogInventoryV2,
   supplementalTriggers: Row[],
@@ -354,7 +412,9 @@ function buildForeignKeys(
         hold("FK ordered child and referenced column handles do not correspond");
       return {
         position: column.position,
+        childAttnum: column.attnum,
         name: tableColumnName(inventory, child, column.attnum, column.name),
+        referencedAttnum: parentColumn.attnum,
         referencedName: tableColumnName(inventory, parent, parentColumn.attnum, parentColumn.name),
       };
     });
@@ -374,6 +434,7 @@ function buildForeignKeys(
       isLocal: fk.is_local,
       inheritanceCount: fk.inheritance_count,
       noInherit: fk.no_inherit,
+      nullsNotDistinct: null,
       childRelationKind: fk.child_relation_kind,
       parentRelationKind: fk.parent_relation_kind,
       supportingIndex: { schema: support.schema, name: support.name },
@@ -400,6 +461,7 @@ function internalRole(trigger: Row): { side: "child" | "parent"; role: string } 
 function buildInternalTriggers(
   relationships: CanonicalReferenceRelationshipInventory,
   foreignKeysByOid: Map<string, Row>,
+  supplementalTriggersByOid: Map<string, Row>,
 ): { semantic: Array<Record<string, unknown>>; byOid: Map<string, Row> } {
   const semantic: Array<Record<string, unknown>> = [];
   const byOid = new Map<string, Row>();
@@ -414,6 +476,18 @@ function buildInternalTriggers(
     const related = role.side === "child"
       ? { schema: fk.parent_schema, name: fk.parent_table }
       : { schema: fk.child_schema, name: fk.child_table };
+    const relationOid = role.side === "child" ? fk.child_relation_oid : fk.parent_relation_oid;
+    const relatedRelationOid = role.side === "child" ? fk.parent_relation_oid : fk.child_relation_oid;
+    const relationKind = role.side === "child" ? fk.child_relation_kind : fk.parent_relation_kind;
+    const supplemental = supplementalTriggersByOid.get(triggerOid);
+    if (!supplemental || trigger.constraint_name !== fk.constraint_name || trigger.constraint_type !== "f" ||
+        trigger.schema !== relation.schema || trigger.table_name !== relation.name ||
+        trigger.relation_oid !== relationOid || trigger.relation_kind !== relationKind ||
+        trigger.related_schema !== related.schema || trigger.related_table !== related.name ||
+        trigger.related_relation_oid !== relatedRelationOid ||
+        supplemental.schema !== relation.schema || supplemental.table_name !== relation.name ||
+        supplemental.name !== trigger.name || supplemental.function_name !== trigger.function_name)
+      hold("internal trigger qualified relation or FK tuple contradicts its resolved parent FK");
     const functionName = String(trigger.function_name);
     if (PG18_BUILTIN_RI_FUNCTION_OIDS[functionName] !== String(trigger.function_oid))
       hold("internal trigger function does not match the pinned PG18 builtin OID profile");
@@ -557,12 +631,12 @@ function buildDependencies(
         relationOid = String(fk.child_relation_oid);
         const column = (fk.key_columns as Array<Row>).find((item) => item.attnum === dependency.referenced_subid);
         if (!column) hold("child FK dependency attnum does not resolve to its ordered local key");
-        reference = { kind: "table-column", relation: { schema: fk.child_schema, name: fk.child_table }, position: column.position, name: column.name };
+        reference = { kind: "table-column", relation: { schema: fk.child_schema, name: fk.child_table }, attnum: column.attnum, position: column.position, name: column.name };
       } else if (referenceOid === String(fk.parent_relation_oid) && dependency.dependency_kind === "n") {
         relationOid = String(fk.parent_relation_oid);
         const column = (fk.referenced_key_columns as Array<Row>).find((item) => item.attnum === dependency.referenced_subid);
         if (!column) hold("referenced FK dependency attnum does not resolve to its ordered target key");
-        reference = { kind: "table-column", relation: { schema: fk.parent_schema, name: fk.parent_table }, position: column.position, name: column.name };
+        reference = { kind: "table-column", relation: { schema: fk.parent_schema, name: fk.parent_table }, attnum: column.attnum, position: column.position, name: column.name };
       } else if (referenceOid === String(fk.supporting_index_oid) && dependency.dependency_kind === "n" && dependency.referenced_subid === 0) {
         const index = relationsByOid.get(referenceOid);
         if (!index) hold("supporting-index dependency OID is unresolved");
@@ -576,6 +650,7 @@ function buildDependencies(
         referencedCatalog: dependency.referenced_catalog,
         referencedSubobject: relationOid === null ? 0 : {
           kind: "qualified-column",
+          attnum: reference.attnum,
           position: reference.position,
           name: reference.name,
         },
@@ -610,10 +685,15 @@ export function deriveCanonicalRelationshipProjection(
   validateCanonicalReferenceRelationshipInventory(input.relationships);
   assertCanonicalReferenceRelationshipClosure(input.relationships, input.inventory, input.supplemental);
   const supplemental = validateSupplemental(input.supplemental);
+  assertForeignKeyCounterparts(input.relationships, input.inventory, supplemental.constraints);
   const routinesByOid = assertSupplementalRoutineCoverage(input.inventory, supplemental.routines);
   const { p2Triggers, supplementalByOid } = assertApplicationTriggerCoverage(input.inventory, supplemental.triggers, routinesByOid);
   const foreignKeys = buildForeignKeys(input.relationships, input.inventory, supplemental.relationsByOid);
-  const internalTriggers = buildInternalTriggers(input.relationships, foreignKeys.byOid);
+  const internalTriggers = buildInternalTriggers(
+    input.relationships,
+    foreignKeys.byOid,
+    new Map(supplemental.triggers.filter((row) => row.internal).map((row) => [String(row.trigger_oid), row])),
+  );
   const applicationRoutines = buildApplicationRoutines(routinesByOid);
   const applicationTriggers = buildApplicationTriggers(input.inventory, p2Triggers, supplementalByOid, input.relationships);
   const dependencies = buildDependencies(input.relationships, foreignKeys.byOid, internalTriggers.byOid, supplemental.relationsByOid);
