@@ -67,6 +67,33 @@ Scoped Biome and whitespace checks for `app.tsx` and `settings.tsx` pass. The fu
 
 Billing UI source changes and this report are checkpointed together in the current commit.
 
+## Updated published-source pins (2026-10-26)
+
+Merged the following new exact published pins, retaining the unchanged pins from the prior section and using no moving tips:
+
+| Domain | Integrated exact pin |
+| --- | --- |
+| Identity | `11a169dfcbe52dd7d80a08dd9262712f933aaf4a` |
+| Billing | `f1e28d47fed1004f07802ab2bd7734763737cd63` |
+| Creative | `6dc473882e8605fa31f29f0bbd729002d6bdd51e` |
+| Intelligence | `28662a06d4d3ed4a357a789affe26292be5b1267` |
+| Advertising | `a9eae79f12b5b35d7e1fd983ec14e246c01c004d` |
+| Performance | `f4fa5882657e546795b990d844ff982589caee39` |
+| Provisioning | `88d69c72397bb16b3489787bfaa89b42f48cc795` |
+
+Identity's app-shell toast scope update was combined with the existing Planning routing and Billing sidebar imports. Billing's `ApiEntitlementPanel` is now bound to the API settings branch; the existing Billing credit and sidebar balance remain in place. Advertising still owns the ad-account settings branch and its existing `PaidAdvertisingSettings`. The Creative native query/timestamp test corrections, Intelligence runtime registration update, Advertising workflow, Performance service/coverage updates, and Provisioning route fixture/documentation changes merged from the listed pins. No domain business logic was edited locally. No dependencies or migration SQL/journal/snapshots changed.
+
+The integrated source checkpoint before this report update was `c0fa89abfb9992dd0e351950eea0338a2bcb670e` on `MichaelF/slowlane-integration-draft`.
+
+The requested full typecheck was run with both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` set to `postgres://mf@localhost:5432/test_slowlane_backend_20261025`. It remains blocked by two current domain-owned errors:
+
+- Advertising: `apps/web/src/modules/advertising/infrastructure/meta-media.ts:62` passes `signal` to a function whose declared options contain only `workspaceId`, `objectKey`, `objectVersion`, and `maxBytes`.
+- Performance: `apps/web/src/modules/performance/infrastructure/identity-runtime.test.ts:22` supplies a `number` where the contract expects a `string`.
+
+Focused Biome on the six shared `fastlane` UI files completed with no errors and the existing Creative preview `<img>` warning at `brand.tsx:218`. Scoped UI `git diff --check` passed. Tests were not rerun against these newer pins. Root's earlier full-suite result is not evidence for this checkpoint.
+
+Independent Sol review placed canonical migration metadata integration on hold: first export Provisioning's four existing pgEnum objects (`fulfillmentState`, `paymentState`, `recoveryState`, `platform`) and run catalog/schema parity checks per migration prefix. The review also found a Publishing schema parity issue: `publishing_accounts.credential_id` is modeled as a single-column FK with `ON DELETE SET NULL`, while canonical `0007_publishing.sql` replaces it with `(workspace_id, credential_id) -> (workspace_id, id) DEFERRABLE INITIALLY DEFERRED`. Do not claim generated snapshots match the catalog until the owner resolves this and any Drizzle-unrepresentable deferrability is explicitly recorded in a drift ledger. This integration did not edit migration metadata.
+
 ## Updated pinned draft integration (2026-10-25)
 
 This section supersedes the earlier pin list and typecheck results above for the current source checkpoint. It remains a mechanical draft integration; the new pins are candidates, not domain approvals, and this is not final migration or runtime verification. The merged source checkpoint before this report update was `0d291bdac00f6bb00cd7bff71c6e1fc3c8d1438b`.
