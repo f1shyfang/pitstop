@@ -4856,7 +4856,6 @@ async function runBootstrapFixtureCore(
         ddlAcknowledgements: progress.ddlAcknowledgements,
         outerRollbackAcknowledged: progress.outerRollbackAcknowledged,
         afterRollbackCaptured: progress.afterRollbackCaptured,
-        inspectionRollbackAcknowledged: progress.inspectionRollbackAcknowledged,
         sessionDiscard: controller?.discardStatus ?? {
           attempted: false,
           acknowledged: false,

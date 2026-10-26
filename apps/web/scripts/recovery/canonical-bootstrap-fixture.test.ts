@@ -1608,8 +1608,11 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
         faultTrialKind: "controller-deadline-cancel",
         ...scenario,
       });
-      expect(run.result?.outcome).toBe("HOLD");
-      expect(run.result?.expectedPredicatePassed).toBe(false);
+      const result = run.result;
+      expect(result?.outcome).toBe("HOLD");
+      if (!result || !("expectedPredicatePassed" in result))
+        throw new Error("fault-trial result was not persisted");
+      expect(result.expectedPredicatePassed).toBe(false);
       expect(run.artifacts.has("artifact-index.json")).toBe(false);
       expect(run.state.ddl).toEqual(INSTALLER_BOOTSTRAP_DDL);
       expect(
@@ -1629,9 +1632,12 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
       faultTrialKind: "postgres-statement-timeout",
       inspectionRollbackFailure: true,
     });
-    expect(run.result?.outcome).toBe("HOLD");
-    expect(run.result?.expectedPredicatePassed).toBe(false);
-    expect(run.result?.afterRollbackCaptured).toBe(false);
+    const result = run.result;
+    expect(result?.outcome).toBe("HOLD");
+    if (!result || !("expectedPredicatePassed" in result))
+      throw new Error("fault-trial result was not persisted");
+    expect(result.expectedPredicatePassed).toBe(false);
+    expect(result.afterRollbackCaptured).toBe(false);
     const receipt = JSON.parse(
       run.artifacts.get("trial/receipt.json") ?? "null",
     ) as { expectedPredicatePassed: boolean };
