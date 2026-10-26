@@ -138,10 +138,62 @@ export class NativeDeadlineError extends Error {
   constructor(
     readonly stage: string,
     cause?: unknown,
+    readonly sqlAcknowledged = false,
   ) {
     super(`Native ${stage} deadline expired`, { cause });
     this.name = "NativeDeadlineError";
   }
+}
+
+export function nativeStatementFailureStatus(
+  error: unknown,
+  sqlAcknowledged: boolean,
+): "completed" | "failed" | "uncertain" {
+  if (sqlAcknowledged) return "completed";
+  let cause = error;
+  for (let depth = 0; depth < 4 && cause; depth += 1) {
+    if (cause && typeof cause === "object") {
+      if ("sqlAcknowledged" in cause && cause.sqlAcknowledged === true)
+        return "completed";
+      const code =
+        "code" in cause
+          ? String(cause.code)
+          : "sqlState" in cause
+            ? String(cause.sqlState)
+            : "";
+      if (/^[0-9A-Z]{5}$/.test(code)) return "failed";
+      cause = "cause" in cause ? cause.cause : undefined;
+    } else {
+      cause = undefined;
+    }
+  }
+  return "uncertain";
+}
+
+export function triggerDefinitionHasQualifiedReferences(
+  definition: string,
+  expectedReferences: readonly string[],
+): boolean {
+  const actual = Array.from(
+    definition.matchAll(
+      /\b(OLD|NEW)\s*\.\s*("(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_$]*)/gi,
+    ),
+    (match) => {
+      const column = match[2].startsWith('"')
+        ? match[2].slice(1, -1).replaceAll('""', '"')
+        : match[2];
+      return `${match[1].toUpperCase()}.${column.toLowerCase()}`;
+    },
+  ).sort();
+  const expected = expectedReferences
+    .map((reference) => {
+      const match = /^(OLD|NEW)\.([A-Za-z_][A-Za-z0-9_$]*)$/i.exec(reference);
+      if (!match)
+        throw new Error(`Invalid expected trigger reference: ${reference}`);
+      return `${match[1].toUpperCase()}.${match[2].toLowerCase()}`;
+    })
+    .sort();
+  return JSON.stringify(actual) === JSON.stringify(expected);
 }
 
 export async function awaitWithCancellation<T>(options: {
@@ -173,20 +225,24 @@ export async function awaitWithCancellation<T>(options: {
   } catch (error) {
     if (!expired) throw error;
     const settled = options.operation.then(
-      () => true,
-      () => true,
+      (value) => ({ status: "resolved" as const, value }),
+      (reason: unknown) => ({ status: "rejected" as const, reason }),
     );
     let graceTimer: ReturnType<typeof setTimeout> | undefined;
-    const grace = new Promise<false>((resolve) => {
+    const grace = new Promise<undefined>((resolve) => {
       graceTimer = setTimeout(
-        () => resolve(false),
+        () => resolve(undefined),
         options.cancellationGraceMs,
       );
     });
-    const didSettle = await Promise.race([settled, grace]);
+    const outcome = await Promise.race([settled, grace]);
     if (graceTimer) clearTimeout(graceTimer);
-    if (!didSettle) await options.onUnsettled();
-    throw new NativeDeadlineError(options.stage, error);
+    if (!outcome) await options.onUnsettled();
+    throw new NativeDeadlineError(
+      options.stage,
+      outcome?.status === "rejected" ? outcome.reason : error,
+      outcome?.status === "resolved",
+    );
   } finally {
     if (timer) clearTimeout(timer);
   }

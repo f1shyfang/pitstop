@@ -26,7 +26,9 @@ import {
   NativeDeadlineError,
   NativeLifecycle,
   nativeFixtureSchemaPrefix,
+  nativeStatementFailureStatus,
   preflightNativeAttempt,
+  triggerDefinitionHasQualifiedReferences,
 } from "./catalog-v2-native-guard";
 import { CANONICAL_MIGRATIONS, sha256 } from "./manifest";
 
@@ -332,6 +334,7 @@ if (!optedIn) {
         status: "started" | "completed" | "failed" | "uncertain";
         startedAt: string;
         completedAt?: string;
+        sqlAcknowledgedAt?: string;
         errorIndex?: number;
       }>;
     }> = [];
@@ -424,6 +427,13 @@ if (!optedIn) {
         throw new NativeDeadlineError("grant cleanup");
       }
       return cleanupDeadlineAt;
+    }
+
+    function cleanupStatementDeadlineAt(): number {
+      return Math.min(
+        assertCleanupWindow(),
+        Date.now() + budget("statementMs"),
+      );
     }
 
     function beginCleanupWindow(): number {
@@ -585,6 +595,7 @@ if (!optedIn) {
       phaseStarted?: number,
       phaseBudget: number = NATIVE_BUDGETS.invocationMs,
       mode: "work" | "cleanup" = "work",
+      onQueryAcknowledged?: () => void,
     ): Promise<Row[]> {
       const absoluteDeadline =
         mode === "work"
@@ -592,7 +603,7 @@ if (!optedIn) {
               workDeadlineAt(phaseStarted, phaseBudget),
               Date.now() + budget("statementMs"),
             )
-          : assertCleanupWindow();
+          : cleanupStatementDeadlineAt();
       const remaining = Math.max(1, Math.floor(absoluteDeadline - Date.now()));
       await executeSql(
         `SET statement_timeout = ${remaining}`,
@@ -608,6 +619,7 @@ if (!optedIn) {
         mode,
         absoluteDeadline,
       );
+      onQueryAcknowledged?.();
       await assertPid(stage, mode, absoluteDeadline);
       if (mode === "work") workDeadlineAt(phaseStarted, phaseBudget);
       else assertCleanupWindow();
@@ -622,15 +634,12 @@ if (!optedIn) {
     ): Promise<NativeCapture> {
       const deadlineAt =
         mode === "work"
-          ? Math.min(
-              workDeadlineAt(phaseStarted, phaseBudget),
-              Date.now() + budget("statementMs"),
-            )
+          ? workDeadlineAt(phaseStarted, phaseBudget)
           : assertCleanupWindow();
       const before = await assertPid(
         `${stage}:before-capture`,
         mode,
-        deadlineAt,
+        Math.min(deadlineAt, Date.now() + budget("statementMs")),
       );
       const inventory = await captureCompleteCatalog(
         async (query, parameters = []) => {
@@ -644,7 +653,11 @@ if (!optedIn) {
           );
         },
       );
-      const after = await assertPid(`${stage}:after-capture`, mode, deadlineAt);
+      const after = await assertPid(
+        `${stage}:after-capture`,
+        mode,
+        Math.min(deadlineAt, Date.now() + budget("statementMs")),
+      );
       assert(before === after, `${stage} capture stayed on one backend`);
       assertCompleteCatalogV2(inventory);
       captureArtifacts[stage] = inventory;
@@ -705,13 +718,10 @@ if (!optedIn) {
         "actual trigger has the expected ordered UPDATE OF column set",
       );
       const definition = String(direct?.definition ?? "");
-      for (const column of whenColumns) {
-        assert(
-          new RegExp(`OLD\\.${column}`, "i").test(definition) &&
-            new RegExp(`NEW\\.${column}`, "i").test(definition),
-          "pg_get_triggerdef retains the OLD and NEW column references",
-        );
-      }
+      assert(
+        triggerDefinitionHasQualifiedReferences(definition, whenColumns),
+        "pg_get_triggerdef retains the exact qualified OLD and NEW references",
+      );
       assert(
         typeof direct?.when_expression_raw === "string" &&
           direct.when_expression_raw.length > 0,
@@ -832,6 +842,7 @@ if (!optedIn) {
               startedAt: new Date().toISOString(),
             };
             attempt.statements.push(statementAttempt);
+            let sqlAcknowledged = false;
             try {
               await run(
                 statements[index],
@@ -839,18 +850,32 @@ if (!optedIn) {
                 `canonical-${file}-${index + 1}`,
                 phaseStarted,
                 budget("setupMs"),
+                "work",
+                () => {
+                  sqlAcknowledged = true;
+                  statementAttempt.sqlAcknowledgedAt = new Date().toISOString();
+                },
               );
               statementAttempt.status = "completed";
               statementAttempt.completedAt = new Date().toISOString();
             } catch (error) {
-              statementAttempt.status =
-                error instanceof NativeDeadlineError ||
-                cleanupStatus.includes("uncertain-HOLD")
-                  ? "uncertain"
-                  : "failed";
+              if (
+                error instanceof NativeDeadlineError &&
+                error.sqlAcknowledged
+              ) {
+                sqlAcknowledged = true;
+                statementAttempt.sqlAcknowledgedAt ??= new Date().toISOString();
+              }
+              statementAttempt.status = nativeStatementFailureStatus(
+                error,
+                sqlAcknowledged,
+              );
               statementAttempt.completedAt = new Date().toISOString();
               statementAttempt.errorIndex = privateDiagnostics.length - 1;
-              attempt.status = statementAttempt.status;
+              attempt.status =
+                statementAttempt.status === "uncertain"
+                  ? "uncertain"
+                  : "failed";
               throw error;
             }
           }
@@ -858,10 +883,7 @@ if (!optedIn) {
         } catch (error) {
           if (attempt.status === "reading")
             attempt.status =
-              error instanceof NativeDeadlineError ||
-              cleanupStatus.includes("uncertain-HOLD")
-                ? "uncertain"
-                : "failed";
+              attempt.statements.length === 0 ? "failed" : "uncertain";
           privateError(`canonical-file:${file}`, error);
           throw error;
         }
@@ -1080,7 +1102,7 @@ if (!optedIn) {
         "old_new_target",
         "old_new_when_control",
         ["new_value"],
-        ["old_value", "new_value"],
+        ["OLD.old_value", "NEW.new_value"],
         phaseStarted,
         controlBudget,
       );
@@ -1263,7 +1285,7 @@ if (!optedIn) {
         "trigger_target",
         "target_capture",
         ["alternate_payload"],
-        ["alternate_payload"],
+        ["OLD.alternate_payload", "NEW.alternate_payload"],
         phaseStarted,
         controlBudget,
       );
@@ -1299,10 +1321,14 @@ if (!optedIn) {
             [],
             "controls-rollback",
             "cleanup",
-            cleanupDeadlineAt,
+            cleanupStatementDeadlineAt(),
           );
           transactionStarted = false;
-          await assertPid("controls-rollback", "cleanup", cleanupDeadlineAt);
+          await assertPid(
+            "controls-rollback",
+            "cleanup",
+            cleanupStatementDeadlineAt(),
+          );
           cleanupStatus = "rollback-confirmed";
           if (setupCompleted) {
             const restored = await capture(

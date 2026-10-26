@@ -19,6 +19,8 @@ import {
   NativeDeadlineError,
   NativeLifecycle,
   nativeFixtureSchemaPrefix,
+  nativeStatementFailureStatus,
+  triggerDefinitionHasQualifiedReferences,
   validateGrantPath,
   validateNativeDatabaseUrl,
   validateNativeGrant,
@@ -312,5 +314,42 @@ describe("native catalog V2 preconnection guards", () => {
     ).toBeLessThanOrEqual(63);
     expect(nativeFixtureSchemaPrefix(longestRunId)).toBe(prefix);
     expect(() => nativeFixtureSchemaPrefix("short")).toThrow(/run ID/);
+  });
+
+  it("matches explicit qualified OLD and NEW trigger references", () => {
+    const expected = ["OLD.old_value", "NEW.new_value"];
+    expect(
+      triggerDefinitionHasQualifiedReferences(
+        "WHEN ((OLD.old_value IS DISTINCT FROM NEW.new_value))",
+        expected,
+      ),
+    ).toBe(true);
+    expect(
+      triggerDefinitionHasQualifiedReferences(
+        "WHEN ((OLD.old_value IS DISTINCT FROM new_value))",
+        expected,
+      ),
+    ).toBe(false);
+    expect(
+      triggerDefinitionHasQualifiedReferences(
+        "WHEN ((NEW.old_value IS DISTINCT FROM OLD.new_value))",
+        expected,
+      ),
+    ).toBe(false);
+  });
+
+  it("distinguishes acknowledged SQL, confirmed rejection and lost acknowledgement", () => {
+    expect(
+      nativeStatementFailureStatus(new Error("later PID check failed"), true),
+    ).toBe("completed");
+    expect(nativeStatementFailureStatus({ code: "23505" }, false)).toBe(
+      "failed",
+    );
+    expect(nativeStatementFailureStatus({ code: "ECONNRESET" }, false)).toBe(
+      "uncertain",
+    );
+    expect(
+      nativeStatementFailureStatus(new Error("socket closed"), false),
+    ).toBe("uncertain");
   });
 });
