@@ -144,3 +144,26 @@ No published pins moved. Three isolated follow-up commits were made on the draft
 The integrated source head containing these changes is `bf34c43f31276c83c13bef57de921e9772f07f1` (the subsequent report-only commit is separate). No tests were rerun, and no migration/journal/snapshot changes, server, provider, or database operations were performed.
 
 Full web typecheck passed after these corrections with both explicit local config URLs: `env DATABASE_URL=postgres://mf@localhost:5432/test_slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/test_slowlane_backend_20261025 pnpm --filter @repo/web typecheck`. Focused `biome lint` on the three changed files and `git diff --check` passed. Full focused `biome check` also reports existing formatting/import-order differences in Advertising `meta-media.ts` and Provisioning `schema.ts`; these unrelated whole-file rewrites were intentionally not included in the narrow commits. The earlier Creative-only typecheck failures recorded above are superseded by this successful run.
+
+## Reviewed corrective commits adopted (2026-10-26)
+
+Root authorized adoption of the independently reviewed corrective branch through source commit `a88fbf1`. The following exact source commits were cherry-picked, in order, preserving their individual changes and commit provenance; no migration metadata or domain implementation was changed during adoption:
+
+| Source commit | Domain / change | Local cherry-pick |
+| --- | --- | --- |
+| `2dbd503` | Billing SQL contract fixtures | `a1d8886` |
+| `16d01d8` | Billing serializable bigint defaults | `bd4c8f5` |
+| `c4d8841` | Provisioning service capability fixture | `ffcfefb` |
+| `9dce4d6` | Publishing canonical migration path fixture | `2ae40b1` |
+| `03ff0ad` | Intelligence duplicate receipt check | `74a9d55` |
+| `57e1cb1` | Creative native repository fixtures, including timestamp/variant fixture corrections and typed job events | `6ecf842` |
+| `a3dab60` | Planning expired dispatch recovery fixture | `dee053f` |
+| `8c9deee` | Planning no-reservation settlement assertion | `1d6cae5` |
+| `399e4e5` | Provisioning Billing outbox fixture | `396ed94` |
+| `5e706ae` | Publishing test credential key fixture | `ee68349` |
+| `71f8b6b` | Provisioning paid purchase state fixture | `34f88c4` |
+| `a88fbf1` | Provisioning persisted capture evidence assertion | `3dc3026` |
+
+The integrated source head is `3dc3026f459f79ff0d2641ea2e6633cab735658c` before this report-only update. After adoption, full web typecheck passed with both local configuration URLs explicitly set: `env DATABASE_URL=postgres://mf@localhost:5432/test_slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/test_slowlane_backend_20261025 pnpm --filter @repo/web typecheck`. Focused Biome lint on the ten changed files produced no errors and 29 existing warnings (`noExplicitAny` in Provisioning integration fixtures and `noNonNullAssertion` in Publishing test fixtures); `git diff --check` passed. No tests were run in this checkout.
+
+Root's test evidence for the adopted corrective source, as reported for this review checkpoint: before the follow-ups, the full suite had 495 passing and 2 failing tests; focused native Creative was 4/4 and Planning 3/3; Publishing was 2/2; Provisioning was 1 test plus 2 embedded skips after its fixture correction. These results are recorded as external verification evidence, not as test runs performed on this integration head. Root's full sweep remains pending; no heavy tests were run here.
