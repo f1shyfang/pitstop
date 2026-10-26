@@ -290,7 +290,12 @@ describe.skipIf(!connectionString)(
               amount_received: state === "succeeded" ? 1200 : 0,
               currency: "usd",
               latest_charge: {
+                id: `ch_${retrieveIntent.slice(3)}`,
+                amount: 1200,
                 amount_refunded: 0,
+                currency: "usd",
+                captured: state === "succeeded",
+                paid: state === "succeeded",
                 payment_method_details: {
                   card: {
                     capture_before: Math.floor(expires.getTime() / 1000),
@@ -995,7 +1000,6 @@ describe.skipIf(!connectionString)(
           `);
         });
 
-        const recoveryRequestOffset = requestLog.length;
         await expect(
           direct.captureVerifiedPurchase(
             await issuedContext(recoveryOperationId),
@@ -1125,79 +1129,75 @@ describe.skipIf(!connectionString)(
             "Configured restarted default effects were unavailable.",
           );
         const retryRequestOffset = requestLog.length;
-        expect(await restartedRunner.runOnce()).toMatchObject({ claimed: 1 });
+        expect(await restartedRunner.runOnce()).toEqual({
+          claimed: 1,
+          completed: 0,
+          retried: 1,
+        });
         const retryRequests = requestLog.slice(retryRequestOffset);
-        expect(
-          retryRequests.slice(0, 2).map(({ method, path }) => [method, path]),
-        ).toEqual([
-          ["GET", "/v1/checkout/sessions/cs_test_recovery"],
-          ["GET", "/v1/payment_intents/pi_recovery"],
-        ]);
-        const retryCaptureIndex = retryRequests.findIndex(
-          ({ method, path }) =>
-            method === "POST" &&
-            path === "/v1/payment_intents/pi_recovery/capture",
+        expect(retryRequests.map(({ method, path }) => [method, path])).toEqual(
+          [
+            ["GET", "/v1/checkout/sessions/cs_test_recovery"],
+            ["GET", "/v1/payment_intents/pi_recovery"],
+          ],
         );
-        expect(retryCaptureIndex).toBeGreaterThan(1);
-        expect(retryRequests[retryCaptureIndex]?.idempotencyKey).toBe(
-          `purchase-capture:${recoveryOperationId}:${recoveryRequestId}`,
+        expect(retryRequests.some(({ method }) => method === "POST")).toBe(
+          false,
         );
-        expect(
-          requestLog
-            .slice(recoveryRequestOffset)
-            .filter(({ method }) => method === "POST")
-            .map(({ idempotencyKey }) => idempotencyKey),
-        ).toEqual([
-          `purchase-capture:${recoveryOperationId}:${recoveryRequestId}`,
-          `purchase-capture:${recoveryOperationId}:${recoveryRequestId}`,
-        ]);
-        expect(captureCounts.get("pi_recovery")).toBe(2);
-        expect(paymentIntentStates.get("pi_recovery")).toBe("succeeded");
-        expect(transportBoundaryCounts.get("pi_recovery")).toBe(12);
-        const recoveredPayment = await observer.unsafe(
+        expect(captureCounts.get("pi_recovery")).toBe(1);
+        expect(paymentIntentStates.get("pi_recovery")).toBe("requires_capture");
+        expect(transportBoundaryCounts.get("pi_recovery")).toBe(7);
+        const heldPayment = await observer.unsafe(
           "select state, paid_minor::text as paid_minor from billing_purchase_payments where operation_id=$1",
           [recoveryOperationId],
         );
-        expect(recoveredPayment[0]).toMatchObject({
-          state: "paid",
-          paid_minor: "1200",
+        expect(heldPayment[0]).toMatchObject({
+          state: "unknown",
+          paid_minor: "0",
         });
-        const recoveredEffect = await observer.unsafe(
+        const heldEffect = await observer.unsafe(
           "select state, supplier_evidence_revision, supplier_evidence_hash from billing_purchase_effects where operation_id=$1 and request_id=$2",
           [recoveryOperationId, recoveryRequestId],
         );
-        expect(recoveredEffect[0]).toMatchObject({
-          state: "confirmed",
+        expect(heldEffect[0]).toMatchObject({
+          state: "unknown",
           supplier_evidence_revision: 1,
           supplier_evidence_hash: unknownEffect[0]?.supplier_evidence_hash,
         });
-        const recoveredOutbox = await observer.unsafe(
-          "select state from billing_provider_outbox where effect_key=$1",
+        const heldOutbox = await observer.unsafe(
+          "select state,lease_token,lease_until,available_at from billing_provider_outbox where effect_key=$1",
           [recoveryEffectKey],
         );
-        expect(recoveredOutbox[0]?.state).toBe("completed");
+        expect(heldOutbox[0]).toMatchObject({
+          state: "retry",
+          lease_token: null,
+          lease_until: null,
+        });
+        expect(new Date(heldOutbox[0]?.available_at).getTime()).toBeGreaterThan(
+          Date.now(),
+        );
         const replayBefore = {
           payment: await observer.unsafe(
             "select state, paid_minor::text as paid_minor, evidence_version from billing_purchase_payments where operation_id=$1",
-            [recoveryOperationId],
+            [operationId],
           ),
           effect: await observer.unsafe(
             "select state, supplier_evidence_id, supplier_evidence_revision, supplier_evidence_hash from billing_purchase_effects where operation_id=$1 and request_id=$2",
-            [recoveryOperationId, recoveryRequestId],
+            [operationId, requestId],
           ),
           outbox: await observer.unsafe(
             "select state, payload, attempts from billing_provider_outbox where effect_key=$1",
-            [recoveryEffectKey],
+            [`purchase:${operationId}:capture:${requestId}`],
           ),
         };
         const replayHttpCount = mockFetch.mock.calls.length;
         const completedReplay = await direct.captureVerifiedPurchase(
-          await issuedContext(recoveryOperationId),
+          await issuedContext(operationId),
           {
-            operationId: recoveryOperationId,
+            operationId,
             expectedVersion: 4,
-            requestId: recoveryRequestId,
-            supplierEvidenceId: recoveryEvidenceId,
+            requestId,
+            supplierEvidenceId: evidenceId,
           },
         );
         expect(completedReplay.state).toBe("paid");
@@ -1205,15 +1205,15 @@ describe.skipIf(!connectionString)(
         expect({
           payment: await observer.unsafe(
             "select state, paid_minor::text as paid_minor, evidence_version from billing_purchase_payments where operation_id=$1",
-            [recoveryOperationId],
+            [operationId],
           ),
           effect: await observer.unsafe(
             "select state, supplier_evidence_id, supplier_evidence_revision, supplier_evidence_hash from billing_purchase_effects where operation_id=$1 and request_id=$2",
-            [recoveryOperationId, recoveryRequestId],
+            [operationId, requestId],
           ),
           outbox: await observer.unsafe(
             "select state, payload, attempts from billing_provider_outbox where effect_key=$1",
-            [recoveryEffectKey],
+            [`purchase:${operationId}:capture:${requestId}`],
           ),
         }).toEqual(replayBefore);
 
@@ -1348,7 +1348,11 @@ describe.skipIf(!connectionString)(
         );
         if (!paidUnknownRunner)
           throw new Error("Paid-unknown default runner was unavailable.");
-        expect(await paidUnknownRunner.runOnce()).toMatchObject({ claimed: 1 });
+        expect(await paidUnknownRunner.runOnce()).toEqual({
+          claimed: 1,
+          completed: 1,
+          retried: 0,
+        });
         const paidUnknownRecoveryRequests = requestLog.slice(paidUnknownOffset);
         expect(
           paidUnknownRecoveryRequests.map(({ method, path }) => [method, path]),

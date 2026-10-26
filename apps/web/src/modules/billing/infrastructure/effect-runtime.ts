@@ -118,6 +118,7 @@ export function createDefaultBillingEffects(db: BillingDatabase) {
     purchases,
     purchaseRepository,
     serviceContext,
+    captureCapability: () => serviceCapabilityForCli("billing.jobs.run"),
     subscriptionCheckout,
     stripeEvents,
   });
