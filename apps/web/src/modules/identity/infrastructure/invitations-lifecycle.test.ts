@@ -33,6 +33,9 @@ const mocks = vi.hoisted(() => ({
   getDb: vi.fn(),
   requireActor: vi.fn(),
 }));
+const memberEmailReader = vi.fn(
+  async (_subjects: readonly string[], _normalizedEmail: string) => false,
+);
 vi.mock("@clerk/nextjs/server", () => ({ currentUser: mocks.currentUser }));
 vi.mock("@/lib/auth/actor", () => ({ requireActor: mocks.requireActor }));
 vi.mock("@/lib/db", () => ({ getDb: mocks.getDb }));
@@ -79,7 +82,13 @@ async function createOwnerWorkspace(label: string) {
 }
 
 async function invite(workspaceId: string, email: string) {
-  const result = await createInvitation(ownerActor, workspaceId, email);
+  const result = await createInvitation(ownerActor, workspaceId, email, {
+    hasVerifiedMemberEmail: memberEmailReader,
+  });
+  expect(memberEmailReader).toHaveBeenCalledWith(
+    [ownerActor.clerkUserId],
+    email,
+  );
   expect(result.outcome).toBe("created");
   if (!result.invitation) throw new Error("Expected an invitation record");
   const [row] = await applicationDb
@@ -143,6 +152,7 @@ describe("invitation lifecycle application services", () => {
   });
 
   beforeEach(() => {
+    memberEmailReader.mockReset();
     mocks.requireActor.mockReset();
     mocks.currentUser.mockReset();
     mocks.requireActor.mockResolvedValue(recipientActor);
