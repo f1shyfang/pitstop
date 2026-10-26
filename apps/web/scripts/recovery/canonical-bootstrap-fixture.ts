@@ -145,6 +145,59 @@ const PROFILE_SQL = {
        AND pid <> pg_backend_pid()
      ORDER BY pid
   `,
+  internalTriggerConstraints: `
+    SELECT t.oid::text AS trigger_oid,
+           t.tgconstraint::text AS trigger_constraint_oid,
+           t.tgfoid::text AS function_oid,
+           fn_ns.nspname AS function_schema,
+           fn.proname AS function_name,
+           t.tgtype::integer AS event_bits,
+           trigger_table.oid::text AS trigger_relation_oid,
+           trigger_ns.nspname AS trigger_schema,
+           trigger_table.relname AS trigger_table,
+           c.oid::text AS constraint_oid,
+           c.conname AS constraint_name,
+           c.contype AS constraint_type,
+           child.oid::text AS child_relation_oid,
+           child_ns.nspname AS child_schema,
+           child.relname AS child_table,
+           ARRAY(SELECT a.attname
+                   FROM unnest(c.conkey) WITH ORDINALITY k(attnum, ord)
+                   JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum
+                  ORDER BY k.ord) AS child_columns,
+           parent_ns.nspname AS parent_schema,
+           parent.oid::text AS parent_relation_oid,
+           parent.relname AS parent_table,
+           ARRAY(SELECT a.attname
+                   FROM unnest(c.confkey) WITH ORDINALITY k(attnum, ord)
+                   JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.attnum
+                  ORDER BY k.ord) AS parent_columns,
+           idx_ns.nspname AS supporting_index_schema,
+           idx.oid::text AS supporting_index_relation_oid,
+           idx.relname AS supporting_index_name,
+           c.conindid::text AS supporting_index_oid,
+           ARRAY(SELECT a.attname
+                   FROM unnest(i.indkey::smallint[]) WITH ORDINALITY k(attnum, ord)
+                   JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+                  WHERE k.ord <= i.indnkeyatts AND k.attnum > 0
+                  ORDER BY k.ord) AS supporting_index_columns
+      FROM pg_trigger t
+      JOIN pg_class trigger_table ON trigger_table.oid = t.tgrelid
+      JOIN pg_namespace trigger_ns ON trigger_ns.oid = trigger_table.relnamespace
+      LEFT JOIN pg_constraint c ON c.oid = t.tgconstraint
+      LEFT JOIN pg_class child ON child.oid = c.conrelid
+      LEFT JOIN pg_namespace child_ns ON child_ns.oid = child.relnamespace
+      LEFT JOIN pg_class parent ON parent.oid = c.confrelid
+      LEFT JOIN pg_namespace parent_ns ON parent_ns.oid = parent.relnamespace
+      LEFT JOIN pg_class idx ON idx.oid = c.conindid
+      LEFT JOIN pg_namespace idx_ns ON idx_ns.oid = idx.relnamespace
+      LEFT JOIN pg_index i ON i.indexrelid = c.conindid
+      JOIN pg_proc fn ON fn.oid = t.tgfoid
+      JOIN pg_namespace fn_ns ON fn_ns.oid = fn.pronamespace
+     WHERE trigger_ns.nspname = 'slowlane_install'
+       AND t.tgisinternal
+     ORDER BY t.oid
+  `,
 } as const;
 
 export type BootstrapFixtureBudgets = typeof BOOTSTRAP_FIXTURE_BUDGET_CAPS;
@@ -225,6 +278,7 @@ type Profile = {
 type Snapshot = {
   inventory: CompleteCatalogInventoryV2;
   supplemental: SupplementalCatalogInventory;
+  internalTriggerConstraints: Array<Record<string, unknown>>;
   originalLedger: OriginalLedgerSnapshot;
   profile: Profile;
   inventorySha256: string;
@@ -867,6 +921,7 @@ function assertEmptyBaseline(
       snapshot.supplemental.namespaces.map((row) => row.name).sort(),
     ) !== stableJson(["public"]) ||
     snapshot.originalLedger.rows.length !== 0 ||
+    snapshot.internalTriggerConstraints.length !== 0 ||
     snapshot.originalLedger.schemaSha256 !== EMPTY_SHAPE_HASH
   )
     hold(
@@ -927,10 +982,14 @@ async function captureSnapshot(input: {
   const inventory = await captureCompleteCatalog(query);
   assertCompleteCatalogV2(inventory);
   const supplemental = await captureSupplementalCatalog(query);
+  const internalTriggerConstraints = await query(
+    PROFILE_SQL.internalTriggerConstraints,
+  );
   const originalLedger = await input.readers.readOriginalLedger(query);
   const result: Snapshot = {
     inventory,
     supplemental,
+    internalTriggerConstraints,
     originalLedger,
     profile,
     inventorySha256: sha(inventory),
@@ -965,6 +1024,9 @@ class RollbackController {
   private readonly savepoints: string[] = [];
   private cleanupDeadlineAt: number | null = null;
   private cleanupMode = false;
+  private discardAttempted = false;
+  private discardAcknowledged = false;
+  private discardErrorName: string | null = null;
   readonly events: TxEvent[] = [];
 
   constructor(
@@ -981,6 +1043,18 @@ class RollbackController {
 
   get cleanupDeadline(): number | null {
     return this.cleanupDeadlineAt;
+  }
+
+  get discardStatus(): {
+    attempted: boolean;
+    acknowledged: boolean;
+    errorName: string | null;
+  } {
+    return {
+      attempted: this.discardAttempted,
+      acknowledged: this.discardAcknowledged,
+      errorName: this.discardErrorName,
+    };
   }
 
   startCleanupWindow(): number {
@@ -1082,12 +1156,16 @@ class RollbackController {
             () => undefined,
           );
           hold(
-            `query cancellation failed (${errorName(cancelError)}); reserved session discarded`,
+            `query cancellation failed (${errorName(cancelError)}); discard acknowledged=${this.discardAcknowledged}`,
           );
         }
         const settled = await this.settleAfterCancel(
           pending,
-          this.cleanupDeadlineAt ?? deadlineAt,
+          Math.max(
+            this.clock(),
+            (this.cleanupDeadlineAt ?? deadlineAt) -
+              Math.max(1, Math.floor(this.grant.budgets.cleanupMs / 4)),
+          ),
         );
         if (!settled) {
           this.state = "unusable";
@@ -1095,7 +1173,7 @@ class RollbackController {
             () => undefined,
           );
           hold(
-            "query cancellation settlement is uncertain; reserved session discarded",
+            `query cancellation settlement is uncertain; discard acknowledged=${this.discardAcknowledged}`,
           );
         }
       }
@@ -1455,11 +1533,18 @@ class RollbackController {
     const remaining = Math.floor(deadlineAt - this.clock());
     if (remaining <= 0)
       hold("cleanup deadline expired before reserved-session discard");
+    this.discardAttempted = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const pending = this.session.discard();
     try {
+      const pending = this.session.discard();
       const done = await Promise.race([
-        pending.then(() => true),
+        pending.then(
+          () => true,
+          (error) => {
+            this.discardErrorName = errorName(error);
+            return false;
+          },
+        ),
         new Promise<boolean>((resolve) => {
           timer = setTimeout(() => resolve(false), remaining);
         }),
@@ -1467,11 +1552,17 @@ class RollbackController {
       if (!done || this.clock() >= deadlineAt) {
         void pending.catch(() => undefined);
         this.state = "unusable";
+        this.discardErrorName ??= "DiscardUnacknowledged";
         hold(
-          "reserved-session discard did not settle inside cleanup allowance",
+          "reserved-session discard was not acknowledged inside cleanup allowance",
         );
       }
+      this.discardAcknowledged = true;
       this.state = "discarded";
+    } catch (error) {
+      this.state = "unusable";
+      this.discardErrorName ??= errorName(error);
+      throw error;
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -1635,7 +1726,14 @@ function assertInstallerInfrastructure(
   supplemental: SupplementalCatalogInventory,
   present: boolean,
   triggerState: Record<string, "O" | "D"> = TRIGGER_STATE_ENABLED,
+  internalTriggerConstraints: Array<Record<string, unknown>> = [],
 ): void {
+  assertInternalTriggerConstraintBindings(
+    inventory,
+    supplemental,
+    internalTriggerConstraints,
+    present,
+  );
   const objects = installerObjectInventory(inventory);
   const expected = present ? [...INSTALLER_INFRASTRUCTURE_OBJECTS].sort() : [];
   if (stableJson(objects) !== stableJson(expected))
@@ -2101,15 +2199,6 @@ function assertInstallerInfrastructure(
     ["executions|RI_FKey_check_upd", 17],
   ]);
   const internalTriggerSeen = new Set<string>();
-  const foreignKeyOid = String(
-    supplementalConstraintByIdentity.get(
-      "executions.executions_installation_id_fkey|f",
-    )?.constraint_oid ?? "",
-  );
-  if (!/^\d+$/.test(foreignKeyOid))
-    hold(
-      "installer FK constraint OID is unavailable for internal-trigger binding",
-    );
   for (const row of supplementalTriggers) {
     exactKeys(
       row,
@@ -2163,7 +2252,6 @@ function assertInstallerInfrastructure(
     }
     const key = `${String(row.table_name)}|${String(row.function_name)}`;
     const expectedEventBits = internalTriggerProfiles.get(key);
-    const parent = row.table_name === "installations";
     if (
       !expectedEventBits ||
       internalTriggerSeen.has(key) ||
@@ -2171,9 +2259,6 @@ function assertInstallerInfrastructure(
       row.function_identity_arguments !== "" ||
       row.enabled !== "O" ||
       row.event_bits !== expectedEventBits ||
-      !new RegExp(`^RI_ConstraintTrigger_${parent ? "a" : "c"}_[0-9]+$`).test(
-        String(row.name),
-      ) ||
       !/^\d+$/.test(String(row.function_oid)) ||
       !Array.isArray(row.update_of_columns) ||
       row.update_of_columns.length !== 0 ||
@@ -2194,6 +2279,158 @@ function assertInstallerInfrastructure(
     internalTriggerSeen.size !== 4
   )
     hold("installer application/internal trigger join coverage is incomplete");
+}
+
+function assertInternalTriggerConstraintBindings(
+  inventory: CompleteCatalogInventoryV2,
+  supplemental: SupplementalCatalogInventory,
+  rows: Array<Record<string, unknown>>,
+  present: boolean,
+): void {
+  if (!present) {
+    if (rows.length !== 0)
+      hold("empty installer schema has internal FK-trigger evidence");
+    return;
+  }
+  if (rows.length !== 4)
+    hold(
+      "internal trigger-to-FK relationship evidence is missing or incomplete",
+    );
+  const expected = new Map([
+    ["installations|RI_FKey_noaction_del|9", "installations"],
+    ["installations|RI_FKey_noaction_upd|17", "installations"],
+    ["executions|RI_FKey_check_ins|5", "executions"],
+    ["executions|RI_FKey_check_upd|17", "executions"],
+  ]);
+  const supplementalInternal = new Map(
+    supplemental.triggers
+      .filter((row) => row.schema === "slowlane_install" && row.internal)
+      .map((row) => [String(row.trigger_oid), row]),
+  );
+  const installerRelations = new Map(
+    supplemental.relations
+      .filter((row) => row.schema === "slowlane_install")
+      .map((row) => [`${row.schema}.${row.name}`, String(row.object_oid)]),
+  );
+  const seen = new Set<string>();
+  const triggerOids = new Set<string>();
+  let foreignKeyOid: string | null = null;
+  for (const row of rows) {
+    exactKeys(
+      row,
+      [
+        "trigger_oid",
+        "trigger_constraint_oid",
+        "function_oid",
+        "function_schema",
+        "function_name",
+        "event_bits",
+        "trigger_relation_oid",
+        "trigger_schema",
+        "trigger_table",
+        "constraint_oid",
+        "constraint_name",
+        "constraint_type",
+        "child_relation_oid",
+        "child_schema",
+        "child_table",
+        "child_columns",
+        "parent_relation_oid",
+        "parent_schema",
+        "parent_table",
+        "parent_columns",
+        "supporting_index_schema",
+        "supporting_index_relation_oid",
+        "supporting_index_name",
+        "supporting_index_oid",
+        "supporting_index_columns",
+      ],
+      "internal trigger FK relationship evidence",
+    );
+    const triggerOid = String(row.trigger_oid);
+    const trigger = supplementalInternal.get(triggerOid);
+    const table = String(row.trigger_table);
+    const functionName = String(row.function_name);
+    const key = `${table}|${functionName}|${String(row.event_bits)}`;
+    if (
+      !/^\d+$/.test(triggerOid) ||
+      triggerOids.has(triggerOid) ||
+      !trigger ||
+      !expected.has(key) ||
+      seen.has(key) ||
+      row.trigger_constraint_oid !== row.constraint_oid ||
+      !/^\d+$/.test(String(row.constraint_oid)) ||
+      !/^\d+$/.test(String(row.function_oid)) ||
+      row.function_schema !== "pg_catalog" ||
+      row.constraint_name !== "executions_installation_id_fkey" ||
+      row.constraint_type !== "f" ||
+      row.child_schema !== "slowlane_install" ||
+      row.child_table !== "executions" ||
+      row.child_relation_oid !==
+        installerRelations.get("slowlane_install.executions") ||
+      stableJson(row.child_columns) !== stableJson(["installation_id"]) ||
+      row.parent_schema !== "slowlane_install" ||
+      row.parent_table !== "installations" ||
+      row.parent_relation_oid !==
+        installerRelations.get("slowlane_install.installations") ||
+      stableJson(row.parent_columns) !== stableJson(["installation_id"]) ||
+      row.supporting_index_schema !== "slowlane_install" ||
+      row.supporting_index_name !== "installations_pkey" ||
+      row.supporting_index_oid !== row.supporting_index_relation_oid ||
+      row.supporting_index_relation_oid !==
+        installerRelations.get("slowlane_install.installations_pkey") ||
+      stableJson(row.supporting_index_columns) !==
+        stableJson(["installation_id"]) ||
+      row.trigger_schema !== "slowlane_install" ||
+      row.trigger_relation_oid !==
+        installerRelations.get(`slowlane_install.${table}`) ||
+      String(trigger.table_name) !== table ||
+      trigger.function_name !== functionName ||
+      trigger.function_oid !== row.function_oid ||
+      trigger.event_bits !== row.event_bits ||
+      trigger.internal !== true
+    )
+      hold(
+        "internal trigger does not join to the exact qualified bootstrap FK/index profile",
+      );
+    if (foreignKeyOid !== null && foreignKeyOid !== row.constraint_oid)
+      hold("internal FK trigger rows resolve to different constraints");
+    foreignKeyOid = String(row.constraint_oid);
+    triggerOids.add(triggerOid);
+    seen.add(key);
+  }
+  if (
+    seen.size !== expected.size ||
+    supplementalInternal.size !== expected.size
+  )
+    hold(
+      "internal FK trigger evidence does not cover every expected function/event pair",
+    );
+  const p2ForeignKey = inventory.sections.constraints.find(
+    (row) =>
+      row.schema === "slowlane_install" &&
+      row.name === "executions_installation_id_fkey" &&
+      row.kind === "f",
+  );
+  const supplementalForeignKey = supplemental.constraints.find(
+    (row) =>
+      row.schema === "slowlane_install" &&
+      row.name === "executions_installation_id_fkey" &&
+      row.kind === "f",
+  );
+  if (
+    !p2ForeignKey ||
+    !supplementalForeignKey ||
+    String(supplementalForeignKey.constraint_oid) !== foreignKeyOid ||
+    p2ForeignKey.table_name !== "executions" ||
+    stableJson(p2ForeignKey.columns) !== stableJson(["installation_id"]) ||
+    stableJson(p2ForeignKey.target_columns) !==
+      stableJson(["installation_id"]) ||
+    supplementalForeignKey.target !== "slowlane_install.installations"
+  )
+    hold(
+      "raw internal-trigger relationship does not match P2/supplemental FK identities",
+    );
 }
 
 function outsideInstallerSchema(
@@ -2514,6 +2751,7 @@ async function verifyTriggerProfile(
     snapshot.supplemental,
     true,
     expectedState,
+    snapshot.internalTriggerConstraints,
   );
   if (
     stableJson(rawTriggerState(snapshot.inventory)) !==
@@ -2761,6 +2999,7 @@ async function executeTruncateControls(input: {
     disabledSnapshot.supplemental,
     true,
     disabledState,
+    disabledSnapshot.internalTriggerConstraints,
   );
   if (
     stableJson(rawTriggerState(disabledSnapshot.inventory)) !==
@@ -3170,6 +3409,11 @@ export async function runCanonicalBootstrapFixture(input: {
       beforeDeadline,
     );
     await append(
+      "before/internal-trigger-constraints.raw.json",
+      baselineSnapshot.internalTriggerConstraints,
+      beforeDeadline,
+    );
+    await append(
       "before/original-ledger.json",
       originalLedgerArtifact(baselineSnapshot.originalLedger),
       beforeDeadline,
@@ -3231,6 +3475,11 @@ export async function runCanonicalBootstrapFixture(input: {
       bootstrapCaptureDeadline,
     );
     await append(
+      "bootstrap/internal-trigger-constraints.raw.json",
+      bootstrapSnapshot.internalTriggerConstraints,
+      bootstrapCaptureDeadline,
+    );
+    await append(
       "bootstrap/original-ledger.json",
       originalLedgerArtifact(bootstrapSnapshot.originalLedger),
       bootstrapCaptureDeadline,
@@ -3239,6 +3488,8 @@ export async function runCanonicalBootstrapFixture(input: {
       bootstrapSnapshot.inventory,
       bootstrapSnapshot.supplemental,
       true,
+      undefined,
+      bootstrapSnapshot.internalTriggerConstraints,
     );
     assertOutsideInstallerUnchanged(
       baselineSnapshot.inventory,
@@ -3282,6 +3533,8 @@ export async function runCanonicalBootstrapFixture(input: {
         triggers: bootstrapSnapshot.inventory.sections.triggers.filter(
           (row) => row.schema === "slowlane_install",
         ),
+        internalTriggerConstraintsRaw:
+          bootstrapSnapshot.internalTriggerConstraints,
       },
       bootstrapCaptureDeadline,
     );
@@ -3398,6 +3651,11 @@ export async function runCanonicalBootstrapFixture(input: {
       cleanupDeadlineAt,
     );
     await append(
+      "after-rollback/internal-trigger-constraints.raw.json",
+      afterRollback.internalTriggerConstraints,
+      cleanupDeadlineAt,
+    );
+    await append(
       "after-rollback/original-ledger.json",
       originalLedgerArtifact(afterRollback.originalLedger),
       cleanupDeadlineAt,
@@ -3407,6 +3665,8 @@ export async function runCanonicalBootstrapFixture(input: {
       afterRollback.inventory,
       afterRollback.supplemental,
       false,
+      undefined,
+      afterRollback.internalTriggerConstraints,
     );
     if (
       afterRollback.inventorySha256 !== baselineSnapshot.inventorySha256 ||
@@ -3480,6 +3740,11 @@ export async function runCanonicalBootstrapFixture(input: {
           cleanupDeadlineAt,
         );
         await append(
+          "after-rollback/internal-trigger-constraints.raw.json",
+          afterRollback.internalTriggerConstraints,
+          cleanupDeadlineAt,
+        );
+        await append(
           "after-rollback/original-ledger.json",
           originalLedgerArtifact(afterRollback.originalLedger),
           cleanupDeadlineAt,
@@ -3489,6 +3754,8 @@ export async function runCanonicalBootstrapFixture(input: {
           afterRollback.inventory,
           afterRollback.supplemental,
           false,
+          undefined,
+          afterRollback.internalTriggerConstraints,
         );
         progress.afterRollbackCaptured = true;
         await controller.rollbackOuter(cleanupDeadlineAt);
@@ -3522,6 +3789,11 @@ export async function runCanonicalBootstrapFixture(input: {
       afterRollbackCaptured: progress.afterRollbackCaptured,
       backendPid: progress.backendPid,
       transactionEvents: controller?.events ?? [],
+      sessionDiscard: controller?.discardStatus ?? {
+        attempted: false,
+        acknowledged: false,
+        errorName: null,
+      },
       terminalErrorName: errorName(terminalFailure),
       terminalSqlError: sanitizedSqlError(terminalFailure),
       cleanupErrorName: cleanupFailure ? errorName(cleanupFailure) : null,
@@ -3571,6 +3843,11 @@ export async function runCanonicalBootstrapFixture(input: {
     afterRollbackInventorySha256: finalSnapshot?.inventorySha256,
     afterRollbackSupplementalSha256: finalSnapshot?.supplementalSha256,
     transactionEvents: controller?.events ?? [],
+    sessionDiscard: controller?.discardStatus ?? {
+      attempted: false,
+      acknowledged: false,
+      errorName: null,
+    },
     artifacts,
     reviewed: false,
     rootRatified: false,

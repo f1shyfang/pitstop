@@ -708,10 +708,75 @@ function syntheticCatalog(bootstrap: boolean, disabled = false, drift = false) {
   return { inventory: { formatVersion: 2, sections }, supplemental };
 }
 
+function syntheticInternalTriggerConstraintEvidence(
+  bootstrap: boolean,
+  disabled = false,
+): Array<Record<string, unknown>> {
+  if (!bootstrap) return [];
+  const captured = syntheticCatalog(true, disabled).supplemental as {
+    relations: Array<Record<string, unknown>>;
+    constraints: Array<Record<string, unknown>>;
+    triggers: Array<Record<string, unknown>>;
+  };
+  const relations = new Map(
+    captured.relations.map((row) => [
+      `${row.schema}.${row.name}`,
+      String(row.object_oid),
+    ]),
+  );
+  const foreignKey = captured.constraints.find(
+    (row) => row.name === "executions_installation_id_fkey",
+  );
+  if (!foreignKey) throw new Error("synthetic fixture FK evidence missing");
+  return captured.triggers
+    .filter((row) => row.internal)
+    .map((row) => {
+      return {
+        trigger_oid: row.trigger_oid,
+        trigger_constraint_oid: String(foreignKey.constraint_oid),
+        function_oid: row.function_oid,
+        function_schema: row.function_schema,
+        function_name: row.function_name,
+        event_bits: row.event_bits,
+        trigger_relation_oid: relations.get(
+          `slowlane_install.${row.table_name}`,
+        ),
+        trigger_schema: "slowlane_install",
+        trigger_table: row.table_name,
+        constraint_oid: String(foreignKey.constraint_oid),
+        constraint_name: foreignKey.name,
+        constraint_type: foreignKey.kind,
+        child_relation_oid: relations.get("slowlane_install.executions"),
+        child_schema: "slowlane_install",
+        child_table: "executions",
+        child_columns: ["installation_id"],
+        parent_relation_oid: relations.get("slowlane_install.installations"),
+        parent_schema: "slowlane_install",
+        parent_table: "installations",
+        parent_columns: ["installation_id"],
+        supporting_index_schema: "slowlane_install",
+        supporting_index_relation_oid: relations.get(
+          "slowlane_install.installations_pkey",
+        ),
+        supporting_index_name: "installations_pkey",
+        supporting_index_oid: relations.get(
+          "slowlane_install.installations_pkey",
+        ),
+        supporting_index_columns: ["installation_id"],
+      };
+    });
+}
+
 type FakeScenario = {
   baselineDrift?: boolean;
   mutationCode?: string;
   expireWorkAfterMutation?: boolean;
+  hangAfterCancel?: boolean;
+  loseOuterRollbackAck?: boolean;
+  rejectDiscard?: boolean;
+  probeTerminalReuse?: boolean;
+  overlapCatalogCapture?: boolean;
+  triggerProofMutation?: "wrong-fk" | "wrong-columns" | "wrong-index";
   changePidAfterFirstDdl?: boolean;
   hangOnP2?: boolean;
   statementMsOverride?: number;
@@ -720,6 +785,7 @@ type FakeScenario = {
 function fakeSession(
   scenario: FakeScenario,
   onMutation: () => void = () => undefined,
+  afterDiscard: () => Promise<boolean> = async () => false,
 ) {
   const state = {
     bootstrap: false,
@@ -747,6 +813,9 @@ function fakeSession(
       | ((rows: Array<Record<string, unknown>>) => void)
       | null,
     failedMutation: false,
+    terminalReuseRejected: false,
+    overlapRejected: false,
+    overlapAttempted: false,
   };
   const query = (sql: string, parameters: readonly unknown[] = []) => {
     state.queries.push(sql);
@@ -789,6 +858,19 @@ function fakeSession(
           ];
         }
         if (sql.includes("FROM pg_stat_activity")) return [];
+        if (sql.includes("FROM pg_trigger t"))
+          return syntheticInternalTriggerConstraintEvidence(
+            state.bootstrap,
+            state.disabled,
+          ).map((row) => {
+            if (scenario.triggerProofMutation === "wrong-fk")
+              return { ...row, trigger_constraint_oid: "999999" };
+            if (scenario.triggerProofMutation === "wrong-columns")
+              return { ...row, parent_columns: ["wrong", "installation_id"] };
+            if (scenario.triggerProofMutation === "wrong-index")
+              return { ...row, supporting_index_oid: "999999" };
+            return row;
+          });
         if (
           sql === "SELECT synthetic canonical P2 inventory" ||
           sql === "SELECT synthetic supplemental catalog" ||
@@ -834,6 +916,10 @@ function fakeSession(
           state.execution = null;
           state.aborted = false;
           state.savepoints = [];
+          if (scenario.loseOuterRollbackAck && state.ddl.length > 0)
+            throw Object.assign(new Error("rollback acknowledgment lost"), {
+              code: "08007",
+            });
           return [];
         }
         if (
@@ -930,10 +1016,17 @@ function fakeSession(
         state.discarded = true;
       },
       async discard() {
+        if (scenario.probeTerminalReuse)
+          state.terminalReuseRejected = await afterDiscard();
+        if (scenario.rejectDiscard)
+          throw Object.assign(new Error("discard was not acknowledged"), {
+            name: "SyntheticDiscardFailure",
+          });
         state.discarded = true;
       },
       cancelCurrent() {
         state.cancelled = true;
+        if (scenario.hangAfterCancel) return;
         state.pendingResolve?.([]);
         state.pendingResolve = null;
       },
@@ -971,7 +1064,20 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
   let fakeNow = Date.now();
   const dateNow = vi.spyOn(Date, "now").mockImplementation(() => fakeNow);
   let expireWork = () => undefined;
-  const fake = fakeSession(scenario, () => expireWork());
+  let savedCaptureQuery: ((sql: string) => Promise<unknown[]>) | null = null;
+  const fake = fakeSession(
+    scenario,
+    () => expireWork(),
+    async () => {
+      if (!savedCaptureQuery) return false;
+      try {
+        await savedCaptureQuery("SELECT synthetic post-terminal reuse probe");
+        return false;
+      } catch {
+        return true;
+      }
+    },
+  );
   const baseline = syntheticCatalog(false, false, scenario.baselineDrift);
   const baselineOriginalHash = sha256(stableJson(EMPTY_LEDGER));
   const artifacts = new Map<string, string>();
@@ -1068,6 +1174,22 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
       captureCompleteCatalog: async (
         queryFn: (sql: string) => Promise<unknown[]>,
       ) => {
+        savedCaptureQuery = queryFn;
+        if (scenario.overlapCatalogCapture && !fake.state.overlapAttempted) {
+          fake.state.overlapAttempted = true;
+          const overlap = await Promise.allSettled([
+            queryFn("SELECT synthetic canonical P2 inventory"),
+            queryFn("SELECT synthetic overlapping catalog query"),
+          ]);
+          fake.state.overlapRejected = overlap.some(
+            (result) =>
+              result.status === "rejected" &&
+              /overlapping session operations/.test(String(result.reason)),
+          );
+          if (!fake.state.overlapRejected)
+            throw new Error("controller did not reject overlapping queries");
+          throw new Error("synthetic overlap rejection observed");
+        }
         await queryFn("SELECT synthetic canonical P2 inventory");
         return syntheticCatalog(
           fake.state.bootstrap,
@@ -1150,6 +1272,9 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
     expect(run.state.discarded).toBe(true);
     expect(run.state.queries.some((sql) => /^TRUNCATE\b/.test(sql))).toBe(true);
     expect(run.state.queriesAttemptedInAbortedTransaction).toEqual([]);
+    expect(
+      run.artifacts.has("bootstrap/internal-trigger-constraints.raw.json"),
+    ).toBe(true);
     const terminal = JSON.parse(
       run.artifacts.get("attempt.json") ?? "null",
     ) as Record<string, unknown>;
@@ -1220,6 +1345,88 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
     expect(run.state.ddl).toHaveLength(0);
     expect(run.artifacts.has("failure.json")).toBe(true);
   });
+
+  it("reports an uncooperative cancellation with acknowledged shutdown only", async () => {
+    const run = await runSyntheticOrchestrator({
+      hangOnP2: true,
+      hangAfterCancel: true,
+      statementMsOverride: 15,
+    });
+    expect(run.error).toBeInstanceOf(Error);
+    expect(run.state.cancelled).toBe(true);
+    expect(run.state.discarded).toBe(true);
+    const failure = JSON.parse(
+      run.artifacts.get("failure.json") ?? "null",
+    ) as Record<string, unknown>;
+    expect(failure.outerRollbackAcknowledged).toBe(false);
+    expect(failure.sessionDiscard).toEqual({
+      attempted: true,
+      acknowledged: true,
+      errorName: null,
+    });
+  });
+
+  it("does not claim shutdown when discard is rejected", async () => {
+    const run = await runSyntheticOrchestrator({ rejectDiscard: true });
+    expect(run.error).toBeInstanceOf(Error);
+    expect(run.state.discarded).toBe(false);
+    const failure = JSON.parse(
+      run.artifacts.get("failure.json") ?? "null",
+    ) as Record<string, unknown>;
+    expect(failure.sessionDiscard).toEqual({
+      attempted: true,
+      acknowledged: false,
+      errorName: "SyntheticDiscardFailure",
+    });
+  });
+
+  it("rejects controller reuse after terminal rollback before SQL dispatch", async () => {
+    const run = await runSyntheticOrchestrator({ probeTerminalReuse: true });
+    if (!run.result) throw run.error;
+    expect(run.state.terminalReuseRejected).toBe(true);
+    expect(run.state.queries).not.toContain(
+      "SELECT synthetic post-terminal reuse probe",
+    );
+    expect(run.state.discarded).toBe(true);
+  });
+
+  it("rejects a real overlapping capture query before any DDL", async () => {
+    const run = await runSyntheticOrchestrator({
+      overlapCatalogCapture: true,
+    });
+    expect(run.error).toBeInstanceOf(Error);
+    expect(run.state.overlapAttempted).toBe(true);
+    expect(run.state.overlapRejected).toBe(true);
+    expect(run.state.ddl).toHaveLength(0);
+    expect(run.state.queries.some((sql) => /^CREATE\b/.test(sql))).toBe(false);
+  });
+
+  it("keeps lost outer ROLLBACK acknowledgement in HOLD without inferring cleanup", async () => {
+    const run = await runSyntheticOrchestrator({
+      mutationCode: "23503",
+      loseOuterRollbackAck: true,
+    });
+    expect(run.error).toBeInstanceOf(Error);
+    const failure = JSON.parse(
+      run.artifacts.get("failure.json") ?? "null",
+    ) as Record<string, unknown>;
+    expect(failure.outerRollbackAcknowledged).toBe(false);
+    expect(failure.sessionDiscard).toMatchObject({ acknowledged: true });
+    expect(run.state.queries).toContain("ROLLBACK");
+  });
+
+  it.each(["wrong-fk", "wrong-columns", "wrong-index"] as const)(
+    "fails closed on tampered internal FK relationship evidence (%s)",
+    async (triggerProofMutation) => {
+      const run = await runSyntheticOrchestrator({ triggerProofMutation });
+      expect(run.error).toBeInstanceOf(Error);
+      expect(run.state.ddl).toEqual(INSTALLER_BOOTSTRAP_DDL);
+      expect(
+        run.state.queries.some((sql) => sql.startsWith("INSERT INTO")),
+      ).toBe(false);
+      expect(run.artifacts.has("failure.json")).toBe(true);
+    },
+  );
 });
 
 it("rejects a write-once artifact collision", async () => {
