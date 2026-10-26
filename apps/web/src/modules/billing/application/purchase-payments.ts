@@ -229,6 +229,45 @@ export async function reservePurchaseIntentOnAppTx(input: {
       "Purchase binding does not match the persisted Provisioning order",
     );
 
+  type IntentRow = {
+    id: string;
+    operation_id: string;
+    workspace_id: string;
+    initiator_user_id: string;
+    order_id: string;
+    amount_minor: string;
+    currency: string;
+    state: PurchaseEvidence["state"];
+    paid_minor: string;
+    authorized_minor: string;
+    authorization_expires_at: Date | string | null;
+    refunded_minor: string;
+    evidence_version: number;
+    provider: string | null;
+    provider_payment_id: string | null;
+    updated_at: Date | string;
+  };
+  const toEvidence = (row: IntentRow, replay: boolean) => ({
+    operationId: row.operation_id,
+    workspaceId: row.workspace_id,
+    orderId: row.order_id,
+    amountMinor: row.amount_minor,
+    currency: row.currency,
+    initiatorUserId: row.initiator_user_id,
+    evidenceId: row.id,
+    version: row.evidence_version,
+    state: row.state,
+    paidMinor: row.paid_minor,
+    authorizedMinor: row.authorized_minor,
+    authorizationExpiresAt: row.authorization_expires_at
+      ? new Date(row.authorization_expires_at).toISOString()
+      : null,
+    refundedMinor: row.refunded_minor,
+    provider: row.provider ?? "stripe",
+    providerPaymentId: row.provider_payment_id,
+    observedAt: new Date(row.updated_at).toISOString(),
+    replay,
+  });
   const priorRows = await input.tx.execute(sql`
     select id,operation_id,workspace_id,initiator_user_id,order_id,amount_minor::text,
       currency,state,paid_minor::text,authorized_minor::text,authorization_expires_at,
@@ -241,26 +280,7 @@ export async function reservePurchaseIntentOnAppTx(input: {
     Array.isArray(priorRows)
       ? priorRows
       : ((priorRows as { rows?: unknown[] }).rows ?? [])
-  )[0] as
-    | {
-        id: string;
-        operation_id: string;
-        workspace_id: string;
-        initiator_user_id: string;
-        order_id: string;
-        amount_minor: string;
-        currency: string;
-        state: PurchaseEvidence["state"];
-        paid_minor: string;
-        authorized_minor: string;
-        authorization_expires_at: Date | string | null;
-        refunded_minor: string;
-        evidence_version: number;
-        provider: string | null;
-        provider_payment_id: string | null;
-        updated_at: Date | string;
-      }
-    | undefined;
+  )[0] as IntentRow | undefined;
   if (prior) {
     if (
       prior.operation_id !== input.binding.operationId ||
@@ -274,27 +294,7 @@ export async function reservePurchaseIntentOnAppTx(input: {
         "IDEMPOTENCY_CONFLICT",
         "Purchase operation or order is already bound to different immutable terms",
       );
-    return {
-      operationId: prior.operation_id,
-      workspaceId: prior.workspace_id,
-      orderId: prior.order_id,
-      amountMinor: prior.amount_minor,
-      currency: prior.currency,
-      initiatorUserId: prior.initiator_user_id,
-      evidenceId: prior.id,
-      version: prior.evidence_version,
-      state: prior.state,
-      paidMinor: prior.paid_minor,
-      authorizedMinor: prior.authorized_minor,
-      authorizationExpiresAt: prior.authorization_expires_at
-        ? new Date(prior.authorization_expires_at).toISOString()
-        : null,
-      refundedMinor: prior.refunded_minor,
-      provider: prior.provider ?? "stripe",
-      providerPaymentId: prior.provider_payment_id,
-      observedAt: new Date(prior.updated_at).toISOString(),
-      replay: true as const,
-    };
+    return toEvidence(prior, true);
   }
 
   const insertedRows = await input.tx.execute(sql`
@@ -303,19 +303,43 @@ export async function reservePurchaseIntentOnAppTx(input: {
     values(${input.binding.operationId},${context.workspaceId},${context.actorId},
       ${input.binding.orderId},${input.binding.amountMinor},${input.binding.currency},
       'pending',${`purchase:${input.binding.operationId}`})
-    returning id,operation_id
+    on conflict do nothing returning id,operation_id
   `);
   const inserted = (
     Array.isArray(insertedRows)
       ? insertedRows
       : ((insertedRows as { rows?: unknown[] }).rows ?? [])
   )[0] as { id: string; operation_id: string } | undefined;
-  if (!inserted)
+  if (!inserted) {
+    const racedRows = await input.tx.execute(sql`
+      select id,operation_id,workspace_id,initiator_user_id,order_id,amount_minor::text,
+        currency,state,paid_minor::text,authorized_minor::text,authorization_expires_at,
+        refunded_minor::text,evidence_version,provider,provider_payment_id,updated_at
+      from billing_purchase_payments
+      where operation_id=${input.binding.operationId} or order_id=${input.binding.orderId}
+      order by operation_id for update
+    `);
+    const raced = (
+      Array.isArray(racedRows)
+        ? racedRows
+        : ((racedRows as { rows?: unknown[] }).rows ?? [])
+    )[0] as IntentRow | undefined;
+    if (
+      raced &&
+      raced.operation_id === input.binding.operationId &&
+      raced.workspace_id === context.workspaceId &&
+      raced.initiator_user_id === context.actorId &&
+      raced.order_id === input.binding.orderId &&
+      raced.amount_minor === input.binding.amountMinor &&
+      raced.currency === input.binding.currency
+    )
+      return toEvidence(raced, true);
     throw new BillingError(
       "IDEMPOTENCY_CONFLICT",
-      "Purchase intent could not be reserved",
+      "Purchase intent could not be reserved with the same immutable binding",
       true,
     );
+  }
   await input.tx.execute(sql`
     insert into billing_provider_outbox(kind,effect_key,payload,state)
     values('purchase_checkout_create',${`purchase:${input.binding.operationId}`},
