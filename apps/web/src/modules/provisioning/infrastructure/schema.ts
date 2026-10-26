@@ -15,7 +15,7 @@ import {
 	varchar,
 } from "drizzle-orm/pg-core";
 
-const fulfillmentState = pgEnum("provisioning_fulfillment_state", [
+export const fulfillmentState = pgEnum("provisioning_fulfillment_state", [
 	"pending",
 	"submitted",
 	"accepted",
@@ -24,19 +24,19 @@ const fulfillmentState = pgEnum("provisioning_fulfillment_state", [
 	"rejected",
 	"expired",
 ]);
-const paymentState = pgEnum("provisioning_payment_state", [
+export const paymentState = pgEnum("provisioning_payment_state", [
 	"pending",
 	"confirmed",
 	"failed",
 	"refund_pending",
 	"refunded",
 ]);
-const recoveryState = pgEnum("provisioning_recovery_state", [
+export const recoveryState = pgEnum("provisioning_recovery_state", [
 	"clear",
 	"confirmation_pending",
 	"reconciliation_required",
 ]);
-const platform = pgEnum("provisioning_platform", ["tiktok", "instagram"]);
+export const platform = pgEnum("provisioning_platform", ["tiktok", "instagram"]);
 
 export const provisioningOffers = pgTable(
 	"provisioning_offers",
