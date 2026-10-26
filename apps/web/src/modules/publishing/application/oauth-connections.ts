@@ -38,6 +38,11 @@ export type OAuthConnectionDependencies = Readonly<{
   keyring: KeyringPort | null;
   protocol(provider: ProviderName): ConnectionProtocolPort;
   redirectUri(workspaceId: string, provider: ProviderName): string;
+  resolveStateBinding(stateHash: string): Promise<{
+    workspaceId: string;
+    actorUserId: string;
+    provider: string;
+  } | null>;
   now?: () => Date;
 }>;
 
@@ -155,7 +160,7 @@ export function createOAuthConnectionService(
     return dependencies.withOwner(actor, workspaceId, async (tx, context) => {
       const repository = new PublishingRepository(tx, context.workspaceId);
       const current = await repository.getOAuthFlow(flow.id);
-      if (!current || current.status !== "exchanging")
+      if (current?.status !== "exchanging")
         throw new PublishingError(
           "CONFLICT",
           "OAuth callback is no longer active.",
@@ -240,7 +245,6 @@ export function createOAuthConnectionService(
 
   async function callback(
     actor: Actor,
-    workspaceId: string,
     rawProvider: string,
     input: { state: string; code: string },
   ) {
@@ -257,6 +261,14 @@ export function createOAuthConnectionService(
         "OAuth callback is invalid.",
       );
     const stateHash = createHash("sha256").update(input.state).digest("hex");
+    const binding = await dependencies.resolveStateBinding(stateHash);
+    if (
+      !binding ||
+      binding.actorUserId !== actor.userId ||
+      binding.provider !== provider
+    )
+      throw new PublishingError("NOT_FOUND", "OAuth request was not found.");
+    const workspaceId = binding.workspaceId;
     const claim = await dependencies.withOwner(
       actor,
       workspaceId,
@@ -348,12 +360,7 @@ export function createOAuthConnectionService(
     );
   }
 
-  async function deny(
-    actor: Actor,
-    workspaceId: string,
-    rawProvider: string,
-    state: string,
-  ) {
+  async function deny(actor: Actor, rawProvider: string, state: string) {
     const provider = requireProvider(rawProvider);
     const { billing } = requiredPorts(dependencies);
     if (state.length < 20 || state.length > 256)
@@ -362,6 +369,14 @@ export function createOAuthConnectionService(
         "OAuth callback is invalid.",
       );
     const stateHash = createHash("sha256").update(state).digest("hex");
+    const binding = await dependencies.resolveStateBinding(stateHash);
+    if (
+      !binding ||
+      binding.actorUserId !== actor.userId ||
+      binding.provider !== provider
+    )
+      throw new PublishingError("NOT_FOUND", "OAuth request was not found.");
+    const workspaceId = binding.workspaceId;
     return dependencies.withOwner(actor, workspaceId, async (tx, context) => {
       const repository = new PublishingRepository(tx, context.workspaceId);
       const flow = await repository.findOAuthFlow(stateHash);
