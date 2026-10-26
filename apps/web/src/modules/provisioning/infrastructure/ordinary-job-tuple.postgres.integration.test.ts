@@ -1,13 +1,14 @@
-import { createHash } from "node:crypto";
-import { isIP } from "node:net";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { AppDb } from "@/lib/db";
+import type { AppDb, AppTx } from "@/lib/db";
 import { serviceCapabilityForCli, withServiceWorkspaceMutation } from "@/lib/jobs/service";
 import * as schema from "@/lib/db/schema";
+import type { Actor } from "@/lib/auth/actor";
+import { transferOwnershipWithDb } from "@/modules/identity/application/workspaces";
 import { createDrizzleProvisioningRunnerStore } from "./drizzle-provisioning-repository";
 import { provisioningEvents, provisioningOperations, provisioningOrders, provisioningOutbox } from "./schema";
 
@@ -51,12 +52,15 @@ const migrationHashes: Record<(typeof migrationFiles)[number], string> = {
 	"0005_planning.sql": "82dafd3a773dd14958eb24aae26a77ea2d84d2995b9533884d4b61e42fbb3330",
 	"0006_creative.sql": "562c2567c80495fbc30f1d9efdc524bcb0c11c191b8f2b45ce6e6516a4fbb749",
 	"0007_publishing.sql": "563edd02a52003ee51b11684d19d4467d041a9268564fe73775cd111744d06ef",
-	"0008_advertising.sql": "2322a57c46b5374630af7df3dab9190f196158e3b0b65436180e479e69d9114f4",
+	"0008_advertising.sql": "2322a57c46b5374630af7df3dab9190f1961581b0b65436180e479e69d9114f4",
 	"0009_performance.sql": "fd28627e0d25685eb0539aacbb710c74dc213c17c4e39ebf3ce3530bce0b68b3",
 	"0010_billing.sql": "a52acf0071196059101dbe33790f8f296f9aca9677fa8bd0148226b66bbe01ce",
 	"0011_provisioning.sql": "6a0656d3a7eb66df3e1650cc1e4d7875947b2d3beff4c78cdb9943f0027428fe",
 	"0012_billing_resource_allocation_workspace_id_unique.sql": "643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de",
 };
+const pinnedAppPackageHash = "d42e78212babc789fdf35946161f50d7b68ce971ad56864188b0a27d0b38aeb8";
+const pinnedLockHash = "3f7c6d67da7167c530b3a3e769bcd7c54e8ae84b21243bb4e876f5a55a20e3cd";
+const pinnedRunnerSourceHash = "dcf8c48eaadf73e7747fbf67ee8d4acd4bd1e34e881ebf38aaa08744f27abaa7";
 
 type NativeConfig = {
 	url: string;
@@ -89,24 +93,23 @@ function parseNativeConfig(input: {
 	} catch {
 		throw new Error("Native provisioning target URL is invalid");
 	}
-	const cidrAddress = input.serverCidr.split("/")[0] ?? "";
 	const serverPort = Number(input.serverPort);
 	if (
 		!["postgres:", "postgresql:"].includes(url.protocol) ||
 		url.hostname !== "127.0.0.1" ||
 		url.port !== "55432" ||
 		url.pathname !== `/${nativeTargetName}` ||
-		decodeURIComponent(url.username) !== "slowlane_test" ||
+		url.username !== "slowlane_test" ||
 		url.password !== "" ||
 		url.search !== "" ||
 		url.hash !== "" ||
 		!/^[1-9][0-9]*$/.test(input.databaseOid) ||
 		!Number.isSafeInteger(Number(input.databaseOid)) ||
-		isIP(cidrAddress) !== 4 ||
-		input.serverCidr !== `${cidrAddress}/32` ||
+		! /^(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\/32$/.test(input.serverCidr) ||
 		!Number.isSafeInteger(serverPort) ||
 		serverPort < 1 ||
 		serverPort > 65_535 ||
+		String(serverPort) !== input.serverPort ||
 		input.postmasterStart.length < 10 ||
 		input.postmasterStart.length > 64
 	)
@@ -134,6 +137,8 @@ describe("ordinary provisioning native target guard", () => {
 		expect(() => parseNativeConfig({ ...common, url: `${common.url}?sslmode=disable` })).toThrow();
 		expect(() => parseNativeConfig({ ...common, url: common.url.replace(nativeTargetName, "postgres") })).toThrow();
 		expect(() => parseNativeConfig({ ...common, serverCidr: "127.0.0.1" })).toThrow();
+		expect(() => parseNativeConfig({ ...common, serverCidr: "127.0.0.1/32/32" })).toThrow();
+		expect(() => parseNativeConfig({ ...common, serverPort: "055432" })).toThrow();
 	});
 });
 
@@ -142,15 +147,24 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 	() => {
 		let admin: ReturnType<typeof postgres> | undefined;
 		let client: ReturnType<typeof postgres> | undefined;
+		let observer: ReturnType<typeof postgres> | undefined;
 		let database: ReturnType<typeof drizzle<typeof schema>> | undefined;
 		let runner: ReturnType<typeof createDrizzleProvisioningRunnerStore> | undefined;
 		let capability: ReturnType<typeof serviceCapabilityForCli> | undefined;
 		let schemaCreated = false;
-		const testSchema = `ordinary_tuple_${crypto.randomUUID().replaceAll("-", "")}`;
+		let workDeadline = 0;
+		let cleanupDeadline = 0;
+		const ownedBackendPids = new Map<string, { pid: number; backendStart: string }>();
+		const barrierReleases = new Set<() => void>();
+		const ownedTasks: Promise<unknown>[] = [];
+		const testSchema = `ordinary_tuple_${randomUUID().replaceAll("-", "")}`;
 		const ownerId = "10000000-0000-4000-8000-000000000001";
 		const workspaceId = "20000000-0000-4000-8000-000000000001";
 		const secondWorkspaceId = "20000000-0000-4000-8000-000000000002";
 		const offerId = "50000000-0000-4000-8000-000000000001";
+		const serviceApplicationName = `ordinary-tuple-${testSchema.slice(-10)}`;
+		const observerApplicationName = `ordinary-observer-${testSchema.slice(-10)}`;
+		const adminApplicationName = `ordinary-admin-${testSchema.slice(-10)}`;
 		let idCounter = 10;
 		const outbound = vi.fn(() => {
 			throw new Error("Provider and external HTTP calls are forbidden in this fixture");
@@ -166,9 +180,128 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			return database;
 		}
 
+		function remainingWork(label: string): void {
+			if (!workDeadline || Date.now() >= workDeadline)
+				throw new Error(`Native whole-work deadline expired before ${label}`);
+		}
+
+		function guardedSql<T extends (...args: any[]) => any>(sqlClient: T): T {
+			return new Proxy(sqlClient, {
+				apply(target, thisArg, args) {
+					remainingWork("PostgreSQL query dispatch");
+					return Reflect.apply(target, thisArg, args);
+				},
+				get(target, key, receiver) {
+					const value = Reflect.get(target, key, receiver) as unknown;
+					if (typeof value !== "function") return value;
+					return (...args: unknown[]) => {
+						remainingWork(`PostgreSQL ${String(key)} dispatch`);
+						if (key === "begin" && typeof args[0] === "function") {
+							const callback = args[0] as (tx: T) => unknown;
+						args[0] = (tx: T) => callback(guardedSql(tx));
+						}
+						return Reflect.apply(value, target, args);
+					};
+				},
+			}) as T;
+		}
+
 		function currentClient() {
 			if (!client) throw new Error("Guarded native client is not initialized");
-			return client;
+			return guardedSql(client);
+		}
+
+		function makeOwnedClient(applicationName: string) {
+			const config = parseNativeConfig({
+				url: nativeUrl, databaseOid: nativeOid, optIn: nativeOptIn,
+				serverCidr: nativeServerCidr, serverPort: nativeServerPort,
+				postmasterStart: nativePostmasterStart,
+			});
+			return postgres(config.url, {
+				max: 1, prepare: false, connect_timeout: 10,
+				connection: { search_path: testSchema, application_name: applicationName, statement_timeout: 15_000, lock_timeout: 3_000 },
+				onnotice: () => {},
+			});
+		}
+
+		async function trackOwnedBackend(handle: ReturnType<typeof postgres>, name: string) {
+			const [row] = await guardedSql(handle)`
+				select pg_backend_pid() as pid,backend_start::text as backend_start,
+					current_database() as database_name,session_user,current_user,application_name,
+					inet_server_addr()::cidr::text as server_cidr,inet_server_port() as server_port,
+					pg_postmaster_start_time()::text as postmaster_start
+				from pg_stat_activity where pid=pg_backend_pid()
+			`;
+			if (
+				row?.database_name !== nativeTargetName || row.session_user !== "slowlane_test" ||
+				row.current_user !== "slowlane_test" || row.application_name !== name || row.server_cidr !== nativeServerCidr ||
+				row.server_port !== Number(nativeServerPort) || row.postmaster_start !== nativePostmasterStart
+			)
+				throw new Error("Owned native backend identity changed");
+			ownedBackendPids.set(name, { pid: Number(row.pid), backendStart: row.backend_start });
+			return Number(row.pid);
+		}
+
+		async function waitForBlockingQuery(
+			applicationName: string,
+			blockerPid: number,
+			workerPid: number,
+			relation: string,
+		): Promise<void> {
+			if (!observer) throw new Error("Owned observer connection is unavailable");
+			const deadline = Math.min(workDeadline, Date.now() + 30_000);
+			const owned = ownedBackendPids.get(applicationName);
+			if (!owned) throw new Error("Blocked worker PID was not recorded as owned");
+			while (Date.now() < deadline) {
+				const [row] = await guardedSql(observer)`
+					select pid,backend_start::text as backend_start,wait_event_type,query,pg_blocking_pids(pid) as blockers
+					from pg_stat_activity where pid=${workerPid} and application_name=${applicationName}
+				`;
+				if (
+					row?.wait_event_type === "Lock" &&
+					row.backend_start === owned.backendStart &&
+					row.blockers.some((pid: number | string) => Number(pid) === blockerPid) &&
+					row.query.toLowerCase().includes(relation.toLowerCase())
+				)
+					return;
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+			throw new Error(`Owned backend was not observed blocked on ${relation}`);
+		}
+
+		async function verifyAdminStillOwned(): Promise<void> {
+			if (!admin) throw new Error("Owned native admin connection is unavailable");
+			if (!cleanupDeadline || Date.now() >= cleanupDeadline)
+				throw new Error("Native cleanup deadline expired before ownership recheck");
+			const expected = ownedBackendPids.get(adminApplicationName);
+			if (!expected) throw new Error("Native admin PID ownership was not recorded");
+			const [row] = await admin`
+				select pg_backend_pid() as pid,backend_start::text as backend_start,current_database() as database_name,
+					session_user,current_user,pg_get_userbyid(d.datdba) as database_owner,
+					inet_server_addr()::cidr::text as server_cidr,inet_server_port() as server_port,
+					pg_postmaster_start_time()::text as postmaster_start,application_name
+				from pg_stat_activity a cross join pg_database d where d.datname=current_database() and a.pid=pg_backend_pid()
+			`;
+			if (
+				Number(row?.pid) !== expected.pid || row.backend_start !== expected.backendStart ||
+				row.database_name !== nativeTargetName || row.session_user !== "slowlane_test" ||
+				row.current_user !== "slowlane_test" || row.database_owner !== "slowlane_test" ||
+				row.server_cidr !== nativeServerCidr || row.server_port !== Number(nativeServerPort) ||
+				row.postmaster_start !== nativePostmasterStart || row.application_name !== adminApplicationName
+			)
+				throw new Error("Refusing cleanup after owned native target identity changed");
+		}
+
+		async function assertNotBlockedByOwnedPid(applicationName: string, blockerPid: number, workerPid: number): Promise<void> {
+			if (!observer) throw new Error("Owned observer connection is unavailable");
+			const owned = ownedBackendPids.get(applicationName);
+			if (!owned) throw new Error("Worker PID was not recorded as owned");
+			const [row] = await guardedSql(observer)`
+				select backend_start::text as backend_start,wait_event_type,pg_blocking_pids(pid) as blockers
+				from pg_stat_activity where pid=${workerPid} and application_name=${applicationName}
+			`;
+			if (!row || row.backend_start !== owned.backendStart || row.blockers.some((pid: number | string) => Number(pid) === blockerPid))
+				throw new Error("Invalid tuple result requested a foreign Event lock");
 		}
 
 		async function seedOrder(input: {
@@ -194,7 +327,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const namespace = input.namespace ?? (topic.startsWith("provisioning.supplier.") ? "supplier" : "purchase-payment");
 			const kind = input.kind ?? (topic.startsWith("provisioning.supplier.") ? "submit" : "checkout");
 			const eventId = newId();
-			const payload = input.payload ?? {
+			const payload = Object.hasOwn(input, "payload") && input.payload !== undefined ? input.payload : {
 				orderId: localOrder,
 				operationId,
 				nextOperationId: newId(),
@@ -252,6 +385,21 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 		}
 
 		beforeAll(async () => {
+			workDeadline = Date.now() + 180_000;
+			if (process.version !== "v24.22.1")
+				throw new Error("Ordinary tuple native fixture requires pinned Node v24.22.1");
+			const appPackage = await readFile(new URL("../../../../package.json", import.meta.url));
+			const workspaceLock = await readFile(new URL("../../../../../../pnpm-lock.yaml", import.meta.url));
+			const runnerSource = await readFile(new URL("./drizzle-provisioning-repository.ts", import.meta.url));
+			const pinnedPnpm = JSON.parse(await readFile("/workspace/slowlane-toolchain/node_modules/pnpm/package.json", "utf8")) as { version?: string };
+			if (
+				createHash("sha256").update(appPackage).digest("hex") !== pinnedAppPackageHash ||
+				createHash("sha256").update(workspaceLock).digest("hex") !== pinnedLockHash ||
+				createHash("sha256").update(runnerSource).digest("hex") !== pinnedRunnerSourceHash ||
+				JSON.parse(appPackage.toString("utf8")).packageManager !== "pnpm@12.14.0" ||
+				pinnedPnpm.version !== "12.14.0"
+			)
+				throw new Error("Ordinary tuple dependency or package-manager pins changed");
 			const config = parseNativeConfig({
 				url: nativeUrl,
 				databaseOid: nativeOid,
@@ -268,15 +416,17 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			}));
 			admin = postgres(config.url, {
 				max: 1, prepare: false, connect_timeout: 10,
-				connection: { application_name: "ordinary-tuple-guard", statement_timeout: 10_000, lock_timeout: 3_000 },
+				connection: { application_name: adminApplicationName, statement_timeout: 10_000, lock_timeout: 3_000 },
 				onnotice: () => {},
 			});
+			await trackOwnedBackend(admin, adminApplicationName);
+			remainingWork("native target identity query");
 			const [target] = await admin`
 				select current_database() as database_name,d.oid::text as database_oid,
 					session_user as session_user,current_user as current_user,
 					pg_get_userbyid(d.datdba) as database_owner,
-					current_setting('server_version_num')::int as version_num,
-					inet_server_addr()::text as server_address,inet_server_port() as server_port,
+				current_setting('server_version_num')::int as version_num,
+				inet_server_addr()::cidr::text as server_cidr,inet_server_port() as server_port,
 					pg_postmaster_start_time()::text as postmaster_start
 				from pg_database d where d.datname=current_database()
 			`;
@@ -284,25 +434,52 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				target?.database_name !== nativeTargetName || target.database_oid !== config.databaseOid ||
 				target.session_user !== "slowlane_test" || target.current_user !== "slowlane_test" ||
 				target.database_owner !== "slowlane_test" || target.version_num !== 180006 ||
-				`${target.server_address}/32` !== config.serverCidr || target.server_port !== config.serverPort ||
+				target.server_cidr !== config.serverCidr || target.server_port !== config.serverPort ||
 				target.postmaster_start !== config.postmasterStart
 			)
 				throw new Error("Native server, database, postmaster, role, or owner identity changed");
+			remainingWork("native target profile query");
+			const [profile] = await admin`
+				select
+					(select count(*)::int from pg_class c join pg_namespace n on n.oid=c.relnamespace
+					 where n.nspname not in ('pg_catalog','information_schema','public') and n.nspname not like 'pg_toast%'
+					 and c.relkind in ('r','p','v','m','S','f')) as user_relation_count,
+					(select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+					 where n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg_toast%') as user_function_count,
+					(select count(*)::int from pg_type t join pg_namespace n on n.oid=t.typnamespace
+					 where n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg_toast%'
+					 and t.typtype in ('e','d','c')) as user_type_count,
+					(select count(*)::int from pg_namespace n where n.nspname not in ('pg_catalog','information_schema','public')
+					 and n.nspname not like 'pg_toast%') as user_schema_count
+			`;
+			if (profile?.user_relation_count !== 0 || profile.user_function_count !== 0 || profile.user_type_count !== 0 || profile.user_schema_count !== 0)
+				throw new Error("Native target database does not have the reviewed fresh profile");
+			remainingWork("owned schema creation");
 			await admin.unsafe(`create schema "${testSchema}"`);
 			schemaCreated = true;
+			remainingWork("owned schema profile query");
 			const [emptyProfile] = await admin`
-				select count(*)::int as relation_count from pg_class c
-				join pg_namespace n on n.oid=c.relnamespace
-				where n.nspname=${testSchema} and c.relkind in ('r','p','v','m','S','f')
+				select
+					(select count(*)::int from pg_class c join pg_namespace n on n.oid=c.relnamespace
+					 where n.nspname=${testSchema} and c.relkind in ('r','p','v','m','S','f')) as relation_count,
+					(select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname=${testSchema}) as function_count,
+					(select count(*)::int from pg_type t join pg_namespace n on n.oid=t.typnamespace where n.nspname=${testSchema} and t.typtype in ('e','d','c')) as user_type_count
 			`;
-			if (emptyProfile?.relation_count !== 0)
+			if (emptyProfile?.relation_count !== 0 || emptyProfile.function_count !== 0 || emptyProfile.user_type_count !== 0)
 				throw new Error("Newly owned native schema was not empty before canonical migrations");
 			client = postgres(config.url, {
 				max: 4, prepare: false, connect_timeout: 10,
-				connection: { search_path: testSchema, application_name: `ordinary-tuple-${testSchema.slice(-10)}`, statement_timeout: 15_000, lock_timeout: 3_000 },
+				connection: { search_path: testSchema, application_name: serviceApplicationName, statement_timeout: 15_000, lock_timeout: 3_000 },
 				onnotice: () => {},
 			});
-			database = drizzle(client, { schema });
+			observer = postgres(config.url, {
+				max: 1, prepare: false, connect_timeout: 10,
+				connection: { application_name: observerApplicationName, statement_timeout: 15_000, lock_timeout: 3_000 },
+				onnotice: () => {},
+			});
+			await trackOwnedBackend(client, serviceApplicationName);
+			await trackOwnedBackend(observer, observerApplicationName);
+			database = drizzle(guardedSql(client), { schema });
 			binding.database = database as unknown as AppDb;
 			for (const [file, canonical] of migrationTexts) {
 				let migration = canonical;
@@ -326,9 +503,9 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 
 		afterAll(async () => {
 			const cleanupErrors: unknown[] = [];
-			const deadline = Date.now() + 20_000;
+			cleanupDeadline = Date.now() + 20_000;
 			const close = async (action: () => Promise<unknown>) => {
-				if (Date.now() >= deadline) throw new Error("Native cleanup deadline expired before next operation");
+				if (Date.now() >= cleanupDeadline) throw new Error("Native cleanup deadline expired before next operation");
 				await action();
 			};
 			try {
@@ -336,12 +513,22 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			} catch (error) {
 				cleanupErrors.push(error);
 			} finally {
+				for (const release of barrierReleases) release();
 				vi.unstubAllGlobals();
 				vi.unstubAllEnvs();
 				binding.database = undefined;
+				try {
+					await close(() => Promise.allSettled(ownedTasks));
+				} catch (error) { cleanupErrors.push(error); }
 				for (const action of [
 					async () => { if (client) await close(() => client!.end({ timeout: 5 })); },
-					async () => { if (admin && schemaCreated) await close(() => admin!.unsafe(`drop schema if exists "${testSchema}" cascade`)); },
+					async () => { if (observer) await close(() => observer!.end({ timeout: 5 })); },
+					async () => {
+						if (admin && schemaCreated) {
+							await close(() => verifyAdminStillOwned());
+							await close(() => admin!.unsafe(`drop schema "${testSchema}" cascade`));
+						}
+					},
 					async () => { if (admin) await close(() => admin!.end({ timeout: 5 })); },
 				]) {
 					try { await action(); } catch (error) { cleanupErrors.push(error); }
@@ -351,7 +538,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			if (cleanupErrors.length > 1) throw new AggregateError(cleanupErrors, "Native tuple assertion or cleanup failed");
 		});
 
-		it("claims valid work past eleven unchanged foreign-operation candidates and accepts a genuine same-operation result", async () => {
+		it("claims valid work past eleven unchanged foreign-operation candidates and accepts ordinary success transitions", async () => {
 			const invalidOrder = newId();
 			await currentClient()`
 				insert into provisioning_orders (id,workspace_id,creator_actor_id,offer_id,offer_version,quote_price_minor,currency,quote_snapshot)
@@ -382,7 +569,21 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const job = await claimStore.claimNext({ workerId: "ordinary-native-worker", leaseMilliseconds: 30_000 });
 			expect(job).toMatchObject({ id: expect.any(String), orderId: valid.orderId, operationId: valid.operationId, kind: "payment.reserve" });
 			if (!job) throw new Error("valid job behind invalid tuple prefix was not claimed");
-			await claimStore.markUnknown(job, "transport");
+			if (job?.kind !== "payment.reserve") throw new Error("reservation route was not claimed");
+			await claimStore.recordPaymentReservation(job, {
+				authorizationRef: "native-reservation-auth",
+				expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+				evidenceRef: "native-reservation-evidence",
+			});
+			const submit = await claimStore.claimNext({ workerId: "ordinary-native-supplier-worker", leaseMilliseconds: 30_000 });
+			if (submit?.kind !== "supplier.submit" || submit.operationId !== valid.operationId)
+				throw new Error("reservation did not queue its ordinary supplier submit");
+			await claimStore.recordSupplierOutcome(submit, {
+				operationId: submit.operationId,
+				status: "accepted",
+				externalReference: "native-supplier-reference",
+				sourceVersion: "10",
+			});
 			const after = await currentDb().select().from(provisioningOutbox).where(inArray(provisioningOutbox.eventId, invalidOutboxes));
 			expect(after).toEqual(before);
 			expect(await currentDb().select().from(provisioningOperations).where(inArray(provisioningOperations.operationId, foreignOperationIds))).toEqual(beforeForeignOperations);
@@ -392,14 +593,270 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			expect(outbound).not.toHaveBeenCalled();
 		});
 
+		it("revalidates an Order tuple changed by a separately observed fixture lock race", async () => {
+			const tuple = await seedOrder({ createdAt: new Date(Date.now() - 5_000).toISOString() });
+			const blockerName = `ordinary-order-fixture-${randomUUID().slice(0, 8)}`;
+			const blocker = makeOwnedClient(blockerName);
+			const blockerPid = await trackOwnedBackend(blocker, blockerName);
+			const servicePid = await trackOwnedBackend(currentClient(), serviceApplicationName);
+			let signalLocked!: () => void;
+			let allowCorruption!: () => void;
+			const locked = new Promise<void>((resolve) => { signalLocked = resolve; });
+			const gate = new Promise<void>((resolve) => { allowCorruption = resolve; });
+			barrierReleases.add(allowCorruption);
+			const fixtureTransaction = guardedSql(blocker).begin(async (tx) => {
+				await tx`select id from provisioning_orders where id=${tuple.orderId} for update`;
+				signalLocked();
+				await gate;
+				await tx`update provisioning_outbox set topic='provisioning.payment.capture_lookup' where event_id=${tuple.eventId}`;
+			});
+			ownedTasks.push(fixtureTransaction);
+			await locked;
+			const claimTask = (runner ?? await createRunner()).claimNext({ workerId: "ordinary-order-race-worker", leaseMilliseconds: 30_000 });
+			ownedTasks.push(claimTask);
+			try {
+				await waitForBlockingQuery(serviceApplicationName, blockerPid, servicePid, "provisioning_orders");
+				allowCorruption();
+				barrierReleases.delete(allowCorruption);
+				await expect(claimTask).resolves.toBeNull();
+				await fixtureTransaction;
+				const baseline = {
+					order: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId)),
+					operation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId)),
+					outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId)),
+				};
+				expect(baseline.outbox[0]?.topic).toBe("provisioning.payment.capture_lookup");
+				expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId))).toEqual(baseline.order);
+				expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId))).toEqual(baseline.operation);
+				expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId))).toEqual(baseline.outbox);
+			} finally {
+				allowCorruption();
+				barrierReleases.delete(allowCorruption);
+				await Promise.allSettled([fixtureTransaction, claimTask]);
+				await blocker.end({ timeout: 5 });
+			}
+		});
+
+		it("waits behind the genuine Identity ownership transfer before rejecting stale service ownership", async () => {
+			const tuple = await seedOrder({ createdAt: new Date(Date.now() - 5_000).toISOString() });
+			const successorId = newId();
+			await currentClient()`insert into users (id,email,clerk_user_id) values (${successorId},${`tuple-successor-${successorId}@example.invalid`},${`tuple-successor-${successorId}`})`;
+			await currentClient()`insert into identity_memberships (id,workspace_id,user_id) values (${newId()},${workspaceId},${successorId})`;
+			const actor = { userId: ownerId, clerkUserId: "ordinary-tuple-owner", sessionId: "ordinary-tuple-transfer" } as unknown as Actor;
+			const transferApp = `ordinary-identity-transfer-${randomUUID().slice(0, 8)}`;
+			const transferClient = makeOwnedClient(transferApp);
+			const transferPid = await trackOwnedBackend(transferClient, transferApp);
+			const transferDb = drizzle(guardedSql(transferClient), { schema }) as unknown as AppDb;
+			let signalWorkspaceLocked!: () => void;
+			let allowTransferCommit!: () => void;
+			const workspaceLocked = new Promise<void>((resolve) => { signalWorkspaceLocked = resolve; });
+			const gate = new Promise<void>((resolve) => { allowTransferCommit = resolve; });
+			barrierReleases.add(allowTransferCommit);
+			let signaled = false;
+			const gatedTransferDb = new Proxy(transferDb, {
+				get(target, property) {
+					if (property === "transaction")
+						return (callback: (tx: AppTx) => Promise<unknown>) => transferDb.transaction(async (tx) => {
+							const wrapped = new Proxy(tx, {
+								get(txTarget, txProperty) {
+									const value = Reflect.get(txTarget, txProperty, txTarget) as unknown;
+									if (txProperty === "execute") return async (...args: unknown[]) => {
+										const result = await Reflect.apply(value as (...values: unknown[]) => unknown, txTarget, args);
+										if (!signaled) { signaled = true; signalWorkspaceLocked(); await gate; }
+										return result;
+									};
+									return typeof value === "function" ? value.bind(txTarget) : value;
+									},
+								});
+								return callback(wrapped as AppTx);
+							});
+					return Reflect.get(target, property);
+				},
+			}) as AppDb;
+			const transferTask = transferOwnershipWithDb(gatedTransferDb, actor, workspaceId, successorId, 1);
+			ownedTasks.push(transferTask);
+			const claimStore = runner ?? await createRunner();
+			const servicePid = await trackOwnedBackend(currentClient(), serviceApplicationName);
+			let claimTask: Promise<unknown> | undefined;
+			try {
+				await workspaceLocked;
+				const before = {
+					order: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId)),
+					operation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId)),
+					outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId)),
+				};
+				claimTask = claimStore.claimNext({ workerId: "ordinary-identity-race-worker", leaseMilliseconds: 30_000 });
+				ownedTasks.push(claimTask);
+				await waitForBlockingQuery(serviceApplicationName, transferPid, servicePid, "identity_workspaces");
+				allowTransferCommit();
+				barrierReleases.delete(allowTransferCommit);
+				await transferTask;
+				await expect(claimTask).resolves.toBeNull();
+				expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId))).toEqual(before.order);
+				expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId))).toEqual(before.operation);
+				expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId))).toEqual(before.outbox);
+			} finally {
+				allowTransferCommit();
+				barrierReleases.delete(allowTransferCommit);
+				if (claimTask) await Promise.allSettled([claimTask]);
+				await Promise.allSettled([transferTask]);
+				await transferClient.end({ timeout: 5 });
+			}
+		});
+
+		it("rejects a foreign Event tuple while its row is locked without waiting for that row", async () => {
+			const foreign = await seedOrder({ workspaceId: secondWorkspaceId, kind: "submit", namespace: "supplier", topic: "provisioning.supplier.submit", noOutbox: true });
+			const local = await seedOrder({ kind: "submit", namespace: "supplier", topic: "provisioning.supplier.submit", createdAt: new Date(Date.now() - 5_000).toISOString() });
+			const claimStore = runner ?? await createRunner();
+			const job = await claimStore.claimNext({ workerId: "ordinary-event-lock-worker", leaseMilliseconds: 30_000 });
+			if (job?.kind !== "supplier.submit" || job.operationId !== local.operationId)
+				throw new Error("foreign Event lock control did not claim its local supplier tuple");
+			const eventId = `${local.operationId}:rejected`;
+			await currentClient()`insert into provisioning_events (provider_namespace,event_id,payload_digest,sanitized_payload,operation_id,processing_status) values ('supplier',${eventId},'foreign-lock-digest','{}'::jsonb,${foreign.operationId},'processed')`;
+			await currentClient()`update provisioning_outbox set payload=${JSON.stringify({ operationId: foreign.operationId })}::jsonb where id=${job.id}`;
+			const before = {
+				localOrder: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId)),
+				foreignOrder: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, foreign.orderId)),
+				localOperation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId)),
+				foreignOperation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, foreign.operationId)),
+				outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, job.id)),
+				event: await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.eventId, eventId)),
+			};
+			const blockerName = `ordinary-event-blocker-${randomUUID().slice(0, 8)}`;
+			const blocker = makeOwnedClient(blockerName);
+			const blockerPid = await trackOwnedBackend(blocker, blockerName);
+			let lockedEvent!: () => void;
+			let releaseEvent!: () => void;
+			const lockReady = new Promise<void>((resolve) => { lockedEvent = resolve; });
+			const gate = new Promise<void>((resolve) => { releaseEvent = resolve; });
+			barrierReleases.add(releaseEvent);
+			const lockTask = guardedSql(blocker).begin(async (tx) => {
+				await tx`select id from provisioning_events where provider_namespace='supplier' and event_id=${eventId} for update`;
+				lockedEvent();
+				await gate;
+			});
+			ownedTasks.push(lockTask);
+			await lockReady;
+			const servicePid = await trackOwnedBackend(currentClient(), serviceApplicationName);
+			const outcome = claimStore.recordSupplierOutcome(job, { operationId: local.operationId, status: "rejected" });
+			ownedTasks.push(outcome);
+			try {
+				await expect(outcome).rejects.toThrow();
+				await assertNotBlockedByOwnedPid(serviceApplicationName, blockerPid, servicePid);
+				expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId))).toEqual(before.localOrder);
+				expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, foreign.orderId))).toEqual(before.foreignOrder);
+				expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId))).toEqual(before.localOperation);
+				expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, foreign.operationId))).toEqual(before.foreignOperation);
+				expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, job.id))).toEqual(before.outbox);
+				expect(await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.eventId, eventId))).toEqual(before.event);
+			} finally {
+				releaseEvent();
+				barrierReleases.delete(releaseEvent);
+				await Promise.allSettled([lockTask, outcome]);
+				await blocker.end({ timeout: 5 });
+			}
+		});
+
+		it("denies a corrupted local tuple without waiting for its foreign operation lock", async () => {
+			const foreign = await seedOrder({ workspaceId: secondWorkspaceId, kind: "submit", namespace: "supplier", topic: "provisioning.supplier.submit", noOutbox: true });
+			const local = await seedOrder({ kind: "submit", namespace: "supplier", topic: "provisioning.supplier.submit", createdAt: new Date(Date.now() - 5_000).toISOString() });
+			const claimStore = runner ?? await createRunner();
+			const job = await claimStore.claimNext({ workerId: "ordinary-operation-lock-worker", leaseMilliseconds: 30_000 });
+			if (job?.kind !== "supplier.submit" || job.operationId !== local.operationId)
+				throw new Error("foreign operation lock control did not claim its local supplier tuple");
+			await currentClient()`update provisioning_outbox set payload=${JSON.stringify({ operationId: foreign.operationId })}::jsonb where id=${job.id}`;
+			const before = {
+				localOrder: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId)),
+				foreignOrder: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, foreign.orderId)),
+				localOperation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId)),
+				foreignOperation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, foreign.operationId)),
+				outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, job.id)),
+			};
+			const blockerName = `ordinary-operation-blocker-${randomUUID().slice(0, 8)}`;
+			const blocker = makeOwnedClient(blockerName);
+			const blockerPid = await trackOwnedBackend(blocker, blockerName);
+			let lockedOperation!: () => void;
+			let releaseOperation!: () => void;
+			const lockReady = new Promise<void>((resolve) => { lockedOperation = resolve; });
+			const gate = new Promise<void>((resolve) => { releaseOperation = resolve; });
+			barrierReleases.add(releaseOperation);
+			const lockTask = guardedSql(blocker).begin(async (tx) => {
+				await tx`select id from provisioning_operations where operation_id=${foreign.operationId} for update`;
+				lockedOperation();
+				await gate;
+			});
+			ownedTasks.push(lockTask);
+			await lockReady;
+			const servicePid = await trackOwnedBackend(currentClient(), serviceApplicationName);
+			const outcome = claimStore.recordSupplierOutcome(job, { operationId: local.operationId, status: "rejected" });
+			ownedTasks.push(outcome);
+			try {
+				await expect(outcome).rejects.toThrow();
+				await assertNotBlockedByOwnedPid(serviceApplicationName, blockerPid, servicePid);
+				expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId))).toEqual(before.localOrder);
+				expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, foreign.orderId))).toEqual(before.foreignOrder);
+				expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId))).toEqual(before.localOperation);
+				expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, foreign.operationId))).toEqual(before.foreignOperation);
+				expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, job.id))).toEqual(before.outbox);
+			} finally {
+				releaseOperation();
+				barrierReleases.delete(releaseOperation);
+				await Promise.allSettled([lockTask, outcome]);
+				await blocker.end({ timeout: 5 });
+			}
+		});
+
+		it("rejects a forged foreign outbox locator before waiting for its row lock", async () => {
+			const local = await seedOrder({ noOutbox: true });
+			const foreign = await seedOrder({ workspaceId: secondWorkspaceId, createdAt: new Date(Date.now() - 5_000).toISOString() });
+			const claimStore = runner ?? await createRunner();
+			const claimed = await claimStore.claimNext({ workerId: "ordinary-outbox-lock-worker", leaseMilliseconds: 30_000 });
+			if (claimed?.kind !== "payment.reserve" || claimed.operationId !== foreign.operationId)
+				throw new Error("foreign outbox lock control did not claim its genuine foreign job");
+			const blockerName = `ordinary-outbox-blocker-${randomUUID().slice(0, 8)}`;
+			const blocker = makeOwnedClient(blockerName);
+			const blockerPid = await trackOwnedBackend(blocker, blockerName);
+			let lockedOutbox!: () => void;
+			let releaseOutbox!: () => void;
+			const lockReady = new Promise<void>((resolve) => { lockedOutbox = resolve; });
+			const gate = new Promise<void>((resolve) => { releaseOutbox = resolve; });
+			barrierReleases.add(releaseOutbox);
+			const lockTask = guardedSql(blocker).begin(async (tx) => {
+				await tx`select id from provisioning_outbox where id=${claimed.id} for update`;
+				lockedOutbox();
+				await gate;
+			});
+			ownedTasks.push(lockTask);
+			await lockReady;
+			const servicePid = await trackOwnedBackend(currentClient(), serviceApplicationName);
+			const forged = { ...claimed, operationId: local.operationId };
+			const outcome = claimStore.recordPaymentReservation(forged as never, {
+				authorizationRef: "forged-outbox-auth", expiresAt: new Date(Date.now() + 86_400_000).toISOString(), evidenceRef: "forged-outbox-evidence",
+			});
+			ownedTasks.push(outcome);
+			try {
+				await expect(outcome).rejects.toThrow();
+				await assertNotBlockedByOwnedPid(serviceApplicationName, blockerPid, servicePid);
+				expect((await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId)))[0]?.id).toBe(local.orderId);
+				expect((await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId)))[0]?.dispatchStatus).toBe("queued");
+				expect((await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, claimed.id)))[0]?.status).toBe("leased");
+			} finally {
+				releaseOutbox();
+				barrierReleases.delete(releaseOutbox);
+				await Promise.allSettled([lockTask, outcome]);
+				await blocker.end({ timeout: 5 });
+			}
+		});
+
 		it.each([
 			["payment lookup", "provisioning.payment.lookup", "checkout", "purchase-payment", "payment.lookup"],
 			["payment cancellation", "provisioning.payment.cancel_or_refund", "refund", "purchase-payment", "payment.cancel_or_refund"],
 			["payment cancellation lookup", "provisioning.payment.cancel_lookup", "refund", "purchase-payment", "payment.cancel_lookup"],
 			["payment capture", "provisioning.payment.capture", "handoff", "purchase-payment", "payment.capture"],
 			["supplier lookup", "provisioning.supplier.lookup", "submit", "supplier", "supplier.lookup"],
+			["supplier submission", "provisioning.supplier.submit", "submit", "supplier", "supplier.submit"],
 			["supplier cancellation", "provisioning.supplier.cancel", "cancel", "supplier", "supplier.cancel"],
-		] as const)("claims the valid %s route and records its unknown result through the genuine store", async (label, topic, kind, namespace, expectedKind) => {
+		] as const)("claims the valid %s route and records its success result through the genuine store", async (label, topic, kind, namespace, expectedKind) => {
 			const routeOrderId = newId();
 			const routeOperationId = newId();
 			const payload: Record<string, unknown> = { orderId: routeOrderId, operationId: routeOperationId };
@@ -434,20 +891,275 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const job = await claimStore.claimNext({ workerId: `route-worker-${label}`.slice(0, 128), leaseMilliseconds: 30_000 });
 			if (!job || job.kind !== expectedKind || job.operationId !== tuple.operationId)
 				throw new Error(`valid ${label} route was not claimed`);
-			if (job.kind === "payment.cancel_or_refund" || job.kind === "payment.cancel_lookup")
-				await claimStore.recordPaymentCancellation(job, { status: "unknown", paymentState: "failed" });
-			else
-				await claimStore.markUnknown(job, "transport");
+			if (job.kind === "payment.lookup") {
+				await claimStore.recordPaymentReservation(job, {
+					authorizationRef: `route-auth-${label}`,
+					expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+					evidenceRef: `route-evidence-${label}`,
+				});
+				if (job.kind === "payment.lookup") {
+					const submit = await claimStore.claimNext({ workerId: `route-followup-${label}`.slice(0, 128), leaseMilliseconds: 30_000 });
+					if (submit?.kind !== "supplier.submit" || submit.orderId !== tuple.orderId)
+						throw new Error("payment lookup success did not produce its paired supplier submit");
+					await claimStore.recordSupplierOutcome(submit, {
+						operationId: submit.operationId,
+						status: "accepted",
+						externalReference: `route-followup-supplier-${label}`,
+						sourceVersion: "10",
+					});
+				}
+			} else if (job.kind === "payment.cancel_or_refund" || job.kind === "payment.cancel_lookup") {
+				await claimStore.recordPaymentCancellation(job, { status: "confirmed", paymentState: "failed", evidenceRef: `route-evidence-${label}` });
+			} else if (job.kind === "payment.capture") {
+				await claimStore.recordPaymentCapture(job, { status: "confirmed", evidenceRef: `route-capture-${label}` });
+			} else {
+				await claimStore.recordSupplierOutcome(job, {
+					operationId: job.operationId,
+					status: job.kind === "supplier.cancel" ? "cancelled" : "accepted",
+					externalReference: `route-supplier-${label}`,
+					sourceVersion: "10",
+				});
+			}
 			const [outbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, job.id));
-			expect(outbox?.topic).toBe(
-				topic === "provisioning.payment.capture" ? "provisioning.payment.capture_lookup"
-					: topic === "provisioning.payment.cancel_or_refund" || topic === "provisioning.payment.cancel_lookup" ? "provisioning.payment.cancel_lookup"
-						: topic === "provisioning.supplier.cancel" ? "provisioning.supplier.lookup"
-							: topic,
-			);
-			if (topic === "provisioning.payment.capture")
-				await expect(claimStore.claimNext({ workerId: "ordinary-native-capture-lookup", leaseMilliseconds: 30_000 })).resolves.toBeNull();
+			const [operation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId));
+			expect(outbox?.status).toBe("delivered");
+			expect(operation?.dispatchStatus).toBe("confirmed");
 			expect(outbound).not.toHaveBeenCalled();
+		});
+
+		it("uses the guarded definite-failure reservation result path", async () => {
+			const tuple = await seedOrder({ createdAt: new Date(Date.now() - 5_000).toISOString() });
+			const claimStore = runner ?? await createRunner();
+			const job = await claimStore.claimNext({ workerId: "ordinary-definite-failure", leaseMilliseconds: 30_000 });
+			if (job?.kind !== "payment.reserve" || job.operationId !== tuple.operationId)
+				throw new Error("definite-failure reservation was not claimed");
+			await claimStore.markDefiniteFailure(job, "payment_rejected");
+			const [operation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId));
+			const [outbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId));
+			expect(operation?.dispatchStatus).toBe("failed");
+			expect(outbox?.status).toBe("dead_letter");
+		});
+
+		it("keeps the dedicated capture_lookup transition outside ordinary claim discovery", async () => {
+			const orderId = newId();
+			const operationId = newId();
+			const evidenceId = newId();
+			const tuple = await seedOrder({
+				id: orderId, operationId, kind: "handoff", namespace: "purchase-payment", topic: "provisioning.payment.capture",
+				billingAuthorizationRef: "capture-lookup-auth",
+				payload: { orderId, operationId, supplierEvidenceRef: "capture-lookup-evidence", supplierEvidenceId: evidenceId },
+				createdAt: new Date(Date.now() - 5_000).toISOString(),
+			});
+			await currentClient()`update provisioning_orders set fulfillment_state='fulfilled' where id=${tuple.orderId}`;
+			await currentClient()`insert into provisioning_units (supplier_id,external_unit_id,offer_id,platform,state,source_evidence_ref,origin_workspace_id,origin_order_id) values ('ordinary-tuple-supplier',${`capture-lookup-unit-${evidenceId}`},${offerId},'tiktok','delivered','capture-lookup-evidence',${workspaceId},${tuple.orderId})`;
+			const claimStore = runner ?? await createRunner();
+			const job = await claimStore.claimNext({ workerId: "ordinary-capture-lookup-worker", leaseMilliseconds: 30_000 });
+			if (job?.kind !== "payment.capture" || job.operationId !== tuple.operationId)
+				throw new Error("ordinary capture was not claimed before lookup exclusion check");
+			await claimStore.recordPaymentCapture(job, { status: "unknown" });
+			await currentClient()`update provisioning_outbox set status='pending',lease_owner=null,lease_until=null,next_attempt_at=now() where event_id=${tuple.eventId}`;
+			const before = {
+				order: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId)),
+				operation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId)),
+				outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId)),
+			};
+			expect(before.outbox[0]?.topic).toBe("provisioning.payment.capture_lookup");
+			await expect(claimStore.claimNext({ workerId: "ordinary-capture-lookup-must-skip", leaseMilliseconds: 30_000 })).resolves.toBeNull();
+			expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId))).toEqual(before.order);
+			expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId))).toEqual(before.operation);
+			expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId))).toEqual(before.outbox);
+		});
+
+		it("preserves same-operation supplier repeat, stale-version, higher-version, and digest-quarantine behavior", async () => {
+			const tuple = await seedOrder({
+				kind: "submit", namespace: "supplier", topic: "provisioning.supplier.lookup",
+				externalReference: "native-supplier-reference", createdAt: new Date(Date.now() - 5_000).toISOString(),
+			});
+			await currentClient()`update provisioning_operations set dispatch_status='unknown' where operation_id=${tuple.operationId}`;
+			const claimStore = runner ?? await createRunner();
+			const claimLookup = async () => {
+				await currentClient()`update provisioning_outbox set status='pending',lease_owner=null,lease_until=null,next_attempt_at=now() where event_id=${tuple.eventId}`;
+				await currentClient()`update provisioning_operations set dispatch_status='unknown',lease_owner=null,lease_until=null where operation_id=${tuple.operationId}`;
+				const job = await claimStore.claimNext({ workerId: "ordinary-supplier-control", leaseMilliseconds: 30_000 });
+				if (job?.kind !== "supplier.lookup" || job.operationId !== tuple.operationId)
+					throw new Error("same-operation supplier lookup control was not claimed");
+				return job;
+			};
+			const first = await claimLookup();
+			const version10 = { operationId: tuple.operationId, status: "accepted" as const, externalReference: "native-supplier-reference", sourceVersion: "10" };
+			await claimStore.recordSupplierOutcome(first, version10);
+			const event10Id = `${tuple.operationId}:10`;
+			const [version10Event] = await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.eventId, event10Id));
+			expect(version10Event?.operationId).toBe(tuple.operationId);
+			expect(version10Event?.processingStatus).toBe("processed");
+			const duplicate = await claimLookup();
+			await claimStore.recordSupplierOutcome(duplicate, version10);
+			expect((await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.eventId, event10Id)))[0]?.processingStatus).toBe("processed");
+			const stale = await claimLookup();
+			await claimStore.recordSupplierOutcome(stale, { ...version10, sourceVersion: "9" });
+			expect((await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.eventId, `${tuple.operationId}:9`)))[0]?.processingStatus).toBe("quarantined");
+			const higher = await claimLookup();
+			await claimStore.recordSupplierOutcome(higher, { ...version10, sourceVersion: "12" });
+			expect((await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.eventId, `${tuple.operationId}:12`)))[0]?.processingStatus).toBe("processed");
+			const conflict = await claimLookup();
+			await claimStore.recordSupplierOutcome(conflict, { ...version10, sourceVersion: "12", status: "rejected" });
+			const [quarantined] = await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.eventId, `${tuple.operationId}:12`));
+			expect(quarantined?.operationId).toBe(tuple.operationId);
+			expect(quarantined?.processingStatus).toBe("quarantined");
+			expect(outbound).not.toHaveBeenCalled();
+		});
+
+		it("claims and finishes at MAX-1 while leaving every unincrementable MAX counter unchanged", async () => {
+			const base = Date.now() - 30_000;
+			const nearLimit = await seedOrder({ createdAt: new Date(base).toISOString() });
+			await currentClient()`update provisioning_operations set fence_version=2147483646 where operation_id=${nearLimit.operationId}`;
+			const invalid: Array<{ orderId: string; operationId: string; eventId: string; dimension: string }> = [];
+			for (const dimension of ["fence", "operation attempts", "outbox attempts"]) {
+				const tuple = await seedOrder({ createdAt: new Date(base + 1).toISOString() });
+				if (dimension === "fence") await currentClient()`update provisioning_operations set fence_version=2147483647 where operation_id=${tuple.operationId}`;
+				if (dimension === "operation attempts") await currentClient()`update provisioning_operations set attempts=2147483647 where operation_id=${tuple.operationId}`;
+				if (dimension === "outbox attempts") await currentClient()`update provisioning_outbox set attempts=2147483647 where event_id=${tuple.eventId}`;
+				invalid.push({ ...tuple, dimension });
+			}
+			const invalidOutboxBefore = await currentDb().select().from(provisioningOutbox).where(inArray(provisioningOutbox.eventId, invalid.map((tuple) => tuple.eventId)));
+			const invalidOperationsBefore = await currentDb().select().from(provisioningOperations).where(inArray(provisioningOperations.operationId, invalid.map((tuple) => tuple.operationId)));
+			const claimStore = runner ?? await createRunner();
+			const job = await claimStore.claimNext({ workerId: "ordinary-counter-boundary", leaseMilliseconds: 30_000 });
+			if (job?.kind !== "payment.reserve" || job.operationId !== nearLimit.operationId)
+				throw new Error("MAX-1 candidate was not claimed ahead of unincrementable rows");
+			expect(job.fenceVersion).toBe(2_147_483_647);
+			await claimStore.recordPaymentReservation(job, {
+				authorizationRef: "native-max-fence-auth",
+				expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+				evidenceRef: "native-max-fence-evidence",
+			});
+			const [finished] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, nearLimit.operationId));
+			expect(finished?.fenceVersion).toBe(2_147_483_647);
+			expect(finished?.dispatchStatus).toBe("confirmed");
+			expect(await currentDb().select().from(provisioningOutbox).where(inArray(provisioningOutbox.eventId, invalid.map((tuple) => tuple.eventId)))).toEqual(invalidOutboxBefore);
+			expect(await currentDb().select().from(provisioningOperations).where(inArray(provisioningOperations.operationId, invalid.map((tuple) => tuple.operationId)))).toEqual(invalidOperationsBefore);
+		});
+
+		it.each([
+			["null JSON", null, undefined, undefined, undefined],
+			["primitive JSON", 7, undefined, undefined, undefined],
+			["missing operationId", {}, undefined, undefined, undefined],
+			["non-string operationId", { operationId: 7 }, undefined, undefined, undefined],
+			["malformed UUID text", { operationId: "not-a-uuid" }, undefined, undefined, undefined],
+			["nonexistent operation", (orderId: string, _operationId: string) => ({ orderId, operationId: newId(), nextOperationId: newId() }), undefined, undefined, undefined],
+			["conflicting optional orderId", (orderId: string, operationId: string) => ({ orderId: newId(), operationId, nextOperationId: newId() }), undefined, undefined, undefined],
+			["null optional orderId", (orderId: string, operationId: string) => ({ orderId: null, operationId, nextOperationId: newId() }), undefined, undefined, undefined],
+			["wrong operation kind", undefined, "refund", undefined, undefined],
+			["wrong namespace", undefined, undefined, "supplier", undefined],
+			["unsupported generation", undefined, undefined, undefined, 2],
+		] as const)("skips malformed or mismatched tuple: %s", async (_label, payloadValue, kind, namespace, generation) => {
+			const tuple = await seedOrder({
+				createdAt: new Date(Date.now() - 10_000).toISOString(),
+				kind: kind as string | undefined,
+				namespace: namespace as string | undefined,
+				payload: typeof payloadValue === "function" ? undefined : payloadValue,
+			});
+			if (generation !== undefined)
+				await currentClient()`update provisioning_operations set generation=${generation} where operation_id=${tuple.operationId}`;
+			if (typeof payloadValue === "function") {
+				const [row] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId));
+				await currentClient()`update provisioning_outbox set payload=${JSON.stringify(payloadValue(tuple.orderId, tuple.operationId))}::jsonb where id=${row!.id}`;
+			}
+			const [beforeOrder] = await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId));
+			const [beforeOperation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId));
+			const [beforeOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId));
+			const result = await (runner ?? await createRunner()).claimNext({ workerId: `malformed-${_label}`.slice(0, 128), leaseMilliseconds: 30_000 });
+			expect(result?.id).not.toBe(beforeOutbox?.id);
+			expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId))).toEqual([beforeOrder]);
+			expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId))).toEqual([beforeOperation]);
+			expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId))).toEqual([beforeOutbox]);
+		});
+
+		it.each([
+			["capture evidence prerequisites", "provisioning.payment.capture", "handoff", "purchase-payment", null, {}],
+			["supplier submit offer and authorization prerequisites", "provisioning.supplier.submit", "submit", "supplier", null, {}],
+			["supplier cancel external reference prerequisite", "provisioning.supplier.cancel", "cancel", "supplier", null, undefined],
+		] as const)("skips missing route mapping prerequisite: %s", async (_label, topic, kind, namespace, billingAuthorizationRef, quoteSnapshot) => {
+			const tuple = await seedOrder({
+				topic, kind, namespace,
+				billingAuthorizationRef,
+				quoteSnapshot: quoteSnapshot ?? undefined,
+				createdAt: new Date(Date.now() - 5_000).toISOString(),
+			});
+			const [beforeOrder] = await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId));
+			const [beforeOperation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId));
+			const [beforeOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId));
+			const result = await (runner ?? await createRunner()).claimNext({ workerId: `map-prerequisite-${_label}`.slice(0, 128), leaseMilliseconds: 30_000 });
+			expect(result?.id).not.toBe(beforeOutbox?.id);
+			expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId))).toEqual([beforeOrder]);
+			expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId))).toEqual([beforeOperation]);
+			expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId))).toEqual([beforeOutbox]);
+		});
+
+		it("rejects stale result locators, family, fence and derived variants without mutation, then rolls back partial success", async () => {
+			const tuple = await seedOrder({ createdAt: new Date(Date.now() - 5_000).toISOString() });
+			const claimStore = runner ?? await createRunner();
+			const job = await claimStore.claimNext({ workerId: "ordinary-result-fence", leaseMilliseconds: 30_000 });
+			if (job?.kind !== "payment.reserve" || job.operationId !== tuple.operationId)
+				throw new Error("result-fencing target was not claimed");
+			const rows = async () => ({
+				order: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId)),
+				operation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId)),
+				outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId)),
+				events: await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.operationId, tuple.operationId)),
+			});
+			const baseline = await rows();
+			const result = { authorizationRef: "rollback-auth", expiresAt: new Date(Date.now() + 86_400_000).toISOString(), evidenceRef: "rollback-evidence" };
+			const malformed = [
+				{ ...job, id: "not-a-uuid" },
+				{ ...job, workspaceId: secondWorkspaceId },
+				{ ...job, orderId: newId() },
+				{ ...job, initiatorUserId: newId() },
+				{ ...job, operationId: newId() },
+				{ ...job, eventId: newId() },
+				{ ...job, kind: "payment.cancel_or_refund" },
+				{ ...job, fenceVersion: job.fenceVersion + 1 },
+				{ ...job, leaseOwner: "" },
+				{ ...job, leaseOwner: "x".repeat(129) },
+				{ ...job, fenceVersion: 0 },
+				{ ...job, amountMinor: job.amountMinor + 1 },
+				{ ...job, currency: "EUR" },
+			];
+			for (const variant of malformed) {
+				await expect(claimStore.recordPaymentReservation(variant as never, result)).rejects.toThrow();
+				expect(await rows()).toEqual(baseline);
+			}
+			const persistedMutations = [
+				{ table: "provisioning_operations", column: "lease_owner", set: "foreign-worker" },
+				{ table: "provisioning_operations", column: "dispatch_status", set: "unknown" },
+				{ table: "provisioning_outbox", column: "lease_owner", set: "foreign-worker" },
+				{ table: "provisioning_outbox", column: "status", set: "pending" },
+			] as const;
+			for (const mutation of persistedMutations) {
+				if (mutation.table === "provisioning_operations")
+					await currentClient().unsafe(`update ${mutation.table} set ${mutation.column}='${mutation.set}' where operation_id='${tuple.operationId}'`);
+				else
+					await currentClient().unsafe(`update ${mutation.table} set ${mutation.column}='${mutation.set}' where event_id='${tuple.eventId}'`);
+				const changedBaseline = await rows();
+				await expect(claimStore.recordPaymentReservation(job, result)).rejects.toThrow();
+				expect(await rows()).toEqual(changedBaseline);
+				if (mutation.table === "provisioning_operations") {
+					if (mutation.column === "lease_owner") await currentClient()`update provisioning_operations set lease_owner=${job.leaseOwner} where operation_id=${tuple.operationId}`;
+					else await currentClient()`update provisioning_operations set dispatch_status='dispatching' where operation_id=${tuple.operationId}`;
+				} else {
+					if (mutation.column === "lease_owner") await currentClient()`update provisioning_outbox set lease_owner=${job.leaseOwner} where event_id=${tuple.eventId}`;
+					else await currentClient()`update provisioning_outbox set status='leased' where event_id=${tuple.eventId}`;
+				}
+			}
+			await currentClient().unsafe(`create function tuple_force_order_rollback() returns trigger language plpgsql as $$ begin raise exception 'tuple rollback sentinel'; end $$`);
+			await currentClient().unsafe(`create trigger tuple_force_order_rollback before update on provisioning_orders for each row execute function tuple_force_order_rollback()`);
+			try {
+				await expect(claimStore.recordPaymentReservation(job, result)).rejects.toThrow("tuple rollback sentinel");
+			} finally {
+				await currentClient().unsafe("drop trigger if exists tuple_force_order_rollback on provisioning_orders");
+				await currentClient().unsafe("drop function if exists tuple_force_order_rollback()");
+			}
+			expect(await rows()).toEqual(baseline);
 		});
 
 		it.each([
@@ -465,7 +1177,15 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const job = await claimStore.claimNext({ workerId: "supplier-native-worker", leaseMilliseconds: 30_000 });
 			if (!job || job.kind !== "supplier.submit" || job.operationId !== local.operationId)
 				throw new Error("target supplier job was not claimed from its genuine tuple");
+			const beforeWrongFamily = {
+				order: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId)),
+				operation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId)),
+				outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, local.eventId)),
+			};
 			await expect(claimStore.recordPaymentCancellation(job as never, { status: "unknown", paymentState: "failed" })).rejects.toThrow();
+			expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId))).toEqual(beforeWrongFamily.order);
+			expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId))).toEqual(beforeWrongFamily.operation);
+			expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, local.eventId))).toEqual(beforeWrongFamily.outbox);
 			const result = {
 				operationId: local.operationId,
 				status: "rejected" as const,

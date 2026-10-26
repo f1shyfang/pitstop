@@ -1070,7 +1070,7 @@ export function createDrizzleProvisioningRunnerStore(
 								!outbox ||
 								!sameOperationIdentity(discoveredOperation, operation) ||
 								!sameOutboxIdentity(discoveredOutbox, outbox) ||
-								!isValidOrdinaryTuple(outbox, order, operation) ||
+								!isValidOrdinaryTuple(outbox, order, operation, true) ||
 								order.creatorActorId !== candidateOrder.creatorActorId ||
 								(outbox.status !== "pending" && !(outbox.status === "leased" && outbox.leaseUntil && outbox.leaseUntil <= now)) ||
 								(outbox.nextAttemptAt && outbox.nextAttemptAt > now)
@@ -2207,6 +2207,7 @@ function isValidOrdinaryTuple(
 	outbox: typeof provisioningOutbox.$inferSelect,
 	order: typeof provisioningOrders.$inferSelect,
 	operation: typeof provisioningOperations.$inferSelect,
+	requireIncrementable = false,
 ): boolean {
 	const route = ordinaryRoute(outbox.topic);
 	if (
@@ -2230,9 +2231,10 @@ function isValidOrdinaryTuple(
 	)
 		return false;
 	if (
-		operation.fenceVersion >= maxPostgresInteger ||
-		operation.attempts >= maxPostgresInteger ||
-		outbox.attempts >= maxPostgresInteger
+		requireIncrementable &&
+		(operation.fenceVersion >= maxPostgresInteger ||
+			operation.attempts >= maxPostgresInteger ||
+			outbox.attempts >= maxPostgresInteger)
 	)
 		return false;
 	if (outbox.topic === "provisioning.payment.capture")
@@ -2275,7 +2277,6 @@ function ordinaryCandidatePayloadPredicate(
 	return and(
 		sql`jsonb_typeof(${outbox.payload}) = 'object'`,
 		sql`jsonb_typeof(${outbox.payload}->'operationId') = 'string'`,
-		sql`jsonb_typeof(${outbox.payload}->>'operationId') = 'string'`,
 		sql`${provisioningOperations.operationId}::text = lower(${outbox.payload}->>'operationId')`,
 		sql`(not (${outbox.payload} ? 'orderId') or (jsonb_typeof(${outbox.payload}->'orderId') = 'string' and lower(${outbox.payload}->>'orderId') = lower(${orderId}::text)))`,
 		sql`(not (${outbox.payload} ? 'nextOperationId') or (jsonb_typeof(${outbox.payload}->'nextOperationId') = 'string' and ${outbox.payload}->>'nextOperationId' ~ ${uuidTextPattern}))`,
