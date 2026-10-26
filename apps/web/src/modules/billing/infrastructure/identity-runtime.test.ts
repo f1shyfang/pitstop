@@ -170,6 +170,7 @@ describe("Billing Identity runtime adapter with a PostgreSQL engine", () => {
     );
     const summary = (await response.json()) as {
       data?: {
+        availability: { state: string };
         scope: string;
         credits: {
           available: string;
@@ -180,6 +181,7 @@ describe("Billing Identity runtime adapter with a PostgreSQL engine", () => {
       error?: unknown;
     };
     expect(response.status, JSON.stringify(summary)).toBe(200);
+    expect(summary.data?.availability).toEqual({ state: "configured" });
     expect(summary.data?.scope).toBe("account");
     expect(summary.data?.credits).toEqual({
       available: "0",
@@ -291,6 +293,116 @@ describe("Billing Identity runtime adapter with a PostgreSQL engine", () => {
       "billing.feedback.created",
       "billing.workspace.linked",
     ]);
+  });
+
+  it("returns a non-linking safe summary for an unconfigured second workspace", async () => {
+    const secondWorkspaceId = "20000000-0000-4000-8000-000000000004";
+    const secondMembershipId = "30000000-0000-4000-8000-000000000004";
+    const memberId = "10000000-0000-4000-8000-000000000004";
+    const memberMembershipId = "30000000-0000-4000-8000-000000000005";
+    await rawDb.execute(sql`
+      insert into identity_workspaces(id,owner_user_id)
+      values(${secondWorkspaceId},${actorId})
+    `);
+    await rawDb.execute(sql`
+      insert into identity_memberships(id,workspace_id,user_id) values
+        (${secondMembershipId},${secondWorkspaceId},${actorId}),
+        (${memberMembershipId},${secondWorkspaceId},${memberId})
+    `);
+    const before = resultRows<{
+      accounts: number;
+      links: number;
+      audits: number;
+    }>(
+      await rawDb.execute(sql`
+        select
+          (select count(*)::int from billing_accounts) as accounts,
+          (select count(*)::int from billing_workspace_links) as links,
+          (select count(*)::int from identity_audit_events) as audits
+      `),
+    )[0];
+    const expectedCapabilities = [
+      "creative.dispatch",
+      "creative.static",
+      "creative.video",
+      "storage.write",
+      "api.access",
+    ].map((capability) => ({
+      capability,
+      decision: "unavailable",
+      reason: "workspace_billing_unconfigured",
+    }));
+
+    const ownerResponse = await readBilling(
+      new Request(`https://app.test/api/billing/${secondWorkspaceId}/summary`),
+      secondWorkspaceId,
+      "summary",
+    );
+    expect(ownerResponse.status).toBe(200);
+    const ownerBody = (await ownerResponse.json()) as {
+      data: Record<string, unknown>;
+    };
+    expect(ownerBody.data).toEqual({
+      availability: {
+        state: "unconfigured",
+        reason: "workspace_billing_unconfigured",
+      },
+      scope: "workspace",
+      plan: null,
+      credits: null,
+      capabilities: expectedCapabilities,
+      asOf: expect.any(String),
+    });
+    for (const key of ["financialHold", "accountId", "linkId", "provider"])
+      expect(ownerBody.data).not.toHaveProperty(key);
+    await expect(
+      runtime.resolveWorkspace(
+        new Request(
+          `https://app.test/api/billing/${secondWorkspaceId}/catalog`,
+        ),
+        secondWorkspaceId,
+        "member",
+      ),
+    ).rejects.toMatchObject({ code: "CONFIGURATION_UNAVAILABLE" });
+
+    actor = { userId: memberId } as Actor;
+    const memberResponse = await readBilling(
+      new Request(`https://app.test/api/billing/${secondWorkspaceId}/summary`),
+      secondWorkspaceId,
+      "summary",
+    );
+    expect(memberResponse.status).toBe(200);
+    const memberBody = (await memberResponse.json()) as {
+      data: Record<string, unknown>;
+    };
+    expect(Object.keys(memberBody.data).sort()).toEqual(
+      Object.keys(ownerBody.data).sort(),
+    );
+    expect(memberBody.data).toMatchObject({
+      availability: {
+        state: "unconfigured",
+        reason: "workspace_billing_unconfigured",
+      },
+      scope: "workspace",
+      plan: null,
+      credits: null,
+      capabilities: expectedCapabilities,
+      asOf: expect.any(String),
+    });
+    const after = resultRows<{
+      accounts: number;
+      links: number;
+      audits: number;
+    }>(
+      await rawDb.execute(sql`
+        select
+          (select count(*)::int from billing_accounts) as accounts,
+          (select count(*)::int from billing_workspace_links) as links,
+          (select count(*)::int from identity_audit_events) as audits
+      `),
+    )[0];
+    expect(after).toEqual(before);
+    actor = { userId: actorId } as Actor;
   });
 
   it("returns a member workspace projection without account balances", async () => {

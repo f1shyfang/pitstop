@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { IdentityError } from "@/lib/api/errors";
 import { requireServiceCapability } from "@/lib/jobs/service";
-import { BillingError, type WorkspaceContext } from "../domain/contracts";
+import {
+  BillingError,
+  type BillingSummaryReadResult,
+  type WorkspaceContext,
+} from "../domain/contracts";
 import { createBillingIdentityRuntime } from "../infrastructure/identity-runtime";
 
 export interface BillingHttpBindings {
@@ -12,6 +16,10 @@ export interface BillingHttpBindings {
     workspaceId: string,
     role?: "member" | "owner",
   ): Promise<WorkspaceContext>;
+  workspaceSummary(
+    request: Request,
+    workspaceId: string,
+  ): Promise<BillingSummaryReadResult>;
   guardMutation(request: Request): void | Promise<void>;
   summary(context: WorkspaceContext): Promise<unknown>;
   catalog(context: WorkspaceContext): Promise<unknown>;
@@ -62,25 +70,28 @@ export async function readBilling(
       )
     )
       throw new BillingError("INVALID_INPUT", "Workspace id is invalid");
-    const context = await runtime.resolveWorkspace(
-      request,
-      workspaceId,
-      "member",
-    );
-    const url = new URL(request.url);
     let data: unknown;
-    if (kind === "summary") data = await runtime.summary(context);
-    else if (kind === "catalog") data = await runtime.catalog(context);
-    else if (kind === "usage") data = await runtime.usage(context);
-    else {
-      const rawLimit = url.searchParams.get("limit") ?? "50";
-      if (!/^\d{1,3}$/.test(rawLimit) || Number(rawLimit) < 1)
-        throw new BillingError("INVALID_INPUT", "Ledger limit is invalid");
-      const limit = Math.min(100, Number(rawLimit));
-      const cursor = url.searchParams.get("cursor");
-      if (cursor && cursor.length > 512)
-        throw new BillingError("INVALID_INPUT", "Cursor is invalid");
-      data = await runtime.ledger(context, cursor, limit);
+    if (kind === "summary") {
+      data = await runtime.workspaceSummary(request, workspaceId);
+    } else {
+      const context = await runtime.resolveWorkspace(
+        request,
+        workspaceId,
+        "member",
+      );
+      const url = new URL(request.url);
+      if (kind === "catalog") data = await runtime.catalog(context);
+      else if (kind === "usage") data = await runtime.usage(context);
+      else {
+        const rawLimit = url.searchParams.get("limit") ?? "50";
+        if (!/^\d{1,3}$/.test(rawLimit) || Number(rawLimit) < 1)
+          throw new BillingError("INVALID_INPUT", "Ledger limit is invalid");
+        const limit = Math.min(100, Number(rawLimit));
+        const cursor = url.searchParams.get("cursor");
+        if (cursor && cursor.length > 512)
+          throw new BillingError("INVALID_INPUT", "Cursor is invalid");
+        data = await runtime.ledger(context, cursor, limit);
+      }
     }
     return success(data, requestId);
   } catch (error) {

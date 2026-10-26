@@ -45,6 +45,46 @@ export type EntitlementDecision = {
   used: string | null;
 };
 
+export type ConfiguredBillingSummaryReadResult = {
+  availability: { state: "configured" };
+  scope: "account" | "workspace";
+  plan: {
+    name: string;
+    status: string;
+    paidPeriodEnd: string | null;
+  } | null;
+  credits: {
+    available: string;
+    expiredAvailable: string;
+    reserved: string;
+  } | null;
+  capabilities: Array<
+    Pick<EntitlementDecision, "capability" | "decision" | "reason">
+  >;
+  financialHold?: boolean;
+  asOf: string;
+};
+
+export type UnconfiguredBillingSummaryReadResult = {
+  availability: {
+    state: "unconfigured";
+    reason: "workspace_billing_unconfigured";
+  };
+  scope: "workspace";
+  plan: null;
+  credits: null;
+  capabilities: Array<{
+    capability: BillingCapability;
+    decision: "unavailable";
+    reason: "workspace_billing_unconfigured";
+  }>;
+  asOf: string;
+};
+
+export type BillingSummaryReadResult =
+  | ConfiguredBillingSummaryReadResult
+  | UnconfiguredBillingSummaryReadResult;
+
 /** Creative owns the generation job/outbox; this is called within its transaction. */
 export interface CreativeAdmissionPort<Tx> {
   authorizeReservedDispatch(
