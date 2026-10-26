@@ -15,6 +15,7 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
+import { billingResourceAllocations } from "@/modules/billing/infrastructure/schema";
 import { identityWorkspaces } from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
 
@@ -98,6 +99,7 @@ export const publishingAccounts = pgTable(
     status: text("status").notNull().default("connected"),
     grantedScopes: text("granted_scopes").array().notNull().default([]),
     modeCapabilities: jsonb("mode_capabilities").notNull().default({}),
+    connectionVersion: integer("connection_version").notNull().default(1),
     credentialId: uuid("credential_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -111,6 +113,10 @@ export const publishingAccounts = pgTable(
       table.workspaceId,
       table.provider,
       table.providerSubject,
+    ),
+    check(
+      "publishing_accounts_connection_version_positive",
+      sql`${table.connectionVersion} > 0`,
     ),
     foreignKey({
       columns: [table.workspaceId, table.credentialId],
@@ -231,25 +237,66 @@ export const publishingReviews = pgTable(
   ],
 );
 
-export const publishingOAuthFlows = pgTable("publishing_connections_oauth", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  workspaceId: uuid("workspace_id")
-    .notNull()
-    .references(() => identityWorkspaces.id, { onDelete: "cascade" }),
-  actorUserId: uuid("actor_user_id")
-    .notNull()
-    .references(() => users.id),
-  provider: text("provider").notNull(),
-  stateHash: text("state_hash").notNull().unique(),
-  status: text("status").notNull(),
-  leaseUntil: timestamp("lease_until", { withTimezone: true }),
-  candidateMetadata: jsonb("candidate_metadata"),
-  reservationKey: uuid("reservation_key").notNull(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const publishingOAuthFlows = pgTable(
+  "publishing_connections_oauth",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => identityWorkspaces.id, { onDelete: "cascade" }),
+    billingWorkspaceKey: text("billing_workspace_key").generatedAlwaysAs(
+      sql`${sql.identifier("workspace_id")}::text`,
+    ),
+    actorUserId: uuid("actor_user_id")
+      .notNull()
+      .references(() => users.id),
+    provider: text("provider").notNull(),
+    stateHash: text("state_hash").notNull().unique(),
+    status: text("status").notNull(),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    candidateMetadata: jsonb("candidate_metadata"),
+    reservationKey: uuid("reservation_key").notNull(),
+    // Nullable only for pre-0013 records. New flows always persist the actual
+    // Billing allocation and server-recorded provider-result evidence.
+    operationId: uuid("operation_id"),
+    reservationId: uuid("reservation_id"),
+    providerResultId: uuid("provider_result_id"),
+    providerResultDigest: text("provider_result_digest"),
+    providerCorrelationId: text("provider_correlation_id"),
+    selectedAccountId: uuid("selected_account_id"),
+    connectionVersion: integer("connection_version"),
+    providerVerifiedAt: timestamp("provider_verified_at", {
+      withTimezone: true,
+    }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("publishing_connections_oauth_workspace_id_uq").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("publishing_connections_oauth_operation_uq").on(
+      table.workspaceId,
+      table.operationId,
+    ),
+    foreignKey({
+      name: "publishing_connections_oauth_selected_account_fk",
+      columns: [table.workspaceId, table.selectedAccountId],
+      foreignColumns: [publishingAccounts.workspaceId, publishingAccounts.id],
+    }),
+    foreignKey({
+      name: "publishing_connections_oauth_reservation_fk",
+      columns: [table.billingWorkspaceKey, table.reservationId],
+      foreignColumns: [
+        billingResourceAllocations.workspaceId,
+        billingResourceAllocations.id,
+      ],
+    }),
+  ],
+);
 
 export const publishingJobs = pgTable(
   "publishing_jobs",

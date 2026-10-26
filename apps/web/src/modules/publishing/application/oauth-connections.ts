@@ -12,7 +12,12 @@ import {
   oauthCandidateMetadataSchema,
 } from "./oauth-candidates";
 import { newOAuthState } from "./oauth-maintenance";
-import type { BillingPort, ConnectionProtocolPort, KeyringPort } from "./ports";
+import type {
+  BillingPort,
+  ConnectionProtocolPort,
+  KeyringPort,
+  OwnerConnectionCapacityEvidence,
+} from "./ports";
 
 const requestedScopes: Readonly<Record<ProviderName, readonly string[]>> = {
   tiktok: ["user.info.basic", "video.publish", "video.upload"],
@@ -76,17 +81,41 @@ function requiredPorts(dependencies: OAuthConnectionDependencies) {
   };
 }
 
-function connectionEvidence(
-  flowId: string,
-  connectionId: string,
+function ownerCapacityEvidence(
+  flow: {
+    id: string;
+    operationId: string | null;
+    reservationId: string | null;
+    provider: string;
+    providerResultId: string | null;
+    connectionVersion: number | null;
+  },
   workspaceId: string,
-  authority: string,
-) {
+  initiatorUserId: string,
+  connectionId: string,
+  connectionVersion = flow.connectionVersion,
+): OwnerConnectionCapacityEvidence {
+  if (
+    !flow.operationId ||
+    !flow.reservationId ||
+    !flow.providerResultId ||
+    !flow.connectionVersion ||
+    !connectionVersion
+  )
+    throw new PublishingError(
+      "CONFLICT",
+      "OAuth capacity evidence requires owner reconciliation.",
+    );
   return {
-    connectionId,
+    operationId: flow.operationId,
+    oauthOperationId: flow.id,
     workspaceId,
-    evidenceId: flowId,
-    authority,
+    initiatorUserId,
+    connectionId,
+    reservationId: flow.reservationId,
+    provider: flow.provider,
+    providerResultId: flow.providerResultId,
+    connectionVersion,
   };
 }
 
@@ -127,6 +156,8 @@ export function createOAuthConnectionService(
         );
       await new PublishingRepository(tx, context.workspaceId).createOAuthFlow({
         id: flowId,
+        operationId: randomUUID(),
+        reservationId: reservation.allocationId,
         actorUserId: actor.userId,
         provider,
         stateHash: state.hash,
@@ -152,7 +183,14 @@ export function createOAuthConnectionService(
   async function finishCandidateDiscovery(
     actor: Actor,
     workspaceId: string,
-    flow: { id: string; reservationKey: string },
+    flow: {
+      id: string;
+      reservationKey: string;
+      operationId: string | null;
+      reservationId: string | null;
+      providerResultId: string | null;
+      connectionVersion: number | null;
+    },
     provider: ProviderName,
     accounts: Awaited<ReturnType<ConnectionProtocolPort["discoverAccounts"]>>,
   ) {
@@ -166,26 +204,38 @@ export function createOAuthConnectionService(
           "OAuth callback is no longer active.",
         );
       if (accounts.length === 0) {
+        const providerResult = {
+          id: randomUUID(),
+          digest: createHash("sha256").update("[]").digest("hex"),
+          verifiedAt: now(),
+        };
         if (
           !(await repository.transitionOAuthFlow({
             flowId: flow.id,
             expectedStatus: "exchanging",
             status: "abandoned",
+            providerResult,
           }))
         )
           throw new PublishingError(
             "CONFLICT",
             "OAuth callback is no longer active.",
           );
-        const evidence = connectionEvidence(
-          flow.id,
-          flow.reservationKey,
-          context.workspaceId,
-          "publishing.oauth-definite-failure.v1",
-        );
-        await billing.definitiveSocialConnectionFailureInTransaction(
+        const currentFlow = await repository.getOAuthFlow(flow.id);
+        if (!currentFlow)
+          throw new PublishingError(
+            "CONFLICT",
+            "OAuth result was not persisted.",
+          );
+        await billing.failOwnerConnectionInTransaction(
           tx,
-          evidence,
+          context,
+          ownerCapacityEvidence(
+            currentFlow,
+            context.workspaceId,
+            actor.userId,
+            flow.reservationKey,
+          ),
         );
         return { status: "no_accounts" as const, candidates: [] };
       }
@@ -215,6 +265,23 @@ export function createOAuthConnectionService(
           credentialSubjectRef,
         });
       }
+      const providerResult = {
+        id: randomUUID(),
+        digest: createHash("sha256")
+          .update(
+            JSON.stringify(
+              accounts.map((candidate) => ({
+                providerSubject: candidate.providerSubject,
+                displayName: candidate.displayName,
+                handle: candidate.handle,
+                scopes: candidate.credential.scopes,
+                capabilities: candidate.capabilities,
+              })),
+            ),
+          )
+          .digest("hex"),
+        verifiedAt: now(),
+      };
       if (
         !(await repository.transitionOAuthFlow({
           flowId: flow.id,
@@ -222,6 +289,7 @@ export function createOAuthConnectionService(
           status: "selecting",
           leaseUntil: null,
           candidateMetadata: metadata,
+          providerResult,
         }))
       )
         throw new PublishingError(
@@ -329,15 +397,40 @@ export function createOAuthConnectionService(
           leaseUntil: null,
         });
         if (updated && status === "abandoned") {
-          const evidence = connectionEvidence(
-            claim.id,
-            claim.reservationKey,
-            context.workspaceId,
-            "publishing.oauth-definite-failure.v1",
-          );
-          await billing.definitiveSocialConnectionFailureInTransaction(
+          const failureResult = {
+            id: randomUUID(),
+            digest: createHash("sha256")
+              .update("provider-definite-no-effect")
+              .digest("hex"),
+            verifiedAt: now(),
+          };
+          if (
+            !(await repository.transitionOAuthFlow({
+              flowId: claim.id,
+              expectedStatus: "abandoned",
+              status: "abandoned",
+              providerResult: failureResult,
+            }))
+          )
+            throw new PublishingError(
+              "CONFLICT",
+              "OAuth failure result changed.",
+            );
+          const failed = await repository.getOAuthFlow(claim.id);
+          if (!failed)
+            throw new PublishingError(
+              "CONFLICT",
+              "OAuth failure was not persisted.",
+            );
+          await billing.failOwnerConnectionInTransaction(
             tx,
-            evidence,
+            context,
+            ownerCapacityEvidence(
+              failed,
+              context.workspaceId,
+              actor.userId,
+              claim.reservationKey,
+            ),
           );
         }
       });
@@ -405,12 +498,36 @@ export function createOAuthConnectionService(
           "CONFLICT",
           "OAuth request is no longer active.",
         );
-      await billing.definitiveSocialConnectionFailureInTransaction(tx, {
-        connectionId: flow.reservationKey,
-        workspaceId: context.workspaceId,
-        evidenceId: flow.id,
-        authority: "publishing.oauth-user-denial.v1",
-      });
+      const denialResult = {
+        id: randomUUID(),
+        digest: createHash("sha256").update("user-denied-oauth").digest("hex"),
+        verifiedAt: now(),
+      };
+      if (
+        !(await repository.transitionOAuthFlow({
+          flowId: flow.id,
+          expectedStatus: "abandoned",
+          status: "abandoned",
+          providerResult: denialResult,
+        }))
+      )
+        throw new PublishingError("CONFLICT", "OAuth denial result changed.");
+      const denied = await repository.getOAuthFlow(flow.id);
+      if (!denied)
+        throw new PublishingError(
+          "CONFLICT",
+          "OAuth denial was not persisted.",
+        );
+      await billing.failOwnerConnectionInTransaction(
+        tx,
+        context,
+        ownerCapacityEvidence(
+          denied,
+          context.workspaceId,
+          actor.userId,
+          flow.reservationKey,
+        ),
+      );
       return { status: "denied" as const };
     });
   }
@@ -493,12 +610,28 @@ export function createOAuthConnectionService(
         modeCapabilities: { ...chosen.capabilities },
         credentialId: accountCredential.credentialRef,
       });
-      await billing.confirmSocialConnectionInTransaction(tx, {
-        connectionId: flow.reservationKey,
-        workspaceId: context.workspaceId,
-        evidenceId: flow.id,
-        authority: "publishing.oauth-account-connected.v1",
-      });
+      if (
+        !(await repository.transitionOAuthFlow({
+          flowId,
+          expectedStatus: "selecting",
+          status: "selecting",
+          selectedAccountId: flow.reservationKey,
+        }))
+      )
+        throw new PublishingError(
+          "CONFLICT",
+          "OAuth selection is no longer available.",
+        );
+      await billing.confirmOwnerConnectionInTransaction(
+        tx,
+        context,
+        ownerCapacityEvidence(
+          flow,
+          context.workspaceId,
+          actor.userId,
+          flow.reservationKey,
+        ),
+      );
       for (const candidate of metadata) {
         await vault.revoke(
           tx,
@@ -523,15 +656,6 @@ export function createOAuthConnectionService(
           "CONFLICT",
           "OAuth selection is no longer available.",
         );
-      await appendPublishingAudit(tx, {
-        workspaceId: context.workspaceId,
-        actorUserId: actor.userId,
-        actorKind: "user",
-        action: "publishing.connection.changed",
-        targetType: "account",
-        targetId: flow.reservationKey,
-        metadata: { state: "connected" },
-      });
       return { accountId: flow.reservationKey, replay: false };
     });
   }
@@ -596,7 +720,18 @@ export function createOAuthConnectionService(
             "NOT_FOUND",
             "Connected account was not found.",
           );
+        if (account.status !== "connected")
+          throw new PublishingError(
+            "CONFLICT",
+            "Connected account is no longer active.",
+          );
         const provider = requireProvider(account.provider);
+        const sourceFlow = await repository.getOAuthFlowForAccount(account.id);
+        if (!sourceFlow)
+          throw new PublishingError(
+            "CONFLICT",
+            "Connection capacity proof is unavailable for owner reconciliation.",
+          );
         let credential: Awaited<ReturnType<typeof vault.load>> = null;
         if (account.credentialId) {
           credential = await vault.load(
@@ -622,26 +757,27 @@ export function createOAuthConnectionService(
             { actorUserId: actor.userId, actorKind: "user" },
           );
         }
-        if (!(await repository.updateAccountStatus(account.id, "disabled")))
+        const updatedAccount = await repository.updateAccountStatus(
+          account.id,
+          "disabled",
+          account.connectionVersion,
+        );
+        if (!updatedAccount)
           throw new PublishingError(
             "CONFLICT",
             "Connected account changed during disconnect.",
           );
-        await billing.releaseSocialConnectionInTransaction(tx, {
-          connectionId: account.id,
-          workspaceId: context.workspaceId,
-          evidenceId: account.id,
-          authority: "publishing.account-disconnected.v1",
-        });
-        await appendPublishingAudit(tx, {
-          workspaceId: context.workspaceId,
-          actorUserId: actor.userId,
-          actorKind: "user",
-          action: "publishing.connection.changed",
-          targetType: "account",
-          targetId: account.id,
-          metadata: { state: "disabled" },
-        });
+        await billing.releaseOwnerConnectionInTransaction(
+          tx,
+          context,
+          ownerCapacityEvidence(
+            sourceFlow,
+            context.workspaceId,
+            actor.userId,
+            account.id,
+            updatedAccount.connectionVersion,
+          ),
+        );
         return { provider, token: credential?.payload.accessToken ?? null };
       },
     );

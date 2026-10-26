@@ -1,7 +1,7 @@
 import "server-only";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { appendAudit, registerAuditActions } from "@/lib/audit";
-import type { AppTx } from "@/lib/db";
+import { registerAuditActions } from "@/lib/audit";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 
 export const publishingAuditActions = [
@@ -13,6 +13,7 @@ export const publishingAuditActions = [
   "publishing.maintenance.adopted",
   "publishing.credential.accessed",
   "publishing.platform.requested",
+  "publishing.connection.capacity_settled",
 ] as const;
 export type PublishingAuditAction = (typeof publishingAuditActions)[number];
 
@@ -78,6 +79,17 @@ export function ensurePublishingAuditActionsRegistered(): void {
         },
       },
     },
+    "connection.capacity_settled": {
+      targetType: "oauth_operation",
+      metadata: {
+        action: {
+          kind: "enum",
+          values: ["attached", "definite_failure", "deleted"],
+        },
+        provider_result: { kind: "uuid" },
+        connection_version: { kind: "integer", min: 1, max: 2147483647 },
+      },
+    },
   });
   registered = true;
 }
@@ -110,6 +122,13 @@ export const publishingAuditMetadataSchemas = {
       platform: z.enum(["tiktok", "instagram", "youtube", "linkedin", "other"]),
     })
     .strict(),
+  "publishing.connection.capacity_settled": z
+    .object({
+      action: z.enum(["attached", "definite_failure", "deleted"]),
+      provider_result: z.string().uuid(),
+      connection_version: z.number().int().positive(),
+    })
+    .strict(),
 } as const;
 export type PublishingAuditMetadata = z.infer<
   (typeof publishingAuditMetadataSchemas)[PublishingAuditAction]
@@ -128,18 +147,48 @@ type PublishingAuditInput = {
       | "attempt"
       | "maintenance"
       | "credential"
-      | "platform_request";
+      | "platform_request"
+      | "oauth_operation";
     targetId: string;
     metadata: z.infer<(typeof publishingAuditMetadataSchemas)[Action]>;
   }>;
 }[PublishingAuditAction];
 
 export async function appendPublishingAudit(
-  tx: AppTx,
+  tx: { execute(query: ReturnType<typeof sql>): Promise<unknown> },
   input: PublishingAuditInput,
-): Promise<void> {
+): Promise<string> {
   const metadata = publishingAuditMetadataSchemas[input.action].parse(
     input.metadata,
   );
-  await appendAudit(tx, { ...input, metadata });
+  const serialized = JSON.stringify(metadata);
+  const uuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (
+    !uuid.test(input.workspaceId) ||
+    (input.actorUserId !== null && !uuid.test(input.actorUserId)) ||
+    (input.actorKind === "system") !== (input.actorUserId === null) ||
+    input.targetId.length < 1 ||
+    input.targetId.length > 120 ||
+    [...input.targetId].some((char) => {
+      const code = char.codePointAt(0) ?? 0;
+      return code < 32 || code === 127;
+    }) ||
+    Buffer.byteLength(serialized, "utf8") > 2048
+  )
+    throw new Error("Invalid publishing audit event");
+  const result = await tx.execute(sql`
+    insert into identity_audit_events
+      (workspace_id,actor_user_id,actor_kind,action,target_type,target_id,metadata)
+    values(
+      ${input.workspaceId},${input.actorUserId},${input.actorKind},
+      ${input.action},${input.targetType},${input.targetId},${JSON.stringify(metadata)}::jsonb
+    )
+    returning id`);
+  const rows = Array.isArray(result)
+    ? (result as { id: string }[])
+    : ((result as { rows?: { id: string }[] }).rows ?? []);
+  const row = rows[0];
+  if (!row?.id) throw new Error("Publishing audit event was not persisted");
+  return row.id;
 }

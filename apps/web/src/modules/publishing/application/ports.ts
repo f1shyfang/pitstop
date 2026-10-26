@@ -113,18 +113,33 @@ export type BillingPort = Readonly<{
     state: "pending" | "live";
     replay: boolean;
   }>;
-  confirmSocialConnectionInTransaction(
+  confirmOwnerConnectionInTransaction(
     tx: AppTx,
-    evidence: SocialConnectionEvidence,
+    context: WorkspaceContext,
+    evidence: OwnerConnectionCapacityEvidence,
   ): Promise<{ allocationId: string; state: string; replay: boolean }>;
-  definitiveSocialConnectionFailureInTransaction(
+  failOwnerConnectionInTransaction(
     tx: AppTx,
-    evidence: SocialConnectionEvidence,
+    context: WorkspaceContext,
+    evidence: OwnerConnectionCapacityEvidence,
   ): Promise<{ allocationId: string; state: string; replay: boolean }>;
-  releaseSocialConnectionInTransaction(
+  releaseOwnerConnectionInTransaction(
     tx: AppTx,
-    evidence: SocialConnectionEvidence,
+    context: WorkspaceContext,
+    evidence: OwnerConnectionCapacityEvidence,
   ): Promise<{ allocationId: string; state: string; replay: boolean }>;
+}>;
+
+export type OwnerConnectionCapacityEvidence = Readonly<{
+  operationId: string;
+  oauthOperationId: string;
+  workspaceId: string;
+  initiatorUserId: string;
+  connectionId: string;
+  reservationId: string;
+  provider: string;
+  providerResultId: string;
+  connectionVersion: number;
 }>;
 
 export type PublishingCapacityDecision = Readonly<{

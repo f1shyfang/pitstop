@@ -1,11 +1,19 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import { getDb } from "@/lib/db";
+import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import {
+  workspaceId as asWorkspaceId,
+  userId,
+} from "@/modules/identity/domain/ids";
 import { createOAuthConnectionService } from "./application/oauth-connections";
-import type { BillingPort } from "./application/ports";
+import type {
+  BillingPort,
+  OwnerConnectionCapacityEvidence,
+} from "./application/ports";
 import type { PublishingMode } from "./contracts";
 import { publishingModes } from "./contracts";
 import { PublishingError } from "./domain/errors";
@@ -21,9 +29,255 @@ import { publishingOAuthFlows } from "./infrastructure/schema";
 import { publishingKeyringFromEnvironment } from "./infrastructure/secrets";
 import { createProviderTransport } from "./infrastructure/transport";
 
-// Root binds this to Billing's supplied-AppTx facade when that owner export is
-// integrated. A missing binding blocks only OAuth capacity mutations.
-const billingCapacity: BillingPort | null = null;
+type CapacityProofTx = Parameters<
+  NonNullable<
+    Parameters<
+      typeof createBillingConsumerRuntime
+    >[0]["verifyAndAuditOwnerSocialConnection"]
+  >
+>[0];
+
+function asRows<T>(result: unknown): T[] {
+  return Array.isArray(result)
+    ? (result as T[])
+    : ((result as { rows?: T[] }).rows ?? []);
+}
+
+async function verifyAndAuditOwnerSocialConnection(
+  tx: CapacityProofTx,
+  context: Parameters<
+    NonNullable<
+      Parameters<
+        typeof createBillingConsumerRuntime
+      >[0]["verifyAndAuditOwnerSocialConnection"]
+    >
+  >[1],
+  evidence: OwnerConnectionCapacityEvidence & {
+    action: "attached" | "definite_failure" | "deleted";
+  },
+) {
+  if (
+    context.role !== "owner" ||
+    context.workspaceId !== evidence.workspaceId ||
+    context.actorId !== evidence.initiatorUserId
+  )
+    throw new Error("Current owner authority does not match OAuth evidence.");
+  const [flow] = asRows<{
+    actor_user_id: string;
+    reservation_key: string;
+    reservation_id: string | null;
+    provider: string;
+    provider_result_id: string | null;
+    provider_result_digest: string | null;
+    provider_verified_at: Date | null;
+    connection_version: number | null;
+    selected_account_id: string | null;
+    status: string;
+  }>(
+    await tx.execute(sql`
+    select actor_user_id,reservation_key,reservation_id,provider,provider_result_id,
+      provider_result_digest,provider_verified_at,connection_version,selected_account_id,status
+    from publishing_connections_oauth
+    where workspace_id=${evidence.workspaceId} and id=${evidence.oauthOperationId}
+      and operation_id=${evidence.operationId} for update`),
+  );
+  if (
+    !flow ||
+    flow.actor_user_id !== evidence.initiatorUserId ||
+    flow.reservation_key !== evidence.connectionId ||
+    flow.reservation_id !== evidence.reservationId ||
+    flow.provider !== evidence.provider ||
+    flow.provider_result_id !== evidence.providerResultId ||
+    (evidence.action !== "deleted" &&
+      flow.connection_version !== evidence.connectionVersion) ||
+    !flow.provider_result_digest ||
+    !flow.provider_verified_at
+  )
+    throw new Error("Persisted OAuth capacity evidence is incomplete.");
+
+  if (evidence.action === "attached" || evidence.action === "deleted") {
+    if (
+      flow.selected_account_id !== evidence.connectionId ||
+      (evidence.action === "attached" &&
+        !["selecting", "complete"].includes(flow.status)) ||
+      (evidence.action === "deleted" && flow.status !== "complete")
+    )
+      throw new Error("OAuth capacity account binding does not match.");
+    const [account] = asRows<{
+      status: string;
+      provider: string;
+      credential_id: string | null;
+      connection_version: number;
+      key_id: string | null;
+      expires_at: Date | null;
+      revoked_at: Date | null;
+    }>(
+      await tx.execute(sql`
+      select a.status,a.provider,a.credential_id,a.connection_version,
+        v.key_id,v.expires_at,v.revoked_at
+      from publishing_accounts a
+      left join publishing_credential_vault v
+        on v.workspace_id=a.workspace_id and v.id=a.credential_id
+        and v.provider=a.provider and v.purpose='publishing'
+        and v.subject_ref=a.id::text
+      where a.workspace_id=${evidence.workspaceId} and a.id=${evidence.connectionId}
+      for update of a`),
+    );
+    const expectedStatus =
+      evidence.action === "attached" ? "connected" : "disabled";
+    if (
+      !account ||
+      account.status !== expectedStatus ||
+      account.provider !== evidence.provider ||
+      account.connection_version !== evidence.connectionVersion ||
+      (evidence.action === "attached" &&
+        (!account.credential_id ||
+          !account.key_id ||
+          account.key_id !== process.env.PUBLISHING_KEYRING_ACTIVE_ID ||
+          account.revoked_at !== null ||
+          !account.expires_at ||
+          new Date(account.expires_at).getTime() <= Date.now()))
+    )
+      throw new Error("OAuth account credential is not in the expected state.");
+  } else if (flow.status !== "abandoned" || flow.selected_account_id !== null) {
+    throw new Error("OAuth failure is not backed by a terminal flow.");
+  }
+
+  const [allocation] = asRows<{
+    id: string;
+    workspace_id: string;
+    account_id: string;
+    resource_id: string;
+    state: string;
+  }>(
+    await tx.execute(sql`
+      select id,workspace_id,account_id,resource_id,state
+      from billing_resource_allocations
+      where id=${evidence.reservationId} and domain='publishing'
+        and meter='social_connections' for update`),
+  );
+  if (
+    !allocation ||
+    allocation.workspace_id !== evidence.workspaceId ||
+    allocation.resource_id !== evidence.connectionId ||
+    !allocation.account_id
+  )
+    throw new Error("Billing capacity allocation is not bound to OAuth flow.");
+
+  const targetState =
+    evidence.action === "attached"
+      ? "connected"
+      : evidence.action === "deleted"
+        ? "disabled"
+        : "reconnect_required";
+  await appendPublishingAudit(tx, {
+    workspaceId: asWorkspaceId(evidence.workspaceId),
+    actorUserId: userId(evidence.initiatorUserId),
+    actorKind: "user",
+    action: "publishing.connection.changed",
+    targetType: "account",
+    targetId: evidence.connectionId,
+    metadata: { state: targetState },
+  });
+  const auditId = await appendPublishingAudit(tx, {
+    workspaceId: asWorkspaceId(evidence.workspaceId),
+    actorUserId: userId(evidence.initiatorUserId),
+    actorKind: "user",
+    action: "publishing.connection.capacity_settled",
+    targetType: "oauth_operation",
+    targetId: evidence.oauthOperationId,
+    metadata: {
+      action: evidence.action,
+      provider_result: evidence.providerResultId,
+      connection_version: evidence.connectionVersion,
+    },
+  });
+  return {
+    ...evidence,
+    accountId: allocation.account_id,
+    auditId,
+  };
+}
+
+let billingConsumerRuntime:
+  | ReturnType<typeof createBillingConsumerRuntime>
+  | undefined;
+const consumer = () =>
+  (billingConsumerRuntime ??= createBillingConsumerRuntime({
+    verifyAndAuditOwnerSocialConnection,
+  }));
+const billingCapacity: BillingPort = {
+  requirePublishingEntitlementInTransaction: (tx, context) =>
+    consumer().publishing.requireEntitlement(tx, {
+      kind: "identity",
+      actor: context.actor,
+      workspaceId: context.workspaceId,
+    }),
+  reserveSocialConnectionInTransaction: (tx, context, input) =>
+    consumer()
+      .publishing.reserveConnection(
+        tx,
+        {
+          kind: "identity",
+          actor: context.actor,
+          workspaceId: context.workspaceId,
+        },
+        input,
+      )
+      .then((result) => {
+        if (result.state !== "pending" && result.state !== "live")
+          throw new Error("Unexpected Publishing capacity reservation state.");
+        return { ...result, state: result.state };
+      }),
+  confirmOwnerConnectionInTransaction: (tx, context, evidence) =>
+    consumer()
+      .publishing.confirmOwnerConnection(
+        tx,
+        {
+          kind: "identity",
+          actor: context.actor,
+          workspaceId: context.workspaceId,
+        },
+        evidence,
+      )
+      .then(() => ({
+        allocationId: evidence.reservationId,
+        state: "live",
+        replay: false,
+      })),
+  failOwnerConnectionInTransaction: (tx, context, evidence) =>
+    consumer()
+      .publishing.failOwnerConnection(
+        tx,
+        {
+          kind: "identity",
+          actor: context.actor,
+          workspaceId: context.workspaceId,
+        },
+        evidence,
+      )
+      .then(() => ({
+        allocationId: evidence.reservationId,
+        state: "released",
+        replay: false,
+      })),
+  releaseOwnerConnectionInTransaction: (tx, context, evidence) =>
+    consumer()
+      .publishing.releaseOwnerConnection(
+        tx,
+        {
+          kind: "identity",
+          actor: context.actor,
+          workspaceId: context.workspaceId,
+        },
+        evidence,
+      )
+      .then(() => ({
+        allocationId: evidence.reservationId,
+        state: "released",
+        replay: false,
+      })),
+};
 
 const providerByMode: Readonly<Record<PublishingMode, string>> = {
   tiktok_direct: "tiktok",

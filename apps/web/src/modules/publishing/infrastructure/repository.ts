@@ -3,18 +3,18 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
 import {
   publishingAccounts,
+  publishingCredentialVault,
+  publishingEvidenceInbox,
   publishingFeedEvents,
   publishingFeedHeads,
-  publishingCredentialVault,
+  publishingJobs,
+  publishingOAuthFlows,
   publishingOperationCurrent,
   publishingOperationHeaders,
   publishingOperationObservations,
   publishingPlacements,
   publishingPlatformRequests,
   publishingPolicies,
-  publishingOAuthFlows,
-  publishingJobs,
-  publishingEvidenceInbox,
 } from "./schema";
 
 export class PublishingRepository {
@@ -41,7 +41,10 @@ export class PublishingRepository {
       .leftJoin(
         publishingCredentialVault,
         and(
-          eq(publishingCredentialVault.workspaceId, publishingAccounts.workspaceId),
+          eq(
+            publishingCredentialVault.workspaceId,
+            publishingAccounts.workspaceId,
+          ),
           eq(publishingCredentialVault.id, publishingAccounts.credentialId),
           eq(publishingCredentialVault.provider, publishingAccounts.provider),
           eq(publishingCredentialVault.purpose, "publishing"),
@@ -133,7 +136,10 @@ export class PublishingRepository {
         .where(
           and(
             eq(publishingOperationObservations.workspaceId, this.workspaceId),
-            eq(publishingOperationObservations.operationKey, input.operationKey),
+            eq(
+              publishingOperationObservations.operationKey,
+              input.operationKey,
+            ),
             eq(
               publishingOperationObservations.observationDigest,
               input.observationDigest,
@@ -230,7 +236,12 @@ export class PublishingRepository {
       )
       .orderBy(publishingFeedEvents.sequence)
       .limit(input.limit);
-    return { resyncRequired: false as const, watermark, events, snapshot: null };
+    return {
+      resyncRequired: false as const,
+      watermark,
+      events,
+      snapshot: null,
+    };
   }
 
   async pruneFeed(input: { beforeSequence: bigint }) {
@@ -252,7 +263,11 @@ export class PublishingRepository {
       );
     await this.tx
       .insert(publishingFeedHeads)
-      .values({ workspaceId: this.workspaceId, nextSequence: BigInt(1), oldestSequence: safeBefore })
+      .values({
+        workspaceId: this.workspaceId,
+        nextSequence: BigInt(1),
+        oldestSequence: safeBefore,
+      })
       .onConflictDoUpdate({
         target: publishingFeedHeads.workspaceId,
         set: { oldestSequence: safeBefore },
@@ -320,6 +335,8 @@ export class PublishingRepository {
 
   async createOAuthFlow(input: {
     id: string;
+    operationId: string;
+    reservationId: string;
     actorUserId: string;
     provider: "tiktok" | "instagram" | "youtube" | "linkedin";
     stateHash: string;
@@ -336,6 +353,9 @@ export class PublishingRepository {
         stateHash: input.stateHash,
         status: "pending",
         reservationKey: input.reservationKey,
+        operationId: input.operationId,
+        reservationId: input.reservationId,
+        connectionVersion: 1,
         expiresAt: input.expiresAt,
       })
       .returning({ id: publishingOAuthFlows.id });
@@ -371,6 +391,22 @@ export class PublishingRepository {
     return flow ?? null;
   }
 
+  async getOAuthFlowForAccount(accountId: string) {
+    const [flow] = await this.tx
+      .select()
+      .from(publishingOAuthFlows)
+      .where(
+        and(
+          eq(publishingOAuthFlows.workspaceId, this.workspaceId),
+          eq(publishingOAuthFlows.selectedAccountId, accountId),
+          eq(publishingOAuthFlows.status, "complete"),
+        ),
+      )
+      .orderBy(sql`${publishingOAuthFlows.createdAt} desc`)
+      .limit(1);
+    return flow ?? null;
+  }
+
   /** Atomically consumes the state and grants one short exchange lease. */
   async claimOAuthFlow(input: {
     stateHash: string;
@@ -402,15 +438,35 @@ export class PublishingRepository {
     status: string;
     leaseUntil?: Date | null;
     candidateMetadata?: unknown;
+    providerResult?: {
+      id: string;
+      digest: string;
+      verifiedAt: Date;
+      correlationId?: string | null;
+    };
+    selectedAccountId?: string;
   }) {
     const values: {
       status: string;
       leaseUntil?: Date | null;
       candidateMetadata?: unknown;
+      providerResultId?: string;
+      providerResultDigest?: string;
+      providerVerifiedAt?: Date;
+      providerCorrelationId?: string | null;
+      selectedAccountId?: string;
     } = { status: input.status };
     if (input.leaseUntil !== undefined) values.leaseUntil = input.leaseUntil;
     if (input.candidateMetadata !== undefined)
       values.candidateMetadata = input.candidateMetadata;
+    if (input.providerResult) {
+      values.providerResultId = input.providerResult.id;
+      values.providerResultDigest = input.providerResult.digest;
+      values.providerVerifiedAt = input.providerResult.verifiedAt;
+      values.providerCorrelationId = input.providerResult.correlationId ?? null;
+    }
+    if (input.selectedAccountId !== undefined)
+      values.selectedAccountId = input.selectedAccountId;
     const [updated] = await this.tx
       .update(publishingOAuthFlows)
       .set(values)
@@ -419,6 +475,9 @@ export class PublishingRepository {
           eq(publishingOAuthFlows.workspaceId, this.workspaceId),
           eq(publishingOAuthFlows.id, input.flowId),
           eq(publishingOAuthFlows.status, input.expectedStatus),
+          ...(input.providerResult
+            ? [sql`${publishingOAuthFlows.providerResultId} IS NULL`]
+            : []),
         ),
       )
       .returning({ id: publishingOAuthFlows.id });
@@ -464,22 +523,35 @@ export class PublishingRepository {
           eq(publishingAccounts.id, accountId),
         ),
       )
+      .for("update")
       .limit(1);
     return account ?? null;
   }
 
-  async updateAccountStatus(accountId: string, status: string) {
+  async updateAccountStatus(
+    accountId: string,
+    status: string,
+    expectedVersion: number,
+  ) {
     const [account] = await this.tx
       .update(publishingAccounts)
-      .set({ status, updatedAt: new Date() })
+      .set({
+        status,
+        connectionVersion: sql`${publishingAccounts.connectionVersion} + 1`,
+        updatedAt: new Date(),
+      })
       .where(
         and(
           eq(publishingAccounts.workspaceId, this.workspaceId),
           eq(publishingAccounts.id, accountId),
+          eq(publishingAccounts.connectionVersion, expectedVersion),
         ),
       )
-      .returning({ id: publishingAccounts.id });
-    return Boolean(account);
+      .returning({
+        id: publishingAccounts.id,
+        connectionVersion: publishingAccounts.connectionVersion,
+      });
+    return account ?? null;
   }
 
   /** Claim one eligible job. The enclosing Identity helper must lock workspace first. */
@@ -526,7 +598,11 @@ export class PublishingRepository {
   }
 
   /** Commit this marker before making any provider request. */
-  async markJobEffectStarted(input: { jobId: string; fence: number; now: Date }) {
+  async markJobEffectStarted(input: {
+    jobId: string;
+    fence: number;
+    now: Date;
+  }) {
     const [job] = await this.tx
       .update(publishingJobs)
       .set({ effectStartedAt: input.now })
