@@ -351,7 +351,7 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 		if (path === '/brand/competitors') {
 			await expect(page.getByRole('heading', { name: 'Competitors 0', exact: true, level: 2 })).toBeVisible()
 			await expect(page.getByRole('heading', { name: 'No competitors yet', exact: true })).toBeVisible()
-			await expect(page.getByRole('alert')).toBeHidden()
+			await expect(page.getByRole('main').getByRole('alert')).toBeHidden()
 			continue
 		}
 		await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible()
