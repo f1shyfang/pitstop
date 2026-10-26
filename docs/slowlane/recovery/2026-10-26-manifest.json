@@ -287,5 +287,31 @@
   "all_ten_handoffs_accounted_for": true,
   "all_domains_complete": false,
   "archives_or_deletions_performed": false,
-  "last_environment_check_utc": "2026-10-26 04:21:31 UTC"
+  "last_environment_check_utc": "2026-10-26 04:21:31 UTC",
+  "main_integration_overlay": {
+    "source_checkpoint": "0b206a24a726d2f8c66e98d4433f4cc810b239aa",
+    "published_report_checkpoint": "76c73bd53212963af43a0f07aa76f0fad0a7d81e",
+    "branch": "MichaelF/slowlane-recovery-integration",
+    "remote_verified": true,
+    "scope": "Reviewed Billing producer ancestry, repaired Identity service/audit APIs and native test, reviewed sidebar fix. Does not change historical per-domain handoff provenance or accept complete domains.",
+    "independent_delta_review": "Sol 6.1 medium PASS for 833d552..0b206a2",
+    "identity_native": "12 passed, 0 skipped at 95d1a2b/684ed34",
+    "combined_tests": {
+      "passed": 518,
+      "skipped": 69,
+      "failed": 0,
+      "passed_files": 122,
+      "skipped_files": 16,
+      "seconds": 78.52
+    },
+    "production_build": "PASS; sanitized local-only database configuration, 34 static pages generated",
+    "real_signed_in_tests": {
+      "passed": 4,
+      "failed": 1,
+      "checkpoint": "0869d87",
+      "failure": "Products page request aborted; later domain navigation assertions not reached"
+    },
+    "pending_main_repair": "Isolated Luna shared request scope registry and Brand client load-attempt ownership fixes; focused tests and independent Sol review required before integration.",
+    "domain_acceptance": "HOLD for all ten; cloud execution unavailable, domain feature/review/native/metadata gates remain"
+  }
 }
