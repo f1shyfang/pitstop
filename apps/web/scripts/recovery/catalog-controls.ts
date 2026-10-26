@@ -3,8 +3,10 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   applicationCatalogProjection,
+  assertCompleteCatalogV2,
   assertDrizzleInfrastructure,
   type CatalogInventory,
+  type CompleteCatalogInventoryV2,
   captureCatalog,
 } from "./catalog";
 import { loadGrant, verifyHarnessCheckout } from "./grant";
@@ -27,6 +29,26 @@ export const CATALOG_CONTROL_FIXTURE = [
   'CREATE INDEX "expression_partial_idx" ON "{{schema}}"."target" (lower(code)) WHERE payload IS NOT NULL;',
   'CREATE TABLE "{{schema}}"."sequence_control" (serial_id serial, identity_id bigint GENERATED ALWAYS AS IDENTITY, observed_not_null text CONSTRAINT "observed_not_null_control" NOT NULL);',
   'CREATE TABLE "{{schema}}"."exclusion_control" (during int4range NOT NULL, CONSTRAINT "exclusion_range_control" EXCLUDE USING gist (during WITH &&));',
+] as const;
+
+/** SQL text for future controls only; P2 never executes these statements. */
+export const CATALOG_V2_CONTROL_FIXTURE_SQL = [
+  'CREATE SCHEMA "{{schema}}_a";',
+  'CREATE SCHEMA "{{schema}}_b";',
+  'CREATE FUNCTION "{{schema}}_a"."same_name"(integer) RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT $1 $$;',
+  'CREATE FUNCTION "{{schema}}_b"."same_name"(integer) RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT $1 + 1 $$;',
+  'CREATE FUNCTION "{{schema}}_a"."same_name"(text) RETURNS text LANGUAGE sql STABLE AS $$ SELECT $1 $$;',
+  'CREATE FUNCTION "{{schema}}_a"."body_control"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;',
+  'CREATE OR REPLACE FUNCTION "{{schema}}_a"."body_control"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION \'changed body\'; END $$;',
+  'CREATE FUNCTION "{{schema}}_b"."body_control"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;',
+  'CREATE FUNCTION "{{schema}}_a"."guarded"() RETURNS trigger LANGUAGE plpgsql VOLATILE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $$ BEGIN RETURN NEW; END $$;',
+  'CREATE TABLE "{{schema}}_a"."trigger_target" (payload text);',
+  'CREATE TRIGGER "target_capture" BEFORE UPDATE OF payload ON "{{schema}}_a"."trigger_target" FOR EACH ROW WHEN (NEW.payload IS NOT NULL) EXECUTE FUNCTION "{{schema}}_a"."body_control"();',
+  'ALTER TABLE "{{schema}}_a"."trigger_target" ENABLE REPLICA TRIGGER "target_capture";',
+  'CREATE TRIGGER "disabled_control" BEFORE INSERT ON "{{schema}}_a"."trigger_target" FOR EACH ROW EXECUTE FUNCTION "{{schema}}_a"."body_control"();',
+  'ALTER TABLE "{{schema}}_a"."trigger_target" DISABLE TRIGGER "disabled_control";',
+  'CREATE FUNCTION "{{schema}}_b"."same_trigger_target"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;',
+  'CREATE FUNCTION "{{schema}}_a"."digest"(bytea, text) RETURNS bytea LANGUAGE sql IMMUTABLE AS $$ SELECT $1 $$;',
 ] as const;
 
 function asArray(value: unknown): Array<Record<string, unknown>> {
@@ -370,6 +392,115 @@ export function assertCatalogControlEvidence(
     notNullCatalogRows: observedNotNullConstraintRows,
   };
   return { assertions, expected, observed, observedNotNullConstraintRows };
+}
+
+/**
+ * Pure assertion over a synthetic V2 fixture. Passing this does not establish
+ * real catalog contents, extension membership, behavior, or completeness.
+ */
+export function assertCompleteCatalogControlEvidence(
+  inventory: CompleteCatalogInventoryV2,
+  schemaPrefix = "metadata_control",
+): { assertions: string[]; observed: Record<string, unknown> } {
+  assertCompleteCatalogV2(inventory);
+  const assertions: string[] = [];
+  const routines = inventory.sections.routines;
+  const routine = (schema: string, name: string) =>
+    routines.filter((row) => row.schema === schema && row.name === name);
+  const sameNameA = routine(`${schemaPrefix}_a`, "same_name");
+  const sameNameB = routine(`${schemaPrefix}_b`, "same_name");
+  assert(sameNameA.length === 2, "same-schema overloads remain distinct");
+  assert(
+    sameNameB.length === 1,
+    "same name in another schema remains distinct",
+  );
+  assert(
+    new Set(sameNameA.map((row) => row.identity_arguments)).size === 2,
+    "overloaded identity argument types remain distinct",
+  );
+  assertions.push("qualified same-name overload identities");
+
+  const bodyControl = routine(`${schemaPrefix}_a`, "body_control");
+  assert(
+    bodyControl.length === 1,
+    "same-signature routine has one current definition",
+  );
+  assert(
+    bodyControl[0]?.source === " BEGIN RAISE EXCEPTION 'changed body'; END ",
+    "same-signature body change remains visible in raw source",
+  );
+  const guarded = routine(`${schemaPrefix}_a`, "guarded");
+  assert(guarded.length === 1, "guarded routine identity exists");
+  const guardedConfiguration = guarded[0]?.configuration;
+  assert(
+    guarded[0]?.security_definer === true &&
+      Array.isArray(guardedConfiguration) &&
+      guardedConfiguration.includes("search_path=pg_catalog") &&
+      guarded[0]?.volatility === "v" &&
+      guarded[0]?.strict === true,
+    "security, search_path, volatility, and strictness are retained",
+  );
+  assertions.push("raw body and execution-property controls");
+
+  const trigger = inventory.sections.triggers.find(
+    (row) => row.name === "target_capture",
+  );
+  assert(Boolean(trigger), "target trigger is captured");
+  assert(
+    trigger?.routine.schema === `${schemaPrefix}_a`,
+    "trigger points to the exact qualified function schema",
+  );
+  assert(trigger?.routine.name === "body_control", "trigger function identity");
+  assert(trigger?.enabled === "R", "replica trigger mode is retained");
+  assert(trigger?.timing === "BEFORE", "trigger timing is retained");
+  assert(trigger?.on_update === true, "trigger event set includes UPDATE");
+  assert(
+    JSON.stringify(trigger?.update_of_columns) === JSON.stringify(["payload"]),
+    "ordered UPDATE OF columns are retained",
+  );
+  assert(
+    String(trigger?.when_expression).includes("payload IS NOT NULL"),
+    "WHEN expression is retained",
+  );
+  assertions.push("qualified trigger target, event, enabled mode, and WHEN");
+
+  const extensionMember = inventory.sections.extensionMembership.filter(
+    (row) =>
+      row.extension_name === "pgcrypto" &&
+      row.object_class === "pg_proc" &&
+      row.object_schema === "public" &&
+      row.object_name === "digest" &&
+      row.object_identity === "public.digest(bytea, text)" &&
+      row.object_subid === 0,
+  );
+  assert(extensionMember.length === 1, "qualified extension member identity");
+  const lookalikes = routine(`${schemaPrefix}_a`, "digest");
+  assert(lookalikes.length === 1, "user-created same-name routine is retained");
+  assert(
+    !inventory.sections.extensionMembership.some(
+      (row) =>
+        row.extension_name === "pgcrypto" &&
+        row.object_schema === `${schemaPrefix}_a` &&
+        row.object_name === "digest",
+    ),
+    "same-name user routine is not fabricated as an extension member",
+  );
+  assertions.push("qualified extension membership versus user lookalike");
+  return {
+    assertions,
+    observed: {
+      routines: routines.map(
+        ({ schema, name, identity_arguments, source }) => ({
+          schema,
+          name,
+          identity_arguments,
+          source,
+        }),
+      ),
+      trigger: trigger ?? null,
+      extensionMember: extensionMember[0],
+    },
+  };
 }
 
 function controlBaselineQuery(): string {

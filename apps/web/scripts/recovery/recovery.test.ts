@@ -3,17 +3,26 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assertCatalogMatchesUnion,
+  assertCompleteCatalogV2,
   assertCredentialFkSemantics,
   assertDrizzleInfrastructure,
   assertIdentityOwnerMembershipFkSemantics,
   assertUnsupportedSemanticsThrough,
   type CatalogInventory,
+  type CompleteCatalogInventoryV2,
+  type CompleteRoutineRow,
+  type CompleteTriggerRow,
+  captureCatalog,
+  captureCompleteCatalog,
   catalogsMatchApplicationObjects,
+  type ExtensionMembershipRow,
   UNSUPPORTED_SEMANTICS,
 } from "./catalog";
 import {
   assertCatalogControlEvidence,
+  assertCompleteCatalogControlEvidence,
   CATALOG_CONTROL_FIXTURE,
+  CATALOG_V2_CONTROL_FIXTURE_SQL,
   optionalDiagnosticHash,
 } from "./catalog-controls";
 import {
@@ -54,6 +63,95 @@ import {
 import { assertExpectedUnion, collectSchemaUnion } from "./schema-union";
 import { assertAdditiveSmokeSnapshot } from "./smoke";
 import { assertToolchain } from "./toolchain";
+
+function completeRoutineRow(
+  overrides: Record<string, unknown> = {},
+): CompleteRoutineRow {
+  return {
+    routine_oid: "1001",
+    schema: "public",
+    name: "guard",
+    kind: "f",
+    identity_arguments: "",
+    arguments_declaration: "",
+    input_argument_count: 0,
+    default_argument_count: 0,
+    argument_defaults: null,
+    argument_types: [],
+    return_type: {
+      schema: "pg_catalog",
+      name: "trigger",
+      formatted: "trigger",
+    },
+    returns_set: false,
+    language: "plpgsql",
+    definition: "CREATE FUNCTION public.guard() RETURNS trigger ...",
+    source: " BEGIN RETURN NEW; END ",
+    volatility: "v",
+    strict: false,
+    security_definer: false,
+    leakproof: false,
+    parallel_safety: "u",
+    cost: 100,
+    estimated_rows: 0,
+    owner: "recovery",
+    acl: null,
+    configuration: null,
+    coverage_gaps: [],
+    ...overrides,
+  } as CompleteRoutineRow;
+}
+
+function completeTriggerQueryRow(
+  routine: CompleteRoutineRow,
+): Record<string, unknown> {
+  return {
+    schema: "public",
+    table_name: "items",
+    name: "items_guard",
+    definition: "CREATE TRIGGER items_guard BEFORE INSERT ON public.items ...",
+    enabled: "O",
+    trigger_oid: "2001",
+    function_oid: routine.routine_oid,
+    event_bits: 7,
+    internal: false,
+    timing: "BEFORE",
+    row_level: true,
+    on_insert: true,
+    on_delete: false,
+    on_update: false,
+    on_truncate: false,
+    update_of_columns: [],
+    when_expression: null,
+    arguments_hex: "",
+    old_transition_table: null,
+    new_transition_table: null,
+    is_constraint: false,
+    deferrable: false,
+    initially_deferred: false,
+    parent_trigger_oid: null,
+    routine_oid: routine.routine_oid,
+    routine_schema: routine.schema,
+    routine_name: routine.name,
+    routine_kind: routine.kind,
+    routine_identity_arguments: routine.identity_arguments,
+  };
+}
+
+function extensionMemberRow(): ExtensionMembershipRow {
+  return {
+    extension_name: "pgcrypto",
+    extension_version: "1.4",
+    extension_schema: "public",
+    object_class: "pg_proc",
+    object_oid: "3001",
+    object_subid: 0,
+    object_type: "function",
+    object_schema: "public",
+    object_name: "digest",
+    object_identity: "public.digest(bytea, text)",
+  };
+}
 
 describe("metadata recovery inputs", () => {
   it("pins the complete canonical SQL sequence and exact reviewed 0012 digest", () => {
@@ -725,6 +823,377 @@ describe("metadata recovery inputs", () => {
         ],
       } as CatalogInventory),
     ).toThrow(/Unexpected objects/);
+  });
+
+  it("keeps the legacy capture shape unchanged and captures V2 sections separately", async () => {
+    const legacy = await captureCatalog(async () => []);
+    expect(legacy).not.toHaveProperty("routines");
+    expect(legacy).not.toHaveProperty("extensionMembership");
+    expect(legacy).not.toHaveProperty("formatVersion");
+    expect(Object.keys(legacy)).toHaveLength(12);
+
+    const routine = completeRoutineRow();
+    const triggerRow = completeTriggerQueryRow(routine);
+    const membership = extensionMemberRow();
+    const calls: string[] = [];
+    const query: Query = async (sql) => {
+      calls.push(sql);
+      if (sql.includes("recovery:complete-catalog-v2:routines"))
+        return [routine];
+      if (sql.includes("recovery:complete-catalog-v2:extension-membership"))
+        return [membership];
+      if (sql.includes("recovery:complete-catalog-v2:triggers"))
+        return [triggerRow];
+      return [];
+    };
+    const complete = await captureCompleteCatalog(query);
+    expect(complete.formatVersion).toBe(2);
+    expect(calls).toHaveLength(15);
+    expect(
+      calls
+        .slice(-3)
+        .map((sql) => sql.match(/recovery:complete-catalog-v2:[\w-]+/)?.[0]),
+    ).toEqual([
+      "recovery:complete-catalog-v2:routines",
+      "recovery:complete-catalog-v2:extension-membership",
+      "recovery:complete-catalog-v2:triggers",
+    ]);
+    expect(complete.sections.triggers[0]?.routine).toBe(
+      complete.sections.routines[0],
+    );
+    expect(complete.sections.extensionMembership).toEqual([membership]);
+    expect(() => assertCompleteCatalogV2(complete)).not.toThrow();
+    expect(() =>
+      assertCompleteCatalogV2(JSON.parse(JSON.stringify(complete))),
+    ).not.toThrow();
+    expect(calls.at(-3)).toContain(
+      "n.nspname NOT IN ('pg_catalog', 'information_schema', 'drizzle')",
+    );
+    expect(calls.at(-3)).toContain("n.nspname NOT LIKE 'pg_temp_%'");
+  });
+
+  it("rejects missing V2 evidence, unresolved members, and unjoined trigger routines", async () => {
+    const routine = completeRoutineRow();
+    const triggerRow = completeTriggerQueryRow(routine);
+    const queryRows: Query = async (sql) => {
+      if (sql.includes("recovery:complete-catalog-v2:routines"))
+        return [routine];
+      if (sql.includes("recovery:complete-catalog-v2:extension-membership"))
+        return [extensionMemberRow()];
+      if (sql.includes("recovery:complete-catalog-v2:triggers"))
+        return [triggerRow];
+      return [];
+    };
+    const captured = await captureCompleteCatalog(queryRows);
+    const missingSection = structuredClone(captured) as unknown as {
+      formatVersion: number;
+      sections: Record<string, unknown>;
+    };
+    delete missingSection.sections.routines;
+    expect(() => assertCompleteCatalogV2(missingSection)).toThrow(
+      /missing or unknown sections/,
+    );
+    expect(() =>
+      assertCompleteCatalogV2({ ...captured, formatVersion: 1 }),
+    ).toThrow(/formatVersion 2/);
+
+    const unresolved = structuredClone(captured) as CompleteCatalogInventoryV2;
+    const unresolvedMember = unresolved.sections.extensionMembership[0];
+    if (!unresolvedMember)
+      throw new Error("Expected extension membership fixture row");
+    unresolvedMember.object_identity = null as unknown as string;
+    expect(() => assertCompleteCatalogV2(unresolved)).toThrow(
+      /member identity is unresolved/,
+    );
+
+    const unexpectedArgumentField = structuredClone(captured);
+    const argumentRoutine = unexpectedArgumentField.sections.routines[0];
+    if (!argumentRoutine)
+      throw new Error("Expected routine fixture row for argument mutation");
+    const rawArgumentRoutine = argumentRoutine as Record<string, unknown>;
+    rawArgumentRoutine.argument_types = [
+      {
+        position: 1,
+        schema: "pg_catalog",
+        name: "text",
+        formatted: "text",
+        mode: "i",
+        argument_name: "value",
+      },
+    ];
+    const nestedArgument = (
+      rawArgumentRoutine.argument_types as Record<string, unknown>[]
+    )[0];
+    if (!nestedArgument)
+      throw new Error("Expected nested routine argument fixture");
+    nestedArgument.invented_catalog_fact = true;
+    expect(() => assertCompleteCatalogV2(unexpectedArgumentField)).toThrow(
+      /routine row is malformed/,
+    );
+
+    const unexpectedReturnField = structuredClone(captured);
+    const returnRoutine = unexpectedReturnField.sections.routines[0];
+    if (!returnRoutine)
+      throw new Error("Expected routine fixture row for return mutation");
+    const nestedReturn = returnRoutine.return_type as unknown as Record<
+      string,
+      unknown
+    >;
+    nestedReturn.invented_catalog_fact = true;
+    expect(() => assertCompleteCatalogV2(unexpectedReturnField)).toThrow(
+      /routine row is malformed/,
+    );
+
+    const missingRoutine: Query = async (sql) => {
+      if (sql.includes("recovery:complete-catalog-v2:routines")) return [];
+      if (sql.includes("recovery:complete-catalog-v2:triggers"))
+        return [triggerRow];
+      return [];
+    };
+    await expect(captureCompleteCatalog(missingRoutine)).rejects.toThrow(
+      /target is absent from routine inventory/,
+    );
+
+    const permissionDenied: Query = async (sql) => {
+      if (sql.includes("recovery:complete-catalog-v2:extension-membership"))
+        throw new Error("permission denied for pg_depend");
+      return [];
+    };
+    await expect(captureCompleteCatalog(permissionDenied)).rejects.toThrow(
+      /permission denied/,
+    );
+  });
+
+  it("retains aggregate routine coverage gaps instead of inventing a definition", () => {
+    const aggregate = completeRoutineRow({
+      kind: "a",
+      definition: null,
+      coverage_gaps: [
+        "aggregate definition is not exposed by pg_get_functiondef",
+      ],
+    });
+    const inventory: CompleteCatalogInventoryV2 = {
+      formatVersion: 2,
+      sections: {
+        schemas: [],
+        drizzleInfrastructure: [],
+        tablesAndColumns: [],
+        enums: [],
+        userTypes: [],
+        constraints: [],
+        indexes: [],
+        sequences: [],
+        views: [],
+        policies: [],
+        triggers: [],
+        extensions: [],
+        routines: [aggregate],
+        extensionMembership: [],
+      },
+    };
+    expect(() => assertCompleteCatalogV2(inventory)).not.toThrow();
+    const noGap = structuredClone(inventory);
+    const noGapAggregate = noGap.sections.routines[0];
+    if (!noGapAggregate) throw new Error("Expected aggregate fixture row");
+    noGapAggregate.coverage_gaps = [];
+    expect(() => assertCompleteCatalogV2(noGap)).toThrow(
+      /aggregate routine lacks an explicit coverage gap/,
+    );
+  });
+
+  it("declares only inert future SQL fixtures and keeps mock controls separate from database truth", () => {
+    expect(CATALOG_V2_CONTROL_FIXTURE_SQL).toContainEqual(
+      expect.stringContaining("CREATE OR REPLACE FUNCTION"),
+    );
+    expect(CATALOG_V2_CONTROL_FIXTURE_SQL).toContainEqual(
+      expect.stringContaining("ENABLE REPLICA TRIGGER"),
+    );
+    expect(
+      CATALOG_V2_CONTROL_FIXTURE_SQL.some((statement) =>
+        statement.includes("CREATE EXTENSION"),
+      ),
+    ).toBe(false);
+  });
+
+  it("checks synthetic V2 overload, trigger, body, and extension membership controls only", () => {
+    const schemaA = "metadata_control_a";
+    const schemaB = "metadata_control_b";
+    const sameNameIntegerA = completeRoutineRow({
+      routine_oid: "4101",
+      schema: schemaA,
+      name: "same_name",
+      identity_arguments: "integer",
+      arguments_declaration: "integer",
+      input_argument_count: 1,
+      argument_types: [
+        {
+          position: 1,
+          schema: "pg_catalog",
+          name: "int4",
+          formatted: "integer",
+          mode: "i",
+          argument_name: null,
+        },
+      ],
+      return_type: {
+        schema: "pg_catalog",
+        name: "int4",
+        formatted: "integer",
+      },
+      language: "sql",
+      definition: "CREATE FUNCTION metadata_control_a.same_name(integer) ...",
+      source: " SELECT $1 ",
+    });
+    const sameNameTextA = completeRoutineRow({
+      ...sameNameIntegerA,
+      routine_oid: "4102",
+      identity_arguments: "text",
+      arguments_declaration: "text",
+      argument_types: [
+        {
+          position: 1,
+          schema: "pg_catalog",
+          name: "text",
+          formatted: "text",
+          mode: "i",
+          argument_name: null,
+        },
+      ],
+      return_type: { schema: "pg_catalog", name: "text", formatted: "text" },
+    });
+    const sameNameB = completeRoutineRow({
+      ...sameNameIntegerA,
+      routine_oid: "4103",
+      schema: schemaB,
+    });
+    const bodyControl = completeRoutineRow({
+      routine_oid: "4104",
+      schema: schemaA,
+      name: "body_control",
+      source: " BEGIN RAISE EXCEPTION 'changed body'; END ",
+    });
+    const bodyControlB = completeRoutineRow({
+      routine_oid: "4107",
+      schema: schemaB,
+      name: "body_control",
+    });
+    const guarded = completeRoutineRow({
+      routine_oid: "4105",
+      schema: schemaA,
+      name: "guarded",
+      security_definer: true,
+      configuration: ["search_path=pg_catalog"],
+      volatility: "v",
+      strict: true,
+    });
+    const lookalike = completeRoutineRow({
+      routine_oid: "4106",
+      schema: schemaA,
+      name: "digest",
+      identity_arguments: "bytea, text",
+    });
+    const trigger = {
+      ...completeTriggerQueryRow(bodyControl),
+      schema: schemaA,
+      table_name: "trigger_target",
+      name: "target_capture",
+      enabled: "R",
+      event_bits: 19,
+      timing: "BEFORE",
+      on_insert: false,
+      on_update: true,
+      update_of_columns: ["payload"],
+      when_expression: "(payload IS NOT NULL)",
+      routine_schema: schemaA,
+      routine_name: "body_control",
+      routine: bodyControl,
+    } as unknown as CompleteTriggerRow;
+    const inventory: CompleteCatalogInventoryV2 = {
+      formatVersion: 2,
+      sections: {
+        schemas: [],
+        drizzleInfrastructure: [],
+        tablesAndColumns: [],
+        enums: [],
+        userTypes: [],
+        constraints: [],
+        indexes: [],
+        sequences: [],
+        views: [],
+        policies: [],
+        triggers: [trigger],
+        extensions: [],
+        routines: [
+          sameNameIntegerA,
+          sameNameTextA,
+          sameNameB,
+          bodyControl,
+          bodyControlB,
+          guarded,
+          lookalike,
+        ],
+        extensionMembership: [extensionMemberRow()],
+      },
+    };
+    const result = assertCompleteCatalogControlEvidence(inventory);
+    expect(result.assertions).toHaveLength(4);
+    expect(result.observed.routines).toHaveLength(7);
+
+    const changedBody = structuredClone(inventory);
+    const bodyRow = changedBody.sections.routines.find(
+      (row) => row.schema === schemaA && row.name === "body_control",
+    );
+    const triggerBody = changedBody.sections.triggers[0]?.routine;
+    if (!bodyRow || !triggerBody)
+      throw new Error("Expected body and trigger fixture rows");
+    bodyRow.source = " BEGIN RETURN NEW; END ";
+    triggerBody.source = bodyRow.source;
+    expect(() => assertCompleteCatalogControlEvidence(changedBody)).toThrow(
+      /same-signature body change/,
+    );
+
+    const wrongQualifiedTarget = structuredClone(inventory);
+    const wrongTrigger = wrongQualifiedTarget.sections.triggers[0];
+    if (!wrongTrigger) throw new Error("Expected qualified trigger fixture");
+    wrongQualifiedTarget.sections.triggers[0] = {
+      ...wrongTrigger,
+      routine_oid: bodyControlB.routine_oid,
+      function_oid: bodyControlB.routine_oid,
+      routine_schema: schemaB,
+      routine_name: "body_control",
+      routine_kind: "f",
+      routine_identity_arguments: "",
+      routine: bodyControlB,
+    };
+    expect(() =>
+      assertCompleteCatalogControlEvidence(wrongQualifiedTarget),
+    ).toThrow(/exact qualified function schema/);
+
+    const changedColumns = structuredClone(inventory);
+    const changedTrigger = changedColumns.sections.triggers[0];
+    if (!changedTrigger) throw new Error("Expected trigger control fixture");
+    changedTrigger.update_of_columns = ["changed_column"];
+    expect(() => assertCompleteCatalogControlEvidence(changedColumns)).toThrow(
+      /ordered UPDATE OF columns/,
+    );
+
+    const wrongDependencyClass = structuredClone(inventory);
+    const membership = wrongDependencyClass.sections.extensionMembership[0];
+    if (!membership) throw new Error("Expected extension membership fixture");
+    membership.object_class = "pg_class";
+    expect(() =>
+      assertCompleteCatalogControlEvidence(wrongDependencyClass),
+    ).toThrow(/qualified extension member identity/);
+
+    const lookalikeMembership = structuredClone(inventory);
+    const lookalikeMember = lookalikeMembership.sections.extensionMembership[0];
+    if (!lookalikeMember)
+      throw new Error("Expected extension membership fixture");
+    lookalikeMember.object_schema = schemaA;
+    lookalikeMember.object_identity = `${schemaA}.digest(bytea, text)`;
+    expect(() =>
+      assertCompleteCatalogControlEvidence(lookalikeMembership),
+    ).toThrow(/qualified extension member identity/);
   });
 
   it("records a missing diagnostic baseline without masking the original failure", () => {
