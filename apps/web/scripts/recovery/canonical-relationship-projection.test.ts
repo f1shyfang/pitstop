@@ -44,6 +44,16 @@ const BUILTIN_OIDS: Record<string, string> = {
   RI_FKey_noaction_del: "1654",
   RI_FKey_noaction_upd: "1655",
 };
+const SUPPLEMENTAL_TARGET = {
+  databaseName: "fixture_database",
+  databaseOid: "7000",
+  sessionUser: "fixture_session",
+  role: "fixture_role",
+  databaseOwner: "fixture_owner",
+  serverAddress: "127.0.0.1",
+  serverPort: 5432,
+  serverVersionNum: "180006",
+};
 const FK_FIXTURES: SyntheticFk[] = [
   {
     oid: "5001",
@@ -503,7 +513,7 @@ function makeInputs(): {
   });
   const supplemental: SupplementalCatalogInventory = {
     protocol: 1,
-    target: {},
+    target: structuredClone(SUPPLEMENTAL_TARGET),
     namespaces: [],
     relations: [
       relation("public", "4100", "children", "r", null),
@@ -815,6 +825,86 @@ describe("canonical relationship projection diagnostics", () => {
     const relatedTrigger = badRelatedTuple.relationships.triggers[0]!;
     relatedTrigger.related_schema = "drizzle";
     expect(() => deriveCanonicalRelationshipProjection(badRelatedTuple)).toThrow(/qualified relation or FK tuple/);
+  });
+
+  it("requires the exact supplemental PG18.6 target identity shape before projection", () => {
+    const positive = deriveCanonicalRelationshipProjection(makeInputs());
+    expect(positive.localPhysicalEvidence.supplemental.target).toEqual(SUPPLEMENTAL_TARGET);
+
+    const missingTargetField = makeInputs();
+    delete (missingTargetField.supplemental.target as Row).serverVersionNum;
+    expect(() => deriveCanonicalRelationshipProjection(missingTargetField)).toThrow(/target identity.*unsupported shape/);
+
+    const unknownTargetField = makeInputs();
+    (unknownTargetField.supplemental.target as Row).serverVersion = "18.6";
+    expect(() => deriveCanonicalRelationshipProjection(unknownTargetField)).toThrow(/target identity.*unsupported shape/);
+
+    for (const version of ["180005", "190000", "18.6", 180006]) {
+      const unsupportedVersion = makeInputs();
+      (unsupportedVersion.supplemental.target as Row).serverVersionNum = version;
+      expect(() => deriveCanonicalRelationshipProjection(unsupportedVersion)).toThrow(/PG18.6 profile/);
+    }
+
+    const malformedIdentity = makeInputs();
+    (malformedIdentity.supplemental.target as Row).databaseOid = "0";
+    expect(() => deriveCanonicalRelationshipProjection(malformedIdentity)).toThrow(/target identity.*malformed/);
+  });
+
+  it("requires the pinned qualified builtin function profile and reflects consistent action changes", () => {
+    const base = makeInputs();
+    for (const [field, value] of [
+      ["function_kind", "a"],
+      ["function_identity_arguments", "text"],
+      ["function_language", "plpgsql"],
+    ] as const) {
+      const wrongProfile = structuredClone(base);
+      const candidate = wrongProfile.relationships.triggers[0]!;
+      candidate[field] = value;
+      if (field === "function_identity_arguments") {
+        wrongProfile.supplemental.triggers.find(
+          (row) => String(row.trigger_oid) === String(candidate.trigger_oid),
+        )!.function_identity_arguments = value;
+      }
+      expect(() => deriveCanonicalRelationshipProjection(wrongProfile)).toThrow(/profile|role matrix/);
+    }
+
+    const wrongFunctionName = structuredClone(base);
+    const trigger = wrongFunctionName.relationships.triggers.find(
+      (row) => row.function_name === "RI_FKey_noaction_del" && row.constraint_oid === "5001",
+    )!;
+    trigger.function_name = "RI_FKey_cascade_del";
+    trigger.function_oid = BUILTIN_OIDS.RI_FKey_cascade_del!;
+    const functionSupplement = wrongFunctionName.supplemental.triggers.find(
+      (row) => String(row.trigger_oid) === String(trigger.trigger_oid),
+    )!;
+    functionSupplement.function_name = trigger.function_name;
+    functionSupplement.function_oid = trigger.function_oid;
+    expect(() => deriveCanonicalRelationshipProjection(wrongFunctionName)).toThrow(/role matrix|action/);
+
+    const changedAction = makeInputs();
+    const fk = changedAction.relationships.foreignKeys[0]!;
+    fk.delete_action = "c";
+    fk.definition = "FOREIGN KEY (user_id) REFERENCES public.users (id) ON DELETE CASCADE";
+    const parentDelete = changedAction.relationships.triggers.find(
+      (row) => row.constraint_oid === fk.constraint_oid && row.function_name === "RI_FKey_noaction_del",
+    )!;
+    parentDelete.function_name = "RI_FKey_cascade_del";
+    parentDelete.function_oid = BUILTIN_OIDS.RI_FKey_cascade_del!;
+    parentDelete.deferrable = false;
+    parentDelete.initially_deferred = false;
+    const parentDeleteSupplement = changedAction.supplemental.triggers.find(
+      (row) => String(row.trigger_oid) === String(parentDelete.trigger_oid),
+    )!;
+    parentDeleteSupplement.function_name = parentDelete.function_name;
+    parentDeleteSupplement.function_oid = parentDelete.function_oid;
+    syncFkCounterparts(changedAction, 0);
+    const comparison = compareCanonicalRelationshipProjections(
+      deriveCanonicalRelationshipProjection(base),
+      deriveCanonicalRelationshipProjection(changedAction),
+    );
+    expect(comparison.semanticDifferences.some((difference) =>
+      difference.path.includes("deleteAction") || difference.path.includes("cascade-delete"),
+    )).toBe(true);
   });
 
   it("holds on missing, duplicate, cross-FK, lookalike, and unsupported dependency roles", () => {

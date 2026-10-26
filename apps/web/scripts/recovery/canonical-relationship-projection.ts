@@ -54,6 +54,11 @@ const SUPPLEMENTAL_ROOT_KEYS = [
   "triggers", "policies", "constraints", "collations", "operators",
   "operatorClasses", "operatorFamilies", "dependencies",
 ];
+const SUPPLEMENTAL_TARGET_KEYS = [
+  "databaseName", "databaseOid", "sessionUser", "role", "databaseOwner",
+  "serverAddress", "serverPort", "serverVersionNum",
+];
+const SUPPORTED_SERVER_VERSION_NUM = "180006";
 const SUPPLEMENTAL_ROUTINE_KEYS = [
   "schema", "object_oid", "name", "kind", "identity_arguments", "owner",
   "acl", "configuration", "security_definer", "volatility", "definition",
@@ -167,6 +172,17 @@ function validateSupplemental(supplemental: SupplementalCatalogInventory): {
 } {
   exactKeys(supplemental, SUPPLEMENTAL_ROOT_KEYS, "supplemental inventory");
   if (supplemental.protocol !== 1) hold("supplemental protocol is unsupported");
+  const target = supplemental.target as Row;
+  exactKeys(target, SUPPLEMENTAL_TARGET_KEYS, "supplemental target identity");
+  if (typeof target.databaseName !== "string" || target.databaseName.length === 0 ||
+      typeof target.databaseOid !== "string" || !/^[1-9][0-9]*$/.test(target.databaseOid) ||
+      typeof target.sessionUser !== "string" || target.sessionUser.length === 0 ||
+      typeof target.role !== "string" || target.role.length === 0 ||
+      typeof target.databaseOwner !== "string" || target.databaseOwner.length === 0 ||
+      (target.serverAddress !== null && typeof target.serverAddress !== "string") ||
+      (target.serverPort !== null && (!Number.isSafeInteger(target.serverPort) || Number(target.serverPort) < 0 || Number(target.serverPort) > 65535)) ||
+      target.serverVersionNum !== SUPPORTED_SERVER_VERSION_NUM)
+    hold("supplemental target identity is malformed or outside the supported PG18.6 profile");
   const routines = rows(supplemental.routines, "supplemental routines");
   const triggers = rows(supplemental.triggers, "supplemental triggers");
   const constraints = rows(supplemental.constraints, "supplemental constraints");
@@ -491,6 +507,9 @@ function buildInternalTriggers(
     const functionName = String(trigger.function_name);
     if (PG18_BUILTIN_RI_FUNCTION_OIDS[functionName] !== String(trigger.function_oid))
       hold("internal trigger function does not match the pinned PG18 builtin OID profile");
+    if (trigger.function_schema !== "pg_catalog" || trigger.function_kind !== "f" ||
+        trigger.function_identity_arguments !== "" || trigger.function_language !== "internal")
+      hold("internal trigger function does not match the qualified PG18 builtin routine profile");
     const identity = { foreignKey: fk.semanticIdentity, role: role.role };
     const value = {
       identity,
@@ -683,8 +702,8 @@ export function deriveCanonicalRelationshipProjection(
 ): CanonicalRelationshipProjection {
   assertCompleteCatalogV2(input.inventory);
   validateCanonicalReferenceRelationshipInventory(input.relationships);
-  assertCanonicalReferenceRelationshipClosure(input.relationships, input.inventory, input.supplemental);
   const supplemental = validateSupplemental(input.supplemental);
+  assertCanonicalReferenceRelationshipClosure(input.relationships, input.inventory, input.supplemental);
   assertForeignKeyCounterparts(input.relationships, input.inventory, supplemental.constraints);
   const routinesByOid = assertSupplementalRoutineCoverage(input.inventory, supplemental.routines);
   const { p2Triggers, supplementalByOid } = assertApplicationTriggerCoverage(input.inventory, supplemental.triggers, routinesByOid);
