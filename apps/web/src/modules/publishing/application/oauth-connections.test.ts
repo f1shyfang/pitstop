@@ -17,10 +17,15 @@ const migrationPath = fileURLToPath(
   new URL("../../../../drizzle/0007_publishing.sql", import.meta.url),
 );
 let engine: PGlite | undefined;
+let previousActiveKeyId: string | undefined;
 
 afterEach(async () => {
   await engine?.close();
   engine = undefined;
+  if (previousActiveKeyId === undefined)
+    delete process.env.PUBLISHING_KEYRING_ACTIVE_ID;
+  else process.env.PUBLISHING_KEYRING_ACTIVE_ID = previousActiveKeyId;
+  previousActiveKeyId = undefined;
 });
 
 describe("durable OAuth connection workflow", () => {
@@ -103,6 +108,8 @@ describe("durable OAuth connection workflow", () => {
         revokeCalls += 1;
       },
     };
+    previousActiveKeyId = process.env.PUBLISHING_KEYRING_ACTIVE_ID;
+    process.env.PUBLISHING_KEYRING_ACTIVE_ID = "test-key-v1";
     const service = createOAuthConnectionService({
       withOwner: (verifiedActor, _workspace, run) =>
         db.transaction((tx) =>
