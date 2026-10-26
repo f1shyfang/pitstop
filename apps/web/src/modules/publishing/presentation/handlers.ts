@@ -42,17 +42,12 @@ export async function oauthStartHandler(request: Request) {
   return startOAuthConnection(workspaceId, provider);
 }
 
-export async function oauthCallbackHandler(request: Request) {
-  const [workspaceId, provider] = pathParts(
-    request,
-    /\/oauth\/([^/]+)\/([^/]+)\/callback$/,
-  );
-  if (!workspaceId || !provider) throw notFound();
+export async function oauthCallbackHandler(request: Request, provider: string) {
   const url = new URL(request.url);
   const state = url.searchParams.get("state") ?? "";
   const providerError = url.searchParams.get("error");
-  if (providerError) return denyOAuthConnection(workspaceId, provider, state);
-  return finishOAuthConnection(workspaceId, provider, {
+  if (providerError) return denyOAuthConnection(provider, state);
+  return finishOAuthConnection(provider, {
     state,
     code: url.searchParams.get("code") ?? "",
   });

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   createProviderOAuthProtocol,
   OAuthExchangeError,
@@ -35,7 +35,11 @@ describe("provider OAuth protocol adapters", () => {
     });
     expect(authUrl.origin).toBe("https://www.tiktok.com");
     expect(authUrl.searchParams.get("state")).toBe("random-state");
-    expect(authUrl.searchParams.get("scope")).toBe("user.info.basic,video.upload");
+    expect(authUrl.searchParams.get("client_key")).toBe("client-key");
+    expect(authUrl.searchParams.has("client_id")).toBe(false);
+    expect(authUrl.searchParams.get("scope")).toBe(
+      "user.info.basic,video.upload",
+    );
     const grant = await protocol.exchangeCode({
       code: "one-time-code",
       redirectUri: "https://app.example.test/api/publishing/oauth/callback",
@@ -95,7 +99,10 @@ describe("provider OAuth protocol adapters", () => {
     const transport: ProviderTransport = {
       request: async (_provider, input) => {
         if (input.url.includes("oauth/access_token"))
-          return Response.json({ access_token: "user-token", expires_in: 3000 });
+          return Response.json({
+            access_token: "user-token",
+            expires_in: 3000,
+          });
         if (input.url.includes("/permissions"))
           return Response.json({
             data: [
@@ -156,7 +163,8 @@ describe("provider OAuth protocol adapters", () => {
     process.env.GOOGLE_CLIENT_ID = "client";
     process.env.GOOGLE_CLIENT_SECRET = "secret";
     const protocol = createProviderOAuthProtocol("youtube", {
-      request: async () => Response.json({ error: "invalid_token" }, { status: 400 }),
+      request: async () =>
+        Response.json({ error: "invalid_token" }, { status: 400 }),
     });
     await expect(protocol.revoke({ token: "expired-token" })).rejects.toThrow(
       /rejected/,

@@ -1,7 +1,9 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
+import { getDb } from "@/lib/db";
 import { createOAuthConnectionService } from "./application/oauth-connections";
 import type { BillingPort } from "./application/ports";
 import type { PublishingMode } from "./contracts";
@@ -15,8 +17,8 @@ import {
 } from "./infrastructure/audit";
 import { createProviderOAuthProtocol } from "./infrastructure/oauth-protocols";
 import { PublishingRepository } from "./infrastructure/repository";
+import { publishingOAuthFlows } from "./infrastructure/schema";
 import { publishingKeyringFromEnvironment } from "./infrastructure/secrets";
-import type { ProviderName } from "./infrastructure/transport";
 import { createProviderTransport } from "./infrastructure/transport";
 
 // Root binds this to Billing's supplied-AppTx facade when that owner export is
@@ -159,7 +161,19 @@ function oauthConnections() {
     keyring: publishingKeyringFromEnvironment(),
     protocol: (provider) =>
       createProviderOAuthProtocol(provider, createProviderTransport()),
-    redirectUri: (workspaceId, provider) => {
+    resolveStateBinding: async (stateHash) => {
+      const [flow] = await getDb()
+        .select({
+          workspaceId: publishingOAuthFlows.workspaceId,
+          actorUserId: publishingOAuthFlows.actorUserId,
+          provider: publishingOAuthFlows.provider,
+        })
+        .from(publishingOAuthFlows)
+        .where(eq(publishingOAuthFlows.stateHash, stateHash))
+        .limit(1);
+      return flow ?? null;
+    },
+    redirectUri: (_workspaceId, provider) => {
       const configured = process.env.APP_ORIGIN;
       if (!configured)
         throw new PublishingError(
@@ -173,7 +187,7 @@ function oauthConnections() {
           "Application origin is not secure.",
         );
       return new URL(
-        `/api/publishing/oauth/${encodeURIComponent(workspaceId)}/${provider}/callback`,
+        `/api/publishing/connections/${provider}/callback`,
         origin,
       ).toString();
     },
@@ -195,23 +209,18 @@ export async function startOAuthConnection(
 }
 
 export async function finishOAuthConnection(
-  workspaceId: string,
   provider: string,
   input: { state: string; code: string },
 ) {
   ensurePublishingAuditActionsRegistered();
   const actor = await requireActor();
-  return oauthConnections().callback(actor, workspaceId, provider, input);
+  return oauthConnections().callback(actor, provider, input);
 }
 
-export async function denyOAuthConnection(
-  workspaceId: string,
-  provider: string,
-  state: string,
-) {
+export async function denyOAuthConnection(provider: string, state: string) {
   ensurePublishingAuditActionsRegistered();
   const actor = await requireActor();
-  return oauthConnections().deny(actor, workspaceId, provider, state);
+  return oauthConnections().deny(actor, provider, state);
 }
 
 export async function selectOAuthConnection(
