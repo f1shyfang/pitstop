@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { SQL } from "drizzle-orm";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import { brandMediaLinks } from "./media-schema";
@@ -29,6 +30,21 @@ function getSchemaName(schemaName: string | undefined) {
 
 function sqlText(value: Parameters<typeof dialect.sqlToQuery>[0]) {
   return dialect.sqlToQuery(value).sql;
+}
+
+type ColumnDefault =
+  | { kind: "absent" }
+  | { kind: "sql"; expression: string }
+  | { kind: "value"; value: unknown };
+
+function columnDefault(
+  column: ReturnType<typeof getTableConfig>["columns"][number],
+): ColumnDefault {
+  if (!column.hasDefault) return { kind: "absent" };
+  if (column.default instanceof SQL) {
+    return { kind: "sql", expression: sqlText(column.default) };
+  }
+  return { kind: "value", value: column.default };
 }
 
 function indexColumnName(column: object) {
@@ -165,6 +181,142 @@ describe("Brand typed metadata against canonical migration 0003", () => {
         ],
       ],
     ]);
+
+    expect(
+      configs.map((config) => [
+        config.name,
+        config.columns.map((column) => {
+          const defaultValue = columnDefault(column);
+          const defaultText =
+            defaultValue.kind === "absent"
+              ? "absent"
+              : defaultValue.kind === "sql"
+                ? `sql:${defaultValue.expression}`
+                : `value:${JSON.stringify(defaultValue.value)}`;
+          return [
+            column.name,
+            column.getSQLType(),
+            column.notNull ? "not-null" : "nullable",
+            defaultText,
+            column.primary ? "primary" : "not-primary",
+          ].join("|");
+        }),
+      ]),
+    ).toEqual([
+      [
+        "brand_profiles",
+        [
+          "id|uuid|not-null|sql:gen_random_uuid()|primary",
+          "workspace_id|uuid|not-null|absent|not-primary",
+          "revision|integer|not-null|value:0|not-primary",
+          "website|jsonb|nullable|absent|not-primary",
+          "fields|jsonb|not-null|value:{}|not-primary",
+          'selling_mode|varchar(16)|not-null|value:"products"|not-primary',
+          "service_description|jsonb|nullable|absent|not-primary",
+          "pronunciation|jsonb|not-null|value:{}|not-primary",
+          "created_at|timestamp with time zone|not-null|sql:now()|not-primary",
+          "updated_at|timestamp with time zone|not-null|sql:now()|not-primary",
+        ],
+      ],
+      [
+        "brand_rules",
+        [
+          "id|uuid|not-null|sql:gen_random_uuid()|primary",
+          "workspace_id|uuid|not-null|absent|not-primary",
+          "profile_id|uuid|not-null|absent|not-primary",
+          "kind|varchar(8)|not-null|absent|not-primary",
+          "text|varchar(500)|not-null|absent|not-primary",
+          "normalized_text|varchar(500)|not-null|absent|not-primary",
+          "ordinal|integer|not-null|absent|not-primary",
+          "created_at|timestamp with time zone|not-null|sql:now()|not-primary",
+        ],
+      ],
+      [
+        "brand_promotions",
+        [
+          "workspace_id|uuid|not-null|absent|not-primary",
+          "profile_id|uuid|not-null|absent|not-primary",
+          "text|varchar(2000)|not-null|absent|not-primary",
+          "last_day|date|nullable|absent|not-primary",
+          "updated_at|timestamp with time zone|not-null|sql:now()|not-primary",
+        ],
+      ],
+      [
+        "brand_products",
+        [
+          "id|uuid|not-null|sql:gen_random_uuid()|primary",
+          "workspace_id|uuid|not-null|absent|not-primary",
+          "profile_id|uuid|not-null|absent|not-primary",
+          "name|varchar(200)|not-null|absent|not-primary",
+          'description|varchar(4000)|not-null|value:""|not-primary',
+          'price_display|varchar(200)|not-null|value:""|not-primary',
+          "archived_at|timestamp with time zone|nullable|absent|not-primary",
+          "revision|integer|not-null|value:1|not-primary",
+          "created_at|timestamp with time zone|not-null|sql:now()|not-primary",
+          "updated_at|timestamp with time zone|not-null|sql:now()|not-primary",
+        ],
+      ],
+      [
+        "brand_command_receipts",
+        [
+          "id|uuid|not-null|sql:gen_random_uuid()|primary",
+          "workspace_id|uuid|not-null|absent|not-primary",
+          "actor_id|uuid|not-null|absent|not-primary",
+          "idempotency_key|uuid|not-null|absent|not-primary",
+          "operation|varchar(80)|not-null|absent|not-primary",
+          "payload_hash|varchar(64)|not-null|absent|not-primary",
+          "response|jsonb|not-null|absent|not-primary",
+          "created_at|timestamp with time zone|not-null|sql:now()|not-primary",
+        ],
+      ],
+      [
+        "brand_refresh_jobs",
+        [
+          "id|uuid|not-null|sql:gen_random_uuid()|primary",
+          "workspace_id|uuid|not-null|absent|not-primary",
+          "profile_id|uuid|not-null|absent|not-primary",
+          "initiated_by|uuid|not-null|absent|not-primary",
+          "website_snapshot|varchar(2048)|not-null|absent|not-primary",
+          "base_knowledge_revision|integer|not-null|absent|not-primary",
+          "job_revision|integer|not-null|value:1|not-primary",
+          'status|varchar(16)|not-null|value:"queued"|not-primary',
+          "suggestions|jsonb|not-null|value:[]|not-primary",
+          "adapter_version|varchar(100)|nullable|absent|not-primary",
+          "attempt_count|integer|not-null|value:0|not-primary",
+          "lease_expires_at|timestamp with time zone|nullable|absent|not-primary",
+          "claim_token|uuid|nullable|absent|not-primary",
+          "error_code|varchar(80)|nullable|absent|not-primary",
+          "created_at|timestamp with time zone|not-null|sql:now()|not-primary",
+          "updated_at|timestamp with time zone|not-null|sql:now()|not-primary",
+        ],
+      ],
+      [
+        "brand_media_links",
+        [
+          "id|uuid|not-null|sql:gen_random_uuid()|primary",
+          "workspace_id|uuid|not-null|absent|not-primary",
+          "profile_id|uuid|not-null|absent|not-primary",
+          "asset_id|uuid|not-null|absent|not-primary",
+          "asset_version|varchar(160)|not-null|absent|not-primary",
+          "usage|varchar(32)|not-null|absent|not-primary",
+          "product_id|uuid|nullable|absent|not-primary",
+          "ordinal|integer|not-null|absent|not-primary",
+          "created_at|timestamp with time zone|not-null|sql:now()|not-primary",
+        ],
+      ],
+    ]);
+
+    expect(
+      configs.flatMap((config) =>
+        config.columns
+          .filter(
+            (column) =>
+              column.generatedIdentity !== undefined ||
+              column.generated !== undefined,
+          )
+          .map((column) => [config.name, column.name]),
+      ),
+    ).toEqual([]);
 
     const inlinePrimaryKeys = configs.flatMap((config) =>
       config.columns
