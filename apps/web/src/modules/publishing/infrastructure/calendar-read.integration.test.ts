@@ -34,6 +34,21 @@ const migrationFiles = [
   "../../../../drizzle/0007_publishing.sql",
 ].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 let engine: PGlite | undefined;
+const isolatedEnvironmentKeys = [
+  "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "META_APP_ID", "META_APP_SECRET", "META_GRAPH_VERSION",
+  "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET", "LINKEDIN_VERSION",
+  "PUBLISHING_KEYRING_ACTIVE_ID", "PUBLISHING_KEYRING_KEYS", "APP_ORIGIN",
+];
+let originalEnvironment: Map<string, string | undefined> | undefined;
+
+function restoreEnvironment(): void {
+  if (!originalEnvironment) return;
+  for (const [key, value] of originalEnvironment) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  originalEnvironment = undefined;
+}
 
 async function responseData(response: Response) {
   return (await response.json()) as {
@@ -154,50 +169,63 @@ async function withOutboundBlocked<T>(run: () => Promise<T>): Promise<T> {
 }
 
 beforeEach(async () => {
-  // This is an embedded PGlite adapter, while the GET route, Clerk-to-Actor
-  // lookup, workspace membership transaction, composition and SQL repository
-  // remain the actual application implementations.
-  engine = new PGlite();
-  for (const path of migrationFiles) {
-    const migration = await readFile(path, "utf8");
-    await engine.exec(migration.replace(/^--> statement-breakpoint\s*$/gm, ""));
+  originalEnvironment = new Map(isolatedEnvironmentKeys.map((key) => [key, process.env[key]]));
+  for (const key of isolatedEnvironmentKeys) delete process.env[key];
+  try {
+    // This is an embedded PGlite adapter, while the GET route, Clerk-to-Actor
+    // lookup, workspace membership transaction, composition and SQL repository
+    // remain the actual application implementations.
+    engine = new PGlite();
+    for (const path of migrationFiles) {
+      const migration = await readFile(path, "utf8");
+      await engine.exec(migration.replace(/^--> statement-breakpoint\s*$/gm, ""));
+    }
+    fixture.db = drizzle(engine);
+    fixture.clerkUserId = "clerk-owner";
+    await engine.exec("BEGIN");
+    await engine.query(
+      "INSERT INTO users(id,email,clerk_user_id) VALUES ($1,'owner@example.test','clerk-owner'),($2,'member@example.test','clerk-member'),($3,'outside@example.test','clerk-outsider')",
+      [ownerId, memberId, outsiderId],
+    );
+    await engine.query(
+      "INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES ($1,'Calendar A',$2),($3,'Calendar B',$2)",
+      [workspaceId, ownerId, otherWorkspaceId],
+    );
+    await engine.query(
+      "INSERT INTO identity_memberships(workspace_id,user_id) VALUES ($1,$2),($1,$3),($4,$2)",
+      [workspaceId, ownerId, memberId, otherWorkspaceId],
+    );
+    await engine.exec("COMMIT");
+    await seedAccount(firstAccountId);
+    await seedAccount(otherAccountId, otherWorkspaceId);
+  } catch (error) {
+    try {
+      await engine?.close();
+    } finally {
+      engine = undefined;
+      restoreEnvironment();
+    }
+    throw error;
   }
-  fixture.db = drizzle(engine);
-  fixture.clerkUserId = "clerk-owner";
-  await engine.exec("BEGIN");
-  await engine.query(
-    "INSERT INTO users(id,email,clerk_user_id) VALUES ($1,'owner@example.test','clerk-owner'),($2,'member@example.test','clerk-member'),($3,'outside@example.test','clerk-outsider')",
-    [ownerId, memberId, outsiderId],
-  );
-  await engine.query(
-    "INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES ($1,'Calendar A',$2),($3,'Calendar B',$2)",
-    [workspaceId, ownerId, otherWorkspaceId],
-  );
-  await engine.query(
-    "INSERT INTO identity_memberships(workspace_id,user_id) VALUES ($1,$2),($1,$3),($4,$2)",
-    [workspaceId, ownerId, memberId, otherWorkspaceId],
-  );
-  await engine.exec("COMMIT");
-  await seedAccount(firstAccountId);
-  await seedAccount(otherAccountId, otherWorkspaceId);
-  for (const key of [
-    "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "META_APP_ID", "META_APP_SECRET", "META_GRAPH_VERSION",
-    "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET", "LINKEDIN_VERSION",
-    "PUBLISHING_KEYRING_ACTIVE_ID", "PUBLISHING_KEYRING_KEYS", "APP_ORIGIN",
-  ]) delete process.env[key];
 });
 
 afterEach(async () => {
   fixture.db = undefined;
   fixture.clerkUserId = "clerk-owner";
-  await engine?.close();
-  engine = undefined;
+  try {
+    await engine?.close();
+  } finally {
+    engine = undefined;
+    restoreEnvironment();
+  }
 });
 
 describe("authenticated Publishing snapshot calendar GET", () => {
   it("reads current persisted snapshots in a stable microsecond keyset without provider credentials", async () => {
     const ids = [
-      "40000000-0000-4000-8000-000000000001",
+      // PostgreSQL permits non-RFC UUID version/variant bits; the cursor must
+      // round-trip the exact persisted key through a later page.
+      "40000000-0000-0000-0000-000000000001",
       "40000000-0000-4000-8000-000000000002",
       "40000000-0000-4000-8000-000000000003",
       "40000000-0000-4000-8000-000000000004",
@@ -260,6 +288,67 @@ describe("authenticated Publishing snapshot calendar GET", () => {
       expect(invalid.status).toBe(400);
       expect((await responseData(invalid)).error?.code).toBe("VALIDATION_ERROR");
     }
+  });
+
+  it("returns a fresh authorized workspace B snapshot and omits historical-only revisions", async () => {
+    const freshB = "42000000-0000-4000-8000-000000000001";
+    const staleRevision = "42000000-0000-4000-8000-000000000002";
+    await seedPlacement({
+      id: freshB,
+      targetWorkspaceId: otherWorkspaceId,
+      accountId: otherAccountId,
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T08:00:00.000001Z" }],
+    });
+    await seedPlacement({
+      id: staleRevision,
+      currentRevision: 2,
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T08:00:00.000002Z" }],
+    });
+
+    const response = await calendarRoute(request(otherWorkspaceId));
+    expect(response.status).toBe(200);
+    const page = (await responseData(response)).data!;
+    expect(page.workspaceId).toBe(otherWorkspaceId);
+    expect(page.items.map((item) => item.placementId)).toEqual([freshB]);
+  });
+
+  it("changes display dates with the selected zone while preserving stored schedule and cursor facts", async () => {
+    const firstId = "43000000-0000-4000-8000-000000000001";
+    const secondId = "43000000-0000-4000-8000-000000000002";
+    await seedPlacement({ id: firstId, snapshots: [{ revision: 1, scheduledAt: "2026-01-01T14:00:00.000001Z" }] });
+    await seedPlacement({ id: secondId, snapshots: [{ revision: 1, scheduledAt: "2026-01-01T15:00:00.000001Z" }] });
+
+    const utc = await calendarRoute(request(workspaceId, "from=2026-01-01T00%3A00%3A00.000000Z&to=2026-01-03T00%3A00%3A00.000000Z&timezone=UTC&limit=1"));
+    const sydney = await calendarRoute(request(workspaceId, "from=2026-01-01T00%3A00%3A00.000000Z&to=2026-01-03T00%3A00%3A00.000000Z&timezone=Australia%2FSydney&limit=1"));
+    expect(utc.status).toBe(200);
+    expect(sydney.status).toBe(200);
+    const utcPage = (await responseData(utc)).data!;
+    const sydneyPage = (await responseData(sydney)).data!;
+    expect(utcPage.items[0]).toMatchObject({
+      placementId: firstId,
+      scheduledAt: "2026-01-01T14:00:00.000001Z",
+      displayDate: "2026-01-01",
+    });
+    expect(sydneyPage.items[0]).toMatchObject({
+      placementId: firstId,
+      scheduledAt: "2026-01-01T14:00:00.000001Z",
+      displayDate: "2026-01-02",
+    });
+    const decodeCursorFacts = (cursor: string | null) => {
+      expect(cursor).toBeTruthy();
+      return JSON.parse(Buffer.from(cursor!, "base64url").toString("utf8")) as {
+        scheduledAt: string;
+        placementId: string;
+      };
+    };
+    expect(decodeCursorFacts(utcPage.nextCursor)).toEqual({
+      scheduledAt: "2026-01-01T14:00:00.000001Z",
+      placementId: firstId,
+    });
+    expect(decodeCursorFacts(sydneyPage.nextCursor)).toEqual({
+      scheduledAt: "2026-01-01T14:00:00.000001Z",
+      placementId: firstId,
+    });
   });
 
   it("uses only the current snapshot revision and excludes unsnapshotted drafts", async () => {

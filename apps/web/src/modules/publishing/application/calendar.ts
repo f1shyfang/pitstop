@@ -8,7 +8,9 @@ const DAY_NS = BigInt(86_400_000_000_000);
 const MAX_RANGE_NS = BigInt(93) * DAY_NS;
 const MIN_INSTANT = Temporal.Instant.from("0001-01-01T00:00:00Z");
 const MAX_INSTANT = Temporal.Instant.from("+010000-01-01T00:00:00Z");
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+// PostgreSQL uuid accepts every 128-bit value; do not impose RFC version or
+// variant bits on identifiers emitted by a real placement row.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PARAMETER_NAMES = new Set(["from", "to", "timezone", "limit", "cursor"]);
 
 export type CalendarCursor = Readonly<{
