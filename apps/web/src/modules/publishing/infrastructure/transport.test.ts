@@ -199,14 +199,24 @@ describe("bounded provider transport", () => {
   });
 
   it("keeps URL and bounded HTTP redirect failures distinct", async () => {
-    const fetcher = vi.fn(async () => new Response(null, { status: 302 }));
+    vi.useFakeTimers();
+    const stalledRedirectBody = new ReadableStream<Uint8Array>({
+      pull: () => new Promise<void>(() => undefined),
+    });
+    const fetcher = vi.fn(
+      async () => new Response(stalledRedirectBody, { status: 302 }),
+    );
     const transport = createProviderTransport(fetcher as typeof fetch);
     await expect(
       transport.request("youtube", { url: "https://example.com/" }),
     ).rejects.toThrow(/fixed host allowlist/);
-    await expect(transport.request("youtube", { url })).rejects.toThrow(
+    const redirect = transport.request("youtube", { url, timeoutMs: 25 });
+    const redirectFailure = expect(redirect).rejects.toThrow(
       "Provider redirect was rejected.",
     );
+    await vi.advanceTimersByTimeAsync(25);
+    await redirectFailure;
+    expect(vi.getTimerCount()).toBe(0);
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

@@ -134,6 +134,12 @@ export function createProviderTransport(
           throw new ProviderRequestUnknownError();
         }
         const response = await Promise.race([fetchPromise, interrupted]);
+        if (
+          response.status >= 300 &&
+          response.status < 400 &&
+          !(provider === "youtube" && response.status === 308)
+        )
+          throw new ProviderRedirectRejectedError();
         reader = response.body?.getReader();
         const parts: Uint8Array[] = [];
         let length = 0;
@@ -155,12 +161,6 @@ export function createProviderTransport(
             parts.push(result.value);
           }
         }
-        if (
-          response.status >= 300 &&
-          response.status < 400 &&
-          !(provider === "youtube" && response.status === 308)
-        )
-          throw new ProviderRedirectRejectedError();
         const bytes = new Uint8Array(length);
         let offset = 0;
         for (const part of parts) {
