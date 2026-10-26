@@ -244,7 +244,7 @@ describe("PGlite bridge for Billing's actual consumer runtime", () => {
     );
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({
-      error: { code: "billing_unavailable" },
+      error: { code: "PROVIDER_UNAVAILABLE" },
     });
     expect(outbound).not.toHaveBeenCalled();
     expect(await persistedCounts()).toEqual(before);
