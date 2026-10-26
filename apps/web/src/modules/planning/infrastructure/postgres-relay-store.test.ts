@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
+import { IdentityError } from "@/lib/api/errors";
 import type { RelaySettlement } from "../application/relay-worker";
 import { createPlanningSqlConnection } from "./planning-sql-connection";
 import {
@@ -61,6 +62,7 @@ async function applyMigration(query: {
     "utf8",
   );
   await query.exec(migration);
+  await query.exec(`CREATE TABLE identity_workspaces (id uuid PRIMARY KEY)`);
   await query.exec(
     `CREATE TABLE planning_test_audit (
        id bigserial PRIMARY KEY, workspace_id uuid NOT NULL, actor_user_id uuid NOT NULL,
@@ -80,6 +82,9 @@ async function seedSettlement(
     attemptId: randomUUID(),
     reservationId: `billing-${randomUUID()}`,
   };
+  await query.query(`INSERT INTO identity_workspaces (id) VALUES ($1)`, [
+    ids.workspaceId,
+  ]);
   await query.query(
     `INSERT INTO planning_requests
        (id,workspace_id,actor_id,created_by,kind,state,input,input_hash,error_code)
@@ -115,7 +120,34 @@ async function seedSettlement(
       `${ids.attemptId}:${action}`,
     ],
   );
+  await query.query(
+    `UPDATE planning_billing_settlement_outbox SET updated_at=clock_timestamp()-interval '6 seconds'
+      WHERE workspace_id=$1 AND request_id=$2`,
+    [ids.workspaceId, ids.requestId],
+  );
   return ids;
+}
+
+async function seedPendingRequest(
+  query: PlanningSqlConnection,
+  input: { workspaceId?: string; actorId?: string } = {},
+): Promise<Pick<Fixture, "workspaceId" | "actorId" | "requestId">> {
+  const workspaceId = input.workspaceId ?? randomUUID();
+  const actorId = input.actorId ?? randomUUID();
+  const requestId = randomUUID();
+  await query.query(`INSERT INTO identity_workspaces (id) VALUES ($1)`, [
+    workspaceId,
+  ]);
+  await query.query(
+    `INSERT INTO planning_requests
+       (id,workspace_id,actor_id,created_by,kind,state,input,input_hash,
+        next_attempt_at,created_at,updated_at)
+     VALUES ($1,$2,$3,$3,'chat','pending','{}'::jsonb,$4,
+             clock_timestamp()-interval '1 minute',
+             clock_timestamp()-interval '1 day',clock_timestamp()-interval '1 day')`,
+    [requestId, workspaceId, actorId, "b".repeat(64)],
+  );
+  return { workspaceId, actorId, requestId };
 }
 
 function testDatabase(
@@ -123,6 +155,7 @@ function testDatabase(
   auditEvents: RelayAuditEvent[],
   options: {
     failAudit?: boolean;
+    deniedWorkspaceIds?: Set<string>;
     transaction?: <T>(
       run: (tx: PlanningSqlConnection) => Promise<T>,
     ) => Promise<T>;
@@ -171,6 +204,44 @@ function testDatabase(
       );
       return result.rows;
     },
+    async listCandidatesByClass(candidateClass, limit) {
+      const predicate =
+        candidateClass === "pending_dispatch"
+          ? `r.state='pending' AND r.cancel_requested_at IS NULL
+             AND r.next_attempt_at<=clock_timestamp()`
+          : candidateClass === "expired_execution"
+            ? `r.state='running' AND r.lease_expires_at<=clock_timestamp()
+               AND r.next_attempt_at<=clock_timestamp()`
+            : `r.state='failed' AND r.error_code='OUTCOME_UNKNOWN'
+               AND r.provider_operation_id IS NOT NULL
+               AND r.next_attempt_at<=clock_timestamp()
+               AND r.cancel_requested_at IS NULL`;
+      const result = await query.query<
+        RelayJobCandidate & {
+          state: string;
+          nextAttemptAt: Date | string;
+          attempt: number;
+          leaseToken: string | null;
+          leaseExpiresAt: Date | string | null;
+          cancelRequestedAt: Date | string | null;
+          providerOperationId: string | null;
+          updatedAt: Date | string;
+        }
+      >(
+        `SELECT r.id AS "requestId",r.workspace_id AS "workspaceId",
+                r.actor_id AS "initiatorId",r.state,
+                r.next_attempt_at::text AS "nextAttemptAt",r.attempt,
+                r.lease_token AS "leaseToken",r.lease_expires_at::text AS "leaseExpiresAt",
+                r.cancel_requested_at::text AS "cancelRequestedAt",
+                r.provider_operation_id AS "providerOperationId",r.updated_at::text AS "updatedAt"
+           FROM planning_requests r
+          WHERE EXISTS (SELECT 1 FROM identity_workspaces w WHERE w.id=r.workspace_id)
+            AND ${predicate}
+          ORDER BY r.next_attempt_at,r.created_at,r.id LIMIT $1`,
+        [limit],
+      );
+      return result.rows.map((row) => ({ ...row, candidateClass }));
+    },
     async listSettlementCandidates(limit) {
       const result = await query.query<{
         requestId: string;
@@ -187,12 +258,139 @@ function testDatabase(
       );
       return result.rows;
     },
+    async listSettlementCandidatesDetailed(limit) {
+      const result = await query.query<{
+        requestId: string;
+        workspaceId: string;
+        initiatorId: string;
+        requestState: string;
+        dueRows: Array<{
+          id: string;
+          attemptId: string;
+          reservationId: string;
+          action: "capture" | "release" | "retain";
+          deliveryReference: string | null;
+          units: number | string | null;
+          reason: string | null;
+          state: "pending" | "running";
+          leaseToken: string | null;
+          leaseExpiresAt: Date | string | null;
+          updatedAt: Date | string;
+          createdAt: Date | string;
+        }>;
+      }>(
+        `SELECT o.request_id AS "requestId",o.workspace_id AS "workspaceId",
+                r.actor_id AS "initiatorId",r.state AS "requestState",
+                jsonb_agg(jsonb_build_object(
+                  'id',o.id,'attemptId',o.attempt_id,'reservationId',o.reservation_id,
+                  'action',o.action,'deliveryReference',o.delivery_reference,
+                  'units',o.units,'reason',o.reason,'state',o.state,
+                  'leaseToken',o.lease_token,'leaseExpiresAt',o.lease_expires_at,
+                  'updatedAt',o.updated_at,'createdAt',o.created_at
+                ) ORDER BY o.updated_at,o.created_at,o.id) AS "dueRows"
+           FROM planning_billing_settlement_outbox o
+           JOIN planning_requests r ON r.id=o.request_id AND r.workspace_id=o.workspace_id
+          WHERE EXISTS (SELECT 1 FROM identity_workspaces w WHERE w.id=o.workspace_id)
+            AND ((o.state='pending' AND o.updated_at<=clock_timestamp()-interval '5 seconds')
+              OR (o.state='running' AND o.lease_expires_at<=clock_timestamp()
+                  AND o.updated_at<=clock_timestamp()-interval '5 seconds'))
+          GROUP BY o.request_id,o.workspace_id,r.actor_id,r.state
+          ORDER BY min(o.updated_at),min(o.created_at),o.request_id,o.workspace_id LIMIT $1`,
+        [limit],
+      );
+      return result.rows;
+    },
+    async deferCandidateObservation(candidate) {
+      const predicate =
+        candidate.candidateClass === "pending_dispatch"
+          ? `state='pending' AND cancel_requested_at IS NULL
+             AND next_attempt_at<=clock_timestamp()`
+          : candidate.candidateClass === "expired_execution"
+            ? `state='running' AND lease_expires_at<=clock_timestamp()
+               AND next_attempt_at<=clock_timestamp()`
+            : `state='failed' AND error_code='OUTCOME_UNKNOWN'
+               AND provider_operation_id IS NOT NULL
+               AND next_attempt_at<=clock_timestamp()
+               AND cancel_requested_at IS NULL`;
+      const result = await query.query(
+        `UPDATE planning_requests SET next_attempt_at=clock_timestamp()+interval '5 seconds',
+             updated_at=clock_timestamp()
+          WHERE id=$1 AND workspace_id=$2 AND actor_id=$3 AND state=$4
+            AND next_attempt_at IS NOT DISTINCT FROM $5 AND attempt=$6
+            AND lease_token IS NOT DISTINCT FROM $7
+            AND lease_expires_at IS NOT DISTINCT FROM $8
+            AND cancel_requested_at IS NOT DISTINCT FROM $9
+            AND provider_operation_id IS NOT DISTINCT FROM $10
+            AND updated_at IS NOT DISTINCT FROM $11 AND ${predicate}
+            AND EXISTS (SELECT 1 FROM identity_workspaces w
+                         WHERE w.id=planning_requests.workspace_id)
+          RETURNING id`,
+        [
+          candidate.requestId,
+          candidate.workspaceId,
+          candidate.initiatorId,
+          candidate.state,
+          candidate.nextAttemptAt,
+          candidate.attempt,
+          candidate.leaseToken,
+          candidate.leaseExpiresAt,
+          candidate.cancelRequestedAt,
+          candidate.providerOperationId,
+          candidate.updatedAt,
+        ],
+      );
+      return result.rows.length > 0;
+    },
+    async deferSettlementObservation(candidate) {
+      if (!candidate.dueRows || !candidate.requestState) return 0;
+      let count = 0;
+      for (const row of candidate.dueRows) {
+        const result = await query.query(
+          `UPDATE planning_billing_settlement_outbox o SET updated_at=clock_timestamp()
+            WHERE o.id=$1 AND o.workspace_id=$2 AND o.request_id=$3
+              AND o.attempt_id=$4 AND o.reservation_id=$5 AND o.action=$6
+              AND o.delivery_reference IS NOT DISTINCT FROM $7
+              AND o.units IS NOT DISTINCT FROM $8 AND o.reason IS NOT DISTINCT FROM $9
+              AND o.state=$10 AND o.lease_token IS NOT DISTINCT FROM $11
+              AND o.lease_expires_at IS NOT DISTINCT FROM $12
+              AND o.updated_at IS NOT DISTINCT FROM $13
+              AND ((o.state='pending' AND o.updated_at<=clock_timestamp()-interval '5 seconds')
+                OR (o.state='running' AND o.lease_expires_at<=clock_timestamp()
+                    AND o.updated_at<=clock_timestamp()-interval '5 seconds'))
+              AND EXISTS (SELECT 1 FROM identity_workspaces w WHERE w.id=o.workspace_id)
+              AND EXISTS (SELECT 1 FROM planning_requests r WHERE r.id=o.request_id
+                AND r.workspace_id=o.workspace_id AND r.actor_id=$14 AND r.state=$15)
+            RETURNING o.id`,
+          [
+            row.id,
+            candidate.workspaceId,
+            candidate.requestId,
+            row.attemptId,
+            row.reservationId,
+            row.action,
+            row.deliveryReference,
+            row.units,
+            row.reason,
+            row.state,
+            row.leaseToken,
+            row.leaseExpiresAt,
+            row.updatedAt,
+            candidate.initiatorId,
+            candidate.requestState,
+          ],
+        );
+        count += result.rows.length;
+      }
+      return count;
+    },
     withServiceWorkspaceMutation<T>(
-      _scope: { workspaceId: string; initiatorUserId: string },
+      scope: { workspaceId: string; initiatorUserId: string },
       callback: Parameters<
         PlanningRelayDatabase["withServiceWorkspaceMutation"]
       >[1],
     ) {
+      if (options.deniedWorkspaceIds?.has(scope.workspaceId))
+        throw new IdentityError("NOT_FOUND", "hidden workspace candidate");
       return run((tx, appendAudit) => callback(tx, appendAudit)) as Promise<T>;
     },
   };
@@ -249,6 +447,10 @@ async function seedRunningSuggestion(
   const leaseToken = randomUUID();
   const reservationId = `billing-${randomUUID()}`;
   await connection.query(
+    `INSERT INTO identity_workspaces (id) VALUES ($1)`,
+    [workspaceId],
+  );
+  await connection.query(
     `INSERT INTO planning_requests
        (id,workspace_id,actor_id,created_by,kind,state,input,input_hash,lease_token,lease_expires_at)
      VALUES ($1,$2,$3,$3,'angle_suggestion','running','{}'::jsonb,$4,$5,now()+interval '2 minutes')`,
@@ -276,6 +478,144 @@ async function seedRunningSuggestion(
 }
 
 describe("PostgresRelayJobStore settlement outbox SQL", () => {
+  it("defers only the observed revoked request and reaches the next dispatch candidate", async () => {
+    const db = new PGlite();
+    const auditEvents: RelayAuditEvent[] = [];
+    try {
+      await applyMigration(db);
+      const query = sqlConnection(db);
+      const revoked = await seedPendingRequest(query);
+      const allowed = await seedPendingRequest(query);
+      const denied = testDatabase(query, auditEvents, {
+        deniedWorkspaceIds: new Set([revoked.workspaceId]),
+      });
+      const store = new PostgresRelayJobStore(denied, async () => "allowed");
+      const [claimed] = await store.claim(1, 60_000);
+      expect(claimed?.requestId).toBe(allowed.requestId);
+
+      const rows = await db.query<{
+        id: string;
+        state: string;
+        attempt: number;
+        lease_token: string | null;
+        next_attempt_at: Date;
+      }>(
+        `SELECT id,state,attempt,lease_token,next_attempt_at FROM planning_requests
+          WHERE id=ANY($1::uuid[]) ORDER BY id`,
+        [[revoked.requestId, allowed.requestId]],
+      );
+      const skipped = rows.rows.find((row) => row.id === revoked.requestId);
+      const taken = rows.rows.find((row) => row.id === allowed.requestId);
+      expect(skipped).toMatchObject({
+        state: "pending",
+        attempt: 1,
+        lease_token: null,
+      });
+      expect(skipped?.next_attempt_at.getTime()).toBeGreaterThan(Date.now());
+      expect(taken).toMatchObject({ state: "running", attempt: 1 });
+      expect(taken?.lease_token).toBeTruthy();
+
+      const restarted = new PostgresRelayJobStore(
+        testDatabase(query, auditEvents),
+        async () => "allowed",
+      );
+      const rediscovered = await restarted.claim(1, 60_000);
+      expect(rediscovered).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("applies the five-second settlement age, persists deferral, and resumes after reconstruction", async () => {
+    const db = new PGlite();
+    const auditEvents: RelayAuditEvent[] = [];
+    try {
+      await applyMigration(db);
+      const query = sqlConnection(db);
+      const fixture = await seedSettlement(query);
+      await query.query(
+        `UPDATE planning_billing_settlement_outbox SET updated_at=clock_timestamp()
+          WHERE workspace_id=$1 AND request_id=$2`,
+        [fixture.workspaceId, fixture.requestId],
+      );
+      const fresh = new PostgresRelayJobStore(
+        testDatabase(query, auditEvents),
+        async () => "allowed",
+      );
+      await expect(fresh.pendingSettlements(1)).resolves.toEqual([]);
+
+      await query.query(
+        `UPDATE planning_billing_settlement_outbox SET updated_at=clock_timestamp()-interval '6 seconds'
+          WHERE workspace_id=$1 AND request_id=$2`,
+        [fixture.workspaceId, fixture.requestId],
+      );
+      const beforeDeferral = await db.query<{
+        row_data: Record<string, unknown>;
+      }>(
+        `SELECT to_jsonb(o) AS row_data FROM planning_billing_settlement_outbox o
+          WHERE workspace_id=$1 AND request_id=$2`,
+        [fixture.workspaceId, fixture.requestId],
+      );
+      const denied = new PostgresRelayJobStore(
+        testDatabase(query, auditEvents, {
+          deniedWorkspaceIds: new Set([fixture.workspaceId]),
+        }),
+        async () => "allowed",
+      );
+      await expect(denied.pendingSettlements(1)).resolves.toEqual([]);
+      const deferred = await db.query<{
+        row_data: Record<string, unknown>;
+      }>(
+        `SELECT to_jsonb(o) AS row_data FROM planning_billing_settlement_outbox o
+          WHERE workspace_id=$1 AND request_id=$2`,
+        [fixture.workspaceId, fixture.requestId],
+      );
+      const beforeRow = beforeDeferral.rows[0]?.row_data ?? {};
+      const deferredRow = deferred.rows[0]?.row_data ?? {};
+      expect(deferredRow).toMatchObject({ attempts: 0, state: "pending" });
+      expect(deferredRow.updated_at).not.toBe(beforeRow.updated_at);
+      const withoutUpdatedAt = (row: Record<string, unknown>) => {
+        const preserved = { ...row };
+        delete preserved.updated_at;
+        return preserved;
+      };
+      expect(withoutUpdatedAt(deferredRow)).toEqual(
+        withoutUpdatedAt(beforeRow),
+      );
+      const immediateRestart = new PostgresRelayJobStore(
+        testDatabase(query, auditEvents),
+        async () => "allowed",
+      );
+      await expect(immediateRestart.pendingSettlements(1)).resolves.toEqual([]);
+
+      await query.query(
+        `UPDATE planning_billing_settlement_outbox SET updated_at=clock_timestamp()-interval '6 seconds'
+          WHERE workspace_id=$1 AND request_id=$2`,
+        [fixture.workspaceId, fixture.requestId],
+      );
+      const restarted = new PostgresRelayJobStore(
+        testDatabase(query, auditEvents),
+        async () => "allowed",
+      );
+      const [claimed] = await restarted.pendingSettlements(1);
+      expect(claimed?.requestId).toBe(fixture.requestId);
+      const resumed = await db.query<{
+        attempts: number;
+        state: string;
+        lease_token: string | null;
+      }>(
+        `SELECT attempts,state,lease_token FROM planning_billing_settlement_outbox
+          WHERE workspace_id=$1 AND request_id=$2`,
+        [fixture.workspaceId, fixture.requestId],
+      );
+      expect(resumed.rows[0]?.attempts).toBe(1);
+      expect(resumed.rows[0]?.state).toBe("running");
+      expect(resumed.rows[0]?.lease_token).toBeTruthy();
+    } finally {
+      await db.close();
+    }
+  });
+
   it("writes worker JSON through the production Drizzle adapter without object coercion", async () => {
     const db = new PGlite();
     const auditEvents: RelayAuditEvent[] = [];

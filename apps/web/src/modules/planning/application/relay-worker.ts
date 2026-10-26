@@ -1,4 +1,5 @@
 import "server-only";
+import { IdentityError } from "@/lib/api/errors";
 import {
   validateAngleDescription,
   validateAngleName,
@@ -24,6 +25,7 @@ export type RelayJob = {
 };
 
 export interface RelayJobStore {
+  recoverExpired(limit: number): Promise<number>;
   claim(limit: number, leaseMs: number): Promise<RelayJob[]>;
   claimReconciliation(limit: number, leaseMs: number): Promise<RelayJob[]>;
   authorize(job: RelayJob): Promise<"allowed" | "denied" | "unavailable">;
@@ -123,6 +125,10 @@ export type ValidatedRelayOutput =
       suggestions: Array<{ name: string; description: string }>;
     };
 
+function isExpectedWorkspaceDenial(error: unknown): boolean {
+  return error instanceof IdentityError && error.code === "NOT_FOUND";
+}
+
 export function validateRelayOutput(
   kind: RelayJob["kind"],
   value: unknown,
@@ -209,12 +215,15 @@ export async function runRelayBatch(input: {
   gateway: RelayGateway | null;
   maxJobs?: number;
 }): Promise<{
+  recovered: number;
   claimed: number;
+  reconciled: number;
   completed: number;
   unavailable: number;
   failed: number;
 }> {
   const maxJobs = Math.max(1, Math.min(input.maxJobs ?? 5, 5));
+  const recovered = await input.store.recoverExpired(maxJobs);
   const jobs = await input.store.claim(maxJobs, 120_000);
   let completed = 0;
   let unavailable = 0;
@@ -222,20 +231,40 @@ export async function runRelayBatch(input: {
   let reconciled = 0;
   for (const job of jobs) {
     if (!input.gateway) {
-      await input.store.setTerminal(job, "unavailable", "GATEWAY_UNAVAILABLE");
+      try {
+        await input.store.setTerminal(
+          job,
+          "unavailable",
+          "GATEWAY_UNAVAILABLE",
+        );
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
       unavailable++;
       continue;
     }
-    const authorization = await input.store.authorize(job);
+    let authorization: "allowed" | "denied" | "unavailable";
+    try {
+      authorization = await input.store.authorize(job);
+    } catch (error) {
+      if (isExpectedWorkspaceDenial(error)) continue;
+      throw error;
+    }
     if (authorization !== "allowed") {
       const state = authorization === "denied" ? "denied" : "unavailable";
-      await input.store.setTerminal(
-        job,
-        state,
-        authorization === "denied"
-          ? "ENTITLEMENT_DENIED"
-          : "DEPENDENCY_UNAVAILABLE",
-      );
+      try {
+        await input.store.setTerminal(
+          job,
+          state,
+          authorization === "denied"
+            ? "ENTITLEMENT_DENIED"
+            : "DEPENDENCY_UNAVAILABLE",
+        );
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
       if (state === "unavailable") unavailable++;
       continue;
     }
@@ -248,45 +277,124 @@ export async function runRelayBatch(input: {
         idempotencyKey: `${job.requestId}:${job.attemptNumber}`,
       });
     } catch {
-      await input.store.setTerminal(job, "unavailable", "BILLING_UNAVAILABLE");
+      try {
+        await input.store.setTerminal(
+          job,
+          "unavailable",
+          "BILLING_UNAVAILABLE",
+        );
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
       unavailable++;
       continue;
     }
     if ("unavailable" in reservation) {
-      await input.store.setTerminal(job, "unavailable", "BILLING_UNAVAILABLE");
+      try {
+        await input.store.setTerminal(
+          job,
+          "unavailable",
+          "BILLING_UNAVAILABLE",
+        );
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
       unavailable++;
       continue;
     }
-    if (
-      !(await input.store.recordReservation(job, reservation.reservationId))
-    ) {
+    let reservationRecorded: boolean;
+    try {
+      reservationRecorded = await input.store.recordReservation(
+        job,
+        reservation.reservationId,
+      );
+    } catch (error) {
+      if (isExpectedWorkspaceDenial(error)) continue;
+      throw error;
+    }
+    if (!reservationRecorded) {
       // A failed fence means no dispatch occurred. The reservation remains auditable and
       // is released through the durable settlement outbox below.
-      await input.store.queueSettlement(job, {
-        action: "release",
-        reservationId: reservation.reservationId,
-        reason: "DISPATCH_NOT_STARTED",
-      });
+      try {
+        await input.store.queueSettlement(job, {
+          action: "release",
+          reservationId: reservation.reservationId,
+          reason: "DISPATCH_NOT_STARTED",
+        });
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
       failed++;
       continue;
     }
-    if (!(await input.store.markDispatchPossible(job))) {
-      await input.store.queueSettlement(job, {
-        action: "release",
-        reservationId: reservation.reservationId,
-        reason: "DISPATCH_NOT_STARTED",
-      });
-      failed++;
-      continue;
-    }
+    let dispatchMarked: boolean;
     try {
-      const operation = await input.gateway.dispatch({
+      dispatchMarked = await input.store.markDispatchPossible(job);
+    } catch (error) {
+      if (isExpectedWorkspaceDenial(error)) continue;
+      throw error;
+    }
+    if (!dispatchMarked) {
+      try {
+        await input.store.queueSettlement(job, {
+          action: "release",
+          reservationId: reservation.reservationId,
+          reason: "DISPATCH_NOT_STARTED",
+        });
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
+      failed++;
+      continue;
+    }
+    let operation: Awaited<ReturnType<RelayGateway["dispatch"]>>;
+    try {
+      operation = await input.gateway.dispatch({
         requestId: job.requestId,
         attemptId: job.attemptId,
         kind: job.kind,
         input: job.input,
         idempotencyKey: `${job.requestId}:${job.attemptNumber}`,
       });
+    } catch (error) {
+      if (isExpectedWorkspaceDenial(error)) continue;
+      const relayError = error instanceof RelayGatewayError ? error : null;
+      const state = classifyDispatchFailure(
+        "dispatch_possible",
+        relayError?.evidence,
+      );
+      try {
+        await input.store.recordAttemptFailure(
+          job,
+          state.attempt === "confirmed_no_execution"
+            ? "confirmed_no_execution"
+            : "unknown",
+          state.error,
+        );
+        if (state.attempt === "confirmed_no_execution") {
+          await input.store.queueSettlement(job, {
+            action: "release",
+            reservationId: reservation.reservationId,
+            reason: state.error,
+          });
+        } else {
+          await input.store.queueSettlement(job, {
+            action: "retain",
+            reservationId: reservation.reservationId,
+          });
+        }
+      } catch (storeError) {
+        if (isExpectedWorkspaceDenial(storeError)) continue;
+        throw storeError;
+      }
+      failed++;
+      continue;
+    }
+    try {
       await input.store.recordOperation(job, operation.operationId);
       if (operation.state === "pending") {
         await input.store.scheduleReconcile(
@@ -355,33 +463,8 @@ export async function runRelayBatch(input: {
         failed++;
       }
     } catch (error) {
-      const relayError = error instanceof RelayGatewayError ? error : null;
-      const state = classifyDispatchFailure(
-        "dispatch_possible",
-        relayError?.evidence,
-      );
-      await input.store.recordAttemptFailure(
-        job,
-        state.attempt === "confirmed_no_execution"
-          ? "confirmed_no_execution"
-          : "unknown",
-        error instanceof Error && error.message === "INVALID_PROVIDER_RESULT"
-          ? "INVALID_PROVIDER_RESULT"
-          : state.error,
-      );
-      if (state.attempt === "confirmed_no_execution") {
-        await input.store.queueSettlement(job, {
-          action: "release",
-          reservationId: reservation.reservationId,
-          reason: state.error,
-        });
-      } else {
-        await input.store.queueSettlement(job, {
-          action: "retain",
-          reservationId: reservation.reservationId,
-        });
-      }
-      failed++;
+      if (isExpectedWorkspaceDenial(error)) continue;
+      throw error;
     }
   }
   const settlements = await input.store.pendingSettlements(maxJobs * 2);
@@ -406,9 +489,20 @@ export async function runRelayBatch(input: {
           requestId: settlement.requestId,
         });
       }
-      await input.store.finishSettlement(settlement, "succeeded");
     } catch {
-      await input.store.finishSettlement(settlement, "unknown");
+      try {
+        await input.store.finishSettlement(settlement, "unknown");
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
+      continue;
+    }
+    try {
+      await input.store.finishSettlement(settlement, "succeeded");
+    } catch (error) {
+      if (isExpectedWorkspaceDenial(error)) continue;
+      throw error;
     }
   }
   if (input.gateway) {
@@ -418,31 +512,63 @@ export async function runRelayBatch(input: {
     );
     reconciled = recoveryJobs.length;
     for (const job of recoveryJobs) {
-      const authorization = await input.store.authorize(job);
+      let authorization: "allowed" | "denied" | "unavailable";
+      try {
+        authorization = await input.store.authorize(job);
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
       if (authorization !== "allowed") {
         // Keep ambiguous work blocked until current authority returns; changing it
         // to a retryable denied/unavailable state could duplicate a charged call.
-        if (job.providerOperationId)
-          await input.store.scheduleReconcile(
-            job,
-            job.providerOperationId,
-            new Date(Date.now() + 60_000),
-          );
+        if (job.providerOperationId) {
+          try {
+            await input.store.scheduleReconcile(
+              job,
+              job.providerOperationId,
+              new Date(Date.now() + 60_000),
+            );
+          } catch (error) {
+            if (isExpectedWorkspaceDenial(error)) continue;
+            throw error;
+          }
+        }
         continue;
       }
       if (!job.providerOperationId) {
-        await input.store.recordAttemptFailure(
-          job,
-          "unknown",
-          "OUTCOME_UNKNOWN",
-        );
+        try {
+          await input.store.recordAttemptFailure(
+            job,
+            "unknown",
+            "OUTCOME_UNKNOWN",
+          );
+        } catch (error) {
+          if (isExpectedWorkspaceDenial(error)) continue;
+          throw error;
+        }
+        failed++;
+        continue;
+      }
+      let operation: Awaited<ReturnType<RelayGateway["reconcile"]>>;
+      try {
+        operation = await input.gateway.reconcile(job.providerOperationId);
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        try {
+          await input.store.recordAttemptFailure(
+            job,
+            "unknown",
+            "OUTCOME_UNKNOWN",
+          );
+        } catch (storeError) {
+          if (isExpectedWorkspaceDenial(storeError)) continue;
+          throw storeError;
+        }
         failed++;
         continue;
       }
       try {
-        const operation = await input.gateway.reconcile(
-          job.providerOperationId,
-        );
         if (operation.state === "pending" || operation.state === "unknown") {
           await input.store.scheduleReconcile(
             job,
@@ -466,21 +592,30 @@ export async function runRelayBatch(input: {
           });
           failed++;
         } else {
-          const validated = validateRelayOutput(job.kind, operation.output);
+          let validated: ValidatedRelayOutput;
+          try {
+            validated = validateRelayOutput(job.kind, operation.output);
+          } catch {
+            await input.store.recordAttemptFailure(
+              job,
+              "unknown",
+              "OUTCOME_UNKNOWN",
+            );
+            failed++;
+            continue;
+          }
           if (await input.store.finish(job, operation, validated)) completed++;
         }
-      } catch {
-        await input.store.recordAttemptFailure(
-          job,
-          "unknown",
-          "OUTCOME_UNKNOWN",
-        );
-        failed++;
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
       }
     }
   }
   return {
-    claimed: jobs.length + reconciled,
+    recovered,
+    claimed: jobs.length,
+    reconciled,
     completed,
     unavailable,
     failed,
