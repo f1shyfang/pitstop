@@ -1,5 +1,9 @@
 import { sql } from "drizzle-orm";
-import type { WorkspaceContext } from "../domain/contracts";
+import type {
+  ConfiguredBillingSummaryReadResult,
+  EntitlementDecision,
+  WorkspaceContext,
+} from "../domain/contracts";
 import { BillingError } from "../domain/contracts";
 
 /** The narrow Drizzle executor used by request-scoped, already-authorized queries. */
@@ -23,7 +27,7 @@ export async function readBillingSummary(
   tx: BillingQueryTx,
   context: WorkspaceContext,
   scope: BillingReadScope,
-) {
+): Promise<ConfiguredBillingSummaryReadResult> {
   const accountAdmin = context.actorId === scope.accountOwnerId;
   const [account] = rows<{ state: string; financial_hold: boolean }>(
     await tx.execute(sql`
@@ -94,6 +98,7 @@ export async function readBillingSummary(
   );
 
   return {
+    availability: { state: "configured" },
     scope: accountAdmin ? "account" : "workspace",
     plan: subscription
       ? {
@@ -170,7 +175,7 @@ async function readEntitlements(
       subscription.enabled_at &&
       new Date(subscription.enabled_at).getTime() <= Date.now(),
   );
-  const result = [];
+  const result: EntitlementDecision[] = [];
   for (const [capability, key, meter] of capabilities) {
     const enabled = subscription?.snapshot?.features?.[key];
     const rawCap = subscription?.snapshot?.caps?.[key];

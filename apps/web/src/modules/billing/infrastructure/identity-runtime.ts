@@ -33,8 +33,10 @@ import {
   readReferralSummary,
 } from "../application/queries";
 import {
+  type BillingCapability,
   BillingError,
   type BillingRole,
+  type UnconfiguredBillingSummaryReadResult,
   type WorkspaceContext,
 } from "../domain/contracts";
 import type { BillingHttpBindings } from "../presentation/http";
@@ -67,6 +69,39 @@ type IdentityWorkspaceContext = {
   actor: Actor;
   role: BillingRole;
 };
+
+class UnconfiguredBillingScopeError extends BillingError {
+  constructor(message: string) {
+    super("CONFIGURATION_UNAVAILABLE", message, true);
+    this.name = "UnconfiguredBillingScopeError";
+  }
+}
+
+const BILLING_CAPABILITIES: BillingCapability[] = [
+  "creative.dispatch",
+  "creative.static",
+  "creative.video",
+  "storage.write",
+  "api.access",
+];
+
+function unconfiguredBillingSummary(): UnconfiguredBillingSummaryReadResult {
+  return {
+    availability: {
+      state: "unconfigured",
+      reason: "workspace_billing_unconfigured",
+    },
+    scope: "workspace",
+    plan: null,
+    credits: null,
+    capabilities: BILLING_CAPABILITIES.map((capability) => ({
+      capability,
+      decision: "unavailable" as const,
+      reason: "workspace_billing_unconfigured" as const,
+    })),
+    asOf: new Date().toISOString(),
+  };
+}
 type RuntimeServices = {
   database?: () => AppDb;
   actor?: () => Promise<Actor>;
@@ -231,10 +266,8 @@ export function createBillingIdentityRuntime(
       };
     }
     if (!mayBootstrap || context.role !== "owner")
-      throw new BillingError(
-        "CONFIGURATION_UNAVAILABLE",
+      throw new UnconfiguredBillingScopeError(
         "Workspace billing is not configured.",
-        true,
       );
 
     // The identity workspace row is locked by withWorkspaceMutation. Serialize first-time
@@ -249,10 +282,8 @@ export function createBillingIdentityRuntime(
       `),
     );
     if (priorAccount)
-      throw new BillingError(
-        "CONFIGURATION_UNAVAILABLE",
+      throw new UnconfiguredBillingScopeError(
         "An existing owner billing account needs an explicit workspace link.",
-        true,
       );
     const [account] = rows<{ id: string }>(
       await tx.execute(sql`
@@ -640,6 +671,26 @@ export function createBillingIdentityRuntime(
         await resolveScope(tx, context, identity.role === "owner");
         return context;
       });
+    },
+    workspaceSummary: async (_request, requestedWorkspaceId) => {
+      const actor = await currentActor().catch(fromIdentityError);
+      return identityFence(
+        actor,
+        requestedWorkspaceId,
+        "member",
+        async (tx, identity) => {
+          const context = await contextFromIdentity(tx, identity);
+          let scope: Awaited<ReturnType<typeof resolveScope>>;
+          try {
+            scope = await resolveScope(tx, context, identity.role === "owner");
+          } catch (error) {
+            if (error instanceof UnconfiguredBillingScopeError)
+              return unconfiguredBillingSummary();
+            throw error;
+          }
+          return readBillingSummary(tx, context, scope);
+        },
+      );
     },
     guardMutation: async (request) => {
       try {
