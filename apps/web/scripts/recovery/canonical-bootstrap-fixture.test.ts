@@ -1261,7 +1261,8 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
 describe("synthetic rollback-only bootstrap orchestration", () => {
   it("dispatches the exact DDL and exercises every savepoint control with 25P02-aware recovery", async () => {
     const run = await runSyntheticOrchestrator({});
-    if (!run.result) throw run.error;
+    if (!run.result)
+      throw new Error(`${String(run.error)}; ${run.artifacts.get("failure.json")}`);
     expect(run.result.completedDdlStatements).toBe(
       INSTALLER_BOOTSTRAP_DDL.length,
     );
@@ -1382,7 +1383,8 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
 
   it("rejects controller reuse after terminal rollback before SQL dispatch", async () => {
     const run = await runSyntheticOrchestrator({ probeTerminalReuse: true });
-    if (!run.result) throw run.error;
+    if (!run.result)
+      throw new Error(`${String(run.error)}; ${run.artifacts.get("failure.json")}`);
     expect(run.state.terminalReuseRejected).toBe(true);
     expect(run.state.queries).not.toContain(
       "SELECT synthetic post-terminal reuse probe",
