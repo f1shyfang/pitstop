@@ -63,7 +63,7 @@ describe("publishing timezone and outcome cursor rules", () => {
       const scheduled = Temporal.Instant.from(choice.instant);
       const deadline = Temporal.Instant.from(executionDeadline(choice.instant));
       expect(deadline.epochNanoseconds - scheduled.epochNanoseconds).toBe(
-        900_000_000_000n,
+        BigInt("900000000000"),
       );
       expect(Temporal.Instant.compare(deadline, scheduled)).toBe(1);
     }
@@ -76,7 +76,7 @@ describe("publishing timezone and outcome cursor rules", () => {
     );
     expect(deadline.toString()).toBe("2026-10-03T16:10:00Z");
     expect(deadline.epochNanoseconds - scheduled.epochNanoseconds).toBe(
-      900_000_000_000n,
+      BigInt("900000000000"),
     );
     expect(scheduled.toZonedDateTimeISO("Australia/Sydney").hour).toBe(1);
     expect(deadline.toZonedDateTimeISO("Australia/Sydney").hour).toBe(3);
