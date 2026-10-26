@@ -243,6 +243,7 @@ describe("Stripe manual purchase authorization", () => {
       { amount_received: 9800 },
       { amount: 9800 },
       { currency: "eur" },
+      { currency: null },
       { latest_charge: null },
     ]) {
       const stripe = new StripeAdapter(config, async (url) =>
