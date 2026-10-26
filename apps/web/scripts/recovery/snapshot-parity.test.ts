@@ -1,4 +1,11 @@
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,6 +17,8 @@ import {
   assertFileHash,
   parseJson,
   parseSnapshotAndJournal,
+  renderParityMarkdown,
+  runParityReport,
   validateRelativeArtifactPath,
   validateRootSummaryBindings,
   validateSummaryPrefixRow,
@@ -131,6 +140,7 @@ function fixture() {
   };
   const catalog: TestCatalog = {
     schemas: [{ name: "public", owner: "pg_database_owner" }],
+    drizzleInfrastructure: [],
     tablesAndColumns: [
       {
         schema: "public",
@@ -138,6 +148,7 @@ function fixture() {
         kind: "r",
         persistence: "p",
         row_security: false,
+        force_row_security: false,
         ordinal: 1,
         column_name: "id",
         type: "uuid",
@@ -153,6 +164,7 @@ function fixture() {
         kind: "r",
         persistence: "p",
         row_security: false,
+        force_row_security: false,
         ordinal: 2,
         column_name: "value",
         type: "text",
@@ -171,6 +183,14 @@ function fixture() {
         kind: "p",
         columns: ["id", "value"],
         definition: "PRIMARY KEY (id)",
+        deferrable: false,
+        initially_deferred: false,
+        validated: true,
+        target: null,
+        target_columns: null,
+        update_action: " ",
+        delete_action: " ",
+        match_type: " ",
       },
       {
         schema: "public",
@@ -179,6 +199,14 @@ function fixture() {
         kind: "c",
         columns: ["value"],
         definition: "CHECK (value <> '')",
+        deferrable: false,
+        initially_deferred: false,
+        validated: true,
+        target: null,
+        target_columns: null,
+        update_action: " ",
+        delete_action: " ",
+        match_type: " ",
       },
     ],
     indexes: [
@@ -189,17 +217,33 @@ function fixture() {
         method: "btree",
         unique: true,
         primary: true,
+        valid: true,
+        ready: true,
+        key_attribute_count: 2,
+        attribute_count: 2,
+        definition:
+          "CREATE UNIQUE INDEX items_pkey ON public.items (id, value)",
+        expressions: null,
+        options: [0, 0],
         owned_by_constraint: "items_pkey",
         key_elements: [
           {
             column: "id",
+            position: 1,
             expression: "id",
+            descending: false,
+            nulls_first: false,
+          },
+          {
+            column: "value",
+            position: 2,
+            expression: "value",
             descending: false,
             nulls_first: false,
           },
         ],
         included_columns: null,
-        operator_classes: ["uuid_ops"],
+        operator_classes: ["uuid_ops", "text_ops"],
         predicate: null,
       },
       {
@@ -209,16 +253,26 @@ function fixture() {
         method: "btree",
         unique: false,
         primary: false,
+        valid: true,
+        ready: true,
+        key_attribute_count: 2,
+        attribute_count: 2,
+        definition:
+          "CREATE INDEX items_value_idx ON public.items USING btree (value, id)",
+        expressions: null,
+        options: [0, 0],
         owned_by_constraint: null,
         key_elements: [
           {
             column: "value",
+            position: 1,
             expression: "value",
             descending: false,
             nulls_first: false,
           },
           {
             column: "id",
+            position: 2,
             expression: "id",
             descending: false,
             nulls_first: false,
@@ -234,6 +288,8 @@ function fixture() {
     views: [],
     policies: [],
     userTypes: [],
+    triggers: [],
+    extensions: [],
   };
   return { snapshot, catalog };
 }
@@ -246,8 +302,11 @@ function compare() {
 describe("offline snapshot/catalog comparison", () => {
   it("accepts an explicitly modeled matching table, key, check, column, and index", () => {
     const result = compare();
-    expect(result.verdict).toBe("PASS");
+    expect(result.verdict).toBe("INCOMPLETE");
     expect(result.differences).toEqual([]);
+    expect(result.coverageGaps).toContain(
+      "tables.public.items.forceRowSecurity:false-is-captured-but-not-represented-in-v7",
+    );
   });
 
   it("reports missing CHECKs and FKs instead of treating them as SQL-only", () => {
@@ -293,6 +352,9 @@ describe("offline snapshot/catalog comparison", () => {
     if (!index || !Array.isArray(index.key_elements))
       throw new Error("Fixture index keys missing");
     index.key_elements.reverse();
+    index.key_elements.forEach((key, position) => {
+      if (key && typeof key === "object") key.position = position + 1;
+    });
     const result = compareSnapshotToCatalog({ snapshot, catalog, prefix: 2 });
     expect(result.verdict).toBe("FAIL");
     for (const expectedPath of [
@@ -337,11 +399,15 @@ describe("offline snapshot/catalog comparison", () => {
         name: "items_self_fk",
         kind: "f",
         columns: ["id", "value"],
+        definition: "FOREIGN KEY (id, value) REFERENCES items(id, value)",
         target: "public.items",
         target_columns: ["id", "value"],
         update_action: "a",
         delete_action: "a",
         validated: true,
+        deferrable: false,
+        initially_deferred: false,
+        match_type: "s",
       },
       {
         schema: "public",
@@ -349,11 +415,20 @@ describe("offline snapshot/catalog comparison", () => {
         name: "items_pair_unique",
         kind: "u",
         columns: ["id", "value"],
+        definition: "UNIQUE (id, value)",
+        target: null,
+        target_columns: null,
+        update_action: " ",
+        delete_action: " ",
+        match_type: " ",
+        deferrable: false,
+        initially_deferred: false,
+        validated: true,
       },
     );
     expect(
       compareSnapshotToCatalog({ snapshot, catalog, prefix: 0 }).verdict,
-    ).toBe("PASS");
+    ).toBe("INCOMPLETE");
     const observedFk = catalog.constraints[catalog.constraints.length - 2];
     const observedUnique = catalog.constraints[catalog.constraints.length - 1];
     if (!observedFk || !observedUnique)
@@ -395,6 +470,7 @@ describe("offline snapshot/catalog comparison", () => {
       kind: "r",
       persistence: "p",
       row_security: false,
+      force_row_security: false,
       ordinal: 1,
       column_name: "id",
       type: "uuid",
@@ -422,10 +498,177 @@ describe("offline snapshot/catalog comparison", () => {
       name: "items_value_not_null",
       kind: "n",
       columns: ["value"],
+      definition: "NOT NULL value",
+      target: null,
+      target_columns: null,
+      update_action: " ",
+      delete_action: " ",
+      match_type: " ",
+      deferrable: false,
+      initially_deferred: false,
+      validated: true,
     });
     const result = compareSnapshotToCatalog({ snapshot, catalog, prefix: 0 });
     expect(result.observedNotNullConstraints).toHaveLength(1);
     expect(result.differences).toEqual([]);
+  });
+
+  it("turns nested unknown fields into coverage gaps and compares captured index state", () => {
+    const { snapshot, catalog } = fixture();
+    const testTable = snapshot.tables["public.items"] as unknown as Record<
+      string,
+      unknown
+    >;
+    const checks = testTable.checkConstraints as Record<
+      string,
+      Record<string, unknown>
+    >;
+    checks.items_value_check.futureFlag = true;
+    const foreignKeys = testTable.foreignKeys as Record<
+      string,
+      Record<string, unknown>
+    >;
+    foreignKeys.items_self_fk = {
+      name: "items_self_fk",
+      tableFrom: "items",
+      columnsFrom: ["id"],
+      tableTo: "items",
+      schemaTo: "public",
+      columnsTo: ["id"],
+      onUpdate: "no action",
+      onDelete: "no action",
+      futureFlag: true,
+    };
+    catalog.constraints.push({
+      schema: "public",
+      table_name: "items",
+      name: "items_self_fk",
+      kind: "f",
+      columns: ["id"],
+      target: "public.items",
+      target_columns: ["id"],
+      update_action: "a",
+      delete_action: "a",
+      match_type: "s",
+      definition: "FOREIGN KEY (id) REFERENCES items(id)",
+      deferrable: false,
+      initially_deferred: false,
+      validated: true,
+    });
+    const uniqueConstraints = testTable.uniqueConstraints as Record<
+      string,
+      Record<string, unknown>
+    >;
+    uniqueConstraints.items_value_unique = {
+      name: "items_value_unique",
+      columns: ["value"],
+      futureFlag: true,
+    };
+    catalog.constraints.push({
+      schema: "public",
+      table_name: "items",
+      name: "items_value_unique",
+      kind: "u",
+      columns: ["value"],
+      definition: "UNIQUE (value)",
+      target: null,
+      target_columns: null,
+      update_action: " ",
+      delete_action: " ",
+      match_type: " ",
+      deferrable: false,
+      initially_deferred: false,
+      validated: true,
+    });
+    const primaryKeys = testTable.compositePrimaryKeys as Record<
+      string,
+      Record<string, unknown>
+    >;
+    primaryKeys.items_pkey.futureFlag = true;
+    const indexes = testTable.indexes as Record<
+      string,
+      { columns: Array<Record<string, unknown>> } & Record<string, unknown>
+    >;
+    indexes.items_value_idx.futureFlag = true;
+    (indexes.items_value_idx.columns[0] as Record<string, unknown>).futureFlag =
+      "x";
+    catalog.tablesAndColumns[0].futureCatalogFlag = "x";
+    const unknown = compareSnapshotToCatalog({ snapshot, catalog, prefix: 0 });
+    expect(unknown.verdict).toBe("INCOMPLETE");
+    expect(unknown.coverageGaps).toContain(
+      "public.items.checkConstraints.items_value_check.futureFlag",
+    );
+    expect(unknown.coverageGaps).toContain(
+      "public.items.indexes.items_value_idx.columns[0].futureFlag",
+    );
+    for (const path of [
+      "public.items.foreignKeys.items_self_fk.futureFlag",
+      "public.items.uniqueConstraints.items_value_unique.futureFlag",
+      "public.items.compositePrimaryKeys.items_pkey.futureFlag",
+      "public.items.indexes.items_value_idx.futureFlag",
+    ])
+      expect(unknown.coverageGaps).toContain(path);
+    expect(unknown.coverageGaps).toContain(
+      "catalog.tablesAndColumns[0].futureCatalogFlag",
+    );
+
+    const changed = fixture();
+    changed.catalog.indexes[1].ready = false;
+    const mismatch = compareSnapshotToCatalog({ ...changed, prefix: 0 });
+    expect(mismatch.verdict).toBe("FAIL");
+    expect(mismatch.differences.map(({ path }) => path)).toContain(
+      "public.items.indexes.items_value_idx.ready",
+    );
+    const renamed = fixture();
+    renamed.catalog.indexes[1].name = "renamed_index";
+    expect(
+      compareSnapshotToCatalog({ ...renamed, prefix: 0 }).differences.map(
+        ({ path }) => path,
+      ),
+    ).toContain("public.items.indexes.items_value_idx");
+  });
+
+  it("rejects malformed nested shapes and duplicate catalog identities", () => {
+    const malformedSnapshot = fixture();
+    malformedSnapshot.snapshot.tables["public.items"].uniqueConstraints.bad = {
+      name: "bad",
+      columns: "id",
+    };
+    expect(() =>
+      compareSnapshotToCatalog({ ...malformedSnapshot, prefix: 0 }),
+    ).toThrow(/columns must be an array/);
+
+    const malformedCatalog = fixture();
+    malformedCatalog.catalog.constraints[0].columns = "id";
+    expect(() =>
+      compareSnapshotToCatalog({ ...malformedCatalog, prefix: 0 }),
+    ).toThrow(/columns must be an array/);
+
+    const duplicate = fixture();
+    duplicate.catalog.constraints.push({ ...duplicate.catalog.constraints[0] });
+    expect(() => compareSnapshotToCatalog({ ...duplicate, prefix: 0 })).toThrow(
+      /duplicate catalog constraint identity/,
+    );
+  });
+
+  it("retains captured trigger definitions as unsupported evidence, not false mismatches", () => {
+    const { snapshot, catalog } = fixture();
+    const trigger = {
+      schema: "public",
+      table_name: "items",
+      name: "items_guard",
+      definition:
+        "CREATE TRIGGER items_guard BEFORE UPDATE ON items FOR EACH ROW EXECUTE FUNCTION items_guard_fn()",
+      enabled: "O",
+    };
+    (catalog.triggers as Array<Record<string, unknown>>).push(trigger);
+    const result = compareSnapshotToCatalog({ snapshot, catalog, prefix: 0 });
+    expect(result.verdict).toBe("INCOMPLETE");
+    expect(result.observedTriggers).toEqual([trigger]);
+    expect(result.differences).toEqual([]);
+    expect(result.coverageGaps[0]).toContain(
+      "qualified function/body evidence missing",
+    );
   });
 });
 
@@ -447,6 +690,70 @@ function validSummary() {
 }
 
 describe("offline parity report evidence gates", () => {
+  it("rejects unsafe output placement before any report side effect", async () => {
+    const root = await mkdtemp(join(tmpdir(), "slowlane-report-preflight-"));
+    const webRoot = join(root, "apps/web");
+    const work = join(webRoot, "scripts/recovery/.work");
+    const a2Root = join(work, "prefix-run-fixture");
+    const outside = join(root, "outside-output");
+    try {
+      await mkdir(a2Root, { recursive: true });
+      await mkdir(outside);
+      await writeFile(
+        join(root, ".gitignore"),
+        "/apps/web/scripts/recovery/.work/\n",
+      );
+      const beforeWork = await readdir(work);
+      const beforeOutside = await readdir(outside);
+      await expect(
+        runParityReport({
+          webRoot,
+          a2Root,
+          prefixSummaryPath: join(root, "prefix-summary.json"),
+          controlsSummaryPath: join(root, "controls-summary.json"),
+          controlsReceiptPath: join(root, "controls-receipt.json"),
+          reporterCommit: "a".repeat(40),
+          outputParent: outside,
+        }),
+      ).rejects.toThrow(/ignored recovery .work/);
+      expect(await readdir(work)).toEqual(beforeWork);
+      expect(await readdir(outside)).toEqual(beforeOutside);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("renders every prefix row from an array report", () => {
+    const markdown = renderParityMarkdown(
+      {
+        evidenceValidity: "VALID",
+        parityVerdict: "FAIL",
+        parity: [
+          {
+            prefix: 0,
+            snapshotKind: "inherited",
+            verdict: "FAIL",
+            matches: [],
+            differences: [{}],
+            coverageGaps: [],
+          },
+          {
+            prefix: 1,
+            snapshotKind: "fresh-pull",
+            verdict: "INCOMPLETE",
+            matches: [],
+            differences: [],
+            coverageGaps: [{}],
+          },
+        ],
+      },
+      "a".repeat(40),
+      "b".repeat(64),
+    );
+    expect(markdown).toContain("## Prefix 0 inherited: FAIL");
+    expect(markdown).toContain("## Prefix 1 fresh-pull: INCOMPLETE");
+  });
+
   it("accepts only the pinned 13-prefix root summary identity", () => {
     expect(() => validateRootSummaryBindings(validSummary())).not.toThrow();
     expect(() =>

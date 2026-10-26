@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import {
   lstat,
-  mkdir,
   mkdtemp,
   readdir,
   readFile,
@@ -139,6 +138,124 @@ async function listFiles(rootPath: string): Promise<string[]> {
   }
   await visit(root);
   return files.sort();
+}
+
+async function realInputFile(path: string, label: string): Promise<string> {
+  const absolute = resolve(path);
+  const info = await lstat(absolute);
+  if (info.isSymbolicLink() || !info.isFile())
+    throw new Error(`${label} must be a regular non-symlink file`);
+  return realpath(absolute);
+}
+
+async function readPinnedInput(path: string, label: string): Promise<Buffer> {
+  const canonical = await realInputFile(path, label);
+  if (canonical !== resolve(path))
+    throw new Error(`${label} path is not canonical`);
+  return readFile(canonical);
+}
+
+async function realDirectory(path: string, label: string): Promise<string> {
+  const absolute = resolve(path);
+  const info = await lstat(absolute);
+  if (info.isSymbolicLink() || !info.isDirectory())
+    throw new Error(`${label} must be a non-symlink directory`);
+  return realpath(absolute);
+}
+
+async function preflightReportPaths(
+  options: ParityReportOptions,
+): Promise<ParityReportOptions> {
+  const webRoot = await realDirectory(options.webRoot, "Web root");
+  const a2Root = await realDirectory(options.a2Root, "A2 evidence root");
+  const outputParent = await realDirectory(
+    options.outputParent,
+    "Report output parent",
+  );
+  const expectedWork = resolve(webRoot, "scripts/recovery/.work");
+  if (outputParent !== expectedWork)
+    throw new Error("Report output must use the ignored recovery .work path");
+  if (!isInside(webRoot, a2Root) || a2Root === outputParent)
+    throw new Error(
+      "A2 evidence root must be inside the web recovery worktree",
+    );
+  if (!isInside(outputParent, a2Root))
+    throw new Error(
+      "A2 evidence root must be inside the ignored recovery .work path",
+    );
+  if (isInside(a2Root, outputParent))
+    throw new Error("Report output parent overlaps A2 evidence");
+  const repoRoot = resolve(webRoot, "../..");
+  const ignorePath = await realInputFile(
+    join(repoRoot, ".gitignore"),
+    "Repository ignore file",
+  );
+  const ignoreFile = await readFile(ignorePath, "utf8");
+  if (!ignoreFile.split(/\r?\n/).includes("/apps/web/scripts/recovery/.work/"))
+    throw new Error("Report output parent is not pinned as ignored work data");
+
+  const prefixSummaryPath = await realInputFile(
+    options.prefixSummaryPath,
+    "Root prefix summary",
+  );
+  const controlsSummaryPath = await realInputFile(
+    options.controlsSummaryPath,
+    "Root controls summary",
+  );
+  const controlsReceiptPath = await realInputFile(
+    options.controlsReceiptPath,
+    "Catalog controls receipt",
+  );
+  const evidenceFiles = [
+    prefixSummaryPath,
+    controlsSummaryPath,
+    controlsReceiptPath,
+  ];
+  if (new Set(evidenceFiles).size !== evidenceFiles.length)
+    throw new Error("Report evidence file paths overlap");
+  const sourceFiles = [
+    ...CANONICAL_MIGRATIONS.map(([file]) => `drizzle/${file}`),
+    ...Object.keys(INHERITED_METADATA_SHA256).map((file) => `drizzle/${file}`),
+  ];
+  const sourcePaths: string[] = [];
+  for (const file of sourceFiles) {
+    const path = await realInputFile(
+      join(webRoot, file),
+      `Pinned source ${file}`,
+    );
+    if (!isInside(webRoot, path))
+      throw new Error(`Pinned source ${file} escaped the web root`);
+    sourcePaths.push(path);
+  }
+  const a2Paths = (await listFiles(a2Root)).map((file) => join(a2Root, file));
+  const allInputs = [...evidenceFiles, ...sourcePaths, ...a2Paths];
+  if (new Set(allInputs).size !== allInputs.length)
+    throw new Error("Report evidence files overlap across input roots");
+  for (const file of evidenceFiles)
+    if (isInside(a2Root, file))
+      throw new Error(
+        "Root summary and controls evidence must be outside A2 data",
+      );
+  for (const file of allInputs) {
+    const relativeToWork = relative(outputParent, file);
+    if (
+      relativeToWork !== ".." &&
+      !relativeToWork.startsWith(`..${sep}`) &&
+      !isAbsolute(relativeToWork) &&
+      relativeToWork.split(sep)[0]?.startsWith("parity-report-") &&
+      relativeToWork.length > 0
+    )
+      throw new Error("Report evidence path collides with report output space");
+  }
+  return {
+    ...options,
+    webRoot,
+    a2Root,
+    prefixSummaryPath,
+    controlsSummaryPath,
+    controlsReceiptPath,
+    outputParent,
+  };
 }
 
 export async function assertFileHash(
@@ -323,8 +440,14 @@ async function validateA2Evidence(options: ParityReportOptions): Promise<{
   if (!isInside(webRoot, a2Root))
     throw new Error("A2 run root must be inside the supplied web root");
 
-  const summaryBytes = await readFile(options.prefixSummaryPath);
-  const controlsSummaryBytes = await readFile(options.controlsSummaryPath);
+  const summaryBytes = await readPinnedInput(
+    options.prefixSummaryPath,
+    "Root prefix summary",
+  );
+  const controlsSummaryBytes = await readPinnedInput(
+    options.controlsSummaryPath,
+    "Root controls summary",
+  );
   if (sha256(summaryBytes) !== PREFIX_SUMMARY_SHA256)
     throw new Error(
       "Root prefix summary raw hash differs from the reviewed A2 summary",
@@ -343,7 +466,10 @@ async function validateA2Evidence(options: ParityReportOptions): Promise<{
     throw new Error("Root controls summary is malformed");
   assertToolBinding(controlsSummary, "root controls summary");
 
-  const controlsBytes = await readFile(options.controlsReceiptPath);
+  const controlsBytes = await readPinnedInput(
+    options.controlsReceiptPath,
+    "Catalog controls receipt",
+  );
   const controlsReceiptHash = sha256(controlsBytes);
   const controlsSummaryRecord = parseJson(
     controlsSummaryBytes,
@@ -739,17 +865,17 @@ function summaryPullRow(summary: JsonObject, index: number): JsonObject {
 export async function runParityReport(
   options: ParityReportOptions,
 ): Promise<string> {
-  const reporterCommit = options.reporterCommit;
+  const safeOptions = await preflightReportPaths(options);
+  const reporterCommit = safeOptions.reporterCommit;
   if (!/^[0-9a-f]{40}$/.test(reporterCommit))
     throw new Error("Reporter commit must be an exact full Git SHA");
-  const parent = await realpath(options.outputParent);
-  await mkdir(parent, { recursive: true });
+  const parent = safeOptions.outputParent;
   const root = await mkdtemp(join(parent, "parity-report-"));
   let report: JsonObject;
   try {
-    if (isInside(await realpath(options.a2Root), root))
+    if (isInside(safeOptions.a2Root, root))
       throw new Error("Report output overlaps A2 evidence");
-    const evidence = await validateA2Evidence(options);
+    const evidence = await validateA2Evidence(safeOptions);
     const parity = [0, 1, 2].flatMap((index) => {
       const catalog = evidence.prefixCatalogs[index].catalog as JsonObject;
       return [
@@ -842,11 +968,18 @@ export async function runParityReport(
   const reportJson = `${JSON.stringify(report, null, 2)}\n`;
   const reportHash = createHash("sha256").update(reportJson).digest("hex");
   await writeFile(join(root, "parity-report.json"), reportJson, { flag: "wx" });
-  const rows =
-    object(report.parity) && Array.isArray(report.parity)
-      ? (report.parity as JsonObject[])
-      : [];
-  const markdown = [
+  const markdown = renderParityMarkdown(report, reporterCommit, reportHash);
+  await writeFile(join(root, "parity-report.md"), markdown, { flag: "wx" });
+  return root;
+}
+
+export function renderParityMarkdown(
+  report: JsonObject,
+  reporterCommit: string,
+  reportHash: string,
+): string {
+  const rows = Array.isArray(report.parity) ? report.parity.filter(object) : [];
+  return [
     "# Offline metadata parity diagnostic",
     "",
     `Evidence validity: **${String(report.evidenceValidity)}**`,
@@ -866,8 +999,6 @@ export async function runParityReport(
       "",
     ]),
   ].join("\n");
-  await writeFile(join(root, "parity-report.md"), markdown, { flag: "wx" });
-  return root;
 }
 
 function parseArgs(args: string[]): Record<string, string> {

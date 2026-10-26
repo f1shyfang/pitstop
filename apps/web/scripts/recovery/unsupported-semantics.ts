@@ -253,12 +253,14 @@ export function assessUnsupportedSemantics(
     ];
     if (entry.id.includes("deferred")) {
       const name = entry.object.split(".").at(-1);
-      const row = constraints.find((candidate) => candidate.name === name);
+      const [expectedSchema, expectedTable] = entry.object.split(".");
+      const rows = constraints.filter((candidate) => candidate.name === name);
+      const row = rows.length === 1 ? rows[0] : undefined;
       if (!row)
         return {
           id: entry.id,
           status: "catalog-mismatch",
-          observed: null,
+          observed: rows,
           missingEvidence,
         };
       const expected = entry.id.startsWith("identity")
@@ -273,11 +275,15 @@ export function assessUnsupportedSemantics(
             target_columns: ["workspace_id", "id"],
           };
       const correct =
+        row.schema === expectedSchema &&
+        row.table_name === expectedTable &&
         row.kind === "f" &&
         JSON.stringify(row.columns) === JSON.stringify(expected.columns) &&
         row.target === expected.target &&
         JSON.stringify(row.target_columns) ===
           JSON.stringify(expected.target_columns) &&
+        row.update_action === "a" &&
+        row.delete_action === "a" &&
         row.deferrable === true &&
         row.initially_deferred === true &&
         row.validated === true;
@@ -336,17 +342,22 @@ export function assessUnsupportedSemantics(
       };
     const definition = String(row.definition ?? "");
     const tableName = entry.object.split(".")[1];
+    const functionName = entry.id.includes("advertising")
+      ? "advertising_reject_evidence_mutation"
+      : "billing_reject_ledger_mutation";
     const correct =
       row.schema === "public" &&
       row.table_name === tableName &&
       definition.includes("BEFORE") &&
-      definition.includes("EXECUTE FUNCTION public.") &&
-      definition.includes(
-        entry.id.includes("advertising")
-          ? "advertising_reject_evidence_mutation"
-          : "billing_reject_ledger_mutation",
+      definition.includes(`EXECUTE FUNCTION ${functionName}()`);
+    const qualifiedTarget = definition.includes(
+      `EXECUTE FUNCTION public.${functionName}()`,
+    );
+    if (correct && !qualifiedTarget)
+      missingEvidence.push(
+        `captured trigger definition is unqualified; qualified pg_proc target and function body are missing: ${definition}`,
       );
-    if (correct)
+    else if (correct)
       missingEvidence.push(
         "trigger enabled mode, full event-column set, function definition and ownership require direct catalog inventory",
       );

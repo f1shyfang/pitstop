@@ -88,6 +88,8 @@ describe("SQL-only semantics inventory specification", () => {
           deferrable: true,
           initially_deferred: true,
           validated: true,
+          update_action: "a",
+          delete_action: "a",
         },
       ],
       extensions: [
@@ -115,5 +117,47 @@ describe("SQL-only semantics inventory specification", () => {
         ),
       ),
     ).toBe(true);
+  });
+
+  it("requires deferred-FK owner/cardinality/actions and preserves unqualified trigger evidence", async () => {
+    const spec = buildUnsupportedSemanticsSpec(await canonicalEvidence());
+    const identityFk = {
+      schema: "public",
+      table_name: "identity_workspaces",
+      name: "identity_workspaces_owner_membership_fk",
+      kind: "f",
+      columns: ["id", "owner_user_id"],
+      target: "public.identity_memberships",
+      target_columns: ["workspace_id", "user_id"],
+      update_action: "a",
+      delete_action: "a",
+      deferrable: true,
+      initially_deferred: true,
+      validated: true,
+    };
+    const trigger = {
+      schema: "public",
+      table_name: "advertising_audit_events",
+      name: "advertising_audit_events_immutable",
+      definition:
+        "CREATE TRIGGER advertising_audit_events_immutable BEFORE DELETE OR UPDATE ON advertising_audit_events FOR EACH ROW EXECUTE FUNCTION advertising_reject_evidence_mutation()",
+      enabled: "O",
+    };
+    const assessment = assessUnsupportedSemantics(spec, {
+      constraints: [identityFk, { ...identityFk, table_name: "wrong_table" }],
+      triggers: [trigger],
+    });
+    expect(
+      assessment.find(({ id }) => id === "identity-owner-membership-deferred")
+        ?.status,
+    ).toBe("catalog-mismatch");
+    const triggerAssessment = assessment.find(
+      ({ id }) => id === "trigger-advertising_audit_events_immutable",
+    );
+    expect(triggerAssessment?.status).toBe("missing-evidence");
+    expect(triggerAssessment?.observed).toEqual(trigger);
+    expect(triggerAssessment?.missingEvidence.join(" ")).toContain(
+      "captured trigger definition is unqualified",
+    );
   });
 });
