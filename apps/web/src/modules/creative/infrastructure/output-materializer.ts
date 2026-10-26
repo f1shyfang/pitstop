@@ -84,13 +84,20 @@ export function createPrivateOutputMaterializer(input: {
       return { jobId, objects };
     },
     async cleanup({ workspaceId, intents, outputQuotaReservationId, outputQuotaKey, outputQuotaState, recordIntent, recordQuotaState }) {
+      const cleanupIntents: Array<{ index: number; value: Record<string, unknown>; objectKey: string; objectVersion: string }> = [];
       for (const [indexText, value] of Object.entries(intents)) {
+        if (!value || (value.cleanupState !== "pending" && value.cleanupState !== "complete")) continue;
         const index = Number(indexText);
-        if (!Number.isSafeInteger(index) || index < 0 || index >= MAX_OUTPUTS || !value || (value.cleanupState !== "pending" && value.cleanupState !== "complete")) continue;
-        const objectKey = typeof value.objectKey === "string" ? value.objectKey : undefined;
-        const objectVersion = typeof value.objectVersion === "string" ? value.objectVersion : undefined;
+        if (!Number.isSafeInteger(index) || String(index) !== indexText || index < 0 || index >= MAX_OUTPUTS
+          || typeof value.objectKey !== "string" || value.objectKey.trim().length === 0
+          || typeof value.objectVersion !== "string" || value.objectVersion.trim().length === 0) {
+          throw new Error("OUTPUT_CLEANUP_IDENTITY_UNKNOWN");
+        }
+        cleanupIntents.push({ index, value, objectKey: value.objectKey, objectVersion: value.objectVersion });
+      }
+      for (const { index, value, objectKey, objectVersion } of cleanupIntents) {
         // Delete every exact object before releasing its shared byte reservation.
-        if (objectKey) await input.storage.remove({ workspaceId, objectKey, ...(objectVersion ? { objectVersion } : {}) });
+        await input.storage.remove({ workspaceId, objectKey, objectVersion });
         await recordIntent(index, { ...value, cleanupState: "complete" });
       }
       if (!outputQuotaKey || ["none", "released"].includes(outputQuotaState)) return;
