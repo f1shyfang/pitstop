@@ -11,6 +11,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
   varchar,
@@ -393,6 +394,10 @@ export const billingResourceAllocations = pgTable(
       t.domain,
       t.resourceId,
       t.meter,
+    ),
+    unique("billing_resource_allocations_workspace_id_unique").on(
+      t.workspaceId,
+      t.id,
     ),
     foreignKey({
       name: "billing_resource_funding_link_fk",

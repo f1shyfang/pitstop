@@ -70,7 +70,7 @@ describe("Publishing owner OAuth capacity binding", () => {
     ).rejects.toBeInstanceOf(BillingError);
   });
 
-  it("applies owner OAuth capacity on the same transaction after persisted version proof", async () => {
+  it("applies a pure owner OAuth transition without requiring an outbox receipt", async () => {
     const tx = { execute: vi.fn() };
     const verify = vi.fn(async (providedTx: BillingTransaction) => {
       expect(providedTx).toBe(tx);
@@ -79,7 +79,6 @@ describe("Publishing owner OAuth capacity binding", () => {
         accountId: "70000000-0000-4000-8000-000000000001",
         action: "attached" as const,
         auditId: "audit-1",
-        outboxId: "outbox-1",
       };
     });
     tx.execute
@@ -111,5 +110,27 @@ describe("Publishing owner OAuth capacity binding", () => {
     );
     expect(verify).toHaveBeenCalledTimes(1);
     expect(tx.execute).toHaveBeenCalledTimes(5);
+  });
+
+  it("rejects an owner OAuth proof that does not match the persisted provider result", async () => {
+    const tx = { execute: vi.fn() };
+    const verify = vi.fn(async () => ({
+      ...evidence,
+      providerResultId: "different-provider-result",
+      accountId: "70000000-0000-4000-8000-000000000001",
+      action: "attached" as const,
+      auditId: "audit-1",
+      outboxId: null,
+    }));
+
+    await expect(
+      capacity(verify as never).confirmOwnerSocialConnectionInTransaction(
+        tx as unknown as BillingTransaction,
+        context,
+        evidence,
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect(tx.execute).not.toHaveBeenCalled();
   });
 });

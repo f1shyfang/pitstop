@@ -57,7 +57,8 @@ export type VerifiedOwnerSocialConnection = OwnerSocialConnectionEvidence & {
   accountId: string;
   action: "attached" | "definite_failure" | "deleted";
   auditId: string;
-  outboxId: string;
+  /** Present only when the owner transition actually queued durable follow-up work. */
+  outboxId?: string | null;
 };
 
 /**
@@ -498,7 +499,9 @@ export function createPublishingCapacity(
     );
     if (
       !verified.auditId ||
-      !verified.outboxId ||
+      (verified.outboxId !== undefined &&
+        verified.outboxId !== null &&
+        !verified.outboxId) ||
       verified.operationId !== evidence.operationId ||
       verified.oauthOperationId !== evidence.oauthOperationId ||
       verified.workspaceId !== evidence.workspaceId ||
