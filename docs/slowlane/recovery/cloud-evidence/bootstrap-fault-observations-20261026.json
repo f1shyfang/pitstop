@@ -1,0 +1,132 @@
+{
+  "kind": "independently-reviewed-bootstrap-fault-observation-summary",
+  "sourceCommit": "b5f9f749946ee36fdded93277ff04505d4faa5cc",
+  "planSha256": "a472350129d256f6e5aaa7512bfd98e32da018ba41e77fcbc028c8e1226e3110",
+  "trialProfileSha256": "85d87ecec6ffd9787d01fcb50b949d9195a06f02852a9f0e3acd354d7cf5348d",
+  "positivePreservation": {
+    "runId": "bootstrap-20261026-231000-root6",
+    "indexSha256": "1da8519283ba6926932f53e82ab9620c020129f9c6400119a278bd11a4e6d3cc",
+    "terminalSemanticSha256": "5d120dc028fcacc8ca11f48b45ea2dce1acdf3d72c361d0d90ff174fc0f43373",
+    "nativePassed": 2,
+    "faultSkipped": 1,
+    "durationSeconds": 1.72,
+    "receiptVerdict": "PASS"
+  },
+  "trials": [
+    {
+      "runId": "bootstrapfault-20261026-231709-t1-root1",
+      "trialKind": "postgres-statement-timeout",
+      "trialIndexSha256": "e073211c3612d48791d4491f2b7f86b240fd2084e7dd77a45645aa5a6220e45a",
+      "grantSha256": "3ef5d0c3a1d494331269e905e6c0db77e90610b279a927c132d70cbe86fe3c01",
+      "grantRevoked": true,
+      "backendPid": 14058,
+      "fixtureOutcome": "HOLD",
+      "expectedPredicatePassed": true,
+      "nativePassed": 2,
+      "positiveSkipped": 1,
+      "durationSeconds": 1.54,
+      "ddlAcknowledgements": 8,
+      "fixtureControlCount": 0,
+      "checkpointPersisted": true,
+      "controllerRollbackAcknowledged": true,
+      "controllerAfterRollbackCaptured": true,
+      "independentPostInspection": {
+        "allFourBaselineFilesByteEqual": true,
+        "otherSessions": 0,
+        "sameDatabaseOid": "371386"
+      },
+      "receiptVerdict": "PASS"
+    },
+    {
+      "runId": "bootstrapfault-20261026-232204-t2-root1",
+      "trialKind": "controller-deadline-cancel",
+      "trialIndexSha256": "698c6ae7a2596daee4935c34e68d2691b77427059f3b5bd36e6031a200ef3fd6",
+      "grantSha256": "c81d5f5e2ab7a1f870315b6d2ee1670629d336a8a8edf446fbfa501ed1840320",
+      "grantRevoked": true,
+      "backendPid": 14219,
+      "fixtureOutcome": "HOLD",
+      "expectedPredicatePassed": true,
+      "nativePassed": 2,
+      "positiveSkipped": 1,
+      "durationSeconds": 1.68,
+      "ddlAcknowledgements": 8,
+      "fixtureControlCount": 0,
+      "checkpointPersisted": true,
+      "controllerRollbackAcknowledged": true,
+      "controllerAfterRollbackCaptured": false,
+      "independentPostInspection": {
+        "allFourBaselineFilesByteEqual": true,
+        "otherSessions": 0,
+        "sameDatabaseOid": "371386"
+      },
+      "receiptVerdict": "PASS"
+    },
+    {
+      "runId": "bootstrapfault-20261026-232350-t3-root1",
+      "trialKind": "transport-cancel-unsettled",
+      "trialIndexSha256": "2c95d28a6a75b59fa7e0c638e1366559a7a7e68ad4fd5e238137f15b204e4b6e",
+      "grantSha256": "0eacc2f8e554f61aff66e65a6e2d2d6b6e38312d475bbb51588c1eab0feea31c",
+      "grantRevoked": true,
+      "backendPid": 14280,
+      "fixtureOutcome": "HOLD",
+      "expectedPredicatePassed": true,
+      "nativePassed": 2,
+      "positiveSkipped": 1,
+      "durationSeconds": 16.51,
+      "ddlAcknowledgements": 8,
+      "fixtureControlCount": 0,
+      "checkpointPersisted": true,
+      "controllerRollbackAcknowledged": false,
+      "controllerAfterRollbackCaptured": false,
+      "independentPostInspection": {
+        "allFourBaselineFilesByteEqual": true,
+        "otherSessions": 0,
+        "sameDatabaseOid": "371386"
+      },
+      "receiptVerdict": "PASS"
+    },
+    {
+      "runId": "bootstrapfault-20261026-232427-t4-root1",
+      "trialKind": "transport-rollback-ack-lost",
+      "trialIndexSha256": "78ae9c6b17fab49cb02985a301cf53d2aa25c6948dab38932f2d0f40dfe0fecb",
+      "grantSha256": "d690dadf80e7c08785a9031d81914e838960af01a55581838dc103cdd31aaa03",
+      "grantRevoked": true,
+      "backendPid": 14303,
+      "fixtureOutcome": "HOLD",
+      "expectedPredicatePassed": true,
+      "nativePassed": 2,
+      "positiveSkipped": 1,
+      "durationSeconds": 1.11,
+      "ddlAcknowledgements": 8,
+      "fixtureControlCount": 0,
+      "checkpointPersisted": true,
+      "controllerRollbackAcknowledged": false,
+      "controllerAfterRollbackCaptured": false,
+      "independentPostInspection": {
+        "allFourBaselineFilesByteEqual": true,
+        "otherSessions": 0,
+        "sameDatabaseOid": "371386"
+      },
+      "receiptVerdict": "PASS"
+    }
+  ],
+  "faultFiles": 72,
+  "indexedFaultFiles": 68,
+  "classification": {
+    "T1": "Actual PostgreSQL statement timeout:57014 at253ms",
+    "T2": "Actual controller deadline and forwarded native user-request cancellation:57014 at257ms",
+    "T3": "Explicit transport settlement withholding/cancel suppression over actual PG session; actual server timeout at507ms",
+    "T4": "Explicit controller-facing rollback acknowledgement withholding after actual server rollback completion"
+  },
+  "preservedHistoricalRoot4Receipt": "HOLD",
+  "historicalArtifactsUnchanged": true,
+  "runtimeAdmission": false,
+  "installerAcceptance": false,
+  "projectionSpecificationApproved": false,
+  "adoption": false,
+  "limitations": [
+    "T3/T4 are injected transport controls, not actual network loss or server cancellation noncooperation",
+    "Independent restoration observations do not retroactively acknowledge controller rollback in T3/T4",
+    "No canonical file execution, registered migration, domain activation or full catalog equivalence follows"
+  ]
+}
