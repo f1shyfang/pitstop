@@ -223,11 +223,11 @@ afterEach(async () => {
 describe("authenticated Publishing snapshot calendar GET", () => {
   it("reads current persisted snapshots in a stable microsecond keyset without provider credentials", async () => {
     const ids = [
+      "40000000-0000-4000-8000-000000000001",
       // PostgreSQL permits non-RFC UUID version/variant bits; the cursor must
-      // round-trip the exact persisted key through a later page.
-      "40000000-0000-0000-0000-000000000001",
+      // round-trip the exact last key on this nonterminal page.
       "40000000-0000-4000-8000-000000000002",
-      "40000000-0000-4000-8000-000000000003",
+      "40000001-0000-0000-0000-000000000003",
       "40000000-0000-4000-8000-000000000004",
       "40000000-0000-4000-8000-000000000005",
       "40000000-0000-4000-8000-000000000006",
@@ -301,7 +301,9 @@ describe("authenticated Publishing snapshot calendar GET", () => {
     });
     await seedPlacement({
       id: staleRevision,
+      targetWorkspaceId: otherWorkspaceId,
       currentRevision: 2,
+      accountId: otherAccountId,
       snapshots: [{ revision: 1, scheduledAt: "2026-10-01T08:00:00.000002Z" }],
     });
 
@@ -336,10 +338,11 @@ describe("authenticated Publishing snapshot calendar GET", () => {
     });
     const decodeCursorFacts = (cursor: string | null) => {
       expect(cursor).toBeTruthy();
-      return JSON.parse(Buffer.from(cursor!, "base64url").toString("utf8")) as {
+      const payload = JSON.parse(Buffer.from(cursor!, "base64url").toString("utf8")) as {
         scheduledAt: string;
         placementId: string;
       };
+      return { scheduledAt: payload.scheduledAt, placementId: payload.placementId };
     };
     expect(decodeCursorFacts(utcPage.nextCursor)).toEqual({
       scheduledAt: "2026-01-01T14:00:00.000001Z",
