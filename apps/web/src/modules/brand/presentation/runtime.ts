@@ -209,11 +209,14 @@ function createProductionComposition(): BrandComposition {
   const repository = new DrizzleBrandRepository(db);
   const jobs = new BrandRefreshJobs(db);
   const extractor = createSafeWebsiteExtractor();
-  let runnerConfigured = true;
-  try {
-    serviceCapabilityForCli("brand.jobs.run");
-  } catch {
-    runnerConfigured = false;
+  let runnerConfigured =
+    process.env.BRAND_REFRESH_SCHEDULE_CONFIGURED === "true";
+  if (runnerConfigured) {
+    try {
+      serviceCapabilityForCli("brand.jobs.run");
+    } catch {
+      runnerConfigured = false;
+    }
   }
   return {
     identity: createIdentityAdapter(),

@@ -1,11 +1,19 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import { createEmptyProfile } from "../domain/model";
-import { BrandProductsClient } from "./brand-client";
+import { BrandProductsClient, BrandProfileClient } from "./brand-client";
+import type { BrandMediaUploadPort } from "./media-upload-port";
 
 const workspaceContext = vi.hoisted(() => ({ current: vi.fn() }));
 
@@ -42,10 +50,24 @@ vi.mock("../../../components/fastlane/ui", async () => {
     Modal: ({
       children,
       open,
+      onClose,
     }: {
       children: React.ReactNode;
-      open: boolean;
-    }) => (open ? React.createElement("div", null, children) : null),
+      open?: boolean;
+      onClose?: () => void;
+    }) =>
+      open === undefined || open
+        ? React.createElement(
+            "div",
+            null,
+            React.createElement(
+              "button",
+              { type: "button", onClick: onClose },
+              "Dismiss modal",
+            ),
+            children,
+          )
+        : null,
     Pills: () => null,
   };
 });
@@ -62,6 +84,9 @@ type WorkspaceContext = {
 
 type PendingFetch = {
   path: string;
+  method: string;
+  body: BodyInit | null;
+  headers: Headers;
   signal: AbortSignal | null;
   resolve(response: Response): void;
 };
@@ -83,6 +108,22 @@ function makeWorkspace(
   };
 }
 
+function getButtonByName(name: string): HTMLButtonElement {
+  const button = screen.getByRole("button", { name });
+  if (!(button instanceof HTMLButtonElement))
+    throw new Error(`Expected "${name}" to resolve to a button element.`);
+  return button;
+}
+
+function getButtonsByName(name: string): HTMLButtonElement[] {
+  return screen
+    .getAllByRole("button", { name })
+    .filter(
+      (button): button is HTMLButtonElement =>
+        button instanceof HTMLButtonElement,
+    );
+}
+
 function jsonResponse(data: unknown, status = 200) {
   const body =
     status >= 400
@@ -100,6 +141,23 @@ function jsonResponse(data: unknown, status = 200) {
   });
 }
 
+function jsonFailure(
+  code: string,
+  message: string,
+  fields: Record<string, string>,
+  status: number,
+) {
+  return new Response(
+    JSON.stringify({
+      error: { code, message, requestId: "request-1", fields },
+    }),
+    {
+      status,
+      headers: { "content-type": "application/json" },
+    },
+  );
+}
+
 function mockFetch() {
   const pending: PendingFetch[] = [];
   vi.stubGlobal(
@@ -109,6 +167,9 @@ function mockFetch() {
         new Promise<Response>((resolve) => {
           pending.push({
             path: String(input),
+            method: init?.method ?? "GET",
+            body: init?.body ?? null,
+            headers: new Headers(init?.headers),
             signal: init?.signal ?? null,
             resolve,
           });
@@ -121,9 +182,11 @@ function mockFetch() {
 function BrandHost({
   workspaceId = "workspace-a",
   generation = 1,
+  mediaUploadPort,
 }: {
   workspaceId?: string;
   generation?: number;
+  mediaUploadPort?: BrandMediaUploadPort;
 }) {
   const { request } = useWorkspaceApi();
   return (
@@ -135,8 +198,53 @@ function BrandHost({
       }}
       request={request}
       notify={vi.fn()}
+      mediaUploadPort={mediaUploadPort}
     />
   );
+}
+
+function BrandProfileHost() {
+  const { request } = useWorkspaceApi();
+  return (
+    <BrandProfileClient
+      workspace={{
+        status: activeWorkspace.status,
+        id: activeWorkspace.selectedWorkspace?.id ?? null,
+        generation: activeWorkspace.generation,
+      }}
+      request={request}
+      notify={vi.fn()}
+    />
+  );
+}
+
+function profileWithWebsite(workspaceId: string) {
+  return {
+    ...createEmptyProfile(workspaceId),
+    website: {
+      value: "https://example.test",
+      provenance: { source: "user" as const, actorId: "actor-a" },
+    },
+  };
+}
+
+function profileWithProduct(workspaceId: string, revision = 4) {
+  return {
+    ...createEmptyProfile(workspaceId),
+    revision,
+    products: [
+      {
+        id: "a846c198-87c1-4ea6-b7a6-bf390bc99163",
+        name: "Trail mug",
+        description: "A sturdy travel mug.",
+        priceDisplay: "$24",
+        archivedAt: null,
+        revision: 1,
+        createdAt: "2026-10-01T00:00:00.000Z",
+        updatedAt: "2026-10-01T00:00:00.000Z",
+      },
+    ],
+  };
 }
 
 function resolveWorkspaceLoad(
@@ -144,6 +252,7 @@ function resolveWorkspaceLoad(
   workspaceId: string,
   attemptIndex: number,
   profileStatus = 200,
+  profileData = createEmptyProfile(workspaceId),
 ) {
   const profileRequests = pending.filter((entry) =>
     entry.path.endsWith("/profile"),
@@ -157,9 +266,7 @@ function resolveWorkspaceLoad(
     throw new Error(
       `Missing profile/context request pair at attempt ${attemptIndex}.`,
     );
-  profileRequest.resolve(
-    jsonResponse(createEmptyProfile(workspaceId), profileStatus),
-  );
+  profileRequest.resolve(jsonResponse(profileData, profileStatus));
   contextRequest.resolve(
     jsonResponse({
       revision: 0,
@@ -181,6 +288,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -235,7 +343,7 @@ describe("Brand products profile load ownership", () => {
 
     await act(async () => resolveWorkspaceLoad(pending, "workspace-a", 0, 500));
 
-    expect((await screen.findByRole("alert")).textContent).toContain(
+    expect((await screen.findAllByRole("alert")).at(-1)?.textContent).toContain(
       "Current profile failed.",
     );
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
@@ -274,5 +382,599 @@ describe("Brand products profile load ownership", () => {
     view.unmount();
 
     expect(pending.every((entry) => entry.signal?.aborted)).toBe(true);
+  });
+
+  it("uploads a selected demo through Creative and submits it with one product command", async () => {
+    const pending = mockFetch();
+    const uploadFiles = vi.fn(
+      async ({ files, purpose }: { files: File[]; purpose: string }) =>
+        files.map((file) => ({
+          assetId:
+            purpose === "product_demo"
+              ? "8ae1fe6c-3b5e-41d4-a74e-8ca33d2f6618"
+              : "e18710c8-cf35-4f8b-9a3a-b24797f537c0",
+          version: "2",
+          name: file.name,
+          mimeType: file.type,
+        })),
+    );
+    render(
+      <BrandHost
+        mediaUploadPort={{ uploadFiles } as unknown as BrandMediaUploadPort}
+      />,
+    );
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => resolveWorkspaceLoad(pending, "workspace-a", 0));
+    await screen.findByRole("heading", { name: "Products" });
+
+    await act(async () =>
+      screen.getByRole("button", { name: "Add product" }).click(),
+    );
+    fireEvent.change(screen.getByLabelText("Product name"), {
+      target: { value: "Trail mug" },
+    });
+    const photo = new File(["photo"], "mug.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Product photos"), {
+      target: { files: [photo] },
+    });
+    const demo = new File(["video"], "mug-demo.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText("Product demo video (optional)"), {
+      target: { files: [demo] },
+    });
+    const form = screen
+      .getByRole("button", { name: "Save product" })
+      .closest("form");
+    if (!form) throw new Error("Product form was not rendered.");
+    await act(async () => fireEvent.submit(form));
+
+    await waitFor(() => expect(pending).toHaveLength(3));
+    expect(uploadFiles).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        workspaceId: "workspace-a",
+        generation: 1,
+        purpose: "product_image",
+        files: [photo],
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    expect(uploadFiles).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        workspaceId: "workspace-a",
+        generation: 1,
+        purpose: "product_demo",
+        files: [demo],
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    expect(pending[2]?.method).toBe("POST");
+    expect(pending[2]?.path).toContain("/api/brand/");
+    expect(JSON.parse(String(pending[2]?.body))).toEqual({
+      expectedRevision: 0,
+      name: "Trail mug",
+      description: "",
+      priceDisplay: "",
+      photos: [
+        {
+          assetId: "e18710c8-cf35-4f8b-9a3a-b24797f537c0",
+          expectedAssetVersion: "2",
+        },
+      ],
+      demo: {
+        assetId: "8ae1fe6c-3b5e-41d4-a74e-8ca33d2f6618",
+        expectedAssetVersion: "2",
+      },
+    });
+    await act(async () =>
+      pending[2]?.resolve(
+        jsonResponse({
+          profile: createEmptyProfile("workspace-a"),
+          result: {},
+          replayed: false,
+        }),
+      ),
+    );
+  });
+
+  it("blocks a product selection with more than 20 photos and its demo", async () => {
+    const pending = mockFetch();
+    const uploadFiles = vi.fn(async () => []);
+    render(
+      <BrandHost
+        mediaUploadPort={{ uploadFiles } as unknown as BrandMediaUploadPort}
+      />,
+    );
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => resolveWorkspaceLoad(pending, "workspace-a", 0));
+    await screen.findByRole("heading", { name: "Products" });
+    await act(async () =>
+      screen.getByRole("button", { name: "Add product" }).click(),
+    );
+    fireEvent.change(screen.getByLabelText("Product name"), {
+      target: { value: "Trail mug" },
+    });
+    const photos = Array.from(
+      { length: 20 },
+      (_, index) =>
+        new File(["photo"], `photo-${index}.png`, { type: "image/png" }),
+    );
+    fireEvent.change(screen.getByLabelText("Product photos"), {
+      target: { files: photos },
+    });
+    fireEvent.change(screen.getByLabelText("Product demo video (optional)"), {
+      target: {
+        files: [new File(["video"], "mug-demo.mp4", { type: "video/mp4" })],
+      },
+    });
+    const form = screen
+      .getByRole("button", { name: "Save product" })
+      .closest("form");
+    if (!form) throw new Error("Product form was not rendered.");
+    await act(async () => fireEvent.submit(form));
+
+    expect((await screen.findAllByRole("alert")).at(-1)?.textContent).toContain(
+      "up to 20 selected files",
+    );
+    expect(uploadFiles).not.toHaveBeenCalled();
+    expect(pending).toHaveLength(2);
+  });
+
+  it("retries a failed demo upload and PUT without reselection or changing the command key", async () => {
+    const pending = mockFetch();
+    const productProfile = profileWithProduct("workspace-a");
+    let uploadAttempts = 0;
+    const uploadFiles = vi.fn(async ({ files }: { files: File[] }) => {
+      uploadAttempts += 1;
+      if (uploadAttempts === 1)
+        throw new Error("Temporary upload interruption.");
+      return files.map((file) => ({
+        assetId: "8ae1fe6c-3b5e-41d4-a74e-8ca33d2f6618",
+        version: "2",
+        name: file.name,
+        mimeType: file.type,
+      }));
+    });
+    render(
+      <BrandHost
+        mediaUploadPort={{ uploadFiles } as unknown as BrandMediaUploadPort}
+      />,
+    );
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () =>
+      resolveWorkspaceLoad(pending, "workspace-a", 0, 200, productProfile),
+    );
+    await screen.findByRole("button", { name: "Manage demo video" });
+    await act(async () =>
+      screen.getByRole("button", { name: "Manage demo video" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(3));
+    await act(async () =>
+      pending[2]?.resolve(jsonResponse({ items: [], nextCursor: null })),
+    );
+    const demo = new File(["video"], "mug-demo.mov", {
+      type: "video/quicktime",
+    });
+    fireEvent.change(screen.getByLabelText("Choose demo video"), {
+      target: { files: [demo] },
+    });
+
+    await act(async () =>
+      screen.getByRole("button", { name: "Attach demo" }).click(),
+    );
+    expect((await screen.findAllByRole("alert")).at(-1)?.textContent).toContain(
+      "Temporary upload interruption",
+    );
+    expect(
+      screen.getByText(/mug-demo\.mov.*selected, not attached/u),
+    ).toBeTruthy();
+    await act(async () =>
+      screen.getByRole("button", { name: "Retry upload or attach" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(4));
+    expect(uploadFiles).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(pending[3]?.body))).toEqual({
+      expectedRevision: 4,
+      assetId: "8ae1fe6c-3b5e-41d4-a74e-8ca33d2f6618",
+      expectedAssetVersion: "2",
+    });
+    const firstKey = pending[3]?.headers.get("Idempotency-Key");
+
+    await act(async () =>
+      pending[3]?.resolve(
+        jsonFailure("INTERNAL_ERROR", "Temporary attach failure.", {}, 500),
+      ),
+    );
+    expect((await screen.findAllByRole("alert")).at(-1)?.textContent).toContain(
+      "Temporary attach failure",
+    );
+    await act(async () =>
+      screen.getByRole("button", { name: "Retry upload or attach" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(5));
+    expect(uploadFiles).toHaveBeenCalledTimes(2);
+    expect(pending[4]?.headers.get("Idempotency-Key")).toBe(firstKey);
+    expect(JSON.parse(String(pending[4]?.body))).toEqual(
+      JSON.parse(String(pending[3]?.body)),
+    );
+    await act(async () =>
+      pending[4]?.resolve(
+        jsonResponse({
+          profile: { ...productProfile, revision: 5 },
+          result: {},
+          replayed: false,
+        }),
+      ),
+    );
+  });
+
+  it("rebases a retained product demo after conflict and retries against the new revision", async () => {
+    const pending = mockFetch();
+    const productProfile = profileWithProduct("workspace-a");
+    const latestProfile = profileWithProduct("workspace-a", 5);
+    const uploadFiles = vi.fn(async ({ files }: { files: File[] }) =>
+      files.map((file) => ({
+        assetId: "8ae1fe6c-3b5e-41d4-a74e-8ca33d2f6618",
+        version: "2",
+        name: file.name,
+        mimeType: file.type,
+      })),
+    );
+    render(
+      <BrandHost
+        mediaUploadPort={{ uploadFiles } as unknown as BrandMediaUploadPort}
+      />,
+    );
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () =>
+      resolveWorkspaceLoad(pending, "workspace-a", 0, 200, productProfile),
+    );
+    await screen.findByRole("button", { name: "Manage demo video" });
+    await act(async () =>
+      screen.getByRole("button", { name: "Manage demo video" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(3));
+    await act(async () =>
+      pending[2]?.resolve(jsonResponse({ items: [], nextCursor: null })),
+    );
+    const demo = new File(["video"], "mug-demo.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText("Choose demo video"), {
+      target: { files: [demo] },
+    });
+    await act(async () =>
+      screen.getByRole("button", { name: "Attach demo" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(4));
+    const firstKey = pending[3]?.headers.get("Idempotency-Key");
+    await act(async () =>
+      pending[3]?.resolve(
+        jsonFailure("CONFLICT", "Revision conflict.", {}, 409),
+      ),
+    );
+    await screen.findAllByRole("button", { name: "Reload current version" });
+    const reloadButtons = screen.getAllByRole("button", {
+      name: "Reload current version",
+    });
+    await act(async () => reloadButtons.at(-1)?.click());
+    await waitFor(() => expect(pending).toHaveLength(6));
+    await act(async () =>
+      resolveWorkspaceLoad(pending, "workspace-a", 1, 200, latestProfile),
+    );
+    await waitFor(() => expect(pending).toHaveLength(7));
+    await act(async () => pending[6]?.resolve(jsonResponse(latestProfile)));
+    await waitFor(() =>
+      expect(getButtonByName("Attach demo").disabled).toBe(false),
+    );
+    await act(async () =>
+      screen.getByRole("button", { name: "Attach demo" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(8));
+    expect(uploadFiles).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(pending[7]?.body))).toEqual({
+      expectedRevision: 5,
+      assetId: "8ae1fe6c-3b5e-41d4-a74e-8ca33d2f6618",
+      expectedAssetVersion: "2",
+    });
+    expect(pending[7]?.headers.get("Idempotency-Key")).not.toBe(firstKey);
+  });
+
+  it("ignores a late demo upload completion after switching workspaces", async () => {
+    const pending = mockFetch();
+    let resolveUpload:
+      | ((
+          value: {
+            assetId: string;
+            version: string;
+            name: string;
+            mimeType: string;
+          }[],
+        ) => void)
+      | null = null;
+    const uploadFiles = vi.fn(
+      ({ signal }: { signal: AbortSignal }) =>
+        new Promise<
+          { assetId: string; version: string; name: string; mimeType: string }[]
+        >((resolve) => {
+          resolveUpload = resolve;
+          void signal;
+        }),
+    );
+    const view = render(
+      <BrandHost
+        mediaUploadPort={{ uploadFiles } as unknown as BrandMediaUploadPort}
+      />,
+    );
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () =>
+      resolveWorkspaceLoad(
+        pending,
+        "workspace-a",
+        0,
+        200,
+        profileWithProduct("workspace-a"),
+      ),
+    );
+    await act(async () =>
+      screen.getByRole("button", { name: "Manage demo video" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(3));
+    await act(async () =>
+      pending[2]?.resolve(jsonResponse({ items: [], nextCursor: null })),
+    );
+    fireEvent.change(screen.getByLabelText("Choose demo video"), {
+      target: {
+        files: [new File(["video"], "mug-demo.mp4", { type: "video/mp4" })],
+      },
+    });
+    await act(async () =>
+      screen.getByRole("button", { name: "Attach demo" }).click(),
+    );
+    expect(uploadFiles).toHaveBeenCalledTimes(1);
+
+    activeWorkspace = makeWorkspace({
+      actor: { id: "actor-b" },
+      generation: 2,
+      selectedWorkspace: { id: "workspace-b" },
+    });
+    view.rerender(
+      <BrandHost
+        workspaceId="workspace-b"
+        generation={2}
+        mediaUploadPort={{ uploadFiles } as unknown as BrandMediaUploadPort}
+      />,
+    );
+    expect(uploadFiles.mock.calls[0]?.[0].signal.aborted).toBe(true);
+    await waitFor(() => expect(pending).toHaveLength(5));
+    await act(async () => resolveWorkspaceLoad(pending, "workspace-b", 1));
+    await screen.findByRole("heading", { name: "Products" });
+
+    await act(async () =>
+      resolveUpload?.([
+        {
+          assetId: "8ae1fe6c-3b5e-41d4-a74e-8ca33d2f6618",
+          version: "2",
+          name: "mug-demo.mp4",
+          mimeType: "video/mp4",
+        },
+      ]),
+    );
+    expect(
+      pending.some(
+        (request) =>
+          request.path.includes("/products/") && request.method === "PUT",
+      ),
+    ).toBe(false);
+  });
+
+  it("fences a late demo PUT rejection after closing and reopening another product", async () => {
+    const pending = mockFetch();
+    const singleProduct = profileWithProduct("workspace-a");
+    const firstProduct = singleProduct.products[0];
+    if (!firstProduct) throw new Error("Product fixture is missing.");
+    const profile = {
+      ...singleProduct,
+      products: [
+        firstProduct,
+        {
+          ...firstProduct,
+          id: "24b83aca-5ec1-4c50-8cae-12a488ba6c9c",
+          name: "Camp lantern",
+        },
+      ],
+    };
+    const uploadFiles = vi.fn(async ({ files }: { files: File[] }) =>
+      files.map((file) => ({
+        assetId: "8ae1fe6c-3b5e-41d4-a74e-8ca33d2f6618",
+        version: "2",
+        name: file.name,
+        mimeType: file.type,
+      })),
+    );
+    render(
+      <BrandHost
+        mediaUploadPort={{ uploadFiles } as unknown as BrandMediaUploadPort}
+      />,
+    );
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () =>
+      resolveWorkspaceLoad(pending, "workspace-a", 0, 200, profile),
+    );
+    const demoButtons = await screen.findAllByRole("button", {
+      name: "Manage demo video",
+    });
+    await act(async () => demoButtons[0]?.click());
+    await waitFor(() => expect(pending).toHaveLength(3));
+    await act(async () =>
+      pending[2]?.resolve(jsonResponse({ items: [], nextCursor: null })),
+    );
+    fireEvent.change(screen.getByLabelText("Choose demo video"), {
+      target: {
+        files: [new File(["video"], "mug-demo.mp4", { type: "video/mp4" })],
+      },
+    });
+    await act(async () =>
+      screen.getByRole("button", { name: "Attach demo" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(4));
+
+    await act(async () =>
+      screen.getByRole("button", { name: "Dismiss modal" }).click(),
+    );
+    await act(async () =>
+      pending[3]?.resolve(
+        jsonFailure("INTERNAL_ERROR", "Old product attach failed.", {}, 500),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await waitFor(() =>
+      expect(
+        getButtonsByName("Manage demo video").every(
+          (button) => !button.disabled,
+        ),
+      ).toBe(true),
+    );
+    await act(async () =>
+      screen.getAllByRole("button", { name: "Manage demo video" })[1]?.click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(5));
+    await act(async () =>
+      pending[4]?.resolve(jsonResponse({ items: [], nextCursor: null })),
+    );
+    fireEvent.change(screen.getByLabelText("Choose demo video"), {
+      target: {
+        files: [new File(["video"], "lantern-demo.mp4", { type: "video/mp4" })],
+      },
+    });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(getButtonByName("Attach demo").disabled).toBe(false);
+    expect(
+      screen.getByText(/lantern-demo\.mp4.*selected, not attached/u),
+    ).toBeTruthy();
+  });
+});
+
+describe("Brand website refresh admission UX", () => {
+  it("opens the authorized active job from conflict without issuing another POST", async () => {
+    const pending = mockFetch();
+    render(<BrandProfileHost />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    pending[0].resolve(jsonResponse(profileWithWebsite("workspace-a")));
+    pending[1].resolve(
+      jsonResponse({
+        revision: 0,
+        timezone: "UTC",
+        timezoneSource: "utc-fallback",
+        promotion: null,
+        pronunciation: { confirmed: false },
+        media: [],
+        mediaAvailable: true,
+        mediaNextCursor: null,
+      }),
+    );
+
+    await screen.findByRole("button", { name: "Refresh brand profile" });
+    await act(async () =>
+      screen.getByRole("button", { name: "Refresh brand profile" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(3));
+    pending[2].resolve(
+      jsonFailure(
+        "CONFLICT",
+        "A refresh is already active.",
+        { existingJobId: "f7fc6d72-093d-4c7d-9bef-1304c9dd0ac3" },
+        409,
+      ),
+    );
+
+    const openButton = await screen.findByRole("button", {
+      name: "Open existing refresh",
+    });
+    expect(pending.filter((entry) => entry.method === "POST")).toHaveLength(1);
+    await act(async () => openButton.click());
+    await waitFor(() => expect(pending).toHaveLength(4));
+    expect(pending[3].path).toContain(
+      "/refresh/f7fc6d72-093d-4c7d-9bef-1304c9dd0ac3",
+    );
+    expect(pending[3].method).toBe("GET");
+    const job = {
+      id: "f7fc6d72-093d-4c7d-9bef-1304c9dd0ac3",
+      status: "succeeded",
+      jobRevision: 1,
+      baseKnowledgeRevision: 0,
+      suggestions: [],
+      errorCode: null,
+    };
+    pending[3].resolve(jsonResponse(job));
+    await waitFor(() => expect(pending).toHaveLength(5));
+    pending[4].resolve(jsonResponse(job));
+    await screen.findByText("Review the sourced suggestions below.");
+    expect(pending.filter((entry) => entry.method === "POST")).toHaveLength(1);
+  });
+
+  it("uses retryAfterSeconds to disable refresh until the workspace delay expires", async () => {
+    const pending = mockFetch();
+    render(<BrandProfileHost />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    pending[0].resolve(jsonResponse(profileWithWebsite("workspace-a")));
+    pending[1].resolve(
+      jsonResponse({
+        revision: 0,
+        timezone: "UTC",
+        timezoneSource: "utc-fallback",
+        promotion: null,
+        pronunciation: { confirmed: false },
+        media: [],
+        mediaAvailable: true,
+        mediaNextCursor: null,
+      }),
+    );
+
+    await screen.findByRole("button", { name: "Refresh brand profile" });
+    vi.useFakeTimers();
+    await act(async () =>
+      screen.getByRole("button", { name: "Refresh brand profile" }).click(),
+    );
+    expect(pending).toHaveLength(3);
+    await act(async () =>
+      pending[2].resolve(
+        jsonFailure(
+          "RATE_LIMITED",
+          "Refresh is temporarily limited.",
+          { retryAfterSeconds: "2" },
+          429,
+        ),
+      ),
+    );
+
+    const button = getButtonByName("Refresh available in 2s");
+    expect(button.disabled).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(getButtonByName("Refresh available in 1s").disabled).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(getButtonByName("Refresh brand profile").disabled).toBe(false);
+    expect(pending.filter((entry) => entry.method === "POST")).toHaveLength(1);
+    await act(async () =>
+      screen.getByRole("button", { name: "Refresh brand profile" }).click(),
+    );
+    expect(pending).toHaveLength(4);
+    const firstKey = new Headers(
+      (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[2]?.[1]
+        ?.headers,
+    ).get("Idempotency-Key");
+    const retriedKey = new Headers(
+      (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[3]?.[1]
+        ?.headers,
+    ).get("Idempotency-Key");
+    expect(retriedKey).toBe(firstKey);
+    await act(async () =>
+      pending[3].resolve(
+        jsonFailure("PROVIDER_UNAVAILABLE", "Refresh is unavailable.", {}, 503),
+      ),
+    );
   });
 });

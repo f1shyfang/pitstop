@@ -357,6 +357,26 @@ describe("BrandService core invariants", () => {
     expect(serviceMode.profile.products).toHaveLength(1);
   });
 
+  it("uses one retry-safe command for text-only product submissions", async () => {
+    const service = new BrandService(new MemoryBrandRepository());
+    const workspaceId = "00000000-0000-4000-8000-000000000204";
+    const key = crypto.randomUUID();
+    const submitted = await service.submitProduct({
+      ...command(workspaceId, 0, key),
+      product: { name: "  Citrus press  " },
+    });
+    expect(submitted.profile.revision).toBe(1);
+    expect(submitted.result.name).toBe("Citrus press");
+
+    const replay = await service.submitProduct({
+      ...command(workspaceId, 0, key),
+      product: { name: "Citrus press" },
+    });
+    expect(replay.replayed).toBe(true);
+    expect(replay.result.id).toBe(submitted.result.id);
+    expect(replay.profile.revision).toBe(1);
+  });
+
   it("rejects invalid Gregorian promotion dates", async () => {
     const service = new BrandService(new MemoryBrandRepository());
     expect(() =>
@@ -373,4 +393,3 @@ describe("BrandService core invariants", () => {
     ).toThrow("valid YYYY-MM-DD");
   });
 });
-

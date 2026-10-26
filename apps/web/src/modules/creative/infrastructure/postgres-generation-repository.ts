@@ -93,6 +93,117 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
   }
 
   return {
+    async findBrandPreparation(input) {
+      const [row] = await input.tx.unsafe<{
+        id: string; request_hash: string; input_snapshot: Record<string, unknown>; input_hash: string; capability_version: string;
+        status: string; prep_expired: boolean; quote_id: string | null; quote_expired: boolean; price: Record<string, unknown> | null; quote_expires_at: Date | string | null;
+      }>(
+        `SELECT p.id,p.request_hash,p.input_snapshot,p.input_hash,p.capability_version,p.status,
+                (p.expires_at<=now()) AS prep_expired,q.id AS quote_id,q.price,q.expires_at AS quote_expires_at,
+                COALESCE(q.expires_at<=now(),false) AS quote_expired
+           FROM creative_brand_preparations p
+           LEFT JOIN creative_quotes q ON q.workspace_id=p.workspace_id AND q.brand_preparation_id=p.id
+          WHERE p.workspace_id=$1 AND p.actor_id=$2 AND p.idempotency_key=$3 FOR UPDATE OF p`,
+        [input.workspaceId, input.actorId, input.idempotencyKey],
+      );
+      if (!row) return null;
+      if (row.request_hash !== input.requestHash) throw new GenerationConflictError("Idempotency key was already used for different Brand input.");
+      if (row.status === "prepared") {
+        const [expired] = await input.tx.unsafe<{ id: string }>(
+          `UPDATE creative_brand_preparations SET status='expired',error_code='preparation_expired',updated_at=now()
+            WHERE workspace_id=$1 AND id=$2 AND status='prepared' AND expires_at<=now() RETURNING id`,
+          [input.workspaceId, row.id],
+        );
+        if (row.prep_expired || expired) row.status = "expired";
+      }
+      if (row.quote_id && row.quote_expired) {
+        await input.tx.unsafe<{ id: string }>(
+          `UPDATE creative_brand_preparations SET status='expired',error_code='quote_expired',updated_at=now()
+            WHERE workspace_id=$1 AND id=$2 AND status='quoted' RETURNING id`,
+          [input.workspaceId, row.id],
+        );
+        row.status = "expired";
+      }
+      return {
+        id: row.id, snapshot: row.input_snapshot, inputHash: row.input_hash, capabilityVersion: row.capability_version,
+        status: row.status,
+        quote: row.quote_id ? { id: row.quote_id, price: row.price, expiresAt: row.quote_expires_at! } : null,
+      };
+    },
+
+    async getOrCreateBrandPreparation(input) {
+      await input.tx.unsafe(
+        `INSERT INTO creative_brand_preparations
+          (workspace_id,actor_id,idempotency_key,request_hash,operation,input_snapshot,input_hash,capability_version,status,expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,'prepared',$9)
+         ON CONFLICT (workspace_id,actor_id,idempotency_key) DO NOTHING`,
+        [input.workspaceId, input.actorId, input.idempotencyKey, input.requestHash, input.operation, JSON.stringify(input.snapshot), input.inputHash, input.capabilityVersion, input.expiresAt],
+      );
+      const saved = await this.findBrandPreparation!({ tx: input.tx, workspaceId: input.workspaceId, actorId: input.actorId, idempotencyKey: input.idempotencyKey, requestHash: input.requestHash });
+      if (!saved) throw new GenerationConflictError("Brand preparation could not be stored.");
+      return saved;
+    },
+
+    async finalizeBrandPreparation(input) {
+      const [prep] = await input.tx.unsafe<{ request_hash: string; input_snapshot: Record<string, unknown>; input_hash: string; capability_version: string; status: string; expires_at: Date | string }>(
+        `SELECT request_hash,input_snapshot,input_hash,capability_version,status,expires_at FROM creative_brand_preparations
+          WHERE workspace_id=$1 AND actor_id=$2 AND id=$3 FOR UPDATE`,
+        [input.workspaceId, input.actorId, input.preparationId],
+      );
+      if (!prep || prep.request_hash !== input.requestHash) throw new GenerationConflictError("Brand preparation changed before quote finalization.");
+      const [existing] = await input.tx.unsafe<{ id: string; price: Record<string, unknown> | null; expires_at: Date | string }>(
+        `SELECT id,price,expires_at FROM creative_quotes WHERE workspace_id=$1 AND brand_preparation_id=$2`,
+        [input.workspaceId, input.preparationId],
+      );
+      if (existing) return { id: existing.id, price: existing.price ?? {}, expiresAt: existing.expires_at };
+      if (prep.status === "expired") return { expired: true as const };
+      if (prep.status !== "prepared") throw new GenerationConflictError("Brand preparation is no longer available for quote finalization.");
+      const [expiredPreparation] = await input.tx.unsafe<{ id: string }>(
+        `UPDATE creative_brand_preparations SET status='expired',error_code='preparation_expired',updated_at=now()
+          WHERE workspace_id=$1 AND id=$2 AND status='prepared' AND expires_at<=now() RETURNING id`,
+        [input.workspaceId, input.preparationId],
+      );
+      if (expiredPreparation) {
+        return { expired: true as const };
+      }
+      const [expiredQuote] = await input.tx.unsafe<{ id: string }>(
+        `UPDATE creative_brand_preparations SET status='expired',error_code='quote_expired',updated_at=now()
+          WHERE workspace_id=$1 AND id=$2 AND $3::timestamptz<=now() RETURNING id`,
+        [input.workspaceId, input.preparationId, input.expiresAt],
+      );
+      if (expiredQuote) {
+        return { expired: true as const };
+      }
+      const [quote] = await input.tx.unsafe<{ id: string }>(
+        `INSERT INTO creative_quotes
+          (workspace_id,actor_id,brand_preparation_id,operation,input_snapshot,input_hash,capability_version,billing_quote_id,price,expires_at)
+         SELECT $1,$2,$3,$4,input_snapshot,input_hash,capability_version,$5,$6::jsonb,$7
+           FROM creative_brand_preparations WHERE workspace_id=$1 AND id=$3 RETURNING id`,
+        [input.workspaceId, input.actorId, input.preparationId, input.operation, input.billingQuoteId, JSON.stringify(input.price), input.expiresAt],
+      );
+      await input.tx.unsafe(`UPDATE creative_brand_preparations SET status='quoted',updated_at=now() WHERE workspace_id=$1 AND id=$2 AND status='prepared'`, [input.workspaceId, input.preparationId]);
+      await input.tx.audit?.({ action: "quote.created", targetType: "quote", targetId: quote.id });
+      return { id: quote.id, price: input.price, expiresAt: input.expiresAt };
+    },
+
+    async failBrandPreparation(input) {
+      const errorCode = input.errorCode === "billing_quote_failed" ? input.errorCode : "billing_quote_failed";
+      await input.tx.unsafe(
+        `UPDATE creative_brand_preparations SET status='failed',error_code=$4,updated_at=now()
+          WHERE workspace_id=$1 AND actor_id=$2 AND id=$3 AND status='prepared'`,
+        [input.workspaceId, input.actorId, input.preparationId, errorCode],
+      );
+    },
+
+    async expireBrandPreparation(input) {
+      const errorCode = input.errorCode === "quote_expired" ? input.errorCode : "preparation_expired";
+      await input.tx.unsafe(
+        `UPDATE creative_brand_preparations SET status='expired',error_code=$4,updated_at=now()
+          WHERE workspace_id=$1 AND actor_id=$2 AND id=$3 AND status IN ('prepared','quoted')`,
+        [input.workspaceId, input.actorId, input.preparationId, errorCode],
+      );
+    },
+
     async saveQuote(input) {
       const [row] = await input.tx.unsafe<{ id: string }>(
         `INSERT INTO creative_quotes
@@ -476,12 +587,24 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
       await inExistingEffect(input.jobId, input.leaseToken, "provider_result", async (tx) => {
         const objects = input.manifest.objects;
         if (!Array.isArray(objects) || objects.length < 1 || objects.length > 10) throw new GenerationConflictError("Verified output manifest is invalid.");
+        const [jobBeforeVerify] = await tx.unsafe<{ input_snapshot: Record<string, unknown>; output_quota_reservation_id: string | null }>(
+          `SELECT input_snapshot,output_quota_reservation_id FROM creative_jobs
+            WHERE id=$1 AND lease_token=$2 AND lease_until>now() AND output_quota_state='committed'
+              AND execution_state IN ('submitting','running','materializing','reconciling') FOR UPDATE`,
+          [input.jobId, input.leaseToken],
+        );
+        if (!jobBeforeVerify?.output_quota_reservation_id) throw new GenerationConflictError("Job lease or output quota state changed.");
+        const references = jobBeforeVerify.input_snapshot.references as Record<string, unknown> | undefined;
+        const brandSnapshot = references?.brand;
+        const durableManifest = brandSnapshot
+          ? { ...input.manifest, brandSnapshot }
+          : input.manifest;
         const [job] = await tx.unsafe<{ workspace_id: string; output_quota_reservation_id: string | null }>(
           `UPDATE creative_jobs SET execution_state='output_verified',settlement_state='capture_pending',result_manifest=$3::jsonb,
             version=version+1,updated_at=now()
             WHERE id=$1 AND lease_token=$2 AND lease_until>now() AND output_quota_state='committed' AND output_quota_reservation_id IS NOT NULL
               AND execution_state IN ('submitting','running','materializing','reconciling') RETURNING workspace_id,output_quota_reservation_id`,
-          [input.jobId, input.leaseToken, JSON.stringify(input.manifest)],
+          [input.jobId, input.leaseToken, JSON.stringify(durableManifest)],
         );
         if (!job?.output_quota_reservation_id) throw new GenerationConflictError("Job lease or output quota state changed.");
         for (const raw of objects) {
@@ -706,3 +829,4 @@ export function createPostgresGenerationRepository(sql: CreativeSql): Generation
     },
   };
 }
+

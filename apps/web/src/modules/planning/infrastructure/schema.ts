@@ -66,6 +66,9 @@ type PlanningBriefTable = PgTableWithColumns<{
     sourceCampaignVersion: AnyPgColumn;
     schemaVersion: AnyPgColumn;
     snapshot: AnyPgColumn;
+    brandSnapshot: AnyPgColumn;
+    brandSnapshotHash: AnyPgColumn;
+    brandKnowledgeRevision: AnyPgColumn;
     createdBy: AnyPgColumn;
     createdAt: AnyPgColumn;
   };
@@ -251,6 +254,9 @@ export const planningBriefs: PlanningBriefTable = pgTable(
     sourceCampaignVersion: integer("source_campaign_version").notNull(),
     schemaVersion: integer("schema_version").default(1).notNull(),
     snapshot: jsonb("snapshot").notNull(),
+    brandSnapshot: jsonb("brand_snapshot"),
+    brandSnapshotHash: varchar("brand_snapshot_hash", { length: 64 }),
+    brandKnowledgeRevision: integer("brand_knowledge_revision"),
     createdBy: uuid("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -278,6 +284,14 @@ export const planningBriefs: PlanningBriefTable = pgTable(
       sql`${t.sourceCampaignVersion} >= 1`,
     ),
     check("planning_briefs_schema_version", sql`${t.schemaVersion} = 1`),
+    check(
+      "planning_briefs_brand_snapshot_identity",
+      sql`(${t.brandSnapshot} IS NULL AND ${t.brandSnapshotHash} IS NULL AND ${t.brandKnowledgeRevision} IS NULL) OR (${t.brandSnapshot} IS NOT NULL AND ${t.brandSnapshotHash} IS NOT NULL AND ${t.brandKnowledgeRevision} IS NOT NULL AND ${t.brandSnapshotHash} ~ '^[0-9a-f]{64}$' AND ${t.brandKnowledgeRevision} >= 0)`,
+    ),
+    check(
+      "planning_briefs_brand_snapshot_size",
+      sql`${t.brandSnapshot} IS NULL OR octet_length(planning_canonical_jsonb(${t.brandSnapshot})) <= 2097152`,
+    ),
     foreignKey({
       name: "planning_briefs_campaign_fk",
       columns: [t.campaignId, t.workspaceId],
@@ -358,6 +372,9 @@ export const planningRequests = pgTable(
     input: jsonb("input").notNull(),
     inputHash: varchar("input_hash", { length: 64 }).notNull(),
     contextVersions: jsonb("context_versions"),
+    brandSnapshot: jsonb("brand_snapshot"),
+    brandSnapshotHash: varchar("brand_snapshot_hash", { length: 64 }),
+    brandKnowledgeRevision: integer("brand_knowledge_revision"),
     leaseToken: uuid("lease_token"),
     leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
@@ -390,6 +407,14 @@ export const planningRequests = pgTable(
     check(
       "planning_requests_input_size",
       sql`octet_length(planning_canonical_jsonb(${t.input})) <= 32768`,
+    ),
+    check(
+      "planning_requests_brand_snapshot_identity",
+      sql`(${t.brandSnapshot} IS NULL AND ${t.brandSnapshotHash} IS NULL AND ${t.brandKnowledgeRevision} IS NULL) OR (${t.brandSnapshot} IS NOT NULL AND ${t.brandSnapshotHash} IS NOT NULL AND ${t.brandKnowledgeRevision} IS NOT NULL AND ${t.brandSnapshotHash} ~ '^[0-9a-f]{64}$' AND ${t.brandKnowledgeRevision} >= 0)`,
+    ),
+    check(
+      "planning_requests_brand_snapshot_size",
+      sql`${t.brandSnapshot} IS NULL OR octet_length(planning_canonical_jsonb(${t.brandSnapshot})) <= 2097152`,
     ),
     check(
       "planning_requests_attempt_positive",
@@ -503,6 +528,9 @@ export const planningAttempts = pgTable(
     deliveryReference: varchar("delivery_reference", { length: 200 }),
     billableUnits: numeric("billable_units", { precision: 18, scale: 6 }),
     validatedOutput: jsonb("validated_output"),
+    brandSnapshot: jsonb("brand_snapshot"),
+    brandSnapshotHash: varchar("brand_snapshot_hash", { length: 64 }),
+    brandKnowledgeRevision: integer("brand_knowledge_revision"),
     startedAt: timestamp("started_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -526,6 +554,14 @@ export const planningAttempts = pgTable(
     check(
       "planning_attempt_validated_output_size",
       sql`${t.validatedOutput} IS NULL OR octet_length(planning_canonical_jsonb(${t.validatedOutput})) <= 32768`,
+    ),
+    check(
+      "planning_attempt_brand_snapshot_identity",
+      sql`(${t.brandSnapshot} IS NULL AND ${t.brandSnapshotHash} IS NULL AND ${t.brandKnowledgeRevision} IS NULL) OR (${t.brandSnapshot} IS NOT NULL AND ${t.brandSnapshotHash} IS NOT NULL AND ${t.brandKnowledgeRevision} IS NOT NULL AND ${t.brandSnapshotHash} ~ '^[0-9a-f]{64}$' AND ${t.brandKnowledgeRevision} >= 0)`,
+    ),
+    check(
+      "planning_attempt_brand_snapshot_size",
+      sql`${t.brandSnapshot} IS NULL OR octet_length(planning_canonical_jsonb(${t.brandSnapshot})) <= 2097152`,
     ),
     check(
       "planning_attempt_billable_units_nonnegative",

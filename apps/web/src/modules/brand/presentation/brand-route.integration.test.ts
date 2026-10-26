@@ -225,7 +225,8 @@ routeSuite(
       });
       expect(first.status).toBe(200);
       const firstData = (await first.json()).data;
-      const beforeReplay = await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
+      const beforeReplay =
+        await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
       const replay = await enqueue(request(key), {
         params: Promise.resolve({ workspaceId: workspace }),
       });
@@ -234,7 +235,8 @@ routeSuite(
         ...firstData,
         replayed: true,
       });
-      const afterReplay = await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
+      const afterReplay =
+        await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
       expect(afterReplay[0]?.count).toBe(beforeReplay[0]?.count);
 
       const conflict = await enqueue(request(randomUUID()), {
@@ -246,8 +248,10 @@ routeSuite(
         code: "CONFLICT",
         fields: { existingJobId: firstData.jobId },
       });
-      const receipts = await client`SELECT count(*)::int AS count FROM brand_command_receipts WHERE workspace_id = ${workspace}::uuid`;
-      const queuedAudits = await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
+      const receipts =
+        await client`SELECT count(*)::int AS count FROM brand_command_receipts WHERE workspace_id = ${workspace}::uuid`;
+      const queuedAudits =
+        await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
       expect(receipts[0]?.count).toBe(1);
       expect(queuedAudits[0]?.count).toBe(beforeReplay[0]?.count);
     });
@@ -281,7 +285,8 @@ routeSuite(
         { params: Promise.resolve({ workspaceId: workspace }) },
       );
       expect(profileResponse.status).toBe(200);
-      const profile = await client`SELECT id FROM brand_profiles WHERE workspace_id = ${workspace}::uuid`;
+      const profile =
+        await client`SELECT id FROM brand_profiles WHERE workspace_id = ${workspace}::uuid`;
       const staleJobId = randomUUID();
       await client`INSERT INTO brand_refresh_jobs (id, workspace_id, profile_id, initiated_by, website_snapshot, base_knowledge_revision, status, attempt_count, created_at, updated_at) VALUES (${staleJobId}::uuid, ${workspace}::uuid, ${profile[0]!.id}::uuid, ${actorId}::uuid, 'https://example.com', 1, 'queued', 0, now() - interval '61 minutes', now() - interval '61 minutes')`;
       await client`INSERT INTO brand_refresh_jobs (workspace_id, profile_id, initiated_by, website_snapshot, base_knowledge_revision, status, attempt_count, created_at, updated_at) SELECT ${workspace}::uuid, ${profile[0]!.id}::uuid, ${actorId}::uuid, 'https://example.com', 1, 'failed', 1, now() - interval '2 minutes', now() - interval '2 minutes' FROM generate_series(1, 10)`;
@@ -308,7 +313,8 @@ routeSuite(
         fields: { retryAfterSeconds: retryAfter },
       });
       expect(rateError.fields.retryAfterSeconds).toMatch(/^[1-9]\d*$/u);
-      const cleaned = await client`SELECT status, job_revision, claim_token, lease_expires_at, error_code FROM brand_refresh_jobs WHERE id = ${staleJobId}::uuid`;
+      const cleaned =
+        await client`SELECT status, job_revision, claim_token, lease_expires_at, error_code FROM brand_refresh_jobs WHERE id = ${staleJobId}::uuid`;
       expect(cleaned[0]).toMatchObject({
         status: "failed",
         job_revision: 2,
@@ -316,9 +322,11 @@ routeSuite(
         lease_expires_at: null,
         error_code: "QUEUE_EXPIRED",
       });
-      const receipts = await client`SELECT count(*)::int AS count FROM brand_command_receipts WHERE workspace_id = ${workspace}::uuid AND idempotency_key = ${key}::uuid`;
+      const receipts =
+        await client`SELECT count(*)::int AS count FROM brand_command_receipts WHERE workspace_id = ${workspace}::uuid AND idempotency_key = ${key}::uuid`;
       expect(receipts[0]?.count).toBe(0);
-      const audits = await client`SELECT action, actor_user_id, metadata FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action IN ('brand.refresh.queued', 'brand.refresh.admission_cleanup')`;
+      const audits =
+        await client`SELECT action, actor_user_id, metadata FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action IN ('brand.refresh.queued', 'brand.refresh.admission_cleanup')`;
       expect(audits).toEqual([
         expect.objectContaining({
           action: "brand.refresh.admission_cleanup",
@@ -478,6 +486,8 @@ routeSuite(
       const creativeWorkspaceId = randomUUID();
       const foreignWorkspaceId = randomUUID();
       const productImageId = randomUUID();
+      const productDemoId = randomUUID();
+      const replacementDemoId = randomUUID();
       const foreignImageId = randomUUID();
       const revokedImageId = randomUUID();
       const audioId = randomUUID();
@@ -487,8 +497,8 @@ routeSuite(
       const insertAsset = async (input: {
         id: string;
         workspaceId: string;
-        context: "product_image" | "pronunciation_audio";
-        mime: "image/png" | "audio/wav";
+        context: "product_image" | "demo_video" | "pronunciation_audio";
+        mime: "image/png" | "video/mp4" | "audio/wav";
         status?: "ready" | "archived";
         durationMs?: number | null;
         width?: number | null;
@@ -513,6 +523,20 @@ routeSuite(
         mime: "image/png",
         width: 1200,
         height: 800,
+      });
+      await insertAsset({
+        id: productDemoId,
+        workspaceId: creativeWorkspaceId,
+        context: "demo_video",
+        mime: "video/mp4",
+        durationMs: 25_000,
+      });
+      await insertAsset({
+        id: replacementDemoId,
+        workspaceId: creativeWorkspaceId,
+        context: "demo_video",
+        mime: "video/mp4",
+        durationMs: 20_000,
       });
       await insertAsset({
         id: foreignImageId,
@@ -542,6 +566,7 @@ routeSuite(
       const routeParams = {
         params: Promise.resolve({ workspaceId: creativeWorkspaceId }),
       };
+      const combinedSubmissionKey = randomUUID();
       const request = (
         method: string,
         path: string,
@@ -587,11 +612,17 @@ routeSuite(
       });
 
       const productResponse = await createProduct(
-        request("POST", "products", {
-          expectedRevision: 0,
-          name: "Creative-backed product",
-          photos: [{ assetId: productImageId, expectedAssetVersion: "1" }],
-        }),
+        request(
+          "POST",
+          "products",
+          {
+            expectedRevision: 0,
+            name: "Creative-backed product",
+            photos: [{ assetId: productImageId, expectedAssetVersion: "1" }],
+            demo: { assetId: productDemoId, expectedAssetVersion: "1" },
+          },
+          combinedSubmissionKey,
+        ),
         routeParams,
       );
       expect(productResponse.status).toBe(200);
@@ -599,7 +630,62 @@ routeSuite(
         result: { id: string };
         profile: { revision: number };
       };
-      expect(productData.profile.revision).toBe(2);
+      expect(productData.profile.revision).toBe(1);
+      const replayedProduct = await createProduct(
+        request(
+          "POST",
+          "products",
+          {
+            expectedRevision: 0,
+            name: "Creative-backed product",
+            photos: [{ assetId: productImageId, expectedAssetVersion: "1" }],
+            demo: { assetId: productDemoId, expectedAssetVersion: "1" },
+          },
+          combinedSubmissionKey,
+        ),
+        routeParams,
+      );
+      expect(replayedProduct.status).toBe(200);
+      expect((await replayedProduct.json()).data).toMatchObject({
+        replayed: true,
+        result: { id: productData.result.id },
+        profile: { revision: 1 },
+      });
+      expect(
+        await client`SELECT count(*)::int AS count FROM brand_products WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
+      ).toEqual([{ count: 1 }]);
+
+      const { PUT: replaceProductDemo, DELETE: detachProductDemo } =
+        await import(
+          "@/app/api/brand/[workspaceId]/products/[productId]/demo/route"
+        );
+      const demoPath = `products/${productData.result.id}/demo`;
+      const demoReplace = await replaceProductDemo(
+        request("PUT", demoPath, {
+          expectedRevision: 1,
+          assetId: replacementDemoId,
+          expectedAssetVersion: "1",
+        }),
+        {
+          params: Promise.resolve({
+            workspaceId: creativeWorkspaceId,
+            productId: productData.result.id,
+          }),
+        },
+      );
+      expect(demoReplace.status).toBe(200);
+      expect((await demoReplace.json()).data.profile.revision).toBe(2);
+      const demoDetach = await detachProductDemo(
+        request("DELETE", demoPath, { expectedRevision: 2 }),
+        {
+          params: Promise.resolve({
+            workspaceId: creativeWorkspaceId,
+            productId: productData.result.id,
+          }),
+        },
+      );
+      expect(demoDetach.status).toBe(200);
+      expect((await demoDetach.json()).data.profile.revision).toBe(3);
 
       const productMediaUrl =
         `https://brand.test/api/brand/${creativeWorkspaceId}/media` +
@@ -625,7 +711,7 @@ routeSuite(
           "POST",
           "products",
           {
-            expectedRevision: 2,
+            expectedRevision: 3,
             name: "Must roll back",
             photos: [{ assetId: foreignImageId, expectedAssetVersion: "1" }],
           },
@@ -637,7 +723,7 @@ routeSuite(
       expect((await foreignPhoto.json()).error.code).toBe("NOT_FOUND");
       expect(
         await client`SELECT revision FROM brand_profiles WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
-      ).toEqual([{ revision: 2 }]);
+      ).toEqual([{ revision: 3 }]);
       expect(
         await client`SELECT count(*)::int AS count FROM brand_products WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
       ).toEqual([{ count: 1 }]);
@@ -647,7 +733,7 @@ routeSuite(
 
       const revokedAssociation = await attachMedia(
         request("POST", "media", {
-          expectedRevision: 2,
+          expectedRevision: 3,
           usage: "product_image",
           productId: productData.result.id,
           assets: [{ assetId: revokedImageId, expectedAssetVersion: "1" }],
@@ -661,27 +747,27 @@ routeSuite(
       ).toEqual([{ count: 1 }]);
       expect(
         await client`SELECT revision FROM brand_profiles WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
-      ).toEqual([{ revision: 2 }]);
+      ).toEqual([{ revision: 3 }]);
 
       const audioSet = await writePronunciation(
         request("PUT", "pronunciation", {
-          expectedRevision: 2,
+          expectedRevision: 3,
           text: "NEE-mee",
           audio: { assetId: audioId, expectedAssetVersion: "1" },
         }),
         routeParams,
       );
       expect(audioSet.status).toBe(200);
-      expect((await audioSet.json()).data.revision).toBe(3);
+      expect((await audioSet.json()).data.revision).toBe(4);
       const audioConfirmed = await confirmPronunciation(
         request("POST", "pronunciation", {
-          expectedRevision: 3,
+          expectedRevision: 4,
           action: "confirm",
         }),
         routeParams,
       );
       expect(audioConfirmed.status).toBe(200);
-      expect((await audioConfirmed.json()).data.revision).toBe(4);
+      expect((await audioConfirmed.json()).data.revision).toBe(5);
       const confirmedContext = await readContext(
         request("GET", "context"),
         routeParams,
@@ -1079,4 +1165,3 @@ routeSuite(
     });
   },
 );
-

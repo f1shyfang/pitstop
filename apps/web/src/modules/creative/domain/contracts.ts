@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { AppTx } from "@/lib/db";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
 
 export const creativeModeSchema = z.enum([
   "slideshow",
@@ -38,6 +40,9 @@ export type CreativePrincipal = {
 
 /** Query surface bound to the shared Identity workspace transaction. */
 export interface CreativeTransaction {
+  /** Present only for Identity-owned application transactions. */
+  appTx?: AppTx;
+  workspaceContext?: WorkspaceContext;
   unsafe<T extends Record<string, unknown>>(query: string, values?: readonly unknown[]): Promise<T[]>;
   audit?(event: { action: string; targetType: string; targetId: string; metadata?: Record<string, unknown> }): Promise<void>;
 }
@@ -104,6 +109,8 @@ export interface CreativeIdentityPort {
     required: "member" | "owner",
     run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>,
   ): Promise<T>;
+  /** Consumer-owned consistent snapshot + durable intent transaction. */
+  withWorkspaceSnapshot?<T>(request: Request, run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>): Promise<T>;
 }
 
 export class CreativeAuthorizationError extends Error {
@@ -133,3 +140,4 @@ export class CreativeUnavailableError extends Error {
     this.name = "CreativeUnavailableError";
   }
 }
+

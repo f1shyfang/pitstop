@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   conflictError,
   notFoundError,
+  unavailableError,
   validationError,
 } from "../domain/errors";
 import {
@@ -20,11 +21,13 @@ import {
   savePronunciation,
   validateWebsite,
 } from "../domain/model";
+import type { BrandMediaService } from "./brand-media-service";
 import type {
   BrandContext,
   BrandRepository,
   CommandContext,
 } from "./brand-repository";
+import { productSubmissionSchema } from "./product-command";
 
 const patchShape = Object.fromEntries(
   brandFieldKeys.map((key) => [
@@ -344,6 +347,58 @@ export class BrandService {
     });
   }
 
+  /** Public product submission entry point. Media associations join the same
+   * command receipt and revision through BrandMediaService's internal writer. */
+  async submitProduct(
+    command: IdempotentCommand & { product: unknown },
+    mediaService?: Pick<BrandMediaService, "submitProduct">,
+  ) {
+    const parsed = productSubmissionSchema.safeParse({
+      ...(command.product as Record<string, unknown>),
+      expectedRevision: command.expectedRevision,
+    });
+    if (!parsed.success)
+      throw validationError("Product name, details, or media are invalid.");
+    const { expectedRevision: _expectedRevision, ...product } = parsed.data;
+    if (!mediaService) {
+      if ((product.photos?.length ?? 0) || product.demo)
+        throw unavailableError(
+          "Product media is unavailable until Creative access is configured.",
+        );
+      return this.createProduct({
+        ...command,
+        product: {
+          name: product.name,
+          description: product.description,
+          priceDisplay: product.priceDisplay,
+        },
+      });
+    }
+    if (!command.transaction)
+      throw unavailableError(
+        "Product submission requires the authorized workspace transaction.",
+      );
+
+    const committed = await mediaService.submitProduct(
+      {
+        workspaceId: command.workspaceId,
+        actorId: command.actorId,
+        idempotencyKey: command.idempotencyKey,
+        expectedRevision: command.expectedRevision,
+        transaction: command.transaction,
+      },
+      parsed.data,
+    );
+    return {
+      profile: await this.repository.getProfile(
+        command.workspaceId,
+        command.transaction,
+      ),
+      result: committed.result,
+      replayed: committed.replayed,
+    };
+  }
+
   archiveProduct(command: IdempotentCommand & { productId: string }) {
     const parsed = z.string().uuid().safeParse(command.productId);
     if (!parsed.success) throw validationError("Invalid product ID.");
@@ -472,4 +527,3 @@ export class BrandService {
     return { ...context, timezoneSource };
   }
 }
-

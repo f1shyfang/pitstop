@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { CreativeIdentityPort } from "../domain/contracts";
+import type { CreativeIdentityPort, CreativePrincipal, CreativeTransaction } from "../domain/contracts";
 import { createGenerationService, GenerationConflictError, GenerationUnavailableError, GenerationValidationError } from "../application/generation-jobs";
 import { generationRequestSchema } from "../application/generation-jobs";
 import { errorResponse, readBoundedJson, sharedIdentityErrorResponse, successResponse } from "./http-utils";
@@ -40,13 +40,37 @@ export function createGenerationHandlers(dependencies: {
       const parsed = generationRequestSchema.safeParse(body);
       if (!parsed.success) return errorResponse("VALIDATION_ERROR", "Generation request is invalid.", 400);
       try {
-        const prepared = await dependencies.identity.withWorkspaceRead(request, (principal, tx) =>
-          dependencies.service.prepareQuote({ tx, workspaceId: principal.workspaceId, actorId: principal.actorId, request: parsed.data }),
-        );
-        const issued = await dependencies.service.issueQuote(prepared);
-        const data = await dependencies.identity.withWorkspaceMutation(request, "member", (_principal, tx) =>
-          dependencies.service.persistQuote(tx, issued),
-        );
+        const idempotencyKey = request.headers.get("Idempotency-Key") ?? undefined;
+        if (parsed.data.brandRef && (!idempotencyKey || idempotencyKey.trim().length < 8 || idempotencyKey.length > 200))
+          return errorResponse("VALIDATION_ERROR", "A valid Idempotency-Key is required for a Brand snapshot.", 400);
+        if (parsed.data.brandRef && !dependencies.identity.withWorkspaceSnapshot)
+          throw new GenerationUnavailableError("Consistent Brand preparation transactions are unavailable.");
+        const prepare = async (principal: CreativePrincipal, tx: CreativeTransaction) =>
+          dependencies.service.prepareQuote({ tx, workspaceId: principal.workspaceId, actorId: principal.actorId, request: parsed.data, idempotencyKey });
+        const prepared = parsed.data.brandRef
+          ? await dependencies.identity.withWorkspaceSnapshot!(request, prepare)
+          : await dependencies.identity.withWorkspaceRead(request, (principal, tx) => dependencies.service.prepareQuote({ tx, workspaceId: principal.workspaceId, actorId: principal.actorId, request: parsed.data }));
+        if ("preparationError" in prepared) throw new GenerationConflictError("Brand quote preparation expired; create a new preparation key.");
+        let issued;
+        try { issued = await dependencies.service.issueQuote(prepared); }
+        catch (error) {
+          const definitiveFailure = Boolean(error && typeof error === "object" && "definitive" in error && (error as { definitive?: unknown }).definitive === true);
+          if (definitiveFailure && "preparationId" in prepared && typeof prepared.preparationId === "string") {
+            await dependencies.identity.withWorkspaceSnapshot!(request, (principal, tx) =>
+              dependencies.service.failBrandPreparation(tx, { workspaceId: principal.workspaceId, actorId: principal.actorId, preparationId: prepared.preparationId, errorCode: "billing_quote_failed" }),
+            );
+          }
+          throw error;
+        }
+        const persist = async (principal: CreativePrincipal, tx: CreativeTransaction) => {
+          if (principal.workspaceId !== prepared.workspaceId || principal.actorId !== prepared.actorId)
+            throw new GenerationConflictError("Workspace authorization changed while preparing the quote.");
+          return dependencies.service.persistQuote(tx, issued);
+        };
+        const data = parsed.data.brandRef
+          ? await dependencies.identity.withWorkspaceSnapshot!(request, persist)
+          : await dependencies.identity.withWorkspaceMutation(request, "member", persist);
+        if ("preparationError" in data) throw new GenerationConflictError("Brand assets or promotion changed before quote finalization; create a new quote.");
         return successResponse(data, 201);
       } catch (error) { return mapError(error, dependencies.logError); }
     },
@@ -107,18 +131,41 @@ export function createGenerationHandlers(dependencies: {
       if (!parsed.success) return errorResponse("VALIDATION_ERROR", "Retry request is invalid.", 400);
       try {
         const { jobId } = await context.params;
-        const prepared = await dependencies.identity.withWorkspaceRead(request, async (principal, tx) => {
+        if (parsed.data.brandRef && !dependencies.identity.withWorkspaceSnapshot)
+          throw new GenerationUnavailableError("Consistent Brand preparation transactions are unavailable.");
+        const prepare = async (principal: CreativePrincipal, tx: CreativeTransaction) => {
           const previous = await dependencies.service.getJob({ tx, workspaceId: principal.workspaceId, actorId: principal.actorId, jobId });
           if (!previous) return null;
           if (!(["failed_definitive", "cancelled_confirmed"].includes(previous.executionState) && ["released", "none"].includes(previous.settlementState))) {
             throw new GenerationConflictError("This job must reach a definitive failure and release before it can be retried.");
           }
-          const quote = await dependencies.service.prepareQuote({ tx, workspaceId: principal.workspaceId, actorId: principal.actorId, request: parsed.data });
+          const quote = await dependencies.service.prepareQuote({ tx, workspaceId: principal.workspaceId, actorId: principal.actorId, request: parsed.data, idempotencyKey: request.headers.get("Idempotency-Key") ?? undefined });
           return quote;
-        });
+        };
+        const prepared = parsed.data.brandRef
+          ? await dependencies.identity.withWorkspaceSnapshot!(request, prepare)
+          : await dependencies.identity.withWorkspaceRead(request, prepare);
         if (!prepared) return errorResponse("NOT_FOUND", "Creative job not found.", 404);
-        const issued = await dependencies.service.issueQuote(prepared);
-        const quote = await dependencies.identity.withWorkspaceMutation(request, "member", (_principal, tx) => dependencies.service.persistQuote(tx, issued));
+        if ("preparationError" in prepared) throw new GenerationConflictError("Brand quote preparation expired; create a new preparation key.");
+        let issued;
+        try { issued = await dependencies.service.issueQuote(prepared); }
+        catch (error) {
+          const definitiveFailure = Boolean(error && typeof error === "object" && "definitive" in error && (error as { definitive?: unknown }).definitive === true);
+          if (definitiveFailure && "preparationId" in prepared && typeof prepared.preparationId === "string") {
+            await dependencies.identity.withWorkspaceSnapshot!(request, (principal, tx) =>
+              dependencies.service.failBrandPreparation(tx, { workspaceId: principal.workspaceId, actorId: principal.actorId, preparationId: prepared.preparationId, errorCode: "billing_quote_failed" }),
+            );
+          }
+          throw error;
+        }
+        const persist = async (principal: CreativePrincipal, tx: CreativeTransaction) => {
+          if (principal.workspaceId !== prepared.workspaceId || principal.actorId !== prepared.actorId) throw new GenerationConflictError("Workspace authorization changed while preparing the quote.");
+          return dependencies.service.persistQuote(tx, issued);
+        };
+        const quote = parsed.data.brandRef
+          ? await dependencies.identity.withWorkspaceSnapshot!(request, persist)
+          : await dependencies.identity.withWorkspaceMutation(request, "member", persist);
+        if ("preparationError" in quote) throw new GenerationConflictError("Brand assets or promotion changed before quote finalization; create a new quote.");
         return successResponse({ ...quote, retryOfJobId: jobId }, 201);
       } catch (error) { return mapError(error, dependencies.logError); }
     },
@@ -134,3 +181,4 @@ function mapError(error: unknown, logError?: (error: unknown) => void) {
   logError?.(error);
   return errorResponse("INTERNAL_ERROR", "Creative generation could not be processed.", 500);
 }
+

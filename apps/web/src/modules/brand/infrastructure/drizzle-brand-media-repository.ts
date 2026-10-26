@@ -13,7 +13,7 @@ import {
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { conflictError, notFoundError } from "../domain/errors";
 import type { BrandMediaLink, BrandMediaUsage } from "../domain/media";
-import type { BrandProfile } from "../domain/model";
+import type { BrandProfile, Product } from "../domain/model";
 import { brandMediaLinks } from "./media-schema";
 import { brandCommandReceipts, brandProducts, brandProfiles } from "./schema";
 
@@ -336,6 +336,66 @@ export class DrizzleBrandMediaRepository {
     return Boolean(product);
   }
 
+  /** Counts under the profile row lock held by mutate; this makes the 24-product
+   * cap safe for concurrent submissions in different sessions. */
+  async countActiveProducts(
+    tx: object,
+    workspaceId: string,
+    profileId: string,
+  ): Promise<number> {
+    const rows = await (tx as MediaTransaction)
+      .select({ id: brandProducts.id })
+      .from(brandProducts)
+      .where(
+        and(
+          eq(brandProducts.workspaceId, workspaceId),
+          eq(brandProducts.profileId, profileId),
+          isNull(brandProducts.archivedAt),
+        ),
+      );
+    return rows.length;
+  }
+
+  async insertProduct(
+    tx: object,
+    workspaceId: string,
+    profileId: string,
+    product: Product,
+  ): Promise<void> {
+    await (tx as MediaTransaction).insert(brandProducts).values({
+      id: product.id,
+      workspaceId,
+      profileId,
+      name: product.name,
+      description: product.description,
+      priceDisplay: product.priceDisplay,
+      archivedAt: null,
+      revision: product.revision,
+      createdAt: new Date(product.createdAt),
+      updatedAt: new Date(product.updatedAt),
+    });
+  }
+
+  async productExists(
+    tx: object,
+    workspaceId: string,
+    profileId: string,
+    productId: string,
+  ): Promise<boolean> {
+    const [product] = await (tx as MediaTransaction)
+      .select({ id: brandProducts.id })
+      .from(brandProducts)
+      .where(
+        and(
+          eq(brandProducts.workspaceId, workspaceId),
+          eq(brandProducts.profileId, profileId),
+          eq(brandProducts.id, productId),
+        ),
+      )
+      .limit(1);
+    return Boolean(product);
+  }
+
   async nextOrdinal(
     tx: object,
     workspaceId: string,
@@ -394,6 +454,44 @@ export class DrizzleBrandMediaRepository {
       })
       .returning();
     return toLink(row!);
+  }
+
+  async replaceLinkAsset(
+    tx: object,
+    link: BrandMediaLink,
+    input: { assetId: string; assetVersion: string },
+  ): Promise<BrandMediaLink> {
+    if (link.usage !== "demo" || !link.productId)
+      throw conflictError("Only a product demo link can be replaced here.");
+    const [row] = await (tx as MediaTransaction)
+      .update(brandMediaLinks)
+      .set(input)
+      .where(
+        and(
+          eq(brandMediaLinks.id, link.id),
+          eq(brandMediaLinks.workspaceId, link.workspaceId),
+          eq(brandMediaLinks.profileId, link.profileId),
+          eq(brandMediaLinks.usage, "demo"),
+          eq(brandMediaLinks.productId, link.productId),
+        ),
+      )
+      .returning();
+    if (!row) throw notFoundError();
+    return toLink(row);
+  }
+
+  async deleteLink(tx: object, link: BrandMediaLink): Promise<boolean> {
+    const rows = await (tx as MediaTransaction)
+      .delete(brandMediaLinks)
+      .where(
+        and(
+          eq(brandMediaLinks.id, link.id),
+          eq(brandMediaLinks.workspaceId, link.workspaceId),
+          eq(brandMediaLinks.profileId, link.profileId),
+        ),
+      )
+      .returning({ id: brandMediaLinks.id });
+    return rows.length === 1;
   }
 
   async findLink(

@@ -23,8 +23,20 @@ export type BrandMediaLink = {
   createdAt: string;
 };
 
-export type BrandMediaView = BrandMediaLink & {
+export type BrandMediaUnavailableReason =
+  | "missing"
+  | "revoked"
+  | "version_changed";
+
+export type BrandMediaView = Omit<
+  BrandMediaLink,
+  "assetId" | "assetVersion"
+> & {
+  /** Null for an inspection that cannot be safely tied to this tenant/link. */
+  assetId: string | null;
+  assetVersion: string | null;
   availability: "ready" | "unavailable" | "pending" | "failed";
+  unavailableReason: BrandMediaUnavailableReason | null;
   previewUrl: string | null;
   mimeType: string | null;
   measuredBytes: number | null;
@@ -74,13 +86,29 @@ export const attachMediaSchema = mediaMutationSchema
         path: ["productId"],
         message: "Product photos must belong to a product.",
       });
-    if (value.usage !== "product_image" && value.productId)
+    if (
+      value.usage !== "product_image" &&
+      value.usage !== "demo" &&
+      value.productId
+    )
       ctx.addIssue({
         code: "custom",
         path: ["productId"],
-        message: "Only product photos may reference a product.",
+        message: "Only product photos and demos may reference a product.",
       });
   });
+
+export const productDemoSchema = mediaMutationSchema
+  .extend({
+    productId: z.string().uuid(),
+    assetId: z.string().uuid(),
+    expectedAssetVersion: z.string().min(1).max(160).optional(),
+  })
+  .strict();
+
+export const clearProductDemoSchema = mediaMutationSchema
+  .extend({ productId: z.string().uuid() })
+  .strict();
 
 export const detachMediaSchema = mediaMutationSchema
   .extend({ linkId: z.string().uuid() })
@@ -127,11 +155,15 @@ export const orderMediaSchema = mediaMutationSchema
         path: ["productId"],
         message: "Product photo order requires a product.",
       });
-    if (value.usage !== "product_image" && value.productId)
+    if (
+      value.usage !== "product_image" &&
+      value.usage !== "demo" &&
+      value.productId
+    )
       ctx.addIssue({
         code: "custom",
         path: ["productId"],
-        message: "Only product photos may reference a product.",
+        message: "Only product photos and demos may reference a product.",
       });
     if (new Set(value.linkIds).size !== value.linkIds.length)
       ctx.addIssue({
@@ -148,7 +180,9 @@ export function assertMediaCollection(
   const product = productId ?? null;
   if (usage === "product_image" && !product)
     throw new TypeError("Product photos must belong to an active product.");
-  if (usage !== "product_image" && product)
-    throw new TypeError("Only product photos may reference a product.");
+  if (usage !== "product_image" && usage !== "demo" && product)
+    throw new TypeError(
+      "Only product photos and demos may reference a product.",
+    );
   return product;
 }

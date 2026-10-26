@@ -1,0 +1,39 @@
+import "server-only";
+import { getBrandComposition } from "@/modules/brand/presentation/runtime";
+import { captureBrandSnapshot } from "@/modules/brand/application/brand-consumer-snapshot";
+import { DrizzleBrandMediaRepository } from "@/modules/brand/infrastructure/drizzle-brand-media-repository";
+import { createCreativeReadyAssociationAdapter } from "@/modules/brand/infrastructure/creative-ready-association-adapter";
+import type { BrandSnapshotAuthorizedWorkspace } from "@/modules/brand/application/brand-consumer-snapshot";
+import type { BrandConsumerSnapshotV2 } from "@/modules/brand/domain/consumer-snapshot";
+import type { CreativeTransaction } from "../domain/contracts";
+import { GenerationValidationError } from "../application/generation-jobs";
+
+const mediaRepository = new DrizzleBrandMediaRepository();
+const readyAssociation = createCreativeReadyAssociationAdapter();
+
+/** Capture only through Brand's reviewed consumer contract on the Identity AppTx. */
+export async function captureCreativeBrandSnapshot(input: {
+  tx: CreativeTransaction;
+  workspaceId: string;
+  actorId: string;
+  expectedRevision: string;
+  capturedAt: Date;
+}): Promise<BrandConsumerSnapshotV2> {
+  const appTx = input.tx.appTx;
+  const context = input.tx.workspaceContext;
+  if (!appTx || !context || context.workspaceId !== input.workspaceId || context.actor.userId !== input.actorId)
+    throw new Error("Brand capture requires the authorized Identity AppTx and workspace context.");
+  if (!/^(0|[1-9]\d*)$/.test(input.expectedRevision))
+    throw new GenerationValidationError("Brand reference revision must be a nonnegative safe integer.");
+  const expectedRevision = Number(input.expectedRevision);
+  if (!Number.isSafeInteger(expectedRevision))
+    throw new GenerationValidationError("Brand reference revision must be a nonnegative safe integer.");
+
+  const composition = getBrandComposition();
+  const authorizedWorkspace: BrandSnapshotAuthorizedWorkspace = context;
+  return captureBrandSnapshot(appTx, authorizedWorkspace, expectedRevision, input.capturedAt, {
+    brand: composition.service,
+    mediaRepository,
+    readyAssociation,
+  });
+}

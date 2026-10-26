@@ -44,7 +44,11 @@ export function createBrandMediaUploadPort(input: {
           throw new DOMException("Workspace context changed.", "AbortError");
       };
       const context: CreativeUploadContext =
-        purpose === "product_image" ? "product_image" : "pronunciation_audio";
+        purpose === "product_image"
+          ? "product_image"
+          : purpose === "product_demo"
+            ? "demo_video"
+            : "pronunciation_audio";
       const api: CreativeWorkspaceApi = {
         request: (path, init) => input.request(path, { ...init, signal }),
         signal,

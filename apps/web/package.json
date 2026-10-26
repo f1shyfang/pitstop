@@ -11,6 +11,7 @@
     "test": "vitest run",
     "intelligence:worker": "node --conditions=react-server --import tsx src/modules/intelligence/cli.ts",
     "creative:runner": "node scripts/creative-runner.mjs",
+    "brand:refresh-runner": "node scripts/brand-refresh-runner.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",

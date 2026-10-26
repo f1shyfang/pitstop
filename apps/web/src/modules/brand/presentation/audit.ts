@@ -109,6 +109,11 @@ export function brandAuditAction(request: Request): BrandAuditAction | null {
   if (route === "products" && method === "POST") return "product.created";
   if (/^products\/[^/]+$/u.test(route) && method === "DELETE")
     return "product.archived";
+  if (
+    /^products\/[^/]+\/demo$/u.test(route) &&
+    ["PUT", "DELETE"].includes(method)
+  )
+    return "media.updated";
   if (route === "refresh" && method === "POST") return "refresh.queued";
   if (/^refresh\/[^/]+$/u.test(route) && method === "POST")
     return "refresh.applied";
@@ -120,4 +125,3 @@ export function brandAuditAction(request: Request): BrandAuditAction | null {
     return "media.updated";
   return null;
 }
-

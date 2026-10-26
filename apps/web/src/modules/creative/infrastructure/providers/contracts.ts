@@ -1,3 +1,5 @@
+import type { ProviderBrandContext } from "./brand-context";
+
 export type ProviderOperation = "image" | "video";
 
 export type ProviderCapability = {
@@ -11,6 +13,8 @@ export type ProviderSubmitInput = {
   model: string;
   clientReference: string;
   prompt: string;
+  /** Immutable server-captured Brand text context. Media is deliberately excluded until supported. */
+  brandContext?: ProviderBrandContext;
   /** Model-specific scalar settings resolved and validated by Creative. */
   options?: Record<string, unknown>;
   /** Remaining worker budget; adapters clamp it to their configured upper bound. */
@@ -60,3 +64,4 @@ export interface GenerationProvider {
     timeoutMs?: number,
   ): Promise<ProviderJobSnapshot>;
 }
+

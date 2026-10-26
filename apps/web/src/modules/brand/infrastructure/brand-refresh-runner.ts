@@ -11,6 +11,7 @@ import type { BrandRefreshJobs } from "./refresh-jobs";
 import type { WebsiteExtraction } from "./safe-website-extractor";
 
 const BATCH_BUDGET_MS = 18_000;
+const MAX_JOBS_PER_INVOCATION = 1;
 
 export type BrandRefreshRunnerAuth = {
   requireCapability(request: Request): ServiceCapability;
@@ -45,7 +46,16 @@ export class DurableBrandRefreshRunner implements BrandRefreshRunnerPort {
 
   async run(request: Request, requestedMaxJobs: number) {
     const capability = this.auth.requireCapability(request);
-    const maxJobs = Math.max(1, Math.min(10, Math.floor(requestedMaxJobs)));
+    // The route currently accepts this field for compatibility, but a Brand
+    // invocation deliberately claims at most one job. A scheduler tick must
+    // not fan out into multiple unbounded public fetches.
+    const requestedLimit = Number.isSafeInteger(requestedMaxJobs)
+      ? requestedMaxJobs
+      : MAX_JOBS_PER_INVOCATION;
+    const maxJobs = Math.min(
+      MAX_JOBS_PER_INVOCATION,
+      Math.max(1, requestedLimit),
+    );
     const result = { claimed: 0, succeeded: 0, failed: 0, fenced: 0 };
     const startedAt = this.now();
 

@@ -1,20 +1,27 @@
 import "server-only";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { guardMutation } from "@/lib/api/route";
 import { appendAudit } from "@/lib/audit";
 import { requireActor } from "@/lib/auth/actor";
-import { requireWorkspace, withWorkspaceMutation } from "@/lib/auth/workspace";
-import type { AppTx } from "@/lib/db";
+import {
+  requireWorkspace,
+  requireWorkspaceInTransaction,
+  withWorkspaceMutation,
+} from "@/lib/auth/workspace";
+import { type AppTx, getDb } from "@/lib/db";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 import { IntelligenceError } from "@/modules/intelligence/domain/errors";
 import {
   type AppTxExecutor,
   IntelligenceRepository,
 } from "@/modules/intelligence/infrastructure/drizzle-repository";
+import { parseCurrentBrandKitReference } from "../application/brand-snapshot";
 import { createCampaignReviewService } from "../application/campaign-review";
 import type { PlanningCapability } from "../domain/contracts";
 import type { BriefSnapshot } from "../domain/model";
 import { ensurePlanningAuditActionsRegistered } from "./audit-actions";
+import { capturePlanningCampaignBrandSnapshot } from "./brand-snapshot-runtime";
 
 ensurePlanningAuditActionsRegistered();
 
@@ -25,6 +32,7 @@ const campaignReviewService = createCampaignReviewService<AppTx>({
   async verifyApproval() {
     return "unavailable";
   },
+  captureBrandSnapshot: capturePlanningCampaignBrandSnapshot,
 });
 
 import {
@@ -53,7 +61,11 @@ import {
 } from "./settings-repository";
 
 export function toSqlConnection(tx: AppTx): PlanningSqlConnection {
-  return createPlanningSqlConnection((statement) => tx.execute(statement));
+  const connection = createPlanningSqlConnection((statement) =>
+    tx.execute(statement),
+  );
+  connection.appTx = tx;
+  return connection;
 }
 
 export function createPlanningIdentityPorts(): PlanningHttpPorts {
@@ -93,895 +105,914 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
         (path.startsWith("relay-policies/") && body.enabled === true)
           ? "owner"
           : "member";
-      return withWorkspaceMutation(
-        actor,
-        workspaceId,
-        mutationRole,
-        async (tx, context) => {
-          const connection = toSqlConnection(tx);
-          const repo = new PlanningPostgresRepository(connection);
-          const settings = new PlanningSettingsRepository(connection);
-          const intelligence = new IntelligenceRepository(async () => {
-            throw new Error("The caller owns the shared transaction.");
+      const runMutation = async (
+        tx: AppTx,
+        context: Awaited<ReturnType<typeof requireWorkspaceInTransaction>>,
+      ) => {
+        const connection = toSqlConnection(tx);
+        const repo = new PlanningPostgresRepository(connection);
+        const settings = new PlanningSettingsRepository(connection);
+        const intelligence = new IntelligenceRepository(async () => {
+          throw new Error("The caller owns the shared transaction.");
+        });
+        if (path === "audiences" && command.method === "GET") {
+          const page = await intelligence.listAudiences(
+            tx as unknown as AppTxExecutor,
+            workspaceId,
+          );
+          return {
+            data: {
+              setVersion: page.setVersion,
+              items: page.items.map((item) => ({
+                id: item.id,
+                label: item.name,
+                description: item.description,
+                version: item.version,
+                active: true,
+              })),
+            },
+          };
+        }
+        if (path === "audiences" && command.method === "POST") {
+          assertFields(body, ["label"]);
+          const label = optionalText(body.label, 160);
+          if (!label)
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Audience label is required.",
+              422,
+            );
+          const key = requireKey(command.idempotencyKey);
+          const operation = "audience.create";
+          const inputHash = planningInputHash({
+            label: label.normalize("NFKC").trim(),
           });
-          if (path === "audiences" && command.method === "GET") {
-            const page = await intelligence.listAudiences(
+          const claimed = await claimPlanningMutation(
+            connection,
+            workspaceId,
+            actor.userId,
+            operation,
+            key,
+            inputHash,
+          );
+          if (!claimed) {
+            const replay = await replayPlanningMutation(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+            );
+            return { data: replay };
+          }
+          const page = await intelligence.listAudiences(
+            tx as unknown as AppTxExecutor,
+            workspaceId,
+          );
+          try {
+            const result = await intelligence.replaceAudiences(
               tx as unknown as AppTxExecutor,
               workspaceId,
+              page.setVersion,
+              [
+                ...page.items.map((item) => ({
+                  id: item.id,
+                  name: item.name,
+                  description: item.description,
+                })),
+                { name: label },
+              ],
+            );
+            const savedRow = result.items.at(-1);
+            if (!savedRow)
+              throw new Error("INTELLIGENCE_AUDIENCE_CREATE_FAILED");
+            const saved = {
+              id: savedRow.id,
+              label: savedRow.name,
+              description: savedRow.description,
+              version: savedRow.version,
+              active: true,
+            };
+            await storePlanningMutationResult(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+              saved,
+            );
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "audience.created",
+              "audience",
+              saved.id,
+              {},
+            );
+            return { data: saved };
+          } catch (error) {
+            throw mapIntelligenceError(error);
+          }
+        }
+        if (path.startsWith("audiences/") && command.method === "POST") {
+          const audienceId = requireUuid(command.segments[1], "audienceId");
+          if (command.segments[2] !== "archive")
+            throw new PlanningError(
+              "NOT_FOUND",
+              "Audience route not found.",
+              404,
+            );
+          assertFields(body, ["expectedVersion"]);
+          const expectedVersion = positiveInteger(
+            body.expectedVersion,
+            "expectedVersion",
+          );
+          const key = requireKey(command.idempotencyKey);
+          const operation = `audience.${audienceId}.archive`;
+          const inputHash = planningInputHash({
+            audienceId,
+            expectedVersion,
+          });
+          const claimed = await claimPlanningMutation(
+            connection,
+            workspaceId,
+            actor.userId,
+            operation,
+            key,
+            inputHash,
+          );
+          if (!claimed) {
+            const replay = await replayPlanningMutation(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+            );
+            return { data: replay };
+          }
+          const page = await intelligence.listAudiences(
+            tx as unknown as AppTxExecutor,
+            workspaceId,
+          );
+          const selected = page.items.find((item) => item.id === audienceId);
+          if (!selected || selected.version !== expectedVersion)
+            throw new PlanningError(
+              selected ? "VERSION_CONFLICT" : "NOT_FOUND",
+              selected
+                ? "Audience changed. Reload before continuing."
+                : "Audience not found.",
+              selected ? 409 : 404,
+            );
+          try {
+            await intelligence.replaceAudiences(
+              tx as unknown as AppTxExecutor,
+              workspaceId,
+              page.setVersion,
+              page.items
+                .filter((item) => item.id !== audienceId)
+                .map((item) => ({
+                  id: item.id,
+                  name: item.name,
+                  description: item.description,
+                })),
+            );
+            const archived = { id: audienceId, archived: true };
+            await storePlanningMutationResult(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+              archived,
+            );
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "audience.archived",
+              "audience",
+              audienceId,
+              {},
+            );
+            return { data: archived };
+          } catch (error) {
+            throw mapIntelligenceError(error);
+          }
+        }
+        if (path === "objective" && command.method === "GET")
+          return { data: await repo.getObjective(workspaceId) };
+        if (path === "objective" && command.method === "PATCH") {
+          assertFields(body, ["text", "expectedVersion"]);
+          const expectedVersion = body.expectedVersion;
+          if (
+            expectedVersion !== null &&
+            (!Number.isInteger(expectedVersion) || Number(expectedVersion) < 1)
+          )
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "expectedVersion must be a positive integer or null.",
+              422,
+            );
+          const saved = await repo.saveObjective({
+            workspaceId,
+            actorId: actor.userId,
+            text: validateObjective(body.text),
+            expectedVersion: expectedVersion as number | null,
+            idempotencyKey: requireKey(command.idempotencyKey),
+          });
+          await recordAudit(
+            tx,
+            context.workspaceId,
+            actor.userId,
+            "objective.updated",
+            "objective",
+            saved.id,
+            { fields: ["text"] },
+          );
+          return { data: saved };
+        }
+        if (path === "campaigns" && command.method === "GET") {
+          const pageSize = boundedPageSize(command.query.get("pageSize"));
+          const cursor = decodeCursor(
+            command.query.get("cursor"),
+            workspaceId,
+            "campaigns",
+          );
+          const rows = await repo.listCampaigns(workspaceId, cursor, pageSize);
+          const page = rows.slice(0, pageSize);
+          const last = page.at(-1);
+          const nextCursor =
+            rows.length > pageSize && last?.created_at
+              ? encodeCursor(workspaceId, last.created_at, last.id, "campaigns")
+              : null;
+          return { data: { items: page.map(campaignDto), nextCursor } };
+        }
+        if (path === "review-queue" && command.method === "GET") {
+          const items = await repo.listReviewQueue(workspaceId);
+          return { data: { items } };
+        }
+        if (path.startsWith("briefs/") && command.method === "GET") {
+          const briefId = requireUuid(command.segments[1], "briefId");
+          const brief = await repo.getBrief(workspaceId, briefId);
+          if (!brief)
+            throw new PlanningError("NOT_FOUND", "Brief not found.", 404);
+          return { data: brief };
+        }
+        if (path === "campaigns" && command.method === "POST") {
+          assertFields(body, ["audienceId"]);
+          if (body.audienceId)
+            throw new PlanningError(
+              "DEPENDENCY_UNAVAILABLE",
+              "Intelligence audience validation is not bound yet.",
+              503,
+            );
+          const result = await repo.createCampaign({
+            workspaceId,
+            actorId: actor.userId,
+            idempotencyKey: requireKey(command.idempotencyKey),
+          });
+          await recordAudit(
+            tx,
+            context.workspaceId,
+            actor.userId,
+            "campaign.created",
+            "campaign",
+            result.id,
+            {},
+          );
+          return { data: campaignDto(result) };
+        }
+        if (
+          path.startsWith("campaigns/") &&
+          path.endsWith("/briefs") &&
+          command.method === "GET"
+        ) {
+          const campaignId = requireUuid(command.segments[1], "campaignId");
+          const brief = await repo.getCampaignBrief(workspaceId, campaignId);
+          if (!brief)
+            throw new PlanningError(
+              "NOT_FOUND",
+              "Campaign brief not found.",
+              404,
+            );
+          return { data: brief };
+        }
+        if (
+          path.startsWith("campaigns/") &&
+          command.method === "GET" &&
+          !path.endsWith("/briefs")
+        ) {
+          const id = requireUuid(command.segments[1], "campaignId");
+          const result = await repo.getCampaignDetails(workspaceId, id);
+          if (!result)
+            throw new PlanningError("NOT_FOUND", "Campaign not found.", 404);
+          return { data: result };
+        }
+        if (path.startsWith("campaigns/") && command.method === "PATCH") {
+          const campaignId = requireUuid(command.segments[1], "campaignId");
+          assertFields(body, [
+            "expectedVersion",
+            "audienceId",
+            "objectiveText",
+            "angleIds",
+            "accountRefs",
+            "channel",
+            "format",
+            "pace",
+            "spokenCaptions",
+            "currentStep",
+          ]);
+          const expectedVersion = positiveInteger(
+            body.expectedVersion,
+            "expectedVersion",
+          );
+          const audienceId =
+            body.audienceId === null
+              ? null
+              : body.audienceId === undefined
+                ? undefined
+                : requireUuid(body.audienceId, "audienceId");
+          if (audienceId)
+            throw new PlanningError(
+              "DEPENDENCY_UNAVAILABLE",
+              "Intelligence audience references are not bound yet. The draft was not changed.",
+              503,
+            );
+          const objectiveText =
+            body.objectiveText === null
+              ? null
+              : body.objectiveText === undefined
+                ? undefined
+                : validateObjective(body.objectiveText);
+          const angleIds =
+            body.angleIds === undefined
+              ? undefined
+              : parseUuidArray(body.angleIds, "angleIds", 50);
+          const accountRefs =
+            body.accountRefs === undefined
+              ? undefined
+              : parseAccountRefs(body.accountRefs);
+          if (accountRefs?.length)
+            throw new PlanningError(
+              "DEPENDENCY_UNAVAILABLE",
+              "Publishing account verification is not bound yet. The draft was not changed.",
+              503,
+            );
+          const channel =
+            body.channel === null || body.channel === undefined
+              ? (body.channel as null | undefined)
+              : enumValue(
+                  body.channel,
+                  ["organic", "paid", "both"] as const,
+                  "channel",
+                );
+          const format =
+            body.format === null || body.format === undefined
+              ? (body.format as null | undefined)
+              : enumValue(
+                  body.format,
+                  ["mix", "video", "slideshow"] as const,
+                  "format",
+                );
+          const pace =
+            body.pace === null || body.pace === undefined
+              ? (body.pace as null | undefined)
+              : enumValue(
+                  body.pace,
+                  ["daily", "twice_daily", "three_weekly"] as const,
+                  "pace",
+                );
+          if (
+            body.spokenCaptions !== undefined &&
+            body.spokenCaptions !== null &&
+            typeof body.spokenCaptions !== "boolean"
+          )
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "spokenCaptions must be true, false, or null.",
+              422,
+            );
+          const currentStep =
+            body.currentStep === undefined
+              ? undefined
+              : positiveInteger(body.currentStep, "currentStep");
+          if (currentStep !== undefined && currentStep > 5)
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "currentStep must be between 1 and 5.",
+              422,
+            );
+          const objective =
+            objectiveText === undefined
+              ? null
+              : await repo.getObjective(workspaceId);
+          const result = await repo.patchCampaign({
+            workspaceId,
+            campaignId,
+            actorId: actor.userId,
+            idempotencyKey: requireKey(command.idempotencyKey),
+            expectedVersion,
+            patch: {
+              audienceId,
+              objectiveText,
+              objectiveVersion:
+                objectiveText === undefined
+                  ? undefined
+                  : (objective?.version ?? null),
+              angleIds,
+              accountRefs,
+              channel,
+              format,
+              pace,
+              spokenCaptions: body.spokenCaptions as boolean | null | undefined,
+              currentStep,
+            },
+          });
+          const fields = campaignAuditFields(body);
+          await recordAudit(
+            tx,
+            context.workspaceId,
+            actor.userId,
+            "campaign.updated",
+            "campaign",
+            result.id,
+            { fields },
+          );
+          return { data: campaignDto(result) };
+        }
+        if (path.startsWith("campaigns/") && command.method === "POST") {
+          const campaignId = requireUuid(command.segments[1], "campaignId");
+          const action = command.segments[2];
+          if (
+            action !== "archive" &&
+            action !== "revise" &&
+            action !== "review" &&
+            action !== "approve"
+          )
+            throw new PlanningError(
+              "NOT_FOUND",
+              "Campaign route not found.",
+              404,
+            );
+          assertFields(
+            body,
+            action === "approve"
+              ? ["expectedVersion", "briefId"]
+              : action === "review"
+                ? ["expectedVersion", "brandRef"]
+                : ["expectedVersion"],
+          );
+          const expectedVersion = positiveInteger(
+            body.expectedVersion,
+            "expectedVersion",
+          );
+          if (action === "review") {
+            const result = await campaignReviewService.submitReview({
+              tx,
+              repository: repo,
+              scope: { workspaceId, actorId: actor.userId },
+              campaignId,
+              expectedVersion,
+              idempotencyKey: requireKey(command.idempotencyKey),
+              brandRef: parseCurrentBrandKitReference(body.brandRef),
+              authorizedWorkspace: context,
+            });
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "campaign.review_submitted",
+              "campaign",
+              campaignId,
+              {},
             );
             return {
               data: {
-                setVersion: page.setVersion,
-                items: page.items.map((item) => ({
-                  id: item.id,
-                  label: item.name,
-                  description: item.description,
-                  version: item.version,
-                  active: true,
-                })),
+                campaign: campaignDto(result.campaign),
+                briefId: result.briefId,
               },
             };
           }
-          if (path === "audiences" && command.method === "POST") {
-            assertFields(body, ["label"]);
-            const label = optionalText(body.label, 160);
-            if (!label)
-              throw new PlanningError(
-                "INVALID_INPUT",
-                "Audience label is required.",
-                422,
-              );
-            const key = requireKey(command.idempotencyKey);
-            const operation = "audience.create";
-            const inputHash = planningInputHash({
-              label: label.normalize("NFKC").trim(),
-            });
-            const claimed = await claimPlanningMutation(
-              connection,
-              workspaceId,
-              actor.userId,
-              operation,
-              key,
-              inputHash,
-            );
-            if (!claimed) {
-              const replay = await replayPlanningMutation(
-                connection,
-                workspaceId,
-                actor.userId,
-                operation,
-                key,
-                inputHash,
-              );
-              return { data: replay };
-            }
-            const page = await intelligence.listAudiences(
-              tx as unknown as AppTxExecutor,
-              workspaceId,
-            );
-            try {
-              const result = await intelligence.replaceAudiences(
-                tx as unknown as AppTxExecutor,
-                workspaceId,
-                page.setVersion,
-                [
-                  ...page.items.map((item) => ({
-                    id: item.id,
-                    name: item.name,
-                    description: item.description,
-                  })),
-                  { name: label },
-                ],
-              );
-              const savedRow = result.items.at(-1);
-              if (!savedRow)
-                throw new Error("INTELLIGENCE_AUDIENCE_CREATE_FAILED");
-              const saved = {
-                id: savedRow.id,
-                label: savedRow.name,
-                description: savedRow.description,
-                version: savedRow.version,
-                active: true,
-              };
-              await storePlanningMutationResult(
-                connection,
-                workspaceId,
-                actor.userId,
-                operation,
-                key,
-                inputHash,
-                saved,
-              );
-              await recordAudit(
-                tx,
-                context.workspaceId,
-                actor.userId,
-                "audience.created",
-                "audience",
-                saved.id,
-                {},
-              );
-              return { data: saved };
-            } catch (error) {
-              throw mapIntelligenceError(error);
-            }
-          }
-          if (path.startsWith("audiences/") && command.method === "POST") {
-            const audienceId = requireUuid(command.segments[1], "audienceId");
-            if (command.segments[2] !== "archive")
-              throw new PlanningError(
-                "NOT_FOUND",
-                "Audience route not found.",
-                404,
-              );
-            assertFields(body, ["expectedVersion"]);
-            const expectedVersion = positiveInteger(
-              body.expectedVersion,
-              "expectedVersion",
-            );
-            const key = requireKey(command.idempotencyKey);
-            const operation = `audience.${audienceId}.archive`;
-            const inputHash = planningInputHash({
-              audienceId,
-              expectedVersion,
-            });
-            const claimed = await claimPlanningMutation(
-              connection,
-              workspaceId,
-              actor.userId,
-              operation,
-              key,
-              inputHash,
-            );
-            if (!claimed) {
-              const replay = await replayPlanningMutation(
-                connection,
-                workspaceId,
-                actor.userId,
-                operation,
-                key,
-                inputHash,
-              );
-              return { data: replay };
-            }
-            const page = await intelligence.listAudiences(
-              tx as unknown as AppTxExecutor,
-              workspaceId,
-            );
-            const selected = page.items.find((item) => item.id === audienceId);
-            if (!selected || selected.version !== expectedVersion)
-              throw new PlanningError(
-                selected ? "VERSION_CONFLICT" : "NOT_FOUND",
-                selected
-                  ? "Audience changed. Reload before continuing."
-                  : "Audience not found.",
-                selected ? 409 : 404,
-              );
-            try {
-              await intelligence.replaceAudiences(
-                tx as unknown as AppTxExecutor,
-                workspaceId,
-                page.setVersion,
-                page.items
-                  .filter((item) => item.id !== audienceId)
-                  .map((item) => ({
-                    id: item.id,
-                    name: item.name,
-                    description: item.description,
-                  })),
-              );
-              const archived = { id: audienceId, archived: true };
-              await storePlanningMutationResult(
-                connection,
-                workspaceId,
-                actor.userId,
-                operation,
-                key,
-                inputHash,
-                archived,
-              );
-              await recordAudit(
-                tx,
-                context.workspaceId,
-                actor.userId,
-                "audience.archived",
-                "audience",
-                audienceId,
-                {},
-              );
-              return { data: archived };
-            } catch (error) {
-              throw mapIntelligenceError(error);
-            }
-          }
-          if (path === "objective" && command.method === "GET")
-            return { data: await repo.getObjective(workspaceId) };
-          if (path === "objective" && command.method === "PATCH") {
-            assertFields(body, ["text", "expectedVersion"]);
-            const expectedVersion = body.expectedVersion;
-            if (
-              expectedVersion !== null &&
-              (!Number.isInteger(expectedVersion) ||
-                Number(expectedVersion) < 1)
-            )
-              throw new PlanningError(
-                "INVALID_INPUT",
-                "expectedVersion must be a positive integer or null.",
-                422,
-              );
-            const saved = await repo.saveObjective({
-              workspaceId,
-              actorId: actor.userId,
-              text: validateObjective(body.text),
-              expectedVersion: expectedVersion as number | null,
-              idempotencyKey: requireKey(command.idempotencyKey),
-            });
-            await recordAudit(
+          if (action === "approve") {
+            const briefId = requireUuid(body.briefId, "briefId");
+            const result = await campaignReviewService.approve({
               tx,
-              context.workspaceId,
-              actor.userId,
-              "objective.updated",
-              "objective",
-              saved.id,
-              { fields: ["text"] },
-            );
-            return { data: saved };
-          }
-          if (path === "campaigns" && command.method === "GET") {
-            const pageSize = boundedPageSize(command.query.get("pageSize"));
-            const cursor = decodeCursor(
-              command.query.get("cursor"),
-              workspaceId,
-              "campaigns",
-            );
-            const rows = await repo.listCampaigns(
-              workspaceId,
-              cursor,
-              pageSize,
-            );
-            const page = rows.slice(0, pageSize);
-            const last = page.at(-1);
-            const nextCursor =
-              rows.length > pageSize && last?.created_at
-                ? encodeCursor(
-                    workspaceId,
-                    last.created_at,
-                    last.id,
-                    "campaigns",
-                  )
-                : null;
-            return { data: { items: page.map(campaignDto), nextCursor } };
-          }
-          if (path === "review-queue" && command.method === "GET") {
-            const items = await repo.listReviewQueue(workspaceId);
-            return { data: { items } };
-          }
-          if (path.startsWith("briefs/") && command.method === "GET") {
-            const briefId = requireUuid(command.segments[1], "briefId");
-            const brief = await repo.getBrief(workspaceId, briefId);
-            if (!brief)
-              throw new PlanningError("NOT_FOUND", "Brief not found.", 404);
-            return { data: brief };
-          }
-          if (path === "campaigns" && command.method === "POST") {
-            assertFields(body, ["audienceId"]);
-            if (body.audienceId)
-              throw new PlanningError(
-                "DEPENDENCY_UNAVAILABLE",
-                "Intelligence audience validation is not bound yet.",
-                503,
-              );
-            const result = await repo.createCampaign({
-              workspaceId,
-              actorId: actor.userId,
-              idempotencyKey: requireKey(command.idempotencyKey),
-            });
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "campaign.created",
-              "campaign",
-              result.id,
-              {},
-            );
-            return { data: campaignDto(result) };
-          }
-          if (
-            path.startsWith("campaigns/") &&
-            path.endsWith("/briefs") &&
-            command.method === "GET"
-          ) {
-            const campaignId = requireUuid(command.segments[1], "campaignId");
-            const brief = await repo.getCampaignBrief(workspaceId, campaignId);
-            if (!brief)
-              throw new PlanningError(
-                "NOT_FOUND",
-                "Campaign brief not found.",
-                404,
-              );
-            return { data: brief };
-          }
-          if (
-            path.startsWith("campaigns/") &&
-            command.method === "GET" &&
-            !path.endsWith("/briefs")
-          ) {
-            const id = requireUuid(command.segments[1], "campaignId");
-            const result = await repo.getCampaignDetails(workspaceId, id);
-            if (!result)
-              throw new PlanningError("NOT_FOUND", "Campaign not found.", 404);
-            return { data: result };
-          }
-          if (path.startsWith("campaigns/") && command.method === "PATCH") {
-            const campaignId = requireUuid(command.segments[1], "campaignId");
-            assertFields(body, [
-              "expectedVersion",
-              "audienceId",
-              "objectiveText",
-              "angleIds",
-              "accountRefs",
-              "channel",
-              "format",
-              "pace",
-              "spokenCaptions",
-              "currentStep",
-            ]);
-            const expectedVersion = positiveInteger(
-              body.expectedVersion,
-              "expectedVersion",
-            );
-            const audienceId =
-              body.audienceId === null
-                ? null
-                : body.audienceId === undefined
-                  ? undefined
-                  : requireUuid(body.audienceId, "audienceId");
-            if (audienceId)
-              throw new PlanningError(
-                "DEPENDENCY_UNAVAILABLE",
-                "Intelligence audience references are not bound yet. The draft was not changed.",
-                503,
-              );
-            const objectiveText =
-              body.objectiveText === null
-                ? null
-                : body.objectiveText === undefined
-                  ? undefined
-                  : validateObjective(body.objectiveText);
-            const angleIds =
-              body.angleIds === undefined
-                ? undefined
-                : parseUuidArray(body.angleIds, "angleIds", 50);
-            const accountRefs =
-              body.accountRefs === undefined
-                ? undefined
-                : parseAccountRefs(body.accountRefs);
-            if (accountRefs?.length)
-              throw new PlanningError(
-                "DEPENDENCY_UNAVAILABLE",
-                "Publishing account verification is not bound yet. The draft was not changed.",
-                503,
-              );
-            const channel =
-              body.channel === null || body.channel === undefined
-                ? (body.channel as null | undefined)
-                : enumValue(
-                    body.channel,
-                    ["organic", "paid", "both"] as const,
-                    "channel",
-                  );
-            const format =
-              body.format === null || body.format === undefined
-                ? (body.format as null | undefined)
-                : enumValue(
-                    body.format,
-                    ["mix", "video", "slideshow"] as const,
-                    "format",
-                  );
-            const pace =
-              body.pace === null || body.pace === undefined
-                ? (body.pace as null | undefined)
-                : enumValue(
-                    body.pace,
-                    ["daily", "twice_daily", "three_weekly"] as const,
-                    "pace",
-                  );
-            if (
-              body.spokenCaptions !== undefined &&
-              body.spokenCaptions !== null &&
-              typeof body.spokenCaptions !== "boolean"
-            )
-              throw new PlanningError(
-                "INVALID_INPUT",
-                "spokenCaptions must be true, false, or null.",
-                422,
-              );
-            const currentStep =
-              body.currentStep === undefined
-                ? undefined
-                : positiveInteger(body.currentStep, "currentStep");
-            if (currentStep !== undefined && currentStep > 5)
-              throw new PlanningError(
-                "INVALID_INPUT",
-                "currentStep must be between 1 and 5.",
-                422,
-              );
-            const objective =
-              objectiveText === undefined
-                ? null
-                : await repo.getObjective(workspaceId);
-            const result = await repo.patchCampaign({
-              workspaceId,
+              repository: repo,
+              scope: { workspaceId, actorId: actor.userId },
               campaignId,
-              actorId: actor.userId,
-              idempotencyKey: requireKey(command.idempotencyKey),
               expectedVersion,
-              patch: {
-                audienceId,
-                objectiveText,
-                objectiveVersion:
-                  objectiveText === undefined
-                    ? undefined
-                    : (objective?.version ?? null),
-                angleIds,
-                accountRefs,
-                channel,
-                format,
-                pace,
-                spokenCaptions: body.spokenCaptions as
-                  | boolean
-                  | null
-                  | undefined,
-                currentStep,
-              },
+              briefId,
+              idempotencyKey: requireKey(command.idempotencyKey),
             });
-            const fields = campaignAuditFields(body);
             await recordAudit(
               tx,
               context.workspaceId,
               actor.userId,
-              "campaign.updated",
+              "campaign.approved",
               "campaign",
-              result.id,
-              { fields },
-            );
-            return { data: campaignDto(result) };
-          }
-          if (path.startsWith("campaigns/") && command.method === "POST") {
-            const campaignId = requireUuid(command.segments[1], "campaignId");
-            const action = command.segments[2];
-            if (
-              action !== "archive" &&
-              action !== "revise" &&
-              action !== "review" &&
-              action !== "approve"
-            )
-              throw new PlanningError(
-                "NOT_FOUND",
-                "Campaign route not found.",
-                404,
-              );
-            assertFields(
-              body,
-              action === "approve"
-                ? ["expectedVersion", "briefId"]
-                : ["expectedVersion"],
-            );
-            const expectedVersion = positiveInteger(
-              body.expectedVersion,
-              "expectedVersion",
-            );
-            if (action === "review") {
-              const result = await campaignReviewService.submitReview({
-                tx,
-                repository: repo,
-                scope: { workspaceId, actorId: actor.userId },
-                campaignId,
-                expectedVersion,
-                idempotencyKey: requireKey(command.idempotencyKey),
-              });
-              await recordAudit(
-                tx,
-                context.workspaceId,
-                actor.userId,
-                "campaign.review_submitted",
-                "campaign",
-                campaignId,
-                {},
-              );
-              return {
-                data: {
-                  campaign: campaignDto(result.campaign),
-                  briefId: result.briefId,
-                },
-              };
-            }
-            if (action === "approve") {
-              const briefId = requireUuid(body.briefId, "briefId");
-              const result = await campaignReviewService.approve({
-                tx,
-                repository: repo,
-                scope: { workspaceId, actorId: actor.userId },
-                campaignId,
-                expectedVersion,
-                briefId,
-                idempotencyKey: requireKey(command.idempotencyKey),
-              });
-              await recordAudit(
-                tx,
-                context.workspaceId,
-                actor.userId,
-                "campaign.approved",
-                "campaign",
-                campaignId,
-                {},
-              );
-              return { data: { campaign: campaignDto(result) } };
-            }
-            const result = await repo.transitionCampaign({
-              workspaceId,
               campaignId,
-              actorId: actor.userId,
-              expectedVersion,
-              idempotencyKey: requireKey(command.idempotencyKey),
-              action,
-            });
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              action === "archive" ? "campaign.archived" : "campaign.revised",
-              "campaign",
-              result.id,
               {},
             );
             return { data: { campaign: campaignDto(result) } };
           }
-          if (path === "threads" && command.method === "GET") {
-            const pageSize = boundedPageSize(command.query.get("pageSize"));
-            const cursor = decodeCursor(
-              command.query.get("cursor"),
-              workspaceId,
-              "threads",
-            );
-            const rows = await repo.listThreads(
-              workspaceId,
-              pageSize,
-              cursor ? { createdAt: cursor.createdAt, id: cursor.id } : null,
-            );
-            const page = rows.slice(0, pageSize);
-            const last = page.at(-1);
-            return {
-              data: {
-                items: page,
-                nextCursor:
-                  rows.length > pageSize && last
-                    ? encodeCursor(
-                        workspaceId,
-                        last.createdAt,
-                        last.id,
-                        "threads",
-                      )
-                    : null,
-              },
-            };
-          }
-          if (path === "threads" && command.method === "POST") {
-            assertFields(body, ["title", "campaignId"]);
-            const title = optionalText(body.title, 120) ?? "New chat";
-            const result = await repo.createThread({
-              workspaceId,
-              actorId: actor.userId,
-              title,
-              campaignId:
-                body.campaignId === undefined || body.campaignId === null
-                  ? null
-                  : requireUuid(body.campaignId, "campaignId"),
-              idempotencyKey: requireKey(command.idempotencyKey),
-            });
-            if (result.changed)
-              await recordAudit(
-                tx,
-                context.workspaceId,
-                actor.userId,
-                "thread.created",
-                "thread",
-                result.id,
-                {},
-              );
-            return { data: result };
-          }
-          if (
-            path.startsWith("threads/") &&
-            command.method === "GET" &&
-            !path.endsWith("/messages")
-          ) {
-            const threadId = requireUuid(command.segments[1], "threadId");
-            const thread = await repo.getThread(workspaceId, threadId);
-            if (!thread)
-              throw new PlanningError("NOT_FOUND", "Chat not found.", 404);
-            return { data: thread };
-          }
-          if (
-            path.startsWith("threads/") &&
-            path.endsWith("/messages") &&
-            command.method === "GET"
-          ) {
-            const threadId = requireUuid(command.segments[1], "threadId");
-            const thread = await repo.getThread(workspaceId, threadId);
-            if (!thread)
-              throw new PlanningError("NOT_FOUND", "Chat not found.", 404);
-            const before = parseOptionalPositiveInteger(
-              command.query.get("beforeSequence"),
-            );
-            const after = parseOptionalPositiveInteger(
-              command.query.get("afterSequence"),
-            );
-            const page = await repo.listMessages({
-              workspaceId,
-              threadId,
-              beforeSequence: before,
-              afterSequence: after,
-              limit: 50,
-            });
-            return { data: page };
-          }
-          if (
-            path.startsWith("threads/") &&
-            path.endsWith("/messages") &&
-            command.method === "POST"
-          ) {
-            assertFields(body, ["text", "intent", "mediaIds"]);
-            const threadId = requireUuid(command.segments[1], "threadId");
-            const text = optionalText(body.text, 16000);
-            if (!text)
-              throw new PlanningError(
-                "INVALID_INPUT",
-                "Message must contain text.",
-                422,
-              );
-            if (body.mediaIds !== undefined)
-              throw new PlanningError(
-                "DEPENDENCY_UNAVAILABLE",
-                "Creative media references are not connected yet. A filename cannot be attached as uploaded media.",
-                503,
-              );
-            const intent = body.intent;
-            if (
-              !(
-                ["general", "campaign", "image", "video", "script"] as unknown[]
-              ).includes(intent)
-            )
-              throw new PlanningError(
-                "INVALID_INPUT",
-                "Message intent is invalid.",
-                422,
-              );
-            const result = await repo.appendMessage({
-              workspaceId,
-              actorId: actor.userId,
-              threadId,
-              text,
-              intent: intent as
-                | "general"
-                | "campaign"
-                | "image"
-                | "video"
-                | "script",
-              idempotencyKey: requireKey(command.idempotencyKey),
-              executionAvailable: false,
-            });
-            const messageId = String(result.message.id);
-            if (result.changed)
-              await recordAudit(
-                tx,
-                context.workspaceId,
-                actor.userId,
-                "message.created",
-                "message",
-                messageId,
-                { intent },
-              );
-            return { data: result, status: 202 };
-          }
-          if (path.startsWith("threads/") && command.method === "PATCH") {
-            assertFields(body, ["title", "expectedVersion"]);
-            const threadId = requireUuid(command.segments[1], "threadId");
-            const expectedVersion = positiveInteger(
-              body.expectedVersion,
-              "expectedVersion",
-            );
-            const updated = await repo.renameThread({
-              workspaceId,
-              actorId: actor.userId,
-              threadId,
-              expectedVersion,
-              title: requiredText(body.title, 120, "title"),
-              idempotencyKey: requireKey(command.idempotencyKey),
-            });
-            if (updated.changed)
-              await recordAudit(
-                tx,
-                context.workspaceId,
-                actor.userId,
-                "thread.renamed",
-                "thread",
-                updated.thread.id,
-                { fields: ["title"] },
-              );
-            return { data: updated.thread };
-          }
-          if (path.startsWith("requests/") && command.method === "GET") {
-            const requestId = requireUuid(command.segments[1], "requestId");
-            const request = await repo.getRequestStatus(workspaceId, requestId);
-            if (!request)
-              throw new PlanningError("NOT_FOUND", "Request not found.", 404);
-            return { data: request };
-          }
-          if (path.startsWith("requests/") && command.method === "POST") {
-            const requestId = requireUuid(command.segments[1], "requestId");
-            const action = command.segments[2];
-            assertFields(body, []);
-            if (action === "cancel") {
-              const result = await repo.cancelRequest({
-                workspaceId,
-                requestId,
-                actorId: actor.userId,
-                idempotencyKey: requireKey(command.idempotencyKey),
-              });
-              if (result.changed)
-                await recordAudit(
-                  tx,
-                  context.workspaceId,
-                  actor.userId,
-                  "request.cancelled",
-                  "request",
-                  requestId,
-                  { state: "cancelled" },
-                );
-              return { data: result.request };
-            }
-            if (action === "retry") {
-              const result = await repo.retryRequest({
-                workspaceId,
-                requestId,
-                actorId: actor.userId,
-                idempotencyKey: requireKey(command.idempotencyKey),
-                authorization: "unavailable",
-                executionAvailable: false,
-              });
-              if (result.changed)
-                await recordAudit(
-                  tx,
-                  context.workspaceId,
-                  actor.userId,
-                  "request.retry_queued",
-                  "request",
-                  requestId,
-                  { state: "pending" },
-                );
-              return { data: result.request, status: 202 };
-            }
-          }
-          if (path === "preferences" && command.method === "GET")
-            return { data: await settings.getPreferences(workspaceId) };
-          if (path === "preferences" && command.method === "PATCH") {
-            const expectedVersion = positiveInteger(
-              body.expectedVersion,
-              "expectedVersion",
-              true,
-            );
-            const patch = validatePreferences(
-              Object.fromEntries(
-                Object.entries(body).filter(
-                  ([key]) => key !== "expectedVersion",
-                ),
-              ),
-            );
-            const updated = await settings.patchPreferences({
-              workspaceId,
-              actorId: actor.userId,
-              expectedVersion,
-              patch,
-              idempotencyKey: requireKey(command.idempotencyKey),
-            });
+          const result = await repo.transitionCampaign({
+            workspaceId,
+            campaignId,
+            actorId: actor.userId,
+            expectedVersion,
+            idempotencyKey: requireKey(command.idempotencyKey),
+            action,
+          });
+          await recordAudit(
+            tx,
+            context.workspaceId,
+            actor.userId,
+            action === "archive" ? "campaign.archived" : "campaign.revised",
+            "campaign",
+            result.id,
+            {},
+          );
+          return { data: { campaign: campaignDto(result) } };
+        }
+        if (path === "threads" && command.method === "GET") {
+          const pageSize = boundedPageSize(command.query.get("pageSize"));
+          const cursor = decodeCursor(
+            command.query.get("cursor"),
+            workspaceId,
+            "threads",
+          );
+          const rows = await repo.listThreads(
+            workspaceId,
+            pageSize,
+            cursor ? { createdAt: cursor.createdAt, id: cursor.id } : null,
+          );
+          const page = rows.slice(0, pageSize);
+          const last = page.at(-1);
+          return {
+            data: {
+              items: page,
+              nextCursor:
+                rows.length > pageSize && last
+                  ? encodeCursor(
+                      workspaceId,
+                      last.createdAt,
+                      last.id,
+                      "threads",
+                    )
+                  : null,
+            },
+          };
+        }
+        if (path === "threads" && command.method === "POST") {
+          assertFields(body, ["title", "campaignId"]);
+          const title = optionalText(body.title, 120) ?? "New chat";
+          const result = await repo.createThread({
+            workspaceId,
+            actorId: actor.userId,
+            title,
+            campaignId:
+              body.campaignId === undefined || body.campaignId === null
+                ? null
+                : requireUuid(body.campaignId, "campaignId"),
+            idempotencyKey: requireKey(command.idempotencyKey),
+          });
+          if (result.changed)
             await recordAudit(
               tx,
               context.workspaceId,
               actor.userId,
-              "preferences.updated",
-              "preferences",
-              workspaceId,
-              { fields: preferenceAuditFields(body) },
+              "thread.created",
+              "thread",
+              result.id,
+              {},
             );
-            return { data: updated };
-          }
-          if (path === "relay-policies" && command.method === "GET") {
-            const saved = await settings.listRelayPolicies(workspaceId);
-            const items = preferenceChoices.places.map((place) =>
-              policyDto(
-                saved.find((row) => row.place === place) ?? {
-                  workspace_id: workspaceId,
-                  place,
-                  enabled: false,
-                  daily_limit: 1,
-                  version: 0,
-                  updated_at: null,
-                },
-              ),
+          return { data: result };
+        }
+        if (
+          path.startsWith("threads/") &&
+          command.method === "GET" &&
+          !path.endsWith("/messages")
+        ) {
+          const threadId = requireUuid(command.segments[1], "threadId");
+          const thread = await repo.getThread(workspaceId, threadId);
+          if (!thread)
+            throw new PlanningError("NOT_FOUND", "Chat not found.", 404);
+          return { data: thread };
+        }
+        if (
+          path.startsWith("threads/") &&
+          path.endsWith("/messages") &&
+          command.method === "GET"
+        ) {
+          const threadId = requireUuid(command.segments[1], "threadId");
+          const thread = await repo.getThread(workspaceId, threadId);
+          if (!thread)
+            throw new PlanningError("NOT_FOUND", "Chat not found.", 404);
+          const before = parseOptionalPositiveInteger(
+            command.query.get("beforeSequence"),
+          );
+          const after = parseOptionalPositiveInteger(
+            command.query.get("afterSequence"),
+          );
+          const page = await repo.listMessages({
+            workspaceId,
+            threadId,
+            beforeSequence: before,
+            afterSequence: after,
+            limit: 50,
+          });
+          return { data: page };
+        }
+        if (
+          path.startsWith("threads/") &&
+          path.endsWith("/messages") &&
+          command.method === "POST"
+        ) {
+          assertFields(body, ["text", "intent", "mediaIds", "brandRef"]);
+          const threadId = requireUuid(command.segments[1], "threadId");
+          const text = optionalText(body.text, 16000);
+          if (!text)
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Message must contain text.",
+              422,
             );
-            return { data: { items } };
-          }
-          if (
-            path.startsWith("relay-policies/") &&
-            command.method === "PATCH"
-          ) {
-            const place = command.segments[1];
-            if (
-              !(preferenceChoices.places as readonly string[]).includes(
-                place ?? "",
-              )
-            )
-              throw new PlanningError(
-                "INVALID_INPUT",
-                "Relay policy place is invalid.",
-                422,
-              );
-            assertFields(body, ["expectedVersion", "enabled", "dailyLimit"]);
-            const expectedVersion = positiveInteger(
-              body.expectedVersion,
-              "expectedVersion",
-              true,
-            );
-            const policy = validateRelayPolicy(body);
-            if (policy.enabled)
-              throw new PlanningError(
-                "DEPENDENCY_UNAVAILABLE",
-                "Publishing account compatibility is not bound. The policy remains unchanged.",
-                503,
-              );
-            const updated = await settings.patchRelayPolicy({
-              workspaceId,
-              actorId: actor.userId,
-              place: place as (typeof preferenceChoices.places)[number],
-              expectedVersion,
-              idempotencyKey: requireKey(command.idempotencyKey),
-              ...policy,
-            });
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "relay_policy.updated",
-              "relay_policy",
-              `${workspaceId}:${place}`,
-              { fields: ["enabled", "daily_limit"] },
-            );
-            return { data: policyDto(updated) };
-          }
-          if (
-            [
-              "angles",
-              "calendar",
-              "angle-suggestions",
-              "requests",
-              "proposals",
-              "suggestion-results",
-            ].some((part) => path === part || path.startsWith(`${part}/`))
-          ) {
+          if (body.mediaIds !== undefined)
             throw new PlanningError(
               "DEPENDENCY_UNAVAILABLE",
-              "The required domain service is not bound. Existing Planning data is unchanged.",
+              "Creative media references are not connected yet. A filename cannot be attached as uploaded media.",
               503,
             );
-          }
-          throw new PlanningError(
-            "NOT_FOUND",
-            "Planning route not found.",
-            404,
+          const intent = body.intent;
+          if (
+            !(
+              ["general", "campaign", "image", "video", "script"] as unknown[]
+            ).includes(intent)
+          )
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Message intent is invalid.",
+              422,
+            );
+          const brandReference =
+            body.brandRef === undefined
+              ? undefined
+              : parseCurrentBrandKitReference(body.brandRef);
+          const result = await repo.appendMessage({
+            workspaceId,
+            actorId: actor.userId,
+            threadId,
+            text,
+            intent: intent as
+              | "general"
+              | "campaign"
+              | "image"
+              | "video"
+              | "script",
+            idempotencyKey: requireKey(command.idempotencyKey),
+            executionAvailable: false,
+            brandReference,
+            captureBrandSnapshot: brandReference
+              ? () =>
+                  capturePlanningCampaignBrandSnapshot(
+                    tx,
+                    { workspaceId, actorId: actor.userId },
+                    brandReference,
+                    context,
+                  )
+              : undefined,
+          });
+          const messageId = String(result.message.id);
+          if (result.changed)
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "message.created",
+              "message",
+              messageId,
+              { intent },
+            );
+          return { data: result, status: 202 };
+        }
+        if (path.startsWith("threads/") && command.method === "PATCH") {
+          assertFields(body, ["title", "expectedVersion"]);
+          const threadId = requireUuid(command.segments[1], "threadId");
+          const expectedVersion = positiveInteger(
+            body.expectedVersion,
+            "expectedVersion",
           );
-        },
+          const updated = await repo.renameThread({
+            workspaceId,
+            actorId: actor.userId,
+            threadId,
+            expectedVersion,
+            title: requiredText(body.title, 120, "title"),
+            idempotencyKey: requireKey(command.idempotencyKey),
+          });
+          if (updated.changed)
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "thread.renamed",
+              "thread",
+              updated.thread.id,
+              { fields: ["title"] },
+            );
+          return { data: updated.thread };
+        }
+        if (path.startsWith("requests/") && command.method === "GET") {
+          const requestId = requireUuid(command.segments[1], "requestId");
+          const request = await repo.getRequestStatus(workspaceId, requestId);
+          if (!request)
+            throw new PlanningError("NOT_FOUND", "Request not found.", 404);
+          return { data: request };
+        }
+        if (path.startsWith("requests/") && command.method === "POST") {
+          const requestId = requireUuid(command.segments[1], "requestId");
+          const action = command.segments[2];
+          assertFields(body, []);
+          if (action === "cancel") {
+            const result = await repo.cancelRequest({
+              workspaceId,
+              requestId,
+              actorId: actor.userId,
+              idempotencyKey: requireKey(command.idempotencyKey),
+            });
+            if (result.changed)
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "request.cancelled",
+                "request",
+                requestId,
+                { state: "cancelled" },
+              );
+            return { data: result.request };
+          }
+          if (action === "retry") {
+            const result = await repo.retryRequest({
+              workspaceId,
+              requestId,
+              actorId: actor.userId,
+              idempotencyKey: requireKey(command.idempotencyKey),
+              authorization: "unavailable",
+              executionAvailable: false,
+            });
+            if (result.changed)
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "request.retry_queued",
+                "request",
+                requestId,
+                { state: "pending" },
+              );
+            return { data: result.request, status: 202 };
+          }
+        }
+        if (path === "preferences" && command.method === "GET")
+          return { data: await settings.getPreferences(workspaceId) };
+        if (path === "preferences" && command.method === "PATCH") {
+          const expectedVersion = positiveInteger(
+            body.expectedVersion,
+            "expectedVersion",
+            true,
+          );
+          const patch = validatePreferences(
+            Object.fromEntries(
+              Object.entries(body).filter(([key]) => key !== "expectedVersion"),
+            ),
+          );
+          const updated = await settings.patchPreferences({
+            workspaceId,
+            actorId: actor.userId,
+            expectedVersion,
+            patch,
+            idempotencyKey: requireKey(command.idempotencyKey),
+          });
+          await recordAudit(
+            tx,
+            context.workspaceId,
+            actor.userId,
+            "preferences.updated",
+            "preferences",
+            workspaceId,
+            { fields: preferenceAuditFields(body) },
+          );
+          return { data: updated };
+        }
+        if (path === "relay-policies" && command.method === "GET") {
+          const saved = await settings.listRelayPolicies(workspaceId);
+          const items = preferenceChoices.places.map((place) =>
+            policyDto(
+              saved.find((row) => row.place === place) ?? {
+                workspace_id: workspaceId,
+                place,
+                enabled: false,
+                daily_limit: 1,
+                version: 0,
+                updated_at: null,
+              },
+            ),
+          );
+          return { data: { items } };
+        }
+        if (path.startsWith("relay-policies/") && command.method === "PATCH") {
+          const place = command.segments[1];
+          if (
+            !(preferenceChoices.places as readonly string[]).includes(
+              place ?? "",
+            )
+          )
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Relay policy place is invalid.",
+              422,
+            );
+          assertFields(body, ["expectedVersion", "enabled", "dailyLimit"]);
+          const expectedVersion = positiveInteger(
+            body.expectedVersion,
+            "expectedVersion",
+            true,
+          );
+          const policy = validateRelayPolicy(body);
+          if (policy.enabled)
+            throw new PlanningError(
+              "DEPENDENCY_UNAVAILABLE",
+              "Publishing account compatibility is not bound. The policy remains unchanged.",
+              503,
+            );
+          const updated = await settings.patchRelayPolicy({
+            workspaceId,
+            actorId: actor.userId,
+            place: place as (typeof preferenceChoices.places)[number],
+            expectedVersion,
+            idempotencyKey: requireKey(command.idempotencyKey),
+            ...policy,
+          });
+          await recordAudit(
+            tx,
+            context.workspaceId,
+            actor.userId,
+            "relay_policy.updated",
+            "relay_policy",
+            `${workspaceId}:${place}`,
+            { fields: ["enabled", "daily_limit"] },
+          );
+          return { data: policyDto(updated) };
+        }
+        if (
+          [
+            "angles",
+            "calendar",
+            "angle-suggestions",
+            "requests",
+            "proposals",
+            "suggestion-results",
+          ].some((part) => path === part || path.startsWith(`${part}/`))
+        ) {
+          throw new PlanningError(
+            "DEPENDENCY_UNAVAILABLE",
+            "The required domain service is not bound. Existing Planning data is unchanged.",
+            503,
+          );
+        }
+        throw new PlanningError("NOT_FOUND", "Planning route not found.", 404);
+      };
+      if (
+        command.method === "POST" &&
+        ((path.startsWith("threads/") && path.endsWith("/messages")) ||
+          (path.startsWith("campaigns/") && path.endsWith("/review"))) &&
+        body.brandRef !== undefined
+      ) {
+        return getDb().transaction(async (tx) => {
+          await tx.execute(
+            sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`,
+          );
+          const context = await requireWorkspaceInTransaction(
+            tx,
+            actor,
+            workspaceId,
+            mutationRole,
+          );
+          return runMutation(tx, context);
+        });
+      }
+      return withWorkspaceMutation(
+        actor,
+        workspaceId,
+        mutationRole,
+        runMutation,
       );
     },
   };

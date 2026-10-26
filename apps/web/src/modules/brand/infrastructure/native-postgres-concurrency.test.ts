@@ -45,6 +45,26 @@ nativeSuite("Brand concurrency on native PostgreSQL", () => {
       "utf8",
     );
     await client.unsafe(migration);
+    await client.unsafe(`
+      CREATE FUNCTION planning_canonical_jsonb(value jsonb) RETURNS text
+        LANGUAGE SQL IMMUTABLE AS $$ SELECT value::text $$;
+      CREATE TABLE planning_briefs (id uuid);
+      CREATE TABLE planning_requests (id uuid);
+      CREATE TABLE planning_request_attempts (id uuid);
+      CREATE TABLE creative_quotes (
+        id uuid NOT NULL,
+        workspace_id uuid NOT NULL,
+        CONSTRAINT creative_quotes_workspace_id_uq UNIQUE (workspace_id, id)
+      );
+    `);
+    const brandKitMigration = await readFile(
+      new URL(
+        "../../../../drizzle/0013_brand_demo_refresh_admission.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    await client.unsafe(brandKitMigration);
 
     const scopedUrl = new URL(databaseUrl);
     scopedUrl.searchParams.set(
@@ -212,5 +232,49 @@ nativeSuite("Brand concurrency on native PostgreSQL", () => {
     expect(
       await client`SELECT count(*)::int AS count FROM brand_products WHERE workspace_id = ${workspaceId}::uuid AND archived_at IS NULL`,
     ).toEqual([{ count: 24 }]);
+  });
+
+  it("enforces the active refresh unique index across two native sessions", async (context) => {
+    assertNativeSetup(context);
+    const workspaceId = workspaceIds[0];
+    if (!databaseUrl || !workspaceId || !client)
+      throw new Error("Native PostgreSQL fixture is incomplete.");
+    const [profile] = await client<{ id: string }[]>`
+      INSERT INTO brand_profiles (workspace_id) VALUES (${workspaceId}::uuid)
+      ON CONFLICT (workspace_id) DO UPDATE SET workspace_id = EXCLUDED.workspace_id
+      RETURNING id::text AS id
+    `;
+    if (!profile) throw new Error("Brand profile fixture is unavailable.");
+
+    const scopedUrl = new URL(databaseUrl);
+    scopedUrl.searchParams.set(
+      "options",
+      `-c search_path=${schemaName},public`,
+    );
+    const sessionA = postgres(scopedUrl.toString(), { max: 1, prepare: false });
+    const sessionB = postgres(scopedUrl.toString(), { max: 1, prepare: false });
+    try {
+      const attempts = await Promise.allSettled([
+        sessionA`
+          INSERT INTO brand_refresh_jobs (workspace_id,profile_id,initiated_by,website_snapshot,base_knowledge_revision,status)
+          VALUES (${workspaceId}::uuid,${profile.id}::uuid,${randomUUID()}::uuid,'https://example.test',0,'queued')
+        `,
+        sessionB`
+          INSERT INTO brand_refresh_jobs (workspace_id,profile_id,initiated_by,website_snapshot,base_knowledge_revision,status)
+          VALUES (${workspaceId}::uuid,${profile.id}::uuid,${randomUUID()}::uuid,'https://example.test',0,'running')
+        `,
+      ]);
+      expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(1);
+      expect(attempts.filter((attempt) => attempt.status === "rejected")).toHaveLength(1);
+      expect(
+        await client<{ count: number }[]>`
+          SELECT count(*)::int AS count FROM brand_refresh_jobs
+          WHERE workspace_id = ${workspaceId}::uuid AND status IN ('queued','running')
+        `,
+      ).toEqual([{ count: 1 }]);
+    } finally {
+      await sessionA.end();
+      await sessionB.end();
+    }
   });
 });

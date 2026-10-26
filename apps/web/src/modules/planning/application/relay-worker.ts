@@ -1,4 +1,5 @@
 import "server-only";
+import type { BrandConsumerSnapshotV2 } from "@/modules/brand/domain/consumer-snapshot";
 import {
   validateAngleDescription,
   validateAngleName,
@@ -18,6 +19,7 @@ export type RelayJob = {
   attemptNumber: number;
   kind: "chat" | "angle_suggestion";
   input: unknown;
+  brandSnapshot?: BrandConsumerSnapshotV2 | null;
   leaseToken: string;
   leaseExpiresAt: Date;
   providerOperationId?: string | null;
@@ -201,12 +203,25 @@ export function validateRelayOutput(
   };
 }
 
+export function capturedPromotionHasExpired(
+  snapshot: BrandConsumerSnapshotV2,
+  at: Date,
+): boolean {
+  const lastDay = snapshot.promotion?.lastDay;
+  return Boolean(
+    lastDay &&
+      Number.isFinite(at.getTime()) &&
+      at.toISOString().slice(0, 10) > lastDay,
+  );
+}
+
 /** A server-only bounded invocation. A root-owned scheduler must call this; route handlers never fire jobs inline. */
 export async function runRelayBatch(input: {
   store: RelayJobStore;
   billing: PlanningBillingPort;
   gateway: RelayGateway | null;
   maxJobs?: number;
+  now?: () => Date;
 }): Promise<{
   claimed: number;
   completed: number;
@@ -236,6 +251,21 @@ export async function runRelayBatch(input: {
           : "DEPENDENCY_UNAVAILABLE",
       );
       if (state === "unavailable") unavailable++;
+      continue;
+    }
+    if (
+      job.brandSnapshot &&
+      capturedPromotionHasExpired(
+        job.brandSnapshot,
+        (input.now ?? (() => new Date()))(),
+      )
+    ) {
+      await input.store.setTerminal(
+        job,
+        "unavailable",
+        "BRAND_PROMOTION_EXPIRED",
+      );
+      unavailable++;
       continue;
     }
     let reservation: Awaited<ReturnType<PlanningBillingPort["reserve"]>>;
@@ -269,6 +299,28 @@ export async function runRelayBatch(input: {
       failed++;
       continue;
     }
+    // Billing can take long enough for an inclusive promotion end date to
+    // pass after the pre-reservation check. Recheck at the dispatch boundary.
+    if (
+      job.brandSnapshot &&
+      capturedPromotionHasExpired(
+        job.brandSnapshot,
+        (input.now ?? (() => new Date()))(),
+      )
+    ) {
+      await input.store.setTerminal(
+        job,
+        "unavailable",
+        "BRAND_PROMOTION_EXPIRED",
+      );
+      await input.store.queueSettlement(job, {
+        action: "release",
+        reservationId: reservation.reservationId,
+        reason: "BRAND_PROMOTION_EXPIRED",
+      });
+      unavailable++;
+      continue;
+    }
     if (!(await input.store.markDispatchPossible(job))) {
       await input.store.queueSettlement(job, {
         action: "release",
@@ -283,7 +335,10 @@ export async function runRelayBatch(input: {
         requestId: job.requestId,
         attemptId: job.attemptId,
         kind: job.kind,
-        input: job.input,
+        input:
+          job.brandSnapshot == null
+            ? job.input
+            : { intent: job.input, brandSnapshot: job.brandSnapshot },
         idempotencyKey: `${job.requestId}:${job.attemptNumber}`,
       });
       await input.store.recordOperation(job, operation.operationId);

@@ -4,7 +4,7 @@ import {
   type WorkspaceContext,
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
-import { createEmptyProfile, type BrandProfile } from "../domain/model";
+import { type BrandProfile, createEmptyProfile } from "../domain/model";
 import {
   BRAND_SNAPSHOT_MAX_BYTES,
   type BrandSnapshotAuthorizedWorkspace,
@@ -13,15 +13,13 @@ import {
 } from "./brand-consumer-snapshot";
 
 vi.mock("@/lib/auth/workspace", () => ({
-  requireWorkspaceInTransaction: vi.fn(async (
-    _tx: AppTx,
-    actor: WorkspaceContext["actor"],
-    id: string,
-  ) => ({
-    workspaceId: id,
-    actor,
-    role: "member" as const,
-  })),
+  requireWorkspaceInTransaction: vi.fn(
+    async (_tx: AppTx, actor: WorkspaceContext["actor"], id: string) => ({
+      workspaceId: id,
+      actor,
+      role: "member" as const,
+    }),
+  ),
 }));
 
 const workspaceId = "a7e8b14f-2f93-4a12-a5ea-fc3f908f5fc4";
@@ -181,17 +179,31 @@ describe("captureBrandSnapshot", () => {
       workspaceId,
       "member",
     );
-    expect(deps.brand.getProfile).toHaveBeenNthCalledWith(1, workspaceId, transaction);
-    expect(listPageState).toHaveBeenNthCalledWith(workspaceId, transaction, { limit: 50 });
-    expect(listPageState).toHaveBeenNthCalledWith(workspaceId, transaction, { limit: 50, afterId: "link-49" });
+    expect(deps.brand.getProfile).toHaveBeenNthCalledWith(
+      1,
+      workspaceId,
+      transaction,
+    );
+    expect(listPageState).toHaveBeenNthCalledWith(1, workspaceId, transaction, {
+      limit: 50,
+    });
+    expect(listPageState).toHaveBeenNthCalledWith(2, workspaceId, transaction, {
+      limit: 50,
+      afterId: "link-49",
+    });
     expect(inspect).toHaveBeenCalledTimes(2);
     expect(inspect.mock.calls.map((call) => call[2].length)).toEqual([50, 1]);
-    expect(inspect.mock.calls.every((call) => call[0] === transaction)).toBe(true);
+    expect(inspect.mock.calls.every((call) => call[0] === transaction)).toBe(
+      true,
+    );
     expect(result.schemaVersion).toBe(2);
     expect(result.knowledgeRevision).toBe(7);
     expect(result.capturedAt).toBe("2026-01-02T23:59:59.000Z");
     expect(result.timezoneSource).toBe("utc-fallback");
-    expect(result.promotion).toEqual({ text: "Winter offer", lastDay: "2026-01-02" });
+    expect(result.promotion).toEqual({
+      text: "Winter offer",
+      lastDay: "2026-01-02",
+    });
     expect(result.rules.map((rule) => rule.id)).toEqual(["rule-a", "rule-b"]);
     expect(result.media.assets).toHaveLength(51);
     expect(result.media.completeness).toBe("complete");
@@ -288,9 +300,10 @@ describe("captureBrandSnapshot", () => {
       new Date("2026-01-02T12:00:00.000Z"),
       services(source, listPageState),
     );
-    const product = result.selectedMode.mode === "products"
-      ? result.selectedMode.products[0]
-      : undefined;
+    const product =
+      result.selectedMode.mode === "products"
+        ? result.selectedMode.products[0]
+        : undefined;
     expect(product?.photos.map((item) => [item.assetId, item.isMain])).toEqual([
       ["asset-1", true],
       ["asset-2", false],
@@ -310,19 +323,46 @@ describe("captureBrandSnapshot", () => {
           hasMore: false,
         }),
       );
-    const one = await captureBrandSnapshot(transaction, authorizedWorkspace, 7, new Date("2026-01-02T00:00:00.000Z"), noLinks());
-    const two = await captureBrandSnapshot(transaction, authorizedWorkspace, 7, new Date("2026-01-02T00:01:00.000Z"), noLinks());
+    const one = await captureBrandSnapshot(
+      transaction,
+      authorizedWorkspace,
+      7,
+      new Date("2026-01-02T00:00:00.000Z"),
+      noLinks(),
+    );
+    const two = await captureBrandSnapshot(
+      transaction,
+      authorizedWorkspace,
+      7,
+      new Date("2026-01-02T00:01:00.000Z"),
+      noLinks(),
+    );
     expect(one.capturedAt).not.toBe(two.capturedAt);
     expect(one.contentHash).toBe(two.contentHash);
 
-    source.fields.name = { value: "Changed", provenance: { source: "user", actorId } };
-    const changed = await captureBrandSnapshot(transaction, authorizedWorkspace, 7, new Date("2026-01-02T00:00:00.000Z"), noLinks());
+    source.fields.name = {
+      value: "Changed",
+      provenance: { source: "user", actorId },
+    };
+    const changed = await captureBrandSnapshot(
+      transaction,
+      authorizedWorkspace,
+      7,
+      new Date("2026-01-02T00:00:00.000Z"),
+      noLinks(),
+    );
     expect(changed.contentHash).not.toBe(one.contentHash);
   });
 
   it("rejects an expected knowledge revision that is already stale", async () => {
     await expect(
-      captureBrandSnapshot(transaction, authorizedWorkspace, 6, new Date("2026-01-02T12:00:00.000Z"), services(profile())),
+      captureBrandSnapshot(
+        transaction,
+        authorizedWorkspace,
+        6,
+        new Date("2026-01-02T12:00:00.000Z"),
+        services(profile()),
+      ),
     ).rejects.toMatchObject({ code: "KNOWLEDGE_CHANGED" });
   });
 
@@ -369,7 +409,10 @@ describe("captureBrandSnapshot", () => {
   it("fails if the aggregate changes during capture", async () => {
     const before = profile();
     const after = { ...before, revision: before.revision + 1 };
-    const getProfile = vi.fn().mockResolvedValueOnce(before).mockResolvedValueOnce(after);
+    const getProfile = vi
+      .fn()
+      .mockResolvedValueOnce(before)
+      .mockResolvedValueOnce(after);
     const listPageState = vi.fn().mockResolvedValue({
       profileId: "profile-1",
       revision: before.revision,
@@ -378,11 +421,17 @@ describe("captureBrandSnapshot", () => {
     });
 
     await expect(
-      captureBrandSnapshot(transaction, authorizedWorkspace, 7, new Date("2026-01-02T12:00:00.000Z"), {
-        brand: { getProfile },
-        mediaRepository: { listPageState } as never,
-        readyAssociation: { inspect: vi.fn() } as never,
-      }),
+      captureBrandSnapshot(
+        transaction,
+        authorizedWorkspace,
+        7,
+        new Date("2026-01-02T12:00:00.000Z"),
+        {
+          brand: { getProfile },
+          mediaRepository: { listPageState } as never,
+          readyAssociation: { inspect: vi.fn() } as never,
+        },
+      ),
     ).rejects.toMatchObject({ code: "KNOWLEDGE_CHANGED" });
   });
 
@@ -402,13 +451,25 @@ describe("captureBrandSnapshot", () => {
       hasMore: false,
     });
     await expect(
-      captureBrandSnapshot(transaction, authorizedWorkspace, 7, new Date("2026-01-02T12:00:00.000Z"), services(huge, listPageState)),
+      captureBrandSnapshot(
+        transaction,
+        authorizedWorkspace,
+        7,
+        new Date("2026-01-02T12:00:00.000Z"),
+        services(huge, listPageState),
+      ),
     ).rejects.toMatchObject({ code: "SNAPSHOT_TOO_LARGE" });
   });
 
   it("rejects an invalid capture timestamp", async () => {
     await expect(
-      captureBrandSnapshot(transaction, authorizedWorkspace, 7, new Date(Number.NaN), services(profile())),
+      captureBrandSnapshot(
+        transaction,
+        authorizedWorkspace,
+        7,
+        new Date(Number.NaN),
+        services(profile()),
+      ),
     ).rejects.toBeInstanceOf(BrandSnapshotCaptureError);
   });
 });
