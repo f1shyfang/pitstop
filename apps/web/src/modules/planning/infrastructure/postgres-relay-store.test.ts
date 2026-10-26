@@ -413,6 +413,7 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
       const [settlement] = await store.pendingSettlements(1);
       expect(settlement).toMatchObject({
         workspaceId: fixture.workspaceId,
+        initiatorId: fixture.actorId,
         requestId: fixture.requestId,
         attemptId: fixture.attemptId,
         reservationId: fixture.reservationId,
@@ -443,6 +444,170 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
         { state: "succeeded", phase: "settlement_pending" },
         { state: "succeeded", phase: "settlement_captured" },
       ]);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("updates the exact attempt when reconciliation is scheduled and preserves its operation binding", async () => {
+    const db = new PGlite();
+    const auditEvents: RelayAuditEvent[] = [];
+    try {
+      await applyMigration(db);
+      const connection = sqlConnection(db);
+      const fixture = await seedRunningSuggestion(connection);
+      const store = new PostgresRelayJobStore(
+        testDatabase(connection, auditEvents),
+        async () => "allowed",
+      );
+      const operationId = "provider-operation-r1";
+
+      await store.scheduleReconcile(
+        fixture.job,
+        operationId,
+        new Date(Date.now() + 60_000),
+      );
+      const state = await db.query<{
+        phase: string;
+        remote_operation_id: string;
+        state: string;
+      }>(
+        `SELECT a.phase,a.remote_operation_id,r.state
+           FROM planning_request_attempts a JOIN planning_requests r
+             ON r.id=a.request_id AND r.workspace_id=a.workspace_id
+          WHERE a.id=$1 AND a.workspace_id=$2`,
+        [fixture.job.attemptId, fixture.job.workspaceId],
+      );
+      expect(state.rows[0]).toEqual({
+        phase: "unknown",
+        remote_operation_id: operationId,
+        state: "failed",
+      });
+
+      const token = randomUUID();
+      await connection.query(
+        `UPDATE planning_requests SET state='running',lease_token=$2,
+                lease_expires_at=clock_timestamp()+interval '2 minutes'
+          WHERE id=$1 AND workspace_id=$3`,
+        [fixture.job.requestId, token, fixture.job.workspaceId],
+      );
+      await connection.query(
+        `UPDATE planning_request_attempts SET lease_token=$2
+          WHERE id=$1 AND workspace_id=$3`,
+        [fixture.job.attemptId, token, fixture.job.workspaceId],
+      );
+      await store.scheduleReconcile(
+        { ...fixture.job, leaseToken: token },
+        operationId,
+        new Date(Date.now() + 60_000),
+      );
+      const conflictToken = randomUUID();
+      await connection.query(
+        `UPDATE planning_requests SET state='running',lease_token=$2,
+                lease_expires_at=clock_timestamp()+interval '2 minutes'
+          WHERE id=$1 AND workspace_id=$3`,
+        [fixture.job.requestId, conflictToken, fixture.job.workspaceId],
+      );
+      await connection.query(
+        `UPDATE planning_request_attempts SET lease_token=$2
+          WHERE id=$1 AND workspace_id=$3`,
+        [fixture.job.attemptId, conflictToken, fixture.job.workspaceId],
+      );
+      const auditsBeforeConflict = auditEvents.length;
+      await store.scheduleReconcile(
+        { ...fixture.job, leaseToken: conflictToken },
+        "different-provider-operation",
+        new Date(Date.now() + 60_000),
+      );
+      expect(auditEvents).toHaveLength(auditsBeforeConflict);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("finishes a claimed settlement without candidate rediscovery and checks the persisted proof", async () => {
+    const db = new PGlite();
+    const auditEvents: RelayAuditEvent[] = [];
+    try {
+      await applyMigration(db);
+      const connection = sqlConnection(db);
+      const fixture = await seedSettlement(connection);
+      const baseDatabase = testDatabase(connection, auditEvents);
+      const store = new PostgresRelayJobStore(
+        baseDatabase,
+        async () => "allowed",
+      );
+      const [claimed] = await store.pendingSettlements(1);
+      expect(claimed?.initiatorId).toBe(fixture.actorId);
+      if (!claimed) throw new Error("Expected a claimed settlement.");
+      const originalDiscovery = baseDatabase.listSettlementCandidates;
+      baseDatabase.listSettlementCandidates = async () => {
+        throw new Error("settlement completion must use persisted proof");
+      };
+
+      const invalidProofs: RelaySettlement[] = [
+        { ...claimed, initiatorId: randomUUID() },
+        { ...claimed, requestId: randomUUID() },
+        { ...claimed, attemptId: randomUUID() },
+        { ...claimed, reservationId: "different-reservation" },
+        { ...claimed, action: "release" },
+        { ...claimed, deliveryReference: "different-delivery" },
+        { ...claimed, units: 2 },
+        { ...claimed, leaseToken: randomUUID() },
+      ];
+      for (const proof of invalidProofs) {
+        await store.finishSettlement(proof, "succeeded");
+        const unchanged = await db.query<{ state: string }>(
+          `SELECT state FROM planning_billing_settlement_outbox WHERE id=$1`,
+          [claimed.id],
+        );
+        expect(unchanged.rows[0]?.state).toBe("running");
+      }
+      await store.finishSettlement(claimed as RelaySettlement, "succeeded");
+      const outbox = await db.query<{ state: string }>(
+        `SELECT state FROM planning_billing_settlement_outbox WHERE id=$1`,
+        [claimed?.id],
+      );
+      expect(outbox.rows[0]?.state).toBe("succeeded");
+      baseDatabase.listSettlementCandidates = originalDiscovery;
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("binds a late reservation once and rejects a different reservation without an outbox row", async () => {
+    const db = new PGlite();
+    const auditEvents: RelayAuditEvent[] = [];
+    try {
+      await applyMigration(db);
+      const connection = sqlConnection(db);
+      const fixture = await seedRunningSuggestion(connection);
+      await connection.query(
+        `UPDATE planning_request_attempts SET billing_reservation_id=NULL
+          WHERE id=$1 AND workspace_id=$2 AND request_id=$3`,
+        [fixture.job.attemptId, fixture.job.workspaceId, fixture.job.requestId],
+      );
+      const store = new PostgresRelayJobStore(
+        testDatabase(connection, auditEvents),
+        async () => "allowed",
+      );
+      await store.queueSettlement(fixture.job, {
+        action: "release",
+        reservationId: "late-reservation-r1",
+        reason: "DISPATCH_NOT_STARTED",
+      });
+      await store.queueSettlement(fixture.job, {
+        action: "release",
+        reservationId: "different-reservation-r1",
+        reason: "DISPATCH_NOT_STARTED",
+      });
+      const rows = await db.query<{ reservation_id: string }>(
+        `SELECT reservation_id FROM planning_billing_settlement_outbox
+          WHERE workspace_id=$1 AND request_id=$2`,
+        [fixture.job.workspaceId, fixture.job.requestId],
+      );
+      expect(rows.rows).toEqual([{ reservation_id: "late-reservation-r1" }]);
+      expect(auditEvents).toHaveLength(1);
     } finally {
       await db.close();
     }
