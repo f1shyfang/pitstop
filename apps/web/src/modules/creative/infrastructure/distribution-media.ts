@@ -1,8 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
-import { getDb } from "@/lib/db";
-import { assertServiceCapability } from "@/lib/jobs/service";
+import { assertServiceCapability, withServiceWorkspaceMutation } from "@/lib/jobs/service";
 import type { WorkspaceId } from "@/modules/identity/domain/ids";
 import type {
   CreativePort,
@@ -518,7 +517,14 @@ export function createDistributionMediaPort(
       ) {
         throw new DistributionReadDeniedError();
       }
-      const prepared = await getDb().transaction(async (tx) => {
+      const prepared = await withServiceWorkspaceMutation(
+        context.capability,
+        {
+          workspaceId: scope.workspaceId,
+          initiatorUserId: context.workspace.initiatorUserId,
+        },
+        "member",
+        async (tx) => {
         const [row] = Array.from(
           (await tx.execute(sql`
           SELECT r.*, m.status AS media_status, m.upload_state AS media_upload_state,
@@ -573,7 +579,8 @@ export function createDistributionMediaPort(
         )
           return null;
         return row;
-      });
+      },
+      );
       if (!prepared) throw new DistributionReadDeniedError();
       const result = await input.storage.readRangeImmutable({
         workspaceId: prepared.workspace_id,
@@ -724,6 +731,7 @@ function serviceScope(
     !READ_PURPOSES.has(capability.purpose) ||
     workspace.service !== capability ||
     !UUID.test(workspace.workspaceId) ||
+    !UUID.test(workspace.initiatorUserId) ||
     !UUID.test(persistedJob.jobId) ||
     !Number.isSafeInteger(persistedJob.fence) ||
     persistedJob.fence < 1

@@ -3,8 +3,19 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it, vi } from "vitest";
 
 const dbHarness = vi.hoisted(() => ({ transaction: vi.fn() }));
+const serviceHarness = vi.hoisted(() => ({
+  withServiceWorkspaceMutation: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ getDb: () => dbHarness }));
+vi.mock("@/lib/jobs/service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/jobs/service")>();
+  return {
+    ...actual,
+    withServiceWorkspaceMutation: (...args: unknown[]) =>
+      serviceHarness.withServiceWorkspaceMutation(...args),
+  };
+});
 
 import type { Actor } from "@/lib/auth/actor";
 import type { AppTx } from "@/lib/db";
@@ -433,8 +444,18 @@ describe("Publishing CreativePort media adapter", () => {
         ? [activeRetention]
         : [],
     );
-    dbHarness.transaction.mockImplementation(
-      async (callback: (tx: AppTx) => Promise<unknown>) => callback(readTx),
+    serviceHarness.withServiceWorkspaceMutation.mockImplementation(
+      async (
+        capabilityInput: unknown,
+        job: { workspaceId: string; initiatorUserId: string },
+        required: string,
+        run: (tx: AppTx) => Promise<unknown>,
+      ) => {
+        expect(capabilityInput).toBe(capability);
+        expect(job).toEqual({ workspaceId, initiatorUserId: actorId });
+        expect(required).toBe("member");
+        return run(readTx.tx);
+      },
     );
     try {
       const reader = createDistributionMediaPort(
@@ -483,6 +504,7 @@ describe("Publishing CreativePort media adapter", () => {
       else process.env.INTERNAL_JOB_TOKEN = capToken;
       if (capScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = capScopes;
+      serviceHarness.withServiceWorkspaceMutation.mockReset();
       dbHarness.transaction.mockReset();
     }
   });
