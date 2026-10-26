@@ -72,6 +72,21 @@ type NativeConfig = {
 	postmasterStart: string;
 };
 
+function guardDeferredQuery<T>(pending: T, label: string, checkDeadline: (label: string) => void): T {
+	if ((!pending || (typeof pending !== "object" && typeof pending !== "function")) || typeof (pending as { then?: unknown }).then !== "function")
+		return pending;
+	return new Proxy(pending as object, {
+		get(target, key) {
+			const value = Reflect.get(target, key, target) as unknown;
+			if (typeof value !== "function") return value;
+			return (...args: unknown[]) => {
+				checkDeadline(`${label}.${String(key)}`);
+				return guardDeferredQuery(Reflect.apply(value, target, args), `${label}.${String(key)}`, checkDeadline);
+			};
+		},
+	}) as T;
+}
+
 function parseNativeConfig(input: {
 	url?: string;
 	databaseOid?: string;
@@ -141,6 +156,23 @@ describe("ordinary provisioning native target guard", () => {
 		expect(() => parseNativeConfig({ ...common, serverCidr: "127.0.0.1" })).toThrow();
 		expect(() => parseNativeConfig({ ...common, serverCidr: "127.0.0.1/32/32" })).toThrow();
 		expect(() => parseNativeConfig({ ...common, serverPort: "055432" })).toThrow();
+	});
+
+	it("keeps postgres query-chain methods guarded through values() and deferred await", async () => {
+		let allowed = true;
+		let dispatches = 0;
+		const query = {
+			values() { return this; },
+			then(resolve: (value: string) => unknown) { dispatches += 1; return Promise.resolve("rows").then(resolve); },
+		};
+		const checkDeadline = (label: string) => {
+			if (!allowed) throw new Error(`expired before ${label}`);
+		};
+		const guarded = guardDeferredQuery(query, "query", checkDeadline);
+		const valueQuery = guarded.values();
+		allowed = false;
+		expect(() => valueQuery.then((value) => value)).toThrow("expired before query.values.then");
+		expect(dispatches).toBe(0);
 	});
 });
 
@@ -221,9 +253,11 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			let timer: ReturnType<typeof setTimeout> | undefined;
 			try {
 				const pending = action();
+				const waitRemaining = deadline - Date.now();
+				if (waitRemaining <= 0) throw new Error(`Deadline expired while starting ${label}`);
 				const outcome = await Promise.race([
 					Promise.resolve(pending).then((value) => ({ completed: true as const, value })),
-					new Promise<{ completed: false }>((resolve) => { timer = setTimeout(() => resolve({ completed: false }), remaining); }),
+					new Promise<{ completed: false }>((resolve) => { timer = setTimeout(() => resolve({ completed: false }), waitRemaining); }),
 				]);
 				if (!outcome.completed) throw new Error(`Deadline expired while awaiting ${label}`);
 				return outcome.value;
@@ -255,19 +289,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 		}
 
 		function guardedPending<T>(pending: T, label: string): T {
-			if ((!pending || (typeof pending !== "object" && typeof pending !== "function")) || typeof (pending as { then?: unknown }).then !== "function")
-				return pending;
-			return new Proxy(pending as object, {
-				get(target, key, receiver) {
-					const value = Reflect.get(target, key, receiver) as unknown;
-					if (key === "then" && typeof value === "function")
-						return (...args: unknown[]) => {
-							remainingWork(label);
-						return Reflect.apply(value, target, args);
-						};
-					return typeof value === "function" ? value.bind(target) : value;
-				},
-			}) as T;
+			return guardDeferredQuery(pending, label, remainingWork);
 		}
 
 		function currentClient() {
@@ -605,12 +627,11 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 					tasksDrained = true;
 				} catch (error) { cleanupErrors.push(error); }
 				const fixtureHandles = [...ownedConnections].filter((handle) => handle !== admin);
-				const closeAttempts = fixtureHandles.map((handle) => {
-					try { return Promise.resolve(handle.end({ timeout: 5 })).then(() => { ownedConnections.delete(handle); }); }
-					catch (error) { return Promise.reject(error); }
-				});
 				try {
-					const closeResults = await awaitWithin(() => Promise.allSettled(closeAttempts), cleanupDeadline, "owned fixture connection closes");
+					const closeResults = await awaitWithin(() => Promise.allSettled(fixtureHandles.map((handle) => {
+						try { return Promise.resolve(handle.end({ timeout: 5 })).then(() => { ownedConnections.delete(handle); }); }
+						catch (error) { return Promise.reject(error); }
+					})), cleanupDeadline, "owned fixture connection closes");
 					for (const result of closeResults) if (result.status === "rejected") cleanupErrors.push(result.reason);
 				} catch (error) { cleanupErrors.push(error); }
 				fixtureConnectionsClosed = ![...ownedConnections].some((handle) => handle !== admin);
