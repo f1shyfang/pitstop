@@ -41,6 +41,26 @@ export type SocialConnectionEvidence = {
   authority: string;
 };
 
+/** Current-owner OAuth completion, independent of the worker-only terminal capability. */
+export type OwnerSocialConnectionEvidence = {
+  operationId: string;
+  oauthOperationId: string;
+  workspaceId: string;
+  initiatorUserId: string;
+  connectionId: string;
+  reservationId: string;
+  provider: string;
+  providerResultId: string;
+  connectionVersion: number;
+};
+export type VerifiedOwnerSocialConnection = OwnerSocialConnectionEvidence & {
+  accountId: string;
+  action: "attached" | "definite_failure" | "deleted";
+  auditId: string;
+  /** Present only when the owner transition actually queued durable follow-up work. */
+  outboxId?: string | null;
+};
+
 /**
  * The publisher must validate evidence against its persisted connection and operation state.
  * It verifies the live Publishing service purpose, persisted operation/workspace/provider
@@ -70,6 +90,14 @@ export type PublishingCapacityAuthorization = Pick<
     action: "attached" | "definite_failure" | "deleted";
     auditId: string;
   }>;
+  /** Reads/locks persisted OAuth and connection state and writes its audit/outbox on this tx. */
+  verifyAndAuditOwnerSocialConnection?(
+    tx: BillingTransaction,
+    context: WorkspaceContext,
+    input: OwnerSocialConnectionEvidence & {
+      action: "attached" | "definite_failure" | "deleted";
+    },
+  ): Promise<VerifiedOwnerSocialConnection>;
 };
 
 function rows<T>(value: unknown): T[] {
@@ -440,6 +468,126 @@ export function createPublishingCapacity(
       where id=${allocation.id} and version=${allocation.version}`);
   }
 
+  async function reconcileOwnerSocialConnectionInTransaction(
+    tx: BillingTransaction,
+    context: WorkspaceContext,
+    evidence: OwnerSocialConnectionEvidence & {
+      action: "attached" | "definite_failure" | "deleted";
+    },
+  ) {
+    if (
+      context.role !== "owner" ||
+      context.workspaceId !== evidence.workspaceId ||
+      context.actorId !== evidence.initiatorUserId
+    )
+      throw new BillingError(
+        "FORBIDDEN",
+        "Current workspace owner authority is required",
+      );
+    const scope = await auth.lockAuthorizedBillingScope(tx, context);
+    await auth.authorizeOperation(tx, context, scope.accountId);
+    if (!auth.verifyAndAuditOwnerSocialConnection)
+      throw new BillingError(
+        "CONFIGURATION_UNAVAILABLE",
+        "Publishing OAuth verification is not configured",
+        true,
+      );
+    const verified = await auth.verifyAndAuditOwnerSocialConnection(
+      tx,
+      context,
+      evidence,
+    );
+    if (
+      !verified.auditId ||
+      (verified.outboxId !== undefined &&
+        verified.outboxId !== null &&
+        !verified.outboxId) ||
+      verified.operationId !== evidence.operationId ||
+      verified.oauthOperationId !== evidence.oauthOperationId ||
+      verified.workspaceId !== evidence.workspaceId ||
+      verified.initiatorUserId !== evidence.initiatorUserId ||
+      verified.connectionId !== evidence.connectionId ||
+      verified.reservationId !== evidence.reservationId ||
+      verified.provider !== evidence.provider ||
+      verified.providerResultId !== evidence.providerResultId ||
+      verified.connectionVersion !== evidence.connectionVersion ||
+      verified.action !== evidence.action ||
+      verified.accountId !== scope.accountId
+    )
+      throw new BillingError(
+        "FORBIDDEN",
+        "OAuth result does not match its persisted operation and owner scope",
+      );
+    const connectionId = canonicalConnectionKey(
+      evidence.connectionId,
+      evidence.connectionId,
+    );
+    await readOccupancy(tx, verified.workspaceId, verified.accountId);
+    const allocation = rows<{
+      id: string;
+      workspace_id: string;
+      account_id: string;
+      state: string;
+      units: string;
+      version: number;
+    }>(
+      await tx.execute(sql`
+      select id,workspace_id,account_id,state,units::text,version
+      from billing_resource_allocations
+      where id=${verified.reservationId} and domain=${DOMAIN}
+        and resource_id=${connectionId} and meter=${METER} for update`),
+    )[0];
+    if (
+      !allocation ||
+      allocation.workspace_id !== verified.workspaceId ||
+      allocation.account_id !== verified.accountId ||
+      allocation.units !== "1"
+    )
+      throw new BillingError(
+        "RECONCILIATION_PENDING",
+        "OAuth result has no matching connection reservation",
+        true,
+      );
+    const target =
+      evidence.action === "attached"
+        ? "live"
+        : evidence.action === "deleted"
+          ? "deleted"
+          : "failed";
+    if (allocation.state === target) return;
+    if (allocation.state !== "pending" && allocation.state !== "live")
+      throw new BillingError(
+        "RECONCILIATION_PENDING",
+        "Connection allocation needs explicit reconciliation",
+        true,
+      );
+    if (evidence.action === "attached") {
+      if (allocation.state === "pending") {
+        await tx.execute(
+          sql`update billing_occupancy set reserved=reserved-1,used=used+1,version=version+1 where workspace_id=${verified.workspaceId} and meter=${METER}`,
+        );
+        await tx.execute(
+          sql`update billing_resource_allocations set state='live',version=version+1,updated_at=now() where id=${allocation.id} and version=${allocation.version}`,
+        );
+      }
+      return;
+    }
+    if (evidence.action === "definite_failure" && allocation.state === "live")
+      throw new BillingError(
+        "RECONCILIATION_PENDING",
+        "A live connection cannot be released as a creation failure",
+        true,
+      );
+    await tx.execute(
+      evidence.action === "deleted" && allocation.state === "live"
+        ? sql`update billing_occupancy set used=used-1,version=version+1 where workspace_id=${verified.workspaceId} and meter=${METER}`
+        : sql`update billing_occupancy set reserved=reserved-1,version=version+1 where workspace_id=${verified.workspaceId} and meter=${METER}`,
+    );
+    await tx.execute(
+      sql`update billing_resource_allocations set state=${target},version=version+1,updated_at=now() where id=${allocation.id} and version=${allocation.version}`,
+    );
+  }
+
   return {
     requirePublishingEntitlementInTransaction,
     reserveSocialConnectionInTransaction,
@@ -464,6 +612,33 @@ export function createPublishingCapacity(
       evidence: SocialConnectionEvidence,
     ): Promise<void> =>
       reconcileSocialConnectionInTransaction(tx, {
+        ...evidence,
+        action: "deleted",
+      }),
+    confirmOwnerSocialConnectionInTransaction: (
+      tx: BillingTransaction,
+      context: WorkspaceContext,
+      evidence: OwnerSocialConnectionEvidence,
+    ) =>
+      reconcileOwnerSocialConnectionInTransaction(tx, context, {
+        ...evidence,
+        action: "attached",
+      }),
+    failOwnerSocialConnectionInTransaction: (
+      tx: BillingTransaction,
+      context: WorkspaceContext,
+      evidence: OwnerSocialConnectionEvidence,
+    ) =>
+      reconcileOwnerSocialConnectionInTransaction(tx, context, {
+        ...evidence,
+        action: "definite_failure",
+      }),
+    releaseOwnerSocialConnectionInTransaction: (
+      tx: BillingTransaction,
+      context: WorkspaceContext,
+      evidence: OwnerSocialConnectionEvidence,
+    ) =>
+      reconcileOwnerSocialConnectionInTransaction(tx, context, {
         ...evidence,
         action: "deleted",
       }),
