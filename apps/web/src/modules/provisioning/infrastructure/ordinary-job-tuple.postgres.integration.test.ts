@@ -215,6 +215,23 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			}
 		}
 
+		async function awaitWithin<T>(action: () => Promise<T>, deadline: number, label: string): Promise<T> {
+			const remaining = deadline - Date.now();
+			if (remaining <= 0) throw new Error(`Deadline expired before ${label}`);
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			try {
+				const pending = action();
+				const outcome = await Promise.race([
+					Promise.resolve(pending).then((value) => ({ completed: true as const, value })),
+					new Promise<{ completed: false }>((resolve) => { timer = setTimeout(() => resolve({ completed: false }), remaining); }),
+				]);
+				if (!outcome.completed) throw new Error(`Deadline expired while awaiting ${label}`);
+				return outcome.value;
+			} finally {
+				if (timer) clearTimeout(timer);
+			}
+		}
+
 		function guardedSql<T extends (...args: any[]) => any>(sqlClient: T): T {
 			return new Proxy(sqlClient, {
 				apply(target, thisArg, args) {
@@ -575,10 +592,6 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 		afterAll(async () => {
 			const cleanupErrors: unknown[] = [];
 			cleanupDeadline = Date.now() + 20_000;
-			const close = async (action: () => Promise<unknown>) => {
-				if (Date.now() >= cleanupDeadline) throw new Error("Native cleanup deadline expired before next operation");
-				await action();
-			};
 			let tasksDrained = false;
 			let fixtureConnectionsClosed = false;
 			try {
@@ -588,16 +601,18 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			} finally {
 				for (const release of barrierReleases) release();
 				try {
-					await drainWithin(ownedTasks, cleanupDeadline, "owned native tasks");
+					await drainWithin(ownedTasks, cleanupDeadline - 5_000, "owned native tasks before reserved connection-close window");
 					tasksDrained = true;
 				} catch (error) { cleanupErrors.push(error); }
-				for (const handle of [...ownedConnections]) {
-					if (handle === admin) continue;
-					try {
-						await close(() => handle.end({ timeout: 5 }));
-						ownedConnections.delete(handle);
-					} catch (error) { cleanupErrors.push(error); }
-				}
+				const fixtureHandles = [...ownedConnections].filter((handle) => handle !== admin);
+				const closeAttempts = fixtureHandles.map((handle) => {
+					try { return Promise.resolve(handle.end({ timeout: 5 })).then(() => { ownedConnections.delete(handle); }); }
+					catch (error) { return Promise.reject(error); }
+				});
+				try {
+					const closeResults = await awaitWithin(() => Promise.allSettled(closeAttempts), cleanupDeadline, "owned fixture connection closes");
+					for (const result of closeResults) if (result.status === "rejected") cleanupErrors.push(result.reason);
+				} catch (error) { cleanupErrors.push(error); }
 				fixtureConnectionsClosed = ![...ownedConnections].some((handle) => handle !== admin);
 				if (!tasksDrained && fixtureConnectionsClosed) {
 					try {
@@ -607,14 +622,14 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				}
 				if (tasksDrained && fixtureConnectionsClosed && admin && schemaCreated) {
 					try {
-						await close(() => verifyAdminStillOwned());
-						await close(() => admin!.unsafe(`drop schema "${testSchema}" cascade`));
+						await awaitWithin(() => verifyAdminStillOwned(), cleanupDeadline, "native admin ownership verification");
+						await awaitWithin(() => admin!.unsafe(`drop schema "${testSchema}" cascade`), cleanupDeadline, "owned schema drop");
 						schemaCreated = false;
 					} catch (error) { cleanupErrors.push(error); }
 				}
 				if (admin) {
 					try {
-						await close(() => admin!.end({ timeout: 5 }));
+						await awaitWithin(() => admin!.end({ timeout: 5 }), cleanupDeadline, "owned admin connection close");
 						ownedConnections.delete(admin);
 					} catch (error) { cleanupErrors.push(error); }
 				}
@@ -1265,12 +1280,13 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const wholeBaseline = await snapshotProvisioningState();
 			const result = { authorizationRef: "rollback-auth", expiresAt: new Date(Date.now() + 86_400_000).toISOString(), evidenceRef: "rollback-evidence" };
 			const identityError = "Provisioning job identity is no longer valid";
+			const membershipError = "Resource not found.";
 			const supersededError = "Provisioning job lease has been superseded";
 			const malformed: Array<{ job: unknown; message: string }> = [
 				{ job: { ...job, id: "not-a-uuid" }, message: identityError },
 				{ job: { ...job, workspaceId: secondWorkspaceId }, message: identityError },
 				{ job: { ...job, orderId: newId() }, message: identityError },
-				{ job: { ...job, initiatorUserId: newId() }, message: identityError },
+				{ job: { ...job, initiatorUserId: newId() }, message: membershipError },
 				{ job: { ...job, operationId: newId() }, message: identityError },
 				{ job: { ...job, eventId: newId() }, message: identityError },
 				{ job: { ...job, kind: "payment.cancel_or_refund" }, message: identityError },
