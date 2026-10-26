@@ -1,8 +1,6 @@
 # Intelligence integration contracts requested
 
-Status: implementation dependency request, not an activation claim. Current
-production composition keeps research unavailable until the contracts below are
-implemented and bound by the owning domains.
+Status: partial source binding checkpoint; no paid execution or Planning invalidation is accepted as complete. Billing has a real quote/reservation and same-AppTx worker adapter wired. The source/provider and non-dispatch gaps below remain blocked.
 
 ## Billing: provider research reservation and usage settlement
 
@@ -31,13 +29,33 @@ exports `IntelligenceBillingPort` with these caller-transaction methods:
   "verified_not_dispatched")`. Unknown remains unresolved and is never treated
   as free or refunded.
 
-Billing should provide the research-specific quote/catalog mapping and trusted
-usage-reference lookup for the supported `meta_ad_library` and `tavily`
-providers. There is no Intelligence quote ID, research price, unit count, or
-creative-credit assumption today. Ordinary workspace CRUD does not depend on
-Billing. Research submission and worker dispatch remain disabled until the
-owner supplies this binding; setting environment readiness flags is
-insufficient.
+The concrete Billing API at the inspected integration pin is
+`createResearchBillingAdapter` / `createServiceResearchBillingAdapter` plus
+Billing Identity authorization and service-context factories. Intelligence now
+calls its approved `intelligence.research` quote/catalog reserve in the
+caller-owned AppTx and wires worker capture/reconcile to the verified service
+capability. The repository writes an immutable settlement proof with the
+fenced result batch and reloads it through the resolver in the supplied AppTx.
+No catalog price, units, provider usage, or credential values are inferred.
+
+The current Billing resolver contract has an upstream mismatch: it requires
+`providerRequestId`, `leaseToken`, and UUID `evidenceId` on all outcomes,
+including `verified_not_dispatched`. Genuine pre-dispatch work has no provider
+request ID or claimed lease. It also requires providerRequestId to equal the
+usageReference for settlement. The minimum correction is a discriminated
+outcome proof: billable carries independently verified provider request and
+usage references plus a persisted batch and fence; stale/cancelled
+zero-capture carries the exact terminal job/generation proof; not-dispatched
+carries reservation/job and durable pre-dispatch status while allowing absent
+request/lease fields; unknown forbids capture and release. Request correlation
+must remain distinct from usage reference.
+
+The Meta/Tavily adapters currently return no `billingUsageReference`, so
+positive capture remains unavailable/unknown even with the real quote binding.
+The existing producer protects against fabricated usage: it never treats
+Tavily `request_id` as a meter. Research reservation attempts fail closed if
+there is no approved catalog action/quote. Ordinary workspace CRUD does not
+depend on Billing. No paid/live research acceptance is claimed.
 
 ## Planning: correction and redaction invalidation consumer
 
@@ -56,11 +74,17 @@ partially accepting or acknowledging it. Planning must define how accepted
 claims are revoked, drafts are cancelled, and generation fences reject stale
 events.
 
-Planning should publish the destination-specific adapter and specify its
-generation/claim invalidation semantics. Until then, pending outbox work remains
-durable and is reported as pending; it is never counted as delivered. Public
-Meta/Tavily discovery is not blocked only because this private-claim consumer is
-absent.
+Planning source at the root integration pin
+`8ebb082bd36b2afc8c05270ae981445c58bdb7a9` exposes no destination-specific
+consumer. Its current ports omit invalidation; the Identity runtime returns
+null from `createVerifiedSnapshot` and marks approval verification
+unavailable. No Planning persistence path for evidence/insight invalidation
+was found. The exact needed producer is
+`deliver(tx,event) -> { receiptId, appliedGeneration }`, atomically accept or
+revoke affected claims, cancel dependent drafts, and reject stale events using
+the generation fence. Until it is supplied, pending outbox work stays durable
+and is never counted as delivered. Public Meta/Tavily source discovery and
+ordinary CRUD remain independent of this private-claim consumer.
 
 ## Performance/privacy boundary
 

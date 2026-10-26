@@ -51,6 +51,17 @@ CREATE TABLE intelligence_research_job_inputs (
 CREATE TABLE intelligence_research_batches (
  workspace_id uuid NOT NULL,id uuid NOT NULL DEFAULT gen_random_uuid(),job_id uuid NOT NULL,outcome varchar(16) NOT NULL CHECK(outcome IN ('succeeded','partial')),received_at timestamptz NOT NULL DEFAULT now(),returned_count integer NOT NULL CHECK(returned_count BETWEEN 0 AND 100),inserted_count integer NOT NULL CHECK(inserted_count BETWEEN 0 AND 100),incomplete_reason varchar(64),PRIMARY KEY(workspace_id,id),UNIQUE(workspace_id,job_id),FOREIGN KEY(workspace_id,job_id) REFERENCES intelligence_research_jobs(workspace_id,id)
 );
+CREATE TABLE intelligence_research_settlement_evidence (
+ workspace_id uuid NOT NULL, id uuid NOT NULL DEFAULT gen_random_uuid(), job_id uuid NOT NULL, reservation_id uuid NOT NULL,
+ batch_id uuid NOT NULL, catalog_action varchar(48) NOT NULL CHECK(catalog_action='intelligence.research'),
+ provider varchar(48) NOT NULL, purpose varchar(32) NOT NULL, config_revision varchar(128) NOT NULL,
+ generation integer NOT NULL CHECK(generation>0), fence_token uuid NOT NULL, fence_version integer NOT NULL CHECK(fence_version>0),
+ provider_request_id varchar(256), usage_reference varchar(256), outcome varchar(16) NOT NULL CHECK(outcome IN ('billable','unknown')),
+ created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(workspace_id,id), UNIQUE(workspace_id,job_id), UNIQUE(reservation_id),
+ FOREIGN KEY(workspace_id,job_id) REFERENCES intelligence_research_jobs(workspace_id,id),
+ FOREIGN KEY(workspace_id,batch_id) REFERENCES intelligence_research_batches(workspace_id,id),
+ CHECK(outcome<>'billable' OR (provider_request_id IS NOT NULL AND usage_reference IS NOT NULL AND provider_request_id=usage_reference))
+);
 CREATE TABLE intelligence_batch_observations (
  workspace_id uuid NOT NULL,batch_id uuid NOT NULL,evidence_id uuid NOT NULL,revision integer NOT NULL,target_type varchar(16) NOT NULL,target_id uuid NOT NULL,competitor_id uuid,target_version integer NOT NULL CHECK(target_version>0),captured_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(workspace_id,batch_id,evidence_id,revision,target_type,target_id,target_version),FOREIGN KEY(workspace_id,batch_id) REFERENCES intelligence_research_batches(workspace_id,id),FOREIGN KEY(workspace_id,evidence_id,revision) REFERENCES intelligence_evidence_revisions(workspace_id,evidence_id,revision),FOREIGN KEY(workspace_id,competitor_id) REFERENCES intelligence_competitors(workspace_id,id),CHECK((target_type='competitor' AND competitor_id=target_id) OR (target_type<>'competitor' AND competitor_id IS NULL))
 );

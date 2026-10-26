@@ -1,9 +1,6 @@
 # Intelligence implementation evidence
 
-Status: implementation checkpoint for independent closure review. Requested
-and accepted implementation route: `gpt-6-luna`, high. Backend identity and
-settings are not independently introspectable; this records the requested
-route only.
+Status: draft implementation checkpoint for fresh independent source review. The earlier baseline review/source closure is recorded below; this exact Billing binding and its proof schema are new and outside that review. Requested and accepted implementation route: `gpt-6-luna`, high. Backend identity and settings are not independently introspectable; this records the requested route only. No tests were run for this draft.
 
 ## Implemented scope
 
@@ -36,6 +33,15 @@ route only.
   workspace APIs. The exported `AudienceClient({ notify })` is a draftable,
   atomic set editor for Planning integration. No Strategy/global app-shell
   source was edited.
+- Billing Research uses the actual approved-action quote/reserve factory in the
+  caller's AppTx and a per-job worker adapter with Identity's verified service
+  context and request capability. A new immutable proof row is written by the
+  fenced batch commit before the active lease clears; the resolver reloads the
+  proof and exact job/generation/config/fence facts in Billing's supplied AppTx.
+  Providers still return no verified usage reference, so settlement remains
+  unknown and no capture is claimed.
+- `safeHttpUrl` strips case-insensitive credential query parameters
+  before a provider observation URL is persisted, with a synthetic regression.
 - Worker CLI is package-script runnable with Node's React server condition;
   `server-only` is declared directly because the CLI's production graph imports
   the shared Identity service module rather than Next's server-only shim.
@@ -43,9 +49,11 @@ route only.
   A producer-returned `billable: false` is rejected before enqueue and the
   caller transaction rolls back. No free Meta tier or price is inferred.
 
-## Verification run
+## Historical verification run
 
-Commands and results from the isolated Identity integration worktree and
+The results below predate the attributed root-native report in the final source
+checkpoint section and are historical evidence. Commands and results from the
+isolated Identity integration worktree and
 single-session PGlite 18.6 test service:
 
 - The latest writer PGlite run for Intelligence database integration,
@@ -104,34 +112,75 @@ earlier `pnpm typecheck` attempt without `DATABASE_URL` failed at Next route
 type generation; the successful command above supplied a non-contacted
 placeholder URL.
 
-## Review dispositions and remaining integration boundaries
+## Current source checkpoint and remaining integration boundaries
 
-Writer dispositions for `INT-CODE-01` through `INT-CODE-07` are in
-`reviews/code-dispositions.md`. Fresh independent closure review is pending;
-this document does not claim review approval or full launch readiness.
+The remote Intelligence branch baseline included source closure for
+INT-CODE-01 through INT-CODE-07 at `089092772ec8228ff3976797fb5d10d0ed59c05c`.
+Root's attributed native report is scoped to domain source
+`04c8db7f09d8a590d14e3bbec358d55d7609ebca` plus Identity `a6cec99`,
+canonical 0004, PostgreSQL 18.6, and fresh database
+`slowlane_test_intelligence_04c8db7`. Root reported two files / two tests
+passed (`database.integration.test.ts` and `bound-routes.integration.test.ts`),
+including the first bound POST returning 201, membership transactions,
+replay/body conflict, member mutation denial, audit and worker checks. This is
+attributed root evidence, not a run by this writer. The prior first-POST 500
+was not reproduced at that exact scope; no cause is inferred. The review
+records source findings closed and that native result only at its reported
+exact pins.
 
-- Billing has no bound Intelligence research quote/catalog or trusted lookup
-  for verified Meta/Tavily billable usage references. The default production
-  Billing adapter remains unavailable; no paid research dispatch is enabled.
-- No production Planning same-`AppTx` invalidation consumer is registered.
-  Public source discovery and ordinary CRUD do not depend on that private-claim
-  consumer, but copied private claims cannot be shared until its correction,
-  redaction, receipt and generation-fence contract is bound.
-- Meta access eligibility/version/coverage and credentials, Meta page mappings,
-  Tavily credentials, verified usage receipts and synthesis provider remain
-  unconfigured. No live provider calls or results are claimed.
-- Identity foundation and root migration journal/snapshot integration remain
-  subject to their owning review. Native concurrent DB tests, production build,
-  and real browser Clerk session tests remain unverified.
-- `contract-requests.md` records the exact missing Billing and Planning
-  interfaces and the current Audience API/client contract for Planning.
-- Root migration validation: register the single canonical
-  `apps/web/drizzle/0004_intelligence.sql` payload after Identity `0002` in the
-  root-owned journal/snapshot. The implementation-plan path
-  `infrastructure/migrations/0004_intelligence.sql` is historical; no duplicate
-  payload or fabricated journal metadata remains. Bound-route validation needs
-  a fresh empty disposable PostgreSQL database; the database integration test
-  instead uses an isolated schema with test-only parent fixtures. Both require
-  explicit `TEST_DATABASE_URL` and `INTELLIGENCE_TEST_DATABASE_CONFIRMED=1`;
-  bound-route validation also sets `DATABASE_URL` to that same disposable
-  target and `APP_ORIGIN=https://local.test`.
+This draft adds a real Billing Research factory binding: request-time
+reservation uses Billing's approved `intelligence.research` quote/catalog path
+on the caller-supplied AppTx; worker settlement uses Billing's service Research
+adapter with the already verified `intelligence.jobs.run` capability and
+persisted Intelligence proof written in the fenced batch transaction before
+the job clears its active lease. The proof binds operation, workspace,
+initiator, job, provider, purpose, config revision, generation, fence
+token/version, batch, provider request correlation and the distinct
+provider-supplied `billingUsageReference` field. Billing re-resolves it on
+the same transaction. Tavily `request_id` is never substituted for a usage
+reference. Current Meta/Tavily adapters supply no verified billing references,
+so positive capture remains unknown/unavailable; no live call or paid
+settlement is claimed.
+
+The existing Billing adapter still requires a nonempty `providerRequestId`,
+lease token, and UUID evidence ID before interpreting every outcome. Its
+non-dispatch path therefore cannot currently accept genuine pre-dispatch proof
+when no provider request or active lease exists. The Intelligence resolver
+fails closed for that intent. The minimal upstream contract proposal is a
+discriminated proof: `billable` requires trusted provider request ID, distinct
+usage reference, persisted batch, and active-lease fence; `zero_capture` needs
+verified stale/cancelled persisted facts; `not_dispatched` may omit provider
+request ID and lease token but must bind the reservation/job and durable
+pre-dispatch state; `unknown` can never capture or release. Billing must not
+force usage reference equality with provider request correlation. Until Billing
+accepts those distinct outcomes, no proof is fabricated and stranded ambiguous
+reservations remain unknown.
+
+Planning source inspection at root integration
+`8ebb082bd36b2afc8c05270ae981445c58bdb7a9` found no Intelligence
+invalidation consumer export. Planning `application/ports.ts` has audience,
+account, calendar, brand, media and entitlement ports only; its
+`infrastructure/identity-runtime.ts` uses IntelligenceRepository only for
+audiences, with `createVerifiedSnapshot` returning null and approval
+verification unavailable. No Planning repository contains evidence/insight
+invalidation. The required `deliver(tx,event) -> { receiptId, appliedGeneration }`
+producer is still upstream blocked. It must accept/revoke/cancel in the same
+AppTx, be idempotent on event ID, and apply a monotonic generation fence before
+Intelligence can acknowledge outbox delivery.
+
+Public source discovery and ordinary CRUD remain independent of Performance
+consent. Meta credentials/version/rights/country/page mappings, Tavily
+credentials, provider-reported usage references, analysis synthesis and
+scheduler configuration are not supplied. No provider credentials, live calls,
+paid effects, tests, native DB work, or builds were run for this checkpoint.
+
+Unrun commands for the draft snapshot:
+
+- `pnpm exec vitest run src/modules/intelligence/infrastructure/providers/providers.test.ts`
+- `pnpm exec vitest run src/modules/intelligence/infrastructure/database.integration.test.ts src/modules/intelligence/infrastructure/bound-routes.integration.test.ts`
+- `pnpm --filter @repo/web typecheck`
+
+The test runner was unavailable in the cloud execution environment. Root owns
+heavy tests and native verification. The canonical
+`apps/web/drizzle/0004_intelligence.sql` payload remains the single 0004
+source; root owns journal/snapshot registration.

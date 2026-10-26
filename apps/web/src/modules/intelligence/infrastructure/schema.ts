@@ -588,3 +588,47 @@ export const intelligenceInvalidationOutbox = pgTable(
     }),
   ],
 );
+
+export const intelligenceResearchSettlementEvidence = pgTable(
+  "intelligence_research_settlement_evidence",
+  {
+    id: uuid("id").defaultRandom().notNull(),
+    workspaceId: tenantId(),
+    jobId: uuid("job_id").notNull(),
+    reservationId: uuid("reservation_id").notNull(),
+    batchId: uuid("batch_id").notNull(),
+    catalogAction: varchar("catalog_action", { length: 48 }).notNull(),
+    provider: varchar("provider", { length: 48 }).notNull(),
+    purpose: varchar("purpose", { length: 32 }).notNull(),
+    configRevision: varchar("config_revision", { length: 128 }).notNull(),
+    generation: integer("generation").notNull(),
+    fenceToken: uuid("fence_token").notNull(),
+    fenceVersion: integer("fence_version").notNull(),
+    providerRequestId: varchar("provider_request_id", { length: 256 }),
+    usageReference: varchar("usage_reference", { length: 256 }),
+    outcome: varchar("outcome", { length: 16 }).notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.id] }),
+    uniqueIndex("intelligence_research_settlement_job_uq").on(t.workspaceId, t.jobId),
+    uniqueIndex("intelligence_research_settlement_reservation_uq").on(t.reservationId),
+    foreignKey({
+      columns: [t.workspaceId, t.jobId],
+      foreignColumns: [intelligenceResearchJobs.workspaceId, intelligenceResearchJobs.id],
+      name: "intelligence_research_settlement_job_fk",
+    }),
+    foreignKey({
+      columns: [t.workspaceId, t.batchId],
+      foreignColumns: [intelligenceResearchBatches.workspaceId, intelligenceResearchBatches.id],
+      name: "intelligence_research_settlement_batch_fk",
+    }),
+    check("intelligence_research_settlement_action_ck", sql`${t.catalogAction}='intelligence.research'`),
+    check("intelligence_research_settlement_outcome_ck", sql`${t.outcome} in ('billable','unknown')`),
+    check("intelligence_research_settlement_generation_ck", sql`${t.generation}>0 and ${t.fenceVersion}>0`),
+    check(
+      "intelligence_research_settlement_usage_ck",
+      sql`${t.outcome}<>'billable' or (${t.providerRequestId} is not null and ${t.usageReference} is not null and ${t.providerRequestId}=${t.usageReference})`,
+    ),
+  ],
+);

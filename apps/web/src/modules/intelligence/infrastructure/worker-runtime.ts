@@ -1,9 +1,12 @@
 import "server-only";
 import { appendAudit } from "@/lib/audit";
 import { type AppTx, getDb } from "@/lib/db";
+import type { ServiceCapability, ServiceWorkspaceContext } from "@/lib/jobs/service";
+import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
+import { createBillingIdentityAuthorization, createBillingIdentityServiceContextResolver } from "@/modules/billing/infrastructure/identity-runtime";
+import { createServiceResearchBillingAdapter } from "@/modules/billing/infrastructure/research-billing-adapter";
 import {
   requireServiceCapability,
-  type ServiceCapability,
   serviceCapabilityForCli,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
@@ -11,6 +14,7 @@ import type {
   IntelligenceBillingPort,
   ResearchType,
 } from "../application/research";
+import { resolveIntelligenceResearchBillingEvidence } from "./research-billing-evidence";
 import {
   createResearchWorker,
   type IntelligenceInvalidationConsumer,
@@ -34,9 +38,17 @@ const repository = new IntelligenceRepository(async () => {
   throw new Error("worker_requires_trusted_service_transaction");
 });
 
-function getBillingPort(): IntelligenceBillingPort | null {
-  // No shared Billing implementation is available in this integration checkpoint.
-  return null;
+function getBillingPort(
+  serviceContext: ServiceWorkspaceContext,
+  capability: ServiceCapability,
+): IntelligenceBillingPort {
+  return createServiceResearchBillingAdapter<AppTx & BillingTransaction>({
+    authorization: createBillingIdentityAuthorization(),
+    serviceContext,
+    resolveServiceContext: createBillingIdentityServiceContextResolver(),
+    resolveResearchBillingEvidence: resolveIntelligenceResearchBillingEvidence,
+    serviceCapability: () => capability,
+  }) as unknown as IntelligenceBillingPort;
 }
 function getPrivacyConsumer(): IntelligenceInvalidationConsumer | null {
   // No destination consumer is registered to acknowledge source invalidations.
@@ -100,7 +112,6 @@ function runWithCapability(
   return runWorker(
     {
       async runAuthorized(options) {
-        const billing = getBillingPort();
         const consumer = getPrivacyConsumer();
         const schedulerEnabled =
           process.env.INTELLIGENCE_RUNNER_ENABLED === "true";
@@ -111,7 +122,7 @@ function runWithCapability(
           ),
         );
         const lifecycle = createResearchWorker({
-          billing,
+          billing: null,
           consumers: consumer ?? {
             async deliver() {
               throw new IntelligenceError(
@@ -289,10 +300,10 @@ function runWithCapability(
               options.maxOutbox > 0 && outbox.length >= options.maxOutbox,
           };
         // Environment flags cannot stand in for reserve/capture/reconcile or a real consumer.
-        if (!billing || !schedulerEnabled)
+        if (!schedulerEnabled)
           throw new IntelligenceError(
             "unavailable",
-            "research_execution_dependencies_unavailable",
+            "research_scheduler_not_configured",
           );
 
         let jobsClaimed = 0;
@@ -345,7 +356,16 @@ function runWithCapability(
                     "unavailable",
                     "billing_reservation_missing",
                   );
-                return lifecycle.captureAndCommit({
+                const settlement = createResearchWorker({
+                  billing: getBillingPort(context, capability),
+                  consumers: consumer ?? {
+                    async deliver() {
+                      throw new IntelligenceError("unavailable", "invalidation_consumer_not_configured");
+                    },
+                  },
+                  providerPorts: { discover: lifecycle.discover },
+                });
+                return settlement.captureAndCommit({
                   tx: tx as unknown as AppTxExecutor,
                   reservationId: claim.reservationId,
                   usageReferences: verifiedUsageReferences,
@@ -417,7 +437,16 @@ function runWithCapability(
                     "unavailable",
                     "billing_reservation_missing",
                   );
-                await lifecycle.reconcileFailure({
+                const settlement = createResearchWorker({
+                  billing: getBillingPort(context, capability),
+                  consumers: consumer ?? {
+                    async deliver() {
+                      throw new IntelligenceError("unavailable", "invalidation_consumer_not_configured");
+                    },
+                  },
+                  providerPorts: { discover: lifecycle.discover },
+                });
+                await settlement.reconcileFailure({
                   tx: tx as unknown as AppTxExecutor,
                   reservationId: claim.reservationId,
                   markFailed: async (billingState) => {

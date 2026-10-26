@@ -59,5 +59,9 @@ export function safeHttpUrl(value: unknown): string {
   const u = new URL(value);
   if (!["http:", "https:"].includes(u.protocol) || u.username || u.password)
     throw new IntelligenceError("validation", "provider_invalid_url");
+  const credentialParameter =
+    /(?:access[_-]?token|api[_-]?key|apikey|authorization|auth|client[_-]?secret|password|secret|signature|credential|token|^sig$)/iu;
+  for (const name of [...u.searchParams.keys()])
+    if (credentialParameter.test(name)) u.searchParams.delete(name);
   return u.toString();
 }

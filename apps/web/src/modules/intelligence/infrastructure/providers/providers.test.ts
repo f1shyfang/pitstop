@@ -28,7 +28,7 @@ describe("Tavily HTTP adapter contract", () => {
             results: [
               {
                 title: "Example source",
-                url: "https://example.org/article",
+                url: "https://example.org/article?ACCESS_TOKEN=synthetic-secret&utm_source=test",
                 content: "Quoted source excerpt",
                 score: 0.99,
               },
@@ -69,7 +69,9 @@ describe("Tavily HTTP adapter contract", () => {
       title: "Example source",
       observedAt: null,
       excerpt: "Quoted source excerpt",
+      url: "https://example.org/article?utm_source=test",
     });
+    expect(result.observations[0]?.url).not.toContain("synthetic-secret");
   });
   it("fails closed without credentials", async () => {
     await expect(searchSources("Acme", {})).rejects.toThrow(

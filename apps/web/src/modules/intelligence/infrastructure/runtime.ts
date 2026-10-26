@@ -4,11 +4,16 @@ import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import type { IntelligenceRuntime } from "../presentation/handlers";
+import type { IntelligenceBillingPort } from "../application/research";
 import {
   type AppTxExecutor,
   IntelligenceRepository,
 } from "./drizzle-repository";
 import { researchProviderConfigRevision } from "./provider-config";
+import { createBillingIdentityAuthorization, createBillingIdentityContextResolver } from "@/modules/billing/infrastructure/identity-runtime";
+import { createResearchBillingAdapter } from "@/modules/billing/infrastructure/research-billing-adapter";
+import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
+import { resolveIntelligenceResearchBillingEvidence } from "./research-billing-evidence";
 
 registerAuditActions("intelligence", {
   "competitor.created": {
@@ -81,8 +86,22 @@ registerAuditActions("intelligence", {
   },
 });
 
+/** Bind the approved Billing quote/reservation port to the request's supplied AppTx. */
+function getBillingPort(): IntelligenceBillingPort | null {
+  try {
+    return createResearchBillingAdapter<AppTx & BillingTransaction>({
+      authorization: createBillingIdentityAuthorization(),
+      currentContext: createBillingIdentityContextResolver(),
+      resolveResearchBillingEvidence: resolveIntelligenceResearchBillingEvidence,
+    }) as unknown as IntelligenceBillingPort;
+  } catch {
+    return null;
+  }
+}
+
 /** Production composition uses Identity's verified actor, workspace fence, and transaction. */
 export function getIntelligenceRuntime(): IntelligenceRuntime | null {
+  const billing = getBillingPort();
   const repository = new IntelligenceRepository(async (workspaceId, run) => {
     const actor = await requireActor();
     return withWorkspaceMutation(actor, workspaceId, "owner", (tx) =>
@@ -111,6 +130,7 @@ export function getIntelligenceRuntime(): IntelligenceRuntime | null {
     },
     guardMutation,
     repository,
+    billing,
     researchConfigRevision: researchProviderConfigRevision,
     idempotencySecret: process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY,
     config: {
@@ -129,7 +149,7 @@ export function getIntelligenceRuntime(): IntelligenceRuntime | null {
             .map((scope) => scope.trim())
             .includes("intelligence.jobs.run"),
       ),
-      billingReady: false,
+      billingReady: Boolean(billing),
       privacyReady: false,
       maxCompetitors: 10,
     },

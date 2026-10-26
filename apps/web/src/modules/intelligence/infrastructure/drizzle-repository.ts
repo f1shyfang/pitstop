@@ -1052,11 +1052,16 @@ export class IntelligenceRepository
       id: string;
       generation: number;
       state: string;
+      requested_by: string;
+      provider: string;
+      type: ResearchType;
+      billing_reference: string | null;
+      attempt: number;
       input_refs: Array<{ id?: string; version?: number; query?: string }>;
       config_revision: string;
     }>(
       tx,
-      sql`SELECT id,generation,state,input_refs,config_revision FROM intelligence_research_jobs WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>now() FOR UPDATE`,
+      sql`SELECT id,generation,state,requested_by,provider,type,billing_reference,attempt,input_refs,config_revision FROM intelligence_research_jobs WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>now() FOR UPDATE`,
     );
     const [state] = await rows<{ generation: number }>(
       tx,
@@ -1225,6 +1230,33 @@ export class IntelligenceRepository
     const finishedState: "partial" | "succeeded" = partial
       ? "partial"
       : "succeeded";
+    const usageReferences = [
+      ...new Set(
+        input.results
+          .map((entry) => entry.result.billingUsageReference)
+          .filter((value): value is string => Boolean(value)),
+      ),
+    ];
+    if (!job.billing_reference)
+      throw new IntelligenceError("unavailable", "billing_reservation_missing");
+    const usageReference = usageReferences.length === 1 ? usageReferences[0] : null;
+    const settlementOutcome =
+      usageReference && requestId === usageReference ? "billable" : "unknown";
+    const [settlementProof] = await rows<{ id: string }>(
+      tx,
+      sql`INSERT INTO intelligence_research_settlement_evidence(
+        workspace_id,job_id,reservation_id,batch_id,catalog_action,provider,purpose,
+        config_revision,generation,fence_token,fence_version,provider_request_id,
+        usage_reference,outcome
+      ) VALUES (
+        ${input.workspaceId}::uuid,${input.jobId}::uuid,${job.billing_reference}::uuid,
+        ${batch.id}::uuid,'intelligence.research',${job.provider},${job.type},
+        ${job.config_revision},${job.generation},${input.fencingToken}::uuid,
+        ${job.attempt},${requestId},${usageReference},${settlementOutcome}
+      ) RETURNING id`,
+    );
+    if (!settlementProof)
+      throw new IntelligenceError("unavailable", "billing_evidence_not_persisted");
     await tx.execute(
       sql`UPDATE intelligence_research_jobs SET state=${finishedState},finished_at=now(),lease_until=NULL,fencing_token=NULL,billing_state=${input.billingState ?? "unknown"},provider_request_id=${requestId},safe_reason=${partial ? (truncated ? "observation_limit" : "provider_partial") : null} WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND fencing_token=${input.fencingToken}::uuid AND state='running'`,
     );
