@@ -238,6 +238,7 @@ let nativeCaseSuccesses = 0;
 let nativeCaseFailures = 0;
 let nativeCaseActive = false;
 const ownedWork: Promise<unknown>[] = [];
+const observedDispatches = new WeakSet<Promise<unknown>>();
 let admin: ReturnType<typeof postgres> | undefined;
 let observer: ReturnType<typeof postgres> | undefined;
 let appClient: ReturnType<typeof postgres> | undefined;
@@ -264,6 +265,7 @@ const savedIoDescriptors = new Map<
 >();
 let restoreIo: (() => void) | undefined;
 const ownedConnections = new Set<ReturnType<typeof postgres>>();
+const rawClientByProxy = new WeakMap<object, ReturnType<typeof postgres>>();
 const ownedBackendPids = new Map<
   string,
   {
@@ -350,7 +352,6 @@ async function directoryTreeSha256(root: string): Promise<string> {
 
 async function verifyRootPreflight(pins: RootPreflight): Promise<void> {
   if (
-    value !== literalTargetUrl ||
     process.version !== `v${pins.nodeVersion}` ||
     (await realpath(process.execPath)) !==
       (await realpath(pins.nodeExecutablePath))
@@ -381,6 +382,7 @@ async function verifyRootPreflight(pins: RootPreflight): Promise<void> {
       PATH: "/workspace/slowlane-toolchain/node_modules/node/bin:/usr/bin:/bin",
       HOME: "/workspace",
       CI: "1",
+      NODE_ENV: "test",
     },
     timeout: 5_000,
   }).trim();
@@ -395,18 +397,22 @@ async function verifyRootPreflight(pins: RootPreflight): Promise<void> {
     sha256(await readFile(pinnedGitExecutable)) !== pins.gitExecutableSha256
   )
     throw new Error("intelligence_terminal_git_executable_pin_mismatch");
-  const gitEnvironment = {
+  const gitEnvironment: NodeJS.ProcessEnv = {
     PATH: "/usr/bin:/bin",
     HOME: "/workspace",
+    NODE_ENV: "test",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_OPTIONAL_LOCKS: "0",
   };
-  const gitVersion = execFileSync(pinnedGitExecutable, ["--version"], {
+  const gitVersionOutput = execFileSync(pinnedGitExecutable, ["--version"], {
     cwd: checkoutRoot,
     encoding: "utf8",
     env: gitEnvironment,
     timeout: 5_000,
   }).trim();
+  const gitVersion = /^git version ([0-9]+\.[0-9]+\.[0-9]+)$/u.exec(
+    gitVersionOutput,
+  )?.[1];
   if (gitVersion !== pins.gitVersion)
     throw new Error("intelligence_terminal_git_version_mismatch");
   const requireFromApp = createRequire(resolve(webRoot, "package.json"));
@@ -678,13 +684,6 @@ function settled<T>(promise: Promise<T>): Promise<Outcome<T>> {
 
 function assertTime(label: string) {
   const now = performance.now();
-  if (cleanupMode) {
-    if (now >= cleanupDeadline || Date.now() >= rootCleanupDeadlineEpoch)
-      throw new Error(
-        `intelligence_terminal_cleanup_deadline_exceeded:${label}`,
-      );
-    return;
-  }
   if (dispatchStopped || holdLatched)
     throw new Error(`intelligence_terminal_dispatch_stopped:${label}`);
   if (
@@ -692,6 +691,14 @@ function assertTime(label: string) {
     Date.now() >= rootWorkDeadlineEpoch
   )
     throw new Error(`intelligence_terminal_deadline_exceeded:${label}`);
+}
+
+function assertCleanupTime(label: string) {
+  if (
+    performance.now() >= cleanupDeadline ||
+    Date.now() >= rootCleanupDeadlineEpoch
+  )
+    throw new Error(`intelligence_terminal_cleanup_deadline_exceeded:${label}`);
 }
 
 async function within<T>(promise: Promise<T>, label: string): Promise<T> {
@@ -803,6 +810,7 @@ function exactTargetUrl(): URL {
   if (!value) throw new Error("intelligence_terminal_target_url_required");
   const url = new URL(value);
   if (
+    value !== literalTargetUrl ||
     !["postgres:", "postgresql:"].includes(url.protocol) ||
     url.hostname !== targetHost ||
     url.port !== String(targetPort) ||
@@ -1080,7 +1088,7 @@ function makeNativeClient(applicationName: string, databaseName = targetName) {
     },
   });
   ownedConnections.add(rawClient);
-  return new Proxy(rawClient, {
+  const guardedClient = new Proxy(rawClient, {
     apply(target, thisArg, args) {
       assertTime(`dispatch:${applicationName}:query`);
       return guardQuery(Reflect.apply(target, thisArg, args));
@@ -1104,9 +1112,9 @@ function makeNativeClient(applicationName: string, databaseName = targetName) {
           ];
           const result = Reflect.apply(value, target, boundedArgs);
           return observeDispatchResult(
-            Promise.resolve(result).finally(() =>
-              ownedConnections.delete(target as ReturnType<typeof postgres>),
-            ),
+            Promise.resolve(result).then(() => {
+              ownedConnections.delete(target as ReturnType<typeof postgres>);
+            }),
           );
         }
         const result = Reflect.apply(value, target, args);
@@ -1114,6 +1122,8 @@ function makeNativeClient(applicationName: string, databaseName = targetName) {
       };
     },
   });
+  rawClientByProxy.set(guardedClient, rawClient);
+  return guardedClient;
 }
 
 async function teardownOwnedTarget(): Promise<void> {
@@ -1135,18 +1145,13 @@ async function teardownOwnedTarget(): Promise<void> {
     throw new Error(
       "intelligence_terminal_cleanup_deadline_exceeded:teardown-entry",
     );
-  const maintenanceName = appName("success-teardown");
-  const maintenance = makeNativeClient(maintenanceName, "postgres");
+  const maintenance = makeCleanupMaintenanceClient();
   try {
-    const [identity] = await maintenance`
-      select current_database() as database_name, session_user, current_user,
-             inet_server_addr()::cidr::text as server_cidr, inet_server_port() as server_port,
-             current_setting('server_version_num')::int as version_num,
-             pg_postmaster_start_time()::text as postmaster_start,
-             d.oid::text as target_oid, pg_get_userbyid(d.datdba) as target_owner,
-             (select count(*)::int from pg_stat_activity a where a.datid=d.oid) as target_sessions
-      from pg_database d where d.datname=${targetName}
-    `;
+    const [identity] = await runOwnedCleanupSql<Record<string, unknown>>(
+      maintenance,
+      "attestTarget",
+      [targetName],
+    );
     if (
       identity?.database_name !== "postgres" ||
       identity.session_user !== targetRole ||
@@ -1164,17 +1169,18 @@ async function teardownOwnedTarget(): Promise<void> {
       throw new Error(
         "intelligence_terminal_success_teardown_identity_mismatch",
       );
-    assertTime("success-teardown-drop-database");
-    await maintenance.unsafe(`drop database ${targetName}`);
-    const [remainingTarget] = await maintenance`
-      select oid::text as oid from pg_database where datname=${targetName} or oid=${Number(process.env[requiredAuthorityEnv[0]])}
-    `;
+    await runOwnedCleanupSql(maintenance, "dropTarget", []);
+    const [remainingTarget] = await runOwnedCleanupSql<Record<string, unknown>>(
+      maintenance,
+      "verifyTargetDropped",
+      [targetName, Number(process.env[requiredAuthorityEnv[0]])],
+    );
     if (remainingTarget)
       throw new Error(
         "intelligence_terminal_success_teardown_postcheck_failed",
       );
   } finally {
-    await maintenance.end({ timeout: 2 });
+    await closeOwnedConnection(maintenance, "success-teardown-maintenance", 2);
   }
 }
 
@@ -1241,7 +1247,7 @@ function guardQuery<T>(query: T): T {
   const target =
     typeof query === "function"
       ? function guardedCallable() {}
-      : Object.create(null);
+      : Object.create(Object.getPrototypeOf(query));
   return new Proxy(target, {
     apply(_target, _thisArg, args) {
       assertTime(`dispatch:${activeCaseName}:query-call`);
@@ -1254,23 +1260,155 @@ function guardQuery<T>(query: T): T {
       if (typeof value === "function")
         return (...args: unknown[]) => {
           assertTime(`dispatch:${activeCaseName}:${String(property)}`);
-          return observeDispatchResult(Reflect.apply(value, query, args));
+          const lazyPostgresQuery = isPostgresLazyQuery(query);
+          const alreadyExecuted =
+            lazyPostgresQuery &&
+            Boolean(Reflect.get(query as object, "executed", query));
+          const result = Reflect.apply(value, query, args);
+          if (lazyPostgresQuery && property === "execute" && !alreadyExecuted)
+            trackAlreadyDispatchedQuery(query as object);
+          return observeDispatchResult(result);
         };
       return value;
     },
   }) as T;
 }
 
+function isPostgresLazyQuery(value: unknown): value is object {
+  return (
+    value !== null &&
+    (typeof value === "object" || typeof value === "function") &&
+    value instanceof Promise &&
+    typeof Reflect.get(value as object, "values") === "function" &&
+    typeof Reflect.get(value as object, "cancel") === "function"
+  );
+}
+
+function trackAlreadyDispatchedQuery(query: object): void {
+  assertTime(`dispatch:${activeCaseName}:track-execute-outcome`);
+  const then = Reflect.get(query, "then", query);
+  const outcome = Reflect.apply(then, query, [
+    () => undefined,
+    () => undefined,
+  ]) as Promise<unknown>;
+  trackDispatchOutcome(outcome);
+}
+
 function observeDispatchResult<T>(result: T): T {
-  if (result instanceof Promise)
-    return result.catch((error: unknown) => {
-      if (nativeCaseActive) {
-        holdLatched = true;
-        dispatchStopped = true;
-      }
-      throw error;
-    }) as T;
+  if (isPostgresLazyQuery(result)) return guardQuery(result);
+  if (result instanceof Promise) return trackDispatchOutcome(result) as T;
   return guardQuery(result);
+}
+
+function trackDispatchOutcome<T extends Promise<unknown>>(promise: T): T {
+  if (!observedDispatches.has(promise)) {
+    observedDispatches.add(promise);
+    ownedWork.push(
+      promise.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+  }
+  return promise;
+}
+
+const cleanupSql = {
+  inspectBackend: `select a.pid,a.backend_start::text as backend_start,a.application_name,a.datid::text as database_oid,a.datname,a.usename,a.state,a.query,a.query_start::text as query_start from pg_stat_activity a where a.pid=$1 and a.backend_start::text=$2 and a.application_name=$3 and a.datid::text=$4 and a.datname=$5 and a.usename=$6 and a.state='active'`,
+  cancelBackend: `select pg_cancel_backend(a.pid) as cancelled from pg_stat_activity a where a.pid=$1 and a.backend_start::text=$2 and a.application_name=$3 and a.datid::text=$4 and a.datname=$5 and a.usename=$6 and a.state='active' and a.query=$7 and a.query_start::text=$8`,
+  attestTarget: `select current_database() as database_name,session_user,current_user,inet_server_addr()::cidr::text as server_cidr,inet_server_port() as server_port,current_setting('server_version_num')::int as version_num,pg_postmaster_start_time()::text as postmaster_start,d.oid::text as target_oid,pg_get_userbyid(d.datdba) as target_owner,(select count(*)::int from pg_stat_activity a where a.datid=d.oid) as target_sessions from pg_database d where d.datname=$1`,
+  dropTarget: `drop database ${targetName}`,
+  verifyTargetDropped: `select oid::text as oid from pg_database where datname=$1 or oid=$2`,
+} as const;
+
+type CleanupSqlKind = keyof typeof cleanupSql;
+function ownedRawClient(client: object): ReturnType<typeof postgres> {
+  const raw = rawClientByProxy.get(client);
+  if (raw) return raw;
+  if (ownedConnections.has(client as ReturnType<typeof postgres>))
+    return client as ReturnType<typeof postgres>;
+  throw new Error("intelligence_terminal_cleanup_client_not_owned");
+}
+
+async function runOwnedCleanupSql<T>(
+  client: object,
+  kind: CleanupSqlKind,
+  values: unknown[],
+): Promise<T[]> {
+  assertCleanupTime(`cleanup-query-create:${kind}`);
+  const rawClient = ownedRawClient(client);
+  if (!ownedConnections.has(rawClient))
+    throw new Error("intelligence_terminal_cleanup_connection_not_owned");
+  if (kind === "dropTarget" && values.length !== 0)
+    throw new Error("intelligence_terminal_cleanup_command_rejected");
+  const pending = rawClient.unsafe(cleanupSql[kind], values as never[]);
+  assertCleanupTime(`cleanup-query-dispatch:${kind}`);
+  const dispatched = new Promise<T[]>((resolve, reject) => {
+    pending.then((rows) => resolve(rows as unknown as T[]), reject);
+  });
+  trackDispatchOutcome(dispatched);
+  return await withinCleanup(dispatched, `cleanup-query:${kind}`);
+}
+
+async function closeOwnedConnection(
+  client: ReturnType<typeof postgres>,
+  label: string,
+  timeoutSeconds = 5,
+): Promise<void> {
+  assertCleanupTime(`cleanup-close:${label}`);
+  if (!ownedConnections.has(client))
+    throw new Error(`intelligence_terminal_cleanup_close_unowned:${label}`);
+  const pending = client.end({ timeout: timeoutSeconds });
+  trackDispatchOutcome(pending);
+  await withinCleanup(pending, `cleanup-close:${label}`);
+  ownedConnections.delete(client);
+}
+
+async function drainWithinCleanup(
+  promises: readonly Promise<unknown>[],
+  label: string,
+): Promise<void> {
+  assertCleanupTime(`cleanup-drain-start:${label}`);
+  const remaining = cleanupDeadline - performance.now();
+  if (remaining <= 0)
+    throw new Error(`intelligence_terminal_cleanup_deadline_exceeded:${label}`);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const settled = Promise.allSettled(promises);
+    const finished = await Promise.race([
+      settled.then(() => true),
+      new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), remaining);
+      }),
+    ]);
+    if (!finished)
+      throw new Error(`intelligence_terminal_owned_work_unresolved:${label}`);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function makeCleanupMaintenanceClient(): ReturnType<typeof postgres> {
+  assertCleanupTime("cleanup-maintenance-connect");
+  const url = exactTargetUrl();
+  url.pathname = "/postgres";
+  const remainingMs = Math.max(1, cleanupDeadline - performance.now());
+  const client = postgres(url.toString(), {
+    max: 1,
+    prepare: false,
+    connect_timeout: Math.max(
+      1,
+      Math.ceil(Math.min(connectLimitSeconds * 1000, remainingMs) / 1000),
+    ),
+    onnotice: () => {},
+    connection: {
+      application_name: appName("success-teardown"),
+      statement_timeout: Math.max(1, Math.min(statementLimitMs, remainingMs)),
+      lock_timeout: Math.max(1, Math.min(lockLimitMs, remainingMs)),
+    },
+  });
+  ownedConnections.add(client);
+  return client;
 }
 
 function guardDb(db: AppDb): AppDb {
@@ -1510,19 +1648,19 @@ async function rawCleanup(text: string, values: unknown[] = []) {
 
 async function snapshot(workspaceId: string, jobId: string) {
   const [job] = await raw<Record<string, unknown>>(
-    `select workspace_id,id,requested_by,type,scope_hash,input_refs,provider,config_revision,state,attempt,fencing_token,lease_until,started_at,finished_at,safe_reason,provider_request_id,generation,billing_state,billing_reference from intelligence_research_jobs where workspace_id=$1 and id=$2`,
+    `select workspace_id,id,requested_by,type,scope_hash,input_refs,provider,config_revision,state,attempt,fencing_token,lease_until::text as lease_until,((extract(epoch from lease_until)*1000000)::numeric(30,0))::text as lease_until_epoch_us,started_at::text as started_at,finished_at::text as finished_at,safe_reason,provider_request_id,generation,billing_state,billing_reference from intelligence_research_jobs where workspace_id=$1 and id=$2`,
     [workspaceId, jobId],
   );
   const batches = await raw<Record<string, unknown>>(
-    `select workspace_id,id,job_id,outcome,received_at,returned_count,inserted_count,incomplete_reason from intelligence_research_batches where workspace_id=$1 and job_id=$2 order by id`,
+    `select workspace_id,id,job_id,outcome,received_at::text as received_at,returned_count,inserted_count,incomplete_reason from intelligence_research_batches where workspace_id=$1 and job_id=$2 order by id`,
     [workspaceId, jobId],
   );
   const evidence = await raw<Record<string, unknown>>(
-    `select e.workspace_id,e.id,e.kind,e.origin,e.provider,e.provider_version,e.external_id,e.identity_digest,e.current_revision,e.version,e.redacted_at,r.revision,r.excerpt,r.payload,r.reference_url,r.observed_at,r.captured_at,r.origin as revision_origin,r.provider as revision_provider,r.provider_version as revision_provider_version,r.external_id as revision_external_id,r.dedupe_digest from intelligence_evidence e left join intelligence_evidence_revisions r on r.workspace_id=e.workspace_id and r.evidence_id=e.id where e.workspace_id=$1 order by e.id,r.revision`,
+    `select e.workspace_id,e.id,e.kind,e.origin,e.provider,e.provider_version,e.external_id,e.identity_digest,e.current_revision,e.version,e.redacted_at::text as redacted_at,r.revision,r.excerpt,r.payload,r.reference_url,r.observed_at::text as observed_at,r.captured_at::text as captured_at,r.origin as revision_origin,r.provider as revision_provider,r.provider_version as revision_provider_version,r.external_id as revision_external_id,r.dedupe_digest from intelligence_evidence e left join intelligence_evidence_revisions r on r.workspace_id=e.workspace_id and r.evidence_id=e.id where e.workspace_id=$1 order by e.id,r.revision`,
     [workspaceId],
   );
   const observations = await raw<Record<string, unknown>>(
-    `select o.workspace_id,o.batch_id,o.evidence_id,o.revision,o.target_type,o.target_id,o.competitor_id,o.target_version,o.captured_at from intelligence_batch_observations o join intelligence_research_batches b on b.workspace_id=o.workspace_id and b.id=o.batch_id where o.workspace_id=$1 and b.job_id=$2 order by o.batch_id,o.evidence_id,o.revision,o.target_id`,
+    `select o.workspace_id,o.batch_id,o.evidence_id,o.revision,o.target_type,o.target_id,o.competitor_id,o.target_version,o.captured_at::text as captured_at from intelligence_batch_observations o join intelligence_research_batches b on b.workspace_id=o.workspace_id and b.id=o.batch_id where o.workspace_id=$1 and b.job_id=$2 order by o.batch_id,o.evidence_id,o.revision,o.target_id`,
     [workspaceId, jobId],
   );
   const receiptSources = await raw<Record<string, unknown>>(
@@ -1530,11 +1668,11 @@ async function snapshot(workspaceId: string, jobId: string) {
     [workspaceId],
   );
   const receipts = await raw<Record<string, unknown>>(
-    `select workspace_id,actor_id,operation,key,input_digest,state,result,expires_at,created_at from intelligence_mutation_receipts where workspace_id=$1 order by actor_id,operation,key`,
+    `select workspace_id,actor_id,operation,key,input_digest,state,result,expires_at::text as expires_at,created_at::text as created_at from intelligence_mutation_receipts where workspace_id=$1 order by actor_id,operation,key`,
     [workspaceId],
   );
   const insights = await raw<Record<string, unknown>>(
-    `select workspace_id,id,kind,title,body,derivation,status,provider_metadata,version,created_at,updated_at from intelligence_insights where workspace_id=$1 order by id`,
+    `select workspace_id,id,kind,title,body,derivation,status,provider_metadata,version,created_at::text as created_at,updated_at::text as updated_at from intelligence_insights where workspace_id=$1 order by id`,
     [workspaceId],
   );
   const insightSources = await raw<Record<string, unknown>>(
@@ -1542,15 +1680,15 @@ async function snapshot(workspaceId: string, jobId: string) {
     [workspaceId],
   );
   const generation = await raw<Record<string, unknown>>(
-    `select workspace_id,generation,audience_set_version,updated_at from intelligence_workspace_state where workspace_id=$1 order by workspace_id`,
+    `select workspace_id,generation,audience_set_version,updated_at::text as updated_at from intelligence_workspace_state where workspace_id=$1 order by workspace_id`,
     [workspaceId],
   );
   const outbox = await raw<Record<string, unknown>>(
-    `select id,workspace_id,generation,event_type,evidence_id,insight_id,destination,acknowledged_at,consumer_receipt_id,consumer_generation,attempts,safe_error,created_at from intelligence_invalidation_outbox where workspace_id=$1 order by id`,
+    `select id,workspace_id,generation,event_type,evidence_id,insight_id,destination,acknowledged_at::text as acknowledged_at,consumer_receipt_id,consumer_generation,attempts,safe_error,created_at::text as created_at from intelligence_invalidation_outbox where workspace_id=$1 order by id`,
     [workspaceId],
   );
   const audit = await raw<Record<string, unknown>>(
-    `select id,workspace_id,actor_user_id,actor_kind,action,target_type,target_id,metadata,created_at from identity_audit_events where workspace_id=$1 and target_id=$2 order by created_at,id`,
+    `select id,workspace_id,actor_user_id,actor_kind,action,target_type,target_id,metadata,created_at::text as created_at from identity_audit_events where workspace_id=$1 and target_id=$2 order by created_at,id`,
     [workspaceId, jobId],
   );
   const billingTables = await raw<Record<string, unknown>>(
@@ -1603,29 +1741,38 @@ async function waitForBlocked(applicationName: string) {
 async function dbClock() {
   assertTime("database-clock-observation");
   if (!observer) throw new Error("intelligence_terminal_observer_missing");
-  const [row] = await observer`select clock_timestamp() as now`;
+  const [row] =
+    await observer`select floor(extract(epoch from clock_timestamp())*1000000)::numeric(30,0)::text as epoch_microseconds`;
   if (!row) throw new Error("intelligence_terminal_clock_missing");
-  return new Date(row.now).getTime();
+  if (!/^\d+$/u.test(String(row.epoch_microseconds)))
+    throw new Error("intelligence_terminal_clock_precision_missing");
+  return BigInt(row.epoch_microseconds);
 }
 
 async function waitPastLease(execution: ClaimedResearchExecution) {
   assertTime("lease-expiry-observation");
   if (!observer) throw new Error("intelligence_terminal_observer_missing");
   const [lease] = await observer`
-    select lease_until from intelligence_research_jobs
+    select lease_until::text as lease_text,
+           (extract(epoch from lease_until)*1000000)::numeric(30,0)::text as lease_epoch_microseconds
+    from intelligence_research_jobs
     where workspace_id=${execution.workspaceId} and id=${execution.jobId}
   `;
-  if (!(lease?.lease_until instanceof Date))
+  if (
+    !lease?.lease_text ||
+    !/^\d+$/u.test(String(lease.lease_epoch_microseconds))
+  )
     throw new Error("intelligence_terminal_lease_missing");
-  const leaseMs = lease.lease_until.getTime();
+  const leaseUs = BigInt(lease.lease_epoch_microseconds);
   const clockAtWait = await dbClock();
-  if (clockAtWait >= leaseMs)
+  if (clockAtWait >= leaseUs)
     throw new Error("intelligence_terminal_lease_not_live_at_wait_entry");
   const deadline = Math.min(suiteDeadline, caseDeadline);
   while (performance.now() < deadline) {
     assertTime("lease-clock-poll");
     const clock = await dbClock();
-    if (clock > leaseMs) return { leaseMs, clockAtWait, clockAfter: clock };
+    if (clock > leaseUs)
+      return { leaseUs, clockAtWaitUs: clockAtWait, clockAfterUs: clock };
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error("intelligence_terminal_database_clock_did_not_pass_lease");
@@ -1920,18 +2067,49 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
       },
     });
     try {
-      cleanupMode = false;
+      cleanupMode = true;
       holdLatched = false;
       dispatchStopped = false;
       const chained = guardQuery(lazy).values();
       holdLatched = true;
-      expect(() => chained.then((value) => value)).toThrow(/dispatch_stopped/u);
+      expect(() =>
+        (
+          chained as unknown as {
+            then(callback: (value: string) => unknown): unknown;
+          }
+        ).then((value) => value),
+      ).toThrow(/dispatch_stopped/u);
       expect(() => chained.execute()).toThrow(/dispatch_stopped/u);
       expect(dispatches).toBe(0);
     } finally {
       holdLatched = prior.holdLatched;
       dispatchStopped = prior.dispatchStopped;
       cleanupMode = prior.cleanupMode;
+    }
+  });
+
+  it("preserves the actual postgres-js lazy Query shape without dispatch", async () => {
+    const client = postgres(literalTargetUrl, { max: 1, prepare: false });
+    try {
+      const pending = client.unsafe("select 1 as fixture_value");
+      expect(pending).toBeInstanceOf(Promise);
+      expect(typeof pending.values).toBe("function");
+      expect(typeof pending.cancel).toBe("function");
+      expect((pending as unknown as { executed: boolean }).executed).toBe(
+        false,
+      );
+      const observed = observeDispatchResult(pending);
+      expect(observed).toBeInstanceOf(Promise);
+      expect(typeof observed.values).toBe("function");
+      expect(typeof observed.cancel).toBe("function");
+      const valuesQuery = guardQuery(pending).values();
+      expect(typeof valuesQuery.cancel).toBe("function");
+      expect((pending as unknown as { executed: boolean }).executed).toBe(
+        false,
+      );
+      expect((pending as unknown as { isRaw: string }).isRaw).toBe("values");
+    } finally {
+      await client.end({ timeout: 1 });
     }
   });
 
@@ -2105,7 +2283,26 @@ nativeSuite(
       expect(
         assertServiceCapability(issueCapability(), "intelligence.jobs.run"),
       ).toBeUndefined();
-      invariantWorkspace = await fixture();
+      invariantWorkspace = await fixture({ competitor: false });
+      const sentinelWorkspace = invariantWorkspace;
+      if (!sentinelWorkspace)
+        throw new Error("intelligence_terminal_invariant_workspace_missing");
+      const invariantCancellation = await withServiceWorkspaceMutation(
+        issueCapability(),
+        {
+          workspaceId: sentinelWorkspace.workspaceId,
+          initiatorUserId: sentinelWorkspace.ownerId,
+        },
+        "owner",
+        (tx) =>
+          currentRepository().cancelResearchJob(
+            tx as unknown as AppTxExecutor,
+            sentinelWorkspace.workspaceId,
+            sentinelWorkspace.jobId,
+          ),
+      );
+      if (invariantCancellation.state !== "cancelled")
+        throw new Error("intelligence_terminal_invariant_job_not_cancelled");
       invariantWorkspaceSnapshot = await snapshot(
         invariantWorkspace.workspaceId,
         invariantWorkspace.jobId,
@@ -2130,21 +2327,27 @@ nativeSuite(
         for (const backend of ownedBackendPids.values()) {
           if (backend.applicationName === observerApplicationName) continue;
           await attemptCleanup(async () => {
-            const [active] = await cleanupObserver`
-                select a.pid,a.backend_start::text as backend_start,a.application_name,
-                       a.datid::text as database_oid,a.datname,a.usename,a.state,
-                       a.query,a.query_start::text as query_start
-                from pg_stat_activity a
-                where a.pid=${backend.pid}
-                  and a.backend_start::text=${backend.backendStart}
-                  and a.application_name=${backend.applicationName}
-                  and a.datid::text=${backend.databaseOid}
-                  and a.datname=${targetName}
-                  and a.usename=${targetRole}
-                  and a.state='active'
-              `;
+            const [active] = await runOwnedCleanupSql<Record<string, unknown>>(
+              cleanupObserver,
+              "inspectBackend",
+              [
+                backend.pid,
+                backend.backendStart,
+                backend.applicationName,
+                backend.databaseOid,
+                targetName,
+                targetRole,
+              ],
+            );
             if (!active) return;
             if (
+              Number(active.pid) !== backend.pid ||
+              active.backend_start !== backend.backendStart ||
+              active.application_name !== backend.applicationName ||
+              String(active.database_oid) !== backend.databaseOid ||
+              active.datname !== targetName ||
+              active.usename !== targetRole ||
+              active.state !== "active" ||
               typeof active.query !== "string" ||
               !active.query ||
               !active.query_start
@@ -2152,19 +2355,18 @@ nativeSuite(
               throw new Error(
                 `intelligence_terminal_owned_query_identity_missing:${backend.applicationName}`,
               );
-            const [cancelled] = await cleanupObserver`
-                select pg_cancel_backend(a.pid) as cancelled
-                from pg_stat_activity a
-                where a.pid=${backend.pid}
-                  and a.backend_start::text=${backend.backendStart}
-                  and a.application_name=${backend.applicationName}
-                  and a.datid::text=${backend.databaseOid}
-                  and a.datname=${targetName}
-                  and a.usename=${targetRole}
-                  and a.state='active'
-                  and a.query=${active.query}
-                  and a.query_start::text=${active.query_start}
-              `;
+            const [cancelled] = await runOwnedCleanupSql<
+              Record<string, unknown>
+            >(cleanupObserver, "cancelBackend", [
+              backend.pid,
+              backend.backendStart,
+              backend.applicationName,
+              backend.databaseOid,
+              targetName,
+              targetRole,
+              active.query,
+              active.query_start,
+            ]);
             if (cancelled?.cancelled !== true)
               throw new Error(
                 `intelligence_terminal_owned_query_cancel_unconfirmed:${backend.applicationName}`,
@@ -2172,42 +2374,52 @@ nativeSuite(
           }, `cancel-owned-backend:${backend.applicationName}`);
         }
       }
+      const shutdownTasks: Promise<unknown>[] = [];
       for (const client of [...ownedConnections]) {
-        const failuresBeforeClose = cleanupFailures.length;
-        await attemptCleanup(
-          () =>
-            (
-              client as unknown as {
-                end(options?: { timeout?: number }): Promise<void>;
-              }
-            ).end({ timeout: 5 }),
-          "owned-connection-close",
-        );
-        if (cleanupFailures.length === failuresBeforeClose)
-          ownedConnections.delete(client);
+        if (
+          performance.now() >= cleanupDeadline ||
+          Date.now() >= rootCleanupDeadlineEpoch
+        ) {
+          cleanupFailures.push(
+            new Error(
+              "intelligence_terminal_cleanup_deadline_exceeded:owned-connection-close-start",
+            ),
+          );
+          break;
+        }
+        try {
+          assertCleanupTime("owned-connection-close-start");
+          const remaining = Math.max(1, cleanupDeadline - performance.now());
+          const shutdown = client.end({
+            timeout: Math.max(1, Math.min(5, Math.ceil(remaining / 1000))),
+          });
+          trackDispatchOutcome(shutdown);
+          const outcome = shutdown.then(
+            () => {
+              ownedConnections.delete(client);
+            },
+            (error: unknown) => {
+              cleanupFailures.push(error);
+            },
+          );
+          shutdownTasks.push(outcome);
+          ownedWork.push(outcome);
+        } catch (error) {
+          cleanupFailures.push(error);
+        }
+      }
+      try {
+        await drainWithinCleanup(shutdownTasks, "owned-connection-shutdowns");
+      } catch (error) {
+        cleanupFailures.push(error);
       }
       let drained = false;
-      await attemptCleanup(async () => {
-        const remaining = cleanupDeadline - performance.now();
-        if (remaining <= 0)
-          throw new Error(
-            "intelligence_terminal_cleanup_deadline_exceeded:owned-work-drain",
-          );
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          const outcome = await Promise.race([
-            Promise.allSettled(ownedWork).then(() => true),
-            new Promise<false>((resolve) => {
-              timer = setTimeout(() => resolve(false), remaining);
-            }),
-          ]);
-          if (!outcome)
-            throw new Error("intelligence_terminal_owned_work_unresolved");
-          drained = true;
-        } finally {
-          if (timer) clearTimeout(timer);
-        }
-      }, "owned-work-drain");
+      try {
+        await drainWithinCleanup(ownedWork, "owned-work-drain");
+        drained = true;
+      } catch (error) {
+        cleanupFailures.push(error);
+      }
       const restore = () => {
         testDbRef.current = null;
         restoreProcessState();
@@ -2688,8 +2900,8 @@ nativeSuite(
           ],
         );
         expect(generationResult).toMatchObject({
-          committed: false,
-          cancelled: true,
+          committed: true,
+          outcome: "cancelled",
         });
         const generationAfter = await snapshot(
           generationFixture.workspaceId,
@@ -3023,7 +3235,7 @@ nativeSuite(
           expect(
             await within(commitOutcome, "expired terminal drain"),
           ).toMatchObject({ status: "fulfilled", value: { committed: false } });
-          expect(leaseWait.clockAfter).toBeGreaterThan(leaseWait.leaseMs);
+          expect(leaseWait.clockAfterUs).toBeGreaterThan(leaseWait.leaseUs);
         } finally {
           release();
           await attemptCleanup(blockerOutcome, "expiry blocker drain");
@@ -3136,13 +3348,13 @@ nativeSuite(
           gateLocked = true;
           before = await snapshot(f.workspaceId, f.jobId);
           const dispatchClock = await dbClock();
-          const leaseValue = before.job?.lease_until;
-          if (!(leaseValue instanceof Date))
+          const leaseValue = before.job?.lease_until_epoch_us;
+          if (!leaseValue || !/^\d+$/u.test(String(leaseValue)))
             throw new Error(
-              "intelligence_terminal_lease_timestamp_not_native_date",
+              "intelligence_terminal_lease_timestamp_precision_missing",
             );
-          const dispatchLease = leaseValue.getTime();
-          if (!Number.isFinite(dispatchLease) || dispatchClock >= dispatchLease)
+          const dispatchLease = BigInt(String(leaseValue));
+          if (dispatchClock >= dispatchLease)
             throw new Error(
               "intelligence_terminal_lease_not_live_at_final_cas_entry",
             );
@@ -3189,8 +3401,8 @@ nativeSuite(
             /update\s+intelligence_research_batches\s+set\s+inserted_count/iu,
           );
           const leaseWait = await waitPastLease(execution);
-          expect(leaseWait.leaseMs).toBe(dispatchLease);
-          expect(leaseWait.clockAtWait).toBeLessThan(leaseWait.leaseMs);
+          expect(leaseWait.leaseUs).toBe(dispatchLease);
+          expect(leaseWait.clockAtWaitUs).toBeLessThan(leaseWait.leaseUs);
           expect(before.job).toMatchObject({
             state: "running",
             billing_state: "reserved",
