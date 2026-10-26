@@ -3,6 +3,10 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { createBillingConsumerRuntime } from "../infrastructure/consumer-runtime";
+import type { BillingIdentityConsumerBoundary } from "../infrastructure/identity-runtime";
 import type { BillingDatabase } from "./credit-ledger";
 import { createCreditLedger } from "./credit-ledger";
 
@@ -155,4 +159,177 @@ describeDatabase("billing native PostgreSQL competing sessions", () => {
       }),
     ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
   });
+
+  it("keeps replay and terminal settlement in account-before-operation lock order across sessions", async () => {
+    const uniqueAccountId = randomUUID();
+    const uniqueLotId = randomUUID();
+    const uniqueWorkspaceId = randomUUID();
+    const uniqueLinkId = randomUUID();
+    const uniqueActorId = `terminal_${randomUUID()}`;
+    const uniqueQuoteId = randomUUID();
+    const jobId = randomUUID();
+    const operationCanonical =
+      '{"action":"creative.static","asset":"terminal-race"}';
+    const operationHash = createHash("sha256")
+      .update(operationCanonical)
+      .digest("hex");
+    const idemKey = "pg-terminal-replay-key-0001";
+    await dbA.execute(
+      sql`insert into billing_accounts(id,owner_actor_id) values(${uniqueAccountId},${uniqueActorId})`,
+    );
+    await dbA.execute(
+      sql`insert into billing_workspace_links(id,account_id,workspace_id,ownership_version,state) values(${uniqueLinkId},${uniqueAccountId},${uniqueWorkspaceId},'1','active')`,
+    );
+    await dbA.execute(
+      sql`insert into billing_credit_lots(id,account_id,origin_kind,origin_key,grant_period,units,available) values(${uniqueLotId},${uniqueAccountId},'subscription','terminal-race','period',10,10)`,
+    );
+    await dbA.execute(sql`
+      insert into billing_quotes(id,account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at)
+      values(${uniqueQuoteId},${uniqueAccountId},${uniqueWorkspaceId},${uniqueLinkId},${uniqueActorId},'creative.static',${operationHash},'catalog-integration',7,now()+interval '1 hour')
+    `);
+
+    const auth = {
+      lockAuthorizedBillingScope: async () => ({
+        accountId: uniqueAccountId,
+        linkId: uniqueLinkId,
+        linkVersion: "1",
+      }),
+      authorizeOperation: async () => {},
+      assertEntitled: async () => {},
+      authorizeSettlement: async () => ({
+        accountId: uniqueAccountId,
+        workspaceId: uniqueWorkspaceId,
+      }),
+    };
+    const ledger = createCreditLedger(dbA as unknown as BillingDatabase, auth);
+    const reserveCommand = {
+      action: "creative.static",
+      idempotencyKey: idemKey,
+      canonicalPayload: operationCanonical,
+      quoteId: uniqueQuoteId,
+      cost: BigInt(7),
+    };
+    const identity = {
+      authorization: auth,
+      resolveAuthorizedContext: async () => ({
+        actorId: uniqueActorId,
+        workspaceId: uniqueWorkspaceId,
+        role: "owner" as const,
+        membershipVersion: "membership",
+        ownershipVersion: "owner",
+      }),
+      resolveLookupContext: async () => {
+        throw new Error("not used by terminal settlement");
+      },
+      resolveServiceContext: async () => {
+        throw new Error(
+          "terminal reconciliation does not reauthorize membership",
+        );
+      },
+      operationLookupAuthorization: {
+        authorizeWorkspaceMemberForOperationLookup: async () => {},
+      },
+    } as unknown as BillingIdentityConsumerBoundary;
+    const runtime = createBillingConsumerRuntime({
+      identity,
+      resolveCreativeBillingEvidence: async (_tx, input) => ({
+        ...input,
+        action: "creative.static",
+        provider: "replicate",
+        providerRequestId: "provider-request-terminal-race",
+        providerEvidenceVersion: "1",
+        units: "7",
+        evidenceId: "provider-evidence-terminal-race",
+        authority: "creative.persisted_terminal",
+        leaseToken: randomUUID(),
+        fenceVersion: 1,
+      }),
+    });
+    const oldToken = process.env.INTERNAL_JOB_TOKEN;
+    const oldScopes = process.env.INTERNAL_JOB_SCOPES;
+    process.env.INTERNAL_JOB_TOKEN =
+      "billing-terminal-race-fixture-token-01234567890123456789";
+    process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
+    try {
+      const capability = serviceCapabilityForCli("creative.jobs.run");
+      const service: ServiceWorkspaceContext = {
+        workspaceId:
+          uniqueWorkspaceId as ServiceWorkspaceContext["workspaceId"],
+        initiatorUserId:
+          uniqueActorId as ServiceWorkspaceContext["initiatorUserId"],
+        role: "owner",
+        service: capability,
+      };
+      const original = await ledger.reserve(
+        { ...context, actorId: uniqueActorId, workspaceId: uniqueWorkspaceId },
+        reserveCommand,
+      );
+      const accountLocked = deferred<void>();
+      const allowReplay = deferred<void>();
+      const operationRead = deferred<void>();
+      const continueSettlement = deferred<void>();
+      const replay = dbA.transaction(async (tx) => {
+        await tx.execute(
+          sql`select id from billing_accounts where id=${uniqueAccountId} for update`,
+        );
+        accountLocked.resolve();
+        await allowReplay.promise;
+        return ledger.reserveInTransaction(
+          tx as never,
+          {
+            ...context,
+            actorId: uniqueActorId,
+            workspaceId: uniqueWorkspaceId,
+          },
+          reserveCommand,
+        );
+      });
+      await accountLocked.promise;
+
+      const terminal = dbB.transaction(async (rawTx) => {
+        let firstQuery = true;
+        const tx = {
+          execute: async (query: Parameters<typeof rawTx.execute>[0]) => {
+            const result = await rawTx.execute(query);
+            if (firstQuery) {
+              firstQuery = false;
+              operationRead.resolve();
+              await continueSettlement.promise;
+            }
+            return result;
+          },
+        };
+        return runtime.generation.capture(
+          tx as never,
+          { kind: "service", context: service },
+          { operationId: original.operationId, jobId },
+        );
+      });
+      await operationRead.promise;
+      continueSettlement.resolve();
+      allowReplay.resolve();
+      const [, settled] = await Promise.all([replay, terminal]);
+      expect(settled).toMatchObject({
+        operationId: original.operationId,
+        state: "captured",
+      });
+      const stored = (await dbA.execute(
+        sql`select state from billing_operations where id=${original.operationId}`,
+      )) as unknown as Array<{ state: string }>;
+      expect(stored[0]?.state).toBe("captured");
+    } finally {
+      if (oldToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+      else process.env.INTERNAL_JOB_TOKEN = oldToken;
+      if (oldScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+      else process.env.INTERNAL_JOB_SCOPES = oldScopes;
+    }
+  });
 });
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
