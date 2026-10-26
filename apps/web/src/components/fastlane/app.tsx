@@ -116,6 +116,7 @@ export default function Slowlane() {
             ["Studio", "spark", "/studio"],
             ["Radar", "radar", "/radar"],
             ["Analytics", "chart", "/analytics"],
+            ["Datasets", "library", "/datasets"],
           ].map(([label, icon, href]) => (
             <Link
               href={href}

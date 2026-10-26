@@ -1,0 +1,87 @@
+import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";
+import { describe, expect, it } from "vitest";
+import { createIntelligence } from "./ai";
+
+const pattern = {
+  hook: "question",
+  topic: "work",
+  niche: null,
+  audience: null,
+  tone: null,
+  narrative: null,
+  emotion: null,
+  cta: null,
+  format: "text",
+  persuasion: null,
+  explanation: "A question introduces a work-related theme.",
+};
+function model(output: unknown) {
+  return new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [{ type: "text", text: JSON.stringify(output) }],
+      finishReason: { unified: "stop", raw: undefined },
+      usage: {
+        inputTokens: {
+          total: 10,
+          noCache: 10,
+          cacheRead: undefined,
+          cacheWrite: undefined,
+        },
+        outputTokens: { total: 20, text: 20, reasoning: undefined },
+      },
+      warnings: [],
+    }),
+  });
+}
+describe("Vercel AI SDK adapter", () => {
+  const options = {
+    visionId: "fixture/vision",
+    classificationId: "fixture/text",
+    embeddingId: "fixture/embedding",
+    enabled: true,
+  };
+  const embedding = new MockEmbeddingModelV4({
+    doEmbed: async () => ({ embeddings: [[0.1, 0.2, 0.3]], warnings: [] }),
+  });
+  it("uses schema-validated SDK structured outputs and real SDK embedding flow without network calls", async () => {
+    const ai = createIntelligence({
+      ...options,
+      vision: model({ posts: [] }),
+      classification: model(pattern),
+      embedding,
+    });
+    expect(
+      (
+        await ai.extract([
+          {
+            id: "f0",
+            key: "private/frame",
+            timestampMs: 0,
+            bytes: new Uint8Array([1]),
+          },
+        ])
+      ).value,
+    ).toEqual([]);
+    const observed = {
+      body: "What makes work meaningful?",
+      platform: "linkedin",
+      postType: "text",
+    };
+    expect((await ai.classify(observed as never)).value).toEqual(pattern);
+    expect((await ai.embed("work inspiration")).vector).toEqual([
+      0.1, 0.2, 0.3,
+    ]);
+  });
+  it("refuses unconfigured live AI and does not fabricate a fallback response", async () => {
+    const ai = createIntelligence({
+      ...options,
+      vision: model({ posts: [] }),
+      classification: model(pattern),
+      embedding,
+      enabled: false,
+    });
+    await expect(ai.embed("text")).rejects.toMatchObject({
+      code: "AI_NOT_CONFIGURED",
+    });
+  });
+});
