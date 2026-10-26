@@ -183,7 +183,7 @@ function syntheticCatalog(
   }
   extensions.sort((left, right) => left.name.localeCompare(right.name));
   extensionMembership.sort((left, right) =>
-    left.extension_name.localeCompare(right.extension_name),
+    String(left.extension_name).localeCompare(String(right.extension_name)),
   );
   return {
     formatVersion: 2,
@@ -312,6 +312,7 @@ function syntheticFactory(
     failUnit?: boolean;
     uncertainSecondCommit?: boolean;
     expireWorkOnFirstSchemaQuery?: () => void;
+    advanceClockOnDiscard?: () => void;
   } = {},
 ): PostgresJsFactory {
   const repoRoot = resolve(process.cwd(), "../..");
@@ -462,6 +463,7 @@ function syntheticFactory(
       async discard() {
         discardCount += 1;
         currentTransaction = false;
+        options.advanceClockOnDiscard?.();
       },
       cancelCurrent() {},
     };
@@ -857,6 +859,40 @@ describe("canonical prefix reference fixture source guards", () => {
       expect(failure).toMatchObject({
         outcome: "HOLD",
         cleanupConfirmed: true,
+      });
+      expect(failure.transactions).toBeDefined();
+    } finally {
+      await rm(evidenceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("uses one cleanup deadline across discard and failure artifact writes", async () => {
+    const runId = "synthetic-shared-cleanup-0001";
+    const evidenceRoot = resolve(
+      process.cwd(),
+      "scripts/recovery/.work/canonical-runtime-evidence",
+      runId,
+    );
+    let monotonic = performance.now();
+    try {
+      await expect(
+        runSyntheticFixture(
+          runId,
+          {
+            failUnit: true,
+            advanceClockOnDiscard: () => {
+              monotonic += REFERENCE_FIXTURE_BUDGET_CAPS.cleanupMs - 4_000;
+            },
+          },
+          () => monotonic,
+        ),
+      ).rejects.toThrow(/cleanup is uncertain/);
+      const failure = JSON.parse(
+        await readFile(resolve(evidenceRoot, "failure.json"), "utf8"),
+      ) as Record<string, unknown>;
+      expect(failure).toMatchObject({
+        outcome: "HOLD",
+        cleanupConfirmed: false,
       });
       expect(failure.transactions).toBeDefined();
     } finally {
