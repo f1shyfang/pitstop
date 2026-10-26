@@ -24,15 +24,7 @@ import { ConnectionsClient } from "@/modules/publishing/client/connections-clien
 import { InfoRow, ThemeSwitch } from "./app";
 
 import { settingsGroups } from "./data";
-import {
-  Button,
-  Icon,
-  Modal,
-  PageHeader,
-  Pills,
-  Toggle,
-  useStored,
-} from "./ui";
+import { Button, Icon, Modal, PageHeader, Pills, Toggle } from "./ui";
 
 type Props = {
   path: string;
@@ -573,8 +565,6 @@ function Agent() {
   );
 }
 function Account({ notify: _notify }: { notify: (s: string) => void }) {
-  const [attribution, setAttribution] = useStored("attribution", true);
-  const [modal, setModal] = useState("");
   return (
     <>
       <IdentityAccount />
@@ -583,45 +573,24 @@ function Account({ notify: _notify }: { notify: (s: string) => void }) {
         <h2 className="label">Privacy</h2>
         <InfoRow
           title="Ad attribution"
-          description="Used to connect signups and subscription payments to ads. Turning it off clears saved click data and stops pending ad events. Product analytics stay on, and events already sent cannot be recalled."
+          description="Unavailable. Ad attribution controls are not connected yet."
         >
-          <span>{attribution ? "Allowed" : "Off"}</span>
-          <Toggle
-            label="Ad attribution"
-            value={attribution}
-            onChange={setAttribution}
-          />
+          <span>Unavailable</span>
         </InfoRow>
       </section>
       <section className="surface section-space">
         <h2 className="label">Classic app</h2>
-        <p>
-          The classic app stays open for this workspace until its sunset. The
-          date is not set yet.
-        </p>
-        <Button onClick={() => setModal("Classic app")}>Back to classic</Button>
+        <p>The classic app is unavailable from this release.</p>
       </section>
       <section className="surface section-space">
         <h2 className="label">Your account</h2>
         <InfoRow
           title="Delete your account"
-          description="Removes you, and every workspace you own. You confirm by typing your email."
+          description="Account deletion is unavailable in this release."
         >
-          <Button className="danger" onClick={() => setModal("Delete account")}>
-            Delete account
-          </Button>
+          <span>Unavailable</span>
         </InfoRow>
       </section>
-      {modal && (
-        <Modal title={modal} onClose={() => setModal("")}>
-          <p>
-            {modal === "Classic app"
-              ? "The classic Slowlane app is a separate application. This replica covers the current interface."
-              : "Account security and session actions require a live authentication service. This local replica does not change your source account."}
-          </p>
-          <Button onClick={() => setModal("")}>Done</Button>
-        </Modal>
-      )}
     </>
   );
 }
