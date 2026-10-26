@@ -111,7 +111,6 @@ export interface PurchasePaymentRepository {
     ): Promise<{
       evidence?: PurchaseEvidence;
       fullCapture?: FullCaptureEvidence;
-      refundReceipts?: Array<{ id: string; amountMinor: string }>;
     }>;
   }): Promise<CaptureReconciliationResult>;
 }
@@ -799,14 +798,10 @@ export function createPurchasePaymentActions(
           observed.paidMinor !== binding.amountMinor ||
           !["paid", "partially_refunded", "refunded"].includes(normalized.state)
         )
-          return {
-            evidence: normalized,
-            refundReceipts: observed.refundReceipts,
-          };
+          return { evidence: normalized };
         return {
           evidence: normalized,
           fullCapture: proof,
-          refundReceipts: observed.refundReceipts,
         };
       },
     });

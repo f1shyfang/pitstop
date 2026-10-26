@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-const TEST_DATABASE = "slowlane_test_capture_20261026";
+const TEST_DATABASE = "slowlane_test_capture_terminal_20261026";
 const connectionString = process.env.TEST_DATABASE_URL_UNPOOLED;
 const appOrigin = "https://billing-capture.test";
 
@@ -13,6 +13,7 @@ describe.skipIf(!connectionString)(
     let admin: ReturnType<typeof postgres>;
     let db: ReturnType<typeof postgres>;
     let observer: ReturnType<typeof postgres>;
+    let holder: ReturnType<typeof postgres>;
     const schema = `capture_reconcile_${randomUUID().replaceAll("-", "")}`;
     const appName = `capture-reconcile-${schema.slice(-16)}`;
     const appUrl = () => {
@@ -32,11 +33,12 @@ describe.skipIf(!connectionString)(
       const url = new URL(connectionString);
       if (
         !["postgres:", "postgresql:"].includes(url.protocol) ||
-        !["127.0.0.1", "localhost"].includes(url.hostname) ||
+        url.hostname !== "127.0.0.1" ||
         url.port !== "55432" ||
         url.pathname !== `/${TEST_DATABASE}` ||
-        /neon\.tech$/i.test(url.hostname) ||
-        /production|prod/i.test(url.pathname)
+        decodeURIComponent(url.username) !== "slowlane_test" ||
+        url.search !== "" ||
+        url.hash !== ""
       )
         throw new Error(
           `Capture reconciliation requires loopback port 55432 and database ${TEST_DATABASE}.`,
@@ -51,10 +53,11 @@ describe.skipIf(!connectionString)(
       const [server] = await admin.unsafe(
         "select current_setting('server_version_num')::int as version_num",
       );
-      if (Number(server?.version_num) < 180_000)
-        throw new Error(
-          "Capture reconciliation requires PostgreSQL 18 or later.",
-        );
+      if (
+        Number(server?.version_num) < 180_006 ||
+        Number(server?.version_num) >= 180_100
+      )
+        throw new Error("Capture reconciliation requires PostgreSQL 18.6.");
       await admin.unsafe(`create schema "${schema}"`);
       const testOptions = {
         max: 8,
@@ -75,6 +78,14 @@ describe.skipIf(!connectionString)(
         connection: {
           ...testOptions.connection,
           application_name: `${appName}-observer`,
+        },
+      });
+      holder = postgres(connectionString, {
+        ...testOptions,
+        max: 1,
+        connection: {
+          ...testOptions.connection,
+          application_name: `${appName}-holder`,
         },
       });
       for (let version = 0; version <= 12; version++) {
@@ -129,7 +140,7 @@ describe.skipIf(!connectionString)(
     afterAll(async () => {
       await closeDbModule();
       await Promise.all(
-        [observer, db].map(async (client) => {
+        [holder, observer, db].map(async (client) => {
           if (client) await client.end({ timeout: 5 });
         }),
       );
@@ -146,6 +157,7 @@ describe.skipIf(!connectionString)(
       const previousFetch = globalThis.fetch;
       const workspaceId = randomUUID();
       const actorId = randomUUID();
+      const replacementOwnerId = randomUUID();
       const orderId = randomUUID();
       const operationId = randomUUID();
       const supplierOperationId = randomUUID();
@@ -158,7 +170,16 @@ describe.skipIf(!connectionString)(
       let loseNextCaptureRead = false;
       let capturePosts = 0;
       let transportCalls = 0;
-      let transportMode: "normal" | "disable" | "steal" = "normal";
+      let transportMode:
+        | "normal"
+        | "disable"
+        | "steal"
+        | "expire"
+        | "cas"
+        | "commit_expire"
+        | "pause_lookup" = "normal";
+      let pauseLookupEntered: (() => void) | null = null;
+      let pauseLookupGate: Promise<void> | null = null;
       let effectKey = "";
       const requestLog: Array<{ method: string; path: string }> = [];
 
@@ -228,6 +249,37 @@ describe.skipIf(!connectionString)(
               "update billing_provider_outbox set lease_token=$1,lease_until=now()+interval '1 minute' where effect_key=$2",
               ["80000000-0000-4000-8000-000000000008", effectKey],
             );
+          if (
+            transportMode === "expire" &&
+            url.pathname.includes("payment_intents")
+          )
+            await observer.unsafe(
+              "update billing_provider_outbox set lease_until=clock_timestamp()-interval '1 second' where effect_key=$1",
+              [effectKey],
+            );
+          if (
+            transportMode === "cas" &&
+            url.pathname.includes("payment_intents")
+          )
+            await observer.unsafe(
+              "update billing_purchase_payments set evidence_version=evidence_version+1 where operation_id=$1",
+              [operationId],
+            );
+          if (
+            transportMode === "commit_expire" &&
+            url.pathname.includes("payment_intents")
+          )
+            await observer.unsafe(
+              "update billing_provider_outbox set lease_until=clock_timestamp()+interval '3 seconds' where effect_key=$1",
+              [effectKey],
+            );
+          if (
+            transportMode === "pause_lookup" &&
+            url.pathname.includes("payment_intents")
+          ) {
+            pauseLookupEntered?.();
+            await pauseLookupGate;
+          }
           if (url.pathname.includes("checkout/sessions/"))
             return Response.json({
               id: url.pathname.split("/").at(-1),
@@ -289,6 +341,10 @@ describe.skipIf(!connectionString)(
         } = await import("@/modules/provisioning/infrastructure/schema");
         const { serviceCapabilityForCli, withServiceWorkspaceMutation } =
           await import("@/lib/jobs/service");
+        const { leaveWorkspaceWithDb, transferOwnershipWithDb } = await import(
+          "@/modules/identity/application/workspaces"
+        );
+        const { userId } = await import("@/modules/identity/domain/ids");
         const { issuePurchaseServiceContext } = await import(
           "./purchase-service-context"
         );
@@ -475,15 +531,44 @@ describe.skipIf(!connectionString)(
           [effectKey],
         );
 
-        // Lookup eligibility is anchored to the original proof, not current owner/order state.
+        // Expire Billing authorization and invalidate current Provisioning eligibility.
         await observer.unsafe(
-          "delete from identity_memberships where workspace_id=$1 and user_id=$2",
-          [workspaceId, actorId],
+          "update billing_purchase_payments set authorization_expires_at=clock_timestamp()-interval '1 minute' where operation_id=$1",
+          [operationId],
         );
         await observer.unsafe(
-          "update provisioning_orders set version=2,recovery='confirmation_pending',billing_authorization_expires_at=now()-interval '1 minute' where id=$1",
+          "update provisioning_orders set version=2,recovery='confirmation_pending',billing_authorization_expires_at=clock_timestamp()-interval '1 minute' where id=$1",
           [orderId],
         );
+        await appDb.getDb().transaction(async (tx) => {
+          await tx.insert(users).values({
+            id: replacementOwnerId,
+            email: "capture-reconcile-new-owner@example.invalid",
+          });
+          await tx.insert(identityMemberships).values({
+            workspaceId,
+            userId: replacementOwnerId,
+          });
+        });
+        const originalActor = {
+          userId: userId(actorId),
+          clerkUserId: "user_capture_reconcile_original",
+          sessionId: "session_capture_reconcile_original",
+        } as never;
+        const transfer = await transferOwnershipWithDb(
+          appDb.getDb() as never,
+          originalActor,
+          workspaceId,
+          replacementOwnerId,
+          1,
+        );
+        expect(transfer.ownerUserId).toBe(replacementOwnerId);
+        const left = await leaveWorkspaceWithDb(
+          appDb.getDb() as never,
+          originalActor,
+          workspaceId,
+        );
+        expect(left.left).toBe(true);
 
         const unlockRetry = async () =>
           observer.unsafe(
@@ -492,7 +577,7 @@ describe.skipIf(!connectionString)(
           );
         const originalRows = async () => ({
           payment: await observer.unsafe(
-            "select state,paid_minor::text as paid_minor,refunded_minor::text as refunded_minor,evidence_version from billing_purchase_payments where operation_id=$1",
+            "select state,paid_minor::text as paid_minor,refunded_minor::text as refunded_minor,pending_refund_minor::text as pending_refund_minor,evidence_version from billing_purchase_payments where operation_id=$1",
             [operationId],
           ),
           effect: await observer.unsafe(
@@ -500,7 +585,97 @@ describe.skipIf(!connectionString)(
             [operationId, requestId],
           ),
         });
-        const before = await originalRows();
+        let before = await originalRows();
+
+        const assertBindingHeldWithoutStripe = async (
+          mutate: () => Promise<unknown>,
+          restore: () => Promise<unknown>,
+        ) => {
+          await unlockRetry();
+          await mutate();
+          const requestOffset = requestLog.length;
+          expect(await runner.runOnce()).toEqual({
+            claimed: 1,
+            completed: 0,
+            retried: 1,
+          });
+          expect(requestLog).toHaveLength(requestOffset);
+          expect(capturePosts).toBe(1);
+          await restore();
+          expect(await originalRows()).toEqual(before);
+          const [held] = await observer.unsafe(
+            "select state,lease_token,lease_until from billing_provider_outbox where effect_key=$1",
+            [effectKey],
+          );
+          expect(held).toMatchObject({
+            state: "retry",
+            lease_token: null,
+            lease_until: null,
+          });
+        };
+        const [originalOutbox] = await observer.unsafe(
+          "select payload from billing_provider_outbox where effect_key=$1",
+          [effectKey],
+        );
+        await assertBindingHeldWithoutStripe(
+          () =>
+            observer.unsafe(
+              `update billing_provider_outbox set payload=payload || $1::jsonb where effect_key=$2`,
+              [
+                JSON.stringify({
+                  amountMinor: "1199",
+                  workspaceId: randomUUID(),
+                  orderId: randomUUID(),
+                  initiatorUserId: replacementOwnerId,
+                  provider: "other",
+                  providerPaymentId: "cs_test_other",
+                  currency: "EUR",
+                }),
+                effectKey,
+              ],
+            ),
+          () =>
+            observer.unsafe(
+              "update billing_provider_outbox set payload=$1::jsonb where effect_key=$2",
+              [JSON.stringify(originalOutbox?.payload), effectKey],
+            ),
+        );
+        await assertBindingHeldWithoutStripe(
+          () =>
+            observer.unsafe(
+              "update billing_purchase_payments set provider_payment_id='cs_test_foreign' where operation_id=$1",
+              [operationId],
+            ),
+          () =>
+            observer.unsafe(
+              "update billing_purchase_payments set provider_payment_id=$1 where operation_id=$2",
+              [`cs_test_${operationId.slice(0, 8)}`, operationId],
+            ),
+        );
+        await assertBindingHeldWithoutStripe(
+          () =>
+            observer.unsafe(
+              "update billing_purchase_payments set initiator_user_id=$1 where operation_id=$2",
+              [replacementOwnerId, operationId],
+            ),
+          () =>
+            observer.unsafe(
+              "update billing_purchase_payments set initiator_user_id=$1 where operation_id=$2",
+              [actorId, operationId],
+            ),
+        );
+        await assertBindingHeldWithoutStripe(
+          () =>
+            observer.unsafe(
+              "update billing_purchase_payments set amount_minor=1199 where operation_id=$1",
+              [operationId],
+            ),
+          () =>
+            observer.unsafe(
+              "update billing_purchase_payments set amount_minor=1200 where operation_id=$1",
+              [operationId],
+            ),
+        );
 
         transportMode = "disable";
         await unlockRetry();
@@ -542,6 +717,116 @@ describe.skipIf(!connectionString)(
         expect(await originalRows()).toEqual(before);
         await unlockRetry();
 
+        transportMode = "expire";
+        const expiredOffset = requestLog.length;
+        expect(await runner.runOnce()).toEqual({
+          claimed: 1,
+          completed: 0,
+          retried: 0,
+        });
+        expect(
+          requestLog
+            .slice(expiredOffset)
+            .map(({ method, path }) => [method, path]),
+        ).toEqual([
+          ["GET", `/v1/checkout/sessions/cs_test_${operationId.slice(0, 8)}`],
+          ["GET", "/v1/payment_intents/pi_terminalcapture"],
+        ]);
+        expect(await originalRows()).toEqual(before);
+        await unlockRetry();
+
+        transportMode = "cas";
+        const casOffset = requestLog.length;
+        expect(await runner.runOnce()).toEqual({
+          claimed: 1,
+          completed: 0,
+          retried: 1,
+        });
+        expect(
+          requestLog.slice(casOffset).map(({ method, path }) => [method, path]),
+        ).toEqual([
+          ["GET", `/v1/checkout/sessions/cs_test_${operationId.slice(0, 8)}`],
+          ["GET", "/v1/payment_intents/pi_terminalcapture"],
+        ]);
+        const casRows = await originalRows();
+        expect(casRows.payment[0]).toMatchObject({
+          state: "authorized",
+          paid_minor: "0",
+          evidence_version: 5,
+        });
+        expect(casRows.effect).toEqual(before.effect);
+        before = casRows;
+        await unlockRetry();
+
+        const advisoryKey = 913_570_021;
+        await holder.unsafe("select pg_advisory_lock($1)", [advisoryKey]);
+        await observer.unsafe(`
+          create function wait_capture_commit_fence() returns trigger language plpgsql as $$
+          begin perform pg_advisory_xact_lock(${advisoryKey}); return new; end $$`);
+        await observer.unsafe(`
+          create trigger wait_capture_commit_fence before update of state on billing_purchase_payments
+          for each row execute function wait_capture_commit_fence()`);
+        transportMode = "commit_expire";
+        const expiringCommitOffset = requestLog.length;
+        const expiringCommit = runner.runOnce();
+        try {
+          let commitWaiting = false;
+          const commitWaitDeadline = Date.now() + 4_000;
+          while (Date.now() < commitWaitDeadline) {
+            const activity = await observer.unsafe(
+              "select count(*)::int as count from pg_stat_activity where application_name=$1 and wait_event_type='Lock'",
+              [appName],
+            );
+            if (activity[0]?.count > 0) {
+              commitWaiting = true;
+              break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          }
+          expect(commitWaiting).toBe(true);
+          const leaseExpiredDeadline = Date.now() + 5_000;
+          let leaseExpired = false;
+          while (Date.now() < leaseExpiredDeadline) {
+            const [lease] = await observer.unsafe(
+              "select lease_until <= clock_timestamp() as expired from billing_provider_outbox where effect_key=$1",
+              [effectKey],
+            );
+            if (lease?.expired === true) {
+              leaseExpired = true;
+              break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          }
+          expect(leaseExpired).toBe(true);
+        } finally {
+          await holder.unsafe("select pg_advisory_unlock($1)", [advisoryKey]);
+        }
+        expect(await expiringCommit).toEqual({
+          claimed: 1,
+          completed: 0,
+          retried: 0,
+        });
+        await observer.unsafe(
+          "drop trigger wait_capture_commit_fence on billing_purchase_payments",
+        );
+        await observer.unsafe("drop function wait_capture_commit_fence()");
+        expect(
+          requestLog
+            .slice(expiringCommitOffset)
+            .map(({ method, path }) => [method, path]),
+        ).toEqual([
+          ["GET", `/v1/checkout/sessions/cs_test_${operationId.slice(0, 8)}`],
+          ["GET", "/v1/payment_intents/pi_terminalcapture"],
+        ]);
+        expect(await originalRows()).toEqual(before);
+        const [expiredOutbox] = await observer.unsafe(
+          "select state,lease_token,lease_until from billing_provider_outbox where effect_key=$1",
+          [effectKey],
+        );
+        expect(expiredOutbox?.state).toBe("processing");
+        expect(expiredOutbox?.lease_token).toBeTruthy();
+        await unlockRetry();
+
         await observer.unsafe(`
           create function fail_capture_reconciliation() returns trigger language plpgsql as $$
           begin raise exception 'test-owned terminal commit failure'; end $$`);
@@ -571,12 +856,50 @@ describe.skipIf(!connectionString)(
         await observer.unsafe("drop function fail_capture_reconciliation()");
 
         await unlockRetry();
+        await observer.unsafe(
+          "update billing_provider_outbox set attempts=999 where effect_key=$1",
+          [effectKey],
+        );
+        let signalLookup!: () => void;
+        let releaseLookup!: () => void;
+        const lookupStarted = new Promise<void>((resolve) => {
+          signalLookup = resolve;
+        });
+        const lookupGate = new Promise<void>((resolve) => {
+          releaseLookup = resolve;
+        });
+        pauseLookupEntered = signalLookup;
+        pauseLookupGate = lookupGate;
+        transportMode = "pause_lookup";
         const successOffset = requestLog.length;
-        expect(await runner.runOnce()).toEqual({
+        const firstWorker = runner.runOnce();
+        await lookupStarted;
+        const competingRunner = createDefaultBillingEffects(
+          appDb.getDb() as never,
+        );
+        if (!competingRunner) {
+          releaseLookup();
+          throw new Error("Competing default runner was unavailable.");
+        }
+        let competingResult: Awaited<ReturnType<typeof runner.runOnce>>;
+        try {
+          competingResult = await competingRunner.runOnce();
+        } finally {
+          releaseLookup();
+        }
+        expect(competingResult).toEqual({
+          claimed: 0,
+          completed: 0,
+          retried: 0,
+        });
+        expect(await firstWorker).toEqual({
           claimed: 1,
           completed: 1,
           retried: 0,
         });
+        pauseLookupEntered = null;
+        pauseLookupGate = null;
+        transportMode = "normal";
         expect(
           requestLog
             .slice(successOffset)
@@ -596,7 +919,8 @@ describe.skipIf(!connectionString)(
           state: "paid",
           paid_minor: "1200",
           refunded_minor: "0",
-          evidence_version: 5,
+          pending_refund_minor: "0",
+          evidence_version: 6,
         });
         expect(completedRows.effect[0]).toMatchObject({
           state: "confirmed",
@@ -605,16 +929,21 @@ describe.skipIf(!connectionString)(
           supplier_evidence_hash: unknownEffect?.supplier_evidence_hash,
         });
         const [completedOutbox] = await observer.unsafe(
-          "select state,lease_token,lease_until from billing_provider_outbox where effect_key=$1",
+          "select state,lease_token,lease_until,attempts from billing_provider_outbox where effect_key=$1",
           [effectKey],
         );
         expect(completedOutbox).toMatchObject({
           state: "completed",
           lease_token: null,
           lease_until: null,
+          attempts: 1000,
         });
         expect(transportCalls).toBeGreaterThanOrEqual(8);
 
+        await observer.unsafe(
+          "update billing_purchase_payments set pending_refund_minor=700 where operation_id=$1",
+          [operationId],
+        );
         remoteRefunded = 500;
         await unlockRetry();
         expect(await runner.runOnce()).toEqual({
@@ -627,10 +956,68 @@ describe.skipIf(!connectionString)(
           state: "partially_refunded",
           paid_minor: "1200",
           refunded_minor: "500",
-          evidence_version: 6,
+          pending_refund_minor: "700",
+          evidence_version: 7,
+        });
+
+        remoteRefunded = 600;
+        await unlockRetry();
+        expect(await runner.runOnce()).toEqual({
+          claimed: 1,
+          completed: 0,
+          retried: 1,
+        });
+        const pendingConflict = await originalRows();
+        expect(pendingConflict.payment[0]).toMatchObject({
+          state: "partially_refunded",
+          paid_minor: "1200",
+          refunded_minor: "500",
+          pending_refund_minor: "700",
+          evidence_version: 7,
+        });
+        expect(pendingConflict.effect).toEqual(partialRefund.effect);
+
+        // The owning refund path reduces its reservation before the next observed amount fits.
+        await observer.unsafe(
+          "update billing_purchase_payments set pending_refund_minor=600 where operation_id=$1",
+          [operationId],
+        );
+        remoteRefunded = 600;
+        await unlockRetry();
+        expect(await runner.runOnce()).toEqual({
+          claimed: 1,
+          completed: 1,
+          retried: 0,
+        });
+        const increasedRefund = await originalRows();
+        expect(increasedRefund.payment[0]).toMatchObject({
+          state: "partially_refunded",
+          paid_minor: "1200",
+          refunded_minor: "600",
+          pending_refund_minor: "600",
+          evidence_version: 8,
         });
 
         remoteRefunded = 1200;
+        await unlockRetry();
+        expect(await runner.runOnce()).toEqual({
+          claimed: 1,
+          completed: 0,
+          retried: 1,
+        });
+        const fullRefundConflict = await originalRows();
+        expect(fullRefundConflict.payment[0]).toMatchObject({
+          state: "partially_refunded",
+          paid_minor: "1200",
+          refunded_minor: "600",
+          pending_refund_minor: "600",
+          evidence_version: 8,
+        });
+        expect(fullRefundConflict.effect).toEqual(increasedRefund.effect);
+        await observer.unsafe(
+          "update billing_purchase_payments set pending_refund_minor=0 where operation_id=$1",
+          [operationId],
+        );
         await unlockRetry();
         expect(await runner.runOnce()).toEqual({
           claimed: 1,
@@ -642,7 +1029,8 @@ describe.skipIf(!connectionString)(
           state: "refunded",
           paid_minor: "1200",
           refunded_minor: "1200",
-          evidence_version: 7,
+          pending_refund_minor: "0",
+          evidence_version: 9,
         });
 
         // A stale provider view can complete duplicate work without reducing or rewriting newer evidence.

@@ -1128,6 +1128,10 @@ describe.skipIf(!connectionString)(
           throw new Error(
             "Configured restarted default effects were unavailable.",
           );
+        const paymentBeforeUnpaidLookup = await observer.unsafe(
+          "select state,paid_minor::text as paid_minor,authorized_minor::text as authorized_minor,evidence_version,authorization_expires_at from billing_purchase_payments where operation_id=$1",
+          [recoveryOperationId],
+        );
         const retryRequestOffset = requestLog.length;
         expect(await restartedRunner.runOnce()).toEqual({
           claimed: 1,
@@ -1148,13 +1152,16 @@ describe.skipIf(!connectionString)(
         expect(paymentIntentStates.get("pi_recovery")).toBe("requires_capture");
         expect(transportBoundaryCounts.get("pi_recovery")).toBe(7);
         const heldPayment = await observer.unsafe(
-          "select state, paid_minor::text as paid_minor from billing_purchase_payments where operation_id=$1",
+          "select state,paid_minor::text as paid_minor,authorized_minor::text as authorized_minor,evidence_version,authorization_expires_at from billing_purchase_payments where operation_id=$1",
           [recoveryOperationId],
         );
         expect(heldPayment[0]).toMatchObject({
-          state: "unknown",
+          state: "authorized",
           paid_minor: "0",
+          authorized_minor: "1200",
+          evidence_version: 4,
         });
+        expect(heldPayment).toEqual(paymentBeforeUnpaidLookup);
         const heldEffect = await observer.unsafe(
           "select state, supplier_evidence_revision, supplier_evidence_hash from billing_purchase_effects where operation_id=$1 and request_id=$2",
           [recoveryOperationId, recoveryRequestId],
@@ -1165,13 +1172,14 @@ describe.skipIf(!connectionString)(
           supplier_evidence_hash: unknownEffect[0]?.supplier_evidence_hash,
         });
         const heldOutbox = await observer.unsafe(
-          "select state,lease_token,lease_until,available_at from billing_provider_outbox where effect_key=$1",
+          "select state,lease_token,lease_until,available_at,attempts from billing_provider_outbox where effect_key=$1",
           [recoveryEffectKey],
         );
         expect(heldOutbox[0]).toMatchObject({
           state: "retry",
           lease_token: null,
           lease_until: null,
+          attempts: 1,
         });
         expect(new Date(heldOutbox[0]?.available_at).getTime()).toBeGreaterThan(
           Date.now(),
