@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { getTableConfig } from "drizzle-orm/pg-core";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AppTx } from "@/lib/db";
+import { PublishingRepository } from "./repository";
 import * as schema from "./schema";
 import { createDurableCredentialVault } from "./secrets";
-import { PublishingRepository } from "./repository";
 
 const migrationPath = fileURLToPath(
   new URL("../../../../drizzle/0007_publishing.sql", import.meta.url),
@@ -34,6 +35,45 @@ afterEach(async () => {
 });
 
 describe("Publishing reserved migration 0007 in PGlite", () => {
+  it("models the credential reference with the canonical tenant-composite metadata", () => {
+    const accountTable = getTableConfig(schema.publishingAccounts);
+    const credentialReference = accountTable.foreignKeys.find(
+      (foreignKey) =>
+        foreignKey.getName() === "publishing_accounts_credential_fk",
+    );
+
+    expect(
+      accountTable.columns.find((column) => column.name === "credential_id")
+        ?.notNull,
+    ).toBe(false);
+    if (!credentialReference) {
+      throw new Error("The canonical credential foreign key is missing");
+    }
+    const reference = credentialReference.reference();
+    expect(reference.columns.map((column) => column.name)).toEqual([
+      "workspace_id",
+      "credential_id",
+    ]);
+    expect(getTableConfig(reference.foreignTable).name).toBe(
+      "publishing_credential_vault",
+    );
+    expect(reference.foreignColumns.map((column) => column.name)).toEqual([
+      "workspace_id",
+      "id",
+    ]);
+    expect(credentialReference.onDelete).toBe("no action");
+    expect(credentialReference.onUpdate).toBe("no action");
+
+    const vaultTable = getTableConfig(schema.publishingCredentialVault);
+    const supportingUniqueConstraint = vaultTable.uniqueConstraints.find(
+      (constraint) =>
+        constraint.name === "publishing_credential_vault_workspace_id_id_key",
+    );
+    expect(
+      supportingUniqueConstraint?.columns.map((column) => column.name),
+    ).toEqual(["workspace_id", "id"]);
+  });
+
   it("applies actual SQL and enforces workspace references and policy bounds", async () => {
     const db = await database();
     await db.exec(`
@@ -140,7 +180,12 @@ describe("Publishing reserved migration 0007 in PGlite", () => {
     ).toBe(false);
     await expect(
       orm.transaction((tx) =>
-        firstVault.load(tx as unknown as AppTx, binding, stored.credentialRef, actor),
+        firstVault.load(
+          tx as unknown as AppTx,
+          binding,
+          stored.credentialRef,
+          actor,
+        ),
       ),
     ).resolves.toMatchObject({ payload, revision: 1, keyId: "key-v1" });
     await expect(
@@ -179,7 +224,12 @@ describe("Publishing reserved migration 0007 in PGlite", () => {
     expect(rotated).toEqual({ revision: 2, keyId: "key-v2" });
     await expect(
       orm.transaction((tx) =>
-        rotatedVault.load(tx as unknown as AppTx, binding, stored.credentialRef, actor),
+        rotatedVault.load(
+          tx as unknown as AppTx,
+          binding,
+          stored.credentialRef,
+          actor,
+        ),
       ),
     ).resolves.toMatchObject({ payload, revision: 2, keyId: "key-v2" });
     const expired = await orm.transaction((tx) =>
@@ -222,8 +272,13 @@ describe("Publishing reserved migration 0007 in PGlite", () => {
       ),
     ).rejects.toThrow();
     const missingKeyVault = createDurableCredentialVault(
-      { getKey: async (id: string) => (id === "key-v2" ? keys.get(id)! : null) },
-      { activeKeyId: "key-v2", now: () => new Date("2026-10-25T00:00:00.000Z") },
+      {
+        getKey: async (id: string) => (id === "key-v2" ? keys.get(id)! : null),
+      },
+      {
+        activeKeyId: "key-v2",
+        now: () => new Date("2026-10-25T00:00:00.000Z"),
+      },
     );
     await expect(
       orm.transaction((tx) =>
@@ -236,18 +291,32 @@ describe("Publishing reserved migration 0007 in PGlite", () => {
       ),
     ).rejects.toThrow(/key is unavailable/);
     await orm.transaction((tx) =>
-      rotatedVault.revoke(tx as unknown as AppTx, binding, stored.credentialRef, actor),
+      rotatedVault.revoke(
+        tx as unknown as AppTx,
+        binding,
+        stored.credentialRef,
+        actor,
+      ),
     );
     await expect(
       orm.transaction((tx) =>
-        rotatedVault.load(tx as unknown as AppTx, binding, stored.credentialRef, actor),
+        rotatedVault.load(
+          tx as unknown as AppTx,
+          binding,
+          stored.credentialRef,
+          actor,
+        ),
       ),
     ).resolves.toBeNull();
     const audit = await db.query<{ action: string; target_type: string }>(
       "SELECT action,target_type FROM identity_audit_events WHERE target_type='credential'",
     );
     expect(audit.rows.length).toBeGreaterThanOrEqual(6);
-    expect(audit.rows.every((row) => row.action === "publishing.credential.accessed")).toBe(true);
+    expect(
+      audit.rows.every(
+        (row) => row.action === "publishing.credential.accessed",
+      ),
+    ).toBe(true);
   });
 
   it("keeps immutable operation bindings and appends ordered deduplicated feed observations", async () => {
@@ -292,14 +361,25 @@ describe("Publishing reserved migration 0007 in PGlite", () => {
       await expect(
         repository.bindRemoteOperation({ ...base, bindingDigest: "changed" }),
       ).rejects.toThrow(/immutable/);
-      return { first, second, duplicate, feed: await repository.listFeed({ after: BigInt(0), limit: 10 }) };
+      return {
+        first,
+        second,
+        duplicate,
+        feed: await repository.listFeed({ after: BigInt(0), limit: 10 }),
+      };
     });
     expect(result.first.sequence).toBe(BigInt(1));
     expect(result.second.sequence).toBe(BigInt(2));
     expect(result.duplicate.duplicate).toBe(true);
     expect(result.feed.resyncRequired).toBe(false);
-    expect(result.feed.events.map((event) => event.state)).toEqual(["processing", "public"]);
-    expect(result.feed.events.map((event) => event.sequence)).toEqual([BigInt(1), BigInt(2)]);
+    expect(result.feed.events.map((event) => event.state)).toEqual([
+      "processing",
+      "public",
+    ]);
+    expect(result.feed.events.map((event) => event.sequence)).toEqual([
+      BigInt(1),
+      BigInt(2),
+    ]);
     await orm.transaction((tx) =>
       new PublishingRepository(tx as unknown as AppTx, workspaceId).pruneFeed({
         beforeSequence: BigInt(2),
