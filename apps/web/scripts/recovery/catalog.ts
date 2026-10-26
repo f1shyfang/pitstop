@@ -290,12 +290,20 @@ const completeInventoryQueries = {
            dependency.objid::text AS object_oid,
            dependency.objsubid AS object_subid,
            identified.type AS object_type,
-           identified.schema AS object_schema,
-           identified.name AS object_name,
+           CASE WHEN dependency.classid = 'pg_proc'::regclass
+                THEN routine_ns.nspname ELSE identified.schema
+            END AS object_schema,
+           CASE WHEN dependency.classid = 'pg_proc'::regclass
+                THEN routine.proname ELSE identified.name
+            END AS object_name,
            identified.identity AS object_identity
       FROM pg_depend dependency
       JOIN pg_extension e ON e.oid = dependency.refobjid
       JOIN pg_namespace extension_ns ON extension_ns.oid = e.extnamespace
+      LEFT JOIN pg_proc routine
+        ON dependency.classid = 'pg_proc'::regclass
+       AND routine.oid = dependency.objid
+      LEFT JOIN pg_namespace routine_ns ON routine_ns.oid = routine.pronamespace
       CROSS JOIN LATERAL pg_identify_object(
         dependency.classid, dependency.objid, dependency.objsubid
       ) AS identified(type, schema, name, identity)
