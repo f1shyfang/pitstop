@@ -930,9 +930,12 @@ function fakeSession(
           ];
         }
         if (sql.includes("FROM pg_stat_activity")) {
-          if (scenario.observerQueryFailure)
+          const isObserverActivityQuery =
+            sql.includes("pid = $1::integer") &&
+            sql.includes("state = 'active'");
+          if (isObserverActivityQuery && scenario.observerQueryFailure)
             throw new Error("synthetic observer query rejection");
-          if (scenario.observerQueryNeverSettles)
+          if (isObserverActivityQuery && scenario.observerQueryNeverSettles)
             return await new Promise<Array<Record<string, unknown>>>(() => {});
           if (
             sql.includes("pid = $1::integer") &&
