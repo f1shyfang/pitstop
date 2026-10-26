@@ -28,6 +28,8 @@ export type ServiceWorkspaceOwnerProvenance = Readonly<{
   purpose: ServiceCapability["purpose"];
 }>;
 
+const uuidLocator = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 export async function requireServiceOwnerProvenanceInTransaction(
   tx: AppTx,
   capability: ServiceCapability,
@@ -36,9 +38,9 @@ export async function requireServiceOwnerProvenanceInTransaction(
   if (
     !scope ||
     typeof scope.workspaceId !== "string" ||
-    scope.workspaceId.length === 0 ||
+    !uuidLocator.test(scope.workspaceId) ||
     typeof scope.initiatorUserId !== "string" ||
-    scope.initiatorUserId.length === 0
+    !uuidLocator.test(scope.initiatorUserId)
   )
     throw new IdentityError("NOT_FOUND", "Resource not found.");
 

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { IdentityError } from "@/lib/api/errors";
 import {
   requireServiceCapability,
   type ServiceCapability,
@@ -25,20 +24,25 @@ function capability(): ServiceCapability {
   );
 }
 
-function queryTx(rows: unknown[]) {
+function queryTx(rows: unknown[], afterRead?: (index: number) => void) {
   let queryIndex = 0;
+  let selectIndex = 0;
   const calls: string[] = [];
   const tx = {
     execute: vi.fn(async () => {
       calls.push("lock");
     }),
     select: vi.fn(() => {
+      calls.push(`select-${selectIndex++}`);
       const query = {
         from: vi.fn(() => query),
         where: vi.fn(() => query),
         limit: vi.fn(async () => {
           calls.push("read");
-          return rows[queryIndex++] as never;
+          const index = queryIndex++;
+          const result = rows[index] as never;
+          afterRead?.(index);
+          return result;
         }),
       };
       return query;
@@ -68,6 +72,8 @@ describe("service workspace owner provenance", () => {
 
   it("returns a frozen tuple derived from persisted rows after the owner fence", async () => {
     const { tx, calls, raw } = queryTx([
+      [{ id: workspaceId, ownerUserId: owner }],
+      [{ userId: owner }],
       [{ id: workspaceId, version: 7, ownerUserId: owner }],
       [{ id: membershipId, userId: owner }],
     ]);
@@ -77,7 +83,17 @@ describe("service workspace owner provenance", () => {
       { workspaceId, initiatorUserId: owner },
     );
 
-    expect(calls).toEqual(["lock", "read", "read"]);
+    expect(calls).toEqual([
+      "lock",
+      "select-0",
+      "read",
+      "select-1",
+      "read",
+      "select-2",
+      "read",
+      "select-3",
+      "read",
+    ]);
     expect(Object.isFrozen(result)).toBe(true);
     expect(result).toEqual({
       workspaceId,
@@ -106,17 +122,26 @@ describe("service workspace owner provenance", () => {
 
   it("rejects malformed scope and inconsistent persisted owner/version rows", async () => {
     const { tx: malformedTx, calls } = queryTx([]);
-    await expect(
-      requireServiceOwnerProvenanceInTransaction(malformedTx, capability(), {
-        workspaceId: "",
-        initiatorUserId: owner,
-      }),
-    ).rejects.toBeInstanceOf(IdentityError);
+    for (const scope of [
+      { workspaceId: "", initiatorUserId: owner },
+      { workspaceId: "bad-workspace", initiatorUserId: owner },
+      { workspaceId, initiatorUserId: "bad-user" },
+    ])
+      await expect(
+        requireServiceOwnerProvenanceInTransaction(
+          malformedTx,
+          capability(),
+          scope,
+        ),
+      ).rejects.toMatchObject({
+        code: "NOT_FOUND",
+        message: "Resource not found.",
+      });
     expect(calls).toEqual([]);
 
     const { tx: wrongOwner } = queryTx([
-      [{ id: workspaceId, version: 1, ownerUserId: "other" }],
-      [{ id: membershipId, userId: owner }],
+      [{ id: workspaceId, ownerUserId: "other" }],
+      [{ userId: owner }],
     ]);
     await expect(
       requireServiceOwnerProvenanceInTransaction(wrongOwner, capability(), {
@@ -126,6 +151,8 @@ describe("service workspace owner provenance", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
     const { tx: badVersion } = queryTx([
+      [{ id: workspaceId, ownerUserId: owner }],
+      [{ userId: owner }],
       [{ id: workspaceId, version: 0, ownerUserId: owner }],
       [{ id: membershipId, userId: owner }],
     ]);
@@ -138,25 +165,15 @@ describe("service workspace owner provenance", () => {
   });
 
   it("rechecks enabled purpose after owner resolution", async () => {
-    const { tx } = queryTx([
-      [{ id: workspaceId, version: 1, ownerUserId: owner }],
-      [{ id: membershipId, userId: owner }],
-    ]);
-    const issued = capability();
-    // The normal helper checks before the select. A query fake changes process
-    // configuration during the real post-lock select to exercise the recheck.
-    const changedTx = new Proxy(tx as object, {
-      get(target, property) {
-        if (property === "select")
-          return () => {
-            process.env.INTERNAL_JOB_SCOPES = "";
-            return (target as { select: () => unknown }).select();
-          };
-        return Reflect.get(target, property);
+    const { tx } = queryTx(
+      [[{ id: workspaceId, ownerUserId: owner }], [{ userId: owner }]],
+      (index) => {
+        if (index === 1) process.env.INTERNAL_JOB_SCOPES = "";
       },
-    }) as never;
+    );
+    const issued = capability();
     await expect(
-      requireServiceOwnerProvenanceInTransaction(changedTx, issued, {
+      requireServiceOwnerProvenanceInTransaction(tx, issued, {
         workspaceId,
         initiatorUserId: owner,
       }),

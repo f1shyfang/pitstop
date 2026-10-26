@@ -18,6 +18,9 @@ import { removeMemberWithDb, transferOwnershipWithDb } from "./workspaces";
 
 const databaseUrl =
   process.env.SLOWLANE_TEST_IDENTITY_PROVENANCE_DATABASE_URL_UNPOOLED;
+type Settled<T> = Promise<
+  { status: "fulfilled"; value: T } | { status: "rejected"; reason: unknown }
+>;
 const native = describe.skipIf(!databaseUrl)(
   "Identity service owner provenance on guarded PostgreSQL",
   () => {
@@ -45,7 +48,7 @@ const native = describe.skipIf(!databaseUrl)(
       "0009_performance.sql":
         "fd28627e0d25685eb0539aacbb710c74dc213c17c4e39ebf3ce3530bce0b68b3",
       "0010_billing.sql":
-        "a52acf0071196059101bde33790f8f296f9aca9677fa8bd0148226b66bbe01ce",
+        "a52acf0071196059101dbe33790f8f296f9aca9677fa8bd0148226b66bbe01ce",
       "0011_provisioning.sql":
         "6a0656d3a7eb66df3e1650cc1e4d7875947b2d3beff4c78cdb9943f0027428fe",
       "0012_billing_resource_allocation_workspace_id_unique.sql":
@@ -53,10 +56,8 @@ const native = describe.skipIf(!databaseUrl)(
     };
     let admin: ReturnType<typeof postgres> | undefined;
     let clientOne: ReturnType<typeof postgres> | undefined;
-    let clientTwo: ReturnType<typeof postgres> | undefined;
     let observer: ReturnType<typeof postgres> | undefined;
     let serviceDbOne: AppDb;
-    let serviceDbTwo: AppDb;
     let schemaCreated = false;
     let previousToken: string | undefined;
     let previousScopes: string | undefined;
@@ -92,6 +93,84 @@ const native = describe.skipIf(!databaseUrl)(
         }),
         "identity.jobs.run",
       );
+    }
+
+    function requireClientOne() {
+      if (!clientOne) throw new Error("Native fixture is not connected");
+      return clientOne;
+    }
+
+    async function addMember(workspace: string, member: string) {
+      if (!clientOne) throw new Error("Native fixture is not connected");
+      await clientOne.begin(async (tx) => {
+        await tx`insert into identity_memberships (workspace_id,user_id)
+          values (${workspace},${member})`;
+        await tx`insert into identity_member_preferences (workspace_id,user_id)
+          values (${workspace},${member})`;
+      });
+    }
+
+    function settled<T>(promise: Promise<T>): Settled<T> {
+      return promise.then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      );
+    }
+
+    async function within<T>(promise: Promise<T>, label: string, ms = 8_000) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
+          promise,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error(`Timed out waiting for ${label}`)),
+              ms,
+            );
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    function makeClient(applicationName: string) {
+      return postgres(guardedUrl().toString(), {
+        max: 1,
+        prepare: false,
+        connect_timeout: 10,
+        connection: {
+          search_path: `"${schemaName}",public`,
+          application_name: applicationName,
+          statement_timeout: 10_000,
+          lock_timeout: 7_000,
+        },
+      });
+    }
+
+    function holdOwnerProvenance(workspace: string, initiator: string) {
+      const applicationName = `identity-provenance-producer-${randomUUID().slice(0, 8)}`;
+      const client = makeClient(applicationName);
+      const database = drizzle(client, {
+        schema: dbSchema,
+      }) as unknown as AppDb;
+      let signal!: () => void;
+      let openGate!: () => void;
+      const ready = new Promise<void>((resolve) => (signal = resolve));
+      const gate = new Promise<void>((resolve) => (openGate = resolve));
+      const outcome = settled(
+        database.transaction(async (tx) => {
+          const snapshot = await requireServiceOwnerProvenanceInTransaction(
+            tx,
+            issueCapability(),
+            { workspaceId: workspace, initiatorUserId: initiator },
+          );
+          signal();
+          await gate;
+          return snapshot;
+        }),
+      );
+      return { applicationName, client, ready, release: openGate, outcome };
     }
 
     async function waitForBlockedAppTx(applicationName: string) {
@@ -182,17 +261,12 @@ const native = describe.skipIf(!databaseUrl)(
           },
         });
       clientOne = connection(`identity-provenance-one-${schemaName.slice(-8)}`);
-      clientTwo = connection(`identity-provenance-two-${schemaName.slice(-8)}`);
       observer = connection(
         `identity-provenance-observer-${schemaName.slice(-8)}`,
       );
       serviceDbOne = drizzle(clientOne, {
         schema: dbSchema,
       }) as unknown as AppDb;
-      serviceDbTwo = drizzle(clientTwo, {
-        schema: dbSchema,
-      }) as unknown as AppDb;
-
       for (const [name, expectedHash] of Object.entries(migrationHashes)) {
         const canonical = await readFile(
           fileURLToPath(
@@ -225,7 +299,6 @@ const native = describe.skipIf(!databaseUrl)(
       if (previousAppOrigin === undefined) delete process.env.APP_ORIGIN;
       else process.env.APP_ORIGIN = previousAppOrigin;
       if (clientOne) await clientOne.end({ timeout: 5 });
-      if (clientTwo) await clientTwo.end({ timeout: 5 });
       if (observer) await observer.end({ timeout: 5 });
       if (admin && schemaCreated)
         await admin.unsafe(`drop schema if exists "${schemaName}" cascade`);
@@ -235,7 +308,7 @@ const native = describe.skipIf(!databaseUrl)(
     it("derives persisted owner provenance and denies forged, disabled, and changed owners", async () => {
       const owner = randomUUID();
       const nextOwner = randomUUID();
-      await clientOne!`insert into users (id,email,clerk_user_id) values
+      await requireClientOne()`insert into users (id,email,clerk_user_id) values
         (${owner},'provenance-owner@example.test','provenance-owner'),
         (${nextOwner},'provenance-next-owner@example.test','provenance-next-owner')`;
       const actor = {
@@ -247,8 +320,7 @@ const native = describe.skipIf(!databaseUrl)(
         name: "Identity owner provenance",
         operationId: randomUUID(),
       });
-      await clientOne!`insert into identity_memberships (workspace_id,user_id)
-        values (${workspace.id},${nextOwner})`;
+      await addMember(workspace.id, nextOwner);
       const capability = issueCapability();
       const tuple = await serviceDbOne.transaction((tx) =>
         requireServiceOwnerProvenanceInTransaction(tx, capability, {
@@ -256,7 +328,7 @@ const native = describe.skipIf(!databaseUrl)(
           initiatorUserId: owner,
         }),
       );
-      const [persisted] = await clientOne!`
+      const [persisted] = await requireClientOne()`
         select w.version, w.owner_user_id, m.id as membership_id
         from identity_workspaces w join identity_memberships m
           on m.workspace_id=w.id and m.user_id=${owner}
@@ -271,7 +343,7 @@ const native = describe.skipIf(!databaseUrl)(
         purpose: "identity.jobs.run",
       });
       expect(Object.isFrozen(tuple)).toBe(true);
-      const [beforeRollback] = await clientOne!`
+      const [beforeRollback] = await requireClientOne()`
         select (select count(*)::int from identity_workspaces) as workspaces,
                (select count(*)::int from identity_memberships) as memberships,
                (select count(*)::int from identity_audit_events) as audits
@@ -287,7 +359,7 @@ const native = describe.skipIf(!databaseUrl)(
           throw new Error("rollback provenance observation");
         }),
       ).rejects.toThrow("rollback provenance observation");
-      const [afterRollback] = await clientOne!`
+      const [afterRollback] = await requireClientOne()`
         select (select count(*)::int from identity_workspaces) as workspaces,
                (select count(*)::int from identity_memberships) as memberships,
                (select count(*)::int from identity_audit_events) as audits
@@ -361,7 +433,7 @@ const native = describe.skipIf(!databaseUrl)(
     it("waits behind actual ownership transfer and rechecks after the lock is released", async () => {
       const owner = randomUUID();
       const successor = randomUUID();
-      await clientOne!`insert into users (id,email,clerk_user_id) values
+      await requireClientOne()`insert into users (id,email,clerk_user_id) values
         (${owner},'race-owner@example.test','race-owner'),
         (${successor},'race-successor@example.test','race-successor')`;
       const actor = {
@@ -373,8 +445,7 @@ const native = describe.skipIf(!databaseUrl)(
         name: "Identity owner provenance race",
         operationId: randomUUID(),
       });
-      await clientOne!`insert into identity_memberships (workspace_id,user_id)
-        values (${workspace.id},${successor})`;
+      await addMember(workspace.id, successor);
 
       // Pause the existing Identity transfer API after its real workspace lock
       // is acquired. The independent provenance transaction must block there.
@@ -382,11 +453,16 @@ const native = describe.skipIf(!databaseUrl)(
       let release!: () => void;
       const lockReady = new Promise<void>((resolve) => (locked = resolve));
       const gate = new Promise<void>((resolve) => (release = resolve));
-      const gatedTransferDb = new Proxy(serviceDbOne, {
+      const transferAppName = `identity-provenance-transfer-${schemaName.slice(-8)}`;
+      const transferClient = makeClient(transferAppName);
+      const transferDb = drizzle(transferClient, {
+        schema: dbSchema,
+      }) as unknown as AppDb;
+      const gatedTransferDb = new Proxy(transferDb, {
         get(target, property) {
           if (property === "transaction")
             return (callback: (tx: AppTx) => Promise<unknown>) =>
-              serviceDbOne.transaction(async (tx) => {
+              transferDb.transaction(async (tx) => {
                 const wrapped = new Proxy(tx, {
                   get(txTarget, txProperty) {
                     const value = Reflect.get(txTarget, txProperty, txTarget);
@@ -418,37 +494,47 @@ const native = describe.skipIf(!databaseUrl)(
         successor,
         1,
       );
+      const transferOutcome = settled(transfer);
+      let waitingClient: ReturnType<typeof postgres> | undefined;
+      let checkingOutcome: Settled<unknown> | undefined;
       try {
-        await lockReady;
+        await within(lockReady, "Identity transfer lock readiness");
         const applicationName = `identity-provenance-wait-${schemaName.slice(-8)}`;
-        const waitingClient = postgres(guardedUrl().toString(), {
-          max: 1,
-          prepare: false,
-          connect_timeout: 10,
-          connection: {
-            search_path: `"${schemaName}",public`,
-            application_name: applicationName,
-            statement_timeout: 10_000,
-            lock_timeout: 5_000,
-          },
-        });
+        waitingClient = makeClient(applicationName);
         const waitingDb = drizzle(waitingClient, {
           schema: dbSchema,
         }) as unknown as AppDb;
-        const checking = waitingDb.transaction((tx) =>
-          requireServiceOwnerProvenanceInTransaction(tx, issueCapability(), {
-            workspaceId: workspace.id,
-            initiatorUserId: owner,
-          }),
+        checkingOutcome = settled(
+          waitingDb.transaction((tx) =>
+            requireServiceOwnerProvenanceInTransaction(tx, issueCapability(), {
+              workspaceId: workspace.id,
+              initiatorUserId: owner,
+            }),
+          ),
         );
         await waitForBlockedAppTx(applicationName);
         release();
-        await transfer;
-        await expect(checking).rejects.toMatchObject({ code: "FORBIDDEN" });
-        await waitingClient.end({ timeout: 5 });
+        const result = await within(transferOutcome, "Identity transfer drain");
+        expect(result.status).toBe("fulfilled");
+        const checked = await within(checkingOutcome, "provenance check drain");
+        expect(checked).toMatchObject({
+          status: "rejected",
+          reason: { code: "FORBIDDEN" },
+        });
       } finally {
         release();
-        await transfer;
+        await Promise.all([
+          within(transferOutcome, "Identity transfer cleanup").catch(
+            () => undefined,
+          ),
+          checkingOutcome
+            ? within(checkingOutcome, "provenance check cleanup").catch(
+                () => undefined,
+              )
+            : Promise.resolve(),
+        ]);
+        if (waitingClient) await waitingClient.end({ timeout: 5 });
+        await transferClient.end({ timeout: 5 });
       }
 
       const secondWorkspace = await createWorkspaceWithDb(serviceDbOne, actor, {
@@ -463,46 +549,214 @@ const native = describe.skipIf(!databaseUrl)(
       const holderGate = new Promise<void>(
         (resolve) => (releaseHolder = resolve),
       );
-      const holder = clientOne!.begin(async (tx) => {
-        await tx`select id from identity_workspaces where id=${secondWorkspace.id} for update`;
-        holderLocked();
-        await holderGate;
-      });
+      const holderName = `identity-provenance-holder-${schemaName.slice(-8)}`;
+      const holderClient = makeClient(holderName);
+      const holder = settled(
+        holderClient.begin(async (tx) => {
+          await tx`select id from identity_workspaces where id=${secondWorkspace.id} for update`;
+          holderLocked();
+          await holderGate;
+        }),
+      );
       let scopeClient: ReturnType<typeof postgres> | undefined;
+      let pendingOutcome: Settled<unknown> | undefined;
       try {
-        await holderReady;
+        await within(holderReady, "scope holder lock readiness");
         const applicationName = `identity-provenance-scope-${schemaName.slice(-8)}`;
-        scopeClient = postgres(guardedUrl().toString(), {
-          max: 1,
-          prepare: false,
-          connect_timeout: 10,
-          connection: {
-            search_path: `"${schemaName}",public`,
-            application_name: applicationName,
-            statement_timeout: 10_000,
-            lock_timeout: 5_000,
-          },
-        });
+        scopeClient = makeClient(applicationName);
         const scopeDb = drizzle(scopeClient, {
           schema: dbSchema,
         }) as unknown as AppDb;
-        const pending = scopeDb.transaction((tx) =>
-          requireServiceOwnerProvenanceInTransaction(tx, issueCapability(), {
-            workspaceId: secondWorkspace.id,
-            initiatorUserId: owner,
-          }),
+        pendingOutcome = settled(
+          scopeDb.transaction((tx) =>
+            requireServiceOwnerProvenanceInTransaction(tx, issueCapability(), {
+              workspaceId: secondWorkspace.id,
+              initiatorUserId: owner,
+            }),
+          ),
         );
         await waitForBlockedAppTx(applicationName);
         process.env.INTERNAL_JOB_SCOPES = "";
         releaseHolder();
-        await holder;
-        await expect(pending).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await within(holder, "scope holder drain");
+        expect(
+          await within(pendingOutcome, "disabled provenance drain"),
+        ).toMatchObject({
+          status: "rejected",
+          reason: { code: "FORBIDDEN" },
+        });
       } finally {
         releaseHolder();
-        await holder;
+        await Promise.all([
+          within(holder, "scope holder cleanup").catch(() => undefined),
+          pendingOutcome
+            ? within(pendingOutcome, "disabled provenance cleanup").catch(
+                () => undefined,
+              )
+            : Promise.resolve(),
+        ]);
         if (scopeClient) await scopeClient.end({ timeout: 5 });
+        await holderClient.end({ timeout: 5 });
         process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
       }
+    });
+
+    it("lets an owner provenance transaction finish before transfer and member removal", async () => {
+      const owner = randomUUID();
+      const successor = randomUUID();
+      await requireClientOne()`insert into users (id,email,clerk_user_id) values
+        (${owner},'producer-owner@example.test','producer-owner'),
+        (${successor},'producer-successor@example.test','producer-successor')`;
+      const ownerActor = {
+        userId: userId(owner),
+        clerkUserId: "producer-owner",
+        sessionId: "identity-provenance-producer-owner",
+      } as Actor;
+      const successorActor = {
+        userId: userId(successor),
+        clerkUserId: "producer-successor",
+        sessionId: "identity-provenance-producer-successor",
+      } as Actor;
+      const workspace = await createWorkspaceWithDb(serviceDbOne, ownerActor, {
+        name: "Identity producer lock ordering",
+        operationId: randomUUID(),
+      });
+      await addMember(workspace.id, successor);
+
+      const transferHold = holdOwnerProvenance(workspace.id, owner);
+      const transferAppName = `identity-provenance-transfer-wait-${schemaName.slice(-8)}`;
+      const transferClient = makeClient(transferAppName);
+      const transferDb = drizzle(transferClient, {
+        schema: dbSchema,
+      }) as unknown as AppDb;
+      const transferOutcome = settled(
+        (async () => {
+          await within(transferHold.ready, "producer before transfer");
+          return transferOwnershipWithDb(
+            transferDb,
+            ownerActor,
+            workspace.id,
+            successor,
+            1,
+          );
+        })(),
+      );
+      try {
+        await within(transferHold.ready, "producer before transfer");
+        await waitForBlockedAppTx(transferAppName);
+        transferHold.release();
+        const result = await within(
+          transferOutcome,
+          "transfer contender start and drain",
+        );
+        expect(result).toMatchObject({
+          status: "fulfilled",
+          value: { ownerUserId: successor, version: 2 },
+        });
+        expect(
+          await within(transferHold.outcome, "producer transfer commit"),
+        ).toMatchObject({
+          status: "fulfilled",
+          value: {
+            workspaceId: workspace.id,
+            ownerUserId: owner,
+            initiatorUserId: owner,
+          },
+        });
+      } finally {
+        transferHold.release();
+        await Promise.all([
+          within(transferOutcome, "transfer contender cleanup").catch(
+            () => undefined,
+          ),
+          within(transferHold.outcome, "producer transfer cleanup").catch(
+            () => undefined,
+          ),
+        ]);
+        await transferClient.end({ timeout: 5 });
+        await transferHold.client.end({ timeout: 5 });
+      }
+      await expect(
+        serviceDbOne.transaction((tx) =>
+          requireServiceOwnerProvenanceInTransaction(tx, issueCapability(), {
+            workspaceId: workspace.id,
+            initiatorUserId: owner,
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      const successorTuple = await serviceDbOne.transaction((tx) =>
+        requireServiceOwnerProvenanceInTransaction(tx, issueCapability(), {
+          workspaceId: workspace.id,
+          initiatorUserId: successor,
+        }),
+      );
+      expect(successorTuple.ownerUserId).toBe(successor);
+      expect(successorTuple.workspaceVersion).toBe(2);
+
+      const removalHold = holdOwnerProvenance(workspace.id, successor);
+      const removalAppName = `identity-provenance-removal-wait-${schemaName.slice(-8)}`;
+      const removalClient = makeClient(removalAppName);
+      const removalDb = drizzle(removalClient, {
+        schema: dbSchema,
+      }) as unknown as AppDb;
+      const removalOutcome = settled(
+        (async () => {
+          await within(removalHold.ready, "producer before member removal");
+          return removeMemberWithDb(
+            removalDb,
+            successorActor,
+            workspace.id,
+            owner,
+          );
+        })(),
+      );
+      try {
+        await within(removalHold.ready, "producer before member removal");
+        await waitForBlockedAppTx(removalAppName);
+        removalHold.release();
+        expect(
+          await within(
+            removalOutcome,
+            "member removal contender start and drain",
+          ),
+        ).toMatchObject({
+          status: "fulfilled",
+          value: { removed: true },
+        });
+        expect(
+          await within(removalHold.outcome, "producer removal commit"),
+        ).toMatchObject({
+          status: "fulfilled",
+          value: { workspaceId: workspace.id, ownerUserId: successor },
+        });
+      } finally {
+        removalHold.release();
+        await Promise.all([
+          within(removalOutcome, "member removal contender cleanup").catch(
+            () => undefined,
+          ),
+          within(removalHold.outcome, "producer removal cleanup").catch(
+            () => undefined,
+          ),
+        ]);
+        await removalClient.end({ timeout: 5 });
+        await removalHold.client.end({ timeout: 5 });
+      }
+      await expect(
+        serviceDbOne.transaction((tx) =>
+          requireServiceOwnerProvenanceInTransaction(tx, issueCapability(), {
+            workspaceId: workspace.id,
+            initiatorUserId: owner,
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      const finalTuple = await serviceDbOne.transaction((tx) =>
+        requireServiceOwnerProvenanceInTransaction(tx, issueCapability(), {
+          workspaceId: workspace.id,
+          initiatorUserId: successor,
+        }),
+      );
+      expect(finalTuple.ownerUserId).toBe(successor);
     });
   },
 );
