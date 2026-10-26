@@ -1,24 +1,282 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import net from "node:net";
+import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AppDb } from "@/lib/db";
+
+const dbBinding = vi.hoisted(() => ({ database: undefined as unknown }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/db")>();
+  return {
+    ...actual,
+    getDb: () => dbBinding.database as AppDb,
+    closeDb: async () => {},
+  };
+});
 
 const TARGET = "slowlane_test_delivery_verifier_locks_20261026";
-const NATIVE_OPT_IN = process.env.SLOWLANE_DELIVERY_VERIFIER_NATIVE === "1";
+const AUTHORITY_KEYS = [
+  "SLOWLANE_DELIVERY_VERIFIER_NATIVE_AUTHORITY",
+  "SLOWLANE_DELIVERY_VERIFIER_GRANT_EXPIRES_AT",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SOURCE_HEAD",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_TEST_SHA256",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SOURCE_SHA256",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_CLOSURE_SHA256",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_NODE_SHA256",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_PNPM_SHA256",
+  "SLOWLANE_DELIVERY_VERIFIER_DATABASE_URL",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_DATABASE_OID",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SERVER_CIDR",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SERVER_PORT",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SESSION_USER",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_CURRENT_USER",
+  "SLOWLANE_DELIVERY_VERIFIER_EXPECTED_POSTMASTER_START",
+] as const;
+const NATIVE_OPT_IN = AUTHORITY_KEYS.some(
+  (key) => process.env[key] !== undefined,
+);
+
+type NativeAuthority = {
+  url: string;
+  databaseOid: string;
+  serverCidr: string;
+  serverPort: number;
+  sessionUser: string;
+  currentUser: string;
+  postmasterStart: string;
+  expiresAt: number;
+  sourceHead: string;
+  testHash: string;
+  sourceHash: string;
+  closureHash: string;
+  nodeHash: string;
+  pnpmHash: string;
+};
+
+function guardLazyResult<T>(
+  pending: T,
+  label: string,
+  checkDeadline: (label: string) => void,
+): T {
+  if (
+    !pending ||
+    (typeof pending !== "object" && typeof pending !== "function") ||
+    typeof (pending as { then?: unknown }).then !== "function"
+  )
+    return pending;
+  return new Proxy(pending as object, {
+    get(target, key) {
+      const value = Reflect.get(target, key, target) as unknown;
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        checkDeadline(`${label}.${String(key)}`);
+        return guardLazyResult(
+          Reflect.apply(value, target, args),
+          `${label}.${String(key)}`,
+          checkDeadline,
+        );
+      };
+    },
+  }) as T;
+}
+
+describe("billing delivery native authority guard", () => {
+  it("rejects partial authority and keeps client and server addresses distinct", () => {
+    expect(() =>
+      parseNativeAuthority({
+        SLOWLANE_DELIVERY_VERIFIER_DATABASE_URL:
+          "postgres://slowlane_test@127.0.0.1:55432/slowlane_test_delivery_verifier_locks_20261026",
+      } as NodeJS.ProcessEnv),
+    ).toThrow(/Partial/);
+    const complete = Object.fromEntries(
+      AUTHORITY_KEYS.map((key) => [key, "x"]),
+    ) as NodeJS.ProcessEnv;
+    Object.assign(complete, {
+      SLOWLANE_DELIVERY_VERIFIER_NATIVE_AUTHORITY: "root-approved-local-only",
+      SLOWLANE_DELIVERY_VERIFIER_GRANT_EXPIRES_AT: new Date(
+        Date.now() + 60_000,
+      ).toISOString(),
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SOURCE_HEAD: "a".repeat(40),
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_TEST_SHA256: "b".repeat(64),
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SOURCE_SHA256: "c".repeat(64),
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_CLOSURE_SHA256: "d".repeat(64),
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_NODE_SHA256: "e".repeat(64),
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_PNPM_SHA256: "f".repeat(64),
+      SLOWLANE_DELIVERY_VERIFIER_DATABASE_URL: `postgres://slowlane_test@127.0.0.1:55432/${TARGET}`,
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_DATABASE_OID: "180006",
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SERVER_CIDR: "172.17.0.2/32",
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SERVER_PORT: "5432",
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SESSION_USER: "slowlane_test",
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_CURRENT_USER: "slowlane_test",
+      SLOWLANE_DELIVERY_VERIFIER_EXPECTED_POSTMASTER_START:
+        "2026-10-26 00:00:00+00",
+    });
+    expect(parseNativeAuthority(complete)).toMatchObject({
+      serverCidr: "172.17.0.2/32",
+      serverPort: 5432,
+    });
+    expect(() =>
+      parseNativeAuthority({
+        ...complete,
+        SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SERVER_CIDR: "127.0.0.1/32",
+      }),
+    ).toThrow();
+    expect(() =>
+      parseNativeAuthority({
+        ...complete,
+        SLOWLANE_DELIVERY_VERIFIER_EXPECTED_SERVER_PORT: "055432",
+      }),
+    ).toThrow();
+    expect(() =>
+      parseNativeAuthority({
+        ...complete,
+        SLOWLANE_DELIVERY_VERIFIER_EXPECTED_POSTMASTER_START: "",
+      }),
+    ).toThrow(/Partial/);
+    expect(() =>
+      parseNativeAuthority({
+        ...complete,
+        SLOWLANE_DELIVERY_VERIFIER_GRANT_EXPIRES_AT: new Date(
+          Date.now() - 1,
+        ).toISOString(),
+      }),
+    ).toThrow(/expired/);
+  });
+
+  it("rejects lazy postgres query dispatch after the absolute guard closes", () => {
+    let open = true;
+    let dispatches = 0;
+    const deferred = {
+      values() {
+        return this;
+      },
+      // biome-ignore lint/suspicious/noThenProperty: the deferred-query guard control must model postgres-js thenability.
+      then(resolve: (value: string) => unknown) {
+        dispatches += 1;
+        return Promise.resolve("rows").then(resolve);
+      },
+    };
+    const guarded = guardLazyResult(deferred, "tagged query", (label) => {
+      if (!open) throw new Error(`expired before ${label}`);
+    });
+    const chained = guarded.values();
+    open = false;
+    expect(() => chained.then((value) => value)).toThrow(
+      /expired before tagged query\.values\.then/,
+    );
+    expect(dispatches).toBe(0);
+  });
+});
+
+function parseNativeAuthority(env: NodeJS.ProcessEnv): NativeAuthority {
+  const values = AUTHORITY_KEYS.map((key) => env[key]?.trim() ?? "");
+  if (values.every((value) => !value))
+    throw new Error("Root-issued native authority is absent");
+  if (values.some((value) => !value))
+    throw new Error("Partial root-issued native authority is forbidden");
+  const [
+    authority,
+    expires,
+    sourceHead,
+    testHash,
+    sourceHash,
+    closureHash,
+    nodeHash,
+    pnpmHash,
+    url,
+    oid,
+    serverCidr,
+    portText,
+    sessionUser,
+    currentUser,
+    postmasterStart,
+  ] = values;
+  if (authority !== "root-approved-local-only")
+    throw new Error("Native authority token is not root-approved");
+  const expiresAt = Date.parse(expires);
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now())
+    throw new Error("Native authority has expired");
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    throw new Error("Native target URL is invalid");
+  }
+  const ipv4Cidr =
+    /^(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\/32$/;
+  const serverPort = Number(portText);
+  if (
+    !["postgres:", "postgresql:"].includes(parsedUrl.protocol) ||
+    parsedUrl.hostname !== "127.0.0.1" ||
+    parsedUrl.port !== "55432" ||
+    parsedUrl.username !== "slowlane_test" ||
+    parsedUrl.password !== "" ||
+    parsedUrl.pathname !== `/${TARGET}` ||
+    parsedUrl.search ||
+    parsedUrl.hash ||
+    !/^[1-9][0-9]*$/.test(oid) ||
+    !Number.isSafeInteger(Number(oid)) ||
+    !ipv4Cidr.test(serverCidr) ||
+    serverCidr === "127.0.0.1/32" ||
+    !Number.isInteger(serverPort) ||
+    serverPort < 1 ||
+    serverPort > 65535 ||
+    String(serverPort) !== portText ||
+    sessionUser !== "slowlane_test" ||
+    currentUser !== "slowlane_test" ||
+    !/^202[0-9]-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?[+-]\d\d(?::?\d\d)?$/.test(
+      postmasterStart,
+    ) ||
+    !/^[0-9a-f]{40}$/.test(sourceHead) ||
+    !/^[0-9a-f]{64}$/.test(testHash) ||
+    !/^[0-9a-f]{64}$/.test(sourceHash) ||
+    !/^[0-9a-f]{64}$/.test(closureHash) ||
+    !/^[0-9a-f]{64}$/.test(nodeHash) ||
+    !/^[0-9a-f]{64}$/.test(pnpmHash)
+  )
+    throw new Error(
+      "Native target authority is not the exact reviewed local target",
+    );
+  return {
+    url,
+    databaseOid: oid,
+    serverCidr,
+    serverPort,
+    sessionUser,
+    currentUser,
+    postmasterStart,
+    expiresAt,
+    sourceHead,
+    testHash,
+    sourceHash,
+    closureHash,
+    nodeHash,
+    pnpmHash,
+  };
+}
 const native = describe.skipIf(!NATIVE_OPT_IN)(
   "Billing delivery verifier on root-guarded PostgreSQL",
   () => {
-    const connectionString =
-      process.env.SLOWLANE_DELIVERY_VERIFIER_DATABASE_URL;
-    const expectedOid =
-      process.env.SLOWLANE_DELIVERY_VERIFIER_EXPECTED_DATABASE_OID;
+    let authority: NativeAuthority | undefined;
     let admin: ReturnType<typeof postgres> | undefined;
     let app: ReturnType<typeof postgres> | undefined;
     let observer: ReturnType<typeof postgres> | undefined;
     let barrier: ReturnType<typeof postgres> | undefined;
     let schemaCreated = false;
     let restoreSocketGuard: (() => void) | undefined;
+    let holdLatched = false;
+    let testFailed = false;
+    let adminIdentity:
+      | { pid: number; backendStart: string; applicationName: string }
+      | undefined;
+    let workDeadline = 0;
+    let cleanupDeadline = 0;
+    const ownedTasks: Promise<unknown>[] = [];
+    const barrierReleases = new Set<() => void>();
     const schema = `billing_delivery_${randomUUID().replaceAll("-", "")}`;
     const appName = `billing-delivery-${schema.slice(-16)}`;
     const originalEnv = new Map<string, string | undefined>();
@@ -44,35 +302,187 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
     let rejectingFetch: ReturnType<typeof vi.fn> | undefined;
 
     function guardedUrl(): URL {
-      if (!connectionString) throw new Error("Native target is not configured");
-      const url = new URL(connectionString);
+      authority ??= parseNativeAuthority(process.env);
+      if (!workDeadline)
+        throw new Error("Native work deadline was not initialized");
+      return new URL(authority.url);
+    }
+
+    function checkWork(label: string): void {
+      if (holdLatched) throw new Error(`Native HOLD latched before ${label}`);
       if (
-        !["postgres:", "postgresql:"].includes(url.protocol) ||
-        url.hostname !== "127.0.0.1" ||
-        url.port !== "55432" ||
-        decodeURIComponent(url.username) !== "slowlane_test" ||
-        url.password !== "" ||
-        url.pathname !== `/${TARGET}` ||
-        url.search !== "" ||
-        url.hash !== ""
+        !workDeadline ||
+        Date.now() >= Math.min(workDeadline, authority?.expiresAt ?? 0)
       )
-        throw new Error("Native target URL did not match the root grant");
-      if (!expectedOid || !/^[1-9]\d*$/.test(expectedOid))
-        throw new Error("A positive root-attested database OID is required");
+        throw new Error(`Native whole-work deadline expired before ${label}`);
+    }
+
+    function checkCleanup(label: string): void {
       if (
-        !process.env.SLOWLANE_DELIVERY_VERIFIER_RAW_CIDR ||
-        process.env.SLOWLANE_DELIVERY_VERIFIER_RAW_CIDR !==
-          process.env.SLOWLANE_DELIVERY_VERIFIER_EXPECTED_RAW_CIDR ||
-        process.env.SLOWLANE_DELIVERY_VERIFIER_RAW_PORT !== "55432" ||
-        process.env.SLOWLANE_DELIVERY_VERIFIER_EXPECTED_RAW_PORT !== "55432" ||
-        process.env.SLOWLANE_DELIVERY_VERIFIER_RAW_CURRENT_USER !==
-          "slowlane_test" ||
-        process.env.SLOWLANE_DELIVERY_VERIFIER_EXPECTED_RAW_CURRENT_USER !==
-          "slowlane_test" ||
-        !process.env.SLOWLANE_DELIVERY_VERIFIER_RAW_POSTMASTER_START
+        !cleanupDeadline ||
+        Date.now() >= Math.min(cleanupDeadline, authority?.expiresAt ?? 0)
       )
-        throw new Error("Raw server identity attestation is required");
-      return url;
+        throw new Error(`Native cleanup deadline expired before ${label}`);
+    }
+
+    async function awaitWork<T>(
+      pending: Promise<T>,
+      label: string,
+    ): Promise<T> {
+      checkWork(label);
+      const remaining =
+        Math.min(workDeadline, authority?.expiresAt ?? 0) - Date.now();
+      if (remaining <= 0)
+        throw new Error(`Native work deadline expired while awaiting ${label}`);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const outcome = await Promise.race([
+          pending.then((value) => ({ value })),
+          new Promise<{ timeout: true }>((resolve) => {
+            timer = setTimeout(() => resolve({ timeout: true }), remaining);
+          }),
+        ]);
+        if ("timeout" in outcome)
+          throw new Error(
+            `Native work deadline expired while awaiting ${label}`,
+          );
+        return outcome.value;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    function latchHold(reason: string): void {
+      holdLatched = true;
+      testFailed = true;
+      for (const release of barrierReleases) release();
+      if (!reason) throw new Error("HOLD reason is required");
+    }
+
+    function checkDispatch(label: string): void {
+      if (cleanupDeadline) checkCleanup(label);
+      else checkWork(label);
+    }
+
+    function guardDeferred<T>(pending: T, label: string): T {
+      return guardLazyResult(pending, label, checkDispatch);
+    }
+
+    // biome-ignore lint/suspicious/noExplicitAny: postgres-js exposes a generic tagged-query callable.
+    function guardedSql<T extends (...args: any[]) => any>(client: T): T {
+      return new Proxy(client, {
+        apply(target, thisArg, args) {
+          checkDispatch("postgres tagged-query dispatch");
+          return guardDeferred(
+            Reflect.apply(target, thisArg, args),
+            "postgres tagged-query await",
+          );
+        },
+        get(target, key, receiver) {
+          const value = Reflect.get(target, key, receiver) as unknown;
+          if (typeof value !== "function") return value;
+          return (...args: unknown[]) => {
+            checkDispatch(`postgres ${String(key)} dispatch`);
+            if (key === "begin" && typeof args[0] === "function") {
+              const callback = args[0] as (tx: T) => unknown;
+              args[0] = (tx: T) => callback(guardedSql(tx));
+            }
+            const result = Reflect.apply(value, target, args);
+            return key === "begin" || key === "end"
+              ? guardDeferred(result, `postgres ${String(key)}`)
+              : guardDeferred(result, `postgres ${String(key)} await`);
+          };
+        },
+      }) as T;
+    }
+
+    async function verifyAdminTargetStillOwned(): Promise<void> {
+      checkCleanup("admin target ownership recheck");
+      if (!admin || !authority || !adminIdentity)
+        throw new Error("Owned admin identity is unavailable");
+      const [row] = await admin`
+        select pg_backend_pid() as pid, backend_start::text as backend_start,
+          application_name, current_database() as database_name, d.oid::text as database_oid,
+          session_user, current_user, pg_get_userbyid(d.datdba) as database_owner,
+          inet_server_addr()::cidr::text as server_cidr, inet_server_port() as server_port,
+          pg_postmaster_start_time()::text as postmaster_start
+        from pg_stat_activity a cross join pg_database d
+        where d.datname=current_database() and a.pid=pg_backend_pid()
+      `;
+      if (
+        Number(row?.pid) !== adminIdentity.pid ||
+        row.backend_start !== adminIdentity.backendStart ||
+        row.application_name !== adminIdentity.applicationName ||
+        row.database_name !== TARGET ||
+        row.database_oid !== authority.databaseOid ||
+        row.session_user !== authority.sessionUser ||
+        row.current_user !== authority.currentUser ||
+        row.database_owner !== "slowlane_test" ||
+        row.server_cidr !== authority.serverCidr ||
+        row.server_port !== authority.serverPort ||
+        row.postmaster_start !== authority.postmasterStart
+      )
+        throw new Error(
+          "Refusing cleanup after owned database target identity changed",
+        );
+    }
+
+    async function cancelOnlyOwnedBlockedQueries(): Promise<void> {
+      checkCleanup("owned query cancellation");
+      if (!admin || !adminIdentity || !authority)
+        throw new Error(
+          "Cannot cancel without the recorded native admin identity",
+        );
+      await verifyAdminTargetStillOwned();
+      const ownedNames = [appName, `${appName}-observer`, `${appName}-barrier`];
+      const blockers = await admin<
+        {
+          pid: number;
+          backend_start: string;
+          application_name: string;
+          query: string;
+          blockers: number[];
+          blocker_starts: string[];
+          blocker_names: string[];
+        }[]
+      >`
+        select a.pid,a.backend_start::text as backend_start,a.application_name,a.query,
+          pg_blocking_pids(a.pid) as blockers,
+          (select array_agg(b.backend_start::text order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid))) as blocker_starts,
+          (select array_agg(b.application_name order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid))) as blocker_names
+        from pg_stat_activity a join pg_database d on d.oid=a.datid
+        where d.datname=${TARGET} and a.pid<>pg_backend_pid()
+          and a.application_name=any(${ownedNames}::text[])
+          and a.state='active' and a.wait_event_type='Lock'
+          and a.query ~* '(provisioning_orders|provisioning_operations|provisioning_units|billing_purchase_payments)'
+      `;
+      for (const row of blockers) {
+        checkCleanup("exact owned query cancellation dispatch");
+        if (
+          !row.blockers.length ||
+          row.blockers.length !== row.blocker_starts.length ||
+          row.blockers.length !== row.blocker_names.length ||
+          row.blocker_names.some((name) => !ownedNames.includes(name))
+        )
+          throw new Error(
+            "Refusing cancellation because blocker identity is not entirely owned",
+          );
+        const [result] = await admin<{ cancelled: boolean }[]>`
+          select pg_cancel_backend(a.pid) as cancelled
+          from pg_stat_activity a join pg_database d on d.oid=a.datid
+          where a.pid=${row.pid} and a.backend_start::text=${row.backend_start}
+            and a.application_name=${row.application_name} and a.query=${row.query}
+            and d.datname=${TARGET} and d.oid::text=${authority.databaseOid}
+            and a.state='active' and a.wait_event_type='Lock'
+            and (select array_agg(b.backend_start::text order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid)))=${row.blocker_starts}::text[]
+            and (select array_agg(b.application_name order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid)))=${row.blocker_names}::text[]
+            and cardinality(pg_blocking_pids(a.pid))>0
+        `;
+        if (!result?.cancelled)
+          throw new Error(
+            "Exact owned query could not be cancelled after ownership recheck",
+          );
+      }
     }
 
     function guardSockets(): () => void {
@@ -114,6 +524,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
     }
 
     beforeAll(async () => {
+      try {
+        authority = parseNativeAuthority(process.env);
+        workDeadline = Math.min(Date.now() + 180_000, authority.expiresAt);
       const url = guardedUrl();
       const migrationPins = [
         [
@@ -199,12 +612,107 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           "3f7c6d67da7167c530b3a3e769bcd7c54e8ae84b21243bb4e876f5a55a20e3cd"
       )
         throw new Error("Toolchain pins did not match the approved runtime");
+        const gitRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+          encoding: "utf8",
+        }).trim();
+        const sourceHead = execFileSync("git", ["rev-parse", "HEAD"], {
+          cwd: gitRoot,
+          encoding: "utf8",
+        }).trim();
+        const sourceStatus = execFileSync(
+          "git",
+          ["status", "--porcelain", "--untracked-files=no"],
+          { cwd: gitRoot, encoding: "utf8" },
+        ).trim();
+        const testBytes = await readFile(new URL(import.meta.url));
+        const testHash = createHash("sha256").update(testBytes).digest("hex");
+        const pnpmBytes = await readFile(
+          "/workspace/slowlane-toolchain/node_modules/.bin/pnpm",
+        );
+        const nodeBytes = await readFile(process.execPath);
+        const closurePins = [
+          [
+            "apps/web/src/modules/provisioning/adapters/billing-purchase-payment.ts",
+            "005f21ab21e6f472580073cf94e98eec3e6069afd4a7351912ade5ec3c6b6dbd",
+          ],
+          [
+            "apps/web/src/modules/provisioning/infrastructure/drizzle-provisioning-repository.ts",
+            "dcf8c48eaadf73e7747fbf67ee8d4acd4bd1e34e881ebf38aaa08744f27abaa7",
+          ],
+          [
+            "apps/web/src/modules/provisioning/infrastructure/schema.ts",
+            "c6cbadac4297558df0e3f8574a96aa3553c6eaf169030bc6c7e8f8212148d833",
+          ],
+          [
+            "apps/web/src/modules/billing/application/purchase-payments.ts",
+            "466e928bdc1781b5387db4426ed778dc0b66e5f0adf3e33856be617d54ecd4b2",
+          ],
+          [
+            "apps/web/src/modules/billing/infrastructure/postgres-purchase-repository.ts",
+            "196af0fe2d35b5f89a985721ab2db99d8405092c48319f7bcd78ce4c7ea21a36",
+          ],
+          [
+            "apps/web/src/modules/billing/infrastructure/effect-runtime.ts",
+            "c426dc8d461f6e49e0221ebfb7f9e745b815f12d8df575f70b77d135c4e7d5a4",
+          ],
+          [
+            "apps/web/src/modules/billing/infrastructure/purchase-service-context.ts",
+            "53d95e2bf73cd4482e458c30a0ff8922f1ec0bb2b6e037d2367e4c90d4508afb",
+          ],
+          [
+            "apps/web/src/modules/provisioning/infrastructure/capture-projection-store.ts",
+            "e4326aff59abf5083cb018f33e0d5040cb1fd6a19e16e00df95c055189f3fbd9",
+          ],
+          [
+            "apps/web/src/modules/identity/application/workspaces.ts",
+            "abbecd73a5ab88534794e3fe17ec4c8bcf77383f6de3ccfd8b965312861afec8",
+          ],
+          [
+            "apps/web/src/lib/jobs/service.ts",
+            "48ff38676b5371da4be6b17682b0b948f93f53d3f315256808c245484250895c",
+          ],
+          [
+            "apps/web/src/lib/db/schema.ts",
+            "9bcd79872ce48ce24a7b5ecd9c47c3d2f5834437bb08d764f06225ad18d3208e",
+          ],
+          [
+            "apps/web/src/lib/db/index.ts",
+            "61d6c9aa85bf75b527c8590b595ded7fecd82b4753e61b9e8f92379724b0586d",
+          ],
+        ] as const;
+        const closureParts: string[] = [];
+        for (const [path, expectedHash] of closurePins) {
+          const bytes = await readFile(new URL(path, `file://${gitRoot}/`));
+          const actualHash = createHash("sha256").update(bytes).digest("hex");
+          if (actualHash !== expectedHash)
+            throw new Error(`Imported production source pin mismatch: ${path}`);
+          closureParts.push(`${path}\0${expectedHash}\n`);
+        }
+        const closureHash = createHash("sha256")
+          .update(closureParts.join(""))
+          .digest("hex");
+        if (
+          sourceHead !== authority.sourceHead ||
+          sourceStatus !== "" ||
+          testHash !== authority.testHash ||
+          closureHash !== authority.closureHash
+        )
+          throw new Error(
+            "Reviewed source closure or clean HEAD did not match root authority",
+          );
+        if (
+          createHash("sha256").update(nodeBytes).digest("hex") !==
+            authority.nodeHash ||
+          createHash("sha256").update(pnpmBytes).digest("hex") !==
+            authority.pnpmHash
+        )
+          throw new Error("Root-pinned executable hash did not match");
       const verifierBytes = await readFile(
         new URL("../adapters/billing-purchase-payment.ts", import.meta.url),
       );
       if (
         createHash("sha256").update(verifierBytes).digest("hex") !==
-        process.env.SLOWLANE_DELIVERY_VERIFIER_SOURCE_SHA256
+          authority.sourceHash
       )
         throw new Error("Root-pinned verifier source hash did not match");
       for (const [name, expectedHash] of migrationPins) {
@@ -227,17 +735,21 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         },
         onnotice: () => {},
       } as const;
-      admin = postgres(url.toString(), baseOptions);
+        admin = guardedSql(postgres(url.toString(), baseOptions));
       const [identity] = await admin<
         {
           database_name: string;
           database_oid: string;
           database_owner: string;
+            session_user: string;
           current_role: string;
           version_num: number;
-          server_addr: string | null;
+            server_cidr: string | null;
           server_port: number;
-          postmaster_start: Date;
+            postmaster_start: string;
+            pid: number;
+            backend_start: string;
+            application_name: string;
           public_table_count: number;
           user_schema_count: number;
         }[]
@@ -245,49 +757,64 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         select current_database() as database_name,
           d.oid::text as database_oid,
           d.datdba::regrole::text as database_owner,
+          pg_backend_pid() as pid,
+          a.backend_start::text as backend_start,
+          a.application_name,
+          session_user,
           current_user as current_role,
           current_setting('server_version_num')::integer as version_num,
-          inet_server_addr()::text as server_addr,
+          inet_server_addr()::cidr::text as server_cidr,
           inet_server_port() as server_port,
-          pg_postmaster_start_time() as postmaster_start,
+          pg_postmaster_start_time()::text as postmaster_start,
           (select count(*)::int from pg_tables where schemaname='public') as public_table_count,
           (select count(*)::int from pg_namespace
             where nspname not like 'pg_%' and nspname<>'information_schema') as user_schema_count
-        from pg_database d where d.datname=current_database()
+        from pg_database d join pg_stat_activity a on a.pid=pg_backend_pid()
+        where d.datname=current_database()
       `;
       if (
         identity?.database_name !== TARGET ||
-        identity.database_oid !== expectedOid ||
+          identity.database_oid !== authority.databaseOid ||
         identity.database_owner !== "slowlane_test" ||
+          identity.session_user !== authority.sessionUser ||
         identity.current_role !== "slowlane_test" ||
         identity.version_num !== 180006 ||
-        identity.server_addr !== "127.0.0.1" ||
-        identity.server_port !== 55432 ||
+          identity.server_cidr !== authority.serverCidr ||
+          identity.server_port !== authority.serverPort ||
         identity.public_table_count !== 0 ||
         identity.user_schema_count !== 1 ||
-        identity.postmaster_start.toISOString() !==
-          process.env.SLOWLANE_DELIVERY_VERIFIER_RAW_POSTMASTER_START
+          identity.postmaster_start !== authority.postmasterStart
       )
         throw new Error(
           "Connected PostgreSQL identity did not match the grant",
         );
+        adminIdentity = {
+          pid: Number(identity.pid),
+          backendStart: identity.backend_start,
+          applicationName: identity.application_name,
+        };
 
       await admin.unsafe(`create schema "${schema}"`);
       schemaCreated = true;
-      app = postgres(url.toString(), {
+        app = guardedSql(
+          postgres(url.toString(), {
         ...baseOptions,
         max: 8,
         connection: { ...baseOptions.connection, search_path: schema },
-      });
-      observer = postgres(url.toString(), {
+          }),
+        );
+        observer = guardedSql(
+          postgres(url.toString(), {
         ...baseOptions,
         connection: {
           ...baseOptions.connection,
           search_path: schema,
           application_name: `${appName}-observer`,
         },
-      });
-      barrier = postgres(url.toString(), {
+          }),
+        );
+        barrier = guardedSql(
+          postgres(url.toString(), {
         ...baseOptions,
         max: 8,
         connection: {
@@ -295,7 +822,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           search_path: schema,
           application_name: `${appName}-barrier`,
         },
-      });
+          }),
+        );
       const migrationNames = [
         "0000_create_users.sql",
         "0001_sudden_salo.sql",
@@ -324,6 +852,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           .filter(Boolean))
           await app.unsafe(statement);
       }
+        const appSchema = await import("@/lib/db/schema");
+        dbBinding.database = drizzle(app, { schema: appSchema });
 
       for (const key of envKeys) originalEnv.set(key, process.env[key]);
       Object.assign(process.env, {
@@ -350,14 +880,26 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         throw new Error(`Blocked external request: ${String(input)}`);
       });
       globalThis.fetch = rejectingFetch as typeof fetch;
-    }, 45_000);
+      } catch (error) {
+        latchHold("native authority or setup failed");
+        throw error;
+      }
+    }, 180_000);
 
     afterAll(async () => {
       const failures: unknown[] = [];
-      const deadline = performance.now() + 20_000;
+      cleanupDeadline = Math.min(
+        Date.now() + 20_000,
+        authority?.expiresAt ?? 0,
+      );
+      const preserveSchema = testFailed || holdLatched;
+      holdLatched = true;
+      for (const release of barrierReleases) release();
       const attempt = async (action: () => Promise<unknown>) => {
-        if (performance.now() >= deadline) {
-          failures.push(new Error("Native cleanup deadline expired"));
+        try {
+          checkCleanup("cleanup action");
+        } catch (error) {
+          failures.push(error);
           return;
         }
         try {
@@ -366,12 +908,52 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           failures.push(error);
         }
       };
+      const drainOwnedTasks = async () => {
+        if (!ownedTasks.length) return;
+        const remaining =
+          Math.min(cleanupDeadline, authority?.expiresAt ?? 0) - Date.now();
+        if (remaining <= 0)
+          throw new Error("No cleanup budget remains to drain owned work");
+        let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        if (process.env.DATABASE_URL?.includes(schema)) {
-          await attempt(async () => {
-            const module = await import("@/lib/db");
-            await module.closeDb();
-          });
+          const outcome = await Promise.race([
+            Promise.allSettled(ownedTasks).then((settled) => ({ settled })),
+            new Promise<{ timeout: true }>((resolve) => {
+              timer = setTimeout(() => resolve({ timeout: true }), remaining);
+            }),
+          ]);
+          if ("timeout" in outcome)
+            throw new Error(
+              "Owned PostgreSQL tasks did not settle within cleanup budget",
+            );
+          const rejected = outcome.settled.filter(
+            (result) => result.status === "rejected",
+          );
+          if (rejected.length)
+            throw new AggregateError(
+              rejected.map((result) =>
+                result.status === "rejected" ? result.reason : undefined,
+              ),
+              "Owned native task rejected during cleanup",
+            );
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      };
+      try {
+        if (ownedTasks.length) {
+          try {
+            await drainOwnedTasks();
+          } catch (error) {
+            failures.push(error);
+            if (
+              error instanceof Error &&
+              error.message.includes("did not settle")
+            ) {
+              await attempt(cancelOnlyOwnedBlockedQueries);
+              await attempt(drainOwnedTasks);
+            }
+          }
         }
         const closeClients = [app, observer, barrier].flatMap((client) =>
           client ? [() => client.end({ timeout: 3 })] : [],
@@ -379,27 +961,26 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         await Promise.all(
           closeClients.map((closeClient) => attempt(closeClient)),
         );
-        if (admin) {
+        if (ownedTasks.length) await attempt(drainOwnedTasks);
+        if (
+          admin &&
+          schemaCreated &&
+          !preserveSchema &&
+          failures.length === 0
+        ) {
           const adminDb = admin;
-          if (schemaCreated) {
-            if (performance.now() < deadline - 5_000)
-              await attempt(() =>
-                adminDb.begin(async (tx) => {
-                  if (performance.now() >= deadline - 4_000)
-                    throw new Error(
-                      "Insufficient cleanup time to drop owned schema",
-                    );
+          await attempt(async () => {
+            await verifyAdminTargetStillOwned();
+            await adminDb.begin(async (tx) => {
+              checkCleanup("owned schema drop transaction");
                   await tx`set local statement_timeout='4s'`;
+              checkCleanup("owned schema drop dispatch");
                   await tx.unsafe(`drop schema if exists "${schema}" cascade`);
-                }),
-              );
-            else
-              failures.push(
-                new Error("Insufficient cleanup time to drop owned schema"),
-              );
-          }
-          await attempt(() => adminDb.end({ timeout: 3 }));
+            });
+          });
         }
+        const adminToClose = admin;
+        if (adminToClose) await attempt(() => adminToClose.end({ timeout: 3 }));
       } finally {
         if (previousFetch) globalThis.fetch = previousFetch;
         for (const [key, value] of originalEnv) {
@@ -418,6 +999,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
     it("verifies current delivery proof from the exact Payment and Order tuple", async () => {
       if (!app || !observer || !barrier)
         throw new Error("Guarded PostgreSQL is unavailable");
+      try {
       const observerDb = observer;
       const barrierDb = barrier;
       const workspaceId = randomUUID();
@@ -429,19 +1011,21 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const sourceEvidenceRef = `delivery-source-${randomUUID()}`;
       const externalUnitId = `delivery-unit-${randomUUID()}`;
       const paymentId = paymentOperationId;
-      const providerSuffix = paymentId.replaceAll("-", "").slice(0, 16);
+        const providerSuffix = paymentId.replaceAll("-", "");
       const sessionId = `cs_test_${providerSuffix}`;
       const intentId = `pi_test_${providerSuffix}`;
       const paymentIntentBySession = new Map([[sessionId, intentId]]);
       const paymentIdByIntent = new Map([[intentId, paymentId]]);
       const supplierEvidenceByPayment = new Map([[paymentId, eventId]]);
       const evidenceVersionByPayment = new Map([[paymentId, 4]]);
-      let providerState: "requires_capture" | "succeeded" = "requires_capture";
+        let providerState: "requires_capture" | "succeeded" =
+          "requires_capture";
       let capturePostCount = 0;
       let cancelPostCount = 0;
       let refundPostCount = 0;
       let providerRefundedMinor = 0;
-      const providerRefundReceipts: Array<{ id: string; amount: number }> = [];
+        const providerRefundReceipts: Array<{ id: string; amount: number }> =
+          [];
       const now = Date.now();
       const expires = new Date(now + 10 * 60_000).toISOString();
       const dbModule = await import("@/lib/db");
@@ -458,7 +1042,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         provisioningUnits,
         provisioningEvents,
       } = await import("./schema");
-      await dbModule.closeDb();
       vi.resetModules();
       const applicationDb = await import("@/lib/db");
       const fixture = await applicationDb.getDb().transaction(async (tx) => {
@@ -667,7 +1250,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         signalWitnessRows();
         await witnessRowsGate;
       });
-      await witnessRowsReached;
+        await awaitWork(witnessRowsReached, "witnessRowsReached barrier");
       let releaseWitnessUnit!: () => void;
       let signalWitnessUnit!: () => void;
       const witnessUnitGate = new Promise<void>((resolve) => {
@@ -684,7 +1267,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         signalWitnessUnit();
         await witnessUnitGate;
       });
-      await witnessUnitReached;
+        await awaitWork(witnessUnitReached, "witnessUnitReached barrier");
       const witnessLockVerifier = applicationDb
         .getDb()
         .transaction((tx) => verifyProvisioningDeliveryOnAppTx(tx, input))
@@ -804,7 +1387,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         () =>
           applicationDb
             .getDb()
-            .transaction((tx) => verifyProvisioningDeliveryOnAppTx(tx, input)),
+              .transaction((tx) =>
+                verifyProvisioningDeliveryOnAppTx(tx, input),
+              ),
         "billing_purchase_payments",
       );
 
@@ -826,7 +1411,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         signalForeignPayment();
         await foreignPaymentGate;
       });
-      await foreignPaymentReached;
+        await awaitWork(foreignPaymentReached, "foreignPaymentReached barrier");
       const foreignPaymentLookup = applicationDb
         .getDb()
         .transaction((tx) =>
@@ -898,7 +1483,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         signalUnitReady();
         await unitGate;
       });
-      await unitReady;
+        await awaitWork(unitReady, "unitReady barrier");
       const expiresDuringWait = applicationDb
         .getDb()
         .transaction((tx) => verifyProvisioningDeliveryOnAppTx(tx, input))
@@ -959,8 +1544,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         restore: () => Promise<unknown>,
         candidate = input,
       ) => {
-        const before = await wholeFixture();
         await mutate();
+          const beforeVerifier = await wholeFixture();
+          let rejectionAndSnapshotPassed = false;
         try {
           await expect(
             applicationDb
@@ -969,10 +1555,19 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 verifyProvisioningDeliveryOnAppTx(tx, candidate),
               ),
           ).rejects.toThrow();
-        } finally {
-          await restore();
+            expect(await wholeFixture()).toEqual(beforeVerifier);
+            rejectionAndSnapshotPassed = true;
+          } catch (error) {
+            latchHold(
+              "rejected delivery proof changed persisted state or unexpectedly succeeded",
+            );
+            throw error;
         }
-        expect(await wholeFixture()).toEqual(before);
+          if (!rejectionAndSnapshotPassed)
+            throw new Error(
+              "Refusing to restore a failed negative delivery-verifier control",
+            );
+          await restore();
       };
       await assertRejectedWithoutWrites(
         async () => undefined,
@@ -1330,7 +1925,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const lockEventId = randomUUID();
         const lockEvidenceRef = `lock-order-${randomUUID()}`;
         const lockUnitId = `unit-${randomUUID()}`;
-        const lockSessionId = `cs_test_${lockPaymentId.replaceAll("-", "").slice(0, 16)}`;
+          const lockSessionId = `cs_test_${lockPaymentId.replaceAll("-", "")}`;
         const lockExpiry = new Date(Date.now() + 120_000).toISOString();
         await applicationDb.getDb().transaction(async (tx) => {
           await tx.insert(users).values({
@@ -1551,6 +2146,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       );
       const { serviceCapabilityForCli, withServiceWorkspaceMutation } =
         await import("@/lib/jobs/service");
+        let pauseWriterCommit = false;
+        let signalWriterStaged: (() => void) | undefined;
+        let writerCommitGate: Promise<void> | undefined;
+        let stagedWriterPid = 0;
+        let stagedWriterBackendStart = "";
       const runner = createDrizzleProvisioningRunnerStore(
         applicationDb.getDb() as never,
         (job, run) =>
@@ -1558,13 +2158,30 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             serviceCapabilityForCli("provisioning.jobs.run"),
             job,
             "owner",
-            (tx) => run(tx as never),
+              async (tx) => {
+                const identities = await tx.execute(sql`
+                select pg_backend_pid() as pid,backend_start::text as backend_start
+                from pg_stat_activity where pid=pg_backend_pid()
+              `);
+                stagedWriterPid = Number(identities[0]?.pid);
+                stagedWriterBackendStart = String(
+                  identities[0]?.backend_start ?? "",
+                );
+                const result = await run(tx as never);
+                if (pauseWriterCommit) {
+                  signalWriterStaged?.();
+                  if (!writerCommitGate)
+                    throw new Error(
+                      "Writer commit barrier was not initialized",
+                    );
+                  await writerCommitGate;
+                }
+                return result;
+              },
           ),
       );
-      const recordActualSupplierOutcome = async (
+        const claimActualSupplierOutcome = async (
         candidate: Awaited<ReturnType<typeof seedLockOrder>>,
-        version: string,
-        status: "delivered" | "rejected",
         suffix: string,
       ) => {
         const outboxId = randomUUID();
@@ -1595,15 +2212,300 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         });
         if (!job)
           throw new Error("Actual owner-scoped supplier job was not claimed");
+          return job;
+        };
+        const recordClaimedSupplierOutcome = async (
+          candidate: Awaited<ReturnType<typeof seedLockOrder>>,
+          job: NonNullable<Awaited<ReturnType<typeof runner.claimNext>>>,
+          version: string,
+          status: "delivered" | "rejected",
+          suffix: string,
+        ) => {
         await runner.recordSupplierOutcome(job, {
           operationId: candidate.supplierId,
           status,
-          externalReference: `supplier-order-${candidate.input.orderId}`,
-          evidenceRef: `writer-${suffix}-${version}`,
-          sourceVersion: version,
-          unitId: candidate.unitId,
-          platform: "tiktok",
-        });
+            externalReference: `supplier-order-${candidate.input.orderId}`,
+            evidenceRef: `writer-${suffix}-${version}`,
+            sourceVersion: version,
+            unitId: candidate.unitId,
+            platform: "tiktok",
+          });
+        };
+        const recordActualSupplierOutcome = async (
+          candidate: Awaited<ReturnType<typeof seedLockOrder>>,
+          version: string,
+          status: "delivered" | "rejected",
+          suffix: string,
+        ) => {
+          const job = await claimActualSupplierOutcome(candidate, suffix);
+          await recordClaimedSupplierOutcome(
+            candidate,
+            job,
+            version,
+            status,
+            suffix,
+          );
+        };
+        const waitForOrderBlock = async (
+          workerPid: number,
+          workerStart: string,
+          blockerPid: number,
+          blockerStart: string,
+        ): Promise<void> => {
+          const deadline = Math.min(workDeadline, Date.now() + 2_500);
+          while (Date.now() < deadline) {
+            const [row] = await observerDb<
+              { backend_start: string; blockers: number[]; query: string }[]
+            >`
+            select backend_start::text as backend_start, pg_blocking_pids(pid) as blockers, query
+            from pg_stat_activity where pid=${workerPid} and application_name=${appName}
+          `;
+            const [blocker] = await observerDb<{ backend_start: string }[]>`
+            select backend_start::text as backend_start from pg_stat_activity where pid=${blockerPid}
+          `;
+            if (
+              row?.backend_start === workerStart &&
+              blocker?.backend_start === blockerStart &&
+              row.blockers.some(
+                (pid: number | string) => Number(pid) === blockerPid,
+              ) &&
+              /provisioning_orders/i.test(row.query)
+            )
+              return;
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          }
+          throw new Error(
+            `Actual supplier writer/verifier was not observed blocked on Order by owned PID ${blockerPid}`,
+          );
+        };
+        const raceActualSupplierOutcome = async (
+          candidate: Awaited<ReturnType<typeof seedLockOrder>>,
+          version: string,
+          status: "delivered" | "rejected",
+          suffix: string,
+          writerWins: boolean,
+        ) => {
+          const job = await claimActualSupplierOutcome(candidate, suffix);
+          if (writerWins) {
+            let signal!: () => void;
+            let release!: () => void;
+            const ready = new Promise<void>((resolve) => {
+              signal = resolve;
+            });
+            const gate = new Promise<void>((resolve) => {
+              release = resolve;
+            });
+            writerCommitGate = gate;
+            barrierReleases.add(release);
+            signalWriterStaged = signal;
+            pauseWriterCommit = true;
+            stagedWriterPid = 0;
+            stagedWriterBackendStart = "";
+            const writer = recordClaimedSupplierOutcome(
+              candidate,
+              job,
+              version,
+              status,
+              suffix,
+            ).then(
+              () => ({ ok: true as const }),
+              (error: unknown) => ({ error }),
+            );
+            ownedTasks.push(writer);
+            const readyOrFailure = await Promise.race([
+              ready.then(() => "ready" as const),
+              writer.then((_result) => "writer-finished" as const),
+              new Promise<"deadline">((resolve) =>
+                setTimeout(
+                  () => resolve("deadline"),
+                  Math.max(0, Math.min(2_500, workDeadline - Date.now())),
+                ),
+              ),
+            ]);
+            if (readyOrFailure !== "ready")
+              throw new Error(
+                "Actual supplier writer failed before staging its Order mutation",
+              );
+            const pid = stagedWriterPid;
+            let verifierPid = 0;
+            let verifierBackendStart = "";
+            const verifier = applicationDb
+              .getDb()
+              .transaction(async (tx) => {
+                const identities = await tx.execute(
+                  sql`select pg_backend_pid() as pid,backend_start::text as backend_start from pg_stat_activity where pid=pg_backend_pid()`,
+                );
+                verifierPid = Number(identities[0]?.pid);
+                verifierBackendStart = String(
+                  identities[0]?.backend_start ?? "",
+                );
+                return verifyProvisioningDeliveryOnAppTx(tx, candidate.input);
+              })
+              .then(
+                () => ({ accepted: true as const }),
+                (error: unknown) => ({ error }),
+              );
+            ownedTasks.push(verifier);
+            const waitDeadline = Math.min(workDeadline, Date.now() + 2_500);
+            let verifierObserved = false;
+            while (Date.now() < waitDeadline && !verifierObserved) {
+              const [activity] = await observerDb<{ pid: number }[]>`
+              select pid from pg_stat_activity where application_name=${appName}
+                and wait_event_type='Lock' and query ilike '%provisioning_orders%'
+                and ${pid} = any(pg_blocking_pids(pid)) order by query_start desc limit 1
+            `;
+              if (activity && activity.pid === verifierPid)
+                verifierObserved = true;
+              else await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+            if (!verifierObserved)
+              throw new Error(
+                "Verifier did not wait on staged actual supplier writer",
+              );
+            try {
+              await waitForOrderBlock(
+                verifierPid,
+                verifierBackendStart,
+                pid,
+                stagedWriterBackendStart,
+              );
+            } finally {
+              release();
+              barrierReleases.delete(release);
+            }
+            await gate;
+            pauseWriterCommit = false;
+            const [writerResult, verifierResult] = await Promise.all([
+              writer,
+              verifier,
+            ]);
+            if ("error" in writerResult) throw writerResult.error;
+            expect(verifierResult).toHaveProperty("error");
+          } else {
+            let signalUnit!: () => void;
+            let releaseUnit!: () => void;
+            const unitReady = new Promise<void>((resolve) => {
+              signalUnit = resolve;
+            });
+            const unitGate = new Promise<void>((resolve) => {
+              releaseUnit = resolve;
+            });
+            barrierReleases.add(releaseUnit);
+            const unitHolder = barrierDb
+              .begin(async (tx) => {
+                await tx`select id from provisioning_units where origin_order_id=${candidate.input.orderId}::uuid for update`;
+                signalUnit();
+                await unitGate;
+              })
+              .then(
+                () => ({ ok: true as const }),
+                (error: unknown) => ({ error }),
+              );
+            ownedTasks.push(unitHolder);
+            await awaitWork(unitReady, "unitReady barrier");
+            let verifierPid = 0;
+            let verifierBackendStart = "";
+            const verifier = applicationDb
+              .getDb()
+              .transaction(async (tx) => {
+                const identities = await tx.execute(
+                  sql`select pg_backend_pid() as pid,backend_start::text as backend_start from pg_stat_activity where pid=pg_backend_pid()`,
+                );
+                verifierPid = Number(identities[0]?.pid);
+                verifierBackendStart = String(
+                  identities[0]?.backend_start ?? "",
+                );
+                return verifyProvisioningDeliveryOnAppTx(tx, candidate.input);
+              })
+              .then(
+                (value) => ({ value }),
+                (error: unknown) => ({ error }),
+              );
+            ownedTasks.push(verifier);
+            let verifierObservedOnUnit = false;
+            const blockedDeadline = Math.min(workDeadline, Date.now() + 2_500);
+            while (Date.now() < blockedDeadline && !verifierObservedOnUnit) {
+              const [row] = await observerDb<{ pid: number; query: string }[]>`
+              select pid,query from pg_stat_activity where application_name=${appName}
+                and wait_event_type='Lock' and query ilike '%provisioning_units%'
+              order by query_start desc limit 1
+            `;
+              if (row && row.pid === verifierPid) verifierObservedOnUnit = true;
+              else await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+            if (!verifierObservedOnUnit)
+              throw new Error(
+                "Verifier never reached its genuine final Unit lock",
+              );
+            stagedWriterPid = 0;
+            stagedWriterBackendStart = "";
+            const writer = recordClaimedSupplierOutcome(
+              candidate,
+              job,
+              version,
+              status,
+              suffix,
+            ).then(
+              () => ({ ok: true as const }),
+              (error: unknown) => ({ error }),
+            );
+            ownedTasks.push(writer);
+            let holderResult: Awaited<typeof unitHolder> | undefined;
+            try {
+              const waitDeadline = Math.min(workDeadline, Date.now() + 2_500);
+              let writerWaitObserved = false;
+              while (Date.now() < waitDeadline && !writerWaitObserved) {
+                const [row] = await observerDb<
+                  {
+                    pid: number;
+                    backend_start: string;
+                    query: string;
+                    blockers: number[];
+                  }[]
+                >`
+                select pid,backend_start::text as backend_start,query,pg_blocking_pids(pid) as blockers from pg_stat_activity
+                where application_name=${appName} and wait_event_type='Lock'
+                  and query ilike '%provisioning_orders%'
+                  and ${verifierPid}=any(pg_blocking_pids(pid)) order by query_start desc limit 1
+              `;
+                writerWaitObserved = Boolean(
+                  row?.pid &&
+                    row.backend_start === stagedWriterBackendStart &&
+                    row.blockers.some(
+                      (pid: number | string) => Number(pid) === verifierPid,
+                    ),
+                );
+                if (writerWaitObserved) {
+                  const [blocker] = await observerDb<
+                    { backend_start: string }[]
+                  >`
+                  select backend_start::text as backend_start from pg_stat_activity where pid=${verifierPid}
+                `;
+                  writerWaitObserved =
+                    blocker?.backend_start === verifierBackendStart;
+                }
+                if (!writerWaitObserved)
+                  await new Promise((resolve) => setTimeout(resolve, 10));
+              }
+              if (!writerWaitObserved)
+                throw new Error(
+                  "Actual supplier outcome writer did not wait on B's true Order lock",
+                );
+            } finally {
+              releaseUnit();
+              holderResult = await unitHolder;
+              barrierReleases.delete(releaseUnit);
+            }
+            if (holderResult && "error" in holderResult)
+              throw holderResult.error;
+            const [verifierResult, writerResult] = await Promise.all([
+              verifier,
+              writer,
+            ]);
+            if ("error" in verifierResult) throw verifierResult.error;
+            expect(verifierResult.value.verified).toBe(true);
+            if ("error" in writerResult) throw writerResult.error;
+          }
       };
       await recordActualSupplierOutcome(
         supplierFirst,
@@ -1666,155 +2568,43 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         source_version: "2",
         processing_status: "quarantined",
       });
-      const raceOutboxId = randomUUID();
-      await observerDb`
-        insert into provisioning_outbox
-          (id,event_id,workspace_id,order_id,topic,idempotency_key,payload,status)
-        values(${raceOutboxId}::uuid,${randomUUID()}::uuid,
-          ${checkoutFirst.input.workspaceId}::uuid,${checkoutFirst.input.orderId}::uuid,
-          'provisioning.supplier.lookup',${`delivery-writer-race:${raceOutboxId}`},
-          ${JSON.stringify({
-            operationId: checkoutFirst.supplierId,
-            orderId: checkoutFirst.input.orderId,
-          })}::jsonb,'pending')
-      `;
-      let signalRaceUnit!: () => void;
-      let releaseRaceUnit!: () => void;
-      const raceUnitReady = new Promise<void>((resolve) => {
-        signalRaceUnit = resolve;
-      });
-      const raceUnitGate = new Promise<void>((resolve) => {
-        releaseRaceUnit = resolve;
-      });
-      const raceUnitHolder = barrierDb.begin(async (tx) => {
-        await tx`
-          select id from provisioning_units
-          where origin_order_id=${checkoutFirst.input.orderId}::uuid for update
-        `;
-        signalRaceUnit();
-        await raceUnitGate;
-      });
-      await raceUnitReady;
-      const blockedB = applicationDb
-        .getDb()
-        .transaction((tx) =>
-          verifyProvisioningDeliveryOnAppTx(tx, checkoutFirst.input),
-        )
-        .then(
-          (value) => ({ value }),
-          (error: unknown) => ({ error }),
+        const supplierRaceCases = [
+          { label: "higher", version: "2", status: "delivered" as const },
+          { label: "stale", version: "0", status: "delivered" as const },
+          { label: "digest", version: "2", status: "rejected" as const },
+        ];
+        for (const raceCase of supplierRaceCases) {
+          for (const writerWins of [true, false]) {
+            const candidate = await seedLockOrder(writerWins);
+            const suffix = `race-${raceCase.label}-${writerWins ? "writer" : "verifier"}-${randomUUID()}`;
+            await raceActualSupplierOutcome(
+              candidate,
+              raceCase.version,
+              raceCase.status,
+              suffix,
+              writerWins,
         );
-      let bPid = 0;
-      const unitWaitDeadline = performance.now() + 2_500;
-      while (performance.now() < unitWaitDeadline) {
-        const [activity] = await observerDb<{ pid: number; query: string }[]>`
-          select pid,query from pg_stat_activity
-          where application_name=${appName} and wait_event_type='Lock'
-            and pid<>pg_backend_pid()
-          order by query_start desc limit 1
-        `;
-        if (activity?.query.includes("provisioning_units")) {
-          bPid = activity.pid;
-          break;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-      expect(bPid).toBeGreaterThan(0);
-      const claimedWriter = runner
-        .claimNext({
-          workerId: `delivery-writer-waits-${raceOutboxId}`,
-          leaseMilliseconds: 30_000,
-        })
-        .then(
-          (job) => ({ job }),
-          (error: unknown) => ({ error }),
-        );
-      let ownerWriterWaitObserved = false;
-      const ownerWaitDeadline = performance.now() + 2_500;
-      try {
-        while (performance.now() < ownerWaitDeadline) {
-          const [activity] = await observerDb<
-            { query: string; blockers: number[] }[]
-          >`
-            select query,pg_blocking_pids(pid) as blockers
-            from pg_stat_activity
-            where application_name=${appName} and wait_event_type='Lock'
-              and pid<>pg_backend_pid()
-              and query ilike '%provisioning_orders%'
-            order by query_start asc limit 1
-          `;
-          if (
-            activity?.query.includes("provisioning_orders") &&
-            activity.blockers.includes(bPid)
-          ) {
-            ownerWriterWaitObserved = true;
-            break;
-          }
-          await new Promise((resolve) => setTimeout(resolve, 10));
-        }
-        expect(ownerWriterWaitObserved).toBe(true);
-      } finally {
-        releaseRaceUnit();
-        await raceUnitHolder;
-      }
-      const bOutcome = await blockedB;
-      if ("error" in bOutcome) throw bOutcome.error;
-      expect(bOutcome.value.verified).toBe(true);
-      const writerOutcome = await claimedWriter;
-      if ("error" in writerOutcome) throw writerOutcome.error;
-      expect(writerOutcome.job).toMatchObject({
-        kind: "supplier.lookup",
-        orderId: checkoutFirst.input.orderId,
-        operationId: checkoutFirst.supplierId,
-      });
-      if (!writerOutcome.job)
-        throw new Error("Queued owner-scoped writer was not claimed");
-      await runner.recordSupplierOutcome(writerOutcome.job, {
-        operationId: checkoutFirst.supplierId,
-        status: "delivered",
-        externalReference: `supplier-order-${checkoutFirst.input.orderId}`,
-        evidenceRef: `writer-after-b-${raceOutboxId}`,
-        sourceVersion: "2",
-        unitId: checkoutFirst.unitId,
-        platform: "tiktok",
-      });
+            if (!writerWins)
       await expect(
         applicationDb
           .getDb()
           .transaction((tx) =>
-            verifyProvisioningDeliveryOnAppTx(tx, checkoutFirst.input),
+                    verifyProvisioningDeliveryOnAppTx(tx, candidate.input),
           ),
       ).rejects.toThrow();
-      await recordActualSupplierOutcome(
-        checkoutFirst,
-        "0",
-        "delivered",
-        "stale-after-b",
-      );
-      const [bWinnerStaleEvent] = await observerDb<
-        { processing_status: string }[]
+            const [actualOutcome] = await observerDb<
+              { source_version: string; processing_status: string }[]
       >`
-        select processing_status from provisioning_events
-        where provider_namespace='supplier'
-          and operation_id=${checkoutFirst.supplierId}::uuid
-          and source_version='0'
+            select source_version,processing_status from provisioning_events
+            where provider_namespace='supplier' and operation_id=${candidate.supplierId}::uuid
+            order by created_at desc,id desc limit 1
       `;
-      expect(bWinnerStaleEvent?.processing_status).toBe("quarantined");
-      await recordActualSupplierOutcome(
-        checkoutFirst,
-        "2",
-        "rejected",
-        "digest-after-b",
+            expect(actualOutcome?.source_version).toBe(raceCase.version);
+            expect(actualOutcome?.processing_status).toBe(
+              raceCase.label === "higher" ? "processed" : "quarantined",
       );
-      const [bWinnerDigestEvent] = await observerDb<
-        { processing_status: string }[]
-      >`
-        select processing_status from provisioning_events
-        where provider_namespace='supplier'
-          and operation_id=${checkoutFirst.supplierId}::uuid
-          and source_version='2'
-      `;
-      expect(bWinnerDigestEvent?.processing_status).toBe("quarantined");
+          }
+        }
 
       const cancellationWorkspaceId = randomUUID();
       const cancellationCreatorId = randomUUID();
@@ -1824,7 +2614,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const cancellationEventId = randomUUID();
       const cancellationUnitId = randomUUID();
       const cancellationEvidenceRef = `cancel-reservation-${randomUUID()}`;
-      const cancellationSessionId = `cs_test_${cancellationPaymentId.replaceAll("-", "").slice(0, 16)}`;
+        const cancellationSessionId = `cs_test_${cancellationPaymentId.replaceAll("-", "")}`;
       const cancellationExpiry = new Date(Date.now() + 120_000).toISOString();
       await applicationDb.getDb().transaction(async (tx) => {
         await tx.insert(users).values({
@@ -1945,15 +2735,20 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const provisioningRepository = createDrizzleProvisioningRepository(
         applicationDb.getDb() as never,
       );
-      const cancellationResult = await withServiceWorkspaceMutation(
+        let cancellationWriterPid = 0;
+        const actualRequestCancellation = async (pauseAfterWrites?: {
+          ready: () => void;
+          gate: Promise<void>;
+        }) =>
+          withServiceWorkspaceMutation(
         serviceCapabilityForCli("provisioning.jobs.run"),
         {
           workspaceId: cancellationWorkspaceId,
           initiatorUserId: cancellationCreatorId,
         },
         "owner",
-        (tx, identity) =>
-          provisioningRepository.requestCancellation({
+            async (tx, identity) => {
+              const result = await provisioningRepository.requestCancellation({
             transaction: tx,
             actor: {
               actorId: identity.initiatorUserId,
@@ -1963,10 +2758,169 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             operationId: randomUUID(),
             orderId: cancellationOrderId,
             expectedVersion: 1,
-            idempotencyKey: `cancel-${cancellationOrderId}`,
+                idempotencyKey: `cancel-${cancellationOrderId}-${randomUUID()}`,
             requestHash: `cancel-hash-${cancellationOrderId}`,
+              });
+              if (pauseAfterWrites) {
+                const identityRows = await tx.execute(
+                  sql`select pg_backend_pid() as pid`,
+                );
+                cancellationWriterPid = Number(identityRows[0]?.pid);
+                pauseAfterWrites.ready();
+                await pauseAfterWrites.gate;
+              }
+              return result;
+            },
+          );
+        let signalVerifier!: () => void;
+        let releaseVerifier!: () => void;
+        const verifierReady = new Promise<void>((resolve) => {
+          signalVerifier = resolve;
+        });
+        const verifierGate = new Promise<void>((resolve) => {
+          releaseVerifier = resolve;
+        });
+        barrierReleases.add(releaseVerifier);
+        let verifierPid = 0;
+        const verifierFirst = applicationDb
+          .getDb()
+          .transaction(async (tx) => {
+            const pidRows = await tx.execute(
+              sql`select pg_backend_pid() as pid`,
+            );
+            verifierPid = Number(pidRows[0]?.pid);
+            try {
+              return await verifyProvisioningDeliveryOnAppTx(tx, {
+                operationId: cancellationPaymentId,
+                workspaceId: cancellationWorkspaceId,
+                orderId: cancellationOrderId,
+                initiatorUserId: cancellationCreatorId,
+                supplierEvidenceId: cancellationEventId,
+              });
+            } catch (error) {
+              signalVerifier();
+              await verifierGate;
+              throw error;
+            }
+          })
+          .then(
+            (value) => ({ value }),
+            (error: unknown) => ({ error }),
+          );
+        ownedTasks.push(verifierFirst);
+        await awaitWork(verifierReady, "verifierReady barrier");
+        const cancellationWaitsForVerifier = actualRequestCancellation().then(
+          (result) => ({ result }),
+          (error: unknown) => ({ error }),
+        );
+        ownedTasks.push(cancellationWaitsForVerifier);
+        let cancellationWaitObserved = false;
+        const cancelWaitDeadline = Math.min(workDeadline, Date.now() + 2_500);
+        while (Date.now() < cancelWaitDeadline && !cancellationWaitObserved) {
+          const [activity] = await observerDb<
+            { blockers: number[]; query: string }[]
+          >`
+          select pg_blocking_pids(pid) as blockers,query from pg_stat_activity
+          where application_name=${appName} and wait_event_type='Lock'
+            and query ilike '%provisioning_orders%'
+        `;
+          cancellationWaitObserved = Boolean(
+            activity?.blockers.some(
+              (pid: number | string) => Number(pid) === verifierPid,
+            ),
+          );
+          if (!cancellationWaitObserved)
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        try {
+          expect(cancellationWaitObserved).toBe(true);
+        } finally {
+          releaseVerifier();
+          barrierReleases.delete(releaseVerifier);
+        }
+        expect("error" in (await verifierFirst)).toBe(true);
+        const cancellationResult = await cancellationWaitsForVerifier;
+        if ("error" in cancellationResult) throw cancellationResult.error;
+        expect(cancellationResult.result.dispatched).toBe(false);
+
+        await observerDb`
+        update provisioning_orders set fulfillment_state='pending',cancel_requested_at=null,version=1
+        where id=${cancellationOrderId}::uuid and workspace_id=${cancellationWorkspaceId}::uuid
+      `;
+        await observerDb`
+        update provisioning_units set state='reserved',origin_workspace_id=${cancellationWorkspaceId}::uuid,
+          origin_order_id=${cancellationOrderId}::uuid,source_evidence_ref=${cancellationEvidenceRef}
+        where id=${cancellationUnitId}::uuid
+      `;
+        await observerDb`
+        update provisioning_reservations set released_at=null,release_evidence_ref=null,
+          expires_at=now()+interval '60 seconds'
+        where order_id=${cancellationOrderId}::uuid and unit_id=${cancellationUnitId}::uuid
+      `;
+        let signalCancellation!: () => void;
+        let releaseCancellation!: () => void;
+        const cancellationStaged = new Promise<void>((resolve) => {
+          signalCancellation = resolve;
+        });
+        const cancellationGate = new Promise<void>((resolve) => {
+          releaseCancellation = resolve;
+        });
+        barrierReleases.add(releaseCancellation);
+        const actualCancellationFirst = actualRequestCancellation({
+          ready: signalCancellation,
+          gate: cancellationGate,
+        }).then(
+          (result) => ({ result }),
+          (error: unknown) => ({ error }),
+        );
+        ownedTasks.push(actualCancellationFirst);
+        await cancellationStaged;
+        const cancellationVerifier = applicationDb
+          .getDb()
+          .transaction((tx) =>
+            verifyProvisioningDeliveryOnAppTx(tx, {
+              operationId: cancellationPaymentId,
+              workspaceId: cancellationWorkspaceId,
+              orderId: cancellationOrderId,
+              initiatorUserId: cancellationCreatorId,
+              supplierEvidenceId: cancellationEventId,
           }),
+          )
+          .then(
+            (value) => ({ value }),
+            (error: unknown) => ({ error }),
+          );
+        ownedTasks.push(cancellationVerifier);
+        let verifierWaitObserved = false;
+        const verifierWaitDeadline = Math.min(workDeadline, Date.now() + 2_500);
+        while (Date.now() < verifierWaitDeadline && !verifierWaitObserved) {
+          const [activity] = await observerDb<
+            { blockers: number[]; query: string }[]
+          >`
+          select pg_blocking_pids(pid) as blockers,query from pg_stat_activity
+          where application_name=${appName} and wait_event_type='Lock'
+            and query ilike '%provisioning_orders%'
+        `;
+          verifierWaitObserved = Boolean(
+            activity?.blockers.some(
+              (pid: number | string) => Number(pid) === cancellationWriterPid,
+            ),
       );
+          if (!verifierWaitObserved)
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        try {
+          expect(verifierWaitObserved).toBe(true);
+        } finally {
+          releaseCancellation();
+          barrierReleases.delete(releaseCancellation);
+        }
+        const [cancellationWriteResult, cancellationVerifierResult] =
+          await Promise.all([actualCancellationFirst, cancellationVerifier]);
+        if ("error" in cancellationWriteResult)
+          throw cancellationWriteResult.error;
+        expect(cancellationWriteResult.result.dispatched).toBe(false);
+        expect("error" in cancellationVerifierResult).toBe(true);
       expect(cancellationResult.dispatched).toBe(false);
       const cancellationState = await observerDb<
         {
@@ -2013,13 +2967,49 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
 
       const collisionOrigin = await seedLockOrder(true);
       const collisionForeign = await seedLockOrder(false, true);
+        for (const candidate of [supplierFirst, checkoutFirst]) {
+          const idempotencyKey = `delivery-lock-writer:${candidate.input.orderId}`;
+          const [outbox] = await observerDb<
+            {
+              id: string;
+              workspace_id: string;
+              order_id: string;
+              topic: string;
+              status: string;
+              operation_id: string;
+            }[]
+          >`
+          select id,workspace_id,order_id,topic,status,payload->>'operationId' as operation_id
+          from provisioning_outbox where idempotency_key=${idempotencyKey}
+        `;
+          expect(outbox).toMatchObject({
+            workspace_id: candidate.input.workspaceId,
+            order_id: candidate.input.orderId,
+            topic: "provisioning.supplier.lookup",
+            status: "pending",
+            operation_id: candidate.supplierId,
+          });
+          if (!outbox)
+            throw new Error(
+              "Exact case-local supplier outbox row was not present",
+            );
       await observerDb`
-        update provisioning_outbox
-        set next_attempt_at=now()+interval '1 hour'
-        where order_id in (${supplierFirst.input.orderId}::uuid,
-          ${checkoutFirst.input.orderId}::uuid)
-          and status='pending'
+          update provisioning_outbox set next_attempt_at=now()+interval '1 hour'
+          where id=${outbox.id}::uuid and workspace_id=${candidate.input.workspaceId}::uuid
+            and order_id=${candidate.input.orderId}::uuid and topic='provisioning.supplier.lookup'
+            and idempotency_key=${idempotencyKey} and status='pending'
+            and payload->>'operationId'=${candidate.supplierId}
       `;
+          const [deferred] = await observerDb<
+            { status: string; eligible: boolean }[]
+          >`
+          select status,next_attempt_at>now() as eligible from provisioning_outbox
+          where id=${outbox.id}::uuid and workspace_id=${candidate.input.workspaceId}::uuid
+            and order_id=${candidate.input.orderId}::uuid and topic='provisioning.supplier.lookup'
+            and idempotency_key=${idempotencyKey} and payload->>'operationId'=${candidate.supplierId}
+        `;
+          expect(deferred).toEqual({ status: "pending", eligible: true });
+        }
       let pauseCollisionCommit = false;
       let signalCollisionStaged!: () => void;
       let releaseCollision!: () => void;
@@ -2040,10 +3030,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             async (tx) => {
               const result = await run(tx as never);
               if (pauseCollisionCommit) {
-                const [identity] = await tx<{ pid: number }[]>`
-                  select pg_backend_pid() as pid
-                `;
-                collisionWriterPid = identity.pid;
+                  checkWork("collision writer PID query");
+                  const identities = await tx.execute(
+                    sql`select pg_backend_pid() as pid`,
+                  );
+                  collisionWriterPid = Number(identities[0]?.pid);
                 signalCollisionStaged();
                 await collisionGate;
               }
@@ -2201,7 +3192,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         }),
       ).rejects.toThrow("ROLLBACK_AFTER_B_PROOF_SENTINEL");
       expect(await wholeBillingSnapshot()).toEqual(billingBeforeRollback);
-      expect(rejectingFetch).toHaveBeenCalledTimes(outboundCallsBeforeRollback);
+        expect(rejectingFetch).toHaveBeenCalledTimes(
+          outboundCallsBeforeRollback,
+        );
 
       const providerFetch = vi.fn(
         async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -2218,7 +3211,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             return Response.json({
               id: requestedSession,
               status: "complete",
-              payment_status: providerState === "succeeded" ? "paid" : "unpaid",
+                payment_status:
+                  providerState === "succeeded" ? "paid" : "unpaid",
               amount_total: 1200,
               currency: "usd",
               payment_intent: paymentIntentBySession.get(requestedSession),
@@ -2247,7 +3241,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 captured: providerState === "succeeded",
                 paid: providerState === "succeeded",
                 payment_method_details: {
-                  card: { capture_before: Math.floor((now + 120_000) / 1000) },
+                    card: {
+                      capture_before: Math.floor((now + 120_000) / 1000),
+                    },
                 },
                 refunds: { data: providerRefundReceipts },
               },
@@ -2292,7 +3288,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             });
             expect(pendingPayment[0]).toMatchObject({
               state: "authorized",
-              evidence_version: evidenceVersionByPayment.get(requestedPayment),
+                evidence_version:
+                  evidenceVersionByPayment.get(requestedPayment),
             });
             expect(activeProofLocks[0]?.count).toBe(0);
             providerState = "succeeded";
@@ -2469,7 +3466,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           signalC1bUnit();
           await c1bUnitGate;
         });
-        await c1bUnitReached;
+          await awaitWork(c1bUnitReached, "c1bUnitReached barrier");
         const c1bVerifier = applicationDb
           .getDb()
           .transaction((tx) => verifyProvisioningDeliveryOnAppTx(tx, input))
@@ -2530,7 +3527,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         });
         const c1bResult = await c1bRun;
         if (!c1bResult || "error" in c1bResult)
-          throw c1bResult?.error ?? new Error("C1b reconciliation did not run");
+            throw (
+              c1bResult?.error ?? new Error("C1b reconciliation did not run")
+            );
         expect(c1bResult.result).toEqual({
           claimed: 1,
           completed: 1,
@@ -2569,9 +3568,10 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         });
 
         const c1bFirstCandidate = await seedLockOrder(false);
-        const c1bProviderSuffix = c1bFirstCandidate.paymentId
-          .replaceAll("-", "")
-          .slice(0, 16);
+          const c1bProviderSuffix = c1bFirstCandidate.paymentId.replaceAll(
+            "-",
+            "",
+          );
         const c1bProviderSession = `cs_test_${c1bProviderSuffix}`;
         const c1bProviderIntent = `pi_test_${c1bProviderSuffix}`;
         paymentIntentBySession.set(c1bProviderSession, c1bProviderIntent);
@@ -2759,9 +3759,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           paid_minor: "1200",
         });
         const successfulC1aCandidate = await seedLockOrder(false);
-        const successfulC1aSuffix = successfulC1aCandidate.paymentId
-          .replaceAll("-", "")
-          .slice(0, 16);
+          const successfulC1aSuffix =
+            successfulC1aCandidate.paymentId.replaceAll("-", "");
         const successfulC1aSession = `cs_test_${successfulC1aSuffix}`;
         const successfulC1aIntent = `pi_test_${successfulC1aSuffix}`;
         paymentIntentBySession.set(successfulC1aSession, successfulC1aIntent);
@@ -2795,7 +3794,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             operationId: successfulC1aCandidate.paymentId,
             expectedVersion: 1,
             requestId: randomUUID(),
-            supplierEvidenceId: successfulC1aCandidate.input.supplierEvidenceId,
+              supplierEvidenceId:
+                successfulC1aCandidate.input.supplierEvidenceId,
           },
         );
         expect(successfulC1a).toMatchObject({
@@ -2816,6 +3816,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         });
         expect(successfulC1aPayment?.evidence_version).toBeGreaterThan(1);
         const projectionOperationId = randomUUID();
+          const projectionOutboxId = randomUUID();
+          const projectionOutboxKey = `delivery-verifier-projection:${randomUUID()}`;
         await applicationDb.getDb().transaction(async (tx) => {
           await tx.insert(provisioningOperations).values({
             workspaceId,
@@ -2828,10 +3830,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             fenceVersion: 1,
           });
           await tx.insert(provisioningOutbox).values({
+              id: projectionOutboxId,
             workspaceId,
             orderId,
             topic: "provisioning.payment.capture_lookup",
-            idempotencyKey: `delivery-verifier-projection:${randomUUID()}`,
+              idempotencyKey: projectionOutboxKey,
             payload: {
               operationId: projectionOperationId,
               supplierEvidenceId: eventId,
@@ -2885,21 +3888,60 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           recovery_state: "clear",
         });
         const resetProjection = async () => {
+            const [orderBeforeReset] = await observerDb<
+              { payment_state: string; recovery_state: string }[]
+            >`
+            select payment_state,recovery_state from provisioning_orders
+            where id=${orderId}::uuid and workspace_id=${workspaceId}::uuid
+          `;
+            const [operationBeforeReset] = await observerDb<
+              {
+                dispatch_status: string;
+                kind: string;
+                provider_namespace: string;
+              }[]
+            >`
+            select dispatch_status,kind,provider_namespace from provisioning_operations
+            where operation_id=${projectionOperationId}::uuid and workspace_id=${workspaceId}::uuid
+              and order_id=${orderId}::uuid
+          `;
+            const [outboxBeforeReset] = await observerDb<
+              { status: string; topic: string; operation_id: string }[]
+            >`
+            select status,topic,payload->>'operationId' as operation_id from provisioning_outbox
+            where id=${projectionOutboxId}::uuid and idempotency_key=${projectionOutboxKey}
+              and workspace_id=${workspaceId}::uuid and order_id=${orderId}::uuid
+          `;
+            expect(orderBeforeReset?.payment_state).toBe("confirmed");
+            expect(operationBeforeReset).toEqual({
+              dispatch_status: "confirmed",
+              kind: "handoff",
+              provider_namespace: "purchase-payment",
+            });
+            expect(outboxBeforeReset).toEqual({
+              status: "delivered",
+              topic: "provisioning.payment.capture_lookup",
+              operation_id: projectionOperationId,
+            });
           await observerDb`
             update provisioning_orders
             set payment_state='pending',recovery_state='clear'
-            where id=${orderId}::uuid
+            where id=${orderId}::uuid and workspace_id=${workspaceId}::uuid
           `;
           await observerDb`
             update provisioning_operations set dispatch_status='unknown',
               lease_owner=null,lease_until=null,attempts=0
-            where operation_id=${projectionOperationId}::uuid
+            where operation_id=${projectionOperationId}::uuid and workspace_id=${workspaceId}::uuid
+              and order_id=${orderId}::uuid and kind='handoff'
+              and provider_namespace='purchase-payment' and dispatch_status='confirmed'
           `;
           await observerDb`
             update provisioning_outbox set status='pending',delivered_at=null,
               lease_owner=null,lease_until=null,next_attempt_at=null
-            where topic='provisioning.payment.capture_lookup'
-              and order_id=${orderId}::uuid
+            where id=${projectionOutboxId}::uuid and idempotency_key=${projectionOutboxKey}
+              and workspace_id=${workspaceId}::uuid and order_id=${orderId}::uuid
+              and topic='provisioning.payment.capture_lookup' and status='delivered'
+              and payload->>'operationId'=${projectionOperationId}
           `;
         };
         await resetProjection();
@@ -2932,7 +3974,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           signalVerifierUnit();
           await verifierUnitGate;
         });
-        await verifierUnitReached;
+          await awaitWork(verifierUnitReached, "verifierUnitReached barrier");
         const verifierFirst = applicationDb
           .getDb()
           .transaction((tx) => verifyProvisioningDeliveryOnAppTx(tx, input))
@@ -2940,7 +3982,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
-        let verifierUnitWaiter: { pid: number; blockers: number[] } | undefined;
+          let verifierUnitWaiter:
+            | { pid: number; blockers: number[] }
+            | undefined;
         const verifierUnitDeadline = Date.now() + 3_000;
         try {
           while (Date.now() < verifierUnitDeadline) {
@@ -2977,7 +4021,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                   and query ilike '%from billing_purchase_payments%'
                 order by query_start desc limit 1
               `;
-              if (activity?.blockers.includes(verifierUnitWaiter?.pid ?? -1)) {
+                if (
+                  activity?.blockers.includes(verifierUnitWaiter?.pid ?? -1)
+                ) {
                 projectionWaitObserved = true;
                 break;
               }
@@ -2992,7 +4038,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           expect(await projectionBehindVerifier).toEqual({
             result: { disposition: "completed", outcome: "paid" },
           });
-          expect(providerFetch).toHaveBeenCalledTimes(projectionRequestOffset);
+            expect(providerFetch).toHaveBeenCalledTimes(
+              projectionRequestOffset,
+            );
         } finally {
           releaseVerifierUnit();
           await verifierUnitHolder;
@@ -3000,10 +4048,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         }
 
         await resetProjection();
-        const projectionFirstClaim = await projectionStore.claimCaptureLookup({
+          const projectionFirstClaim = await projectionStore.claimCaptureLookup(
+            {
           workerId: "delivery-verifier-projection-projection-first",
           leaseMilliseconds: 30_000,
-        });
+            },
+          );
         if (!projectionFirstClaim)
           throw new Error("Projection-first claim was unavailable");
         await observerDb.unsafe(`
@@ -3074,7 +4124,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           expect(await projectionFirstOutcome).toEqual({
             result: { disposition: "completed", outcome: "paid" },
           });
-          expect(providerFetch).toHaveBeenCalledTimes(projectionFirstRequests);
+            expect(providerFetch).toHaveBeenCalledTimes(
+              projectionFirstRequests,
+            );
         } finally {
           await observerDb.unsafe(
             "drop trigger pause_delivery_projection_order_trigger on provisioning_orders",
@@ -3102,7 +4154,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           update provisioning_orders set payment_state='pending',recovery_state='clear'
           where id=${orderId}::uuid
         `;
-        const [refundBefore] = await observerDb<{ evidence_version: number }[]>`
+          const [refundBefore] = await observerDb<
+            { evidence_version: number }[]
+          >`
           select evidence_version from billing_purchase_payments
           where operation_id=${paymentId}::uuid
         `;
@@ -3135,7 +4189,10 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           await refundVerifierGate;
           return pid.pid;
         });
-        await refundVerifierReached;
+          await awaitWork(
+            refundVerifierReached,
+            "refundVerifierReached barrier",
+          );
         const refundVerifier = applicationDb
           .getDb()
           .transaction((tx) => verifyProvisioningDeliveryOnAppTx(tx, input))
@@ -3248,7 +4305,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           operationId: supplierOperationId,
         });
         if (!mainQuarantineJob)
-          throw new Error("Main-order supplier quarantine job was not claimed");
+            throw new Error(
+              "Main-order supplier quarantine job was not claimed",
+            );
         await runner.recordSupplierOutcome(mainQuarantineJob, {
           operationId: supplierOperationId,
           status: "rejected",
@@ -3280,9 +4339,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             userId: replacementOwnerId,
           });
         });
-        const { transferOwnershipWithDb, leaveWorkspaceWithDb } = await import(
-          "@/modules/identity/application/workspaces"
-        );
+          const { transferOwnershipWithDb, leaveWorkspaceWithDb } =
+            await import("@/modules/identity/application/workspaces");
         const creatorActor = {
           userId: creatorId,
           clerkUserId: `delivery-creator-${creatorId}`,
@@ -3465,7 +4523,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const cancelBFirst = await seedLockOrder(false);
         const cancelFirst = await seedLockOrder(true);
         const registerProviderPayment = (operationId: string) => {
-          const suffix = operationId.replaceAll("-", "").slice(0, 16);
+            const suffix = operationId.replaceAll("-", "");
           const session = `cs_test_${suffix}`;
           const intent = `pi_test_${suffix}`;
           paymentIntentBySession.set(session, intent);
@@ -3513,7 +4571,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           await cancelOrderGate;
           return pid.pid;
         });
-        await cancelOrderReached;
+          await awaitWork(cancelOrderReached, "cancelOrderReached barrier");
         const cancelBVerifier = applicationDb
           .getDb()
           .transaction((tx) =>
@@ -3717,22 +4775,18 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       await applicationDb.closeDb();
       await dbModule.closeDb();
       vi.resetModules();
-    }, 30_000);
+      } catch (error) {
+        latchHold("native integration assertion or workload failed");
+        throw error;
+      }
+    }, 180_000);
   },
 );
 
 void native;
 
 describe("delivery verifier native target guard", () => {
-  it("requires explicit opt-in for the root-owned target", () => {
-    expect(NATIVE_OPT_IN).toBe(
-      process.env.SLOWLANE_DELIVERY_VERIFIER_NATIVE === "1",
-    );
-    if (NATIVE_OPT_IN) {
-      expect(process.env.SLOWLANE_DELIVERY_VERIFIER_DATABASE_URL).toBeTruthy();
-      expect(
-        process.env.SLOWLANE_DELIVERY_VERIFIER_EXPECTED_DATABASE_OID,
-      ).toMatch(/^[1-9]\d*$/);
-    }
+  it("fails closed without complete root-issued authority", () => {
+    expect(() => parseNativeAuthority({})).toThrow(/absent/);
   });
 });
