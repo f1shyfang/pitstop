@@ -50,6 +50,38 @@ function assertGuardedSocketTarget(port: unknown, host: unknown) {
     throw new Error("Native socket guard blocked a non-target connection");
 }
 
+async function runBeforeDeadline<T>(
+  operation: () => Promise<T>,
+  label: string,
+  deadline: number,
+  minimumRemainingMs = 0,
+) {
+  const remaining = deadline - performance.now();
+  if (remaining <= minimumRemainingMs)
+    throw new Error(`Deadline elapsed before ${label}; operation not started`);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Timed out waiting for ${label}`)),
+          remaining,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function cleanupPhaseDeadlines(now: number, deadline: number) {
+  return {
+    initialSettlement: Math.min(deadline, now + 3_000),
+    cancelAndDrain: deadline - 5_000,
+  };
+}
+
 function installSocketGuard() {
   const descriptor = Object.getOwnPropertyDescriptor(
     net.Socket.prototype,
@@ -119,6 +151,28 @@ describe("Publishing native socket guard", () => {
   });
 });
 
+describe("Publishing native cleanup deadlines", () => {
+  it("does not dispatch work after expiry and reserves cancel/drain/close time", async () => {
+    let started = false;
+    await expect(
+      runBeforeDeadline(
+        async () => {
+          started = true;
+          return "unexpected";
+        },
+        "expired operation",
+        performance.now() - 1,
+      ),
+    ).rejects.toThrow("operation not started");
+    expect(started).toBe(false);
+
+    const phases = cleanupPhaseDeadlines(1_000, 30_000);
+    expect(phases.initialSettlement).toBe(4_000);
+    expect(phases.cancelAndDrain).toBe(25_000);
+    expect(30_000 - phases.cancelAndDrain).toBe(5_000);
+  });
+});
+
 const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
   "Publishing finish lease fence on guarded native PostgreSQL",
   () => {
@@ -134,7 +188,9 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
     let previousFetchDescriptor: PropertyDescriptor | undefined;
     let restoreSocketGuard: (() => void) | undefined;
     let outboundCalls = 0;
+    let cleanupDeadline: number | undefined;
     const ownedClients: ReturnType<typeof postgres>[] = [];
+    const closeStartedClients = new Set<ReturnType<typeof postgres>>();
 
     function guardedUrl() {
       if (!nativeUrl)
@@ -160,7 +216,11 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       return url;
     }
 
-    function makeClient(applicationName: string, max = 1) {
+    function makeClient(
+      applicationName: string,
+      max = 1,
+      statementTimeout = 15_000,
+    ) {
       if (!admin) throw new Error("Guarded native target is not connected");
       const client = postgres(guardedUrl().toString(), {
         max,
@@ -169,7 +229,7 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
         connection: {
           search_path: `"${ownedSchema}",public`,
           application_name: applicationName,
-          statement_timeout: 15_000,
+          statement_timeout: statementTimeout,
           lock_timeout: 5_000,
         },
         onnotice: () => {},
@@ -179,7 +239,8 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
     }
 
     async function closeClient(client: ReturnType<typeof postgres>) {
-      await client.end({ timeout: 5 });
+      closeStartedClients.add(client);
+      await client.end({ timeout: 1 });
       const index = ownedClients.indexOf(client);
       if (index >= 0) ownedClients.splice(index, 1);
     }
@@ -219,15 +280,6 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       }
     }
 
-    async function withinDeadline<T>(
-      promise: Promise<T>,
-      label: string,
-      deadline: number,
-    ) {
-      const remaining = Math.max(0, deadline - performance.now());
-      return within(promise, label, remaining);
-    }
-
     function ownedActivityMatches(
       activity: Record<string, unknown> | undefined,
       applicationName: string,
@@ -255,29 +307,35 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
     ) {
       if (!observer || !admin)
         throw new Error("Cannot safely cancel without fixture observer/admin");
-      const [candidate] = await withinDeadline(
-        observer.unsafe(
-          `select pid, datname, usename, application_name, backend_start::text as backend_start,
+      const fixtureObserver = observer;
+      const fixtureAdmin = admin;
+      const [candidate] = await runBeforeDeadline(
+        () =>
+          fixtureObserver.unsafe(
+            `select pid, datname, usename, application_name, backend_start::text as backend_start,
                   query, clock_timestamp() as observed_at
            from pg_stat_activity
            where application_name=$1 and datname=current_database() and usename=current_user`,
-          [applicationName],
-        ),
+            [applicationName],
+          ),
         "waiter activity observation",
         deadline,
+        3_000,
       );
       if (!ownedActivityMatches(candidate, applicationName))
         throw new Error("Refusing to cancel an unverified Publishing waiter");
 
-      const [rechecked] = await withinDeadline(
-        observer.unsafe(
-          `select pid, datname, usename, application_name, backend_start::text as backend_start,
+      const [rechecked] = await runBeforeDeadline(
+        () =>
+          fixtureObserver.unsafe(
+            `select pid, datname, usename, application_name, backend_start::text as backend_start,
                   query, clock_timestamp() as observed_at
            from pg_stat_activity where pid=$1`,
-          [candidate.pid],
-        ),
+            [candidate.pid],
+          ),
         "waiter activity revalidation",
         deadline,
+        3_000,
       );
       if (
         !ownedActivityMatches(rechecked, applicationName) ||
@@ -286,8 +344,8 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       )
         throw new Error("Publishing waiter changed before safe cancellation");
 
-      const [canceled] = await withinDeadline(
-        admin`with owned as materialized (
+      const [canceled] = await runBeforeDeadline(
+        () => fixtureAdmin`with owned as materialized (
           select pid from pg_stat_activity
           where pid=${candidate.pid}
             and datname=current_database()
@@ -299,6 +357,7 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
         select pg_cancel_backend(pid) as canceled from owned`,
         "owned waiter cancellation",
         deadline,
+        3_000,
       );
       if (canceled?.canceled !== true)
         throw new Error("PostgreSQL did not cancel the verified waiter");
@@ -468,7 +527,7 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
         prepare: false,
         connect_timeout: 10,
         connection: {
-          statement_timeout: 15_000,
+          statement_timeout: 2_000,
           lock_timeout: 5_000,
           application_name: `publishing-finish-admin-${randomUUID()}`,
         },
@@ -503,7 +562,11 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       schemaCreated = true;
       const appClient = makeClient(`publishing-finish-main-${randomUUID()}`, 3);
       seedClient = makeClient(`publishing-finish-seed-${randomUUID()}`, 2);
-      observer = makeClient(`publishing-finish-observer-${randomUUID()}`);
+      observer = makeClient(
+        `publishing-finish-observer-${randomUUID()}`,
+        1,
+        2_000,
+      );
       applicationDb = drizzle(appClient, {
         schema: dbSchema,
       }) as unknown as AppDb;
@@ -529,7 +592,7 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
 
     afterAll(async () => {
       const cleanupErrors: unknown[] = [];
-      const deadline = performance.now() + 20_000;
+      const deadline = cleanupDeadline ?? performance.now() + 20_000;
       try {
         expect(outboundCalls).toBe(0);
       } catch (error) {
@@ -541,39 +604,96 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
         if (previousScopes === undefined)
           delete process.env.INTERNAL_JOB_SCOPES;
         else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+        const closeStarted = new Set<ReturnType<typeof postgres>>();
+        let clientsClosed = true;
         try {
-          const closed = await withinDeadline(
-            Promise.allSettled(
-              ownedClients.map((client) => client.end({ timeout: 5 })),
+          const closed = await Promise.allSettled(
+            ownedClients.map((client, index) =>
+              runBeforeDeadline(
+                () => {
+                  closeStarted.add(client);
+                  closeStartedClients.add(client);
+                  return client.end({ timeout: 1 });
+                },
+                `fixture client ${index} close`,
+                deadline,
+                1_000,
+              ),
             ),
-            "fixture client close",
-            deadline,
           );
-          for (const result of closed)
-            if (result.status === "rejected") cleanupErrors.push(result.reason);
+          for (const [index, result] of closed.entries()) {
+            if (result.status !== "rejected") continue;
+            clientsClosed = false;
+            cleanupErrors.push(result.reason);
+            const client = ownedClients[index];
+            if (
+              !client ||
+              closeStarted.has(client) ||
+              closeStartedClients.has(client)
+            )
+              continue;
+            try {
+              await within(
+                client.end({ timeout: 1 }),
+                `fixture client ${index} handle discard`,
+                1_500,
+              );
+            } catch (discardError) {
+              cleanupErrors.push(discardError);
+            }
+          }
         } catch (error) {
+          clientsClosed = false;
           cleanupErrors.push(error);
         } finally {
-          if (admin && schemaCreated) {
+          if (admin && schemaCreated && clientsClosed) {
+            const fixtureAdmin = admin;
             try {
-              await withinDeadline(
-                admin.unsafe(`drop schema if exists "${ownedSchema}" cascade`),
+              await runBeforeDeadline(
+                () =>
+                  fixtureAdmin.unsafe(
+                    `drop schema if exists "${ownedSchema}" cascade`,
+                  ),
                 "owned schema drop",
                 deadline,
+                3_000,
               );
             } catch (error) {
               cleanupErrors.push(error);
             }
+          } else if (admin && schemaCreated) {
+            cleanupErrors.push(
+              new Error(
+                "Fixture clients remain uncertain; preserving owned schema",
+              ),
+            );
           }
           if (admin) {
+            const fixtureAdmin = admin;
+            let adminEndStarted = false;
             try {
-              await withinDeadline(
-                admin.end({ timeout: 5 }),
+              await runBeforeDeadline(
+                () => {
+                  adminEndStarted = true;
+                  return fixtureAdmin.end({ timeout: 1 });
+                },
                 "admin client close",
                 deadline,
+                1_000,
               );
             } catch (error) {
               cleanupErrors.push(error);
+              if (!adminEndStarted) {
+                try {
+                  await within(
+                    fixtureAdmin.end({ timeout: 1 }),
+                    "admin handle discard",
+                    1_500,
+                  );
+                } catch (discardError) {
+                  cleanupErrors.push(discardError);
+                }
+              }
             }
           }
           try {
@@ -732,35 +852,40 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       } catch (error) {
         primaryError = error;
       } finally {
-        const cleanupDeadline = performance.now() + 20_000;
+        cleanupDeadline = performance.now() + 20_000;
+        const phases = cleanupPhaseDeadlines(
+          performance.now(),
+          cleanupDeadline,
+        );
         releaseBlocker();
         try {
-          const blockerSettlement = await withinDeadline(
-            blockerOperation,
+          const blockerSettlement = await runBeforeDeadline(
+            () => blockerOperation,
             "blocker transaction settlement",
-            cleanupDeadline,
+            phases.initialSettlement,
           );
           if (blockerSettlement.status === "rejected")
             cleanupErrors.push(blockerSettlement.reason);
         } catch (error) {
           cleanupErrors.push(error);
         }
-        if (finishOutcome) {
+        const pendingFinish = finishOutcome;
+        if (pendingFinish) {
           try {
-            const finishSettlement = await withinDeadline(
-              finishOutcome,
+            const finishSettlement = await runBeforeDeadline(
+              () => pendingFinish,
               "finish waiter settlement",
-              cleanupDeadline,
+              phases.initialSettlement,
             );
             if (finishSettlement.status === "rejected")
               cleanupErrors.push(finishSettlement.reason);
           } catch {
             try {
-              await cancelOwnedWaiter(waiterName, cleanupDeadline);
-              const finishSettlement = await withinDeadline(
-                finishOutcome,
+              await cancelOwnedWaiter(waiterName, phases.cancelAndDrain);
+              const finishSettlement = await runBeforeDeadline(
+                () => pendingFinish,
                 "canceled finish waiter settlement",
-                cleanupDeadline,
+                phases.cancelAndDrain,
               );
               if (finishSettlement.status === "rejected")
                 cleanupErrors.push(finishSettlement.reason);
@@ -772,10 +897,11 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
         for (const client of [waiter, blocker]) {
           if (!client) continue;
           try {
-            await withinDeadline(
-              closeClient(client),
+            await runBeforeDeadline(
+              () => closeClient(client),
               "contender client close",
               cleanupDeadline,
+              1_000,
             );
           } catch (error) {
             cleanupErrors.push(error);
@@ -791,8 +917,8 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
           ]);
         for (const [label, pending] of postCloseSettlements) {
           try {
-            const settlement = await withinDeadline(
-              pending,
+            const settlement = await runBeforeDeadline(
+              () => pending,
               label,
               cleanupDeadline,
             );
