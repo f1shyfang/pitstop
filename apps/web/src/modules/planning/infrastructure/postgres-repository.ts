@@ -49,7 +49,10 @@ function hash(input: unknown): string {
 }
 
 export class PlanningPostgresRepository {
-  constructor(private readonly connection: PlanningSqlConnection) {}
+  constructor(
+    private readonly connection: PlanningSqlConnection,
+    private readonly onMutationApplied?: () => void,
+  ) {}
 
   async getObjective(workspaceId: string): Promise<ObjectiveRow | null> {
     const result = await this.connection.query<ObjectiveRow>(
@@ -1747,6 +1750,7 @@ export class PlanningPostgresRepository {
       "UPDATE planning_idempotency SET result=$6::text::jsonb WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND key=$4 AND input_hash=$5",
       [workspaceId, actorId, operation, key, inputHash, JSON.stringify(result)],
     );
+    this.onMutationApplied?.();
   }
 
   private async replayObjective(

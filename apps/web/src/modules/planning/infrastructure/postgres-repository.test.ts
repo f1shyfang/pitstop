@@ -218,6 +218,66 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
     }
   });
 
+  it("signals only a newly applied receipt to the owning dispatcher", async () => {
+    const db = new PGlite();
+    let applied = 0;
+    try {
+      await db.exec(
+        await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
+      );
+      const workspaceId = "10000000-0000-4000-8000-000000000021";
+      const actorId = "20000000-0000-4000-8000-000000000021";
+      const repo = new PlanningPostgresRepository(
+        {
+          async query<T>(statement: string, parameters: readonly unknown[] = []) {
+            const result = await db.query(statement, [...parameters]);
+            return { rows: result.rows as T[], rowCount: result.affectedRows };
+          },
+        },
+        () => {
+          applied += 1;
+        },
+      );
+      const objectiveKey = "30000000-0000-4000-8000-000000000021";
+      const first = await repo.saveObjective({
+        workspaceId,
+        actorId,
+        text: "A replay-safe objective",
+        expectedVersion: null,
+        idempotencyKey: objectiveKey,
+      });
+      expect(applied).toBe(1);
+      const replay = await repo.saveObjective({
+        workspaceId,
+        actorId,
+        text: "A replay-safe objective",
+        expectedVersion: null,
+        idempotencyKey: objectiveKey,
+      });
+      expect(replay).toEqual(first);
+      expect(applied).toBe(1);
+      expect(replay).not.toHaveProperty("changed");
+
+      const campaignKey = "40000000-0000-4000-8000-000000000021";
+      const campaign = await repo.createCampaign({
+        workspaceId,
+        actorId,
+        idempotencyKey: campaignKey,
+      });
+      expect(applied).toBe(2);
+      const campaignReplay = await repo.createCampaign({
+        workspaceId,
+        actorId,
+        idempotencyKey: campaignKey,
+      });
+      expect(campaignReplay).toEqual(campaign);
+      expect(applied).toBe(2);
+      expect(campaignReplay).not.toHaveProperty("changed");
+    } finally {
+      await db.close();
+    }
+  });
+
   it("preserves JSON receipt objects through the production Drizzle SQL adapter", async () => {
     const db = new PGlite();
     try {

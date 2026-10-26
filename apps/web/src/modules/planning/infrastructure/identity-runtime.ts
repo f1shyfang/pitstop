@@ -99,8 +99,20 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
         mutationRole,
         async (tx, context) => {
           const connection = toSqlConnection(tx);
-          const repo = new PlanningPostgresRepository(connection);
-          const settings = new PlanningSettingsRepository(connection);
+          // Receipt completion is a per-dispatch signal. It is never persisted or
+          // returned to clients, and exact replays leave it false.
+          let mutationApplied = false;
+          const onMutationApplied = () => {
+            mutationApplied = true;
+          };
+          const repo = new PlanningPostgresRepository(
+            connection,
+            onMutationApplied,
+          );
+          const settings = new PlanningSettingsRepository(
+            connection,
+            onMutationApplied,
+          );
           const intelligence = new IntelligenceRepository(async () => {
             throw new Error("The caller owns the shared transaction.");
           });
@@ -316,15 +328,17 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               expectedVersion: expectedVersion as number | null,
               idempotencyKey: requireKey(command.idempotencyKey),
             });
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "objective.updated",
-              "objective",
-              saved.id,
-              { fields: ["text"] },
-            );
+            if (mutationApplied) {
+              await recordAudit(
+                            tx,
+                            context.workspaceId,
+                            actor.userId,
+                            "objective.updated",
+                            "objective",
+                            saved.id,
+                            { fields: ["text"] },
+                          );
+            }
             return { data: saved };
           }
           if (path === "campaigns" && command.method === "GET") {
@@ -376,15 +390,17 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               actorId: actor.userId,
               idempotencyKey: requireKey(command.idempotencyKey),
             });
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "campaign.created",
-              "campaign",
-              result.id,
-              {},
-            );
+            if (mutationApplied) {
+              await recordAudit(
+                            tx,
+                            context.workspaceId,
+                            actor.userId,
+                            "campaign.created",
+                            "campaign",
+                            result.id,
+                            {},
+                          );
+            }
             return { data: campaignDto(result) };
           }
           if (
@@ -537,15 +553,17 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               },
             });
             const fields = campaignAuditFields(body);
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "campaign.updated",
-              "campaign",
-              result.id,
-              { fields },
-            );
+            if (mutationApplied) {
+              await recordAudit(
+                            tx,
+                            context.workspaceId,
+                            actor.userId,
+                            "campaign.updated",
+                            "campaign",
+                            result.id,
+                            { fields },
+                          );
+            }
             return { data: campaignDto(result) };
           }
           if (path.startsWith("campaigns/") && command.method === "POST") {
@@ -581,15 +599,17 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 expectedVersion,
                 idempotencyKey: requireKey(command.idempotencyKey),
               });
-              await recordAudit(
-                tx,
-                context.workspaceId,
-                actor.userId,
-                "campaign.review_submitted",
-                "campaign",
-                campaignId,
-                {},
-              );
+              if (mutationApplied) {
+                await recordAudit(
+                                tx,
+                                context.workspaceId,
+                                actor.userId,
+                                "campaign.review_submitted",
+                                "campaign",
+                                campaignId,
+                                {},
+                              );
+              }
               return {
                 data: {
                   campaign: campaignDto(result.campaign),
@@ -608,15 +628,17 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 briefId,
                 idempotencyKey: requireKey(command.idempotencyKey),
               });
-              await recordAudit(
-                tx,
-                context.workspaceId,
-                actor.userId,
-                "campaign.approved",
-                "campaign",
-                campaignId,
-                {},
-              );
+              if (mutationApplied) {
+                await recordAudit(
+                                tx,
+                                context.workspaceId,
+                                actor.userId,
+                                "campaign.approved",
+                                "campaign",
+                                campaignId,
+                                {},
+                              );
+              }
               return { data: { campaign: campaignDto(result) } };
             }
             const result = await repo.transitionCampaign({
@@ -627,15 +649,17 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               idempotencyKey: requireKey(command.idempotencyKey),
               action,
             });
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              action === "archive" ? "campaign.archived" : "campaign.revised",
-              "campaign",
-              result.id,
-              {},
-            );
+            if (mutationApplied) {
+              await recordAudit(
+                            tx,
+                            context.workspaceId,
+                            actor.userId,
+                            action === "archive" ? "campaign.archived" : "campaign.revised",
+                            "campaign",
+                            result.id,
+                            {},
+                          );
+            }
             return { data: { campaign: campaignDto(result) } };
           }
           if (path === "threads" && command.method === "GET") {
@@ -886,15 +910,17 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               patch,
               idempotencyKey: requireKey(command.idempotencyKey),
             });
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "preferences.updated",
-              "preferences",
-              workspaceId,
-              { fields: preferenceAuditFields(body) },
-            );
+            if (mutationApplied) {
+              await recordAudit(
+                            tx,
+                            context.workspaceId,
+                            actor.userId,
+                            "preferences.updated",
+                            "preferences",
+                            workspaceId,
+                            { fields: preferenceAuditFields(body) },
+                          );
+            }
             return { data: updated };
           }
           if (path === "relay-policies" && command.method === "GET") {
@@ -949,15 +975,17 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               idempotencyKey: requireKey(command.idempotencyKey),
               ...policy,
             });
-            await recordAudit(
-              tx,
-              context.workspaceId,
-              actor.userId,
-              "relay_policy.updated",
-              "relay_policy",
-              `${workspaceId}:${place}`,
-              { fields: ["enabled", "daily_limit"] },
-            );
+            if (mutationApplied) {
+              await recordAudit(
+                            tx,
+                            context.workspaceId,
+                            actor.userId,
+                            "relay_policy.updated",
+                            "relay_policy",
+                            `${workspaceId}:${place}`,
+                            { fields: ["enabled", "daily_limit"] },
+                          );
+            }
             return { data: policyDto(updated) };
           }
           if (
