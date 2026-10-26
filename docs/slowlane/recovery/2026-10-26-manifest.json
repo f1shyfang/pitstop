@@ -20,12 +20,13 @@
       "remaining_blockers": "New service/audit APIs exist only in preserved draft tree; syntax HOLD and tests unrun. Current combined real-Clerk gate pending.",
       "execution_probe": {
         "result": "unavailable",
-        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "evidence": "Fresh single pwd rejected: No usable execution environment is available. Environment-status tool not exposed. No active child writers. Published handoff unchanged.",
         "runtime_status_tool": "not exposed",
         "task_usage_tool": "not exposed",
         "implementation_go": false,
         "active_domain_writers": 0,
-        "disposition": "Remain at verified published handoff; no branch or code mutation."
+        "disposition": "Remain at verified published handoff; no branch or code mutation.",
+        "observed_utc": "2026-10-26T05:03:58Z"
       }
     },
     {
@@ -46,12 +47,13 @@
       "remaining_blockers": "Past-ad policy and Creative-owned attach/classify/detach workflow unresolved; latest native binding rerun pending.",
       "execution_probe": {
         "result": "unavailable",
-        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "evidence": "Fresh single pwd rejected: No usable execution environment is available. Environment-status tool not exposed. No active child writers. Published handoff unchanged.",
         "runtime_status_tool": "not exposed",
         "task_usage_tool": "not exposed",
         "implementation_go": false,
         "active_domain_writers": 0,
-        "disposition": "Remain at verified published handoff; no branch or code mutation."
+        "disposition": "Remain at verified published handoff; no branch or code mutation.",
+        "observed_utc": "2026-10-26T05:03:58Z"
       }
     },
     {
@@ -72,12 +74,13 @@
       "remaining_blockers": "Malformed duplicated SQL migration and terminal/metering findings remain.",
       "execution_probe": {
         "result": "unavailable",
-        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "evidence": "Fresh single pwd rejected: No usable execution environment is available. Environment-status tool not exposed. No active child writers. Published handoff unchanged.",
         "runtime_status_tool": "not exposed",
         "task_usage_tool": "not exposed",
         "implementation_go": false,
         "active_domain_writers": 0,
-        "disposition": "Remain at verified published handoff; no branch or code mutation."
+        "disposition": "Remain at verified published handoff; no branch or code mutation.",
+        "observed_utc": "2026-10-26T05:03:58Z"
       }
     },
     {
@@ -98,12 +101,13 @@
       "remaining_blockers": "Latest runtime tests unrun; preserve scope of D5 source approval and run root combined/native tests.",
       "execution_probe": {
         "result": "unavailable",
-        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "evidence": "Fresh single pwd rejected: No usable execution environment is available. Environment-status tool not exposed. No active child writers. Published handoff unchanged.",
         "runtime_status_tool": "not exposed",
         "task_usage_tool": "not exposed",
         "implementation_go": false,
         "active_domain_writers": 0,
-        "disposition": "Remain at verified published handoff; no branch or code mutation."
+        "disposition": "Remain at verified published handoff; no branch or code mutation.",
+        "observed_utc": "2026-10-26T05:03:58Z"
       }
     },
     {
@@ -124,12 +128,13 @@
       "remaining_blockers": "No final broad approval; latest binding and distribution objects unreviewed, committed-quota/deadline findings remain.",
       "execution_probe": {
         "result": "unavailable",
-        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "evidence": "Fresh single pwd rejected: No usable execution environment is available. Environment-status tool not exposed. No active child writers. Published handoff unchanged.",
         "runtime_status_tool": "not exposed",
         "task_usage_tool": "not exposed",
         "implementation_go": false,
         "active_domain_writers": 0,
-        "disposition": "Remain at verified published handoff; no branch or code mutation."
+        "disposition": "Remain at verified published handoff; no branch or code mutation.",
+        "observed_utc": "2026-10-26T05:03:58Z"
       }
     },
     {
@@ -150,12 +155,13 @@
       "remaining_blockers": "Durable publication/scheduling/credential/media work remains; local 0013 owner-evidence draft unreviewed.",
       "execution_probe": {
         "result": "unavailable",
-        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "evidence": "Fresh single pwd rejected: No usable execution environment is available. Environment-status tool not exposed. No active child writers. Published handoff unchanged.",
         "runtime_status_tool": "not exposed",
         "task_usage_tool": "not exposed",
         "implementation_go": false,
         "active_domain_writers": 0,
-        "disposition": "Remain at verified published handoff; no branch or code mutation."
+        "disposition": "Remain at verified published handoff; no branch or code mutation.",
+        "observed_utc": "2026-10-26T05:03:58Z"
       }
     },
     {
@@ -176,12 +182,13 @@
       "remaining_blockers": "Latest 4c source is newer than partial approval; terminal reconciliation/credential bindings and tests remain.",
       "execution_probe": {
         "result": "unavailable",
-        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "evidence": "Fresh single pwd rejected: No usable execution environment is available. Environment-status tool not exposed. No active child writers. Published handoff unchanged.",
         "runtime_status_tool": "not exposed",
         "task_usage_tool": "not exposed",
         "implementation_go": false,
         "active_domain_writers": 0,
-        "disposition": "Remain at verified published handoff; no branch or code mutation."
+        "disposition": "Remain at verified published handoff; no branch or code mutation.",
+        "observed_utc": "2026-10-26T05:03:58Z"
       }
     },
     {
@@ -202,12 +209,13 @@
       "remaining_blockers": "Current binding comparison includes state not in strict credential binding; fixtures and authority consumer alignment incomplete.",
       "execution_probe": {
         "result": "unavailable",
-        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "evidence": "Fresh single pwd rejected: No usable execution environment is available. Environment-status tool not exposed. No active child writers. Published handoff unchanged.",
         "runtime_status_tool": "not exposed",
         "task_usage_tool": "not exposed",
         "implementation_go": false,
         "active_domain_writers": 0,
-        "disposition": "Remain at verified published handoff; no branch or code mutation."
+        "disposition": "Remain at verified published handoff; no branch or code mutation.",
+        "observed_utc": "2026-10-26T05:03:58Z"
       }
     },
     {
@@ -228,12 +236,13 @@
       "remaining_blockers": "Default purchase_capture outbox instance still lacks supplier verifier; 0012 DDL execution pending.",
       "execution_probe": {
         "result": "unavailable",
-        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "evidence": "Fresh single pwd rejected: No usable execution environment is available. Environment-status tool not exposed. No active child writers. Published handoff unchanged.",
         "runtime_status_tool": "not exposed",
         "task_usage_tool": "not exposed",
         "implementation_go": false,
         "active_domain_writers": 0,
-        "disposition": "Remain at verified published handoff; no branch or code mutation."
+        "disposition": "Remain at verified published handoff; no branch or code mutation.",
+        "observed_utc": "2026-10-26T05:03:58Z"
       }
     },
     {
@@ -254,12 +263,13 @@
       "remaining_blockers": "Configured capture verifier exists, but atomic new-order admission is still unavailable in published consumer; actual new Billing port needs binding.",
       "execution_probe": {
         "result": "unavailable",
-        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "evidence": "Fresh single pwd rejected: No usable execution environment is available. Environment-status tool not exposed. No active child writers. Published handoff unchanged.",
         "runtime_status_tool": "not exposed",
         "task_usage_tool": "not exposed",
         "implementation_go": false,
         "active_domain_writers": 0,
-        "disposition": "Remain at verified published handoff; no branch or code mutation."
+        "disposition": "Remain at verified published handoff; no branch or code mutation.",
+        "observed_utc": "2026-10-26T05:03:58Z"
       }
     }
   ],
@@ -306,12 +316,15 @@
     },
     "production_build": "PASS; sanitized local-only database configuration, 34 static pages generated",
     "real_signed_in_tests": {
-      "passed": 4,
+      "passed": 3,
       "failed": 1,
-      "checkpoint": "0869d87",
-      "failure": "Products page request aborted; later domain navigation assertions not reached"
+      "not_run": 1,
+      "checkpoint": "887db0baaf22608ed59af6550f6bedc0ecb09d8d",
+      "failure": "Invitation journey stopped at Clerk owner sign-in: code verification attempted before code sent; final navigation did not run",
+      "historical_previous_scope": "Earlier b53 run4pass1headingfailure verified Products and both workspace requests; corrected heading checks not yet executed"
     },
     "pending_main_repair": "Reviewed request-scope and Brand load-attempt fixes now merged; full five-test real signed-in rerun is active.",
     "domain_acceptance": "HOLD for all ten; cloud execution unavailable, domain feature/review/native/metadata gates remain"
-  }
+  },
+  "execution_ownership_observed_utc": "2026-10-26T05:03:58Z"
 }
