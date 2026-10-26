@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { IdentityError } from "@/lib/api/errors";
 import type {
   RelayJob,
   RelayJobStore,
@@ -10,9 +11,56 @@ import type { PlanningSqlConnection } from "./postgres-repository";
 import type { RelayOperation } from "./relay-gateway";
 
 export type RelayJobCandidate = {
+  candidateClass?:
+    | "pending_dispatch"
+    | "expired_execution"
+    | "provider_reconciliation";
   requestId: string;
   workspaceId: string;
   initiatorId: string;
+  state?: string;
+  nextAttemptAt?: Date | string;
+  attempt?: number;
+  leaseToken?: string | null;
+  leaseExpiresAt?: Date | string | null;
+  cancelRequestedAt?: Date | string | null;
+  providerOperationId?: string | null;
+  updatedAt?: Date | string;
+};
+
+type ObservedRelayJobCandidate = RelayJobCandidate & {
+  candidateClass: NonNullable<RelayJobCandidate["candidateClass"]>;
+  state: string;
+  nextAttemptAt: Date | string;
+  attempt: number;
+  leaseToken: string | null;
+  leaseExpiresAt: Date | string | null;
+  cancelRequestedAt: Date | string | null;
+  providerOperationId: string | null;
+  updatedAt: Date | string;
+};
+
+export type RelaySettlementCandidateRow = {
+  id: string;
+  attemptId: string;
+  reservationId: string;
+  action: "capture" | "release" | "retain";
+  deliveryReference: string | null;
+  units: number | string | null;
+  reason: string | null;
+  state: "pending" | "running";
+  leaseToken: string | null;
+  leaseExpiresAt: Date | string | null;
+  updatedAt: Date | string;
+  createdAt: Date | string;
+};
+
+export type RelaySettlementCandidate = {
+  requestId: string;
+  workspaceId: string;
+  initiatorId: string;
+  requestState?: string;
+  dueRows?: RelaySettlementCandidateRow[];
 };
 
 export type RelayAuditEvent = {
@@ -48,7 +96,25 @@ export type RelayAuditAppender = (event: RelayAuditEvent) => Promise<void>;
  */
 export interface PlanningRelayDatabase {
   listCandidates(limit: number): Promise<RelayJobCandidate[]>;
-  listSettlementCandidates(limit: number): Promise<RelayJobCandidate[]>;
+  listCandidatesByClass?(
+    candidateClass: NonNullable<RelayJobCandidate["candidateClass"]>,
+    limit: number,
+  ): Promise<ObservedRelayJobCandidate[]>;
+  listSettlementCandidates(limit: number): Promise<RelaySettlementCandidate[]>;
+  listSettlementCandidatesDetailed?(limit: number): Promise<
+    Array<
+      RelaySettlementCandidate & {
+        requestState: string;
+        dueRows: RelaySettlementCandidateRow[];
+      }
+    >
+  >;
+  deferCandidateObservation?(
+    candidate: ObservedRelayJobCandidate,
+  ): Promise<boolean>;
+  deferSettlementObservation?(
+    candidate: RelaySettlementCandidate,
+  ): Promise<number>;
   withServiceWorkspaceMutation<T>(
     scope: { workspaceId: string; initiatorUserId: string },
     run: (
@@ -80,11 +146,133 @@ function asDate(value: Date | string): Date {
   return value instanceof Date ? value : new Date(value);
 }
 
+function isExpectedWorkspaceDenial(error: unknown): boolean {
+  return error instanceof IdentityError && error.code === "NOT_FOUND";
+}
+
 export class PostgresRelayJobStore implements RelayJobStore {
   constructor(
     private readonly database: PlanningRelayDatabase,
     private readonly authorizeJob: RelayJobAuthorizer,
   ) {}
+
+  async recoverExpired(limit: number): Promise<number> {
+    const boundedLimit = Math.max(1, Math.min(Math.floor(limit), 5));
+    const candidates = await this.listCandidates(
+      "expired_execution",
+      boundedLimit * 4,
+    );
+    let recoveredCount = 0;
+    for (const candidate of candidates) {
+      try {
+        const recovered = await this.database.withServiceWorkspaceMutation(
+          {
+            workspaceId: candidate.workspaceId,
+            initiatorUserId: candidate.initiatorId,
+          },
+          async (tx, appendAudit) => {
+            const expired = await tx.query<{
+              phase: string | null;
+              attempt_id: string | null;
+              billing_reservation_id: string | null;
+            }>(
+              `WITH expired AS (
+                 SELECT r.id,r.workspace_id,r.lease_token,a.id AS attempt_id,a.phase,
+                        a.billing_reservation_id
+                   FROM planning_requests r
+                   LEFT JOIN planning_request_attempts a
+                     ON a.request_id=r.id AND a.workspace_id=r.workspace_id
+                    AND a.lease_token=r.lease_token
+                  WHERE r.id=$1 AND r.workspace_id=$2 AND r.actor_id=$3
+                    AND r.state='running' AND r.attempt=$5
+                    AND r.next_attempt_at IS NOT DISTINCT FROM $4
+                    AND r.lease_token IS NOT DISTINCT FROM $6
+                    AND r.lease_expires_at IS NOT DISTINCT FROM $7
+                    AND r.cancel_requested_at IS NOT DISTINCT FROM $8
+                    AND r.updated_at IS NOT DISTINCT FROM $9
+                    AND r.provider_operation_id IS NOT DISTINCT FROM $10
+                    AND r.lease_expires_at<=clock_timestamp()
+                    AND r.next_attempt_at<=clock_timestamp()
+                  FOR UPDATE OF r
+               ), closed_attempt AS (
+                 UPDATE planning_request_attempts a
+                    SET phase=CASE WHEN e.phase='prepared' THEN 'confirmed_no_execution' ELSE 'unknown' END,
+                        safe_evidence='LEASE_EXPIRED_RECOVERY',ended_at=clock_timestamp()
+                   FROM expired e WHERE a.id=e.attempt_id AND a.workspace_id=e.workspace_id
+               )
+               UPDATE planning_requests r
+                  SET state='failed',error_code=CASE
+                        WHEN e.phase='prepared' THEN 'PROVIDER_FAILED'
+                        ELSE 'OUTCOME_UNKNOWN' END,
+                      lease_token=NULL,lease_expires_at=NULL,
+                      updated_at=clock_timestamp(),version=version+1
+                 FROM expired e
+                WHERE r.id=e.id AND r.workspace_id=e.workspace_id
+                RETURNING e.phase,e.attempt_id,e.billing_reservation_id`,
+              [
+                candidate.requestId,
+                candidate.workspaceId,
+                candidate.initiatorId,
+                candidate.nextAttemptAt,
+                candidate.attempt,
+                candidate.leaseToken,
+                candidate.leaseExpiresAt,
+                candidate.cancelRequestedAt,
+                candidate.updatedAt,
+                candidate.providerOperationId,
+              ],
+            );
+            for (const item of expired.rows) {
+              await this.audit(
+                appendAudit,
+                candidate,
+                "failed",
+                item.phase === "prepared"
+                  ? "confirmed_no_execution"
+                  : "unknown",
+              );
+              if (item.attempt_id && item.billing_reservation_id) {
+                await this.enqueueSettlement(
+                  tx,
+                  {
+                    requestId: candidate.requestId,
+                    workspaceId: candidate.workspaceId,
+                    initiatorId: candidate.initiatorId,
+                    attemptId: item.attempt_id,
+                    attemptNumber: candidate.attempt,
+                    kind: "chat",
+                    input: {},
+                    leaseToken: candidate.leaseToken ?? "expired",
+                    leaseExpiresAt: asDate(
+                      candidate.leaseExpiresAt ?? new Date(0),
+                    ),
+                  },
+                  item.phase === "prepared"
+                    ? {
+                        action: "release",
+                        reservationId: item.billing_reservation_id,
+                        reason: "CONFIRMED_NO_EXECUTION",
+                      }
+                    : {
+                        action: "retain",
+                        reservationId: item.billing_reservation_id,
+                      },
+                  appendAudit,
+                );
+              }
+            }
+            return expired.rows.length;
+          },
+        );
+        if (recovered) recoveredCount++;
+        else await this.deferCandidateObservation(candidate);
+      } catch (error) {
+        if (!isExpectedWorkspaceDenial(error)) throw error;
+        await this.deferCandidateObservation(candidate);
+      }
+    }
+    return recoveredCount;
+  }
 
   async claim(limit: number, leaseMs: number): Promise<RelayJob[]> {
     const boundedLimit = Math.max(1, Math.min(Math.floor(limit), 5));
@@ -92,94 +280,42 @@ export class PostgresRelayJobStore implements RelayJobStore {
       5_000,
       Math.min(Math.floor(leaseMs), 120_000),
     );
-    const candidates = await this.database.listCandidates(boundedLimit * 4);
+    const candidates = await this.listCandidates(
+      "pending_dispatch",
+      boundedLimit * 4,
+    );
     const jobs: RelayJob[] = [];
     for (const candidate of candidates) {
       if (jobs.length >= boundedLimit) break;
-      const job = await this.database.withServiceWorkspaceMutation(
-        {
-          workspaceId: candidate.workspaceId,
-          initiatorUserId: candidate.initiatorId,
-        },
-        async (tx, appendAudit) => {
-          // Expired work is never dispatched again. A prepared attempt proves no
-          // possible call; a dispatch marker is conservatively outcome-unknown.
-          const expired = await tx.query<{
-            phase: string | null;
-            attempt_id: string | null;
-            billing_reservation_id: string | null;
-          }>(
-            `WITH expired AS (
-               SELECT r.id,r.workspace_id,r.lease_token,a.id AS attempt_id,a.phase,
-                      a.billing_reservation_id
-                 FROM planning_requests r
-                 LEFT JOIN planning_request_attempts a
-                   ON a.request_id=r.id AND a.workspace_id=r.workspace_id
-                  AND a.lease_token=r.lease_token
-                WHERE r.id=$1 AND r.workspace_id=$2 AND r.actor_id=$3
-                  AND r.state='running' AND r.lease_expires_at<=clock_timestamp()
-                FOR UPDATE OF r
-             ), closed_attempt AS (
-               UPDATE planning_request_attempts a
-                  SET phase=CASE WHEN e.phase='prepared' THEN 'confirmed_no_execution' ELSE 'unknown' END,
-                      safe_evidence='LEASE_EXPIRED_RECOVERY',ended_at=now()
-                 FROM expired e WHERE a.id=e.attempt_id AND a.workspace_id=e.workspace_id
-             )
-             UPDATE planning_requests r
-                SET state='failed',error_code=CASE
-                      WHEN e.phase='prepared' THEN 'PROVIDER_FAILED'
-                      ELSE 'OUTCOME_UNKNOWN' END,
-                    lease_token=NULL,lease_expires_at=NULL,updated_at=now(),version=version+1
-               FROM expired e
-              WHERE r.id=e.id AND r.workspace_id=e.workspace_id
-              RETURNING e.phase,e.attempt_id,e.billing_reservation_id`,
-            [candidate.requestId, candidate.workspaceId, candidate.initiatorId],
-          );
-          for (const item of expired.rows) {
-            await this.audit(
-              appendAudit,
-              candidate,
-              "failed",
-              item.phase === "prepared" ? "confirmed_no_execution" : "unknown",
-            );
-            if (item.attempt_id && item.billing_reservation_id) {
-              await this.enqueueSettlement(
-                tx,
-                {
-                  requestId: candidate.requestId,
-                  workspaceId: candidate.workspaceId,
-                  initiatorId: candidate.initiatorId,
-                  attemptId: item.attempt_id,
-                  attemptNumber: 1,
-                  kind: "chat",
-                  input: {},
-                  leaseToken: "expired",
-                  leaseExpiresAt: new Date(0),
-                },
-                item.phase === "prepared"
-                  ? {
-                      action: "release",
-                      reservationId: item.billing_reservation_id,
-                      reason: "CONFIRMED_NO_EXECUTION",
-                    }
-                  : {
-                      action: "retain",
-                      reservationId: item.billing_reservation_id,
-                    },
-                appendAudit,
-              );
-            }
-          }
-          const token = randomUUID();
-          const claim = await tx.query<AttemptRow>(
-            `UPDATE planning_requests r
+      let job: {
+        request: AttemptRow;
+        attemptId: string;
+        startedAt: Date | string;
+      } | null;
+      try {
+        job = await this.database.withServiceWorkspaceMutation(
+          {
+            workspaceId: candidate.workspaceId,
+            initiatorUserId: candidate.initiatorId,
+          },
+          async (tx, appendAudit) => {
+            const token = randomUUID();
+            const claim = await tx.query<AttemptRow>(
+              `UPDATE planning_requests r
                 SET state='running', lease_token=$3,
                     lease_expires_at=clock_timestamp() + ($4::integer * interval '1 millisecond'),
                     error_code=NULL, version=version+1, updated_at=now()
               WHERE r.id=$1 AND r.workspace_id=$2 AND r.actor_id=$5
-                AND r.state='pending' AND r.next_attempt_at <= now()
+                AND r.state='pending' AND r.next_attempt_at <= clock_timestamp()
                 AND r.cancel_requested_at IS NULL
                 AND r.attempt BETWEEN 1 AND 3
+                AND r.attempt=$6
+                AND r.next_attempt_at IS NOT DISTINCT FROM $7
+                AND r.lease_token IS NOT DISTINCT FROM $8
+                AND r.lease_expires_at IS NOT DISTINCT FROM $9
+                AND r.cancel_requested_at IS NOT DISTINCT FROM $10
+                AND r.updated_at IS NOT DISTINCT FROM $11
+                AND r.provider_operation_id IS NOT DISTINCT FROM $12
               RETURNING r.id AS request_id, r.workspace_id, r.actor_id, r.kind,
                         CASE WHEN r.kind='chat' THEN
                           (SELECT jsonb_build_object('intent',m.intent,'text',m.text)
@@ -187,42 +323,32 @@ export class PostgresRelayJobStore implements RelayJobStore {
                                AND m.request_id=r.id AND m.role='user' ORDER BY m.sequence LIMIT 1)
                           ELSE r.input END AS input,
                         r.attempt, r.lease_token, r.lease_expires_at`,
-            [
-              candidate.requestId,
-              candidate.workspaceId,
-              token,
-              boundedLease,
-              candidate.initiatorId,
-            ],
-          );
-          const request = claim.rows[0];
-          if (!request) return null;
-          const attempt = await tx.query<{
-            id: string;
-            started_at: Date | string;
-          }>(
-            `INSERT INTO planning_request_attempts
+              [
+                candidate.requestId,
+                candidate.workspaceId,
+                token,
+                boundedLease,
+                candidate.initiatorId,
+                candidate.attempt,
+                candidate.nextAttemptAt,
+                candidate.leaseToken,
+                candidate.leaseExpiresAt,
+                candidate.cancelRequestedAt,
+                candidate.updatedAt,
+                candidate.providerOperationId,
+              ],
+            );
+            const request = claim.rows[0];
+            if (!request) return null;
+            const attempt = await tx.query<{
+              id: string;
+              started_at: Date | string;
+            }>(
+              `INSERT INTO planning_request_attempts
                (workspace_id, request_id, ordinal, lease_token, phase)
              VALUES ($1,$2,$3,$4,'prepared')
              ON CONFLICT (workspace_id,request_id,ordinal) DO NOTHING
              RETURNING id, started_at`,
-            [
-              candidate.workspaceId,
-              candidate.requestId,
-              request.attempt,
-              token,
-            ],
-          );
-          let attemptId = attempt.rows[0]?.id;
-          let startedAt = attempt.rows[0]?.started_at;
-          if (!attemptId) {
-            const existing = await tx.query<{
-              id: string;
-              started_at: Date | string;
-            }>(
-              `SELECT id,started_at FROM planning_request_attempts
-                WHERE workspace_id=$1 AND request_id=$2 AND ordinal=$3
-                  AND lease_token=$4 AND phase='prepared'`,
               [
                 candidate.workspaceId,
                 candidate.requestId,
@@ -230,20 +356,45 @@ export class PostgresRelayJobStore implements RelayJobStore {
                 token,
               ],
             );
-            attemptId = existing.rows[0]?.id;
-            startedAt = existing.rows[0]?.started_at;
-          }
-          if (!attemptId || !startedAt)
-            throw new Error("RELAY_ATTEMPT_CREATE_FAILED");
-          await this.audit(appendAudit, candidate, "running", "prepared");
-          return {
-            request,
-            attemptId,
-            startedAt,
-          };
-        },
-      );
-      if (!job) continue;
+            let attemptId = attempt.rows[0]?.id;
+            let startedAt = attempt.rows[0]?.started_at;
+            if (!attemptId) {
+              const existing = await tx.query<{
+                id: string;
+                started_at: Date | string;
+              }>(
+                `SELECT id,started_at FROM planning_request_attempts
+                WHERE workspace_id=$1 AND request_id=$2 AND ordinal=$3
+                  AND lease_token=$4 AND phase='prepared'`,
+                [
+                  candidate.workspaceId,
+                  candidate.requestId,
+                  request.attempt,
+                  token,
+                ],
+              );
+              attemptId = existing.rows[0]?.id;
+              startedAt = existing.rows[0]?.started_at;
+            }
+            if (!attemptId || !startedAt)
+              throw new Error("RELAY_ATTEMPT_CREATE_FAILED");
+            await this.audit(appendAudit, candidate, "running", "prepared");
+            return {
+              request,
+              attemptId,
+              startedAt,
+            };
+          },
+        );
+      } catch (error) {
+        if (!isExpectedWorkspaceDenial(error)) throw error;
+        await this.deferCandidateObservation(candidate);
+        continue;
+      }
+      if (!job) {
+        await this.deferCandidateObservation(candidate);
+        continue;
+      }
       jobs.push({
         requestId: job.request.request_id,
         workspaceId: job.request.workspace_id,
@@ -274,28 +425,44 @@ export class PostgresRelayJobStore implements RelayJobStore {
       5_000,
       Math.min(Math.floor(leaseMs), 120_000),
     );
-    const candidates = await this.database.listCandidates(boundedLimit * 4);
+    const candidates = await this.listCandidates(
+      "provider_reconciliation",
+      boundedLimit * 4,
+    );
     const jobs: RelayJob[] = [];
     for (const candidate of candidates) {
       if (jobs.length >= boundedLimit) break;
-      const claimed = await this.database.withServiceWorkspaceMutation(
-        {
-          workspaceId: candidate.workspaceId,
-          initiatorUserId: candidate.initiatorId,
-        },
-        async (tx, appendAudit) => {
-          const token = randomUUID();
-          const result = await tx.query<
-            AttemptRow & { provider_operation_id: string }
-          >(
-            `UPDATE planning_requests r
+      let claimed: {
+        request: AttemptRow & { provider_operation_id: string };
+        attemptId: string;
+      } | null;
+      try {
+        claimed = await this.database.withServiceWorkspaceMutation(
+          {
+            workspaceId: candidate.workspaceId,
+            initiatorUserId: candidate.initiatorId,
+          },
+          async (tx, appendAudit) => {
+            const token = randomUUID();
+            const result = await tx.query<
+              AttemptRow & { provider_operation_id: string }
+            >(
+              `UPDATE planning_requests r
                 SET state='running',lease_token=$3,
                     lease_expires_at=clock_timestamp()+($4::integer*interval '1 millisecond'),
                     updated_at=now(),version=version+1
               WHERE r.id=$1 AND r.workspace_id=$2 AND r.actor_id=$5
                 AND r.state='failed' AND r.error_code='OUTCOME_UNKNOWN'
-                AND r.provider_operation_id IS NOT NULL AND r.next_attempt_at<=now()
+                AND r.provider_operation_id IS NOT NULL
+                AND r.next_attempt_at<=clock_timestamp()
                 AND r.cancel_requested_at IS NULL
+                AND r.attempt=$6
+                AND r.next_attempt_at IS NOT DISTINCT FROM $7
+                AND r.lease_token IS NOT DISTINCT FROM $8
+                AND r.lease_expires_at IS NOT DISTINCT FROM $9
+                AND r.cancel_requested_at IS NOT DISTINCT FROM $10
+                AND r.provider_operation_id IS NOT DISTINCT FROM $11
+                AND r.updated_at IS NOT DISTINCT FROM $12
               RETURNING r.id AS request_id,r.workspace_id,r.actor_id,r.kind,
                         CASE WHEN r.kind='chat' THEN
                           (SELECT jsonb_build_object('intent',m.intent,'text',m.text)
@@ -303,33 +470,49 @@ export class PostgresRelayJobStore implements RelayJobStore {
                                AND m.request_id=r.id AND m.role='user' ORDER BY m.sequence LIMIT 1)
                           ELSE r.input END AS input,
                         r.attempt,r.lease_token,r.lease_expires_at,r.provider_operation_id`,
-            [
-              candidate.requestId,
-              candidate.workspaceId,
-              token,
-              boundedLease,
-              candidate.initiatorId,
-            ],
-          );
-          const request = result.rows[0];
-          if (!request) return null;
-          const attempt = await tx.query<{ id: string }>(
-            `UPDATE planning_request_attempts SET lease_token=$3
+              [
+                candidate.requestId,
+                candidate.workspaceId,
+                token,
+                boundedLease,
+                candidate.initiatorId,
+                candidate.attempt,
+                candidate.nextAttemptAt,
+                candidate.leaseToken,
+                candidate.leaseExpiresAt,
+                candidate.cancelRequestedAt,
+                candidate.providerOperationId,
+                candidate.updatedAt,
+              ],
+            );
+            const request = result.rows[0];
+            if (!request) return null;
+            const attempt = await tx.query<{ id: string }>(
+              `UPDATE planning_request_attempts SET lease_token=$3
               WHERE request_id=$1 AND workspace_id=$2 AND ordinal=$4 AND phase='unknown'
               RETURNING id`,
-            [
-              candidate.requestId,
-              candidate.workspaceId,
-              token,
-              request.attempt,
-            ],
-          );
-          const attemptId = attempt.rows[0]?.id;
-          if (!attemptId) throw new Error("RELAY_RECOVERY_ATTEMPT_MISSING");
-          await this.audit(appendAudit, candidate, "running", "unknown");
-          return { request, attemptId };
-        },
-      );
+              [
+                candidate.requestId,
+                candidate.workspaceId,
+                token,
+                request.attempt,
+              ],
+            );
+            const attemptId = attempt.rows[0]?.id;
+            if (!attemptId) throw new Error("RELAY_RECOVERY_ATTEMPT_MISSING");
+            await this.audit(appendAudit, candidate, "running", "unknown");
+            return { request, attemptId };
+          },
+        );
+      } catch (error) {
+        if (!isExpectedWorkspaceDenial(error)) throw error;
+        await this.deferCandidateObservation(candidate);
+        continue;
+      }
+      if (!claimed) {
+        await this.deferCandidateObservation(candidate);
+        continue;
+      }
       if (!claimed) continue;
       jobs.push({
         requestId: claimed.request.request_id,
@@ -749,59 +932,127 @@ export class PostgresRelayJobStore implements RelayJobStore {
   }
 
   async pendingSettlements(limit: number): Promise<RelaySettlement[]> {
-    const candidates = await this.database.listSettlementCandidates(
-      Math.max(1, Math.min(limit, 10)) * 4,
-    );
+    const boundedLimit = Math.max(1, Math.min(Math.floor(limit), 10));
+    const candidates = await this.listSettlementCandidates(boundedLimit * 4);
     const rows: RelaySettlement[] = [];
     for (const candidate of candidates) {
-      if (rows.length >= limit) break;
-      const found = await this.database.withServiceWorkspaceMutation(
-        {
-          workspaceId: candidate.workspaceId,
-          initiatorUserId: candidate.initiatorId,
-        },
-        async (tx, appendAudit) => {
-          const claimed = await tx.query<
-            RelaySettlement & { requestState: RelayAuditState }
-          >(
-            `WITH selected AS (
-               SELECT o.id,r.state AS request_state,r.actor_id AS initiator_id FROM planning_billing_settlement_outbox o
-               JOIN planning_requests r ON r.id=o.request_id AND r.workspace_id=o.workspace_id
-               WHERE o.workspace_id=$1 AND o.request_id=$2 AND r.actor_id=$3
-                 AND (o.state='pending' OR (o.state='running' AND o.lease_expires_at < clock_timestamp()))
-               ORDER BY o.created_at FOR UPDATE OF o SKIP LOCKED LIMIT $4
-             )
-             UPDATE planning_billing_settlement_outbox o
-                SET state='running',lease_token=gen_random_uuid(),
-                    lease_expires_at=clock_timestamp() + interval '60 seconds',
-                    attempts=attempts+1,updated_at=now()
-               FROM selected WHERE o.id=selected.id AND o.workspace_id=$1
-             RETURNING o.id,selected.initiator_id AS "initiatorId",
-                       selected.request_state AS "requestState",
-                       o.workspace_id AS "workspaceId",o.request_id AS "requestId",
-                       o.attempt_id AS "attemptId",o.reservation_id AS "reservationId",
-                       o.action,o.delivery_reference AS "deliveryReference",o.units::float8 AS units,
-                       o.reason,o.lease_token AS "leaseToken"`,
-            [
-              candidate.workspaceId,
-              candidate.requestId,
-              candidate.initiatorId,
-              limit - rows.length,
-            ],
-          );
-          for (const settlement of claimed.rows)
-            await this.audit(
-              appendAudit,
-              candidate,
-              settlement.requestState,
-              "settlement_pending",
+      if (rows.length >= boundedLimit) break;
+      let found: Array<RelaySettlement & { requestState: RelayAuditState }>;
+      try {
+        found = await this.database.withServiceWorkspaceMutation(
+          {
+            workspaceId: candidate.workspaceId,
+            initiatorUserId: candidate.initiatorId,
+          },
+          async (tx, appendAudit) => {
+            let observedCandidate = candidate;
+            if (!observedCandidate.dueRows || !observedCandidate.requestState) {
+              const request = await tx.query<{ state: string }>(
+                `SELECT state FROM planning_requests
+                  WHERE id=$1 AND workspace_id=$2 AND actor_id=$3`,
+                [
+                  candidate.requestId,
+                  candidate.workspaceId,
+                  candidate.initiatorId,
+                ],
+              );
+              const due = await tx.query<RelaySettlementCandidateRow>(
+                `SELECT id,attempt_id AS "attemptId",reservation_id AS "reservationId",
+                        action,delivery_reference AS "deliveryReference",units,reason,state,
+                        lease_token AS "leaseToken",lease_expires_at AS "leaseExpiresAt",
+                        updated_at AS "updatedAt",created_at AS "createdAt"
+                   FROM planning_billing_settlement_outbox
+                  WHERE workspace_id=$1 AND request_id=$2
+                    AND ((state='pending' AND updated_at<=clock_timestamp()-interval '5 seconds')
+                      OR (state='running' AND lease_expires_at<=clock_timestamp()
+                          AND updated_at<=clock_timestamp()-interval '5 seconds'))
+                  ORDER BY updated_at,created_at,id`,
+                [candidate.workspaceId, candidate.requestId],
+              );
+              observedCandidate = {
+                ...candidate,
+                requestState: candidate.requestState ?? request.rows[0]?.state,
+                dueRows: candidate.dueRows ?? due.rows,
+              };
+            }
+            if (!observedCandidate.dueRows || !observedCandidate.requestState)
+              return [];
+            const claimed = await tx.query<
+              RelaySettlement & { requestState: RelayAuditState }
+            >(
+              `WITH observed AS (
+                 SELECT * FROM jsonb_to_recordset($5::jsonb) AS x(
+                   id uuid,"attemptId" uuid,"reservationId" text,action text,
+                   "deliveryReference" text,units numeric,reason text,state text,
+                   "leaseToken" uuid,"leaseExpiresAt" timestamptz,"updatedAt" timestamptz,
+                   "createdAt" timestamptz
+                 )
+               ), selected AS (
+                 SELECT o.id,r.state AS request_state,r.actor_id AS initiator_id
+                   FROM observed x
+                   JOIN planning_billing_settlement_outbox o
+                     ON o.id=x.id AND o.workspace_id=$1 AND o.request_id=$2
+                    AND o.attempt_id=x.attemptId AND o.reservation_id=x.reservationId
+                    AND o.action=x.action
+                    AND o.delivery_reference IS NOT DISTINCT FROM x.deliveryReference
+                    AND o.units IS NOT DISTINCT FROM x.units
+                    AND o.reason IS NOT DISTINCT FROM x.reason
+                    AND o.state=x.state
+                    AND o.lease_token IS NOT DISTINCT FROM x.leaseToken
+                    AND o.lease_expires_at IS NOT DISTINCT FROM x.leaseExpiresAt
+                    AND o.updated_at IS NOT DISTINCT FROM x.updatedAt
+                   JOIN planning_requests r
+                     ON r.id=o.request_id AND r.workspace_id=o.workspace_id
+                    AND r.actor_id=$3 AND r.state=$4
+                  WHERE ((o.state='pending'
+                           AND o.updated_at<=clock_timestamp()-interval '5 seconds')
+                      OR (o.state='running' AND o.lease_expires_at<=clock_timestamp()
+                           AND o.updated_at<=clock_timestamp()-interval '5 seconds'))
+                  ORDER BY o.updated_at,o.created_at,o.id
+                  FOR UPDATE OF o SKIP LOCKED LIMIT $6
+               )
+               UPDATE planning_billing_settlement_outbox o
+                  SET state='running',lease_token=gen_random_uuid(),
+                      lease_expires_at=clock_timestamp()+interval '60 seconds',
+                      attempts=attempts+1,updated_at=clock_timestamp()
+                 FROM selected WHERE o.id=selected.id AND o.workspace_id=$1
+               RETURNING o.id,selected.initiator_id AS "initiatorId",
+                         selected.request_state AS "requestState",
+                         o.workspace_id AS "workspaceId",o.request_id AS "requestId",
+                         o.attempt_id AS "attemptId",o.reservation_id AS "reservationId",
+                         o.action,o.delivery_reference AS "deliveryReference",o.units::float8 AS units,
+                         o.reason,o.lease_token AS "leaseToken"`,
+              [
+                candidate.workspaceId,
+                candidate.requestId,
+                candidate.initiatorId,
+                observedCandidate.requestState,
+                JSON.stringify(observedCandidate.dueRows),
+                boundedLimit - rows.length,
+              ],
             );
-          return claimed.rows;
-        },
-      );
+            for (const settlement of claimed.rows)
+              await this.audit(
+                appendAudit,
+                candidate,
+                settlement.requestState,
+                "settlement_pending",
+              );
+            return claimed.rows;
+          },
+        );
+      } catch (error) {
+        if (!isExpectedWorkspaceDenial(error)) throw error;
+        await this.deferSettlementObservation(candidate);
+        continue;
+      }
+      if (!found.length) {
+        await this.deferSettlementObservation(candidate);
+        continue;
+      }
       rows.push(...found);
     }
-    return rows.slice(0, limit);
+    return rows.slice(0, boundedLimit);
   }
 
   async finishSettlement(
@@ -903,6 +1154,55 @@ export class PostgresRelayJobStore implements RelayJobStore {
         }
       },
     );
+  }
+
+  private async listCandidates(
+    candidateClass: ObservedRelayJobCandidate["candidateClass"],
+    limit: number,
+  ): Promise<ObservedRelayJobCandidate[]> {
+    if (this.database.listCandidatesByClass)
+      return this.database.listCandidatesByClass(candidateClass, limit);
+    const legacy = await this.database.listCandidates(limit);
+    return legacy.map((candidate) => ({
+      candidateClass,
+      state:
+        candidate.state ??
+        (candidateClass === "pending_dispatch"
+          ? "pending"
+          : candidateClass === "expired_execution"
+            ? "running"
+            : "failed"),
+      nextAttemptAt: candidate.nextAttemptAt ?? new Date(0),
+      attempt: candidate.attempt ?? 1,
+      leaseToken: candidate.leaseToken ?? null,
+      leaseExpiresAt: candidate.leaseExpiresAt ?? null,
+      cancelRequestedAt: candidate.cancelRequestedAt ?? null,
+      providerOperationId: candidate.providerOperationId ?? null,
+      updatedAt: candidate.updatedAt ?? new Date(0),
+      ...candidate,
+    }));
+  }
+
+  private async listSettlementCandidates(
+    limit: number,
+  ): Promise<RelaySettlementCandidate[]> {
+    return this.database.listSettlementCandidatesDetailed
+      ? this.database.listSettlementCandidatesDetailed(limit)
+      : this.database.listSettlementCandidates(limit);
+  }
+
+  private async deferCandidateObservation(
+    candidate: ObservedRelayJobCandidate,
+  ): Promise<void> {
+    if (this.database.deferCandidateObservation)
+      await this.database.deferCandidateObservation(candidate);
+  }
+
+  private async deferSettlementObservation(
+    candidate: RelaySettlementCandidate,
+  ): Promise<void> {
+    if (this.database.deferSettlementObservation)
+      await this.database.deferSettlementObservation(candidate);
   }
 
   private async enqueueSettlement(

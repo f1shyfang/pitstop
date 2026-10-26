@@ -1,4 +1,5 @@
 import "server-only";
+import { IdentityError } from "@/lib/api/errors";
 import {
   validateAngleDescription,
   validateAngleName,
@@ -24,6 +25,7 @@ export type RelayJob = {
 };
 
 export interface RelayJobStore {
+  recoverExpired(limit: number): Promise<number>;
   claim(limit: number, leaseMs: number): Promise<RelayJob[]>;
   claimReconciliation(limit: number, leaseMs: number): Promise<RelayJob[]>;
   authorize(job: RelayJob): Promise<"allowed" | "denied" | "unavailable">;
@@ -123,6 +125,10 @@ export type ValidatedRelayOutput =
       suggestions: Array<{ name: string; description: string }>;
     };
 
+function isExpectedWorkspaceDenial(error: unknown): boolean {
+  return error instanceof IdentityError && error.code === "NOT_FOUND";
+}
+
 export function validateRelayOutput(
   kind: RelayJob["kind"],
   value: unknown,
@@ -209,12 +215,15 @@ export async function runRelayBatch(input: {
   gateway: RelayGateway | null;
   maxJobs?: number;
 }): Promise<{
+  recovered: number;
   claimed: number;
+  reconciled: number;
   completed: number;
   unavailable: number;
   failed: number;
 }> {
   const maxJobs = Math.max(1, Math.min(input.maxJobs ?? 5, 5));
+  const recovered = await input.store.recoverExpired(maxJobs);
   const jobs = await input.store.claim(maxJobs, 120_000);
   let completed = 0;
   let unavailable = 0;
@@ -222,20 +231,40 @@ export async function runRelayBatch(input: {
   let reconciled = 0;
   for (const job of jobs) {
     if (!input.gateway) {
-      await input.store.setTerminal(job, "unavailable", "GATEWAY_UNAVAILABLE");
+      try {
+        await input.store.setTerminal(
+          job,
+          "unavailable",
+          "GATEWAY_UNAVAILABLE",
+        );
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
       unavailable++;
       continue;
     }
-    const authorization = await input.store.authorize(job);
+    let authorization: "allowed" | "denied" | "unavailable";
+    try {
+      authorization = await input.store.authorize(job);
+    } catch (error) {
+      if (isExpectedWorkspaceDenial(error)) continue;
+      throw error;
+    }
     if (authorization !== "allowed") {
       const state = authorization === "denied" ? "denied" : "unavailable";
-      await input.store.setTerminal(
-        job,
-        state,
-        authorization === "denied"
-          ? "ENTITLEMENT_DENIED"
-          : "DEPENDENCY_UNAVAILABLE",
-      );
+      try {
+        await input.store.setTerminal(
+          job,
+          state,
+          authorization === "denied"
+            ? "ENTITLEMENT_DENIED"
+            : "DEPENDENCY_UNAVAILABLE",
+        );
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
       if (state === "unavailable") unavailable++;
       continue;
     }
@@ -248,12 +277,30 @@ export async function runRelayBatch(input: {
         idempotencyKey: `${job.requestId}:${job.attemptNumber}`,
       });
     } catch {
-      await input.store.setTerminal(job, "unavailable", "BILLING_UNAVAILABLE");
+      try {
+        await input.store.setTerminal(
+          job,
+          "unavailable",
+          "BILLING_UNAVAILABLE",
+        );
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
       unavailable++;
       continue;
     }
     if ("unavailable" in reservation) {
-      await input.store.setTerminal(job, "unavailable", "BILLING_UNAVAILABLE");
+      try {
+        await input.store.setTerminal(
+          job,
+          "unavailable",
+          "BILLING_UNAVAILABLE",
+        );
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
       unavailable++;
       continue;
     }
@@ -355,6 +402,7 @@ export async function runRelayBatch(input: {
         failed++;
       }
     } catch (error) {
+      if (isExpectedWorkspaceDenial(error)) continue;
       const relayError = error instanceof RelayGatewayError ? error : null;
       const state = classifyDispatchFailure(
         "dispatch_possible",
@@ -406,9 +454,20 @@ export async function runRelayBatch(input: {
           requestId: settlement.requestId,
         });
       }
-      await input.store.finishSettlement(settlement, "succeeded");
     } catch {
-      await input.store.finishSettlement(settlement, "unknown");
+      try {
+        await input.store.finishSettlement(settlement, "unknown");
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
+      continue;
+    }
+    try {
+      await input.store.finishSettlement(settlement, "succeeded");
+    } catch (error) {
+      if (isExpectedWorkspaceDenial(error)) continue;
+      throw error;
     }
   }
   if (input.gateway) {
@@ -418,7 +477,13 @@ export async function runRelayBatch(input: {
     );
     reconciled = recoveryJobs.length;
     for (const job of recoveryJobs) {
-      const authorization = await input.store.authorize(job);
+      let authorization: "allowed" | "denied" | "unavailable";
+      try {
+        authorization = await input.store.authorize(job);
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
+        throw error;
+      }
       if (authorization !== "allowed") {
         // Keep ambiguous work blocked until current authority returns; changing it
         // to a retryable denied/unavailable state could duplicate a charged call.
@@ -469,7 +534,8 @@ export async function runRelayBatch(input: {
           const validated = validateRelayOutput(job.kind, operation.output);
           if (await input.store.finish(job, operation, validated)) completed++;
         }
-      } catch {
+      } catch (error) {
+        if (isExpectedWorkspaceDenial(error)) continue;
         await input.store.recordAttemptFailure(
           job,
           "unknown",
@@ -480,7 +546,9 @@ export async function runRelayBatch(input: {
     }
   }
   return {
-    claimed: jobs.length + reconciled,
+    recovered,
+    claimed: jobs.length,
+    reconciled,
     completed,
     unavailable,
     failed,
