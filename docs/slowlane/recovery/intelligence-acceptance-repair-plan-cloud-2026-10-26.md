@@ -117,3 +117,8 @@ Fresh independent plan review precedes Luna implementation; fresh immutable sour
 ## Root bounded source GO
 
 Independent GPT-6.1 Sol medium final PLAN PASS at SHA-256 `93ecbb88d7cc4aff8cbc5e500006f6df8a6d0364d20a12ab891381a29d136b8c`. Root assigns a single Luna high writer in a fresh `MichaelF/slowlane-intelligence-terminal-unknown-cloud-20261026` worktree from48f74dc (Intelligence source unchanged from inspectedfc8313f), exactly seven mandatory files above. This authorizes private source repair only; financial transitions, schema, native execution, live providers and activation remain excluded. No heavy tests until root schedules. Exact-source independent review, root verification and remote publication verification precede integration. Advancing database time (`clock_timestamp()`), genuine purpose rechecks and exact claimed-execution identity are mandatory at final writes after waits.
+
+
+## Reference-only metering clarification — root ratified, independent PASS
+
+Current orchestration routes every valid output through unknown billing, including exactly one result with one nonempty provider reference. A reference alone is no durable measured-unit/settlement proof. Keep existing `captureAndCommit` API unchanged as a separate API, but unreachable from this bounded runtime's success/failure paths. Tests cover zero, one, multiple and malformed references with zero capture/reconcile/release. Production readiness stays disabled; no financial proof or activation is admitted. Independent GPT-6.1 Sol medium planning coordinator confirmed this interpretation PASS against the same seven-file plan.
