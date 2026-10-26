@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -10,7 +11,7 @@ import * as schema from "@/lib/db/schema";
 import type { Actor } from "@/lib/auth/actor";
 import { transferOwnershipWithDb } from "@/modules/identity/application/workspaces";
 import { createDrizzleProvisioningRunnerStore } from "./drizzle-provisioning-repository";
-import { provisioningEvents, provisioningOperations, provisioningOrders, provisioningOutbox } from "./schema";
+import { provisioningEvents, provisioningOperations, provisioningOrders, provisioningOutbox, provisioningReservations, provisioningUnits } from "./schema";
 
 const binding = vi.hoisted(() => ({ database: undefined as unknown }));
 vi.mock("server-only", () => ({}));
@@ -60,6 +61,7 @@ const migrationHashes: Record<(typeof migrationFiles)[number], string> = {
 };
 const pinnedAppPackageHash = "d42e78212babc789fdf35946161f50d7b68ce971ad56864188b0a27d0b38aeb8";
 const pinnedLockHash = "3f7c6d67da7167c530b3a3e769bcd7c54e8ae84b21243bb4e876f5a55a20e3cd";
+const pinnedRootPackageHash = "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9";
 const pinnedRunnerSourceHash = "dcf8c48eaadf73e7747fbf67ee8d4acd4bd1e34e881ebf38aaa08744f27abaa7";
 
 type NativeConfig = {
@@ -157,6 +159,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 		const ownedBackendPids = new Map<string, { pid: number; backendStart: string }>();
 		const barrierReleases = new Set<() => void>();
 		const ownedTasks: Promise<unknown>[] = [];
+		const ownedConnections = new Set<ReturnType<typeof postgres>>();
 		const testSchema = `ordinary_tuple_${randomUUID().replaceAll("-", "")}`;
 		const ownerId = "10000000-0000-4000-8000-000000000001";
 		const workspaceId = "20000000-0000-4000-8000-000000000001";
@@ -180,16 +183,43 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			return database;
 		}
 
+		async function snapshotProvisioningState() {
+			return {
+				orders: await currentDb().select().from(provisioningOrders),
+				operations: await currentDb().select().from(provisioningOperations),
+				outboxes: await currentDb().select().from(provisioningOutbox),
+				events: await currentDb().select().from(provisioningEvents),
+				reservations: await currentDb().select().from(provisioningReservations),
+				units: await currentDb().select().from(provisioningUnits),
+				identityAudits: await currentDb().select().from(schema.identityAuditEvents),
+			};
+		}
+
 		function remainingWork(label: string): void {
 			if (!workDeadline || Date.now() >= workDeadline)
 				throw new Error(`Native whole-work deadline expired before ${label}`);
+		}
+
+		async function drainWithin(tasks: readonly Promise<unknown>[], deadline: number, label: string): Promise<void> {
+			const remaining = deadline - Date.now();
+			if (remaining <= 0) throw new Error(`Deadline expired before draining ${label}`);
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			try {
+				const outcome = await Promise.race([
+					Promise.allSettled(tasks).then(() => true),
+					new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), remaining); }),
+				]);
+				if (!outcome) throw new Error(`Deadline expired while draining ${label}`);
+			} finally {
+				if (timer) clearTimeout(timer);
+			}
 		}
 
 		function guardedSql<T extends (...args: any[]) => any>(sqlClient: T): T {
 			return new Proxy(sqlClient, {
 				apply(target, thisArg, args) {
 					remainingWork("PostgreSQL query dispatch");
-					return Reflect.apply(target, thisArg, args);
+					return guardedPending(Reflect.apply(target, thisArg, args), "tagged query await");
 				},
 				get(target, key, receiver) {
 					const value = Reflect.get(target, key, receiver) as unknown;
@@ -200,8 +230,25 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 							const callback = args[0] as (tx: T) => unknown;
 						args[0] = (tx: T) => callback(guardedSql(tx));
 						}
-						return Reflect.apply(value, target, args);
+						const result = Reflect.apply(value, target, args);
+						return key === "begin" || key === "end" ? result : guardedPending(result, `${String(key)} await`);
 					};
+				},
+			}) as T;
+		}
+
+		function guardedPending<T>(pending: T, label: string): T {
+			if ((!pending || (typeof pending !== "object" && typeof pending !== "function")) || typeof (pending as { then?: unknown }).then !== "function")
+				return pending;
+			return new Proxy(pending as object, {
+				get(target, key, receiver) {
+					const value = Reflect.get(target, key, receiver) as unknown;
+					if (key === "then" && typeof value === "function")
+						return (...args: unknown[]) => {
+							remainingWork(label);
+						return Reflect.apply(value, target, args);
+						};
+					return typeof value === "function" ? value.bind(target) : value;
 				},
 			}) as T;
 		}
@@ -217,23 +264,26 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				serverCidr: nativeServerCidr, serverPort: nativeServerPort,
 				postmasterStart: nativePostmasterStart,
 			});
-			return postgres(config.url, {
+			const handle = postgres(config.url, {
 				max: 1, prepare: false, connect_timeout: 10,
 				connection: { search_path: testSchema, application_name: applicationName, statement_timeout: 15_000, lock_timeout: 3_000 },
 				onnotice: () => {},
 			});
+			ownedConnections.add(handle);
+			return handle;
 		}
 
 		async function trackOwnedBackend(handle: ReturnType<typeof postgres>, name: string) {
 			const [row] = await guardedSql(handle)`
 				select pg_backend_pid() as pid,backend_start::text as backend_start,
-					current_database() as database_name,session_user,current_user,application_name,
+					current_database() as database_name,d.oid::text as database_oid,pg_get_userbyid(d.datdba) as database_owner,
+					session_user,current_user,application_name,
 					inet_server_addr()::cidr::text as server_cidr,inet_server_port() as server_port,
 					pg_postmaster_start_time()::text as postmaster_start
-				from pg_stat_activity where pid=pg_backend_pid()
+				from pg_stat_activity a cross join pg_database d where d.datname=current_database() and a.pid=pg_backend_pid()
 			`;
 			if (
-				row?.database_name !== nativeTargetName || row.session_user !== "slowlane_test" ||
+				row?.database_name !== nativeTargetName || row.database_oid !== nativeOid || row.database_owner !== "slowlane_test" || row.session_user !== "slowlane_test" ||
 				row.current_user !== "slowlane_test" || row.application_name !== name || row.server_cidr !== nativeServerCidr ||
 				row.server_port !== Number(nativeServerPort) || row.postmaster_start !== nativePostmasterStart
 			)
@@ -276,7 +326,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const expected = ownedBackendPids.get(adminApplicationName);
 			if (!expected) throw new Error("Native admin PID ownership was not recorded");
 			const [row] = await admin`
-				select pg_backend_pid() as pid,backend_start::text as backend_start,current_database() as database_name,
+				select pg_backend_pid() as pid,backend_start::text as backend_start,current_database() as database_name,d.oid::text as database_oid,
 					session_user,current_user,pg_get_userbyid(d.datdba) as database_owner,
 					inet_server_addr()::cidr::text as server_cidr,inet_server_port() as server_port,
 					pg_postmaster_start_time()::text as postmaster_start,application_name
@@ -284,7 +334,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			`;
 			if (
 				Number(row?.pid) !== expected.pid || row.backend_start !== expected.backendStart ||
-				row.database_name !== nativeTargetName || row.session_user !== "slowlane_test" ||
+				row.database_name !== nativeTargetName || row.database_oid !== nativeOid || row.session_user !== "slowlane_test" ||
 				row.current_user !== "slowlane_test" || row.database_owner !== "slowlane_test" ||
 				row.server_cidr !== nativeServerCidr || row.server_port !== Number(nativeServerPort) ||
 				row.postmaster_start !== nativePostmasterStart || row.application_name !== adminApplicationName
@@ -292,16 +342,28 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				throw new Error("Refusing cleanup after owned native target identity changed");
 		}
 
-		async function assertNotBlockedByOwnedPid(applicationName: string, blockerPid: number, workerPid: number): Promise<void> {
+		async function assertNotBlockedByOwnedPid(applicationName: string, blockerPid: number, workerPid: number, lockedRelation: string): Promise<void> {
 			if (!observer) throw new Error("Owned observer connection is unavailable");
 			const owned = ownedBackendPids.get(applicationName);
 			if (!owned) throw new Error("Worker PID was not recorded as owned");
+			const blockerEntry = [...ownedBackendPids.entries()].find(([, identity]) => identity.pid === blockerPid);
+			if (!blockerEntry) throw new Error("Foreign-row blocker PID was not recorded as owned");
+			const [blocker] = await guardedSql(observer)`
+				select backend_start::text as backend_start,application_name,state,query
+				from pg_stat_activity where pid=${blockerPid}
+			`;
+			if (
+				!blocker || blocker.backend_start !== blockerEntry[1].backendStart ||
+				blocker.application_name !== blockerEntry[0] || blocker.state !== "idle in transaction" ||
+				!blocker.query.toLowerCase().includes(lockedRelation.toLowerCase())
+			)
+				throw new Error("Expected owned foreign-row blocker was not still holding its recorded lock");
 			const [row] = await guardedSql(observer)`
-				select backend_start::text as backend_start,wait_event_type,pg_blocking_pids(pid) as blockers
+				select backend_start::text as backend_start,state,wait_event_type,pg_blocking_pids(pid) as blockers
 				from pg_stat_activity where pid=${workerPid} and application_name=${applicationName}
 			`;
-			if (!row || row.backend_start !== owned.backendStart || row.blockers.some((pid: number | string) => Number(pid) === blockerPid))
-				throw new Error("Invalid tuple result requested a foreign Event lock");
+			if (!row || row.backend_start !== owned.backendStart || row.state !== "idle" || row.blockers.some((pid: number | string) => Number(pid) === blockerPid))
+				throw new Error("Invalid tuple result waited on an owned foreign-row blocker");
 		}
 
 		async function seedOrder(input: {
@@ -389,15 +451,21 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			if (process.version !== "v24.22.1")
 				throw new Error("Ordinary tuple native fixture requires pinned Node v24.22.1");
 			const appPackage = await readFile(new URL("../../../../package.json", import.meta.url));
+			const rootPackage = await readFile(new URL("../../../../../../package.json", import.meta.url));
 			const workspaceLock = await readFile(new URL("../../../../../../pnpm-lock.yaml", import.meta.url));
 			const runnerSource = await readFile(new URL("./drizzle-provisioning-repository.ts", import.meta.url));
-			const pinnedPnpm = JSON.parse(await readFile("/workspace/slowlane-toolchain/node_modules/pnpm/package.json", "utf8")) as { version?: string };
+			remainingWork("pinned pnpm version verification");
+			const pnpmVersion = execFileSync("/workspace/slowlane-toolchain/node_modules/.bin/pnpm", ["--version"], {
+				encoding: "utf8", timeout: 2_000,
+				env: { NODE_ENV: "test", PATH: "/workspace/slowlane-toolchain/node_modules/.bin:/usr/bin:/bin", HOME: process.env.HOME ?? "/tmp", TMPDIR: "/tmp", TMP: "/tmp", TEMP: "/tmp", LANG: "C.UTF-8", LC_ALL: "C.UTF-8" },
+			}).trim();
 			if (
 				createHash("sha256").update(appPackage).digest("hex") !== pinnedAppPackageHash ||
+				createHash("sha256").update(rootPackage).digest("hex") !== pinnedRootPackageHash ||
 				createHash("sha256").update(workspaceLock).digest("hex") !== pinnedLockHash ||
 				createHash("sha256").update(runnerSource).digest("hex") !== pinnedRunnerSourceHash ||
-				JSON.parse(appPackage.toString("utf8")).packageManager !== "pnpm@12.14.0" ||
-				pinnedPnpm.version !== "12.14.0"
+				JSON.parse(rootPackage.toString("utf8")).packageManager !== "pnpm@12.14.0" ||
+				pnpmVersion !== "12.14.0"
 			)
 				throw new Error("Ordinary tuple dependency or package-manager pins changed");
 			const config = parseNativeConfig({
@@ -419,6 +487,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				connection: { application_name: adminApplicationName, statement_timeout: 10_000, lock_timeout: 3_000 },
 				onnotice: () => {},
 			});
+			ownedConnections.add(admin);
 			await trackOwnedBackend(admin, adminApplicationName);
 			remainingWork("native target identity query");
 			const [target] = await admin`
@@ -468,15 +537,17 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			if (emptyProfile?.relation_count !== 0 || emptyProfile.function_count !== 0 || emptyProfile.user_type_count !== 0)
 				throw new Error("Newly owned native schema was not empty before canonical migrations");
 			client = postgres(config.url, {
-				max: 4, prepare: false, connect_timeout: 10,
+				max: 1, prepare: false, connect_timeout: 10,
 				connection: { search_path: testSchema, application_name: serviceApplicationName, statement_timeout: 15_000, lock_timeout: 3_000 },
 				onnotice: () => {},
 			});
+			ownedConnections.add(client);
 			observer = postgres(config.url, {
 				max: 1, prepare: false, connect_timeout: 10,
 				connection: { application_name: observerApplicationName, statement_timeout: 15_000, lock_timeout: 3_000 },
 				onnotice: () => {},
 			});
+			ownedConnections.add(observer);
 			await trackOwnedBackend(client, serviceApplicationName);
 			await trackOwnedBackend(observer, observerApplicationName);
 			database = drizzle(guardedSql(client), { schema });
@@ -508,35 +579,52 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				if (Date.now() >= cleanupDeadline) throw new Error("Native cleanup deadline expired before next operation");
 				await action();
 			};
+			let tasksDrained = false;
+			let fixtureConnectionsClosed = false;
 			try {
 				expect(outbound).not.toHaveBeenCalled();
 			} catch (error) {
 				cleanupErrors.push(error);
 			} finally {
 				for (const release of barrierReleases) release();
+				try {
+					await drainWithin(ownedTasks, cleanupDeadline, "owned native tasks");
+					tasksDrained = true;
+				} catch (error) { cleanupErrors.push(error); }
+				for (const handle of [...ownedConnections]) {
+					if (handle === admin) continue;
+					try {
+						await close(() => handle.end({ timeout: 5 }));
+						ownedConnections.delete(handle);
+					} catch (error) { cleanupErrors.push(error); }
+				}
+				fixtureConnectionsClosed = ![...ownedConnections].some((handle) => handle !== admin);
+				if (!tasksDrained && fixtureConnectionsClosed) {
+					try {
+						await drainWithin(ownedTasks, cleanupDeadline, "owned native tasks after socket closure");
+						tasksDrained = true;
+					} catch (error) { cleanupErrors.push(error); }
+				}
+				if (tasksDrained && fixtureConnectionsClosed && admin && schemaCreated) {
+					try {
+						await close(() => verifyAdminStillOwned());
+						await close(() => admin!.unsafe(`drop schema "${testSchema}" cascade`));
+						schemaCreated = false;
+					} catch (error) { cleanupErrors.push(error); }
+				}
+				if (admin) {
+					try {
+						await close(() => admin!.end({ timeout: 5 }));
+						ownedConnections.delete(admin);
+					} catch (error) { cleanupErrors.push(error); }
+				}
+				binding.database = undefined;
 				vi.unstubAllGlobals();
 				vi.unstubAllEnvs();
-				binding.database = undefined;
-				try {
-					await close(() => Promise.allSettled(ownedTasks));
-				} catch (error) { cleanupErrors.push(error); }
-				for (const action of [
-					async () => { if (client) await close(() => client!.end({ timeout: 5 })); },
-					async () => { if (observer) await close(() => observer!.end({ timeout: 5 })); },
-					async () => {
-						if (admin && schemaCreated) {
-							await close(() => verifyAdminStillOwned());
-							await close(() => admin!.unsafe(`drop schema "${testSchema}" cascade`));
-						}
-					},
-					async () => { if (admin) await close(() => admin!.end({ timeout: 5 })); },
-				]) {
-					try { await action(); } catch (error) { cleanupErrors.push(error); }
-				}
 			}
 			if (cleanupErrors.length === 1) throw cleanupErrors[0];
 			if (cleanupErrors.length > 1) throw new AggregateError(cleanupErrors, "Native tuple assertion or cleanup failed");
-		});
+		}, 25_000);
 
 		it("claims valid work past eleven unchanged foreign-operation candidates and accepts ordinary success transitions", async () => {
 			const invalidOrder = newId();
@@ -547,10 +635,12 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const base = Date.now() - 60_000;
 			const invalidOutboxes: string[] = [];
 			const foreignOperationIds: string[] = [];
-			for (let index = 0; index < 11; index += 1) {
+			const foreignOrderIds: string[] = [];
+				for (let index = 0; index < 11; index += 1) {
 				const foreignWorkspace = index % 2 === 0 ? workspaceId : secondWorkspaceId;
 				const foreignTuple = await seedOrder({ workspaceId: foreignWorkspace, noOutbox: true });
 				foreignOperationIds.push(foreignTuple.operationId);
+				foreignOrderIds.push(foreignTuple.orderId);
 				invalidOutboxes.push(await seedOutboxPointingAt({
 					localOrderId: invalidOrder,
 					foreignOperationId: foreignTuple.operationId,
@@ -564,6 +654,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			});
 			const before = await currentDb().select().from(provisioningOutbox).where(inArray(provisioningOutbox.eventId, invalidOutboxes));
 			const beforeForeignOperations = await currentDb().select().from(provisioningOperations).where(inArray(provisioningOperations.operationId, foreignOperationIds));
+			const beforeForeignOrders = await currentDb().select().from(provisioningOrders).where(inArray(provisioningOrders.id, foreignOrderIds));
 			const beforeInvalidOrder = await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, invalidOrder));
 			const claimStore = runner ?? await createRunner();
 			const job = await claimStore.claimNext({ workerId: "ordinary-native-worker", leaseMilliseconds: 30_000 });
@@ -575,8 +666,12 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
 				evidenceRef: "native-reservation-evidence",
 			});
+			const [reservationOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, valid.eventId));
+			const nextOperationId = (reservationOutbox?.payload as Record<string, unknown> | undefined)?.nextOperationId;
+			if (typeof nextOperationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(nextOperationId) || nextOperationId.toLowerCase() === valid.operationId.toLowerCase())
+				throw new Error("checkout reservation did not persist its distinct nextOperationId");
 			const submit = await claimStore.claimNext({ workerId: "ordinary-native-supplier-worker", leaseMilliseconds: 30_000 });
-			if (submit?.kind !== "supplier.submit" || submit.operationId !== valid.operationId)
+			if (submit?.kind !== "supplier.submit" || submit.operationId !== nextOperationId)
 				throw new Error("reservation did not queue its ordinary supplier submit");
 			await claimStore.recordSupplierOutcome(submit, {
 				operationId: submit.operationId,
@@ -587,6 +682,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const after = await currentDb().select().from(provisioningOutbox).where(inArray(provisioningOutbox.eventId, invalidOutboxes));
 			expect(after).toEqual(before);
 			expect(await currentDb().select().from(provisioningOperations).where(inArray(provisioningOperations.operationId, foreignOperationIds))).toEqual(beforeForeignOperations);
+			expect(await currentDb().select().from(provisioningOrders).where(inArray(provisioningOrders.id, foreignOrderIds))).toEqual(beforeForeignOrders);
 			expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, invalidOrder))).toEqual(beforeInvalidOrder);
 			const recreated = await createRunner();
 			await expect(recreated.claimNext({ workerId: "ordinary-native-worker-2", leaseMilliseconds: 30_000 })).resolves.toBeNull();
@@ -595,6 +691,15 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 
 		it("revalidates an Order tuple changed by a separately observed fixture lock race", async () => {
 			const tuple = await seedOrder({ createdAt: new Date(Date.now() - 5_000).toISOString() });
+			const foreign = await seedOrder({ workspaceId: secondWorkspaceId, noOutbox: true });
+			const before = {
+				order: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId)),
+				operation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId)),
+				outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId)),
+				foreignOrder: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, foreign.orderId)),
+				foreignOperation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, foreign.operationId)),
+			};
+			const beforeWhole = await snapshotProvisioningState();
 			const blockerName = `ordinary-order-fixture-${randomUUID().slice(0, 8)}`;
 			const blocker = makeOwnedClient(blockerName);
 			const blockerPid = await trackOwnedBackend(blocker, blockerName);
@@ -620,22 +725,27 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				barrierReleases.delete(allowCorruption);
 				await expect(claimTask).resolves.toBeNull();
 				await fixtureTransaction;
-				const baseline = {
-					order: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId)),
-					operation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId)),
-					outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId)),
+				const expectedOutbox = [{ ...before.outbox[0]!, topic: "provisioning.payment.capture_lookup" }];
+				expect((await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId)))).toEqual(before.order);
+				expect((await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId)))).toEqual(before.operation);
+				expect((await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId)))).toEqual(expectedOutbox);
+				expect((await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, foreign.orderId)))).toEqual(before.foreignOrder);
+				expect((await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, foreign.operationId)))).toEqual(before.foreignOperation);
+				const expectedWhole = {
+					...beforeWhole,
+					outboxes: beforeWhole.outboxes.map((row) =>
+						row.eventId === tuple.eventId
+							? { ...row, topic: "provisioning.payment.capture_lookup" }
+							: row,
+					),
 				};
-				expect(baseline.outbox[0]?.topic).toBe("provisioning.payment.capture_lookup");
-				expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId))).toEqual(baseline.order);
-				expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId))).toEqual(baseline.operation);
-				expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId))).toEqual(baseline.outbox);
+				expect(await snapshotProvisioningState()).toEqual(expectedWhole);
 			} finally {
 				allowCorruption();
 				barrierReleases.delete(allowCorruption);
-				await Promise.allSettled([fixtureTransaction, claimTask]);
-				await blocker.end({ timeout: 5 });
+				await drainWithin([fixtureTransaction, claimTask], Math.min(workDeadline, Date.now() + 30_000), "Order fixture race");
 			}
-		});
+		}, 30_000);
 
 		it("waits behind the genuine Identity ownership transfer before rejecting stale service ownership", async () => {
 			const tuple = await seedOrder({ createdAt: new Date(Date.now() - 5_000).toISOString() });
@@ -698,11 +808,36 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			} finally {
 				allowTransferCommit();
 				barrierReleases.delete(allowTransferCommit);
-				if (claimTask) await Promise.allSettled([claimTask]);
-				await Promise.allSettled([transferTask]);
-				await transferClient.end({ timeout: 5 });
+				await drainWithin(claimTask ? [claimTask, transferTask] : [transferTask], Math.min(workDeadline, Date.now() + 30_000), "Identity authorization race");
+				const [currentWorkspace] = await currentClient()`select owner_user_id,version from identity_workspaces where id=${workspaceId}`;
+				if (currentWorkspace?.owner_user_id === successorId) {
+					const successorActor = { userId: successorId, clerkUserId: `tuple-successor-${successorId}`, sessionId: "ordinary-tuple-transfer-restore" } as unknown as Actor;
+					await transferOwnershipWithDb(currentDb() as unknown as AppDb, successorActor, workspaceId, ownerId, currentWorkspace.version);
+				}
+				const [restoredWorkspace] = await currentClient()`select owner_user_id from identity_workspaces where id=${workspaceId}`;
+				if (restoredWorkspace?.owner_user_id !== ownerId)
+					throw new Error("Genuine Identity owner restoration did not complete");
+				const freshPositive = await claimStore.claimNext({ workerId: "ordinary-identity-restored-positive", leaseMilliseconds: 30_000 });
+				if (freshPositive?.kind !== "payment.reserve" || freshPositive.orderId !== tuple.orderId || freshPositive.operationId !== tuple.operationId)
+					throw new Error("Restored owner did not regain ordinary positive claim eligibility");
+				await claimStore.recordPaymentReservation(freshPositive, {
+					authorizationRef: "restored-owner-positive-auth",
+					expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+					evidenceRef: "restored-owner-positive-evidence",
+				});
+				const [reservationOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId));
+				const nextOperationId = (reservationOutbox?.payload as Record<string, unknown> | undefined)?.nextOperationId;
+				const submit = await claimStore.claimNext({ workerId: "ordinary-identity-restored-followup", leaseMilliseconds: 30_000 });
+				if (submit?.kind !== "supplier.submit" || submit.operationId !== nextOperationId)
+					throw new Error("Restored owner positive result did not complete its paired supplier route");
+				await claimStore.recordSupplierOutcome(submit, {
+					operationId: submit.operationId,
+					status: "accepted",
+					externalReference: "restored-owner-supplier-reference",
+					sourceVersion: "10",
+				});
 			}
-		});
+		}, 30_000);
 
 		it("rejects a foreign Event tuple while its row is locked without waiting for that row", async () => {
 			const foreign = await seedOrder({ workspaceId: secondWorkspaceId, kind: "submit", namespace: "supplier", topic: "provisioning.supplier.submit", noOutbox: true });
@@ -713,7 +848,8 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				throw new Error("foreign Event lock control did not claim its local supplier tuple");
 			const eventId = `${local.operationId}:rejected`;
 			await currentClient()`insert into provisioning_events (provider_namespace,event_id,payload_digest,sanitized_payload,operation_id,processing_status) values ('supplier',${eventId},'foreign-lock-digest','{}'::jsonb,${foreign.operationId},'processed')`;
-			await currentClient()`update provisioning_outbox set payload=${JSON.stringify({ operationId: foreign.operationId })}::jsonb where id=${job.id}`;
+			const [validOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, job.id));
+			expect((validOutbox?.payload as Record<string, unknown>).operationId).toBe(local.operationId);
 			const before = {
 				localOrder: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId)),
 				foreignOrder: await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, foreign.orderId)),
@@ -722,6 +858,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, job.id)),
 				event: await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.eventId, eventId)),
 			};
+			const beforeWhole = await snapshotProvisioningState();
 			const blockerName = `ordinary-event-blocker-${randomUUID().slice(0, 8)}`;
 			const blocker = makeOwnedClient(blockerName);
 			const blockerPid = await trackOwnedBackend(blocker, blockerName);
@@ -741,21 +878,21 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const outcome = claimStore.recordSupplierOutcome(job, { operationId: local.operationId, status: "rejected" });
 			ownedTasks.push(outcome);
 			try {
-				await expect(outcome).rejects.toThrow();
-				await assertNotBlockedByOwnedPid(serviceApplicationName, blockerPid, servicePid);
+				await expect(outcome).rejects.toThrow("Supplier event identity is no longer valid");
+				await assertNotBlockedByOwnedPid(serviceApplicationName, blockerPid, servicePid, "provisioning_events");
 				expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId))).toEqual(before.localOrder);
 				expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, foreign.orderId))).toEqual(before.foreignOrder);
 				expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId))).toEqual(before.localOperation);
 				expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, foreign.operationId))).toEqual(before.foreignOperation);
 				expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, job.id))).toEqual(before.outbox);
 				expect(await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.eventId, eventId))).toEqual(before.event);
+				expect(await snapshotProvisioningState()).toEqual(beforeWhole);
 			} finally {
 				releaseEvent();
 				barrierReleases.delete(releaseEvent);
-				await Promise.allSettled([lockTask, outcome]);
-				await blocker.end({ timeout: 5 });
+				await drainWithin([lockTask, outcome], Math.min(workDeadline, Date.now() + 30_000), "foreign Event lock control");
 			}
-		});
+		}, 30_000);
 
 		it("denies a corrupted local tuple without waiting for its foreign operation lock", async () => {
 			const foreign = await seedOrder({ workspaceId: secondWorkspaceId, kind: "submit", namespace: "supplier", topic: "provisioning.supplier.submit", noOutbox: true });
@@ -772,6 +909,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				foreignOperation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, foreign.operationId)),
 				outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, job.id)),
 			};
+			const beforeWhole = await snapshotProvisioningState();
 			const blockerName = `ordinary-operation-blocker-${randomUUID().slice(0, 8)}`;
 			const blocker = makeOwnedClient(blockerName);
 			const blockerPid = await trackOwnedBackend(blocker, blockerName);
@@ -791,20 +929,20 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const outcome = claimStore.recordSupplierOutcome(job, { operationId: local.operationId, status: "rejected" });
 			ownedTasks.push(outcome);
 			try {
-				await expect(outcome).rejects.toThrow();
-				await assertNotBlockedByOwnedPid(serviceApplicationName, blockerPid, servicePid);
+				await expect(outcome).rejects.toThrow("Provisioning job identity is no longer valid");
+				await assertNotBlockedByOwnedPid(serviceApplicationName, blockerPid, servicePid, "provisioning_operations");
 				expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId))).toEqual(before.localOrder);
 				expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, foreign.orderId))).toEqual(before.foreignOrder);
 				expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId))).toEqual(before.localOperation);
 				expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, foreign.operationId))).toEqual(before.foreignOperation);
 				expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, job.id))).toEqual(before.outbox);
+				expect(await snapshotProvisioningState()).toEqual(beforeWhole);
 			} finally {
 				releaseOperation();
 				barrierReleases.delete(releaseOperation);
-				await Promise.allSettled([lockTask, outcome]);
-				await blocker.end({ timeout: 5 });
+				await drainWithin([lockTask, outcome], Math.min(workDeadline, Date.now() + 30_000), "foreign operation lock control");
 			}
-		});
+		}, 30_000);
 
 		it("rejects a forged foreign outbox locator before waiting for its row lock", async () => {
 			const local = await seedOrder({ noOutbox: true });
@@ -813,6 +951,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const claimed = await claimStore.claimNext({ workerId: "ordinary-outbox-lock-worker", leaseMilliseconds: 30_000 });
 			if (claimed?.kind !== "payment.reserve" || claimed.operationId !== foreign.operationId)
 				throw new Error("foreign outbox lock control did not claim its genuine foreign job");
+			const beforeWhole = await snapshotProvisioningState();
 			const blockerName = `ordinary-outbox-blocker-${randomUUID().slice(0, 8)}`;
 			const blocker = makeOwnedClient(blockerName);
 			const blockerPid = await trackOwnedBackend(blocker, blockerName);
@@ -835,18 +974,18 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			});
 			ownedTasks.push(outcome);
 			try {
-				await expect(outcome).rejects.toThrow();
-				await assertNotBlockedByOwnedPid(serviceApplicationName, blockerPid, servicePid);
+				await expect(outcome).rejects.toThrow("Provisioning job identity is no longer valid");
+				await assertNotBlockedByOwnedPid(serviceApplicationName, blockerPid, servicePid, "provisioning_outbox");
 				expect((await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId)))[0]?.id).toBe(local.orderId);
 				expect((await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId)))[0]?.dispatchStatus).toBe("queued");
 				expect((await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, claimed.id)))[0]?.status).toBe("leased");
+				expect(await snapshotProvisioningState()).toEqual(beforeWhole);
 			} finally {
 				releaseOutbox();
 				barrierReleases.delete(releaseOutbox);
-				await Promise.allSettled([lockTask, outcome]);
-				await blocker.end({ timeout: 5 });
+				await drainWithin([lockTask, outcome], Math.min(workDeadline, Date.now() + 30_000), "foreign outbox lock control");
 			}
-		});
+		}, 30_000);
 
 		it.each([
 			["payment lookup", "provisioning.payment.lookup", "checkout", "purchase-payment", "payment.lookup"],
@@ -934,10 +1073,12 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			if (job?.kind !== "payment.reserve" || job.operationId !== tuple.operationId)
 				throw new Error("definite-failure reservation was not claimed");
 			await claimStore.markDefiniteFailure(job, "payment_rejected");
+			const [order] = await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId));
 			const [operation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId));
 			const [outbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId));
+			expect(order).toMatchObject({ id: tuple.orderId, workspaceId: tuple.workspaceId, fulfillment: "rejected", payment: "failed", recovery: "clear" });
 			expect(operation?.dispatchStatus).toBe("failed");
-			expect(outbox?.status).toBe("dead_letter");
+			expect(outbox).toMatchObject({ eventId: tuple.eventId, orderId: tuple.orderId, workspaceId: tuple.workspaceId, status: "delivered" });
 		});
 
 		it("keeps the dedicated capture_lookup transition outside ordinary claim discovery", async () => {
@@ -1033,6 +1174,14 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
 				evidenceRef: "native-max-fence-evidence",
 			});
+			const [reservationOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, nearLimit.eventId));
+			const nextOperationId = (reservationOutbox?.payload as Record<string, unknown> | undefined)?.nextOperationId;
+			const submit = await claimStore.claimNext({ workerId: "ordinary-max-boundary-followup", leaseMilliseconds: 30_000 });
+			if (submit?.kind !== "supplier.submit" || submit.operationId !== nextOperationId)
+				throw new Error("MAX fence result did not create its paired supplier route");
+			await claimStore.recordSupplierOutcome(submit, {
+				operationId: submit.operationId, status: "accepted", externalReference: "native-max-supplier", sourceVersion: "10",
+			});
 			const [finished] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, nearLimit.operationId));
 			expect(finished?.fenceVersion).toBe(2_147_483_647);
 			expect(finished?.dispatchStatus).toBe("confirmed");
@@ -1068,11 +1217,13 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const [beforeOrder] = await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId));
 			const [beforeOperation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId));
 			const [beforeOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId));
+			const wholeBefore = await snapshotProvisioningState();
 			const result = await (runner ?? await createRunner()).claimNext({ workerId: `malformed-${_label}`.slice(0, 128), leaseMilliseconds: 30_000 });
 			expect(result?.id).not.toBe(beforeOutbox?.id);
 			expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId))).toEqual([beforeOrder]);
 			expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId))).toEqual([beforeOperation]);
 			expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId))).toEqual([beforeOutbox]);
+			expect(await snapshotProvisioningState()).toEqual(wholeBefore);
 		});
 
 		it.each([
@@ -1089,11 +1240,13 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const [beforeOrder] = await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId));
 			const [beforeOperation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId));
 			const [beforeOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId));
+			const wholeBefore = await snapshotProvisioningState();
 			const result = await (runner ?? await createRunner()).claimNext({ workerId: `map-prerequisite-${_label}`.slice(0, 128), leaseMilliseconds: 30_000 });
 			expect(result?.id).not.toBe(beforeOutbox?.id);
 			expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, tuple.orderId))).toEqual([beforeOrder]);
 			expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, tuple.operationId))).toEqual([beforeOperation]);
 			expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, tuple.eventId))).toEqual([beforeOutbox]);
+			expect(await snapshotProvisioningState()).toEqual(wholeBefore);
 		});
 
 		it("rejects stale result locators, family, fence and derived variants without mutation, then rolls back partial success", async () => {
@@ -1109,25 +1262,29 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				events: await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.operationId, tuple.operationId)),
 			});
 			const baseline = await rows();
+			const wholeBaseline = await snapshotProvisioningState();
 			const result = { authorizationRef: "rollback-auth", expiresAt: new Date(Date.now() + 86_400_000).toISOString(), evidenceRef: "rollback-evidence" };
-			const malformed = [
-				{ ...job, id: "not-a-uuid" },
-				{ ...job, workspaceId: secondWorkspaceId },
-				{ ...job, orderId: newId() },
-				{ ...job, initiatorUserId: newId() },
-				{ ...job, operationId: newId() },
-				{ ...job, eventId: newId() },
-				{ ...job, kind: "payment.cancel_or_refund" },
-				{ ...job, fenceVersion: job.fenceVersion + 1 },
-				{ ...job, leaseOwner: "" },
-				{ ...job, leaseOwner: "x".repeat(129) },
-				{ ...job, fenceVersion: 0 },
-				{ ...job, amountMinor: job.amountMinor + 1 },
-				{ ...job, currency: "EUR" },
+			const identityError = "Provisioning job identity is no longer valid";
+			const supersededError = "Provisioning job lease has been superseded";
+			const malformed: Array<{ job: unknown; message: string }> = [
+				{ job: { ...job, id: "not-a-uuid" }, message: identityError },
+				{ job: { ...job, workspaceId: secondWorkspaceId }, message: identityError },
+				{ job: { ...job, orderId: newId() }, message: identityError },
+				{ job: { ...job, initiatorUserId: newId() }, message: identityError },
+				{ job: { ...job, operationId: newId() }, message: identityError },
+				{ job: { ...job, eventId: newId() }, message: identityError },
+				{ job: { ...job, kind: "payment.cancel_or_refund" }, message: identityError },
+				{ job: { ...job, fenceVersion: job.fenceVersion + 1 }, message: supersededError },
+				{ job: { ...job, leaseOwner: "" }, message: identityError },
+				{ job: { ...job, leaseOwner: "x".repeat(129) }, message: identityError },
+				{ job: { ...job, fenceVersion: 0 }, message: identityError },
+				{ job: { ...job, amountMinor: job.amountMinor + 1 }, message: supersededError },
+				{ job: { ...job, currency: "EUR" }, message: supersededError },
 			];
 			for (const variant of malformed) {
-				await expect(claimStore.recordPaymentReservation(variant as never, result)).rejects.toThrow();
+				await expect(claimStore.recordPaymentReservation(variant.job as never, result)).rejects.toThrow(variant.message);
 				expect(await rows()).toEqual(baseline);
+				expect(await snapshotProvisioningState()).toEqual(wholeBaseline);
 			}
 			const persistedMutations = [
 				{ table: "provisioning_operations", column: "lease_owner", set: "foreign-worker" },
@@ -1141,8 +1298,10 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				else
 					await currentClient().unsafe(`update ${mutation.table} set ${mutation.column}='${mutation.set}' where event_id='${tuple.eventId}'`);
 				const changedBaseline = await rows();
-				await expect(claimStore.recordPaymentReservation(job, result)).rejects.toThrow();
+				const changedWholeBaseline = await snapshotProvisioningState();
+				await expect(claimStore.recordPaymentReservation(job, result)).rejects.toThrow(supersededError);
 				expect(await rows()).toEqual(changedBaseline);
+				expect(await snapshotProvisioningState()).toEqual(changedWholeBaseline);
 				if (mutation.table === "provisioning_operations") {
 					if (mutation.column === "lease_owner") await currentClient()`update provisioning_operations set lease_owner=${job.leaseOwner} where operation_id=${tuple.operationId}`;
 					else await currentClient()`update provisioning_operations set dispatch_status='dispatching' where operation_id=${tuple.operationId}`;
@@ -1160,6 +1319,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				await currentClient().unsafe("drop function if exists tuple_force_order_rollback()");
 			}
 			expect(await rows()).toEqual(baseline);
+			expect(await snapshotProvisioningState()).toEqual(wholeBaseline);
 		});
 
 		it.each([
@@ -1182,10 +1342,12 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				operation: await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId)),
 				outbox: await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, local.eventId)),
 			};
-			await expect(claimStore.recordPaymentCancellation(job as never, { status: "unknown", paymentState: "failed" })).rejects.toThrow();
+			const beforeWrongFamilyWhole = await snapshotProvisioningState();
+			await expect(claimStore.recordPaymentCancellation(job as never, { status: "unknown", paymentState: "failed" })).rejects.toThrow("Provisioning job identity is no longer valid");
 			expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId))).toEqual(beforeWrongFamily.order);
 			expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId))).toEqual(beforeWrongFamily.operation);
 			expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, local.eventId))).toEqual(beforeWrongFamily.outbox);
+			expect(await snapshotProvisioningState()).toEqual(beforeWrongFamilyWhole);
 			const result = {
 				operationId: local.operationId,
 				status: "rejected" as const,
@@ -1209,12 +1371,14 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const beforeOrder = await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId));
 			const beforeOperation = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId));
 			const beforeOutbox = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, local.eventId));
-			await expect(claimStore.recordSupplierOutcome(job, { ...result, operationId: foreign.operationId })).rejects.toThrow();
-			await expect(claimStore.recordSupplierOutcome(job, result)).rejects.toThrow();
+			const beforeResultWhole = await snapshotProvisioningState();
+			await expect(claimStore.recordSupplierOutcome(job, { ...result, operationId: foreign.operationId })).rejects.toThrow("Provisioning job identity is no longer valid");
+			await expect(claimStore.recordSupplierOutcome(job, result)).rejects.toThrow("Supplier event identity is no longer valid");
 			expect(await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.eventId, eventId))).toEqual(beforeEvent);
 			expect(await currentDb().select().from(provisioningOrders).where(eq(provisioningOrders.id, local.orderId))).toEqual(beforeOrder);
 			expect(await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, local.operationId))).toEqual(beforeOperation);
 			expect(await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.eventId, local.eventId))).toEqual(beforeOutbox);
+			expect(await snapshotProvisioningState()).toEqual(beforeResultWhole);
 				expect(outbound).not.toHaveBeenCalled();
 			}, 180_000);
 		});
