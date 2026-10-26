@@ -1,0 +1,77 @@
+# New cloud master — 26 October 2026
+
+All ten domains remain unaccepted. Final integration and acceptance belong to the new master chat `01a177a7-fafe-725c-b501-252c1cd5c096`; the previous master remains paused.
+
+## Takeover evidence
+
+- Initial successful execution used Bash, login false, working directory `/`. Verified repository directory is `/workspace/fastlane-proj`.
+- Remote `MichaelF/slowlane-transfer-20261026` equals pinned `49c28b535e14049ac63bc78f8ab96661f5a6be15`. All 29 branch/tag refs in `transfer-remote-verification.json` matched a fresh `git ls-remote --heads --tags origin`. The four preserved plan/catalog files match their SHA-256 manifest.
+- Current thread listing reports the previous master and all ten original domain chats idle. The previous master's final report explicitly confirms pause, frozen domain workers and no active child writer. No message was sent to resume them.
+- Original checkout remains on `work` at `61486fb99e470f2a72a39458cdc6be040989d7d4`. New isolated integration worktree is `/workspace/slowlane-cloud-master`, initially branch `MichaelF/slowlane-cloud-master-20261026`, starting at the pinned transfer commit. Current integration branch is `MichaelF/slowlane-cloud-integration-20261026`; the initial branch and its local checkpoints remain preserved. Existing branches, tags, chats and worktrees are preserved.
+- Git transport works through inherited network settings. Startup policy is restricted with GitHub/package hosts listed, no VPN and no TCP grants. Runtime status still reports policy/credential observation states unknown; successful Git calls establish access only for the calls actually made. No policy/proxy/CA/authentication settings were changed.
+
+## Pending Identity request
+
+The retained client request `local-chatgpt:a328f3c3-f764-4eb1-ad42-f7d7a1f96890` remains unresolved. It is absent from the current thread list. Reading that ID returned `Invalid conversation`; reading its UUID without the prefix found no readable Codex thread on either host. The available tools do not expose a request-resolution operation. No replacement successor or Identity writer has been created. Preserve the request and keep Identity implementation frozen until it can be resolved; independent work may continue.
+
+## Models and ownership
+
+Planning and independent review use explicitly selected GPT-6.1 Sol / medium. Implementation uses GPT-6 Luna / high. No substitutions are authorized on capacity failure. No new user-owned chats were created.
+
+| Package | Exclusive ownership | Gate |
+| --- | --- | --- |
+| Integration, Billing/Identity coordination, migration numbering, acceptance | New master; master worktree above | Integrate only independently reviewed changes; sequential heavy tests |
+| Metadata diagnostic preflight A1 | Luna high; `/workspace/slowlane-metadata-corrections`, `MichaelF/slowlane-metadata-diagnostic-preflight-cloud-20261026`, base `b7639a17207f9e6bb52b53e22a518ebcabdf427d` | Independent Sol medium plan PASS; source-only URL/grant/control/pull safeguards; fresh review before any native grant. Earlier correction branch and smoke artifacts preserved. |
+| Performance validation | Luna high; `/workspace/slowlane-performance-validation`, `MichaelF/slowlane-performance-validation-20261026`, base `49c28b535e14049ac63bc78f8ab96661f5a6be15` | Six-file plan only; focused tests and fresh independent implementation review |
+| Billing C1a | Luna high; `/workspace/slowlane-billing-capture-binding`, `MichaelF/slowlane-billing-capture-binding-20261026`, base `49c28b535e14049ac63bc78f8ab96661f5a6be15` | Independently reviewed two-file default-verifier binding plan; source review then root-scheduled native test |
+| Unsupported settings disposition | Luna high; `/workspace/slowlane-settings-disposition`, `MichaelF/slowlane-settings-disposition-cloud-20261026`, base `3b9e254c9200c9fa5352cfd3def8d1b3f1cee805` | Root-owned Account-only unavailable copy plus existing rendered harness; independent plan PASS; no Identity backend/successor authority |
+
+Performance's fresh staleness review PASS confirms application/package/lockfile trees match reviewed `8a7ffb1490083691cf30dc832d5750bbdfe4a7d0`; provider blob `e40b7978fca170175c6e82f675a1cb8684346039` and Identity service blob `089f43984e842115c263a99607482566d4627f0c` are unchanged. Ownership is restricted to `source-configuration.ts`, `source-connection.ts`, their two direct tests, `provider-identity.test.ts`, and bounded identity/projection changes to `provider-adapter.ts`, all in Performance infrastructure. Production wiring, persistence, shared contracts and provider calls remain outside this package.
+
+The initial independent metadata source review of exact 8fc-to-aedd approved a bounded corrective follow-up only. Its six findings were infrastructure comparison, index constraint ownership, omitted Identity deferrability, index flag subscripts, destructive smoke fixture and retry path collisions. These findings, plus a subsequent first-run diagnostic guard finding, were closed for bounded source correction at a9/b763 as recorded below. Registered admission remains blocked and neither this review nor the later smoke establishes native readiness or metadata acceptance.
+
+## Test configuration
+
+Installed repository-required Node 24.22.1 and pnpm 12.14.0 in a separate workspace toolchain. Real `pnpm install --frozen-lockfile` completed in the master worktree without changing the lockfile. Installed lockfile versions control; historical installed-version claims must be rechecked against these dependencies.
+
+No production database configuration has been read or used. The baseline combined suite explicitly unsets both application database variables and both native-test opt-in variables. Native, migration, browser and provider acceptance are separate gates; skips remain skips. Existing stopped PostgreSQL container and its volume are preserved.
+
+Canonical 0000–0011 remain frozen, reviewed 0012 retains its exact hash, and reserved Publishing 0013 remains excluded. No reconstructed metadata, registered migration, native recovery grant, deployment-ledger adoption or production deployment is accepted by this record.
+
+## Fresh verification at transfer source
+
+All commands used required Node 24.22.1/pnpm 12.14.0. Application database variables were removed for pure tests; native URLs explicitly named newly created databases on the master-owned PostgreSQL 18.6 container bound only at 127.0.0.1:55432. Original stopped PostgreSQL container/volume remain untouched. No metadata native grant follows from application native testing.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Combined `vitest run --maxWorkers=1` | 539 passed, 3 failed, 76 skipped; 124 files passed, 2 failed, 17 skipped; 272.48 seconds | All three failures were the default five-second timeout: two Planning repository cases and one Creative media-effects persistence case. This run is not a PASS. |
+| Those two files with `--testTimeout=30000 --hookTimeout=30000 --maxWorkers=1` | 4/4 tests, 2/2 files PASS; 12.48 seconds | Same source, no assertion changes; demonstrates timing sensitivity. Final combined gate remains required after integration. |
+| Identity `native-postgres.integration.test.ts --maxWorkers=1` | 12/12 PASS; 3.90 seconds | Fresh `slowlane_test_identity_cloud_20261026`; actual native suite, not Clerk browser or whole-PRD acceptance. |
+| Billing `summary.postgres.integration.test.ts --maxWorkers=1` | 7/7 PASS; 4.66 seconds | Fresh `slowlane_test_summary_20261026` on the new cloud server; dedicated summary fixture only. |
+| `pnpm --filter @repo/web typecheck` | PASS | Real Next type generation and TypeScript; explicit local app database settings. |
+| `pnpm --filter @repo/web build` | PASS | Production build at transferred application source, Next 16.4.2; explicit loopback app DB and origin. |
+
+Historical Performance author checkpoint `63d245982dd24ff7244de4b1ec71c2a41bf31d55` reported 19 focused tests passing. Fresh independent source review returned NEEDS WORK: required mismatch/Meta/negative cases were incomplete and forwarding tests overstated partial cast fixtures/deep comparison as real transaction/context evidence. Subsequent corrections through `564a8154157bb5c53bec58203514b89f37a6c3bc` closed those findings and a later test-typing finding; final admission is recorded below. The original checkpoint alone never received acceptance.
+
+C1a's independently reviewed plan permits only Billing `effect-runtime.ts` and its new native integration test. Bind the real Provisioning verifier and forward the supplied AppTx/evidence. Test actual default factories with real persisted proof, contexts and repository; external Stripe transport alone may be simulated. Missing configuration stays closed. Existing-issued context revocation, expired/changed supplier proof, confirmation-pending version changes and revoked-initiator terminal recovery require separate C1b contracts; C1a cannot claim them or enable new-order admission.
+
+C1a source checkpoint `c8375fe86558f58a4752bfe1ccf16654acdccb2a` received independent Sol medium SOURCE PASS after fixture/coverage correction rounds. Root's first real native run FAILED before business assertions: the test seed omitted canonical NOT NULL `checkout_intent_key`. This is a fixture defect, not native acceptance or evidence that the production binding failed. Luna has an exclusive guarded native debugging window for this one test on `slowlane_test_capture_20261026`, with unique test-owned schemas only. Final source review and a real passing run remain required.
+
+## Published bounded progress
+
+GitHub rejected initial new-branch pushes with GH007 email privacy protection. Those unpublished commits and branches remain preserved. Publication commits use the existing public GitHub no-reply identity found in published history; no account privacy setting was changed. Exact tree equality was checked before publication, and both new remote tips were verified with `git ls-remote`.
+
+| Package | Reviewed implementation checkpoint (commit) | Published commit / branch | Admission |
+| --- | --- | --- | --- |
+| Performance six-file validation | `564a8154157bb5c53bec58203514b89f37a6c3bc` | `3b9e254c9200c9fa5352cfd3def8d1b3f1cee805`, `MichaelF/slowlane-performance-reviewed-cloud-20261026` | Fresh Sol medium SOURCE PASS after two correction rounds; root independently ran 24/24 focused tests, four files PASS, 3.84 seconds. Integrated as new integration base. No whole-domain, genuine AppTx/native, production wiring or provider acceptance. |
+| Metadata harness corrections | `a9af986e1a515f1355fad2b5a2f050d92e8555f1` | `b7639a17207f9e6bb52b53e22a518ebcabdf427d`, `MichaelF/slowlane-metadata-reviewed-draft-cloud-20261026` | Fresh Sol medium bounded SOURCE PASS and root credential-free pure19/19 plus installed file-only smoke PASS. Remains separate from integration. No native recovery, registered execution or metadata acceptance. |
+
+The file-only smoke emitted exactly `0003_smoke`, retained all ten seeded tables and added one fixture table. Its second normal generate produced positive no-change evidence; frozen SQL/metadata hashes remained unchanged. No database was connected and no proposed SQL was executed. The sanitized receipt, source pin and receipt digest are in `transfer-evidence/cloud-metadata-file-smoke-2026-10-26.json`.
+
+Source-gate/model/pin statements above refer to the independent review tool receipts in this master chat: `performance_plan_staleness` reviewed Performance564 and Settings3444; `metadata_independent_review` reviewed metadataa9; `billing_c1a_independent_review` reviewed C1ac837. These reviewers used explicitly selected GPT-6.1 Sol / medium and performed source inspection without claiming test execution. Root's local test logs are separate evidence. A separate Sol medium factcheck verified the published-tree equivalence and baseline/smoke result accounting; its documentation amendments are incorporated here.
+
+Fresh Identity conformance inventory identified a source-derived invitation already-member edge and unsupported Account attribution/Classic/Delete promises. The root settings package addresses only the latter. Identity backend remains frozen while the pending successor request is unresolved; broader auth/invitation/live-delivery evidence remains open.
+
+Settings checkpoint `3444ad89dbff86ee691839fcd2c7d293169ee8d0` received independent Sol medium SOURCE PASS. Root ran the full rendered harness with actual system Chromium, mocked Clerk and deterministic network; the new Account assertions all executed successfully before a later workspace-switch timeout waiting for the exact `Beta workspace` button. Root reran the unchanged baseline harness at `3b9e254c9200c9fa5352cfd3def8d1b3f1cee805` with the same browser and reproduced the identical failure. Both complete harness runs remain FAILED; this is not real Clerk or complete UI acceptance. The pre-existing harness failure is under separate diagnosis.
+
+Clerk TEST key shape was checked without exposing values. A credential-free HTTPS probe to `api.clerk.com` was rejected by the inherited proxy with CONNECT 403. The user was asked to update approved HTTPS hosts for that API and the bound public TEST frontend hostname. No blocked route, proxy, CA or policy bypass was attempted. Browser/provider acceptance remains gated on approved connectivity and fresh owned fixtures.

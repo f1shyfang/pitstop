@@ -1,0 +1,76 @@
+{
+  "source": "5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98",
+  "toolchain": {
+    "drizzleKit": "0.31.11",
+    "drizzleOrm": "0.44.7",
+    "driverResolution": "postgres"
+  },
+  "databaseConnection": false,
+  "proposedSqlExecuted": false,
+  "configPath": "/workspace/slowlane-metadata-corrections/apps/web/scripts/recovery/.work/kit-smoke-5tSneF/smoke.config.ts",
+  "schemaPath": "/workspace/slowlane-metadata-corrections/apps/web/scripts/recovery/.work/kit-smoke-5tSneF/schema.ts",
+  "outputPath": "/workspace/slowlane-metadata-corrections/apps/web/scripts/recovery/.work/kit-smoke-5tSneF/drizzle",
+  "command": [
+    "pnpm",
+    "exec",
+    "drizzle-kit",
+    "generate",
+    "--config",
+    "./scripts/recovery/.work/kit-smoke-5tSneF/smoke.config.ts",
+    "--name",
+    "smoke"
+  ],
+  "firstRun": {
+    "stdout": "Reading config file '/workspace/slowlane-metadata-corrections/apps/web/scripts/recovery/.work/kit-smoke-5tSneF/smoke.config.ts'\n11 tables\nrecovery_smoke_rows 2 columns 0 indexes 0 fks\nusers 8 columns 0 indexes 0 fks\nidentity_audit_events 9 columns 1 indexes 2 fks\nidentity_invitation_attempts 12 columns 2 indexes 2 fks\nidentity_invitations 15 columns 2 indexes 3 fks\nidentity_member_preferences 11 columns 1 indexes 2 fks\nidentity_memberships 4 columns 1 indexes 2 fks\nidentity_operations 6 columns 0 indexes 2 fks\nidentity_preferences 7 columns 0 indexes 2 fks\nidentity_workspace_preferences 7 columns 0 indexes 1 fks\nidentity_workspaces 6 columns 0 indexes 1 fks\n\n[\u2713] Your SQL migration file \u279c scripts/recovery/.work/kit-smoke-5tSneF/drizzle/0003_smoke.sql \ud83d\ude80\n",
+    "stderr": ""
+  },
+  "emittedTag": "0003_smoke",
+  "proposedSqlSha256": "1bab5bb36d31cbfc69253784efdcb6bec441bd7961150d7ce956837368a02e28",
+  "noOpRun": {
+    "stdout": "Reading config file '/workspace/slowlane-metadata-corrections/apps/web/scripts/recovery/.work/kit-smoke-5tSneF/smoke.config.ts'\n11 tables\nrecovery_smoke_rows 2 columns 0 indexes 0 fks\nusers 8 columns 0 indexes 0 fks\nidentity_audit_events 9 columns 1 indexes 2 fks\nidentity_invitation_attempts 12 columns 2 indexes 2 fks\nidentity_invitations 15 columns 2 indexes 3 fks\nidentity_member_preferences 11 columns 1 indexes 2 fks\nidentity_memberships 4 columns 1 indexes 2 fks\nidentity_operations 6 columns 0 indexes 2 fks\nidentity_preferences 7 columns 0 indexes 2 fks\nidentity_workspace_preferences 7 columns 0 indexes 1 fks\nidentity_workspaces 6 columns 0 indexes 1 fks\n\nNo schema changes, nothing to migrate \ud83d\ude34\n",
+    "stderr": ""
+  },
+  "noOpMarker": true,
+  "outputHashes": [
+    {
+      "path": "0000_create_users.sql",
+      "sha256": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f"
+    },
+    {
+      "path": "0001_sudden_salo.sql",
+      "sha256": "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070"
+    },
+    {
+      "path": "0002_identity_foundation.sql",
+      "sha256": "cb52a50fb912b3a27bdbafbb2c1a2e7ff3438acbf251e9297be91228006e7b7e"
+    },
+    {
+      "path": "0003_smoke.sql",
+      "sha256": "1bab5bb36d31cbfc69253784efdcb6bec441bd7961150d7ce956837368a02e28"
+    },
+    {
+      "path": "meta/0000_snapshot.json",
+      "sha256": "1198d4ac892c648c4ce137060ce0c8908ec12b1fc9a6a1e1c497cc8d02c9b8eb"
+    },
+    {
+      "path": "meta/0001_snapshot.json",
+      "sha256": "b9aab7062f6272c139da1affb126e9f0d3f24594bc762ccfc6a656877c2de602"
+    },
+    {
+      "path": "meta/0002_snapshot.json",
+      "sha256": "ca6a8cd9f9d53f9ec3b3b1a7e419e9e2d3470bae8fcf78a8814827ce92216d8e"
+    },
+    {
+      "path": "meta/0003_snapshot.json",
+      "sha256": "1705a92d691845c0cfb0ba82f7918050b586576200ce79b694e8fa6985a9c42e"
+    },
+    {
+      "path": "meta/_journal.json",
+      "sha256": "accf076e6a9ab0fbb8d206f6bb464cce3e2d9320ce4808e6dc19bb2be445abf9"
+    }
+  ],
+  "frozenManifestUnchanged": true,
+  "harnessCommit": "a9af986e1a515f1355fad2b5a2f050d92e8555f1",
+  "receiptSha256": "b95ecf8132872f3e8abe1f5d5f82cbd45edef224f3ecd261c42bbbb51d8af18d",
+  "admission": "File-only smoke only; no native, registered, metadata, or integration admission"
+}
