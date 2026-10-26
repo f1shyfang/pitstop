@@ -259,10 +259,32 @@ function portableRoutine(
   return portable;
 }
 
+function assertNoRawOidHandles(value: unknown, path: string): void {
+  if (Array.isArray(value)) {
+    for (const [index, item] of value.entries())
+      assertNoRawOidHandles(item, `${path}[${index}]`);
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  for (const [key, child] of Object.entries(value)) {
+    if (/(?:^|_)oid$/i.test(key))
+      fail(
+        `catalog projection contains an unjoined raw OID field: ${path}.${key}`,
+      );
+    assertNoRawOidHandles(child, `${path}.${key}`);
+  }
+}
+
 function portableInventory(inventory: P2CompleteCatalogInventoryV2): unknown {
   assertP2CompleteCatalogV2(inventory);
   const sections = inventory.sections;
-  const application = applicationCatalogProjection(sections);
+  const {
+    routines: _rawRoutines,
+    triggers: _rawTriggers,
+    extensionMembership: _rawExtensionMembership,
+    ...application
+  } = applicationCatalogProjection(sections);
+  assertNoRawOidHandles(application, "application");
   const routineByOid = new Map<string, Record<string, unknown>>();
   const portableRoutines = sections.routines.map((routine) => {
     const oid = String(routine.routine_oid);
@@ -383,7 +405,7 @@ function portableSupplement(
     if (stableJson(targetValues) !== stableJson(expectedValues))
       fail("observed live catalog target differs from root-attested identity");
   }
-  const { target: _target, ...portable } = supplemental;
+  const { protocol: _protocol, target: _target, ...portable } = supplemental;
   const oidFields = new Set([
     "namespace_oid",
     "object_oid",
@@ -394,13 +416,17 @@ function portableSupplement(
   return Object.fromEntries(
     Object.entries(portable).map(([section, rows]) => [
       section,
-      section === "protocol"
-        ? rows
-        : (rows as Array<Record<string, unknown>>).map((row) =>
-            Object.fromEntries(
-              Object.entries(row).filter(([key]) => !oidFields.has(key)),
-            ),
-          ),
+      (rows as Array<Record<string, unknown>>).map((row) => {
+        for (const key of Object.keys(row)) {
+          if (/(?:^|_)oid$/i.test(key) && !oidFields.has(key))
+            fail(
+              `supplemental catalog has an unreviewed OID field: ${section}.${key}`,
+            );
+        }
+        return Object.fromEntries(
+          Object.entries(row).filter(([key]) => !oidFields.has(key)),
+        );
+      }),
     ]),
   );
 }
@@ -487,17 +513,19 @@ function installerProjection(
       ],
     ),
   );
+  const portableSupplemental = portableSupplement(supplemental) as Record<
+    string,
+    Array<Record<string, unknown>>
+  >;
   const supplementary = Object.fromEntries(
-    Object.entries(supplemental)
-      .filter(([key]) => key !== "protocol" && key !== "target")
-      .map(([section, rows]) => [
-        section,
-        (rows as Array<Record<string, unknown>>).filter((row) =>
-          section === "namespaces"
-            ? row.name === "slowlane_install"
-            : row.schema === "slowlane_install",
-        ),
-      ]),
+    Object.entries(portableSupplemental).map(([section, rows]) => [
+      section,
+      (rows as Array<Record<string, unknown>>).filter((row) =>
+        section === "namespaces"
+          ? row.name === "slowlane_install"
+          : row.schema === "slowlane_install",
+      ),
+    ]),
   );
   return {
     application,
@@ -532,17 +560,19 @@ function applicationProjectionWithoutInstaller(
       ],
     ),
   );
+  const portableSupplemental = portableSupplement(supplemental) as Record<
+    string,
+    Array<Record<string, unknown>>
+  >;
   const supplementary = Object.fromEntries(
-    Object.entries(supplemental)
-      .filter(([key]) => key !== "protocol" && key !== "target")
-      .map(([section, rows]) => [
-        section,
-        (rows as Array<Record<string, unknown>>).filter((row) =>
-          section === "namespaces"
-            ? row.name !== "slowlane_install"
-            : row.schema !== "slowlane_install",
-        ),
-      ]),
+    Object.entries(portableSupplemental).map(([section, rows]) => [
+      section,
+      (rows as Array<Record<string, unknown>>).filter((row) =>
+        section === "namespaces"
+          ? row.name !== "slowlane_install"
+          : row.schema !== "slowlane_install",
+      ),
+    ]),
   );
   return {
     application,

@@ -3,6 +3,7 @@ import { INSTALLER_BOOTSTRAP_DDL } from "./canonical-installer";
 import { CANONICAL_FILE_MANIFEST, stableJson } from "./canonical-protocol";
 import {
   canonicalInputPaths,
+  observeRuntimeSource,
   parseRuntimeEvidenceManifest,
 } from "./canonical-runtime-evidence";
 import { sha256 } from "./manifest";
@@ -52,6 +53,18 @@ function validManifest() {
 }
 
 describe("runtime evidence manifest", () => {
+  it("accepts the exact ratified Vitest include delta while pinning its loaded bytes", async () => {
+    const webRoot = resolve(import.meta.dirname, "../..");
+    const repoRoot = resolve(webRoot, "../..");
+    const observed = await observeRuntimeSource({ cwd: repoRoot, webRoot });
+    const config = observed.files.find(
+      ({ path }) => path === "apps/web/scripts/recovery/vitest.config.ts",
+    );
+    expect(config?.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(observed.p4TreeSha256).toBeDefined();
+    expect(observed.p2TreeSha256).toBeDefined();
+  });
+
   it("reaches the ordinal-set check when a valid reference set omits one prefix", () => {
     const manifest = validManifest();
     manifest.catalogReferences[5].throughOrdinal = 5;

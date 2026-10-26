@@ -98,7 +98,7 @@ describe("catalog projection binding", () => {
     ).toThrow(/differs from the genuine same-prefix reference/);
   });
 
-  it("projects a valid empty V2 inventory while removing supplemental OID handles only", () => {
+  it("compares portable app and routine projections across database-specific OIDs", () => {
     const sectionNames = [
       "schemas",
       "drizzleInfrastructure",
@@ -119,6 +119,19 @@ describe("catalog projection binding", () => {
       formatVersion: 2,
       sections: Object.fromEntries(sectionNames.map((name) => [name, []])),
     } as unknown as CompleteCatalogInventoryV2;
+    const routine = routineFixture();
+    const trigger = triggerFixture(routine);
+    inventory.sections.schemas.push({ name: "public", owner: "owner" });
+    inventory.sections.tablesAndColumns.push({
+      schema: "public",
+      name: "app_items",
+      kind: "r",
+      ordinal: 1,
+      column_name: "id",
+      type: "integer",
+    });
+    inventory.sections.routines.push(routine);
+    inventory.sections.triggers.push(trigger);
     const target = {
       databaseName: "fixture",
       databaseOid: "42",
@@ -145,19 +158,46 @@ describe("catalog projection binding", () => {
         serverPort: 55432,
         serverVersionNum: "180000",
       },
-      namespaces: [],
+      namespaces: [
+        { namespace_oid: "11", name: "public", owner: "owner", acl: null },
+      ],
       relations: [
         {
           schema: "public",
           object_oid: "101",
-          name: "t",
+          name: "app_items",
+          kind: "r",
+          persistence: "p",
           owner: "owner",
           acl: null,
+          row_security: false,
+          force_row_security: false,
+          owner_reference: null,
         },
       ],
       types: [],
-      routines: [],
-      triggers: [],
+      routines: [
+        {
+          schema: "public",
+          object_oid: "1001",
+          name: "guard",
+          kind: "f",
+          identity_arguments: "",
+        },
+      ],
+      triggers: [
+        {
+          schema: "public",
+          trigger_oid: "2001",
+          object_oid: "2001",
+          table_name: "items",
+          name: "items_guard",
+          function_oid: "1001",
+          function_schema: "public",
+          function_name: "guard",
+          function_identity_arguments: "",
+        },
+      ],
       policies: [],
       constraints: [],
       collations: [],
@@ -168,10 +208,30 @@ describe("catalog projection binding", () => {
     };
     const changedOid = structuredClone(supplemental);
     changedOid.relations[0].object_oid = "999";
+    changedOid.namespaces[0].namespace_oid = "99";
+    changedOid.routines[0].object_oid = "1009";
+    changedOid.triggers[0].trigger_oid = "2009";
+    changedOid.triggers[0].object_oid = "2009";
+    changedOid.triggers[0].function_oid = "1009";
+    const liveInventory = structuredClone(inventory);
+    liveInventory.sections.routines[0].routine_oid = "1009";
+    liveInventory.sections.triggers[0].trigger_oid = "2009";
+    liveInventory.sections.triggers[0].function_oid = "1009";
+    liveInventory.sections.triggers[0].routine_oid = "1009";
+    liveInventory.sections.triggers[0].routine.routine_oid = "1009";
     assertExactCatalogProjection(
       catalogProjection(inventory, supplemental, target),
-      catalogProjection(inventory, changedOid, target),
+      catalogProjection(liveInventory, changedOid, target),
     );
+    const projection = catalogProjection(inventory, supplemental, target);
+    expect(projection.application).not.toHaveProperty("routines");
+    expect(projection.application).not.toHaveProperty("triggers");
+    expect(projection.application).not.toHaveProperty("extensionMembership");
+    const unreviewedOid = structuredClone(inventory);
+    unreviewedOid.sections.tablesAndColumns[0].collation_oid = "555";
+    expect(() =>
+      catalogProjection(unreviewedOid, supplemental, target),
+    ).toThrow(/unjoined raw OID field/);
     const changedOwner = structuredClone(supplemental);
     changedOwner.relations[0].owner = "attacker";
     expect(() =>

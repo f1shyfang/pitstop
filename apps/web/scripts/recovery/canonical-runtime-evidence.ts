@@ -1238,6 +1238,32 @@ export async function observeRuntimeSource(input: {
       const historical = gitBytes(["show", `${sourceCommit}:${path}`]);
       const loadedHead = gitBytes(["show", `HEAD:${path}`]);
       if (
+        sourceCommit === P4_SOURCE_COMMIT &&
+        path === "apps/web/scripts/recovery/vitest.config.ts"
+      ) {
+        const historicalText = historical.toString("utf8");
+        const acceptedText = historicalText.replace(
+          '      "scripts/recovery/canonical-grant.test.ts",\n',
+          [
+            '      "scripts/recovery/canonical-grant.test.ts",',
+            '      "scripts/recovery/canonical-runtime.test.ts",',
+            '      "scripts/recovery/canonical-runtime-evidence.test.ts",',
+            '      "scripts/recovery/canonical-catalog-binding.test.ts",',
+            '      "scripts/recovery/canonical-ledger-reader.test.ts",',
+            '      "scripts/recovery/canonical-runtime-cli.test.ts",',
+            "",
+          ].join("\n"),
+        );
+        if (
+          acceptedText === historicalText ||
+          !loadedHead.equals(Buffer.from(acceptedText, "utf8"))
+        )
+          fail(
+            "loaded Vitest config differs from the ratified test-suite delta",
+          );
+        continue;
+      }
+      if (
         createHash("sha256").update(historical).digest("hex") !==
         createHash("sha256").update(loadedHead).digest("hex")
       )
