@@ -7,6 +7,7 @@ import { isIP } from "node:net";
 import * as tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { sql as drizzleSql } from "drizzle-orm";
+import { PgRaw } from "drizzle-orm/pg-core/query-builders/raw";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -200,6 +201,14 @@ function guardDeferredQuery<T>(query: T, assertDispatch: () => void): T {
       };
     },
   }) as T;
+}
+
+function guardExecuteResult<T>(
+  execute: () => T,
+  assertDispatch: () => void,
+): T {
+  assertDispatch();
+  return guardDeferredQuery(execute(), assertDispatch);
 }
 
 function matchesAttestedIdentity(
@@ -426,6 +435,56 @@ describe("Performance retention native guard controls", () => {
     );
     expect(() => expiredQuery.execute()).toThrow("expired before dispatch");
     expect(calls).toEqual(["values", "raw", "then"]);
+  });
+
+  it("guards the actual PgRaw returned by AppTx.execute until deferred dispatch", async () => {
+    let sqlExecutions = 0;
+    let held = false;
+    let expired = false;
+    const cleanupAuthority = new AsyncLocalStorage<boolean>();
+    const assertDispatch = () => {
+      if (expired) throw new Error("AppTx PgRaw expired before dispatch");
+      if (held && cleanupAuthority.getStore() !== true)
+        throw new Error("AppTx PgRaw held before dispatch");
+    };
+    const retained = guardExecuteResult(
+      () =>
+        new PgRaw<string>(
+          async () => {
+            sqlExecutions += 1;
+            return "dispatched";
+          },
+          drizzleSql.raw("select 1"),
+          { sql: "select 1", params: [] },
+          (result) => result,
+        ),
+      assertDispatch,
+    );
+    held = true;
+    expect(() => retained.execute()).toThrow(
+      "AppTx PgRaw held before dispatch",
+    );
+    await expect(Promise.resolve(retained)).rejects.toThrow(
+      "AppTx PgRaw held before dispatch",
+    );
+    expect(sqlExecutions).toBe(0);
+
+    held = false;
+    expired = true;
+    expect(() => retained.execute()).toThrow(
+      "AppTx PgRaw expired before dispatch",
+    );
+    await expect(Promise.resolve(retained)).rejects.toThrow(
+      "AppTx PgRaw expired before dispatch",
+    );
+    expect(sqlExecutions).toBe(0);
+
+    expired = false;
+    held = true;
+    await cleanupAuthority.run(true, async () => {
+      await expect(Promise.resolve(retained)).resolves.toBe("dispatched");
+    });
+    expect(sqlExecutions).toBe(1);
   });
 
   it("requires exact session roles, raw address, and postmaster identity", () => {
@@ -1092,8 +1151,10 @@ describe.skipIf(!nativeUrl)(
                     const value = Reflect.get(transaction, member, transaction);
                     if (member === "execute")
                       return (...args: unknown[]) => {
-                        assertSqlDispatch("Performance AppTx SQL");
-                        return Reflect.apply(value, transaction, args);
+                        return guardExecuteResult(
+                          () => Reflect.apply(value, transaction, args),
+                          () => assertSqlDispatch("Performance AppTx SQL"),
+                        );
                       };
                     if (
                       ["select", "insert", "update", "delete"].includes(
