@@ -3675,13 +3675,14 @@ type FaultTrialObserver = {
 };
 
 async function boundedObserverQuery<T>(
-  operation: Promise<T>,
+  dispatch: () => Promise<T>,
   deadlineAt: number,
   label: string,
 ): Promise<T> {
-  void operation.catch(() => undefined);
   const remaining = Math.floor(deadlineAt - performance.now());
   if (remaining <= 0) throw new Error(`${label} deadline expired`);
+  const operation = Promise.resolve(dispatch());
+  void operation.catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -3704,6 +3705,7 @@ async function acquireFaultTrialObserver(input: {
   grant: BootstrapFixtureGrant;
   backendPid: number;
   workDeadlineAt: number;
+  cleanupDeadline: () => number;
 }): Promise<FaultTrialObserver> {
   let root: ReturnType<PostgresJsFactory> | null = null;
   let reserved: Awaited<
@@ -3733,7 +3735,7 @@ async function acquireFaultTrialObserver(input: {
       ),
     });
     reserved = await boundedObserverQuery(
-      Promise.resolve().then(() => root?.reserve() as Promise<never>),
+      () => root?.reserve() as Promise<never>,
       input.workDeadlineAt,
       "T2 observer reservation",
     );
@@ -3744,23 +3746,25 @@ async function acquireFaultTrialObserver(input: {
       performance.now() + 3_000,
     );
     await boundedObserverQuery(
-      Promise.resolve(query("BEGIN READ ONLY")),
+      () => Promise.resolve(query("BEGIN READ ONLY")),
       setupDeadline,
       "T2 observer read-only begin",
     );
     await boundedObserverQuery(
-      Promise.resolve(
-        query(
-          "SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)",
-          ["500ms", "1000ms"],
+      () =>
+        Promise.resolve(
+          query(
+            "SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)",
+            ["500ms", "1000ms"],
+          ),
         ),
-      ),
       setupDeadline,
       "T2 observer query bounds",
     );
     const identity = await boundedObserverQuery(
-      Promise.resolve(
-        query(`
+      () =>
+        Promise.resolve(
+          query(`
           SELECT d.oid::text AS database_oid, current_database() AS database_name,
                  session_user AS session_user, current_user AS role,
                  pg_get_userbyid(d.datdba) AS database_owner,
@@ -3770,7 +3774,7 @@ async function acquireFaultTrialObserver(input: {
                  pg_postmaster_start_time()::text AS postmaster_start
             FROM pg_database d WHERE d.datname = current_database()
         `),
-      ),
+        ),
       setupDeadline,
       "T2 observer target identity",
     );
@@ -3798,9 +3802,10 @@ async function acquireFaultTrialObserver(input: {
         );
         while (performance.now() < stopAt) {
           const rows = await boundedObserverQuery(
-            Promise.resolve(
-              query(FAULT_TRIAL_ACTIVITY_SQL, [input.backendPid]),
-            ),
+            () =>
+              Promise.resolve(
+                query(FAULT_TRIAL_ACTIVITY_SQL, [input.backendPid]),
+              ),
             Math.min(stopAt, performance.now() + 500),
             "T2 observer activity query",
           );
@@ -3827,15 +3832,8 @@ async function acquireFaultTrialObserver(input: {
       async close(deadlineAt) {
         if (!open || !root || !reserved)
           throw new Error("T2 observer close requested before acquisition");
-        const rollback = Promise.resolve(query("ROLLBACK"));
         await boundedObserverQuery(
-          rollback,
-          deadlineAt,
-          "T2 observer rollback",
-        );
-        const shutdown = root.end({ timeout: 0 });
-        await boundedObserverQuery(
-          shutdown,
+          () => Promise.resolve(root?.end({ timeout: 0 })),
           deadlineAt,
           "T2 observer shutdown acknowledgement",
         );
@@ -3844,23 +3842,10 @@ async function acquireFaultTrialObserver(input: {
     };
   } catch (error) {
     if (root) {
-      const shutdown = Promise.resolve(root.end({ timeout: 0 }));
-      void shutdown.catch(() => undefined);
-      const cleanupStarted = performance.now();
-      const cleanupDeadline =
-        cleanupStarted +
-        Math.max(
-          0,
-          Math.min(
-            1_000,
-            input.grant.budgets.cleanupMs,
-            Date.parse(input.grant.cleanupExpiresAt) - Date.now(),
-          ),
-        );
       try {
         await boundedObserverQuery(
-          shutdown,
-          cleanupDeadline,
+          () => Promise.resolve(root?.end({ timeout: 0 })),
+          input.cleanupDeadline(),
           "T2 observer acquisition cleanup",
         );
       } catch {
@@ -4010,6 +3995,7 @@ async function runBootstrapFixtureCore(
     bootstrapCaptured: false,
     outerRollbackAcknowledged: false,
     afterRollbackCaptured: false,
+    inspectionRollbackAcknowledged: false,
     backendPid: null as number | null,
   };
   let session: CanonicalSession | null = null;
@@ -4017,6 +4003,7 @@ async function runBootstrapFixtureCore(
   let readers: ReturnType<typeof createCanonicalLedgerReaders> | null = null;
   let terminalFailure: unknown = null;
   let cleanupFailure: unknown = null;
+  const cleanupFailures: unknown[] = [];
   let bootstrapStarted = false;
   let baselineSnapshot: Snapshot | null = null;
   let bootstrapSnapshot: Snapshot | null = null;
@@ -4347,12 +4334,23 @@ async function runBootstrapFixtureCore(
           grant,
           backendPid,
           workDeadlineAt: overallDeadlineAt,
+          cleanupDeadline: () => {
+            if (!controller)
+              throw new Error(
+                "T2 observer cleanup lacks the shared controller",
+              );
+            return controller.startCleanupWindow();
+          },
         });
         faultTelemetry.observerReady = true;
         faultTelemetry.observerReadyAt = new Date(wallClock()).toISOString();
       }
-      const activeObservation =
-        faultObserver?.pollFixedStimulus(overallDeadlineAt) ?? null;
+      const activeObservation = faultObserver
+        ? faultObserver.pollFixedStimulus(overallDeadlineAt).then(
+            (seen) => ({ seen }),
+            (error: unknown) => ({ error }),
+          )
+        : null;
       const stimulus = controller.query(
         BOOTSTRAP_FAULT_TRIAL_PROFILE.stimulusSql,
         [],
@@ -4366,7 +4364,9 @@ async function runBootstrapFixtureCore(
         stimulusError = error;
       }
       if (activeObservation) {
-        faultTelemetry.observerActiveQuerySeen = await activeObservation;
+        const observation = await activeObservation;
+        if ("error" in observation) throw observation.error;
+        faultTelemetry.observerActiveQuerySeen = observation.seen;
         if (faultTelemetry.observerActiveQuerySeen)
           faultTelemetry.observerActiveQuerySeenAt = new Date(
             wallClock(),
@@ -4542,6 +4542,7 @@ async function runBootstrapFixtureCore(
         "outer ROLLBACK did not restore exact independently root-attested raw baseline hashes",
       );
     await controller.rollbackOuter(cleanupDeadlineAt);
+    progress.inspectionRollbackAcknowledged = true;
     progress.afterRollbackCaptured = true;
   } catch (error) {
     terminalFailure = error;
@@ -4558,6 +4559,18 @@ async function runBootstrapFixtureCore(
       );
     }
   }
+  if (faultObserver) {
+    try {
+      await faultObserver.close(cleanupDeadlineAt);
+      if (faultTelemetry) {
+        faultTelemetry.observerClosed = true;
+        faultTelemetry.observerClosedAt = new Date(wallClock()).toISOString();
+      }
+    } catch (error) {
+      cleanupFailure ??= error;
+      cleanupFailures.push(error);
+    }
+  }
   if (controller) {
     if (
       controller.currentState === "write" ||
@@ -4568,6 +4581,7 @@ async function runBootstrapFixtureCore(
         progress.outerRollbackAcknowledged = true;
       } catch (error) {
         cleanupFailure = error;
+        cleanupFailures.push(error);
       }
     }
     if (
@@ -4621,30 +4635,21 @@ async function runBootstrapFixtureCore(
           undefined,
           afterRollback.internalTriggerConstraints,
         );
-        progress.afterRollbackCaptured = true;
         await controller.rollbackOuter(cleanupDeadlineAt);
+        progress.inspectionRollbackAcknowledged = true;
+        progress.afterRollbackCaptured = true;
       } catch (error) {
         cleanupFailure = error;
+        cleanupFailures.push(error);
       }
     }
     try {
       await controller.discard(cleanupDeadlineAt);
     } catch (error) {
       cleanupFailure ??= error;
+      cleanupFailures.push(error);
     }
   }
-  if (faultObserver) {
-    try {
-      await faultObserver.close(cleanupDeadlineAt);
-      if (faultTelemetry) {
-        faultTelemetry.observerClosed = true;
-        faultTelemetry.observerClosedAt = new Date(wallClock()).toISOString();
-      }
-    } catch (error) {
-      cleanupFailure ??= error;
-    }
-  }
-
   if (
     terminalFailure ||
     cleanupFailure ||
@@ -4702,6 +4707,12 @@ async function runBootstrapFixtureCore(
           progress.ddlAcknowledgements === INSTALLER_BOOTSTRAP_DDL.length &&
           progress.bootstrapCaptured &&
           discard.acknowledged &&
+          baselineSnapshot?.inventorySha256 ===
+            grant.target.emptyInventorySha256 &&
+          baselineSnapshot?.supplementalSha256 ===
+            grant.target.emptySupplementalSha256 &&
+          baselineSnapshot?.originalLedgerSha256 ===
+            grant.target.emptyOriginalLedgerSha256 &&
           (faultGrant.trialKind === "postgres-statement-timeout"
             ? sqlError.code === "57014" &&
               Boolean(
@@ -4718,7 +4729,8 @@ async function runBootstrapFixtureCore(
                 faultTelemetry.observerActiveQuerySeen &&
                 faultTelemetry.observerClosed &&
                 progress.outerRollbackAcknowledged &&
-                !progress.afterRollbackCaptured
+                !progress.afterRollbackCaptured &&
+                cleanupFailures.length === 0
               : faultGrant.trialKind === "transport-cancel-unsettled"
                 ? faultTelemetry.controllerCancelRequested &&
                   faultTelemetry.cancelForwarded === false &&
@@ -4726,13 +4738,36 @@ async function runBootstrapFixtureCore(
                   faultTelemetry.stimulusSettlement.sqlState === "57014" &&
                   faultTelemetry.wrapperReleased &&
                   !progress.outerRollbackAcknowledged &&
-                  !progress.afterRollbackCaptured
+                  !progress.afterRollbackCaptured &&
+                  cleanupFailures.length === 0
                 : faultTelemetry.outerRollbackIntercepted &&
                   faultTelemetry.rollbackServerSettlement?.status ===
                     "fulfilled" &&
                   faultTelemetry.rollbackControllerAcknowledgementWithheld &&
                   !progress.outerRollbackAcknowledged &&
-                  !progress.afterRollbackCaptured);
+                  !progress.afterRollbackCaptured &&
+                  cleanupFailures.length === 1 &&
+                  cleanupFailure instanceof Error &&
+                  cleanupFailure.message ===
+                    "fault-trial outer ROLLBACK acknowledgement withheld") &&
+          (faultGrant.trialKind === "postgres-statement-timeout"
+            ? cleanupFailure === null &&
+              progress.inspectionRollbackAcknowledged &&
+              finalSnapshot?.inventorySha256 ===
+                baselineSnapshot?.inventorySha256 &&
+              finalSnapshot?.supplementalSha256 ===
+                baselineSnapshot?.supplementalSha256 &&
+              finalSnapshot?.originalLedgerSha256 ===
+                baselineSnapshot?.originalLedgerSha256 &&
+              finalSnapshot?.inventorySha256 ===
+                grant.target.emptyInventorySha256 &&
+              finalSnapshot?.supplementalSha256 ===
+                grant.target.emptySupplementalSha256 &&
+              finalSnapshot?.originalLedgerSha256 ===
+                grant.target.emptyOriginalLedgerSha256
+            : faultGrant.trialKind === "transport-rollback-ack-lost"
+              ? true
+              : cleanupFailure === null);
         const trialReceipt = {
           evidenceClassification: expectedFaultPredicatePassed
             ? "observed-unreviewed"
@@ -4758,6 +4793,8 @@ async function runBootstrapFixtureCore(
             transactionEvents: controller?.events ?? [],
             outerRollbackAcknowledged: progress.outerRollbackAcknowledged,
             afterRollbackCaptured: progress.afterRollbackCaptured,
+            inspectionRollbackAcknowledged:
+              progress.inspectionRollbackAcknowledged,
             baselineInventorySha256: baselineSnapshot?.inventorySha256 ?? null,
             baselineSupplementalSha256:
               baselineSnapshot?.supplementalSha256 ?? null,
@@ -4819,6 +4856,7 @@ async function runBootstrapFixtureCore(
         ddlAcknowledgements: progress.ddlAcknowledgements,
         outerRollbackAcknowledged: progress.outerRollbackAcknowledged,
         afterRollbackCaptured: progress.afterRollbackCaptured,
+        inspectionRollbackAcknowledged: progress.inspectionRollbackAcknowledged,
         sessionDiscard: controller?.discardStatus ?? {
           attempted: false,
           acknowledged: false,

@@ -830,6 +830,11 @@ type FakeScenario = {
   changePidAfterFirstDdl?: boolean;
   hangOnP2?: boolean;
   statementMsOverride?: number;
+  observerAcquisitionFailure?: boolean;
+  observerQueryFailure?: boolean;
+  observerQueryNeverSettles?: boolean;
+  observerCloseFailure?: boolean;
+  inspectionRollbackFailure?: boolean;
 };
 
 function fakeSession(
@@ -874,6 +879,8 @@ function fakeSession(
     acquisitionCleanupMs: 0,
     fixedStimulusActive: false,
     observerDiscarded: false,
+    observerEndCalls: 0,
+    rollbackCount: 0,
     pendingStimulusReject: null as ((error: Error) => void) | null,
   };
   const query = (sql: string, parameters: readonly unknown[] = []) => {
@@ -923,6 +930,10 @@ function fakeSession(
           ];
         }
         if (sql.includes("FROM pg_stat_activity")) {
+          if (scenario.observerQueryFailure)
+            throw new Error("synthetic observer query rejection");
+          if (scenario.observerQueryNeverSettles)
+            return await new Promise<Array<Record<string, unknown>>>(() => {});
           if (
             sql.includes("pid = $1::integer") &&
             sql.includes("state = 'active'") &&
@@ -991,12 +1002,17 @@ function fakeSession(
           return [];
         }
         if (sql === "ROLLBACK") {
+          state.rollbackCount += 1;
           state.bootstrap = false;
           state.disabled = false;
           state.installation = null;
           state.execution = null;
           state.aborted = false;
           state.savepoints = [];
+          if (scenario.inspectionRollbackFailure && state.rollbackCount === 2)
+            throw new Error(
+              "synthetic inspection rollback acknowledgement lost",
+            );
           if (scenario.loseOuterRollbackAck && state.ddl.length > 0)
             throw Object.assign(new Error("rollback acknowledgment lost"), {
               code: "08007",
@@ -1226,31 +1242,40 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
   const syntheticFactory: PostgresJsFactory = () => {
     const clientId = ++syntheticClientId;
     return {
-      reserve: async () => ({
-        unsafe(sql, parameters) {
-          const pending = fake.session.query(sql, parameters) as never;
-          if (
-            sql === "SELECT pg_sleep(2)" &&
-            scenario.faultTrialKind === "controller-deadline-cancel"
-          )
-            Object.defineProperty(pending, "cancel", {
-              value: () =>
-                fake.state.pendingStimulusReject?.(
-                  Object.assign(
-                    new Error("canceling statement due to user request"),
-                    { code: "57014" },
+      reserve: async () => {
+        if (clientId === 2 && scenario.observerAcquisitionFailure)
+          throw new Error("synthetic observer acquisition failure");
+        return {
+          unsafe(sql, parameters) {
+            const pending = fake.session.query(sql, parameters) as never;
+            if (
+              sql === "SELECT pg_sleep(2)" &&
+              scenario.faultTrialKind === "controller-deadline-cancel"
+            )
+              Object.defineProperty(pending, "cancel", {
+                value: () =>
+                  fake.state.pendingStimulusReject?.(
+                    Object.assign(
+                      new Error("canceling statement due to user request"),
+                      { code: "57014" },
+                    ),
                   ),
-                ),
-            });
-          return pending;
-        },
-        release: async () => undefined,
-      }),
+              });
+            return pending;
+          },
+          release: async () => undefined,
+        };
+      },
       end: async () => {
         if (clientId === 1) {
           fake.state.driverEndCalls += 1;
           fake.state.discarded = true;
-        } else fake.state.observerDiscarded = true;
+        } else {
+          fake.state.observerEndCalls += 1;
+          if (scenario.observerCloseFailure)
+            throw new Error("synthetic observer shutdown acknowledgement lost");
+          fake.state.observerDiscarded = true;
+        }
       },
     };
   };
@@ -1567,6 +1592,48 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
       }
     },
   );
+
+  it.each([
+    ["observer acquisition failure", { observerAcquisitionFailure: true }],
+    ["observer rejection", { observerQueryFailure: true }],
+    ["observer timeout", { observerQueryNeverSettles: true }],
+    ["observer close failure", { observerCloseFailure: true }],
+  ] as const)(
+    "keeps T2 HOLD on %s without claiming a passed predicate",
+    async (_label, scenario) => {
+      const run = await runSyntheticOrchestrator({
+        faultTrialKind: "controller-deadline-cancel",
+        ...scenario,
+      });
+      expect(run.result?.outcome).toBe("HOLD");
+      expect(run.result?.expectedPredicatePassed).toBe(false);
+      expect(run.artifacts.has("artifact-index.json")).toBe(false);
+      expect(run.state.ddl).toEqual(INSTALLER_BOOTSTRAP_DDL);
+      expect(
+        run.state.queries.some((sql) => sql.startsWith("INSERT INTO")),
+      ).toBe(false);
+      if ("observerAcquisitionFailure" in scenario)
+        expect(run.state.observerEndCalls).toBe(1);
+      if ("observerCloseFailure" in scenario) {
+        expect(run.state.observerEndCalls).toBe(1);
+        expect(run.state.observerDiscarded).toBe(false);
+      }
+    },
+  );
+
+  it("does not pass T1 when the post-capture inspection ROLLBACK acknowledgement is lost", async () => {
+    const run = await runSyntheticOrchestrator({
+      faultTrialKind: "postgres-statement-timeout",
+      inspectionRollbackFailure: true,
+    });
+    expect(run.result?.outcome).toBe("HOLD");
+    expect(run.result?.expectedPredicatePassed).toBe(false);
+    expect(run.result?.afterRollbackCaptured).toBe(false);
+    const receipt = JSON.parse(
+      run.artifacts.get("trial/receipt.json") ?? "null",
+    ) as { expectedPredicatePassed: boolean };
+    expect(receipt.expectedPredicatePassed).toBe(false);
+  });
 
   it("hashes the persisted terminal receipt independently of the later artifact index", async () => {
     const run = await runSyntheticOrchestrator({});
