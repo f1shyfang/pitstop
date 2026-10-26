@@ -1,6 +1,15 @@
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AppDb, AppTx } from "@/lib/db";
+import * as schema from "@/lib/db/schema";
 import type { ServiceCapability } from "@/lib/jobs/service";
-import { createPlanningRelayRuntime } from "./relay-runtime";
+import { ensurePlanningAuditActionsRegistered } from "./audit-actions";
+import {
+  auditWithTransaction,
+  createPlanningRelayRuntime,
+} from "./relay-runtime";
 
 const envKeys = [
   "PLANNING_RELAY_GATEWAY_URL",
@@ -74,5 +83,83 @@ describe("Planning Relay runtime gateway configuration", () => {
   it("keeps an unconfigured model unavailable", async () => {
     configure({});
     await expect(selectedModel()).resolves.toBeNull();
+  });
+
+  it("keeps a blank declared model unavailable even when the legacy model is set", async () => {
+    configure({ gateway: "", legacy: "legacy-model" });
+    await expect(selectedModel()).resolves.toBeNull();
+  });
+
+  it("forwards a genuine user relay audit through the supplied embedded transaction", async () => {
+    ensurePlanningAuditActionsRegistered();
+    const database = new PGlite();
+    try {
+      for (const migration of [
+        "0000_create_users.sql",
+        "0001_sudden_salo.sql",
+        "0002_identity_foundation.sql",
+      ]) {
+        const contents = await readFile(
+          `${process.cwd()}/drizzle/${migration}`,
+          "utf8",
+        );
+        await database.exec(contents);
+      }
+
+      const applicationDb = drizzle(database, { schema }) as unknown as AppDb;
+      const workspaceId = "20000000-0000-4000-8000-000000000020";
+      const actorUserId = "10000000-0000-4000-8000-000000000020";
+      await database.transaction(async (tx) => {
+        await tx.query(
+          "INSERT INTO users (id,email) VALUES ($1,'relay-audit@example.test')",
+          [actorUserId],
+        );
+        await tx.query(
+          "INSERT INTO identity_workspaces (id,name,owner_user_id) VALUES ($1,'Relay audit',$2)",
+          [workspaceId, actorUserId],
+        );
+        await tx.query(
+          "INSERT INTO identity_memberships (workspace_id,user_id) VALUES ($1,$2)",
+          [workspaceId, actorUserId],
+        );
+      });
+
+      const event = {
+        workspaceId,
+        actorUserId,
+        targetRequestId: "relay-request-opaque-1",
+        state: "failed",
+        phase: "unknown",
+      } as const;
+      // This is a real PGlite Drizzle transaction; the cast bridges its adapter type.
+      await applicationDb.transaction((tx) =>
+        auditWithTransaction(tx as unknown as AppTx, event),
+      );
+
+      const auditRows = await database.query<{
+        actor_kind: string;
+        actor_user_id: string;
+        action: string;
+        target_type: string;
+        target_id: string;
+        metadata: { state: string; phase: string };
+      }>(
+        `SELECT actor_kind,actor_user_id,action,target_type,target_id,metadata
+           FROM identity_audit_events WHERE target_id=$1`,
+        [event.targetRequestId],
+      );
+      expect(auditRows.rows).toEqual([
+        {
+          actor_kind: "user",
+          actor_user_id: actorUserId,
+          action: "planning.relay_job_changed",
+          target_type: "request",
+          target_id: event.targetRequestId,
+          metadata: { state: "failed", phase: "unknown" },
+        },
+      ]);
+    } finally {
+      await database.close();
+    }
   });
 });

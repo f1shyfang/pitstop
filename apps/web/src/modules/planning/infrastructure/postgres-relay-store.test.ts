@@ -158,8 +158,18 @@ function testDatabase(
     );
   };
   return {
-    async listCandidates() {
-      return [];
+    async listCandidates(limit) {
+      const result = await query.query<RelayJobCandidate>(
+        `SELECT id AS "requestId",workspace_id AS "workspaceId",actor_id AS "initiatorId"
+           FROM planning_requests
+          WHERE (state='pending' AND next_attempt_at<=now())
+             OR (state='running' AND lease_expires_at<=now())
+             OR (state='failed' AND error_code='OUTCOME_UNKNOWN'
+                 AND provider_operation_id IS NOT NULL AND next_attempt_at<=now())
+          ORDER BY next_attempt_at,created_at,id LIMIT $1`,
+        [limit],
+      );
+      return result.rows;
     },
     async listSettlementCandidates(limit) {
       const result = await query.query<{
@@ -449,7 +459,7 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
     }
   });
 
-  it("updates the exact attempt when reconciliation is scheduled and preserves its operation binding", async () => {
+  it("schedules, claims, and reschedules only the exact persisted reconciliation attempt", async () => {
     const db = new PGlite();
     const auditEvents: RelayAuditEvent[] = [];
     try {
@@ -461,12 +471,9 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
         async () => "allowed",
       );
       const operationId = "provider-operation-r1";
+      const runAt = new Date(Date.now() - 1_000);
 
-      await store.scheduleReconcile(
-        fixture.job,
-        operationId,
-        new Date(Date.now() + 60_000),
-      );
+      await store.scheduleReconcile(fixture.job, operationId, runAt);
       const state = await db.query<{
         phase: string;
         remote_operation_id: string;
@@ -484,42 +491,142 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
         state: "failed",
       });
 
-      const token = randomUUID();
-      await connection.query(
-        `UPDATE planning_requests SET state='running',lease_token=$2,
-                lease_expires_at=clock_timestamp()+interval '2 minutes'
-          WHERE id=$1 AND workspace_id=$3`,
-        [fixture.job.requestId, token, fixture.job.workspaceId],
-      );
-      await connection.query(
-        `UPDATE planning_request_attempts SET lease_token=$2
-          WHERE id=$1 AND workspace_id=$3`,
-        [fixture.job.attemptId, token, fixture.job.workspaceId],
+      const [claimed] = await store.claimReconciliation(1, 60_000);
+      expect(claimed).toMatchObject({
+        requestId: fixture.job.requestId,
+        workspaceId: fixture.job.workspaceId,
+        attemptId: fixture.job.attemptId,
+        providerOperationId: operationId,
+      });
+      if (!claimed)
+        throw new Error("Expected the persisted attempt to be claimable.");
+
+      await store.scheduleReconcile(claimed, operationId, runAt);
+      const [repeatedClaim] = await store.claimReconciliation(1, 60_000);
+      expect(repeatedClaim).toMatchObject({
+        requestId: fixture.job.requestId,
+        attemptId: fixture.job.attemptId,
+        providerOperationId: operationId,
+      });
+      if (!repeatedClaim)
+        throw new Error("Expected repeated scheduling to remain claimable.");
+
+      const auditCount = auditEvents.length;
+      await store.scheduleReconcile(
+        { ...repeatedClaim, attemptId: randomUUID() },
+        "wrong-attempt-operation",
+        runAt,
       );
       await store.scheduleReconcile(
-        { ...fixture.job, leaseToken: token },
-        operationId,
-        new Date(Date.now() + 60_000),
-      );
-      const conflictToken = randomUUID();
-      await connection.query(
-        `UPDATE planning_requests SET state='running',lease_token=$2,
-                lease_expires_at=clock_timestamp()+interval '2 minutes'
-          WHERE id=$1 AND workspace_id=$3`,
-        [fixture.job.requestId, conflictToken, fixture.job.workspaceId],
+        { ...repeatedClaim, leaseToken: randomUUID() },
+        "stale-lease-operation",
+        runAt,
       );
       await connection.query(
-        `UPDATE planning_request_attempts SET lease_token=$2
-          WHERE id=$1 AND workspace_id=$3`,
-        [fixture.job.attemptId, conflictToken, fixture.job.workspaceId],
+        `UPDATE planning_requests SET lease_expires_at=clock_timestamp()-interval '1 second'
+          WHERE id=$1 AND workspace_id=$2 AND lease_token=$3`,
+        [
+          fixture.job.requestId,
+          fixture.job.workspaceId,
+          repeatedClaim.leaseToken,
+        ],
       );
-      const auditsBeforeConflict = auditEvents.length;
       await store.scheduleReconcile(
-        { ...fixture.job, leaseToken: conflictToken },
-        "different-provider-operation",
-        new Date(Date.now() + 60_000),
+        repeatedClaim,
+        "expired-lease-operation",
+        runAt,
       );
-      expect(auditEvents).toHaveLength(auditsBeforeConflict);
+      const unchanged = await db.query<{
+        request_state: string;
+        request_operation: string;
+        attempt_phase: string;
+        attempt_operation: string;
+      }>(
+        `SELECT r.state AS request_state,r.provider_operation_id AS request_operation,
+                a.phase AS attempt_phase,a.remote_operation_id AS attempt_operation
+           FROM planning_requests r JOIN planning_request_attempts a
+             ON a.request_id=r.id AND a.workspace_id=r.workspace_id
+          WHERE r.id=$1 AND r.workspace_id=$2 AND a.id=$3`,
+        [fixture.job.requestId, fixture.job.workspaceId, fixture.job.attemptId],
+      );
+      expect(unchanged.rows[0]).toEqual({
+        request_state: "running",
+        request_operation: operationId,
+        attempt_phase: "unknown",
+        attempt_operation: operationId,
+      });
+      expect(auditEvents).toHaveLength(auditCount);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("rolls back attempt recovery when the request transition fails after its attempt update", async () => {
+    const db = new PGlite();
+    const auditEvents: RelayAuditEvent[] = [];
+    try {
+      await applyMigration(db);
+      const connection = sqlConnection(db);
+      const fixture = await seedRunningSuggestion(connection);
+      await db.exec(`
+        CREATE FUNCTION reject_relay_reconcile_transition() RETURNS trigger AS $$
+        BEGIN
+          IF OLD.state='running' AND NEW.state='failed'
+             AND NEW.error_code='OUTCOME_UNKNOWN' THEN
+            RAISE EXCEPTION 'INJECTED_RECONCILE_REQUEST_TRANSITION_FAILURE';
+          END IF;
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+      `);
+      await db.exec(`
+        CREATE TRIGGER reject_relay_reconcile_transition
+          BEFORE UPDATE ON planning_requests
+          FOR EACH ROW EXECUTE FUNCTION reject_relay_reconcile_transition();
+      `);
+      const store = new PostgresRelayJobStore(
+        testDatabase(connection, auditEvents),
+        async () => "allowed",
+      );
+
+      await expect(
+        store.scheduleReconcile(
+          fixture.job,
+          "provider-operation-rollback",
+          new Date(Date.now() - 1_000),
+        ),
+      ).rejects.toThrow("INJECTED_RECONCILE_REQUEST_TRANSITION_FAILURE");
+
+      const state = await db.query<{
+        request_state: string;
+        request_operation: string | null;
+        request_error: string | null;
+        attempt_phase: string;
+        attempt_operation: string | null;
+        attempt_evidence: string | null;
+      }>(
+        `SELECT r.state AS request_state,r.provider_operation_id AS request_operation,
+                r.error_code AS request_error,a.phase AS attempt_phase,
+                a.remote_operation_id AS attempt_operation,a.safe_evidence AS attempt_evidence
+           FROM planning_requests r JOIN planning_request_attempts a
+             ON a.request_id=r.id AND a.workspace_id=r.workspace_id
+          WHERE r.id=$1 AND r.workspace_id=$2 AND a.id=$3`,
+        [fixture.job.requestId, fixture.job.workspaceId, fixture.job.attemptId],
+      );
+      expect(state.rows[0]).toEqual({
+        request_state: "running",
+        request_operation: null,
+        request_error: null,
+        attempt_phase: "dispatch_possible",
+        attempt_operation: null,
+        attempt_evidence: null,
+      });
+      expect(auditEvents).toHaveLength(0);
+      const auditRows = await db.query(
+        `SELECT id FROM planning_test_audit WHERE target_request_id=$1`,
+        [fixture.job.requestId],
+      );
+      expect(auditRows.rows).toHaveLength(0);
     } finally {
       await db.close();
     }
