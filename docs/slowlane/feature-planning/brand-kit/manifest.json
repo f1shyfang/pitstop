@@ -1,0 +1,61 @@
+{
+  "assignment": "Brand Kit (brand-kit), planning only",
+  "date": "2026-10-26",
+  "timezone": "Australia/Sydney",
+  "author": "/root",
+  "branch": "MichaelF/brand-kit-planning-20261026",
+  "source": {
+    "published_ui_branch": "main",
+    "published_ui_commit": "61486fb99e470f2a72a39458cdc6be040989d7d4",
+    "default_old_template_commit": "eaae7b4b8094db91cfeb40950d5f0081ae82d206",
+    "recovery_commit": "a5c241ceba6356bc995dfdf9f15e3477ca0f8390",
+    "brand_commit": "91e1190b8a2fba9f8f786edbe67cf6d5ba767f54",
+    "brand_runtime_commit": "6ef23b1ccb7881a88ee68d87336e3164ec075e59",
+    "creative_commit": "02b8757b0320bf94a5392846c8d8b42bd92e85c5",
+    "identity_commit": "c302c961427fec38ff9d6ec7c6bf8ffb72294ab7",
+    "planning_commit": "fc38df12f8e94416da28f250dd8c30e0ff82cdc0"
+  },
+  "gates": [
+    {
+      "stage": "PRD",
+      "reviewer": "/root/prd_review",
+      "result": "PASS: zero unresolved findings",
+      "final_report": "reviews/prd-round-3.md"
+    },
+    {
+      "stage": "technical specification",
+      "reviewer": "/root/spec_review",
+      "result": "PASS: zero unresolved findings",
+      "final_report": "reviews/spec-round-5.md"
+    },
+    {
+      "stage": "implementation plan and all-three consistency",
+      "reviewer": "/root/plan_review",
+      "result": "PASS: zero unresolved findings",
+      "final_report": "reviews/plan-round-2.md"
+    }
+  ],
+  "sequence": "PRD closure -> spec closure -> plan findings reopened spec -> spec independent reclosure -> revised plan independent closure",
+  "runtime_tests_executed": false,
+  "implementation_executed": false,
+  "sha256": {
+    "README.md": "c4ea32fdca6422b2ef3205852073f18a308c74fbfd6f37e45a4b64c9d94b6a45",
+    "coverage.md": "8e31e94f0d039c6ba2cd020579efd10b51a8bcc5c7188895d365f5932c1a6a5f",
+    "implementation-plan.md": "c4219d70261624d7c8f642393e26414520bedaabfd6b3b6a03cb86186be163ea",
+    "prd.md": "0a1e178c8d98543a97545644d5afa91db255e9a596516bb1eb1f1318325f9204",
+    "reviews/plan-dispositions.md": "9cdf78e5c7abad717c1a7b574bcd1f8e759568367ed5bc3bd72d6a6b7930de20",
+    "reviews/plan-round-1.md": "7809bcff0b8e7167047dd4a193ec6e60755cd2a862c539457449bda9407a653d",
+    "reviews/plan-round-2.md": "0a2d11c2904a08b57ce548d392bc942430618e97d15d65461c15acbfa5bf0af4",
+    "reviews/prd-dispositions.md": "a676c3bfcfad429b79674a1b3af85b5d351f7923ca2884ad2b71ddf1d41fb4d2",
+    "reviews/prd-round-1.md": "94c6102944a4d747a98bff0b233463c251023f60c2ab21218598cefc2865809a",
+    "reviews/prd-round-2.md": "7aa98edfd709e6980f584e546647f3e89e4b84697bfd2b5ef178f9ba3e5e4037",
+    "reviews/prd-round-3.md": "f18372c3693cf072853c7c15414068faa3d1fb2d4f354d69a03e02f205d23320",
+    "reviews/spec-dispositions.md": "b7d958163c0962685fd22a55d43d95420355af2499daac5682649bb3f6cdccad",
+    "reviews/spec-round-1.md": "c451ebd9993da1ef2b9afa2240611d9f418f06ecefe88695eaa10b53e7333ddc",
+    "reviews/spec-round-2.md": "3bdd2a19efd6a10ecabccd7dd1e53375270fda6e06a25a3485bda87678042b94",
+    "reviews/spec-round-3.md": "2da3e56661f46b869825cd757139d3e6f959e803e5c281884133edb1e3648494",
+    "reviews/spec-round-4.md": "71ee9412eed3d7d22d3cac78ec9b0f4f3a2f0549d7b3945d92e37d8543fdc8d9",
+    "reviews/spec-round-5.md": "351f8d6550d1454f79eb58b5f46739a3a155a8b4094e6f950c93c136e8734288",
+    "tech-spec.md": "5ec56f23ba9ec3263d3fc0cbeebe70d55d721acfe411f3ca6f55c96420de7cd0"
+  }
+}
