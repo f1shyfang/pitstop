@@ -11,6 +11,7 @@ import {
 import {
   acquirePostgresJsReservedSession,
   assertLocalTargetUrl,
+  type CancelableQuery,
   type CanonicalSession,
   type PostgresJsFactory,
 } from "./canonical-driver";
@@ -44,6 +45,49 @@ export const BOOTSTRAP_FIXTURE_PURPOSE =
   "slowlane-metadata-bootstrap-fixture" as const;
 export const BOOTSTRAP_FIXTURE_PLAN_SHA256 =
   "805b87cd5feee28cc88c28460862bde9112ff38e1a0626f4a464592e36413ab2" as const;
+export const BOOTSTRAP_FAULT_TRIAL_PURPOSE =
+  "slowlane-metadata-bootstrap-fault-trial" as const;
+export const BOOTSTRAP_FAULT_TRIAL_PLAN_SHA256 =
+  "a472350129d256f6e5aaa7512bfd98e32da018ba41e77fcbc028c8e1226e3110" as const;
+export const BOOTSTRAP_FAULT_TRIAL_KINDS = [
+  "postgres-statement-timeout",
+  "controller-deadline-cancel",
+  "transport-cancel-unsettled",
+  "transport-rollback-ack-lost",
+] as const;
+export type BootstrapFaultTrialKind =
+  (typeof BOOTSTRAP_FAULT_TRIAL_KINDS)[number];
+const BOOTSTRAP_FAULT_TRIAL_PROFILE = {
+  protocol: 1,
+  checkpoint: "post-bootstrap-profile-validated-before-fixture-mutation",
+  stimulusSql: "SELECT pg_sleep(2)",
+  stimulus: {
+    "postgres-statement-timeout": {
+      serverStatementTimeoutMs: 250,
+      controllerDeadlineMs: 5_000,
+    },
+    "controller-deadline-cancel": {
+      serverStatementTimeoutMs: 5_000,
+      controllerDeadlineMs: 250,
+    },
+    "transport-cancel-unsettled": {
+      serverStatementTimeoutMs: 500,
+      controllerDeadlineMs: 250,
+    },
+    "transport-rollback-ack-lost": {
+      failureLabel: "fixed-post-bootstrap-before-mutation",
+    },
+  },
+  t2Observer: {
+    query: "pg_stat_activity exact target PID and fixed stimulus only",
+    pollMs: 25,
+    deadlineMs: 1_500,
+    postFaultControllerCapture: "not-attempted-T2-observer-trial",
+  },
+} as const;
+export const BOOTSTRAP_FAULT_TRIAL_PROFILE_SHA256 = sha256(
+  stableJson(BOOTSTRAP_FAULT_TRIAL_PROFILE),
+);
 export const BOOTSTRAP_FIXTURE_BASE_COMMIT =
   "2cd585f953f0ece5a73b8095004550f55f396dfd" as const;
 export const BOOTSTRAP_FIXTURE_TARGET = {
@@ -247,6 +291,15 @@ export type BootstrapFixtureGrant = {
     emptyOriginalLedgerSha256: string;
   };
 };
+export type BootstrapFaultTrialGrant = Omit<
+  BootstrapFixtureGrant,
+  "purpose" | "planSha256"
+> & {
+  purpose: typeof BOOTSTRAP_FAULT_TRIAL_PURPOSE;
+  planSha256: typeof BOOTSTRAP_FAULT_TRIAL_PLAN_SHA256;
+  trialKind: BootstrapFaultTrialKind;
+  trialProfileSha256: typeof BOOTSTRAP_FAULT_TRIAL_PROFILE_SHA256;
+};
 
 export type BootstrapFixtureResult = {
   runId: string;
@@ -259,6 +312,21 @@ export type BootstrapFixtureResult = {
   baselineSupplementalSha256: string;
   afterRollbackInventorySha256: string;
   afterRollbackSupplementalSha256: string;
+};
+export type BootstrapFaultTrialResult = {
+  runId: string;
+  outcome: "HOLD";
+  trialKind: BootstrapFaultTrialKind;
+  artifactRoot: string;
+  expectedPredicatePassed: boolean;
+  ddlAcknowledgements: number;
+  outerRollbackAcknowledged: boolean;
+  afterRollbackCaptured: boolean;
+  sessionDiscard: {
+    attempted: boolean;
+    acknowledged: boolean;
+    errorName: string | null;
+  };
 };
 
 type Pin = { path: string; sha256: string };
@@ -286,6 +354,42 @@ type Snapshot = {
   identitySha256: string;
 };
 type Artifact = { path: string; sha256: string; bytes: number };
+type TrialSettlement = {
+  status: "fulfilled" | "rejected";
+  sqlState: string | null;
+  message: string | null;
+};
+type FaultTrialTelemetry = {
+  kind: BootstrapFaultTrialKind;
+  checkpointReached: boolean;
+  checkpointReachedAt: string | null;
+  stimulusDispatched: boolean;
+  stimulusDispatchedAt: string | null;
+  stimulusSettlement: TrialSettlement | null;
+  stimulusSettlementAt: string | null;
+  controllerSettlement: TrialSettlement | null;
+  controllerSettlementAt: string | null;
+  controllerCancelRequested: boolean;
+  controllerCancelRequestedAt: string | null;
+  cancelForwarded: boolean | null;
+  wrapperReleased: boolean;
+  wrapperReleasedAt: string | null;
+  outerRollbackIntercepted: boolean;
+  outerRollbackInterceptedAt: string | null;
+  rollbackServerSettlement: TrialSettlement | null;
+  rollbackServerSettlementAt: string | null;
+  rollbackControllerAcknowledgementWithheld: boolean;
+  rollbackControllerAcknowledgementWithheldAt: string | null;
+  observerReady: boolean;
+  observerReadyAt: string | null;
+  observerActiveQuerySeen: boolean;
+  observerActiveQuerySeenAt: string | null;
+  observerClosed: boolean;
+  observerClosedAt: string | null;
+  postFaultControllerCapture:
+    | "not-attempted-T2-observer-trial"
+    | "normal-capture-path";
+};
 type TxEvent = Record<string, unknown>;
 type FixtureRows = {
   installations: Array<Record<string, unknown>>;
@@ -651,8 +755,85 @@ export function validateBootstrapFixtureGrant(
     digest(value, `target ${name}`);
 }
 
+type GrantValidationContext = Parameters<
+  typeof validateBootstrapFixtureGrant
+>[1];
+
+export function validateBootstrapFaultTrialGrant(
+  value: unknown,
+  input: GrantValidationContext,
+): asserts value is BootstrapFaultTrialGrant {
+  exactKeys(
+    value,
+    [
+      "protocol",
+      "purpose",
+      "issuedBy",
+      "runId",
+      "issuedAt",
+      "expiresAt",
+      "cleanupExpiresAt",
+      "planSha256",
+      "sourceCommit",
+      "sourceFiles",
+      "dependencyCommits",
+      "toolchain",
+      "canonicalInputs",
+      "bootstrapDdlSha256",
+      "controlProfileSha256",
+      "budgets",
+      "target",
+      "trialKind",
+      "trialProfileSha256",
+    ],
+    "bootstrap fault-trial grant",
+  );
+  const grant = value as unknown as BootstrapFaultTrialGrant;
+  if (
+    grant.protocol !== 1 ||
+    grant.purpose !== BOOTSTRAP_FAULT_TRIAL_PURPOSE ||
+    grant.issuedBy !== "root" ||
+    grant.planSha256 !== BOOTSTRAP_FAULT_TRIAL_PLAN_SHA256 ||
+    !BOOTSTRAP_FAULT_TRIAL_KINDS.includes(grant.trialKind) ||
+    grant.trialProfileSha256 !== BOOTSTRAP_FAULT_TRIAL_PROFILE_SHA256
+  )
+    hold("fault-trial purpose, plan, profile or fixed kind differs");
+  const {
+    purpose: _purpose,
+    planSha256: _planSha256,
+    trialKind: _trialKind,
+    trialProfileSha256: _trialProfileSha256,
+    ...shared
+  } = grant;
+  validateBootstrapFixtureGrant(
+    {
+      ...shared,
+      purpose: BOOTSTRAP_FIXTURE_PURPOSE,
+      planSha256: BOOTSTRAP_FIXTURE_PLAN_SHA256,
+    },
+    input,
+  );
+}
+
+function normalizeFaultTrialGrant(
+  grant: BootstrapFaultTrialGrant,
+): BootstrapFixtureGrant {
+  const {
+    purpose: _purpose,
+    planSha256: _planSha256,
+    trialKind: _trialKind,
+    trialProfileSha256: _trialProfileSha256,
+    ...shared
+  } = grant;
+  return {
+    ...shared,
+    purpose: BOOTSTRAP_FIXTURE_PURPOSE,
+    planSha256: BOOTSTRAP_FIXTURE_PLAN_SHA256,
+  };
+}
+
 type GrantFile = {
-  grant: BootstrapFixtureGrant;
+  grant: unknown;
   bytes: string;
   sha256: string;
 };
@@ -717,7 +898,7 @@ async function readPrivateGrant(
   if (`${stableJson(parsed)}\n` !== bytes)
     hold("bootstrap grant bytes are not the exact canonical serialized JSON");
   return {
-    grant: parsed as BootstrapFixtureGrant,
+    grant: parsed,
     bytes,
     sha256: sha256(bytes),
   };
@@ -1033,6 +1214,189 @@ function latchSessionDiscard(session: CanonicalSession): CanonicalSession {
       return originalAttempt;
     },
     cancelCurrent: () => session.cancelCurrent(),
+  };
+}
+
+function settlementRecord(
+  status: "fulfilled" | "rejected",
+  value: unknown,
+): TrialSettlement {
+  const record =
+    value && typeof value === "object"
+      ? (value as Record<string, unknown>)
+      : {};
+  return {
+    status,
+    sqlState:
+      typeof record.code === "string" && /^[A-Z0-9]{5}$/.test(record.code)
+        ? record.code
+        : null,
+    message:
+      value instanceof Error
+        ? value.message.slice(0, 256)
+        : typeof record.message === "string"
+          ? record.message.slice(0, 256)
+          : null,
+  };
+}
+
+function wrapFaultTrialFactory(
+  factory: PostgresJsFactory,
+  telemetry: FaultTrialTelemetry,
+): PostgresJsFactory {
+  return (connectionString, options) => {
+    const root = factory(connectionString, options);
+    let releaseControllerFacing: (() => void) | null = null;
+    return {
+      reserve: async () => {
+        const reserved = await root.reserve();
+        return {
+          release: () => reserved.release(),
+          unsafe(sql, parameters): CancelableQuery {
+            const pending = reserved.unsafe(sql, parameters);
+            if (sql === BOOTSTRAP_FAULT_TRIAL_PROFILE.stimulusSql) {
+              telemetry.stimulusDispatched = true;
+              telemetry.stimulusDispatchedAt = new Date().toISOString();
+              void Promise.resolve(pending).then(
+                (rows) => {
+                  telemetry.stimulusSettlement = settlementRecord(
+                    "fulfilled",
+                    rows,
+                  );
+                  telemetry.stimulusSettlementAt = new Date().toISOString();
+                },
+                (error) => {
+                  telemetry.stimulusSettlement = settlementRecord(
+                    "rejected",
+                    error,
+                  );
+                  telemetry.stimulusSettlementAt = new Date().toISOString();
+                },
+              );
+              if (telemetry.kind === "transport-cancel-unsettled") {
+                const withheld = new Promise<unknown[]>((_resolve, reject) => {
+                  releaseControllerFacing = () =>
+                    reject(
+                      new Error(
+                        "fault-trial controller settlement released after reserved session discard",
+                      ),
+                    );
+                }) as CancelableQuery;
+                Object.defineProperty(withheld, "cancel", {
+                  configurable: false,
+                  enumerable: false,
+                  value: () => {
+                    telemetry.controllerCancelRequested = true;
+                    telemetry.controllerCancelRequestedAt =
+                      new Date().toISOString();
+                    telemetry.cancelForwarded = false;
+                  },
+                });
+                void withheld.then(
+                  (rows) => {
+                    telemetry.controllerSettlement = settlementRecord(
+                      "fulfilled",
+                      rows,
+                    );
+                    telemetry.controllerSettlementAt = new Date().toISOString();
+                  },
+                  (error) => {
+                    telemetry.controllerSettlement = settlementRecord(
+                      "rejected",
+                      error,
+                    );
+                    telemetry.controllerSettlementAt = new Date().toISOString();
+                  },
+                );
+                return withheld;
+              }
+              const observed = Promise.resolve(pending).then(
+                (rows) => rows,
+                (error) => {
+                  throw error;
+                },
+              ) as CancelableQuery;
+              Object.defineProperty(observed, "cancel", {
+                configurable: false,
+                enumerable: false,
+                value: () => {
+                  telemetry.controllerCancelRequested = true;
+                  telemetry.controllerCancelRequestedAt =
+                    new Date().toISOString();
+                  telemetry.cancelForwarded = true;
+                  pending.cancel?.();
+                },
+              });
+              void observed.then(
+                (rows) => {
+                  telemetry.controllerSettlement = settlementRecord(
+                    "fulfilled",
+                    rows,
+                  );
+                  telemetry.controllerSettlementAt = new Date().toISOString();
+                },
+                (error) => {
+                  telemetry.controllerSettlement = settlementRecord(
+                    "rejected",
+                    error,
+                  );
+                  telemetry.controllerSettlementAt = new Date().toISOString();
+                },
+              );
+              return observed;
+            }
+            if (
+              telemetry.kind === "transport-rollback-ack-lost" &&
+              telemetry.checkpointReached &&
+              sql === "ROLLBACK" &&
+              !telemetry.outerRollbackIntercepted
+            ) {
+              telemetry.outerRollbackIntercepted = true;
+              telemetry.outerRollbackInterceptedAt = new Date().toISOString();
+              const withheldAck = Promise.resolve(pending).then(
+                (rows) => {
+                  telemetry.rollbackServerSettlement = settlementRecord(
+                    "fulfilled",
+                    rows,
+                  );
+                  telemetry.rollbackServerSettlementAt =
+                    new Date().toISOString();
+                  telemetry.rollbackControllerAcknowledgementWithheld = true;
+                  telemetry.rollbackControllerAcknowledgementWithheldAt =
+                    new Date().toISOString();
+                  throw new Error(
+                    "fault-trial outer ROLLBACK acknowledgement withheld",
+                  );
+                },
+                (error) => {
+                  telemetry.rollbackServerSettlement = settlementRecord(
+                    "rejected",
+                    error,
+                  );
+                  telemetry.rollbackServerSettlementAt =
+                    new Date().toISOString();
+                  throw error;
+                },
+              ) as CancelableQuery;
+              void withheldAck.catch(() => undefined);
+              return withheldAck;
+            }
+            return pending;
+          },
+        };
+      },
+      end: async (endOptions) => {
+        try {
+          await root.end(endOptions);
+        } finally {
+          if (telemetry.kind === "transport-cancel-unsettled") {
+            releaseControllerFacing?.();
+            telemetry.wrapperReleased = true;
+            telemetry.wrapperReleasedAt = new Date().toISOString();
+          }
+        }
+      },
+    };
   };
 }
 
@@ -3296,13 +3660,249 @@ export function bootstrapFixtureGrantPath(
   );
 }
 
-export async function runCanonicalBootstrapFixture(input: {
+const FAULT_TRIAL_ACTIVITY_SQL = `
+  SELECT pid::text AS pid, query, state, backend_start::text AS backend_start,
+         query_start::text AS query_start
+    FROM pg_stat_activity
+   WHERE datid = (SELECT oid FROM pg_database WHERE datname = current_database())
+     AND pid = $1::integer AND state = 'active'
+   ORDER BY pid
+`;
+
+type FaultTrialObserver = {
+  pollFixedStimulus(deadlineAt: number): Promise<boolean>;
+  close(deadlineAt: number): Promise<void>;
+};
+
+async function boundedObserverQuery<T>(
+  operation: Promise<T>,
+  deadlineAt: number,
+  label: string,
+): Promise<T> {
+  void operation.catch(() => undefined);
+  const remaining = Math.floor(deadlineAt - performance.now());
+  if (remaining <= 0) throw new Error(`${label} deadline expired`);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`${label} exceeded its finite deadline`)),
+          remaining,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function acquireFaultTrialObserver(input: {
+  factory: PostgresJsFactory;
+  connectionString: string;
+  grant: BootstrapFixtureGrant;
+  backendPid: number;
+  workDeadlineAt: number;
+}): Promise<FaultTrialObserver> {
+  let root: ReturnType<PostgresJsFactory> | null = null;
+  let reserved: Awaited<
+    ReturnType<ReturnType<PostgresJsFactory>["reserve"]>
+  > | null = null;
+  let open = false;
+  try {
+    assertDeadline(
+      input.workDeadlineAt,
+      () => performance.now(),
+      "T2 observer acquisition",
+    );
+    assertLocalTargetUrl({
+      connectionString: input.connectionString,
+      role: BOOTSTRAP_FIXTURE_TARGET.role,
+      databaseName: BOOTSTRAP_FIXTURE_TARGET.databaseName,
+      host: `${BOOTSTRAP_FIXTURE_TARGET.clientHost}:${BOOTSTRAP_FIXTURE_TARGET.clientPort}`,
+    });
+    root = input.factory(input.connectionString, {
+      max: 1,
+      connect_timeout: Math.max(
+        1,
+        Math.min(
+          3,
+          Math.floor((input.workDeadlineAt - performance.now()) / 1_000),
+        ),
+      ),
+    });
+    reserved = await boundedObserverQuery(
+      Promise.resolve().then(() => root?.reserve() as Promise<never>),
+      input.workDeadlineAt,
+      "T2 observer reservation",
+    );
+    const query = (sql: string, parameters?: readonly unknown[]) =>
+      reserved?.unsafe(sql, parameters) as CancelableQuery;
+    const setupDeadline = Math.min(
+      input.workDeadlineAt,
+      performance.now() + 3_000,
+    );
+    await boundedObserverQuery(
+      Promise.resolve(query("BEGIN READ ONLY")),
+      setupDeadline,
+      "T2 observer read-only begin",
+    );
+    await boundedObserverQuery(
+      Promise.resolve(
+        query(
+          "SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)",
+          ["500ms", "1000ms"],
+        ),
+      ),
+      setupDeadline,
+      "T2 observer query bounds",
+    );
+    const identity = await boundedObserverQuery(
+      Promise.resolve(
+        query(`
+          SELECT d.oid::text AS database_oid, current_database() AS database_name,
+                 session_user AS session_user, current_user AS role,
+                 pg_get_userbyid(d.datdba) AS database_owner,
+                 inet_server_addr()::text AS server_address,
+                 inet_server_port() AS server_port,
+                 current_setting('server_version_num') AS server_version_num,
+                 pg_postmaster_start_time()::text AS postmaster_start
+            FROM pg_database d WHERE d.datname = current_database()
+        `),
+      ),
+      setupDeadline,
+      "T2 observer target identity",
+    );
+    const row = identity[0];
+    if (
+      !row ||
+      row.database_oid !== input.grant.target.databaseOid ||
+      row.database_name !== input.grant.target.databaseName ||
+      row.session_user !== input.grant.target.role ||
+      row.role !== input.grant.target.role ||
+      row.database_owner !== input.grant.target.databaseOwner ||
+      row.server_address !== input.grant.target.serverAddress ||
+      row.server_port !== input.grant.target.serverPort ||
+      row.server_version_num !== input.grant.target.serverVersionNum ||
+      row.postmaster_start !== input.grant.target.postmasterStart
+    )
+      throw new Error("T2 observer connected to a different attested target");
+    open = true;
+    return {
+      async pollFixedStimulus(deadlineAt) {
+        const stopAt = Math.min(
+          deadlineAt,
+          performance.now() +
+            BOOTSTRAP_FAULT_TRIAL_PROFILE.t2Observer.deadlineMs,
+        );
+        while (performance.now() < stopAt) {
+          const rows = await boundedObserverQuery(
+            Promise.resolve(
+              query(FAULT_TRIAL_ACTIVITY_SQL, [input.backendPid]),
+            ),
+            Math.min(stopAt, performance.now() + 500),
+            "T2 observer activity query",
+          );
+          if (
+            rows.length === 1 &&
+            Number(rows[0]?.pid) === input.backendPid &&
+            rows[0]?.state === "active" &&
+            typeof rows[0]?.query === "string" &&
+            rows[0].query.trim() === BOOTSTRAP_FAULT_TRIAL_PROFILE.stimulusSql
+          )
+            return true;
+          await new Promise((resolvePromise) =>
+            setTimeout(
+              resolvePromise,
+              Math.min(
+                BOOTSTRAP_FAULT_TRIAL_PROFILE.t2Observer.pollMs,
+                Math.max(1, stopAt - performance.now()),
+              ),
+            ),
+          );
+        }
+        return false;
+      },
+      async close(deadlineAt) {
+        if (!open || !root || !reserved)
+          throw new Error("T2 observer close requested before acquisition");
+        const rollback = Promise.resolve(query("ROLLBACK"));
+        await boundedObserverQuery(
+          rollback,
+          deadlineAt,
+          "T2 observer rollback",
+        );
+        const shutdown = root.end({ timeout: 0 });
+        await boundedObserverQuery(
+          shutdown,
+          deadlineAt,
+          "T2 observer shutdown acknowledgement",
+        );
+        open = false;
+      },
+    };
+  } catch (error) {
+    if (root) {
+      const shutdown = Promise.resolve(root.end({ timeout: 0 }));
+      void shutdown.catch(() => undefined);
+      const cleanupStarted = performance.now();
+      const cleanupDeadline =
+        cleanupStarted +
+        Math.max(
+          0,
+          Math.min(
+            1_000,
+            input.grant.budgets.cleanupMs,
+            Date.parse(input.grant.cleanupExpiresAt) - Date.now(),
+          ),
+        );
+      try {
+        await boundedObserverQuery(
+          shutdown,
+          cleanupDeadline,
+          "T2 observer acquisition cleanup",
+        );
+      } catch {
+        throw new Error(
+          `T2 observer acquisition failed and shutdown acknowledgement is uncertain: ${errorName(error)}`,
+        );
+      }
+    }
+    throw error;
+  }
+}
+
+type BootstrapFixtureInput = {
   repoRoot: string;
   webRoot: string;
   runId: string;
   connectionString: string;
   factory: PostgresJsFactory;
-}): Promise<BootstrapFixtureResult> {
+};
+
+export function runCanonicalBootstrapFixture(
+  input: BootstrapFixtureInput,
+): Promise<BootstrapFixtureResult> {
+  return runBootstrapFixtureCore(
+    input,
+    false,
+  ) as Promise<BootstrapFixtureResult>;
+}
+
+export function runCanonicalBootstrapFaultTrial(
+  input: BootstrapFixtureInput,
+): Promise<BootstrapFaultTrialResult> {
+  return runBootstrapFixtureCore(
+    input,
+    true,
+  ) as Promise<BootstrapFaultTrialResult>;
+}
+
+async function runBootstrapFixtureCore(
+  input: BootstrapFixtureInput,
+  faultTrialMode: boolean,
+): Promise<BootstrapFixtureResult | BootstrapFaultTrialResult> {
   const clock = () => performance.now();
   const wallClock = () => Date.now();
   const workStartedAt = clock();
@@ -3312,20 +3912,63 @@ export async function runCanonicalBootstrapFixture(input: {
   const sourceCommit = requireCleanSource(input.repoRoot);
   const sourcePins = sourceObservation(input.repoRoot, sourceCommit);
   const currentToolchain = await installedToolVersions(input.webRoot);
-  validateBootstrapFixtureGrant(grantFile.grant, {
+  const validationContext = {
     now: wallClock(),
     currentSourceCommit: sourceCommit,
     currentSourceFiles: sourcePins.sourceFiles,
     currentDependencyFiles: sourcePins.dependencyFiles,
     currentToolchain,
-  });
+  } satisfies GrantValidationContext;
+  let faultGrant: BootstrapFaultTrialGrant | null = null;
+  if (faultTrialMode) {
+    validateBootstrapFaultTrialGrant(grantFile.grant, validationContext);
+    faultGrant = grantFile.grant;
+  } else validateBootstrapFixtureGrant(grantFile.grant, validationContext);
   assertLocalTargetUrl({
     connectionString: input.connectionString,
     role: BOOTSTRAP_FIXTURE_TARGET.role,
     databaseName: BOOTSTRAP_FIXTURE_TARGET.databaseName,
     host: `${BOOTSTRAP_FIXTURE_TARGET.clientHost}:${BOOTSTRAP_FIXTURE_TARGET.clientPort}`,
   });
-  const grant = grantFile.grant;
+  const grant = faultGrant
+    ? normalizeFaultTrialGrant(faultGrant)
+    : (grantFile.grant as BootstrapFixtureGrant);
+  const faultTelemetry: FaultTrialTelemetry | null = faultGrant
+    ? {
+        kind: faultGrant.trialKind,
+        checkpointReached: false,
+        checkpointReachedAt: null,
+        stimulusDispatched: false,
+        stimulusDispatchedAt: null,
+        stimulusSettlement: null,
+        stimulusSettlementAt: null,
+        controllerSettlement: null,
+        controllerSettlementAt: null,
+        controllerCancelRequested: false,
+        controllerCancelRequestedAt: null,
+        cancelForwarded: null,
+        wrapperReleased: false,
+        wrapperReleasedAt: null,
+        outerRollbackIntercepted: false,
+        outerRollbackInterceptedAt: null,
+        rollbackServerSettlement: null,
+        rollbackServerSettlementAt: null,
+        rollbackControllerAcknowledgementWithheld: false,
+        rollbackControllerAcknowledgementWithheldAt: null,
+        observerReady: false,
+        observerReadyAt: null,
+        observerActiveQuerySeen: false,
+        observerActiveQuerySeenAt: null,
+        observerClosed: false,
+        observerClosedAt: null,
+        postFaultControllerCapture:
+          faultGrant.trialKind === "controller-deadline-cancel"
+            ? "not-attempted-T2-observer-trial"
+            : "normal-capture-path",
+      }
+    : null;
+  let faultObserver: FaultTrialObserver | null = null;
+  let expectedFaultPredicatePassed = false;
   const overallDeadlineAt = Math.min(
     workStartedAt + grant.budgets.overallMs,
     workStartedAt + Math.max(0, Date.parse(grant.expiresAt) - wallClock()),
@@ -3388,9 +4031,10 @@ export async function runCanonicalBootstrapFixture(input: {
       "inputs.json",
       {
         evidenceClassification: "observed-unreviewed",
-        purpose: BOOTSTRAP_FIXTURE_PURPOSE,
+        purpose: faultGrant?.purpose ?? BOOTSTRAP_FIXTURE_PURPOSE,
         runId,
-        planSha256: BOOTSTRAP_FIXTURE_PLAN_SHA256,
+        planSha256: faultGrant?.planSha256 ?? BOOTSTRAP_FIXTURE_PLAN_SHA256,
+        bootstrapFixturePlanSha256: BOOTSTRAP_FIXTURE_PLAN_SHA256,
         sourceCommit,
         sourceFiles: sourcePins.sourceFiles,
         dependencyCommits: grant.dependencyCommits,
@@ -3408,6 +4052,14 @@ export async function runCanonicalBootstrapFixture(input: {
           }),
         ),
         controlProfileSha256: grant.controlProfileSha256,
+        faultTrial: faultGrant
+          ? {
+              trialKind: faultGrant.trialKind,
+              trialProfileSha256: faultGrant.trialProfileSha256,
+              trialPlanSha256: faultGrant.planSha256,
+              noCanonicalExecutionClaim: true,
+            }
+          : null,
         rootEmptyBaselinePrerequisite: {
           binding: "separate-root-read-only-capture-before-execution-grant",
           inventorySha256: grant.target.emptyInventorySha256,
@@ -3479,7 +4131,9 @@ export async function runCanonicalBootstrapFixture(input: {
       connectTimeoutMs,
       cleanupMs: acquisitionCleanupMs,
       verifiedPackageVersion: currentToolchain.postgresJs,
-      factory: input.factory,
+      factory: faultTelemetry
+        ? wrapFaultTrialFactory(input.factory, faultTelemetry)
+        : input.factory,
     });
     session = latchSessionDiscard(session);
     controller = new RollbackController(session, grant, clock, wallClock);
@@ -3648,6 +4302,106 @@ export async function runCanonicalBootstrapFixture(input: {
       bootstrapCaptureDeadline,
     );
     progress.bootstrapCaptured = true;
+
+    if (faultGrant && faultTelemetry) {
+      faultTelemetry.checkpointReached = true;
+      faultTelemetry.checkpointReachedAt = new Date(wallClock()).toISOString();
+      phase = `fault-trial-${faultGrant.trialKind}`;
+      await append(
+        "trial/checkpoint.json",
+        {
+          evidenceClassification: "observed-unreviewed",
+          trialKind: faultGrant.trialKind,
+          trialProfileSha256: faultGrant.trialProfileSha256,
+          ddlAcknowledgements: progress.ddlAcknowledgements,
+          bootstrapInventorySha256: bootstrapSnapshot.inventorySha256,
+          bootstrapSupplementalSha256: bootstrapSnapshot.supplementalSha256,
+          bootstrapOriginalLedgerSha256: bootstrapSnapshot.originalLedgerSha256,
+          originalLedgerSha256: bootstrapSnapshot.originalLedgerSha256,
+          backendPid,
+          noFixtureRowsOrControlsDispatched: true,
+        },
+        bootstrapCaptureDeadline,
+      );
+      if (faultGrant.trialKind === "transport-rollback-ack-lost")
+        throw new Error("fixed-post-bootstrap-before-mutation");
+
+      const serverTimeoutMs =
+        faultGrant.trialKind === "postgres-statement-timeout"
+          ? 250
+          : faultGrant.trialKind === "controller-deadline-cancel"
+            ? 5_000
+            : 500;
+      const controllerDeadlineMs =
+        faultGrant.trialKind === "postgres-statement-timeout" ? 5_000 : 250;
+      await controller.query(
+        "SELECT set_config('statement_timeout', $1, true)",
+        [`${serverTimeoutMs}ms`],
+        Math.min(overallDeadlineAt, clock() + grant.budgets.controlMs),
+        "fixed-fault-trial-statement-timeout",
+      );
+      if (faultGrant.trialKind === "controller-deadline-cancel") {
+        faultObserver = await acquireFaultTrialObserver({
+          factory: input.factory,
+          connectionString: input.connectionString,
+          grant,
+          backendPid,
+          workDeadlineAt: overallDeadlineAt,
+        });
+        faultTelemetry.observerReady = true;
+        faultTelemetry.observerReadyAt = new Date(wallClock()).toISOString();
+      }
+      const activeObservation =
+        faultObserver?.pollFixedStimulus(overallDeadlineAt) ?? null;
+      const stimulus = controller.query(
+        BOOTSTRAP_FAULT_TRIAL_PROFILE.stimulusSql,
+        [],
+        Math.min(overallDeadlineAt, clock() + controllerDeadlineMs),
+        "fixed-fault-trial-stimulus",
+      );
+      let stimulusError: unknown = null;
+      try {
+        await stimulus;
+      } catch (error) {
+        stimulusError = error;
+      }
+      if (activeObservation) {
+        faultTelemetry.observerActiveQuerySeen = await activeObservation;
+        if (faultTelemetry.observerActiveQuerySeen)
+          faultTelemetry.observerActiveQuerySeenAt = new Date(
+            wallClock(),
+          ).toISOString();
+      }
+      if (faultGrant.trialKind === "postgres-statement-timeout") {
+        const observed = sanitizedSqlError(stimulusError);
+        if (
+          observed.code !== "57014" ||
+          !observed.message?.toLowerCase().includes("statement timeout")
+        )
+          hold("T1 did not observe the exact PostgreSQL statement timeout");
+      } else if (faultGrant.trialKind === "controller-deadline-cancel") {
+        if (
+          !stimulusError ||
+          !faultTelemetry.controllerCancelRequested ||
+          !faultTelemetry.cancelForwarded ||
+          !faultTelemetry.observerActiveQuerySeen
+        )
+          hold(
+            "T2 controller cancellation, forwarded cancel or active-query observation is incomplete",
+          );
+      } else if (faultGrant.trialKind === "transport-cancel-unsettled") {
+        if (
+          !stimulusError ||
+          !faultTelemetry.controllerCancelRequested ||
+          faultTelemetry.cancelForwarded !== false
+        )
+          hold("T3 explicit cancellation suppression was not observed");
+      }
+      throw (
+        stimulusError ??
+        new Error(`fixed fault trial stimulus reached: ${faultGrant.trialKind}`)
+      );
+    }
 
     phase = "fixture-row-inserts";
     const controlDeadline = clockLimit(grant.budgets.controlMs);
@@ -3820,6 +4574,7 @@ export async function runCanonicalBootstrapFixture(input: {
       bootstrapStarted &&
       progress.outerRollbackAcknowledged &&
       !progress.afterRollbackCaptured &&
+      faultTelemetry?.kind !== "controller-deadline-cancel" &&
       controller.currentState === "rolled-back" &&
       readers
     ) {
@@ -3878,6 +4633,17 @@ export async function runCanonicalBootstrapFixture(input: {
       cleanupFailure ??= error;
     }
   }
+  if (faultObserver) {
+    try {
+      await faultObserver.close(cleanupDeadlineAt);
+      if (faultTelemetry) {
+        faultTelemetry.observerClosed = true;
+        faultTelemetry.observerClosedAt = new Date(wallClock()).toISOString();
+      }
+    } catch (error) {
+      cleanupFailure ??= error;
+    }
+  }
 
   if (
     terminalFailure ||
@@ -3887,7 +4653,7 @@ export async function runCanonicalBootstrapFixture(input: {
   ) {
     const failure = {
       evidenceClassification: "HOLD",
-      purpose: BOOTSTRAP_FIXTURE_PURPOSE,
+      purpose: faultGrant?.purpose ?? BOOTSTRAP_FIXTURE_PURPOSE,
       runId,
       phase,
       completedDdlStatements: progress.ddlAcknowledgements,
@@ -3911,23 +4677,154 @@ export async function runCanonicalBootstrapFixture(input: {
       reviewed: false,
       rootRatified: false,
       noCanonicalExecutionClaim: true,
+      faultTrial: faultTelemetry,
     };
     let artifactFailure: unknown = null;
+    let terminalAttempt: Record<string, unknown> | null = null;
     try {
       await append("failure.json", failure, cleanupDeadlineAt);
-      await append(
-        "attempt.json",
-        {
-          ...failure,
-          outcome: "HOLD",
-          finalInventorySha256: finalSnapshot?.inventorySha256 ?? null,
-          finalSupplementalSha256: finalSnapshot?.supplementalSha256 ?? null,
-        },
-        cleanupDeadlineAt,
-      );
+      terminalAttempt = {
+        ...failure,
+        outcome: "HOLD",
+        finalInventorySha256: finalSnapshot?.inventorySha256 ?? null,
+        finalSupplementalSha256: finalSnapshot?.supplementalSha256 ?? null,
+        artifacts: artifacts.map((artifact) => ({ ...artifact })),
+      };
+      await append("attempt.json", terminalAttempt, cleanupDeadlineAt);
+      if (faultGrant && faultTelemetry) {
+        const sqlError = sanitizedSqlError(terminalFailure);
+        const discard = controller?.discardStatus ?? {
+          attempted: false,
+          acknowledged: false,
+          errorName: null,
+        };
+        expectedFaultPredicatePassed =
+          progress.ddlAcknowledgements === INSTALLER_BOOTSTRAP_DDL.length &&
+          progress.bootstrapCaptured &&
+          discard.acknowledged &&
+          (faultGrant.trialKind === "postgres-statement-timeout"
+            ? sqlError.code === "57014" &&
+              Boolean(
+                sqlError.message?.toLowerCase().includes("statement timeout"),
+              ) &&
+              progress.outerRollbackAcknowledged &&
+              progress.afterRollbackCaptured
+            : faultGrant.trialKind === "controller-deadline-cancel"
+              ? faultTelemetry.controllerCancelRequested &&
+                faultTelemetry.cancelForwarded === true &&
+                faultTelemetry.controllerSettlement?.status === "rejected" &&
+                faultTelemetry.controllerSettlement.sqlState === "57014" &&
+                faultTelemetry.observerReady &&
+                faultTelemetry.observerActiveQuerySeen &&
+                faultTelemetry.observerClosed &&
+                progress.outerRollbackAcknowledged &&
+                !progress.afterRollbackCaptured
+              : faultGrant.trialKind === "transport-cancel-unsettled"
+                ? faultTelemetry.controllerCancelRequested &&
+                  faultTelemetry.cancelForwarded === false &&
+                  faultTelemetry.stimulusSettlement?.status === "rejected" &&
+                  faultTelemetry.stimulusSettlement.sqlState === "57014" &&
+                  faultTelemetry.wrapperReleased &&
+                  !progress.outerRollbackAcknowledged &&
+                  !progress.afterRollbackCaptured
+                : faultTelemetry.outerRollbackIntercepted &&
+                  faultTelemetry.rollbackServerSettlement?.status ===
+                    "fulfilled" &&
+                  faultTelemetry.rollbackControllerAcknowledgementWithheld &&
+                  !progress.outerRollbackAcknowledged &&
+                  !progress.afterRollbackCaptured);
+        const trialReceipt = {
+          evidenceClassification: expectedFaultPredicatePassed
+            ? "observed-unreviewed"
+            : "HOLD",
+          purpose: BOOTSTRAP_FAULT_TRIAL_PURPOSE,
+          trialKind: faultGrant.trialKind,
+          trialPlanSha256: faultGrant.planSha256,
+          trialProfileSha256: faultGrant.trialProfileSha256,
+          stimulusSqlSha256:
+            faultGrant.trialKind === "transport-rollback-ack-lost"
+              ? null
+              : sha256(BOOTSTRAP_FAULT_TRIAL_PROFILE.stimulusSql),
+          fixedFailureLabel:
+            faultGrant.trialKind === "transport-rollback-ack-lost"
+              ? "fixed-post-bootstrap-before-mutation"
+              : null,
+          checkpointReached: faultTelemetry.checkpointReached,
+          ddlAcknowledgements: progress.ddlAcknowledgements,
+          controllerOutcome: {
+            phase,
+            terminalErrorName: errorName(terminalFailure),
+            terminalSqlError: sqlError,
+            transactionEvents: controller?.events ?? [],
+            outerRollbackAcknowledged: progress.outerRollbackAcknowledged,
+            afterRollbackCaptured: progress.afterRollbackCaptured,
+            baselineInventorySha256: baselineSnapshot?.inventorySha256 ?? null,
+            baselineSupplementalSha256:
+              baselineSnapshot?.supplementalSha256 ?? null,
+            baselineOriginalLedgerSha256:
+              baselineSnapshot?.originalLedgerSha256 ?? null,
+            afterRollbackInventorySha256:
+              finalSnapshot?.inventorySha256 ?? null,
+            afterRollbackSupplementalSha256:
+              finalSnapshot?.supplementalSha256 ?? null,
+            afterRollbackOriginalLedgerSha256:
+              finalSnapshot?.originalLedgerSha256 ?? null,
+            afterRollbackHashesMatchGrantedEmptyBaseline:
+              progress.afterRollbackCaptured
+                ? finalSnapshot?.inventorySha256 ===
+                    grant.target.emptyInventorySha256 &&
+                  finalSnapshot?.supplementalSha256 ===
+                    grant.target.emptySupplementalSha256 &&
+                  finalSnapshot?.originalLedgerSha256 ===
+                    grant.target.emptyOriginalLedgerSha256
+                : null,
+            postFaultControllerCapture:
+              faultTelemetry.postFaultControllerCapture,
+            sessionDiscard: discard,
+          },
+          nativeObservations: faultTelemetry,
+          expectedPredicatePassed: expectedFaultPredicatePassed,
+          independentInspection: "separate-root-receipt-required",
+          reviewed: false,
+          rootRatified: false,
+          metadataAdmission: false,
+          noCanonicalExecutionClaim: true,
+        };
+        await append("trial/receipt.json", trialReceipt, cleanupDeadlineAt);
+        await append(
+          "trial/index.json",
+          {
+            evidenceClassification: "observed-unreviewed",
+            includesIndexItself: false,
+            trialKind: faultGrant.trialKind,
+            files: artifacts.map((artifact) => ({ ...artifact })),
+            terminalSha256: sha256(stableJson(terminalAttempt)),
+            expectedPredicatePassed: expectedFaultPredicatePassed,
+            reviewed: false,
+            rootRatified: false,
+          },
+          cleanupDeadlineAt,
+        );
+      }
     } catch (error) {
       artifactFailure = error;
     }
+    if (faultGrant && faultTelemetry && !artifactFailure)
+      return {
+        runId,
+        outcome: "HOLD",
+        trialKind: faultGrant.trialKind,
+        artifactRoot,
+        expectedPredicatePassed: expectedFaultPredicatePassed,
+        ddlAcknowledgements: progress.ddlAcknowledgements,
+        outerRollbackAcknowledged: progress.outerRollbackAcknowledged,
+        afterRollbackCaptured: progress.afterRollbackCaptured,
+        sessionDiscard: controller?.discardStatus ?? {
+          attempted: false,
+          acknowledged: false,
+          errorName: null,
+        },
+      };
     if (artifactFailure)
       hold(
         `fixture HOLD at ${phase}; cleanup/artifact failure: ${errorName(artifactFailure)}`,

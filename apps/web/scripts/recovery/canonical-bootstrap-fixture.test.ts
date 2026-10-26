@@ -15,6 +15,10 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import {
+  BOOTSTRAP_FAULT_TRIAL_KINDS,
+  BOOTSTRAP_FAULT_TRIAL_PLAN_SHA256,
+  BOOTSTRAP_FAULT_TRIAL_PROFILE_SHA256,
+  BOOTSTRAP_FAULT_TRIAL_PURPOSE,
   BOOTSTRAP_FIXTURE_BASE_COMMIT,
   BOOTSTRAP_FIXTURE_BUDGET_CAPS,
   BOOTSTRAP_FIXTURE_CONTROL_PROFILE_SHA256,
@@ -22,12 +26,17 @@ import {
   BOOTSTRAP_FIXTURE_PURPOSE,
   BOOTSTRAP_FIXTURE_SOURCE_PATHS,
   BOOTSTRAP_FIXTURE_TARGET,
+  type BootstrapFaultTrialKind,
   type BootstrapFixtureGrant,
   expectAppendOnlyError,
   fixtureOnlyRows,
+  validateBootstrapFaultTrialGrant,
   validateBootstrapFixtureGrant,
 } from "./canonical-bootstrap-fixture";
-import { assertLocalTargetUrl } from "./canonical-driver";
+import {
+  assertLocalTargetUrl,
+  type PostgresJsFactory,
+} from "./canonical-driver";
 import { INSTALLER_BOOTSTRAP_DDL } from "./canonical-installer";
 import { stableJson } from "./canonical-protocol";
 import { writeReferenceArtifactOnce } from "./canonical-reference-fixture";
@@ -795,6 +804,7 @@ function syntheticInternalTriggerConstraintEvidence(
 }
 
 type FakeScenario = {
+  faultTrialKind?: BootstrapFaultTrialKind;
   baselineDrift?: boolean;
   mutationCode?: string;
   expireWorkAfterMutation?: boolean;
@@ -862,6 +872,9 @@ function fakeSession(
     driverRootClosed: false,
     acquisitionConnectTimeoutMs: 0,
     acquisitionCleanupMs: 0,
+    fixedStimulusActive: false,
+    observerDiscarded: false,
+    pendingStimulusReject: null as ((error: Error) => void) | null,
   };
   const query = (sql: string, parameters: readonly unknown[] = []) => {
     state.queries.push(sql);
@@ -869,7 +882,11 @@ function fakeSession(
     state.maxActive = Math.max(state.maxActive, state.active);
     const complete = async () => {
       try {
-        if (state.aborted && !/^ROLLBACK(?: TO SAVEPOINT)?\b/i.test(sql)) {
+        if (
+          state.aborted &&
+          !/^ROLLBACK(?: TO SAVEPOINT)?\b/i.test(sql) &&
+          !sql.includes("pid = $1::integer")
+        ) {
           state.queriesAttemptedInAbortedTransaction.push(sql);
           const error = Object.assign(
             new Error("current transaction is aborted"),
@@ -905,7 +922,23 @@ function fakeSession(
             },
           ];
         }
-        if (sql.includes("FROM pg_stat_activity")) return [];
+        if (sql.includes("FROM pg_stat_activity")) {
+          if (
+            sql.includes("pid = $1::integer") &&
+            sql.includes("state = 'active'") &&
+            state.fixedStimulusActive
+          )
+            return [
+              {
+                pid: String(state.pid),
+                query: "SELECT pg_sleep(2)",
+                state: "active",
+                backend_start: "2026-10-26T20:00:00.000Z",
+                query_start: "2026-10-26T20:00:00.000Z",
+              },
+            ];
+          return [];
+        }
         if (sql.includes("FROM pg_trigger t"))
           return syntheticInternalTriggerConstraintEvidence(
             state.bootstrap,
@@ -1052,6 +1085,48 @@ function fakeSession(
         state.active -= 1;
       });
     }
+    if (
+      sql === "SELECT pg_sleep(2)" &&
+      scenario.faultTrialKind &&
+      scenario.faultTrialKind !== "transport-rollback-ack-lost"
+    ) {
+      const stimulus = new Promise<Array<Record<string, unknown>>>(
+        (_resolvePromise, rejectPromise) => {
+          state.fixedStimulusActive = true;
+          if (scenario.faultTrialKind === "postgres-statement-timeout") {
+            queueMicrotask(() => {
+              state.aborted = true;
+              rejectPromise(
+                Object.assign(
+                  new Error("canceling statement due to statement timeout"),
+                  { code: "57014" },
+                ),
+              );
+            });
+          } else if (scenario.faultTrialKind === "controller-deadline-cancel") {
+            state.pendingStimulusReject = (error) => {
+              state.aborted = true;
+              rejectPromise(error);
+            };
+          } else {
+            setTimeout(() => {
+              state.aborted = true;
+              rejectPromise(
+                Object.assign(
+                  new Error("canceling statement due to statement timeout"),
+                  { code: "57014" },
+                ),
+              );
+            }, 500);
+          }
+        },
+      );
+      return stimulus.finally(() => {
+        state.fixedStimulusActive = false;
+        state.pendingStimulusReject = null;
+        state.active -= 1;
+      });
+    }
     return complete().finally(() => {
       state.active -= 1;
     });
@@ -1147,6 +1222,38 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
       }
     },
   );
+  let syntheticClientId = 0;
+  const syntheticFactory: PostgresJsFactory = () => {
+    const clientId = ++syntheticClientId;
+    return {
+      reserve: async () => ({
+        unsafe(sql, parameters) {
+          const pending = fake.session.query(sql, parameters) as never;
+          if (
+            sql === "SELECT pg_sleep(2)" &&
+            scenario.faultTrialKind === "controller-deadline-cancel"
+          )
+            Object.defineProperty(pending, "cancel", {
+              value: () =>
+                fake.state.pendingStimulusReject?.(
+                  Object.assign(
+                    new Error("canceling statement due to user request"),
+                    { code: "57014" },
+                  ),
+                ),
+            });
+          return pending;
+        },
+        release: async () => undefined,
+      }),
+      end: async () => {
+        if (clientId === 1) {
+          fake.state.driverEndCalls += 1;
+          fake.state.discarded = true;
+        } else fake.state.observerDiscarded = true;
+      },
+    };
+  };
   const baseline = syntheticCatalog(false, false, scenario.baselineDrift);
   const baselineOriginalHash = sha256(stableJson(EMPTY_LEDGER));
   const artifacts = new Map<string, string>();
@@ -1205,8 +1312,17 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
     grant.target.emptyOriginalLedgerSha256 = baselineOriginalHash;
     if (scenario.statementMsOverride)
       grant.budgets.statementMs = scenario.statementMsOverride;
+    const storedGrant = scenario.faultTrialKind
+      ? {
+          ...grant,
+          purpose: BOOTSTRAP_FAULT_TRIAL_PURPOSE,
+          planSha256: BOOTSTRAP_FAULT_TRIAL_PLAN_SHA256,
+          trialKind: scenario.faultTrialKind,
+          trialProfileSha256: BOOTSTRAP_FAULT_TRIAL_PROFILE_SHA256,
+        }
+      : grant;
     const grantPath = resolve(grantRoot, `${grantRunId}.json`);
-    await writeFile(grantPath, `${stableJson(grant)}\n`, { mode: 0o600 });
+    await writeFile(grantPath, `${stableJson(storedGrant)}\n`, { mode: 0o600 });
     await chmod(grantPath, 0o600);
 
     vi.resetModules();
@@ -1258,10 +1374,12 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
         ) => {
           fake.state.acquisitionConnectTimeoutMs = options.connectTimeoutMs;
           fake.state.acquisitionCleanupMs = options.cleanupMs;
-          if (!scenario.useActualDriver) {
+          if (!scenario.useActualDriver && !scenario.faultTrialKind) {
             advancePerformance(scenario.acquisitionAdvanceMs);
             return fake.session;
           }
+          if (scenario.faultTrialKind)
+            return actual.acquirePostgresJsReservedSession(options);
           const factory = (() => ({
             reserve: async () => {
               advancePerformance(scenario.acquisitionAdvanceMs);
@@ -1347,14 +1465,21 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
       },
     }));
     const fixture = await import("./canonical-bootstrap-fixture");
-    const result = await fixture.runCanonicalBootstrapFixture({
+    const runner = scenario.faultTrialKind
+      ? fixture.runCanonicalBootstrapFaultTrial
+      : fixture.runCanonicalBootstrapFixture;
+    const result = await runner({
       repoRoot,
       webRoot,
       runId: grantRunId,
       connectionString: `postgres://slowlane_test@127.0.0.1:55432/${BOOTSTRAP_FIXTURE_TARGET.databaseName}`,
-      factory: (() => {
-        throw new Error("synthetic runner must use injected reserved session");
-      }) as never,
+      factory: scenario.faultTrialKind
+        ? syntheticFactory
+        : ((() => {
+            throw new Error(
+              "synthetic runner must use injected reserved session",
+            );
+          }) as never),
     });
     return {
       result,
@@ -1392,6 +1517,57 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
 }
 
 describe("synthetic rollback-only bootstrap orchestration", () => {
+  it.each(BOOTSTRAP_FAULT_TRIAL_KINDS)(
+    "runs the fixed %s stimulus only after the full bootstrap checkpoint and preserves HOLD semantics",
+    async (faultTrialKind) => {
+      const run = await runSyntheticOrchestrator({
+        faultTrialKind,
+        ...(faultTrialKind === "transport-cancel-unsettled"
+          ? { cleanupMsOverride: 1_000 }
+          : {}),
+      });
+      if (!run.result)
+        throw new Error(
+          `${String(run.error)}; ${run.artifacts.get("failure.json")}`,
+        );
+      if (run.result.outcome !== "HOLD")
+        throw new Error("fault trial unexpectedly returned a positive result");
+      expect(run.result.outcome).toBe("HOLD");
+      expect(
+        run.result.expectedPredicatePassed,
+        run.artifacts.get("trial/receipt.json"),
+      ).toBe(true);
+      expect(run.result.ddlAcknowledgements).toBe(8);
+      expect(run.result.sessionDiscard.acknowledged).toBe(true);
+      expect(run.state.ddl).toEqual(INSTALLER_BOOTSTRAP_DDL);
+      expect(
+        run.state.queries.some((sql) => sql.startsWith("INSERT INTO")),
+      ).toBe(false);
+      expect(run.artifacts.has("artifact-index.json")).toBe(false);
+      expect(run.artifacts.has("trial/checkpoint.json")).toBe(true);
+      expect(run.artifacts.has("trial/receipt.json")).toBe(true);
+      expect(run.artifacts.has("trial/index.json")).toBe(true);
+      const receipt = JSON.parse(
+        run.artifacts.get("trial/receipt.json") ?? "null",
+      ) as Record<string, unknown>;
+      expect(receipt.expectedPredicatePassed).toBe(true);
+      expect(receipt.independentInspection).toBe(
+        "separate-root-receipt-required",
+      );
+      if (faultTrialKind === "controller-deadline-cancel") {
+        expect(run.result.outerRollbackAcknowledged).toBe(true);
+        expect(run.result.afterRollbackCaptured).toBe(false);
+        expect(run.state.observerDiscarded).toBe(true);
+      } else if (faultTrialKind === "postgres-statement-timeout") {
+        expect(run.result.outerRollbackAcknowledged).toBe(true);
+        expect(run.result.afterRollbackCaptured).toBe(true);
+      } else {
+        expect(run.result.outerRollbackAcknowledged).toBe(false);
+        expect(run.result.afterRollbackCaptured).toBe(false);
+      }
+    },
+  );
+
   it("hashes the persisted terminal receipt independently of the later artifact index", async () => {
     const run = await runSyntheticOrchestrator({});
     if (!run.result)
@@ -1430,6 +1606,8 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
       throw new Error(
         `${String(run.error)}; ${run.artifacts.get("failure.json")}`,
       );
+    if (run.result.outcome !== "observed-unreviewed")
+      throw new Error("positive fixture returned a fault-trial result");
     expect(run.result.completedDdlStatements).toBe(
       INSTALLER_BOOTSTRAP_DDL.length,
     );
@@ -1738,6 +1916,64 @@ describe("canonical bootstrap fixture grant and controls", () => {
     const grant = validGrant();
     expect(() => validate(grant)).not.toThrow();
     expect(grant.target.serverAddress).toBe("172.17.0.2/32");
+  });
+
+  it.each(BOOTSTRAP_FAULT_TRIAL_KINDS)(
+    "accepts the fixed %s trial only under its separate root-grant purpose",
+    (trialKind) => {
+      const base = validGrant();
+      const grant = {
+        ...base,
+        purpose: BOOTSTRAP_FAULT_TRIAL_PURPOSE,
+        planSha256: BOOTSTRAP_FAULT_TRIAL_PLAN_SHA256,
+        trialKind,
+        trialProfileSha256: BOOTSTRAP_FAULT_TRIAL_PROFILE_SHA256,
+      };
+      expect(() =>
+        validateBootstrapFaultTrialGrant(grant, {
+          now: NOW,
+          currentSourceCommit: sourceCommit,
+          currentSourceFiles: base.sourceFiles,
+          currentDependencyFiles: base.dependencyCommits.files,
+          currentToolchain: base.toolchain,
+        }),
+      ).not.toThrow();
+      expect(() =>
+        validateBootstrapFixtureGrant(grant, {
+          now: NOW,
+          currentSourceCommit: sourceCommit,
+          currentSourceFiles: base.sourceFiles,
+          currentDependencyFiles: base.dependencyCommits.files,
+          currentToolchain: base.toolchain,
+        }),
+      ).toThrow();
+    },
+  );
+
+  it.each([
+    ["unknown trial", { trialKind: "caller-sql" }],
+    ["wrong plan", { planSha256: "b".repeat(64) }],
+    ["wrong profile", { trialProfileSha256: "c".repeat(64) }],
+    ["caller override", { sql: "SELECT pg_sleep(999)" }],
+  ])("rejects a mutated fault-trial grant (%s)", (_label, mutation) => {
+    const base = validGrant();
+    const grant: Record<string, unknown> = {
+      ...base,
+      purpose: BOOTSTRAP_FAULT_TRIAL_PURPOSE,
+      planSha256: BOOTSTRAP_FAULT_TRIAL_PLAN_SHA256,
+      trialKind: BOOTSTRAP_FAULT_TRIAL_KINDS[0],
+      trialProfileSha256: BOOTSTRAP_FAULT_TRIAL_PROFILE_SHA256,
+      ...mutation,
+    };
+    expect(() =>
+      validateBootstrapFaultTrialGrant(grant, {
+        now: NOW,
+        currentSourceCommit: sourceCommit,
+        currentSourceFiles: base.sourceFiles,
+        currentDependencyFiles: base.dependencyCommits.files,
+        currentToolchain: base.toolchain,
+      }),
+    ).toThrow();
   });
 
   it.each([

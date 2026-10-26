@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   BOOTSTRAP_FIXTURE_TARGET,
+  runCanonicalBootstrapFaultTrial,
   runCanonicalBootstrapFixture,
 } from "./canonical-bootstrap-fixture";
 import type { PostgresJsFactory } from "./canonical-driver";
@@ -14,6 +15,9 @@ import type { PostgresJsFactory } from "./canonical-driver";
 const enabled =
   process.env.SLOWLANE_METADATA_BOOTSTRAP_FIXTURE_ENABLE ===
   "execute-on-fresh-root-grant";
+const faultTrialsEnabled =
+  process.env.SLOWLANE_METADATA_BOOTSTRAP_FAULT_TRIAL_ENABLE ===
+  "execute-on-fresh-root-trial-grant";
 
 it("the native guard rejects external egress and restores exact descriptors", async () => {
   const patchedTargets: Array<[object, PropertyKey]> = [
@@ -194,6 +198,66 @@ describe.skipIf(!enabled)(
       expect(result.outcome).toBe("observed-unreviewed");
       expect(result.completedDdlStatements).toBeGreaterThan(0);
       expect(result.completedControls).toBe(6);
+    }, 220_000);
+  },
+);
+
+describe.skipIf(!faultTrialsEnabled)(
+  "canonical bootstrap fixed transport-fault trial",
+  () => {
+    it("runs only the distinct fixed kind bound by a fresh root trial grant", async () => {
+      if (enabled)
+        throw new Error(
+          "positive and fault-trial native gates cannot be enabled together",
+        );
+      const runId = process.env.SLOWLANE_METADATA_BOOTSTRAP_FAULT_TRIAL_RUN_ID;
+      const connectionString =
+        process.env.SLOWLANE_METADATA_BOOTSTRAP_FAULT_TRIAL_DATABASE_URL;
+      if (!runId || !connectionString)
+        throw new Error(
+          "explicit Stage B run ID and dedicated local trial URL are required",
+        );
+      const target = new URL(connectionString);
+      const host = target.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+      const database = decodeURIComponent(target.pathname.replace(/^\//, ""));
+      const role = decodeURIComponent(target.username);
+      if (
+        host !== "127.0.0.1" ||
+        target.port !== String(BOOTSTRAP_FIXTURE_TARGET.clientPort) ||
+        database !== BOOTSTRAP_FIXTURE_TARGET.databaseName ||
+        role !== BOOTSTRAP_FIXTURE_TARGET.role ||
+        target.search !== "" ||
+        target.hash !== ""
+      )
+        throw new Error(
+          "fault-trial URL is outside the fixed explicit loopback target",
+        );
+      const result = await withLocalTargetSocketGuard(async () => {
+        // Import only after the separate trial gate and fixed URL validation.
+        const postgresModule = await import("postgres");
+        const factory = postgresModule.default as unknown as PostgresJsFactory;
+        return runCanonicalBootstrapFaultTrial({
+          repoRoot: fileURLToPath(new URL("../../../../", import.meta.url)),
+          webRoot: fileURLToPath(new URL("../../", import.meta.url)),
+          runId,
+          connectionString,
+          factory,
+        });
+      });
+      expect(result.outcome).toBe("HOLD");
+      expect(result.expectedPredicatePassed).toBe(true);
+      expect(result.ddlAcknowledgements).toBe(8);
+      expect(result.sessionDiscard.acknowledged).toBe(true);
+      if (result.trialKind === "postgres-statement-timeout") {
+        expect(result.outerRollbackAcknowledged).toBe(true);
+        expect(result.afterRollbackCaptured).toBe(true);
+      } else if (result.trialKind === "controller-deadline-cancel") {
+        expect(result.outerRollbackAcknowledged).toBe(true);
+        expect(result.afterRollbackCaptured).toBe(false);
+      } else {
+        expect(result.outerRollbackAcknowledged).toBe(false);
+        expect(result.afterRollbackCaptured).toBe(false);
+      }
     }, 220_000);
   },
 );
