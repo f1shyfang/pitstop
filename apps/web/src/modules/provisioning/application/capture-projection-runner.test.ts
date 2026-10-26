@@ -1,9 +1,30 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import {
   type CaptureProjectionRunnerStore,
   runCaptureProjectionBatch,
 } from "./capture-projection-runner";
+
+let previousEnvironment: {
+  token: string | undefined;
+  scopes: string | undefined;
+};
+
+beforeEach(() => {
+  previousEnvironment = {
+    token: process.env.INTERNAL_JOB_TOKEN,
+    scopes: process.env.INTERNAL_JOB_SCOPES,
+  };
+});
+
+afterEach(() => {
+  if (previousEnvironment.token === undefined)
+    delete process.env.INTERNAL_JOB_TOKEN;
+  else process.env.INTERNAL_JOB_TOKEN = previousEnvironment.token;
+  if (previousEnvironment.scopes === undefined)
+    delete process.env.INTERNAL_JOB_SCOPES;
+  else process.env.INTERNAL_JOB_SCOPES = previousEnvironment.scopes;
+});
 
 describe("capture projection runner", () => {
   it("keeps the projection batch bounded and accounts for every disposition", async () => {

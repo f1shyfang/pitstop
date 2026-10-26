@@ -12,7 +12,12 @@ import {
 } from "@/modules/provisioning/infrastructure/capture-lookup-proof";
 
 export type PersistedCaptureProjection =
-  | { state: "unresolved"; claimValid: boolean }
+  | {
+      state: "unresolved";
+      claimValid: boolean;
+      orderVersion?: number;
+      orderRecovery?: string;
+    }
   | {
       state: "captured";
       paymentEvidenceId: string;
@@ -114,9 +119,17 @@ export async function readProvisioningCaptureResultOnAppTx(
 ): Promise<PersistedCaptureProjection> {
   assertServiceCapability(capability, "provisioning.jobs.run");
   let claimValid = false;
+  let verifiedOrderVersion: number | undefined;
+  let verifiedOrderRecovery: string | undefined;
   const unresolved = (): PersistedCaptureProjection => ({
     state: "unresolved",
     claimValid,
+    ...(verifiedOrderVersion === undefined
+      ? {}
+      : { orderVersion: verifiedOrderVersion }),
+    ...(verifiedOrderRecovery === undefined
+      ? {}
+      : { orderRecovery: verifiedOrderRecovery }),
   });
 
   const preliminaryRows = resultRows<Row>(
@@ -146,6 +159,10 @@ export async function readProvisioningCaptureResultOnAppTx(
       claim,
     );
     claimValid = Boolean(verified);
+    if (verified) {
+      verifiedOrderVersion = verified.orderVersion;
+      verifiedOrderRecovery = verified.orderRecovery;
+    }
     return verified;
   };
   if (

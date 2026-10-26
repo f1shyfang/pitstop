@@ -401,6 +401,10 @@ describe("readProvisioningCaptureResultOnAppTx", () => {
         claimValid:
           _label !== "quote" &&
           !("leaseValid" in options && options.leaseValid === false),
+        ...(_label === "quote" ||
+        ("leaseValid" in options && options.leaseValid === false)
+          ? {}
+          : { orderVersion: 93, orderRecovery: "clear" }),
       });
     },
   );

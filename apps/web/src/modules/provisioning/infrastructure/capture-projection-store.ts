@@ -207,6 +207,18 @@ export function createDrizzleCaptureProjectionStore(
             assertServiceCapability(projectCapability, "provisioning.jobs.run");
             const delayMs = retryDelaySql(Number(lease.attempts));
             const exhausted = Number(lease.attempts) >= 12;
+            if (exhausted) {
+              if (result.orderVersion === undefined)
+                throw new CaptureProjectionLeaseLost();
+              const [orderUpdate] = rows<Row>(
+                await tx.execute(sql`
+								update provisioning_orders set recovery_state='reconciliation_required',
+									version=version+1,updated_at=clock_timestamp()
+								where id=${claim.orderId} and workspace_id=${claim.workspaceId}
+									and version=${result.orderVersion} returning id`),
+              );
+              if (!orderUpdate) throw new CaptureProjectionLeaseLost();
+            }
             const [operationUpdate] = rows<Row>(
               await tx.execute(sql`
 								update provisioning_operations set dispatch_status='unknown',
@@ -246,9 +258,10 @@ export function createDrizzleCaptureProjectionStore(
 								where other.workspace_id=${claim.workspaceId}
 									and other.order_id=${claim.orderId} and other.id<>${claim.outboxId}
 									and other.status in ('pending','leased')
-							)`),
+							) as has_other_unresolved`),
           );
-          const otherWork = hasOtherUnresolved[0]?.exists === true;
+          const otherWork =
+            hasOtherUnresolved[0]?.has_other_unresolved === true;
           const refunded = BigInt(result.refundedMinor);
           const hardHold =
             result.preserveHold ||

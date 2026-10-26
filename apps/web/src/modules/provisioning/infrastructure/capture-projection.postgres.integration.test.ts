@@ -196,6 +196,7 @@ const native = describe.skipIf(!connectionString)(
       const newOwnerId = randomUUID();
       const orderId = randomUUID();
       const supplierOperationId = randomUUID();
+      const unresolvedOperationId = randomUUID();
       const supplierEvidenceId = randomUUID();
       const handoffOperationId = randomUUID();
       const supplierEvidenceRef = `delivery-${randomUUID()}`;
@@ -207,6 +208,8 @@ const native = describe.skipIf(!connectionString)(
       let stripePaymentState: "requires_capture" | "succeeded" =
         "requires_capture";
       let capturePosts = 0;
+      let loseNextPaymentRead = false;
+      let lostImmediatePaymentReads = 0;
       const requestLog: Array<{ method: string; path: string }> = [];
       const mockFetch = vi.fn(
         async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -231,7 +234,12 @@ const native = describe.skipIf(!connectionString)(
           if (
             method === "GET" &&
             url.pathname === `/v1/payment_intents/${stripePaymentIntentId}`
-          )
+          ) {
+            if (loseNextPaymentRead) {
+              loseNextPaymentRead = false;
+              lostImmediatePaymentReads += 1;
+              throw new TypeError("synthetic immediate retrieve loss");
+            }
             return Response.json({
               id: stripePaymentIntentId,
               status: stripePaymentState,
@@ -255,6 +263,7 @@ const native = describe.skipIf(!connectionString)(
                 },
               },
             });
+          }
           if (
             method === "POST" &&
             url.pathname ===
@@ -262,6 +271,7 @@ const native = describe.skipIf(!connectionString)(
           ) {
             capturePosts += 1;
             stripePaymentState = "succeeded";
+            loseNextPaymentRead = true;
             throw new TypeError("synthetic capture response loss");
           }
           throw new Error(
@@ -532,6 +542,12 @@ const native = describe.skipIf(!connectionString)(
         ).rejects.toThrow();
         await runnerStore.markUnknown(captureJob, "payment_response");
         expect(capturePosts).toBe(1);
+        expect(lostImmediatePaymentReads).toBe(1);
+        await observer`
+          update provisioning_outbox set next_attempt_at=null
+          where order_id=${orderId}
+            and topic='provisioning.payment.capture_lookup'
+        `;
         const effectKey = `purchase:${paymentId}:capture:${requestId}`;
         const [unknownEffect] = await observer<
           {
@@ -764,6 +780,189 @@ const native = describe.skipIf(!connectionString)(
             and target_id=${orderId}
         `;
         expect(auditAfterReplay).toEqual(auditBeforeReplay);
+
+        await db`
+          insert into provisioning_operations
+            (workspace_id,order_id,kind,operation_id,generation,
+              provider_namespace,request_hash,dispatch_status)
+          values(${workspaceId},${orderId},'refund',${unresolvedOperationId},1,
+            'purchase-payment',${`refund:${orderId}`},'unknown')
+        `;
+        await db`
+          insert into provisioning_outbox
+            (workspace_id,order_id,topic,idempotency_key,payload,status)
+          values(${workspaceId},${orderId},'provisioning.payment.cancel_lookup',
+            ${`capture-projection-refund:${unresolvedOperationId}`},
+            ${JSON.stringify({ operationId: unresolvedOperationId })}::jsonb,
+            'pending')
+        `;
+        await db`
+          update provisioning_operations set dispatch_status='unknown',
+            lease_owner=null,lease_until=null
+          where operation_id=${handoffOperationId}
+        `;
+        await db`
+          update provisioning_outbox set status='pending',delivered_at=null,
+            lease_owner=null,lease_until=null,next_attempt_at=null
+          where topic='provisioning.payment.capture_lookup'
+            and order_id=${orderId}
+        `;
+        const [paymentBeforeHold] = await observer<
+          {
+            state: string;
+            paid_minor: string;
+            refunded_minor: string;
+          }[]
+        >`
+          select state,paid_minor::text as paid_minor,
+            refunded_minor::text as refunded_minor
+          from billing_purchase_payments where operation_id=${paymentId}
+        `;
+        const holdResult = await runProvisioningJobs(
+          new Request("https://provisioning-projection.test/internal/jobs", {
+            headers: { authorization: `Bearer ${token}` },
+          }),
+          { maxJobs: 1, leaseMilliseconds: 30_000 },
+        );
+        expect(holdResult).toEqual({
+          claimed: 1,
+          completed: 1,
+          unknown: 0,
+          failed: 0,
+        });
+        expect(requestLog).toHaveLength(beforeReplayRequests);
+        const [orderWithOtherWork] = await observer<
+          {
+            payment_state: string;
+            recovery_state: string;
+            fulfillment_state: string;
+            cancel_requested_at: Date | null;
+            creator_actor_id: string;
+          }[]
+        >`
+          select payment_state,recovery_state,fulfillment_state,
+            cancel_requested_at,creator_actor_id from provisioning_orders
+          where id=${orderId}
+        `;
+        expect(orderWithOtherWork).toEqual({
+          payment_state: "confirmed",
+          recovery_state: "reconciliation_required",
+          fulfillment_state: "fulfilled",
+          cancel_requested_at: null,
+          creator_actor_id: creatorId,
+        });
+        const [paymentAfterHold] = await observer<
+          {
+            state: string;
+            paid_minor: string;
+            refunded_minor: string;
+          }[]
+        >`
+          select state,paid_minor::text as paid_minor,
+            refunded_minor::text as refunded_minor
+          from billing_purchase_payments where operation_id=${paymentId}
+        `;
+        expect(paymentAfterHold).toEqual(paymentBeforeHold);
+
+        const invalidHistoricalHash = "f".repeat(64);
+        await db`
+          update billing_purchase_effects
+          set supplier_evidence_hash=${invalidHistoricalHash}
+          where operation_id=${paymentId} and request_id=${requestId}
+        `;
+        await db`
+          update billing_provider_outbox
+          set payload=jsonb_set(payload,'{supplierEvidenceHash}',
+            to_jsonb(${invalidHistoricalHash}::text))
+          where effect_key=${effectKey}
+        `;
+        await db`
+          update provisioning_operations set dispatch_status='unknown',
+            attempts=12,lease_owner=null,lease_until=null
+          where operation_id=${handoffOperationId}
+        `;
+        await db`
+          update provisioning_outbox set status='pending',delivered_at=null,
+            lease_owner=null,lease_until=null,next_attempt_at=null
+          where topic='provisioning.payment.capture_lookup'
+            and order_id=${orderId}
+        `;
+        const [orderBeforeDeadLetter] = await observer<
+          {
+            payment_state: string;
+            recovery_state: string;
+            fulfillment_state: string;
+            cancel_requested_at: Date | null;
+            creator_actor_id: string;
+            version: number;
+          }[]
+        >`
+          select payment_state,recovery_state,fulfillment_state,
+            cancel_requested_at,creator_actor_id,version
+          from provisioning_orders where id=${orderId}
+        `;
+        const beforeDeadLetterRequests = requestLog.length;
+        expect(
+          await runProvisioningJobs(
+            new Request("https://provisioning-projection.test/internal/jobs", {
+              headers: { authorization: `Bearer ${token}` },
+            }),
+            { maxJobs: 1, leaseMilliseconds: 30_000 },
+          ),
+        ).toEqual({ claimed: 1, completed: 0, unknown: 1, failed: 0 });
+        expect(requestLog).toHaveLength(beforeDeadLetterRequests);
+        const [orderAfterDeadLetter] = await observer<
+          {
+            payment_state: string;
+            recovery_state: string;
+            fulfillment_state: string;
+            cancel_requested_at: Date | null;
+            creator_actor_id: string;
+            version: number;
+          }[]
+        >`
+          select payment_state,recovery_state,fulfillment_state,
+            cancel_requested_at,creator_actor_id,version
+          from provisioning_orders where id=${orderId}
+        `;
+        expect(orderAfterDeadLetter).toEqual({
+          ...orderBeforeDeadLetter,
+          recovery_state: "reconciliation_required",
+          version: Number(orderBeforeDeadLetter?.version) + 1,
+        });
+        const [deadLetter] = await observer<
+          {
+            status: string;
+            lease_owner: string | null;
+            lease_until: Date | null;
+          }[]
+        >`
+          select status,lease_owner,lease_until from provisioning_outbox
+          where topic='provisioning.payment.capture_lookup'
+            and order_id=${orderId}
+        `;
+        expect(deadLetter).toEqual({
+          status: "dead_letter",
+          lease_owner: null,
+          lease_until: null,
+        });
+        const [exhaustedOperation] = await observer<
+          {
+            dispatch_status: string;
+            attempts: number;
+            lease_owner: string | null;
+            lease_until: Date | null;
+          }[]
+        >`
+          select dispatch_status,attempts,lease_owner,lease_until
+          from provisioning_operations where operation_id=${handoffOperationId}
+        `;
+        expect(exhaustedOperation).toMatchObject({
+          dispatch_status: "unknown",
+          attempts: 13,
+          lease_owner: null,
+          lease_until: null,
+        });
         const [links] = await observer<{ count: number }[]>`
           select count(*)::integer as count from billing_workspace_links
           where workspace_id=${workspaceId}::text
