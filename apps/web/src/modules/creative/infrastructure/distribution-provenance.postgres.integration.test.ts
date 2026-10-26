@@ -29,8 +29,15 @@ const connectionString =
 const expectedDatabaseOid = process.env.CREATIVE_PROVENANCE_TEST_DATABASE_OID;
 const expectedServerVersionNum =
   process.env.CREATIVE_PROVENANCE_TEST_SERVER_VERSION_NUM;
+const expectedServerAddress =
+  process.env.CREATIVE_PROVENANCE_TEST_SERVER_ADDRESS;
+const expectedServerPort = process.env.CREATIVE_PROVENANCE_TEST_SERVER_PORT;
 const enabled = Boolean(
-  connectionString && expectedDatabaseOid && expectedServerVersionNum,
+  connectionString &&
+    expectedDatabaseOid &&
+    expectedServerVersionNum &&
+    expectedServerAddress &&
+    expectedServerPort,
 );
 const schema = `creative_provenance_${randomUUID().replaceAll("-", "")}`;
 const migrationRoot = fileURLToPath(
@@ -368,7 +375,13 @@ async function inTransaction<T>(run: (tx: AppTx) => Promise<T>): Promise<T> {
 }
 
 async function assertIdentityBeforeDdl(): Promise<void> {
-  if (!connectionString || !expectedDatabaseOid || !expectedServerVersionNum)
+  if (
+    !connectionString ||
+    !expectedDatabaseOid ||
+    !expectedServerVersionNum ||
+    !expectedServerAddress ||
+    !expectedServerPort
+  )
     throw new Error(
       "Creative provenance test target identity is not configured.",
     );
@@ -376,6 +389,7 @@ async function assertIdentityBeforeDdl(): Promise<void> {
   const databaseName = decodeURIComponent(parsed.pathname.slice(1));
   const expectedOid = Number(expectedDatabaseOid);
   const expectedVersion = Number(expectedServerVersionNum);
+  const expectedPort = Number(expectedServerPort);
   if (
     !["postgres:", "postgresql:"].includes(parsed.protocol) ||
     parsed.hostname !== "127.0.0.1" ||
@@ -387,7 +401,9 @@ async function assertIdentityBeforeDdl(): Promise<void> {
     !Number.isSafeInteger(expectedOid) ||
     expectedOid < 1 ||
     !Number.isSafeInteger(expectedVersion) ||
-    expectedVersion < 1
+    expectedVersion < 1 ||
+    expectedServerAddress !== "172.17.0.2/32" ||
+    expectedPort !== 5432
   )
     throw new Error(
       "Creative provenance test URL or root identity guard failed.",
@@ -416,7 +432,7 @@ async function assertIdentityBeforeDdl(): Promise<void> {
            current_user,
            pg_get_userbyid(d.datdba) AS owner_name,
            current_setting('server_version_num')::integer AS server_version_num,
-           inet_server_addr()::text AS server_addr,
+           inet_server_addr()::cidr::text AS server_addr,
            inet_server_port() AS server_port
       FROM pg_database d WHERE d.datname=current_database()
   `);
@@ -426,8 +442,8 @@ async function assertIdentityBeforeDdl(): Promise<void> {
     identity.current_user !== "slowlane_test" ||
     identity.owner_name !== "slowlane_test" ||
     identity.server_version_num !== expectedVersion ||
-    identity.server_addr !== "127.0.0.1" ||
-    identity.server_port !== 55432
+    identity.server_addr !== expectedServerAddress ||
+    identity.server_port !== expectedPort
   )
     throw new Error(
       "Connected PostgreSQL target does not match the root-approved identity.",
