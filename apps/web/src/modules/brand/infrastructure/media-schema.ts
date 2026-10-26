@@ -69,13 +69,13 @@ export const brandMediaLinks = pgTable(
       ],
     }).onDelete("cascade"),
     check(
-      "brand_media_links_usage_valid",
+      "brand_media_links_usage_check",
       sql`${table.usage} in ('logo','product_image','general_photo','general_footage','past_ad','demo','pronunciation')`,
     ),
     check(
       "brand_media_links_collection_valid",
       sql`(${table.usage} = 'product_image' and ${table.productId} is not null) or (${table.usage} <> 'product_image' and ${table.productId} is null)`,
     ),
-    check("brand_media_links_ordinal_nonnegative", sql`${table.ordinal} >= 0`),
+    check("brand_media_links_ordinal_check", sql`${table.ordinal} >= 0`),
   ],
 );

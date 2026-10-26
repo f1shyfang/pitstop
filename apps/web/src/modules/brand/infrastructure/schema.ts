@@ -9,7 +9,7 @@ import {
   pgTable,
   text,
   timestamp,
-  uniqueIndex,
+  unique,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -36,19 +36,16 @@ export const brandProfiles = pgTable(
       .defaultNow(),
   },
   (table) => [
-    uniqueIndex("brand_profiles_workspace_uq").on(table.workspaceId),
-    uniqueIndex("brand_profiles_workspace_id_uq").on(
-      table.workspaceId,
-      table.id,
-    ),
+    unique("brand_profiles_workspace_id_key").on(table.workspaceId),
+    unique("brand_profiles_workspace_id_uq").on(table.workspaceId, table.id),
     foreignKey({
       name: "brand_profiles_identity_workspace_fk",
       columns: [table.workspaceId],
       foreignColumns: [identityWorkspaces.id],
     }).onDelete("cascade"),
-    check("brand_profiles_revision_nonnegative", sql`${table.revision} >= 0`),
+    check("brand_profiles_revision_check", sql`${table.revision} >= 0`),
     check(
-      "brand_profiles_selling_mode_valid",
+      "brand_profiles_selling_mode_check",
       sql`${table.sellingMode} in ('products', 'service')`,
     ),
   ],
@@ -69,12 +66,12 @@ export const brandRules = pgTable(
       .defaultNow(),
   },
   (table) => [
-    uniqueIndex("brand_rules_profile_kind_normalized_uq").on(
+    unique("brand_rules_profile_kind_normalized_uq").on(
       table.profileId,
       table.kind,
       table.normalizedText,
     ),
-    uniqueIndex("brand_rules_profile_kind_ordinal_uq").on(
+    unique("brand_rules_profile_kind_ordinal_uq").on(
       table.profileId,
       table.kind,
       table.ordinal,
@@ -88,8 +85,8 @@ export const brandRules = pgTable(
       columns: [table.workspaceId, table.profileId],
       foreignColumns: [brandProfiles.workspaceId, brandProfiles.id],
     }).onDelete("cascade"),
-    check("brand_rules_kind_valid", sql`${table.kind} in ('do', 'dont')`),
-    check("brand_rules_ordinal_nonnegative", sql`${table.ordinal} >= 0`),
+    check("brand_rules_kind_check", sql`${table.kind} in ('do', 'dont')`),
+    check("brand_rules_ordinal_check", sql`${table.ordinal} >= 0`),
   ],
 );
 
@@ -105,7 +102,7 @@ export const brandPromotions = pgTable(
       .defaultNow(),
   },
   (table) => [
-    uniqueIndex("brand_promotions_profile_uq").on(table.profileId),
+    unique("brand_promotions_profile_uq").on(table.profileId),
     index("brand_promotions_workspace_profile_idx").on(
       table.workspaceId,
       table.profileId,
@@ -144,11 +141,8 @@ export const brandProducts = pgTable(
       table.profileId,
       table.archivedAt,
     ),
-    uniqueIndex("brand_products_workspace_id_uq").on(
-      table.workspaceId,
-      table.id,
-    ),
-    uniqueIndex("brand_products_workspace_profile_id_uq").on(
+    unique("brand_products_workspace_id_uq").on(table.workspaceId, table.id),
+    unique("brand_products_workspace_profile_id_uq").on(
       table.workspaceId,
       table.profileId,
       table.id,
@@ -158,7 +152,7 @@ export const brandProducts = pgTable(
       columns: [table.workspaceId, table.profileId],
       foreignColumns: [brandProfiles.workspaceId, brandProfiles.id],
     }).onDelete("cascade"),
-    check("brand_products_revision_positive", sql`${table.revision} > 0`),
+    check("brand_products_revision_check", sql`${table.revision} > 0`),
   ],
 );
 
@@ -177,7 +171,7 @@ export const brandCommandReceipts = pgTable(
       .defaultNow(),
   },
   (table) => [
-    uniqueIndex("brand_command_receipts_scope_key_uq").on(
+    unique("brand_command_receipts_scope_key_uq").on(
       table.workspaceId,
       table.actorId,
       table.key,
@@ -227,15 +221,19 @@ export const brandRefreshJobs = pgTable(
       foreignColumns: [brandProfiles.workspaceId, brandProfiles.id],
     }).onDelete("cascade"),
     check(
-      "brand_refresh_jobs_revision_positive",
+      "brand_refresh_jobs_base_knowledge_revision_check",
+      sql`${table.baseKnowledgeRevision} >= 0`,
+    ),
+    check(
+      "brand_refresh_jobs_job_revision_check",
       sql`${table.jobRevision} > 0`,
     ),
     check(
-      "brand_refresh_jobs_attempt_count",
+      "brand_refresh_jobs_attempt_count_check",
       sql`${table.attemptCount} between 0 and 2`,
     ),
     check(
-      "brand_refresh_jobs_status_valid",
+      "brand_refresh_jobs_status_check",
       sql`${table.status} in ('queued','running','succeeded','failed','dismissed','applied')`,
     ),
   ],

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -14,13 +15,78 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
 import { identityWorkspaces } from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
 
 const binary = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => "bytea",
 });
+
+export const publishingCredentialVault = pgTable(
+  "publishing_credential_vault",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => identityWorkspaces.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    purpose: text("purpose").notNull(),
+    subjectRef: text("subject_ref").notNull(),
+    keyId: text("key_id").notNull(),
+    payloadVersion: integer("payload_version").notNull().default(1),
+    sealedPayload: binary("sealed_payload").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revision: integer("revision").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      "publishing_credential_vault_provider_check",
+      sql`length(${table.provider}) BETWEEN 1 AND 64 AND ${table.provider} !~ '[^A-Za-z0-9._-]'`,
+    ),
+    check(
+      "publishing_credential_vault_purpose_check",
+      sql`${table.purpose} IN ('publishing','advertising','performance')`,
+    ),
+    check(
+      "publishing_credential_vault_subject_check",
+      sql`length(${table.subjectRef}) BETWEEN 1 AND 256 AND ${table.subjectRef} !~ '[^A-Za-z0-9._:-]'`,
+    ),
+    check(
+      "publishing_credential_vault_key_check",
+      sql`length(${table.keyId}) BETWEEN 1 AND 64 AND ${table.keyId} !~ '[^A-Za-z0-9._-]'`,
+    ),
+    check(
+      "publishing_credential_vault_version_check",
+      sql`${table.payloadVersion} = 1`,
+    ),
+    check(
+      "publishing_credential_vault_payload_size_check",
+      sql`octet_length(${table.sealedPayload}) BETWEEN 29 AND 65536`,
+    ),
+    check(
+      "publishing_credential_vault_revision_check",
+      sql`${table.revision} > 0`,
+    ),
+    unique("publishing_credential_vault_workspace_id_id_key").on(
+      table.workspaceId,
+      table.id,
+    ),
+    index("publishing_credential_vault_binding_idx").on(
+      table.workspaceId,
+      table.provider,
+      table.purpose,
+      table.subjectRef,
+      table.revokedAt,
+    ),
+  ],
+);
 
 export const publishingAccounts = pgTable(
   "publishing_accounts",
@@ -36,10 +102,7 @@ export const publishingAccounts = pgTable(
     status: text("status").notNull().default("connected"),
     grantedScopes: text("granted_scopes").array().notNull().default([]),
     modeCapabilities: jsonb("mode_capabilities").notNull().default({}),
-    credentialId: uuid("credential_id").references(
-      () => publishingCredentialVault.id,
-      { onDelete: "set null" },
-    ),
+    credentialId: uuid("credential_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -53,6 +116,16 @@ export const publishingAccounts = pgTable(
       table.provider,
       table.providerSubject,
     ),
+    foreignKey({
+      name: "publishing_accounts_credential_fk",
+      columns: [table.workspaceId, table.credentialId],
+      foreignColumns: [
+        publishingCredentialVault.workspaceId,
+        publishingCredentialVault.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
   ],
 );
 
@@ -162,68 +235,6 @@ export const publishingReviews = pgTable(
         publishingPlacementSnapshots.revision,
       ],
     }),
-  ],
-);
-
-export const publishingCredentialVault = pgTable(
-  "publishing_credential_vault",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    workspaceId: uuid("workspace_id")
-      .notNull()
-      .references(() => identityWorkspaces.id, { onDelete: "cascade" }),
-    provider: text("provider").notNull(),
-    purpose: text("purpose").notNull(),
-    subjectRef: text("subject_ref").notNull(),
-    keyId: text("key_id").notNull(),
-    payloadVersion: integer("payload_version").notNull().default(1),
-    sealedPayload: binary("sealed_payload").notNull(),
-    expiresAt: timestamp("expires_at", { withTimezone: true }),
-    revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    revision: integer("revision").notNull().default(1),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    check(
-      "publishing_credential_vault_provider_check",
-      sql`length(${table.provider}) BETWEEN 1 AND 64 AND ${table.provider} !~ '[^A-Za-z0-9._-]'`,
-    ),
-    check(
-      "publishing_credential_vault_purpose_check",
-      sql`${table.purpose} IN ('publishing','advertising','performance')`,
-    ),
-    check(
-      "publishing_credential_vault_subject_check",
-      sql`length(${table.subjectRef}) BETWEEN 1 AND 256 AND ${table.subjectRef} !~ '[^A-Za-z0-9._:-]'`,
-    ),
-    check(
-      "publishing_credential_vault_key_check",
-      sql`length(${table.keyId}) BETWEEN 1 AND 64 AND ${table.keyId} !~ '[^A-Za-z0-9._-]'`,
-    ),
-    check(
-      "publishing_credential_vault_version_check",
-      sql`${table.payloadVersion} = 1`,
-    ),
-    check(
-      "publishing_credential_vault_payload_size_check",
-      sql`octet_length(${table.sealedPayload}) BETWEEN 29 AND 65536`,
-    ),
-    check(
-      "publishing_credential_vault_revision_check",
-      sql`${table.revision} > 0`,
-    ),
-    index("publishing_credential_vault_binding_idx").on(
-      table.workspaceId,
-      table.provider,
-      table.purpose,
-      table.subjectRef,
-      table.revokedAt,
-    ),
   ],
 );
 
@@ -369,7 +380,9 @@ export const publishingOperationObservations = pgTable(
     observationDigest: text("observation_digest").notNull(),
     visibility: text("visibility").notNull(),
     externalId: text("external_id"),
-    providerObservedAt: timestamp("provider_observed_at", { withTimezone: true }),
+    providerObservedAt: timestamp("provider_observed_at", {
+      withTimezone: true,
+    }),
     recordedAt: timestamp("recorded_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -452,12 +465,7 @@ export const publishingAllowanceDays = pgTable(
   },
   (table) => [
     primaryKey({
-      columns: [
-        table.workspaceId,
-        table.accountId,
-        table.mode,
-        table.dayKey,
-      ],
+      columns: [table.workspaceId, table.accountId, table.mode, table.dayKey],
     }),
   ],
 );
@@ -475,9 +483,7 @@ export const publishingAllowanceReservations = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [
-    primaryKey({ columns: [table.workspaceId, table.placementId] }),
-  ],
+  (table) => [primaryKey({ columns: [table.workspaceId, table.placementId] })],
 );
 
 export const publishingSettlements = pgTable(
@@ -492,9 +498,7 @@ export const publishingSettlements = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [
-    primaryKey({ columns: [table.workspaceId, table.placementId] }),
-  ],
+  (table) => [primaryKey({ columns: [table.workspaceId, table.placementId] })],
 );
 
 export const publishingFeedHeads = pgTable("publishing_feed_heads", {
