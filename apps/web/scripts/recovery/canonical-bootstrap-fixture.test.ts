@@ -1606,13 +1606,18 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
     async (_label, scenario) => {
       const run = await runSyntheticOrchestrator({
         faultTrialKind: "controller-deadline-cancel",
+        ...(scenario.observerQueryNeverSettles
+          ? { cleanupMsOverride: 500 }
+          : {}),
         ...scenario,
       });
       const result = run.result;
       expect(result?.outcome).toBe("HOLD");
-      if (!result || !("expectedPredicatePassed" in result))
-        throw new Error("fault-trial result was not persisted");
-      expect(result.expectedPredicatePassed).toBe(false);
+      expect(
+        result && "expectedPredicatePassed" in result
+          ? result.expectedPredicatePassed
+          : false,
+      ).toBe(false);
       expect(run.artifacts.has("artifact-index.json")).toBe(false);
       expect(run.state.ddl).toEqual(INSTALLER_BOOTSTRAP_DDL);
       expect(

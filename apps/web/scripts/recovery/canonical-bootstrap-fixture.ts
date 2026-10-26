@@ -3712,6 +3712,16 @@ async function acquireFaultTrialObserver(input: {
     ReturnType<ReturnType<PostgresJsFactory>["reserve"]>
   > | null = null;
   let open = false;
+  const outstandingOperations = new Set<Promise<unknown>>();
+  const trackOperation = <T>(operation: Promise<T>): Promise<T> => {
+    const tracked = Promise.resolve(operation);
+    outstandingOperations.add(tracked);
+    void tracked.then(
+      () => outstandingOperations.delete(tracked),
+      () => outstandingOperations.delete(tracked),
+    );
+    return tracked;
+  };
   try {
     assertDeadline(
       input.workDeadlineAt,
@@ -3735,36 +3745,35 @@ async function acquireFaultTrialObserver(input: {
       ),
     });
     reserved = await boundedObserverQuery(
-      () => root?.reserve() as Promise<never>,
+      () => trackOperation(root?.reserve() as Promise<never>),
       input.workDeadlineAt,
       "T2 observer reservation",
     );
     const query = (sql: string, parameters?: readonly unknown[]) =>
       reserved?.unsafe(sql, parameters) as CancelableQuery;
+    const dispatchQuery = (sql: string, parameters?: readonly unknown[]) =>
+      trackOperation(Promise.resolve(query(sql, parameters)));
     const setupDeadline = Math.min(
       input.workDeadlineAt,
       performance.now() + 3_000,
     );
     await boundedObserverQuery(
-      () => Promise.resolve(query("BEGIN READ ONLY")),
+      () => dispatchQuery("BEGIN READ ONLY"),
       setupDeadline,
       "T2 observer read-only begin",
     );
     await boundedObserverQuery(
       () =>
-        Promise.resolve(
-          query(
-            "SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)",
-            ["500ms", "1000ms"],
-          ),
+        dispatchQuery(
+          "SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)",
+          ["500ms", "1000ms"],
         ),
       setupDeadline,
       "T2 observer query bounds",
     );
     const identity = await boundedObserverQuery(
       () =>
-        Promise.resolve(
-          query(`
+        dispatchQuery(`
           SELECT d.oid::text AS database_oid, current_database() AS database_name,
                  session_user AS session_user, current_user AS role,
                  pg_get_userbyid(d.datdba) AS database_owner,
@@ -3774,7 +3783,6 @@ async function acquireFaultTrialObserver(input: {
                  pg_postmaster_start_time()::text AS postmaster_start
             FROM pg_database d WHERE d.datname = current_database()
         `),
-        ),
       setupDeadline,
       "T2 observer target identity",
     );
@@ -3802,10 +3810,7 @@ async function acquireFaultTrialObserver(input: {
         );
         while (performance.now() < stopAt) {
           const rows = await boundedObserverQuery(
-            () =>
-              Promise.resolve(
-                query(FAULT_TRIAL_ACTIVITY_SQL, [input.backendPid]),
-              ),
+            () => dispatchQuery(FAULT_TRIAL_ACTIVITY_SQL, [input.backendPid]),
             Math.min(stopAt, performance.now() + 500),
             "T2 observer activity query",
           );
@@ -3832,25 +3837,70 @@ async function acquireFaultTrialObserver(input: {
       async close(deadlineAt) {
         if (!open || !root || !reserved)
           throw new Error("T2 observer close requested before acquisition");
-        await boundedObserverQuery(
-          () => Promise.resolve(root?.end({ timeout: 0 })),
-          deadlineAt,
-          "T2 observer shutdown acknowledgement",
-        );
+        const cleanupErrors: unknown[] = [];
+        try {
+          await boundedObserverQuery(
+            () => Promise.resolve(root?.end({ timeout: 0 })),
+            deadlineAt,
+            "T2 observer shutdown acknowledgement",
+          );
+        } catch (error) {
+          cleanupErrors.push(error);
+        }
+        try {
+          await boundedObserverQuery(
+            () =>
+              Promise.allSettled([...outstandingOperations]).then(
+                () => undefined,
+              ),
+            deadlineAt,
+            "T2 observer outstanding-query drain",
+          );
+        } catch (error) {
+          cleanupErrors.push(error);
+        }
+        if (cleanupErrors.length > 0)
+          throw new AggregateError(
+            cleanupErrors,
+            "T2 observer close is uncertain",
+          );
         open = false;
       },
     };
   } catch (error) {
     if (root) {
+      const cleanupErrors: unknown[] = [];
+      let cleanupDeadlineAt: number;
+      try {
+        cleanupDeadlineAt = input.cleanupDeadline();
+      } catch (deadlineError) {
+        cleanupErrors.push(deadlineError);
+        cleanupDeadlineAt = performance.now();
+      }
       try {
         await boundedObserverQuery(
           () => Promise.resolve(root?.end({ timeout: 0 })),
-          input.cleanupDeadline(),
+          cleanupDeadlineAt,
           "T2 observer acquisition cleanup",
         );
-      } catch {
+      } catch (shutdownError) {
+        cleanupErrors.push(shutdownError);
+      }
+      try {
+        await boundedObserverQuery(
+          () =>
+            Promise.allSettled([...outstandingOperations]).then(
+              () => undefined,
+            ),
+          cleanupDeadlineAt,
+          "T2 observer acquisition-query drain",
+        );
+      } catch (drainError) {
+        cleanupErrors.push(drainError);
+      }
+      if (cleanupErrors.length > 0) {
         throw new Error(
-          `T2 observer acquisition failed and shutdown acknowledgement is uncertain: ${errorName(error)}`,
+          `T2 observer acquisition failed and cleanup is uncertain: ${errorName(error)}`,
         );
       }
     }
