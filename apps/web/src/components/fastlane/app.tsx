@@ -11,7 +11,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { useWorkspace } from "@/components/providers/workspace-provider";
+import {
+  useWorkspace,
+  type WorkspaceState,
+} from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import {
   BillingCreditBalance,
@@ -30,6 +33,14 @@ import { Strategy } from "./strategy";
 import { Studio } from "./studio";
 import { Button, Icon, Logo, Modal, Notice, PageHeader, useStored } from "./ui";
 
+const toastScope = (state: WorkspaceState) =>
+  JSON.stringify([
+    state.status,
+    state.actor?.id ?? null,
+    state.selectedWorkspace?.id ?? null,
+    state.generation,
+  ]);
+
 export default function Slowlane() {
   const { request } = useWorkspaceApi();
   const path = usePathname();
@@ -47,11 +58,25 @@ export default function Slowlane() {
       ? "Welcome to the new Slowlane"
       : storedChatTitle;
   const [mobile, setMobile] = useState(false);
-  const [toast, setToast] = useState("");
-  const notify = (message: string) => setToast(message);
+  const [toast, setToast] = useState<{
+    id: number;
+    message: string;
+    scope: string;
+  } | null>(null);
+  const toastSequence = useRef(0);
+  const visibleToastScope = toastScope(identity);
+  const notify = (message: string) =>
+    setToast({
+      id: ++toastSequence.current,
+      message,
+      scope: toastScope(identity.current()),
+    });
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 4000);
+    const timer = setTimeout(
+      () => setToast((current) => (current?.id === toast.id ? null : current)),
+      4000,
+    );
     return () => clearTimeout(timer);
   }, [toast]);
   useEffect(() => {
@@ -65,13 +90,15 @@ export default function Slowlane() {
   useEffect(() => {
     setMenu("");
     setMobile(false);
-    setToast("");
   }, [
     identity.actor?.id,
     identity.generation,
     identity.selectedWorkspace?.id,
     identity.status,
   ]);
+  useEffect(() => {
+    if (toast && toast.scope !== visibleToastScope) setToast(null);
+  }, [toast, visibleToastScope]);
   const home = path === "/" || path === "/home";
   const thread = path.startsWith("/home/");
   const workspace = identity.selectedWorkspace?.name ?? "No workspace";
@@ -352,10 +379,10 @@ export default function Slowlane() {
           </section>
         )}
       </main>
-      {toast && (
+      {toast && toast.scope === visibleToastScope && (
         <div className="toast" role="status">
           <Icon name="check" size={18} />
-          {toast}
+          {toast.message}
         </div>
       )}
       {identity.status === "error" && (

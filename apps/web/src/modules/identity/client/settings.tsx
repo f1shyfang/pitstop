@@ -280,13 +280,25 @@ export function IdentityWorkspaces({
       });
       if (!isCurrentIntent()) return;
       const refresh = identity.refresh();
-      expectedGeneration = identity.current().generation;
+      // A successful provider refresh moves through loading and then ready.
+      expectedGeneration = intent.generation + 2;
       await refresh;
       if (!isCurrentIntent()) return;
       if (result.workspace?.id) {
-        const selection = identity.selectWorkspace(result.workspace.id);
-        expectedGeneration = identity.current().generation;
-        await selection;
+        const beforeSelection = identity.current();
+        if (beforeSelection.selectedWorkspace?.id !== result.workspace.id) {
+          if (
+            !beforeSelection.workspaces.some(
+              (workspace) => workspace.id === result.workspace.id,
+            )
+          )
+            throw new Error(
+              "The workspace was created, but is not available to select yet. Refresh and try again.",
+            );
+          // A successful workspace selection also moves through loading and ready.
+          expectedGeneration = beforeSelection.generation + 2;
+          await identity.selectWorkspace(result.workspace.id);
+        }
       }
       if (!isCurrentIntent()) return;
       if (
