@@ -142,9 +142,16 @@ export function sameMetricsSourceBinding(
   left: MetricsSourceBinding,
   right: MetricsSourceBinding,
 ): boolean {
-  const normalize = (value: MetricsSourceBinding) =>
-    JSON.stringify(value, Object.keys(value).sort());
-  return normalize(left) === normalize(right);
+  const stable = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(stable);
+    if (typeof value !== "object" || value === null) return value;
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, item]) => [key, stable(item)]),
+    );
+  };
+  return JSON.stringify(stable(left)) === JSON.stringify(stable(right));
 }
 
 export function assertMetricsSourceConfiguration(
