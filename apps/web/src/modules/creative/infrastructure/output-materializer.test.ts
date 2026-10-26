@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { createGenerationRunner, type GenerationAccessPort, type GenerationBillingPort, type GenerationJob, type GenerationRepository, type GenerationWorkItem } from "../application/generation-jobs";
+import { createGenerationRunner, type GenerationAccessPort, type GenerationBillingPort, type GenerationJob, type GenerationRepository, type GenerationWorkItem, type OutputMaterializer } from "../application/generation-jobs";
 import { createPrivateOutputMaterializer } from "./output-materializer";
 import type { GenerationProvider } from "./providers/contracts";
 import type { MediaProbePort, PrivateObjectStoragePort } from "../application/media-service";
@@ -555,8 +555,7 @@ describe("private output materializer", () => {
       outputQuotaReservationId: "quota-1",
       outputQuotaKey: "quota-key",
       outputQuotaState: "release_pending",
-    } as GenerationJob;
-    const { materializer, storage, quota } = cleanupHarness();
+    } satisfies GenerationJob;
     const repository = {
       getDueWork: vi.fn(async () => [work]),
       claimWork: vi.fn(async () => true),
@@ -578,38 +577,56 @@ describe("private output materializer", () => {
         },
       ),
       setOutputQuotaState: vi.fn(async () => undefined),
-    } as unknown as GenerationRepository & {
-      getDueWork: ReturnType<typeof vi.fn>;
-      claimWork: ReturnType<typeof vi.fn>;
-      getClaimedJob: ReturnType<typeof vi.fn>;
-      finishWork: ReturnType<typeof vi.fn>;
-      rescheduleWork: ReturnType<typeof vi.fn>;
-      recordMaterializationIntent: ReturnType<typeof vi.fn>;
-      setOutputQuotaState: ReturnType<typeof vi.fn>;
-    };
+      saveQuote: vi.fn(async () => { throw new Error("unused repository saveQuote called"); }),
+      consumeQuoteAndEnqueue: vi.fn(async () => { throw new Error("unused repository consumeQuoteAndEnqueue called"); }),
+      getJobForWorkspace: vi.fn(async () => { throw new Error("unused repository getJobForWorkspace called"); }),
+      cancelQueuedJob: vi.fn(async () => { throw new Error("unused repository cancelQueuedJob called"); }),
+      getJob: vi.fn(async () => { throw new Error("unused repository getJob called"); }),
+      markReserveIntent: vi.fn(async () => { throw new Error("unused repository markReserveIntent called"); }),
+      markReserveDenied: vi.fn(async () => { throw new Error("unused repository markReserveDenied called"); }),
+      markReserved: vi.fn(async () => { throw new Error("unused repository markReserved called"); }),
+      markReserveUnknown: vi.fn(async () => { throw new Error("unused repository markReserveUnknown called"); }),
+      markProvider: vi.fn(async () => { throw new Error("unused repository markProvider called"); }),
+      markVerifiedAndQueueCapture: vi.fn(async () => { throw new Error("unused repository markVerifiedAndQueueCapture called"); }),
+      recordMaterializedOutput: vi.fn(async () => { throw new Error("unused repository recordMaterializedOutput called"); }),
+      markOutputFailed: vi.fn(async () => { throw new Error("unused repository markOutputFailed called"); }),
+      markOutputQuotaIntent: vi.fn(async () => { throw new Error("unused repository markOutputQuotaIntent called"); }),
+      markCaptured: vi.fn(async () => { throw new Error("unused repository markCaptured called"); }),
+      markReleased: vi.fn(async () => { throw new Error("unused repository markReleased called"); }),
+      markSettlementUnknown: vi.fn(async () => { throw new Error("unused repository markSettlementUnknown called"); }),
+    } satisfies GenerationRepository;
+    const unusedRepositoryMethods = [
+      repository.saveQuote,
+      repository.consumeQuoteAndEnqueue,
+      repository.getJobForWorkspace,
+      repository.cancelQueuedJob,
+      repository.getJob,
+      repository.markReserveIntent,
+      repository.markReserveDenied,
+      repository.markReserved,
+      repository.markReserveUnknown,
+      repository.markProvider,
+      repository.markVerifiedAndQueueCapture,
+      repository.recordMaterializedOutput,
+      repository.markOutputFailed,
+      repository.markOutputQuotaIntent,
+      repository.markCaptured,
+      repository.markReleased,
+      repository.markSettlementUnknown,
+    ];
     const access: GenerationAccessPort = {
-      resolveAndAuthorize: vi.fn(async () => ({
-        canonicalInput: {},
-        authorizedSources: {},
-      })),
-      revalidateBeforeDispatch: vi.fn(async () => true),
+      resolveAndAuthorize: vi.fn(async () => { throw new Error("unused access resolveAndAuthorize called"); }),
+      revalidateBeforeDispatch: vi.fn(async () => { throw new Error("unused access revalidateBeforeDispatch called"); }),
     };
-    const providerFor = vi.fn(() => null);
+    const providerFor = vi.fn(() => { throw new Error("unused provider lookup called"); });
     const billing: GenerationBillingPort = {
-      quote: vi.fn(async () => ({
-        quoteId: "unused",
-        price: {},
-        expiresAt: new Date(0),
-      })),
-      reserve: vi.fn(async () => ({
-        status: "reserved" as const,
-        reservationId: "unused",
-      })),
-      capture: vi.fn(async () => "captured" as const),
-      release: vi.fn(async () => "released" as const),
-      lookup: vi.fn(async () => ({ status: "not_found" as const })),
+      quote: vi.fn(async () => { throw new Error("unused billing quote called"); }),
+      reserve: vi.fn(async () => { throw new Error("unused billing reserve called"); }),
+      capture: vi.fn(async () => { throw new Error("unused billing capture called"); }),
+      release: vi.fn(async () => { throw new Error("unused billing release called"); }),
+      lookup: vi.fn(async () => { throw new Error("unused billing lookup called"); }),
     };
-    const makeRunner = () =>
+    const makeRunner = (materializer: OutputMaterializer) =>
       createGenerationRunner({
         repository,
         billing,
@@ -620,7 +637,8 @@ describe("private output materializer", () => {
       });
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const result = await makeRunner().runBatch();
+      const { materializer, storage, quota } = cleanupHarness();
+      const result = await makeRunner(materializer).runBatch();
       expect(result).toEqual({ claimed: 1, completed: 0 });
       expect(repository.finishWork).not.toHaveBeenCalled();
       expect(repository.rescheduleWork).toHaveBeenNthCalledWith(attempt + 1, {
@@ -634,26 +652,34 @@ describe("private output materializer", () => {
       expect(retainedState.intents).toEqual({
         "0": { cleanupState: "pending", objectKey: "private/ambiguous" },
       });
+      expect(storage.remove).not.toHaveBeenCalled();
+      expect(storage.putImmutable).not.toHaveBeenCalled();
+      expect(storage.issueRead).not.toHaveBeenCalled();
+      expect(storage.immutableKey).not.toHaveBeenCalled();
+      expect(quota.lookup).not.toHaveBeenCalled();
+      expect(quota.reserve).not.toHaveBeenCalled();
+      expect(quota.commit).not.toHaveBeenCalled();
+      expect(quota.release).not.toHaveBeenCalled();
+      for (const method of unusedRepositoryMethods) expect(method).not.toHaveBeenCalled();
+      expect(access.resolveAndAuthorize).not.toHaveBeenCalled();
+      expect(access.revalidateBeforeDispatch).not.toHaveBeenCalled();
+      expect(providerFor).not.toHaveBeenCalled();
+      expect(billing.quote).not.toHaveBeenCalled();
+      expect(billing.reserve).not.toHaveBeenCalled();
+      expect(billing.capture).not.toHaveBeenCalled();
+      expect(billing.release).not.toHaveBeenCalled();
+      expect(billing.lookup).not.toHaveBeenCalled();
     }
-    expect(storage.remove).not.toHaveBeenCalled();
-    expect(providerFor).not.toHaveBeenCalled();
-    expect(access.revalidateBeforeDispatch).not.toHaveBeenCalled();
-    expect(quota.lookup).not.toHaveBeenCalled();
-    expect(quota.release).not.toHaveBeenCalled();
-    expect(billing.quote).not.toHaveBeenCalled();
-    expect(billing.reserve).not.toHaveBeenCalled();
-    expect(billing.capture).not.toHaveBeenCalled();
-    expect(billing.release).not.toHaveBeenCalled();
-    expect(billing.lookup).not.toHaveBeenCalled();
 
     retainedState.intents["0"] = {
       cleanupState: "pending",
       objectKey: "private/ambiguous",
       objectVersion: "persisted-v-1",
     };
-    const success = await makeRunner().runBatch();
+    const positive = cleanupHarness();
+    const success = await makeRunner(positive.materializer).runBatch();
     expect(success).toEqual({ claimed: 1, completed: 1 });
-    expect(storage.remove).toHaveBeenCalledWith({
+    expect(positive.storage.remove).toHaveBeenCalledWith({
       workspaceId,
       objectKey: "private/ambiguous",
       objectVersion: "persisted-v-1",
@@ -670,10 +696,17 @@ describe("private output materializer", () => {
     });
     expect(repository.finishWork).toHaveBeenCalledTimes(1);
     expect(repository.rescheduleWork).toHaveBeenCalledTimes(2);
+    expect(positive.storage.putImmutable).not.toHaveBeenCalled();
+    expect(positive.storage.issueRead).not.toHaveBeenCalled();
+    expect(positive.storage.immutableKey).not.toHaveBeenCalled();
+    expect(positive.quota.lookup).toHaveBeenCalledTimes(1);
+    expect(positive.quota.release).toHaveBeenCalledTimes(1);
+    expect(positive.quota.reserve).not.toHaveBeenCalled();
+    expect(positive.quota.commit).not.toHaveBeenCalled();
+    for (const method of unusedRepositoryMethods) expect(method).not.toHaveBeenCalled();
+    expect(access.resolveAndAuthorize).not.toHaveBeenCalled();
     expect(providerFor).not.toHaveBeenCalled();
     expect(access.revalidateBeforeDispatch).not.toHaveBeenCalled();
-    expect(quota.reserve).not.toHaveBeenCalled();
-    expect(quota.commit).not.toHaveBeenCalled();
     expect(billing.quote).not.toHaveBeenCalled();
     expect(billing.reserve).not.toHaveBeenCalled();
     expect(billing.capture).not.toHaveBeenCalled();
