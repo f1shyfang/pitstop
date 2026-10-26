@@ -104,6 +104,8 @@ type CurrentReadRow = RetentionRow & {
   quote_consumed_by_job_id: string | null;
   approval_digest: string;
   annotation_revision: number | string;
+  annotation_revision_id: string;
+  job_input_snapshot: Record<string, unknown>;
   effect_placement_id: string;
   effect_fence: number | string;
   placement_snapshot_digest: string;
@@ -533,6 +535,8 @@ export function createDistributionMediaPort(
                  j.execution_state AS job_execution_state, j.settlement_state AS job_settlement_state,
                  q.approved_at AS quote_approved_at, q.consumed_by_job_id AS quote_consumed_by_job_id,
                  q.input_hash AS approval_digest, a.revision AS annotation_revision,
+                 a.id AS annotation_revision_id,
+                 j.input_snapshot AS job_input_snapshot,
                  pj.placement_id AS effect_placement_id, pj.fence AS effect_fence,
                  ps.snapshot_digest AS placement_snapshot_digest,
                  pp.approved_digest AS placement_approved_digest,
@@ -575,7 +579,27 @@ export function createDistributionMediaPort(
           row.placement_snapshot_digest !== row.placement_approved_digest ||
           row.placement_snapshot_digest !== row.review_approved_digest ||
           !validCurrentRead(row) ||
-          request.endExclusive > Number(row.byte_size)
+          request.endExclusive > Number(row.byte_size) ||
+          row.annotation_revision_id !== row.job_input_snapshot.annotationRevisionId
+        )
+          return null;
+        const currentEvidence = await input.resolveEvidence(tx, {
+          workspaceId: row.workspace_id,
+          creativeVersionId: row.creative_version_id,
+          mediaId: row.media_id,
+          sourceJobId: row.source_job_id,
+          executionApprovalId: row.execution_approval_id,
+          annotationRevisionId: row.annotation_revision_id,
+          sourceRevision: Number(row.annotation_revision),
+          inputSnapshot: row.job_input_snapshot,
+        });
+        if (
+          !validEvidence(currentEvidence) ||
+          currentEvidence.sourceRevision !== Number(row.source_revision) ||
+          currentEvidence.disclosurePolicyRevision !==
+            Number(row.disclosure_policy_revision) ||
+          JSON.stringify(currentEvidence.mandatoryDisclosures) !==
+            JSON.stringify(row.mandatory_disclosures)
         )
           return null;
         return row;

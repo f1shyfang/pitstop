@@ -115,12 +115,12 @@ function deps(
 ) {
   return {
     storage: { readRangeImmutable: vi.fn() },
-    resolveEvidence: async () => ({
+    resolveEvidence: vi.fn(async () => ({
       sourceRevision: 2,
       mandatoryDisclosures: ["Synthetic media"],
       disclosurePolicyRevision: 4,
       policyApprovalReference: "creative-review:2026-10",
-    }),
+    })),
     ...overrides,
   };
 }
@@ -425,6 +425,15 @@ describe("Publishing CreativePort media adapter", () => {
       quote_consumed_by_job_id: jobId,
       approval_digest: approvalDigest,
       annotation_revision: 2,
+      annotation_revision_id: annotationRevisionId,
+      job_input_snapshot: {
+        variantId,
+        creativeId,
+        annotationRevisionId,
+        operation: "video",
+        formatKey: "ai",
+        modeKey: "ai:video",
+      },
       effect_placement_id: placementId,
       effect_fence: 4,
       placement_snapshot_digest: "c".repeat(64),
@@ -489,6 +498,26 @@ describe("Publishing CreativePort media adapter", () => {
         contentType: "video/mp4",
       });
       expect(result.bytes).toHaveLength(512);
+      expect(storageRead).toHaveBeenCalledTimes(1);
+      const changedPolicy = deps({
+        storage: { readRangeImmutable: storageRead },
+        resolveEvidence: vi.fn(async () => ({
+          sourceRevision: 2,
+          mandatoryDisclosures: ["Synthetic media"],
+          disclosurePolicyRevision: 5,
+          policyApprovalReference: "creative-review:2026-11",
+        })),
+      });
+      const revokedPolicyReader = createDistributionMediaPort(changedPolicy);
+      await expect(
+        revokedPolicyReader.openMediaRange(serviceContext, {
+          assetId: mediaId,
+          assetVersion: "3",
+          start: 0,
+          endExclusive: 512,
+        }),
+      ).rejects.toBeInstanceOf(DistributionReadDeniedError);
+      expect(storageRead).toHaveBeenCalledTimes(1);
       expect(storageRead).toHaveBeenCalledWith(
         expect.objectContaining({
           objectKey: media.object_key,
