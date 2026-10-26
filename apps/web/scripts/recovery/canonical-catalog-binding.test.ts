@@ -56,7 +56,7 @@ async function syntheticEvidenceFixture() {
     databaseIdentitySha256: "",
   };
   target.databaseIdentitySha256 = runtimeDatabaseIdentitySha256(target);
-  const supplemental = {
+  const supplemental: SupplementalCatalogInventory = {
     protocol: 1,
     target: {
       databaseName: target.databaseName,
@@ -68,11 +68,46 @@ async function syntheticEvidenceFixture() {
       serverPort: target.serverPort,
       serverVersionNum: target.serverVersionNum,
     },
-    namespaces: [],
-    relations: [],
+    namespaces: [
+      { namespace_oid: "11", name: "public", owner: target.role, acl: null },
+    ],
+    relations: [
+      {
+        schema: "public",
+        object_oid: "101",
+        name: "app_items",
+        kind: "r",
+        persistence: "p",
+        owner: target.role,
+        acl: null,
+        row_security: false,
+        force_row_security: false,
+        owner_reference: null,
+      },
+    ],
     types: [],
-    routines: [],
-    triggers: [],
+    routines: [
+      {
+        schema: "public",
+        object_oid: "1001",
+        name: "guard",
+        kind: "f",
+        identity_arguments: "",
+      },
+    ],
+    triggers: [
+      {
+        schema: "public",
+        trigger_oid: "2001",
+        object_oid: "2001",
+        table_name: "app_items",
+        name: "app_items_guard",
+        function_oid: "1001",
+        function_schema: "public",
+        function_name: "guard",
+        function_identity_arguments: "",
+      },
+    ],
     policies: [],
     constraints: [],
     collations: [],
@@ -111,6 +146,39 @@ async function syntheticEvidenceFixture() {
   const inventory = {
     formatVersion: 2,
     sections: Object.fromEntries(sectionNames.map((name) => [name, []])),
+  } as unknown as CompleteCatalogInventoryV2;
+  const appRoutine = routineFixture();
+  const appTrigger = {
+    ...triggerFixture(appRoutine),
+    table_name: "app_items",
+    name: "app_items_guard",
+    definition:
+      "CREATE TRIGGER app_items_guard BEFORE INSERT ON public.app_items ...",
+  };
+  inventory.sections.schemas.push({ name: "public", owner: target.role });
+  inventory.sections.tablesAndColumns.push({
+    schema: "public",
+    name: "app_items",
+    kind: "r",
+    ordinal: 1,
+    column_name: "id",
+    type: "integer",
+  });
+  inventory.sections.routines.push(appRoutine);
+  inventory.sections.triggers.push(appTrigger);
+  const emptyPrefixInventory = {
+    formatVersion: 2,
+    sections: Object.fromEntries(sectionNames.map((name) => [name, []])),
+  } as unknown as CompleteCatalogInventoryV2;
+  emptyPrefixInventory.sections.schemas.push({
+    name: "public",
+    owner: target.role,
+  });
+  const emptyPrefixSupplemental: SupplementalCatalogInventory = {
+    ...supplemental,
+    relations: [],
+    routines: [],
+    triggers: [],
   };
   const put = async (path: string, value: unknown) => {
     const bytes = stableJson(value);
@@ -124,13 +192,17 @@ async function syntheticEvidenceFixture() {
     -1,
     ...Array.from({ length: 13 }, (_, n) => n),
   ]) {
+    const prefixInventory =
+      throughOrdinal === -1 ? emptyPrefixInventory : inventory;
+    const prefixSupplemental =
+      throughOrdinal === -1 ? emptyPrefixSupplemental : supplemental;
     const inventoryRef = await put(
       `catalog/${throughOrdinal}/inventory.json`,
-      inventory,
+      prefixInventory,
     );
     const supplementalRef = await put(
       `catalog/${throughOrdinal}/supplemental.json`,
-      supplemental,
+      prefixSupplemental,
     );
     const receipt = {
       protocol: 1,
@@ -175,10 +247,56 @@ async function syntheticEvidenceFixture() {
     reviewId: "synthetic-test-fixture",
     proofStatus: "independently-root-ratified",
   });
-  const infraInventory = await put("installer/inventory.json", inventory);
+  const installerInventory = {
+    formatVersion: 2,
+    sections: Object.fromEntries(sectionNames.map((name) => [name, []])),
+  } as unknown as CompleteCatalogInventoryV2;
+  installerInventory.sections.schemas.push({
+    name: "slowlane_install",
+    owner: target.role,
+  });
+  installerInventory.sections.tablesAndColumns.push({
+    schema: "slowlane_install",
+    name: "installations",
+    kind: "r",
+    ordinal: 1,
+    column_name: "id",
+    type: "text",
+  });
+  const installerSupplemental: SupplementalCatalogInventory = {
+    ...supplemental,
+    namespaces: [
+      {
+        namespace_oid: "12",
+        name: "slowlane_install",
+        owner: target.role,
+        acl: null,
+      },
+    ],
+    relations: [
+      {
+        schema: "slowlane_install",
+        object_oid: "102",
+        name: "installations",
+        kind: "r",
+        persistence: "p",
+        owner: target.role,
+        acl: null,
+        row_security: false,
+        force_row_security: false,
+        owner_reference: null,
+      },
+    ],
+    routines: [],
+    triggers: [],
+  };
+  const infraInventory = await put(
+    "installer/inventory.json",
+    installerInventory,
+  );
   const infraSupplemental = await put(
     "installer/supplemental.json",
-    supplemental,
+    installerSupplemental,
   );
   const infraReceipt = await put("installer/receipt.json", {
     protocol: 1,
@@ -506,6 +624,117 @@ describe("catalog projection binding", () => {
       });
       expect(binding).toHaveProperty("captureCompleteCatalog");
       expect(binding).toHaveProperty("assertCanonicalPrefix");
+      const emptyReference = fixture.evidence.manifest.catalogReferences.find(
+        ({ throughOrdinal }) => throughOrdinal === -1,
+      );
+      if (!emptyReference)
+        throw new Error("Synthetic empty reference is absent");
+      const installerInventoryRef =
+        fixture.evidence.manifest.installerInfrastructure.inventory;
+      const installerSupplementalRef =
+        fixture.evidence.manifest.installerInfrastructure.supplemental;
+      const parseEvidence = <T>(path: string): T => {
+        const bytes = fixture.evidence.artifacts.get(path);
+        if (!bytes)
+          throw new Error(`Synthetic fixture artifact missing: ${path}`);
+        return JSON.parse(bytes) as T;
+      };
+      const capturedRows = parseEvidence<CompleteCatalogInventoryV2>(
+        emptyReference.inventory.path,
+      );
+      const installerRows = parseEvidence<CompleteCatalogInventoryV2>(
+        installerInventoryRef.path,
+      );
+      const capturedSupplemental = parseEvidence<SupplementalCatalogInventory>(
+        emptyReference.supplemental.path,
+      );
+      const installerSupplemental = parseEvidence<SupplementalCatalogInventory>(
+        installerSupplementalRef.path,
+      );
+      capturedRows.sections.schemas.push(
+        ...installerRows.sections.schemas.filter(
+          (row) => row.name === "slowlane_install",
+        ),
+      );
+      capturedRows.sections.tablesAndColumns.push(
+        ...installerRows.sections.tablesAndColumns,
+      );
+      capturedRows.sections.drizzleInfrastructure.push(
+        { name: "__drizzle_migrations", kind: "r", owner_reference: null },
+        {
+          name: "__drizzle_migrations_pkey",
+          kind: "i",
+          owner_reference: "drizzle.__drizzle_migrations",
+        },
+        {
+          name: "__drizzle_migrations_id_seq",
+          kind: "S",
+          owner_reference: "drizzle.__drizzle_migrations.id",
+        },
+      );
+      capturedSupplemental.namespaces.push(...installerSupplemental.namespaces);
+      capturedSupplemental.relations.push(...installerSupplemental.relations);
+      const supplementalRows: Record<string, Array<Record<string, unknown>>> = {
+        target: [
+          {
+            database_oid: fixture.envelope.target.databaseOid,
+            database_name: fixture.envelope.target.databaseName,
+            session_user: fixture.envelope.target.sessionUser,
+            role: fixture.envelope.target.role,
+            database_owner: fixture.envelope.target.databaseOwner,
+            server_address: fixture.envelope.target.serverAddress,
+            server_port: fixture.envelope.target.serverPort,
+            server_version_num: fixture.envelope.target.serverVersionNum,
+          },
+        ],
+        ...Object.fromEntries(
+          Object.entries(capturedSupplemental).filter(
+            ([key]) => key !== "protocol" && key !== "target",
+          ),
+        ),
+      };
+      const p2Routes: Array<[string, string]> = [
+        ["schemas", "SELECT n.nspname AS name, pg_get_userbyid"],
+        [
+          "drizzleInfrastructure",
+          "SELECT c.relname AS name, c.relkind AS kind",
+        ],
+        ["tablesAndColumns", "a.attnum AS ordinal"],
+        ["enums", "array_agg(e.enumlabel"],
+        ["userTypes", "t.typtype AS kind"],
+        ["constraints", "con.conname AS name"],
+        ["indexes", "pg_get_indexdef(i.oid) AS definition"],
+        ["sequences", "seq.seqstart AS start_value"],
+        ["views", "pg_get_viewdef(c.oid, true) AS definition"],
+        ["policies", "p.polname AS name"],
+        ["triggers", "pg_get_triggerdef(t.oid, true) AS definition"],
+        ["extensions", "e.extname AS name, e.extversion AS version"],
+      ];
+      const query = async (sql: string) => {
+        const supplementalSection = Object.entries(
+          SUPPLEMENTAL_CATALOG_SQL,
+        ).find(([, queryText]) => queryText === sql)?.[0];
+        if (supplementalSection)
+          return supplementalRows[supplementalSection] ?? [];
+        if (sql.includes("recovery:complete-catalog-v2:routines")) return [];
+        if (sql.includes("recovery:complete-catalog-v2:extension-membership"))
+          return [];
+        if (sql.includes("recovery:complete-catalog-v2:triggers")) return [];
+        const route = p2Routes.find(([, marker]) => sql.includes(marker));
+        if (!route) throw new Error("Unknown synthetic P2 query");
+        return capturedRows.sections[
+          route[0] as keyof typeof capturedRows.sections
+        ];
+      };
+      const captured = await binding.captureCompleteCatalog(query);
+      binding.assertCompleteCatalogV2(captured);
+      binding.assertInstallerInfrastructure(captured, true);
+      binding.assertCanonicalPrefix(captured, -1);
+      binding.assertFreshTargetEmpty(captured);
+      binding.assertCanonicalFileAdmissible(captured, 0);
+      expect(() =>
+        binding.assertInstallerInfrastructure(captured, false),
+      ).toThrow(/installer namespace exists before authorized bootstrap/);
       await writeFile(envelopePath, `${envelopeBytes} `, "utf8");
       await expect(validateRuntimePreflight(preflightInput)).rejects.toThrow(
         /runtime envelope bytes changed/,

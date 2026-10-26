@@ -659,13 +659,6 @@ export function createCanonicalCatalogBinding(input: {
         inventory,
         input.canonicalFiles,
       );
-      const mismatches = unsupportedAssessment.filter(
-        (assessment) => assessment.status === "catalog-mismatch",
-      );
-      if (mismatches.length > 0)
-        fail(
-          `unsupported semantics catalog mismatch: ${mismatches.map(({ id }) => id).join(",")}`,
-        );
       const sidecar: CapturedSidecar = {
         p2Sha256: sha256(stableJson(inventory)),
         supplemental,
@@ -695,6 +688,11 @@ export function createCanonicalCatalogBinding(input: {
       const reference = references.get(throughOrdinal);
       if (!reference)
         fail(`genuine V2 reference for prefix ${throughOrdinal} is absent`);
+      assertUnsupportedSemanticsAtPrefix(
+        sidecar.unsupportedAssessment,
+        unsupportedSpec,
+        throughOrdinal,
+      );
       const expectedInventory = parseArtifact<P2CompleteCatalogInventoryV2>(
         input.evidence,
         reference.inventory.path,
@@ -808,17 +806,33 @@ export function createCanonicalCatalogBinding(input: {
         input.evidence.manifest.admissibilityRecord.path,
       );
       assertAdmissibilityRecord(record, ordinal);
-      if (
-        sidecar.unsupportedAssessment.some(
-          ({ status }) => status === "catalog-mismatch",
-        )
-      )
-        fail(
-          "unsupported semantics catalog evidence does not match canonical source",
-        );
+      assertUnsupportedSemanticsAtPrefix(
+        sidecar.unsupportedAssessment,
+        unsupportedSpec,
+        ordinal - 1,
+      );
     },
   };
   return binding;
+}
+
+function assertUnsupportedSemanticsAtPrefix(
+  assessments: ReturnType<typeof assessUnsupportedSemanticsV2>,
+  spec: ReturnType<typeof buildUnsupportedSemanticsSpec>,
+  throughOrdinal: number,
+): void {
+  const applicableIds = new Set(
+    spec
+      .filter(({ introductionPrefix }) => introductionPrefix <= throughOrdinal)
+      .map(({ id }) => id),
+  );
+  const mismatches = assessments.filter(
+    ({ id, status }) => applicableIds.has(id) && status === "catalog-mismatch",
+  );
+  if (mismatches.length > 0)
+    fail(
+      `unsupported semantics catalog mismatch through ${throughOrdinal}: ${mismatches.map(({ id }) => id).join(",")}`,
+    );
 }
 
 function requireSidecar(
