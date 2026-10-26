@@ -19,6 +19,21 @@ export type UnsupportedSpec = {
   preservationRule: string;
 };
 
+export type UnsupportedPolicyRequirement = {
+  id: string;
+  classification: "sql-only-preservation";
+  admissionEffect: "does-not-waive-supported-structure";
+  migration: string;
+  introductionPrefix: number;
+  migrationSha256: string;
+  object: string;
+  statementSha256: string;
+  requiredCatalogEvidence: string;
+  requiredBehavioralProof: string;
+  preservationRule: string;
+  policyStatus: "UNPROVED_UNTIL_CATALOG_AND_BEHAVIORAL_PROOF";
+};
+
 type StatementSource = {
   id: string;
   migration: string;
@@ -218,6 +233,56 @@ export function buildUnsupportedSemanticsSpec(
       preservationRule: source.preservationRule,
     };
   });
+}
+
+/** Bind the immutable SQL-only inventory to policy without implying proof. */
+export function buildUnsupportedPolicyRequirements(
+  spec: UnsupportedSpec[],
+): readonly UnsupportedPolicyRequirement[] {
+  if (!Array.isArray(spec) || spec.length !== SOURCES.length)
+    throw new Error(
+      "Unsupported SQL ledger must contain the exact pinned entries",
+    );
+  const expectedIds = SOURCES.map(({ id }) => id);
+  if (JSON.stringify(spec.map(({ id }) => id)) !== JSON.stringify(expectedIds))
+    throw new Error(
+      "Unsupported SQL ledger identities are missing, reordered, or duplicated",
+    );
+  return Object.freeze(
+    spec.map((entry, index) => {
+      const source = SOURCES[index];
+      if (!source) throw new Error("Unsupported SQL ledger source is missing");
+      const expectedHash = migrationHash(source.migration);
+      if (
+        entry.migration !== source.migration ||
+        entry.introductionPrefix !==
+          Number.parseInt(source.migration.slice(0, 4), 10) ||
+        entry.migrationSha256 !== expectedHash ||
+        entry.object !== source.object ||
+        !entry.statement.includes(source.marker) ||
+        !entry.catalogRequirement ||
+        !entry.behavioralProof ||
+        !entry.preservationRule
+      )
+        throw new Error(
+          `Unsupported SQL requirement is not bound to ${source.id}`,
+        );
+      return Object.freeze({
+        id: entry.id,
+        classification: "sql-only-preservation" as const,
+        admissionEffect: "does-not-waive-supported-structure" as const,
+        migration: entry.migration,
+        introductionPrefix: entry.introductionPrefix,
+        migrationSha256: entry.migrationSha256,
+        object: entry.object,
+        statementSha256: sha256(entry.statement),
+        requiredCatalogEvidence: entry.catalogRequirement,
+        requiredBehavioralProof: entry.behavioralProof,
+        preservationRule: entry.preservationRule,
+        policyStatus: "UNPROVED_UNTIL_CATALOG_AND_BEHAVIORAL_PROOF" as const,
+      });
+    }),
+  );
 }
 
 export type UnsupportedEvidenceAssessment = {

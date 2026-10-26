@@ -8,6 +8,7 @@ export default defineConfig({
       "scripts/recovery/recovery.test.ts",
       "scripts/recovery/snapshot-parity.test.ts",
       "scripts/recovery/unsupported-semantics.test.ts",
+      "scripts/recovery/baseline-policy.test.ts",
     ],
     environment: "node",
     testTimeout: 10_000,

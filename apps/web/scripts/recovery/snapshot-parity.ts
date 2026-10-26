@@ -596,16 +596,15 @@ function compareConstraintGroups(
       );
     }
     const schemaTo = expectedValue.schemaTo;
-    if (schemaTo === undefined && actual.schemaTo === "public")
-      result.matches.push(
-        `${tableId}.foreignKeys.${name}.schemaTo:derived-public`,
-      );
-    else
-      compareValue(
-        result,
-        `${tableId}.foreignKeys.${name}.schemaTo`,
-        schemaTo,
-        actual.schemaTo,
+    compareValue(
+      result,
+      `${tableId}.foreignKeys.${name}.schemaTo`,
+      schemaTo,
+      actual.schemaTo,
+    );
+    if (schemaTo === undefined)
+      result.coverageGaps.push(
+        `${tableId}.foreignKeys.${name}.schemaTo:omitted-target-schema-remains-unproved`,
       );
     compareValue(
       result,
@@ -830,22 +829,12 @@ function compareConstraintGroups(
     );
 }
 
-const DEFAULT_OPERATOR_CLASSES: Record<string, string> = {
-  "btree\u0000uuid": "uuid_ops",
-  "btree\u0000text": "text_ops",
-  "btree\u0000varchar": "text_ops",
-  "btree\u0000timestamp with time zone": "timestamptz_ops",
-  "btree\u0000timestamp without time zone": "timestamp_ops",
-  "btree\u0000integer": "int4_ops",
-  "btree\u0000bigint": "int8_ops",
-};
-
 function compareIndexes(
   result: SnapshotParityResult,
   tableId: string,
   table: Record<string, unknown>,
   indexes: DiagnosticRow[],
-  columns: Map<string, DiagnosticRow>,
+  _columns: Map<string, DiagnosticRow>,
   constraints: DiagnosticRow[],
 ): void {
   const tableIndexes = indexes.filter(
@@ -980,7 +969,6 @@ function compareIndexes(
         expectedNulls === "first",
         got.nulls_first,
       );
-      const keyColumn = columns.get(String(got.column));
       const opclassArray = Array.isArray(observed.operator_classes)
         ? observed.operator_classes
         : typeof observed.operator_classes === "string"
@@ -995,26 +983,11 @@ function compareIndexes(
             })()
           : [];
       const opclass = Array.isArray(opclassArray) ? opclassArray[i] : undefined;
-      if (key.opclass !== undefined)
-        compareValue(result, `${keyPath}.opclass`, key.opclass, opclass);
-      else {
-        const actualType = String(keyColumn?.type ?? "");
-        const defaultClass =
-          DEFAULT_OPERATOR_CLASSES[
-            `${String(observed.method)}\u0000${actualType}`
-          ];
-        if (defaultClass !== undefined && defaultClass === opclass)
-          result.matches.push(
-            `${keyPath}.opclass:derived-default-${defaultClass}`,
-          );
-        else
-          result.differences.push({
-            path: `${keyPath}.opclass`,
-            expected: `default ${defaultClass ?? "unproved"}`,
-            observed: opclass,
-            kind: "different",
-          });
-      }
+      compareValue(result, `${keyPath}.opclass`, key.opclass, opclass);
+      if (key.opclass === undefined)
+        result.coverageGaps.push(
+          `${keyPath}.opclass:omitted-operator-class-remains-unproved`,
+        );
     }
     compareValue(
       result,

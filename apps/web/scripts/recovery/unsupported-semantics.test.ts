@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CANONICAL_MIGRATIONS, sha256 } from "./manifest";
 import {
   assessUnsupportedSemantics,
+  buildUnsupportedPolicyRequirements,
   buildUnsupportedSemanticsSpec,
   type CanonicalFileEvidence,
 } from "./unsupported-semantics";
@@ -57,6 +58,49 @@ describe("SQL-only semantics inventory specification", () => {
         .filter(({ id }) => id.startsWith("trigger-advertising_"))
         .map(({ id }) => id),
     ).toHaveLength(4);
+  });
+
+  it("builds only the exact ordered SQL-only policy ledger and rejects omissions or mutations", async () => {
+    const spec = buildUnsupportedSemanticsSpec(await canonicalEvidence());
+    const requirements = buildUnsupportedPolicyRequirements(spec);
+    expect(requirements).toHaveLength(11);
+    expect(requirements.map(({ id }) => id)).toEqual(spec.map(({ id }) => id));
+    for (const requirement of requirements) {
+      expect(requirement.classification).toBe("sql-only-preservation");
+      expect(requirement.admissionEffect).toBe(
+        "does-not-waive-supported-structure",
+      );
+      expect(requirement.policyStatus).toBe(
+        "UNPROVED_UNTIL_CATALOG_AND_BEHAVIORAL_PROOF",
+      );
+      expect(requirement.migrationSha256).toBe(
+        CANONICAL_MIGRATIONS.find(
+          ([file]) => file === requirement.migration,
+        )?.[1],
+      );
+      expect(requirement.statementSha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(requirement.requiredCatalogEvidence).toBeTruthy();
+      expect(requirement.requiredBehavioralProof).toBeTruthy();
+      expect(requirement.preservationRule).toBeTruthy();
+    }
+
+    expect(() => buildUnsupportedPolicyRequirements(spec.slice(1))).toThrow(
+      /exact pinned entries/,
+    );
+    const lastRequirement = spec.at(-1);
+    if (!lastRequirement) throw new Error("Expected unsupported SQL fixture");
+    expect(() =>
+      buildUnsupportedPolicyRequirements([
+        ...spec.slice(0, -1),
+        { ...lastRequirement, id: "unexpected" },
+      ]),
+    ).toThrow(/identities are missing, reordered, or duplicated/);
+    expect(() =>
+      buildUnsupportedPolicyRequirements([
+        ...spec.slice(0, -1),
+        { ...lastRequirement, migrationSha256: "0".repeat(64) },
+      ]),
+    ).toThrow(/not bound to/);
   });
 
   it("rejects missing or altered canonical evidence rather than emitting a partial ledger", async () => {

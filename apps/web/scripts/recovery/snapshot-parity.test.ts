@@ -102,12 +102,14 @@ function fixture() {
                 isExpression: false,
                 asc: true,
                 nulls: "last",
+                opclass: "text_ops",
               },
               {
                 expression: "id",
                 isExpression: false,
                 asc: true,
                 nulls: "last",
+                opclass: "uuid_ops",
               },
             ],
             isUnique: false,
@@ -299,6 +301,51 @@ function compare() {
   return compareSnapshotToCatalog({ snapshot, catalog, prefix: 0 });
 }
 
+function usersOrderFixture(snapshotOrder: string[], catalogOrder: string[]) {
+  const { snapshot, catalog } = fixture();
+  const column = (name: string): TestColumn => ({
+    name,
+    type: "text",
+    primaryKey: false,
+    notNull: false,
+  });
+  snapshot.tables = {
+    "public.users": {
+      name: "users",
+      schema: "public",
+      columns: Object.fromEntries(
+        snapshotOrder.map((name) => [name, column(name)]),
+      ),
+      indexes: {},
+      foreignKeys: {},
+      compositePrimaryKeys: {},
+      uniqueConstraints: {},
+      policies: {},
+      checkConstraints: {},
+      isRLSEnabled: false,
+    },
+  };
+  catalog.tablesAndColumns = catalogOrder.map((column_name, index) => ({
+    schema: "public",
+    name: "users",
+    kind: "r",
+    persistence: "p",
+    row_security: false,
+    force_row_security: false,
+    ordinal: index + 1,
+    column_name,
+    type: "text",
+    not_null: false,
+    default_expr: null,
+    identity_kind: "",
+    generated_kind: "",
+    collation: null,
+  }));
+  catalog.constraints = [];
+  catalog.indexes = [];
+  return { snapshot, catalog };
+}
+
 describe("offline snapshot/catalog comparison", () => {
   it("accepts an explicitly modeled matching table, key, check, column, and index", () => {
     const result = compare();
@@ -306,6 +353,123 @@ describe("offline snapshot/catalog comparison", () => {
     expect(result.differences).toEqual([]);
     expect(result.coverageGaps).toContain(
       "tables.public.items.forceRowSecurity:false-is-captured-but-not-represented-in-v7",
+    );
+  });
+
+  it("preserves the inherited users column-order mismatch as raw structural failure", () => {
+    const inheritedOrder = [
+      "id",
+      "email",
+      "clerk_user_id",
+      "display_name",
+      "image_url",
+      "profile_synced_at",
+      "created_at",
+      "updated_at",
+    ];
+    const catalogOrder = [
+      "id",
+      "email",
+      "created_at",
+      "updated_at",
+      "clerk_user_id",
+      "display_name",
+      "image_url",
+      "profile_synced_at",
+    ];
+    const inherited = usersOrderFixture(inheritedOrder, catalogOrder);
+    const result = compareSnapshotToCatalog({
+      ...inherited,
+      prefix: 2,
+    });
+    expect(result.verdict).toBe("FAIL");
+    expect(result.differences).toContainEqual({
+      path: "tables.public.users.columnOrder",
+      expected: inheritedOrder,
+      observed: catalogOrder,
+      kind: "different",
+    });
+
+    const equal = usersOrderFixture(catalogOrder, catalogOrder);
+    expect(
+      compareSnapshotToCatalog({ ...equal, prefix: 2 }).differences,
+    ).toEqual([]);
+
+    const swapped = [...catalogOrder];
+    const third = swapped[2];
+    const fourth = swapped[3];
+    if (third === undefined || fourth === undefined)
+      throw new Error("Expected catalog order fixture to contain four columns");
+    [swapped[2], swapped[3]] = [fourth, third];
+    const unrelatedSwap = usersOrderFixture(swapped, catalogOrder);
+    expect(
+      compareSnapshotToCatalog({ ...unrelatedSwap, prefix: 2 }).differences,
+    ).toContainEqual({
+      path: "tables.public.users.columnOrder",
+      expected: swapped,
+      observed: catalogOrder,
+      kind: "different",
+    });
+  });
+
+  it("keeps omitted public FK schema and opclass as raw unproved differences", () => {
+    const foreignKey = fixture();
+    foreignKey.snapshot.tables["public.items"].foreignKeys.items_self_fk = {
+      name: "items_self_fk",
+      tableFrom: "items",
+      columnsFrom: ["id"],
+      tableTo: "items",
+      columnsTo: ["id"],
+      onUpdate: "no action",
+      onDelete: "no action",
+    };
+    foreignKey.catalog.constraints.push({
+      schema: "public",
+      table_name: "items",
+      name: "items_self_fk",
+      kind: "f",
+      columns: ["id"],
+      target: "public.items",
+      target_columns: ["id"],
+      update_action: "a",
+      delete_action: "a",
+      match_type: "s",
+      definition: "FOREIGN KEY (id) REFERENCES items(id)",
+      deferrable: false,
+      initially_deferred: false,
+      validated: true,
+    });
+    const fkResult = compareSnapshotToCatalog({
+      ...foreignKey,
+      prefix: 2,
+    });
+    expect(fkResult.verdict).toBe("FAIL");
+    expect(fkResult.differences).toContainEqual({
+      path: "public.items.foreignKeys.items_self_fk.schemaTo",
+      expected: undefined,
+      observed: "public",
+      kind: "extra",
+    });
+    expect(fkResult.coverageGaps).toContain(
+      "public.items.foreignKeys.items_self_fk.schemaTo:omitted-target-schema-remains-unproved",
+    );
+
+    const opclass = fixture();
+    delete opclass.snapshot.tables["public.items"].indexes.items_value_idx
+      .columns[0]?.opclass;
+    const opclassResult = compareSnapshotToCatalog({
+      ...opclass,
+      prefix: 2,
+    });
+    expect(opclassResult.verdict).toBe("FAIL");
+    expect(opclassResult.differences).toContainEqual({
+      path: "public.items.indexes.items_value_idx.columns[0].opclass",
+      expected: undefined,
+      observed: "text_ops",
+      kind: "extra",
+    });
+    expect(opclassResult.coverageGaps).toContain(
+      "public.items.indexes.items_value_idx.columns[0].opclass:omitted-operator-class-remains-unproved",
     );
   });
 
