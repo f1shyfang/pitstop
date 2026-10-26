@@ -748,6 +748,50 @@ await page.evaluate(() => {
         version: 2,
       });
     }
+    const billingSummary = value.match(
+      /^\/api\/billing\/workspaces\/([^/?]+)\/summary$/,
+    );
+    if (billingSummary && method === "GET") {
+      const [, workspaceId] = billingSummary;
+      const identity = window.__identitySnapshot?.();
+      const workspaceIds = window.__identityWorkspaces?.() ?? [];
+      if (
+        identity?.status !== "ready" ||
+        !identity.actorId ||
+        !workspaceIds.includes(workspaceId)
+      )
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: "NOT_FOUND",
+              message: "Resource not found.",
+              requestId: "ui-harness",
+            },
+          }),
+          { status: 404, headers: { "content-type": "application/json" } },
+        );
+      return envelope({
+        availability: {
+          state: "unconfigured",
+          reason: "workspace_billing_unconfigured",
+        },
+        scope: "workspace",
+        plan: null,
+        credits: null,
+        capabilities: [
+          "creative.dispatch",
+          "creative.static",
+          "creative.video",
+          "storage.write",
+          "api.access",
+        ].map((capability) => ({
+          capability,
+          decision: "unavailable",
+          reason: "workspace_billing_unconfigured",
+        })),
+        asOf: new Date().toISOString(),
+      });
+    }
     if (value.startsWith("/api/test/")) {
       const kind = new URLSearchParams(value.split("?")[1] || "").get("kind");
       const status =
