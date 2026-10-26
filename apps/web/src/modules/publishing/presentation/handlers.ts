@@ -9,6 +9,7 @@ import {
   disconnectOAuthConnection,
   finishOAuthConnection,
   listAccounts,
+  listPublishingCalendar,
   listOAuthCandidates,
   listPlacements,
   listPolicies,
@@ -17,6 +18,7 @@ import {
   selectOAuthConnection,
   startOAuthConnection,
 } from "../composition";
+import { parsePublishingCalendarQuery } from "../application/calendar";
 import { publishingModes } from "../contracts";
 import { PublishingError } from "../domain/errors";
 import { makeFeedCursor, parseFeedCursor } from "../domain/time";
@@ -86,6 +88,14 @@ export async function connectionDisconnectHandler(request: Request) {
 
 export async function accountsHandler(request: Request) {
   return listAccounts(workspaceFrom(request));
+}
+
+export async function calendarHandler(request: Request) {
+  const url = new URL(request.url);
+  const workspaceId = workspaceFrom(request);
+  return listPublishingCalendar(
+    parsePublishingCalendarQuery(url.searchParams, workspaceId),
+  );
 }
 
 export async function feedHandler(request: Request) {

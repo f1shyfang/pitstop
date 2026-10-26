@@ -70,3 +70,29 @@ export type PublicationSummary = Readonly<{
   externalId: string | null;
   reason: string | null;
 }>;
+
+export type PublishingCalendarItem = Readonly<{
+  placementId: string;
+  revision: number;
+  state: string;
+  reason: string | null;
+  scheduledAt: string;
+  sourceTimeZone: string;
+  chosenOffset: string;
+  displayDate: string;
+  displayTime: string;
+  displayOffset: string;
+}>;
+
+export type PublishingCalendarPage = Readonly<{
+  workspaceId: string;
+  from: string;
+  to: string;
+  displayTimeZone: string;
+  coverage: Readonly<{
+    dateBasis: "current_snapshot_scheduled_at";
+    plannedDrafts: "unavailable";
+  }>;
+  items: readonly PublishingCalendarItem[];
+  nextCursor: string | null;
+}>;

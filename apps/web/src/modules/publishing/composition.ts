@@ -6,7 +6,12 @@ import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import { getDb } from "@/lib/db";
 import { createOAuthConnectionService } from "./application/oauth-connections";
 import type { BillingPort } from "./application/ports";
-import type { PublishingMode } from "./contracts";
+import {
+  encodePublishingCalendarCursor,
+  projectPublishingCalendarItem,
+  type PublishingCalendarQuery,
+} from "./application/calendar";
+import type { PublishingCalendarPage, PublishingMode } from "./contracts";
 import { publishingModes } from "./contracts";
 import { PublishingError } from "./domain/errors";
 import { validateDailyLimit } from "./domain/policy";
@@ -274,6 +279,35 @@ export async function listPlacements(workspaceId: string) {
   return repositoryInWorkspace(workspaceId, async (repository) =>
     repository.listPlacements(),
   )();
+}
+
+export async function listPublishingCalendar(
+  input: PublishingCalendarQuery,
+): Promise<PublishingCalendarPage> {
+  ensurePublishingAuditActionsRegistered();
+  return repositoryInWorkspace<PublishingCalendarPage>(input.workspaceId, async (repository) => {
+    const rows = await repository.listCalendar(input);
+    const hasMore = rows.length > input.limit;
+    const items = rows
+      .slice(0, input.limit)
+      .map((row) => projectPublishingCalendarItem(row, input.timeZone));
+    const last = items.at(-1);
+    return {
+      workspaceId: input.workspaceId,
+      from: input.from,
+      to: input.to,
+      displayTimeZone: input.timeZone,
+      coverage: {
+        dateBasis: "current_snapshot_scheduled_at",
+        plannedDrafts: "unavailable",
+      },
+      items,
+      nextCursor:
+        hasMore && last
+          ? encodePublishingCalendarCursor(input, last)
+          : null,
+    };
+  })();
 }
 
 export async function listPublishingFeed(
