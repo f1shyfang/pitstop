@@ -25,6 +25,7 @@ function harness() {
     id: string;
     workspaceId: string;
     requestId: string;
+    initiatorId: string;
     attemptId: string;
     reservationId: string;
     action: "capture" | "release" | "retain";
@@ -57,6 +58,7 @@ function harness() {
         id: "settlement",
         workspaceId: job.workspaceId,
         requestId: job.requestId,
+        initiatorId: job.initiatorId,
         attemptId: job.attemptId,
         reservationId: "reservation",
         action: "capture",
@@ -72,6 +74,7 @@ function harness() {
         id: `settlement-${settlements.length}`,
         workspaceId: job.workspaceId,
         requestId: job.requestId,
+        initiatorId: job.initiatorId,
         attemptId: job.attemptId,
         reservationId: input.reservationId,
         action: input.action,

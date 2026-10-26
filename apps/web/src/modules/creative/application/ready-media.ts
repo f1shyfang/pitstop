@@ -1,5 +1,5 @@
 import type { CreativeTransaction } from "../domain/contracts";
-import type { UploadContext, MediaInspection } from "./media-service";
+import type { MediaInspection, UploadContext } from "./media-service";
 
 export type ReadyMediaPurpose =
   | "pronunciation_audio"

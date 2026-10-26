@@ -89,9 +89,7 @@ export class BrandRefreshJobs {
     private readonly now = () => new Date(),
   ) {}
 
-  async enqueue(
-    input: CreateRefreshInput,
-  ): Promise<RefreshEnqueueResult> {
+  async enqueue(input: CreateRefreshInput): Promise<RefreshEnqueueResult> {
     const tx = input.transaction as BrandDbTransaction;
     const operation = "refresh.create";
     const payloadHash = hashRefreshCommand({
@@ -853,4 +851,3 @@ export class DurableBrandExtractionPort {
     return this.jobs.dismiss(transaction, input);
   }
 }
-

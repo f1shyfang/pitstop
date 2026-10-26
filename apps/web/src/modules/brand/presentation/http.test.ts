@@ -55,9 +55,7 @@ describe("Brand JSON request reader", () => {
       duplex: "half",
     } as RequestInit);
 
-    await expect(
-      readJson(request),
-    ).rejects.toMatchObject({
+    await expect(readJson(request)).rejects.toMatchObject({
       code: "validation",
       status: 413,
       message: "JSON body exceeds the 64 KiB limit.",

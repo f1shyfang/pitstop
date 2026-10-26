@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createMediaService,
-  MAX_IMAGE_BYTES,
-  MAX_VIDEO_BYTES,
   MAX_DEMO_VIDEO_BYTES,
+  MAX_IMAGE_BYTES,
   MAX_LIBRARY_VIDEO_DURATION_MS,
-  MediaValidationError,
+  MAX_VIDEO_BYTES,
   type MediaInspection,
   type MediaUploadRepository,
+  MediaValidationError,
   type PrivateObjectStoragePort,
   type UploadContext,
 } from "./media-service";

@@ -12,7 +12,7 @@
     "intelligence:worker": "node --conditions=react-server --import tsx src/modules/intelligence/cli.ts",
     "creative:runner": "node scripts/creative-runner.mjs",
     "brand:refresh-runner": "node scripts/brand-refresh-runner.mjs",
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "node --require ./scripts/drizzle-bigint-json.cjs ./node_modules/drizzle-kit/bin.cjs generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "identity:deliver-invitations": "node --conditions=react-server --import tsx src/cli/identity-deliver-invitations.ts"

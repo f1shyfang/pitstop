@@ -62,8 +62,7 @@ function compareByCreatedAt(
 ): number {
   return (
     timestamp(a.createdAt, "Job createdAt") -
-      timestamp(b.createdAt, "Job createdAt") ||
-    a.id.localeCompare(b.id)
+      timestamp(b.createdAt, "Job createdAt") || a.id.localeCompare(b.id)
   );
 }
 
@@ -90,7 +89,9 @@ export function evaluateRefreshAdmission(input: {
     !Number.isInteger(limits.maxJobsInRollingWindow) ||
     limits.maxJobsInRollingWindow < 1
   ) {
-    throw new TypeError("Refresh admission limits must be positive finite values.");
+    throw new TypeError(
+      "Refresh admission limits must be positive finite values.",
+    );
   }
 
   const active = input.jobs
@@ -105,7 +106,10 @@ export function evaluateRefreshAdmission(input: {
   }
 
   const recentJobs = input.jobs
-    .map((job) => ({ job, createdAt: timestamp(job.createdAt, "Job createdAt") }))
+    .map((job) => ({
+      job,
+      createdAt: timestamp(job.createdAt, "Job createdAt"),
+    }))
     .filter(({ createdAt }) => createdAt <= now);
   const cooldownCutoff = now - limits.cooldownMs;
   const rollingCutoff = now - limits.rollingWindowMs;
@@ -132,7 +136,8 @@ export function evaluateRefreshAdmission(input: {
       .sort((a, b) => a - b);
     // Over-limit data can exist during rollout or after an older race. Wait
     // until enough oldest entries expire to leave fewer than the maximum.
-    const firstEligibleToExpire = orderedTimes.length - limits.maxJobsInRollingWindow;
+    const firstEligibleToExpire =
+      orderedTimes.length - limits.maxJobsInRollingWindow;
     eligibleAt.push(
       orderedTimes[firstEligibleToExpire] + limits.rollingWindowMs,
     );
@@ -148,10 +153,7 @@ export function evaluateRefreshAdmission(input: {
     reason: "rate_limited",
     blockedBy,
     retryAt: new Date(retryAtMs).toISOString(),
-    retryAfterSeconds: Math.max(
-      1,
-      Math.ceil((retryAtMs - now) / 1_000),
-    ),
+    retryAfterSeconds: Math.max(1, Math.ceil((retryAtMs - now) / 1_000)),
   };
 }
 
@@ -203,10 +205,7 @@ export function classifyRefreshJobCleanup(input: {
   const ageMs =
     timestamp(input.now, "Database now") -
     timestamp(input.job.createdAt, "Job createdAt");
-  if (
-    input.job.attemptCount === 0 &&
-    ageMs >= initialRefreshQueueMaxAgeMs
-  ) {
+  if (input.job.attemptCount === 0 && ageMs >= initialRefreshQueueMaxAgeMs) {
     return { action: "fail", errorCode: "QUEUE_EXPIRED" };
   }
 

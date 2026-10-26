@@ -1,0 +1,41 @@
+# Brand Kit implementation handoff — 26 October 2026 UTC
+
+Implementation is reviewable on `MichaelF/brand-kit-cloud-20261026`, draft PR #24. No three-step exit or full release is accepted. No merge, deployment, production migration or paid generation occurred.
+
+## Source and routing
+
+Coordinator: accepted GPT-6.1 Sol medium. Implementation authors were explicitly dispatched GPT-6 Luna high; independent reviewers GPT-6.1 Sol medium. Completed author lanes include brand_core, consumer_inventory, refresh_admission, product_submission, brand_client, schema_integration, brand_receipts and native_ci. Independent review records below identify exact file hashes; approval applies only to their frozen scope. Later formatting and receipt changes have their own reviews.
+
+Original integration base `a5c241ceba6356bc995dfdf9f15e3477ca0f8390`; preserved newer integrated source `5da34ed4d1a660ce29014e3d9881120649bd74a1`. Brand recovery source `6ef23b1ccb7881a88ee68d87336e3164ec075e59`, recovery head `91e1190b8a2fba9f8f786edbe67cf6d5ba767f54`. Observed domain heads (not blanket adoption claims): Identity c302c961427fec38ff9d6ec7c6bf8ffb72294ab7; Creative 02b8757b0320bf94a5392846c8d8b42bd92e85c5; Planning fc38df12f8e94416da28f250dd8c30e0ff82cdc0; Billing ba8540272340c9b7872eacc66c751f4402b31765. Last published semantic checkpoint before final overlays: e7bc5b87474c675ab804e46bb521372580024628. Exact final commit is the PR head; reviewed-integration.sha256 records current local delivery bytes.
+
+The three authoritative documents retain their supplied hashes, verified again at handoff. Node 24.22.1, Next 16.4.2, Vitest 4.1.12, TypeScript 5.9.3, React 19.3.1, Drizzle ORM 0.44.7/Kit 0.31.11, PGlite 0.5.11. Executed pnpm 11.25.0; repository/CI pins 12.14.0. Lock SHA-256: 3f7c6d67da7167c530b3a3e769bcd7c54e8ae84b21243bb4e876f5a55a20e3cd.
+
+## Delivery and acceptance ledger
+
+| Criteria | Implemented source and present evidence | Remaining acceptance |
+|---|---|---|
+| BK1–BK3 | Persistent empty/profile/rules/promotion; normalization, optimistic concurrency, UTC expiry; tested services and routes | Native overlapping transactions and signed-in reload/second-session journeys |
+| BK4 | Name/text/audio invalidate confirmation; exact version confirmation and replay; usable audio policy | Real audio upload/probe/revocation and browser |
+| BK5 | URL persistence, durable safe metadata extraction, admission/replay/cooldown/hour limits, leases/fencing, explicit suggestions | Native races, configured authenticated scheduler, successful actual extraction and browser |
+| BK6–BK7 | Persistent service/mode; product cap/archive; atomic product/photos/demo with one revision/receipt | Native cap/rollback races and browser |
+| BK8–BK10 | Ordered product photos/demo, first usable main fallback; unavailable management cards retained; manual usage and private upload protocol | Real storage/probe/preview, decoder acceptance and browser |
+| BK11 | Complete bounded V2 snapshot/hash; actual Planning message and Creative text preparation persistence/dispatch checks; immutable lineage | Creative Brand media provider path explicitly returns unavailable before preparation/Billing. Planning campaign verification ports remain unavailable. Native, media-provider and combined acceptance incomplete |
+| BK12 | Workspace authorization, scoped references, stale client fencing, retained conflict drafts and typed unavailable states | Native membership races and signed-in switch/signout/browser journeys |
+
+## Executed checks
+
+Final focused Vitest command from apps/web: `env -u DATABASE_URL -u TEST_DATABASE_URL -u REPLICATE_API_TOKEN -u OPENAI_API_KEY -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY ./node_modules/.bin/vitest run src/modules/brand src/modules/creative src/modules/planning src/lib/api/route.test.ts src/lib/db/drizzle-bigint-json.test.ts --no-file-parallelism`.
+
+Result: 68 files passed, 7 skipped; **360 tests passed, 36 skipped**, 95.04 seconds. Skips remain skips. Actual domain adapters and PGlite persistence execute; external Billing/gateway/provider calls are controlled. No paid provider acceptance is implied. Typecheck (`next typegen && tsc --noEmit`) passes with a deliberately nonconnecting local config URL. CI isolation guard: 5/5 tests pass.
+
+Scoped cleanup: 43 files independently reviewed, 0 Biome errors/64 warnings. Whole-project lint remains failing: 202 errors/464 warnings/26 infos; error-bearing files were verified unchanged from upstream. No unrelated mass formatting was applied. Build reached Next optimized compilation but network policy rejected registry.npmjs.org:443; no successful build is claimed.
+
+Canonical migration 0013 and genuine generated cumulative Drizzle metadata are reviewed; existing SQL 0000–0012 and metadata 0000–0002 are byte-identical. Focused real-dependency PGlite migration passes. Full PGlite prefix stops at 0009 because pgcrypto is unavailable. Local native PostgreSQL is absent. Supported db:generate (CLI-only BigInt preload, NODE_OPTIONS unset) loads 159 tables and reports no changes. Do not adopt the repaired journal into an existing database without separate ledger/catalog reconciliation. No native migration was applied locally.
+
+Actual safe extractor attempt to https://chatgpt.com/ failed with DNS EAI_AGAIN. Required decoder sandbox failed namespace creation (Operation not permitted); no unsafe fallback. No actual storage upload/probe/private-preview or signed-in browser journey completed. Missing provider capabilities remain disabled. Retention/scheduler production configuration remains an operations gate.
+
+## Review records and continuation
+
+See review-reconciliation.md (core/product), scoped-lint-source-review.md (43 exact final cleanup files), brand-command-receipts-source-review.md (latest eight receipt files), planning-consumer-evidence.md (latest 15 Planning files), creative-source-review.md, media-library-source-review.md, creative-policy-source-review.md, website-source-review.md, schema-source-review.md and ../../verification/brand-kit-migration-integration.md. Each reports SOURCE PASS within its frozen boundary, not full-step acceptance. Native CI's four files received separate Sol medium source approval; native-ci.md describes isolation and limitations.
+
+Next required work is actual isolated PostgreSQL CI, configured real storage/decoder/extractor acceptance, signed-in browser journeys, and an owned Creative Brand-media provider integration (currently unavailable). Preserve snapshots, canonical migrations and saved records on rollback; disable only affected capabilities. Keep PR draft until the remaining acceptance gates are met.

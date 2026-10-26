@@ -50,3 +50,7 @@ No installed native PostgreSQL executable or verified isolated database is avail
 BK1–BK12 all remain unaccepted. Core source addresses a subset of BK2/BK4/BK12. Snapshot source is partial BK11; consumers not complete. Policy source is partial BK5; DB, route, runner, UI admission still required. Product media/composite submission, actual upload/probe/preview, Planning/Creative durable consumption, extractor lifecycle/network acceptance, fresh independent step reviews and all step exits remain outstanding. Existing historical functionality is not a current integrated pass.
 
 Continue implementation under the three ordered steps; persist each changed-file manifest and independent verdict before integration. Release/deployment/production migrations remain outside authorization.
+
+## Final resumed checkpoint
+
+See [brand-kit-handoff.md](brand-kit-handoff.md) for the current superseding test, review and BK1–BK12 ledger. Earlier entries are historical checkpoint evidence. Current implementation includes canonical additive migration 0013; old statements that migrations are unchanged describe only their original checkpoint. Full release remains incomplete.

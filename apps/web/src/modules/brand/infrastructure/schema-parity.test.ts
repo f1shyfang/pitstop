@@ -698,8 +698,7 @@ describe("Brand typed metadata against canonical 0003 plus additive 0013", () =>
         columns: ["workspace_id"],
         unique: true,
         method: "btree",
-        predicate:
-          '"brand_refresh_jobs"."status" in (\'queued\', \'running\')',
+        predicate: "\"brand_refresh_jobs\".\"status\" in ('queued', 'running')",
       },
       {
         table: "brand_media_links",
@@ -712,7 +711,13 @@ describe("Brand typed metadata against canonical 0003 plus additive 0013", () =>
       {
         table: "brand_media_links",
         name: "brand_media_links_product_idx",
-        columns: ["workspace_id", "profile_id", "product_id", "usage", "ordinal"],
+        columns: [
+          "workspace_id",
+          "profile_id",
+          "product_id",
+          "usage",
+          "ordinal",
+        ],
         unique: false,
         method: "btree",
         predicate: null,
@@ -728,7 +733,13 @@ describe("Brand typed metadata against canonical 0003 plus additive 0013", () =>
       {
         table: "brand_media_links",
         name: "brand_media_links_collection_asset_product_uq",
-        columns: ["workspace_id", "profile_id", "product_id", "usage", "asset_id"],
+        columns: [
+          "workspace_id",
+          "profile_id",
+          "product_id",
+          "usage",
+          "asset_id",
+        ],
         unique: true,
         method: "btree",
         predicate: '"brand_media_links"."product_id" is not null',
@@ -744,7 +755,13 @@ describe("Brand typed metadata against canonical 0003 plus additive 0013", () =>
       {
         table: "brand_media_links",
         name: "brand_media_links_collection_order_product_uq",
-        columns: ["workspace_id", "profile_id", "product_id", "usage", "ordinal"],
+        columns: [
+          "workspace_id",
+          "profile_id",
+          "product_id",
+          "usage",
+          "ordinal",
+        ],
         unique: true,
         method: "btree",
         predicate: '"brand_media_links"."product_id" is not null',

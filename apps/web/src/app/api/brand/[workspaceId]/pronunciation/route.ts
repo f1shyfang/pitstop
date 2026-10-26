@@ -124,10 +124,13 @@ export async function POST(
         expectedRevision: parsed.data.expectedRevision,
         transaction: transaction!,
       };
-      if (await service.findPronunciationConfirmationReceipt(commandContext)) {
+      const confirmationReceipt =
+        await service.findPronunciationConfirmationReceipt(commandContext);
+      if (confirmationReceipt) {
         return {
           profile: await service.getProfile(authorizedId, transaction),
           result: null,
+          committedRevision: confirmationReceipt.committedRevision,
           replayed: true,
         };
       }
@@ -139,9 +142,13 @@ export async function POST(
             "Pronunciation audio must be checked by Creative before confirmation.",
             503,
           );
-        return mediaService.confirmPronunciationAudio(commandContext, {
-          expectedRevision: parsed.data.expectedRevision,
-        });
+        const confirmed = await mediaService.confirmPronunciationAudio(
+          commandContext,
+          {
+            expectedRevision: parsed.data.expectedRevision,
+          },
+        );
+        return { ...confirmed, committedRevision: confirmed.revision };
       }
       return service.confirmPronunciation({ ...commandContext, transaction });
     },

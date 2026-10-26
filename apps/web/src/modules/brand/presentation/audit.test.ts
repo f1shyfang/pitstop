@@ -28,4 +28,3 @@ describe("Brand audit action registration lifecycle", () => {
     );
   });
 });
-

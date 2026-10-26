@@ -92,12 +92,12 @@ export class BrandService {
     idempotencyKey: string;
     expectedRevision: number;
     transaction: object;
-  }): Promise<boolean> {
+  }): Promise<{ committedRevision: number } | null> {
     return (
       this.repository.findPronunciationConfirmationReceipt?.(
         input.transaction,
         input,
-      ) ?? Promise.resolve(false)
+      ) ?? Promise.resolve(null)
     );
   }
 
@@ -395,6 +395,7 @@ export class BrandService {
         command.transaction,
       ),
       result: committed.result,
+      committedRevision: committed.revision,
       replayed: committed.replayed,
     };
   }

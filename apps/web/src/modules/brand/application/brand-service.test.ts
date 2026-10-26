@@ -38,8 +38,9 @@ class MemoryBrandRepository implements BrandRepository {
           "Idempotency key was already used with a different command.",
         );
       return {
-        profile: structuredClone(old.profile),
+        profile: await this.getProfile(command.workspaceId),
         result: structuredClone(old.result) as T,
+        committedRevision: old.profile.revision,
         replayed: true,
       };
     }
@@ -59,7 +60,12 @@ class MemoryBrandRepository implements BrandRepository {
       result: structuredClone(applied.result),
       createdAt: Date.now(),
     });
-    return { profile: next, result: applied.result, replayed: false };
+    return {
+      profile: next,
+      result: applied.result,
+      committedRevision: next.revision,
+      replayed: false,
+    };
   }
   async listProducts(
     workspaceId: string,

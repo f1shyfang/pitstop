@@ -6,12 +6,8 @@ vi.mock("./runtime", () => ({
   getBrandComposition: () => mockState.composition,
 }));
 
+import { MAX_JSON_BODY_BYTES, readJson, runBrandRoute } from "./http";
 import type { BrandComposition } from "./runtime";
-import {
-  MAX_JSON_BODY_BYTES,
-  readJson,
-  runBrandRoute,
-} from "./http";
 
 const workspaceId = "00000000-0000-4000-8000-000000000100";
 const context = {
@@ -39,7 +35,8 @@ describe("Brand route JSON guard integration", () => {
       sharedGuardMutation(request, options),
     );
     const identity = {
-      identityRoute: (handler: (request: Request) => Promise<unknown>) =>
+      identityRoute:
+        (handler: (request: Request) => Promise<unknown>) =>
         async (request: Request) => {
           try {
             return Response.json({ data: await handler(request) });
@@ -103,40 +100,32 @@ describe("Brand route JSON guard integration", () => {
     }));
   }
 
-  it(
-    "passes the 64 KiB limit through Brand routing while shared routes keep their default",
-    async () => {
-      const payload = JSON.stringify({ value: "x".repeat(20_000) });
-      const response = await send(payload);
+  it("passes the 64 KiB limit through Brand routing while shared routes keep their default", async () => {
+    const payload = JSON.stringify({ value: "x".repeat(20_000) });
+    const response = await send(payload);
 
-      expect(response.status).toBe(200);
-      expect(guard).toHaveBeenCalledWith(
-        expect.any(Request),
-        { maxBytes: MAX_JSON_BODY_BYTES },
-      );
-      expect(await response.json()).toMatchObject({
-        data: { replayed: true, body: { value: "x".repeat(20_000) } },
-      });
-    },
-  );
+    expect(response.status).toBe(200);
+    expect(guard).toHaveBeenCalledWith(expect.any(Request), {
+      maxBytes: MAX_JSON_BODY_BYTES,
+    });
+    expect(await response.json()).toMatchObject({
+      data: { replayed: true, body: { value: "x".repeat(20_000) } },
+    });
+  });
 
-  it(
-    "returns the shared VALIDATION_ERROR envelope at 413 for a streamed body over 64 KiB",
-    async () => {
-      const oversized = JSON.stringify("x".repeat(MAX_JSON_BODY_BYTES - 1));
-      const response = await send(oversized, 1);
+  it("returns the shared VALIDATION_ERROR envelope at 413 for a streamed body over 64 KiB", async () => {
+    const oversized = JSON.stringify("x".repeat(MAX_JSON_BODY_BYTES - 1));
+    const response = await send(oversized, 1);
 
-      expect(response.status).toBe(413);
-      expect(guard).toHaveBeenCalledWith(
-        expect.any(Request),
-        { maxBytes: MAX_JSON_BODY_BYTES },
-      );
-      expect(await response.json()).toMatchObject({
-        error: {
-          code: "VALIDATION_ERROR",
-          message: "JSON body exceeds the 64 KiB limit.",
-        },
-      });
-    },
-  );
+    expect(response.status).toBe(413);
+    expect(guard).toHaveBeenCalledWith(expect.any(Request), {
+      maxBytes: MAX_JSON_BODY_BYTES,
+    });
+    expect(await response.json()).toMatchObject({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "JSON body exceeds the 64 KiB limit.",
+      },
+    });
+  });
 });

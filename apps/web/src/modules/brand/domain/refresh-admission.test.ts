@@ -37,7 +37,9 @@ describe("evaluateRefreshAdmission", () => {
   });
 
   it("does not apply cooldown or rolling limits at their exact boundaries", () => {
-    expect(evaluateRefreshAdmission({ now, jobs: [job("old", "failed", minute)] })).toEqual({
+    expect(
+      evaluateRefreshAdmission({ now, jobs: [job("old", "failed", minute)] }),
+    ).toEqual({
       admitted: true,
     });
     expect(

@@ -64,4 +64,3 @@ export interface GenerationProvider {
     timeoutMs?: number,
   ): Promise<ProviderJobSnapshot>;
 }
-

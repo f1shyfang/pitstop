@@ -14,7 +14,10 @@ const dependencyMigrationPaths = [
   fileURLToPath(new URL(`../../../../drizzle/${name}`, import.meta.url)),
 );
 const migrationPath = fileURLToPath(
-  new URL("../../../../drizzle/0013_brand_demo_refresh_admission.sql", import.meta.url),
+  new URL(
+    "../../../../drizzle/0013_brand_demo_refresh_admission.sql",
+    import.meta.url,
+  ),
 );
 
 describe("Brand Kit 0013 migration source (PGlite)", () => {
@@ -56,11 +59,15 @@ describe("Brand Kit 0013 migration source (PGlite)", () => {
       await database.exec("COMMIT");
       for (const migrationPath of dependencyMigrationPaths.slice(3))
         await database.exec(await readFile(migrationPath, "utf8"));
-      const { rows: [profile] } = await database.query<{ id: string }>(
+      const {
+        rows: [profile],
+      } = await database.query<{ id: string }>(
         "INSERT INTO brand_profiles (workspace_id) VALUES ($1) RETURNING id",
         [workspaceId],
       );
-      const { rows: [product] } = await database.query<{ id: string }>(
+      const {
+        rows: [product],
+      } = await database.query<{ id: string }>(
         "INSERT INTO brand_products (workspace_id, profile_id, name) VALUES ($1, $2, 'Demo product') RETURNING id",
         [workspaceId, profile.id],
       );
@@ -89,7 +96,11 @@ describe("Brand Kit 0013 migration source (PGlite)", () => {
       }>(
         "SELECT id,status,error_code,job_revision,claim_token,lease_expires_at FROM brand_refresh_jobs ORDER BY created_at,id",
       );
-      expect(jobs[0]).toMatchObject({ id: firstJobId, status: "queued", job_revision: 1 });
+      expect(jobs[0]).toMatchObject({
+        id: firstJobId,
+        status: "queued",
+        job_revision: 1,
+      });
       expect(jobs[1]).toMatchObject({
         id: laterJobId,
         status: "failed",
@@ -107,11 +118,18 @@ describe("Brand Kit 0013 migration source (PGlite)", () => {
          VALUES ($1,$2,$3,'v1','demo',$4,0)`,
         [workspaceId, profile.id, sharedAssetId, product.id],
       );
-      await expect(database.query(
-        `INSERT INTO brand_media_links (workspace_id,profile_id,asset_id,asset_version,usage,product_id,ordinal)
+      await expect(
+        database.query(
+          `INSERT INTO brand_media_links (workspace_id,profile_id,asset_id,asset_version,usage,product_id,ordinal)
          VALUES ($1,$2,$3,'v1','demo',$4,1)`,
-        [workspaceId, profile.id, "00000000-0000-4000-8000-000000000008", product.id],
-      )).rejects.toThrow();
+          [
+            workspaceId,
+            profile.id,
+            "00000000-0000-4000-8000-000000000008",
+            product.id,
+          ],
+        ),
+      ).rejects.toThrow();
 
       const { rows: indexes } = await database.query<{ indexname: string }>(
         "SELECT indexname FROM pg_indexes WHERE schemaname='public' AND indexname IN ('brand_refresh_jobs_workspace_created_idx','brand_refresh_jobs_one_active_workspace_uq','brand_media_links_product_demo_one_uq') ORDER BY indexname",
@@ -133,7 +151,9 @@ describe("Brand Kit 0013 migration source (PGlite)", () => {
          VALUES ($1,$2,$3,1,1,'{}'::jsonb,$4,'{}'::jsonb,repeat('a',64),0)`,
         [preparedSnapshotId, workspaceId, campaignId, actorId],
       );
-      const { rows: [request] } = await database.query<{ id: string }>(
+      const {
+        rows: [request],
+      } = await database.query<{ id: string }>(
         `INSERT INTO planning_requests (workspace_id,actor_id,kind,state,input,input_hash,created_by,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision)
          VALUES ($1,$2,'chat','pending','{}'::jsonb,repeat('b',64),$2,'{}'::jsonb,repeat('c',64),0)
          RETURNING id`,
@@ -145,21 +165,27 @@ describe("Brand Kit 0013 migration source (PGlite)", () => {
          VALUES ($1,$2,$3,1,'00000000-0000-4000-8000-000000000012','prepared','{}'::jsonb,repeat('d',64),0)`,
         [firstAttemptId, workspaceId, request.id],
       );
-      await expect(database.query(
-        `INSERT INTO planning_briefs (workspace_id,campaign_id,revision,source_campaign_version,snapshot,created_by,brand_snapshot,brand_snapshot_hash)
+      await expect(
+        database.query(
+          `INSERT INTO planning_briefs (workspace_id,campaign_id,revision,source_campaign_version,snapshot,created_by,brand_snapshot,brand_snapshot_hash)
          VALUES ($1,$2,2,1,'{}'::jsonb,$3,'{}'::jsonb,repeat('a',64))`,
-        [workspaceId, campaignId, actorId],
-      )).rejects.toThrow();
-      await expect(database.query(
-        `INSERT INTO planning_requests (workspace_id,actor_id,kind,state,input,input_hash,created_by,brand_snapshot,brand_snapshot_hash)
+          [workspaceId, campaignId, actorId],
+        ),
+      ).rejects.toThrow();
+      await expect(
+        database.query(
+          `INSERT INTO planning_requests (workspace_id,actor_id,kind,state,input,input_hash,created_by,brand_snapshot,brand_snapshot_hash)
          VALUES ($1,$2,'chat','pending','{}'::jsonb,repeat('b',64),$2,'{}'::jsonb,repeat('c',64))`,
-        [workspaceId, actorId],
-      )).rejects.toThrow();
-      await expect(database.query(
-        `INSERT INTO planning_request_attempts (workspace_id,request_id,ordinal,lease_token,phase,brand_snapshot,brand_snapshot_hash)
+          [workspaceId, actorId],
+        ),
+      ).rejects.toThrow();
+      await expect(
+        database.query(
+          `INSERT INTO planning_request_attempts (workspace_id,request_id,ordinal,lease_token,phase,brand_snapshot,brand_snapshot_hash)
          VALUES ($1,$2,2,'00000000-0000-4000-8000-000000000013','prepared','{}'::jsonb,repeat('d',64))`,
-        [workspaceId, request.id],
-      )).rejects.toThrow();
+          [workspaceId, request.id],
+        ),
+      ).rejects.toThrow();
 
       const preparationId = "00000000-0000-4000-8000-000000000011";
       await database.query(
@@ -173,17 +199,21 @@ describe("Brand Kit 0013 migration source (PGlite)", () => {
          VALUES ('00000000-0000-4000-8000-000000000014',$1,$3,'brand','{}'::jsonb,repeat('e',64),now()+interval '1 hour',$2)`,
         [workspaceId, preparationId, actorId],
       );
-      await expect(database.query(
-        `INSERT INTO creative_quotes (id,workspace_id,actor_id,operation,input_snapshot,input_hash,expires_at,brand_preparation_id)
+      await expect(
+        database.query(
+          `INSERT INTO creative_quotes (id,workspace_id,actor_id,operation,input_snapshot,input_hash,expires_at,brand_preparation_id)
          VALUES ('00000000-0000-4000-8000-000000000015',$1,$2,'brand','{}'::jsonb,repeat('e',64),now()+interval '1 hour','00000000-0000-4000-8000-000000000016')`,
-        [workspaceId, actorId],
-      )).rejects.toThrow();
+          [workspaceId, actorId],
+        ),
+      ).rejects.toThrow();
 
-      await expect(database.query(
-        `INSERT INTO brand_refresh_jobs (workspace_id,profile_id,initiated_by,website_snapshot,base_knowledge_revision,status)
+      await expect(
+        database.query(
+          `INSERT INTO brand_refresh_jobs (workspace_id,profile_id,initiated_by,website_snapshot,base_knowledge_revision,status)
          VALUES ($1,$2,$3,'https://example.test',0,'running')`,
-        [workspaceId, profile.id, actorId],
-      )).rejects.toThrow();
+          [workspaceId, profile.id, actorId],
+        ),
+      ).rejects.toThrow();
     } finally {
       await database.close();
     }

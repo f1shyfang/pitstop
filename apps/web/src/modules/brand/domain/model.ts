@@ -244,4 +244,3 @@ export type ProfilePatch = Partial<Record<BrandFieldKey, string>> & {
   sellingMode?: SellingMode;
   serviceDescription?: string | null;
 };
-

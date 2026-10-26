@@ -175,4 +175,3 @@ describe("identity route boundary", () => {
     ).toThrowError(IdentityError);
   });
 });
-

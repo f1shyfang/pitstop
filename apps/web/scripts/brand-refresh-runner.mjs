@@ -58,7 +58,9 @@ try {
     body: JSON.stringify({ maxJobs: 1 }),
   });
   if (!response.ok) {
-    process.stderr.write(`Brand refresh runner returned HTTP ${response.status}.\n`);
+    process.stderr.write(
+      `Brand refresh runner returned HTTP ${response.status}.\n`,
+    );
     process.exitCode = 1;
   } else {
     // Do not print response bodies, job IDs, URLs, or credentials.

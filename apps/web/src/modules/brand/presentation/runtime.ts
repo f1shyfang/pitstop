@@ -264,4 +264,3 @@ export function getBrandComposition(): BrandComposition {
     throw unavailableError("Brand backend composition is not configured.");
   }
 }
-

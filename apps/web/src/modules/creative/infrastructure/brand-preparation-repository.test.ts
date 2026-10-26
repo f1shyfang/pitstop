@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import type { CreativeTransaction } from "../domain/contracts";
 import { GenerationConflictError } from "../application/generation-jobs";
+import type { CreativeTransaction } from "../domain/contracts";
 import { createPostgresGenerationRepository } from "./postgres-generation-repository";
 
 const workspaceId = "90000000-0000-4000-8000-000000000001";
@@ -29,78 +29,215 @@ async function fixture() {
     );
   `);
   const tx: CreativeTransaction = {
-    async unsafe<T extends Record<string, unknown>>(query: string, values: readonly unknown[] = []) {
+    async unsafe<T extends Record<string, unknown>>(
+      query: string,
+      values: readonly unknown[] = [],
+    ) {
       const result = await db.query(query, [...values]);
       return result.rows as T[];
     },
   };
-  return { db, tx, repository: createPostgresGenerationRepository({ ...tx, begin: async (run) => run(tx) }) };
+  return {
+    db,
+    tx,
+    repository: createPostgresGenerationRepository({
+      ...tx,
+      begin: async (run) => run(tx),
+    }),
+  };
 }
 
 describe("Creative durable Brand preparation repository", () => {
   it("persists one immutable preparation and finalizes the same snapshot into a replayable quote", async () => {
     const { db, tx, repository } = await fixture();
     try {
-      const snapshot = { operation: "image", references: { brand: { schemaVersion: 2, workspaceId, knowledgeRevision: 4, contentHash: "a".repeat(64) } } };
+      const snapshot = {
+        operation: "image",
+        references: {
+          brand: {
+            schemaVersion: 2,
+            workspaceId,
+            knowledgeRevision: 4,
+            contentHash: "a".repeat(64),
+          },
+        },
+      };
       const requestHash = "b".repeat(64);
       const inputHash = "c".repeat(64);
       const initial = await repository.getOrCreateBrandPreparation!({
-        tx, workspaceId, actorId, idempotencyKey: "brand-prep-0001", requestHash, operation: "image",
-        snapshot, inputHash, capabilityVersion: "cap-v1", expiresAt: new Date("2099-01-01T00:00:00Z"),
+        tx,
+        workspaceId,
+        actorId,
+        idempotencyKey: "brand-prep-0001",
+        requestHash,
+        operation: "image",
+        snapshot,
+        inputHash,
+        capabilityVersion: "cap-v1",
+        expiresAt: new Date("2099-01-01T00:00:00Z"),
       });
-      expect(initial).toMatchObject({ snapshot, inputHash, capabilityVersion: "cap-v1", status: "prepared" });
-      const replay = await repository.findBrandPreparation!({ tx, workspaceId, actorId, idempotencyKey: "brand-prep-0001", requestHash });
-      expect(replay).toMatchObject({ id: initial.id, snapshot, inputHash, status: "prepared" });
-      await expect(repository.findBrandPreparation!({ tx, workspaceId, actorId, idempotencyKey: "brand-prep-0001", requestHash: "d".repeat(64) })).rejects.toBeInstanceOf(GenerationConflictError);
+      expect(initial).toMatchObject({
+        snapshot,
+        inputHash,
+        capabilityVersion: "cap-v1",
+        status: "prepared",
+      });
+      const replay = await repository.findBrandPreparation!({
+        tx,
+        workspaceId,
+        actorId,
+        idempotencyKey: "brand-prep-0001",
+        requestHash,
+      });
+      expect(replay).toMatchObject({
+        id: initial.id,
+        snapshot,
+        inputHash,
+        status: "prepared",
+      });
+      await expect(
+        repository.findBrandPreparation!({
+          tx,
+          workspaceId,
+          actorId,
+          idempotencyKey: "brand-prep-0001",
+          requestHash: "d".repeat(64),
+        }),
+      ).rejects.toBeInstanceOf(GenerationConflictError);
       const quote = await repository.finalizeBrandPreparation!({
-        tx, workspaceId, actorId, preparationId: initial.id, requestHash, operation: "image",
-        billingQuoteId: "billing-1", price: { cents: 75 }, expiresAt: new Date("2099-02-01T00:00:00Z"),
+        tx,
+        workspaceId,
+        actorId,
+        preparationId: initial.id,
+        requestHash,
+        operation: "image",
+        billingQuoteId: "billing-1",
+        price: { cents: 75 },
+        expiresAt: new Date("2099-02-01T00:00:00Z"),
       });
-      if ("expired" in quote) throw new Error("Expected the current preparation to finalize before expiry.");
-      const [persisted] = await tx.unsafe<{ brand_preparation_id: string; input_snapshot: Record<string, unknown>; input_hash: string; billing_quote_id: string }>(
-        `SELECT brand_preparation_id,input_snapshot,input_hash,billing_quote_id FROM creative_quotes WHERE id=$1`, [quote.id],
+      if ("expired" in quote)
+        throw new Error(
+          "Expected the current preparation to finalize before expiry.",
+        );
+      const [persisted] = await tx.unsafe<{
+        brand_preparation_id: string;
+        input_snapshot: Record<string, unknown>;
+        input_hash: string;
+        billing_quote_id: string;
+      }>(
+        `SELECT brand_preparation_id,input_snapshot,input_hash,billing_quote_id FROM creative_quotes WHERE id=$1`,
+        [quote.id],
       );
-      expect(persisted).toEqual({ brand_preparation_id: initial.id, input_snapshot: snapshot, input_hash: inputHash, billing_quote_id: "billing-1" });
-      const finalizedReplay = await repository.findBrandPreparation!({ tx, workspaceId, actorId, idempotencyKey: "brand-prep-0001", requestHash });
-      expect(finalizedReplay).toMatchObject({ status: "quoted", quote: { id: quote.id, price: { cents: 75 } } });
-      const repeatedFinalize = await repository.finalizeBrandPreparation!({
-        tx, workspaceId, actorId, preparationId: initial.id, requestHash, operation: "image",
-        billingQuoteId: "billing-1", price: { cents: 75 }, expiresAt: new Date("2099-02-01T00:00:00Z"),
+      expect(persisted).toEqual({
+        brand_preparation_id: initial.id,
+        input_snapshot: snapshot,
+        input_hash: inputHash,
+        billing_quote_id: "billing-1",
       });
-      if ("expired" in repeatedFinalize) throw new Error("Expected replay to return the existing quote.");
+      const finalizedReplay = await repository.findBrandPreparation!({
+        tx,
+        workspaceId,
+        actorId,
+        idempotencyKey: "brand-prep-0001",
+        requestHash,
+      });
+      expect(finalizedReplay).toMatchObject({
+        status: "quoted",
+        quote: { id: quote.id, price: { cents: 75 } },
+      });
+      const repeatedFinalize = await repository.finalizeBrandPreparation!({
+        tx,
+        workspaceId,
+        actorId,
+        preparationId: initial.id,
+        requestHash,
+        operation: "image",
+        billingQuoteId: "billing-1",
+        price: { cents: 75 },
+        expiresAt: new Date("2099-02-01T00:00:00Z"),
+      });
+      if ("expired" in repeatedFinalize)
+        throw new Error("Expected replay to return the existing quote.");
       expect(repeatedFinalize.id).toBe(quote.id);
-    } finally { await db.close(); }
+    } finally {
+      await db.close();
+    }
   });
 
   it("fails a preparation with a bounded error code and never creates a quote", async () => {
     const { db, tx, repository } = await fixture();
     try {
       const saved = await repository.getOrCreateBrandPreparation!({
-        tx, workspaceId, actorId, idempotencyKey: "brand-prep-0002", requestHash: "e".repeat(64), operation: "image",
-        snapshot: { operation: "image" }, inputHash: "f".repeat(64), capabilityVersion: "cap-v1", expiresAt: new Date("2099-01-01T00:00:00Z"),
+        tx,
+        workspaceId,
+        actorId,
+        idempotencyKey: "brand-prep-0002",
+        requestHash: "e".repeat(64),
+        operation: "image",
+        snapshot: { operation: "image" },
+        inputHash: "f".repeat(64),
+        capabilityVersion: "cap-v1",
+        expiresAt: new Date("2099-01-01T00:00:00Z"),
       });
-      await repository.failBrandPreparation!({ tx, workspaceId, actorId, preparationId: saved.id, errorCode: "billing_quote_failed" });
-      const failed = await repository.findBrandPreparation!({ tx, workspaceId, actorId, idempotencyKey: "brand-prep-0002", requestHash: "e".repeat(64) });
+      await repository.failBrandPreparation!({
+        tx,
+        workspaceId,
+        actorId,
+        preparationId: saved.id,
+        errorCode: "billing_quote_failed",
+      });
+      const failed = await repository.findBrandPreparation!({
+        tx,
+        workspaceId,
+        actorId,
+        idempotencyKey: "brand-prep-0002",
+        requestHash: "e".repeat(64),
+      });
       expect(failed).toMatchObject({ status: "failed", quote: null });
       const rows = await tx.unsafe(`SELECT id FROM creative_quotes`);
       expect(rows).toEqual([]);
-    } finally { await db.close(); }
+    } finally {
+      await db.close();
+    }
   });
 
   it("commits an expired finalization marker so the caller can return a conflict after commit", async () => {
     const { db, tx, repository } = await fixture();
     try {
       const saved = await repository.getOrCreateBrandPreparation!({
-        tx, workspaceId, actorId, idempotencyKey: "brand-prep-expired", requestHash: "1".repeat(64), operation: "image",
-        snapshot: { operation: "image" }, inputHash: "2".repeat(64), capabilityVersion: "cap-v1", expiresAt: new Date("2000-01-01T00:00:00Z"),
+        tx,
+        workspaceId,
+        actorId,
+        idempotencyKey: "brand-prep-expired",
+        requestHash: "1".repeat(64),
+        operation: "image",
+        snapshot: { operation: "image" },
+        inputHash: "2".repeat(64),
+        capabilityVersion: "cap-v1",
+        expiresAt: new Date("2000-01-01T00:00:00Z"),
       });
       const result = await repository.finalizeBrandPreparation!({
-        tx, workspaceId, actorId, preparationId: saved.id, requestHash: "1".repeat(64), operation: "image",
-        billingQuoteId: "billing-expired", price: {}, expiresAt: new Date("2099-01-01T00:00:00Z"),
+        tx,
+        workspaceId,
+        actorId,
+        preparationId: saved.id,
+        requestHash: "1".repeat(64),
+        operation: "image",
+        billingQuoteId: "billing-expired",
+        price: {},
+        expiresAt: new Date("2099-01-01T00:00:00Z"),
       });
       expect(result).toEqual({ expired: true });
-      const state = await repository.findBrandPreparation!({ tx, workspaceId, actorId, idempotencyKey: "brand-prep-expired", requestHash: "1".repeat(64) });
+      const state = await repository.findBrandPreparation!({
+        tx,
+        workspaceId,
+        actorId,
+        idempotencyKey: "brand-prep-expired",
+        requestHash: "1".repeat(64),
+      });
       expect(state?.status).toBe("expired");
-    } finally { await db.close(); }
+    } finally {
+      await db.close();
+    }
   });
 });

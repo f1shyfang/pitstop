@@ -81,6 +81,7 @@ export type RelaySettlement = {
   id: string;
   workspaceId: string;
   requestId: string;
+  initiatorId: string;
   attemptId: string;
   reservationId: string;
   action: "capture" | "release" | "retain";

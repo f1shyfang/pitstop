@@ -7,7 +7,7 @@ import {
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
 import { createCreativeReadyAssociationAdapter } from "@/modules/brand/infrastructure/creative-ready-association-adapter";
-import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
+import type { WorkspaceId } from "@/modules/identity/domain/ids";
 import type { PlanningBillingPort } from "../application/relay-worker";
 import { toSqlConnection } from "./identity-runtime";
 import type {
@@ -42,7 +42,7 @@ function relayGatewayFromEnvironment() {
 function auditWithTransaction(tx: AppTx, event: RelayAuditEvent) {
   return appendAudit(tx, {
     workspaceId: event.workspaceId as WorkspaceId,
-    actorUserId: event.actorUserId as UserId,
+    actorUserId: null,
     actorKind: "system",
     action: "planning.relay_job_changed",
     targetType: "request",

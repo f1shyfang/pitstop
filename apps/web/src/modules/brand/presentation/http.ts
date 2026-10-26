@@ -132,56 +132,57 @@ export async function runBrandRoute<T>(
               maxBytes: MAX_JSON_BODY_BYTES,
             });
           // Adapter calls requireActor/requireWorkspace; writes use supplied AppTx.
-          const result = intent === "read"
-            ? await composition.identity.withAuthorizedRead(
-                incomingRequest,
-                workspaceId,
-                "member",
-                (transaction, context) =>
-                  action(context, transaction, composition),
-              )
-            : await composition.identity.withWorkspaceMutation(
-                incomingRequest,
-                workspaceId,
-                "member",
-                async (transaction, context) => {
-                  const auditAction = brandAuditAction(incomingRequest);
-                  if (!auditAction)
-                    throw new Error(
-                      "Brand mutation has no registered audit action.",
+          const result =
+            intent === "read"
+              ? await composition.identity.withAuthorizedRead(
+                  incomingRequest,
+                  workspaceId,
+                  "member",
+                  (transaction, context) =>
+                    action(context, transaction, composition),
+                )
+              : await composition.identity.withWorkspaceMutation(
+                  incomingRequest,
+                  workspaceId,
+                  "member",
+                  async (transaction, context) => {
+                    const auditAction = brandAuditAction(incomingRequest);
+                    if (!auditAction)
+                      throw new Error(
+                        "Brand mutation has no registered audit action.",
+                      );
+                    const result = await action(
+                      context,
+                      transaction,
+                      composition,
                     );
-                  const result = await action(
-                    context,
-                    transaction,
-                    composition,
-                  );
-                  const outcome = isBrandRouteTransactionOutcome<T>(result)
-                    ? result
-                    : null;
-                  for (const reason of outcome?.cleanupReasons ?? [])
-                    await appendBrandUserAudit(transaction, {
-                      workspaceId: context.workspaceId,
-                      actorId: context.actor.userId,
-                      action: "refresh.admission_cleanup",
-                      metadata: { reason: reason.toLowerCase() },
-                    });
-                  if (outcome?.failure) return outcome;
-                  const value = outcome ? outcome.value : result;
-                  const replayed = Boolean(
-                    value &&
-                      typeof value === "object" &&
-                      "replayed" in value &&
-                      value.replayed === true,
-                  );
-                  if (!replayed)
-                    await appendBrandUserAudit(transaction, {
-                      workspaceId: context.workspaceId,
-                      actorId: context.actor.userId,
-                      action: auditAction,
-                    });
-                  return outcome ?? value;
-                },
-              );
+                    const outcome = isBrandRouteTransactionOutcome<T>(result)
+                      ? result
+                      : null;
+                    for (const reason of outcome?.cleanupReasons ?? [])
+                      await appendBrandUserAudit(transaction, {
+                        workspaceId: context.workspaceId,
+                        actorId: context.actor.userId,
+                        action: "refresh.admission_cleanup",
+                        metadata: { reason: reason.toLowerCase() },
+                      });
+                    if (outcome?.failure) return outcome;
+                    const value = outcome ? outcome.value : result;
+                    const replayed = Boolean(
+                      value &&
+                        typeof value === "object" &&
+                        "replayed" in value &&
+                        value.replayed === true,
+                    );
+                    if (!replayed)
+                      await appendBrandUserAudit(transaction, {
+                        workspaceId: context.workspaceId,
+                        actorId: context.actor.userId,
+                        action: auditAction,
+                      });
+                    return outcome ?? value;
+                  },
+                );
           if (isBrandRouteTransactionOutcome<T>(result)) {
             if (result.failure) {
               if (result.failure.retryAfterSeconds !== undefined)
@@ -246,4 +247,3 @@ export async function runBrandRoute<T>(
     );
   }
 }
-

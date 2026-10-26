@@ -7,20 +7,20 @@ import {
   type WorkspaceContext,
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
-import type { BrandMediaLink } from "../domain/media";
-import { BrandError } from "../domain/errors";
-import { pronunciationFingerprint, type BrandProfile } from "../domain/model";
-import type {
-  BrandAssetInspection,
-  BrandReadyAssociationPort,
-} from "./brand-media-service";
-import type { BrandService } from "./brand-service";
-import type { DrizzleBrandMediaRepository } from "../infrastructure/drizzle-brand-media-repository";
 import type {
   BrandConsumerSnapshotV2,
   BrandSnapshotMediaReference,
   BrandSnapshotProduct,
 } from "../domain/consumer-snapshot";
+import { BrandError } from "../domain/errors";
+import type { BrandMediaLink } from "../domain/media";
+import { type BrandProfile, pronunciationFingerprint } from "../domain/model";
+import type { DrizzleBrandMediaRepository } from "../infrastructure/drizzle-brand-media-repository";
+import type {
+  BrandAssetInspection,
+  BrandReadyAssociationPort,
+} from "./brand-media-service";
+import type { BrandService } from "./brand-service";
 
 export const BRAND_SNAPSHOT_MAX_BYTES = 2 * 1024 * 1024;
 const MEDIA_PAGE_SIZE = 50;
@@ -190,25 +190,29 @@ export async function captureBrandSnapshot(
           mode: "products" as const,
           products: profile.products
             .filter((product) => !product.archivedAt)
-            .map((product) => ({
-              ...product,
-              photos: readyMedia
-                .filter(
-                  (asset) =>
-                    asset.usage === "product_image" &&
-                    asset.productId === product.id,
-                )
-                .sort(
-                  (left, right) =>
-                    left.ordinal - right.ordinal ||
-                    left.assetId.localeCompare(right.assetId),
-                ),
-              demo:
-                readyMedia.find(
-                  (asset) =>
-                    asset.usage === "demo" && asset.productId === product.id,
-                ) ?? null,
-            } satisfies BrandSnapshotProduct)),
+            .map(
+              (product) =>
+                ({
+                  ...product,
+                  photos: readyMedia
+                    .filter(
+                      (asset) =>
+                        asset.usage === "product_image" &&
+                        asset.productId === product.id,
+                    )
+                    .sort(
+                      (left, right) =>
+                        left.ordinal - right.ordinal ||
+                        left.assetId.localeCompare(right.assetId),
+                    ),
+                  demo:
+                    readyMedia.find(
+                      (asset) =>
+                        asset.usage === "demo" &&
+                        asset.productId === product.id,
+                    ) ?? null,
+                }) satisfies BrandSnapshotProduct,
+            ),
         };
 
   const body = {
@@ -248,7 +252,10 @@ export async function captureBrandSnapshot(
     .update(canonicalSnapshotBody(body), "utf8")
     .digest("hex");
   const snapshot: BrandConsumerSnapshotV2 = { ...body, contentHash };
-  if (Buffer.byteLength(canonicalJson(snapshot), "utf8") > BRAND_SNAPSHOT_MAX_BYTES)
+  if (
+    Buffer.byteLength(canonicalJson(snapshot), "utf8") >
+    BRAND_SNAPSHOT_MAX_BYTES
+  )
     throw new BrandSnapshotCaptureError(
       "SNAPSHOT_TOO_LARGE",
       "Brand snapshot exceeds the 2 MiB serialized size limit.",
@@ -293,16 +300,17 @@ async function readAllMedia(
   const revision = knowledgeRevision;
   let profileId: string | null | undefined;
   do {
-    let page: Awaited<
-      ReturnType<DrizzleBrandMediaRepository["listPageState"]>
-    >;
+    let page: Awaited<ReturnType<DrizzleBrandMediaRepository["listPageState"]>>;
     try {
       page = await mediaRepository.listPageState(workspaceId, transaction, {
         limit: MEDIA_PAGE_SIZE,
         ...(afterId ? { afterId } : {}),
       });
     } catch (error) {
-      if (error instanceof BrandError && error.code === "dependency_unavailable")
+      if (
+        error instanceof BrandError &&
+        error.code === "dependency_unavailable"
+      )
         return { completeness: "unavailable", assets: [] };
       throw new BrandSnapshotCaptureError(
         "MEDIA_INCOMPLETE",

@@ -264,8 +264,12 @@ nativeSuite("Brand concurrency on native PostgreSQL", () => {
           VALUES (${workspaceId}::uuid,${profile.id}::uuid,${randomUUID()}::uuid,'https://example.test',0,'running')
         `,
       ]);
-      expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(1);
-      expect(attempts.filter((attempt) => attempt.status === "rejected")).toHaveLength(1);
+      expect(
+        attempts.filter((attempt) => attempt.status === "fulfilled"),
+      ).toHaveLength(1);
+      expect(
+        attempts.filter((attempt) => attempt.status === "rejected"),
+      ).toHaveLength(1);
       expect(
         await client<{ count: number }[]>`
           SELECT count(*)::int AS count FROM brand_refresh_jobs

@@ -1,5 +1,10 @@
-import type { BrandFieldKey, KnowledgeField, Product, SellingMode } from "./model";
 import type { BrandMediaUsage } from "./media";
+import type {
+  BrandFieldKey,
+  KnowledgeField,
+  Product,
+  SellingMode,
+} from "./model";
 
 export type BrandSnapshotMediaReference = {
   assetId: string;

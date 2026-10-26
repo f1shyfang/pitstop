@@ -241,12 +241,16 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
       workspaceId,
       initiatorUserId: actorId,
     };
-    expect((await jobs.candidates(10)).some((item) => item.id === created.jobId)).toBe(true);
+    expect(
+      (await jobs.candidates(10)).some((item) => item.id === created.jobId),
+    ).toBe(true);
     const claim = await connection.db.transaction((transaction) =>
       jobs.claimInTransaction(transaction, candidate),
     );
     expect(claim).toEqual({ job: null, expired: true });
-    const row = (await client`SELECT status, job_revision, claim_token, lease_expires_at, error_code FROM brand_refresh_jobs WHERE id = ${created.jobId}::uuid`)[0];
+    const row = (
+      await client`SELECT status, job_revision, claim_token, lease_expires_at, error_code FROM brand_refresh_jobs WHERE id = ${created.jobId}::uuid`
+    )[0];
     expect(row).toMatchObject({
       status: "failed",
       job_revision: 2,
@@ -416,4 +420,3 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
     );
   });
 });
-

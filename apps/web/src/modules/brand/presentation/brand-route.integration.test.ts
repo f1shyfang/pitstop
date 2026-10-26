@@ -897,6 +897,28 @@ routeSuite(
         params,
       );
       expect(confirm.status).toBe(200);
+      const confirmData = (await confirm.json()).data;
+      expect(confirmData.committedRevision).toBe(6);
+      const { PATCH } = await import(
+        "@/app/api/brand/[workspaceId]/profile/route"
+      );
+      const profileEdit = await PATCH(
+        new Request(`https://brand.test/api/brand/${workspaceId}/profile`, {
+          method: "PATCH",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": randomUUID(),
+          },
+          body: JSON.stringify({
+            expectedRevision: 6,
+            patch: { country: "New Zealand" },
+          }),
+        }),
+        { params: Promise.resolve({ workspaceId }) },
+      );
+      expect(profileEdit.status).toBe(200);
       const profileRow =
         await client`SELECT pronunciation FROM brand_profiles WHERE workspace_id = ${workspaceId}::uuid`;
       const withAudio = {
@@ -911,7 +933,18 @@ routeSuite(
         params,
       );
       expect(audioStateReplay.status).toBe(200);
-      expect((await audioStateReplay.json()).data.replayed).toBe(true);
+      const audioReplayData = (await audioStateReplay.json()).data;
+      expect(audioReplayData).toMatchObject({
+        replayed: true,
+        committedRevision: confirmData.committedRevision,
+        profile: {
+          revision: 8,
+          fields: { country: { value: "New Zealand" } },
+          pronunciation: {
+            audio: { assetId: withAudio.audio.assetId },
+          },
+        },
+      });
       expect(
         await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspaceId}::uuid`,
       ).toEqual(auditsBeforeReplay);
@@ -934,7 +967,11 @@ routeSuite(
         params,
       );
       expect(textStateReplay.status).toBe(200);
-      expect((await textStateReplay.json()).data.replayed).toBe(true);
+      expect((await textStateReplay.json()).data).toMatchObject({
+        replayed: true,
+        committedRevision: 8,
+        profile: { revision: 9 },
+      });
     });
 
     it("rolls back the business mutation and receipt when same-transaction audit insert fails", async () => {

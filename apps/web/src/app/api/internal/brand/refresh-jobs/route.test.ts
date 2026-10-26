@@ -55,7 +55,11 @@ describe("internal Brand refresh runner route", () => {
   it("returns unavailable before invoking work when no runner is configured", async () => {
     mocks.getComposition.mockReturnValue({});
     await expect(
-      POST(new Request("https://internal.test/api/internal/brand/refresh-jobs", { method: "POST" })),
+      POST(
+        new Request("https://internal.test/api/internal/brand/refresh-jobs", {
+          method: "POST",
+        }),
+      ),
     ).rejects.toThrow("Brand job runner is not configured.");
     expect(mocks.runner.run).not.toHaveBeenCalled();
   });

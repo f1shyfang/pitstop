@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { AppTx } from "@/lib/db";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
 
 export const creativeModeSchema = z.enum([
   "slideshow",
@@ -43,8 +43,16 @@ export interface CreativeTransaction {
   /** Present only for Identity-owned application transactions. */
   appTx?: AppTx;
   workspaceContext?: WorkspaceContext;
-  unsafe<T extends Record<string, unknown>>(query: string, values?: readonly unknown[]): Promise<T[]>;
-  audit?(event: { action: string; targetType: string; targetId: string; metadata?: Record<string, unknown> }): Promise<void>;
+  unsafe<T extends Record<string, unknown>>(
+    query: string,
+    values?: readonly unknown[],
+  ): Promise<T[]>;
+  audit?(event: {
+    action: string;
+    targetType: string;
+    targetId: string;
+    metadata?: Record<string, unknown>;
+  }): Promise<void>;
 }
 
 export type CreativeRecord = {
@@ -57,7 +65,12 @@ export type CreativeRecord = {
   version: number;
   createdAt: string;
   updatedAt?: string;
-  latestJob?: { id: string; executionState: string; settlementState: string; hasVerifiedOutput: boolean } | null;
+  latestJob?: {
+    id: string;
+    executionState: string;
+    settlementState: string;
+    hasVerifiedOutput: boolean;
+  } | null;
 };
 
 export type CreativeVariantRecord = {
@@ -72,13 +85,34 @@ export type CreativeVariantRecord = {
   version?: number;
   submittedInput?: Record<string, unknown> | null;
   resultManifest?: Record<string, unknown> | null;
-  script?: { id: string; revision: number; language: string; body: Record<string, unknown> } | null;
-  annotation?: { revisionId: string; revision: number; caption: string; feedback: string | null; headVersion: number; createdAt: string } | null;
+  script?: {
+    id: string;
+    revision: number;
+    language: string;
+    body: Record<string, unknown>;
+  } | null;
+  annotation?: {
+    revisionId: string;
+    revision: number;
+    caption: string;
+    feedback: string | null;
+    headVersion: number;
+    createdAt: string;
+  } | null;
   job?: { id: string; executionState: string; settlementState: string } | null;
 };
 
-export type CreativeListQuery = { limit: number; search?: string; kind?: "image" | "video" | "slideshow"; formatKey?: string; cursor?: { createdAt: string; id: string } };
-export type CreativeListResult = { creatives: CreativeRecord[]; nextCursor: { createdAt: string; id: string } | null };
+export type CreativeListQuery = {
+  limit: number;
+  search?: string;
+  kind?: "image" | "video" | "slideshow";
+  formatKey?: string;
+  cursor?: { createdAt: string; id: string };
+};
+export type CreativeListResult = {
+  creatives: CreativeRecord[];
+  nextCursor: { createdAt: string; id: string } | null;
+};
 
 export interface CreativeRepository {
   createCreative(
@@ -86,11 +120,34 @@ export interface CreativeRepository {
     principal: CreativePrincipal,
     input: CreateCreative,
   ): Promise<CreativeRecord>;
-  updateCreativeTitle(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string, expectedVersion: number, title: string): Promise<CreativeRecord | null>;
-  getCreative(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string): Promise<CreativeRecord | null>;
-  archiveCreative(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string, expectedVersion: number): Promise<CreativeRecord | null>;
-  listVariants(tx: CreativeTransaction, principal: CreativePrincipal, creativeId: string): Promise<CreativeVariantRecord[] | null>;
-  listCreatives(tx: CreativeTransaction, principal: CreativePrincipal, query: CreativeListQuery): Promise<CreativeListResult>;
+  updateCreativeTitle(
+    tx: CreativeTransaction,
+    principal: CreativePrincipal,
+    creativeId: string,
+    expectedVersion: number,
+    title: string,
+  ): Promise<CreativeRecord | null>;
+  getCreative(
+    tx: CreativeTransaction,
+    principal: CreativePrincipal,
+    creativeId: string,
+  ): Promise<CreativeRecord | null>;
+  archiveCreative(
+    tx: CreativeTransaction,
+    principal: CreativePrincipal,
+    creativeId: string,
+    expectedVersion: number,
+  ): Promise<CreativeRecord | null>;
+  listVariants(
+    tx: CreativeTransaction,
+    principal: CreativePrincipal,
+    creativeId: string,
+  ): Promise<CreativeVariantRecord[] | null>;
+  listCreatives(
+    tx: CreativeTransaction,
+    principal: CreativePrincipal,
+    query: CreativeListQuery,
+  ): Promise<CreativeListResult>;
   createVariant(
     tx: CreativeTransaction,
     principal: CreativePrincipal,
@@ -102,7 +159,10 @@ export interface CreativeRepository {
 export interface CreativeIdentityPort {
   guardMutation(request: Request): void;
   /** Membership and the read query share one current workspace transaction. */
-  withWorkspaceRead<T>(request: Request, run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>): Promise<T>;
+  withWorkspaceRead<T>(
+    request: Request,
+    run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>,
+  ): Promise<T>;
   /** Implemented with Identity's workspace-lock-first mutation transaction. */
   withWorkspaceMutation<T>(
     request: Request,
@@ -110,7 +170,10 @@ export interface CreativeIdentityPort {
     run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>,
   ): Promise<T>;
   /** Consumer-owned consistent snapshot + durable intent transaction. */
-  withWorkspaceSnapshot?<T>(request: Request, run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>): Promise<T>;
+  withWorkspaceSnapshot?<T>(
+    request: Request,
+    run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>,
+  ): Promise<T>;
 }
 
 export class CreativeAuthorizationError extends Error {
@@ -140,4 +203,3 @@ export class CreativeUnavailableError extends Error {
     this.name = "CreativeUnavailableError";
   }
 }
-

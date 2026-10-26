@@ -743,7 +743,9 @@ export class PostgresRelayJobStore implements RelayJobStore {
         },
         async (tx, appendAudit) => {
           const claimed = await tx.query<
-            RelaySettlement & { requestState: RelayAuditState }
+            Omit<RelaySettlement, "initiatorId"> & {
+              requestState: RelayAuditState;
+            }
           >(
             `WITH selected AS (
                SELECT o.id,r.state AS request_state FROM planning_billing_settlement_outbox o
@@ -776,7 +778,10 @@ export class PostgresRelayJobStore implements RelayJobStore {
               settlement.requestState,
               "settlement_pending",
             );
-          return claimed.rows;
+          return claimed.rows.map((settlement) => ({
+            ...settlement,
+            initiatorId: candidate.initiatorId,
+          }));
         },
       );
       rows.push(...found);
@@ -788,17 +793,10 @@ export class PostgresRelayJobStore implements RelayJobStore {
     settlement: RelaySettlement,
     outcome: "succeeded" | "unknown",
   ): Promise<void> {
-    const candidates = await this.database.listSettlementCandidates(100);
-    const candidate = candidates.find(
-      (item) =>
-        item.workspaceId === settlement.workspaceId &&
-        item.requestId === settlement.requestId,
-    );
-    if (!candidate) return;
     await this.database.withServiceWorkspaceMutation(
       {
-        workspaceId: candidate.workspaceId,
-        initiatorUserId: candidate.initiatorId,
+        workspaceId: settlement.workspaceId,
+        initiatorUserId: settlement.initiatorId,
       },
       async (tx, appendAudit) => {
         const request = await tx.query<{ state: RelayAuditState }>(
@@ -848,7 +846,11 @@ export class PostgresRelayJobStore implements RelayJobStore {
                   : "unknown";
           await this.audit(
             appendAudit,
-            candidate,
+            {
+              workspaceId: settlement.workspaceId,
+              requestId: settlement.requestId,
+              initiatorId: settlement.initiatorId,
+            },
             request.rows[0].state,
             phase,
           );

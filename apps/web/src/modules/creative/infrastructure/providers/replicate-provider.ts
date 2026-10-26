@@ -1,3 +1,8 @@
+import {
+  assembleBrandPrompt,
+  PROVIDER_INPUT_JSON_MAX,
+  PROVIDER_INPUT_STRING_MAX,
+} from "./brand-context";
 import type {
   GenerationProvider,
   ProviderArtifactDownload,
@@ -7,7 +12,6 @@ import type {
   ProviderSubmitInput,
 } from "./contracts";
 import { downloadReplicateArtifact } from "./replicate-artifact";
-import { assembleBrandPrompt, PROVIDER_INPUT_JSON_MAX, PROVIDER_INPUT_STRING_MAX } from "./brand-context";
 
 const API_ORIGIN = "https://api.replicate.com/v1";
 const MAX_RESPONSE_BYTES = 256 * 1024;
@@ -177,7 +181,10 @@ export class ReplicateGenerationProvider implements GenerationProvider {
   }
 
   /** Replicate outputs require bearer auth and still need caller-side byte verification. */
-  downloadArtifact(url: string, timeoutMs?: number): Promise<ProviderArtifactDownload> {
+  downloadArtifact(
+    url: string,
+    timeoutMs?: number,
+  ): Promise<ProviderArtifactDownload> {
     if (!this.token) throw new Error("PROVIDER_NOT_CONFIGURED");
     return downloadReplicateArtifact({
       url,
@@ -400,7 +407,8 @@ function isSafeOptions(
       return false;
     if (item !== null && !["string", "number", "boolean"].includes(typeof item))
       return false;
-    if (typeof item === "string" && item.length > PROVIDER_INPUT_STRING_MAX) return false;
+    if (typeof item === "string" && item.length > PROVIDER_INPUT_STRING_MAX)
+      return false;
     if (typeof item === "number" && !Number.isFinite(item)) return false;
   }
   return JSON.stringify(value).length <= PROVIDER_INPUT_JSON_MAX;
