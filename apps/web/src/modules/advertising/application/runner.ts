@@ -121,12 +121,16 @@ export async function runAdvertisingOperations(input: RunnerInput) {
   const maxMs = Math.max(1, Math.min(input.maxDurationMs ?? MAX_RUN_MS, MAX_RUN_MS));
   const deadlineSignal = AbortSignal.timeout(maxMs);
   const results: Array<{ operationId: string; state: string; detail?: string }> = [];
+  const finish = async (finishInput: Parameters<RunnerRepository["finish"]>[0]) => {
+    const persisted = await input.repository.finish(finishInput);
+    if (!persisted) throw new Error("Advertising operation finish was not persisted.");
+  };
 
   for (let count = 0; count < maxOps && now().getTime() - startedAt < maxMs; count += 1) {
     const operation = await input.repository.claim({ workerId: input.workerId, now: now(), leaseMs: OPERATION_LEASE_MS });
     if (!operation) break;
     if (operation.kind === "activate" && (!input.verifyActivation || !input.verifyActivated)) {
-      await input.repository.finish({ operation, workerId: input.workerId, state: "manual_resolution_required", outcome: { reason: "Activation runner is not enabled for this provider contract." }, safeError: "Activation provider contract is unavailable.", now: now() });
+      await finish({ operation, workerId: input.workerId, state: "manual_resolution_required", outcome: { reason: "Activation runner is not enabled for this provider contract." }, safeError: "Activation provider contract is unavailable.", now: now() });
       results.push({ operationId: operation.id, state: "manual_resolution_required" });
       continue;
     }
@@ -140,37 +144,37 @@ export async function runAdvertisingOperations(input: RunnerInput) {
     });
     if (!auth.allowed || !auth.token) {
       if (operation.reconciliationOnly) {
-        await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { ...(operation.outcome ?? {}), authorizationUnavailable: true }, safeError: auth.safeReason ?? "Authorization or provider access is unavailable; the uncertain outcome remains blocked.", reconcileDelayMs: 30_000, now: now() });
+        await finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { ...(operation.outcome ?? {}), authorizationUnavailable: true }, safeError: auth.safeReason ?? "Authorization or provider access is unavailable; the uncertain outcome remains blocked.", reconcileDelayMs: 30_000, now: now() });
         results.push({ operationId: operation.id, state: "reconciliation_required" });
         continue;
       }
       // No dispatch reservation yet, so this is a definitive pre-effect block.
-      await input.repository.finish({ operation, workerId: input.workerId, state: "rejected", outcome: { reason: auth.safeReason ?? "Fresh authorization or prerequisites failed." }, safeError: auth.safeReason ?? "Authorization or prerequisites changed before dispatch.", now: now() });
+      await finish({ operation, workerId: input.workerId, state: "rejected", outcome: { reason: auth.safeReason ?? "Fresh authorization or prerequisites failed." }, safeError: auth.safeReason ?? "Authorization or prerequisites changed before dispatch.", now: now() });
       results.push({ operationId: operation.id, state: "rejected" });
       continue;
     }
     if (operation.reconciliationOnly) {
       if (!input.reconcile) {
-        await input.repository.finish({ operation, workerId: input.workerId, state: "manual_resolution_required", outcome: { reason: "Read-only reconciliation contract is unavailable." }, safeError: "This operation requires manual provider reconciliation.", now: now() });
+        await finish({ operation, workerId: input.workerId, state: "manual_resolution_required", outcome: { reason: "Read-only reconciliation contract is unavailable." }, safeError: "This operation requires manual provider reconciliation.", now: now() });
         results.push({ operationId: operation.id, state: "manual_resolution_required" });
         continue;
       }
       const previousAttempts = Number(operation.outcome?.reconcileAttempts ?? 0);
       if (previousAttempts >= 10) {
-        await input.repository.finish({ operation, workerId: input.workerId, state: "manual_resolution_required", outcome: { ...(operation.outcome ?? {}), reconcileAttempts: previousAttempts }, safeError: "Automatic reconciliation limit reached; manual provider review is required.", now: now() });
+        await finish({ operation, workerId: input.workerId, state: "manual_resolution_required", outcome: { ...(operation.outcome ?? {}), reconcileAttempts: previousAttempts }, safeError: "Automatic reconciliation limit reached; manual provider review is required.", now: now() });
         results.push({ operationId: operation.id, state: "manual_resolution_required" });
         continue;
       }
       const result = await input.reconcile({ operation, provider: input.provider, token: auth.token, signal: deadlineSignal });
       if (result.state === "accepted") {
-        await input.repository.finish({ operation, workerId: input.workerId, state: "accepted", outcome: { reconciled: true, evidence: result.evidence ?? null }, now: now() });
+        await finish({ operation, workerId: input.workerId, state: "accepted", outcome: { reconciled: true, evidence: result.evidence ?? null }, now: now() });
         results.push({ operationId: operation.id, state: "accepted" });
         continue;
       }
       if (result.state === "no_effect") {
         const safeProof = result.providerEnforcedFenceOrExpiry === true || (result.originalDispatcherQuiesced === true && result.authoritativeNoEffects === true);
         if (safeProof) {
-          await input.repository.finish({ operation, workerId: input.workerId, state: "rejected", outcome: { reconciled: true, provenNoEffect: true, evidence: result.evidence ?? null }, safeError: result.safeReason, now: now() });
+          await finish({ operation, workerId: input.workerId, state: "rejected", outcome: { reconciled: true, provenNoEffect: true, evidence: result.evidence ?? null }, safeError: result.safeReason, now: now() });
           results.push({ operationId: operation.id, state: "rejected" });
           continue;
         }
@@ -178,7 +182,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       const attempts = previousAttempts + 1;
       const state = result.state === "manual_resolution_required" || attempts >= 10 ? "manual_resolution_required" : "reconciliation_required";
       const delay = Math.min(30 * 60_000, 30_000 * 2 ** Math.min(attempts - 1, 6));
-      await input.repository.finish({ operation, workerId: input.workerId, state, outcome: { reconciled: true, reconcileAttempts: attempts, reason: result.safeReason ?? "Provider outcome remains unknown.", evidence: result.evidence ?? null }, safeError: result.safeReason ?? "Provider absence alone cannot prove that a delayed request will not arrive.", reconcileDelayMs: delay, now: now() });
+      await finish({ operation, workerId: input.workerId, state, outcome: { reconciled: true, reconcileAttempts: attempts, reason: result.safeReason ?? "Provider outcome remains unknown.", evidence: result.evidence ?? null }, safeError: result.safeReason ?? "Provider absence alone cannot prove that a delayed request will not arrive.", reconcileDelayMs: delay, now: now() });
       results.push({ operationId: operation.id, state });
       continue;
     }
@@ -189,13 +193,13 @@ export async function runAdvertisingOperations(input: RunnerInput) {
     for (const step of operation.steps.sort((a, b) => a.ordinal - b.ordinal)) {
       if (now().getTime() - startedAt >= maxMs - 20_000) {
         const state = priorEffect ? "reconciliation_required" : "rejected";
-        await input.repository.finish({ operation, workerId: input.workerId, state, outcome: { reason: "Invocation budget reached before the next provider step.", priorEffect }, safeError: "The bounded runner window ended before another provider write.", now: now() });
+        await finish({ operation, workerId: input.workerId, state, outcome: { reason: "Invocation budget reached before the next provider step.", priorEffect }, safeError: "The bounded runner window ended before another provider write.", now: now() });
         results.push({ operationId: operation.id, state });
         stopped = true;
         break;
       }
       if (step.state !== "prepared") {
-        await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "A prior dispatch reservation already exists.", ordinal: step.ordinal }, safeError: "A reserved provider step needs reconciliation.", now: now() });
+        await finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "A prior dispatch reservation already exists.", ordinal: step.ordinal }, safeError: "A reserved provider step needs reconciliation.", now: now() });
         results.push({ operationId: operation.id, state: "reconciliation_required" });
         stopped = true;
         break;
@@ -208,14 +212,14 @@ export async function runAdvertisingOperations(input: RunnerInput) {
         signal: deadlineSignal,
       });
       if (!fresh.allowed || !fresh.token) {
-        await input.repository.finish({ operation, workerId: input.workerId, state: priorEffect ? "reconciliation_required" : "rejected", outcome: { reason: fresh.safeReason ?? "Fresh dispatch check failed.", priorEffect }, safeError: fresh.safeReason ?? "Authorization or a launch prerequisite changed.", now: now() });
+        await finish({ operation, workerId: input.workerId, state: priorEffect ? "reconciliation_required" : "rejected", outcome: { reason: fresh.safeReason ?? "Fresh dispatch check failed.", priorEffect }, safeError: fresh.safeReason ?? "Authorization or a launch prerequisite changed.", now: now() });
         results.push({ operationId: operation.id, state: priorEffect ? "reconciliation_required" : "rejected" });
         stopped = true;
         break;
       }
       const heartbeat = await input.repository.heartbeat({ operation, workerId: input.workerId, now: now(), leaseMs: OPERATION_LEASE_MS });
       if (!heartbeat) {
-        await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "Lease ownership expired before the external request.", ordinal: step.ordinal }, safeError: "Operation ownership could not be renewed; reconcile before continuing.", now: now() });
+        await finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "Lease ownership expired before the external request.", ordinal: step.ordinal }, safeError: "Operation ownership could not be renewed; reconcile before continuing.", now: now() });
         results.push({ operationId: operation.id, state: "reconciliation_required" });
         stopped = true;
         break;
@@ -229,7 +233,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
         });
         if (!eligibility?.eligible) {
           const safeError = eligibility?.safeReason ?? "Fresh hierarchy, status, budget, schedule or dependency verification failed.";
-          await input.repository.finish({ operation, workerId: input.workerId, state: priorEffect ? "reconciliation_required" : "rejected", outcome: { reason: safeError, beforeOrdinal: step.ordinal, evidence: eligibility?.evidence ?? null }, safeError, now: now() });
+          await finish({ operation, workerId: input.workerId, state: priorEffect ? "reconciliation_required" : "rejected", outcome: { reason: safeError, beforeOrdinal: step.ordinal, evidence: eligibility?.evidence ?? null }, safeError, now: now() });
           results.push({ operationId: operation.id, state: priorEffect ? "reconciliation_required" : "rejected" });
           stopped = true;
           break;
@@ -246,7 +250,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
         : fresh;
       if (!boundaryAuth.allowed || !boundaryAuth.token) {
         const safeError = boundaryAuth.safeReason ?? "Launch authority or prerequisites changed at the dispatch boundary.";
-        await input.repository.finish({ operation, workerId: input.workerId, state: priorEffect ? "reconciliation_required" : "rejected", outcome: { reason: safeError, beforeOrdinal: step.ordinal, priorEffect }, safeError, now: now() });
+        await finish({ operation, workerId: input.workerId, state: priorEffect ? "reconciliation_required" : "rejected", outcome: { reason: safeError, beforeOrdinal: step.ordinal, priorEffect }, safeError, now: now() });
         results.push({ operationId: operation.id, state: priorEffect ? "reconciliation_required" : "rejected" });
         stopped = true;
         break;
@@ -254,21 +258,21 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       const dispatchToken = boundaryAuth.token;
       const finalHeartbeat = await input.repository.heartbeat({ operation, workerId: input.workerId, now: now(), leaseMs: OPERATION_LEASE_MS });
       if (!finalHeartbeat) {
-        await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "Lease expired during final provider verification.", ordinal: step.ordinal }, safeError: "Operation ownership could not be renewed; reconcile before continuing.", now: now() });
+        await finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "Lease expired during final provider verification.", ordinal: step.ordinal }, safeError: "Operation ownership could not be renewed; reconcile before continuing.", now: now() });
         results.push({ operationId: operation.id, state: "reconciliation_required" });
         stopped = true;
         break;
       }
       if (now().getTime() - startedAt >= maxMs) {
         const state = priorEffect ? "reconciliation_required" : "rejected";
-        await input.repository.finish({ operation, workerId: input.workerId, state, outcome: { reason: "Invocation budget expired during final provider verification.", ordinal: step.ordinal, priorEffect }, safeError: "The provider step was not reserved because the bounded runner window expired.", now: now() });
+        await finish({ operation, workerId: input.workerId, state, outcome: { reason: "Invocation budget expired during final provider verification.", ordinal: step.ordinal, priorEffect }, safeError: "The provider step was not reserved because the bounded runner window expired.", now: now() });
         results.push({ operationId: operation.id, state });
         stopped = true;
         break;
       }
       const reserved = await input.repository.reserve({ operation, step, workerId: input.workerId, now: now() });
       if (!reserved) {
-        await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "Could not prove current step ownership.", ordinal: step.ordinal }, safeError: "Step ownership changed; reconcile before continuing.", now: now() });
+        await finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "Could not prove current step ownership.", ordinal: step.ordinal }, safeError: "Step ownership changed; reconcile before continuing.", now: now() });
         results.push({ operationId: operation.id, state: "reconciliation_required" });
         stopped = true;
         break;
@@ -288,7 +292,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       }
       if (response.state !== "confirmed") {
         const state = priorEffect || response.state === "unknown" ? "reconciliation_required" : "rejected";
-        await input.repository.finish({ operation, workerId: input.workerId, state, outcome: { reason: response.safeError ?? response.state, ordinal: step.ordinal, priorEffect }, safeError: response.safeError ?? (state === "reconciliation_required" ? "Provider effect is not fully resolved." : "Provider definitively rejected the first step."), now: now() });
+        await finish({ operation, workerId: input.workerId, state, outcome: { reason: response.safeError ?? response.state, ordinal: step.ordinal, priorEffect }, safeError: response.safeError ?? (state === "reconciliation_required" ? "Provider effect is not fully resolved." : "Provider definitively rejected the first step."), now: now() });
         results.push({ operationId: operation.id, state });
         stopped = true;
         break;
@@ -299,7 +303,7 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       priorEffect = true;
       providerIds.set(step.request.providerKey, response.providerId ?? "");
       if (!response.providerId) {
-        await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "Provider confirmation lacked a remote identifier.", ordinal: step.ordinal }, safeError: "Provider accepted a step without a usable identifier.", now: now() });
+        await finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: "Provider confirmation lacked a remote identifier.", ordinal: step.ordinal }, safeError: "Provider accepted a step without a usable identifier.", now: now() });
         results.push({ operationId: operation.id, state: "reconciliation_required" });
         stopped = true;
         break;
@@ -309,21 +313,21 @@ export async function runAdvertisingOperations(input: RunnerInput) {
     if (operation.kind === "activate") {
       const verification = await input.verifyActivated?.({ operation, provider: input.provider, token: auth.token, signal: deadlineSignal });
       if (now().getTime() - startedAt >= maxMs || !verification?.confirmedActive) {
-        await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: verification?.safeReason ?? "Complete active hierarchy readback is missing.", evidence: verification?.evidence ?? null }, safeError: verification?.safeReason ?? "Activation outcome requires read-only reconciliation.", now: now() });
+        await finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: verification?.safeReason ?? "Complete active hierarchy readback is missing.", evidence: verification?.evidence ?? null }, safeError: verification?.safeReason ?? "Activation outcome requires read-only reconciliation.", now: now() });
         results.push({ operationId: operation.id, state: "reconciliation_required" });
         continue;
       }
-      await input.repository.finish({ operation, workerId: input.workerId, state: "accepted", outcome: { providerStatus: "ACTIVE", evidence: verification.evidence ?? null }, now: now() });
+      await finish({ operation, workerId: input.workerId, state: "accepted", outcome: { providerStatus: "ACTIVE", evidence: verification.evidence ?? null }, now: now() });
       results.push({ operationId: operation.id, state: "accepted" });
       continue;
     }
     const verification = await input.verifyPaused({ provider: input.provider, token: auth.token, snapshot: snapshot as CampaignSnapshot, dependencyVersions: operation.dependencyVersions, providerIds, signal: deadlineSignal });
     if (now().getTime() - startedAt >= maxMs || !verification.confirmedPaused) {
-      await input.repository.finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: verification.safeReason ?? "Paused hierarchy verification did not confirm exact membership and status.", evidence: verification.evidence ?? null }, safeError: verification.safeReason ?? "Provider acceptance and paused status are not fully verified.", now: now() });
+      await finish({ operation, workerId: input.workerId, state: "reconciliation_required", outcome: { reason: verification.safeReason ?? "Paused hierarchy verification did not confirm exact membership and status.", evidence: verification.evidence ?? null }, safeError: verification.safeReason ?? "Provider acceptance and paused status are not fully verified.", now: now() });
       results.push({ operationId: operation.id, state: "reconciliation_required" });
       continue;
     }
-    await input.repository.finish({ operation, workerId: input.workerId, state: "accepted", outcome: { providerStatus: "PAUSED", providerIds: Object.fromEntries(providerIds), verification: verification.evidence ?? null }, now: now() });
+    await finish({ operation, workerId: input.workerId, state: "accepted", outcome: { providerStatus: "PAUSED", providerIds: Object.fromEntries(providerIds), verification: verification.evidence ?? null }, now: now() });
     results.push({ operationId: operation.id, state: "accepted" });
   }
   return { processed: results.length, results, bounded: true };
