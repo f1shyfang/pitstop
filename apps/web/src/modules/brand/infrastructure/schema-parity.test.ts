@@ -1,0 +1,569 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
+import { describe, expect, it } from "vitest";
+import { brandMediaLinks } from "./media-schema";
+import * as schema from "./schema";
+
+const canonicalMigrationSha256 =
+  "0e52dd190976ce63e101268000c44d3a55d92d1a5032f973935028eae57399ea";
+const canonicalMigrationUrl = new URL(
+  "../../../../drizzle/0003_brand.sql",
+  import.meta.url,
+);
+const dialect = new PgDialect();
+
+const tables = [
+  schema.brandProfiles,
+  schema.brandRules,
+  schema.brandPromotions,
+  schema.brandProducts,
+  schema.brandCommandReceipts,
+  schema.brandRefreshJobs,
+  brandMediaLinks,
+] as const;
+
+function getSchemaName(schemaName: string | undefined) {
+  return schemaName === undefined ? "public" : schemaName;
+}
+
+function sqlText(value: Parameters<typeof dialect.sqlToQuery>[0]) {
+  return dialect.sqlToQuery(value).sql;
+}
+
+function indexColumnName(column: object) {
+  return "name" in column && typeof column.name === "string"
+    ? column.name
+    : "<expression>";
+}
+
+describe("Brand typed metadata against canonical migration 0003", () => {
+  it("matches the pinned seven-table schema inventory", async () => {
+    const migration = await readFile(canonicalMigrationUrl);
+    expect(createHash("sha256").update(migration).digest("hex")).toBe(
+      canonicalMigrationSha256,
+    );
+
+    const configs = tables.map((table) => getTableConfig(table));
+    expect(
+      configs.map((config) => ({
+        schema: getSchemaName(config.schema),
+        table: config.name,
+      })),
+    ).toEqual([
+      { schema: "public", table: "brand_profiles" },
+      { schema: "public", table: "brand_rules" },
+      { schema: "public", table: "brand_promotions" },
+      { schema: "public", table: "brand_products" },
+      { schema: "public", table: "brand_command_receipts" },
+      { schema: "public", table: "brand_refresh_jobs" },
+      { schema: "public", table: "brand_media_links" },
+    ]);
+
+    expect(
+      configs.reduce((count, config) => count + config.columns.length, 0),
+    ).toBe(66);
+    expect(
+      configs.map((config) => [
+        config.name,
+        config.columns.map((column) => column.name),
+      ]),
+    ).toEqual([
+      [
+        "brand_profiles",
+        [
+          "id",
+          "workspace_id",
+          "revision",
+          "website",
+          "fields",
+          "selling_mode",
+          "service_description",
+          "pronunciation",
+          "created_at",
+          "updated_at",
+        ],
+      ],
+      [
+        "brand_rules",
+        [
+          "id",
+          "workspace_id",
+          "profile_id",
+          "kind",
+          "text",
+          "normalized_text",
+          "ordinal",
+          "created_at",
+        ],
+      ],
+      [
+        "brand_promotions",
+        ["workspace_id", "profile_id", "text", "last_day", "updated_at"],
+      ],
+      [
+        "brand_products",
+        [
+          "id",
+          "workspace_id",
+          "profile_id",
+          "name",
+          "description",
+          "price_display",
+          "archived_at",
+          "revision",
+          "created_at",
+          "updated_at",
+        ],
+      ],
+      [
+        "brand_command_receipts",
+        [
+          "id",
+          "workspace_id",
+          "actor_id",
+          "idempotency_key",
+          "operation",
+          "payload_hash",
+          "response",
+          "created_at",
+        ],
+      ],
+      [
+        "brand_refresh_jobs",
+        [
+          "id",
+          "workspace_id",
+          "profile_id",
+          "initiated_by",
+          "website_snapshot",
+          "base_knowledge_revision",
+          "job_revision",
+          "status",
+          "suggestions",
+          "adapter_version",
+          "attempt_count",
+          "lease_expires_at",
+          "claim_token",
+          "error_code",
+          "created_at",
+          "updated_at",
+        ],
+      ],
+      [
+        "brand_media_links",
+        [
+          "id",
+          "workspace_id",
+          "profile_id",
+          "asset_id",
+          "asset_version",
+          "usage",
+          "product_id",
+          "ordinal",
+          "created_at",
+        ],
+      ],
+    ]);
+
+    const inlinePrimaryKeys = configs.flatMap((config) =>
+      config.columns
+        .filter((column) => column.primary)
+        .map((column) => ({ table: config.name, column: column.name })),
+    );
+    expect(inlinePrimaryKeys).toEqual([
+      { table: "brand_profiles", column: "id" },
+      { table: "brand_rules", column: "id" },
+      { table: "brand_products", column: "id" },
+      { table: "brand_command_receipts", column: "id" },
+      { table: "brand_refresh_jobs", column: "id" },
+      { table: "brand_media_links", column: "id" },
+    ]);
+    expect(configs.flatMap((config) => config.primaryKeys)).toHaveLength(0);
+  });
+
+  it("models all eight canonical unique constraints, not standalone unique indexes", () => {
+    const uniqueConstraints = tables.flatMap((table) => {
+      const config = getTableConfig(table);
+      return config.uniqueConstraints.map((constraint) => ({
+        table: config.name,
+        name: constraint.name,
+        columns: constraint.columns.map((column) => column.name),
+        nullsNotDistinct: constraint.nullsNotDistinct,
+      }));
+    });
+
+    expect(uniqueConstraints).toEqual([
+      {
+        table: "brand_profiles",
+        name: "brand_profiles_workspace_id_key",
+        columns: ["workspace_id"],
+        nullsNotDistinct: false,
+      },
+      {
+        table: "brand_profiles",
+        name: "brand_profiles_workspace_id_uq",
+        columns: ["workspace_id", "id"],
+        nullsNotDistinct: false,
+      },
+      {
+        table: "brand_rules",
+        name: "brand_rules_profile_kind_normalized_uq",
+        columns: ["profile_id", "kind", "normalized_text"],
+        nullsNotDistinct: false,
+      },
+      {
+        table: "brand_rules",
+        name: "brand_rules_profile_kind_ordinal_uq",
+        columns: ["profile_id", "kind", "ordinal"],
+        nullsNotDistinct: false,
+      },
+      {
+        table: "brand_promotions",
+        name: "brand_promotions_profile_uq",
+        columns: ["profile_id"],
+        nullsNotDistinct: false,
+      },
+      {
+        table: "brand_products",
+        name: "brand_products_workspace_id_uq",
+        columns: ["workspace_id", "id"],
+        nullsNotDistinct: false,
+      },
+      {
+        table: "brand_products",
+        name: "brand_products_workspace_profile_id_uq",
+        columns: ["workspace_id", "profile_id", "id"],
+        nullsNotDistinct: false,
+      },
+      {
+        table: "brand_command_receipts",
+        name: "brand_command_receipts_scope_key_uq",
+        columns: ["workspace_id", "actor_id", "idempotency_key"],
+        nullsNotDistinct: false,
+      },
+    ]);
+
+    const standaloneIndexes = tables.flatMap((table) =>
+      getTableConfig(table).indexes.map((index) => ({
+        name: index.config.name,
+        unique: index.config.unique,
+      })),
+    );
+    expect(standaloneIndexes.filter((index) => index.unique)).toEqual([
+      {
+        name: "brand_media_links_collection_asset_no_product_uq",
+        unique: true,
+      },
+      {
+        name: "brand_media_links_collection_asset_product_uq",
+        unique: true,
+      },
+      {
+        name: "brand_media_links_collection_order_no_product_uq",
+        unique: true,
+      },
+      {
+        name: "brand_media_links_collection_order_product_uq",
+        unique: true,
+      },
+      { name: "brand_media_links_pronunciation_one_uq", unique: true },
+    ]);
+  });
+
+  it("retains canonical checks, foreign keys, and all twelve standalone indexes", () => {
+    const checks = tables.flatMap((table) => {
+      const config = getTableConfig(table);
+      return config.checks.map((constraint) => ({
+        table: config.name,
+        name: constraint.name,
+        expression: sqlText(constraint.value),
+      }));
+    });
+    expect(checks).toEqual([
+      {
+        table: "brand_profiles",
+        name: "brand_profiles_revision_check",
+        expression: '"brand_profiles"."revision" >= 0',
+      },
+      {
+        table: "brand_profiles",
+        name: "brand_profiles_selling_mode_check",
+        expression:
+          "\"brand_profiles\".\"selling_mode\" in ('products', 'service')",
+      },
+      {
+        table: "brand_rules",
+        name: "brand_rules_kind_check",
+        expression: "\"brand_rules\".\"kind\" in ('do', 'dont')",
+      },
+      {
+        table: "brand_rules",
+        name: "brand_rules_ordinal_check",
+        expression: '"brand_rules"."ordinal" >= 0',
+      },
+      {
+        table: "brand_products",
+        name: "brand_products_revision_check",
+        expression: '"brand_products"."revision" > 0',
+      },
+      {
+        table: "brand_refresh_jobs",
+        name: "brand_refresh_jobs_base_knowledge_revision_check",
+        expression: '"brand_refresh_jobs"."base_knowledge_revision" >= 0',
+      },
+      {
+        table: "brand_refresh_jobs",
+        name: "brand_refresh_jobs_job_revision_check",
+        expression: '"brand_refresh_jobs"."job_revision" > 0',
+      },
+      {
+        table: "brand_refresh_jobs",
+        name: "brand_refresh_jobs_attempt_count_check",
+        expression: '"brand_refresh_jobs"."attempt_count" between 0 and 2',
+      },
+      {
+        table: "brand_refresh_jobs",
+        name: "brand_refresh_jobs_status_check",
+        expression:
+          "\"brand_refresh_jobs\".\"status\" in ('queued','running','succeeded','failed','dismissed','applied')",
+      },
+      {
+        table: "brand_media_links",
+        name: "brand_media_links_usage_check",
+        expression:
+          "\"brand_media_links\".\"usage\" in ('logo','product_image','general_photo','general_footage','past_ad','demo','pronunciation')",
+      },
+      {
+        table: "brand_media_links",
+        name: "brand_media_links_collection_valid",
+        expression:
+          '("brand_media_links"."usage" = \'product_image\' and "brand_media_links"."product_id" is not null) or ("brand_media_links"."usage" <> \'product_image\' and "brand_media_links"."product_id" is null)',
+      },
+      {
+        table: "brand_media_links",
+        name: "brand_media_links_ordinal_check",
+        expression: '"brand_media_links"."ordinal" >= 0',
+      },
+    ]);
+
+    const foreignKeys = tables.flatMap((table) => {
+      const config = getTableConfig(table);
+      return config.foreignKeys.map((foreignKey) => {
+        const reference = foreignKey.reference();
+        const target = getTableConfig(reference.foreignTable);
+        return {
+          name: foreignKey.getName(),
+          fromTable: config.name,
+          fromSchema: getSchemaName(config.schema),
+          from: reference.columns.map((column) => column.name),
+          toTable: target.name,
+          toSchema: getSchemaName(target.schema),
+          to: reference.foreignColumns.map((column) => column.name),
+          onDelete: foreignKey.onDelete,
+          onUpdate: foreignKey.onUpdate,
+        };
+      });
+    });
+    expect(foreignKeys).toEqual([
+      {
+        name: "brand_profiles_identity_workspace_fk",
+        fromTable: "brand_profiles",
+        fromSchema: "public",
+        from: ["workspace_id"],
+        toTable: "identity_workspaces",
+        toSchema: "public",
+        to: ["id"],
+        onDelete: "cascade",
+        onUpdate: "no action",
+      },
+      {
+        name: "brand_rules_profile_fk",
+        fromTable: "brand_rules",
+        fromSchema: "public",
+        from: ["workspace_id", "profile_id"],
+        toTable: "brand_profiles",
+        toSchema: "public",
+        to: ["workspace_id", "id"],
+        onDelete: "cascade",
+        onUpdate: "no action",
+      },
+      {
+        name: "brand_promotions_profile_fk",
+        fromTable: "brand_promotions",
+        fromSchema: "public",
+        from: ["workspace_id", "profile_id"],
+        toTable: "brand_profiles",
+        toSchema: "public",
+        to: ["workspace_id", "id"],
+        onDelete: "cascade",
+        onUpdate: "no action",
+      },
+      {
+        name: "brand_products_profile_fk",
+        fromTable: "brand_products",
+        fromSchema: "public",
+        from: ["workspace_id", "profile_id"],
+        toTable: "brand_profiles",
+        toSchema: "public",
+        to: ["workspace_id", "id"],
+        onDelete: "cascade",
+        onUpdate: "no action",
+      },
+      {
+        name: "brand_command_receipts_identity_workspace_fk",
+        fromTable: "brand_command_receipts",
+        fromSchema: "public",
+        from: ["workspace_id"],
+        toTable: "identity_workspaces",
+        toSchema: "public",
+        to: ["id"],
+        onDelete: "cascade",
+        onUpdate: "no action",
+      },
+      {
+        name: "brand_refresh_jobs_profile_fk",
+        fromTable: "brand_refresh_jobs",
+        fromSchema: "public",
+        from: ["workspace_id", "profile_id"],
+        toTable: "brand_profiles",
+        toSchema: "public",
+        to: ["workspace_id", "id"],
+        onDelete: "cascade",
+        onUpdate: "no action",
+      },
+      {
+        name: "brand_media_links_profile_fk",
+        fromTable: "brand_media_links",
+        fromSchema: "public",
+        from: ["workspace_id", "profile_id"],
+        toTable: "brand_profiles",
+        toSchema: "public",
+        to: ["workspace_id", "id"],
+        onDelete: "cascade",
+        onUpdate: "no action",
+      },
+      {
+        name: "brand_media_links_product_fk",
+        fromTable: "brand_media_links",
+        fromSchema: "public",
+        from: ["workspace_id", "profile_id", "product_id"],
+        toTable: "brand_products",
+        toSchema: "public",
+        to: ["workspace_id", "profile_id", "id"],
+        onDelete: "cascade",
+        onUpdate: "no action",
+      },
+    ]);
+
+    const indexes = tables.flatMap((table) => {
+      const config = getTableConfig(table);
+      return config.indexes.map((index) => ({
+        table: config.name,
+        name: index.config.name,
+        columns: index.config.columns.map(indexColumnName),
+        unique: index.config.unique,
+        method: index.config.method,
+        predicate: index.config.where ? sqlText(index.config.where) : null,
+      }));
+    });
+    expect(indexes).toEqual([
+      {
+        table: "brand_rules",
+        name: "brand_rules_workspace_profile_idx",
+        columns: ["workspace_id", "profile_id"],
+        unique: false,
+        method: "btree",
+        predicate: null,
+      },
+      {
+        table: "brand_promotions",
+        name: "brand_promotions_workspace_profile_idx",
+        columns: ["workspace_id", "profile_id"],
+        unique: false,
+        method: "btree",
+        predicate: null,
+      },
+      {
+        table: "brand_products",
+        name: "brand_products_workspace_profile_active_idx",
+        columns: ["workspace_id", "profile_id", "archived_at"],
+        unique: false,
+        method: "btree",
+        predicate: null,
+      },
+      {
+        table: "brand_command_receipts",
+        name: "brand_command_receipts_created_idx",
+        columns: ["created_at"],
+        unique: false,
+        method: "btree",
+        predicate: null,
+      },
+      {
+        table: "brand_refresh_jobs",
+        name: "brand_refresh_jobs_workspace_profile_idx",
+        columns: ["workspace_id", "profile_id", "created_at"],
+        unique: false,
+        method: "btree",
+        predicate: null,
+      },
+      {
+        table: "brand_media_links",
+        name: "brand_media_links_workspace_profile_idx",
+        columns: ["workspace_id", "profile_id"],
+        unique: false,
+        method: "btree",
+        predicate: null,
+      },
+      {
+        table: "brand_media_links",
+        name: "brand_media_links_product_idx",
+        columns: ["workspace_id", "profile_id", "product_id", "ordinal"],
+        unique: false,
+        method: "btree",
+        predicate: null,
+      },
+      {
+        table: "brand_media_links",
+        name: "brand_media_links_collection_asset_no_product_uq",
+        columns: ["workspace_id", "profile_id", "usage", "asset_id"],
+        unique: true,
+        method: "btree",
+        predicate: '"brand_media_links"."product_id" is null',
+      },
+      {
+        table: "brand_media_links",
+        name: "brand_media_links_collection_asset_product_uq",
+        columns: ["workspace_id", "profile_id", "product_id", "asset_id"],
+        unique: true,
+        method: "btree",
+        predicate: '"brand_media_links"."product_id" is not null',
+      },
+      {
+        table: "brand_media_links",
+        name: "brand_media_links_collection_order_no_product_uq",
+        columns: ["workspace_id", "profile_id", "usage", "ordinal"],
+        unique: true,
+        method: "btree",
+        predicate: '"brand_media_links"."product_id" is null',
+      },
+      {
+        table: "brand_media_links",
+        name: "brand_media_links_collection_order_product_uq",
+        columns: ["workspace_id", "profile_id", "product_id", "ordinal"],
+        unique: true,
+        method: "btree",
+        predicate: '"brand_media_links"."product_id" is not null',
+      },
+      {
+        table: "brand_media_links",
+        name: "brand_media_links_pronunciation_one_uq",
+        columns: ["workspace_id", "profile_id"],
+        unique: true,
+        method: "btree",
+        predicate: '"brand_media_links"."usage" = \'pronunciation\'',
+      },
+    ]);
+  });
+});
