@@ -72,7 +72,7 @@ function grant(overrides: Record<string, unknown> = {}) {
 describe("native catalog V2 preconnection guards", () => {
   it("pins native fixture grants to the reviewed P2 collector source", () => {
     expect(NATIVE_FIXTURE_COLLECTOR_COMMIT).toBe(
-      "6ccb5487c7f346406d98330c0736f46f44fc2f44",
+      "4a6c5f6d690f967f17295c635b9b20a250b76150",
     );
   });
 
