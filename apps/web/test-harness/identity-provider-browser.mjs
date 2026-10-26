@@ -1302,6 +1302,61 @@ await page.screenshot({
 });
 await page.setViewportSize({ width: 1280, height: 850 });
 await page.evaluate(() => window.__identityOpenShell());
+await page.evaluate(() => window.__identityNavigate("/settings/account"));
+await page.getByRole("heading", { name: "Profile and security" }).waitFor();
+await page
+  .getByText("Unavailable. Ad attribution controls are not connected yet.", {
+    exact: true,
+  })
+  .waitFor();
+await page
+  .getByText("The classic app is unavailable from this release.", {
+    exact: true,
+  })
+  .waitFor();
+await page
+  .getByText("Account deletion is unavailable in this release.", {
+    exact: true,
+  })
+  .waitFor();
+assert(
+  (await page.getByRole("switch", { name: "Ad attribution" }).count()) === 0,
+  "Unavailable attribution still exposes an enabled setting.",
+);
+assert(
+  (await page
+    .getByRole("button", { name: "Back to classic", exact: true })
+    .count()) === 0,
+  "Unavailable classic app still exposes an action.",
+);
+assert(
+  (await page
+    .getByRole("button", { name: "Delete account", exact: true })
+    .count()) === 0,
+  "Unavailable account deletion still exposes an action.",
+);
+const accountSettingsCopy = (
+  (await page.locator(".settings-page").textContent()) ?? ""
+).toLowerCase();
+for (const obsoleteClaim of [
+  "clears saved click data",
+  "stops pending ad events",
+  "stays open for this workspace",
+  "until its sunset",
+  "removes you, and every workspace you own",
+  "confirm by typing your email",
+]) {
+  assert(
+    !accountSettingsCopy.includes(obsoleteClaim),
+    `Account settings still contain the obsolete claim: ${obsoleteClaim}`,
+  );
+}
+await page.getByText("Mock Clerk profile settings", { exact: true }).waitFor();
+await page.getByRole("button", { name: "Sign out", exact: true }).waitFor();
+await page.getByLabel("Timezone").waitFor();
+await page.getByLabel("Region").waitFor();
+await page.evaluate(() => window.__identityNavigate("/settings/members"));
+await page.getByRole("heading", { name: "People" }).waitFor();
 if (process.env.WORKSPACE_LAYOUT_REGRESSION === "1") {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(() => {
