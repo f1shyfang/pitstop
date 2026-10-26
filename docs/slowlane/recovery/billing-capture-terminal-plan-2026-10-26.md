@@ -4,9 +4,15 @@ Date: 2026-10-26. Author: continuation planning coordinator, GPT-6.1 Sol / mediu
 
 Root ratifies the lookup-only intent. The first independent plan review required the routing, runner-disposition and provider-proof amendments below; this revision has **not** inherited a PASS. Source GO remains blocked until a fresh independent plan PASS and explicit ownership. This document changes no source.
 
+Post-C1a ratification update: root also requires the precise result union and bounded native-test compatibility amendment below. This updated plan is **fresh independent review pending**, not source GO. C1a has no active writer; new ownership of the narrow composition/test portions is now proposed against its accepted integration.
+
 ## Source and execution boundary
 
-Inspected exact master `49c28b535e14049ac63bc78f8ab96661f5a6be15`, application source equal to `5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98`. Implementation must be rebased/reviewed against the exact master pin **after reviewed C1a integration**; do not overlap C1a's `effect-runtime.ts` or new native test while its author owns them. No source, database, provider, credentials, dependencies or network operations were performed by this planner.
+Initial inspection used master `49c28b535e14049ac63bc78f8ab96661f5a6be15`, whose application source equaled `5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98`. **Current proposed implementation base is exact post-C1a integration `f40247050fbdc5c8064796b9c7cd7df33779f090`** on `MichaelF/slowlane-cloud-integration-20261026` in `/workspace/slowlane-cloud-master`. C1a integration prerequisite is satisfied; any later base movement requires a staleness check before GO. No source, database, environment, provider, credentials, dependencies or network operations were performed by this planner.
+
+C1a published checkpoint `3f1fd3078b062da694d5214f36b710405565477c` and reviewed checkpoint `fda099609ae0f003fcfb3ad8a0c0bf8540e75418` have identical tree `bb7abbaf35bf564fb911e2bb02bb26cce607b809`, independently checked here using local Git objects. Root relays native/default-factory plus three purchase/provider regression suites **23/23 passed, four files, 6.64 seconds**. This planner did not run them. Acceptance covers C1a's reviewed binding/testing scope, not C1b, complete capture recovery or all Billing requirements.
+
+Staleness inspection confirms the post-transfer Billing source delta is C1a's real verifier binding plus its native test. The purchase actions, generic repository, dispatcher/runner, provider projection and Provisioning recovery/authentication seams described below remain the inspected existing contracts; Performance's six-file delta does not change those contracts. The binding is now available, rather than an unresolved dependency. Current C1a native coverage explicitly expects a still-`requires_capture` default retry to perform GET then another POST; C1b intentionally replaces that default-runner behavior with lookup-only retry/hold, so a narrowly scoped test amendment is necessary and authorized only through this revised plan's fresh review/GO.
 
 Fresh root-relayed baseline results are **539 passed / 3 timeout failures / 76 skipped**, followed by focused **4 passed**, Identity native **12 passed**, and Billing summary native **7 passed**. These are root execution reports, not this author's results. The focused pass is not a full combined-green result. Historical transfer542/76 evidence remains historical. Root's new loopback55432 PostgreSQL18 container is available for future scheduled tests; the original stopped PostgreSQL17 instance remains preserved. No native execution is granted by this plan.
 
@@ -30,20 +36,22 @@ The original capture addendum also requires current order/evidence revision and 
 
 ## Amendment A — Billing lookup-only admitted-capture reconciliation
 
-Proposed additive operation; exact name/type must be ratified centrally before implementation:
+Concrete root-requested result-shape ratification for fresh independent review. Exact spelling may adapt to safe existing types, but these discriminated semantics are mandatory:
 
 ```ts
 reconcileAdmittedPurchaseCapture(
   capability: ServiceCapability,
   input: { outboxId: string; leaseToken: string },
-): Promise<{
-  state: "confirmed" | "unresolved";
-  evidence: PurchaseEvidence;
-  disposition: "committed_completed" | "retry" | "lease_lost";
-}>;
+): Promise<
+  | { disposition: "lease_lost" }
+  | { disposition: "retry"; observedEvidence?: PurchaseEvidence }
+  | { disposition: "committed_completed"; evidence: PurchaseEvidence }
+>;
 ```
 
 This operation can retrieve financial truth and record the original effect. It cannot call capture, checkout, cancel or refund, create another authorization/effect, grant customer access or expose former-member financial reads.
+
+`lease_lost` carries no evidence and grants no read projection. `retry` permits absent evidence when proof/payment selection is missing, legacy or inconsistent; optional `observedEvidence` must be an actual authorized persisted/normalized observation and never an invented placeholder. `committed_completed` requires actual evidence returned by the successful narrow atomic repository commit, including partial/full-refund state when applicable. Do not add a mandatory `PurchaseEvidence` field to all branches, cast missing data, invent financial rows, or return an independent state discriminator that can contradict disposition. Invalid inputs/forged capability fail with existing sanitized validation/authority errors; they do not fabricate a result. The dispatcher may project this result to the existing disposition-only runner union without returning financial evidence to a customer.
 
 ### Authority and authoritative selection
 
@@ -100,7 +108,7 @@ The capture dispatcher must always propagate an explicit disposition; unresolved
 
 Thrown errors retain existing lease-fenced retry behavior. A crash after atomic commit but before handler return leaves a completed durable row; subsequent claims cannot replay it. A duplicate independently claimed row follows the exact already-confirmed validation path above. A failure before commit leaves the effect retryable. Tests must cover actual `runOnce` state and counters, not merely direct action return values.
 
-### Bounded source scope after C1a integration
+### Bounded source scope at accepted post-C1a base
 
 1. `apps/web/src/modules/billing/application/purchase-payments.ts` — additive reconciliation action, normalization reuse and minimal repository contract.
 2. `apps/web/src/modules/billing/infrastructure/postgres-purchase-repository.ts` — authoritative selection and lease/CAS-fenced commit.
@@ -112,8 +120,22 @@ Thrown errors retain existing lease-fenced retry behavior. A crash after atomic 
 8. `apps/web/src/modules/billing/application/outbox-runner.test.ts` — new, including unchanged ordinary effect compatibility.
 9. `apps/web/src/modules/billing/infrastructure/stripe-purchase-provider.ts` — additive exact full-capture evidence projection from the current real retrieve protocol; no new mutating operation.
 10. `apps/web/src/modules/billing/infrastructure/stripe-purchase-provider.test.ts` — exact session/intent/full-capture/refund provenance regressions.
+11. `apps/web/src/modules/billing/infrastructure/effect-runtime.ts` — narrowly wire the lookup-only action/capability into default effects composition under new exclusive C1b ownership. Preserve C1a's real supplied-AppTx supplier verifier and default direct capture factory; no unrelated subscription/cancel/refund/checkout changes.
+12. `apps/web/src/modules/billing/infrastructure/effect-runtime.postgres.integration.test.ts` — **only** the existing default-runner still-`requires_capture` retry expectations and their directly dependent snapshots/replay fixture selection, as specified below. Preserve all other C1a coverage and guards.
 
-A separately reviewed small composition change to `effect-runtime.ts` may be admitted **only after C1a integration**, under new exclusive ownership. Do not change C1a's native test file. Terminal dispatcher wiring must not silently invoke the mutating capture replay when lookup reports unpaid. An unpaid admitted effect stays held until the separately approved dispatch-resolution path exists.
+C1a is integrated and its author is stopped, so the two narrowly described C1a files may receive new C1b ownership after fresh plan PASS/GO. This supersedes the earlier blanket prohibition on editing C1a's native test file; it does not authorize broad test rewrites. No existing shared consumer is weakened: preserve direct capture admission/proof/authorization and supplier behavior, make provider capture evidence additive for this terminal path, and retain ordinary noncapture handler behavior. Terminal dispatcher wiring must not silently invoke mutating capture replay when lookup reports unpaid. An unpaid admitted effect stays held until the separately approved dispatch-resolution path exists.
+
+### Required compatibility change to C1a native retry coverage
+
+At the post-C1a base the aggregate native test's `pi_recovery` scenario, around lines1127–1181, restarts the default runner after a response-lost direct capture remains `requires_capture`. It expects GET→POST, capture count2 and paid/confirmed/completed. C1b must retain the scenario and replace only that default-runner expectation:
+
+- The restarted default runner retrieves the exact Checkout Session/PaymentIntent and performs **zero new POSTs**. The existing earlier direct attempt remains recorded; capture count stays1 and remote state remains `requires_capture`.
+- Assert `runOnce` reports the owned row retried, with no completion; outbox is retry with bounded backoff and no live lease. Payment remains unpaid (no fabricated paid projection); original capture effect and supplier-proof fingerprint remain unresolved/unchanged.
+- Adjust directly dependent transport-count and payment/effect/outbox snapshot assertions to the reduced GET-only operation. Keep the test enabled; do not remove the scenario, weaken to `claimed` alone, skip or delete assertions, simulate a second successful capture, or relax internal proof/authentication/lock checks to force a pass.
+- The following completed direct-replay assertions currently reuse `recoveryOperationId`, which can no longer be paid under this policy. Preserve their original no-extra-HTTP/monotonic replay coverage by selecting the earlier genuinely paid direct-capture fixture (`operationId`/`requestId`/its original evidence ID) and taking corresponding before/after snapshots. Limit this fixture rebinding to those directly dependent replay assertions; do not manufacture a paid state for the held recovery fixture.
+- Preserve the separate `pi_paidunknown` positive case: actual simulated remote success with lost local response is recovered by GET-only default lookup, with no duplicate capture and proper terminal commit. Preserve direct capture/proof negatives, SQL rollback, independent-session lock/no-I/O probes, missing-config/authority checks and real fixture/database guards unchanged.
+
+Run the amended C1a native file together with the new terminal native suite under root scheduling, plus existing purchase/provider regressions. Both lookup-only unpaid hold and positive already-paid recovery must pass; no existing case is removed or skipped to accommodate the policy change.
 
 ## Amendment B — Provisioning capture-result projection
 
