@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -164,6 +165,23 @@ function installSocketConnectGuard(onBlocked: () => void) {
   return previous;
 }
 
+function isSqlDispatchAllowed(input: {
+  cleanupFailureLatched: boolean;
+  dispatchHalted: boolean;
+  cleanupMode: boolean;
+  privateCleanupAuthority: boolean;
+  remainingMs: number;
+}) {
+  if (input.dispatchHalted) return false;
+  if (input.cleanupMode && !input.privateCleanupAuthority) return false;
+  if (input.cleanupFailureLatched && !input.privateCleanupAuthority)
+    return false;
+  if (input.privateCleanupAuthority && !input.cleanupMode) return false;
+  if (input.remainingMs <= 0) return false;
+  if (input.cleanupMode && input.remainingMs < 10_000) return false;
+  return true;
+}
+
 function matchesAttestedIdentity(
   identity: {
     database_name?: unknown;
@@ -273,6 +291,37 @@ describe("Performance retention native guard controls", () => {
     );
   });
 
+  it("keeps ordinary deferred writes denied during HOLD while allowing scoped cleanup cancellation", () => {
+    const heldCleanup = {
+      cleanupFailureLatched: true,
+      dispatchHalted: false,
+      cleanupMode: true,
+      privateCleanupAuthority: false,
+      remainingMs: 15_000,
+    };
+    expect(
+      isSqlDispatchAllowed({ ...heldCleanup, cleanupFailureLatched: false }),
+    ).toBe(false);
+    expect(isSqlDispatchAllowed(heldCleanup)).toBe(false);
+    expect(
+      isSqlDispatchAllowed({ ...heldCleanup, privateCleanupAuthority: true }),
+    ).toBe(true);
+    expect(
+      isSqlDispatchAllowed({
+        ...heldCleanup,
+        privateCleanupAuthority: true,
+        remainingMs: 9_999,
+      }),
+    ).toBe(false);
+    expect(
+      isSqlDispatchAllowed({
+        ...heldCleanup,
+        privateCleanupAuthority: true,
+        dispatchHalted: true,
+      }),
+    ).toBe(false);
+  });
+
   it("requires exact session roles, raw address, and postmaster identity", () => {
     const expected = {
       databaseOid: 12345,
@@ -350,6 +399,9 @@ describe.skipIf(!nativeUrl)(
     let dispatchHalted = false;
     let clientsCloseStarted = false;
     let preserveTarget = false;
+    const cleanupSqlAuthority = new AsyncLocalStorage<symbol>();
+    const cleanupAuthorityToken = Symbol("owned-retention-cancel");
+    const schemaDropAuthorityToken = Symbol("owned-retention-schema-drop");
     const clientCloseAttempts = new Set<string>();
     const cleanupFailures: string[] = [];
     let canonicalMigrations: Record<string, string> = {};
@@ -382,27 +434,41 @@ describe.skipIf(!nativeUrl)(
       return Math.max(0, cleanupDeadline - Date.now());
     }
 
-    function assertSqlDispatch(label: string) {
-      if (dispatchHalted || (cleanupFailureLatched && !cleanupMode))
-        throw new Error(`${label} held after retention cleanup failure`);
-      const remaining = cleanupMode ? remainingCleanup() : remainingWork();
-      if (remaining <= 0 || (cleanupMode && remaining < 10_000))
+    function assertSqlDispatch(label: string, cleanupAuthority = false) {
+      const authorizedCleanup =
+        cleanupAuthority &&
+        cleanupMode &&
+        [cleanupAuthorityToken, schemaDropAuthorityToken].includes(
+          cleanupSqlAuthority.getStore() as symbol,
+        );
+      const remaining =
+        authorizedCleanup || cleanupMode ? remainingCleanup() : remainingWork();
+      if (
+        !isSqlDispatchAllowed({
+          cleanupFailureLatched,
+          dispatchHalted,
+          cleanupMode,
+          privateCleanupAuthority: authorizedCleanup,
+          remainingMs: remaining,
+        })
+      )
         throw new Error(`${label} dispatched outside its absolute deadline`);
     }
 
     function guardedPostgresClient(
       client: ReturnType<typeof postgres>,
+      allowOwnedCancel = false,
     ): ReturnType<typeof postgres> {
       return new Proxy(client, {
         apply(target, _thisArg, args) {
-          assertSqlDispatch("Retention fixture SQL");
+          assertSqlDispatch("Retention fixture SQL", allowOwnedCancel);
           return Reflect.apply(target, target, args);
         },
         get(target, property) {
           const value = Reflect.get(target, property, target);
           if (property === "unsafe")
             return (...args: unknown[]) => {
-              assertSqlDispatch("Retention fixture SQL");
+              assertSqlDispatch("Retention fixture SQL", allowOwnedCancel);
               return Reflect.apply(value, target, args);
             };
           if (property === "begin")
@@ -536,6 +602,7 @@ describe.skipIf(!nativeUrl)(
 
     function latchCleanupFailure(label: string, error: unknown) {
       cleanupFailureLatched = true;
+      preserveTarget = true;
       cleanupFailures.push(`${label}: ${String(error)}`);
     }
 
@@ -835,6 +902,7 @@ describe.skipIf(!nativeUrl)(
             lock_timeout: 5_000,
           },
         }),
+        true,
       );
       const [identity] = await admin`
         select current_database() as database_name,
@@ -1044,8 +1112,8 @@ describe.skipIf(!nativeUrl)(
               throw new Error(
                 "Retention admin client unavailable for schema cleanup",
               );
-            return ownedAdmin.unsafe(
-              `drop schema if exists "${schema}" cascade`,
+            return cleanupSqlAuthority.run(schemaDropAuthorityToken, () =>
+              ownedAdmin.unsafe(`drop schema if exists "${schema}" cascade`),
             );
           });
         if (!cancellationComplete) preserveTarget = true;
@@ -1351,13 +1419,14 @@ describe.skipIf(!nativeUrl)(
     }
 
     async function cancelOwnedServiceBackends() {
-      const connection = requiredAdmin();
-      for (const [pid, backendStart] of ownedServicePids) {
-        if (cleanupMode && remainingCleanup() < 10_000)
-          throw new Error(
-            "Insufficient cleanup reserve to inspect owned backends",
-          );
-        const [activity] = await connection`
+      return cleanupSqlAuthority.run(cleanupAuthorityToken, async () => {
+        const connection = requiredAdmin();
+        for (const [pid, backendStart] of ownedServicePids) {
+          if (cleanupMode && remainingCleanup() < 10_000)
+            throw new Error(
+              "Insufficient cleanup reserve to inspect owned backends",
+            );
+          const [activity] = await connection`
           select a.pid::int as pid,a.backend_start::text as backend_start,a.query,
                  a.wait_event_type,pg_blocking_pids(a.pid) as blocking_pids,
                  coalesce(array_agg(b.application_name) filter (where b.application_name is not null), '{}') as blocking_apps
@@ -1367,24 +1436,27 @@ describe.skipIf(!nativeUrl)(
             and a.datname=current_database() and a.usename='slowlane_test'
             and a.application_name=${serviceApplication} and a.state='active'
           group by a.pid,a.backend_start,a.query,a.wait_event_type
-          limit 1`;
-        if (!activity) continue;
-        const blockingPids = (activity.blocking_pids as number[]).map(Number);
-        if (
-          activity.wait_event_type === "Lock" &&
-          !(activity.blocking_apps as string[]).includes(fixtureApplication)
-        )
-          throw new Error(
-            `Retention AppTx ${pid} waits on an unowned blocker; preserving the target`,
-          );
-        const observed = {
-          backendStart: String(activity.backend_start),
-          query: String(activity.query),
-          blockingPids,
-        };
-        observedServicePids.set(pid, observed);
-        if (cleanupMode && remainingCleanup() < 10_000) return;
-        const [cancelled] = await connection`
+            limit 1`;
+          if (!activity) continue;
+          const blockingPids = (activity.blocking_pids as number[]).map(Number);
+          if (
+            activity.wait_event_type === "Lock" &&
+            !(activity.blocking_apps as string[]).includes(fixtureApplication)
+          )
+            throw new Error(
+              `Retention AppTx ${pid} waits on an unowned blocker; preserving the target`,
+            );
+          const observed = {
+            backendStart: String(activity.backend_start),
+            query: String(activity.query),
+            blockingPids,
+          };
+          observedServicePids.set(pid, observed);
+          if (cleanupMode && remainingCleanup() < 10_000)
+            throw new Error(
+              "Insufficient cleanup reserve to cancel owned backend",
+            );
+          const [cancelled] = await connection`
           select pg_cancel_backend(a.pid) as cancelled
           from pg_stat_activity a
           where a.pid=${pid} and a.backend_start::text=${observed.backendStart}
@@ -1396,12 +1468,13 @@ describe.skipIf(!nativeUrl)(
               where b.pid=any(pg_blocking_pids(a.pid))
                 and b.datname=current_database() and b.usename='slowlane_test'
                 and b.application_name=${fixtureApplication}
-            ))`;
-        if (cancelled && cancelled.cancelled !== true)
-          throw new Error(
-            `Unable to cancel owned retention AppTx ${pid}; preserving the target`,
-          );
-      }
+              ))`;
+          if (cancelled?.cancelled !== true)
+            throw new Error(
+              `Unable to cancel owned retention AppTx ${pid}; preserving the target`,
+            );
+        }
+      });
     }
 
     async function seedMutationFamily(workspaceId: string, ownerId: string) {
