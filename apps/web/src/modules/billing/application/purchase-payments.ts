@@ -407,7 +407,14 @@ function asEvidence(
 ): PurchaseEvidence {
   const paid = BigInt(provider.paidMinor);
   const refunded = BigInt(provider.refundedMinor);
-  const authorized = BigInt(provider.authorizedMinor);
+  const reportedAuthorized = BigInt(provider.authorizedMinor);
+  // `authorized_minor` is the amount currently capturable, not a history field. Once the
+  // provider says the authorization is no longer valid/capturable, retain the expiry timestamp
+  // as history but zero the live capacity projection.
+  const authorized =
+    provider.authorizationValid && !provider.canceled && !provider.settled
+      ? reportedAuthorized
+      : BigInt(0);
   const expected = BigInt(binding.amountMinor);
   // Paid requires full amount and exact currency. Inconsistent/partial evidence is never promoted to paid.
   const exact =
@@ -417,8 +424,8 @@ function asEvidence(
     !exact ||
     paid > expected ||
     refunded > paid ||
-    authorized > expected ||
-    (authorized > BigInt(0) && !provider.authorizationValid);
+    reportedAuthorized > expected ||
+    (reportedAuthorized > BigInt(0) && !provider.authorizationValid);
   let state: PurchaseEvidence["state"];
   if (anomaly) state = "unknown";
   else if (

@@ -371,6 +371,7 @@ describe("Provisioning purchase payment contracts", () => {
     });
     expect(paid.state).toBe("paid");
     expect(paid.paidMinor).toBe(binding.amountMinor);
+    expect(paid.authorizedMinor).toBe("0");
     expect(authorized.getCaptureCount()).toBe(1);
   });
 
@@ -437,6 +438,7 @@ describe("Provisioning purchase payment contracts", () => {
       binding.operationId,
     );
     expect(current.state).toBe("unknown");
+    expect(current.authorizedMinor).toBe("0");
     await expect(
       partial.actions.captureVerifiedPurchase(context, {
         operationId: binding.operationId,
