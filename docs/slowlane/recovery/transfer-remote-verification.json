@@ -1,0 +1,506 @@
+{
+  "observed_utc": "2026-10-26T09:41:38.920846+00:00",
+  "repository": "https://github.com/f1shyfang/fastlane-proj",
+  "refs": [
+    {
+      "ref": "refs/heads/MichaelF/slowlane-identity",
+      "sha": "c302c961427fec38ff9d6ec7c6bf8ffb72294ab7",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-brand",
+      "sha": "91e1190b8a2fba9f8f786edbe67cf6d5ba767f54",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-intelligence",
+      "sha": "1c5eedbfc4bd168bfda6b36ff95016f73e025d9a",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-planning",
+      "sha": "fc38df12f8e94416da28f250dd8c30e0ff82cdc0",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-creative",
+      "sha": "02b8757b0320bf94a5392846c8d8b42bd92e85c5",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-publishing",
+      "sha": "3cd5073bcad1fe4e25d7fab51ee43378b038eb89",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-advertising",
+      "sha": "d899240c1e76461ba96641498ed2fc594751c7dc",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-performance",
+      "sha": "c0a1bf75ae103c9563aad62d844e3f02da60925c",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-billing",
+      "sha": "ba8540272340c9b7872eacc66c751f4402b31765",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-provisioning",
+      "sha": "7c6a424373318162f60be3fa30676ef501e99b85",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-backend",
+      "sha": "f7a73bd5a978c6e0f00c036ced78a2a33a1553a2",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-recovery-integration",
+      "sha": "8a7ffb1490083691cf30dc832d5750bbdfe4a7d0",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-integration-draft",
+      "sha": "8ebb082bd36b2afc8c05270ae981445c58bdb7a9",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-billing-composition",
+      "sha": "ef5ab1aec07666e25d1eba94a701e31521093eed",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-billing-summary-20261026",
+      "sha": "9806a6ec5159cc560e691e79a26982a2d1e2b661",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-identity-repair-20261026",
+      "sha": "684ed34e9814579c8f63f56a60e9f59212c2cb19",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-workspace-ui-20261026",
+      "sha": "1872ca540cdfa7aa2a1657e2b804f7b024afb166",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/workspace-request-scope-20261026",
+      "sha": "111a85dd9a738e006ed2cbfc8669b32548a49276",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-metadata-prerequisites-20261026",
+      "sha": "0d57457a34d3a45246d989663464a454db44dbd3",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-test-corrections",
+      "sha": "de6ddba8fc0ec7807ae61d5c21cd1f109f1cb128",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-publishing-composition",
+      "sha": "7837a3fa6564d974944233aa1825c928ca7b609a",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-metadata-recovery-20261026",
+      "sha": "aedd35a49fa60504a95c69b43190c42dfbadb149",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/slowlane-navigation-assertions-20261026",
+      "sha": "ade6c3012d954614a6efcb35781960f5126c939d",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/heads/MichaelF/performance-resume-20261026",
+      "sha": "527efe4a1f90cace6b2309726c13b7dfd2ac25ea",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/tags/MichaelF/recovery-identity-tree-20261026-dc38a64",
+      "sha": "dc38a64df3118c837ed0a25e9484532ae28e547c",
+      "object_type": "tree",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/tags/MichaelF/recovery-creative-binding-20261026-4c0b22e",
+      "sha": "4c0b22e5b365d23e86daed5266c71c680d9f8f48",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/tags/MichaelF/recovery-creative-distribution-20261026-0bba9fb",
+      "sha": "0bba9fb9972d93a5ade01c2c9325bde00237b7e4",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/tags/MichaelF/recovery-planning-draft-20261026-3989895",
+      "sha": "3989895b29d1c60671043e10067339bb0923aa13",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    },
+    {
+      "ref": "refs/tags/MichaelF/recovery-native-verification-20261026-e371852",
+      "sha": "e37185267d56ec5ea71738b4b3f73d17d14860e5",
+      "object_type": "commit",
+      "verification": "git ls-remote; fetched object available"
+    }
+  ],
+  "referenced_verified_objects": [
+    {
+      "sha": "02b8757b0320bf94a5392846c8d8b42bd92e85c5",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "0bba9fb9972d93a5ade01c2c9325bde00237b7e4",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "0d57457a34d3a45246d989663464a454db44dbd3",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "111a85dd9a738e006ed2cbfc8669b32548a49276",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "11a169dfcbe52dd7d80a08dd9262712f933aaf4a",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "1495eba57a00c050ee8ff67718066c5dd88ec8ce",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "1872ca540cdfa7aa2a1657e2b804f7b024afb166",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "1c5eedbfc4bd168bfda6b36ff95016f73e025d9a",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "26ddbf63607c33b015d8fb06bfd9a33e12e879a2",
+      "type": "blob",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "33236845cef89abe3bdfc7526a57d2e073e43e16",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "385d07d4fdd50d714aa4347400fdffe77394f78a",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "3989895b29d1c60671043e10067339bb0923aa13",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "3cd5073bcad1fe4e25d7fab51ee43378b038eb89",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "432ea9e127de3fe2671e335ad812b0b373780eb1",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "4beeec16f079be8192dae406afc4a1ef4df40449",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "4c0b22e5b365d23e86daed5266c71c680d9f8f48",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "4c91818fa4bb030c57a3ec597519f3af18354cdb",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "51ac4673fe485f9c7a76cd35307f66d0a4feaa81",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "527efe4a1f90cace6b2309726c13b7dfd2ac25ea",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "5da34ed4d1a660ce29014e3d9881120649bd74a1",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "655ab19ce1e1d00a45543a892370a626820e8d31",
+      "type": "blob",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "684ed34e9814579c8f63f56a60e9f59212c2cb19",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "6ef23b1ccb7881a88ee68d87336e3164ec075e59",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "7837a3fa6564d974944233aa1825c928ca7b609a",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "7c6a424373318162f60be3fa30676ef501e99b85",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "88d69c72397bb16b3489787bfaa89b42f48cc795",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "8a7ffb1490083691cf30dc832d5750bbdfe4a7d0",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "8ebb082bd36b2afc8c05270ae981445c58bdb7a9",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "8fc341a5e201aad3605968d10045a4e1b94b5ea8",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "91e1190b8a2fba9f8f786edbe67cf6d5ba767f54",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "94a0ce048925cbdde94adfa5bad26b75cca06cd3",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "95d1a2bb3bcea23b0c9a6ba60efb79a58a013ab9",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "9806a6ec5159cc560e691e79a26982a2d1e2b661",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "a25f659a031fdd20e3f37d68a984b4f89cf6da00",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "a2b09a857e7d58ed3b5f8afa7b432a9504ab04f4",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "a5c241ceba6356bc995dfdf9f15e3477ca0f8390",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "ade6c3012d954614a6efcb35781960f5126c939d",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "aedd35a49fa60504a95c69b43190c42dfbadb149",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "af3b7c84114bafeee578bf1adff2ef74af2cc6a2",
+      "type": "blob",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "ba7f0f0f1525f5f9056bacb2da7553464847d7c9",
+      "type": "blob",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "ba8540272340c9b7872eacc66c751f4402b31765",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "bd7d68fcedf8416effe31a18cd61cf9875952ed4",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "c0a1bf75ae103c9563aad62d844e3f02da60925c",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "c302c961427fec38ff9d6ec7c6bf8ffb72294ab7",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "c5ff637effa90ba97dfc34964a4fec90b17d7e68",
+      "type": "blob",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "d6cea0350153dca2c93d748e6dd066c95aab7604",
+      "type": "blob",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "d899240c1e76461ba96641498ed2fc594751c7dc",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "da2cc674d84074d06b45b1868d525e94086338d9",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "dad9398638f467ce0bc8b308360fca6519b761eb",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "dc38a64df3118c837ed0a25e9484532ae28e547c",
+      "type": "tree",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "de6ddba8fc0ec7807ae61d5c21cd1f109f1cb128",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "dfcca09e7a5d612f3791fa7cc11894ee31bf0ec2",
+      "type": "blob",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "e33a7ccb585a1c13edee8c091f760003bc53b86c",
+      "type": "blob",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "e37185267d56ec5ea71738b4b3f73d17d14860e5",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "e40543c6afbaea16a631cfb6bae289fcd521f485",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "e40b7978fca170175c6e82f675a1cb8684346039",
+      "type": "blob",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "e8831bb1b4f7ad083fff259030b2d4f7b4e64cc6",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "ef5ab1aec07666e25d1eba94a701e31521093eed",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "f1e28d47fed1004f07802ab2bd7734763737cd63",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "f20363db5157c569d166bfbc07c958a1ff584527",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "f7a73bd5a978c6e0f00c036ced78a2a33a1553a2",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    },
+    {
+      "sha": "fc38df12f8e94416da28f250dd8c30e0ff82cdc0",
+      "type": "commit",
+      "verification": "reachable from fetched remote ref history"
+    }
+  ],
+  "unverified_historical_local_objects": [
+    {
+      "sha": "16120fa95c318be6ce7f9a47b0c8038a39c3ae4e",
+      "classification": "UNVERIFIED historical local object, not a pushed recovery checkpoint",
+      "in_primary_transfer": false,
+      "reason": "Direct remote fetch failed; no pushed reference was established"
+    }
+  ],
+  "scope": "All pushed recovery checkpoints in primary TRANSFER verified remotely. Original copied plans may retain explicitly classified unverified local historical hashes; these are not pushed checkpoints. SHA256 data digests are not Git IDs. Final handoff publication SHA is checked separately after commit."
+}
