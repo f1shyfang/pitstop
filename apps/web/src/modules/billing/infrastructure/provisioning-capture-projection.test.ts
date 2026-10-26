@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
@@ -78,6 +78,7 @@ function fixture(input?: {
   leaseValid?: boolean;
   billingOutboxState?: string;
   orderRecovery?: string;
+  effectSupplierEvidenceId?: string;
 }) {
   const supplierPayload = {
     operationId: supplierOperationId,
@@ -139,7 +140,8 @@ function fixture(input?: {
         state: "confirmed",
         initiator_user_id: claim.originalInitiatorId,
         expected_version: 4,
-        supplier_evidence_id: supplierEvidenceId,
+        supplier_evidence_id:
+          input?.effectSupplierEvidenceId ?? supplierEvidenceId,
         supplier_evidence_revision: 2,
         supplier_evidence_hash: historicalHash,
       },
@@ -383,6 +385,7 @@ describe("readProvisioningCaptureResultOnAppTx", () => {
       { quoteSnapshot: { supplierId: "other", platform: "instagram" } },
     ],
     ["historical hash", { proofHash: "f".repeat(64) }],
+    ["capture effect evidence id", { effectSupplierEvidenceId: randomUUID() }],
     ["expired outbox lease", { leaseValid: false }],
     ["uncompleted Billing outbox", { billingOutboxState: "retry" }],
   ] as const)(

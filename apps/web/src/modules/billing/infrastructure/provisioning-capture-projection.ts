@@ -280,6 +280,7 @@ export async function readProvisioningCaptureResultOnAppTx(
     effect.initiator_user_id !== claim.originalInitiatorId ||
     effect.amount_minor !== String(payment.amount_minor) ||
     effect.request_id !== captureRequestId ||
+    effect.supplier_evidence_id !== verifiedClaim.supplierEvidenceId ||
     !Number.isSafeInteger(expectedVersion) ||
     Number(expectedVersion) < 1 ||
     !Number.isSafeInteger(evidenceRevision) ||
