@@ -73,6 +73,48 @@ async function expectOk(response, label) {
 	return response.body.data
 }
 
+function captureSafePageFailures(page) {
+	const failures = []
+	const expectedSupplierUnavailable = []
+	page.on('response', (response) => {
+		try {
+			const url = new URL(response.url())
+			if (url.origin !== 'http://127.0.0.1:3200') return
+			const safePath = url.pathname.split('/').map((part) => {
+				if (part.includes('@') || part.includes('%40')) return ':redacted'
+				if (/^[0-9a-f-]{16,}$/i.test(part) || part.length > 48) return ':id'
+				return part
+			}).join('/')
+			if (/^\/api\/provisioning\/[^/]+\/offers$/u.test(url.pathname)) {
+				void response.json().then((body) => {
+					if (response.status() === 503 && body?.error?.code === 'PROVIDER_UNAVAILABLE') {
+						expectedSupplierUnavailable.push({ status: 503, code: 'PROVIDER_UNAVAILABLE' })
+					} else {
+						failures.push(`Unexpected HTTP ${response.status()} ${safePath}`)
+					}
+				}).catch(() => failures.push(`Unparseable HTTP ${response.status()} ${safePath}`))
+				return
+			}
+			if (response.status() < 500) return
+			failures.push(`HTTP ${response.status()} ${safePath}`)
+		} catch {
+			if (response.status() >= 500) failures.push(`HTTP ${response.status()} [local response]`)
+		}
+	})
+	page.on('pageerror', (error) => {
+		const safeName = /^[A-Za-z][A-Za-z0-9]{0,31}$/.test(error.name) ? error.name : 'Error'
+		const safeMessage = error.message
+			.replace(/https?:\/\/\S+/gi, '[url]')
+			.replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, '[email]')
+			.replace(/\b(?:pk|sk)_(?:test|live)_[A-Za-z0-9_-]+\b/g, '[key]')
+			.replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
+			.replace(/\b[A-Za-z0-9_-]{36,}\b/g, '[redacted]')
+			.slice(0, 120)
+		failures.push(`pageerror ${safeName}: ${safeMessage}`)
+	})
+	return { failures, expectedSupplierUnavailable }
+}
+
 test('bootstrap, workspace lifecycle, selection, persisted preferences, and signout', async ({ page }) => {
 	const [owner] = await users()
 	await signIn(page, owner)
@@ -96,16 +138,34 @@ test('bootstrap, workspace lifecycle, selection, persisted preferences, and sign
 	expect(bootstrap.actor.id).toBeTruthy()
 
 	const operationId = crypto.randomUUID()
+	const secondWorkspaceName = `E2E second workspace ${operationId.slice(0, 8)}`
 	const created = await expectOk(await browserApi(page, '/api/identity/workspaces', {
-		method: 'POST', data: { name: `E2E workspace ${operationId.slice(0, 8)}`, operationId },
+		method: 'POST', data: { name: secondWorkspaceName, operationId },
 	}), 'create workspace')
 	const workspace = created.workspace
 	expect(workspace.role).toBe('owner')
 
-	const selected = await expectOk(await browserApi(page, '/api/identity/me/preferences', {
-		method: 'PATCH', data: { version: bootstrap.preferenceVersion, selectedWorkspaceId: workspace.id },
-	}), 'select workspace')
-	expect(selected.preferences.selectedWorkspaceId).toBe(workspace.id)
+	// API creation leaves the first workspace selected. Reload to refresh the
+	// workspace list, then exercise the real sidebar switch to the second one.
+	await page.reload()
+	const firstWorkspaceRow = workspacesSection.locator('.info-row').filter({
+		has: page.getByText(firstWorkspaceName, { exact: true }),
+	})
+	await expect(firstWorkspaceRow.getByRole('button', { name: 'Current workspace', exact: true })).toBeVisible()
+	const workspaceSelector = page.locator('button.workspace-select')
+	await expect(workspaceSelector).toContainText(firstWorkspaceName)
+	await workspaceSelector.click()
+	await page.getByRole('button', { name: secondWorkspaceName, exact: true }).click()
+	await expect(page.getByText(`Switched to ${secondWorkspaceName}`, { exact: true })).toBeVisible()
+	const selectedActor = await expectOk(await browserApi(page, '/api/identity/me'), 'read selected workspace')
+	expect(selectedActor.selectedWorkspaceId).toBe(workspace.id)
+	await page.goto('/settings/workspaces')
+	const secondWorkspaceRow = page.locator('section').filter({
+		has: page.getByRole('heading', { name: 'Your workspaces', exact: true }),
+	}).locator('.info-row').filter({
+		has: page.getByText(secondWorkspaceName, { exact: true }),
+	})
+	await expect(secondWorkspaceRow.getByRole('button', { name: 'Current workspace', exact: true })).toBeVisible()
 
 	const initial = await expectOk(await browserApi(page, `/api/identity/workspaces/${workspace.id}`), 'read workspace')
 	const renamed = `Renamed ${operationId.slice(0, 8)}`
@@ -214,6 +274,83 @@ test('owner invites a verified member, member access is limited, and owner revoc
 	})
 	expect(deniedRead.status).toBe(404)
 	expect(deniedRename.status).toBe(404)
+	await memberPage.goto('/settings/workspaces')
+	await expect(memberPage.getByRole('heading', { name: 'No workspaces', exact: true })).toBeVisible()
+	await expect(memberPage.getByRole('button', { name: 'New workspace', exact: true })).toBeVisible()
 	await ownerContext.close()
 	await memberContext.close()
+})
+
+test('authenticated workspace switch and domain pages load scoped read views', async ({ page }) => {
+	const [owner] = await users()
+	await signIn(page, owner)
+	const { failures, expectedSupplierUnavailable } = captureSafePageFailures(page)
+	const actor = await expectOk(await browserApi(page, '/api/identity/me'), 'read actor workspace')
+	const workspaces = await expectOk(await browserApi(page, '/api/identity/workspaces'), 'list actor workspaces')
+	const currentWorkspace = workspaces.items.find((item) => item.id === actor.selectedWorkspaceId)
+	const otherWorkspace = workspaces.items.find((item) => item.id !== actor.selectedWorkspaceId)
+	expect(currentWorkspace).toBeTruthy()
+	expect(otherWorkspace).toBeTruthy()
+
+	const brandReadWorkspaceIds = new Set()
+	page.on('request', (request) => {
+		try {
+			const url = new URL(request.url())
+			const match = url.pathname.match(/^\/api\/brand\/([^/]+)\/(?:profile|context)$/)
+			if (url.origin === 'http://127.0.0.1:3200' && match) brandReadWorkspaceIds.add(match[1])
+		} catch {}
+	})
+	await page.goto('/brand/products')
+	await expect(page.getByRole('heading', { name: 'Products', exact: true })).toBeVisible()
+	await expect.poll(() => brandReadWorkspaceIds.has(currentWorkspace.id), { timeout: 15_000 }).toBe(true)
+
+	const workspaceSelector = page.locator('button.workspace-select')
+	await expect(workspaceSelector).toContainText(currentWorkspace.name)
+	await workspaceSelector.click()
+	await page.getByRole('button', { name: otherWorkspace.name, exact: true }).click()
+	await expect(page.getByText(`Switched to ${otherWorkspace.name}`, { exact: true })).toBeVisible()
+	await expect(workspaceSelector).toContainText(otherWorkspace.name)
+	const switchedActor = await expectOk(await browserApi(page, '/api/identity/me'), 'verify switched workspace')
+	expect(switchedActor.selectedWorkspaceId).toBe(otherWorkspace.id)
+	await expect.poll(() => brandReadWorkspaceIds.has(otherWorkspace.id), { timeout: 15_000 }).toBe(true)
+
+	const pages = [
+		{ path: '/brand', heading: 'Brand' },
+		{ path: '/brand/products', heading: 'Products' },
+		{ path: '/brand/competitors', heading: 'Competitors' },
+		{ path: '/radar', heading: 'Competitor Radar' },
+		{ path: '/strategy', heading: 'Campaign drafts' },
+		{ path: '/strategy/new', heading: 'Your audiences' },
+		{ path: '/studio', heading: 'Start a workspace creative' },
+		{ path: '/studio/library', heading: 'Media' },
+		{ path: '/settings/integrations', heading: 'Where Relay posts' },
+		{ path: '/settings/integrations/ad-account', heading: 'Paid advertising' },
+		{ path: '/analytics', heading: 'Observed performance' },
+		{ path: '/settings/billing', heading: 'Your spend' },
+		{ path: '/settings/api', heading: 'API access status unavailable' },
+		{ path: '/settings/warmed-accounts', heading: 'Supplier catalogue' },
+	]
+	for (const { path, heading } of pages) {
+		await page.goto(path)
+		await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible()
+	}
+
+	await page.goto('/strategy/calendar')
+	await expect(page.locator('.calendar-toolbar h2')).toBeVisible()
+	await expect(page.getByRole('link', { name: 'Calendar', exact: true })).toBeVisible()
+
+	await page.goto('/settings/integrations')
+	await expect(page.getByText(/Website tracking is unavailable until the Performance settings component is integrated/)).toBeVisible()
+	await page.goto('/settings/integrations/ad-account')
+	await expect(page.getByText(/Meta account connection is unavailable until approved server credentials/)).toBeVisible()
+	await page.goto('/settings/billing')
+	await expect(page.getByRole('heading', { name: 'Plan and spend', exact: true })).toBeVisible()
+	await expect(page.getByRole('heading', { name: 'Workspace access', exact: true })).toBeVisible()
+	await page.goto('/settings/warmed-accounts')
+	await expect(page.getByRole('heading', { name: 'Workspace orders and accounts', exact: true })).toBeVisible()
+	await expect(page.getByText('Supplier catalogue is unavailable. Persisted workspace orders and assignments remain visible.', { exact: true })).toBeVisible()
+	await expect.poll(() => expectedSupplierUnavailable.length, { timeout: 15_000 }).toBeGreaterThan(0)
+	expect(expectedSupplierUnavailable.every((item) => item.status === 503 && item.code === 'PROVIDER_UNAVAILABLE')).toBe(true)
+
+	expect(failures, 'safe summary of unexpected local 5xx responses and uncaught page errors').toEqual([])
 })

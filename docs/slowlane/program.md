@@ -46,6 +46,10 @@ No domain is complete solely because CRUD endpoints exist: connect existing supp
 
 Do not migrate the current production database during development. Use a verified isolated database branch or local PostgreSQL. Never print secrets. No deployments or third-party paid effects are needed for local implementation. Each migration prefix belongs exclusively to the domain listed above. Shared Drizzle journal updates are serialized.
 
+Verified driver landmines: custom raw-SQL bridges must preserve arrays as one explicit parameter rather than Drizzle expression-list interpolation, encode JS Date values through proper timestamp encoders or validated ISO strings, and test JSON shape through the real postgres.js/Drizzle path. In-memory/PGlite passes cannot establish native parameter serialization. Exact source findings and regressions are recorded in verification/root-review-ledger.md and native-checkpoints.md.
+
+Measured cloud test resource policy: multiple domains observed8GiB cgroup limit/~7.3GiB used and killed PGlite/Vitest processes. Root now owns sequential heavy database verification locally. Cloud lanes defer new full PGlite batches, keep code/review/light tests moving, publish exact source/test commands and never kill another lane's processes. A killed/skipped run is not a pass. Root may grant a focused heavy run when needed; no human approval wait. This changes test scheduling, not acceptance criteria.
+
 Open questions: exact external providers and credentials are not supplied; inspect existing safe configuration names and use explicit configuration requirements. Preserve current auth provider. Report provider-dependent acceptance criteria as blocked rather than simulated complete.
 
 ## Running log
@@ -107,3 +111,11 @@ Actual UI includes pronunciation audio references and promises demo MP4/MOV up t
 ## Implementation-plan gate audit correction
 
 A source-artifact audit found8 domains with persisted explicit plan-review closure, but Performance and Provisioning had PRD/spec reviews without a separately established implementation-plan review. Root corrected its earlier broad completion statement to the user and dispatched a fresh independent GPT-6.1 Sol medium reviewer. This review occurred after their implementation began; no earlier PASS is claimed. Both require narrow amendments to current root ownership and real supplied-AppTx/lazy-composition/native verification obligations. Root sent exact findings and pinned hashes to the two Sol medium coordinators, temporarily holding new feature work while allowing read-only inspection/tests. The same independent reviewer will verify amended plans before Luna feature work resumes. Existing code is preserved and still requires full independent code review and testing.
+
+## 2026-10-26 technical coordination decisions
+
+Interactive Publishing OAuth capacity completion uses a distinct genuinely current-owner supplied-AppTx boundary, with persisted immutable operation/connection/reservation/provider outcome and version CAS plus atomic capacity/audit/outbox. It must not invent worker leases or capabilities. Actual service terminal reconciliation retains stronger genuinepurposecapability/livelease/fence/providerevidence requirements. Root relayed this technical contract to Billing and Publishing before their quota interruption.
+
+Ninecloudchats ended on usage-limiterrors; Brand completed its reviewed checkpoint withremainingintegrationgates. Root's firstresume request didnotreturn andwasbounded/cancelled; no successfulcloudresume isclaimed. Userexplicitlyrequestedcontinue. Rootcontinues localverification and narrow Luna6high correctivefixtures/schemawork in aseparateMichaelF/slowlane-test-corrections checkout, independentlySol6.1mediumreviewedbeforeintegration. These do notreplace orarchiveactualdomainchats; exactper-domaincommitswill beavailable forcoordinatedadoption. Cloud-ownedbusinesslogicnotrewrittenwithoutnewscope.
+
+Metadata inventory correction: brand_media_links already exists inBrand media-schema.ts; onlycreative_job_events lacksatypeddeclaration. Aggregateappschemaexports10tables,whileallmodulefilesdeclare157andcanonicalSQLcreates158. Intelligence declaresintelligence_receipt_state_ck twiceinthesametable, blockingactualDrizzle-kitgeneration. LocalLunafixesduplicateandmissingCreative declaration; rootmetadataownerwillunionexplicitfiles anduseactualgeneratoroutputs,neverfake snapshots.

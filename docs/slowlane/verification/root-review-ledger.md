@@ -1,5 +1,21 @@
 # Root independent review ledger
 
+## Mechanical all-domain draft integration
+
+Luna6 high draft_program_integration assembled Identity871df15 plus nine exact published domain pins in isolated /tmp/slowlane-program-integration-20261025, branch MichaelF/slowlane-integration-draft. Source checkpoint cda7e569, report4ef181a, correction-only report headf4f989a. Real dependencies installed; intended typecheck rerun with DATABASE_URL and DATABASE_URL_UNPOOLED both explicit localhost. Next typegen passes; seven Creative compile-error groups remain. Journal/snapshots still only through Identity and Intelligence0004 nested, disclosed and assigned, not fabricated.
+
+Fresh independent Sol6.1 medium draft_integration_review: scoped PASS, no verified mechanical preservation regressions. Module trees match source pins and owned UI regions/dependencies preserved. Advertising settings/Performance consent/Billing settings wiring absent in upstream pins remain upstream obligations. No final domain/runtime/migration approval implied. Full exact pins and resolution decisions in draft-integration.md.
+
+## Native raw-Date serialization audit
+
+Independent Sol6.1 medium dependency_binding_audit reproduced installed Drizzle/postgres.js prepare:false raw-Date failure on isolated PostgreSQL: ERR_INVALID_ARG_TYPE. Casts do not fix client serialization. Concrete assigned findings:
+
+- Billing07d549c P1 configured quote expiry consumer-contracts.ts438–443; P2 ledger page2 cursor queries.ts425 (Date decoded393); P1 expiring credit grant subscriptions.ts116 from Stripe processor691.
+- Planning5c7a455 P1 planning-sql-connection.ts21 passes Dates unchanged, affecting campaign/thread cursors postgres-repository.ts232/1097 and pending-provider reconciliation schedule postgres-relay-store.ts619.
+- Creative1b91bdc P1 shared-identity.ts20/app-creative-sql.ts16 pass Dates unchanged, affecting upload expiry media/postgres-media-repository.ts65/91 and quote expiry/approval postgres-generation-repository.ts76/130.
+
+Root relayed exact paths and real driver regressions to owners. No new confirmed active Date path in Brand/Intelligence/Advertising/Provisioning; Publishing raw-Date methods had no non-test callers in inspected source and are not counted as active defects. Identity resend and pagination driver defects independently assigned from root871df15 native failure. All remain open until actual corrections and review.
+
 ## Creative 1b91bdc SQL bridge P1
 
 Independent Sol6.1 medium dependency_binding_audit verified shared-identity.ts20 and app-creative-sql.ts16 expand raw array parameters through sql interpolation. Actual nonempty media set create/replace reaches validMembers with ANY(uuid[]); native PostgreSQL gives22P02 for one member and42846 for two. Root relayed explicit sql.param preservation in both bridges and actual shared-adapter create/replace tests. Open until corrected and re-reviewed. No other confirmed new array/JSON bridge defects across remaining domains; Creative JSON probes matching prepare:false returned objects, so no speculative JSON finding recorded.
@@ -57,3 +73,11 @@ Fresh independent Sol6.1 medium reviewer remaining_plan_gates initially requeste
 Performance: amended commit b29067013a8ceebb9572aab98f0b71c877c21345; plan blob dfcca09e7a5d612f3791fa7cc11894ee31bf0ec2; disposition6484f4d621e27ec951fd630c7d22b71db055c4cc. Current consent/retention, metric provider responsibility, component ownership, supplied AppTx, executable composition and native verification now explicit.
 
 Provisioning: amended commit efdf2bbd35ca0492aac831baf6a068bacc51d472; plan blob dd3dd64137075c6e41b4922de65b48673d40273e; dispositioncf186bf2dd594632cd77f95f96bc239ead3e41db. Transaction reuse, lock order, atomic scoped reads, post-commit provider I/O, real customer/runner bindings and unavailable-supplier persisted reads now explicit.
+
+## Identity a6cec99 closure and new UI regression
+
+Independent Sol6.1 medium `identity_checkpoint_review` closed zero-workspace routes, last-membership recovery, raw-Date resend and all five microsecond-preserving cursor paths at a6cec99. New P2: settings.tsx282–291 records expected generation after starting refresh then rejects refresh's own ready-generation increment; creating B while A is active persists B but never selects B or reports success. Root relayed operation/subject fencing plus explicit create-B-while-A-active browser regression to Identity. Root native suite9/9passed is separate evidence.
+
+## Draft integration 1b994fc
+
+Independent Sol6.1 medium mechanically approved latest Billing UI patch integration; inherited account menu text and static API unavailable gap relayed upstream. Root combined Vitest:4failed90passed14skipped files;6failed406passed61skipped tests. Failures assigned Billing and Creative, exact details in draft-integration.md. New candidates are being integrated only as a draft, with no domain acceptance.

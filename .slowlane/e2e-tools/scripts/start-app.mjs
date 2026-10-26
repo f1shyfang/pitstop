@@ -12,6 +12,11 @@ if (process.argv[2] === '--attestation-probe') {
 }
 
 async function startApp() {
+// Mark these as intentionally empty before reading .env.local. The wrapper's
+// loader skips variables already present in process.env, and Next.js preserves
+// defined process values over its own .env.local load in the app child.
+process.env.PROVISIONING_SUPPLIER_BASE_URL = ''
+process.env.PROVISIONING_SUPPLIER_API_KEY = ''
 loadAppEnvironment()
 const host = '127.0.0.1'
 const port = 3200
