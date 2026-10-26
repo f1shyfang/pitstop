@@ -446,7 +446,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				await tx`
 					insert into provisioning_orders
 					(id,workspace_id,creator_actor_id,offer_id,offer_version,quote_price_minor,currency,quote_snapshot,billing_authorization_ref,billing_authorization_expires_at)
-					values (${localOrder},${localWorkspace},${input.creatorId ?? ownerId},${offerId},1,1000,'USD',${JSON.stringify(snapshot)}::jsonb,${input.billingAuthorizationRef === undefined ? (kind === "submit" ? "tuple-auth" : null) : input.billingAuthorizationRef},${input.billingAuthorizationRef || kind === "submit" ? new Date(Date.now() + 86_400_000) : null})
+					values (${localOrder},${localWorkspace},${input.creatorId ?? ownerId},${offerId},1,1000,'USD',${JSON.stringify(snapshot)}::jsonb,${input.billingAuthorizationRef === undefined ? (kind === "submit" ? "tuple-auth" : null) : input.billingAuthorizationRef},${input.billingAuthorizationRef || kind === "submit" ? new Date(Date.now() + 86_400_000).toISOString() : null})
 				`;
 				await tx`
 					insert into provisioning_operations
@@ -1350,7 +1350,16 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			await currentClient().unsafe(`create function tuple_force_order_rollback() returns trigger language plpgsql as $$ begin raise exception 'tuple rollback sentinel'; end $$`);
 			await currentClient().unsafe(`create trigger tuple_force_order_rollback before update on provisioning_orders for each row execute function tuple_force_order_rollback()`);
 			try {
-				await expect(claimStore.recordPaymentReservation(job, result)).rejects.toThrow("tuple rollback sentinel");
+				let rollbackError: unknown;
+				try {
+					await claimStore.recordPaymentReservation(job, result);
+				} catch (error) {
+					rollbackError = error;
+				}
+				expect(rollbackError).toBeInstanceOf(Error);
+				const driverCause = (rollbackError as { cause?: { code?: string; message?: string } }).cause;
+				expect(driverCause?.code).toBe("P0001");
+				expect(driverCause?.message).toBe("tuple rollback sentinel");
 			} finally {
 				await currentClient().unsafe("drop trigger if exists tuple_force_order_rollback on provisioning_orders");
 				await currentClient().unsafe("drop function if exists tuple_force_order_rollback()");
