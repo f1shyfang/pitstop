@@ -27,6 +27,7 @@ export const advertisingConnections = pgTable(
       length: 255,
     }).notNull(),
     secretRef: text("secret_ref"),
+    credentialActorId: uuid("credential_actor_id").notNull(),
     state: varchar("state", { length: 32 }).notNull(),
     revision: bigint("connection_revision", { mode: "number" })
       .default(1)

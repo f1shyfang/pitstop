@@ -1,11 +1,12 @@
 import "server-only";
 import type { Actor } from "@/lib/auth/actor";
-import type { ServiceCapability } from "@/lib/jobs/service";
+import { assertServiceCapability, type ServiceCapability } from "@/lib/jobs/service";
+import type { AppTx } from "@/lib/db";
 import {
   createCredentialVault,
   type CredentialBinding,
 } from "@/modules/publishing/infrastructure/credential-vault";
-import type { CredentialPayload } from "@/modules/publishing/infrastructure/secrets";
+import { createDurableCredentialVault, type CredentialPayload } from "@/modules/publishing/infrastructure/secrets";
 import type { KeyringPort } from "@/modules/publishing/application/ports";
 import { publishingKeyringFromEnvironment } from "@/modules/publishing/infrastructure/secrets";
 import type { ProviderSecretStore } from "./meta-oauth";
@@ -62,7 +63,13 @@ export function createMetaWorkerCredentialResolver(input: {
   now?: () => Date;
 }) {
   const scoped = createCredentialVault(input.keyring);
+  const durable = createDurableCredentialVault(input.keyring, { now: input.now });
   const now = input.now ?? (() => new Date());
+  const validAccessToken = (payload: CredentialPayload | undefined): string | null => {
+    if (!payload || !payload.scopes.includes("ads_read") || !payload.scopes.includes("ads_management") ||
+      (payload.expiresAt !== null && Date.parse(payload.expiresAt) <= now().getTime())) return null;
+    return payload.accessToken;
+  };
   return {
     async getCredential(request: {
       workspaceId: string;
@@ -78,13 +85,29 @@ export function createMetaWorkerCredentialResolver(input: {
           ({ vault }) => vault.load(metaCredentialBinding(request.actorId), request.secretRef),
         );
         if (!loaded) return null;
-        const payload = loaded.payload;
-        if (
-          !payload.scopes.includes("ads_read") ||
-          !payload.scopes.includes("ads_management") ||
-          (payload.expiresAt !== null && Date.parse(payload.expiresAt) <= now().getTime())
-        ) return null;
-        return payload.accessToken;
+        return validAccessToken(loaded.payload);
+      } catch {
+        return null;
+      }
+    },
+    /**
+     * Terminal lookups use the caller's locked AppTx and the persisted connection
+     * credential owner. The caller must have already asserted the advertising
+     * runner capability and verified the immutable operation plus live fence.
+     */
+    async getCredentialInTransaction(tx: AppTx, request: {
+      workspaceId: string;
+      credentialActorId: string;
+      accountId: string;
+      secretRef: string;
+    }): Promise<string | null> {
+      try {
+        assertServiceCapability(input.capability, "advertising.jobs.run");
+        const loaded = await durable.load(tx, {
+          workspaceId: request.workspaceId,
+          ...metaCredentialBinding(request.credentialActorId),
+        }, request.secretRef, { actorUserId: null, actorKind: "system" });
+        return validAccessToken(loaded?.payload);
       } catch {
         return null;
       }

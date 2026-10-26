@@ -6,6 +6,7 @@ CREATE TABLE advertising_connections (
   provider varchar(32) NOT NULL CHECK (provider = 'meta'),
   provider_connection_subject varchar(255) NOT NULL,
   secret_ref text,
+  credential_actor_id uuid NOT NULL REFERENCES identity_users(id) ON DELETE RESTRICT,
   state varchar(32) NOT NULL CHECK (state IN ('connecting','connected','expired','error','disconnected')),
   connection_revision bigint NOT NULL DEFAULT 1 CHECK (connection_revision > 0),
   last_verified_at timestamptz,

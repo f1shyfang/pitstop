@@ -607,8 +607,8 @@ export async function finishAdvertisingOperation(
 }
 
 /** Expired running leases never become fresh-write candidates. */
-export async function quarantineExpiredAdvertisingOperations(tx: AppTx, input: { workspaceId: string; now: Date; limit?: number }) {
-  const ids = await tx.select({ id: advertisingOperations.id, campaignId: advertisingOperations.campaignId }).from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.state, "running"), lt(advertisingOperations.leaseExpiresAt, input.now))).orderBy(asc(advertisingOperations.id)).limit(Math.min(input.limit ?? 25, 25));
+export async function quarantineExpiredAdvertisingOperations(tx: AppTx, input: { workspaceId: string; now: Date; limit?: number; operationId?: string }) {
+  const ids = await tx.select({ id: advertisingOperations.id, campaignId: advertisingOperations.campaignId }).from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.state, "running"), lt(advertisingOperations.leaseExpiresAt, input.now), ...(input.operationId ? [eq(advertisingOperations.id, input.operationId)] : []))).orderBy(asc(advertisingOperations.id)).limit(Math.min(input.limit ?? 25, 25));
   for (const row of ids) {
     const parentRef = await lockOperationParents(tx, input.workspaceId, row.id);
     await tx.execute(sql`select id from advertising_operation_steps where workspace_id = ${input.workspaceId} and operation_id = ${row.id} order by ordinal for update`);

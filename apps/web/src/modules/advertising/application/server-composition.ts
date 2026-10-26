@@ -1,10 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, lte, or } from "drizzle-orm";
+import { and, asc, eq, lte, or, sql } from "drizzle-orm";
 import type { AppDb, AppTx } from "@/lib/db";
 import { getDb } from "@/lib/db";
 import { conflict, notFound } from "@/lib/api/errors";
 import {
+  assertServiceCapability,
   requireServiceCapability,
   withServiceWorkspaceMutation,
   type ServiceCapability,
@@ -22,11 +23,14 @@ import type {
   ProviderStepResult,
 } from "../domain/provider";
 import { buildExpectedRemoteHierarchy, createMetaProvider } from "../infrastructure/meta-provider";
+import { createConfiguredMetaCredentialKeyring, createMetaWorkerCredentialResolver } from "../infrastructure/meta-credentials";
 import {
   advertisingAccounts,
   advertisingCampaigns,
   advertisingConnections,
+  advertisingOperationSteps,
   advertisingOperations,
+  advertisingReviews,
 } from "../infrastructure/schema";
 import {
   claimAdvertisingOperation,
@@ -68,6 +72,12 @@ export type ProviderCredentialResolver = {
   getCredential(input: {
     workspaceId: string;
     actorId: string;
+    accountId: string;
+    secretRef: string;
+  }): Promise<string | null>;
+  getCredentialInTransaction?(tx: AppTx, input: {
+    workspaceId: string;
+    credentialActorId: string;
     accountId: string;
     secretRef: string;
   }): Promise<string | null>;
@@ -250,22 +260,32 @@ async function assetsReadyInTransaction(
 function makeRepository(
   deps: AdvertisingServerDependencies,
   capability: ServiceCapability,
-  job: { workspaceId: string; initiatorUserId: string; operationId: string },
+  job: { workspaceId: string; initiatorUserId: string; operationId: string; state: string },
 ): RunnerRepository {
   const withMutation = deps.withServiceMutation ?? withServiceWorkspaceMutation;
-  const now = deps.now ?? (() => new Date());
   const service = <T>(work: (tx: AppTx, ctx: ServiceWorkspaceContext) => Promise<T>) =>
     withMutation(capability, { workspaceId: job.workspaceId, initiatorUserId: job.initiatorUserId }, "owner", work);
   return {
     async claim({ workerId, now: claimTime, leaseMs }) {
+      if (job.state === "reconciliation_required") {
+        assertServiceCapability(capability, "advertising.jobs.run");
+        const db = deps.db ?? getDb();
+        return db.transaction(async (tx) => {
+          const reconciliation = await claimAdvertisingReconciliationOperation(tx, { workspaceId: job.workspaceId, operationId: job.operationId, workerId, now: claimTime, leaseMs });
+          return reconciliation ? toRunnerOperation(reconciliation, true) : null;
+        });
+      }
       return service(async (tx) => {
         const dispatch = await claimAdvertisingOperation(tx, { workspaceId: job.workspaceId, operationId: job.operationId, workerId, now: claimTime, leaseMs });
-        if (dispatch) return toRunnerOperation(dispatch, false);
-        const reconciliation = await claimAdvertisingReconciliationOperation(tx, { workspaceId: job.workspaceId, operationId: job.operationId, workerId, now: claimTime, leaseMs });
-        return reconciliation ? toRunnerOperation(reconciliation, true) : null;
+        return dispatch ? toRunnerOperation(dispatch, false) : null;
       });
     },
     async heartbeat({ operation, workerId, now: heartbeatAt, leaseMs }) {
+      if (operation.reconciliationOnly) {
+        assertServiceCapability(capability, "advertising.jobs.run");
+        const db = deps.db ?? getDb();
+        return db.transaction((tx) => renewAdvertisingLease(tx, { workspaceId: job.workspaceId, operationId: operation.id, workerId, fence: operation.fence, now: heartbeatAt, leaseMs }));
+      }
       return service((tx) => renewAdvertisingLease(tx, { workspaceId: job.workspaceId, operationId: operation.id, workerId, fence: operation.fence, now: heartbeatAt, leaseMs }));
     },
     async reserve({ operation, step, workerId, now: reserveAt }) {
@@ -286,9 +306,105 @@ function makeRepository(
       });
     },
     async finish({ operation, workerId, state, outcome, safeError, reconcileDelayMs, now: finishAt }) {
-      return service((tx) => finishAdvertisingOperation(tx, { workspaceId: job.workspaceId, operationId: operation.id, workerId, fence: operation.fence, state, outcome, safeError, reconcileDelayMs, now: finishAt }));
+      const finish = (tx: AppTx) => finishAdvertisingOperation(tx, { workspaceId: job.workspaceId, operationId: operation.id, workerId, fence: operation.fence, state, outcome, safeError, reconcileDelayMs, now: finishAt });
+      if (operation.reconciliationOnly) {
+        assertServiceCapability(capability, "advertising.jobs.run");
+        const db = deps.db ?? getDb();
+        return db.transaction(finish);
+      }
+      return service(finish);
     },
   };
+}
+
+async function authorizeTerminalReconciliation(
+  deps: AdvertisingServerDependencies,
+  capability: ServiceCapability,
+  input: Parameters<RunnerAuthorization>[0],
+) {
+  try {
+    assertServiceCapability(capability, "advertising.jobs.run");
+    if (deps.provider.availability().status !== "available" || !deps.credentials.getCredentialInTransaction)
+      return { allowed: false, safeReason: "Read-only Meta reconciliation is unavailable." };
+    const db = deps.db ?? getDb();
+    const token = await db.transaction(async (tx) => {
+      const [campaignRef] = await tx.select({ accountId: advertisingCampaigns.accountId })
+        .from(advertisingCampaigns)
+        .where(and(eq(advertisingCampaigns.workspaceId, input.workspaceId), eq(advertisingCampaigns.id, input.campaignId)))
+        .limit(1);
+      if (!campaignRef?.accountId) return null;
+      const [accountRef] = await tx.select({ connectionId: advertisingAccounts.connectionId })
+        .from(advertisingAccounts)
+        .where(and(eq(advertisingAccounts.workspaceId, input.workspaceId), eq(advertisingAccounts.id, campaignRef.accountId)))
+        .limit(1);
+      if (!accountRef) return null;
+      const [operationRef] = await tx.select({ reviewId: advertisingOperations.reviewId })
+        .from(advertisingOperations)
+        .where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, input.operationId)))
+        .limit(1);
+      if (!operationRef) return null;
+
+      await tx.execute(sql`select id from advertising_connections where workspace_id = ${input.workspaceId} and id = ${accountRef.connectionId} for update`);
+      await tx.execute(sql`select id from advertising_accounts where workspace_id = ${input.workspaceId} and id = ${campaignRef.accountId} for update`);
+      await tx.execute(sql`select id from advertising_campaigns where workspace_id = ${input.workspaceId} and id = ${input.campaignId} for update`);
+      await tx.execute(sql`select id from advertising_reviews where workspace_id = ${input.workspaceId} and id = ${operationRef.reviewId} for update`);
+      await tx.execute(sql`select id from advertising_operations where workspace_id = ${input.workspaceId} and id = ${input.operationId} for update`);
+      await tx.execute(sql`select id from advertising_operation_steps where workspace_id = ${input.workspaceId} and operation_id = ${input.operationId} order by ordinal for update`);
+
+      const [campaign] = await tx.select().from(advertisingCampaigns)
+        .where(and(eq(advertisingCampaigns.workspaceId, input.workspaceId), eq(advertisingCampaigns.id, input.campaignId))).limit(1);
+      const [account] = await tx.select().from(advertisingAccounts)
+        .where(and(eq(advertisingAccounts.workspaceId, input.workspaceId), eq(advertisingAccounts.id, campaign?.accountId ?? ""))).limit(1);
+      const [connection] = await tx.select().from(advertisingConnections)
+        .where(and(eq(advertisingConnections.workspaceId, input.workspaceId), eq(advertisingConnections.id, account?.connectionId ?? ""))).limit(1);
+      const [operation] = await tx.select().from(advertisingOperations)
+        .where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, input.operationId))).limit(1);
+      const [review] = await tx.select().from(advertisingReviews)
+        .where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.id, operation?.reviewId ?? ""))).limit(1);
+      if (!campaign || !account || !connection || !operation || !review ||
+        campaign.accountId !== account.id ||
+        account.connectionId !== connection.id ||
+        account.connectionId !== accountRef.connectionId ||
+        operation.actorId !== input.actorId ||
+        operation.campaignId !== input.campaignId ||
+        operation.state !== "running" ||
+        operation.leaseOwner !== input.workerId ||
+        operation.fence !== input.fence ||
+        !operation.leaseExpiresAt ||
+        operation.leaseExpiresAt <= (deps.now ?? (() => new Date()))() ||
+        operation.snapshotHash !== input.snapshotHash ||
+        review.snapshotHash !== operation.snapshotHash ||
+        review.campaignId !== operation.campaignId ||
+        review.actorId !== operation.actorId ||
+        connection.provider !== "meta" ||
+        connection.state !== "connected" ||
+        !connection.secretRef ||
+        !connection.credentialActorId ||
+        account.provider !== "meta" ||
+        account.state !== "connected")
+        return null;
+
+      const evidence = input.snapshot as {
+        account?: { id?: unknown; externalAccountId?: unknown };
+        expected?: { accountLocalId?: unknown; accountId?: unknown };
+      };
+      const localAccountId = evidence.account?.id ?? evidence.expected?.accountLocalId;
+      const externalAccountId = evidence.account?.externalAccountId ?? evidence.expected?.accountId;
+      if (localAccountId !== account.id || externalAccountId !== account.externalAccountId) return null;
+
+      return deps.credentials.getCredentialInTransaction(tx, {
+        workspaceId: input.workspaceId,
+        credentialActorId: connection.credentialActorId,
+        accountId: account.id,
+        secretRef: connection.secretRef,
+      });
+    });
+    return token
+      ? { allowed: true, token }
+      : { allowed: false, safeReason: "The persisted operation, live lease, or bound Meta credential could not be verified for read-only reconciliation." };
+  } catch {
+    return { allowed: false, safeReason: "Authorized read-only Meta reconciliation is unavailable." };
+  }
 }
 
 function makeAuthorizer(
@@ -298,6 +414,7 @@ function makeAuthorizer(
 ): RunnerAuthorization {
   const withMutation = deps.withServiceMutation ?? withServiceWorkspaceMutation;
   return async (input) => {
+    if (input.reconciliationOnly) return authorizeTerminalReconciliation(deps, capability, input);
     if (deps.provider.availability().status !== "available") return { allowed: false, safeReason: "Meta provider configuration is unavailable." };
     const local = await withMutation(capability, { workspaceId: input.workspaceId, initiatorUserId: input.actorId }, "owner", async (tx) => {
       const [campaign] = await tx.select().from(advertisingCampaigns).where(and(eq(advertisingCampaigns.workspaceId, input.workspaceId), eq(advertisingCampaigns.id, input.campaignId))).limit(1);
@@ -354,9 +471,13 @@ function makeAuthorizer(
           expected.budgetMode !== campaign.budgetMode || expected.amountMinor !== amountMinor || expected.startsAt !== campaignStart || expected.endsAt !== campaignEnd ||
           expected.adSets.some((set) => set.optimizationGoal !== trafficOptimizationGoal || set.billingEvent !== trafficBillingEvent)) return null;
       }
-      return { accountId: account.id, secretRef: connection.secretRef, planningReference: campaign.planningReference, planningVersion: campaign.planningVersion, validationSnapshot };
+      const credentialActorId = connection.credentialActorId;
+      const token = credentialActorId && deps.credentials.getCredentialInTransaction
+        ? await deps.credentials.getCredentialInTransaction(tx, { workspaceId: input.workspaceId, credentialActorId, accountId: account.id, secretRef: connection.secretRef as string })
+        : null;
+      return { accountId: account.id, credentialActorId, secretRef: connection.secretRef, token, planningReference: campaign.planningReference, planningVersion: campaign.planningVersion, validationSnapshot };
     });
-    if (!local?.secretRef) return { allowed: false, safeReason: "Secure Meta credential access is unavailable." };
+    if (!local?.secretRef || !local.credentialActorId) return { allowed: false, safeReason: "Secure Meta credential access is unavailable." };
     if (!input.reconciliationOnly && input.snapshot && (input.snapshot as CampaignSnapshot).schemaVersion === 1 && Array.isArray((input.snapshot as CampaignSnapshot).adSets)) {
       const snapshot = input.snapshot as CampaignSnapshot;
       if (snapshot.adSets.some((set) => set.ads.some((ad) => ad.creativeAsset)) && deps.imageUploadReady !== true)
@@ -375,7 +496,7 @@ function makeAuthorizer(
       if (!planning.allowed) return { allowed: false, safeReason: planning.safeReason ?? "Planning dependency validation is unavailable." };
       if (planning.version !== undefined && planning.version !== local.planningVersion) return { allowed: false, safeReason: "The attached planning version changed after review." };
     }
-    const token = await deps.credentials.getCredential({ workspaceId: input.workspaceId, actorId: input.actorId, accountId: local.accountId, secretRef: local.secretRef });
+    const token = local.token ?? await deps.credentials.getCredential({ workspaceId: input.workspaceId, actorId: local.credentialActorId, accountId: local.accountId, secretRef: local.secretRef });
     return token ? { allowed: true, token } : { allowed: false, safeReason: "Secure Meta credential access is unavailable." };
   };
 }
@@ -385,7 +506,7 @@ function makeRunnerInput(
   capability: ServiceCapability,
   candidate: AdvertisingJobCandidate,
 ): RunnerInput {
-  const job = { workspaceId: candidate.workspaceId, initiatorUserId: candidate.initiatorUserId, operationId: candidate.operationId };
+  const job = { workspaceId: candidate.workspaceId, initiatorUserId: candidate.initiatorUserId, operationId: candidate.operationId, state: candidate.state };
   return {
     repository: makeRepository(deps, capability, job),
     provider: deps.provider,
@@ -489,7 +610,9 @@ export function createAdvertisingServerComposition(dependencies: AdvertisingServ
   async function runWorkspaceOperation(capability: ServiceCapability, candidate: AdvertisingJobCandidate, options: { budgetMs?: number } = {}) {
     const workerId = dependencies.workerId?.() ?? randomUUID();
     if (candidate.state === "running") {
-      await withMutation(capability, { workspaceId: candidate.workspaceId, initiatorUserId: candidate.initiatorUserId }, "owner", (tx) => quarantineExpiredAdvertisingOperations(tx, { workspaceId: candidate.workspaceId, now: now(), limit: 1 }).then(() => undefined));
+      assertServiceCapability(capability, "advertising.jobs.run");
+      const db = dependencies.db ?? getDb();
+      await db.transaction((tx) => quarantineExpiredAdvertisingOperations(tx, { workspaceId: candidate.workspaceId, operationId: candidate.operationId, now: now(), limit: 1 }).then(() => undefined));
       return { claimed: 0, results: [{ operationId: candidate.operationId, state: "reconciliation_required" }] };
     }
     const runnerInput = makeRunnerInput(dependencies, capability, candidate);
@@ -535,26 +658,28 @@ const unavailablePolicy: AdvertisingDependencyPolicy = {
   async check() { return { allowed: false, safeReason: "The required workspace dependency policy is unavailable." }; },
 };
 
-function createProductionComposition() {
+function createProductionComposition(capability: ServiceCapability) {
+  const keyring = createConfiguredMetaCredentialKeyring();
+  const credentials = keyring
+    ? createMetaWorkerCredentialResolver({ capability, keyring })
+    : unavailableCredentials;
   return createAdvertisingServerComposition({
     provider: createMetaProvider({ appId: process.env.META_ADS_APP_ID, appSecret: process.env.META_ADS_APP_SECRET, apiVersion: process.env.META_ADS_API_VERSION }),
     creativeAssets: createCreativeAssetPort(),
-    credentials: unavailableCredentials,
+    credentials,
     planning: unavailablePolicy,
-    billing: unavailablePolicy,
   });
 }
 
-let productionComposition: ReturnType<typeof createProductionComposition> | undefined;
-function getProductionComposition() {
-  if (!productionComposition) productionComposition = createProductionComposition();
-  return productionComposition;
+function getProductionComposition(capability: ServiceCapability) {
+  assertServiceCapability(capability, "advertising.jobs.run");
+  return createProductionComposition(capability);
 }
 
 export function runAdvertisingJobBatch(capability: ServiceCapability, options: { limit?: number; budgetMs?: number } = {}) {
-  return getProductionComposition().runBatch(capability, options);
+  return getProductionComposition(capability).runBatch(capability, options);
 }
 
 export function runAdvertisingJobFromPersistedCandidate(capability: ServiceCapability, candidate: AdvertisingJobCandidate, options: { budgetMs?: number } = {}) {
-  return getProductionComposition().runWorkspaceOperation(capability, candidate, options);
+  return getProductionComposition(capability).runWorkspaceOperation(capability, candidate, options);
 }

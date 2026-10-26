@@ -90,6 +90,7 @@ export function createMetaOAuthStore(input: {
           await tx.execute(sql`select id from advertising_connections where workspace_id = ${input.workspaceId} and id = ${existing.id} for update`);
           const [updated] = await tx.update(advertisingConnections).set({
             secretRef: connection.secretRef,
+            credentialActorId: connection.actorId,
             state: "connected",
             revision: sql`${advertisingConnections.revision} + 1`,
             verifiedAt: connection.verifiedAt,
@@ -105,6 +106,7 @@ export function createMetaOAuthStore(input: {
             provider: "meta",
             providerSubject: connection.subject,
             secretRef: connection.secretRef,
+            credentialActorId: connection.actorId,
             state: "connected",
             revision: 1,
             verifiedAt: connection.verifiedAt,
