@@ -335,8 +335,8 @@ describe.skipIf(!performanceStateUrl)(
       expect(run).toMatchObject({
         status: "running",
         cursor: null,
-        lease_fence: 1,
-        fetch_generation: 1,
+        lease_fence: "1",
+        fetch_generation: "1",
       });
       expect(counts).toMatchObject({
         revisions: 0,
@@ -421,8 +421,8 @@ describe.skipIf(!performanceStateUrl)(
       expect(run).toMatchObject({
         status: "running",
         cursor: null,
-        lease_fence: 1,
-        fetch_generation: 1,
+        lease_fence: "1",
+        fetch_generation: "1",
       });
       expect(counts).toMatchObject({
         revisions: 0,
@@ -464,8 +464,8 @@ describe.skipIf(!performanceStateUrl)(
         expect(run).toMatchObject({
           status: "running",
           cursor: null,
-          lease_fence: 1,
-          fetch_generation: 1,
+          lease_fence: "1",
+          fetch_generation: "1",
         });
         expect(counts).toMatchObject({
           revisions: 0,
