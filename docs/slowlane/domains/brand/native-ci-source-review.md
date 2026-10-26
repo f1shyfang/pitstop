@@ -26,3 +26,7 @@ Fresh independent reviewer `/root/native_ci/native_ci_review` (explicit GPT-6.1 
 | `docs/slowlane/domains/brand/native-ci.md` | `7e908ac62bc94f548587b6508dd44d258740bca1ac983d982a88101e85866d9b` |
 
 Ungated local test: one skip. No public fetch or durable scheduler acceptance is claimed until actual hosted execution.
+
+## Independent public-check scheduling
+
+A further Luna high amendment names the dependency installation step and permits only the final public extractor check after an unrelated suite failure, provided dependencies succeeded and cancellation has not occurred. All native failures remain fatal; no continue-on-error exists. Fresh independent `/root/native_ci/native_ci_review` Sol medium returned **SOURCE PASS**, no actionable findings, on workflow SHA `ccbd9f43cd63a8ea3829397d7f87a44465fed9eae6e55d203d21e4ec6573994d` and native-ci.md SHA `24b663fb4ebc9329b10e3ddb37475e71fe3c0ac188587d6ae238350d10827c39`. The public test remains unchanged at60796d805c895a73c594088124241eb237696c14e46318fa046dba6e2fc23bee. YAML condition assertions passed; ungated local test skipped without a request. This updates scheduling source approval, not actual extraction acceptance.

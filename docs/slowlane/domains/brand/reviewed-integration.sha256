@@ -1,4 +1,4 @@
-5d9488afbdd697cdc7219b7450836dc37d6e6999c592e0541f9bb2a15852dfb5  .github/workflows/brand-kit-native.yml
+ccbd9f43cd63a8ea3829397d7f87a44465fed9eae6e55d203d21e4ec6573994d  .github/workflows/brand-kit-native.yml
 193b75d61add60de9c178d24646fe00baf6434b4c9c61da29a7db414fba2d6d3  apps/web/drizzle.config.ts
 f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f  apps/web/drizzle/0000_create_users.sql
 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070  apps/web/drizzle/0001_sudden_salo.sql
@@ -29,7 +29,7 @@ def49d3397f95a12921a88394677b951158c9b2583a53c69cc7ba6b10b10288b  apps/web/src/a
 a09f7631b423641ad43fe866678e2dd8e56a41bb365424f8402aef7bc1bdac24  apps/web/src/app/api/brand/[workspaceId]/products/[productId]/demo/route.ts
 69c04b66aff89390fb53d239fcdd16c02b6b2e9406465aad58cf2b7a28ffc9ad  apps/web/src/app/api/brand/[workspaceId]/products/route.ts
 54914608f23825eb6818b1da4db79711acaec630be36f80f75a2f5d0bdc488c9  apps/web/src/app/api/brand/[workspaceId]/pronunciation/route.ts
-866ebf45fa7eb4c9fa4d279022a062d3443dc9beb167bb2b416f6c75555f4bb6  apps/web/src/app/api/brand/[workspaceId]/refresh/route.ts
+ab212f82d9f68c8ce06d015552a0f992ff0f72fe4e18d84884d1bc5e384988dc  apps/web/src/app/api/brand/[workspaceId]/refresh/route.ts
 a741f2301d4ee646a32ee6e0b7920fb15d0b1bf644c2a2c5353d6aadc8b54181  apps/web/src/app/api/internal/brand/refresh-jobs/route.test.ts
 7f36b69dc537b6dcce0d20b14d3c47fffbe004a070d532027afc6e1a68697223  apps/web/src/app/api/internal/brand/refresh-jobs/route.ts
 cd762f4c72bfe10bebe177191739ae8e46d31ebe6b73f5deeaa373604e6ce0fd  apps/web/src/components/fastlane/brand.tsx
@@ -84,7 +84,7 @@ efe3ae68b38ee82d54c1366748f1051aecc2f2531cd4125ef89255149204eb18  apps/web/src/m
 c0836efb7d65f3896f789faaacbb338608d8f6e02274a500eb66fbbe9af602ee  apps/web/src/modules/brand/infrastructure/schema.ts
 7a442d13954e14b726416883498e87299de214d5b99c4c6b5c0df2e91791a087  apps/web/src/modules/brand/presentation/audit.test.ts
 8bfa4fe50d217da0815c8eb68cb35940a16faf4e4afb852acdc71f42dc23ef36  apps/web/src/modules/brand/presentation/audit.ts
-b29da14766abf1574da4036ea599e3c655f40d85989a7eed0ca5a43a4fc811f0  apps/web/src/modules/brand/presentation/brand-route.integration.test.ts
+ac134172840d70b6205f8dec52e23536252922516759f275a99207f777948ea7  apps/web/src/modules/brand/presentation/brand-route.integration.test.ts
 f0af9d63b600fff41cfa0b00f91a02412afac9da831f6fda0cddb91c43f03a92  apps/web/src/modules/brand/presentation/http-route.test.ts
 3f5c2fb674f8e73c6f971c72da9c47b887fa72059260389e2797b7c455010ce1  apps/web/src/modules/brand/presentation/http.test.ts
 ec245f1aee78ccdf504527b5394d7f01d4c749817dc5dc4222b5296170c9ea9e  apps/web/src/modules/brand/presentation/http.ts
@@ -140,6 +140,7 @@ e194e19794adf83f38230c3dea2f7fc439faf03603e23d9a5f4a72437cd720a4  apps/web/src/m
 7a585e7d924e874bd9cf166f63f965d05c482491ffec7eda819dc800a1e4a2da  apps/web/src/modules/planning/infrastructure/postgres-relay-store.ts
 4ac523315b121fdd0e5db382e182402196ced6b7150c30c49c82d67f2597058c  apps/web/src/modules/planning/infrastructure/postgres-repository.test.ts
 d034b8fc4c986298cb7c3f1d6a65a0c234fa2cba67fe0db2b62c5bd6261f42b9  apps/web/src/modules/planning/infrastructure/postgres-repository.ts
+e6101eb0ec119e5b631ad15281f7685507e904ad369f227f6b0c892fada3320a  apps/web/src/modules/planning/infrastructure/postgres.integration.test.ts
 112f7db59bc8340e03b5491ba5a76be20569b5af4b3430c05426d92887332c98  apps/web/src/modules/planning/infrastructure/relay-runtime.ts
 3ef3ac245ef6395ebb48422b3c3d888b310d6a3a03f29ec66376da1ab42a8e85  apps/web/src/modules/planning/infrastructure/schema.ts
 c6cbadac4297558df0e3f8574a96aa3553c6eaf169030bc6c7e8f8212148d833  apps/web/src/modules/provisioning/infrastructure/schema.ts
@@ -147,7 +148,7 @@ c6cbadac4297558df0e3f8574a96aa3553c6eaf169030bc6c7e8f8212148d833  apps/web/src/m
 07f3edb779e90159a77a95157a19b155a358542eef238b49fead346765427331  apps/web/src/modules/users/infrastructure/schema.ts
 b3bc598c5bd2c268828dfd1aff60dadfbbbbf96d9772a01892650d8e0bc6e036  docs/slowlane/domains/brand/brand-command-receipts-source-review.md
 cdddb493818b6198822a799e8dc14f51cca79920a1bc7c0c1ca858edfe6fed81  docs/slowlane/domains/brand/brand-command-receipts.sha256
-70718e6fc66b3ae40a775ddf1e35259fdc97c5ed0db87338574f5c054ef9ca04  docs/slowlane/domains/brand/brand-kit-handoff.md
+a6705f44875ad18497afc03aa1d2968160d596e2725233bb1e825e0d07dac9a4  docs/slowlane/domains/brand/brand-kit-handoff.md
 6973bccd4dfcb035afd3476b7ebb6e53a737fd1b5e17747a64fb7ae0721ee8b4  docs/slowlane/domains/brand/cloud-implementation-ledger.md
 cb09bbb2fc8c91f52132fe06cb8eaa5e990a3a477509baa784b80009ed782108  docs/slowlane/domains/brand/core-hardening-evidence.md
 ca4f7bc1d1bd20f74624760ceb094529558009d26a50f87554e871c74d1b5d38  docs/slowlane/domains/brand/creative-consumer-evidence.md
@@ -156,12 +157,13 @@ d3b1fdf596750e9139fe7e213b627b9c58b199a6bdd9b94aa437b8ae07fceb47  docs/slowlane/
 aaa9c8d0961237b5c2248aec4b3c72297c3762319594e57173aebef9f64a5ba4  docs/slowlane/domains/brand/creative-source-review.md
 cc66ed0a3ffb89b1d96708b9cb0a599ea58c70cf7acd82aec839860c4efba57d  docs/slowlane/domains/brand/integration-blockers.md
 95d5a53befa869d7599eb8c3cac4655bcbb013ce38aeb5fe0706983c00fe9332  docs/slowlane/domains/brand/media-library-source-review.md
-6206b2ad8db90c9e78c9108be963251ed63debe561528168c728ee028e0cbd34  docs/slowlane/domains/brand/native-ci-source-review.md
-7e908ac62bc94f548587b6508dd44d258740bca1ac983d982a88101e85866d9b  docs/slowlane/domains/brand/native-ci.md
+c22a70c032091a1f90c2186e730432e9064f7afbde2fa03ed74bd75a07e23626  docs/slowlane/domains/brand/native-ci-source-review.md
+24b663fb4ebc9329b10e3ddb37475e71fe3c0ac188587d6ae238350d10827c39  docs/slowlane/domains/brand/native-ci.md
+a3b5cdc0cfd6d7d1015e42f244be0a3e89685069d01d33c7de905cd6e852566e  docs/slowlane/domains/brand/planning-native-fixture-source-review.md
 5b289674f590bc9f2a1622e6910ddd785b2c90ea5d96174249bd5abe92662b8b  docs/slowlane/domains/brand/product-submission.sha256
 a3e93fbcb431da4f6ded8db83f1ad4d1f240bc3d215aa5f684d13e9381e91deb  docs/slowlane/domains/brand/repository-membership-source-review.md
 64fa393990b07252115e2f6bbf8700df16648cd3b88a606f8ca9b87a631ae84f  docs/slowlane/domains/brand/review-reconciliation.md
-b99ff841df0cbf82ddfaac7f7c13b93e506bf6f925fe42d529290bf446ecfa87  docs/slowlane/domains/brand/route-native-fixture-source-review.md
+2f7e0d1a7d63581a94ea62c1c5b428366884dc4e7b432e13eb6a74de352d4ade  docs/slowlane/domains/brand/route-native-fixture-source-review.md
 db8c2590f027a5ca2fb67d38fb31b58cf5729ff67aea0cbfedd30eea80d71397  docs/slowlane/domains/brand/schema-source-review.md
 880fdb3a6d6e010d5b1019399b865a5f2857a3694c995c9b58dafad7bd18ab6b  docs/slowlane/domains/brand/scoped-lint-source-review.md
 9e8fc3b957880440cdb07b290e4b3704a85c7e933e6e7241c2915d3de6800925  docs/slowlane/domains/brand/website-refresh-operations.md

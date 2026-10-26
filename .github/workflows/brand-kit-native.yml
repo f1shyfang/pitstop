@@ -54,7 +54,9 @@ jobs:
           printf 'Pull request head SHA=%s\n' "$PR_HEAD_SHA"
           sha256sum pnpm-lock.yaml
           docker inspect "$POSTGRES_CONTAINER_ID" --format 'PostgreSQL container={{.Id}} image={{.Image}}'
-      - run: pnpm install --frozen-lockfile
+      - name: Install locked dependencies
+        id: dependencies
+        run: pnpm install --frozen-lockfile
       - name: Set explicit URLs for the disposable PostgreSQL service
         env:
           POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
@@ -92,6 +94,7 @@ jobs:
           src/modules/planning/infrastructure/postgres-relay-store.test.ts
           --no-file-parallelism
       - name: Opt-in actual public website extractor acceptance
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         env:
           BRAND_PUBLIC_EXTRACTOR_ACCEPTANCE: "true"
         run: >-

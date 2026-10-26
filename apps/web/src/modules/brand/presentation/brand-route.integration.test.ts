@@ -221,14 +221,16 @@ routeSuite(
       const first = await enqueue(request(key), {
         params: Promise.resolve({ workspaceId: workspace }),
       });
-      expect(first.status).toBe(200);
+      expect(first.status).toBe(202);
+      expect(first.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(first.headers.get("Vary")).toBe("Cookie");
       const firstData = (await first.json()).data;
       const beforeReplay =
         await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
       const replay = await enqueue(request(key), {
         params: Promise.resolve({ workspaceId: workspace }),
       });
-      expect(replay.status).toBe(200);
+      expect(replay.status).toBe(202);
       expect((await replay.json()).data).toEqual({
         ...firstData,
         replayed: true,
@@ -255,6 +257,244 @@ routeSuite(
       expect(receipts[0]?.count).toBe(2);
       expect(refreshReceipts[0]?.count).toBe(1);
       expect(queuedAudits[0]?.count).toBe(beforeReplay[0]?.count);
+    });
+
+    it("serializes concurrent refresh POSTs for matching and fresh keys", async () => {
+      if (!client || !databaseUrl)
+        throw new Error("Route integration suite requires TEST_DATABASE_URL.");
+      const { PATCH: patchProfile } = await import(
+        "@/app/api/brand/[workspaceId]/profile/route"
+      );
+      const { POST: enqueue } = await import(
+        "@/app/api/brand/[workspaceId]/refresh/route"
+      );
+      const locker = postgres(databaseUrl, {
+        max: 1,
+        prepare: false,
+        connection: { options: `-c search_path=${schemaName},public` },
+      });
+      const prepareWorkspace = async (workspace: string) => {
+        await createWorkspace(workspace);
+        const response = await patchProfile(
+          new Request(`https://brand.test/api/brand/${workspace}/profile`, {
+            method: "PATCH",
+            headers: {
+              origin: "https://brand.test",
+              "sec-fetch-site": "same-origin",
+              "content-type": "application/json",
+              "Idempotency-Key": randomUUID(),
+            },
+            body: JSON.stringify({
+              expectedRevision: 0,
+              patch: { website: "https://example.com" },
+            }),
+          }),
+          { params: Promise.resolve({ workspaceId: workspace }) },
+        );
+        expect(response.status).toBe(200);
+      };
+      const request = (workspace: string, key: string) =>
+        new Request(`https://brand.test/api/brand/${workspace}/refresh`, {
+          method: "POST",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": key,
+          },
+          body: JSON.stringify({ expectedRevision: 1 }),
+        });
+      const waitForBlockedRequest = async (blockerPid: number) => {
+        const deadline = Date.now() + 3000;
+        while (Date.now() < deadline) {
+          const activity = await client!`
+            SELECT pid::int AS pid, pg_blocking_pids(pid) AS blockers
+            FROM pg_stat_activity
+            WHERE datname = current_database()
+              AND pid <> pg_backend_pid()
+              AND wait_event_type = 'Lock'
+          `;
+          const reached = new Set([blockerPid]);
+          const blockedAppPids = new Set<number>();
+          let expanded = true;
+          while (expanded) {
+            expanded = false;
+            for (const row of activity) {
+              const pid = row.pid as number;
+              const blockers = row.blockers as number[];
+              if (
+                !blockedAppPids.has(pid) &&
+                blockers.some((blocker) => reached.has(blocker))
+              ) {
+                blockedAppPids.add(pid);
+                reached.add(pid);
+                expanded = true;
+              }
+            }
+          }
+          if (blockedAppPids.size >= 2) return true;
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        return false;
+      };
+      const race = async (
+        workspace: string,
+        keys: [string, string],
+      ): Promise<{ observedLock: boolean; responses: Response[] }> => {
+        await locker.unsafe("BEGIN");
+        const [{ pid: blockerPid }] = await locker`
+          SELECT pg_backend_pid()::int AS pid
+        `;
+        await locker`
+          SELECT id FROM identity_workspaces WHERE id = ${workspace}::uuid FOR UPDATE
+        `;
+        const pending = keys.map((key) =>
+          enqueue(request(workspace, key), {
+            params: Promise.resolve({ workspaceId: workspace }),
+          }),
+        );
+        let observedLock = false;
+        let observationError: unknown;
+        try {
+          observedLock = await waitForBlockedRequest(blockerPid);
+        } catch (error) {
+          observationError = error;
+        } finally {
+          await locker.unsafe("ROLLBACK");
+        }
+        const responses = await Promise.all(pending);
+        if (observationError) throw observationError;
+        return { observedLock, responses };
+      };
+      const counts = async (workspace: string) => {
+        const [jobs] = await client!`
+          SELECT count(*)::int AS count FROM brand_refresh_jobs
+          WHERE workspace_id = ${workspace}::uuid
+        `;
+        const [receipts] = await client!`
+          SELECT count(*)::int AS count FROM brand_command_receipts
+          WHERE workspace_id = ${workspace}::uuid AND operation = 'refresh.create'
+        `;
+        const [audits] = await client!`
+          SELECT count(*)::int AS count FROM identity_audit_events
+          WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'
+        `;
+        return {
+          jobs: jobs?.count,
+          receipts: receipts?.count,
+          audits: audits?.count,
+        };
+      };
+
+      try {
+        const sameKeyWorkspace = randomUUID();
+        await prepareWorkspace(sameKeyWorkspace);
+        const sameKey = randomUUID();
+        const sameKeyRace = await race(sameKeyWorkspace, [sameKey, sameKey]);
+        expect(sameKeyRace.observedLock).toBe(true);
+        expect(
+          sameKeyRace.responses.map((response) => response.status),
+        ).toEqual([202, 202]);
+        const sameKeyData = await Promise.all(
+          sameKeyRace.responses.map(
+            async (response) => (await response.json()).data,
+          ),
+        );
+        expect(sameKeyData.filter((data) => data.replayed)).toHaveLength(1);
+        expect(sameKeyData.filter((data) => !data.replayed)).toHaveLength(1);
+        expect(sameKeyData[0].jobId).toBe(sameKeyData[1].jobId);
+        expect(await counts(sameKeyWorkspace)).toEqual({
+          jobs: 1,
+          receipts: 1,
+          audits: 1,
+        });
+
+        const { DELETE: dismiss } = await import(
+          "@/app/api/brand/[workspaceId]/refresh/[jobId]/route"
+        );
+        const dismissed = await dismiss(
+          new Request(
+            `https://brand.test/api/brand/${sameKeyWorkspace}/refresh/${sameKeyData[0].jobId}`,
+            {
+              method: "DELETE",
+              headers: {
+                origin: "https://brand.test",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+                "Idempotency-Key": randomUUID(),
+              },
+              body: JSON.stringify({ expectedRevision: 1, jobRevision: 1 }),
+            },
+          ),
+          {
+            params: Promise.resolve({
+              workspaceId: sameKeyWorkspace,
+              jobId: sameKeyData[0].jobId,
+            }),
+          },
+        );
+        expect(dismissed.status).toBe(200);
+        const [profile] = await client`
+          SELECT id FROM brand_profiles WHERE workspace_id = ${sameKeyWorkspace}::uuid
+        `;
+        await client`
+          INSERT INTO brand_refresh_jobs (
+            workspace_id, profile_id, initiated_by, website_snapshot,
+            base_knowledge_revision, status, attempt_count, created_at, updated_at
+          )
+          SELECT ${sameKeyWorkspace}::uuid, ${profile!.id}::uuid,
+                 ${actorId}::uuid, 'https://example.com', 1, 'failed', 1,
+                 now(), now()
+          FROM generate_series(1, 9)
+        `;
+        const beforeThrottledReplay = await counts(sameKeyWorkspace);
+        const throttledReplay = await enqueue(
+          request(sameKeyWorkspace, sameKey),
+          {
+            params: Promise.resolve({ workspaceId: sameKeyWorkspace }),
+          },
+        );
+        expect(throttledReplay.status).toBe(202);
+        expect((await throttledReplay.json()).data).toMatchObject({
+          jobId: sameKeyData[0].jobId,
+          replayed: true,
+          status: "queued",
+        });
+        expect(beforeThrottledReplay).toEqual({
+          jobs: 10,
+          receipts: 1,
+          audits: 1,
+        });
+        expect(await counts(sameKeyWorkspace)).toEqual(beforeThrottledReplay);
+
+        const freshKeyWorkspace = randomUUID();
+        await prepareWorkspace(freshKeyWorkspace);
+        const freshKeyRace = await race(freshKeyWorkspace, [
+          randomUUID(),
+          randomUUID(),
+        ]);
+        expect(freshKeyRace.observedLock).toBe(true);
+        expect(
+          freshKeyRace.responses.map((response) => response.status).sort(),
+        ).toEqual([202, 409]);
+        const freshBodies = await Promise.all(
+          freshKeyRace.responses.map((response) => response.json()),
+        );
+        const created = freshBodies.find((body) => body.data?.jobId)?.data;
+        const conflict = freshBodies.find((body) => body.error)?.error;
+        expect(created?.replayed).toBe(false);
+        expect(conflict).toMatchObject({
+          code: "CONFLICT",
+          fields: { existingJobId: created?.jobId },
+        });
+        expect(await counts(freshKeyWorkspace)).toEqual({
+          jobs: 1,
+          receipts: 1,
+          audits: 1,
+        });
+      } finally {
+        await locker.end();
+      }
     });
 
     it("commits stale-queue cleanup before a rate limit without adding a receipt", async () => {
@@ -467,7 +707,7 @@ routeSuite(
         send("refresh", "POST", { expectedRevision: 4 }),
         { params: Promise.resolve({ workspaceId }) },
       );
-      expect(queued.status).toBe(200);
+      expect(queued.status).toBe(202);
       refreshJobId = (await queued.json()).data.jobId as string;
       const jobId = refreshJobId;
       const job = await getRefresh(
@@ -1165,7 +1405,7 @@ routeSuite(
         ),
         { params: Promise.resolve({ workspaceId: workerWorkspaceId }) },
       );
-      expect(queued.status).toBe(200);
+      expect(queued.status).toBe(202);
       const jobId = (await queued.json()).data.jobId as string;
       const accepted = await POST(
         new Request("https://brand.test/api/internal/brand/refresh-jobs", {

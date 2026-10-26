@@ -237,10 +237,69 @@ describe.skipIf(!testUrl)(
           `${process.cwd()}/drizzle/0005_planning.sql`,
           "utf8",
         );
+        // Keep this isolated Relay fixture on the current consumer schema by
+        // applying the exact Planning DDL section from canonical 0013 without
+        // pulling unrelated Brand or Creative tables into this test schema.
+        const additiveMigration = await readFile(
+          `${process.cwd()}/drizzle/0013_brand_demo_refresh_admission.sql`,
+          "utf8",
+        );
+        const planningUpgradeStart = additiveMigration.indexOf(
+          "ALTER TABLE planning_briefs",
+        );
+        const planningUpgradeEnd = additiveMigration.indexOf(
+          "-- Creative persists Brand capture",
+          planningUpgradeStart,
+        );
+        if (planningUpgradeStart < 0 || planningUpgradeEnd < 0)
+          throw new Error("Brand snapshot migration section was not found.");
+        const planningUpgrade = additiveMigration
+          .slice(planningUpgradeStart, planningUpgradeEnd)
+          .trim();
         await first.begin(async (tx) => {
           await tx.unsafe(`SET LOCAL search_path TO ${schema}`);
           await tx.unsafe(migration);
+          await tx.unsafe(planningUpgrade);
         });
+        const consumerColumns = await first.begin(async (tx) => {
+          await tx.unsafe(`SET LOCAL search_path TO ${schema}`);
+          return tx<{ table_name: string; column_name: string }[]>`
+            SELECT table_name, column_name
+            FROM information_schema.columns
+            WHERE table_schema=${schema}
+              AND table_name IN ('planning_briefs','planning_requests','planning_request_attempts')
+              AND column_name IN ('brand_snapshot','brand_snapshot_hash','brand_knowledge_revision')
+            ORDER BY table_name, column_name`;
+        });
+        expect(consumerColumns).toEqual([
+          {
+            table_name: "planning_briefs",
+            column_name: "brand_knowledge_revision",
+          },
+          { table_name: "planning_briefs", column_name: "brand_snapshot" },
+          { table_name: "planning_briefs", column_name: "brand_snapshot_hash" },
+          {
+            table_name: "planning_request_attempts",
+            column_name: "brand_knowledge_revision",
+          },
+          {
+            table_name: "planning_request_attempts",
+            column_name: "brand_snapshot",
+          },
+          {
+            table_name: "planning_request_attempts",
+            column_name: "brand_snapshot_hash",
+          },
+          {
+            table_name: "planning_requests",
+            column_name: "brand_knowledge_revision",
+          },
+          { table_name: "planning_requests", column_name: "brand_snapshot" },
+          {
+            table_name: "planning_requests",
+            column_name: "brand_snapshot_hash",
+          },
+        ]);
         await withTransaction(first, async (tx) => {
           await tx.query(
             `INSERT INTO planning_threads(id,workspace_id,created_by,title)
