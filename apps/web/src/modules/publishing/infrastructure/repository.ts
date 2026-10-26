@@ -1,6 +1,8 @@
 import "server-only";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
+import type { PublishingCalendarQuery } from "../application/calendar";
+import { PublishingError } from "../domain/errors";
 import {
   publishingAccounts,
   publishingFeedEvents,
@@ -15,6 +17,7 @@ import {
   publishingOAuthFlows,
   publishingJobs,
   publishingEvidenceInbox,
+  publishingPlacementSnapshots,
 } from "./schema";
 
 export class PublishingRepository {
@@ -63,6 +66,64 @@ export class PublishingRepository {
       .from(publishingPlacements)
       .where(eq(publishingPlacements.workspaceId, this.workspaceId))
       .orderBy(desc(publishingPlacements.updatedAt));
+  }
+
+  async listCalendar(input: PublishingCalendarQuery) {
+    const conditions = [
+      eq(publishingPlacements.workspaceId, this.workspaceId),
+      eq(publishingPlacementSnapshots.workspaceId, this.workspaceId),
+      eq(publishingPlacementSnapshots.placementId, publishingPlacements.id),
+      eq(publishingPlacementSnapshots.revision, publishingPlacements.currentRevision),
+      sql`${publishingPlacementSnapshots.scheduledAt} >= ${input.from}::timestamptz`,
+      sql`${publishingPlacementSnapshots.scheduledAt} < ${input.to}::timestamptz`,
+    ];
+    if (input.cursor) {
+      conditions.push(sql`(
+        ${publishingPlacementSnapshots.scheduledAt} > ${input.cursor.scheduledAt}::timestamptz
+        OR (
+          ${publishingPlacementSnapshots.scheduledAt} = ${input.cursor.scheduledAt}::timestamptz
+          AND ${publishingPlacements.id} > ${input.cursor.placementId}::uuid
+        )
+      )`);
+    }
+    const rows = await this.tx
+      .select({
+        placementId: publishingPlacements.id,
+        revision: publishingPlacements.currentRevision,
+        state: publishingPlacements.state,
+        reason: publishingPlacements.reason,
+        scheduledAt: sql<string | null>`CASE
+          WHEN isfinite(${publishingPlacementSnapshots.scheduledAt})
+            AND ${publishingPlacementSnapshots.scheduledAt} >= TIMESTAMPTZ '0001-01-01 00:00:00+00'
+            AND ${publishingPlacementSnapshots.scheduledAt} < TIMESTAMPTZ '10000-01-01 00:00:00+00'
+          THEN to_char(
+            ${publishingPlacementSnapshots.scheduledAt} AT TIME ZONE 'UTC',
+            'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+          )
+          ELSE NULL
+        END`,
+        sourceTimeZone: publishingPlacementSnapshots.timeZone,
+        chosenOffset: publishingPlacementSnapshots.chosenOffset,
+      })
+      .from(publishingPlacements)
+      .innerJoin(
+        publishingPlacementSnapshots,
+        and(
+          eq(publishingPlacementSnapshots.workspaceId, publishingPlacements.workspaceId),
+          eq(publishingPlacementSnapshots.placementId, publishingPlacements.id),
+          eq(publishingPlacementSnapshots.revision, publishingPlacements.currentRevision),
+        ),
+      )
+      .where(and(...conditions))
+      .orderBy(asc(publishingPlacementSnapshots.scheduledAt), asc(publishingPlacements.id))
+      .limit(input.limit + 1);
+    if (rows.some((row) => row.scheduledAt === null)) {
+      throw new PublishingError(
+        "CONFLICT",
+        "A calendar timestamp cannot be represented safely.",
+      );
+    }
+    return rows;
   }
 
   async bindRemoteOperation(input: {
