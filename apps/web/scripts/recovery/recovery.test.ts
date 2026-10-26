@@ -874,6 +874,7 @@ describe("metadata recovery inputs", () => {
     const triggerRow = completeTriggerQueryRow(routine);
     const membership = extensionMemberRow();
     const calls: string[] = [];
+    // Query results here are injected fixtures; assertions cover capture routing and SQL text, not PostgreSQL execution.
     const query: Query = async (sql) => {
       calls.push(sql);
       if (sql.includes("recovery:complete-catalog-v2:routines"))
@@ -910,6 +911,23 @@ describe("metadata recovery inputs", () => {
       "n.nspname NOT IN ('pg_catalog', 'information_schema', 'drizzle')",
     );
     expect(calls.at(-3)).toContain("n.nspname NOT LIKE 'pg_temp_%'");
+    const membershipSql = calls.at(-2);
+    if (!membershipSql)
+      throw new Error("Expected the extension membership capture query");
+    expect(membershipSql).toMatch(
+      /CASE WHEN dependency\.classid = 'pg_proc'::regclass\s+THEN routine_ns\.nspname ELSE identified\.schema\s+END AS object_schema/,
+    );
+    expect(membershipSql).toMatch(
+      /CASE WHEN dependency\.classid = 'pg_proc'::regclass\s+THEN routine\.proname ELSE identified\.name\s+END AS object_name/,
+    );
+    expect(membershipSql).toMatch(
+      /LEFT JOIN pg_proc routine\s+ON dependency\.classid = 'pg_proc'::regclass\s+AND routine\.oid = dependency\.objid/,
+    );
+    expect(membershipSql).toContain(
+      "LEFT JOIN pg_namespace routine_ns ON routine_ns.oid = routine.pronamespace",
+    );
+    expect(membershipSql).toContain("identified.type AS object_type");
+    expect(membershipSql).toContain("identified.identity AS object_identity");
     expect(calls.at(-1)).toContain("t.tgqual::text AS when_expression_raw");
     expect(calls.at(-1)).not.toContain("pg_get_expr(t.tgqual");
   });
@@ -949,6 +967,33 @@ describe("metadata recovery inputs", () => {
     unresolvedMember.object_identity = null as unknown as string;
     expect(() => assertCompleteCatalogV2(unresolved)).toThrow(
       /member identity is unresolved/,
+    );
+
+    const wrongMemberOid = structuredClone(captured);
+    const wrongOidMember = wrongMemberOid.sections.extensionMembership[0];
+    if (!wrongOidMember)
+      throw new Error("Expected extension membership fixture row");
+    wrongOidMember.object_oid = "9999";
+    expect(() => assertCompleteCatalogV2(wrongMemberOid)).toThrow(
+      /does not resolve to its captured pg_proc row/,
+    );
+
+    const wrongMemberSchema = structuredClone(captured);
+    const wrongSchemaMember = wrongMemberSchema.sections.extensionMembership[0];
+    if (!wrongSchemaMember)
+      throw new Error("Expected extension membership fixture row");
+    wrongSchemaMember.object_schema = "other_schema";
+    expect(() => assertCompleteCatalogV2(wrongMemberSchema)).toThrow(
+      /does not resolve to its captured pg_proc row/,
+    );
+
+    const wrongMemberName = structuredClone(captured);
+    const wrongNameMember = wrongMemberName.sections.extensionMembership[0];
+    if (!wrongNameMember)
+      throw new Error("Expected extension membership fixture row");
+    wrongNameMember.object_name = "other_name";
+    expect(() => assertCompleteCatalogV2(wrongMemberName)).toThrow(
+      /does not resolve to its captured pg_proc row/,
     );
 
     const missingMemberRoutine = structuredClone(captured);
