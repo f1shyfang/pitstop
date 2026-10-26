@@ -473,7 +473,8 @@ export function assertCompleteCatalogControlEvidence(
       row.object_class === "pg_proc" &&
       row.object_schema === "public" &&
       row.object_name === "digest" &&
-      row.object_identity === "public.digest(bytea, text)" &&
+      row.object_identity ===
+        "public.digest(pg_catalog.bytea,pg_catalog.text)" &&
       row.object_subid === 0,
   );
   assert(extensionMember.length === 1, "qualified extension member identity");
