@@ -353,7 +353,7 @@ describe("private output materializer", () => {
       objectKey: "private/complete",
       objectVersion: "v-complete",
     };
-    for (const intents of [
+    const invalidIntentMaps: Array<Record<string, Record<string, unknown>>> = [
       {
         "0": {
           cleanupState: "pending",
@@ -391,7 +391,8 @@ describe("private output materializer", () => {
           objectVersion: "v-alias",
         },
       },
-    ]) {
+    ];
+    for (const intents of invalidIntentMaps) {
       const { materializer, storage, quota } = cleanupHarness();
       const before = structuredClone(intents);
       const input = cleanupInput(intents);
@@ -409,6 +410,9 @@ describe("private output materializer", () => {
 
   it("retries complete intents only with persisted identity and preserves exact pending/complete versions", async () => {
     const { materializer, storage, quota, effects } = cleanupHarness();
+    const recordIntent = vi.fn(
+      async (_index: number, _intent: Record<string, unknown>) => undefined,
+    );
     const input = cleanupInput({
       "0": {
         cleanupState: "pending",
@@ -420,7 +424,7 @@ describe("private output materializer", () => {
         objectKey: "private/complete",
         objectVersion: "opaque-version-1",
       },
-    });
+    }, { recordIntent });
     await materializer.cleanup!(input);
     expect(storage.remove).toHaveBeenNthCalledWith(1, {
       workspaceId,
@@ -433,7 +437,7 @@ describe("private output materializer", () => {
       objectVersion: "opaque-version-1",
     });
     expect(
-      input.recordIntent.mock.calls.map(([index, intent]) => [
+      recordIntent.mock.calls.map(([index, intent]) => [
         index,
         intent.cleanupState,
         intent.objectVersion,
