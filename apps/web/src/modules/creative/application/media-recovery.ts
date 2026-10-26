@@ -46,8 +46,9 @@ export function createMediaRecoveryRunner(dependencies: {
       await dependencies.repository.withEffect(row, "finish_cleanup", (repository) => repository.finishCleanup({ workspaceId: row.workspaceId, uploadId: row.id, state: "deleted" }));
       return "cleaned" as const;
     }
+    if (!row.storageVersion) return "deferred" as const;
     const deletingCommittedBytes = state.state === "committed";
-    if (deletingCommittedBytes && (!row.storageVersion || !row.byteSize || !dependencies.repository.reconcileDeleted)) return "deferred" as const;
+    if (deletingCommittedBytes && (!row.byteSize || !dependencies.repository.reconcileDeleted)) return "deferred" as const;
     if (row.status !== "rejected" || row.uploadState !== "cleanup_pending") {
       await dependencies.repository.withEffect(row, "mark_cleanup_pending", (repository) => repository.markCleanupPending({ workspaceId: row.workspaceId, uploadId: row.id, code: "reconciled_cleanup", storageVersion: row.storageVersion }));
     }
@@ -148,7 +149,7 @@ export function createMediaRecoveryRunner(dependencies: {
         expectedParts: row.expectedParts,
         maxBytes: row.context === "demo_video" ? 104_857_600 : ["pronunciation_audio", "persona_base", "ai_reference", "product_image", "slideshow_member"].includes(row.context) ? 10_485_760 : 52_428_800,
       });
-      if (completed.state === "incomplete") return row.expiresAt <= now() ? cleanup(row) : "deferred" as const;
+      if (completed.state === "incomplete") return "deferred" as const;
       try {
         const inspection = await inspectMediaBytes(completed.bytes, row.context, dependencies.probe);
         const metadata = {
