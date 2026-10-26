@@ -1,0 +1,88 @@
+{
+  "classification": "independently-reviewed-qualified-relationship-diagnostic-observation",
+  "planSha256": "1b020d3b0aec1faef5abbf26fb9430b19bf737a19884a731b8a591d3b8d8a772",
+  "collectorSourceCommit": "950e1a258bd05fbfafd27eb3454172d951a858c5",
+  "projectorSourceCommit": "4147698c674844b213c2304cabb619a4a28f1898",
+  "firstDatabase": {
+    "oid": "366511",
+    "preservedName": "slowlane_metadata_prefix_relationships_hold_366511_20261026",
+    "indexSha256": "88b6a4a59bd6f5f6d2790c86f083e8f02cecfa11e493206dd85d442e85939fa1"
+  },
+  "secondDatabase": {
+    "oid": "389557",
+    "runId": "prefixrels-20261026-221640-root2",
+    "indexSha256": "5d9dee704c5c36cea6b37947851ec4929fa33b30259f2db95a4352374a76c9af",
+    "grantSha256": "c35e33894cf226cd9d9b6d19aad5ae6ae89a838e6db94ccc51500b722734a755",
+    "grantRevoked": true,
+    "nativePassed": 1,
+    "durationSeconds": 13.57,
+    "files": 86,
+    "captures": 14,
+    "canonicalFileCommits": 13,
+    "statementAcknowledgements": 63,
+    "transactions": 27,
+    "backendPid": 12131,
+    "receiptVerdict": "PASS"
+  },
+  "comparison": {
+    "reportSha256": "98eb54077413972dacc57c2f2ec1fe591305acc0c00cc87628b05cd925256aed",
+    "verdict": "PASS",
+    "prefixOrdinals": [
+      -1,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "semanticDifferences": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "rawPhysicalDifferences": [
+      1,
+      12,
+      12,
+      1210,
+      1808,
+      3808,
+      5584,
+      7255,
+      9734,
+      11071,
+      12979,
+      15284,
+      15945,
+      15947
+    ],
+    "outputs": 43,
+    "losslessRawEvidenceCopies": 28,
+    "preservedFilesRehashed": 250,
+    "allPreservedFilesUnchanged": true
+  },
+  "limitations": [
+    "Only qualified relationship diagnostic portability for these two PG180006 collections",
+    "No complete catalog equivalence or approved projection specification",
+    "No runtime admission, installer acceptance, generation or adoption"
+  ]
+}
