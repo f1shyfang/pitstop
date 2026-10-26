@@ -54,7 +54,11 @@
       "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.sequence_control",
       "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.exclusion_control"
     ],
-    "orderedEnum": ["queued", "running", "done"],
+    "orderedEnum": [
+      "queued",
+      "running",
+      "done"
+    ],
     "targetColumns": [
       {
         "name": "tenant_id",
@@ -82,9 +86,15 @@
     ],
     "incomingFkCount": 2,
     "deferredFk": {
-      "columns": ["tenant_id", "target_code"],
+      "columns": [
+        "tenant_id",
+        "target_code"
+      ],
       "target": "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.target",
-      "targetColumns": ["tenant_id", "external_code"],
+      "targetColumns": [
+        "tenant_id",
+        "external_code"
+      ],
       "deferrable": true,
       "initiallyDeferred": true,
       "updateAction": "c"
@@ -104,7 +114,9 @@
           "nullsFirst": false
         }
       ],
-      "includedColumns": ["payload"]
+      "includedColumns": [
+        "payload"
+      ]
     },
     "expressionIndex": {
       "expressionContains": "lower",
@@ -115,8 +127,14 @@
       "ownedByConstraint": "exclusion_range_control"
     },
     "sequenceOwnership": {
-      "serial": ["sequence_control", "serial_id"],
-      "identity": ["sequence_control", "identity_id"]
+      "serial": [
+        "sequence_control",
+        "serial_id"
+      ],
+      "identity": [
+        "sequence_control",
+        "identity_id"
+      ]
     },
     "notNullCatalogRows": "record observed PG18 representation; no count acceptance predicate"
   },
@@ -128,7 +146,11 @@
       "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.source_b",
       "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.target"
     ],
-    "orderedEnum": ["queued", "running", "done"],
+    "orderedEnum": [
+      "queued",
+      "running",
+      "done"
+    ],
     "targetColumns": [
       {
         "name": "tenant_id",
@@ -164,9 +186,15 @@
     "incomingFks": [
       {
         "name": "source_a_target_fk",
-        "columns": ["tenant_id", "target_code"],
+        "columns": [
+          "tenant_id",
+          "target_code"
+        ],
         "target": "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.target",
-        "targetColumns": ["tenant_id", "external_code"],
+        "targetColumns": [
+          "tenant_id",
+          "external_code"
+        ],
         "validated": true,
         "deferrable": true,
         "initiallyDeferred": true,
@@ -175,9 +203,15 @@
       },
       {
         "name": "source_b_target_fk",
-        "columns": ["tenant_id", "target_code"],
+        "columns": [
+          "tenant_id",
+          "target_code"
+        ],
         "target": "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.target",
-        "targetColumns": ["tenant_id", "external_code"],
+        "targetColumns": [
+          "tenant_id",
+          "external_code"
+        ],
         "validated": true,
         "deferrable": false,
         "initiallyDeferred": false,
