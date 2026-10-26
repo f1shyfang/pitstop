@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { afterAll, describe, it } from "vitest";
+import { describe, it } from "vitest";
 import {
   assertCompleteCatalogV2,
   type CompleteCatalogInventoryV2,
@@ -15,6 +15,7 @@ import {
   assertGrantStillActive,
   assertNativeOptIn,
   assertWithinBudget,
+  awaitWithCancellation,
   CATALOG_V2_NATIVE_DATABASE_URL,
   CATALOG_V2_NATIVE_GRANT_FILE,
   CATALOG_V2_NATIVE_OPT_IN,
@@ -22,6 +23,9 @@ import {
   NATIVE_FIXTURE_DATABASE,
   NATIVE_FIXTURE_ROLE,
   NATIVE_FIXTURE_SERVER_VERSION_NUM,
+  NativeDeadlineError,
+  NativeLifecycle,
+  nativeFixtureSchemaPrefix,
   preflightNativeAttempt,
 } from "./catalog-v2-native-guard";
 import { CANONICAL_MIGRATIONS, sha256 } from "./manifest";
@@ -34,8 +38,9 @@ const environment = {
 };
 
 type Row = Record<string, unknown>;
+type CancellableQuery = Promise<Row[]> & { cancel(): void };
 type ReservedSql = {
-  unsafe(query: string, parameters?: unknown[]): Promise<Row[]>;
+  unsafe(query: string, parameters?: unknown[]): CancellableQuery;
   release(): void;
 };
 type NativeClient = {
@@ -57,10 +62,6 @@ function canonicalStatements(sql: string): string[] {
     .split(/-->\s*statement-breakpoint\s*/g)
     .map((statement) => statement.trim())
     .filter(Boolean);
-}
-
-function runIdSchemaPrefix(runId: string): string {
-  return `native_${runId.replace(/-/g, "_")}`;
 }
 
 function quoteIdentifier(identifier: string): string {
@@ -315,12 +316,26 @@ if (!optedIn) {
     let transactionStarted = false;
     let setupCompleted = false;
     let cleanupStatus = "not-started";
-    let failure: string | undefined;
-    const migrationReceipts: Array<{
+    let failureSummary: string | undefined;
+    let cleanupStartedAt = 0;
+    let cleanupDeadlineAt = 0;
+    let invocationDeadlineAt = 0;
+    const lifecycle = new NativeLifecycle();
+    const privateDiagnostics: Array<Record<string, unknown>> = [];
+    const canonicalAttempts: Array<{
       file: string;
-      sha256: string;
-      statements: number;
+      expectedSha256: string;
+      actualSha256?: string;
+      status: "reading" | "completed" | "failed" | "uncertain";
+      statements: Array<{
+        ordinal: number;
+        status: "started" | "completed" | "failed" | "uncertain";
+        startedAt: string;
+        completedAt?: string;
+        errorIndex?: number;
+      }>;
     }> = [];
+    const artifactFailures: string[] = [];
     const captureDigests: Record<string, string> = {};
     const captureArtifacts: Record<string, NativeCapture> = {};
     let controlAssertions: string[] = [];
@@ -342,24 +357,223 @@ if (!optedIn) {
       );
     }
 
-    async function raw(
-      query: string,
-      parameters: unknown[] = [],
-    ): Promise<Row[]> {
-      if (!connection)
-        throw new Error("Reserved PostgreSQL session is unavailable");
-      return connection.unsafe(query, parameters);
+    function privateError(
+      stage: string,
+      error: unknown,
+    ): Record<string, unknown> {
+      const value = error instanceof Error ? error : new Error(String(error));
+      const rawUrl = environment[CATALOG_V2_NATIVE_DATABASE_URL] ?? "";
+      const redact = (text: string | undefined) => {
+        if (!text) return text;
+        let safe = rawUrl
+          ? text.replaceAll(rawUrl, "[redacted database URL]")
+          : text;
+        safe = safe.replace(
+          /(postgres(?:ql)?:\/\/[^:\s/@]+:)[^@\s]*@/gi,
+          "$1[redacted]@",
+        );
+        return safe;
+      };
+      const record = {
+        stage,
+        name: value.name,
+        message: redact(value.message),
+        stack: redact(value.stack),
+        code: "code" in value ? String(value.code) : undefined,
+        cause:
+          value.cause instanceof Error
+            ? {
+                name: value.cause.name,
+                message: redact(value.cause.message),
+                stack: redact(value.cause.stack),
+                code:
+                  "code" in value.cause ? String(value.cause.code) : undefined,
+              }
+            : value.cause === undefined
+              ? undefined
+              : redact(String(value.cause)),
+      };
+      privateDiagnostics.push(record);
+      return record;
     }
 
-    async function assertPid(stage: string): Promise<string> {
-      const rows = await raw("SELECT pg_backend_pid()::text AS pid");
+    function workDeadlineAt(
+      phaseStarted?: number,
+      phaseBudget = budget("invocationMs"),
+    ): number {
+      if (!grant) throw new Error("Native grant is unavailable");
+      lifecycle.assertWorkAllowed();
+      const deadline = Math.min(
+        invocationDeadlineAt,
+        Date.parse(grant.expiresAt),
+        phaseStarted === undefined
+          ? Number.POSITIVE_INFINITY
+          : phaseStarted + phaseBudget,
+      );
+      if (Date.now() >= deadline) {
+        lifecycle.enterTerminal("absolute work deadline expired");
+        throw new NativeDeadlineError("absolute work");
+      }
+      return deadline;
+    }
+
+    function assertCleanupWindow(): number {
+      lifecycle.assertCleanupAllowed();
+      if (!grant || Date.now() >= cleanupDeadlineAt) {
+        lifecycle.enterTerminal("grant cleanup deadline expired");
+        throw new NativeDeadlineError("grant cleanup");
+      }
+      return cleanupDeadlineAt;
+    }
+
+    function beginCleanupWindow(): number {
+      if (!grant) throw new Error("Native grant is unavailable for cleanup");
+      if (cleanupStartedAt === 0) {
+        cleanupStartedAt = Date.now();
+        cleanupDeadlineAt = Math.min(
+          cleanupStartedAt + budget("cleanupMs"),
+          Date.parse(grant.cleanupExpiresAt),
+        );
+        lifecycle.beginCleanup({
+          startedAt: cleanupStartedAt,
+          budgetMs: budget("cleanupMs"),
+          grantCleanupExpiresAt: Date.parse(grant.cleanupExpiresAt),
+        });
+      }
+      return assertCleanupWindow();
+    }
+
+    let transportClose: Promise<void> | undefined;
+    async function closeTransport(deadlineAt: number): Promise<void> {
+      if (transportClose) return transportClose;
+      transportClose = (async () => {
+        if (cleanupStartedAt > 0) assertCleanupWindow();
+        if (!client) {
+          lifecycle.markClosed();
+          connection = undefined;
+          return;
+        }
+        const closing = client.end({ timeout: 0 });
+        try {
+          await awaitWithCancellation({
+            operation: closing,
+            deadlineAt,
+            stage: "transport-close",
+            cancel: () => undefined,
+            onDeadline: () =>
+              lifecycle.enterTerminal("transport close deadline expired"),
+            cancellationGraceMs: 0,
+            onUnsettled: async () => undefined,
+          });
+          connection = undefined;
+          lifecycle.markClosed();
+        } catch (error) {
+          cleanupStatus = "uncertain-HOLD-transport-close-unconfirmed";
+          privateError("transport-close", error);
+          throw error;
+        }
+      })();
+      return transportClose;
+    }
+
+    async function reserveSession(deadlineAt: number): Promise<ReservedSql> {
+      if (!client) throw new Error("PostgreSQL client is unavailable");
+      const pending = client.reserve();
+      return await awaitWithCancellation({
+        operation: pending,
+        deadlineAt,
+        stage: "connect-and-reserve",
+        cancel: () => {
+          lifecycle.enterTerminal("connect deadline expired");
+          try {
+            beginCleanupWindow();
+            void closeTransport(cleanupDeadlineAt).catch((error: unknown) => {
+              privateError("connect-timeout-close", error);
+            });
+          } catch (error) {
+            privateError("connect-timeout-close", error);
+          }
+        },
+        onDeadline: () => lifecycle.enterTerminal("connect deadline expired"),
+        cancellationGraceMs: Math.min(1_000, budget("cleanupMs")),
+        onUnsettled: async () => {
+          cleanupStatus = "uncertain-HOLD-connect-cancellation-unconfirmed";
+          try {
+            beginCleanupWindow();
+            await closeTransport(cleanupDeadlineAt);
+          } catch (error) {
+            privateError("connect-timeout-close", error);
+          }
+        },
+      });
+    }
+
+    async function executeSql(
+      query: string,
+      parameters: unknown[],
+      stage: string,
+      mode: "work" | "cleanup",
+      deadlineAt: number,
+    ): Promise<Row[]> {
+      if (mode === "work") lifecycle.assertWorkAllowed();
+      else lifecycle.assertCleanupAllowed();
+      if (!connection)
+        throw new Error("Reserved PostgreSQL session is unavailable");
+      if (Date.now() >= deadlineAt) {
+        lifecycle.enterTerminal(`${stage} deadline expired before query`);
+        throw new NativeDeadlineError(stage);
+      }
+      const pending = connection.unsafe(query, parameters);
+      try {
+        return await awaitWithCancellation({
+          operation: pending,
+          deadlineAt,
+          stage,
+          cancel: () => pending.cancel(),
+          onDeadline: () => {
+            lifecycle.enterTerminal(`${stage} absolute deadline expired`);
+            failureSummary ??= `Native fixture stopped at the ${stage} deadline; see private diagnostics`;
+          },
+          cancellationGraceMs: Math.min(1_000, budget("cleanupMs")),
+          onUnsettled: async () => {
+            cleanupStatus = "uncertain-HOLD-query-cancellation-unconfirmed";
+            try {
+              beginCleanupWindow();
+              await closeTransport(cleanupDeadlineAt);
+            } catch {
+              cleanupStatus = "uncertain-HOLD-transport-close-unconfirmed";
+            }
+          },
+        });
+      } catch (error) {
+        if (!lifecycle.terminal) lifecycle.enterTerminal(`${stage} failed`);
+        privateError(stage, error);
+        failureSummary ??= `Native fixture failed during ${stage}; see private diagnostics`;
+        throw error;
+      }
+    }
+
+    async function assertPid(
+      stage: string,
+      mode: "work" | "cleanup",
+      deadlineAt: number,
+    ): Promise<string> {
+      const rows = await executeSql(
+        "SELECT pg_backend_pid()::text AS pid",
+        [],
+        `${stage}:backend-pid`,
+        mode,
+        deadlineAt,
+      );
       const observed = String(rows[0]?.pid ?? "");
       if (!observed)
         throw new Error(`Could not observe backend PID at ${stage}`);
-      if (backendPid && observed !== backendPid)
+      if (backendPid && observed !== backendPid) {
+        lifecycle.enterTerminal("reserved backend PID changed");
         throw new Error(
           `Reserved backend PID changed at ${stage}; transaction continuity is lost`,
         );
+      }
       backendPid ??= observed;
       return observed;
     }
@@ -370,26 +584,33 @@ if (!optedIn) {
       stage = "query",
       phaseStarted?: number,
       phaseBudget: number = NATIVE_BUDGETS.invocationMs,
+      mode: "work" | "cleanup" = "work",
     ): Promise<Row[]> {
-      assertGrantStillActive(grant as NonNullable<typeof grant>);
-      const now = Date.now();
-      const remaining = Math.min(
-        budget("statementMs"),
-        Date.parse((grant as NonNullable<typeof grant>).expiresAt) - now,
-        budget("invocationMs") - (now - startedAt),
-        phaseStarted === undefined
-          ? Number.POSITIVE_INFINITY
-          : phaseBudget - (now - phaseStarted),
+      const absoluteDeadline =
+        mode === "work"
+          ? Math.min(
+              workDeadlineAt(phaseStarted, phaseBudget),
+              Date.now() + budget("statementMs"),
+            )
+          : assertCleanupWindow();
+      const remaining = Math.max(1, Math.floor(absoluteDeadline - Date.now()));
+      await executeSql(
+        `SET statement_timeout = ${remaining}`,
+        [],
+        `${stage}:statement-timeout`,
+        mode,
+        absoluteDeadline,
       );
-      if (remaining < 1)
-        throw new Error(`Native fixture budget expired before ${stage}`);
-      await raw(`SET statement_timeout = ${Math.floor(remaining)}`);
-      const rows = await raw(query, parameters);
-      await assertPid(stage);
-      assertGrantStillActive(grant as NonNullable<typeof grant>);
-      assertWithinBudget(startedAt, budget("invocationMs"));
-      if (phaseStarted !== undefined)
-        assertWithinBudget(phaseStarted, phaseBudget);
+      const rows = await executeSql(
+        query,
+        parameters,
+        stage,
+        mode,
+        absoluteDeadline,
+      );
+      await assertPid(stage, mode, absoluteDeadline);
+      if (mode === "work") workDeadlineAt(phaseStarted, phaseBudget);
+      else assertCleanupWindow();
       return rows;
     }
 
@@ -397,28 +618,105 @@ if (!optedIn) {
       stage: string,
       phaseStarted?: number,
       phaseBudget: number = NATIVE_BUDGETS.invocationMs,
+      mode: "work" | "cleanup" = "work",
     ): Promise<NativeCapture> {
-      const before = await assertPid(`${stage}:before-capture`);
+      const deadlineAt =
+        mode === "work"
+          ? Math.min(
+              workDeadlineAt(phaseStarted, phaseBudget),
+              Date.now() + budget("statementMs"),
+            )
+          : assertCleanupWindow();
+      const before = await assertPid(
+        `${stage}:before-capture`,
+        mode,
+        deadlineAt,
+      );
       const inventory = await captureCompleteCatalog(
         async (query, parameters = []) => {
-          assertGrantStillActive(grant as NonNullable<typeof grant>);
-          assertWithinBudget(startedAt, budget("invocationMs"));
-          if (phaseStarted !== undefined)
-            assertWithinBudget(phaseStarted, phaseBudget);
           return run(
             query,
             parameters,
             `${stage}:catalog-query`,
             phaseStarted,
             phaseBudget,
+            mode,
           );
         },
       );
-      const after = await assertPid(`${stage}:after-capture`);
+      const after = await assertPid(`${stage}:after-capture`, mode, deadlineAt);
       assert(before === after, `${stage} capture stayed on one backend`);
       assertCompleteCatalogV2(inventory);
       captureArtifacts[stage] = inventory;
       return inventory;
+    }
+
+    async function assertNativeTriggerProjection(
+      trigger: NativeCapture["sections"]["triggers"][number] | undefined,
+      schema: string,
+      table: string,
+      name: string,
+      expectedUpdateColumns: string[],
+      whenColumns: string[],
+      phaseStarted: number,
+      phaseBudget: number,
+    ): Promise<void> {
+      assert(Boolean(trigger), `trigger ${schema}.${table}.${name} exists`);
+      const directRows = await run(
+        `SELECT t.tgqual::text AS when_expression_raw,
+                pg_get_triggerdef(t.oid, true) AS definition,
+                ARRAY(
+                  SELECT a.attname
+                    FROM unnest(t.tgattr::smallint[]) WITH ORDINALITY AS attr(attnum, ordinality)
+                    JOIN pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = attr.attnum
+                   ORDER BY attr.ordinality
+                ) AS update_of_columns
+           FROM pg_trigger t
+           JOIN pg_class c ON c.oid=t.tgrelid
+           JOIN pg_namespace n ON n.oid=c.relnamespace
+          WHERE n.nspname=$1 AND c.relname=$2 AND t.tgname=$3`,
+        [schema, table, name],
+        `trigger-projection:${name}`,
+        phaseStarted,
+        phaseBudget,
+      );
+      const direct = directRows[0];
+      assert(
+        directRows.length === 1,
+        "independent trigger catalog query returned exactly one row",
+      );
+      assert(
+        typeof direct?.when_expression_raw === "string" &&
+          direct.when_expression_raw === trigger?.when_expression_raw,
+        "captured raw tgqual exactly matches an independent pg_trigger.tgqual::text query",
+      );
+      assert(
+        direct?.definition === trigger?.definition,
+        "captured trigger definition exactly matches independent pg_get_triggerdef",
+      );
+      assert(
+        JSON.stringify(direct?.update_of_columns) ===
+          JSON.stringify(trigger?.update_of_columns),
+        "captured UPDATE OF columns exactly match independent pg_attribute join",
+      );
+      assert(
+        JSON.stringify(trigger?.update_of_columns) ===
+          JSON.stringify(expectedUpdateColumns),
+        "actual trigger has the expected ordered UPDATE OF column set",
+      );
+      const definition = String(direct?.definition ?? "");
+      for (const column of whenColumns) {
+        assert(
+          new RegExp(`OLD\\.${column}`, "i").test(definition) &&
+            new RegExp(`NEW\\.${column}`, "i").test(definition),
+          "pg_get_triggerdef retains the OLD and NEW column references",
+        );
+      }
+      assert(
+        typeof direct?.when_expression_raw === "string" &&
+          direct.when_expression_raw.length > 0,
+        "raw tgqual is retained as PostgreSQL's internal expression text",
+      );
     }
 
     async function attestTarget(): Promise<void> {
@@ -509,30 +807,64 @@ if (!optedIn) {
       const phaseStarted = Date.now();
       setupStartedAt = phaseStarted;
       for (const [file, expectedHash] of CANONICAL_MIGRATIONS) {
-        assertGrantStillActive(grant as NonNullable<typeof grant>);
-        assertWithinBudget(phaseStarted, budget("setupMs"));
-        const sql = await readFile(resolve(webRoot, "drizzle", file), "utf8");
-        assert(
-          sha256(sql) === expectedHash,
-          `canonical SQL hash remained exact for ${file}`,
-        );
-        const statements = canonicalStatements(sql);
-        for (let index = 0; index < statements.length; index += 1) {
+        const attempt: (typeof canonicalAttempts)[number] = {
+          file,
+          expectedSha256: expectedHash,
+          status: "reading",
+          statements: [],
+        };
+        canonicalAttempts.push(attempt);
+        try {
           assertGrantStillActive(grant as NonNullable<typeof grant>);
           assertWithinBudget(phaseStarted, budget("setupMs"));
-          await run(
-            statements[index],
-            [],
-            `canonical-${file}-${index + 1}`,
-            phaseStarted,
-            budget("setupMs"),
-          );
+          const sql = await readFile(resolve(webRoot, "drizzle", file), "utf8");
+          const actualHash = sha256(sql);
+          attempt.actualSha256 = actualHash;
+          if (actualHash !== expectedHash)
+            throw new Error(`Canonical input hash mismatch for ${file}`);
+          const statements = canonicalStatements(sql);
+          for (let index = 0; index < statements.length; index += 1) {
+            assertGrantStillActive(grant as NonNullable<typeof grant>);
+            assertWithinBudget(phaseStarted, budget("setupMs"));
+            const statementAttempt: (typeof attempt.statements)[number] = {
+              ordinal: index + 1,
+              status: "started",
+              startedAt: new Date().toISOString(),
+            };
+            attempt.statements.push(statementAttempt);
+            try {
+              await run(
+                statements[index],
+                [],
+                `canonical-${file}-${index + 1}`,
+                phaseStarted,
+                budget("setupMs"),
+              );
+              statementAttempt.status = "completed";
+              statementAttempt.completedAt = new Date().toISOString();
+            } catch (error) {
+              statementAttempt.status =
+                error instanceof NativeDeadlineError ||
+                cleanupStatus.includes("uncertain-HOLD")
+                  ? "uncertain"
+                  : "failed";
+              statementAttempt.completedAt = new Date().toISOString();
+              statementAttempt.errorIndex = privateDiagnostics.length - 1;
+              attempt.status = statementAttempt.status;
+              throw error;
+            }
+          }
+          attempt.status = "completed";
+        } catch (error) {
+          if (attempt.status === "reading")
+            attempt.status =
+              error instanceof NativeDeadlineError ||
+              cleanupStatus.includes("uncertain-HOLD")
+                ? "uncertain"
+                : "failed";
+          privateError(`canonical-file:${file}`, error);
+          throw error;
         }
-        migrationReceipts.push({
-          file,
-          sha256: expectedHash,
-          statements: statements.length,
-        });
       }
       setupCompleted = true;
     }
@@ -657,7 +989,9 @@ if (!optedIn) {
     async function runControls(): Promise<void> {
       const phaseStarted = Date.now();
       const controlBudget = budget("controlMs");
-      const prefix = runIdSchemaPrefix(grant?.runId ?? "invalid");
+      const prefix = nativeFixtureSchemaPrefix(
+        grant?.runId ?? "invalid-run-id",
+      );
       const before = await capture(
         "canonical-baseline",
         phaseStarted,
@@ -740,20 +1074,18 @@ if (!optedIn) {
           JSON.stringify(["new_value"]),
         "column-scoped UPDATE trigger columns retain their order",
       );
-      assert(
-        typeof oldNew?.when_expression_raw === "string" &&
-          oldNew.when_expression_raw.includes("old_value") &&
-          oldNew.when_expression_raw.includes("new_value"),
-        "raw tgqual retains both OLD and NEW references",
-      );
-      assert(
-        typeof oldNew?.definition === "string" &&
-          /OLD\.old_value/i.test(oldNew.definition) &&
-          /NEW\.new_value/i.test(oldNew.definition),
-        "pg_get_triggerdef retains both OLD and NEW references",
+      await assertNativeTriggerProjection(
+        oldNew,
+        `${prefix}_a`,
+        "old_new_target",
+        "old_new_when_control",
+        ["new_value"],
+        ["old_value", "new_value"],
+        phaseStarted,
+        controlBudget,
       );
       nativeAssertions.push(
-        "raw tgqual and pg_get_triggerdef both retain OLD and NEW references",
+        "raw tgqual exactly matches an independent catalog query; names and WHEN references are validated in pg_get_triggerdef",
         "ordered column-scoped UPDATE trigger metadata matches actual catalog rows",
       );
 
@@ -797,8 +1129,9 @@ if (!optedIn) {
         (row) => row.default_argument_count === 1,
       );
       assert(
-        defaultOverload?.identity_arguments === "integer, text",
-        "default-argument overload identity is complete and ordered",
+        defaultOverload?.identity_arguments ===
+          "first_value integer, second_value text",
+        "default-argument identity retains argument names and order",
       );
       assert(
         defaultOverload?.argument_defaults !== null,
@@ -924,27 +1257,208 @@ if (!optedIn) {
           JSON.stringify(["alternate_payload"]),
         "replacement trigger retains its exact column scope",
       );
-      assert(
-        typeof replacedTrigger?.when_expression_raw === "string" &&
-          replacedTrigger.when_expression_raw.includes("alternate_payload") &&
-          replacedTrigger.when_expression_raw.includes("old") &&
-          replacedTrigger.when_expression_raw.includes("new"),
-        "replacement raw trigger qualification captures OLD/NEW",
-      );
-      assert(
-        typeof replacedTrigger?.definition === "string" &&
-          /OLD\.alternate_payload/i.test(replacedTrigger.definition) &&
-          /NEW\.alternate_payload/i.test(replacedTrigger.definition),
-        "replacement deparsed definition captures OLD/NEW",
+      await assertNativeTriggerProjection(
+        replacedTrigger,
+        `${prefix}_a`,
+        "trigger_target",
+        "target_capture",
+        ["alternate_payload"],
+        ["alternate_payload"],
+        phaseStarted,
+        controlBudget,
       );
       nativeAssertions.push(
-        "replacement trigger target, OLD/NEW qualification and changed UPDATE OF column are observed",
+        "replacement target, independently verified raw tgqual, deparsed OLD/NEW references and changed UPDATE OF column are observed",
       );
       captureDigests.alteredTriggerTargetWhenColumns = digest(replaced);
     }
 
+    async function finalizeCleanup(): Promise<void> {
+      if (!grant) {
+        cleanupStatus = "not-started-no-valid-grant";
+        return;
+      }
+      phase = "cleanup";
+      phaseHistory.push(phase);
+      try {
+        beginCleanupWindow();
+      } catch (error) {
+        cleanupStatus = "uncertain-HOLD-cleanup-window-expired";
+        privateError("begin-cleanup", error);
+        return;
+      }
+
+      if (
+        connection &&
+        transactionStarted &&
+        cleanupStatus !== "uncertain-HOLD-query-cancellation-unconfirmed"
+      ) {
+        try {
+          await executeSql(
+            "ROLLBACK",
+            [],
+            "controls-rollback",
+            "cleanup",
+            cleanupDeadlineAt,
+          );
+          transactionStarted = false;
+          await assertPid("controls-rollback", "cleanup", cleanupDeadlineAt);
+          cleanupStatus = "rollback-confirmed";
+          if (setupCompleted) {
+            const restored = await capture(
+              "restored-canonical-baseline",
+              cleanupStartedAt,
+              budget("cleanupMs"),
+              "cleanup",
+            );
+            captureDigests.restoredBaseline = digest(restored);
+            assert(
+              captureDigests.restoredBaseline ===
+                captureDigests.canonicalBaseline,
+              "rollback restored the exact canonical fixture baseline",
+            );
+            cleanupStatus = "rollback-and-restoration-confirmed";
+          }
+        } catch (error) {
+          cleanupStatus = "uncertain-HOLD-cleanup-incomplete";
+          privateError("rollback-or-restoration", error);
+          failureSummary ??=
+            "Native fixture cleanup is uncertain; see private diagnostics";
+        }
+      } else if (
+        cleanupStatus === "uncertain-HOLD-query-cancellation-unconfirmed"
+      ) {
+        cleanupStatus = "uncertain-HOLD-query-cancellation-unconfirmed";
+      } else if (setupCompleted) {
+        cleanupStatus = "uncertain-HOLD-control-transaction-was-not-proven";
+      } else if (canonicalAttempts.length > 0) {
+        cleanupStatus = "canonical-setup-incomplete-fixture-retained";
+      } else {
+        cleanupStatus = "fixture-setup-not-started";
+      }
+
+      if (
+        connection &&
+        cleanupStatus !== "uncertain-HOLD-query-cancellation-unconfirmed"
+      ) {
+        try {
+          assertCleanupWindow();
+          connection.release();
+          connection = undefined;
+        } catch (error) {
+          cleanupStatus = "uncertain-HOLD-session-release-failed";
+          privateError("reserved-session-release", error);
+        }
+      }
+      if (
+        client &&
+        cleanupStatus !== "uncertain-HOLD-query-cancellation-unconfirmed"
+      ) {
+        try {
+          await closeTransport(cleanupDeadlineAt);
+        } catch (error) {
+          cleanupStatus = "uncertain-HOLD-client-close-failed";
+          privateError("client-close", error);
+        }
+      }
+      if (
+        lifecycle.terminal &&
+        cleanupStatus !== "rollback-and-restoration-confirmed"
+      ) {
+        failureSummary ??=
+          "Native fixture stopped in a terminal state; see private diagnostics";
+      }
+    }
+
+    async function persistArtifacts(): Promise<void> {
+      if (!outputDirectory) return;
+      const artifacts: Array<[string, unknown]> = [];
+      if (canonicalAttempts.length > 0)
+        artifacts.push(["canonical-attempts.json", canonicalAttempts]);
+      if (Object.keys(captureDigests).length > 0) {
+        artifacts.push(["capture-hashes.json", captureDigests]);
+        artifacts.push(["raw-catalog-captures.json", captureArtifacts]);
+      }
+      for (const [name, value] of artifacts)
+        await writeJson(resolve(outputDirectory, name), value);
+      await writeJson(resolve(outputDirectory, "private-diagnostics.json"), {
+        errors: privateDiagnostics,
+      });
+
+      const pass =
+        !failureSummary &&
+        artifactFailures.length === 0 &&
+        cleanupStatus === "rollback-and-restoration-confirmed" &&
+        phaseHistory.includes("complete") &&
+        !lifecycle.terminal;
+      const receipt = {
+        format: "slowlane.catalog-v2-native-fixture-receipt.v1",
+        runId: grant?.runId ?? null,
+        fixtureSourceCommit: grant?.fixtureSourceCommit ?? null,
+        collectorCommit: grant?.collectorCommit ?? null,
+        startedAt: startedAt > 0 ? new Date(startedAt).toISOString() : null,
+        completedAt: new Date().toISOString(),
+        canonicalAttemptArtifact:
+          canonicalAttempts.length > 0 ? "canonical-attempts.json" : null,
+        database: grant
+          ? {
+              host: grant.target.host,
+              port: grant.target.port,
+              database: grant.target.database,
+              expectedOid: grant.target.expectedOid,
+              role: grant.target.role,
+              serverVersionNum: grant.target.serverVersionNum,
+              observedServerAddress: grant.target.observedServerAddress,
+              observedServerPort: grant.target.observedServerPort,
+              postmasterStart: grant.target.postmasterStart,
+              pgcryptoVersion: grant.target.pgcryptoVersion,
+              plpgsqlVersion: grant.target.plpgsqlVersion,
+            }
+          : null,
+        driver: "postgres@3.4.9",
+        node: process.version,
+        pnpm: "pnpm@12.14.0",
+        backendPid,
+        phases: { executed: phaseHistory, final: phase },
+        budgets: grant?.budgets ?? NATIVE_BUDGETS,
+        cleanupExpiresAt: grant?.cleanupExpiresAt ?? null,
+        artifactFailures,
+        captureSha256: captureDigests,
+        controlAssertions,
+        controlAssertionsArePureHelperChecks: true,
+        nativeAssertions,
+        derivedAssertions,
+        setupCompleted,
+        cleanupStatus,
+        terminal: lifecycle.terminal,
+        terminalReason: lifecycle.reason,
+        nativeFixtureOnly: true,
+        noAdmission: true,
+        noGeneration: true,
+        noRegisteredExecution: true,
+        noAdoption: true,
+        outcome: pass ? "PASS" : "FAIL_OR_HOLD",
+        failureSummary,
+      };
+      try {
+        await writeJson(resolve(outputDirectory, "receipt.json"), receipt);
+      } catch (error) {
+        privateError("pass-receipt-write", error);
+        throw new Error(
+          "Native fixture receipt write failed; no success receipt was created",
+          { cause: error },
+        );
+      }
+      if (!pass)
+        throw new Error(
+          failureSummary ?? `Native fixture ended in ${cleanupStatus}`,
+        );
+    }
+
     it("captures canonical fixture catalogs and real PostgreSQL control behavior", async () => {
       startedAt = Date.now();
+      invocationDeadlineAt = startedAt + NATIVE_BUDGETS.invocationMs;
+      let testFailure: unknown;
       try {
         const preflight = await preflightNativeAttempt({
           webRoot,
@@ -957,6 +1471,10 @@ if (!optedIn) {
             .trim(),
         });
         grant = preflight.grant;
+        invocationDeadlineAt = Math.min(
+          startedAt + budget("invocationMs"),
+          Date.parse(grant.expiresAt),
+        );
         outputDirectory = preflight.outputDirectory;
         await mkdir(outputDirectory, { recursive: false, mode: 0o700 });
         phase = "connect";
@@ -971,19 +1489,19 @@ if (!optedIn) {
           idle_timeout: 0,
           max_lifetime: 0,
         }) as unknown as NativeClient;
-        connection = await client.reserve();
-        await raw("SET statement_timeout = '15s'");
+        connection = await reserveSession(
+          Math.min(
+            invocationDeadlineAt,
+            Date.now() + budget("connectMs"),
+            Date.parse(grant.expiresAt),
+          ),
+        );
         await run(
           `SET lock_timeout = '${budget("lockMs")}ms'`,
           [],
           "connection-lock-budget",
         );
-        await run(
-          "SET statement_timeout = '15s'",
-          [],
-          "connection-statement-budget",
-        );
-        await assertPid("connection-attestation");
+        await assertPid("connection-attestation", "work", workDeadlineAt());
         phase = "setup";
         phaseHistory.push(phase);
         await attestTarget();
@@ -1001,133 +1519,18 @@ if (!optedIn) {
         await runControls();
         phase = "complete";
         phaseHistory.push(phase);
-      } catch {
-        failure = `Native fixture failed during ${phase}; private driver diagnostics are withheld from the receipt`;
-        throw new Error(failure);
+      } catch (error) {
+        lifecycle.enterTerminal(`native fixture failed during ${phase}`);
+        privateError(`native-run:${phase}`, error);
+        failureSummary ??= `Native fixture failed during ${phase}; see private diagnostics`;
+        testFailure = error;
       }
-    }, 240_000);
-
-    afterAll(async () => {
-      const cleanupStarted = Date.now();
-      phase = "cleanup";
-      phaseHistory.push(phase);
-      if (connection && transactionStarted) {
-        try {
-          await raw("ROLLBACK");
-          transactionStarted = false;
-          assertWithinBudget(cleanupStarted, budget("cleanupMs"));
-          await raw("SET statement_timeout = '5s'");
-          assertWithinBudget(cleanupStarted, budget("cleanupMs"));
-          await assertPid("controls-rollback");
-          assertWithinBudget(cleanupStarted, budget("cleanupMs"));
-          cleanupStatus = "rollback-confirmed";
-          if (setupCompleted && grant) {
-            assertWithinBudget(cleanupStarted, budget("cleanupMs"));
-            assertGrantStillActive(grant);
-            const restored = await capture(
-              "restored-canonical-baseline",
-              cleanupStarted,
-              budget("cleanupMs"),
-            );
-            captureDigests.restoredBaseline = digest(restored);
-            assert(
-              captureDigests.restoredBaseline ===
-                captureDigests.canonicalBaseline,
-              "rollback restored the exact canonical fixture baseline",
-            );
-            cleanupStatus = "rollback-and-restoration-confirmed";
-          }
-        } catch {
-          cleanupStatus = "uncertain-HOLD-cleanup-incomplete";
-          failure ??=
-            "Native fixture cleanup is uncertain; private cleanup diagnostics are withheld from the receipt";
-        }
-      } else if (setupCompleted) {
-        cleanupStatus = "uncertain-HOLD-transaction-was-not-proven";
-      } else {
-        cleanupStatus = "canonical-setup-incomplete-or-not-started";
-      }
-      try {
-        connection?.release();
-      } catch {
-        cleanupStatus = "uncertain-HOLD-session-release-failed";
-      }
-      try {
-        await client?.end({ timeout: 2 });
-      } catch {
-        cleanupStatus = "uncertain-HOLD-client-close-failed";
-      }
-      if (outputDirectory) {
-        const receipt = {
-          format: "slowlane.catalog-v2-native-fixture-receipt.v1",
-          runId: grant?.runId ?? null,
-          fixtureSourceCommit: grant?.fixtureSourceCommit ?? null,
-          collectorCommit: grant?.collectorCommit ?? null,
-          startedAt: startedAt > 0 ? new Date(startedAt).toISOString() : null,
-          completedAt: new Date().toISOString(),
-          canonicalMigrations: migrationReceipts,
-          database: grant
-            ? {
-                host: grant.target.host,
-                port: grant.target.port,
-                database: grant.target.database,
-                expectedOid: grant.target.expectedOid,
-                role: grant.target.role,
-                serverVersionNum: grant.target.serverVersionNum,
-                observedServerAddress: grant.target.observedServerAddress,
-                observedServerPort: grant.target.observedServerPort,
-                postmasterStart: grant.target.postmasterStart,
-                pgcryptoVersion: grant.target.pgcryptoVersion,
-                plpgsqlVersion: grant.target.plpgsqlVersion,
-              }
-            : null,
-          driver: "postgres@3.4.9",
-          node: process.version,
-          backendPid,
-          phases: { executed: phaseHistory, final: phase },
-          budgets: grant?.budgets ?? NATIVE_BUDGETS,
-          captureSha256: captureDigests,
-          controlAssertions,
-          controlAssertionsArePureHelperChecks: true,
-          nativeAssertions,
-          derivedAssertions,
-          setupCompleted,
-          cleanupStatus,
-          nativeFixtureOnly: true,
-          noAdmission: true,
-          noGeneration: true,
-          noRegisteredExecution: true,
-          noAdoption: true,
-          outcome: failure
-            ? "FAIL_OR_HOLD"
-            : cleanupStatus === "rollback-and-restoration-confirmed"
-              ? "PASS"
-              : "FAIL_OR_HOLD",
-          failure,
-        };
-        try {
-          await writeJson(resolve(outputDirectory, "receipt.json"), receipt);
-          if (Object.keys(captureDigests).length > 0) {
-            await writeJson(
-              resolve(outputDirectory, "capture-hashes.json"),
-              captureDigests,
-            );
-            await writeJson(
-              resolve(outputDirectory, "raw-catalog-captures.json"),
-              captureArtifacts,
-            );
-          }
-        } catch {
-          cleanupStatus = "uncertain-HOLD-receipt-write-failed";
-          failure ??=
-            "Native fixture receipt write failed; private filesystem diagnostics are withheld from the receipt";
-        }
-      }
-      if (failure || cleanupStatus !== "rollback-and-restoration-confirmed") {
-        // Preserve the failed Vitest result; cleanup uncertainty is not success evidence.
-        if (!failure && setupCompleted)
-          throw new Error(`Native fixture ${cleanupStatus}`);
-      }
-    });
+      await finalizeCleanup();
+      await persistArtifacts();
+      if (testFailure)
+        throw new Error(
+          failureSummary ?? "Native fixture failed; see private diagnostics",
+        );
+    }, 270_000);
   });
 }

@@ -47,6 +47,7 @@ export type CatalogV2NativeGrant = {
   outputParent: string;
   issuedAt: string;
   expiresAt: string;
+  cleanupExpiresAt: string;
   target: {
     host: typeof NATIVE_FIXTURE_HOST;
     port: typeof NATIVE_FIXTURE_PORT;
@@ -72,6 +73,135 @@ export type NativeConnection = {
 };
 
 export type NativeEnvironment = Readonly<Record<string, string | undefined>>;
+
+export class NativeLifecycle {
+  private terminalReason: string | undefined;
+  private cleaning = false;
+  private closed = false;
+  private cleanupDeadlineAt: number | undefined;
+
+  assertWorkAllowed(): void {
+    if (this.terminalReason || this.cleaning || this.closed)
+      throw new Error(
+        "Native lifecycle is terminal; no further work queries are allowed",
+      );
+  }
+
+  enterTerminal(reason: string): void {
+    this.terminalReason ??= reason;
+  }
+
+  beginCleanup(options: {
+    startedAt: number;
+    budgetMs: number;
+    grantCleanupExpiresAt: number;
+  }): void {
+    if (this.closed) throw new Error("Native lifecycle is already closed");
+    this.cleanupDeadlineAt = Math.min(
+      options.startedAt + options.budgetMs,
+      options.grantCleanupExpiresAt,
+    );
+    if (Date.now() >= this.cleanupDeadlineAt)
+      throw new NativeDeadlineError("cleanup");
+    this.cleaning = true;
+  }
+
+  assertCleanupAllowed(now = Date.now()): void {
+    if (!this.cleaning || this.closed)
+      throw new Error(
+        "Native cleanup query is outside its explicit cleanup window",
+      );
+    if (this.cleanupDeadlineAt === undefined || now >= this.cleanupDeadlineAt)
+      throw new NativeDeadlineError("cleanup");
+  }
+
+  get cleanupDeadline(): number {
+    if (this.cleanupDeadlineAt === undefined)
+      throw new Error("Native cleanup deadline has not started");
+    return this.cleanupDeadlineAt;
+  }
+
+  markClosed(): void {
+    this.closed = true;
+  }
+
+  get terminal(): boolean {
+    return this.terminalReason !== undefined;
+  }
+
+  get reason(): string | undefined {
+    return this.terminalReason;
+  }
+}
+
+export class NativeDeadlineError extends Error {
+  constructor(
+    readonly stage: string,
+    cause?: unknown,
+  ) {
+    super(`Native ${stage} deadline expired`, { cause });
+    this.name = "NativeDeadlineError";
+  }
+}
+
+export async function awaitWithCancellation<T>(options: {
+  operation: Promise<T>;
+  deadlineAt: number;
+  stage: string;
+  cancel: () => void;
+  onDeadline: () => void;
+  cancellationGraceMs: number;
+  onUnsettled: () => Promise<void>;
+}): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let expired = false;
+  const deadline = new Promise<never>((_, reject) => {
+    const remaining = Math.max(0, options.deadlineAt - Date.now());
+    timer = setTimeout(() => {
+      expired = true;
+      options.onDeadline();
+      try {
+        options.cancel();
+      } catch {
+        // The caller closes the transport if cancellation cannot settle the query.
+      }
+      reject(new NativeDeadlineError(options.stage));
+    }, remaining);
+  });
+  try {
+    return await Promise.race([options.operation, deadline]);
+  } catch (error) {
+    if (!expired) throw error;
+    const settled = options.operation.then(
+      () => true,
+      () => true,
+    );
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    const grace = new Promise<false>((resolve) => {
+      graceTimer = setTimeout(
+        () => resolve(false),
+        options.cancellationGraceMs,
+      );
+    });
+    const didSettle = await Promise.race([settled, grace]);
+    if (graceTimer) clearTimeout(graceTimer);
+    if (!didSettle) await options.onUnsettled();
+    throw new NativeDeadlineError(options.stage, error);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export function nativeFixtureSchemaPrefix(runId: string): string {
+  if (!RUN_ID.test(runId)) throw new Error("Native fixture run ID is invalid");
+  const digest = createHash("sha256").update(runId).digest("hex").slice(0, 24);
+  const prefix = `native_${digest}`;
+  if (Buffer.byteLength(`${prefix}_quoted_schema`, "utf8") > 63)
+    throw new Error(
+      "Native fixture schema prefix exceeds PostgreSQL's identifier limit",
+    );
+  return prefix;
+}
 
 const execFileAsync = promisify(execFile);
 const CANONICAL_HASHES = Object.fromEntries(CANONICAL_MIGRATIONS);
@@ -139,6 +269,7 @@ export function validateNativeGrant(
       "outputParent",
       "issuedAt",
       "expiresAt",
+      "cleanupExpiresAt",
       "target",
       "allowedOperations",
       "budgets",
@@ -166,12 +297,17 @@ export function validateNativeGrant(
     );
   if (!isIsoDate(grant.issuedAt) || !isIsoDate(grant.expiresAt))
     throw new Error("Native grant time window is invalid");
+  if (!isIsoDate(grant.cleanupExpiresAt))
+    throw new Error("Native grant cleanup time window is invalid");
   const issued = Date.parse(grant.issuedAt);
   const expires = Date.parse(grant.expiresAt);
+  const cleanupExpires = Date.parse(grant.cleanupExpiresAt);
   if (
     issued > now ||
     expires <= now ||
     expires <= issued ||
+    cleanupExpires <= expires ||
+    cleanupExpires - expires > NATIVE_BUDGETS.cleanupMs ||
     expires - issued > 15 * 60_000
   )
     throw new Error("Native grant is outside its bounded time window");
@@ -249,6 +385,10 @@ export function validateNativeGrant(
     )
       throw new Error(`Native grant ${key} exceeds the enforced maximum`);
   }
+  if (cleanupExpires - expires > Number(budgets.cleanupMs))
+    throw new Error(
+      "Native grant cleanup time window exceeds its cleanup budget",
+    );
   return grant as unknown as CatalogV2NativeGrant;
 }
 

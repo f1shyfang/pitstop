@@ -9,8 +9,7 @@ export default defineConfig({
       "scripts/recovery/catalog-v2.postgres.integration.test.ts",
     ],
     environment: "node",
-    testTimeout: 240_000,
-    hookTimeout: 240_000,
+    testTimeout: 270_000,
     maxWorkers: 1,
   },
 });

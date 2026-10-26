@@ -1,9 +1,10 @@
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   assertGrantStillActive,
   assertNativeOptIn,
   assertWithinBudget,
+  awaitWithCancellation,
   CATALOG_V2_NATIVE_DATABASE_URL,
   CATALOG_V2_NATIVE_GRANT_FILE,
   CATALOG_V2_NATIVE_OPT_IN,
@@ -15,6 +16,9 @@ import {
   NATIVE_FIXTURE_ROLE,
   NATIVE_FIXTURE_SERVER_VERSION_NUM,
   NATIVE_OPERATIONS,
+  NativeDeadlineError,
+  NativeLifecycle,
+  nativeFixtureSchemaPrefix,
   validateGrantPath,
   validateNativeDatabaseUrl,
   validateNativeGrant,
@@ -36,6 +40,7 @@ function grant(overrides: Record<string, unknown> = {}) {
     outputParent: ".work/catalog-v2-native-native-fixture-001",
     issuedAt: "2026-10-26T11:55:00.000Z",
     expiresAt: "2026-10-26T12:05:00.000Z",
+    cleanupExpiresAt: "2026-10-26T12:05:20.000Z",
     target: {
       host: NATIVE_FIXTURE_HOST,
       port: NATIVE_FIXTURE_PORT,
@@ -194,6 +199,18 @@ describe("native catalog V2 preconnection guards", () => {
         activeTime,
       ),
     ).toThrow(/bounded time window/);
+    for (const cleanupExpiresAt of [
+      "2026-10-26T12:05:00.000Z",
+      "2026-10-26T12:05:20.001Z",
+      "2026-10-26T12:05:20Z",
+    ])
+      expect(() =>
+        validateNativeGrant(
+          grant({ cleanupExpiresAt }),
+          fixtureCommit,
+          activeTime,
+        ),
+      ).toThrow();
     const alteredHashes = {
       ...hashes,
       [CANONICAL_MIGRATIONS[0][0]]: "0".repeat(64),
@@ -214,5 +231,86 @@ describe("native catalog V2 preconnection guards", () => {
     ).toThrow(/expired/);
     expect(() => assertWithinBudget(1_000, 100, 1_099)).not.toThrow();
     expect(() => assertWithinBudget(1_000, 100, 1_100)).toThrow(/deadline/);
+  });
+
+  it("cancels at an absolute deadline, latches terminal state, then permits bounded cleanup", async () => {
+    vi.useFakeTimers();
+    const lifecycle = new NativeLifecycle();
+    let rejectOperation: ((error: Error) => void) | undefined;
+    let cancelCalls = 0;
+    let closeCalls = 0;
+    const operation = new Promise<string>((_, reject) => {
+      rejectOperation = reject;
+    });
+    const result = awaitWithCancellation({
+      operation,
+      deadlineAt: Date.now() + 10,
+      stage: "query",
+      cancel: () => {
+        cancelCalls += 1;
+        rejectOperation?.(new Error("mock query canceled"));
+      },
+      onDeadline: () => lifecycle.enterTerminal("query deadline"),
+      cancellationGraceMs: 20,
+      onUnsettled: async () => {
+        closeCalls += 1;
+      },
+    });
+    const rejected = expect(result).rejects.toBeInstanceOf(NativeDeadlineError);
+    await vi.advanceTimersByTimeAsync(10);
+    await rejected;
+    expect(cancelCalls).toBe(1);
+    expect(closeCalls).toBe(0);
+    expect(lifecycle.terminal).toBe(true);
+    expect(() => lifecycle.assertWorkAllowed()).toThrow(/terminal/);
+    lifecycle.beginCleanup({
+      startedAt: Date.now(),
+      budgetMs: 20,
+      grantCleanupExpiresAt: Date.now() + 20,
+    });
+    lifecycle.assertCleanupAllowed();
+    expect(() =>
+      lifecycle.assertCleanupAllowed(lifecycle.cleanupDeadline),
+    ).toThrow(/deadline/);
+    lifecycle.markClosed();
+    expect(() => lifecycle.assertCleanupAllowed()).toThrow(
+      /outside its explicit cleanup window/,
+    );
+    vi.useRealTimers();
+  });
+
+  it("closes the transport if a canceled query does not settle", async () => {
+    vi.useFakeTimers();
+    const lifecycle = new NativeLifecycle();
+    let closeCalls = 0;
+    const result = awaitWithCancellation({
+      operation: new Promise<string>(() => undefined),
+      deadlineAt: Date.now() + 5,
+      stage: "statement",
+      cancel: () => lifecycle.enterTerminal("cancel requested"),
+      onDeadline: () => lifecycle.enterTerminal("statement deadline"),
+      cancellationGraceMs: 5,
+      onUnsettled: async () => {
+        closeCalls += 1;
+        lifecycle.markClosed();
+      },
+    });
+    const rejected = expect(result).rejects.toBeInstanceOf(NativeDeadlineError);
+    await vi.advanceTimersByTimeAsync(10);
+    await rejected;
+    expect(closeCalls).toBe(1);
+    expect(lifecycle.terminal).toBe(true);
+    expect(() => lifecycle.assertWorkAllowed()).toThrow(/terminal/);
+    vi.useRealTimers();
+  });
+
+  it("hashes long run IDs into PostgreSQL-safe control schema prefixes", () => {
+    const longestRunId = `r${"a".repeat(63)}`;
+    const prefix = nativeFixtureSchemaPrefix(longestRunId);
+    expect(
+      Buffer.byteLength(`${prefix}_quoted_schema`, "utf8"),
+    ).toBeLessThanOrEqual(63);
+    expect(nativeFixtureSchemaPrefix(longestRunId)).toBe(prefix);
+    expect(() => nativeFixtureSchemaPrefix("short")).toThrow(/run ID/);
   });
 });
