@@ -1671,11 +1671,14 @@ export async function runRetentionSweep(input: {
     if (staleEpochs.length) {
       const namespaces = staleEpochs.map((row) => String(row.namespace_id));
       const hashes = staleEpochs.map((row) => String(row.token_hash));
-      const pairs = sql`UNNEST(${sql.array(namespaces)}::uuid[],${sql.array(hashes)}::char(64)[])`;
       await sql`DELETE FROM performance_history_coverage c WHERE c.workspace_id=${input.workspaceId}
-        AND (c.namespace_id,c.token_hash) IN (SELECT * FROM ${pairs})`;
+        AND (c.namespace_id,c.token_hash) IN (
+          SELECT * FROM UNNEST(${sql.array(namespaces)}::uuid[],${sql.array(hashes)}::char(64)[])
+        )`;
       await sql`DELETE FROM performance_token_history_epochs e WHERE e.workspace_id=${input.workspaceId}
-        AND (e.namespace_id,e.token_hash) IN (SELECT * FROM ${pairs})`;
+        AND (e.namespace_id,e.token_hash) IN (
+          SELECT * FROM UNNEST(${sql.array(namespaces)}::uuid[],${sql.array(hashes)}::char(64)[])
+        )`;
     }
     const expiredDecisions = await sql`SELECT id FROM performance_decisions
       WHERE workspace_id=${input.workspaceId} AND created_at < now()-interval '374 days'
@@ -1707,19 +1710,30 @@ export async function runRetentionSweep(input: {
       const eventIds = expiredConversions.map((row) =>
         String(row.source_event_id),
       );
-      const pairs = sql`UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])`;
       await sql`DELETE FROM performance_attribution_heads h WHERE h.workspace_id=${input.workspaceId}
-        AND (h.source_id,h.source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (h.source_id,h.source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
       await sql`DELETE FROM performance_attribution_results r WHERE r.workspace_id=${input.workspaceId}
-        AND (r.source_id,r.source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (r.source_id,r.source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
       await sql`DELETE FROM performance_attribution_jobs j WHERE j.workspace_id=${input.workspaceId}
-        AND (j.source_id,j.source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (j.source_id,j.source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
       await sql`DELETE FROM performance_conversion_adjustments a WHERE a.workspace_id=${input.workspaceId}
-        AND (a.source_id,a.conversion_source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (a.source_id,a.conversion_source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
       await sql`DELETE FROM performance_conversion_heads h WHERE h.workspace_id=${input.workspaceId}
-        AND (h.source_id,h.source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (h.source_id,h.source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
       await sql`DELETE FROM performance_conversion_revisions r WHERE r.workspace_id=${input.workspaceId}
-        AND (r.source_id,r.source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (r.source_id,r.source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
     }
     const expiredAttributionResults = await sql`WITH stale AS (
         SELECT r.id FROM performance_attribution_results r
