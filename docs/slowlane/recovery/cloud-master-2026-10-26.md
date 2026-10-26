@@ -101,7 +101,7 @@ A1 diagnostic source `ab6ffa51b9960de98124d1fa72997f611d85edb6` is independently
 
 Strict PolicyA remains blocked: frozen inherited0002 omits seven Identity CHECK constraints and two structural FKs; four inherited declared FK identifiers differ from actual PostgreSQL63-byte names. Actual0002 pull also misorders FK target/unique columns and opclasses. Preserve inherited0000–0002 byte-for-byte and stop chained generation. Catalog evidence still lacks full routine-body/extension-dependency proof; canonical supported functions/triggers are not unsupported exceptions.
 
-B1 passive offline parity report source `bbb8620cc4c519ab3eff063f441af7eca614caba` received fresh independent SOURCE PASS for the exact seven-file allowlist. Root44 pure tests PASS. Actual passive report at `.work/parity-report-yBqt9y` returned VALID evidence and parity FAIL (inherited0002:66 differences/66 gaps; fresh0002:58 differences/67 gaps). Prefix0 is incomplete; prefix1 also has a raw difference. Formal independent evidence/report review is pending; no normalization is admitted. Neither this source approval nor a future diagnostic report chooses a baseline policy or admits generation/native execution.
+B1 passive offline parity report source `bbb8620cc4c519ab3eff063f441af7eca614caba` received fresh independent SOURCE PASS for the exact seven-file allowlist. Root44 pure tests PASS. Actual passive report at `.work/parity-report-yBqt9y` returned VALID evidence and parity FAIL (inherited0002:66 differences/66 gaps; fresh0002:58 differences/67 gaps). Prefix0 is incomplete; prefix1 also has a raw difference. Formal independent report review PASS as diagnostic evidence, with all151 input hashes checked; strict historical-parity admission remains FAIL. No equivalence/normalization exception is approved. Separate docs-only baseline-policy decision is being planned. Neither this source approval nor a future diagnostic report chooses a baseline policy or admits generation/native execution.
 
 ### Current non-overlapping ownership
 
@@ -113,3 +113,6 @@ B1 passive offline parity report source `bbb8620cc4c519ab3eff063f441af7eca614cab
 
 
 The Identity lifecycle fixture-only correction `3b24b3c33d09e48a237051374a501ca6162c2340` received independent Sol medium PASS, was pushed/remotely verified, and integrated at `58269b5`. It injects the existing trusted reader seam without changing lifecycle assertions or production code. Root focused lifecycle rerun 3/3 PASS with all database/provider configuration absent. Proper typecheck at fc8313f PASS; expanded integration build and combined rerun follow the fixture verification.
+
+
+Evidence-byte preservation: the documentation commit hook reformatted the controls summary in5a31303. Root immediately detected its changed digest and restored the exact hash-pinned399359... bytes in48f74dc using a narrow evidence-only commit with formatting hooks disabled. Prefix summary retained c1a229... throughout; all151 report inputs again match. This changes no source or admission gate.
