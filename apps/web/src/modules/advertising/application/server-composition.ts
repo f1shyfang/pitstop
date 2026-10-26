@@ -375,10 +375,6 @@ function makeAuthorizer(
       if (!planning.allowed) return { allowed: false, safeReason: planning.safeReason ?? "Planning dependency validation is unavailable." };
       if (planning.version !== undefined && planning.version !== local.planningVersion) return { allowed: false, safeReason: "The attached planning version changed after review." };
     }
-    if (!input.reconciliationOnly) {
-      const billing = await deps.billing.check({ ...input, dependencyVersions });
-      if (!billing.allowed) return { allowed: false, safeReason: billing.safeReason ?? "Billing launch eligibility is unavailable." };
-    }
     const token = await deps.credentials.getCredential({ workspaceId: input.workspaceId, actorId: input.actorId, accountId: local.accountId, secretRef: local.secretRef });
     return token ? { allowed: true, token } : { allowed: false, safeReason: "Secure Meta credential access is unavailable." };
   };
