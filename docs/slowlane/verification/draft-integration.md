@@ -173,3 +173,21 @@ Root's test evidence for the adopted corrective source, as reported for this rev
 Root authorized the full suite at the unchanged source head `ffc165a617a3abf2014fb112e9e21371f7f1b749`. Command: `pnpm --filter @repo/web exec vitest run --maxWorkers=1 --fileParallelism=false`, with `DATABASE_URL` and `DATABASE_URL_UNPOOLED` both explicitly set to `postgres://mf@localhost:5432/test_slowlane_backend_20261025`; all inherited variables beginning `TEST_DATABASE` were unset (none remained in the test process). No provider credentials, app/server, or native global database enablement were used.
 
 Result: 118 passed, 1 failed, 16 skipped files (135 total); 507 passed, 1 failed, 65 skipped tests (573 total), duration 79.65 seconds. The only failure is Billing `apps/web/src/modules/billing/application/credit-ledger.pglite.test.ts`, “reserves atomically, scopes allocations to workspace/account, and captures once” at line 138: expected error code `INSUFFICIENT_CREDITS`, got `RECONCILIATION_PENDING` with message “Quote is expired.” This appears in the fixture/contract path; no code or test was altered here. Raw complete output: `/tmp/slowlane-integration-ffc165a-vitest.log`. Source remains unchanged at the reviewed checkpoint; this entry is report-only.
+
+## Reviewed recovery candidate integration (2026-10-26)
+
+Created branch `MichaelF/slowlane-recovery-integration` from the unchanged recovery pointer `8ebb082bd36b2afc8c05270ae981445c58bdb7a9`. The original branch still points to `8ebb082`; this new branch is an unaccepted verification candidate, and the integration does not confer approval on all domain source.
+
+Only the authorized deltas were applied:
+
+| Approved source | Local commit | Scope |
+| --- | --- | --- |
+| Reviewed private browser harness `5e980bc6b01d3d7b767ce63cc1a773a2acbc94ef` | `35f19de` | Domain navigation/workspace browser regressions and harness documentation |
+| Billing source PASS `ef5ab1aec07666e25d1eba94a701e31521093eed` | `e0a9afc` | Pure owner transitions may omit an outbox receipt; Billing resource-allocation uniqueness target and schema declaration; targeted test/runtime contract |
+| Publishing callback source PASS `e9adc0704508e8c0a3208fd0f2bb3f058964b327` | `19a678f` | Static state-bound OAuth callback route registration, route inventory regression and callback amendment |
+| Reviewed test-only Billing correction `de6ddba8fc0ec7807ae61d5c21cd1f109f1cb128` | `54f4270` | Deterministic quote fixtures |
+| Root recovery accounting/docs `c4eb7c6cc5ab60cef580413db0e4b0a7dea914a4` | `46b05b7` | Ten-handoff recovery docs, independent audit records, schema drift notes and manifest |
+
+At the source checkpoint `46b05b7abbbc4979f70de4ca4d627eaf53100489`, canonical SQL `0000` through `0011` compares byte-for-byte unchanged from the preserved `8ebb082` base. Billing's uniquely reviewed `0012_billing_resource_allocation_workspace_id_unique.sql` is present with SHA-256 `643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de`; `0013_publishing_capacity_evidence.sql` is absent. No journal or snapshot was fabricated or changed. The Billing 0012 SQL has not been applied to a database.
+
+Full web typecheck passed with both explicit local config URLs set to `postgres://mf@localhost:5432/test_slowlane_backend_20261025`. Focused Biome lint covered the 15 changed TypeScript files: no errors, three existing `noNonNullAssertion` warnings in Publishing OAuth tests. `git diff --check` passed. The source checkpoint before the report update is `46b05b7abbbc4979f70de4ca4d627eaf53100489`; the report-only commit is separate. No code after this checkpoint is authorized before the sequential Vitest result is recorded. The full-domain source remains unaccepted pending integrated Sol, native, browser and root gates.
