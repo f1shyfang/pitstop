@@ -1262,12 +1262,13 @@ class RollbackController {
       attempt.status = "acknowledged";
       attempt.acknowledgedAt = new Date(this.wallClock()).toISOString();
     } catch (error) {
+      const dispatched = attempt.status !== "preflight";
       attempt.status =
         attempt.status === "preflight"
           ? "not-dispatched"
           : "rejected-or-outcome-uncertain";
       attempt.errorName = errorName(error);
-      this.state = "unusable";
+      if (dispatched) this.state = "unusable";
       throw error;
     } finally {
       this.busy = false;
@@ -1304,7 +1305,7 @@ class RollbackController {
           ? "not-dispatched"
           : "rejected-or-outcome-uncertain";
       attempt.errorName = errorName(error);
-      this.state = "unusable";
+      if (attempt.status !== "not-dispatched") this.state = "unusable";
       throw error;
     } finally {
       this.busy = false;

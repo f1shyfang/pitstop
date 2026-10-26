@@ -711,12 +711,16 @@ function syntheticCatalog(bootstrap: boolean, disabled = false, drift = false) {
 type FakeScenario = {
   baselineDrift?: boolean;
   mutationCode?: string;
+  expireWorkAfterMutation?: boolean;
   changePidAfterFirstDdl?: boolean;
   hangOnP2?: boolean;
   statementMsOverride?: number;
 };
 
-function fakeSession(scenario: FakeScenario) {
+function fakeSession(
+  scenario: FakeScenario,
+  onMutation: () => void = () => undefined,
+) {
   const state = {
     bootstrap: false,
     disabled: false,
@@ -883,6 +887,7 @@ function fakeSession(scenario: FakeScenario) {
         if (/^(UPDATE|DELETE|TRUNCATE)\b/.test(sql)) {
           state.aborted = true;
           state.failedMutation = true;
+          if (scenario.expireWorkAfterMutation) onMutation();
           const code = scenario.mutationCode ?? "P0001";
           const message =
             code === "P0001"
@@ -963,7 +968,10 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
     webRoot,
     "scripts/recovery/.work/canonical-bootstrap-grants",
   );
-  const fake = fakeSession(scenario);
+  let fakeNow = Date.now();
+  const dateNow = vi.spyOn(Date, "now").mockImplementation(() => fakeNow);
+  let expireWork = () => undefined;
+  const fake = fakeSession(scenario, () => expireWork());
   const baseline = syntheticCatalog(false, false, scenario.baselineDrift);
   const baselineOriginalHash = sha256(stableJson(EMPTY_LEDGER));
   const artifacts = new Map<string, string>();
@@ -1004,6 +1012,9 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
     grant.issuedAt = new Date(now - 60_000).toISOString();
     grant.expiresAt = new Date(now + 120_000).toISOString();
     grant.cleanupExpiresAt = new Date(now + 180_000).toISOString();
+    expireWork = () => {
+      fakeNow = Date.parse(grant.expiresAt) + 1;
+    };
     grant.planSha256 =
       "805b87cd5feee28cc88c28460862bde9112ff38e1a0626f4a464592e36413ab2";
     grant.sourceCommit = commit;
@@ -1111,6 +1122,7 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
       tempRoot,
     };
   } finally {
+    dateNow.mockRestore();
     vi.doUnmock("./canonical-catalog-binding");
     vi.doUnmock("./canonical-driver");
     vi.doUnmock("./canonical-ledger-reader");
@@ -1167,6 +1179,24 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
     ) as Record<string, unknown>;
     expect(failure.evidenceClassification).toBe("HOLD");
     expect(failure.outerRollbackAcknowledged).toBe(true);
+  });
+
+  it("uses the separate cleanup window to full-roll back after work expiry", async () => {
+    const run = await runSyntheticOrchestrator({
+      mutationCode: "23503",
+      expireWorkAfterMutation: true,
+    });
+    expect(run.error).toBeInstanceOf(Error);
+    expect(run.state.aborted).toBe(false);
+    expect(run.state.savepoints).toHaveLength(0);
+    expect(run.state.queries).toContain("ROLLBACK");
+    expect(run.state.queriesAttemptedInAbortedTransaction).toEqual([]);
+    expect(run.state.discarded).toBe(true);
+    const failure = JSON.parse(
+      run.artifacts.get("failure.json") ?? "null",
+    ) as Record<string, unknown>;
+    expect(failure.outerRollbackAcknowledged).toBe(true);
+    expect(failure.evidenceClassification).toBe("HOLD");
   });
 
   it("latches and discards when backend PID continuity changes during DDL", async () => {
