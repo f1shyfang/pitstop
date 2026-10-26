@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { test, expect } from '@playwright/test'
 import { setupClerkTestingToken } from '@clerk/testing/playwright'
 import { loadAppEnvironment } from '../scripts/env.mjs'
+import { classifyBillingSummaryError } from '../scripts/billing-summary-diagnostics.mjs'
 import { isPreparedClerkEmailCode } from '../scripts/clerk-email-code-readiness.mjs'
 import { reconstructOwnedInvitationToken } from '../scripts/invitation-token.mjs'
 
@@ -85,10 +86,40 @@ async function expectOk(response, label) {
 function captureSafePageFailures(page) {
 	const failures = []
 	const expectedSupplierUnavailable = []
+	const billingSummaryDiagnostics = []
+	const billingSummaryDiagnosticReads = []
+	const billingSummarySuccessByWorkspace = new Set()
+	const safePagePhases = new Set([
+		'/brand', '/brand/products', '/brand/competitors', '/radar', '/strategy', '/strategy/new',
+		'/strategy/calendar', '/studio', '/studio/library', '/analytics', '/settings/api',
+		'/settings/billing', '/settings/integrations', '/settings/integrations/ad-account',
+		'/settings/warmed-accounts',
+	])
 	page.on('response', (response) => {
 		try {
 			const url = new URL(response.url())
 			if (url.origin !== 'http://127.0.0.1:3200') return
+			const billingSummaryMatch = url.pathname.match(/^\/api\/billing\/workspaces\/([^/]+)\/summary$/u)
+			if (billingSummaryMatch && response.request().method() === 'GET') {
+				const workspaceKey = billingSummaryMatch[1]
+				if (response.status() === 200) billingSummarySuccessByWorkspace.add(workspaceKey)
+				if (response.status() >= 500 && billingSummaryDiagnostics.length < 20) {
+					let phase = 'other'
+					try {
+						const path = new URL(page.url()).pathname
+						if (safePagePhases.has(path)) phase = path
+					} catch {}
+					const hadPrior200 = billingSummarySuccessByWorkspace.has(workspaceKey)
+					const diagnostic = { status: response.status(), code: 'UNKNOWN', category: 'other', phase, hadPrior200 }
+					billingSummaryDiagnostics.push(diagnostic)
+					billingSummaryDiagnosticReads.push(response.json().then((body) => {
+						const { code, category } = classifyBillingSummaryError(body?.error)
+						Object.assign(diagnostic, { code, category })
+					}).catch(() => {
+						// Keep the fixed fallback label when an observed body cannot be parsed.
+					}))
+				}
+			}
 			const safePath = url.pathname.split('/').map((part) => {
 				if (part.includes('@') || part.includes('%40')) return ':redacted'
 				if (/^[0-9a-f-]{16,}$/i.test(part) || part.length > 48) return ':id'
@@ -121,7 +152,22 @@ function captureSafePageFailures(page) {
 			.slice(0, 120)
 		failures.push(`pageerror ${safeName}: ${safeMessage}`)
 	})
-	return { failures, expectedSupplierUnavailable }
+	return {
+		failures,
+		expectedSupplierUnavailable,
+		billingSummaryDiagnostics,
+		settleBillingSummaryDiagnostics: async () => {
+			let timeout
+			try {
+				await Promise.race([
+					Promise.allSettled(billingSummaryDiagnosticReads),
+					new Promise((resolve) => { timeout = setTimeout(resolve, 1_000) }),
+				])
+			} finally {
+				clearTimeout(timeout)
+			}
+		},
+	}
 }
 
 test('bootstrap, workspace lifecycle, selection, persisted preferences, and signout', async ({ page }) => {
@@ -293,7 +339,7 @@ test('owner invites a verified member, member access is limited, and owner revoc
 test('authenticated workspace switch and domain pages load scoped read views', async ({ page }) => {
 	const [owner] = await users()
 	await signIn(page, owner)
-	const { failures, expectedSupplierUnavailable } = captureSafePageFailures(page)
+	const { failures, expectedSupplierUnavailable, billingSummaryDiagnostics, settleBillingSummaryDiagnostics } = captureSafePageFailures(page)
 	const actor = await expectOk(await browserApi(page, '/api/identity/me'), 'read actor workspace')
 	const workspaces = await expectOk(await browserApi(page, '/api/identity/workspaces'), 'list actor workspaces')
 	const currentWorkspace = workspaces.items.find((item) => item.id === actor.selectedWorkspaceId)
@@ -378,5 +424,6 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 	await expect.poll(() => expectedSupplierUnavailable.length, { timeout: 15_000 }).toBeGreaterThan(0)
 	expect(expectedSupplierUnavailable.every((item) => item.status === 503 && item.code === 'PROVIDER_UNAVAILABLE')).toBe(true)
 
-	expect(failures, 'safe summary of unexpected local 5xx responses and uncaught page errors').toEqual([])
+	await settleBillingSummaryDiagnostics()
+	expect(failures, `safe summary of unexpected local 5xx responses and uncaught page errors; billing summary diagnostics ${JSON.stringify(billingSummaryDiagnostics)}`).toEqual([])
 })
