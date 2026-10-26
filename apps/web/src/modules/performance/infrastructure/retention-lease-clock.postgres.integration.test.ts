@@ -1,6 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import * as net from "node:net";
 import { isIP } from "node:net";
+import * as tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { sql as drizzleSql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -108,6 +111,29 @@ function guardedTargetUrl(value: string | undefined) {
   return url;
 }
 
+function isAllowedPostgresSocketConnect(args: readonly unknown[]) {
+  const first = args[0];
+  if (typeof first === "number")
+    return first === 55432 && args[1] === "127.0.0.1";
+  if (typeof first !== "object" || first === null) return false;
+  const options = first as {
+    host?: unknown;
+    port?: unknown;
+    path?: unknown;
+    socketPath?: unknown;
+    servername?: unknown;
+    lookup?: unknown;
+  };
+  return (
+    options.host === "127.0.0.1" &&
+    Number(options.port) === 55432 &&
+    options.path === undefined &&
+    options.socketPath === undefined &&
+    options.servername === undefined &&
+    options.lookup === undefined
+  );
+}
+
 function matchesAttestedIdentity(
   identity: {
     database_name?: unknown;
@@ -164,6 +190,26 @@ describe("Performance retention native guard controls", () => {
     expect(() => guardedTargetUrl(`${valid}?sslmode=require`)).toThrow(
       "identity is invalid",
     );
+  });
+
+  it("allows only the literal PostgreSQL TCP target and rejects HTTP, TLS, and socket alternatives", () => {
+    expect(isAllowedPostgresSocketConnect([55432, "127.0.0.1"])).toBe(true);
+    expect(
+      isAllowedPostgresSocketConnect([{ host: "127.0.0.1", port: 55432 }]),
+    ).toBe(true);
+    expect(isAllowedPostgresSocketConnect([443, "example.com"])).toBe(false);
+    expect(isAllowedPostgresSocketConnect([443, "127.0.0.1"])).toBe(false);
+    expect(
+      isAllowedPostgresSocketConnect([
+        { host: "127.0.0.1", port: 55432, servername: "db.example.test" },
+      ]),
+    ).toBe(false);
+    expect(
+      isAllowedPostgresSocketConnect(["/var/run/postgresql/.s.PGSQL.5432"]),
+    ).toBe(false);
+    expect(
+      isAllowedPostgresSocketConnect([{ host: "localhost", port: 55432 }]),
+    ).toBe(false);
   });
 
   it("requires exact session roles, raw address, and postmaster identity", () => {
@@ -231,9 +277,15 @@ describe.skipIf(!nativeUrl)(
     let previousFetchDescriptor: PropertyDescriptor | undefined;
     let previousScopes: string | undefined;
     let previousToken: string | undefined;
+    let previousSocketConnectDescriptor: PropertyDescriptor | undefined;
     let outboundFetchAttempts = 0;
+    let blockedSocketAttempts = 0;
     let schemaCreated = false;
     let workDeadline = 0;
+    let activeControlDeadline = 0;
+    let cleanupDeadline = 0;
+    let cleanupMode = false;
+    let canonicalMigrations: Record<string, string> = {};
     const runTag = randomUUID().replaceAll("-", "").slice(0, 12);
     const schema = `performance_retention_clock_${randomUUID().replaceAll("-", "")}`;
     const adminApplication = `perf-retention-admin-${runTag}`;
@@ -242,13 +294,92 @@ describe.skipIf(!nativeUrl)(
     const serviceApplication = `perf-retention-service-${runTag}`;
     const activeReleases = new Set<() => void>();
     const activePromises = new Set<Promise<unknown>>();
+    const ownedServicePids = new Map<number, string>();
     const observedServicePids = new Map<
       number,
       { backendStart: string; query: string; blockingPids: number[] }
     >();
 
     function remainingWork() {
-      return Math.max(0, workDeadline - Date.now());
+      const deadline =
+        activeControlDeadline > 0
+          ? Math.min(workDeadline, activeControlDeadline)
+          : workDeadline;
+      return Math.max(0, deadline - Date.now());
+    }
+
+    function remainingCleanup() {
+      return Math.max(0, cleanupDeadline - Date.now());
+    }
+
+    function assertSqlDispatch(label: string) {
+      const remaining = cleanupMode ? remainingCleanup() : remainingWork();
+      if (remaining <= 0 || (cleanupMode && remaining < 10_000))
+        throw new Error(`${label} dispatched outside its absolute deadline`);
+    }
+
+    function guardedPostgresClient(
+      client: ReturnType<typeof postgres>,
+    ): ReturnType<typeof postgres> {
+      return new Proxy(client, {
+        apply(target, _thisArg, args) {
+          assertSqlDispatch("Retention fixture SQL");
+          return Reflect.apply(target, target, args);
+        },
+        get(target, property) {
+          const value = Reflect.get(target, property, target);
+          if (property === "unsafe")
+            return (...args: unknown[]) => {
+              assertSqlDispatch("Retention fixture SQL");
+              return Reflect.apply(value, target, args);
+            };
+          if (property === "begin")
+            return (...args: unknown[]) => {
+              assertSqlDispatch("Retention fixture transaction");
+              const callbackIndex = args.findIndex(
+                (argument) => typeof argument === "function",
+              );
+              if (callbackIndex < 0) return Reflect.apply(value, target, args);
+              const callback = args[callbackIndex] as (
+                transaction: ReturnType<typeof postgres>,
+              ) => unknown;
+              const wrappedArgs = [...args];
+              wrappedArgs[callbackIndex] = (
+                transaction: ReturnType<typeof postgres>,
+              ) => callback(guardedPostgresClient(transaction));
+              return Reflect.apply(value, target, wrappedArgs);
+            };
+          if (property === "end")
+            return (...args: unknown[]) => {
+              if (!cleanupMode || remainingCleanup() < 5_000)
+                throw new Error(
+                  "Retention client close exceeded cleanup reserve",
+                );
+              return Reflect.apply(value, target, args);
+            };
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      }) as ReturnType<typeof postgres>;
+    }
+
+    function guardQueryBuilder<T>(builder: T): T {
+      if (
+        (typeof builder !== "object" && typeof builder !== "function") ||
+        builder === null
+      )
+        return builder;
+      return new Proxy(builder, {
+        get(target, property) {
+          const value = Reflect.get(target, property, target);
+          if (typeof value !== "function") return value;
+          return (...args: unknown[]) => {
+            assertSqlDispatch("Performance AppTx query builder");
+            const result = Reflect.apply(value, target, args);
+            if (property === "then" || property === "execute") return result;
+            return guardQueryBuilder(result);
+          };
+        },
+      });
     }
 
     function track<T>(promise: Promise<T>): Promise<T> {
@@ -258,29 +389,6 @@ describe.skipIf(!nativeUrl)(
         () => activePromises.delete(promise),
       );
       return promise;
-    }
-
-    async function within<T>(
-      promise: Promise<T>,
-      label: string,
-      capMs: number,
-      deadline = Date.now() + capMs,
-    ) {
-      const allowance = Math.min(capMs, deadline - Date.now());
-      if (allowance <= 0)
-        throw new Error(`${label} has no remaining bounded time`);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      return Promise.race([
-        promise,
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(
-            () => reject(new Error(`${label} exceeded ${allowance}ms`)),
-            allowance,
-          );
-        }),
-      ]).finally(() => {
-        if (timer) clearTimeout(timer);
-      });
     }
 
     function gate() {
@@ -298,16 +406,223 @@ describe.skipIf(!nativeUrl)(
     }
 
     function latch<T = void>() {
-      let resolve!: (value: T | PromiseLike<T>) => void;
-      const promise = new Promise<T>((done) => (resolve = done));
-      return { promise, resolve };
+      let settled = false;
+      let value: T | undefined;
+      let failure: unknown;
+      return {
+        resolve(next: T) {
+          settled = true;
+          value = next;
+        },
+        reject(error: unknown) {
+          settled = true;
+          failure = error;
+        },
+        state() {
+          return { settled, value, failure };
+        },
+      };
+    }
+
+    async function waitForLatch<T>(
+      signal: ReturnType<typeof latch<T>>,
+      label: string,
+      timeoutMs = 5_000,
+    ) {
+      const deadline = Math.min(Date.now() + timeoutMs, workDeadline);
+      while (!signal.state().settled && Date.now() < deadline) {
+        assertWorkRemaining(label);
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      const state = signal.state();
+      if (!state.settled)
+        throw new Error(`${label} was not observed before its deadline`);
+      if (state.failure) throw state.failure;
+      return state.value as T;
+    }
+
+    function beginCleanupReserve() {
+      if (cleanupDeadline === 0) cleanupDeadline = Date.now() + 20_000;
+    }
+
+    async function drainOwnedControl() {
+      if (!activeReleases.size && !activePromises.size) return;
+      beginCleanupReserve();
+      const previousMode = cleanupMode;
+      cleanupMode = true;
+      try {
+        await cancelOwnedServiceBackends();
+        for (const release of [...activeReleases]) release();
+        if (activePromises.size) await Promise.allSettled([...activePromises]);
+      } finally {
+        cleanupMode = previousMode;
+      }
     }
 
     function guardedUrl() {
       return guardedTargetUrl(nativeUrl);
     }
 
+    async function verifyReviewedInputsBeforeDdl() {
+      const projectRoot = fileURLToPath(
+        new URL("../../../../../../", import.meta.url),
+      );
+      const expected = {
+        sourceCommit:
+          process.env
+            .SLOWLANE_PERFORMANCE_RETENTION_CLOCK_EXPECTED_SOURCE_COMMIT,
+        repositorySha256:
+          process.env
+            .SLOWLANE_PERFORMANCE_RETENTION_CLOCK_EXPECTED_REPOSITORY_SHA256,
+        fixtureSha256:
+          process.env
+            .SLOWLANE_PERFORMANCE_RETENTION_CLOCK_EXPECTED_FIXTURE_SHA256,
+        packageSha256:
+          process.env
+            .SLOWLANE_PERFORMANCE_RETENTION_CLOCK_EXPECTED_PACKAGE_SHA256,
+        lockfileSha256:
+          process.env
+            .SLOWLANE_PERFORMANCE_RETENTION_CLOCK_EXPECTED_LOCKFILE_SHA256,
+        nodeVersion:
+          process.env
+            .SLOWLANE_PERFORMANCE_RETENTION_CLOCK_EXPECTED_NODE_VERSION,
+        nodeSha256:
+          process.env.SLOWLANE_PERFORMANCE_RETENTION_CLOCK_EXPECTED_NODE_SHA256,
+        pnpmVersion:
+          process.env
+            .SLOWLANE_PERFORMANCE_RETENTION_CLOCK_EXPECTED_PNPM_VERSION,
+        pnpmSha256:
+          process.env.SLOWLANE_PERFORMANCE_RETENTION_CLOCK_EXPECTED_PNPM_SHA256,
+      };
+      if (Object.values(expected).some((value) => !value))
+        throw new Error(
+          "Root-reviewed retention source and tool pins are required before DDL",
+        );
+      const actualCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+        cwd: projectRoot,
+        encoding: "utf8",
+        timeout: 3_000,
+      }).trim();
+      const actualParent = execFileSync("git", ["rev-parse", "HEAD^"], {
+        cwd: projectRoot,
+        encoding: "utf8",
+        timeout: 3_000,
+      }).trim();
+      const dirty = execFileSync("git", ["status", "--porcelain"], {
+        cwd: projectRoot,
+        encoding: "utf8",
+        timeout: 3_000,
+      }).trim();
+      const changedPaths = execFileSync(
+        "git",
+        ["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"],
+        { cwd: projectRoot, encoding: "utf8", timeout: 3_000 },
+      )
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .sort();
+      const allowedPaths = [
+        "apps/web/src/modules/performance/infrastructure/repository.ts",
+        "apps/web/src/modules/performance/infrastructure/retention-lease-clock.postgres.integration.test.ts",
+      ].sort();
+      if (
+        actualCommit !== expected.sourceCommit ||
+        actualParent !== "ac1558cb6b719d10456dd40682667d4172ccbe1e" ||
+        dirty ||
+        changedPaths.join("\n") !== allowedPaths.join("\n")
+      )
+        throw new Error(
+          "Retention source commit or allowlist differs from root review",
+        );
+
+      const repositoryBytes = await readFile(
+        new URL("./repository.ts", import.meta.url),
+      );
+      const fixtureBytes = await readFile(fileURLToPath(import.meta.url));
+      const packageBytes = await readFile(
+        new URL("../../../../package.json", import.meta.url),
+      );
+      const lockfileBytes = await readFile(
+        new URL("../../../../../../pnpm-lock.yaml", import.meta.url),
+      );
+      const nodeBytes = await readFile(process.execPath);
+      const pnpmPath = execFileSync("which", ["pnpm"], {
+        encoding: "utf8",
+        timeout: 3_000,
+      }).trim();
+      const pnpmBytes = await readFile(pnpmPath);
+      const pnpmVersion = execFileSync("pnpm", ["--version"], {
+        encoding: "utf8",
+        timeout: 3_000,
+      }).trim();
+      const digest = (bytes: Buffer) =>
+        createHash("sha256").update(bytes).digest("hex");
+      if (
+        digest(repositoryBytes) !== expected.repositorySha256 ||
+        digest(fixtureBytes) !== expected.fixtureSha256 ||
+        digest(packageBytes) !== expected.packageSha256 ||
+        digest(lockfileBytes) !== expected.lockfileSha256 ||
+        process.version !== expected.nodeVersion ||
+        digest(nodeBytes) !== expected.nodeSha256 ||
+        pnpmVersion !== expected.pnpmVersion ||
+        digest(pnpmBytes) !== expected.pnpmSha256
+      )
+        throw new Error(
+          "Retention reviewed source, dependency, or tool identity changed",
+        );
+
+      canonicalMigrations = {};
+      for (const [name, expectedHash] of Object.entries(migrationHashes)) {
+        const canonical = await readFile(
+          new URL(`../../../../drizzle/${name}`, import.meta.url),
+          "utf8",
+        );
+        if (
+          createHash("sha256").update(canonical).digest("hex") !== expectedHash
+        )
+          throw new Error(`Canonical fixture migration changed: ${name}`);
+        canonicalMigrations[name] = canonical;
+      }
+    }
+
+    function installSocketGuard() {
+      previousSocketConnectDescriptor = Object.getOwnPropertyDescriptor(
+        net.Socket.prototype,
+        "connect",
+      );
+      const originalConnect = previousSocketConnectDescriptor?.value as
+        | typeof net.Socket.prototype.connect
+        | undefined;
+      if (
+        !previousSocketConnectDescriptor ||
+        typeof originalConnect !== "function"
+      )
+        throw new Error("Node socket connect descriptor is unavailable");
+      const guardedConnect = function (
+        this: net.Socket,
+        ...args: Parameters<typeof net.Socket.prototype.connect>
+      ) {
+        if (
+          this instanceof tls.TLSSocket ||
+          !isAllowedPostgresSocketConnect(args)
+        ) {
+          blockedSocketAttempts += 1;
+          throw new Error(
+            "Retention fixture blocked a non-target network socket",
+          );
+        }
+        return Reflect.apply(originalConnect, this, args);
+      } as typeof net.Socket.prototype.connect;
+      Object.defineProperty(net.Socket.prototype, "connect", {
+        ...previousSocketConnectDescriptor,
+        value: guardedConnect,
+      });
+    }
+
     beforeAll(async () => {
+      workDeadline = Date.now() + 240_000;
+      cleanupDeadline = 0;
       previousDb = retentionClockDbRef.current;
       previousFetchDescriptor = Object.getOwnPropertyDescriptor(
         globalThis,
@@ -321,6 +636,8 @@ describe.skipIf(!nativeUrl)(
           "Unexpected outbound request in Performance retention clock test",
         );
       }) as typeof fetch;
+      installSocketGuard();
+      await verifyReviewedInputsBeforeDdl();
       const url = guardedUrl();
       const expectedOid = Number(
         process.env.SLOWLANE_PERFORMANCE_RETENTION_CLOCK_EXPECTED_DATABASE_OID,
@@ -347,16 +664,18 @@ describe.skipIf(!nativeUrl)(
           "Performance retention target attestation is incomplete",
         );
 
-      admin = postgres(url.toString(), {
-        max: 1,
-        prepare: false,
-        connect_timeout: 10,
-        connection: {
-          application_name: adminApplication,
-          statement_timeout: 10_000,
-          lock_timeout: 5_000,
-        },
-      });
+      admin = guardedPostgresClient(
+        postgres(url.toString(), {
+          max: 1,
+          prepare: false,
+          connect_timeout: 10,
+          connection: {
+            application_name: adminApplication,
+            statement_timeout: 10_000,
+            lock_timeout: 5_000,
+          },
+        }),
+      );
       const [identity] = await admin`
         select current_database() as database_name,
                session_user as session_role,
@@ -381,41 +700,39 @@ describe.skipIf(!nativeUrl)(
 
       await admin.unsafe(`create schema "${schema}"`);
       schemaCreated = true;
-      fixture = postgres(url.toString(), {
-        max: 8,
-        prepare: false,
-        connect_timeout: 10,
-        connection: {
-          application_name: fixtureApplication,
-          search_path: `"${schema}",public`,
-          statement_timeout: 10_000,
-          lock_timeout: 5_000,
-          idle_in_transaction_session_timeout: 20_000,
-        },
-      });
-      observer = postgres(url.toString(), {
-        max: 2,
-        prepare: false,
-        connect_timeout: 10,
-        connection: {
-          application_name: observerApplication,
-          statement_timeout: 10_000,
-          lock_timeout: 5_000,
-        },
-      });
-      const migrationNames = Object.keys(migrationHashes);
+      fixture = guardedPostgresClient(
+        postgres(url.toString(), {
+          max: 8,
+          prepare: false,
+          connect_timeout: 10,
+          connection: {
+            application_name: fixtureApplication,
+            search_path: `"${schema}",public`,
+            statement_timeout: 10_000,
+            lock_timeout: 5_000,
+            idle_in_transaction_session_timeout: 20_000,
+          },
+        }),
+      );
+      observer = guardedPostgresClient(
+        postgres(url.toString(), {
+          max: 2,
+          prepare: false,
+          connect_timeout: 10,
+          connection: {
+            application_name: observerApplication,
+            statement_timeout: 10_000,
+            lock_timeout: 5_000,
+          },
+        }),
+      );
+      const migrationNames = Object.keys(canonicalMigrations);
       for (const name of migrationNames) {
-        const canonical = await readFile(
-          fileURLToPath(
-            new URL(`../../../../drizzle/${name}`, import.meta.url),
-          ),
-          "utf8",
-        );
-        if (
-          createHash("sha256").update(canonical).digest("hex") !==
-          migrationHashes[name]
-        )
-          throw new Error(`Canonical fixture migration changed: ${name}`);
+        const canonical = canonicalMigrations[name];
+        if (canonical === undefined)
+          throw new Error(
+            `Canonical migration was not pinned before DDL: ${name}`,
+          );
         const adapted = canonical
           .replaceAll('"public".', `"${schema}".`)
           .replaceAll(/\bpublic\./g, `"${schema}".`);
@@ -443,10 +760,56 @@ describe.skipIf(!nativeUrl)(
           if (property === "transaction")
             return (callback: (tx: AppTx) => Promise<unknown>) =>
               target.transaction(async (tx) => {
-                await tx.execute(
+                const guardedTx = new Proxy(tx, {
+                  get(transaction, member) {
+                    const value = Reflect.get(transaction, member, transaction);
+                    if (member === "execute")
+                      return (...args: unknown[]) => {
+                        assertSqlDispatch("Performance AppTx SQL");
+                        return Reflect.apply(value, transaction, args);
+                      };
+                    if (
+                      ["select", "insert", "update", "delete"].includes(
+                        String(member),
+                      )
+                    )
+                      return (...args: unknown[]) => {
+                        assertSqlDispatch("Performance AppTx query builder");
+                        return guardQueryBuilder(
+                          Reflect.apply(value, transaction, args),
+                        );
+                      };
+                    return value;
+                  },
+                }) as AppTx;
+                const identityResult = await guardedTx.execute(
+                  drizzleSql.raw(
+                    "select a.pid::int as pid,a.backend_start::text as backend_start from pg_stat_activity a where a.pid=pg_backend_pid()",
+                  ),
+                );
+                const identityRows = Array.isArray(identityResult)
+                  ? (identityResult as Array<{
+                      pid: number;
+                      backend_start: string;
+                    }>)
+                  : (
+                      identityResult as {
+                        rows?: Array<{ pid: number; backend_start: string }>;
+                      }
+                    ).rows;
+                const identity = identityRows?.[0];
+                if (!identity || !Number.isSafeInteger(Number(identity.pid)))
+                  throw new Error(
+                    "Retention service backend ownership probe failed",
+                  );
+                ownedServicePids.set(
+                  Number(identity.pid),
+                  String(identity.backend_start),
+                );
+                await guardedTx.execute(
                   drizzleSql.raw(`SET LOCAL search_path TO "${schema}",public`),
                 );
-                return callback(tx as AppTx);
+                return callback(guardedTx);
               });
           return Reflect.get(target, property, target);
         },
@@ -455,76 +818,90 @@ describe.skipIf(!nativeUrl)(
       process.env.INTERNAL_JOB_SCOPES = "performance.jobs.run";
       process.env.INTERNAL_JOB_TOKEN =
         "synthetic-performance-retention-clock-service-token-20261026";
-      workDeadline = Date.now() + 240_000;
     }, 30_000);
 
     afterAll(async () => {
-      const cleanupDeadline = Date.now() + 20_000;
+      beginCleanupReserve();
+      cleanupMode = true;
       let cleanupFailure: unknown;
       try {
         expect(outboundFetchAttempts).toBe(0);
+        expect(blockedSocketAttempts).toBe(0);
       } catch (error) {
         cleanupFailure = error;
       }
       const cleanupStep = async (
         label: string,
+        minimumAllowanceMs: number,
         dispatch: () => Promise<unknown>,
       ) => {
-        const remaining = cleanupDeadline - Date.now();
-        if (remaining <= 0) {
+        const remaining = remainingCleanup();
+        if (remaining < minimumAllowanceMs) {
           cleanupFailure ??= new Error(
             `${label} skipped after cleanup deadline`,
           );
-          return;
+          return false;
         }
         try {
-          await within(dispatch(), label, remaining, cleanupDeadline);
+          await dispatch();
+          return true;
         } catch (error) {
           cleanupFailure ??= error;
+          return false;
         }
       };
       try {
-        for (const [pid, observed] of observedServicePids) {
-          if (Date.now() >= cleanupDeadline) break;
-          await cleanupStep(`cancelling owned retention backend ${pid}`, () =>
-            cancelObservedBackend(pid, observed),
+        const cancellationComplete = await cleanupStep(
+          "cancelling owned retention backends",
+          10_000,
+          () => cancelOwnedServiceBackends(),
+        );
+        if (!cancellationComplete)
+          cleanupFailure ??= new Error(
+            "Owned retention backends did not settle; target preserved",
           );
+        if (cancellationComplete) {
+          for (const release of [...activeReleases]) release();
+          if (activePromises.size)
+            await cleanupStep(
+              "draining owned retention transactions",
+              1,
+              async () => {
+                await Promise.allSettled([...activePromises]);
+              },
+            );
+          retentionClockDbRef.current = previousDb ?? null;
+          if (previousScopes === undefined)
+            delete process.env.INTERNAL_JOB_SCOPES;
+          else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+          if (previousToken === undefined)
+            delete process.env.INTERNAL_JOB_TOKEN;
+          else process.env.INTERNAL_JOB_TOKEN = previousToken;
+          const serviceToClose = serviceClient;
+          if (serviceToClose)
+            await cleanupStep("closing retention service client", 5_000, () =>
+              serviceToClose.end({ timeout: 5 }),
+            );
+          const fixtureToClose = fixture;
+          if (fixtureToClose)
+            await cleanupStep("closing retention fixture client", 5_000, () =>
+              fixtureToClose.end({ timeout: 5 }),
+            );
+          const observerToClose = observer;
+          if (observerToClose)
+            await cleanupStep("closing retention observer client", 5_000, () =>
+              observerToClose.end({ timeout: 5 }),
+            );
+          const adminToClose = admin;
+          if (adminToClose && schemaCreated)
+            await cleanupStep("dropping owned retention schema", 10_000, () =>
+              adminToClose.unsafe(`drop schema if exists "${schema}" cascade`),
+            );
+          if (adminToClose)
+            await cleanupStep("closing retention admin client", 5_000, () =>
+              adminToClose.end({ timeout: 5 }),
+            );
         }
-        for (const release of [...activeReleases]) release();
-        if (activePromises.size)
-          await cleanupStep("draining owned retention transactions", () =>
-            Promise.allSettled([...activePromises]),
-          );
-        retentionClockDbRef.current = previousDb ?? null;
-        if (previousScopes === undefined)
-          delete process.env.INTERNAL_JOB_SCOPES;
-        else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-        if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
-        else process.env.INTERNAL_JOB_TOKEN = previousToken;
-        const serviceToClose = serviceClient;
-        if (serviceToClose)
-          await cleanupStep("closing retention service client", () =>
-            serviceToClose.end({ timeout: 5 }),
-          );
-        const fixtureToClose = fixture;
-        if (fixtureToClose)
-          await cleanupStep("closing retention fixture client", () =>
-            fixtureToClose.end({ timeout: 5 }),
-          );
-        const observerToClose = observer;
-        if (observerToClose)
-          await cleanupStep("closing retention observer client", () =>
-            observerToClose.end({ timeout: 5 }),
-          );
-        const adminToClose = admin;
-        if (adminToClose && schemaCreated)
-          await cleanupStep("dropping owned retention schema", () =>
-            adminToClose.unsafe(`drop schema if exists "${schema}" cascade`),
-          );
-        if (adminToClose)
-          await cleanupStep("closing retention admin client", () =>
-            adminToClose.end({ timeout: 5 }),
-          );
       } finally {
         try {
           retentionClockDbRef.current = previousDb ?? null;
@@ -535,9 +912,22 @@ describe.skipIf(!nativeUrl)(
             delete process.env.INTERNAL_JOB_TOKEN;
           else process.env.INTERNAL_JOB_TOKEN = previousToken;
         } finally {
-          if (previousFetchDescriptor)
-            Object.defineProperty(globalThis, "fetch", previousFetchDescriptor);
-          else Reflect.deleteProperty(globalThis, "fetch");
+          try {
+            if (previousFetchDescriptor)
+              Object.defineProperty(
+                globalThis,
+                "fetch",
+                previousFetchDescriptor,
+              );
+            else Reflect.deleteProperty(globalThis, "fetch");
+          } finally {
+            if (previousSocketConnectDescriptor)
+              Object.defineProperty(
+                net.Socket.prototype,
+                "connect",
+                previousSocketConnectDescriptor,
+              );
+          }
         }
       }
       if (cleanupFailure)
@@ -583,12 +973,31 @@ describe.skipIf(!nativeUrl)(
             throw new Error(
               `Performance retention work budget expired before ${name}`,
             );
-          return within(
-            Promise.resolve().then(run),
-            name,
-            allowance,
-            workDeadline,
-          );
+          const workEnd = Math.min(Date.now() + allowance, workDeadline);
+          const previousControlDeadline = activeControlDeadline;
+          activeControlDeadline = workEnd;
+          let primaryFailure: unknown;
+          let hasPrimaryFailure = false;
+          let result: unknown;
+          try {
+            result = await run();
+            if (Date.now() > workEnd)
+              throw new Error(`${name} exceeded its absolute work allowance`);
+          } catch (error) {
+            primaryFailure = error;
+            hasPrimaryFailure = true;
+          }
+          let cleanupFailure: unknown;
+          try {
+            await drainOwnedControl();
+          } catch (error) {
+            cleanupFailure = error;
+          } finally {
+            activeControlDeadline = previousControlDeadline;
+          }
+          if (hasPrimaryFailure) throw primaryFailure;
+          if (cleanupFailure !== undefined) throw cleanupFailure;
+          return result;
         },
         capMs,
       );
@@ -598,9 +1007,11 @@ describe.skipIf(!nativeUrl)(
       const sql = requiredFixture();
       const ownerId = randomUUID();
       const workspaceId = randomUUID();
-      await sql`insert into users(id,email) values(${ownerId},${`retention-${label}-${ownerId}@fixture.invalid`})`;
-      await sql`insert into identity_workspaces(id,name,owner_user_id) values(${workspaceId},${`Retention ${label}`},${ownerId})`;
-      await sql`insert into identity_memberships(workspace_id,user_id) values(${workspaceId},${ownerId})`;
+      await sql.begin(async (tx) => {
+        await tx`insert into users(id,email) values(${ownerId},${`retention-${label}-${ownerId}@fixture.invalid`})`;
+        await tx`insert into identity_workspaces(id,name,owner_user_id) values(${workspaceId},${`Retention ${label}`},${ownerId})`;
+        await tx`insert into identity_memberships(workspace_id,user_id) values(${workspaceId},${ownerId})`;
+      });
       return { workspaceId, ownerId };
     }
 
@@ -690,7 +1101,11 @@ describe.skipIf(!nativeUrl)(
 
     async function waitForLockWait(queryFragment: string, timeoutMs = 5_000) {
       const connection = requiredAdmin();
-      const deadline = Math.min(Date.now() + timeoutMs, workDeadline);
+      const deadline = Math.min(
+        Date.now() + timeoutMs,
+        workDeadline,
+        activeControlDeadline || workDeadline,
+      );
       while (Date.now() < deadline) {
         const [activity] = await connection`
           select a.pid::int as pid,
@@ -709,6 +1124,8 @@ describe.skipIf(!nativeUrl)(
           const pid = Number(activity.pid);
           if (!Number.isSafeInteger(pid) || pid <= 0)
             throw new Error("Observed retention service PID was invalid");
+          if (ownedServicePids.get(pid) !== String(activity.backend_start))
+            throw new Error("Retention waiter PID was not owned by this AppTx");
           const apps = activity.blocking_apps as string[];
           if (!apps.includes(fixtureApplication))
             throw new Error(
@@ -732,7 +1149,11 @@ describe.skipIf(!nativeUrl)(
     }
 
     async function waitForDatabaseTime(target: Date, timeoutMs: number) {
-      const deadline = Math.min(Date.now() + timeoutMs, workDeadline);
+      const deadline = Math.min(
+        Date.now() + timeoutMs,
+        workDeadline,
+        activeControlDeadline || workDeadline,
+      );
       let observed = await databaseClock();
       while (observed <= target && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 75));
@@ -749,6 +1170,7 @@ describe.skipIf(!nativeUrl)(
     ) {
       if (
         observed.blockingPids.length === 0 ||
+        ownedServicePids.get(pid) !== observed.backendStart ||
         !observed.query
           .toLowerCase()
           .includes("delete from performance_request_keys")
@@ -776,6 +1198,57 @@ describe.skipIf(!nativeUrl)(
       return row?.cancelled === true;
     }
 
+    async function cancelOwnedServiceBackends() {
+      const connection = requiredAdmin();
+      for (const [pid, backendStart] of ownedServicePids) {
+        if (cleanupMode && remainingCleanup() < 10_000) return;
+        const [activity] = await connection`
+          select a.pid::int as pid,a.backend_start::text as backend_start,a.query,
+                 a.wait_event_type,pg_blocking_pids(a.pid) as blocking_pids,
+                 coalesce(array_agg(b.application_name) filter (where b.application_name is not null), '{}') as blocking_apps
+          from pg_stat_activity a
+          left join pg_stat_activity b on b.pid=any(pg_blocking_pids(a.pid))
+          where a.pid=${pid} and a.backend_start::text=${backendStart}
+            and a.datname=current_database() and a.usename='slowlane_test'
+            and a.application_name=${serviceApplication} and a.state='active'
+          group by a.pid,a.backend_start,a.query,a.wait_event_type
+          limit 1`;
+        if (!activity) continue;
+        const blockingPids = (activity.blocking_pids as number[]).map(Number);
+        if (
+          activity.wait_event_type === "Lock" &&
+          !(activity.blocking_apps as string[]).includes(fixtureApplication)
+        )
+          throw new Error(
+            `Retention AppTx ${pid} waits on an unowned blocker; preserving the target`,
+          );
+        const observed = {
+          backendStart: String(activity.backend_start),
+          query: String(activity.query),
+          blockingPids,
+        };
+        observedServicePids.set(pid, observed);
+        if (cleanupMode && remainingCleanup() < 10_000) return;
+        const [cancelled] = await connection`
+          select pg_cancel_backend(a.pid) as cancelled
+          from pg_stat_activity a
+          where a.pid=${pid} and a.backend_start::text=${observed.backendStart}
+            and a.datname=current_database() and a.usename='slowlane_test'
+            and a.application_name=${serviceApplication} and a.state='active'
+            and a.query=${observed.query}
+            and (a.wait_event_type is distinct from 'Lock' or exists (
+              select 1 from pg_stat_activity b
+              where b.pid=any(pg_blocking_pids(a.pid))
+                and b.datname=current_database() and b.usename='slowlane_test'
+                and b.application_name=${fixtureApplication}
+            ))`;
+        if (cancelled && cancelled.cancelled !== true)
+          throw new Error(
+            `Unable to cancel owned retention AppTx ${pid}; preserving the target`,
+          );
+      }
+    }
+
     async function seedMutationFamily(workspaceId: string, ownerId: string) {
       const sql = requiredFixture();
       const sourceId = randomUUID();
@@ -799,10 +1272,13 @@ describe.skipIf(!nativeUrl)(
       const oldDecisionId = randomUUID();
       const oldOutboxId = randomUUID();
       const oldMetricId = randomUUID();
+      const protectedOldMetricId = randomUUID();
       const currentMetricId = randomUUID();
       const oldMetricHeadKey = `old-${randomUUID()}`;
+      const protectedOldMetricHeadKey = `protected-old-${randomUUID()}`;
       const currentMetricHeadKey = `current-${randomUUID()}`;
       const oldCoverageId = randomUUID();
+      const protectedCoverageId = randomUUID();
       const oldSyncRunId = randomUUID();
       const oldConsentGeneration = 991;
       const oldRetentionJobId = randomUUID();
@@ -854,14 +1330,17 @@ describe.skipIf(!nativeUrl)(
 
       await sql`insert into performance_metric_revisions(id,workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,value,amount_minor,currency,dimensions,provider_as_of)
         values(${oldMetricId},${workspaceId},${sourceId},${oldMetricHeadKey},'old-r1',1,${"7".repeat(64)},'views','views-v1',clock_timestamp()-interval '376 days',clock_timestamp()-interval '375 days','interval',10,null,null,'{}'::jsonb,clock_timestamp()-interval '375 days'),
+              (${protectedOldMetricId},${workspaceId},${sourceId},${protectedOldMetricHeadKey},'protected-old-r1',1,${"6".repeat(64)},'clicks','clicks-v1',clock_timestamp()-interval '376 days',clock_timestamp()-interval '375 days','interval',15,null,null,'{}'::jsonb,clock_timestamp()-interval '375 days'),
               (${currentMetricId},${workspaceId},${sourceId},${currentMetricHeadKey},'current-r1',1,${"8".repeat(64)},'impressions','impressions-v1',clock_timestamp()-interval '2 days',clock_timestamp()-interval '1 day','interval',20,null,null,'{}'::jsonb,clock_timestamp()-interval '1 day')`;
       await sql`insert into performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order)
         values(${workspaceId},${sourceId},${oldMetricHeadKey},${oldMetricId},1),
+              (${workspaceId},${sourceId},${protectedOldMetricHeadKey},${protectedOldMetricId},1),
               (${workspaceId},${sourceId},${currentMetricHeadKey},${currentMetricId},1)`;
       await sql`insert into performance_learnings(id,workspace_id,canonical_query,policy_version,evidence_revision_ids,evidence_hash,numerator,denominator,status)
-        values(${protectedLearningId},${workspaceId},'{}'::jsonb,'retention-fixture',${sql.array([currentMetricId])}::uuid[],${"9".repeat(64)},1,2,'ready')`;
+        values(${protectedLearningId},${workspaceId},'{}'::jsonb,'retention-fixture',${sql.array([currentMetricId, protectedOldMetricId])}::uuid[],${"9".repeat(64)},1,2,'ready')`;
       await sql`insert into performance_coverage_segments(id,workspace_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,revision_epoch,verified_at,complete)
-        values(${oldCoverageId},${workspaceId},${sourceId},'subscribers','subscribers-v1',${"a".repeat(64)},clock_timestamp()-interval '501 days',clock_timestamp()-interval '500 days',1,clock_timestamp()-interval '500 days',true)`;
+        values(${oldCoverageId},${workspaceId},${sourceId},'subscribers','subscribers-v1',${"a".repeat(64)},clock_timestamp()-interval '501 days',clock_timestamp()-interval '500 days',1,clock_timestamp()-interval '500 days',true),
+              (${protectedCoverageId},${workspaceId},${sourceId},'clicks','clicks-v1',${"b".repeat(64)},clock_timestamp()-interval '376 days',clock_timestamp()-interval '375 days',1,clock_timestamp()-interval '375 days',true)`;
 
       await sql`insert into performance_sync_runs(id,workspace_id,source_id,request_key,initiator_user_id,range_start,range_end,status,attempt,lease_fence,fetch_generation,created_at,updated_at)
         values(${oldSyncRunId},${workspaceId},${sourceId},${`sync-${oldSyncRunId}`},${ownerId},clock_timestamp()-interval '401 days',clock_timestamp()-interval '400 days','succeeded',1,1,1,clock_timestamp()-interval '400 days',clock_timestamp()-interval '400 days')`;
@@ -891,8 +1370,10 @@ describe.skipIf(!nativeUrl)(
         oldDecisionId,
         oldOutboxId,
         oldMetricId,
+        protectedOldMetricId,
         currentMetricId,
         oldCoverageId,
+        protectedCoverageId,
         oldSyncRunId,
         oldRetentionJobId,
         clickNamespace,
@@ -927,30 +1408,33 @@ describe.skipIf(!nativeUrl)(
         expect(before.performance_conversion_adjustments).toHaveLength(1);
         expect(before.performance_decisions).toHaveLength(1);
         expect(before.performance_learnings).toHaveLength(3);
-        expect(before.performance_metric_revisions).toHaveLength(2);
+        expect(before.performance_metric_revisions).toHaveLength(3);
         expect(before.performance_request_keys).toHaveLength(1);
 
         const acquired = latch<number>();
         const hold = gate();
         const blocker = track(
-          sql.begin(async (tx) => {
-            await tx`set local idle_in_transaction_session_timeout='90s'`;
-            const [backend] = await tx`select pg_backend_pid()::int as pid`;
-            await tx`select id from performance_request_keys
+          sql
+            .begin(async (tx) => {
+              await tx`set local idle_in_transaction_session_timeout='90s'`;
+              const [backend] = await tx`select pg_backend_pid()::int as pid`;
+              await tx`select idempotency_key from performance_request_keys
               where workspace_id=${workspace.workspaceId}
                 and actor_id=${workspace.ownerId}
                 and operation='retention-test'
                 and idempotency_key=${`request-${workspace.workspaceId}`}
               for update`;
-            acquired.resolve(Number(backend.pid));
-            await hold.promise;
-          }),
+              acquired.resolve(Number(backend.pid));
+              await hold.promise;
+            })
+            .catch((error: unknown) => {
+              acquired.reject(error);
+              throw error;
+            }),
         );
-        const blockerPid = await within(
-          acquired.promise,
+        const blockerPid = await waitForLatch(
+          acquired,
           "acquiring unchanged request-key blocker",
-          5_000,
-          workDeadline,
         );
         // The grant is after this pre-call database observation and before the
         // blocked DELETE. Therefore C_blocked < C_before+60 proves it is live at
@@ -987,19 +1471,9 @@ describe.skipIf(!nativeUrl)(
           await waitForDatabaseTime(conservativeExpiryBound, 75_000);
         } finally {
           hold.release();
-          await within(
-            blocker,
-            "releasing unchanged request-key blocker",
-            5_000,
-            workDeadline,
-          );
+          await blocker;
         }
-        const outcome = await within(
-          pending,
-          "settling expired retention sweep",
-          10_000,
-          workDeadline,
-        );
+        const outcome = await pending;
         expect("error" in outcome).toBe(true);
         if ("error" in outcome)
           expect(outcome.error).toMatchObject({
@@ -1063,10 +1537,16 @@ describe.skipIf(!nativeUrl)(
           await sql`select h.result_id,r.touchpoint_id,r.state from performance_attribution_heads h join performance_attribution_results r on r.workspace_id=h.workspace_id and r.id=h.result_id where h.workspace_id=${workspace.workspaceId} and h.source_id=${seeded.sourceId} and h.source_event_id=${seeded.currentEvent}`;
         const [currentMetricHead] =
           await sql`select revision_id from performance_metric_heads where workspace_id=${workspace.workspaceId} and revision_id=${seeded.currentMetricId}`;
+        const [protectedOldMetricHead] =
+          await sql`select revision_id from performance_metric_heads where workspace_id=${workspace.workspaceId} and revision_id=${seeded.protectedOldMetricId}`;
         const [oldMetric] =
           await sql`select id from performance_metric_revisions where workspace_id=${workspace.workspaceId} and id=${seeded.oldMetricId}`;
+        const [protectedOldMetric] =
+          await sql`select id from performance_metric_revisions where workspace_id=${workspace.workspaceId} and id=${seeded.protectedOldMetricId}`;
         const [oldCoverage] =
           await sql`select id from performance_coverage_segments where workspace_id=${workspace.workspaceId} and id=${seeded.oldCoverageId}`;
+        const [protectedCoverage] =
+          await sql`select id from performance_coverage_segments where workspace_id=${workspace.workspaceId} and id=${seeded.protectedCoverageId}`;
         const [oldSyncRun] =
           await sql`select id from performance_sync_runs where workspace_id=${workspace.workspaceId} and id=${seeded.oldSyncRunId}`;
         const [terminalJob] =
@@ -1079,14 +1559,22 @@ describe.skipIf(!nativeUrl)(
         expect(protectedLearning?.evidence_revision_ids).toContain(
           seeded.currentMetricId,
         );
+        expect(protectedLearning?.evidence_revision_ids).toContain(
+          seeded.protectedOldMetricId,
+        );
         expect(currentAttribution).toMatchObject({
           result_id: seeded.currentResultId,
           touchpoint_id: null,
           state: "unknown_history",
         });
         expect(currentMetricHead?.revision_id).toBe(seeded.currentMetricId);
+        expect(protectedOldMetric?.id).toBe(seeded.protectedOldMetricId);
+        expect(protectedOldMetricHead?.revision_id).toBe(
+          seeded.protectedOldMetricId,
+        );
         expect(oldMetric).toBeUndefined();
         expect(oldCoverage).toBeUndefined();
+        expect(protectedCoverage?.id).toBe(seeded.protectedCoverageId);
         expect(oldSyncRun).toBeUndefined();
         expect(terminalJob).toMatchObject({
           status: "done",
@@ -1174,23 +1662,26 @@ describe.skipIf(!nativeUrl)(
         const acquired = latch<number>();
         const hold = gate();
         const blocker = track(
-          sql.begin(async (tx) => {
-            const [backend] = await tx`select pg_backend_pid()::int as pid`;
-            await tx`select id from performance_request_keys
+          sql
+            .begin(async (tx) => {
+              const [backend] = await tx`select pg_backend_pid()::int as pid`;
+              await tx`select idempotency_key from performance_request_keys
             where workspace_id=${workspace.workspaceId}
               and actor_id=${workspace.ownerId}
               and operation='retention-test'
               and idempotency_key=${`request-${workspace.workspaceId}`}
             for update`;
-            acquired.resolve(Number(backend.pid));
-            await hold.promise;
-          }),
+              acquired.resolve(Number(backend.pid));
+              await hold.promise;
+            })
+            .catch((error: unknown) => {
+              acquired.reject(error);
+              throw error;
+            }),
         );
-        const blockerPid = await within(
-          acquired.promise,
+        const blockerPid = await waitForLatch(
+          acquired,
           "acquiring cancellation blocker",
-          5_000,
-          workDeadline,
         );
         const pending = track(
           serviceTransaction(
@@ -1219,19 +1710,9 @@ describe.skipIf(!nativeUrl)(
           ).toBe(true);
         } finally {
           hold.release();
-          await within(
-            blocker,
-            "releasing cancellation blocker",
-            5_000,
-            workDeadline,
-          );
+          await blocker;
         }
-        const outcome = await within(
-          pending,
-          "draining cancelled retention operation",
-          10_000,
-          workDeadline,
-        );
+        const outcome = await pending;
         expect("error" in outcome).toBe(true);
         expect(await snapshotWorkspace(workspace.workspaceId)).toEqual(before);
       },
@@ -1254,18 +1735,21 @@ describe.skipIf(!nativeUrl)(
         const acquired = latch<number>();
         const hold = gate();
         const blocker = track(
-          sql.begin(async (tx) => {
-            const [backend] = await tx`select pg_backend_pid()::int as pid`;
-            await tx`select id from identity_workspaces where id=${workspace.workspaceId} for update`;
-            acquired.resolve(Number(backend.pid));
-            await hold.promise;
-          }),
+          sql
+            .begin(async (tx) => {
+              const [backend] = await tx`select pg_backend_pid()::int as pid`;
+              await tx`select id from identity_workspaces where id=${workspace.workspaceId} for update`;
+              acquired.resolve(Number(backend.pid));
+              await hold.promise;
+            })
+            .catch((error: unknown) => {
+              acquired.reject(error);
+              throw error;
+            }),
         );
-        const blockerPid = await within(
-          acquired.promise,
+        const blockerPid = await waitForLatch(
+          acquired,
           "acquiring Workspace blocker",
-          5_000,
-          workDeadline,
         );
         const pending = track(
           runSweep(workspace.workspaceId, workspace.ownerId).then(
@@ -1279,19 +1763,9 @@ describe.skipIf(!nativeUrl)(
           await waitForDatabaseTime(dueAt, 5_000);
         } finally {
           hold.release();
-          await within(
-            blocker,
-            "releasing Workspace blocker",
-            5_000,
-            workDeadline,
-          );
+          await blocker;
         }
-        const outcome = await within(
-          pending,
-          "settling Workspace waiter",
-          10_000,
-          workDeadline,
-        );
+        const outcome = await pending;
         expect(outcome).toHaveProperty("value");
         if ("value" in outcome)
           expect(outcome.value).toMatchObject({ state: "done" });
@@ -1318,18 +1792,21 @@ describe.skipIf(!nativeUrl)(
         const acquired = latch<number>();
         const hold = gate();
         const blocker = track(
-          sql.begin(async (tx) => {
-            const [backend] = await tx`select pg_backend_pid()::int as pid`;
-            await tx`select id from performance_retention_jobs where workspace_id=${workspace.workspaceId} and run_date=current_date for update`;
-            acquired.resolve(Number(backend.pid));
-            await hold.promise;
-          }),
+          sql
+            .begin(async (tx) => {
+              const [backend] = await tx`select pg_backend_pid()::int as pid`;
+              await tx`select id from performance_retention_jobs where workspace_id=${workspace.workspaceId} and run_date=current_date for update`;
+              acquired.resolve(Number(backend.pid));
+              await hold.promise;
+            })
+            .catch((error: unknown) => {
+              acquired.reject(error);
+              throw error;
+            }),
         );
-        const blockerPid = await within(
-          acquired.promise,
+        const blockerPid = await waitForLatch(
+          acquired,
           "acquiring retention row blocker",
-          5_000,
-          workDeadline,
         );
         const pending = track(
           runSweep(workspace.workspaceId, workspace.ownerId).then(
@@ -1345,19 +1822,9 @@ describe.skipIf(!nativeUrl)(
           await waitForDatabaseTime(dueAt, 5_000);
         } finally {
           hold.release();
-          await within(
-            blocker,
-            "releasing retention row blocker",
-            5_000,
-            workDeadline,
-          );
+          await blocker;
         }
-        const outcome = await within(
-          pending,
-          "settling retention row waiter",
-          10_000,
-          workDeadline,
-        );
+        const outcome = await pending;
         expect(outcome).toHaveProperty("value");
         if ("value" in outcome)
           expect(outcome.value).toMatchObject({ state: "done" });
