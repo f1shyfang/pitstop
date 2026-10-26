@@ -1606,7 +1606,7 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
     async (_label, scenario) => {
       const run = await runSyntheticOrchestrator({
         faultTrialKind: "controller-deadline-cancel",
-        ...(scenario.observerQueryNeverSettles
+        ...("observerQueryNeverSettles" in scenario
           ? { cleanupMsOverride: 500 }
           : {}),
         ...scenario,
