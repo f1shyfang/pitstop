@@ -777,6 +777,12 @@ type FakeScenario = {
   probeTerminalReuse?: boolean;
   overlapCatalogCapture?: boolean;
   triggerProofMutation?: "wrong-fk" | "wrong-columns" | "wrong-index";
+  useActualDriver?: boolean;
+  rejectDriverShutdownOnce?: boolean;
+  acquisitionAdvanceMs?: number;
+  pidAdvanceMs?: number;
+  cancelAdvanceMs?: number;
+  cleanupMsOverride?: number;
   changePidAfterFirstDdl?: boolean;
   hangOnP2?: boolean;
   statementMsOverride?: number;
@@ -785,6 +791,8 @@ type FakeScenario = {
 function fakeSession(
   scenario: FakeScenario,
   onMutation: () => void = () => undefined,
+  onPid: () => void = () => undefined,
+  onCancel: () => void = () => undefined,
   afterDiscard: () => Promise<boolean> = async () => false,
 ) {
   const state = {
@@ -816,6 +824,10 @@ function fakeSession(
     terminalReuseRejected: false,
     overlapRejected: false,
     overlapAttempted: false,
+    driverEndCalls: 0,
+    driverRootClosed: false,
+    acquisitionConnectTimeoutMs: 0,
+    acquisitionCleanupMs: 0,
   };
   const query = (sql: string, parameters: readonly unknown[] = []) => {
     state.queries.push(sql);
@@ -831,8 +843,10 @@ function fakeSession(
           );
           throw error;
         }
-        if (sql === "SELECT pg_backend_pid() AS pid")
+        if (sql === "SELECT pg_backend_pid() AS pid") {
+          onPid();
           return [{ pid: state.pid }];
+        }
         if (sql.includes("FROM pg_database d")) {
           return [
             {
@@ -1026,6 +1040,7 @@ function fakeSession(
       },
       cancelCurrent() {
         state.cancelled = true;
+        onCancel();
         if (scenario.hangAfterCancel) return;
         state.pendingResolve?.([]);
         state.pendingResolve = null;
@@ -1063,11 +1078,31 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
   );
   let fakeNow = Date.now();
   const dateNow = vi.spyOn(Date, "now").mockImplementation(() => fakeNow);
+  let fakePerformanceNow = performance.now();
+  const performanceNowSpy =
+    scenario.acquisitionAdvanceMs ||
+    scenario.pidAdvanceMs ||
+    scenario.cancelAdvanceMs
+      ? vi
+          .spyOn(performance, "now")
+          .mockImplementation(() => fakePerformanceNow)
+      : null;
+  const advancePerformance = (milliseconds: number | undefined) => {
+    if (milliseconds) fakePerformanceNow += milliseconds;
+  };
   let expireWork = () => undefined;
+  let firstPidObserved = false;
   let savedCaptureQuery: ((sql: string) => Promise<unknown[]>) | null = null;
   const fake = fakeSession(
     scenario,
     () => expireWork(),
+    () => {
+      if (!firstPidObserved) {
+        firstPidObserved = true;
+        advancePerformance(scenario.pidAdvanceMs);
+      }
+    },
+    () => advancePerformance(scenario.cancelAdvanceMs),
     async () => {
       if (!savedCaptureQuery) return false;
       try {
@@ -1118,6 +1153,8 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
     grant.issuedAt = new Date(now - 60_000).toISOString();
     grant.expiresAt = new Date(now + 120_000).toISOString();
     grant.cleanupExpiresAt = new Date(now + 180_000).toISOString();
+    if (scenario.cleanupMsOverride)
+      grant.budgets.cleanupMs = scenario.cleanupMsOverride;
     expireWork = () => {
       fakeNow = Date.parse(grant.expiresAt) + 1;
     };
@@ -1156,7 +1193,40 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
         await importOriginal<typeof import("./canonical-driver")>();
       return {
         ...actual,
-        acquirePostgresJsReservedSession: async () => fake.session,
+        acquirePostgresJsReservedSession: async (
+          options: Parameters<
+            typeof actual.acquirePostgresJsReservedSession
+          >[0],
+        ) => {
+          fake.state.acquisitionConnectTimeoutMs = options.connectTimeoutMs;
+          fake.state.acquisitionCleanupMs = options.cleanupMs;
+          if (!scenario.useActualDriver) {
+            advancePerformance(scenario.acquisitionAdvanceMs);
+            return fake.session;
+          }
+          const factory = (() => ({
+            reserve: async () => ({
+              unsafe: (sql: string, parameters?: readonly unknown[]) =>
+                fake.session.query(sql, parameters) as never,
+              release: async () => undefined,
+            }),
+            end: async () => {
+              fake.state.driverEndCalls += 1;
+              if (fake.state.driverRootClosed) return;
+              fake.state.driverRootClosed = true;
+              if (
+                scenario.rejectDriverShutdownOnce &&
+                fake.state.driverEndCalls === 1
+              )
+                throw new Error("synthetic root.end rejection");
+              fake.state.discarded = true;
+            },
+          })) as never;
+          return actual.acquirePostgresJsReservedSession({
+            ...options,
+            factory,
+          });
+        },
       };
     });
     vi.doMock("./canonical-ledger-reader", () => ({
@@ -1245,6 +1315,7 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
     };
   } finally {
     dateNow.mockRestore();
+    performanceNowSpy?.mockRestore();
     vi.doUnmock("./canonical-catalog-binding");
     vi.doUnmock("./canonical-driver");
     vi.doUnmock("./canonical-ledger-reader");
@@ -1354,6 +1425,8 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
       hangOnP2: true,
       hangAfterCancel: true,
       statementMsOverride: 15,
+      cleanupMsOverride: 1_000,
+      cancelAdvanceMs: 751,
     });
     expect(run.error).toBeInstanceOf(Error);
     expect(run.state.cancelled).toBe(true);
@@ -1381,6 +1454,52 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
       acknowledged: false,
       errorName: "SyntheticDiscardFailure",
     });
+  });
+
+  it("does not treat postgres-js closed-session no-op as a second discard acknowledgement", async () => {
+    const run = await runSyntheticOrchestrator({
+      useActualDriver: true,
+      rejectDriverShutdownOnce: true,
+      hangOnP2: true,
+      hangAfterCancel: true,
+      statementMsOverride: 15,
+      cleanupMsOverride: 1_000,
+      cancelAdvanceMs: 751,
+    });
+    expect(run.error).toBeInstanceOf(Error);
+    expect(run.state.driverRootClosed).toBe(true);
+    expect(run.state.driverEndCalls).toBe(1);
+    expect(run.state.discarded).toBe(false);
+    const failure = JSON.parse(
+      run.artifacts.get("failure.json") ?? "null",
+    ) as Record<string, unknown>;
+    expect(failure.sessionDiscard).toEqual({
+      attempted: true,
+      acknowledged: false,
+      errorName: "Error",
+    });
+  });
+
+  it("bounds acquisition and initial PID inspection by the absolute work deadline", async () => {
+    const acquireExpired = await runSyntheticOrchestrator({
+      acquisitionAdvanceMs: 120_001,
+    });
+    expect(acquireExpired.error).toBeInstanceOf(Error);
+    expect(acquireExpired.state.queries).not.toContain(
+      "SELECT pg_backend_pid() AS pid",
+    );
+    expect(acquireExpired.state.ddl).toHaveLength(0);
+    expect(acquireExpired.state.discarded).toBe(true);
+
+    const pidExpired = await runSyntheticOrchestrator({
+      pidAdvanceMs: 120_001,
+    });
+    expect(pidExpired.error).toBeInstanceOf(Error);
+    expect(pidExpired.state.queries).toContain(
+      "SELECT pg_backend_pid() AS pid",
+    );
+    expect(pidExpired.state.ddl).toHaveLength(0);
+    expect(pidExpired.state.discarded).toBe(true);
   });
 
   it("rejects controller reuse after terminal rollback before SQL dispatch", async () => {

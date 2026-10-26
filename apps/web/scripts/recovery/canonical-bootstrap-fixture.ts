@@ -13,7 +13,6 @@ import {
   assertLocalTargetUrl,
   type CanonicalSession,
   type PostgresJsFactory,
-  readPinnedBackendPid,
 } from "./canonical-driver";
 import {
   INSTALLER_BOOTSTRAP_DDL,
@@ -1018,6 +1017,25 @@ type ControllerState =
   | "discarded";
 const SAVEPOINTS = FIXTURE_CONTROL_PROFILE.savepoints;
 
+function latchSessionDiscard(session: CanonicalSession): CanonicalSession {
+  let originalAttempt: Promise<void> | null = null;
+  return {
+    query: (sql, parameters) => session.query(sql, parameters),
+    release: () => session.release(),
+    discard: () => {
+      if (!originalAttempt) {
+        try {
+          originalAttempt = Promise.resolve(session.discard());
+        } catch (error) {
+          originalAttempt = Promise.reject(error);
+        }
+      }
+      return originalAttempt;
+    },
+    cancelCurrent: () => session.cancelCurrent(),
+  };
+}
+
 class RollbackController {
   private state: ControllerState = "idle";
   private busy = false;
@@ -1027,15 +1045,54 @@ class RollbackController {
   private discardAttempted = false;
   private discardAcknowledged = false;
   private discardErrorName: string | null = null;
+  private pinnedBackendPid: number | null = null;
   readonly events: TxEvent[] = [];
 
   constructor(
     private readonly session: CanonicalSession,
-    readonly backendPid: number,
     private readonly grant: BootstrapFixtureGrant,
     private readonly clock: () => number,
     private readonly wallClock: () => number,
   ) {}
+
+  get backendPid(): number {
+    if (this.pinnedBackendPid === null)
+      hold("physical backend PID has not been pinned");
+    return this.pinnedBackendPid;
+  }
+
+  async inspectInitialPid(deadlineAt: number): Promise<number> {
+    if (this.state !== "idle" || this.pinnedBackendPid !== null)
+      hold("initial backend PID inspection is out of order");
+    this.assertUsable();
+    this.busy = true;
+    const attempt: TxEvent = {
+      label: "initial-backend-pid",
+      status: "preflight",
+      startedAt: new Date(this.wallClock()).toISOString(),
+    };
+    this.events.push(attempt);
+    try {
+      this.checkTime(deadlineAt);
+      attempt.status = "dispatched";
+      const pid = await this.readBackendPid(deadlineAt);
+      attempt.status = "acknowledged";
+      attempt.acknowledgedAt = new Date(this.wallClock()).toISOString();
+      attempt.rowCount = 1;
+      this.pinnedBackendPid = pid;
+      return pid;
+    } catch (error) {
+      attempt.status =
+        attempt.status === "preflight"
+          ? "not-dispatched"
+          : "rejected-or-outcome-uncertain";
+      attempt.errorName = errorName(error);
+      this.state = "unusable";
+      throw error;
+    } finally {
+      this.busy = false;
+    }
+  }
 
   get currentState(): ControllerState {
     return this.state;
@@ -1187,17 +1244,7 @@ class RollbackController {
     this.checkTime(deadlineAt);
     let observed: number;
     try {
-      observed = await readPinnedBackendPid({
-        session: this.session,
-        budgetMs: this.checkTime(deadlineAt),
-        cleanupMs: Math.max(
-          1,
-          Math.min(
-            this.grant.budgets.cleanupMs,
-            Date.parse(this.grant.cleanupExpiresAt) - this.wallClock(),
-          ),
-        ),
-      });
+      observed = await this.readBackendPid(deadlineAt);
     } catch (error) {
       this.state = "unusable";
       throw error;
@@ -1210,6 +1257,20 @@ class RollbackController {
       );
       hold("physical backend PID changed during rollback-only fixture");
     }
+  }
+
+  private async readBackendPid(deadlineAt: number): Promise<number> {
+    this.checkTime(deadlineAt);
+    const rows = await this.raw(
+      "SELECT pg_backend_pid() AS pid",
+      [],
+      deadlineAt,
+    );
+    assertDeadline(deadlineAt, this.clock, "backend PID inspection");
+    const pid = Number(rows[0]?.pid);
+    if (!Number.isSafeInteger(pid) || pid <= 0)
+      hold("backend PID query returned an invalid value");
+    return pid;
   }
 
   private async dispatch(
@@ -3349,6 +3410,24 @@ export async function runCanonicalBootstrapFixture(input: {
     );
 
     phase = "reserved-session-acquisition";
+    const acquisitionRemainingMs = Math.floor(
+      Math.min(
+        overallDeadlineAt - clock(),
+        Date.parse(grant.expiresAt) - wallClock(),
+      ),
+    );
+    const acquisitionCleanupMs = Math.min(
+      grant.budgets.cleanupMs,
+      Math.max(1, Math.floor(acquisitionRemainingMs / 4)),
+    );
+    const connectTimeoutMs = Math.min(
+      grant.budgets.connectMs,
+      acquisitionRemainingMs - acquisitionCleanupMs,
+    );
+    if (acquisitionRemainingMs <= 0 || connectTimeoutMs <= 0)
+      hold(
+        "no bounded work time remains for reserved-session acquisition and shutdown",
+      );
     session = await acquirePostgresJsReservedSession({
       connectionString: input.connectionString,
       target: {
@@ -3356,24 +3435,15 @@ export async function runCanonicalBootstrapFixture(input: {
         databaseName: BOOTSTRAP_FIXTURE_TARGET.databaseName,
         host: `${BOOTSTRAP_FIXTURE_TARGET.clientHost}:${BOOTSTRAP_FIXTURE_TARGET.clientPort}`,
       },
-      connectTimeoutMs: grant.budgets.connectMs,
-      cleanupMs: grant.budgets.cleanupMs,
+      connectTimeoutMs,
+      cleanupMs: acquisitionCleanupMs,
       verifiedPackageVersion: currentToolchain.postgresJs,
       factory: input.factory,
     });
-    const backendPid = await readPinnedBackendPid({
-      session,
-      budgetMs: Math.min(grant.budgets.statementMs, grant.budgets.connectMs),
-      cleanupMs: grant.budgets.cleanupMs,
-    });
+    session = latchSessionDiscard(session);
+    controller = new RollbackController(session, grant, clock, wallClock);
+    const backendPid = await controller.inspectInitialPid(overallDeadlineAt);
     progress.backendPid = backendPid;
-    controller = new RollbackController(
-      session,
-      backendPid,
-      grant,
-      clock,
-      wallClock,
-    );
     readers = createCanonicalLedgerReaders({
       expectedOwner: grant.target.databaseOwner,
     });
