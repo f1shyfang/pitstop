@@ -237,8 +237,9 @@ export function buildUnsupportedSemanticsSpec(
 
 /** Bind the immutable SQL-only inventory to policy without implying proof. */
 export function buildUnsupportedPolicyRequirements(
-  spec: UnsupportedSpec[],
+  canonicalFiles: Record<string, CanonicalFileEvidence>,
 ): readonly UnsupportedPolicyRequirement[] {
+  const spec = buildUnsupportedSemanticsSpec(canonicalFiles);
   if (!Array.isArray(spec) || spec.length !== SOURCES.length)
     throw new Error(
       "Unsupported SQL ledger must contain the exact pinned entries",
@@ -283,6 +284,32 @@ export function buildUnsupportedPolicyRequirements(
       });
     }),
   );
+}
+
+function stablePolicyJson(value: unknown): string {
+  if (value === null || typeof value !== "object")
+    return JSON.stringify(value) ?? "undefined";
+  if (Array.isArray(value))
+    return `[${value.map((item) => stablePolicyJson(item)).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stablePolicyJson(record[key])}`)
+    .join(",")}}`;
+}
+
+export function validateUnsupportedPolicyRequirements(
+  requirements: unknown,
+  canonicalFiles: Record<string, CanonicalFileEvidence>,
+): boolean {
+  try {
+    return (
+      stablePolicyJson(requirements) ===
+      stablePolicyJson(buildUnsupportedPolicyRequirements(canonicalFiles))
+    );
+  } catch {
+    return false;
+  }
 }
 
 export type UnsupportedEvidenceAssessment = {

@@ -19,7 +19,10 @@ import {
   INHERITED_METADATA_SHA256,
   sha256,
 } from "./manifest";
-import type { SnapshotParityResult } from "./snapshot-parity";
+import {
+  compareSnapshotToCatalog,
+  type SnapshotParityResult,
+} from "./snapshot-parity";
 import {
   assessUnsupportedSemantics,
   buildUnsupportedPolicyRequirements,
@@ -50,7 +53,7 @@ async function canonicalEvidence() {
   const spec = buildUnsupportedSemanticsSpec(evidence);
   return {
     files,
-    requirements: buildUnsupportedPolicyRequirements(spec),
+    requirements: buildUnsupportedPolicyRequirements(evidence),
     assessments: assessUnsupportedSemantics(spec, {
       constraints: [],
       extensions: [],
@@ -60,22 +63,35 @@ async function canonicalEvidence() {
 }
 
 function candidateInputs() {
+  const table = (name: string, columns: Record<string, unknown>) => ({
+    name,
+    schema: "public",
+    columns,
+    indexes: {},
+    foreignKeys: {},
+    compositePrimaryKeys: {},
+    uniqueConstraints: {},
+    policies: {},
+    checkConstraints: {},
+    isRLSEnabled: false,
+  });
   const snapshot = {
+    id: "prospective-fixture",
+    prevId: "",
     version: "7",
     dialect: "postgresql",
     tables: {
-      "public.users": {
-        columns: {
-          email: {
-            name: "email",
-            type: "varchar(254)",
-            primaryKey: false,
-            notNull: true,
-          },
+      "public.users": table("users", {
+        email: {
+          name: "email",
+          type: "varchar(254)",
+          primaryKey: false,
+          notNull: true,
         },
-      },
-      "public.identity_member_preferences": {
-        columns: {
+      }),
+      "public.identity_member_preferences": table(
+        "identity_member_preferences",
+        {
           ready_to_review: {
             name: "ready_to_review",
             type: "boolean",
@@ -84,64 +100,97 @@ function candidateInputs() {
             default: true,
           },
         },
-      },
-      "public.identity_invitations": {
-        columns: {
-          attempt_sequence: {
-            name: "attempt_sequence",
-            type: "integer",
-            primaryKey: false,
-            notNull: true,
-            default: 0,
-          },
+      ),
+      "public.identity_invitations": table("identity_invitations", {
+        attempt_sequence: {
+          name: "attempt_sequence",
+          type: "integer",
+          primaryKey: false,
+          notNull: true,
+          default: 0,
         },
-      },
+      }),
     },
+    enums: {},
+    schemas: {},
+    sequences: {},
+    roles: {},
+    policies: {},
+    views: {},
+    _meta: { columns: {}, schemas: {}, tables: {} },
   } as unknown as Record<string, unknown>;
   const catalog = {
+    schemas: [{ name: "public", owner: "pg_database_owner" }],
+    drizzleInfrastructure: [],
     tablesAndColumns: [
       {
         schema: "public",
         name: "users",
+        kind: "r",
+        persistence: "p",
+        row_security: false,
+        force_row_security: false,
+        ordinal: 1,
         column_name: "email",
         type: "character varying(254)",
+        not_null: true,
         default_expr: null,
+        identity_kind: "",
+        generated_kind: "",
+        collation: null,
       },
       {
         schema: "public",
         name: "identity_member_preferences",
+        kind: "r",
+        persistence: "p",
+        row_security: false,
+        force_row_security: false,
+        ordinal: 1,
         column_name: "ready_to_review",
         type: "boolean",
+        not_null: true,
         default_expr: "true",
+        identity_kind: "",
+        generated_kind: "",
+        collation: null,
       },
       {
         schema: "public",
         name: "identity_invitations",
+        kind: "r",
+        persistence: "p",
+        row_security: false,
+        force_row_security: false,
+        ordinal: 1,
         column_name: "attempt_sequence",
         type: "integer",
+        not_null: true,
         default_expr: "0",
+        identity_kind: "",
+        generated_kind: "",
+        collation: null,
       },
     ],
+    enums: [],
+    userTypes: [],
+    constraints: [],
+    indexes: [],
+    sequences: [],
+    views: [],
+    policies: [],
+    triggers: [],
+    extensions: [],
   } as unknown as Record<string, unknown>;
   return { snapshot, catalog };
 }
 
 function parity(
+  snapshot: Record<string, unknown>,
+  catalog: Record<string, unknown>,
   prefix: number,
-  differences: SnapshotParityResult["differences"],
-  verdict: SnapshotParityResult["verdict"] = differences.length
-    ? "FAIL"
-    : "PASS",
 ): SnapshotParityResult {
-  return {
-    prefix,
-    verdict,
-    matches: [],
-    differences,
-    coverageGaps: [],
-    observedNotNullConstraints: [],
-    observedTriggers: [],
-  };
+  return compareSnapshotToCatalog({ snapshot, catalog, prefix });
 }
 
 async function evidenceFor(
@@ -257,14 +306,7 @@ describe("prospective baseline policy identity and limits", () => {
     const { snapshot, catalog } = candidateInputs();
     deepFreeze(snapshot);
     deepFreeze(catalog);
-    const raw = parity(1, [
-      {
-        path: "tables.public.users.columns.email.type",
-        expected: "varchar(254)",
-        observed: "character varying(254)",
-        kind: "different",
-      },
-    ]);
+    const raw = parity(snapshot, catalog, 1);
     deepFreeze(raw);
     const before = JSON.stringify({ snapshot, catalog, raw });
     const evidence = await evidenceFor(snapshot, catalog, 1);
@@ -296,30 +338,18 @@ describe("prospective baseline policy identity and limits", () => {
 
   it("assesses only exact built-in boolean and integer literals and leaves cast forms unproved", async () => {
     const { snapshot, catalog } = candidateInputs();
-    const differences: SnapshotParityResult["differences"] = [
-      {
-        path: "tables.public.identity_member_preferences.columns.ready_to_review.default",
-        expected: true,
-        observed: "true",
-        kind: "different",
-      },
-      {
-        path: "tables.public.identity_invitations.columns.attempt_sequence.default",
-        expected: 0,
-        observed: "0",
-        kind: "different",
-      },
-    ];
+    const differences = parity(snapshot, catalog, 2).differences;
     const assessment = assessBaselinePolicy({
       descriptor: BASELINE_POLICY_DESCRIPTOR,
       evidence: await evidenceFor(snapshot, catalog, 2),
       snapshot,
       catalog,
-      parity: parity(2, differences),
+      parity: parity(snapshot, catalog, 2),
     });
     expect(
       assessment.differences.map(({ ruleId, status }) => [ruleId, status]),
     ).toEqual([
+      ["varchar-keyword-alias-v1", "ASSESSED_EQUIVALENT"],
       ["boolean-default-literal-v1", "ASSESSED_EQUIVALENT"],
       ["integer-default-literal-v1", "ASSESSED_EQUIVALENT"],
     ]);
@@ -329,25 +359,177 @@ describe("prospective baseline policy identity and limits", () => {
     const castCatalog = structuredClone(catalog);
     const rows = castCatalog.tablesAndColumns as Array<Record<string, unknown>>;
     const booleanRow = rows[1];
-    const booleanDifference = differences[0];
-    if (!booleanRow || !booleanDifference)
-      throw new Error("Expected default policy fixture rows");
+    if (!booleanRow) throw new Error("Expected default policy fixture rows");
     booleanRow.default_expr = "'true'::boolean";
-    const castDifference = {
-      ...booleanDifference,
-      observed: "'true'::boolean",
-    };
     const castAssessment = assessBaselinePolicy({
       descriptor: BASELINE_POLICY_DESCRIPTOR,
       evidence: await evidenceFor(snapshot, castCatalog, 2),
       snapshot,
       catalog: castCatalog,
-      parity: parity(2, [castDifference]),
+      parity: parity(snapshot, castCatalog, 2),
     });
-    expect(castAssessment.differences[0]?.status).toBe("UNPROVED");
-    expect(castAssessment.rawDiagnostic.differences[0]?.observed).toBe(
-      "'true'::boolean",
+    const castResult = castAssessment.differences.find(
+      ({ ruleId }) => ruleId === "boolean-default-literal-v1",
     );
+    expect(castResult?.status).toBe("UNPROVED");
+    expect(castResult?.raw.observed).toBe("'true'::boolean");
+
+    const wrongSnapshot = structuredClone(snapshot);
+    const preference = (
+      wrongSnapshot.tables as Record<string, Record<string, unknown>>
+    )["public.identity_member_preferences"]?.columns as Record<
+      string,
+      Record<string, unknown>
+    >;
+    const preferenceColumn = preference.ready_to_review;
+    if (!preferenceColumn)
+      throw new Error("Expected boolean snapshot fixture column");
+    preferenceColumn.default = false;
+    const wrongSnapshotParity = parity(wrongSnapshot, catalog, 2);
+    const wrongSnapshotAssessment = assessBaselinePolicy({
+      descriptor: BASELINE_POLICY_DESCRIPTOR,
+      evidence: await evidenceFor(wrongSnapshot, catalog, 2),
+      snapshot: wrongSnapshot,
+      catalog,
+      parity: wrongSnapshotParity,
+    });
+    expect(wrongSnapshotAssessment.evidenceValidity).toBe("VALID");
+    expect(
+      wrongSnapshotAssessment.differences.find(
+        ({ ruleId }) => ruleId === "boolean-default-literal-v1",
+      )?.status,
+    ).toBe("UNPROVED");
+
+    const wrongCatalog = structuredClone(catalog);
+    const wrongCatalogRows = wrongCatalog.tablesAndColumns as Array<
+      Record<string, unknown>
+    >;
+    const wrongBooleanRow = wrongCatalogRows[1];
+    if (!wrongBooleanRow)
+      throw new Error("Expected boolean catalog fixture row");
+    wrongBooleanRow.default_expr = "false";
+    const wrongCatalogAssessment = assessBaselinePolicy({
+      descriptor: BASELINE_POLICY_DESCRIPTOR,
+      evidence: await evidenceFor(snapshot, wrongCatalog, 2),
+      snapshot,
+      catalog: wrongCatalog,
+      parity: parity(snapshot, wrongCatalog, 2),
+    });
+    expect(wrongCatalogAssessment.evidenceValidity).toBe("VALID");
+    expect(
+      wrongCatalogAssessment.differences.find(
+        ({ ruleId }) => ruleId === "boolean-default-literal-v1",
+      )?.status,
+    ).toBe("UNPROVED");
+  });
+
+  it("rejects stale or forged parity results instead of assessing their supplied differences", async () => {
+    const { snapshot, catalog } = candidateInputs();
+    const computed = parity(snapshot, catalog, 2);
+    const removedDifference = {
+      ...computed,
+      differences: computed.differences.slice(1),
+    };
+    const stale = assessBaselinePolicy({
+      descriptor: BASELINE_POLICY_DESCRIPTOR,
+      evidence: await evidenceFor(snapshot, catalog, 2),
+      snapshot,
+      catalog,
+      parity: removedDifference,
+    });
+    expect(stale.evidenceValidity).toBe("INVALID");
+    expect(
+      stale.differences.every(({ status }) => status !== "ASSESSED_EQUIVALENT"),
+    ).toBe(true);
+
+    const extraColumnSnapshot = structuredClone(snapshot);
+    const users = (
+      extraColumnSnapshot.tables as Record<string, Record<string, unknown>>
+    )["public.users"];
+    const usersColumns = users?.columns as Record<string, unknown> | undefined;
+    if (!usersColumns) throw new Error("Expected users snapshot columns");
+    usersColumns.created_at = {
+      name: "created_at",
+      type: "timestamp without time zone",
+      primaryKey: false,
+      notNull: true,
+    };
+    const structuralResult = parity(extraColumnSnapshot, catalog, 2);
+    expect(
+      structuralResult.differences.some(
+        ({ path }) => path === "tables.public.users.columnOrder",
+      ),
+    ).toBe(true);
+    const omittedStructural = {
+      ...structuralResult,
+      differences: structuralResult.differences.filter(
+        ({ path }) => path !== "tables.public.users.columnOrder",
+      ),
+    };
+    const omittedStructuralAssessment = assessBaselinePolicy({
+      descriptor: BASELINE_POLICY_DESCRIPTOR,
+      evidence: await evidenceFor(extraColumnSnapshot, catalog, 2),
+      snapshot: extraColumnSnapshot,
+      catalog,
+      parity: omittedStructural,
+    });
+    expect(omittedStructuralAssessment.evidenceValidity).toBe("INVALID");
+    expect(
+      omittedStructuralAssessment.differences.every(
+        ({ status }) => status !== "ASSESSED_EQUIVALENT",
+      ),
+    ).toBe(true);
+
+    const alteredCatalog = structuredClone(catalog);
+    const alteredRows = alteredCatalog.tablesAndColumns as Array<
+      Record<string, unknown>
+    >;
+    const emailRow = alteredRows[0];
+    if (!emailRow) throw new Error("Expected catalog email fixture row");
+    emailRow.type = "text";
+    const altered = assessBaselinePolicy({
+      descriptor: BASELINE_POLICY_DESCRIPTOR,
+      evidence: await evidenceFor(snapshot, alteredCatalog, 2),
+      snapshot,
+      catalog: alteredCatalog,
+      parity: computed,
+    });
+    expect(altered.evidenceValidity).toBe("INVALID");
+    expect(
+      altered.differences.every(
+        ({ status }) => status !== "ASSESSED_EQUIVALENT",
+      ),
+    ).toBe(true);
+
+    const malformedCatalog = { tablesAndColumns: [] };
+    const malformed = assessBaselinePolicy({
+      descriptor: BASELINE_POLICY_DESCRIPTOR,
+      evidence: await evidenceFor(snapshot, malformedCatalog, 2),
+      snapshot,
+      catalog: malformedCatalog,
+      parity: computed,
+    });
+    expect(malformed.evidenceValidity).toBe("INVALID");
+    expect(
+      malformed.differences.every(
+        ({ status }) => status !== "ASSESSED_EQUIVALENT",
+      ),
+    ).toBe(true);
+
+    const malformedSnapshot = { version: "7", dialect: "postgresql" };
+    const malformedSnapshotAssessment = assessBaselinePolicy({
+      descriptor: BASELINE_POLICY_DESCRIPTOR,
+      evidence: await evidenceFor(malformedSnapshot, catalog, 2),
+      snapshot: malformedSnapshot,
+      catalog,
+      parity: computed,
+    });
+    expect(malformedSnapshotAssessment.evidenceValidity).toBe("INVALID");
+    expect(
+      malformedSnapshotAssessment.differences.every(
+        ({ status }) => status !== "ASSESSED_EQUIVALENT",
+      ),
+    ).toBe(true);
   });
 
   it("keeps FK schema, default opclass, string defaults, and physical order unproved or structural", async () => {
@@ -359,64 +541,31 @@ describe("prospective baseline policy identity and limits", () => {
         observed: "public",
         kind: "extra",
       },
-      {
-        path: "public.identity_memberships.indexes.identity_memberships_user_joined_idx.columns[0].opclass",
-        expected: undefined,
-        observed: "uuid_ops",
-        kind: "extra",
-      },
-      {
-        path: "tables.public.identity_invitation_attempts.columns.status.default",
-        expected: "'queued'",
-        observed: "'queued'::character varying",
-        kind: "different",
-      },
-      {
-        path: "tables.public.users.columnOrder",
-        expected: ["id", "email", "clerk_user_id"],
-        observed: ["id", "email", "created_at"],
-        kind: "different",
-      },
-      {
-        path: "public.identity_memberships.indexes.identity_memberships_user_joined_idx.columns[0].opclass",
-        expected: "timestamptz_ops",
-        observed: "uuid_ops",
-        kind: "different",
-      },
     ];
-    const raw = parity(2, differences);
+    const raw = parity(snapshot, catalog, 2);
+    const forged = {
+      ...raw,
+      differences: [...raw.differences, ...differences],
+      verdict: "FAIL" as const,
+    };
     const assessment = assessBaselinePolicy({
       descriptor: BASELINE_POLICY_DESCRIPTOR,
       evidence: await evidenceFor(snapshot, catalog, 2),
       snapshot,
       catalog,
-      parity: raw,
+      parity: forged,
     });
-    expect(assessment.differences.map(({ status }) => status)).toEqual([
-      "UNPROVED",
-      "UNPROVED",
-      "UNPROVED",
-      "STRUCTURAL_DIFFERENCE",
-      "STRUCTURAL_DIFFERENCE",
-    ]);
+    expect(assessment.evidenceValidity).toBe("INVALID");
+    expect(assessment.differences.at(-1)?.status).toBe("UNPROVED");
     expect(assessment.rawDiagnostic.verdict).toBe("FAIL");
-    expect(assessment.rawDiagnostic.differences).toEqual(differences);
-    expect(assessment.differences[3]?.ruleId).toBe("physical-column-order-v1");
-    expect(assessment.differences[4]?.ruleId).toBe("exact-v1");
+    expect(assessment.rawDiagnostic.differences.at(-1)).toEqual(differences[0]);
     expect(assessment.admission).toBe("NOT_ESTABLISHED");
     expect(assessment.coverage.status).toBe("INCOMPLETE");
   });
 
   it("returns invalid evidence without equivalence when hashes or context are missing, changed, or unknown", async () => {
     const { snapshot, catalog } = candidateInputs();
-    const raw = parity(1, [
-      {
-        path: "tables.public.users.columns.email.type",
-        expected: "varchar(254)",
-        observed: "character varying(254)",
-        kind: "different",
-      },
-    ]);
+    const raw = parity(snapshot, catalog, 1);
     const unverified = await evidenceFor(
       snapshot,
       catalog,
@@ -499,23 +648,57 @@ describe("prospective baseline policy identity and limits", () => {
       evidence: await evidenceFor(snapshot, catalog, 1),
       snapshot,
       catalog,
-      parity: parity(1, raw.differences, "PASS"),
+      parity: { ...raw, verdict: "PASS" },
     });
     expect(inconsistentVerdict.evidenceValidity).toBe("INVALID");
     expect(inconsistentVerdict.differences[0]?.status).toBe("UNPROVED");
   });
 
-  it("keeps a synthetic exact PASS separate from admission and retains SQL-only proof gaps", async () => {
+  it("keeps an exact comparator result separate from admission and retains SQL-only proof gaps", async () => {
     const { snapshot, catalog } = candidateInputs();
+    const exactCatalog = structuredClone(catalog);
+    const exactRows = exactCatalog.tablesAndColumns as Array<
+      Record<string, unknown>
+    >;
+    const userRow = exactRows[0];
+    const booleanRow = exactRows[1];
+    const integerRow = exactRows[2];
+    const preferenceColumn = (
+      snapshot.tables as Record<string, Record<string, unknown>>
+    )["public.identity_member_preferences"]?.columns as Record<
+      string,
+      Record<string, unknown>
+    >;
+    const invitationColumn = (
+      snapshot.tables as Record<string, Record<string, unknown>>
+    )["public.identity_invitations"]?.columns as Record<
+      string,
+      Record<string, unknown>
+    >;
+    if (
+      !userRow ||
+      !booleanRow ||
+      !integerRow ||
+      !preferenceColumn ||
+      !invitationColumn
+    )
+      throw new Error("Expected policy fixture rows");
+    userRow.type = "varchar(254)";
+    booleanRow.default_expr = null;
+    integerRow.default_expr = null;
+    delete preferenceColumn.ready_to_review?.default;
+    delete invitationColumn.attempt_sequence?.default;
+    const raw = parity(snapshot, exactCatalog, 2);
     const assessment = assessBaselinePolicy({
       descriptor: BASELINE_POLICY_DESCRIPTOR,
-      evidence: await evidenceFor(snapshot, catalog, 2),
+      evidence: await evidenceFor(snapshot, exactCatalog, 2),
       snapshot,
-      catalog,
-      parity: parity(2, [], "PASS"),
+      catalog: exactCatalog,
+      parity: raw,
     });
     expect(assessment.evidenceValidity).toBe("VALID");
-    expect(assessment.rawDiagnostic.verdict).toBe("PASS");
+    expect(assessment.rawDiagnostic.differences).toHaveLength(0);
+    expect(assessment.rawDiagnostic.verdict).toBe(raw.verdict);
     expect(assessment.coverage.status).toBe("INCOMPLETE");
     expect(assessment.coverage.unsupportedProofs).toHaveLength(11);
     expect(

@@ -4,11 +4,17 @@ import {
   RECOVERY_SOURCE,
   sha256,
 } from "./manifest";
-import type { ParityDifference, SnapshotParityResult } from "./snapshot-parity";
+import {
+  compareSnapshotToCatalog,
+  type ParityDifference,
+  type SnapshotParityResult,
+} from "./snapshot-parity";
 import type {
+  CanonicalFileEvidence,
   UnsupportedEvidenceAssessment,
   UnsupportedPolicyRequirement,
 } from "./unsupported-semantics";
+import { validateUnsupportedPolicyRequirements } from "./unsupported-semantics";
 
 export const POLICY_DECISION_SHA256 =
   "ff9312bb27b6f5364fdf86d39cfd05d836cc753ede428f7d2d351d6b96084972";
@@ -737,6 +743,7 @@ function evidenceProblems(
     problems.push("canonical file evidence is malformed");
   else {
     const seen = new Set<string>();
+    const canonicalEvidence: Record<string, CanonicalFileEvidence> = {};
     for (const file of evidence.canonicalFiles) {
       if (
         !isRecord(file) ||
@@ -756,6 +763,10 @@ function evidenceProblems(
       )?.[1];
       if (!pinned || file.sha256 !== pinned || sha256(file.contents) !== pinned)
         problems.push(`canonical file hash is not pinned for ${file.file}`);
+      canonicalEvidence[file.file] = {
+        contents: file.contents,
+        sha256: file.sha256,
+      };
     }
     if (
       stableJson(
@@ -766,6 +777,15 @@ function evidenceProblems(
     )
       problems.push(
         "required canonical SQL evidence is missing, extra, or reordered",
+      );
+    if (
+      !validateUnsupportedPolicyRequirements(
+        evidence.unsupportedRequirements,
+        canonicalEvidence,
+      )
+    )
+      problems.push(
+        "SQL-only requirements do not exactly match hash-verified canonical statements and proof rules",
       );
   }
   const requiredIds = descriptorUnsupportedIds(descriptor);
@@ -823,6 +843,21 @@ function evidenceProblems(
       problems.push(
         "raw parity verdict does not match its differences and coverage",
       );
+    try {
+      const recomputed = compareSnapshotToCatalog({
+        snapshot,
+        catalog,
+        prefix: evidence.prefix,
+      });
+      if (stableJson(recomputed) !== stableJson(parity))
+        problems.push(
+          "raw parity result is not exactly produced by the supplied snapshot and catalog",
+        );
+    } catch {
+      problems.push(
+        "snapshot or catalog cannot reproduce a valid raw parity result",
+      );
+    }
   }
   return [...new Set(problems)];
 }
@@ -1079,7 +1114,9 @@ function assessDifference(
     const typed =
       column?.type === expectedType &&
       column.typeSchema === undefined &&
-      observedColumn?.type === expectedType;
+      observedColumn?.type === expectedType &&
+      column.default === defaultRule.value &&
+      observedColumn.default_expr === defaultRule.literal;
     const rule =
       defaultRule.type === "boolean"
         ? "boolean-default-literal-v1"

@@ -7,6 +7,7 @@ import {
   buildUnsupportedPolicyRequirements,
   buildUnsupportedSemanticsSpec,
   type CanonicalFileEvidence,
+  validateUnsupportedPolicyRequirements,
 } from "./unsupported-semantics";
 
 const REQUIRED_FILES = [
@@ -61,8 +62,9 @@ describe("SQL-only semantics inventory specification", () => {
   });
 
   it("builds only the exact ordered SQL-only policy ledger and rejects omissions or mutations", async () => {
-    const spec = buildUnsupportedSemanticsSpec(await canonicalEvidence());
-    const requirements = buildUnsupportedPolicyRequirements(spec);
+    const files = await canonicalEvidence();
+    const spec = buildUnsupportedSemanticsSpec(files);
+    const requirements = buildUnsupportedPolicyRequirements(files);
     expect(requirements).toHaveLength(11);
     expect(requirements.map(({ id }) => id)).toEqual(spec.map(({ id }) => id));
     for (const requirement of requirements) {
@@ -84,23 +86,48 @@ describe("SQL-only semantics inventory specification", () => {
       expect(requirement.preservationRule).toBeTruthy();
     }
 
-    expect(() => buildUnsupportedPolicyRequirements(spec.slice(1))).toThrow(
-      /exact pinned entries/,
+    expect(validateUnsupportedPolicyRequirements(requirements, files)).toBe(
+      true,
     );
-    const lastRequirement = spec.at(-1);
-    if (!lastRequirement) throw new Error("Expected unsupported SQL fixture");
-    expect(() =>
-      buildUnsupportedPolicyRequirements([
-        ...spec.slice(0, -1),
-        { ...lastRequirement, id: "unexpected" },
-      ]),
-    ).toThrow(/identities are missing, reordered, or duplicated/);
-    expect(() =>
-      buildUnsupportedPolicyRequirements([
-        ...spec.slice(0, -1),
-        { ...lastRequirement, migrationSha256: "0".repeat(64) },
-      ]),
-    ).toThrow(/not bound to/);
+    for (const [field, mutation] of [
+      ["id", "unexpected"],
+      ["migration", "0012_billing_resource_allocation_workspace_id_unique.sql"],
+      ["introductionPrefix", 12],
+      ["migrationSha256", "0".repeat(64)],
+      ["object", "public.unrelated_object"],
+      ["statementSha256", "f".repeat(64)],
+      ["requiredCatalogEvidence", "weakened catalog requirement"],
+      ["requiredBehavioralProof", "weakened behavioral proof"],
+      ["preservationRule", "weakened preservation rule"],
+      ["policyStatus", "PROVED"],
+    ] as const) {
+      const changed = structuredClone(requirements);
+      const first = changed[0] as unknown as Record<string, unknown>;
+      first[field] = mutation;
+      expect(validateUnsupportedPolicyRequirements(changed, files)).toBe(false);
+    }
+    for (const [field, mutation] of [
+      ["classification", "executable"],
+      ["admissionEffect", "waives-supported-structure"],
+    ] as const) {
+      const changed = structuredClone(requirements);
+      const first = changed[0] as unknown as Record<string, unknown>;
+      first[field] = mutation;
+      expect(validateUnsupportedPolicyRequirements(changed, files)).toBe(false);
+    }
+    const withUnknownField = structuredClone(requirements) as unknown as Array<
+      Record<string, unknown>
+    >;
+    const firstWithUnknown = withUnknownField[0];
+    if (!firstWithUnknown)
+      throw new Error("Expected unsupported policy requirement fixture");
+    firstWithUnknown.unknownField = "unclassified";
+    expect(validateUnsupportedPolicyRequirements(withUnknownField, files)).toBe(
+      false,
+    );
+    expect(
+      validateUnsupportedPolicyRequirements(requirements.slice(1), files),
+    ).toBe(false);
   });
 
   it("rejects missing or altered canonical evidence rather than emitting a partial ledger", async () => {
