@@ -732,6 +732,7 @@ function fakeSession(scenario: FakeScenario) {
     }>,
     ddl: [] as string[],
     queries: [] as string[],
+    queriesAttemptedInAbortedTransaction: [] as string[],
     pid: 14321,
     discarded: false,
     cancelled: false,
@@ -750,6 +751,7 @@ function fakeSession(scenario: FakeScenario) {
     const complete = async () => {
       try {
         if (state.aborted && !/^ROLLBACK(?: TO SAVEPOINT)?\b/i.test(sql)) {
+          state.queriesAttemptedInAbortedTransaction.push(sql);
           const error = Object.assign(
             new Error("current transaction is aborted"),
             { code: "25P02" },
@@ -1135,7 +1137,7 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
     expect(run.state.savepoints).toHaveLength(0);
     expect(run.state.discarded).toBe(true);
     expect(run.state.queries.some((sql) => /^TRUNCATE\b/.test(sql))).toBe(true);
-    expect(run.state.queries).not.toContain("SELECT pg_backend_pid() AS pid");
+    expect(run.state.queriesAttemptedInAbortedTransaction).toEqual([]);
     const terminal = JSON.parse(
       run.artifacts.get("attempt.json") ?? "null",
     ) as Record<string, unknown>;
