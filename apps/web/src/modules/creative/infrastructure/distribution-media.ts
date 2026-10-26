@@ -9,6 +9,7 @@ import type {
   CreativeReadyMedia,
   PublishingOwnerContext,
 } from "@/modules/publishing/application/ports";
+import { hashCreativeInput } from "../application/creative-service";
 import type { PrivateObjectStoragePort } from "../application/media-service";
 import {
   type CreativeReadyAsset,
@@ -39,7 +40,9 @@ type ProvenanceRow = {
   settlement_state: string;
   approved_at: Date | string | null;
   consumed_by_job_id: string | null;
-  input_snapshot: Record<string, unknown>;
+  input_snapshot: unknown;
+  job_input_hash: string;
+  quote_input_snapshot: unknown;
   result_manifest: Record<string, unknown>;
 };
 
@@ -76,6 +79,9 @@ type CurrentReadRow = RetentionRow & {
   quote_approved_at: Date | string | null;
   quote_consumed_by_job_id: string | null;
   approval_digest: string;
+  job_input_snapshot: unknown;
+  job_input_hash: string;
+  quote_input_snapshot: unknown;
   annotation_revision: number | string;
   effect_placement_id: string;
   effect_fence: number | string;
@@ -205,7 +211,8 @@ export function createDistributionMediaPort(
     const [row] = Array.from(
       (await tx.execute(sql`
       SELECT v.id AS variant_id, v.creative_id, m.workspace_id, m.source_job_id,
-             j.quote_id, q.input_hash AS approval_digest, j.execution_state, j.settlement_state,
+             j.quote_id, q.input_hash AS approval_digest, q.input_snapshot AS quote_input_snapshot,
+             j.input_hash AS job_input_hash, j.execution_state, j.settlement_state,
              j.input_snapshot, j.result_manifest, q.approved_at, q.consumed_by_job_id
         FROM creative_variants v
         JOIN creative_media m ON m.workspace_id = v.workspace_id AND m.id = ${mediaId}
@@ -216,21 +223,29 @@ export function createDistributionMediaPort(
        FOR SHARE OF v, m, j, q
     `)) as unknown as Iterable<ProvenanceRow>,
     );
+    const proof = row
+      ? coherentInputSnapshots({
+          jobSnapshot: row.input_snapshot,
+          jobHash: row.job_input_hash,
+          quoteSnapshot: row.quote_input_snapshot,
+          quoteHash: row.approval_digest,
+        })
+      : null;
     if (
       !row ||
+      !proof ||
       row.variant_id !== creativeVersionId ||
       row.execution_state !== "output_verified" ||
       row.settlement_state !== "captured" ||
       !row.approved_at ||
       row.consumed_by_job_id !== row.source_job_id ||
-      !SHA256.test(row.approval_digest) ||
-      row.input_snapshot?.variantId !== creativeVersionId ||
-      row.input_snapshot?.creativeId !== row.creative_id ||
+      proof.jobSnapshot.variantId !== creativeVersionId ||
+      proof.jobSnapshot.creativeId !== row.creative_id ||
       !manifestContains(row.result_manifest, ready)
     )
       throw new DistributionMediaUnavailableError();
 
-    const annotationRevisionId = row.input_snapshot.annotationRevisionId;
+    const annotationRevisionId = proof.jobSnapshot.annotationRevisionId;
     if (
       typeof annotationRevisionId !== "string" ||
       !UUID.test(annotationRevisionId)
@@ -258,7 +273,7 @@ export function createDistributionMediaPort(
       executionApprovalId: row.quote_id,
       annotationRevisionId,
       sourceRevision: Number(annotation.revision),
-      inputSnapshot: row.input_snapshot,
+      inputSnapshot: proof.jobSnapshot,
     });
     if (
       !validEvidence(evidence) ||
@@ -443,7 +458,9 @@ export function createDistributionMediaPort(
                  m.source_job_id AS current_source_job_id, j.quote_id AS job_quote_id,
                  j.execution_state AS job_execution_state, j.settlement_state AS job_settlement_state,
                  q.approved_at AS quote_approved_at, q.consumed_by_job_id AS quote_consumed_by_job_id,
-                 q.input_hash AS approval_digest, a.revision AS annotation_revision,
+                 q.input_hash AS approval_digest, q.input_snapshot AS quote_input_snapshot,
+                 j.input_snapshot AS job_input_snapshot, j.input_hash AS job_input_hash,
+                 a.revision AS annotation_revision,
                  pj.placement_id AS effect_placement_id, pj.fence AS effect_fence,
                  ps.snapshot_digest AS placement_snapshot_digest,
                  pp.approved_digest AS placement_approved_digest,
@@ -616,6 +633,12 @@ function retentionMatches(
 
 function validCurrentRead(row: CurrentReadRow): boolean {
   return (
+    coherentInputSnapshots({
+      jobSnapshot: row.job_input_snapshot,
+      jobHash: row.job_input_hash,
+      quoteSnapshot: row.quote_input_snapshot,
+      quoteHash: row.approval_digest,
+    }) !== null &&
     row.media_status === "ready" &&
     row.media_upload_state === "complete" &&
     row.media_quota_state === "committed" &&
@@ -627,7 +650,6 @@ function validCurrentRead(row: CurrentReadRow): boolean {
     Boolean(row.quote_approved_at) &&
     row.quote_consumed_by_job_id === row.source_job_id &&
     Number(row.annotation_revision) === Number(row.source_revision) &&
-    SHA256.test(row.approval_digest) &&
     row.content_type === "video/mp4" &&
     SHA256.test(row.checksum_sha256) &&
     Number(row.byte_size) > 0 &&
@@ -637,4 +659,46 @@ function validCurrentRead(row: CurrentReadRow): boolean {
     typeof row.object_version === "string" &&
     row.object_version.length > 0
   );
+}
+
+function coherentInputSnapshots(input: {
+  jobSnapshot: unknown;
+  jobHash: unknown;
+  quoteSnapshot: unknown;
+  quoteHash: unknown;
+}): {
+  jobSnapshot: Record<string, unknown>;
+  quoteSnapshot: Record<string, unknown>;
+} | null {
+  const jobSnapshot = plainObject(input.jobSnapshot);
+  const quoteSnapshot = plainObject(input.quoteSnapshot);
+  if (
+    !jobSnapshot ||
+    !quoteSnapshot ||
+    typeof input.jobHash !== "string" ||
+    typeof input.quoteHash !== "string" ||
+    !SHA256.test(input.jobHash) ||
+    !SHA256.test(input.quoteHash) ||
+    input.jobHash !== input.quoteHash
+  )
+    return null;
+  try {
+    if (
+      hashCreativeInput(jobSnapshot) !== input.jobHash ||
+      hashCreativeInput(quoteSnapshot) !== input.quoteHash
+    )
+      return null;
+  } catch {
+    return null;
+  }
+  return { jobSnapshot, quoteSnapshot };
+}
+
+function plainObject(value: unknown): Record<string, unknown> | null {
+  return value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.getPrototypeOf(value) === Object.prototype
+    ? (value as Record<string, unknown>)
+    : null;
 }

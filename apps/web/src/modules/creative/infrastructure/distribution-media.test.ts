@@ -10,6 +10,7 @@ import type { Actor } from "@/lib/auth/actor";
 import type { AppTx } from "@/lib/db";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import type { PublishingOwnerContext } from "@/modules/publishing/application/ports";
+import { hashCreativeInput } from "../application/creative-service";
 import {
   createDistributionMediaPort,
   DistributionMediaUnavailableError,
@@ -24,8 +25,15 @@ const quoteId = "55555555-5555-4555-8555-555555555555";
 const placementId = "66666666-6666-4666-8666-666666666666";
 const annotationRevisionId = "88888888-8888-4888-8888-888888888888";
 const actorId = "99999999-9999-4999-8999-999999999999";
+const creativeId = "77777777-7777-4777-8777-777777777777";
 const checksum = "a".repeat(64);
-const approvalDigest = "b".repeat(64);
+const inputSnapshot = { variantId, creativeId, annotationRevisionId };
+const quoteInputSnapshot = {
+  annotationRevisionId,
+  creativeId: inputSnapshot.creativeId,
+  variantId,
+};
+const approvalDigest = hashCreativeInput(inputSnapshot);
 
 const media = {
   workspace_id: workspaceId,
@@ -44,7 +52,6 @@ const media = {
   height: 1280,
   duration_ms: 4000,
 };
-const creativeId = "77777777-7777-4777-8777-777777777777";
 const provenance = {
   workspace_id: workspaceId,
   variant_id: variantId,
@@ -56,7 +63,9 @@ const provenance = {
   settlement_state: "captured",
   approved_at: new Date("2026-01-01T00:00:00Z"),
   consumed_by_job_id: jobId,
-  input_snapshot: { variantId, creativeId, annotationRevisionId },
+  input_snapshot: inputSnapshot,
+  job_input_hash: approvalDigest,
+  quote_input_snapshot: quoteInputSnapshot,
   result_manifest: {
     objects: [
       {
@@ -204,6 +213,89 @@ describe("Publishing CreativePort media adapter", () => {
     );
   });
 
+  it("requires canonical job and quote snapshots to match their lowercase persisted hashes", async () => {
+    const changedJobSnapshot = { ...inputSnapshot, extra: "different" };
+    const changedQuoteSnapshot = { ...quoteInputSnapshot, extra: "different" };
+    const cases = [
+      {
+        ...provenance,
+        input_snapshot: changedJobSnapshot,
+        job_input_hash: hashCreativeInput(changedJobSnapshot),
+      },
+      {
+        ...provenance,
+        input_snapshot: changedJobSnapshot,
+      },
+      {
+        ...provenance,
+        quote_input_snapshot: changedQuoteSnapshot,
+      },
+      { ...provenance, input_snapshot: null },
+      { ...provenance, quote_input_snapshot: [] },
+      { ...provenance, job_input_hash: approvalDigest.toUpperCase() },
+    ];
+
+    for (const proof of cases) {
+      const { tx } = fakeTx((query) => {
+        if (/FROM creative_media/.test(query)) return [media];
+        if (/FROM creative_variants/.test(query)) return [proof];
+        if (/FROM creative_annotation_revisions/.test(query))
+          return [{ id: annotationRevisionId, revision: 2 }];
+        return [];
+      });
+      await expect(
+        createDistributionMediaPort(deps()).loadReadyVersion(
+          tx,
+          userContext,
+          readyRequest,
+        ),
+      ).rejects.toBeInstanceOf(DistributionMediaUnavailableError);
+    }
+  });
+
+  it("does not create retention for a valid but differently hashed job snapshot", async () => {
+    const changedJobSnapshot = {
+      ...inputSnapshot,
+      generationOption: "different",
+    };
+    const incoherent = {
+      ...provenance,
+      input_snapshot: changedJobSnapshot,
+      job_input_hash: hashCreativeInput(changedJobSnapshot),
+    };
+    const { tx, statements } = fakeTx((query) => {
+      if (/FROM publishing_placement_snapshots/.test(query))
+        return [
+          {
+            creative_version_id: variantId,
+            media_id: mediaId,
+            media_sha256: checksum,
+            media_bytes: 1024,
+            media_content_type: "video/mp4",
+            source_revision: 2,
+            snapshot_digest: "c".repeat(64),
+          },
+        ];
+      if (/FROM creative_media/.test(query)) return [media];
+      if (/FROM creative_variants/.test(query)) return [incoherent];
+      return [];
+    });
+
+    await expect(
+      createDistributionMediaPort(deps()).retain(tx, userContext, {
+        placementId,
+        revision: 5,
+        assetId: mediaId,
+        assetVersion: "3",
+      }),
+    ).rejects.toBeInstanceOf(DistributionMediaUnavailableError);
+    expect(
+      statements.some((statement) =>
+        /INSERT INTO creative_distribution_retentions/.test(statement.sql),
+      ),
+    ).toBe(false);
+  });
+
   it("retains an exact snapshot revision in the same AppTx as the media lock", async () => {
     const retained = {
       workspace_id: workspaceId,
@@ -309,6 +401,9 @@ describe("Publishing CreativePort media adapter", () => {
       quote_approved_at: new Date("2026-01-01T00:00:00Z"),
       quote_consumed_by_job_id: jobId,
       approval_digest: approvalDigest,
+      job_input_snapshot: { ...inputSnapshot } as Record<string, unknown>,
+      job_input_hash: approvalDigest,
+      quote_input_snapshot: quoteInputSnapshot,
       annotation_revision: 2,
       effect_placement_id: placementId,
       effect_fence: 4,
@@ -374,6 +469,19 @@ describe("Publishing CreativePort media adapter", () => {
           maxBytes: 8 * 1024 * 1024,
         }),
       );
+      activeRetention.job_input_snapshot = {
+        ...inputSnapshot,
+        changedAfterRetention: true,
+      };
+      await expect(
+        reader.openMediaRange(serviceContext, {
+          assetId: mediaId,
+          assetVersion: "3",
+          start: 0,
+          endExclusive: 512,
+        }),
+      ).rejects.toBeInstanceOf(DistributionReadDeniedError);
+      expect(storageRead).toHaveBeenCalledTimes(1);
     } finally {
       if (capToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
       else process.env.INTERNAL_JOB_TOKEN = capToken;
