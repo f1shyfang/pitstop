@@ -217,6 +217,7 @@ function useBrandProfile({ workspace, request }: ClientProps) {
   const workspaceKey = workspace.id
     ? `${workspace.id}:${workspace.generation}`
     : "";
+  const loadAttemptRef = useRef(0);
   const requestRef = useRef(request);
   const activeKeyRef = useRef(workspaceKey);
   const idempotencyKeysRef = useRef(new BrandMutationKeys());
@@ -239,6 +240,7 @@ function useBrandProfile({ workspace, request }: ClientProps) {
   const load = useCallback(
     async (key = workspaceKey) => {
       if (!workspace.id || workspace.status !== "ready") return;
+      const attempt = ++loadAttemptRef.current;
       setLoading(true);
       setError("");
       try {
@@ -254,7 +256,10 @@ function useBrandProfile({ workspace, request }: ClientProps) {
             })
             .catch(() => null),
         ]);
-        if (activeKeyRef.current === key) {
+        if (
+          activeKeyRef.current === key &&
+          loadAttemptRef.current === attempt
+        ) {
           const current =
             recordRef.current?.key === key ? recordRef.current.profile : null;
           const next = { key, profile: preferNewerRevision(current, response) };
@@ -263,9 +268,11 @@ function useBrandProfile({ workspace, request }: ClientProps) {
           setContextRecord(context ? { key, context } : null);
         }
       } catch (caught) {
-        if (activeKeyRef.current === key) setError(errorMessage(caught));
+        if (activeKeyRef.current === key && loadAttemptRef.current === attempt)
+          setError(errorMessage(caught));
       } finally {
-        if (activeKeyRef.current === key) setLoading(false);
+        if (activeKeyRef.current === key && loadAttemptRef.current === attempt)
+          setLoading(false);
       }
     },
     [workspace.id, workspace.status, workspaceKey],
@@ -282,7 +289,9 @@ function useBrandProfile({ workspace, request }: ClientProps) {
     idempotencyKeysRef.current.clear();
     if (workspace.status === "ready" && workspace.id) void load(workspaceKey);
     else setLoading(workspace.status === "loading");
-    // The request helper captures the active identity generation and rejects stale responses.
+    return () => {
+      loadAttemptRef.current += 1;
+    };
   }, [load, workspace.id, workspace.status, workspaceKey]);
 
   const profile = record?.key === workspaceKey ? record.profile : null;
