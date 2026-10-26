@@ -4,8 +4,9 @@ import { join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
   assertCatalogMatchesUnion,
-  assertCredentialFkSemantics,
+  assertUnsupportedSemanticsThrough,
   captureCatalog,
+  catalogsMatchApplicationObjects,
 } from "./catalog";
 import { assertUrlMatchesGrant, loadGrant } from "./grant";
 import {
@@ -205,7 +206,14 @@ async function runRegisteredGate(options: {
       ) as {
         catalog?: unknown;
       };
-      if (JSON.stringify(baseReceipt.catalog) !== JSON.stringify(beforeCatalog))
+      if (
+        !catalogsMatchApplicationObjects(
+          baseReceipt.catalog as Parameters<
+            typeof catalogsMatchApplicationObjects
+          >[0],
+          beforeCatalog,
+        )
+      )
         throw new Error(
           "Upgrade database catalog does not match its granted canonical prefix",
         );
@@ -228,12 +236,19 @@ async function runRegisteredGate(options: {
     );
 
     const afterCatalog = await captureCatalog(connection.query);
-    assertCredentialFkSemantics(afterCatalog);
+    assertUnsupportedSemanticsThrough(afterCatalog, 12);
     assertCatalogMatchesUnion(afterCatalog, union.tables, union.enums);
     const finalExpected = JSON.parse(
       await readFile(options.finalPrefixCatalogFile, "utf8"),
     ) as { catalog?: unknown };
-    if (JSON.stringify(finalExpected.catalog) !== JSON.stringify(afterCatalog))
+    if (
+      !catalogsMatchApplicationObjects(
+        finalExpected.catalog as Parameters<
+          typeof catalogsMatchApplicationObjects
+        >[0],
+        afterCatalog,
+      )
+    )
       throw new Error(
         "Registered migration catalog differs from canonical replay prefix 0012",
       );
@@ -252,7 +267,7 @@ async function runRegisteredGate(options: {
     const rerunCatalog = await captureCatalog(connection.query);
     const rerunLedger = await readLedger(connection.query);
     if (
-      JSON.stringify(rerunCatalog) !== JSON.stringify(afterCatalog) ||
+      !catalogsMatchApplicationObjects(rerunCatalog, afterCatalog) ||
       JSON.stringify(rerunLedger) !== JSON.stringify(afterLedger)
     ) {
       throw new Error(

@@ -7,16 +7,54 @@ import {
   readFile,
   writeFile,
 } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { assertSingleJournalAppend, initializeReconstruction } from "./history";
-import { assertKitNoChangeEvidence } from "./kit-evidence";
+import {
+  assertKitNoChangeEvidence,
+  assertKitNoErrorEvidence,
+} from "./kit-evidence";
 import { RECOVERY_SOURCE, sha256, verifyManifest } from "./manifest";
 import { webRelativeWorkPath } from "./paths";
 import { localToolEnv } from "./tool-env";
 import { assertToolchain } from "./toolchain";
 
 const execFileAsync = promisify(execFile);
+
+type MetadataSnapshot = {
+  tables: Record<string, unknown>;
+  enums: Record<string, unknown>;
+};
+
+export function assertAdditiveSmokeSnapshot(
+  seed: MetadataSnapshot,
+  generated: MetadataSnapshot,
+): void {
+  const seedTables = Object.keys(seed.tables).sort();
+  const generatedTables = Object.keys(generated.tables).sort();
+  const added = generatedTables.filter((name) => !seedTables.includes(name));
+  const missing = seedTables.filter((name) => !generatedTables.includes(name));
+  if (
+    missing.length !== 0 ||
+    added.length !== 1 ||
+    added[0] !== "public.recovery_smoke_rows"
+  ) {
+    throw new Error(
+      `Smoke fixture must retain all seeded tables and add only recovery_smoke_rows; missing=${JSON.stringify(missing)} added=${JSON.stringify(added)}`,
+    );
+  }
+  for (const name of seedTables) {
+    if (
+      JSON.stringify(seed.tables[name]) !==
+      JSON.stringify(generated.tables[name])
+    ) {
+      throw new Error(`Smoke generation rewrote seeded table metadata ${name}`);
+    }
+  }
+  if (JSON.stringify(seed.enums) !== JSON.stringify(generated.enums)) {
+    throw new Error("Smoke generation changed seeded enum metadata");
+  }
+}
 
 async function treeHashes(
   root: string,
@@ -52,9 +90,23 @@ export async function runFileOnlyKitSmoke(webRoot: string): Promise<string> {
 
   await initializeReconstruction(resolve(webRoot, "drizzle"), drizzleRoot);
   await cp(drizzleRoot, seedCopy, { recursive: true, errorOnExist: true });
+  const usersSchema = relative(
+    dirname(fixturePath),
+    resolve(webRoot, "src/modules/users/infrastructure/schema.ts"),
+  )
+    .split("\\")
+    .join("/");
+  const identitySchema = relative(
+    dirname(fixturePath),
+    resolve(webRoot, "src/modules/identity/infrastructure/schema.ts"),
+  )
+    .split("\\")
+    .join("/");
   await writeFile(
     fixturePath,
     [
+      `export * from ${JSON.stringify(usersSchema.startsWith(".") ? usersSchema : `./${usersSchema}`)};`,
+      `export * from ${JSON.stringify(identitySchema.startsWith(".") ? identitySchema : `./${identitySchema}`)};`,
       'import { pgTable, uuid, varchar } from "drizzle-orm/pg-core";',
       'export const recoverySmokeRows = pgTable("recovery_smoke_rows", {',
       '  id: uuid("id").defaultRandom().primaryKey(),',
@@ -94,8 +146,17 @@ export async function runFileOnlyKitSmoke(webRoot: string): Promise<string> {
     env: localToolEnv(),
     maxBuffer: 16 * 1024 * 1024,
   });
+  assertKitNoErrorEvidence(first.stdout, first.stderr);
   const emittedTag = "0003_smoke";
   await assertSingleJournalAppend(seedCopy, drizzleRoot, 3, emittedTag);
+  const [seedSnapshot, generatedSnapshot] = await Promise.all([
+    readFile(join(seedCopy, "meta/0002_snapshot.json"), "utf8"),
+    readFile(join(drizzleRoot, "meta/0003_snapshot.json"), "utf8"),
+  ]);
+  assertAdditiveSmokeSnapshot(
+    JSON.parse(seedSnapshot) as MetadataSnapshot,
+    JSON.parse(generatedSnapshot) as MetadataSnapshot,
+  );
   const proposalPath = join(drizzleRoot, `${emittedTag}.sql`);
   const proposalHash = sha256(await readFile(proposalPath));
   const afterFirst = await treeHashes(drizzleRoot);

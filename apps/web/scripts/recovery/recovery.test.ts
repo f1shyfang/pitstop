@@ -5,7 +5,10 @@ import {
   assertCatalogMatchesUnion,
   assertCredentialFkSemantics,
   assertDrizzleInfrastructure,
+  assertIdentityOwnerMembershipFkSemantics,
+  assertUnsupportedSemanticsThrough,
   type CatalogInventory,
+  catalogsMatchApplicationObjects,
   UNSUPPORTED_SEMANTICS,
 } from "./catalog";
 import {
@@ -18,7 +21,10 @@ import {
   verifyInheritedHistory,
   verifySeededPrefix,
 } from "./history";
-import { assertKitNoChangeEvidence } from "./kit-evidence";
+import {
+  assertKitNoChangeEvidence,
+  assertKitNoErrorEvidence,
+} from "./kit-evidence";
 import {
   assertDisposableOwnedDatabase,
   assertEmptyOwnedDatabase,
@@ -38,6 +44,7 @@ import {
   createRegisteredConfig,
 } from "./registered";
 import { assertExpectedUnion, collectSchemaUnion } from "./schema-union";
+import { assertAdditiveSmokeSnapshot } from "./smoke";
 import { assertToolchain } from "./toolchain";
 
 describe("metadata recovery inputs", () => {
@@ -305,6 +312,24 @@ describe("metadata recovery inputs", () => {
     expect(() => assertKitNoChangeEvidence("", "")).toThrow(/success marker/);
   });
 
+  it("rejects captured generation errors even when Kit appended a valid migration", () => {
+    expect(() =>
+      assertKitNoErrorEvidence("0003_smoke.sql created", ""),
+    ).not.toThrow();
+    expect(() =>
+      assertKitNoErrorEvidence(
+        "0003_smoke.sql created\nError: caught during generation",
+        "",
+      ),
+    ).toThrow(/error evidence/);
+    expect(() =>
+      assertKitNoErrorEvidence(
+        "0003_smoke.sql created",
+        "Interactive prompts require a TTY terminal",
+      ),
+    ).toThrow(/error evidence/);
+  });
+
   it("asserts the unsupported initially-deferred Publishing credential FK exactly", () => {
     const inventory = {
       constraints: [
@@ -330,8 +355,133 @@ describe("metadata recovery inputs", () => {
     expect(() => assertCredentialFkSemantics(inventory)).toThrow(
       /semantics differ/,
     );
-    expect(UNSUPPORTED_SEMANTICS).toHaveLength(1);
-    expect(UNSUPPORTED_SEMANTICS[0].migration).toBe("0007_publishing.sql");
+    expect(UNSUPPORTED_SEMANTICS).toHaveLength(2);
+    expect(UNSUPPORTED_SEMANTICS[1].migration).toBe("0007_publishing.sql");
+  });
+
+  it("asserts the inherited Identity owner-membership deferrability from prefix 0002", () => {
+    const inventory = {
+      constraints: [
+        {
+          schema: "public",
+          table_name: "identity_workspaces",
+          name: "identity_workspaces_owner_membership_fk",
+          kind: "f",
+          columns: ["id", "owner_user_id"],
+          target: "public.identity_memberships",
+          target_columns: ["workspace_id", "user_id"],
+          update_action: "a",
+          delete_action: "a",
+          match_type: "s",
+          deferrable: true,
+          initially_deferred: true,
+          validated: true,
+        },
+      ],
+    } as unknown as CatalogInventory;
+    expect(() => assertUnsupportedSemanticsThrough(inventory, 1)).not.toThrow();
+    expect(() => assertUnsupportedSemanticsThrough(inventory, 2)).not.toThrow();
+    expect(() =>
+      assertIdentityOwnerMembershipFkSemantics(inventory),
+    ).not.toThrow();
+    inventory.constraints[0].deferrable = false;
+    expect(() => assertUnsupportedSemanticsThrough(inventory, 2)).toThrow(
+      /semantics differ/,
+    );
+    expect(UNSUPPORTED_SEMANTICS[0]).toMatchObject({
+      migration: "0002_identity_foundation.sql",
+      object:
+        "public.identity_workspaces.identity_workspaces_owner_membership_fk",
+    });
+    expect(UNSUPPORTED_SEMANTICS[0].behavioralProbe).toContain(
+      "commit failure",
+    );
+  });
+
+  it("compares application catalog evidence while validating infrastructure separately", () => {
+    const base = {
+      schemas: [],
+      drizzleInfrastructure: [],
+      tablesAndColumns: [{ schema: "public", name: "kept", kind: "r" }],
+      enums: [],
+      userTypes: [],
+      constraints: [],
+      indexes: [],
+      sequences: [],
+      views: [],
+      policies: [],
+      triggers: [],
+      extensions: [],
+    } as unknown as CatalogInventory;
+    const withLedger = {
+      ...base,
+      drizzleInfrastructure: [
+        { kind: "r", name: "__drizzle_migrations", owner_reference: null },
+        {
+          kind: "S",
+          name: "__drizzle_migrations_id_seq",
+          owner_reference: "drizzle.__drizzle_migrations.id",
+        },
+        {
+          kind: "i",
+          name: "__drizzle_migrations_pkey",
+          owner_reference: "drizzle.__drizzle_migrations",
+        },
+      ],
+    } as CatalogInventory;
+    expect(catalogsMatchApplicationObjects(base, withLedger)).toBe(true);
+    expect(
+      catalogsMatchApplicationObjects(base, {
+        ...base,
+        tablesAndColumns: [
+          ...base.tablesAndColumns,
+          { schema: "public", name: "unexpected", kind: "r" },
+        ],
+      } as CatalogInventory),
+    ).toBe(false);
+    expect(() =>
+      catalogsMatchApplicationObjects(base, {
+        ...base,
+        drizzleInfrastructure: [
+          { kind: "r", name: "unexpected", owner_reference: null },
+        ],
+      } as CatalogInventory),
+    ).toThrow(/Unexpected objects/);
+  });
+
+  it("requires the smoke snapshot to preserve seeded tables and add exactly one table", () => {
+    const seed = {
+      tables: {
+        "public.users": { name: "users" },
+        "public.identity": { name: "identity" },
+      },
+      enums: {},
+    };
+    const generated = {
+      tables: {
+        ...seed.tables,
+        "public.recovery_smoke_rows": { name: "recovery_smoke_rows" },
+      },
+      enums: {},
+    };
+    expect(() => assertAdditiveSmokeSnapshot(seed, generated)).not.toThrow();
+    expect(() =>
+      assertAdditiveSmokeSnapshot(seed, {
+        tables: {
+          "public.recovery_smoke_rows": { name: "recovery_smoke_rows" },
+        },
+        enums: {},
+      }),
+    ).toThrow(/retain all seeded tables/);
+    expect(() =>
+      assertAdditiveSmokeSnapshot(seed, {
+        tables: {
+          ...generated.tables,
+          "public.another_extra": { name: "another_extra" },
+        },
+        enums: {},
+      }),
+    ).toThrow(/retain all seeded tables/);
   });
 
   it("compares qualified catalog table identities and ordered enum values to the source union", () => {

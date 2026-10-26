@@ -130,6 +130,7 @@ export async function generateNextPrefix(options: {
   pullRoot: string;
   catalogRoot: string;
   proposalRoot: string;
+  attemptRoot: string;
   customOnlyAfterNoDelta?: boolean;
 }): Promise<void> {
   const grant = await loadGrant(options.grantFile, "kit-generate");
@@ -190,21 +191,18 @@ export async function generateNextPrefix(options: {
   }
 
   const beforeDir = resolve(
-    options.drizzleRoot,
-    "..",
+    options.attemptRoot,
     "journal-checkpoints",
     `${prefix}-before`,
   );
-  if (await exists(beforeDir))
-    throw new Error(`Journal checkpoint already exists: ${beforeDir}`);
   await mkdir(resolve(beforeDir, ".."), { recursive: true });
   await cp(options.drizzleRoot, beforeDir, {
     recursive: true,
     errorOnExist: true,
   });
   const configPath = resolve(
-    options.webRoot,
-    "scripts/recovery/.work/configs",
+    options.attemptRoot,
+    "configs",
     `${prefix}-generate.config.ts`,
   );
   await mkdir(resolve(configPath, ".."), { recursive: true });
@@ -239,8 +237,7 @@ export async function generateNextPrefix(options: {
     maxBuffer: 16 * 1024 * 1024,
   });
   const afterDir = resolve(
-    options.drizzleRoot,
-    "..",
+    options.attemptRoot,
     "journal-checkpoints",
     `${prefix}-after`,
   );

@@ -118,12 +118,22 @@ const inventoryQueries: Record<string, string> = {
                'position', k.ordinality,
                'column', a.attname,
                'expression', pg_get_indexdef(i.oid, k.ordinality::int, true),
-               'descending', (x.indoption[k.ordinality] & 1) = 1,
-               'nulls_first', (x.indoption[k.ordinality] & 2) = 2
+               'descending', (x.indoption[(k.ordinality - 1)::int] & 1) = 1,
+               'nulls_first', (x.indoption[(k.ordinality - 1)::int] & 2) = 2
              ) ORDER BY k.ordinality)
               FROM unnest(x.indkey) WITH ORDINALITY k(attnum, ordinality)
               LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+             WHERE k.ordinality <= x.indnkeyatts
            ) AS key_elements,
+           (SELECT jsonb_agg(jsonb_build_object(
+               'position', k.ordinality,
+               'column', a.attname,
+               'expression', pg_get_indexdef(i.oid, k.ordinality::int, true)
+             ) ORDER BY k.ordinality)
+              FROM unnest(x.indkey) WITH ORDINALITY k(attnum, ordinality)
+              LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+             WHERE k.ordinality > x.indnkeyatts
+           ) AS included_columns,
            owning.conname AS owned_by_constraint
       FROM pg_index x
       JOIN pg_class t ON t.oid = x.indrelid
@@ -131,6 +141,7 @@ const inventoryQueries: Record<string, string> = {
       JOIN pg_namespace n ON n.oid = t.relnamespace
       JOIN pg_am am ON am.oid = i.relam
       LEFT JOIN pg_constraint owning ON owning.conindid = i.oid
+                                   AND owning.contype IN ('p', 'u', 'x')
      WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
        AND n.nspname NOT LIKE 'pg_toast%'
        AND NOT (n.nspname = 'drizzle' AND t.relname = '__drizzle_migrations')
@@ -274,25 +285,59 @@ export function assertCatalogMatchesUnion(
 }
 
 export function assertCredentialFkSemantics(inventory: CatalogInventory): void {
+  assertDeferredForeignKey(inventory, {
+    schema: "public",
+    table: "publishing_accounts",
+    name: "publishing_accounts_credential_fk",
+    columns: ["workspace_id", "credential_id"],
+    target: "public.publishing_credential_vault",
+    targetColumns: ["workspace_id", "id"],
+  });
+}
+
+export function assertIdentityOwnerMembershipFkSemantics(
+  inventory: CatalogInventory,
+): void {
+  assertDeferredForeignKey(inventory, {
+    schema: "public",
+    table: "identity_workspaces",
+    name: "identity_workspaces_owner_membership_fk",
+    columns: ["id", "owner_user_id"],
+    target: "public.identity_memberships",
+    targetColumns: ["workspace_id", "user_id"],
+  });
+}
+
+function assertDeferredForeignKey(
+  inventory: CatalogInventory,
+  expected: {
+    schema: string;
+    table: string;
+    name: string;
+    columns: string[];
+    target: string;
+    targetColumns: string[];
+  },
+): void {
   const matches = inventory.constraints.filter(
     (constraint) =>
-      constraint.schema === "public" &&
-      constraint.table_name === "publishing_accounts" &&
-      constraint.name === "publishing_accounts_credential_fk",
+      constraint.schema === expected.schema &&
+      constraint.table_name === expected.table &&
+      constraint.name === expected.name,
   );
   if (matches.length !== 1) {
     throw new Error(
-      `Expected one Publishing credential FK in catalog, found ${matches.length}`,
+      `Expected one unsupported deferred FK ${expected.table}.${expected.name} in catalog, found ${matches.length}`,
     );
   }
   const fk = matches[0];
-  const columns = (fk.columns as string[] | null)?.join(",") ?? "";
-  const targetColumns = (fk.target_columns as string[] | null)?.join(",") ?? "";
+  const columns = (fk.columns as string[] | null) ?? [];
+  const targetColumns = (fk.target_columns as string[] | null) ?? [];
   if (
     fk.kind !== "f" ||
-    columns !== "workspace_id,credential_id" ||
-    fk.target !== "public.publishing_credential_vault" ||
-    targetColumns !== "workspace_id,id" ||
+    JSON.stringify(columns) !== JSON.stringify(expected.columns) ||
+    fk.target !== expected.target ||
+    JSON.stringify(targetColumns) !== JSON.stringify(expected.targetColumns) ||
     fk.update_action !== "a" ||
     fk.delete_action !== "a" ||
     fk.match_type !== "s" ||
@@ -301,21 +346,70 @@ export function assertCredentialFkSemantics(inventory: CatalogInventory): void {
     fk.validated !== true
   ) {
     throw new Error(
-      `Publishing credential FK catalog semantics differ: ${JSON.stringify(fk)}`,
+      `Unsupported deferred FK catalog semantics differ for ${expected.table}.${expected.name}: ${JSON.stringify(fk)}`,
     );
   }
 }
 
+export function assertUnsupportedSemanticsThrough(
+  inventory: CatalogInventory,
+  throughIndex: number,
+): void {
+  if (throughIndex >= 2) assertIdentityOwnerMembershipFkSemantics(inventory);
+  if (throughIndex >= 7) assertCredentialFkSemantics(inventory);
+}
+
+export function applicationCatalogProjection(
+  inventory: CatalogInventory,
+): Omit<CatalogInventory, "drizzleInfrastructure"> {
+  const { drizzleInfrastructure: _infrastructure, ...applicationCatalog } =
+    inventory;
+  return applicationCatalog;
+}
+
+export function catalogsMatchApplicationObjects(
+  left: CatalogInventory,
+  right: CatalogInventory,
+): boolean {
+  assertDrizzleInfrastructure(left);
+  assertDrizzleInfrastructure(right);
+  return (
+    JSON.stringify(applicationCatalogProjection(left)) ===
+    JSON.stringify(applicationCatalogProjection(right))
+  );
+}
+
 export const UNSUPPORTED_SEMANTICS = [
+  {
+    migration: "0002_identity_foundation.sql",
+    migrationSha256:
+      "cb52a50fb912b3a27bdbafbb2c1a2e7ff3438acbf251e9297be91228006e7b7e",
+    object:
+      "public.identity_workspaces.identity_workspaces_owner_membership_fk",
+    statement:
+      'ALTER TABLE "identity_workspaces" ADD CONSTRAINT "identity_workspaces_owner_membership_fk" FOREIGN KEY ("id", "owner_user_id") REFERENCES "identity_memberships"("workspace_id", "user_id") DEFERRABLE INITIALLY DEFERRED;',
+    property:
+      "DEFERRABLE INITIALLY DEFERRED is not represented by drizzle-kit 0.31.11 snapshot metadata",
+    catalogAssertion:
+      "assertIdentityOwnerMembershipFkSemantics: ordered columns, target, NO ACTION, validated and deferred flags",
+    behavioralProbe:
+      "In one transaction insert a workspace before its owner membership, then insert the membership and commit successfully; separately leave the owner membership unresolved and require commit failure.",
+    preservation:
+      "Any later generated DDL that drops or recreates this FK must add reviewed canonical SQL restoring deferrability.",
+  },
   {
     migration: "0007_publishing.sql",
     migrationSha256:
       "563edd02a52003ee51b11684d19d4467d041a9268564fe73775cd111744d06ef",
     object: "public.publishing_accounts.publishing_accounts_credential_fk",
+    statement:
+      "ALTER TABLE publishing_accounts ADD CONSTRAINT publishing_accounts_credential_fk FOREIGN KEY (workspace_id,credential_id) REFERENCES publishing_credential_vault(workspace_id,id) DEFERRABLE INITIALLY DEFERRED;",
     property:
       "DEFERRABLE INITIALLY DEFERRED is not represented by drizzle-kit 0.31.11 snapshot metadata",
     catalogAssertion:
       "assertCredentialFkSemantics: ordered columns, target, NO ACTION, validated and deferred flags",
+    behavioralProbe:
+      "Prove the deferred composite reference accepts a temporarily missing same-transaction vault key, rejects an unresolved key at commit, and rejects a cross-workspace target.",
     preservation:
       "Any later generated DDL that drops or recreates this FK must add reviewed canonical SQL restoring deferrability.",
   },

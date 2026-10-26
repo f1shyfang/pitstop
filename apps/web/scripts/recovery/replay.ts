@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   assertCatalogMatchesUnion,
-  assertCredentialFkSemantics,
+  assertUnsupportedSemanticsThrough,
   captureCatalog,
   UNSUPPORTED_SEMANTICS,
 } from "./catalog";
@@ -91,7 +91,7 @@ export async function replayCanonicalPrefix(
         throw new Error(`Migration changed before replay: ${file}`);
       await connection.query(sql);
       const catalog = await captureCatalog(connection.query);
-      if (index >= 7) assertCredentialFkSemantics(catalog);
+      assertUnsupportedSemanticsThrough(catalog, index);
       if (index === 12) {
         const union = collectSchemaUnion();
         assertExpectedUnion(union);
@@ -111,7 +111,10 @@ export async function replayCanonicalPrefix(
             drizzleKit: toolchain.drizzleKit,
             drizzleOrm: toolchain.drizzleOrm,
             catalog,
-            unsupportedSemantics: index >= 7 ? UNSUPPORTED_SEMANTICS : [],
+            unsupportedSemantics: UNSUPPORTED_SEMANTICS.filter(
+              (item) =>
+                index >= Number.parseInt(item.migration.slice(0, 4), 10),
+            ),
           },
           null,
           2,

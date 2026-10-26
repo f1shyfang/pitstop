@@ -1,4 +1,12 @@
-import { mkdir, stat } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { resolve } from "node:path";
 import { generateNextPrefix } from "./generate";
 import { loadGrant } from "./grant";
@@ -61,14 +69,38 @@ function integerOption(
   return Number(value);
 }
 
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw error;
+async function findCompletedReconstruction(
+  runRoot: string,
+  completedIndex: number,
+): Promise<string> {
+  const attemptsRoot = resolve(runRoot, "reconstruction-attempts");
+  const attempts = await readdir(attemptsRoot, { withFileTypes: true });
+  const completed: Array<{ path: string; modified: number }> = [];
+  for (const attempt of attempts) {
+    if (!attempt.isDirectory()) continue;
+    const attemptRoot = resolve(attemptsRoot, attempt.name);
+    try {
+      const marker = JSON.parse(
+        await readFile(resolve(attemptRoot, "completed.json"), "utf8"),
+      ) as { completedIndex?: number };
+      if (marker.completedIndex === completedIndex) {
+        completed.push({
+          path: resolve(attemptRoot, "drizzle"),
+          modified: (await stat(resolve(attemptRoot, "completed.json")))
+            .mtimeMs,
+        });
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
   }
+  completed.sort((left, right) => right.modified - left.modified);
+  const latest = completed[0];
+  if (!latest)
+    throw new Error(
+      `No successful reconstruction attempt for prefix ${String(completedIndex).padStart(4, "0")}; failed attempts are preserved`,
+    );
+  return latest.path;
 }
 
 async function main(): Promise<void> {
@@ -113,8 +145,7 @@ async function main(): Promise<void> {
     const through = integerOption(parsed, "--through");
     const grantFile = requiredString(parsed, "--grant-file");
     await mkdir(workRoot, { recursive: true });
-    const runRoot = resolve(workRoot, `prefix-run-${Date.now()}`);
-    await mkdir(runRoot, { recursive: false });
+    const runRoot = await mkdtemp(resolve(workRoot, "prefix-run-"));
     await replayCanonicalPrefix({
       prefixCount: through + 1,
       grantFile,
@@ -132,9 +163,18 @@ async function main(): Promise<void> {
     const runRoot = requiredString(parsed, "--run-root");
     if (!resolve(runRoot).startsWith(`${workRoot}/`))
       throw new Error("Run root must be under scripts/recovery/.work");
-    const drizzleRoot = resolve(workRoot, "reconstruction/drizzle");
-    if (!(await pathExists(drizzleRoot))) {
+    const attemptsRoot = resolve(runRoot, "reconstruction-attempts");
+    await mkdir(attemptsRoot, { recursive: true });
+    const attemptRoot = await mkdtemp(resolve(attemptsRoot, "attempt-"));
+    const drizzleRoot = resolve(attemptRoot, "drizzle");
+    if (index === 3) {
       await initializeReconstruction(resolve(webRoot, "drizzle"), drizzleRoot);
+    } else {
+      const prior = await findCompletedReconstruction(runRoot, index - 1);
+      await cp(prior, drizzleRoot, {
+        recursive: true,
+        errorOnExist: true,
+      });
     }
     await generateNextPrefix({
       index,
@@ -143,11 +183,17 @@ async function main(): Promise<void> {
       drizzleRoot,
       pullRoot: runRoot,
       catalogRoot: runRoot,
-      proposalRoot: resolve(workRoot, "proposals"),
+      proposalRoot: resolve(attemptRoot, "proposals"),
+      attemptRoot,
       customOnlyAfterNoDelta: parsed.has("--custom-zero-delta"),
     });
+    await writeFile(
+      resolve(attemptRoot, "completed.json"),
+      `${JSON.stringify({ completedIndex: index, runRoot }, null, 2)}\n`,
+      { flag: "wx" },
+    );
     console.log(
-      `Unreviewed candidate prefix ${index} recorded; catalog and migration review remain required.`,
+      `Unreviewed candidate prefix ${index} recorded in ${attemptRoot}; earlier failed attempts remain preserved. Catalog and migration review remain required.`,
     );
     return;
   }
@@ -165,11 +211,14 @@ async function main(): Promise<void> {
   }
   if (command === "source-noop") {
     const grantFile = requiredString(parsed, "--grant-file");
+    const runRoot = requiredString(parsed, "--run-root");
+    if (!resolve(runRoot).startsWith(`${workRoot}/`))
+      throw new Error("Run root must be under scripts/recovery/.work");
     await loadGrant(grantFile, "kit-generate");
     await checkFullSourceNoChange({
       webRoot,
       grantFile,
-      acceptedDrizzleRoot: resolve(workRoot, "reconstruction/drizzle"),
+      acceptedDrizzleRoot: await findCompletedReconstruction(runRoot, 12),
       outputRoot: workRoot,
     });
     console.log(
@@ -179,18 +228,15 @@ async function main(): Promise<void> {
   }
   if (command === "registered-fresh" || command === "registered-upgrade") {
     const grantFile = requiredString(parsed, "--grant-file");
-    const drizzleRoot = resolve(workRoot, "reconstruction/drizzle");
+    const catalogRoot = requiredString(parsed, "--catalog-root");
     const registeredRoot = resolve(workRoot, "registered");
     await mkdir(registeredRoot, { recursive: true });
     const common = {
       grantFile,
       webRoot,
-      drizzleRoot,
-      catalogRoot: requiredString(parsed, "--catalog-root"),
-      finalPrefixCatalogFile: resolve(
-        requiredString(parsed, "--catalog-root"),
-        "0012-catalog.json",
-      ),
+      drizzleRoot: await findCompletedReconstruction(catalogRoot, 12),
+      catalogRoot,
+      finalPrefixCatalogFile: resolve(catalogRoot, "0012-catalog.json"),
       outputRoot: registeredRoot,
     };
     if (command === "registered-fresh") await registeredFresh(common);
