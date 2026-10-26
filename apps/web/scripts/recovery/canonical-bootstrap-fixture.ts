@@ -77,6 +77,7 @@ export const BOOTSTRAP_FIXTURE_DEPENDENCY_PATHS = [
   "apps/web/package.json",
   "apps/web/scripts/recovery/canonical-catalog-binding.ts",
   "apps/web/scripts/recovery/canonical-driver.ts",
+  "apps/web/scripts/recovery/canonical-grant.ts",
   "apps/web/scripts/recovery/canonical-installer.ts",
   "apps/web/scripts/recovery/canonical-ledger-reader.ts",
   "apps/web/scripts/recovery/canonical-protocol.ts",
@@ -84,6 +85,7 @@ export const BOOTSTRAP_FIXTURE_DEPENDENCY_PATHS = [
   "apps/web/scripts/recovery/canonical-runtime-evidence.ts",
   "apps/web/scripts/recovery/catalog.ts",
   "apps/web/scripts/recovery/manifest.ts",
+  "apps/web/scripts/recovery/unsupported-semantics.ts",
   "pnpm-lock.yaml",
 ] as const;
 
@@ -154,6 +156,7 @@ export type BootstrapFixtureGrant = {
   issuedAt: string;
   expiresAt: string;
   cleanupExpiresAt: string;
+  planSha256: typeof BOOTSTRAP_FIXTURE_PLAN_SHA256;
   sourceCommit: string;
   sourceFiles: Array<{ path: string; sha256: string }>;
   dependencyCommits: {
@@ -402,6 +405,7 @@ export function validateBootstrapFixtureGrant(
       "issuedAt",
       "expiresAt",
       "cleanupExpiresAt",
+      "planSha256",
       "sourceCommit",
       "sourceFiles",
       "dependencyCommits",
@@ -419,6 +423,7 @@ export function validateBootstrapFixtureGrant(
     grant.protocol !== 1 ||
     grant.purpose !== BOOTSTRAP_FIXTURE_PURPOSE ||
     grant.issuedBy !== "root" ||
+    grant.planSha256 !== BOOTSTRAP_FIXTURE_PLAN_SHA256 ||
     grant.sourceCommit !== input.currentSourceCommit
   )
     hold("grant purpose, issuer, protocol or reviewed source commit differs");
@@ -959,6 +964,7 @@ class RollbackController {
   private busy = false;
   private readonly savepoints: string[] = [];
   private cleanupDeadlineAt: number | null = null;
+  private cleanupMode = false;
   readonly events: TxEvent[] = [];
 
   constructor(
@@ -978,7 +984,10 @@ class RollbackController {
   }
 
   startCleanupWindow(): number {
-    if (this.cleanupDeadlineAt !== null) return this.cleanupDeadlineAt;
+    if (this.cleanupDeadlineAt !== null) {
+      this.cleanupMode = true;
+      return this.cleanupDeadlineAt;
+    }
     const started = this.clock();
     const remainingGrant =
       Date.parse(this.grant.cleanupExpiresAt) - this.wallClock();
@@ -986,6 +995,7 @@ class RollbackController {
       started + this.grant.budgets.cleanupMs,
       started + Math.max(0, remainingGrant),
     );
+    this.cleanupMode = true;
     return this.cleanupDeadlineAt;
   }
 
@@ -1004,7 +1014,9 @@ class RollbackController {
       Math.min(
         this.grant.budgets.statementMs,
         deadlineAt - this.clock(),
-        Date.parse(this.grant.expiresAt) - this.wallClock(),
+        Date.parse(
+          this.cleanupMode ? this.grant.cleanupExpiresAt : this.grant.expiresAt,
+        ) - this.wallClock(),
       ),
     );
     if (remaining <= 0) hold("statement, overall or grant deadline expired");
@@ -1177,6 +1189,56 @@ class RollbackController {
     return this.dispatch(sql, parameters, deadlineAt, label);
   }
 
+  async executeAllowedTruncate(
+    sql: string,
+    deadlineAt: number,
+    label: string,
+  ): Promise<Array<Record<string, unknown>>> {
+    const allowed = new Map([
+      ["TRUNCATE TABLE slowlane_install.executions", "executions_truncate"],
+      [
+        "TRUNCATE TABLE slowlane_install.installations CASCADE",
+        "installations_truncate",
+      ],
+    ]);
+    const expectedSavepoint = allowed.get(sql);
+    if (
+      this.state !== "write" ||
+      !expectedSavepoint ||
+      this.savepoints.at(-1) !== expectedSavepoint
+    )
+      hold("TRUNCATE is outside the two fixed append-only savepoint controls");
+    this.assertUsable();
+    this.busy = true;
+    const attempt: TxEvent = {
+      label,
+      statementSha256: sha256(sql),
+      statementBytes: Buffer.byteLength(sql),
+      status: "preflight",
+      startedAt: new Date(this.wallClock()).toISOString(),
+    };
+    this.events.push(attempt);
+    try {
+      await this.assertPid(deadlineAt);
+      this.checkTime(deadlineAt);
+      attempt.status = "dispatched";
+      const rows = await this.raw(sql, [], deadlineAt);
+      await this.assertPid(deadlineAt);
+      attempt.status = "acknowledged";
+      attempt.acknowledgedAt = new Date(this.wallClock()).toISOString();
+      return rows;
+    } catch (error) {
+      attempt.status =
+        attempt.status === "preflight"
+          ? "not-dispatched"
+          : "rejected-or-outcome-uncertain";
+      attempt.errorName = errorName(error);
+      throw error;
+    } finally {
+      this.busy = false;
+    }
+  }
+
   private async boundary(
     sql: string,
     deadlineAt: number,
@@ -1193,6 +1255,43 @@ class RollbackController {
     this.events.push(attempt);
     try {
       await this.assertPid(deadlineAt);
+      this.checkTime(deadlineAt);
+      attempt.status = "dispatched";
+      await this.raw(sql, [], deadlineAt);
+      await this.assertPid(deadlineAt);
+      attempt.status = "acknowledged";
+      attempt.acknowledgedAt = new Date(this.wallClock()).toISOString();
+    } catch (error) {
+      attempt.status =
+        attempt.status === "preflight"
+          ? "not-dispatched"
+          : "rejected-or-outcome-uncertain";
+      attempt.errorName = errorName(error);
+      this.state = "unusable";
+      throw error;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async recoveryBoundary(
+    sql: string,
+    deadlineAt: number,
+    label: string,
+  ): Promise<void> {
+    this.assertUsable();
+    this.busy = true;
+    const attempt: TxEvent = {
+      label,
+      boundary: sql,
+      status: "preflight",
+      startedAt: new Date(this.wallClock()).toISOString(),
+      stateAwareRecovery: true,
+    };
+    this.events.push(attempt);
+    try {
+      // A trigger error leaves PostgreSQL in 25P02. Only fixed rollback
+      // commands may run before a PID query can succeed again.
       this.checkTime(deadlineAt);
       attempt.status = "dispatched";
       await this.raw(sql, [], deadlineAt);
@@ -1284,7 +1383,7 @@ class RollbackController {
   async rollbackToSavepoint(name: string, deadlineAt: number): Promise<void> {
     if (this.state !== "write" || this.savepoints.at(-1) !== name)
       hold("savepoint rollback is out of order");
-    await this.boundary(
+    await this.recoveryBoundary(
       `ROLLBACK TO SAVEPOINT ${name}`,
       deadlineAt,
       `rollback-to-${name}`,
@@ -1345,9 +1444,8 @@ class RollbackController {
   async rollbackOuter(deadlineAt: number): Promise<void> {
     if (this.state !== "write" && this.state !== "read-only")
       hold("outer ROLLBACK requested without an active fixture transaction");
-    if (this.savepoints.length !== 0)
-      hold("outer ROLLBACK cannot run with an unreleased control savepoint");
-    await this.boundary("ROLLBACK", deadlineAt, "outer-rollback");
+    await this.recoveryBoundary("ROLLBACK", deadlineAt, "outer-rollback");
+    this.savepoints.length = 0;
     this.state = "rolled-back";
   }
 
@@ -1419,6 +1517,66 @@ const TRIGGER_STATE_ENABLED = {
   executions_immutable: "O",
   executions_no_truncate: "O",
 } as const;
+const INSTALLER_COLUMNS = {
+  installations: [
+    ["installation_id", "text", true, null],
+    ["manifest_sha256", "text", true, null],
+    ["origin_kind", "text", true, null],
+    ["origin_through_ordinal", "integer", true, null],
+    ["attestation_sha256", "text", false, null],
+    ["original_ledger_sha256", "text", false, null],
+    ["created_at", "timestamp with time zone", true, "clock_timestamp()"],
+  ],
+  executions: [
+    ["installation_id", "text", true, null],
+    ["ordinal", "integer", true, null],
+    ["filename", "text", true, null],
+    ["file_sha256", "text", true, null],
+    ["previous_execution_sha256", "text", false, null],
+    ["execution_sha256", "text", true, null],
+    ["backend_pid", "integer", true, null],
+    ["committed_at", "timestamp with time zone", true, null],
+  ],
+} as const;
+const INSTALLER_CONSTRAINTS: Record<string, Record<string, string>> = {
+  installations: {
+    installations_pkey: "p",
+    installations_manifest_sha256_check: "c",
+    installations_origin_kind_check: "c",
+    installations_origin_through_ordinal_check: "c",
+    installations_attestation_sha256_check: "c",
+    installations_original_ledger_sha256_check: "c",
+    installations_origin_consistency_check: "c",
+  },
+  executions: {
+    executions_installation_id_fkey: "f",
+    executions_ordinal_check: "c",
+    executions_file_sha256_check: "c",
+    executions_previous_execution_sha256_check: "c",
+    executions_execution_sha256_check: "c",
+    executions_backend_pid_check: "c",
+    executions_pkey: "p",
+    executions_installation_id_execution_sha256_key: "u",
+  },
+};
+const INSTALLER_NOT_NULL_COLUMNS = {
+  installations: [
+    "installation_id",
+    "manifest_sha256",
+    "origin_kind",
+    "origin_through_ordinal",
+    "created_at",
+  ],
+  executions: [
+    "installation_id",
+    "ordinal",
+    "filename",
+    "file_sha256",
+    "execution_sha256",
+    "backend_pid",
+    "committed_at",
+  ],
+} as const;
 
 function installerObjectInventory(
   inventory: CompleteCatalogInventoryV2,
@@ -1435,7 +1593,7 @@ function installerObjectInventory(
   }
   for (const table of tables) rows.push(`table:slowlane_install.${table}`);
   for (const row of sections.constraints) {
-    if (row.schema === "slowlane_install")
+    if (row.schema === "slowlane_install" && row.kind !== "n")
       rows.push(`constraint:slowlane_install.${String(row.name)}`);
   }
   for (const row of sections.indexes) {
@@ -1450,9 +1608,7 @@ function installerObjectInventory(
   }
   for (const row of sections.triggers) {
     if (row.schema === "slowlane_install")
-      rows.push(
-        `trigger:slowlane_install.${String(row.table_name)}.${String(row.name)}`,
-      );
+      rows.push(`trigger:slowlane_install.${String(row.name)}`);
   }
   for (const section of [
     "enums",
@@ -1487,23 +1643,408 @@ function assertInstallerInfrastructure(
     );
   const inInstallerSchema = <T extends Record<string, unknown>>(rows: T[]) =>
     rows.filter((row) => row.schema === "slowlane_install");
+  const installerNamespaces = supplemental.namespaces.filter(
+    (row) => row.name === "slowlane_install",
+  );
+  if (!present) {
+    if (
+      installerNamespaces.length !== 0 ||
+      supplemental.relations.some((row) => row.schema === "slowlane_install") ||
+      supplemental.types.some((row) => row.schema === "slowlane_install") ||
+      supplemental.routines.some((row) => row.schema === "slowlane_install") ||
+      supplemental.triggers.some((row) => row.schema === "slowlane_install") ||
+      supplemental.policies.some((row) => row.schema === "slowlane_install") ||
+      supplemental.constraints.some(
+        (row) => row.schema === "slowlane_install",
+      ) ||
+      supplemental.collations.some(
+        (row) => row.schema === "slowlane_install",
+      ) ||
+      supplemental.operators.some((row) => row.schema === "slowlane_install") ||
+      supplemental.operatorClasses.some(
+        (row) => row.schema === "slowlane_install",
+      ) ||
+      supplemental.operatorFamilies.some(
+        (row) => row.schema === "slowlane_install",
+      )
+    )
+      hold("empty catalog contains objects in slowlane_install");
+    return;
+  }
+
   if (
-    supplemental.namespaces.filter((row) => row.name === "slowlane_install")
-      .length !== (present ? 1 : 0) ||
-    inInstallerSchema(supplemental.relations).length !== (present ? 2 : 0) ||
-    inInstallerSchema(supplemental.types).length !== 0 ||
-    inInstallerSchema(supplemental.routines).length !== (present ? 1 : 0) ||
-    inInstallerSchema(supplemental.triggers).length !== (present ? 4 : 0) ||
-    inInstallerSchema(supplemental.policies).length !== 0 ||
-    inInstallerSchema(supplemental.constraints).length !== (present ? 15 : 0) ||
-    inInstallerSchema(supplemental.collations).length !== 0 ||
-    inInstallerSchema(supplemental.operators).length !== 0 ||
-    inInstallerSchema(supplemental.operatorClasses).length !== 0 ||
-    inInstallerSchema(supplemental.operatorFamilies).length !== 0
+    installerNamespaces.length !== 1 ||
+    installerNamespaces[0]?.owner !== BOOTSTRAP_FIXTURE_TARGET.databaseOwner ||
+    installerNamespaces[0]?.acl !== null ||
+    !/^\d+$/.test(String(installerNamespaces[0]?.namespace_oid ?? ""))
   )
     hold(
-      "supplemental bootstrap object scope differs from the exact installer profile",
+      "installer namespace identity or ownership differs from the exact fixture profile",
     );
+
+  const relationRows = inInstallerSchema(supplemental.relations);
+  const expectedRelations = new Map([
+    ["executions|r", null],
+    [
+      "executions_installation_id_execution_sha256_key|i",
+      "slowlane_install.executions",
+    ],
+    ["executions_pkey|i", "slowlane_install.executions"],
+    ["installations|r", null],
+    ["installations_pkey|i", "slowlane_install.installations"],
+  ]);
+  if (relationRows.length !== expectedRelations.size)
+    hold(
+      "installer relation closure is not the exact PG18 table/index profile",
+    );
+  const seenRelations = new Set<string>();
+  for (const row of relationRows) {
+    exactKeys(
+      row,
+      [
+        "schema",
+        "object_oid",
+        "name",
+        "kind",
+        "persistence",
+        "owner",
+        "acl",
+        "row_security",
+        "force_row_security",
+        "owner_reference",
+      ],
+      "installer supplemental relation",
+    );
+    const key = `${String(row.name)}|${String(row.kind)}`;
+    if (
+      !expectedRelations.has(key) ||
+      seenRelations.has(key) ||
+      row.schema !== "slowlane_install" ||
+      !/^\d+$/.test(String(row.object_oid)) ||
+      row.persistence !== "p" ||
+      row.owner !== BOOTSTRAP_FIXTURE_TARGET.databaseOwner ||
+      row.acl !== null ||
+      row.row_security !== false ||
+      row.force_row_security !== false ||
+      row.owner_reference !== expectedRelations.get(key)
+    )
+      hold(`unexpected installer relation identity/profile: ${key}`);
+    seenRelations.add(key);
+  }
+
+  const expectedTypes = new Map([
+    ["_executions|b", null],
+    ["_installations|b", null],
+    ["executions|c", "executions"],
+    ["installations|c", "installations"],
+  ]);
+  const typeRows = inInstallerSchema(supplemental.types);
+  if (typeRows.length !== expectedTypes.size)
+    hold(
+      "installer type closure is not the exact PG18 composite/array profile",
+    );
+  const seenTypes = new Set<string>();
+  for (const row of typeRows) {
+    exactKeys(
+      row,
+      [
+        "schema",
+        "object_oid",
+        "name",
+        "kind",
+        "owner",
+        "acl",
+        "not_null",
+        "default_expr",
+        "relation_name",
+      ],
+      "installer supplemental type",
+    );
+    const key = `${String(row.name)}|${String(row.kind)}`;
+    if (
+      !expectedTypes.has(key) ||
+      seenTypes.has(key) ||
+      row.schema !== "slowlane_install" ||
+      !/^\d+$/.test(String(row.object_oid)) ||
+      row.owner !== BOOTSTRAP_FIXTURE_TARGET.databaseOwner ||
+      row.acl !== null ||
+      row.not_null !== false ||
+      row.default_expr !== null ||
+      row.relation_name !== expectedTypes.get(key)
+    )
+      hold(`unexpected installer type identity/profile: ${key}`);
+    seenTypes.add(key);
+  }
+
+  const columnRows = inventory.sections.tablesAndColumns.filter(
+    (row) => row.schema === "slowlane_install",
+  );
+  const expectedColumns = new Map<
+    string,
+    { type: string; notNull: boolean; defaultExpr: unknown }
+  >();
+  for (const [table, columns] of Object.entries(INSTALLER_COLUMNS)) {
+    for (const [column, type, notNull, defaultExpr] of columns) {
+      expectedColumns.set(`${table}.${column}`, { type, notNull, defaultExpr });
+    }
+  }
+  if (columnRows.length !== expectedColumns.size)
+    hold("installer column inventory is not the exact exported DDL shape");
+  const seenColumns = new Set<string>();
+  for (const row of columnRows) {
+    exactKeys(
+      row,
+      [
+        "schema",
+        "name",
+        "kind",
+        "persistence",
+        "row_security",
+        "force_row_security",
+        "ordinal",
+        "column_name",
+        "type",
+        "not_null",
+        "default_expr",
+        "identity_kind",
+        "generated_kind",
+        "collation",
+      ],
+      "installer P2 table column",
+    );
+    const key = `${String(row.name)}.${String(row.column_name)}`;
+    const shape = expectedColumns.get(key);
+    if (
+      !shape ||
+      seenColumns.has(key) ||
+      row.schema !== "slowlane_install" ||
+      row.kind !== "r" ||
+      row.persistence !== "p" ||
+      row.row_security !== false ||
+      row.force_row_security !== false ||
+      row.type !== shape.type ||
+      row.not_null !== shape.notNull ||
+      row.default_expr !== shape.defaultExpr ||
+      row.identity_kind !== "" ||
+      row.generated_kind !== "" ||
+      row.collation !== (shape.type === "text" ? "default" : null)
+    )
+      hold(`installer column differs from its exact DDL shape: ${key}`);
+    seenColumns.add(key);
+  }
+
+  const explicitConstraintKeys = new Set<string>();
+  for (const [table, names] of Object.entries(INSTALLER_CONSTRAINTS)) {
+    for (const [name, kind] of Object.entries(names))
+      explicitConstraintKeys.add(`${table}.${name}|${kind}`);
+  }
+  const notNullKeys = new Set<string>();
+  for (const [table, columns] of Object.entries(INSTALLER_NOT_NULL_COLUMNS)) {
+    for (const column of columns)
+      notNullKeys.add(`${table}.${table}_${column}_not_null|n`);
+  }
+  const expectedConstraintColumns: Record<string, string[]> = {
+    "installations.installations_pkey|p": ["installation_id"],
+    "installations.installations_manifest_sha256_check|c": ["manifest_sha256"],
+    "installations.installations_origin_kind_check|c": ["origin_kind"],
+    "installations.installations_origin_through_ordinal_check|c": [
+      "origin_through_ordinal",
+    ],
+    "installations.installations_attestation_sha256_check|c": [
+      "attestation_sha256",
+    ],
+    "installations.installations_original_ledger_sha256_check|c": [
+      "original_ledger_sha256",
+    ],
+    "installations.installations_origin_consistency_check|c": [
+      "origin_kind",
+      "origin_through_ordinal",
+      "attestation_sha256",
+      "original_ledger_sha256",
+    ],
+    "executions.executions_installation_id_fkey|f": ["installation_id"],
+    "executions.executions_ordinal_check|c": ["ordinal"],
+    "executions.executions_file_sha256_check|c": ["file_sha256"],
+    "executions.executions_previous_execution_sha256_check|c": [
+      "previous_execution_sha256",
+    ],
+    "executions.executions_execution_sha256_check|c": ["execution_sha256"],
+    "executions.executions_backend_pid_check|c": ["backend_pid"],
+    "executions.executions_pkey|p": ["installation_id", "ordinal"],
+    "executions.executions_installation_id_execution_sha256_key|u": [
+      "installation_id",
+      "execution_sha256",
+    ],
+  };
+  const p2Constraints = inventory.sections.constraints.filter(
+    (row) => row.schema === "slowlane_install",
+  );
+  const supplementalConstraints = inInstallerSchema(supplemental.constraints);
+  if (
+    p2Constraints.length !== explicitConstraintKeys.size + notNullKeys.size ||
+    supplementalConstraints.length !== p2Constraints.length
+  )
+    hold(
+      "installer constraints are not the exact PG18 explicit/NOT NULL closure",
+    );
+  const supplementalConstraintByIdentity = new Map<
+    string,
+    Record<string, unknown>
+  >();
+  for (const row of supplementalConstraints) {
+    exactKeys(
+      row,
+      [
+        "schema",
+        "table_name",
+        "constraint_oid",
+        "name",
+        "kind",
+        "definition",
+        "deferrable",
+        "initially_deferred",
+        "validated",
+        "is_local",
+        "inheritance_count",
+        "no_inherit",
+        "nulls_not_distinct",
+      ],
+      "installer supplemental constraint",
+    );
+    const key = `${String(row.table_name)}.${String(row.name)}|${String(row.kind)}`;
+    const isExplicit = explicitConstraintKeys.has(key);
+    const isNotNull = notNullKeys.has(key);
+    if (
+      (!isExplicit && !isNotNull) ||
+      supplementalConstraintByIdentity.has(key) ||
+      row.schema !== "slowlane_install" ||
+      !/^\d+$/.test(String(row.constraint_oid)) ||
+      typeof row.definition !== "string" ||
+      !row.definition ||
+      row.deferrable !== false ||
+      row.initially_deferred !== false ||
+      row.validated !== true ||
+      row.is_local !== true ||
+      row.inheritance_count !== 0 ||
+      row.no_inherit !== false ||
+      row.nulls_not_distinct !==
+        (row.kind === "p" || row.kind === "u" ? false : null) ||
+      (isNotNull &&
+        row.definition !==
+          `NOT NULL ${String(row.name).slice(String(row.table_name).length + 1, -9)}`)
+    )
+      hold(`installer constraint identity/profile is unexpected: ${key}`);
+    supplementalConstraintByIdentity.set(key, row);
+  }
+  const p2ConstraintByIdentity = new Map<string, Record<string, unknown>>();
+  for (const row of p2Constraints) {
+    const key = `${String(row.table_name)}.${String(row.name)}|${String(row.kind)}`;
+    const supplementalRow = supplementalConstraintByIdentity.get(key);
+    const expectedColumns =
+      expectedConstraintColumns[key] ??
+      (() => {
+        for (const [table, columns] of Object.entries(
+          INSTALLER_NOT_NULL_COLUMNS,
+        )) {
+          for (const column of columns) {
+            if (key === `${table}.${table}_${column}_not_null|n`)
+              return [column];
+          }
+        }
+        return null;
+      })();
+    if (
+      !supplementalRow ||
+      p2ConstraintByIdentity.has(key) ||
+      !expectedColumns ||
+      stableJson(row.columns) !== stableJson(expectedColumns) ||
+      supplementalRow.definition !== row.definition ||
+      supplementalRow.deferrable !== row.deferrable ||
+      supplementalRow.initially_deferred !== row.initially_deferred ||
+      supplementalRow.validated !== row.validated
+    )
+      hold(`P2 and supplemental constraint identity disagree: ${key}`);
+    if (key === "executions.executions_installation_id_fkey|f") {
+      if (
+        row.target !== "slowlane_install.installations" ||
+        stableJson(row.target_columns) !== stableJson(["installation_id"]) ||
+        row.update_action !== "a" ||
+        row.delete_action !== "a" ||
+        row.match_type !== "s" ||
+        !String(row.definition).includes(
+          "REFERENCES slowlane_install.installations(installation_id)",
+        )
+      )
+        hold("installer FK does not match its exact PG18 parent/child profile");
+    }
+    p2ConstraintByIdentity.set(key, row);
+  }
+
+  const p2Routines = inventory.sections.routines.filter(
+    (row) => row.schema === "slowlane_install",
+  );
+  const supplementalRoutines = inInstallerSchema(supplemental.routines);
+  if (p2Routines.length !== 1 || supplementalRoutines.length !== 1)
+    hold("installer routine closure is not exactly reject_mutation()");
+  const p2Routine = p2Routines.at(0);
+  const supplementalRoutine = supplementalRoutines.at(0);
+  if (!p2Routine || !supplementalRoutine)
+    hold("installer routine closure lost its unique qualified identity");
+  exactKeys(
+    supplementalRoutine,
+    [
+      "schema",
+      "object_oid",
+      "name",
+      "kind",
+      "identity_arguments",
+      "owner",
+      "acl",
+      "configuration",
+      "security_definer",
+      "volatility",
+      "definition",
+    ],
+    "installer supplemental routine",
+  );
+  if (
+    p2Routine.name !== "reject_mutation" ||
+    p2Routine.identity_arguments !== "" ||
+    p2Routine.language !== "plpgsql" ||
+    p2Routine.security_definer !== false ||
+    p2Routine.owner !== BOOTSTRAP_FIXTURE_TARGET.databaseOwner ||
+    typeof p2Routine.definition !== "string" ||
+    !p2Routine.definition.includes(
+      "canonical installer ledger is append-only",
+    ) ||
+    supplementalRoutine.name !== p2Routine.name ||
+    supplementalRoutine.identity_arguments !== p2Routine.identity_arguments ||
+    supplementalRoutine.kind !== p2Routine.kind ||
+    supplementalRoutine.owner !== p2Routine.owner ||
+    supplementalRoutine.definition !== p2Routine.definition ||
+    supplementalRoutine.object_oid !== p2Routine.routine_oid ||
+    supplementalRoutine.acl !== null ||
+    supplementalRoutine.security_definer !== false
+  )
+    hold(
+      "installer rejection routine differs from its exact qualified P2/supplemental identity",
+    );
+
+  if (
+    supplemental.policies.some((row) => row.schema === "slowlane_install") ||
+    supplemental.collations.some((row) => row.schema === "slowlane_install") ||
+    supplemental.operators.some((row) => row.schema === "slowlane_install") ||
+    supplemental.operatorClasses.some(
+      (row) => row.schema === "slowlane_install",
+    ) ||
+    supplemental.operatorFamilies.some(
+      (row) => row.schema === "slowlane_install",
+    )
+  )
+    hold(
+      "installer schema contains unexpected policy/operator/collation objects",
+    );
+
   const triggers = inventory.sections.triggers.filter(
     (row) => row.schema === "slowlane_install",
   );
@@ -1522,6 +2063,8 @@ function assertInstallerInfrastructure(
     const expectedEnabled = triggerState[name];
     if (
       !definition ||
+      row.table_name !==
+        (name.startsWith("installations_") ? "installations" : "executions") ||
       row.definition !== definition ||
       row.enabled !== expectedEnabled ||
       row.function_oid !== row.routine_oid ||
@@ -1540,6 +2083,116 @@ function assertInstallerInfrastructure(
         `installer trigger identity, definition, event or enabled state differs: ${name}`,
       );
   }
+
+  const supplementalTriggers = inInstallerSchema(supplemental.triggers);
+  if (supplementalTriggers.length !== 8)
+    hold(
+      "installer trigger closure must include four application and four FK triggers",
+    );
+  const p2TriggerById = new Map(
+    triggers.map((row) => [String(row.trigger_oid), row]),
+  );
+  const supplementalTriggerIds = new Set<string>();
+  const internalTriggerProfiles = new Map([
+    ["installations|RI_FKey_noaction_del", 9],
+    ["installations|RI_FKey_noaction_upd", 17],
+    ["executions|RI_FKey_check_ins", 5],
+    ["executions|RI_FKey_check_upd", 17],
+  ]);
+  const internalTriggerSeen = new Set<string>();
+  const foreignKeyOid = String(
+    supplementalConstraintByIdentity.get(
+      "executions.executions_installation_id_fkey|f",
+    )?.constraint_oid ?? "",
+  );
+  if (!/^\d+$/.test(foreignKeyOid))
+    hold(
+      "installer FK constraint OID is unavailable for internal-trigger binding",
+    );
+  for (const row of supplementalTriggers) {
+    exactKeys(
+      row,
+      [
+        "schema",
+        "table_name",
+        "trigger_oid",
+        "name",
+        "function_oid",
+        "function_schema",
+        "function_name",
+        "function_identity_arguments",
+        "enabled",
+        "event_bits",
+        "internal",
+        "update_of_columns",
+        "when_expression_raw",
+        "definition",
+        "old_transition_table",
+        "new_transition_table",
+      ],
+      "installer supplemental trigger",
+    );
+    const oid = String(row.trigger_oid);
+    if (
+      !/^\d+$/.test(oid) ||
+      supplementalTriggerIds.has(oid) ||
+      row.schema !== "slowlane_install"
+    )
+      hold(
+        "installer supplemental trigger has malformed/duplicate raw identity",
+      );
+    supplementalTriggerIds.add(oid);
+    if (row.internal === false) {
+      const p2 = p2TriggerById.get(oid);
+      if (
+        !p2 ||
+        row.table_name !== p2.table_name ||
+        row.name !== p2.name ||
+        row.function_oid !== p2.function_oid ||
+        row.function_schema !== p2.routine_schema ||
+        row.function_name !== p2.routine_name ||
+        row.function_identity_arguments !== p2.routine_identity_arguments ||
+        row.definition !== p2.definition ||
+        row.enabled !== p2.enabled
+      )
+        hold(
+          "application trigger identity does not join exactly between P2 and supplemental catalogs",
+        );
+      continue;
+    }
+    const key = `${String(row.table_name)}|${String(row.function_name)}`;
+    const expectedEventBits = internalTriggerProfiles.get(key);
+    const parent = row.table_name === "installations";
+    if (
+      !expectedEventBits ||
+      internalTriggerSeen.has(key) ||
+      row.function_schema !== "pg_catalog" ||
+      row.function_identity_arguments !== "" ||
+      row.enabled !== "O" ||
+      row.event_bits !== expectedEventBits ||
+      !new RegExp(`^RI_ConstraintTrigger_${parent ? "a" : "c"}_[0-9]+$`).test(
+        String(row.name),
+      ) ||
+      !/^\d+$/.test(String(row.function_oid)) ||
+      !Array.isArray(row.update_of_columns) ||
+      row.update_of_columns.length !== 0 ||
+      row.when_expression_raw !== null ||
+      row.old_transition_table !== null ||
+      row.new_transition_table !== null ||
+      typeof row.definition !== "string" ||
+      !row.definition.includes(`ON slowlane_install.${String(row.table_name)}`)
+    )
+      hold(
+        `internal FK trigger differs from the exact PG18 parent/child closure: ${key}`,
+      );
+    internalTriggerSeen.add(key);
+  }
+  if (
+    supplementalTriggerIds.size !== 8 ||
+    p2TriggerById.size !== 4 ||
+    internalTriggerSeen.size !== 4
+  )
+    hold("installer application/internal trigger join coverage is incomplete");
 }
 
 function outsideInstallerSchema(
@@ -2221,9 +2874,8 @@ async function expectMutationErrorDirect(input: {
   deadlineAt: number;
 }): Promise<{ sqlState: string; message: string }> {
   try {
-    await input.controller.query(
+    await input.controller.executeAllowedTruncate(
       input.statement,
-      [],
       input.deadlineAt,
       input.label,
     );
@@ -2521,6 +3173,7 @@ export async function runCanonicalBootstrapFixture(input: {
       originalLedgerArtifact(baselineSnapshot.originalLedger),
       beforeDeadline,
     );
+    assertEmptyBaseline(baselineSnapshot, grant);
     await append(
       "before/receipt.json",
       {
@@ -2537,7 +3190,6 @@ export async function runCanonicalBootstrapFixture(input: {
       },
       beforeDeadline,
     );
-    assertEmptyBaseline(baselineSnapshot, grant);
     await controller.rollbackOuter(beforeDeadline);
 
     phase = "bootstrap-transaction";
