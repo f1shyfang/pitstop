@@ -70,6 +70,12 @@ function grant(overrides: Record<string, unknown> = {}) {
 }
 
 describe("native catalog V2 preconnection guards", () => {
+  it("pins native fixture grants to the reviewed P2 collector source", () => {
+    expect(NATIVE_FIXTURE_COLLECTOR_COMMIT).toBe(
+      "6ccb5487c7f346406d98330c0736f46f44fc2f44",
+    );
+  });
+
   it("resolves postgres through its public entry and rejects an unpinned package", async () => {
     const root = await mkdtemp(resolve(tmpdir(), "native-postgres-layout-"));
     const packageRoot = resolve(root, "node_modules/postgres");

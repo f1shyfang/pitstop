@@ -16,7 +16,7 @@ export const NATIVE_FIXTURE_HOST = "127.0.0.1";
 export const NATIVE_FIXTURE_PORT = 55432;
 export const NATIVE_FIXTURE_SERVER_VERSION_NUM = 180006;
 export const NATIVE_FIXTURE_COLLECTOR_COMMIT =
-  "9e7596b8b7fc98a5e02c37d4d0886f80593d12ca";
+  "6ccb5487c7f346406d98330c0736f46f44fc2f44";
 
 export const NATIVE_BUDGETS = Object.freeze({
   connectMs: 10_000,
