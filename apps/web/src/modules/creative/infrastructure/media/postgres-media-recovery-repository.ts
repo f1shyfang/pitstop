@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { AppTx } from "@/lib/db";
 import type { MediaRecoveryAction, MediaRecoveryRepository } from "../../application/media-recovery";
 import type { MediaUploadRepository, RecoverableMediaUpload } from "../../application/media-service";
 import type { CreativeSql } from "../postgres-creative-repository";
@@ -7,7 +8,7 @@ import { createPostgresMediaUploadRepository } from "./postgres-media-repository
 import type { VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
 import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
 
-export type MediaQuotaTerminalReconciler = (tx: BillingTransaction, facts: VerifiedUploadFacts) => Promise<void>;
+export type MediaQuotaTerminalReconciler = (tx: AppTx & BillingTransaction, facts: VerifiedUploadFacts) => Promise<void>;
 
 /** Service capability protects abandoned upload recovery, including after creator membership is revoked. */
 export function createPostgresMediaRecoveryRepository(sql: CreativeSql, access: AppMediaRecoverySql, terminalReconcile?: MediaQuotaTerminalReconciler): MediaRecoveryRepository {

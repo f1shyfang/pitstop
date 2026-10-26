@@ -63,8 +63,15 @@ export function createCreativeMediaRuntime(
     personaRepository: (tx) => createPostgresPersonaRepository(tx),
     logError: dependencies.logError,
   });
-  const recovery = storage && quota && probe
-    ? createMediaRecoveryRunner({ repository: createPostgresMediaRecoveryRepository(sql, createAppMediaRecoverySql(), dependencies.terminalQuotaReconcile), quota, storage, probe })
+  // Terminal committed-byte cleanup is possible without member-only quota lookup: the
+  // fenced Billing verifier reconciles the persisted deletion receipt on the supplied AppTx.
+  const recovery = storage && probe && (quota || dependencies.terminalQuotaReconcile)
+    ? createMediaRecoveryRunner({
+        repository: createPostgresMediaRecoveryRepository(sql, createAppMediaRecoverySql(), dependencies.terminalQuotaReconcile),
+        ...(quota ? { quota } : {}),
+        storage,
+        probe,
+      })
     : null;
   return Object.assign(handlers, { recovery });
 }

@@ -27,7 +27,7 @@ function digest(bytes: Uint8Array) { return createHash("sha256").update(bytes).d
 
 export function createMediaRecoveryRunner(dependencies: {
   repository: MediaRecoveryRepository;
-  quota: MediaQuotaPort;
+  quota?: MediaQuotaPort;
   storage: PrivateObjectStoragePort;
   probe: MediaProbePort;
   now?: () => Date;
@@ -35,18 +35,29 @@ export function createMediaRecoveryRunner(dependencies: {
   const now = dependencies.now ?? (() => new Date());
 
   async function lookup(row: RecoverableMediaUpload) {
+    if (!dependencies.quota) return { state: "unknown" as const };
     await dependencies.repository.authorize(row, "lookup_quota");
     return dependencies.quota.lookup({ workspaceId: row.workspaceId, reservationId: row.reservationId ?? undefined, reservationKey: row.reservationKey });
   }
 
   async function cleanup(row: RecoverableMediaUpload) {
-    let state = await lookup(row);
+    // A committed cleanup row has already been rejected and fenced by the Creative recovery
+    // service. Do not resolve it through member-only Billing lookup: its creator may have been
+    // revoked. The persisted delete receipt and Billing reconciler verify the original reservation.
+    const committedCleanup =
+      row.status === "rejected" &&
+      row.uploadState === "cleanup_pending" &&
+      row.quotaState === "committed" &&
+      Boolean(row.reservationId && row.byteSize);
+    let state = committedCleanup
+      ? { state: "committed" as const, reservationId: row.reservationId ?? undefined }
+      : await lookup(row);
     if (state.state === "unknown") return "deferred" as const;
     if (state.state === "deleted") {
       await dependencies.repository.withEffect(row, "finish_cleanup", (repository) => repository.finishCleanup({ workspaceId: row.workspaceId, uploadId: row.id, state: "deleted" }));
       return "cleaned" as const;
     }
-    const deletingCommittedBytes = state.state === "committed";
+    const deletingCommittedBytes = committedCleanup || state.state === "committed";
     if (deletingCommittedBytes && (!row.storageVersion || !row.byteSize || !dependencies.repository.reconcileDeleted)) return "deferred" as const;
     if (row.status !== "rejected" || row.uploadState !== "cleanup_pending") {
       await dependencies.repository.withEffect(row, "mark_cleanup_pending", (repository) => repository.markCleanupPending({ workspaceId: row.workspaceId, uploadId: row.id, code: "reconciled_cleanup", storageVersion: row.storageVersion }));
@@ -86,16 +97,16 @@ export function createMediaRecoveryRunner(dependencies: {
           lease: { token: row.recoveryLeaseToken!, fence: row.recoveryFence!, leaseUntil: row.recoveryLeaseUntil ?? new Date(now().getTime() + 120_000) },
         }));
       }
+      // The fenced repository reconciles Billing and marks Creative cleanup deleted in one
+      // AppTx. A follow-up member lookup would fail after revocation and split the state change.
       await dependencies.repository.reconcileDeleted(row, { actualBytes: row.byteSize, providerRequestId: removal.providerRequestId });
-      const deleted = await lookup(row);
-      if (deleted.state !== "deleted") return "deferred" as const;
-      await dependencies.repository.withEffect(row, "finish_cleanup", (repository) => repository.finishCleanup({ workspaceId: row.workspaceId, uploadId: row.id, state: "deleted" }));
       return "cleaned" as const;
     }
     if (state.state === "held") {
       const reservationId = state.reservationId ?? row.reservationId;
       if (!reservationId) return "deferred" as const;
       await dependencies.repository.authorize(row, "release_quota");
+      if (!dependencies.quota) return "deferred" as const;
       await dependencies.quota.release(reservationId);
       state = await lookup({ ...row, reservationId });
     }
@@ -116,6 +127,7 @@ export function createMediaRecoveryRunner(dependencies: {
       const id = state.reservationId ?? row.reservationId;
       if (!id) return "deferred" as const;
       await dependencies.repository.authorize(row, "commit_quota");
+      if (!dependencies.quota) return "deferred" as const;
       await dependencies.quota.commit(id, input.byteSize);
       state = await lookup({ ...row, reservationId: id });
     }
@@ -174,12 +186,18 @@ export function createMediaRecoveryRunner(dependencies: {
   }
 
   return {
-    async run(input: { limit?: number } = {}) {
+    async run(input: { limit?: number; deadlineAt?: number } = {}) {
       const limit = input.limit ?? 50;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new RangeError("Media recovery batch limit must be 1 to 200.");
-      const rows = await dependencies.repository.listRecoverable({ limit, leaseUntil: new Date(now().getTime() + 120_000) });
-      const result = { visited: rows.length, ready: 0, cleaned: 0, deferred: 0, failed: 0 };
+      const deadlineAt = input.deadlineAt ?? Number.POSITIVE_INFINITY;
+      const candidates = await dependencies.repository.listRecoverable({ limit, leaseUntil: new Date(now().getTime() + 120_000) });
+      const rows = dependencies.quota
+        ? candidates
+        : candidates.filter((row) => row.status === "rejected" && row.uploadState === "cleanup_pending" && row.quotaState === "committed");
+      const result = { visited: 0, ready: 0, cleaned: 0, deferred: 0, failed: 0 };
       for (const row of rows) {
+        if (Date.now() >= deadlineAt) break;
+        result.visited += 1;
         try {
           const outcome = await reconcile(row);
           if (outcome === "ready") result.ready += 1;

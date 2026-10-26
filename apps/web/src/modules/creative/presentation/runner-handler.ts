@@ -9,9 +9,20 @@ export interface CreativeJobRunner {
   runBatch(limit?: number): Promise<{ claimed: number; completed: number }>;
 }
 
+export interface CreativeMediaRecovery {
+  run(input: { limit: number; deadlineAt: number }): Promise<{
+    visited: number;
+    ready: number;
+    cleaned: number;
+    deferred: number;
+    failed: number;
+  }>;
+}
+
 export function createCreativeRunnerHandler(dependencies: {
   authorize: (request: Request) => Promise<void>;
   runner: CreativeJobRunner;
+  mediaRecovery?: CreativeMediaRecovery;
   logError?: (error: unknown) => void;
 }) {
   return async function POST(request: Request) {
@@ -33,7 +44,16 @@ export function createCreativeRunnerHandler(dependencies: {
     if (!parsed.success) return errorResponse("VALIDATION_ERROR", "Invalid runner limit.", 400);
     try {
       const result = await dependencies.runner.runBatch(parsed.data.limit);
-      return successResponse(result);
+      const mediaRecovery = dependencies.mediaRecovery
+        ? await dependencies.mediaRecovery.run({
+            limit: Math.min(parsed.data.limit, 20),
+            deadlineAt: Date.now() + 20_000,
+          })
+        : undefined;
+      return successResponse({
+        ...result,
+        ...(mediaRecovery ? { mediaRecovery } : {}),
+      });
     } catch (error) {
       dependencies.logError?.(error);
       return errorResponse("INTERNAL_ERROR", "Creative runner failed.", 500);

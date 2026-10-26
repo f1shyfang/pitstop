@@ -19,6 +19,8 @@ import { requireServiceCapability } from "@/lib/jobs/service";
 import { GenerationUnavailableError } from "../application/generation-jobs";
 import { createCreativeMediaRuntime } from "./media/media-runtime";
 import type { MediaQuotaTerminalReconciler } from "./media/postgres-media-recovery-repository";
+import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import { createCreativeMediaQuotaEvidencePort } from "./media/media-quota-evidence";
 import { createReplicateProviderFromEnv } from "./providers/replicate-provider";
 import { createS3PrivateMediaStorageFromEnv } from "./media/s3-private-storage";
 import { createDecodedMediaProbe } from "./media/decoded-media-probe";
@@ -63,11 +65,16 @@ export function createCreativeRuntime(input: {
     repository: input.generationRepository,
     access: input.access,
     billing: input.billing,
+    outputQuota: input.mediaAdapters?.quota ?? undefined,
     providerFor: (job) => input.providerFor({
       operation: job.operation,
       model: String(job.inputSnapshot.model ?? ""),
     }),
     materializer: input.materializer,
+  });
+  const media = createCreativeMediaRuntime(input.identity, createAppCreativeSql(), {
+    ...input.mediaAdapters,
+    logError: input.logError,
   });
   return {
     collections: createCreativeCollectionHandlers({ identity: input.identity, service: creativeService, logError: input.logError }),
@@ -75,8 +82,13 @@ export function createCreativeRuntime(input: {
     generation: createGenerationHandlers({ identity: input.identity, service: generationService, logError: input.logError }),
     annotations: createAnnotationHandlers({ identity: input.identity, service: createAnnotationService(postgresAnnotationRepository), logError: input.logError }),
     scripts: createScriptHandlers({ identity: input.identity, service: createScriptService(postgresScriptRepository), logError: input.logError }),
-    runner: createCreativeRunnerHandler({ authorize: input.authorizeRunner, runner, logError: input.logError }),
-    media: createCreativeMediaRuntime(input.identity, createAppCreativeSql(), { ...input.mediaAdapters, logError: input.logError }),
+    runner: createCreativeRunnerHandler({
+      authorize: input.authorizeRunner,
+      runner,
+      mediaRecovery: media.recovery ?? undefined,
+      logError: input.logError,
+    }),
+    media,
   };
 }
 
@@ -98,6 +110,12 @@ export function getCreativeRuntime() {
     })();
     const probe = (() => { try { return createDecodedMediaProbe(); } catch { return null; } })();
     const outputQuota: MediaQuotaPort | null = null;
+    const billingConsumer = createBillingConsumerRuntime({
+      verifyAndAuditTerminalUpload:
+        createCreativeMediaQuotaEvidencePort().verifyAndAuditTerminalUpload,
+    });
+    const terminalQuotaReconcile: MediaQuotaTerminalReconciler = (tx, facts) =>
+      billingConsumer.mediaQuota.reconcileVerifiedUpload(tx, facts);
     const materializer = privateStorage && probe && outputQuota
       ? createPrivateOutputMaterializer({ storage: privateStorage, probe, quota: outputQuota })
       : { async verifyAndStore() { throw new GenerationUnavailableError("Private output storage is not configured."); } };
@@ -143,7 +161,7 @@ export function getCreativeRuntime() {
         requireServiceCapability(request, "creative.jobs.run");
         return Promise.resolve();
       },
-      mediaAdapters: { quota: outputQuota, storage: privateStorage, probe },
+      mediaAdapters: { quota: outputQuota, storage: privateStorage, probe, terminalQuotaReconcile },
     });
     return activeRuntime;
   } catch {

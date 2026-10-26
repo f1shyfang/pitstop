@@ -44,7 +44,7 @@ export interface AppMediaRecoverySql {
   authorizeEffect(input: MediaRecoveryScope & { action: MediaRecoveryAction }): Promise<boolean>;
   withEffect<T>(input: MediaRecoveryScope & { action: MediaRecoveryAction }, run: (appTx: AppTx, tx: CreativeTransaction, row: Record<string, unknown>, isCurrentMember: boolean) => Promise<T>): Promise<T>;
   reconcileDeleted(input: MediaRecoveryScope, actualBytes: number, providerRequestId: string,
-    reconcile: (tx: BillingTransaction, facts: VerifiedUploadFacts) => Promise<void>): Promise<void>;
+    reconcile: (tx: AppTx & BillingTransaction, facts: VerifiedUploadFacts) => Promise<void>): Promise<void>;
 }
 
 type MediaRecoveryDatabase = { transaction<T>(run: (tx: AppTx) => Promise<T>): Promise<T> };
@@ -183,7 +183,18 @@ export function createAppMediaRecoverySql(options: MediaRecoverySqlOptions = {})
           outcome: "deleted",
           actualBytes,
         };
-        await reconcile(tx as unknown as BillingTransaction, facts);
+        await reconcile(tx, facts);
+        const [cleaned] = await bound.unsafe<{ id: string }>(
+          `UPDATE creative_media
+              SET upload_state='complete',multipart_state='aborted',quota_state='deleted',updated_at=now()
+            WHERE workspace_id=$1 AND id=$2 AND created_by=$3 AND status='rejected'
+              AND upload_state='cleanup_pending' AND quota_state='committed'
+              AND recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>now()
+            RETURNING id`,
+          [input.workspaceId, input.uploadId, input.actorId, input.leaseToken, input.fence],
+        );
+        if (!cleaned) throw new Error("Media cleanup fence changed during terminal quota reconciliation.");
+        await bound.audit?.({ action: "media.upload.reject", targetType: "media", targetId: input.uploadId });
       });
     },
   };
