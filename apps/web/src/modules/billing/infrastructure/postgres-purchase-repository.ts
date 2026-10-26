@@ -494,6 +494,7 @@ export function createPostgresPurchasePaymentRepository(
           if (!outbox) return { disposition: "lease_lost" as const };
           if (
             effect?.kind !== "capture" ||
+            effect.amount_minor !== binding.amountMinor ||
             !["pending", "unknown", "confirmed"].includes(effect.state) ||
             effect.initiator_user_id !== evidence.initiatorUserId ||
             effect.expected_version !== selected.selection.expectedVersion ||
