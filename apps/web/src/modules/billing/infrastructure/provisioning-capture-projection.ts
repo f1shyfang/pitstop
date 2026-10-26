@@ -48,6 +48,15 @@ function resultRows<T extends Row>(result: unknown): T[] {
   return [];
 }
 
+function isUuid(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value,
+    )
+  );
+}
+
 function proofHash(input: {
   operationId: string;
   workspaceId: string;
@@ -131,6 +140,24 @@ export async function readProvisioningCaptureResultOnAppTx(
       ? {}
       : { orderRecovery: verifiedOrderRecovery }),
   });
+
+  if (
+    !claim ||
+    typeof claim !== "object" ||
+    !isUuid(claim.outboxId) ||
+    !isUuid(claim.operationId) ||
+    !isUuid(claim.workspaceId) ||
+    !isUuid(claim.orderId) ||
+    !isUuid(claim.eventId) ||
+    typeof claim.originalInitiatorId !== "string" ||
+    !claim.originalInitiatorId ||
+    typeof claim.leaseOwner !== "string" ||
+    !claim.leaseOwner ||
+    claim.leaseOwner.length > 128 ||
+    !Number.isSafeInteger(claim.fenceVersion) ||
+    claim.fenceVersion < 1
+  )
+    return unresolved();
 
   const preliminaryRows = resultRows<Row>(
     await tx.execute(sql`

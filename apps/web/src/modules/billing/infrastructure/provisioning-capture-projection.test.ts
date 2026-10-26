@@ -315,6 +315,20 @@ describe("readProvisioningCaptureResultOnAppTx", () => {
     expect(tx.execute).not.toHaveBeenCalled();
   });
 
+  it("rejects malformed UUID claim locators before SQL can abort a worker batch", async () => {
+    const capability = enabledCapability();
+    const { tx, execute, select } = fixture();
+
+    await expect(
+      readProvisioningCaptureResultOnAppTx(tx, capability, {
+        ...claim,
+        orderId: "not-a-uuid",
+      }),
+    ).resolves.toEqual({ state: "unresolved", claimValid: false });
+    expect(execute).not.toHaveBeenCalled();
+    expect(select).not.toHaveBeenCalled();
+  });
+
   it("accepts the exact historical capture chain without confusing its three event identities", async () => {
     enabledCapability();
     const { tx } = fixture();

@@ -222,6 +222,12 @@ const native = describe.skipIf(!connectionString)(
       let capturePosts = 0;
       let loseNextPaymentRead = false;
       let lostImmediatePaymentReads = 0;
+      let pauseNextPaymentIntentRead = false;
+      let paymentIntentReadReached: (() => void) | null = null;
+      let paymentIntentReadRelease: Promise<void> | null = null;
+      let pauseNextRefundRequest = false;
+      let refundRequestReached: (() => void) | null = null;
+      let refundRequestRelease: Promise<void> | null = null;
       const requestLog: Array<{ method: string; path: string }> = [];
       const mockFetch = vi.fn(
         async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -251,6 +257,11 @@ const native = describe.skipIf(!connectionString)(
               loseNextPaymentRead = false;
               lostImmediatePaymentReads += 1;
               throw new TypeError("synthetic immediate retrieve loss");
+            }
+            if (pauseNextPaymentIntentRead) {
+              pauseNextPaymentIntentRead = false;
+              paymentIntentReadReached?.();
+              await paymentIntentReadRelease;
             }
             return Response.json({
               id: stripePaymentIntentId,
@@ -285,6 +296,14 @@ const native = describe.skipIf(!connectionString)(
             stripePaymentState = "succeeded";
             loseNextPaymentRead = true;
             throw new TypeError("synthetic capture response loss");
+          }
+          if (method === "POST" && url.pathname === "/v1/refunds") {
+            if (pauseNextRefundRequest) {
+              pauseNextRefundRequest = false;
+              refundRequestReached?.();
+              await refundRequestRelease;
+            }
+            throw new TypeError("synthetic refund response loss");
           }
           throw new Error(
             `Unexpected Stripe request: ${method} ${url.pathname}`,
@@ -335,6 +354,12 @@ const native = describe.skipIf(!connectionString)(
           createDefaultBillingEffects,
           createDefaultPurchasePaymentActions,
         } = await import("@/modules/billing/infrastructure/effect-runtime");
+        const { readProvisioningCaptureResultOnAppTx } = await import(
+          "@/modules/billing/infrastructure/provisioning-capture-projection"
+        );
+        const { verifyProvisioningDeliveryOnAppTx } = await import(
+          "../adapters/billing-purchase-payment"
+        );
         const { issuePurchaseServiceContext } = await import(
           "@/modules/billing/infrastructure/purchase-service-context"
         );
@@ -575,36 +600,265 @@ const native = describe.skipIf(!connectionString)(
                 request_hash,dispatch_status from provisioning_operations
               where order_id=${orderId}
             `;
+            const witnesses = await observerDb`
+              select outbox.id as outbox_id,outbox.workspace_id,
+                outbox.order_id,outbox.topic,outbox.status,outbox.payload,
+                jsonb_typeof(outbox.payload) as payload_type,
+                outbox.payload->>'operationId' as payload_operation_id,
+                outbox.payload->>'supplierEvidenceId' as payload_evidence_id,
+                orders.creator_actor_id,orders.quote_price_minor,orders.currency,
+                orders.quote_snapshot,workspace.id as workspace_parent_id,
+                handoff.operation_id as handoff_operation_id,
+                handoff.kind as handoff_kind,
+                handoff.provider_namespace as handoff_namespace,
+                handoff.request_hash as handoff_request_hash,
+                handoff.dispatch_status as handoff_status,
+                handoff.fence_version as handoff_fence,
+                handoff.lease_owner as handoff_lease_owner,
+                handoff.lease_until as handoff_lease_until,
+                event.id as supplier_event_id,event.evidence_ref,
+                supplier.operation_id as supplier_operation_id,
+                supplier.kind as supplier_kind,
+                supplier.provider_namespace as supplier_namespace
+              from provisioning_outbox outbox
+              left join provisioning_orders orders
+                on orders.id=outbox.order_id and orders.workspace_id=outbox.workspace_id
+              left join identity_workspaces workspace on workspace.id=outbox.workspace_id
+              left join provisioning_operations handoff
+                on handoff.operation_id::text=outbox.payload->>'operationId'
+              left join provisioning_events event
+                on event.id::text=outbox.payload->>'supplierEvidenceId'
+              left join provisioning_operations supplier
+                on supplier.operation_id=event.operation_id
+              where outbox.order_id=${orderId}
+                and outbox.topic='provisioning.payment.capture_lookup'
+            `;
             throw new Error(
-              `Capture projection test claim failed for ${workerId}: ${JSON.stringify({ state, operations })}`,
+              `Capture projection test claim failed for ${workerId}: ${JSON.stringify({ state, operations, witnesses })}`,
             );
           }
           return claim;
         };
+        const assertStructuralPrefixExcluded = async (
+          label: string,
+          quoteSnapshot: unknown,
+          fenceVersion = 1,
+        ) => {
+          const prefixOrderId = randomUUID();
+          const prefixSupplierOperationId = randomUUID();
+          const prefixHandoffOperationId = randomUUID();
+          const prefixEvidenceId = randomUUID();
+          const prefixEvidenceRef = `quote-prefix-${randomUUID()}`;
+          await observerDb`
+            insert into provisioning_orders
+              (id,workspace_id,creator_actor_id,offer_id,offer_version,
+                quote_price_minor,currency,quote_snapshot,billing_authorization_ref,
+                billing_authorization_expires_at,fulfillment_state,payment_state,
+                recovery_state,version)
+            select ${prefixOrderId},workspace_id,creator_actor_id,offer_id,
+              offer_version,quote_price_minor,currency,${JSON.stringify({
+                supplierId: "projection-supplier",
+                platform: "tiktok",
+                priceMinor: 1200,
+                currency: "USD",
+              })}::jsonb,billing_authorization_ref,
+              billing_authorization_expires_at,fulfillment_state,payment_state,
+              recovery_state,version
+            from provisioning_orders where id=${orderId}
+          `;
+          await observerDb`
+            update provisioning_orders set quote_snapshot=${JSON.stringify(quoteSnapshot)}::jsonb
+            where id=${prefixOrderId}
+          `;
+          await observerDb`
+            insert into provisioning_operations
+              (workspace_id,order_id,kind,operation_id,provider_namespace,
+                request_hash,dispatch_status,fence_version)
+            values(${workspaceId},${prefixOrderId},'submit',
+              ${prefixSupplierOperationId},'supplier',
+              ${`supplier:${prefixOrderId}`},'confirmed',1),
+              (${workspaceId},${prefixOrderId},'handoff',
+                ${prefixHandoffOperationId},'purchase-payment',
+                ${`capture:${prefixOrderId}:${prefixEvidenceRef}`},'unknown',
+                ${fenceVersion})
+          `;
+          await observerDb`
+            insert into provisioning_events
+              (id,provider_namespace,event_id,payload_digest,sanitized_payload,
+                evidence_ref,authentication_metadata,operation_id,source_version,
+                processing_status)
+            values(${prefixEvidenceId},'supplier',
+              ${`${prefixSupplierOperationId}:1`},${"a".repeat(64)},
+              ${JSON.stringify({
+                operationId: prefixSupplierOperationId,
+                status: "delivered",
+                evidenceRef: prefixEvidenceRef,
+              })}::jsonb,${prefixEvidenceRef},'{}'::jsonb,
+              ${prefixSupplierOperationId},'1','processed')
+          `;
+          const malformedOutboxIds: string[] = [];
+          for (let index = 0; index < 11; index += 1) {
+            const [inserted] = await observerDb<{ id: string }[]>`
+              insert into provisioning_outbox
+                (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
+              values(${workspaceId},${prefixOrderId},
+                'provisioning.payment.capture_lookup',
+                ${`quote-prefix-${label}-${randomUUID()}`},
+                ${JSON.stringify({
+                  operationId: prefixHandoffOperationId,
+                  supplierEvidenceId: prefixEvidenceId,
+                  supplierEvidenceRef: prefixEvidenceRef,
+                })}::jsonb,'pending',clock_timestamp()-interval '1 second')
+              returning id
+            `;
+            if (!inserted?.id)
+              throw new Error(
+                `Quote prefix fixture ${label} was not inserted.`,
+              );
+            malformedOutboxIds.push(inserted.id);
+          }
+          const before = await observerDb<
+            {
+              id: string;
+              status: string;
+              attempts: number;
+              lease_owner: string | null;
+              lease_until: Date | null;
+              payload: unknown;
+            }[]
+          >`
+            select id,status,attempts,lease_owner,lease_until,payload
+            from provisioning_outbox where id=any(${malformedOutboxIds}::uuid[])
+            order by id
+          `;
+          expect(before).toHaveLength(11);
+          const [operationBefore] = await observerDb<
+            {
+              fence_version: number;
+              dispatch_status: string;
+              lease_owner: string | null;
+            }[]
+          >`
+            select fence_version,dispatch_status,lease_owner
+            from provisioning_operations where operation_id=${prefixHandoffOperationId}
+          `;
+          const target = await claimLookupForTest(`quote-prefix-${label}`);
+          expect(target.orderId, label).toBe(orderId);
+          expect(await readPositiveProof(target), label).toMatchObject({
+            state: "captured",
+          });
+          expect(
+            await observerDb<
+              {
+                id: string;
+                status: string;
+                attempts: number;
+                lease_owner: string | null;
+                lease_until: Date | null;
+                payload: unknown;
+              }[]
+            >`
+              select id,status,attempts,lease_owner,lease_until,payload
+              from provisioning_outbox where id=any(${malformedOutboxIds}::uuid[])
+              order by id
+            `,
+            label,
+          ).toEqual(before);
+          expect(
+            await observerDb<
+              {
+                fence_version: number;
+                dispatch_status: string;
+                lease_owner: string | null;
+              }[]
+            >`
+              select fence_version,dispatch_status,lease_owner
+              from provisioning_operations where operation_id=${prefixHandoffOperationId}
+            `,
+            label,
+          ).toEqual([operationBefore]);
+          await resetLookupForTest();
+          await observerDb`
+            delete from provisioning_outbox where id=any(${malformedOutboxIds}::uuid[])
+          `;
+          await observerDb`
+            delete from provisioning_events where id=${prefixEvidenceId}
+          `;
+          await observerDb`
+            delete from provisioning_operations where operation_id in
+              (${prefixSupplierOperationId},${prefixHandoffOperationId})
+          `;
+          await observerDb`
+            delete from provisioning_orders where id=${prefixOrderId}
+          `;
+        };
         const proofSnapshot = async () => ({
           order: await observerDb`
             select payment_state,recovery_state,fulfillment_state,
-              cancel_requested_at,creator_actor_id,version
+              cancel_requested_at,creator_actor_id,billing_authorization_ref,
+              quote_price_minor,currency,quote_snapshot,version
             from provisioning_orders where id=${orderId}
           `,
           payment: await observerDb`
-            select state,paid_minor::text as paid_minor,
+            select workspace_id,initiator_user_id,order_id,amount_minor::text as amount_minor,
+              currency,provider,provider_payment_id,checkout_session_id,state,
+              paid_minor::text as paid_minor,
               refunded_minor::text as refunded_minor,
               pending_refund_minor::text as pending_refund_minor,evidence_version
             from billing_purchase_payments where operation_id=${paymentId}
           `,
           effect: await observerDb`
-            select state,amount_minor::text as amount_minor,expected_version,
+            select kind,state,initiator_user_id,request_id,amount_minor::text as amount_minor,
+              expected_version,provider_effect_id,
               supplier_evidence_id,supplier_evidence_revision,
               supplier_evidence_hash
             from billing_purchase_effects
             where operation_id=${paymentId} and request_id=${requestId}
           `,
           billingOutbox: await observerDb`
-            select state,effect_key,payload from billing_provider_outbox
+            select kind,state,effect_key,payload from billing_provider_outbox
             where effect_key=${`purchase:${paymentId}:capture:${requestId}`}
           `,
+          supplierOperation: await observerDb`
+            select workspace_id,order_id,operation_id,kind,provider_namespace,
+              request_hash from provisioning_operations
+            where operation_id=${supplierOperationId}
+          `,
+          event: await observerDb`
+            select id,provider_namespace,event_id,payload_digest,received_at,
+              sanitized_payload,evidence_ref,authentication_metadata,
+              operation_id,source_version,processing_status,processing_reason
+            from provisioning_events where id=${supplierEvidenceId}
+          `,
+          handoff: await observerDb`
+            select workspace_id,order_id,operation_id,kind,provider_namespace,
+              request_hash from provisioning_operations
+            where operation_id=${handoffOperationId}
+          `,
+          lookupOutbox: await observerDb`
+            select id,event_id,workspace_id,order_id,topic,idempotency_key,payload
+            from provisioning_outbox
+            where topic='provisioning.payment.capture_lookup' and order_id=${orderId}
+          `,
+          unit: await observerDb`
+            select id,supplier_id,external_unit_id,platform,state,source_evidence_ref,
+              origin_workspace_id,origin_order_id
+            from provisioning_units
+            where origin_workspace_id=${workspaceId} and origin_order_id=${orderId}
+          `,
         });
+        const readPositiveProof = (
+          claim: Awaited<ReturnType<typeof claimLookupForTest>>,
+        ) =>
+          appDb
+            .getDb()
+            .transaction((tx) =>
+              readProvisioningCaptureResultOnAppTx(
+                tx as never,
+                provisioningCapability,
+                claim,
+              ),
+            );
         const leaseStateSnapshot = async () => ({
           proof: await proofSnapshot(),
           operation: await observerDb`
@@ -636,12 +890,19 @@ const native = describe.skipIf(!connectionString)(
         });
         const assertProofMismatchRetries = async (
           label: string,
-          corrupt: () => Promise<unknown>,
-          restore: () => Promise<unknown>,
+          corrupt: (
+            claim: Awaited<ReturnType<typeof claimLookupForTest>>,
+          ) => Promise<unknown>,
+          restore: (
+            claim: Awaited<ReturnType<typeof claimLookupForTest>>,
+          ) => Promise<unknown>,
         ) => {
-          await corrupt();
-          const before = await stateSnapshot();
           const claim = await claimLookupForTest(`projection-proof-${label}`);
+          const validProofBeforeCorruption = await proofSnapshot();
+          await corrupt(claim);
+          const before = await stateSnapshot();
+          const proofBeforeRetry = await proofSnapshot();
+          const requestsBeforeRetry = requestLog.length;
           expect(
             await projectionStore.projectCaptureLookup(
               provisioningCapability,
@@ -649,8 +910,14 @@ const native = describe.skipIf(!connectionString)(
             ),
           ).toEqual({ disposition: "retry" });
           expect(await stateSnapshot(), label).toEqual(before);
+          expect(await proofSnapshot(), `${label} retry proof state`).toEqual(
+            proofBeforeRetry,
+          );
+          expect(requestLog).toHaveLength(requestsBeforeRetry);
           const [retryState] = await observerDb<
             {
+              attempts: number;
+              next_attempt_at: Date | null;
               dispatch_status: string;
               operation_lease_owner: string | null;
               outbox_status: string;
@@ -658,6 +925,7 @@ const native = describe.skipIf(!connectionString)(
             }[]
           >`
             select operation.dispatch_status,
+              operation.attempts,outbox.next_attempt_at,
               operation.lease_owner as operation_lease_owner,
               outbox.status as outbox_status,
               outbox.lease_owner as outbox_lease_owner
@@ -672,7 +940,32 @@ const native = describe.skipIf(!connectionString)(
             outbox_status: "pending",
             outbox_lease_owner: null,
           });
-          await restore();
+          expect(retryState?.attempts).toBeGreaterThan(0);
+          expect(retryState?.next_attempt_at?.getTime()).toBeGreaterThan(
+            Date.now(),
+          );
+          const restartedStore = createDrizzleCaptureProjectionStore(
+            appDb.getDb(),
+            provisioningCapability,
+          );
+          expect(
+            await restartedStore.claimCaptureLookup({
+              workerId: `projection-restarted-${label}`,
+              leaseMilliseconds: 30_000,
+            }),
+          ).toBeNull();
+          expect(requestLog).toHaveLength(requestsBeforeRetry);
+          await restore(claim);
+          const restoredClaim = await claimLookupForTest(
+            `projection-proof-restored-${label}`,
+          );
+          expect(await readPositiveProof(restoredClaim), label).toMatchObject({
+            state: "captured",
+          });
+          expect(await proofSnapshot(), `${label} restored proof`).toEqual(
+            validProofBeforeCorruption,
+          );
+          await resetLookupForTest();
         };
         const assertClaimMismatchIsLost = async (
           label: string,
@@ -684,6 +977,7 @@ const native = describe.skipIf(!connectionString)(
           ) => Promise<unknown>,
         ) => {
           const claim = await claimLookupForTest(`projection-claim-${label}`);
+          const validProofBeforeCorruption = await proofSnapshot();
           await corrupt(claim);
           const before = await leaseStateSnapshot();
           expect(
@@ -695,6 +989,12 @@ const native = describe.skipIf(!connectionString)(
           ).toEqual({ disposition: "lease_lost" });
           expect(await leaseStateSnapshot(), label).toEqual(before);
           await restore(claim);
+          expect(await readPositiveProof(claim), label).toMatchObject({
+            state: "captured",
+          });
+          expect(await proofSnapshot(), `${label} restored proof`).toEqual(
+            validProofBeforeCorruption,
+          );
           await resetLookupForTest();
         };
         const directActions = createDefaultPurchasePaymentActions(
@@ -723,6 +1023,140 @@ const native = describe.skipIf(!connectionString)(
               (tx) => run(tx),
             ),
         );
+        const c1aLookupKey = `c1a-verifier-race-${randomUUID()}`;
+        await observerDb`
+          update provisioning_operations set dispatch_status='unknown',
+            lease_owner=null,lease_until=null,attempts=0
+          where operation_id=${handoffOperationId}
+        `;
+        await observerDb`
+          insert into provisioning_outbox
+            (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
+          values(${workspaceId},${orderId},'provisioning.payment.capture_lookup',
+            ${c1aLookupKey},
+            ${observerDb.json({
+              operationId: handoffOperationId,
+              supplierEvidenceId,
+              supplierEvidenceRef,
+            })}::jsonb,'pending',clock_timestamp()-interval '1 second')
+        `;
+        const c1aProjectionClaim = await claimLookupForTest(
+          "projection-c1a-verifier-race",
+        );
+        const [c1aUnit] = await observerDb<{ id: string }[]>`
+          select id from provisioning_units
+          where origin_workspace_id=${workspaceId} and origin_order_id=${orderId}
+        `;
+        if (!c1aUnit)
+          throw new Error("Initial C1a verifier race unit is missing.");
+        let releaseC1aUnit: () => void = () => {};
+        let signalC1aUnit: () => void = () => {};
+        const c1aUnitLockRelease = new Promise<void>((resolve) => {
+          releaseC1aUnit = resolve;
+        });
+        const c1aUnitLockReached = new Promise<void>((resolve) => {
+          signalC1aUnit = resolve;
+        });
+        const c1aUnitBlocker = barrierDb.begin(async (tx) => {
+          await tx`select set_config('application_name', 'projection-c1a-unit-barrier', true)`;
+          await tx`select id from provisioning_units where id=${c1aUnit.id} for update`;
+          signalC1aUnit();
+          await c1aUnitLockRelease;
+        });
+        await c1aUnitLockReached;
+        const c1aVerifier = appDb
+          .getDb()
+          .transaction((tx) =>
+            verifyProvisioningDeliveryOnAppTx(tx as never, {
+              operationId: paymentId,
+              workspaceId,
+              orderId,
+              initiatorUserId: creatorId,
+              supplierEvidenceId,
+            }),
+          )
+          .then(
+            (result) => ({ result }),
+            (error: unknown) => ({ error }),
+          );
+        const waitForC1aVerifierUnit = async () => {
+          const deadline = Date.now() + 5_000;
+          while (Date.now() < deadline) {
+            const [blockedVerifier] = await observerDb<{ pid: number }[]>`
+              select waiting.pid from pg_stat_activity waiting
+              cross join lateral unnest(pg_blocking_pids(waiting.pid)) as blocker_pid(pid)
+              join pg_stat_activity blocker on blocker.pid=blocker_pid.pid
+              where waiting.application_name=${appName}
+                and waiting.query ilike '%provisioning_units%'
+                and blocker.application_name='projection-c1a-unit-barrier'
+            `;
+            if (blockedVerifier) return blockedVerifier.pid;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          }
+          throw new Error(
+            "C1a verifier did not reach its real unit-lock barrier.",
+          );
+        };
+        const waitForC1aProjection = async (verifierPid: number) => {
+          const deadline = Date.now() + 5_000;
+          while (Date.now() < deadline) {
+            const [blockedProjection] = await observerDb<{ pid: number }[]>`
+              select waiting.pid from pg_stat_activity waiting
+              where waiting.application_name=${appName}
+                and waiting.pid<>${verifierPid}
+                and ${verifierPid}=any(pg_blocking_pids(waiting.pid))
+            `;
+            if (blockedProjection) return;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          }
+          throw new Error(
+            "Projection did not contend with the real C1a verifier.",
+          );
+        };
+        let c1aProjectionOutcome:
+          | Promise<{ result: unknown } | { error: unknown }>
+          | undefined;
+        const c1aRaceRequests = requestLog.length;
+        try {
+          const verifierPid = await waitForC1aVerifierUnit();
+          c1aProjectionOutcome = projectionStore
+            .projectCaptureLookup(provisioningCapability, c1aProjectionClaim)
+            .then(
+              (result) => ({ result }),
+              (error: unknown) => ({ error }),
+            );
+          await waitForC1aProjection(verifierPid);
+          releaseC1aUnit();
+          await c1aUnitBlocker;
+          const verifierOutcome = await c1aVerifier;
+          expect(verifierOutcome).toMatchObject({
+            result: {
+              verified: true,
+              operationId: paymentId,
+              workspaceId,
+              orderId,
+              supplierEvidenceId,
+            },
+          });
+          const projectionOutcome = await c1aProjectionOutcome;
+          expect(projectionOutcome).toEqual({
+            result: { disposition: "retry" },
+          });
+          expect(requestLog).toHaveLength(c1aRaceRequests);
+        } finally {
+          releaseC1aUnit();
+          await c1aUnitBlocker;
+          await c1aVerifier;
+          if (c1aProjectionOutcome) await c1aProjectionOutcome;
+        }
+        await observerDb`
+          delete from provisioning_outbox where idempotency_key=${c1aLookupKey}
+        `;
+        await observerDb`
+          update provisioning_operations set dispatch_status='queued',
+            lease_owner=null,lease_until=null,attempts=0
+          where operation_id=${handoffOperationId}
+        `;
         const runProjectionOnce = () =>
           runProvisioningJobs(
             new Request("https://provisioning-projection.test/internal/jobs", {
@@ -813,11 +1247,58 @@ const native = describe.skipIf(!connectionString)(
         );
         if (!billingEffects)
           throw new Error("Default Billing effects runner was unavailable.");
-        expect(await billingEffects.runOnce()).toEqual({
+        let releaseC1aRead: () => void = () => {};
+        let signalC1aRead: () => void = () => {};
+        const c1aReadRelease = new Promise<void>((resolve) => {
+          releaseC1aRead = resolve;
+        });
+        const c1aReadReached = new Promise<void>((resolve) => {
+          signalC1aRead = resolve;
+        });
+        pauseNextPaymentIntentRead = true;
+        paymentIntentReadRelease = c1aReadRelease;
+        paymentIntentReadReached = signalC1aRead;
+        const c1aBillingRun = billingEffects.runOnce();
+        await Promise.race([
+          c1aReadReached,
+          new Promise<never>((_, reject) =>
+            setTimeout(
+              () =>
+                reject(
+                  new Error("C1a writer did not reach Stripe read barrier."),
+                ),
+              5_000,
+            ),
+          ),
+        ]);
+        const c1aRaceClaim = await claimLookupForTest(
+          "projection-c1a-writer-race",
+        );
+        const c1aRaceBefore = await stateSnapshot();
+        const c1aProofBefore = await proofSnapshot();
+        const c1aRaceRequestCount = requestLog.length;
+        expect(
+          await projectionStore.projectCaptureLookup(
+            provisioningCapability,
+            c1aRaceClaim,
+          ),
+        ).toEqual({ disposition: "retry" });
+        expect(await stateSnapshot()).toEqual(c1aRaceBefore);
+        expect(await proofSnapshot()).toEqual(c1aProofBefore);
+        expect(requestLog).toHaveLength(c1aRaceRequestCount);
+        releaseC1aRead();
+        paymentIntentReadRelease = null;
+        paymentIntentReadReached = null;
+        expect(await c1aBillingRun).toEqual({
           claimed: 1,
           completed: 1,
           retried: 0,
         });
+        await observerDb`
+          update provisioning_outbox set next_attempt_at=null
+          where order_id=${orderId}
+            and topic='provisioning.payment.capture_lookup'
+        `;
         const [billingProof] = await observerDb<
           {
             state: string;
@@ -861,6 +1342,603 @@ const native = describe.skipIf(!connectionString)(
           supplierEvidenceRevision: effectProof?.supplier_evidence_revision,
           supplierEvidenceHash: effectProof?.supplier_evidence_hash,
         });
+        const [fenceRaceOperation] = await observerDb<
+          {
+            fence_version: number;
+            dispatch_status: string;
+            lease_owner: string | null;
+            lease_until: Date | null;
+          }[]
+        >`
+          select fence_version,dispatch_status,lease_owner,lease_until
+          from provisioning_operations where operation_id=${handoffOperationId}
+        `;
+        if (!fenceRaceOperation)
+          throw new Error("Maximum-fence race handoff was not found.");
+        const [fenceRaceOutbox] = await observerDb<
+          {
+            status: string;
+            attempts: number;
+            lease_owner: string | null;
+            lease_until: Date | null;
+            payload: unknown;
+          }[]
+        >`
+          select status,attempts,lease_owner,lease_until,payload
+          from provisioning_outbox where order_id=${orderId}
+            and topic='provisioning.payment.capture_lookup'
+        `;
+        let releaseFenceOrder: () => void = () => {};
+        let fenceOrderLocked: () => void = () => {};
+        const releaseFenceOrderLock = new Promise<void>((resolve) => {
+          releaseFenceOrder = resolve;
+        });
+        const fenceOrderLockAcquired = new Promise<void>((resolve) => {
+          fenceOrderLocked = resolve;
+        });
+        const fenceOrderBlocker = barrierDb.begin(async (tx) => {
+          await tx`select set_config('application_name', 'projection-barrier-max-fence', true)`;
+          await tx`select id from provisioning_orders where id=${orderId} for update`;
+          fenceOrderLocked();
+          await releaseFenceOrderLock;
+        });
+        await fenceOrderLockAcquired;
+        const maxFenceDiscoveryRace = projectionStore.claimCaptureLookup({
+          workerId: "projection-max-fence-discovery-race",
+          leaseMilliseconds: 30_000,
+        });
+        const waitForFenceOrderBlock = async () => {
+          const deadline = Date.now() + 5_000;
+          while (Date.now() < deadline) {
+            const [block] = await observerDb<{ pid: number }[]>`
+              select waiting.pid from pg_stat_activity waiting
+              cross join lateral unnest(pg_blocking_pids(waiting.pid)) as blocker_pid(pid)
+              join pg_stat_activity blocker on blocker.pid=blocker_pid.pid
+              where waiting.application_name=${appName}
+                and blocker.application_name='projection-barrier-max-fence'
+            `;
+            if (block) return;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          }
+          throw new Error("Maximum-fence claim did not block after discovery.");
+        };
+        try {
+          await waitForFenceOrderBlock();
+          await observerDb`
+            update provisioning_operations set fence_version=2147483647
+            where operation_id=${handoffOperationId}
+          `;
+          releaseFenceOrder();
+          await fenceOrderBlocker;
+          expect(await maxFenceDiscoveryRace).toBeNull();
+          const [maxFenceOperationAfterRace] = await observerDb<
+            {
+              fence_version: number;
+              dispatch_status: string;
+              lease_owner: string | null;
+              lease_until: Date | null;
+            }[]
+          >`
+            select fence_version,dispatch_status,lease_owner,lease_until
+            from provisioning_operations where operation_id=${handoffOperationId}
+          `;
+          const [maxFenceOutboxAfterRace] = await observerDb<
+            {
+              status: string;
+              attempts: number;
+              lease_owner: string | null;
+              lease_until: Date | null;
+              payload: unknown;
+            }[]
+          >`
+            select status,attempts,lease_owner,lease_until,payload
+            from provisioning_outbox where order_id=${orderId}
+              and topic='provisioning.payment.capture_lookup'
+          `;
+          expect(maxFenceOperationAfterRace).toEqual({
+            ...fenceRaceOperation,
+            fence_version: 2_147_483_647,
+          });
+          expect(maxFenceOutboxAfterRace).toEqual(fenceRaceOutbox);
+        } finally {
+          releaseFenceOrder();
+          await fenceOrderBlocker;
+          await maxFenceDiscoveryRace.catch(() => null);
+          await observerDb`
+            update provisioning_operations set fence_version=${fenceRaceOperation.fence_version}
+            where operation_id=${handoffOperationId}
+          `;
+        }
+        expect(
+          await observerDb<
+            {
+              fence_version: number;
+              dispatch_status: string;
+              lease_owner: string | null;
+              lease_until: Date | null;
+            }[]
+          >`
+            select fence_version,dispatch_status,lease_owner,lease_until
+            from provisioning_operations where operation_id=${handoffOperationId}
+          `,
+        ).toEqual([fenceRaceOperation]);
+        const refundRaceRequestId = `projection-refund-race-${randomUUID()}`;
+        const [refundRacePayment] = await observerDb<
+          { evidence_version: number; pending_refund_minor: string }[]
+        >`
+          select evidence_version,pending_refund_minor::text as pending_refund_minor
+          from billing_purchase_payments where operation_id=${paymentId}
+        `;
+        const [refundRaceOrder] = await observerDb<
+          { payment_state: string; recovery_state: string }[]
+        >`
+          select payment_state,recovery_state from provisioning_orders
+          where id=${orderId}
+        `;
+        if (!refundRacePayment || !refundRaceOrder)
+          throw new Error("Refund race requires the actual captured payment.");
+        let releaseRefundRequest: () => void = () => {};
+        let signalRefundRequest: () => void = () => {};
+        const refundRequestWait = new Promise<void>((resolve) => {
+          releaseRefundRequest = resolve;
+        });
+        const refundRequestReachedWait = new Promise<void>((resolve) => {
+          signalRefundRequest = resolve;
+        });
+        pauseNextRefundRequest = true;
+        refundRequestRelease = refundRequestWait;
+        refundRequestReached = signalRefundRequest;
+        const refundWriter = directActions
+          .refundPurchasePayment(purchaseContext, {
+            operationId: paymentId,
+            expectedVersion: refundRacePayment.evidence_version,
+            requestId: refundRaceRequestId,
+            refundMinor: "300",
+          })
+          .then(
+            () => null,
+            (error: unknown) => error,
+          );
+        await Promise.race([
+          refundRequestReachedWait,
+          new Promise<never>((_, reject) =>
+            setTimeout(
+              () =>
+                reject(
+                  new Error("Refund writer did not reach Stripe barrier."),
+                ),
+              5_000,
+            ),
+          ),
+        ]);
+        const [reservedRefund] = await observerDb<
+          { pending_refund_minor: string; state: string }[]
+        >`
+          select pending_refund_minor::text as pending_refund_minor,state
+          from billing_purchase_payments where operation_id=${paymentId}
+        `;
+        expect(reservedRefund).toEqual({
+          pending_refund_minor: "300",
+          state: "paid",
+        });
+        const refundRaceClaim = await claimLookupForTest(
+          "projection-refund-writer-race",
+        );
+        const refundRaceRequests = requestLog.length;
+        const refundRaceProjection = await projectionStore.projectCaptureLookup(
+          provisioningCapability,
+          refundRaceClaim,
+        );
+        expect(refundRaceProjection).toEqual({
+          disposition: "completed",
+          outcome: "capture_with_hold",
+        });
+        expect(requestLog).toHaveLength(refundRaceRequests);
+        const [paymentWithRefundReservation] = await observerDb<
+          { pending_refund_minor: string; state: string; paid_minor: string }[]
+        >`
+          select pending_refund_minor::text as pending_refund_minor,state,
+            paid_minor::text as paid_minor
+          from billing_purchase_payments where operation_id=${paymentId}
+        `;
+        expect(paymentWithRefundReservation).toEqual({
+          pending_refund_minor: "300",
+          state: "paid",
+          paid_minor: "1200",
+        });
+        releaseRefundRequest();
+        refundRequestRelease = null;
+        refundRequestReached = null;
+        expect(await refundWriter).toMatchObject({
+          code: "RECONCILIATION_PENDING",
+        });
+        await observerDb`
+          delete from billing_provider_outbox
+          where effect_key=${`purchase:${paymentId}:refund:${refundRaceRequestId}`}
+        `;
+        await observerDb`
+          delete from billing_purchase_effects
+          where operation_id=${paymentId} and request_id=${refundRaceRequestId}
+        `;
+        await observerDb`
+          update billing_purchase_payments set state='paid',paid_minor=1200,
+            refunded_minor=0,pending_refund_minor=0
+          where operation_id=${paymentId}
+        `;
+        await observerDb`
+          update provisioning_orders set payment_state=${refundRaceOrder.payment_state},
+            recovery_state=${refundRaceOrder.recovery_state},version=version+1
+          where id=${orderId}
+        `;
+        await resetLookupForTest();
+        const supplierLookupIdempotency = `projection-supplier-quarantine-${randomUUID()}`;
+        await observerDb`
+          update provisioning_operations set dispatch_status='confirmed',
+            external_reference=${`supplier-order-${orderId}`},
+            lease_owner=null,lease_until=null
+          where operation_id=${supplierOperationId}
+        `;
+        await observerDb`
+          insert into provisioning_outbox
+            (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
+          values(${workspaceId},${orderId},'provisioning.supplier.lookup',
+            ${supplierLookupIdempotency},
+            ${JSON.stringify({ operationId: supplierOperationId })}::jsonb,
+            'pending',clock_timestamp()-interval '1 second')
+        `;
+        const supplierLookupJob = await runnerStore.claimNext({
+          workerId: "projection-supplier-quarantine-writer",
+          leaseMilliseconds: 30_000,
+        });
+        expect(supplierLookupJob).toMatchObject({
+          kind: "supplier.lookup",
+          operationId: supplierOperationId,
+        });
+        if (supplierLookupJob?.kind !== "supplier.lookup")
+          throw new Error(
+            "Supplier quarantine requires a genuine claimed lookup job.",
+          );
+        const supplierRaceClaim = await claimLookupForTest(
+          "projection-supplier-quarantine-race",
+        );
+        const supplierOrderRecoveryBefore = await observerDb<
+          { recovery_state: string }[]
+        >`
+          select recovery_state from provisioning_orders where id=${orderId}
+        `;
+        await observerDb.unsafe(`
+          create function "${schema}".pause_supplier_event_quarantine()
+          returns trigger language plpgsql as $$
+          begin
+            if new.id='${supplierEvidenceId}'::uuid
+              and new.processing_status='quarantined' then
+              perform pg_advisory_xact_lock(901234567890123::bigint);
+            end if;
+            return new;
+          end $$;
+        `);
+        await observerDb.unsafe(`
+          create trigger pause_supplier_event_quarantine
+          before update on "${schema}".provisioning_events
+          for each row execute function "${schema}".pause_supplier_event_quarantine();
+        `);
+        let releaseSupplierQuarantine: () => void = () => {};
+        let supplierQuarantineLockHeld: () => void = () => {};
+        const releaseSupplierQuarantineLock = new Promise<void>((resolve) => {
+          releaseSupplierQuarantine = resolve;
+        });
+        const supplierQuarantineLockAcquired = new Promise<void>((resolve) => {
+          supplierQuarantineLockHeld = resolve;
+        });
+        const supplierQuarantineBlocker = barrierDb.begin(async (tx) => {
+          await tx`select set_config('application_name', 'projection-supplier-quarantine-barrier', true)`;
+          await tx`select pg_advisory_lock(901234567890123::bigint)`;
+          supplierQuarantineLockHeld();
+          await releaseSupplierQuarantineLock;
+          await tx`select pg_advisory_unlock(901234567890123::bigint)`;
+        });
+        await supplierQuarantineLockAcquired;
+        const supplierWriter = runnerStore
+          .recordSupplierOutcome(supplierLookupJob, {
+            operationId: supplierOperationId,
+            status: "delivered",
+            externalReference: `supplier-order-${orderId}`,
+            evidenceRef: supplierEvidenceRef,
+            sourceVersion: "1",
+            unitId: `changed-${randomUUID()}`,
+            platform: "tiktok",
+          })
+          .then(
+            () => null,
+            (error: unknown) => error,
+          );
+        const waitForSupplierWriterBarrier = async () => {
+          const deadline = Date.now() + 5_000;
+          while (Date.now() < deadline) {
+            const [blockedWriter] = await observerDb<{ pid: number }[]>`
+              select waiting.pid from pg_stat_activity waiting
+              cross join lateral unnest(pg_blocking_pids(waiting.pid)) as blocker_pid(pid)
+              join pg_stat_activity blocker on blocker.pid=blocker_pid.pid
+              where waiting.application_name=${appName}
+                and waiting.query ilike '%provisioning_events%'
+                and blocker.application_name='projection-supplier-quarantine-barrier'
+            `;
+            if (blockedWriter) return blockedWriter.pid;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          }
+          throw new Error(
+            "Real supplier writer did not reach quarantine trigger barrier.",
+          );
+        };
+        const waitForProjectionOrderBarrier = async (writerPid: number) => {
+          const deadline = Date.now() + 5_000;
+          while (Date.now() < deadline) {
+            const [blockedProjection] = await observerDb<{ pid: number }[]>`
+              select waiting.pid from pg_stat_activity waiting
+              where waiting.application_name=${appName}
+                and waiting.pid<>${writerPid}
+                and ${writerPid}=any(pg_blocking_pids(waiting.pid))
+            `;
+            if (blockedProjection) return;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          }
+          throw new Error(
+            "Projection did not wait behind the real supplier writer.",
+          );
+        };
+        let supplierProjectionOutcome:
+          | Promise<{ result: unknown } | { error: unknown }>
+          | undefined;
+        try {
+          const supplierWriterPid = await waitForSupplierWriterBarrier();
+          supplierProjectionOutcome = projectionStore
+            .projectCaptureLookup(provisioningCapability, supplierRaceClaim)
+            .then(
+              (result) => ({ result }),
+              (error: unknown) => ({ error }),
+            );
+          await waitForProjectionOrderBarrier(supplierWriterPid);
+          releaseSupplierQuarantine();
+          await supplierQuarantineBlocker;
+          expect(await supplierWriter).toBeNull();
+          const supplierProjectionResult = await supplierProjectionOutcome;
+          if (!supplierProjectionResult || "error" in supplierProjectionResult)
+            throw new Error(
+              "Projection failed behind supplier quarantine writer.",
+            );
+          expect(supplierProjectionResult.result).toEqual({
+            disposition: "completed",
+            outcome: "capture_with_hold",
+          });
+          const [quarantinedSupplierEvent] = await observerDb<
+            { processing_status: string; processing_reason: string | null }[]
+          >`
+            select processing_status,processing_reason from provisioning_events
+            where id=${supplierEvidenceId}
+          `;
+          expect(quarantinedSupplierEvent).toEqual({
+            processing_status: "quarantined",
+            processing_reason: "event identity digest mismatch",
+          });
+          expect(requestLog).toHaveLength(refundRaceRequests);
+        } finally {
+          releaseSupplierQuarantine();
+          await supplierQuarantineBlocker;
+          await supplierWriter;
+          if (supplierProjectionOutcome) await supplierProjectionOutcome;
+          await observerDb.unsafe(`
+            drop trigger pause_supplier_event_quarantine
+            on "${schema}".provisioning_events;
+          `);
+          await observerDb.unsafe(`
+            drop function "${schema}".pause_supplier_event_quarantine();
+          `);
+        }
+        await observerDb`
+          update provisioning_events set processing_status='processed',
+            processing_reason=null where id=${supplierEvidenceId}
+        `;
+        await observerDb`
+          update provisioning_orders set recovery_state=${supplierOrderRecoveryBefore[0]?.recovery_state},
+            version=version+1 where id=${orderId}
+        `;
+        await observerDb`
+          update provisioning_operations set dispatch_status='confirmed',
+            lease_owner=null,lease_until=null
+          where operation_id=${supplierOperationId}
+        `;
+        await observerDb`
+          delete from provisioning_outbox where order_id=${orderId}
+            and topic='provisioning.supplier.lookup'
+        `;
+        await resetLookupForTest();
+        const collisionOutboxKey = `projection-unit-collision-${randomUUID()}`;
+        const collisionEventId = `${supplierOperationId}:2`;
+        const [originUnit] = await observerDb<{ id: string }[]>`
+          select id from provisioning_units
+          where origin_workspace_id=${workspaceId} and origin_order_id=${orderId}
+        `;
+        if (!originUnit)
+          throw new Error("Collision writer requires the real origin unit.");
+        await observerDb`
+          update provisioning_operations set dispatch_status='confirmed',
+            external_reference=${`supplier-order-${orderId}`},
+            lease_owner=null,lease_until=null
+          where operation_id=${supplierOperationId}
+        `;
+        await observerDb`
+          insert into provisioning_outbox
+            (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
+          values(${workspaceId},${orderId},'provisioning.supplier.lookup',
+            ${collisionOutboxKey},
+            ${JSON.stringify({ operationId: supplierOperationId })}::jsonb,
+            'pending',clock_timestamp()-interval '1 second')
+        `;
+        const collisionJob = await runnerStore.claimNext({
+          workerId: "projection-unit-collision-writer",
+          leaseMilliseconds: 30_000,
+        });
+        expect(collisionJob).toMatchObject({
+          kind: "supplier.lookup",
+          operationId: supplierOperationId,
+        });
+        if (collisionJob?.kind !== "supplier.lookup")
+          throw new Error(
+            "Unit collision requires a genuine claimed supplier job.",
+          );
+        const collisionClaim = await claimLookupForTest(
+          "projection-unit-collision-race",
+        );
+        const [recoveryBeforeCollision] = await observerDb<
+          { recovery_state: string }[]
+        >`
+          select recovery_state from provisioning_orders where id=${orderId}
+        `;
+        await observerDb.unsafe(`
+          create function "${schema}".pause_supplier_unit_collision()
+          returns trigger language plpgsql as $$
+          begin
+            if new.id='${originUnit.id}'::uuid and new.state='quarantined' then
+              perform pg_advisory_xact_lock(901234567890124::bigint);
+            end if;
+            return new;
+          end $$;
+        `);
+        await observerDb.unsafe(`
+          create trigger pause_supplier_unit_collision
+          before update on "${schema}".provisioning_units
+          for each row execute function "${schema}".pause_supplier_unit_collision();
+        `);
+        let releaseCollision: () => void = () => {};
+        let signalCollisionLock: () => void = () => {};
+        const collisionLockRelease = new Promise<void>((resolve) => {
+          releaseCollision = resolve;
+        });
+        const collisionLockReached = new Promise<void>((resolve) => {
+          signalCollisionLock = resolve;
+        });
+        const collisionBarrier = barrierDb.begin(async (tx) => {
+          await tx`select set_config('application_name', 'projection-unit-collision-barrier', true)`;
+          await tx`select pg_advisory_lock(901234567890124::bigint)`;
+          signalCollisionLock();
+          await collisionLockRelease;
+          await tx`select pg_advisory_unlock(901234567890124::bigint)`;
+        });
+        await collisionLockReached;
+        const collisionWriter = runnerStore
+          .recordSupplierOutcome(collisionJob, {
+            operationId: supplierOperationId,
+            status: "delivered",
+            externalReference: `supplier-order-${orderId}`,
+            evidenceRef: supplierEvidenceRef,
+            sourceVersion: "2",
+            unitId: `unit-${orderId}`,
+            platform: "tiktok",
+          })
+          .then(
+            () => null,
+            (error: unknown) => error,
+          );
+        const waitForCollisionWriter = async () => {
+          const deadline = Date.now() + 5_000;
+          while (Date.now() < deadline) {
+            const [blockedWriter] = await observerDb<{ pid: number }[]>`
+              select waiting.pid from pg_stat_activity waiting
+              cross join lateral unnest(pg_blocking_pids(waiting.pid)) as blocker_pid(pid)
+              join pg_stat_activity blocker on blocker.pid=blocker_pid.pid
+              where waiting.application_name=${appName}
+                and waiting.query ilike '%provisioning_units%'
+                and blocker.application_name='projection-unit-collision-barrier'
+            `;
+            if (blockedWriter) return blockedWriter.pid;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          }
+          throw new Error(
+            "Real supplier collision writer did not reach its unit barrier.",
+          );
+        };
+        const waitForCollisionProjection = async (writerPid: number) => {
+          const deadline = Date.now() + 5_000;
+          while (Date.now() < deadline) {
+            const [blockedProjection] = await observerDb<{ pid: number }[]>`
+              select waiting.pid from pg_stat_activity waiting
+              where waiting.application_name=${appName}
+                and waiting.pid<>${writerPid}
+                and ${writerPid}=any(pg_blocking_pids(waiting.pid))
+            `;
+            if (blockedProjection) return;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          }
+          throw new Error(
+            "Projection did not wait behind the real supplier collision writer.",
+          );
+        };
+        let collisionProjectionOutcome:
+          | Promise<{ result: unknown } | { error: unknown }>
+          | undefined;
+        try {
+          const collisionWriterPid = await waitForCollisionWriter();
+          collisionProjectionOutcome = projectionStore
+            .projectCaptureLookup(provisioningCapability, collisionClaim)
+            .then(
+              (result) => ({ result }),
+              (error: unknown) => ({ error }),
+            );
+          await waitForCollisionProjection(collisionWriterPid);
+          releaseCollision();
+          await collisionBarrier;
+          expect(await collisionWriter).toBeNull();
+          const projectionResult = await collisionProjectionOutcome;
+          if (!projectionResult || "error" in projectionResult)
+            throw new Error(
+              "Projection failed behind supplier unit collision.",
+            );
+          expect(projectionResult.result).toEqual({
+            disposition: "completed",
+            outcome: "capture_with_hold",
+          });
+          const [quarantinedOriginUnit] = await observerDb<{ state: string }[]>`
+            select state from provisioning_units where id=${originUnit.id}
+          `;
+          expect(quarantinedOriginUnit?.state).toBe("quarantined");
+          const [collisionEvent] = await observerDb<{ event_id: string }[]>`
+            select event_id from provisioning_events
+            where provider_namespace='supplier' and event_id=${collisionEventId}
+          `;
+          expect(collisionEvent?.event_id).toBe(collisionEventId);
+        } finally {
+          releaseCollision();
+          await collisionBarrier;
+          await collisionWriter;
+          if (collisionProjectionOutcome) await collisionProjectionOutcome;
+          await observerDb.unsafe(`
+            drop trigger pause_supplier_unit_collision
+            on "${schema}".provisioning_units;
+          `);
+          await observerDb.unsafe(`
+            drop function "${schema}".pause_supplier_unit_collision();
+          `);
+        }
+        await observerDb`
+          delete from provisioning_events where provider_namespace='supplier'
+            and event_id=${collisionEventId}
+        `;
+        await observerDb`
+          update provisioning_units set state='delivered' where id=${originUnit.id}
+        `;
+        await observerDb`
+          update provisioning_orders set recovery_state=${recoveryBeforeCollision?.recovery_state},
+            version=version+1 where id=${orderId}
+        `;
+        await observerDb`
+          update provisioning_operations set dispatch_status='confirmed',
+            lease_owner=null,lease_until=null
+          where operation_id=${supplierOperationId}
+        `;
+        await observerDb`
+          delete from provisioning_outbox where idempotency_key=${collisionOutboxKey}
+        `;
+        await resetLookupForTest();
         const [historicalRevision] = await observerDb<{ version: number }[]>`
           select version from provisioning_orders where id=${orderId}
         `;
@@ -889,11 +1967,124 @@ const native = describe.skipIf(!connectionString)(
         expect(memberships?.count).toBe(0);
         process.env.INTERNAL_JOB_SCOPES = "provisioning.jobs.run";
         const beforeProjectionRequests = requestLog.length;
+        const deniedOrdinaryOutboxKey = `departed-creator-lookup-${randomUUID()}`;
+        const deniedOrdinaryOrderId = randomUUID();
+        const deniedOrdinaryOperationId = randomUUID();
+        await observerDb`
+          insert into provisioning_orders
+            (id,workspace_id,creator_actor_id,offer_id,offer_version,
+              quote_price_minor,currency,quote_snapshot,billing_authorization_ref,
+              billing_authorization_expires_at,fulfillment_state,payment_state,
+              recovery_state,version)
+          select ${deniedOrdinaryOrderId},workspace_id,creator_actor_id,offer_id,
+            offer_version,quote_price_minor,currency,quote_snapshot,
+            billing_authorization_ref,billing_authorization_expires_at,
+            fulfillment_state,payment_state,recovery_state,version
+          from provisioning_orders where id=${orderId}
+        `;
+        await observerDb`
+          insert into provisioning_operations
+            (workspace_id,order_id,kind,operation_id,provider_namespace,
+              request_hash,external_reference,dispatch_status)
+          values(${workspaceId},${deniedOrdinaryOrderId},'submit',
+            ${deniedOrdinaryOperationId},'supplier',
+            ${`supplier:${deniedOrdinaryOrderId}`},'departed-creator-external',
+            'confirmed')
+        `;
+        await observerDb`
+          insert into provisioning_outbox
+            (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
+          values(${workspaceId},${deniedOrdinaryOrderId},'provisioning.supplier.lookup',
+            ${deniedOrdinaryOutboxKey},
+            ${JSON.stringify({ operationId: deniedOrdinaryOperationId })}::jsonb,
+            'pending',clock_timestamp()-interval '1 minute')
+        `;
+        const validQuote = {
+          supplierId: "projection-supplier",
+          platform: "tiktok",
+          priceMinor: 1200,
+          currency: "USD",
+        };
+        const invalidQuotePrefixes: [string, unknown][] = [
+          ["array-shape", [validQuote]],
+          [
+            "missing-supplier",
+            { platform: "tiktok", priceMinor: 1200, currency: "USD" },
+          ],
+          ["empty-supplier", { ...validQuote, supplierId: "" }],
+          ["nonscalar-supplier", { ...validQuote, supplierId: 42 }],
+          ["nonscalar-platform", { ...validQuote, platform: true }],
+          ["unsupported-platform", { ...validQuote, platform: "youtube" }],
+          ["string-price", { ...validQuote, priceMinor: "1200" }],
+          ["fractional-price", { ...validQuote, priceMinor: 1200.5 }],
+          [
+            "unsafe-price",
+            { ...validQuote, priceMinor: 9_007_199_254_740_992 },
+          ],
+          ["exponent-price", { ...validQuote, priceMinor: 1e100 }],
+          ["mismatched-price", { ...validQuote, priceMinor: 1199 }],
+          ["nonscalar-currency", { ...validQuote, currency: 1 }],
+          ["mismatched-currency", { ...validQuote, currency: "EUR" }],
+        ];
+        for (const [label, invalidQuote] of invalidQuotePrefixes)
+          await assertStructuralPrefixExcluded(label, invalidQuote);
+        await assertStructuralPrefixExcluded(
+          "max-incrementable-fence",
+          validQuote,
+          2_147_483_647,
+        );
+        expect(requestLog).toHaveLength(beforeProjectionRequests);
+        const invalidPrefixOrderId = randomUUID();
+        await observerDb`
+          insert into provisioning_orders
+            (id,workspace_id,creator_actor_id,offer_id,offer_version,
+              quote_price_minor,currency,quote_snapshot,billing_authorization_ref,
+              billing_authorization_expires_at,fulfillment_state,payment_state,
+              recovery_state,version)
+          select ${invalidPrefixOrderId},workspace_id,creator_actor_id,offer_id,
+            offer_version,quote_price_minor,currency,quote_snapshot,
+            billing_authorization_ref,billing_authorization_expires_at,
+            fulfillment_state,payment_state,recovery_state,version
+          from provisioning_orders where id=${orderId}
+        `;
+        const malformedUuidLookups: string[] = [];
+        for (let index = 0; index < 11; index += 1) {
+          const [malformedUuidLookup] = await observerDb<{ id: string }[]>`
+            insert into provisioning_outbox
+              (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
+            values(${workspaceId},${invalidPrefixOrderId},'provisioning.payment.capture_lookup',
+              ${`malformed-capture-lookup-${randomUUID()}`},
+              ${JSON.stringify({
+                operationId: `not-a-uuid-${index}`,
+                supplierEvidenceId,
+                supplierEvidenceRef,
+              })}::jsonb,'pending',clock_timestamp()-interval '1 second')
+            returning id
+          `;
+          if (!malformedUuidLookup?.id)
+            throw new Error(
+              "Malformed UUID candidate fixture was not inserted.",
+            );
+          malformedUuidLookups.push(malformedUuidLookup.id);
+        }
+        const malformedUuidBefore = await observerDb<
+          {
+            id: string;
+            status: string;
+            attempts: number;
+            lease_owner: string | null;
+          }[]
+        >`
+          select id,status,attempts,lease_owner from provisioning_outbox
+          where id=any(${malformedUuidLookups}::uuid[])
+          order by id
+        `;
+        expect(malformedUuidBefore).toHaveLength(11);
         const projected = await runProvisioningJobs(
           new Request("https://provisioning-projection.test/internal/jobs", {
             headers: { authorization: `Bearer ${token}` },
           }),
-          { maxJobs: 1, leaseMilliseconds: 30_000 },
+          { maxJobs: 2, leaseMilliseconds: 30_000 },
         );
         expect(projected).toEqual({
           claimed: 1,
@@ -901,8 +2092,48 @@ const native = describe.skipIf(!connectionString)(
           unknown: 0,
           failed: 0,
         });
+        expect(
+          await observerDb<
+            {
+              id: string;
+              status: string;
+              attempts: number;
+              lease_owner: string | null;
+            }[]
+          >`
+            select id,status,attempts,lease_owner from provisioning_outbox
+            where id=any(${malformedUuidLookups}::uuid[])
+            order by id
+          `,
+        ).toEqual(malformedUuidBefore);
+        await observerDb`
+          delete from provisioning_outbox where id=any(${malformedUuidLookups}::uuid[])
+        `;
+        await observerDb`
+          delete from provisioning_orders where id=${invalidPrefixOrderId}
+        `;
         expect(requestLog).toHaveLength(beforeProjectionRequests);
         expect(mockFetch).toHaveBeenCalledTimes(requestLog.length);
+        const [deniedOrdinaryOutbox] = await observerDb<
+          { status: string; attempts: number; lease_owner: string | null }[]
+        >`
+          select status,attempts,lease_owner from provisioning_outbox
+          where idempotency_key=${deniedOrdinaryOutboxKey}
+        `;
+        expect(deniedOrdinaryOutbox).toEqual({
+          status: "pending",
+          attempts: 0,
+          lease_owner: null,
+        });
+        await observerDb`
+          delete from provisioning_outbox where idempotency_key=${deniedOrdinaryOutboxKey}
+        `;
+        await observerDb`
+          delete from provisioning_operations where operation_id=${deniedOrdinaryOperationId}
+        `;
+        await observerDb`
+          delete from provisioning_orders where id=${deniedOrdinaryOrderId}
+        `;
         const [orderState] = await observerDb<
           {
             payment_state: string;
@@ -1077,7 +2308,7 @@ const native = describe.skipIf(!connectionString)(
             where action='provisioning.payment.capture_confirmed'
               and target_id=${orderId}
           `;
-          expect(barrierAudit?.count).toBe(2);
+          expect(barrierAudit?.count).toBe(3);
         } finally {
           for (const barrier of heldBarriers.values()) barrier.release();
           await Promise.all([...heldBarriers.values()].map(({ done }) => done));
@@ -1343,7 +2574,7 @@ const native = describe.skipIf(!connectionString)(
           where action='provisioning.payment.capture_confirmed'
             and target_id=${orderId}
         `;
-        expect(auditBeforeReplay?.count).toBe(2);
+        expect(auditBeforeReplay?.count).toBe(3);
         await observerDb`
           update provisioning_operations set dispatch_status='unknown',
             lease_owner=null,lease_until=null
@@ -1561,12 +2792,43 @@ const native = describe.skipIf(!connectionString)(
           before insert on "${schema}".identity_audit_events
           for each row execute function "${schema}".reject_capture_projection_audit();
         `);
-        await expect(
-          projectionStore.projectCaptureLookup(
-            provisioningCapability,
-            rollbackClaim,
-          ),
-        ).rejects.toThrow();
+        const [injectedAuditTrigger] = await observerDb.unsafe<
+          { trigger_name: string; trigger_source: string }[]
+        >(`
+          select trg.tgname as trigger_name,proc_row.prosrc as trigger_source
+          from pg_trigger trg join pg_proc proc_row on proc_row.oid=trg.tgfoid
+          where trg.tgrelid='"${schema}".identity_audit_events'::regclass
+            and trg.tgname='reject_capture_projection_audit'
+            and not trg.tgisinternal
+        `);
+        expect(injectedAuditTrigger?.trigger_name).toBe(
+          "reject_capture_projection_audit",
+        );
+        expect(injectedAuditTrigger?.trigger_source).toContain(
+          "synthetic capture projection audit failure",
+        );
+        const auditFailure = await projectionStore
+          .projectCaptureLookup(provisioningCapability, rollbackClaim)
+          .then(
+            () => null,
+            (error: unknown) => error,
+          );
+        expect(auditFailure).toBeInstanceOf(Error);
+        const auditFailureCauses: string[] = [];
+        const auditFailurePgCodes: string[] = [];
+        let auditCause: unknown = auditFailure;
+        for (let depth = 0; depth < 8 && auditCause; depth += 1) {
+          if (auditCause instanceof Error) {
+            auditFailureCauses.push(auditCause.message);
+            const code = (auditCause as Error & { code?: unknown }).code;
+            if (typeof code === "string") auditFailurePgCodes.push(code);
+            auditCause = (auditCause as Error & { cause?: unknown }).cause;
+          } else break;
+        }
+        expect(auditFailureCauses).toContain(
+          "synthetic capture projection audit failure",
+        );
+        expect(auditFailurePgCodes).toContain("P0001");
         expect(await stateSnapshot()).toEqual(beforeAuditFailure);
         const [rolledBackLease] = await observerDb<
           {
@@ -1597,10 +2859,20 @@ const native = describe.skipIf(!connectionString)(
         await observerDb.unsafe(`
           drop function "${schema}".reject_capture_projection_audit();
         `);
+        expect(
+          await projectionStore.projectCaptureLookup(
+            provisioningCapability,
+            rollbackClaim,
+          ),
+        ).toEqual({ disposition: "completed", outcome: "paid" });
         await resetLookupForTest();
         const casClaim = await claimLookupForTest(
           "projection-order-cas-conflict",
         );
+        await observerDb`
+          update provisioning_orders set payment_state='pending',
+            recovery_state='clear',version=version+1 where id=${orderId}
+        `;
         const beforeCasConflict = await leaseStateSnapshot();
         await observerDb.unsafe(`
           create function "${schema}".skip_capture_projection_order_update()

@@ -24,6 +24,35 @@ function retryDelaySql(attempts: number) {
   return Math.min(60 * 60_000, 2 ** Math.min(attempts, 10) * 1_000);
 }
 
+function isUuid(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value,
+    )
+  );
+}
+
+function hasExactQuoteSnapshot(order: Row): boolean {
+  const quote = order.quote_snapshot;
+  const typedPrice = order.quote_price_minor;
+  if (!quote || typeof quote !== "object" || Array.isArray(quote)) return false;
+  const snapshot = quote as Record<string, unknown>;
+  return (
+    typeof snapshot.supplierId === "string" &&
+    snapshot.supplierId.length > 0 &&
+    typeof snapshot.platform === "string" &&
+    ["tiktok", "instagram"].includes(snapshot.platform) &&
+    typeof snapshot.priceMinor === "number" &&
+    Number.isSafeInteger(snapshot.priceMinor) &&
+    typeof typedPrice === "number" &&
+    Number.isSafeInteger(typedPrice) &&
+    snapshot.priceMinor === typedPrice &&
+    typeof snapshot.currency === "string" &&
+    snapshot.currency === order.currency
+  );
+}
+
 class CaptureProjectionLeaseLost extends Error {}
 
 export function createDrizzleCaptureProjectionStore(
@@ -36,13 +65,88 @@ export function createDrizzleCaptureProjectionStore(
       if (!workerId || workerId.length > 128) return null;
       const candidates = rows<Row>(
         await db.execute(sql`
-					select id,event_id,workspace_id,order_id,payload
-					from provisioning_outbox
-					where topic='provisioning.payment.capture_lookup'
-						and order_id is not null
-						and ((status='pending' and (next_attempt_at is null or next_attempt_at <= clock_timestamp()))
-							or (status='leased' and lease_until <= clock_timestamp()))
-					order by created_at asc limit 10`),
+					select outbox.id,outbox.event_id,outbox.workspace_id,
+						outbox.order_id,outbox.payload
+					from provisioning_outbox outbox
+					join provisioning_orders orders
+						on orders.id=outbox.order_id
+						and orders.workspace_id=outbox.workspace_id
+					cross join lateral (
+						select case
+							when jsonb_typeof(orders.quote_snapshot->'priceMinor')='number'
+								and length(orders.quote_snapshot->>'priceMinor') <= 32
+								and (orders.quote_snapshot->>'priceMinor') ~
+									'^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]{1,2})?$'
+							then (orders.quote_snapshot->>'priceMinor')::numeric
+							else null
+						end as price_minor
+					) quote_value
+					where outbox.topic='provisioning.payment.capture_lookup'
+						and outbox.order_id is not null
+						and (
+							(outbox.status='pending'
+								and (outbox.next_attempt_at is null or outbox.next_attempt_at <= clock_timestamp())
+								and outbox.lease_owner is null and outbox.lease_until is null)
+							or (outbox.status='leased' and outbox.lease_owner is not null
+								and outbox.lease_until is not null
+								and outbox.lease_until <= clock_timestamp())
+						)
+						and exists (
+							select 1 from identity_workspaces workspace
+							where workspace.id=outbox.workspace_id
+						)
+						and jsonb_typeof(outbox.payload)='object'
+						and jsonb_typeof(outbox.payload->'operationId')='string'
+						and (outbox.payload->>'operationId') ~
+							'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+						and jsonb_typeof(outbox.payload->'supplierEvidenceId')='string'
+						and (outbox.payload->>'supplierEvidenceId') ~
+							'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+						and jsonb_typeof(outbox.payload->'supplierEvidenceRef')='string'
+						and length(outbox.payload->>'supplierEvidenceRef') between 1 and 256
+						and orders.creator_actor_id <> ''
+						and length(orders.creator_actor_id) <= 128
+						and jsonb_typeof(orders.quote_snapshot)='object'
+						and jsonb_typeof(orders.quote_snapshot->'supplierId')='string'
+						and length(orders.quote_snapshot->>'supplierId') > 0
+						and jsonb_typeof(orders.quote_snapshot->'platform')='string'
+						and orders.quote_snapshot->>'platform' in ('tiktok','instagram')
+						and quote_value.price_minor is not null
+						and quote_value.price_minor between 0 and 9007199254740991
+						and trunc(quote_value.price_minor)=quote_value.price_minor
+						and quote_value.price_minor=orders.quote_price_minor::numeric
+						and jsonb_typeof(orders.quote_snapshot->'currency')='string'
+						and orders.quote_snapshot->>'currency'=orders.currency
+						and exists (
+							select 1 from provisioning_operations handoff
+							where handoff.operation_id::text=outbox.payload->>'operationId'
+								and handoff.workspace_id=orders.workspace_id
+								and handoff.order_id=orders.id
+								and handoff.kind='handoff'
+								and handoff.provider_namespace='purchase-payment'
+								and handoff.request_hash=concat('capture:',orders.id::text,':',outbox.payload->>'supplierEvidenceRef')
+								and handoff.fence_version > 0
+								and handoff.fence_version < 2147483647
+								and handoff.dispatch_status in ('unknown','dispatching')
+								and ((handoff.lease_owner is null and handoff.lease_until is null)
+									or (handoff.lease_owner is not null and handoff.lease_until is not null
+										and handoff.lease_until <= clock_timestamp()))
+						)
+						and exists (
+							select 1 from provisioning_events evidence
+							join provisioning_operations supplier
+								on supplier.operation_id=evidence.operation_id
+							where evidence.id::text=outbox.payload->>'supplierEvidenceId'
+								and evidence.provider_namespace='supplier'
+								and evidence.evidence_ref=outbox.payload->>'supplierEvidenceRef'
+								and supplier.workspace_id=orders.workspace_id
+								and supplier.order_id=orders.id
+								and supplier.kind='submit'
+								and supplier.provider_namespace='supplier'
+						)
+					order by coalesce(outbox.next_attempt_at,outbox.created_at),
+						outbox.created_at,outbox.id
+					limit 10`),
       );
       for (const candidate of candidates) {
         const payload = candidate.payload as Record<string, unknown> | null;
@@ -51,9 +155,12 @@ export function createDrizzleCaptureProjectionStore(
         const evidenceRef = payload?.supplierEvidenceRef;
         if (
           typeof operationId !== "string" ||
+          !isUuid(operationId) ||
           typeof evidenceId !== "string" ||
+          !isUuid(evidenceId) ||
           typeof evidenceRef !== "string" ||
           !evidenceRef ||
+          evidenceRef.length > 256 ||
           typeof candidate.order_id !== "string"
         )
           continue;
@@ -62,7 +169,8 @@ export function createDrizzleCaptureProjectionStore(
           assertServiceCapability(capability, "provisioning.jobs.run");
           const [order] = rows<Row>(
             await tx.execute(sql`
-							select id,workspace_id,creator_actor_id
+							select id,workspace_id,creator_actor_id,quote_price_minor,
+								currency,quote_snapshot
 							from provisioning_orders where id=${candidate.order_id}
 								and workspace_id=${candidate.workspace_id} for update`),
           );
@@ -93,15 +201,39 @@ export function createDrizzleCaptureProjectionStore(
           const [clock] = rows<Row>(
             await tx.execute(sql`
 							select
-								(operation.lease_until is not null and operation.lease_until > clock_timestamp()) as operation_live,
-								(outbox.status='pending' and (outbox.next_attempt_at is null or outbox.next_attempt_at <= clock_timestamp()))
-									or (outbox.status='leased' and outbox.lease_until <= clock_timestamp()) as outbox_due
+							((operation.lease_owner is null and operation.lease_until is null)
+								or (operation.lease_owner is not null and operation.lease_until is not null
+									and operation.lease_until <= clock_timestamp())) as operation_available,
+							(outbox.status='pending'
+								and (outbox.next_attempt_at is null or outbox.next_attempt_at <= clock_timestamp())
+								and outbox.lease_owner is null and outbox.lease_until is null)
+								or (outbox.status='leased' and outbox.lease_owner is not null
+								and outbox.lease_until is not null
+								and outbox.lease_until <= clock_timestamp()) as outbox_due,
+								(
+									select exists(
+										select 1 from provisioning_events evidence
+										join provisioning_operations supplier
+											on supplier.operation_id=evidence.operation_id
+										where evidence.id=${evidenceId}
+											and evidence.provider_namespace='supplier'
+											and evidence.evidence_ref=${evidenceRef}
+											and supplier.workspace_id=${candidate.workspace_id}
+											and supplier.order_id=${candidate.order_id}
+											and supplier.kind='submit'
+											and supplier.provider_namespace='supplier'
+									)
+								) as supplier_evidence_available
 							from provisioning_operations operation
 							cross join provisioning_outbox outbox
 							where operation.id=${operation.id} and outbox.id=${outbox.id}`),
           );
           if (
             order.workspace_id !== candidate.workspace_id ||
+            typeof order.creator_actor_id !== "string" ||
+            order.creator_actor_id.length === 0 ||
+            order.creator_actor_id.length > 128 ||
+            !hasExactQuoteSnapshot(order) ||
             operation.workspace_id !== order.workspace_id ||
             operation.order_id !== order.id ||
             operation.kind !== "handoff" ||
@@ -109,8 +241,10 @@ export function createDrizzleCaptureProjectionStore(
             operation.request_hash !==
               `capture:${String(order.id)}:${evidenceRef}` ||
             !Number.isSafeInteger(operation.fence_version) ||
-            clock?.operation_live === true ||
+            Number(operation.fence_version) >= 2147483647 ||
+            clock?.operation_available !== true ||
             clock?.outbox_due !== true ||
+            clock?.supplier_evidence_available !== true ||
             !(["unknown", "dispatching"] as string[]).includes(
               String(operation.dispatch_status),
             )
@@ -136,8 +270,11 @@ export function createDrizzleCaptureProjectionStore(
 								lease_until=${lease.lease_until},
 								fence_version=fence_version+1,updated_at=clock_timestamp()
 							where id=${operation.id} and fence_version=${operation.fence_version}
+								and fence_version < 2147483647
 								and dispatch_status in ('unknown','dispatching')
-								and (lease_until is null or lease_until <= clock_timestamp())
+								and ((lease_owner is null and lease_until is null)
+									or (lease_owner is not null and lease_until is not null
+										and lease_until <= clock_timestamp()))
 							returning fence_version`),
           );
           const [updatedOutbox] = rows<Row>(
@@ -146,8 +283,10 @@ export function createDrizzleCaptureProjectionStore(
 								lease_until=${lease.lease_until}
 							where id=${outbox.id} and event_id=${candidate.event_id}
 								and topic='provisioning.payment.capture_lookup'
-								and ((status='pending' and (next_attempt_at is null or next_attempt_at <= clock_timestamp()))
-									or (status='leased' and lease_until <= clock_timestamp()))
+								and ((status='pending' and (next_attempt_at is null or next_attempt_at <= clock_timestamp())
+									and lease_owner is null and lease_until is null)
+								or (status='leased' and lease_owner is not null and lease_until is not null
+									and lease_until <= clock_timestamp()))
 							returning id`),
           );
           if (!updatedOperation || !updatedOutbox)

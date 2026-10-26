@@ -11,6 +11,15 @@ import {
   provisioningOutbox,
 } from "./schema";
 
+function isUuid(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value,
+    )
+  );
+}
+
 export type CaptureProjectionClaim = {
   outboxId: string;
   operationId: string;
@@ -154,10 +163,12 @@ export async function verifyCaptureLookupClaimOnAppTx(
   const evidenceRef = payload?.supplierEvidenceRef;
   if (
     order.creatorActorId !== claim.originalInitiatorId ||
+    !order.creatorActorId ||
+    order.creatorActorId.length > 128 ||
     operation.workspaceId !== order.workspaceId ||
     operation.orderId !== order.id ||
     payload?.operationId !== claim.operationId ||
-    typeof evidenceId !== "string" ||
+    !isUuid(evidenceId) ||
     typeof evidenceRef !== "string" ||
     evidenceRef.length === 0 ||
     operation.requestHash !== `capture:${order.id}:${evidenceRef}`
