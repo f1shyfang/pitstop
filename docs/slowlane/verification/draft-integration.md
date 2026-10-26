@@ -132,3 +132,15 @@ The source checkpoint for this follow-up is the merge at `0d291bdac00f6bb00cd7bf
 Applied the pinned Advertising `settings-entry.patch` from `cee964ea6c4a072953e7c3a69bab05a2ac9bdb67` to `fastlane/settings.tsx`: `/settings/integrations/ad-account` now renders the existing `PaidAdvertisingSettings` module. The preexisting paid-plan `Empty` fixture branch and its now-unused import were removed. Other settings routes and domain-owned imports were preserved; no Advertising business logic was added.
 
 After this source change, `env DATABASE_URL=postgres://mf@localhost:5432/test_slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/test_slowlane_backend_20261025 pnpm --filter @repo/web typecheck` passed. Focused Biome on `settings.tsx` and scoped `git diff --check` passed. No runtime, database, provider, or test effects were run.
+
+## Narrow contract corrections and Provisioning schema exports (2026-10-26)
+
+No published pins moved. Three isolated follow-up commits were made on the draft integration branch:
+
+- Advertising `b804104`: `PrivateObjectStoragePort.readImmutable` and its S3 implementation accept only workspace, immutable key/version, and byte bound; neither consumes an abort signal. Removed the unsupported `signal` property from the call. The reader's existing default timeout and aborted checks before manifest lookup, after lookup, and after the read remain intact. This preserves current cancellation detection without claiming cancellation of an in-flight storage read.
+- Performance `6cd7861`: changed the test context's numeric `entitlementVersion` fixture to Billing's actual policy identity shape, `catalogVersion@paidPeriodStart/paidPeriodEnd`, using the existing `consumer-contract-approved` fixture version. Production policy and assertions were not changed.
+- Provisioning `bf34c43`: exported the existing `fulfillmentState`, `paymentState`, `recoveryState`, and `platform` pgEnum objects for inclusion in the Drizzle schema config. This changes TypeScript exports only; it does not change DDL or migration metadata.
+
+The integrated source head containing these changes is `bf34c43f31276c83c13bef57de921e9772f07f1` (the subsequent report-only commit is separate). No tests were rerun, and no migration/journal/snapshot changes, server, provider, or database operations were performed.
+
+Full web typecheck passed after these corrections with both explicit local config URLs: `env DATABASE_URL=postgres://mf@localhost:5432/test_slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/test_slowlane_backend_20261025 pnpm --filter @repo/web typecheck`. Focused `biome lint` on the three changed files and `git diff --check` passed. Full focused `biome check` also reports existing formatting/import-order differences in Advertising `meta-media.ts` and Provisioning `schema.ts`; these unrelated whole-file rewrites were intentionally not included in the narrow commits. The earlier Creative-only typecheck failures recorded above are superseded by this successful run.
