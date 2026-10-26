@@ -181,14 +181,10 @@ export const billingCreditLots = pgTable(
     grantPeriod: text("grant_period").notNull(),
     units: bigint("units", { mode: "bigint" }).notNull(),
     available: bigint("available", { mode: "bigint" }).notNull(),
-    reserved: bigint("reserved", { mode: "bigint" })
-      .notNull()
-      .default(BigInt(0)),
-    captured: bigint("captured", { mode: "bigint" })
-      .notNull()
-      .default(BigInt(0)),
-    expired: bigint("expired", { mode: "bigint" }).notNull().default(BigInt(0)),
-    revoked: bigint("revoked", { mode: "bigint" }).notNull().default(BigInt(0)),
+    reserved: bigint("reserved", { mode: "bigint" }).notNull().default(sql`0`),
+    captured: bigint("captured", { mode: "bigint" }).notNull().default(sql`0`),
+    expired: bigint("expired", { mode: "bigint" }).notNull().default(sql`0`),
+    revoked: bigint("revoked", { mode: "bigint" }).notNull().default(sql`0`),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -225,7 +221,7 @@ export const billingOperations = pgTable(
     payloadHash: varchar("payload_hash", { length: 128 }).notNull(),
     state: varchar("state", { length: 32 }).notNull(),
     quoteId: uuid("quote_id"),
-    units: bigint("units", { mode: "bigint" }).notNull().default(BigInt(0)),
+    units: bigint("units", { mode: "bigint" }).notNull().default(sql`0`),
     evidenceVersion: integer("evidence_version").notNull().default(0),
     reconciliationReason: text("reconciliation_reason"),
     createdAt: createdAt(),
@@ -334,10 +330,8 @@ export const billingUsageBuckets = pgTable(
     periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
     periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
     cap: bigint("cap", { mode: "bigint" }).notNull(),
-    used: bigint("used", { mode: "bigint" }).notNull().default(BigInt(0)),
-    reserved: bigint("reserved", { mode: "bigint" })
-      .notNull()
-      .default(BigInt(0)),
+    used: bigint("used", { mode: "bigint" }).notNull().default(sql`0`),
+    reserved: bigint("reserved", { mode: "bigint" }).notNull().default(sql`0`),
   },
   (t) => [
     uniqueIndex("billing_usage_bucket_unique").on(
@@ -360,10 +354,8 @@ export const billingOccupancy = pgTable(
     workspaceId: text("workspace_id").notNull(),
     accountId: uuid("account_id").references(() => billingAccounts.id),
     meter: varchar("meter", { length: 48 }).notNull(),
-    used: bigint("used", { mode: "bigint" }).notNull().default(BigInt(0)),
-    reserved: bigint("reserved", { mode: "bigint" })
-      .notNull()
-      .default(BigInt(0)),
+    used: bigint("used", { mode: "bigint" }).notNull().default(sql`0`),
+    reserved: bigint("reserved", { mode: "bigint" }).notNull().default(sql`0`),
     version: integer("version").notNull().default(1),
   },
   (t) => [
@@ -541,19 +533,19 @@ export const billingPurchasePayments = pgTable(
     state: varchar("state", { length: 32 }).notNull().default("pending"),
     paidMinor: bigint("paid_minor", { mode: "bigint" })
       .notNull()
-      .default(BigInt(0)),
+      .default(sql`0`),
     authorizedMinor: bigint("authorized_minor", { mode: "bigint" })
       .notNull()
-      .default(BigInt(0)),
+      .default(sql`0`),
     authorizationExpiresAt: timestamp("authorization_expires_at", {
       withTimezone: true,
     }),
     refundedMinor: bigint("refunded_minor", { mode: "bigint" })
       .notNull()
-      .default(BigInt(0)),
+      .default(sql`0`),
     pendingRefundMinor: bigint("pending_refund_minor", { mode: "bigint" })
       .notNull()
-      .default(BigInt(0)),
+      .default(sql`0`),
     evidenceVersion: integer("evidence_version").notNull().default(1),
     provider: varchar("provider", { length: 32 }),
     providerPaymentId: text("provider_payment_id"),
@@ -588,7 +580,7 @@ export const billingPurchaseEffects = pgTable(
     kind: varchar("kind", { length: 24 }).notNull(),
     amountMinor: bigint("amount_minor", { mode: "bigint" })
       .notNull()
-      .default(BigInt(0)),
+      .default(sql`0`),
     expectedVersion: integer("expected_version"),
     supplierEvidenceId: text("supplier_evidence_id"),
     supplierEvidenceRevision: integer("supplier_evidence_revision"),
@@ -646,10 +638,10 @@ export const billingAdjustments = pgTable("billing_adjustments", {
   originReversalKey: text("origin_reversal_key").notNull().unique(),
   creditDebtUnits: bigint("credit_debt_units", { mode: "bigint" })
     .notNull()
-    .default(BigInt(0)),
+    .default(sql`0`),
   amountMinor: bigint("amount_minor", { mode: "bigint" })
     .notNull()
-    .default(BigInt(0)),
+    .default(sql`0`),
   currency: varchar("currency", { length: 3 }),
   resolution: varchar("resolution", { length: 24 }).notNull().default("open"),
   createdAt: createdAt(),
@@ -697,7 +689,7 @@ export const billingReferralCommissions = pgTable(
     commissionMinor: bigint("commission_minor", { mode: "bigint" }).notNull(),
     reversedMinor: bigint("reversed_minor", { mode: "bigint" })
       .notNull()
-      .default(BigInt(0)),
+      .default(sql`0`),
     rateBasisPoints: integer("rate_basis_points").notNull(),
     sourceHash: varchar("source_hash", { length: 128 }).notNull(),
     state: varchar("state", { length: 24 }).notNull(),
