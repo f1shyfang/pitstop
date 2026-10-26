@@ -1366,8 +1366,8 @@ export async function listRunnableAttributionJobs(limit: number) {
     ) => sql`SELECT j.id,j.workspace_id,j.initiator_user_id FROM performance_attribution_jobs j
       JOIN identity_workspaces w ON w.id=j.workspace_id AND w.owner_user_id::text=j.initiator_user_id
       JOIN identity_memberships m ON m.workspace_id=j.workspace_id AND m.user_id::text=j.initiator_user_id
-      WHERE (j.state='queued' AND j.attempts < 5 AND j.next_attempt_at <= now())
-        OR (j.state='running' AND j.lease_until < now())
+      WHERE (j.state='queued' AND j.attempts < 5 AND j.next_attempt_at <= clock_timestamp())
+        OR (j.state='running' AND j.lease_until < clock_timestamp())
       ORDER BY j.next_attempt_at,j.id LIMIT ${limit}`,
   );
 }
@@ -1378,11 +1378,12 @@ export async function claimAttributionJob(
   leaseSeconds = 60,
 ) {
   return withPerformanceTx(transaction, async (sql) => {
+    await sql`SELECT id FROM performance_attribution_jobs WHERE id=${id} FOR UPDATE`;
     const [row] =
       await sql`UPDATE performance_attribution_jobs SET state=CASE WHEN attempts >= 4 THEN 'blocked' ELSE 'running' END,
       attempts=attempts+1,fence=fence+1,
-      lease_until=CASE WHEN attempts >= 4 THEN NULL ELSE now()+(${leaseSeconds} * interval '1 second') END
-      WHERE id=${id} AND ((state='queued' AND next_attempt_at <= now()) OR (state='running' AND lease_until < now()))
+      lease_until=CASE WHEN attempts >= 4 THEN NULL ELSE clock_timestamp()+(${leaseSeconds} * interval '1 second') END
+      WHERE id=${id} AND ((state='queued' AND next_attempt_at <= clock_timestamp()) OR (state='running' AND lease_until < clock_timestamp()))
       RETURNING id,workspace_id,initiator_user_id,source_id,source_event_id,fence,attempts,state`;
     return row ?? null;
   });
@@ -1395,16 +1396,17 @@ export async function failAttributionJob(input: {
   attempts: number;
   transaction: unknown;
 }) {
-  const [row] = await withPerformanceTx(
-    input.transaction,
-    (sql) => sql`UPDATE performance_attribution_jobs
+  return withPerformanceTx(input.transaction, async (sql) => {
+    await sql`SELECT id FROM performance_attribution_jobs
+      WHERE workspace_id=${input.workspaceId} AND id=${input.id} FOR UPDATE`;
+    const [row] = await sql`UPDATE performance_attribution_jobs
     SET state=${input.attempts >= 4 ? "blocked" : "queued"},
       next_attempt_at=CASE WHEN ${input.attempts >= 4} THEN next_attempt_at
-        ELSE now() + (LEAST(300,15 * power(2,${input.attempts})) * interval '1 second') END,
+        ELSE clock_timestamp() + (LEAST(300,15 * power(2,${input.attempts})) * interval '1 second') END,
       lease_until=NULL WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND state='running'
-        AND fence=${input.fence} AND lease_until > now() RETURNING state`,
-  );
-  return row?.state ?? "superseded";
+        AND fence=${input.fence} AND lease_until > clock_timestamp() RETURNING state`;
+    return row?.state ?? "superseded";
+  });
 }
 
 export async function completeAttributionJob(input: {
@@ -1414,9 +1416,11 @@ export async function completeAttributionJob(input: {
   transaction: unknown;
 }) {
   return withPerformanceTx(input.transaction, async (sql) => {
+    await sql`SELECT id FROM performance_attribution_jobs
+      WHERE workspace_id=${input.workspaceId} AND id=${input.id} FOR UPDATE`;
     const [job] =
       await sql`SELECT id,source_id,source_event_id,namespace_id,fence FROM performance_attribution_jobs
-      WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND state='running' AND fence=${input.fence} AND lease_until > now() FOR UPDATE`;
+      WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND state='running' AND fence=${input.fence} AND lease_until > clock_timestamp()`;
     if (!job)
       throw new PerformanceError(
         "CONFLICT",
@@ -1530,7 +1534,7 @@ export async function completeAttributionJob(input: {
       ON CONFLICT(workspace_id,source_id,source_event_id) DO UPDATE SET result_id=EXCLUDED.result_id,calculation_version=EXCLUDED.calculation_version,updated_at=now()`;
     const [done] =
       await sql`UPDATE performance_attribution_jobs SET state='done',lease_until=NULL,namespace_id=NULL,token_hash=NULL
-      WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND fence=${input.fence} AND state='running' AND lease_until > now() RETURNING id`;
+      WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND fence=${input.fence} AND state='running' AND lease_until > clock_timestamp() RETURNING id`;
     if (!done)
       throw new PerformanceError(
         "CONFLICT",
