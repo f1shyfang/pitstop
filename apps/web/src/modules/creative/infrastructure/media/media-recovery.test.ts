@@ -350,7 +350,7 @@ describe("persisted media upload recovery", () => {
         status: "rejected",
         uploadState: "cleanup_pending",
         quotaState: "unknown",
-        recoveryFence: "9007199254740990",
+        recoveryFence: 0,
         updatedAt: unknownUpdatedAt,
       });
       await insertRecoveryMedia(db, {
@@ -411,7 +411,7 @@ describe("persisted media upload recovery", () => {
         [unknownQuotaId],
       );
       expect(afterUnknown.rows[0]?.recovery_lease_token).toBeTruthy();
-      expect(String(afterUnknown.rows[0]?.recovery_fence)).toBe("9007199254740991");
+      expect(String(afterUnknown.rows[0]?.recovery_fence)).toBe("1");
       expect(afterUnknown.rows[0]?.updated_at.getTime()).toBeGreaterThan(
         unknownBefore.rows[0]?.updated_at.getTime() ?? 0,
       );
@@ -425,6 +425,11 @@ describe("persisted media upload recovery", () => {
           leaseUntil: new Date(Date.now() + 120_000),
         }),
       ).resolves.toBeNull();
+      await db.query(
+        `UPDATE creative_media SET recovery_lease_until=clock_timestamp()-interval '1 second'
+          WHERE id=$1`,
+        [unknownQuotaId],
+      );
 
       const committedExternal = adapters({ quotaState: "committed" });
       const nextRunner = createMediaRecoveryRunner({
@@ -456,6 +461,13 @@ describe("persisted media upload recovery", () => {
         committedBefore.rows[0]?.updated_at.getTime() ?? 0,
       );
 
+      const resumed = await productionRecoveryBindings(db).repository.listRecoverable({
+        limit: 1,
+        leaseUntil: new Date(Date.now() + 120_000),
+      });
+      expect(resumed.map((row) => row.id)).toEqual([unknownQuotaId]);
+      expect(resumed[0]?.recoveryFence).toBe(2);
+
       const excludedAfter = await db.query<{
         id: string;
         row_data: unknown;
@@ -465,6 +477,170 @@ describe("persisted media upload recovery", () => {
         [invalidIds],
       );
       expect(excludedAfter.rows).toEqual(excludedBefore.rows);
+    } finally {
+      if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+      else process.env.INTERNAL_JOB_TOKEN = previousToken;
+      if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+      else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+      await db.close();
+    }
+  });
+
+  it("bounds final media claims at the safe fence and leaves stale eligibility untouched", async () => {
+    const previousToken = process.env.INTERNAL_JOB_TOKEN;
+    const previousScopes = process.env.INTERNAL_JOB_SCOPES;
+    process.env.INTERNAL_JOB_TOKEN = "creative-recovery-pglite-synthetic-token";
+    process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
+    const db = new PGlite();
+    try {
+      await applyProductionRecoverySchema(db);
+      const workspaceId = randomUUID();
+      const actorId = randomUUID();
+      await addWorkspace(db, { workspaceId, actorId });
+      const boundaryId = "00000000-0000-4000-8000-000000000204";
+      await insertRecoveryMedia(db, {
+        id: boundaryId,
+        workspaceId,
+        actorId,
+        status: "rejected",
+        uploadState: "cleanup_pending",
+        quotaState: "unknown",
+        recoveryFence: "9007199254740990",
+      });
+      const { access } = productionRecoveryBindings(db);
+      const leaseUntil = new Date(Date.now() + 120_000);
+      const beforeExpiredProposal = await db.query<{ row_data: unknown }>(
+        "SELECT to_jsonb(m) AS row_data FROM creative_media m WHERE id=$1",
+        [boundaryId],
+      );
+      await expect(
+        access.claim({
+          workspaceId,
+          uploadId: boundaryId,
+          actorId,
+          leaseToken: randomUUID(),
+          leaseUntil: new Date(Date.now() - 1_000),
+        }),
+      ).resolves.toBeNull();
+      const afterExpiredProposal = await db.query<{ row_data: unknown }>(
+        "SELECT to_jsonb(m) AS row_data FROM creative_media m WHERE id=$1",
+        [boundaryId],
+      );
+      expect(afterExpiredProposal.rows).toEqual(beforeExpiredProposal.rows);
+
+      await expect(
+        access.claim({
+          workspaceId,
+          uploadId: boundaryId,
+          actorId,
+          leaseToken: randomUUID(),
+          leaseUntil,
+        }),
+      ).resolves.toBe(Number.MAX_SAFE_INTEGER);
+      await db.query(
+        `UPDATE creative_media SET recovery_lease_until=clock_timestamp()-interval '1 second'
+          WHERE id=$1`,
+        [boundaryId],
+      );
+      const atExhaustedFence = await db.query<{ row_data: unknown }>(
+        "SELECT to_jsonb(m) AS row_data FROM creative_media m WHERE id=$1",
+        [boundaryId],
+      );
+      await expect(
+        access.claim({
+          workspaceId,
+          uploadId: boundaryId,
+          actorId,
+          leaseToken: randomUUID(),
+          leaseUntil,
+        }),
+      ).resolves.toBeNull();
+      const afterExhaustedFence = await db.query<{ row_data: unknown }>(
+        "SELECT to_jsonb(m) AS row_data FROM creative_media m WHERE id=$1",
+        [boundaryId],
+      );
+      expect(afterExhaustedFence.rows).toEqual(atExhaustedFence.rows);
+
+      const malformedKeyId = randomUUID();
+      await insertRecoveryMedia(db, {
+        id: malformedKeyId,
+        workspaceId,
+        actorId,
+        objectKey: `creative/private/${workspaceId}/bad/${malformedKeyId}`,
+      });
+      const malformedBefore = await db.query<{ row_data: unknown }>(
+        "SELECT to_jsonb(m) AS row_data FROM creative_media m WHERE id=$1",
+        [malformedKeyId],
+      );
+      await expect(
+        access.claim({
+          workspaceId,
+          uploadId: malformedKeyId,
+          actorId,
+          leaseToken: randomUUID(),
+          leaseUntil,
+        }),
+      ).resolves.toBeNull();
+      const malformedAfter = await db.query<{ row_data: unknown }>(
+        "SELECT to_jsonb(m) AS row_data FROM creative_media m WHERE id=$1",
+        [malformedKeyId],
+      );
+      expect(malformedAfter.rows).toEqual(malformedBefore.rows);
+
+      const orphanWorkspaceId = randomUUID();
+      const orphanId = randomUUID();
+      await insertRecoveryMedia(db, {
+        id: orphanId,
+        workspaceId: orphanWorkspaceId,
+        actorId,
+      });
+      const orphanBefore = await db.query<{ row_data: unknown }>(
+        "SELECT to_jsonb(m) AS row_data FROM creative_media m WHERE id=$1",
+        [orphanId],
+      );
+      await expect(
+        access.claim({
+          workspaceId: orphanWorkspaceId,
+          uploadId: orphanId,
+          actorId,
+          leaseToken: randomUUID(),
+          leaseUntil,
+        }),
+      ).resolves.toBeNull();
+      const orphanAfter = await db.query<{ row_data: unknown }>(
+        "SELECT to_jsonb(m) AS row_data FROM creative_media m WHERE id=$1",
+        [orphanId],
+      );
+      expect(orphanAfter.rows).toEqual(orphanBefore.rows);
+
+      const changedEligibilityId = randomUUID();
+      await insertRecoveryMedia(db, {
+        id: changedEligibilityId,
+        workspaceId,
+        actorId,
+      });
+      await db.query(
+        "UPDATE creative_media SET status='archived' WHERE id=$1",
+        [changedEligibilityId],
+      );
+      const changedBefore = await db.query<{ row_data: unknown }>(
+        "SELECT to_jsonb(m) AS row_data FROM creative_media m WHERE id=$1",
+        [changedEligibilityId],
+      );
+      await expect(
+        access.claim({
+          workspaceId,
+          uploadId: changedEligibilityId,
+          actorId,
+          leaseToken: randomUUID(),
+          leaseUntil,
+        }),
+      ).resolves.toBeNull();
+      const changedAfter = await db.query<{ row_data: unknown }>(
+        "SELECT to_jsonb(m) AS row_data FROM creative_media m WHERE id=$1",
+        [changedEligibilityId],
+      );
+      expect(changedAfter.rows).toEqual(changedBefore.rows);
     } finally {
       if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
