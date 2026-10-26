@@ -835,6 +835,8 @@ type FakeScenario = {
   observerQueryNeverSettles?: boolean;
   observerCloseFailure?: boolean;
   inspectionRollbackFailure?: boolean;
+  t2ServerTimeoutWins?: boolean;
+  failFaultCheckpointArtifact?: boolean;
 };
 
 function fakeSession(
@@ -1012,7 +1014,7 @@ function fakeSession(
           state.execution = null;
           state.aborted = false;
           state.savepoints = [];
-          if (scenario.inspectionRollbackFailure && state.rollbackCount === 2)
+          if (scenario.inspectionRollbackFailure && state.rollbackCount === 3)
             throw new Error(
               "synthetic inspection rollback acknowledgement lost",
             );
@@ -1256,13 +1258,14 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
               scenario.faultTrialKind === "controller-deadline-cancel"
             )
               Object.defineProperty(pending, "cancel", {
-                value: () =>
+                value: () => {
+                  const message = scenario.t2ServerTimeoutWins
+                    ? "canceling statement due to statement timeout"
+                    : "canceling statement due to user request";
                   fake.state.pendingStimulusReject?.(
-                    Object.assign(
-                      new Error("canceling statement due to user request"),
-                      { code: "57014" },
-                    ),
-                  ),
+                    Object.assign(new Error(message), { code: "57014" }),
+                  );
+                },
               });
             return pending;
           },
@@ -1482,6 +1485,11 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
         path: string,
         contents: string,
       ) => {
+        if (
+          scenario.failFaultCheckpointArtifact &&
+          path === "trial/checkpoint.json"
+        )
+          throw new Error("synthetic checkpoint persistence failure");
         if (artifacts.has(path))
           throw new Error("synthetic write-once collision");
         artifacts.set(path, contents);
@@ -1586,6 +1594,18 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
         expect(run.result.outerRollbackAcknowledged).toBe(true);
         expect(run.result.afterRollbackCaptured).toBe(false);
         expect(run.state.observerDiscarded).toBe(true);
+        const observations = receipt.nativeObservations as {
+          stimulusCancellationCause: string | null;
+          stimulusSettlement: {
+            sqlState: string | null;
+            message: string | null;
+          };
+        };
+        expect(observations.stimulusCancellationCause).toBe("user-request");
+        expect(observations.stimulusSettlement).toMatchObject({
+          sqlState: "57014",
+          message: expect.stringMatching(/due to user request/i),
+        });
       } else if (faultTrialKind === "postgres-statement-timeout") {
         expect(run.result.outerRollbackAcknowledged).toBe(true);
         expect(run.result.afterRollbackCaptured).toBe(true);
@@ -1601,6 +1621,7 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
     ["observer rejection", { observerQueryFailure: true }],
     ["observer timeout", { observerQueryNeverSettles: true }],
     ["observer close failure", { observerCloseFailure: true }],
+    ["server timeout wins the cancel race", { t2ServerTimeoutWins: true }],
   ] as const)(
     "keeps T2 HOLD on %s without claiming a passed predicate",
     async (_label, scenario) => {
@@ -1643,10 +1664,56 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
       throw new Error("fault-trial result was not persisted");
     expect(result.expectedPredicatePassed).toBe(false);
     expect(result.afterRollbackCaptured).toBe(false);
+    expect(run.state.rollbackCount).toBe(3);
+    expect(run.artifacts.has("after-rollback/inventory.json")).toBe(true);
     const receipt = JSON.parse(
       run.artifacts.get("trial/receipt.json") ?? "null",
-    ) as { expectedPredicatePassed: boolean };
+    ) as {
+      expectedPredicatePassed: boolean;
+      controllerOutcome: {
+        inspectionRollbackAcknowledged: boolean;
+        afterRollbackInventorySha256: string | null;
+      };
+    };
     expect(receipt.expectedPredicatePassed).toBe(false);
+    expect(receipt.controllerOutcome.inspectionRollbackAcknowledged).toBe(
+      false,
+    );
+    expect(receipt.controllerOutcome.afterRollbackInventorySha256).not.toBe(
+      null,
+    );
+  });
+
+  it("does not intercept T4 rollback when checkpoint persistence failed", async () => {
+    const run = await runSyntheticOrchestrator({
+      faultTrialKind: "transport-rollback-ack-lost",
+      failFaultCheckpointArtifact: true,
+    });
+    if (!run.result || !("expectedPredicatePassed" in run.result))
+      throw new Error(String(run.error));
+    expect(run.result.outcome).toBe("HOLD");
+    expect(run.result.expectedPredicatePassed).toBe(false);
+    expect(run.result.outerRollbackAcknowledged).toBe(true);
+    expect(run.state.ddl).toEqual(INSTALLER_BOOTSTRAP_DDL);
+    expect(run.state.queries.some((sql) => sql.startsWith("INSERT INTO"))).toBe(
+      false,
+    );
+    const receipt = JSON.parse(
+      run.artifacts.get("trial/receipt.json") ?? "null",
+    ) as {
+      expectedPredicatePassed: boolean;
+      nativeObservations: {
+        checkpointArtifactAcknowledged: boolean;
+        outerRollbackIntercepted: boolean;
+        intentionalPreMutationProbeReached: boolean;
+      };
+    };
+    expect(receipt.expectedPredicatePassed).toBe(false);
+    expect(receipt.nativeObservations).toMatchObject({
+      checkpointArtifactAcknowledged: false,
+      outerRollbackIntercepted: false,
+      intentionalPreMutationProbeReached: false,
+    });
   });
 
   it("hashes the persisted terminal receipt independently of the later artifact index", async () => {

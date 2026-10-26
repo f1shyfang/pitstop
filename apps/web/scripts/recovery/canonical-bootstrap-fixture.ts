@@ -363,10 +363,19 @@ type FaultTrialTelemetry = {
   kind: BootstrapFaultTrialKind;
   checkpointReached: boolean;
   checkpointReachedAt: string | null;
+  checkpointArtifactAcknowledged: boolean;
+  checkpointArtifactSha256: string | null;
+  intentionalPreMutationProbeReached: boolean;
+  intentionalPreMutationProbePhase: string | null;
   stimulusDispatched: boolean;
   stimulusDispatchedAt: string | null;
   stimulusSettlement: TrialSettlement | null;
   stimulusSettlementAt: string | null;
+  stimulusCancellationCause:
+    | "user-request"
+    | "server-statement-timeout"
+    | "unknown"
+    | null;
   controllerSettlement: TrialSettlement | null;
   controllerSettlementAt: string | null;
   controllerCancelRequested: boolean;
@@ -1240,6 +1249,18 @@ function settlementRecord(
   };
 }
 
+function classifyStimulusCancellationCause(
+  value: unknown,
+): "user-request" | "server-statement-timeout" | "unknown" {
+  const settlement = settlementRecord("rejected", value);
+  if (settlement.sqlState !== "57014" || !settlement.message) return "unknown";
+  if (/canceling statement due to user request/i.test(settlement.message))
+    return "user-request";
+  if (/canceling statement due to statement timeout/i.test(settlement.message))
+    return "server-statement-timeout";
+  return "unknown";
+}
+
 function wrapFaultTrialFactory(
   factory: PostgresJsFactory,
   telemetry: FaultTrialTelemetry,
@@ -1270,6 +1291,8 @@ function wrapFaultTrialFactory(
                     "rejected",
                     error,
                   );
+                  telemetry.stimulusCancellationCause =
+                    classifyStimulusCancellationCause(error);
                   telemetry.stimulusSettlementAt = new Date().toISOString();
                 },
               );
@@ -1347,7 +1370,10 @@ function wrapFaultTrialFactory(
             }
             if (
               telemetry.kind === "transport-rollback-ack-lost" &&
-              telemetry.checkpointReached &&
+              telemetry.checkpointArtifactAcknowledged &&
+              telemetry.intentionalPreMutationProbeReached &&
+              telemetry.intentionalPreMutationProbePhase ===
+                "fault-trial-transport-rollback-ack-lost" &&
               sql === "ROLLBACK" &&
               !telemetry.outerRollbackIntercepted
             ) {
@@ -3973,10 +3999,15 @@ async function runBootstrapFixtureCore(
         kind: faultGrant.trialKind,
         checkpointReached: false,
         checkpointReachedAt: null,
+        checkpointArtifactAcknowledged: false,
+        checkpointArtifactSha256: null,
+        intentionalPreMutationProbeReached: false,
+        intentionalPreMutationProbePhase: null,
         stimulusDispatched: false,
         stimulusDispatchedAt: null,
         stimulusSettlement: null,
         stimulusSettlementAt: null,
+        stimulusCancellationCause: null,
         controllerSettlement: null,
         controllerSettlementAt: null,
         controllerCancelRequested: false,
@@ -4344,7 +4375,7 @@ async function runBootstrapFixtureCore(
       faultTelemetry.checkpointReached = true;
       faultTelemetry.checkpointReachedAt = new Date(wallClock()).toISOString();
       phase = `fault-trial-${faultGrant.trialKind}`;
-      await append(
+      const checkpointArtifact = await append(
         "trial/checkpoint.json",
         {
           evidenceClassification: "observed-unreviewed",
@@ -4360,8 +4391,13 @@ async function runBootstrapFixtureCore(
         },
         bootstrapCaptureDeadline,
       );
-      if (faultGrant.trialKind === "transport-rollback-ack-lost")
+      faultTelemetry.checkpointArtifactAcknowledged = true;
+      faultTelemetry.checkpointArtifactSha256 = checkpointArtifact.sha256;
+      if (faultGrant.trialKind === "transport-rollback-ack-lost") {
+        faultTelemetry.intentionalPreMutationProbeReached = true;
+        faultTelemetry.intentionalPreMutationProbePhase = phase;
         throw new Error("fixed-post-bootstrap-before-mutation");
+      }
 
       const serverTimeoutMs =
         faultGrant.trialKind === "postgres-statement-timeout"
@@ -4434,6 +4470,7 @@ async function runBootstrapFixtureCore(
           !stimulusError ||
           !faultTelemetry.controllerCancelRequested ||
           !faultTelemetry.cancelForwarded ||
+          faultTelemetry.stimulusCancellationCause !== "user-request" ||
           !faultTelemetry.observerActiveQuerySeen
         )
           hold(
@@ -4773,6 +4810,7 @@ async function runBootstrapFixtureCore(
             : faultGrant.trialKind === "controller-deadline-cancel"
               ? faultTelemetry.controllerCancelRequested &&
                 faultTelemetry.cancelForwarded === true &&
+                faultTelemetry.stimulusCancellationCause === "user-request" &&
                 faultTelemetry.controllerSettlement?.status === "rejected" &&
                 faultTelemetry.controllerSettlement.sqlState === "57014" &&
                 faultTelemetry.observerReady &&
@@ -4791,6 +4829,15 @@ async function runBootstrapFixtureCore(
                   !progress.afterRollbackCaptured &&
                   cleanupFailures.length === 0
                 : faultTelemetry.outerRollbackIntercepted &&
+                  faultTelemetry.checkpointArtifactAcknowledged &&
+                  Boolean(faultTelemetry.checkpointArtifactSha256) &&
+                  faultTelemetry.intentionalPreMutationProbeReached &&
+                  faultTelemetry.intentionalPreMutationProbePhase ===
+                    "fault-trial-transport-rollback-ack-lost" &&
+                  phase === "fault-trial-transport-rollback-ack-lost" &&
+                  terminalFailure instanceof Error &&
+                  terminalFailure.message ===
+                    "fixed-post-bootstrap-before-mutation" &&
                   faultTelemetry.rollbackServerSettlement?.status ===
                     "fulfilled" &&
                   faultTelemetry.rollbackControllerAcknowledgementWithheld &&
