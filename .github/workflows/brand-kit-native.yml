@@ -91,3 +91,10 @@ jobs:
           src/modules/planning/infrastructure/postgres.integration.test.ts
           src/modules/planning/infrastructure/postgres-relay-store.test.ts
           --no-file-parallelism
+      - name: Opt-in actual public website extractor acceptance
+        env:
+          BRAND_PUBLIC_EXTRACTOR_ACCEPTANCE: "true"
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/brand/infrastructure/safe-website-extractor.public-acceptance.test.ts
+          --no-file-parallelism

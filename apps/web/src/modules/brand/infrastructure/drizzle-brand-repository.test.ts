@@ -151,6 +151,7 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
       throw new Error("Database suite requires TEST_DATABASE_URL.");
     const workspaceId = "00000000-0000-4000-8000-000000000103";
     const actorId = "00000000-0000-4000-8000-000000000215";
+    await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${workspaceId}::uuid, ${actorId}::uuid)`;
     const profile = await service.patchProfile({
       workspaceId,
       actorId,
@@ -260,6 +261,23 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
     });
   });
 
+  it("requires a current Identity membership before admitting a refresh job", async () => {
+    if (!connection)
+      throw new Error("Database suite requires TEST_DATABASE_URL.");
+    const jobs = new BrandRefreshJobs(connection.db);
+    await expect(
+      connection.db.transaction((transaction) =>
+        jobs.enqueue({
+          workspaceId: randomUUID(),
+          actorId: randomUUID(),
+          expectedRevision: 0,
+          idempotencyKey: randomUUID(),
+          transaction,
+        }),
+      ),
+    ).rejects.toThrow("Unable to read database clock for authorized member.");
+  });
+
   it("terminalizes an expired second lease under a tenant-scoped claim and fences late completion", async () => {
     if (!service || !connection || !client)
       throw new Error("Database suite requires TEST_DATABASE_URL.");
@@ -335,7 +353,9 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
     const revokedActorId = "00000000-0000-4000-8000-000000000217";
     const eligibleWorkspaceId = "00000000-0000-4000-8000-000000000106";
     const eligibleActorId = "00000000-0000-4000-8000-000000000218";
-    await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${eligibleWorkspaceId}::uuid, ${eligibleActorId}::uuid)`;
+    await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES
+      (${revokedWorkspaceId}::uuid, ${revokedActorId}::uuid),
+      (${eligibleWorkspaceId}::uuid, ${eligibleActorId}::uuid)`;
 
     const revokedProfile = await service.patchProfile({
       workspaceId: revokedWorkspaceId,
@@ -361,6 +381,7 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
         transaction,
       }),
     );
+    await client`DELETE FROM identity_memberships WHERE workspace_id = ${revokedWorkspaceId}::uuid AND user_id = ${revokedActorId}::uuid`;
     const eligible = await connection.db.transaction((transaction) =>
       jobs.enqueue({
         workspaceId: eligibleWorkspaceId,

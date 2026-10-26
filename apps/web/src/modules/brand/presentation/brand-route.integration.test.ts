@@ -18,6 +18,7 @@ routeSuite(
       appOrigin: process.env.APP_ORIGIN,
       internalJobToken: process.env.INTERNAL_JOB_TOKEN,
       internalJobScopes: process.env.INTERNAL_JOB_SCOPES,
+      refreshScheduleConfigured: process.env.BRAND_REFRESH_SCHEDULE_CONFIGURED,
     };
     const creativeProviderEnvNames = [
       "CREATIVE_MEDIA_S3_BUCKET",
@@ -44,60 +45,50 @@ routeSuite(
         })
       : null;
 
+    async function createWorkspace(
+      id: string,
+      ownerUserId = actorId,
+      name = `Brand route test ${id}`,
+    ) {
+      if (!client)
+        throw new Error("Route integration suite requires TEST_DATABASE_URL.");
+      if (ownerUserId !== actorId)
+        await client`INSERT INTO users (id, email) VALUES (${ownerUserId}::uuid, ${`${ownerUserId}@brand-route.test`})`;
+      await client.begin(async (transaction) => {
+        await transaction`INSERT INTO identity_workspaces (id, name, owner_user_id) VALUES (${id}::uuid, ${name}, ${ownerUserId}::uuid)`;
+        await transaction`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${id}::uuid, ${ownerUserId}::uuid)`;
+      });
+    }
+
     beforeAll(async () => {
       if (!client) return;
       await client.unsafe(`CREATE SCHEMA "${schemaName}"`);
       await client.unsafe(`SET search_path TO "${schemaName}", public`);
-      await client.unsafe(
-        `CREATE TABLE users (id uuid PRIMARY KEY, clerk_user_id varchar(255) UNIQUE, email varchar(254), display_name varchar(200), image_url varchar(2048), profile_synced_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`,
-      );
-      await client.unsafe(
-        `CREATE TABLE identity_workspaces (id uuid PRIMARY KEY, owner_user_id uuid NOT NULL)`,
-      );
-      await client.unsafe(
-        `CREATE TABLE identity_memberships (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, user_id uuid NOT NULL)`,
-      );
-      await client.unsafe(
-        `CREATE TABLE identity_audit_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, actor_user_id uuid, actor_kind varchar(8) NOT NULL, action varchar(100) NOT NULL, target_type varchar(40) NOT NULL, target_id varchar(120) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now())`,
-      );
+      const migrationNames = [
+        "0000_create_users.sql",
+        "0001_sudden_salo.sql",
+        "0002_identity_foundation.sql",
+        "0003_brand.sql",
+        "0005_planning.sql",
+        "0006_creative.sql",
+        "0013_brand_demo_refresh_admission.sql",
+      ];
+      const applyMigration = async (name: string) => {
+        const migration = await (await import("node:fs/promises")).readFile(
+          new URL(`../../../../drizzle/${name}`, import.meta.url),
+          "utf8",
+        );
+        // The canonical Identity migration qualifies its FK targets as public.
+        // Rebind only those schema-qualified targets into this isolated test
+        // schema; all migration DDL and constraints otherwise remain intact.
+        await client.unsafe(
+          migration.replaceAll('"public".', `"${schemaName}".`),
+        );
+      };
+      for (const name of migrationNames.slice(0, 3)) await applyMigration(name);
       await client`INSERT INTO users (id, clerk_user_id) VALUES (${actorId}::uuid, ${clerkUserId})`;
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${workspaceId}::uuid, ${actorId}::uuid)`;
-      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${workspaceId}::uuid, ${actorId}::uuid)`;
-      const migration = await (await import("node:fs/promises")).readFile(
-        new URL("../../../../drizzle/0003_brand.sql", import.meta.url),
-        "utf8",
-      );
-      await client.unsafe(migration);
-      // Creative's real createCreativeAssetPort reads this production-shaped
-      // creative_media subset through AppTx. The columns and ready-state
-      // predicates below match creative-asset.ts and the 0006 Creative DDL.
-      await client.unsafe(`
-        CREATE TABLE creative_media (
-          id uuid PRIMARY KEY,
-          workspace_id uuid NOT NULL REFERENCES identity_workspaces(id),
-          created_by uuid NOT NULL,
-          object_key text NOT NULL UNIQUE,
-          context varchar(32) NOT NULL,
-          declared_bytes bigint NOT NULL CHECK (declared_bytes >= 0),
-          byte_size bigint CHECK (byte_size >= 0),
-          mime varchar(100),
-          checksum_sha256 varchar(64),
-          width integer,
-          height integer,
-          duration_ms integer,
-          storage_version text,
-          status varchar(16) NOT NULL,
-          upload_state varchar(24) NOT NULL,
-          quota_state varchar(24) NOT NULL,
-          expires_at timestamptz NOT NULL,
-          version integer NOT NULL DEFAULT 1 CHECK (version > 0),
-          CHECK (context IN ('library', 'composer', 'custom', 'ai_reference', 'persona_base', 'product_image', 'slideshow_member', 'demo_video', 'pronunciation_audio', 'generated_output')),
-          CHECK (status IN ('staging', 'validating', 'ready', 'rejected', 'archived')),
-          CHECK (upload_state IN ('initializing', 'staging', 'receiving', 'uploaded', 'multipart_creating', 'multipart_uploading', 'multipart_completing', 'validating', 'quota_commit_pending', 'cleanup_pending', 'complete')),
-          CHECK (quota_state IN ('reserve_pending', 'reserved', 'commit_pending', 'committed', 'release_pending', 'released', 'unknown')),
-          CHECK (status <> 'ready' OR (byte_size IS NOT NULL AND mime IS NOT NULL AND checksum_sha256 IS NOT NULL AND storage_version IS NOT NULL AND quota_state = 'committed' AND upload_state = 'complete'))
-        )
-      `);
+      await createWorkspace(workspaceId);
+      for (const name of migrationNames.slice(3)) await applyMigration(name);
 
       for (const name of creativeProviderEnvNames) delete process.env[name];
 
@@ -108,6 +99,10 @@ routeSuite(
       );
       process.env.DATABASE_URL = scopedUrl.toString();
       process.env.APP_ORIGIN = "https://brand.test";
+      process.env.BRAND_REFRESH_SCHEDULE_CONFIGURED = "true";
+      process.env.INTERNAL_JOB_TOKEN =
+        "brand-test-internal-token-value-0123456789";
+      process.env.INTERNAL_JOB_SCOPES = "brand.jobs.run";
       vi.mocked(auth).mockResolvedValue({
         userId: clerkUserId,
         sessionId: "brand-route-session",
@@ -134,6 +129,11 @@ routeSuite(
       if (originalEnv.internalJobScopes === undefined)
         delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = originalEnv.internalJobScopes;
+      if (originalEnv.refreshScheduleConfigured === undefined)
+        delete process.env.BRAND_REFRESH_SCHEDULE_CONFIGURED;
+      else
+        process.env.BRAND_REFRESH_SCHEDULE_CONFIGURED =
+          originalEnv.refreshScheduleConfigured;
       for (const [name, value] of originalCreativeProviderEnv) {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
@@ -146,8 +146,7 @@ routeSuite(
       delete process.env.INTERNAL_JOB_TOKEN;
       delete process.env.INTERNAL_JOB_SCOPES;
       const unconfiguredWorkspace = randomUUID();
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${unconfiguredWorkspace}::uuid, ${actorId}::uuid)`;
-      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${unconfiguredWorkspace}::uuid, ${actorId}::uuid)`;
+      await createWorkspace(unconfiguredWorkspace);
       const { POST } = await import(
         "@/app/api/brand/[workspaceId]/refresh/route"
       );
@@ -183,8 +182,7 @@ routeSuite(
       if (!client)
         throw new Error("Route integration suite requires TEST_DATABASE_URL.");
       const workspace = randomUUID();
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${workspace}::uuid, ${actorId}::uuid)`;
-      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${workspace}::uuid, ${actorId}::uuid)`;
+      await createWorkspace(workspace);
       const { PATCH: patchProfile } = await import(
         "@/app/api/brand/[workspaceId]/profile/route"
       );
@@ -250,9 +248,12 @@ routeSuite(
       });
       const receipts =
         await client`SELECT count(*)::int AS count FROM brand_command_receipts WHERE workspace_id = ${workspace}::uuid`;
+      const refreshReceipts =
+        await client`SELECT count(*)::int AS count FROM brand_command_receipts WHERE workspace_id = ${workspace}::uuid AND operation = 'refresh.create'`;
       const queuedAudits =
         await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
-      expect(receipts[0]?.count).toBe(1);
+      expect(receipts[0]?.count).toBe(2);
+      expect(refreshReceipts[0]?.count).toBe(1);
       expect(queuedAudits[0]?.count).toBe(beforeReplay[0]?.count);
     });
 
@@ -260,8 +261,7 @@ routeSuite(
       if (!client)
         throw new Error("Route integration suite requires TEST_DATABASE_URL.");
       const workspace = randomUUID();
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${workspace}::uuid, ${actorId}::uuid)`;
-      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${workspace}::uuid, ${actorId}::uuid)`;
+      await createWorkspace(workspace);
       const { PATCH: patchProfile } = await import(
         "@/app/api/brand/[workspaceId]/profile/route"
       );
@@ -491,8 +491,8 @@ routeSuite(
       const foreignImageId = randomUUID();
       const revokedImageId = randomUUID();
       const audioId = randomUUID();
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${creativeWorkspaceId}::uuid, ${actorId}::uuid), (${foreignWorkspaceId}::uuid, ${actorId}::uuid)`;
-      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${creativeWorkspaceId}::uuid, ${actorId}::uuid)`;
+      await createWorkspace(creativeWorkspaceId);
+      await createWorkspace(foreignWorkspaceId, randomUUID());
 
       const insertAsset = async (input: {
         id: string;
@@ -530,6 +530,8 @@ routeSuite(
         context: "demo_video",
         mime: "video/mp4",
         durationMs: 25_000,
+        width: 1920,
+        height: 1080,
       });
       await insertAsset({
         id: replacementDemoId,
@@ -537,6 +539,8 @@ routeSuite(
         context: "demo_video",
         mime: "video/mp4",
         durationMs: 20_000,
+        width: 1920,
+        height: 1080,
       });
       await insertAsset({
         id: foreignImageId,
@@ -790,7 +794,7 @@ routeSuite(
       ).toMatchObject({ availability: "unavailable", previewUrl: null });
       const unavailableConfirm = await confirmPronunciation(
         request("POST", "pronunciation", {
-          expectedRevision: 4,
+          expectedRevision: 5,
           action: "confirm",
         }),
         routeParams,
@@ -799,7 +803,7 @@ routeSuite(
       expect((await unavailableConfirm.json()).error.code).toBe("NOT_FOUND");
       expect(
         await client`SELECT revision FROM brand_profiles WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
-      ).toEqual([{ revision: 4 }]);
+      ).toEqual([{ revision: 5 }]);
 
       await client`UPDATE creative_media SET version = version + 1 WHERE id = ${productImageId}::uuid`;
       const stalePage = await readMedia(
@@ -1030,7 +1034,7 @@ routeSuite(
         "@/app/api/brand/[workspaceId]/profile/route"
       );
       const otherWorkspace = randomUUID();
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${otherWorkspace}::uuid, ${randomUUID()}::uuid)`;
+      await createWorkspace(otherWorkspace, randomUUID());
       const response = await GET(
         new Request(`https://brand.test/api/brand/${otherWorkspace}/profile`),
         { params: Promise.resolve({ workspaceId: otherWorkspace }) },
@@ -1077,6 +1081,13 @@ routeSuite(
     it("authenticates the internal Brand worker with the configured capability and purpose scope", async () => {
       if (!client)
         throw new Error("Route integration suite requires TEST_DATABASE_URL.");
+      // Earlier route cases intentionally leave queued jobs for admission and
+      // replay assertions. Clear those fixture candidates so the real worker
+      // below is bounded to its own workspace and cannot fetch another URL.
+      await client`UPDATE brand_refresh_jobs
+        SET status = 'dismissed', job_revision = job_revision + 1,
+            claim_token = NULL, lease_expires_at = NULL, updated_at = now()
+        WHERE status IN ('queued', 'running')`;
       process.env.INTERNAL_JOB_TOKEN =
         "brand-test-internal-token-value-0123456789";
       process.env.INTERNAL_JOB_SCOPES = "brand.jobs.run";
@@ -1111,8 +1122,7 @@ routeSuite(
       process.env.INTERNAL_JOB_SCOPES = "brand.jobs.run";
 
       const workerWorkspaceId = randomUUID();
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${workerWorkspaceId}::uuid, ${actorId}::uuid)`;
-      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${workerWorkspaceId}::uuid, ${actorId}::uuid)`;
+      await createWorkspace(workerWorkspaceId);
       const { PATCH: patchProfile } = await import(
         "@/app/api/brand/[workspaceId]/profile/route"
       );
