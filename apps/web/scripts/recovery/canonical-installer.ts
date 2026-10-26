@@ -75,7 +75,7 @@ export const INSTALLER_BOOTSTRAP_DDL = [
      CONSTRAINT installations_origin_through_ordinal_check CHECK (origin_through_ordinal BETWEEN -1 AND 12),
      CONSTRAINT installations_attestation_sha256_check CHECK (attestation_sha256 IS NULL OR attestation_sha256 ~ '^[a-f0-9]{64}$'),
      CONSTRAINT installations_original_ledger_sha256_check CHECK (original_ledger_sha256 IS NULL OR original_ledger_sha256 ~ '^[a-f0-9]{64}$'),
-     CONSTRAINT installations_origin_consistency_check CHECK ((origin_kind = 'fresh' AND origin_through_ordinal = -1 AND attestation_sha256 IS NULL AND original_ledger_sha256 IS NULL)
+     CONSTRAINT installations_origin_consistency_check CHECK ((origin_kind = 'fresh' AND origin_through_ordinal = -1 AND attestation_sha256 IS NULL AND original_ledger_sha256 IS NOT NULL)
          OR (origin_kind = 'adopted-prefix' AND origin_through_ordinal >= 0 AND attestation_sha256 IS NOT NULL AND original_ledger_sha256 IS NOT NULL))
    )`,
   `CREATE TABLE slowlane_install.executions (
@@ -509,26 +509,48 @@ async function assertTargetIdentity(
   expectedSha256: string,
 ): Promise<void> {
   const rows = await query(
-    "SELECT current_database() AS database_name, current_user AS role_name, inet_server_addr()::text AS host, inet_server_port() AS port",
+    "SELECT d.oid::text AS database_oid, current_database() AS database_name, pg_get_userbyid(d.datdba) AS database_owner, current_user AS role_name, inet_server_addr()::text AS host, inet_server_port() AS port, current_setting('server_version_num') AS server_version_num FROM pg_database d WHERE d.datname = current_database()",
   );
   const row = rows[0];
   if (
     !row ||
+    !/^\d+$/.test(String(row.database_oid ?? "")) ||
     typeof row.database_name !== "string" ||
+    typeof row.database_owner !== "string" ||
     typeof row.role_name !== "string" ||
-    !Number.isInteger(Number(row.port))
+    !Number.isInteger(Number(row.port)) ||
+    !/^\d+$/.test(String(row.server_version_num ?? "")) ||
+    typeof row.host !== "string"
   )
     reject("database target identity could not be established");
   const actual = sha256(
     stableJson({
       databaseName: row.database_name,
+      databaseOid: String(row.database_oid),
+      databaseOwner: row.database_owner,
       role: row.role_name,
       host: row.host,
       port: Number(row.port),
+      serverVersionNum: String(row.server_version_num),
     }),
   );
   if (actual !== expectedSha256)
     reject("connected database identity does not match grant");
+}
+
+function originalLedgerDigest(snapshot: OriginalLedgerSnapshot): string {
+  if (
+    !snapshot ||
+    !/^[a-f0-9]{64}$/.test(snapshot.schemaSha256) ||
+    !Array.isArray(snapshot.rows)
+  )
+    reject("original Drizzle ledger schema/order fingerprint is invalid");
+  if (snapshot.rows.length === 0)
+    return sha256(
+      stableJson({ schemaSha256: snapshot.schemaSha256, rows: [] }),
+    );
+  return validateOriginalLedgerPrefix(snapshot, snapshot.rows.length - 1)
+    .ledgerSha256;
 }
 
 async function acquireAdvisoryLock(
@@ -603,7 +625,12 @@ async function runCanonicalInstallerBound(
     config.sleep ??
     ((ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms)));
   const runDeadline =
-    clock() + Math.min(config.budgets.runMs, config.grant.budgets.runMs);
+    clock() +
+    Math.min(
+      config.budgets.runMs,
+      config.grant.budgets.runMs,
+      Date.parse(config.grant.expiresAt) - Date.now(),
+    );
   let sessionUnusable = false;
   let activeFileDeadline = runDeadline;
   const query = createQuery(
@@ -617,12 +644,16 @@ async function runCanonicalInstallerBound(
     },
     () => activeFileDeadline,
   );
-  const initialPid = await readPinnedBackendPid({
-    session: config.session,
-    budgetMs: Math.min(
+  const pidInspectionBudget = () =>
+    Math.min(
       config.budgets.inspectionMs,
       config.grant.budgets.inspectionMs,
-    ),
+      Math.floor(runDeadline - clock()),
+      Math.floor(activeFileDeadline - clock()),
+    );
+  const initialPid = await readPinnedBackendPid({
+    session: config.session,
+    budgetMs: pidInspectionBudget(),
     cleanupMs: Math.min(
       config.budgets.cleanupMs,
       config.grant.budgets.cleanupMs,
@@ -638,10 +669,7 @@ async function runCanonicalInstallerBound(
   );
   const lockedPid = await readPinnedBackendPid({
     session: config.session,
-    budgetMs: Math.min(
-      config.budgets.inspectionMs,
-      config.grant.budgets.inspectionMs,
-    ),
+    budgetMs: pidInspectionBudget(),
     cleanupMs: Math.min(
       config.budgets.cleanupMs,
       config.grant.budgets.cleanupMs,
@@ -663,6 +691,14 @@ async function runCanonicalInstallerBound(
       const verified = validateExecutionLedger(existing);
       if (existing.installationId !== config.installationId)
         reject("an unrelated installation ledger is present");
+      const observedOriginal = await config.readOriginalLedger(query);
+      if (
+        originalLedgerDigest(observedOriginal) !==
+        existing.origin.originalLedgerSha256
+      )
+        reject(
+          "original Drizzle ledger schema or rows drifted from immutable origin evidence",
+        );
       if (verified.throughOrdinal === files.length - 1) {
         await captureAndValidate(catalog, query, verified.throughOrdinal, true);
         result = {
@@ -678,7 +714,11 @@ async function runCanonicalInstallerBound(
     }
     if (!alreadyCurrent) {
       const originalLedger = await config.readOriginalLedger(query);
-      const originalRowsDigest = sha256(stableJson(originalLedger));
+      const originalRowsDigest = originalLedgerDigest(originalLedger);
+      activeFileDeadline = Math.min(
+        runDeadline,
+        clock() + Math.min(config.budgets.fileMs, config.grant.budgets.fileMs),
+      );
       const ledger =
         existing ??
         (await createInstallationOrigin(
@@ -686,6 +726,8 @@ async function runCanonicalInstallerBound(
           originalLedger,
           query,
           catalog,
+          runDeadline,
+          clock,
         ));
       const before = validateExecutionLedger(ledger);
       if (
@@ -729,10 +771,7 @@ async function runCanonicalInstallerBound(
         await captureAndValidate(catalog, query, ordinal - 1, true);
         const currentPid = await readPinnedBackendPid({
           session: config.session,
-          budgetMs: Math.min(
-            config.budgets.inspectionMs,
-            config.grant.budgets.inspectionMs,
-          ),
+          budgetMs: pidInspectionBudget(),
           cleanupMs: Math.min(
             config.budgets.cleanupMs,
             config.grant.budgets.cleanupMs,
@@ -751,7 +790,7 @@ async function runCanonicalInstallerBound(
         catalog.assertCanonicalFileAdmissible(beforeFile, ordinal);
         const beforeFileDigest = sha256(stableJson(beforeFile));
         if (
-          sha256(stableJson(await config.readOriginalLedger(query))) !==
+          originalLedgerDigest(await config.readOriginalLedger(query)) !==
           originalRowsDigest
         )
           reject(
@@ -802,7 +841,7 @@ async function runCanonicalInstallerBound(
                 "execution ledger changed before canonical SQL inside transaction",
               );
             const currentOriginal = await config.readOriginalLedger(tx.query);
-            if (sha256(stableJson(currentOriginal)) !== originalRowsDigest)
+            if (originalLedgerDigest(currentOriginal) !== originalRowsDigest)
               reject(
                 "original Drizzle ledger changed before canonical SQL inside transaction",
               );
@@ -988,6 +1027,8 @@ async function createInstallationOrigin(
     parameters?: readonly unknown[],
   ) => Promise<Array<Record<string, unknown>>>,
   catalog: CanonicalCatalogBinding,
+  runDeadline: number,
+  clock: () => number,
 ): Promise<InstallationLedger> {
   const transactionBudgets: DriverBudgets = {
     statementMs: Math.min(
@@ -1003,10 +1044,11 @@ async function createInstallationOrigin(
       config.grant.budgets.cleanupMs,
     ),
   };
-  const bootstrapDeadline =
-    performance.now() +
-    Math.min(config.budgets.fileMs, config.grant.budgets.fileMs);
-  const originalRowsDigest = sha256(stableJson(originalLedger));
+  const bootstrapDeadline = Math.min(
+    runDeadline,
+    clock() + Math.min(config.budgets.fileMs, config.grant.budgets.fileMs),
+  );
+  const originalRowsDigest = originalLedgerDigest(originalLedger);
   if (config.mode === "adopt") {
     const throughOrdinal = originalLedger.rows.length - 1;
     const verifiedRows = validateOriginalLedgerPrefix(
@@ -1054,7 +1096,7 @@ async function createInstallationOrigin(
       },
       work: async (tx) => {
         const currentOriginal = await config.readOriginalLedger(tx.query);
-        if (sha256(stableJson(currentOriginal)) !== originalRowsDigest)
+        if (originalLedgerDigest(currentOriginal) !== originalRowsDigest)
           reject("original Drizzle ledger changed before adoption bootstrap");
         const beforeDdl = await catalog.captureCompleteCatalog(tx.query);
         catalog.assertCompleteCatalogV2(beforeDdl);
@@ -1085,7 +1127,7 @@ async function createInstallationOrigin(
       },
       work: async (tx) => {
         const currentOriginal = await config.readOriginalLedger(tx.query);
-        if (sha256(stableJson(currentOriginal)) !== originalRowsDigest)
+        if (originalLedgerDigest(currentOriginal) !== originalRowsDigest)
           reject("original Drizzle ledger changed after adoption attestation");
         const after = await catalog.captureCompleteCatalog(tx.query);
         catalog.assertCompleteCatalogV2(after);
@@ -1179,9 +1221,9 @@ async function createInstallationOrigin(
         );
       const rows = await tx.query(
         `INSERT INTO slowlane_install.installations
-         (installation_id, manifest_sha256, origin_kind, origin_through_ordinal)
-         VALUES ($1, $2, 'fresh', -1) RETURNING installation_id`,
-        [config.installationId, CANONICAL_MANIFEST_SHA256],
+         (installation_id, manifest_sha256, origin_kind, origin_through_ordinal, original_ledger_sha256)
+         VALUES ($1, $2, 'fresh', -1, $3) RETURNING installation_id`,
+        [config.installationId, CANONICAL_MANIFEST_SHA256, originalRowsDigest],
       );
       return rows;
     },

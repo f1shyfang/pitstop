@@ -24,7 +24,7 @@ function ledgerThrough(through: number): InstallationLedger {
       kind: "fresh",
       throughOrdinal: -1,
       attestationSha256: null,
-      originalLedgerSha256: null,
+      originalLedgerSha256: "f".repeat(64),
     },
   });
   for (let ordinal = 0; ordinal <= through; ordinal += 1) {
@@ -48,7 +48,7 @@ function ledgerThrough(through: number): InstallationLedger {
       kind: "fresh",
       throughOrdinal: -1,
       attestationSha256: null,
-      originalLedgerSha256: null,
+      originalLedgerSha256: "f".repeat(64),
     },
     executions,
   };
@@ -117,7 +117,7 @@ describe("canonical manifest and ledger protocol", () => {
     const rows = CANONICAL_FILE_MANIFEST.slice(0, 2).map((file, index) => ({
       id: index + 1,
       hash: file.sha256,
-      createdAt: index === 0 ? null : "2020-01-01T00:00:00.000Z",
+      createdAt: index === 0 ? null : "1580515200000",
     }));
     const schemaSha256 = "f".repeat(64);
     const prefix = validateOriginalLedgerPrefix({ schemaSha256, rows }, 1);
@@ -133,12 +133,52 @@ describe("canonical manifest and ledger protocol", () => {
     ).toThrow(/hash mismatch/);
   });
 
+  it("preserves BIGINT epoch values exactly and rejects timestamp coercions", () => {
+    const rows = CANONICAL_FILE_MANIFEST.slice(0, 2).map((file, index) => ({
+      id: index + 1,
+      hash: file.sha256,
+      createdAt: index === 0 ? 9_007_199_254_740_991 : "9007199254740993123",
+    }));
+    const normalized = validateOriginalLedgerPrefix(
+      { schemaSha256: "f".repeat(64), rows },
+      1,
+    ).normalizedRows;
+    expect(normalized.map((row) => row.createdAt)).toEqual([
+      "9007199254740991",
+      "9007199254740993123",
+    ]);
+    expect(() =>
+      validateOriginalLedgerPrefix(
+        {
+          schemaSha256: "f".repeat(64),
+          rows: [
+            { ...rows[0], createdAt: Number.MAX_SAFE_INTEGER + 1 },
+            rows[1],
+          ],
+        },
+        1,
+      ),
+    ).toThrow(/BIGINT epoch/);
+    expect(() =>
+      validateOriginalLedgerPrefix(
+        {
+          schemaSha256: "f".repeat(64),
+          rows: [
+            { ...rows[0], createdAt: "2020-01-01T00:00:00.000Z" },
+            rows[1],
+          ],
+        },
+        1,
+      ),
+    ).toThrow(/BIGINT epoch/);
+  });
+
   it("accepts only an exact root-issued attestation bound to target, catalog, and original records", () => {
     const originalRows = CANONICAL_FILE_MANIFEST.slice(0, 2).map(
       (file, index) => ({
         id: index + 10,
         hash: file.sha256,
-        createdAt: index ? "2020-01-01T00:00:00.000Z" : null,
+        createdAt: index ? "1580515200000" : null,
       }),
     );
     const originalLedgerSchemaSha256 = "f".repeat(64);

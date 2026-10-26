@@ -35,7 +35,15 @@ const role = "slowlane_test";
 const host = "127.0.0.1";
 const port = 55432;
 const databaseIdentitySha256 = sha256(
-  stableJson({ databaseName, role, host, port }),
+  stableJson({
+    databaseName,
+    databaseOid: "16384",
+    databaseOwner: role,
+    role,
+    host,
+    port,
+    serverVersionNum: "170006",
+  }),
 );
 const receiptTempPaths: string[] = [];
 
@@ -135,9 +143,17 @@ function fakeDatabase(failSql?: string) {
         inTransaction = false;
         return rows();
       }
-      if (sql.startsWith("SELECT current_database()"))
+      if (sql.includes("current_database() AS database_name"))
         return rows([
-          { database_name: databaseName, role_name: role, host, port },
+          {
+            database_oid: "16384",
+            database_name: databaseName,
+            database_owner: role,
+            role_name: role,
+            host,
+            port,
+            server_version_num: "170006",
+          },
         ]);
       if (sql.includes("pg_try_advisory_lock"))
         return rows([{ acquired: true }]);
@@ -160,7 +176,7 @@ function fakeDatabase(failSql?: string) {
                 kind: "fresh" as const,
                 throughOrdinal: -1,
                 attestationSha256: null,
-                originalLedgerSha256: null,
+                originalLedgerSha256: String(parameters[2]),
               }
             : {
                 kind: "adopted-prefix" as const,
@@ -342,6 +358,47 @@ describe("canonical installation state machine", () => {
       "SELECT pg_advisory_unlock(hashtextextended($1, 0)) AS released",
     );
     expect(db.counts().released).toBe(1);
+  });
+
+  it("holds on original Drizzle schema or row drift after a partial run", async () => {
+    const webRoot = resolve(import.meta.dirname, "../..");
+    const failSql = await readFile(
+      resolve(webRoot, `drizzle/${CANONICAL_FILE_MANIFEST[2].filename}`),
+      "utf8",
+    );
+    const db = fakeDatabase(failSql);
+    await expect(runCanonicalInstaller(config(db))).rejects.toThrow(
+      /injected canonical SQL failure/,
+    );
+    const statementCount = db.statements.length;
+    const resumed = config(db, "resume");
+    resumed.readOriginalLedger = async () => ({
+      schemaSha256: "e".repeat(64),
+      rows: [],
+    });
+    await expect(runCanonicalInstaller(resumed)).rejects.toThrow(
+      /schema or rows drifted from immutable origin evidence/,
+    );
+    expect(
+      db.statements
+        .slice(statementCount)
+        .some((sql) =>
+          sql.startsWith("INSERT INTO slowlane_install.executions"),
+        ),
+    ).toBe(false);
+  });
+
+  it("rechecks immutable original-ledger evidence on an already-current rerun", async () => {
+    const db = fakeDatabase();
+    await runCanonicalInstaller(config(db));
+    const rerun = config(db, "resume");
+    rerun.readOriginalLedger = async () => ({
+      schemaSha256: "e".repeat(64),
+      rows: [],
+    });
+    await expect(runCanonicalInstaller(rerun)).rejects.toThrow(
+      /schema or rows drifted from immutable origin evidence/,
+    );
   });
 
   it("keeps append-only attempt receipts separate from commit facts", async () => {

@@ -66,6 +66,11 @@ describe("canonical pinned driver controls", () => {
     };
     const session = await acquirePostgresJsReservedSession({
       connectionString: "postgres://slowlane_test@127.0.0.1:55432/fixture",
+      target: {
+        role: "slowlane_test",
+        databaseName: "fixture",
+        host: "127.0.0.1:55432",
+      },
       connectTimeoutMs: 1_000,
       cleanupMs: 10,
       verifiedPackageVersion: "3.4.9",
@@ -208,6 +213,11 @@ describe("canonical pinned driver controls", () => {
     await expect(
       acquirePostgresJsReservedSession({
         connectionString: "postgres://slowlane_test@127.0.0.1:55432/fixture",
+        target: {
+          role: "slowlane_test",
+          databaseName: "fixture",
+          host: "127.0.0.1:55432",
+        },
         connectTimeoutMs: 1_000,
         cleanupMs: 10,
         verifiedPackageVersion: "3.5.0",
@@ -225,6 +235,11 @@ describe("canonical pinned driver controls", () => {
     await expect(
       acquirePostgresJsReservedSession({
         connectionString: "postgres://slowlane_test@127.0.0.1:55432/fixture",
+        target: {
+          role: "slowlane_test",
+          databaseName: "fixture",
+          host: "127.0.0.1:55432",
+        },
         connectTimeoutMs: 5,
         cleanupMs: 5,
         verifiedPackageVersion: "3.4.9",
@@ -239,5 +254,85 @@ describe("canonical pinned driver controls", () => {
       }),
     ).rejects.toBeInstanceOf(CanonicalHoldError);
     expect(closedPool).toBe(true);
+  });
+
+  it("checks the granted loopback URL before constructing the driver", async () => {
+    let factoryCalls = 0;
+    for (const connectionString of [
+      "postgres://other@db.example:5432/prod",
+      "postgres://slowlane_test@127.0.0.1:55432/fixture?host=db.example",
+    ])
+      await expect(
+        acquirePostgresJsReservedSession({
+          connectionString,
+          target: {
+            role: "slowlane_test",
+            databaseName: "fixture",
+            host: "127.0.0.1:55432",
+          },
+          connectTimeoutMs: 1_000,
+          cleanupMs: 10,
+          verifiedPackageVersion: "3.4.9",
+          factory() {
+            factoryCalls += 1;
+            throw new Error("must not be called");
+          },
+        }),
+      ).rejects.toThrow(/loopback host, role, database/);
+    expect(factoryCalls).toBe(0);
+  });
+
+  it("rejects overlapping transaction queries before waiting on PID inspection", async () => {
+    const mock = mockSession();
+    let overlapped = false;
+    await withExplicitTransaction({
+      session: mock.session,
+      budgets,
+      deadlineAt: performance.now() + 2_000,
+      work: async (tx) => {
+        const results = await Promise.allSettled([
+          tx.query("SELECT first"),
+          tx.query("SELECT second"),
+        ]);
+        overlapped = results.some(
+          (result) =>
+            result.status === "rejected" &&
+            /overlapping queries/.test(String(result.reason)),
+        );
+      },
+    });
+    expect(overlapped).toBe(true);
+    expect(mock.statements).not.toContain("SELECT second");
+  });
+
+  it("does not dispatch BEGIN or COMMIT after the absolute deadline", async () => {
+    const beforeBegin = mockSession();
+    await expect(
+      withExplicitTransaction({
+        session: beforeBegin.session,
+        budgets,
+        deadlineAt: 0,
+        clock: () => 1,
+        work: async () => undefined,
+      }),
+    ).rejects.toThrow(/before BEGIN/);
+    expect(beforeBegin.statements).toEqual([]);
+
+    const beforeCommit = mockSession();
+    let now = 0;
+    await expect(
+      withExplicitTransaction({
+        session: beforeCommit.session,
+        budgets,
+        deadlineAt: 100,
+        clock: () => now,
+        beforeCommit: () => {
+          now = 101;
+        },
+        work: async () => "done",
+      }),
+    ).rejects.toThrow(/before COMMIT|ROLLBACK acknowledgement/);
+    expect(beforeCommit.statements).not.toContain("COMMIT");
+    expect(beforeCommit.statements).not.toContain("ROLLBACK");
   });
 });

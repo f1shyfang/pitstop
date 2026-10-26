@@ -63,7 +63,7 @@ function prefixRows(count: number) {
   return CANONICAL_FILE_MANIFEST.slice(0, count).map((file, index) => ({
     id: index + 100,
     hash: file.sha256,
-    createdAt: index === 0 ? null : "2021-03-04T05:06:07.000Z",
+    createdAt: index === 0 ? null : "1614859567000",
   }));
 }
 

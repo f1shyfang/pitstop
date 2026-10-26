@@ -190,9 +190,9 @@ export function validateExecutionLedger(ledger: InstallationLedger): {
     ledger.origin.kind === "fresh" &&
     (ledger.origin.throughOrdinal !== -1 ||
       ledger.origin.attestationSha256 !== null ||
-      ledger.origin.originalLedgerSha256 !== null)
+      !isHash(ledger.origin.originalLedgerSha256))
   )
-    fail("fresh installation cannot carry an adoption origin");
+    fail("fresh installation lacks its immutable original-ledger baseline");
   if (ledger.origin.kind === "adopted-prefix") {
     if (
       ledger.origin.throughOrdinal < 0 ||
@@ -298,13 +298,13 @@ export function validateOriginalLedgerPrefix(
     const createdAt =
       row.createdAt === null
         ? null
-        : row.createdAt instanceof Date &&
-            Number.isFinite(row.createdAt.getTime())
-          ? row.createdAt.toISOString()
+        : typeof row.createdAt === "number" &&
+            Number.isSafeInteger(row.createdAt)
+          ? String(row.createdAt)
           : typeof row.createdAt === "string" &&
-              Number.isFinite(Date.parse(row.createdAt))
+              /^-?(0|[1-9][0-9]*)$/.test(row.createdAt)
             ? row.createdAt
-            : fail(`invalid original timestamp at ordinal ${index}`);
+            : fail(`invalid BIGINT epoch timestamp at ordinal ${index}`);
     return { id: row.id, hash: row.hash, createdAt };
   });
   const identities = new Set(

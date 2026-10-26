@@ -47,8 +47,49 @@ export type PostgresJsFactory = (
   end(options?: { timeout?: number }): Promise<void>;
 };
 
+export function assertLocalTargetUrl(input: {
+  connectionString: string;
+  role: string;
+  databaseName: string;
+  host: string;
+}): void {
+  let url: URL;
+  try {
+    url = new URL(input.connectionString);
+  } catch {
+    throw new Error("canonical target URL is malformed");
+  }
+  const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const loopback = ["127.0.0.1", "::1"].includes(hostname);
+  const databaseName = decodeURIComponent(url.pathname.replace(/^\//, ""));
+  let role: string;
+  try {
+    role = decodeURIComponent(url.username);
+  } catch {
+    throw new Error("canonical target URL role is malformed");
+  }
+  const authority = hostname.includes(":")
+    ? `[${hostname}]:${url.port}`
+    : `${hostname}:${url.port}`;
+  if (
+    (url.protocol !== "postgres:" && url.protocol !== "postgresql:") ||
+    !loopback ||
+    authority !== input.host.toLowerCase() ||
+    role !== input.role ||
+    databaseName !== input.databaseName ||
+    !url.port ||
+    url.search !== "" ||
+    url.hash !== "" ||
+    databaseName.includes("/")
+  )
+    throw new Error(
+      "canonical target URL must exactly match the granted loopback host, role, database, and explicit port",
+    );
+}
+
 export async function acquirePostgresJsReservedSession(input: {
   connectionString: string;
+  target: { role: string; databaseName: string; host: string };
   connectTimeoutMs: number;
   cleanupMs: number;
   verifiedPackageVersion: string;
@@ -67,6 +108,10 @@ export async function acquirePostgresJsReservedSession(input: {
     throw new Error(
       "postgres-js acquisition requires an explicit URL and finite connect budget within the hard cap",
     );
+  assertLocalTargetUrl({
+    connectionString: input.connectionString,
+    ...input.target,
+  });
   if (
     !Number.isSafeInteger(input.cleanupMs) ||
     input.cleanupMs <= 0 ||
@@ -135,6 +180,10 @@ export async function readPinnedBackendPid(input: {
   budgetMs: number;
   cleanupMs: number;
 }): Promise<number> {
+  if (!Number.isFinite(input.budgetMs) || input.budgetMs <= 0)
+    throw new CanonicalHoldError(
+      "no bounded time remains to inspect backend PID",
+    );
   let rows: QueryResult;
   try {
     rows = await awaitWithin(
@@ -223,12 +272,14 @@ export async function withExplicitTransaction<T>(input: {
   work: (transaction: TransactionSession) => Promise<T>;
 }): Promise<T> {
   const clock = input.clock ?? (() => performance.now());
+  const remaining = (cap: number) =>
+    Math.min(cap, Math.floor(input.deadlineAt - clock()));
+  const boundaryBudget = remaining(input.budgets.statementMs);
+  if (boundaryBudget <= 0)
+    throw new CanonicalHoldError("transaction deadline exhausted before BEGIN");
   const initialPid = await readPinnedBackendPid({
     session: input.session,
-    budgetMs: Math.min(
-      input.budgets.inspectionMs,
-      Math.floor(input.deadlineAt - clock()),
-    ),
+    budgetMs: remaining(input.budgets.inspectionMs),
     cleanupMs: input.budgets.cleanupMs,
   });
   let open = false;
@@ -286,30 +337,40 @@ export async function withExplicitTransaction<T>(input: {
       Math.floor(input.deadlineAt - clock()),
     );
     if (budget <= 0) throw new CanonicalHoldError("query budget exhausted");
-    await assertPid();
     pendingOperation = true;
-    const operation = input.session.query(sql, parameters);
-    currentOperation = operation;
+    let operation: Promise<QueryResult> | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      await assertPid();
+      // Recheck after the PID inspection wait; no SQL is dispatched after expiry.
+      const effectiveBudget = Math.min(
+        inspection ? input.budgets.inspectionMs : input.budgets.statementMs,
+        Math.floor(input.deadlineAt - clock()),
+      );
+      if (effectiveBudget <= 0)
+        throw new CanonicalHoldError("query budget exhausted after PID check");
+      operation = input.session.query(sql, parameters);
+      currentOperation = operation;
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(
           () => reject(new CanonicalHoldError("query deadline exceeded")),
-          budget,
+          effectiveBudget,
         );
       });
       return await Promise.race([operation, timeout]);
     } catch (error) {
-      input.session.cancelCurrent();
-      const settled = await settlesWithin(operation, input.budgets.cleanupMs);
-      if (!settled) {
-        callbackActive = false;
-        resolved = true;
-        await input.session.discard();
-        throw new CanonicalHoldError(
-          "query cancellation/settlement was not confirmed; pinned session discarded",
-          { cause: error },
-        );
+      if (operation) {
+        input.session.cancelCurrent();
+        const settled = await settlesWithin(operation, input.budgets.cleanupMs);
+        if (!settled) {
+          callbackActive = false;
+          resolved = true;
+          await input.session.discard();
+          throw new CanonicalHoldError(
+            "query cancellation/settlement was not confirmed; pinned session discarded",
+            { cause: error },
+          );
+        }
       }
       throw error;
     } finally {
@@ -320,14 +381,16 @@ export async function withExplicitTransaction<T>(input: {
   };
 
   try {
+    const beginBudget = remaining(input.budgets.statementMs);
+    if (beginBudget <= 0)
+      throw new CanonicalHoldError(
+        "transaction deadline exhausted before BEGIN",
+      );
     const begin = input.session.query("BEGIN");
     try {
       await awaitWithin(
         begin,
-        Math.min(
-          input.budgets.statementMs,
-          Math.floor(input.deadlineAt - clock()),
-        ),
+        beginBudget,
         input.budgets.cleanupMs,
         input.session,
       );
@@ -382,14 +445,16 @@ export async function withExplicitTransaction<T>(input: {
     await assertPid();
     input.beforeCommit?.();
     callbackActive = false;
+    const commitBudget = remaining(input.budgets.statementMs);
+    if (commitBudget <= 0)
+      throw new CanonicalHoldError(
+        "transaction deadline exhausted before COMMIT",
+      );
     const commit = input.session.query("COMMIT");
     try {
       await awaitWithin(
         commit,
-        Math.min(
-          input.budgets.statementMs,
-          Math.floor(input.deadlineAt - clock()),
-        ),
+        commitBudget,
         input.budgets.cleanupMs,
         input.session,
       );
@@ -424,10 +489,19 @@ export async function withExplicitTransaction<T>(input: {
     }
     if (open) {
       try {
+        const rollbackBudget = Math.min(
+          input.budgets.statementMs,
+          input.budgets.cleanupMs,
+          Math.floor(input.deadlineAt - clock()),
+        );
+        if (rollbackBudget <= 0)
+          throw new CanonicalHoldError(
+            "transaction deadline exhausted before ROLLBACK",
+          );
         const rollback = input.session.query("ROLLBACK");
         await awaitWithin(
           rollback,
-          Math.min(input.budgets.statementMs, input.budgets.cleanupMs),
+          rollbackBudget,
           input.budgets.cleanupMs,
           input.session,
         );
