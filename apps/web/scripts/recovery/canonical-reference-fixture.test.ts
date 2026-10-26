@@ -181,6 +181,10 @@ function syntheticCatalog(
     );
     extensions.push({ name: "pgcrypto", version: "1.4", schema: "public" });
   }
+  extensions.sort((left, right) => left.name.localeCompare(right.name));
+  extensionMembership.sort((left, right) =>
+    left.extension_name.localeCompare(right.extension_name),
+  );
   return {
     formatVersion: 2,
     sections: {
