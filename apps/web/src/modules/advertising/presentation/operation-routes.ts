@@ -174,11 +174,13 @@ export const postAdvertisingConfirm = identityRoute(async (request) => {
   const body = await readJson(request, confirmRequest);
   const actor = await requireActor();
   const workspaceId = workspaceIdFrom(request);
+  const campaignId = pathId(request, "campaigns");
   const operation = await withWorkspaceMutation(actor, workspaceId, "owner", async (tx) => {
     try {
       return await enqueueAdvertisingOperation(tx, {
         actor,
         workspaceId,
+        campaignId,
         reviewId: body.reviewId,
         snapshotHash: body.snapshotHash,
         requestKey: body.requestKey,

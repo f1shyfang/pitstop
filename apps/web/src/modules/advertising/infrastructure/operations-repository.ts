@@ -301,6 +301,7 @@ export async function enqueueAdvertisingOperation(
   input: {
     actor: Actor;
     workspaceId: string;
+    campaignId: string;
     reviewId: string;
     snapshotHash: string;
     requestKey: string;
@@ -309,7 +310,7 @@ export async function enqueueAdvertisingOperation(
   },
 ) {
   const now = input.now ?? new Date();
-  const [reviewRef] = await tx.select().from(advertisingReviews).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.id, input.reviewId))).limit(1);
+  const [reviewRef] = await tx.select().from(advertisingReviews).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.campaignId, input.campaignId), eq(advertisingReviews.id, input.reviewId))).limit(1);
   if (!reviewRef) throw notFound();
   const [campaignRef] = await tx.select({ accountId: advertisingCampaigns.accountId }).from(advertisingCampaigns).where(and(eq(advertisingCampaigns.workspaceId, input.workspaceId), eq(advertisingCampaigns.id, reviewRef.campaignId))).limit(1);
   if (!campaignRef?.accountId) throw conflict("Campaign no longer has a connected ad account.");
@@ -324,6 +325,8 @@ export async function enqueueAdvertisingOperation(
   const [account] = await tx.select().from(advertisingAccounts).where(and(eq(advertisingAccounts.workspaceId, input.workspaceId), eq(advertisingAccounts.id, campaignRef.accountId))).limit(1);
   const [connection] = await tx.select().from(advertisingConnections).where(and(eq(advertisingConnections.workspaceId, input.workspaceId), eq(advertisingConnections.id, accountRef.connectionId))).limit(1);
   if (!review || !campaign || !account || !connection) throw notFound();
+  // Revalidate the URL parent after locks and before idempotent replay or writes.
+  if (review.campaignId !== input.campaignId || campaign.id !== input.campaignId) throw notFound();
   const [prior] = await tx.select().from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.actorId, input.actor.userId), eq(advertisingOperations.requestKey, input.requestKey))).limit(1);
   const reviewSnapshot = review.canonicalSnapshot as CampaignSnapshot;
   const dependencyVersions = review.dependencyVersions as Record<string, unknown>;
