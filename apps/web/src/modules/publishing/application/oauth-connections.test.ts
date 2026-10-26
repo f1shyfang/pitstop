@@ -14,7 +14,7 @@ import type { BillingPort, ConnectionProtocolPort } from "./ports";
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const actorId = "00000000-0000-4000-8000-000000000002";
 const migrationPath = fileURLToPath(
-  new URL("../../../drizzle/0007_publishing.sql", import.meta.url),
+  new URL("../../../../drizzle/0007_publishing.sql", import.meta.url),
 );
 let engine: PGlite | undefined;
 
