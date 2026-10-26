@@ -5,6 +5,11 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { createResearchWorker } from "../application/research-worker";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import type { AppTx } from "@/lib/db";
+import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
+import { resolveIntelligenceResearchBillingEvidence } from "./research-billing-evidence";
+import { researchProviderConfigRevision } from "./provider-config";
 import { createIntelligenceHandlers } from "../presentation/handlers";
 import {
   type AppTxExecutor,
@@ -829,6 +834,127 @@ describe.skipIf(!enabled)(
             });
           });
           expect(overlapCompleted.committed).toBe(true);
+          const [overlapProof] = await sql`
+            select generation,committed_generation,outcome
+            from intelligence_research_settlement_evidence
+            where workspace_id=${workspaceA} and job_id=${overlapJob.jobId}
+          `;
+          const [afterOverlapGeneration] =
+            await sql`select generation from intelligence_workspace_state where workspace_id=${workspaceA}`;
+          expect(overlapProof).toMatchObject({
+            generation: radarGeneration.generation,
+            committed_generation: afterOverlapGeneration.generation,
+            outcome: "unknown",
+          });
+          expect(overlapProof.committed_generation).toBeGreaterThan(
+            overlapProof.generation,
+          );
+
+          // A changed Tavily result creates a new workspace generation in the
+          // same transaction. The proof must retain both dispatch and commit
+          // generations so the Billing resolver can validate this exact batch.
+          const tavilyConfig = researchProviderConfigRevision("customer_sources");
+          const queueTavilyJob = async (scopeHash: string) => {
+            const [state] = await sql`
+              select generation from intelligence_workspace_state
+              where workspace_id=${workspaceA}
+            `;
+            const jobId = randomUUID();
+            const reservationId = randomUUID();
+            await db.transaction((tx) =>
+              repository.queueResearchJob(tx as unknown as AppTxExecutor, {
+                id: jobId,
+                workspaceId: workspaceA,
+                requestedBy: "10000000-0000-4000-8000-000000000001",
+                type: "customer_sources",
+                provider: "tavily",
+                configRevision: tavilyConfig,
+                scopeHash,
+                snapshots: [],
+                generation: state.generation,
+                reservationId,
+                query: "Acme customer feedback",
+              }),
+            );
+            return { jobId, reservationId, generation: state.generation };
+          };
+          const finishTavilyJob = async (
+            job: Awaited<ReturnType<typeof queueTavilyJob>>,
+            excerpt: string,
+          ) =>
+            db.transaction(async (tx) => {
+              const executor = tx as unknown as AppTxExecutor;
+              const claim = await repository.claimResearchJob(
+                executor,
+                workspaceA,
+                job.jobId,
+                tavilyConfig,
+              );
+              if (!claim) throw new Error("tavily_test_job_claim_failed");
+              return repository.finishResearchJob(executor, {
+                workspaceId: workspaceA,
+                jobId: job.jobId,
+                type: "customer_sources",
+                fencingToken: claim.fencingToken,
+                results: [{
+                  result: {
+                    provider: "tavily",
+                    version: "search",
+                    requestId: "synthetic-tavily-response",
+                    billingUsageReference: "synthetic-tavily-response",
+                    billingUsageUnits: "1",
+                    outcome: "succeeded",
+                    observations: [{
+                      title: "Synthetic source",
+                      url: "https://example.test/research",
+                      excerpt,
+                      externalId: "synthetic-tavily-repeat",
+                      observedAt: null,
+                    }],
+                  },
+                }],
+                digestSecret: hmacSecret,
+                currentConfigRevision: tavilyConfig,
+              });
+            });
+          const firstTavilyJob = await queueTavilyJob("tavily-source-first");
+          await finishTavilyJob(firstTavilyJob, "Original synthetic excerpt");
+          const changedTavilyJob = await queueTavilyJob("tavily-source-changed");
+          const changedTavilyCompletion = await finishTavilyJob(
+            changedTavilyJob,
+            "Changed synthetic excerpt",
+          );
+          expect(changedTavilyCompletion.committed).toBe(true);
+          const [changedTavilyProof] = await sql`
+            select generation,committed_generation,provider_units,outcome
+            from intelligence_research_settlement_evidence
+            where workspace_id=${workspaceA} and job_id=${changedTavilyJob.jobId}
+          `;
+          expect(changedTavilyProof).toMatchObject({
+            generation: changedTavilyJob.generation,
+            provider_units: "1",
+            outcome: "billable",
+          });
+          expect(changedTavilyProof.committed_generation).toBeGreaterThan(
+            changedTavilyProof.generation,
+          );
+          const resolvedChangedProof = await db.transaction((tx) =>
+            resolveIntelligenceResearchBillingEvidence(
+              tx as unknown as AppTx & BillingTransaction,
+              {
+                reservationId: changedTavilyJob.reservationId,
+                intent: "capture",
+              },
+              serviceCapabilityForCli("intelligence.jobs.run"),
+            ),
+          );
+          expect(resolvedChangedProof).toMatchObject({
+            operationId: changedTavilyJob.reservationId,
+            outcome: "billable",
+            units: "1",
+            providerRequestId: "synthetic-tavily-response",
+          });
+
           const radarBeforeArchive = await db.transaction((tx) =>
             repository.radarSnapshot(
               tx as unknown as AppTxExecutor,

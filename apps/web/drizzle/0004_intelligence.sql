@@ -55,12 +55,49 @@ CREATE TABLE intelligence_research_settlement_evidence (
  workspace_id uuid NOT NULL, id uuid NOT NULL DEFAULT gen_random_uuid(), job_id uuid NOT NULL, reservation_id uuid NOT NULL,
  batch_id uuid NOT NULL, catalog_action varchar(48) NOT NULL CHECK(catalog_action='intelligence.research'),
  provider varchar(48) NOT NULL, purpose varchar(32) NOT NULL, config_revision varchar(128) NOT NULL,
- generation integer NOT NULL CHECK(generation>0), fence_token uuid NOT NULL, fence_version integer NOT NULL CHECK(fence_version>0),
- provider_request_id varchar(256), usage_reference varchar(256), outcome varchar(16) NOT NULL CHECK(outcome IN ('billable','unknown')),
+ generation integer NOT NULL CHECK(generation>0), committed_generation integer NOT NULL CHECK(committed_generation>=generation), fence_token uuid NOT NULL, fence_version integer NOT NULL CHECK(fence_version>0),
+ provider_request_id varchar(256), usage_reference varchar(256), provider_units varchar(16), outcome varchar(16) NOT NULL CHECK(outcome IN ('billable','unknown')),
  created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(workspace_id,id), UNIQUE(workspace_id,job_id), UNIQUE(reservation_id),
  FOREIGN KEY(workspace_id,job_id) REFERENCES intelligence_research_jobs(workspace_id,id),
  FOREIGN KEY(workspace_id,batch_id) REFERENCES intelligence_research_batches(workspace_id,id),
- CHECK(outcome<>'billable' OR (provider_request_id IS NOT NULL AND usage_reference IS NOT NULL AND provider_request_id=usage_reference))
+ CHECK(committed_generation>=generation),
+ CHECK(provider_units IS NULL OR provider_units ~ '^[1-9][0-9]{0,2}$' OR provider_units='1000'),
+ CHECK(outcome<>'billable' OR (provider_request_id IS NOT NULL AND usage_reference IS NOT NULL AND provider_request_id=usage_reference AND provider_units IS NOT NULL))
+);
+CREATE TABLE intelligence_batch_observations (
+ workspace_id uuid NOT NULL,batch_id uuid NOT NULL,evidence_id uuid NOT NULL,revision integer NOT NULL,target_type varchar(16) NOT NULL,target_id uuid NOT NULL,competitor_id uuid,target_version integer NOT NULL CHECK(target_version>0),captured_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(workspace_id,batch_id,evidence_id,revision,target_type,target_id,target_version),FOREIGN KEY(workspace_id,batch_id) REFERENCES intelligence_research_batches(workspace_id,id),FOREIGN KEY(workspace_id,evidence_id,revision) REFERENCES intelligence_evidence_revisions(workspace_id,evidence_id,revision),FOREIGN KEY(workspace_id,competitor_id) REFERENCES intelligence_competitors(workspace_id,id),CHECK((target_type='competitor' AND competitor_id=target_id) OR (target_type<>'competitor' AND competitor_id IS NULL))
+);
+CREATE TABLE intelligence_mutation_receipts (
+ workspace_id uuid NOT NULL,actor_id uuid NOT NULL,operation varchar(64) NOT NULL,key varchar(128) NOT NULL,input_digest varchar(128),state varchar(16) NOT NULL DEFAULT 'committed' CHECK(state IN ('committed','scrubbed')),result jsonb,expires_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(workspace_id,actor_id,operation,key),CHECK(state<>'scrubbed' OR (input_digest IS NULL AND result IS NULL))
+);
+CREATE TABLE intelligence_receipt_sources (
+ workspace_id uuid NOT NULL,actor_id uuid NOT NULL,operation varchar(64) NOT NULL,key varchar(128) NOT NULL,evidence_id uuid NOT NULL,insight_id uuid,PRIMARY KEY(workspace_id,actor_id,operation,key,evidence_id),FOREIGN KEY(workspace_id,actor_id,operation,key) REFERENCES intelligence_mutation_receipts(workspace_id,actor_id,operation,key),FOREIGN KEY(workspace_id,evidence_id) REFERENCES intelligence_evidence(workspace_id,id),FOREIGN KEY(workspace_id,insight_id) REFERENCES intelligence_insights(workspace_id,id)
+);
+CREATE TABLE intelligence_invalidation_outbox (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,generation integer NOT NULL,event_type varchar(16) NOT NULL CHECK(event_type IN ('corrected','redacted')),evidence_id uuid,insight_id uuid,destination varchar(48) NOT NULL,acknowledged_at timestamptz,consumer_receipt_id varchar(256),consumer_generation integer,attempts integer NOT NULL DEFAULT 0,safe_error varchar(64),created_at timestamptz NOT NULL DEFAULT now(),CHECK(acknowledged_at IS NULL OR (consumer_receipt_id IS NOT NULL AND consumer_generation>=generation))
+);
+CREATE INDEX intelligence_outbox_pending_idx ON intelligence_invalidation_outbox(created_at) WHERE acknowledged_at IS NULL;
+ALTER TABLE intelligence_invalidation_outbox ADD CONSTRAINT intelligence_outbox_evidence_fk FOREIGN KEY(workspace_id,evidence_id) REFERENCES intelligence_evidence(workspace_id,id);
+ALTER TABLE intelligence_invalidation_outbox ADD CONSTRAINT intelligence_outbox_insight_fk FOREIGN KEY(workspace_id,insight_id) REFERENCES intelligence_insights(workspace_id,id);
+
+ALTER TABLE intelligence_workspace_state ADD CONSTRAINT intelligence_state_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_competitors ADD CONSTRAINT intelligence_competitor_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_audiences ADD CONSTRAINT intelligence_audience_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_evidence ADD CONSTRAINT intelligence_evidence_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_evidence_revisions ADD CONSTRAINT intelligence_revision_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_insights ADD CONSTRAINT intelligence_insight_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_insight_sources ADD CONSTRAINT intelligence_insight_source_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_research_jobs ADD CONSTRAINT intelligence_job_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_research_jobs ADD CONSTRAINT intelligence_job_requester_fk FOREIGN KEY(requested_by) REFERENCES users(id);
+ALTER TABLE intelligence_research_job_inputs ADD CONSTRAINT intelligence_job_input_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_research_batches ADD CONSTRAINT intelligence_batch_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_batch_observations ADD CONSTRAINT intelligence_observation_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_mutation_receipts ADD CONSTRAINT intelligence_receipt_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_mutation_receipts ADD CONSTRAINT intelligence_receipt_actor_fk FOREIGN KEY(actor_id) REFERENCES users(id);
+ALTER TABLE intelligence_receipt_sources ADD CONSTRAINT intelligence_receipt_source_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+ALTER TABLE intelligence_invalidation_outbox ADD CONSTRAINT intelligence_outbox_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
+),
+ CHECK(outcome<>'billable' OR (provider_request_id IS NOT NULL AND usage_reference IS NOT NULL AND provider_request_id=usage_reference AND provider_units IS NOT NULL))
 );
 CREATE TABLE intelligence_batch_observations (
  workspace_id uuid NOT NULL,batch_id uuid NOT NULL,evidence_id uuid NOT NULL,revision integer NOT NULL,target_type varchar(16) NOT NULL,target_id uuid NOT NULL,competitor_id uuid,target_version integer NOT NULL CHECK(target_version>0),captured_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(workspace_id,batch_id,evidence_id,revision,target_type,target_id,target_version),FOREIGN KEY(workspace_id,batch_id) REFERENCES intelligence_research_batches(workspace_id,id),FOREIGN KEY(workspace_id,evidence_id,revision) REFERENCES intelligence_evidence_revisions(workspace_id,evidence_id,revision),FOREIGN KEY(workspace_id,competitor_id) REFERENCES intelligence_competitors(workspace_id,id),CHECK((target_type='competitor' AND competitor_id=target_id) OR (target_type<>'competitor' AND competitor_id IS NULL))

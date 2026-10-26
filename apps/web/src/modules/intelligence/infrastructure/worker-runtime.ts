@@ -195,7 +195,7 @@ function runWithCapability(
         let outboxDelivered = 0;
         if (consumer) {
           const lifecycle = createResearchWorker({
-            billing: billing as IntelligenceBillingPort,
+            billing: null,
             consumers: consumer,
             providerPorts: {
               async discover() {

@@ -37,9 +37,11 @@ Status: draft implementation checkpoint for fresh independent source review. The
   caller's AppTx and a per-job worker adapter with Identity's verified service
   context and request capability. A new immutable proof row is written by the
   fenced batch commit before the active lease clears; the resolver reloads the
-  proof and exact job/generation/config/fence facts in Billing's supplied AppTx.
-  Providers still return no verified usage reference, so settlement remains
-  unknown and no capture is claimed.
+  proof and exact job/config/fence facts in Billing's supplied AppTx. The proof
+  separates the dispatch generation from the post-batch committed generation,
+  so same-transaction evidence revisions can resolve against their own batch.
+  Tavily's same-response request ID and validated usage units can support the
+  approved catalog action; the request ID alone never authorizes capture.
 - `safeHttpUrl` strips case-insensitive credential query parameters
   before a provider observation URL is persisted, with a synthetic regression.
 - Worker CLI is package-script runnable with Node's React server condition;
@@ -134,27 +136,34 @@ on the caller-supplied AppTx; worker settlement uses Billing's service Research
 adapter with the already verified `intelligence.jobs.run` capability and
 persisted Intelligence proof written in the fenced batch transaction before
 the job clears its active lease. The proof binds operation, workspace,
-initiator, job, provider, purpose, config revision, generation, fence
-token/version, batch, provider request correlation and the distinct
-provider-supplied `billingUsageReference` field. Billing re-resolves it on
-the same transaction. Tavily `request_id` is never substituted for a usage
-reference. Current Meta/Tavily adapters supply no verified billing references,
-so positive capture remains unknown/unavailable; no live call or paid
-settlement is claimed.
+initiator, job, provider, purpose, config revision, dispatch generation,
+committed post-batch generation, fence token/version, batch, provider request
+correlation, usage reference, and reported provider units. Billing re-resolves
+them on the same transaction.
+Tavily requests `include_usage: true` and exposes a billable reference only
+when the same response contains a request ID and positive bounded
+`usage.credits`. The request ID references the response; the meter is stored
+separately. Billing's approved catalog independently sets Slowlane cost, with
+no vendor-credit conversion. Meta still supplies no verified usage reference.
+No live call or paid settlement is claimed. The Tavily primary protocol is
+documented at https://docs.tavily.com/documentation/api-reference/endpoint/search.
 
 The existing Billing adapter still requires a nonempty `providerRequestId`,
 lease token, and UUID evidence ID before interpreting every outcome. Its
 non-dispatch path therefore cannot currently accept genuine pre-dispatch proof
 when no provider request or active lease exists. The Intelligence resolver
-fails closed for that intent. The minimal upstream contract proposal is a
-discriminated proof: `billable` requires trusted provider request ID, distinct
-usage reference, persisted batch, and active-lease fence; `zero_capture` needs
-verified stale/cancelled persisted facts; `not_dispatched` may omit provider
-request ID and lease token but must bind the reservation/job and durable
-pre-dispatch state; `unknown` can never capture or release. Billing must not
-force usage reference equality with provider request correlation. Until Billing
-accepts those distinct outcomes, no proof is fabricated and stranded ambiguous
-reservations remain unknown.
+fails closed for that intent. It also requires the usage reference to equal the
+provider request ID. Tavily can satisfy that constraint only when its ID is
+paired with the actual `usage.credits` from that same response; future
+providers with a separate usage lookup key need an adapter contract that keeps
+the two values distinct. The minimal upstream proposal is a discriminated
+proof: `billable` requires provider correlation, independently verified
+metering facts, persisted batch, and fence; `zero_capture` needs verified
+stale/cancelled persisted facts; `not_dispatched` may omit provider request ID
+and lease token but must bind the reservation/job and durable pre-dispatch
+state; `unknown` can never capture or release. Until Billing accepts the
+pre-dispatch outcome, no proof is fabricated and ambiguous reservations remain
+unknown.
 
 Planning source inspection at root integration
 `8ebb082bd36b2afc8c05270ae981445c58bdb7a9` found no Intelligence
@@ -181,6 +190,13 @@ Unrun commands for the draft snapshot:
 - `pnpm --filter @repo/web typecheck`
 
 The test runner was unavailable in the cloud execution environment. Root owns
-heavy tests and native verification. The canonical
+heavy tests and native verification. The follow-up also changes canonical 0004;
+root must apply it only to a fresh isolated database or use its registered
+forward-migration strategy for existing databases. No existing database was
+mutated. The canonical
 `apps/web/drizzle/0004_intelligence.sql` payload remains the single 0004
 source; root owns journal/snapshot registration.
+
+### Terminal authorization boundary
+
+Root's source review found that `withServiceWorkspaceMutation(..., "owner", ...)` gates worker claim, completion, failure reconciliation, and expired-job cleanup in `apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts`. Identity's `tryWithServiceWorkspaceMutation` at `apps/web/src/lib/jobs/service.ts` also requires the initiating membership. A revoked or removed initiator therefore blocks terminal persistence and Billing reconciliation after dispatch. This draft does not synthesize an actor or weaken workspace authorization. The remaining contract is an Identity-owned, purpose-scoped terminal transaction that locks the workspace and verifies the persisted job, reservation, workspace, and original initiator, permits only terminal completion/reconciliation with an already validated service capability, and rejects new commands or cross-workspace access. Until that source contract exists, revoked-initiator jobs can remain unknown for operator reconciliation.

@@ -16,6 +16,8 @@ export type ProviderResult = {
   requestId?: string;
   /** Present only when the provider supplies verifiable billable usage. */
   billingUsageReference?: string;
+  /** Provider-reported metering units, never a Slowlane credit amount. */
+  billingUsageUnits?: string;
 };
 export async function boundedJson(
   response: Response,

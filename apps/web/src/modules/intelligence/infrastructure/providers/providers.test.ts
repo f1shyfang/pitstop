@@ -25,6 +25,7 @@ describe("Tavily HTTP adapter contract", () => {
         res.end(
           JSON.stringify({
             request_id: "fixture-request",
+            usage: { credits: 1 },
             results: [
               {
                 title: "Example source",
@@ -59,10 +60,13 @@ describe("Tavily HTTP adapter contract", () => {
       max_results: 10,
       include_answer: false,
       include_raw_content: false,
+      include_usage: true,
     });
     expect(result).toMatchObject({
       provider: "tavily",
       requestId: "fixture-request",
+      billingUsageReference: "fixture-request",
+      billingUsageUnits: "1",
       outcome: "succeeded",
     });
     expect(result.observations[0]).toMatchObject({
@@ -72,6 +76,35 @@ describe("Tavily HTTP adapter contract", () => {
       url: "https://example.org/article?utm_source=test",
     });
     expect(result.observations[0]?.url).not.toContain("synthetic-secret");
+  });
+  it("leaves metering unknown when Tavily omits usage", async () => {
+    const result = await searchSources("Acme customer feedback", {
+      apiKey: "test-only",
+      fetch: async () =>
+        new Response(JSON.stringify({ request_id: "fixture-request", results: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    });
+    expect(result.requestId).toBe("fixture-request");
+    expect(result.billingUsageReference).toBeUndefined();
+    expect(result.billingUsageUnits).toBeUndefined();
+  });
+  it("rejects invalid usage units rather than presenting them as billable", async () => {
+    await expect(
+      searchSources("Acme customer feedback", {
+        apiKey: "test-only",
+        fetch: async () =>
+          new Response(JSON.stringify({
+            request_id: "fixture-request",
+            usage: { credits: 0 },
+            results: [],
+          }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+      }),
+    ).rejects.toThrow("tavily_invalid_response");
   });
   it("fails closed without credentials", async () => {
     await expect(searchSources("Acme", {})).rejects.toThrow(

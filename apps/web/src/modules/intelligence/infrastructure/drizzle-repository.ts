@@ -1239,20 +1239,35 @@ export class IntelligenceRepository
     ];
     if (!job.billing_reference)
       throw new IntelligenceError("unavailable", "billing_reservation_missing");
-    const usageReference = usageReferences.length === 1 ? usageReferences[0] : null;
+    const rawUsageUnits =
+      usageReferences.length === 1 && input.results.length === 1
+        ? input.results[0]?.result.billingUsageUnits
+        : undefined;
+    const usageUnits =
+      rawUsageUnits && /^(?:[1-9][0-9]{0,2}|1000)$/.test(rawUsageUnits)
+        ? rawUsageUnits
+        : null;
+    const usageReference =
+      usageReferences.length === 1 ? (usageReferences[0] ?? null) : null;
     const settlementOutcome =
-      usageReference && requestId === usageReference ? "billable" : "unknown";
+      usageReference && usageUnits && requestId === usageReference
+        ? "billable"
+        : "unknown";
+    const [committedState] = await rows<{ generation: number }>(
+      tx,
+      sql`SELECT generation FROM intelligence_workspace_state WHERE workspace_id=${input.workspaceId}::uuid`,
+    );
     const [settlementProof] = await rows<{ id: string }>(
       tx,
       sql`INSERT INTO intelligence_research_settlement_evidence(
         workspace_id,job_id,reservation_id,batch_id,catalog_action,provider,purpose,
-        config_revision,generation,fence_token,fence_version,provider_request_id,
-        usage_reference,outcome
+        config_revision,generation,committed_generation,fence_token,fence_version,provider_request_id,
+        usage_reference,provider_units,outcome
       ) VALUES (
         ${input.workspaceId}::uuid,${input.jobId}::uuid,${job.billing_reference}::uuid,
         ${batch.id}::uuid,'intelligence.research',${job.provider},${job.type},
-        ${job.config_revision},${job.generation},${input.fencingToken}::uuid,
-        ${job.attempt},${requestId},${usageReference},${settlementOutcome}
+        ${job.config_revision},${job.generation},${committedState?.generation ?? job.generation},${input.fencingToken}::uuid,
+        ${job.attempt},${requestId},${usageReference},${usageUnits},${settlementOutcome}
       ) RETURNING id`,
     );
     if (!settlementProof)

@@ -15,7 +15,10 @@ const responseSchema = z
         }),
       )
       .max(10),
-    request_id: z.string().optional(),
+    request_id: z.string().max(256).optional(),
+    usage: z
+      .object({ credits: z.number().int().positive().max(1000) })
+      .optional(),
   })
   .passthrough();
 export type TavilyConfig = {
@@ -51,6 +54,7 @@ export async function searchSources(
           max_results: 10,
           include_answer: false,
           include_raw_content: false,
+          include_usage: true,
         }),
       },
     );
@@ -61,6 +65,12 @@ export async function searchSources(
       provider: "tavily",
       version: "search",
       requestId: parsed.data.request_id,
+      ...(parsed.data.request_id && parsed.data.usage
+        ? {
+            billingUsageReference: parsed.data.request_id,
+            billingUsageUnits: String(parsed.data.usage.credits),
+          }
+        : {}),
       outcome: "succeeded",
       observations: parsed.data.results.map((item) => ({
         title: item.title.trim(),

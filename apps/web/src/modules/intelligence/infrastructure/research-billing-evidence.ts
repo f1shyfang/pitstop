@@ -37,10 +37,12 @@ export const resolveIntelligenceResearchBillingEvidence: ResearchEvidenceResolve
     purpose: string;
     config_revision: string;
     generation: number;
+    committed_generation: number;
     fence_token: string;
     fence_version: number;
     provider_request_id: string | null;
     usage_reference: string | null;
+    provider_units: string | null;
     outcome: "billable" | "unknown";
     requested_by: string;
     job_provider: string;
@@ -55,8 +57,8 @@ export const resolveIntelligenceResearchBillingEvidence: ResearchEvidenceResolve
   }>(
     await (tx as unknown as AppTxExecutor).execute(sql`
       select p.id as evidence_id,p.workspace_id,p.job_id,p.reservation_id,p.batch_id,
-        p.catalog_action,p.provider,p.purpose,p.config_revision,p.generation,
-        p.fence_token,p.fence_version,p.provider_request_id,p.usage_reference,p.outcome,
+        p.catalog_action,p.provider,p.purpose,p.config_revision,p.generation,p.committed_generation,
+        p.fence_token,p.fence_version,p.provider_request_id,p.usage_reference,p.provider_units,p.outcome,
         j.requested_by,j.provider as job_provider,j.type as job_type,
         j.billing_reference,j.state as job_state,j.generation as job_generation,
         j.attempt,j.config_revision as job_config_revision,
@@ -76,7 +78,7 @@ export const resolveIntelligenceResearchBillingEvidence: ResearchEvidenceResolve
     proof.billing_reference !== proof.reservation_id ||
     proof.job_state !== "succeeded" && proof.job_state !== "partial" ||
     proof.job_generation !== proof.generation ||
-    proof.current_generation !== proof.generation ||
+    proof.current_generation !== proof.committed_generation ||
     proof.job_config_revision !== proof.config_revision ||
     proof.config_revision !== researchProviderConfigRevision(proof.job_type as ResearchType) ||
     proof.job_provider !== proof.provider ||
@@ -93,6 +95,7 @@ export const resolveIntelligenceResearchBillingEvidence: ResearchEvidenceResolve
   if (
     proof.outcome === "billable" &&
     (!proof.usage_reference ||
+      !proof.provider_units ||
       proof.provider_request_id !== proof.usage_reference ||
       (request.usageReference !== undefined &&
         proof.usage_reference !== request.usageReference))
@@ -112,6 +115,9 @@ export const resolveIntelligenceResearchBillingEvidence: ResearchEvidenceResolve
     fenceVersion: proof.fence_version,
     provider: proof.provider,
     purpose: proof.purpose as ResearchBillingEvidence["purpose"],
+    ...(proof.outcome === "billable" && proof.provider_units
+      ? { units: proof.provider_units }
+      : {}),
     ...(proof.outcome === "unknown" ? { reason: "usage_not_verified" } : {}),
   };
 };

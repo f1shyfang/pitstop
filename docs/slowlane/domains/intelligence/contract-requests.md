@@ -36,26 +36,39 @@ calls its approved `intelligence.research` quote/catalog reserve in the
 caller-owned AppTx and wires worker capture/reconcile to the verified service
 capability. The repository writes an immutable settlement proof with the
 fenced result batch and reloads it through the resolver in the supplied AppTx.
-No catalog price, units, provider usage, or credential values are inferred.
+Tavily's real response `usage.credits` is carried as provider usage units; the
+approved catalog independently sets Slowlane cost. No catalog price is inferred
+from provider units and no credential value is persisted.
 
 The current Billing resolver contract has an upstream mismatch: it requires
 `providerRequestId`, `leaseToken`, and UUID `evidenceId` on all outcomes,
 including `verified_not_dispatched`. Genuine pre-dispatch work has no provider
 request ID or claimed lease. It also requires providerRequestId to equal the
-usageReference for settlement. The minimum correction is a discriminated
-outcome proof: billable carries independently verified provider request and
-usage references plus a persisted batch and fence; stale/cancelled
-zero-capture carries the exact terminal job/generation proof; not-dispatched
-carries reservation/job and durable pre-dispatch status while allowing absent
-request/lease fields; unknown forbids capture and release. Request correlation
-must remain distinct from usage reference.
+usageReference for settlement. Tavily's current Search API can satisfy that
+equality only because `request_id` and its actual `usage.credits` arrive in
+one response; the reference ID is not the meter. Other providers with a
+separate usage lookup key need these fields separated. The minimum correction
+is a discriminated outcome proof: billable carries provider correlation,
+independently verified usage facts, persisted batch and fence;
+stale/cancelled zero-capture carries the exact terminal job/generation proof;
+not-dispatched carries reservation/job and durable pre-dispatch status while
+allowing absent request/lease fields; unknown forbids capture and release.
 
-The Meta/Tavily adapters currently return no `billingUsageReference`, so
-positive capture remains unavailable/unknown even with the real quote binding.
-The existing producer protects against fabricated usage: it never treats
-Tavily `request_id` as a meter. Research reservation attempts fail closed if
-there is no approved catalog action/quote. Ordinary workspace CRUD does not
-depend on Billing. No paid/live research acceptance is claimed.
+The Tavily adapter now requests `include_usage: true` and validates the
+bounded positive integer `usage.credits` alongside the same response's
+`request_id`; it persists the request ID as a reference to that response and
+the provider-reported credits separately as provider usage units. The request
+ID by itself is correlation only and never authorizes capture. The approved
+Billing catalog action sets Slowlane cost independently; Tavily credits are
+not converted 1:1 into Slowlane credits. Missing or malformed usage yields no
+billable proof. This follows Tavily's official Search API reference
+(“include_usage”, response “usage.credits” and “request_id”):
+https://docs.tavily.com/documentation/api-reference/endpoint/search
+
+Meta Ad Library still supplies no verified billable usage receipt and remains
+unknown/unsettleable. Research reservation attempts fail closed if there is no
+approved catalog action/quote. Ordinary workspace CRUD does not depend on
+Billing. No paid/live research acceptance is claimed.
 
 ## Planning: correction and redaction invalidation consumer
 
@@ -96,12 +109,14 @@ attribute conversions, or claim sentiment/trend synthesis from source discovery.
 
 ## Provider usage reference gap
 
-The current Meta and Tavily adapters return source observations and request
-identifiers, but do not return independently verified billable usage references.
-Those request IDs are not silently treated as Billing receipts. Each future
-Billing/provider adapter must document which response field or trusted server
-lookup yields a stable verified usage reference. Until that exists,
-`verifiedUsageReferences` is empty and a worker cannot settle the reservation.
+Current provider reference evidence: Tavily's fixed Search endpoint supports
+`include_usage: true` and returns `usage.credits` with `request_id` in the
+same response. The adapter opts into the usage block, strictly validates its
+positive bounded credit count, and carries the ID and meter separately through
+the persisted settlement proof. Missing usage, missing request ID or invalid
+meter values leave the job unbillable/unknown. Meta still has no independently
+verified usage reference. No vendor usage unit is assumed to equal a
+Slowlane/Billing credit.
 
 ## Planning audience client handoff
 
@@ -125,3 +140,7 @@ IDs plus the returned set/version snapshot. A referenced ID that is absent from
 the latest member-visible set must be treated as missing (404/stale selection),
 and archived rows are omitted from the current audience response. Root owns the
 shared shell/provider mount; Intelligence does not own `strategy.tsx`.
+
+## Identity: terminal service transaction after initiator revocation
+
+The inspected `apps/web/src/lib/jobs/service.ts` helpers `withServiceWorkspaceMutation` and `tryWithServiceWorkspaceMutation` both require the recorded initiating user's current membership; worker completion, failure reconciliation, and expiry cleanup in Intelligence call the owner path. Once the initiator is revoked or removed, the worker cannot persist a terminal state or resolve the Billing service context even though the job and reservation were validly created. Intelligence does not fabricate an actor or bypass membership checks. Identity needs a narrow purpose-capability API for terminal work that locks the workspace, loads the immutable persisted job/reservation binding, and allows only completion, failure reconciliation, cancellation, or safe expiry reconciliation against that exact record. It must reject acceptance/new work, caller-selected initiators, and cross-workspace records. Billing must accept the corresponding service-context/evidence contract. Until those source-owned changes are available, affected reservations remain unknown; the code here does not claim revoked-initiator recovery.
