@@ -64,6 +64,16 @@ export type ProviderFetchRequest = {
   signal?: AbortSignal;
 };
 
+function assertConnectionIdentity(connection: ProviderConnection): void {
+  if (
+    !connection.sourceId.trim() ||
+    !connection.externalAccountId.trim() ||
+    !/^[\x21-\x7e]{1,8192}$/.test(connection.accessToken) ||
+    connection.accessToken.trim() !== connection.accessToken
+  )
+    throw new Error("provider_connection_identity_invalid");
+}
+
 export interface PerformanceProviderAdapter {
   readonly platform: PerformancePlatform;
   capabilities(): { metrics: readonly string[]; filters: readonly string[] };
@@ -223,6 +233,7 @@ export class YouTubeAnalyticsAdapter implements PerformanceProviderAdapter {
   async fetchPage(input: ProviderFetchRequest): Promise<ProviderPage> {
     if (input.connection.provider !== this.platform)
       throw new Error("youtube_connection_contract_missing");
+    assertConnectionIdentity(input.connection);
     const reportingTimeZone = "America/Los_Angeles";
     const startDate = calendarDay(input.from, reportingTimeZone),
       endDate = calendarDay(
@@ -378,6 +389,7 @@ export class MetaAdsInsightsAdapter implements PerformanceProviderAdapter {
       !input.connection.reportingTimeZone
     )
       throw new Error("meta_connection_contract_missing");
+    assertConnectionIdentity(input.connection);
     const reportingTimeZone = input.connection.reportingTimeZone;
     if (!reportingTimeZone) throw new Error("meta_reporting_time_zone_missing");
     const accountId = input.connection.externalAccountId.startsWith("act_")
