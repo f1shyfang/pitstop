@@ -12,7 +12,7 @@ import {
 } from "@/modules/provisioning/infrastructure/capture-lookup-proof";
 
 export type PersistedCaptureProjection =
-  | { state: "unresolved" }
+  | { state: "unresolved"; claimValid: boolean }
   | {
       state: "captured";
       paymentEvidenceId: string;
@@ -25,6 +25,11 @@ export type PersistedCaptureProjection =
       supplierEvidenceProcessingStatus: string;
       preserveHold: boolean;
       confirmationPendingRequiresAttribution: boolean;
+      orderVersion: number;
+      orderPayment: string;
+      orderRecovery: string;
+      orderFulfillment: string;
+      orderCancelRequestedAt: string | null;
     };
 
 type Row = Record<string, unknown>;
@@ -108,20 +113,18 @@ export async function readProvisioningCaptureResultOnAppTx(
   claim: CaptureProjectionClaim,
 ): Promise<PersistedCaptureProjection> {
   assertServiceCapability(capability, "provisioning.jobs.run");
-  const unresolved: PersistedCaptureProjection = { state: "unresolved" };
+  let claimValid = false;
+  const unresolved = (): PersistedCaptureProjection => ({
+    state: "unresolved",
+    claimValid,
+  });
 
-  const preliminary = resultRows<Row>(
+  const preliminaryRows = resultRows<Row>(
     await tx.execute(sql`
 			select operation_id,workspace_id,order_id,initiator_user_id
 			from billing_purchase_payments where order_id=${claim.orderId}`),
-  )[0];
-  if (
-    !preliminary ||
-    preliminary.workspace_id !== claim.workspaceId ||
-    preliminary.initiator_user_id !== claim.originalInitiatorId
-  )
-    return unresolved;
-
+  );
+  const preliminary = preliminaryRows[0];
   const checkoutRows = resultRows<Row>(
     await tx.execute(sql`
 			select operation_id,workspace_id,order_id,kind,provider_namespace
@@ -129,18 +132,33 @@ export async function readProvisioningCaptureResultOnAppTx(
 			where workspace_id=${claim.workspaceId} and order_id=${claim.orderId}
 				and kind='checkout' and provider_namespace='purchase-payment'`),
   );
-  if (
-    checkoutRows.length !== 1 ||
-    checkoutRows[0]?.operation_id !== preliminary.operation_id
-  )
-    return unresolved;
-
   const workspace = resultRows<Row>(
     await tx.execute(sql`
 			select id from identity_workspaces where id=${claim.workspaceId}
 			for key share`),
   )[0];
-  if (!workspace) return unresolved;
+  if (!workspace) return unresolved();
+
+  const verifyClaim = async () => {
+    const verified = await verifyCaptureLookupClaimOnAppTx(
+      tx,
+      capability,
+      claim,
+    );
+    claimValid = Boolean(verified);
+    return verified;
+  };
+  if (
+    preliminaryRows.length !== 1 ||
+    !preliminary ||
+    preliminary.workspace_id !== claim.workspaceId ||
+    preliminary.initiator_user_id !== claim.originalInitiatorId ||
+    checkoutRows.length !== 1 ||
+    checkoutRows[0]?.operation_id !== preliminary.operation_id
+  ) {
+    await verifyClaim();
+    return unresolved();
+  }
 
   const payment = resultRows<Row>(
     await tx.execute(sql`
@@ -156,8 +174,10 @@ export async function readProvisioningCaptureResultOnAppTx(
     payment.workspace_id !== claim.workspaceId ||
     payment.order_id !== claim.orderId ||
     payment.initiator_user_id !== claim.originalInitiatorId
-  )
-    return unresolved;
+  ) {
+    await verifyClaim();
+    return unresolved();
+  }
 
   const effect = resultRows<Row>(
     await tx.execute(sql`
@@ -174,14 +194,14 @@ export async function readProvisioningCaptureResultOnAppTx(
 			select id,kind,effect_key,payload,state from billing_provider_outbox
 			where effect_key=${effectKey} for update`),
   )[0];
-  if (!effect || !captureOutbox) return unresolved;
+  if (!effect || !captureOutbox) {
+    await verifyClaim();
+    return unresolved();
+  }
 
-  const verifiedClaim = await verifyCaptureLookupClaimOnAppTx(
-    tx,
-    capability,
-    claim,
-  );
-  if (!verifiedClaim) return unresolved;
+  const verifiedClaim = await verifyClaim();
+  if (!verifiedClaim) return unresolved();
+  claimValid = true;
 
   const checkoutRowsAfter = resultRows<Row>(
     await tx.execute(sql`
@@ -194,7 +214,7 @@ export async function readProvisioningCaptureResultOnAppTx(
     checkoutRowsAfter.length !== 1 ||
     checkoutRowsAfter[0]?.operation_id !== payment.operation_id
   )
-    return unresolved;
+    return unresolved();
 
   const event = resultRows<Row>(
     await tx.execute(sql`
@@ -202,7 +222,7 @@ export async function readProvisioningCaptureResultOnAppTx(
 				evidence_ref,authentication_metadata,operation_id,source_version,processing_status
 			from provisioning_events where id=${verifiedClaim.supplierEvidenceId}`),
   )[0];
-  if (!event) return unresolved;
+  if (!event) return unresolved();
   const supplierOperation = resultRows<Row>(
     await tx.execute(sql`
 			select operation_id,workspace_id,order_id,kind,provider_namespace,request_hash,dispatch_status
@@ -210,7 +230,7 @@ export async function readProvisioningCaptureResultOnAppTx(
 			where operation_id=${String(event.operation_id)} and workspace_id=${claim.workspaceId}
 				and order_id=${claim.orderId} and kind='submit' and provider_namespace='supplier'`),
   )[0];
-  if (!supplierOperation) return unresolved;
+  if (!supplierOperation) return unresolved();
 
   const proofPayload = event.sanitized_payload as Record<
     string,
@@ -227,7 +247,7 @@ export async function readProvisioningCaptureResultOnAppTx(
       ? event.received_at
       : new Date(String(event.received_at));
   if (!proofPayload || !auth || !Number.isFinite(eventTime.getTime()))
-    return unresolved;
+    return unresolved();
   const persistedEventPayload: Record<string, unknown> = {
     operationId: proofPayload.operationId,
     status: proofPayload.status,
@@ -303,12 +323,21 @@ export async function readProvisioningCaptureResultOnAppTx(
         deliveredAt: eventTime.toISOString(),
       })
   )
-    return unresolved;
+    return unresolved();
 
   const quoteSupplier = quote.supplierId;
   const quotePlatform = quote.platform;
-  if (typeof quoteSupplier !== "string" || typeof quotePlatform !== "string")
-    return unresolved;
+  if (
+    typeof quoteSupplier !== "string" ||
+    !quoteSupplier ||
+    !["tiktok", "instagram"].includes(String(quotePlatform)) ||
+    typeof quote.priceMinor !== "number" ||
+    !Number.isSafeInteger(quote.priceMinor) ||
+    Number(quote.priceMinor) !== verifiedClaim.quotePriceMinor ||
+    typeof quote.currency !== "string" ||
+    quote.currency !== verifiedClaim.currency
+  )
+    return unresolved();
   const amount = BigInt(String(payment.amount_minor));
   const paid = BigInt(String(payment.paid_minor));
   const refunded = BigInt(String(payment.refunded_minor));
@@ -330,7 +359,7 @@ export async function readProvisioningCaptureResultOnAppTx(
 			from provisioning_units where origin_workspace_id=${claim.workspaceId}
 				and origin_order_id=${claim.orderId} order by id limit 2`),
   );
-  if (unitCandidates.length > 1) return unresolved;
+  if (unitCandidates.length > 1) return unresolved();
   const unitCandidate = unitCandidates[0];
   if (unitCandidate) {
     const reservation = resultRows<Row>(
@@ -356,7 +385,7 @@ export async function readProvisioningCaptureResultOnAppTx(
       (lockedUnit.source_evidence_ref !== verifiedClaim.supplierEvidenceRef &&
         !reservation)
     )
-      return unresolved;
+      return unresolved();
     if (lockedUnit.state !== "delivered") preserveHold = true;
   }
 
@@ -367,7 +396,7 @@ export async function readProvisioningCaptureResultOnAppTx(
     pendingRefund < BigInt(0) ||
     pendingRefund > paid - refunded
   )
-    return unresolved;
+    return unresolved();
   const expectedPaymentState =
     refunded === paid
       ? "refunded"
@@ -379,7 +408,7 @@ export async function readProvisioningCaptureResultOnAppTx(
     !Number.isSafeInteger(payment.evidence_version) ||
     Number(payment.evidence_version) < 1
   )
-    return unresolved;
+    return unresolved();
 
   assertServiceCapability(capability, "provisioning.jobs.run");
   return {
@@ -395,5 +424,11 @@ export async function readProvisioningCaptureResultOnAppTx(
     preserveHold,
     confirmationPendingRequiresAttribution:
       verifiedClaim.orderRecovery === "confirmation_pending",
+    orderVersion: verifiedClaim.orderVersion,
+    orderPayment: verifiedClaim.orderPayment,
+    orderRecovery: verifiedClaim.orderRecovery,
+    orderFulfillment: verifiedClaim.orderFulfillment,
+    orderCancelRequestedAt:
+      verifiedClaim.orderCancelRequestedAt?.toISOString() ?? null,
   };
 }

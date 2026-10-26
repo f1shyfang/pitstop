@@ -23,12 +23,14 @@ import {
 } from "../adapters/billing-purchase-payment";
 import type { SupplierPort } from "../adapters/supplier";
 import { supplierFromEnvironment } from "../adapters/supplier";
+import { runCaptureProjectionBatch } from "../application/capture-projection-runner";
 import type {
   ProvisioningRepository,
   PurchasePaymentPort,
 } from "../application/ports";
 import { runProvisioningJobBatch } from "../application/runner";
 import { unavailable } from "../domain/errors";
+import { createDrizzleCaptureProjectionStore } from "../infrastructure/capture-projection-store";
 import {
   createDrizzleProvisioningRepository,
   createDrizzleProvisioningRunnerStore,
@@ -184,14 +186,35 @@ export async function runProvisioningJobs(request: Request, raw: unknown) {
   const store = createDrizzleProvisioningRunnerStore(db, (job, run) =>
     withServiceWorkspaceMutation(capability, job, "owner", (tx) => run(tx)),
   );
-  return runProvisioningJobBatch({
-    store,
-    supplier: configuredSupplier(),
-    purchasePayment: configuredPurchasePayment(capability),
-    workerId: crypto.randomUUID(),
+  const workerId = crypto.randomUUID();
+  const projectionBudget = Math.min(
     maxJobs,
+    Math.max(1, Math.min(5, Math.ceil(maxJobs / 3))),
+  );
+  const projection = await runCaptureProjectionBatch({
+    store: createDrizzleCaptureProjectionStore(db, capability),
+    capability,
+    workerId,
+    maxJobs: projectionBudget,
     leaseMilliseconds,
   });
+  const remainingJobs = maxJobs - projection.claimed;
+  const ordinary = remainingJobs
+    ? await runProvisioningJobBatch({
+        store,
+        supplier: configuredSupplier(),
+        purchasePayment: configuredPurchasePayment(capability),
+        workerId,
+        maxJobs: remainingJobs,
+        leaseMilliseconds,
+      })
+    : { claimed: 0, completed: 0, unknown: 0, failed: 0 };
+  return {
+    claimed: projection.claimed + ordinary.claimed,
+    completed: projection.completed + ordinary.completed,
+    unknown: projection.unknown + ordinary.unknown,
+    failed: projection.failed + ordinary.failed,
+  };
 }
 
 function parseRunnerRequest(raw: unknown): {

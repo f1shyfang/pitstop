@@ -938,7 +938,6 @@ export function createDrizzleProvisioningRunnerStore(
 							"provisioning.payment.cancel_or_refund",
 							"provisioning.payment.cancel_lookup",
 							"provisioning.payment.capture",
-							"provisioning.payment.capture_lookup",
 							"provisioning.supplier.submit",
 							"provisioning.supplier.lookup",
 							"provisioning.supplier.cancel",

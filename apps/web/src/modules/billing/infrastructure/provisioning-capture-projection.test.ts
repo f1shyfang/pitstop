@@ -278,18 +278,25 @@ describe("readProvisioningCaptureResultOnAppTx", () => {
   it("requires an authentic enabled Provisioning capability before database reads", async () => {
     const capability = enabledCapability();
     const execute = vi.fn(async () => []);
-    const tx = { execute } as unknown as AppTx;
+    const builder = {
+      from: () => builder,
+      where: () => builder,
+      for: () => builder,
+      limit: async () => [],
+    };
+    const select = vi.fn(() => builder);
+    const tx = { execute, select } as unknown as AppTx;
 
     await expect(
       readProvisioningCaptureResultOnAppTx(tx, capability, claim),
-    ).resolves.toEqual({ state: "unresolved" });
-    expect(execute).toHaveBeenCalledTimes(1);
+    ).resolves.toEqual({ state: "unresolved", claimValid: false });
+    expect(execute).toHaveBeenCalledTimes(3);
 
     process.env.INTERNAL_JOB_SCOPES = "";
     await expect(
       readProvisioningCaptureResultOnAppTx(tx, capability, claim),
     ).rejects.toThrow("Service purpose is disabled");
-    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(3);
   });
 
   it("rejects caller-shaped capabilities before touching the supplied AppTx", async () => {
@@ -327,6 +334,11 @@ describe("readProvisioningCaptureResultOnAppTx", () => {
       supplierEvidenceProcessingStatus: "processed",
       preserveHold: false,
       confirmationPendingRequiresAttribution: false,
+      orderVersion: 93,
+      orderPayment: "pending",
+      orderRecovery: "clear",
+      orderFulfillment: "fulfilled",
+      orderCancelRequestedAt: null,
     });
     expect(claim.eventId).not.toBe(supplierEvidenceId);
     expect(`${supplierOperationId}:7`).not.toBe(supplierEvidenceId);
@@ -384,7 +396,12 @@ describe("readProvisioningCaptureResultOnAppTx", () => {
           serviceCapabilityForCli("provisioning.jobs.run"),
           claim,
         ),
-      ).resolves.toEqual({ state: "unresolved" });
+      ).resolves.toEqual({
+        state: "unresolved",
+        claimValid:
+          _label !== "quote" &&
+          !("leaseValid" in options && options.leaseValid === false),
+      });
     },
   );
 });

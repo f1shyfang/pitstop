@@ -78,7 +78,14 @@ export async function verifyCaptureLookupClaimOnAppTx(
   if (
     !order.quoteSnapshot ||
     typeof order.quoteSnapshot !== "object" ||
-    Array.isArray(order.quoteSnapshot)
+    Array.isArray(order.quoteSnapshot) ||
+    typeof order.quoteSnapshot.supplierId !== "string" ||
+    !order.quoteSnapshot.supplierId ||
+    !["tiktok", "instagram"].includes(String(order.quoteSnapshot.platform)) ||
+    typeof order.quoteSnapshot.priceMinor !== "number" ||
+    !Number.isSafeInteger(order.quoteSnapshot.priceMinor) ||
+    order.quoteSnapshot.priceMinor !== order.quotePriceMinor ||
+    order.quoteSnapshot.currency !== order.currency
   )
     return null;
   assertServiceCapability(capability, "provisioning.jobs.run");
