@@ -182,6 +182,26 @@ function isSqlDispatchAllowed(input: {
   return true;
 }
 
+function guardDeferredQuery<T>(query: T, assertDispatch: () => void): T {
+  if (
+    (typeof query !== "object" && typeof query !== "function") ||
+    query === null
+  )
+    return query;
+  return new Proxy(query, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        assertDispatch();
+        const result = Reflect.apply(value, target, args);
+        if (property === "then") return result;
+        return guardDeferredQuery(result, assertDispatch);
+      };
+    },
+  }) as T;
+}
+
 function matchesAttestedIdentity(
   identity: {
     database_name?: unknown;
@@ -320,6 +340,92 @@ describe("Performance retention native guard controls", () => {
         dispatchHalted: true,
       }),
     ).toBe(false);
+  });
+
+  it("rechecks retained query values, raw, then, catch, finally, and execute at dispatch", async () => {
+    const calls: string[] = [];
+    let held = false;
+    const cleanupAuthority = new AsyncLocalStorage<boolean>();
+    const assertDispatch = () => {
+      if (held && cleanupAuthority.getStore() !== true)
+        throw new Error("retained SQL held after failure");
+    };
+    const rawQuery = new Proxy(
+      {
+        values() {
+          calls.push("values");
+          return this;
+        },
+        raw() {
+          calls.push("raw");
+          return this;
+        },
+        catch(reject: (error: Error) => unknown) {
+          calls.push("catch");
+          return Promise.reject(new Error("query failed")).catch(reject);
+        },
+        finally(callback: () => void) {
+          calls.push("finally");
+          return Promise.resolve("dispatched").finally(callback);
+        },
+        execute() {
+          calls.push("execute");
+          return Promise.resolve("dispatched");
+        },
+      },
+      {
+        get(target, property) {
+          if (property === "then")
+            return (resolve: (value: string) => unknown) => {
+              calls.push("then");
+              return Promise.resolve("dispatched").then(resolve);
+            };
+          return Reflect.get(target, property, target);
+        },
+      },
+    ) as {
+      values(): { raw(): unknown };
+      raw(): unknown;
+      then(resolve: (value: string) => unknown): Promise<unknown>;
+      catch(reject: (error: Error) => unknown): Promise<unknown>;
+      finally(callback: () => void): Promise<string>;
+      execute(): Promise<string>;
+    };
+    const retained = guardDeferredQuery(rawQuery, assertDispatch);
+    retained.values().raw();
+    held = true;
+    expect(() => retained.values()).toThrow("held after failure");
+    expect(() => retained.raw()).toThrow("held after failure");
+    expect(() => retained.then(() => undefined)).toThrow("held after failure");
+    expect(() => retained.catch(() => undefined)).toThrow("held after failure");
+    expect(() => retained.finally(() => undefined)).toThrow(
+      "held after failure",
+    );
+    expect(() => retained.execute()).toThrow("held after failure");
+    await cleanupAuthority.run(true, async () => {
+      await retained.then((value) => {
+        expect(value).toBe("dispatched");
+      });
+    });
+    expect(() => retained.then(() => undefined)).toThrow("held after failure");
+    let expired = false;
+    const expiredQuery = guardDeferredQuery(rawQuery, () => {
+      if (expired) throw new Error("retained SQL expired before dispatch");
+    });
+    expired = true;
+    expect(() => expiredQuery.values()).toThrow("expired before dispatch");
+    expect(() => expiredQuery.raw()).toThrow("expired before dispatch");
+    expect(() => expiredQuery.then(() => undefined)).toThrow(
+      "expired before dispatch",
+    );
+    expect(() => expiredQuery.catch(() => undefined)).toThrow(
+      "expired before dispatch",
+    );
+    expect(() => expiredQuery.finally(() => undefined)).toThrow(
+      "expired before dispatch",
+    );
+    expect(() => expiredQuery.execute()).toThrow("expired before dispatch");
+    expect(calls).toEqual(["values", "raw", "then"]);
   });
 
   it("requires exact session roles, raw address, and postmaster identity", () => {
@@ -462,14 +568,20 @@ describe.skipIf(!nativeUrl)(
       return new Proxy(client, {
         apply(target, _thisArg, args) {
           assertSqlDispatch("Retention fixture SQL", allowOwnedCancel);
-          return Reflect.apply(target, target, args);
+          return guardDeferredQuery(Reflect.apply(target, target, args), () =>
+            assertSqlDispatch("Retention fixture SQL", allowOwnedCancel),
+          );
         },
         get(target, property) {
           const value = Reflect.get(target, property, target);
           if (property === "unsafe")
             return (...args: unknown[]) => {
               assertSqlDispatch("Retention fixture SQL", allowOwnedCancel);
-              return Reflect.apply(value, target, args);
+              return guardDeferredQuery(
+                Reflect.apply(value, target, args),
+                () =>
+                  assertSqlDispatch("Retention fixture SQL", allowOwnedCancel),
+              );
             };
           if (property === "begin")
             return (...args: unknown[]) => {
@@ -509,23 +621,9 @@ describe.skipIf(!nativeUrl)(
     }
 
     function guardQueryBuilder<T>(builder: T): T {
-      if (
-        (typeof builder !== "object" && typeof builder !== "function") ||
-        builder === null
-      )
-        return builder;
-      return new Proxy(builder, {
-        get(target, property) {
-          const value = Reflect.get(target, property, target);
-          if (typeof value !== "function") return value;
-          return (...args: unknown[]) => {
-            assertSqlDispatch("Performance AppTx query builder");
-            const result = Reflect.apply(value, target, args);
-            if (property === "then" || property === "execute") return result;
-            return guardQueryBuilder(result);
-          };
-        },
-      });
+      return guardDeferredQuery(builder, () =>
+        assertSqlDispatch("Performance AppTx query builder"),
+      );
     }
 
     function track<T>(promise: Promise<T>): Promise<T> {
@@ -1112,8 +1210,13 @@ describe.skipIf(!nativeUrl)(
               throw new Error(
                 "Retention admin client unavailable for schema cleanup",
               );
-            return cleanupSqlAuthority.run(schemaDropAuthorityToken, () =>
-              ownedAdmin.unsafe(`drop schema if exists "${schema}" cascade`),
+            return cleanupSqlAuthority.run(
+              schemaDropAuthorityToken,
+              async () => {
+                await ownedAdmin.unsafe(
+                  `drop schema if exists "${schema}" cascade`,
+                );
+              },
             );
           });
         if (!cancellationComplete) preserveTarget = true;
