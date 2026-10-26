@@ -1,0 +1,101 @@
+{
+  "scope": "Planning documents and evidence only",
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "a8ce215a9c128dd8baf6cbce4c03690954ab583239609c1dd992a701b20054df"
+    },
+    {
+      "path": "coverage.md",
+      "sha256": "0b797d23776ec149af5a87d845cefdc0efcfb7d4ac872c5a4c730a4bec8654a3"
+    },
+    {
+      "path": "implementation-plan.md",
+      "sha256": "34e5006b892dc2c2335fcd902ccdce986fc8de50050f90ceeeeaac85898cb0a5"
+    },
+    {
+      "path": "prd.md",
+      "sha256": "babfe8c3872ec352af3c44f70710f93d36d44fe5f84137c5e63e689ee212833d"
+    },
+    {
+      "path": "review-results.md",
+      "sha256": "e840bd3c448a61d2cf257ba074e4b0c397743d53ee9f735efb5306e14fa9e627"
+    },
+    {
+      "path": "reviews/ledger.md",
+      "sha256": "608087f9189f476d5df07d64654b4be25a8c2c9b0eb9b0028958b30e483089db"
+    },
+    {
+      "path": "reviews/plan-round-1.md",
+      "sha256": "d5429130d57e785d12ea4a79ae91b64b211022649d1f12d64b8ee736ad639e5d"
+    },
+    {
+      "path": "reviews/plan-round-2.md",
+      "sha256": "8b62ac71eeb387ca2e9372e2f4160dd1e031b9359bf4262edb59e61ec8fc5aad"
+    },
+    {
+      "path": "reviews/prd-round-1.md",
+      "sha256": "70dfb89de170a00a660724f3984243b5e4daf874bd65132e7b9f53d92d8ae34b"
+    },
+    {
+      "path": "reviews/prd-round-2.md",
+      "sha256": "a9ea49adaa5200cba2cff8df6fabfa0744b158f947b6999f5f988d23532912c6"
+    },
+    {
+      "path": "reviews/spec-round-1.md",
+      "sha256": "58faee1f9bad48b7fcfbc4c2d41334ac29e16dab26dbc1e6530e9c6b57869fb0"
+    },
+    {
+      "path": "reviews/spec-round-2.md",
+      "sha256": "a38d5c1bc2ded6f9f45c81d429ffab204c3734371b62894398ab56ff7c864f7e"
+    },
+    {
+      "path": "reviews/versions/plan-v1/implementation-plan.md",
+      "sha256": "2118fec133e04f80e61692e44ce8b4c0431d04fa23445852b92362045169de10"
+    },
+    {
+      "path": "reviews/versions/plan-v2/implementation-plan.md",
+      "sha256": "34e5006b892dc2c2335fcd902ccdce986fc8de50050f90ceeeeaac85898cb0a5"
+    },
+    {
+      "path": "reviews/versions/prd-v1/README.md",
+      "sha256": "161d06403bbe3fa7cabade671d9a769e679c2f846eaa6e6a729031a4105f6689"
+    },
+    {
+      "path": "reviews/versions/prd-v1/coverage.md",
+      "sha256": "0b797d23776ec149af5a87d845cefdc0efcfb7d4ac872c5a4c730a4bec8654a3"
+    },
+    {
+      "path": "reviews/versions/prd-v1/prd.md",
+      "sha256": "6455ecf93e814e5b8e4b1fe007bfb8ee5dd925d1e107e3cce0c8de5737323203"
+    },
+    {
+      "path": "reviews/versions/prd-v2/README.md",
+      "sha256": "a8ce215a9c128dd8baf6cbce4c03690954ab583239609c1dd992a701b20054df"
+    },
+    {
+      "path": "reviews/versions/prd-v2/coverage.md",
+      "sha256": "0b797d23776ec149af5a87d845cefdc0efcfb7d4ac872c5a4c730a4bec8654a3"
+    },
+    {
+      "path": "reviews/versions/prd-v2/prd.md",
+      "sha256": "babfe8c3872ec352af3c44f70710f93d36d44fe5f84137c5e63e689ee212833d"
+    },
+    {
+      "path": "reviews/versions/spec-v1/technical-spec.md",
+      "sha256": "76f9713048a65c2548936ba11864cf00ee37d43227a90322959376605a062034"
+    },
+    {
+      "path": "reviews/versions/spec-v2/technical-spec.md",
+      "sha256": "0d6de219623a01dbc4994188bb2c62daca7b5d7acfdf1f00e4282b992e17b2bf"
+    },
+    {
+      "path": "source-manifest.json",
+      "sha256": "fcb1ffda8373edbab68bca894d866a30fecd44d92aee0f418af285e5257151c4"
+    },
+    {
+      "path": "technical-spec.md",
+      "sha256": "0d6de219623a01dbc4994188bb2c62daca7b5d7acfdf1f00e4282b992e17b2bf"
+    }
+  ]
+}
