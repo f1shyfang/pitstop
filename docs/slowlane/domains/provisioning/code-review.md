@@ -12,6 +12,7 @@ The prior backend code review passed checkpoint `95ce0ad639cde2d9155ed5861c7e51f
 - Earlier PGlite repository integration: 1 passed; two opt-in native PostgreSQL cases skipped because `TEST_DATABASE_URL` was not configured.
 - TypeScript: `pnpm --filter @repo/web exec tsc --noEmit --pretty false` exited 0 against test-only materialization of current Billing source.
 - Biome check found only existing test-fixture `noExplicitAny` and optional-chain suggestions; import ordering is clean.
+- Bound orders route integration, including supplier-unavailable create rejected before repository order writes while the persisted read remains available: 3 tests passed across 2 files. The added create-route case uses the actual Next route wrappers and HTTP handlers with injected/mocked outer Identity and repository ports; it does not claim live Clerk or database coverage.
 - An attempted full-suite run with PGlite included had one worker exit while other tests were running; 9 files and 33 tests had passed before that worker error. Split invocations passed. Root separately reported 3/3 native PostgreSQL 18.6 cases at the earlier `95ce0ad...` checkpoint. That result predates the current changes and does not cover local-stock or cancellation-versus-submit cases.
 
 ## Billing integration
