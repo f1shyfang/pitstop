@@ -799,7 +799,6 @@ export function createCanonicalCatalogBinding(input: {
     },
     assertCanonicalFileAdmissible(inventory, ordinal) {
       assertEvidenceIntegrity();
-      const sidecar = requireSidecar(sidecars, inventory);
       if (
         !Number.isInteger(ordinal) ||
         ordinal < 0 ||
