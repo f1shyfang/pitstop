@@ -23,6 +23,9 @@ const workspaceId = "10000000-0000-4000-8000-000000000002";
 const linkId = "10000000-0000-4000-8000-000000000004";
 const actorId = "user_test_1";
 const lotId = "10000000-0000-4000-8000-000000000003";
+const sufficientQuoteId = "10000000-0000-4000-8000-000000000010";
+const insufficientQuoteId = "10000000-0000-4000-8000-000000000011";
+const quoteExpiresAt = new Date("2099-04-05T06:07:08.123Z");
 const context = {
   actorId,
   workspaceId,
@@ -84,10 +87,10 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
       )
     `);
     await rawDb.execute(
-      sql`insert into billing_quotes(account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${accountId},${workspaceId},${linkId},${actorId},'creative.static',${canonicalHash},'catalog-test',8,now()+interval '1 hour')`,
+      sql`insert into billing_quotes(id,account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${sufficientQuoteId},${accountId},${workspaceId},${linkId},${actorId},'creative.static',${canonicalHash},'catalog-test',8,${quoteExpiresAt})`,
     );
     await rawDb.execute(
-      sql`insert into billing_quotes(account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${accountId},${workspaceId},${linkId},${actorId},'creative.static',${canonicalHash},'catalog-test',3,now()+interval '1 hour')`,
+      sql`insert into billing_quotes(id,account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${insufficientQuoteId},${accountId},${workspaceId},${linkId},${actorId},'creative.static',${canonicalHash},'catalog-test',3,${quoteExpiresAt})`,
     );
   });
   afterAll(async () => {
@@ -99,10 +102,13 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
   });
 
   it("reserves atomically, scopes allocations to workspace/account, and captures once", async () => {
-    const quote = resultRows<{ id: string }>(
-      await rawDb.execute(sql`select id from billing_quotes limit 1`),
+    const quote = resultRows<{ id: string; expires_at: Date | string }>(
+      await rawDb.execute(
+        sql`select id,expires_at from billing_quotes where id=${sufficientQuoteId}`,
+      ),
     );
     const quoteId = quote[0].id;
+    expect(new Date(quote[0].expires_at).getTime()).toBeGreaterThan(Date.now());
     const first = await ledger.reserve(context, {
       action: "creative.static",
       idempotencyKey: "key-reserve-000001",
@@ -122,17 +128,12 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
         })
       ).replay,
     ).toBe(true);
-    const quotes = resultRows<{ id: string }>(
-      await rawDb.execute(
-        sql`select id from billing_quotes order by created_at asc`,
-      ),
-    );
     await expect(
       ledger.reserve(context, {
         action: "creative.static",
         idempotencyKey: "key-reserve-000002",
         canonicalPayload: canonical,
-        quoteId: quotes[1].id,
+        quoteId: insufficientQuoteId,
         cost: BigInt("3"),
       }),
     ).rejects.toMatchObject({ code: "INSUFFICIENT_CREDITS" });
