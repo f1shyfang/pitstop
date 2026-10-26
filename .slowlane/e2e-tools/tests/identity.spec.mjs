@@ -334,7 +334,7 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 		{ path: '/settings/integrations/ad-account', heading: 'Paid advertising' },
 		{ path: '/analytics', heading: 'Observed performance' },
 		{ path: '/settings/billing', heading: 'Your spend' },
-		{ path: '/settings/api', heading: 'API access status unavailable' },
+		{ path: '/settings/api', heading: 'API access' },
 		{ path: '/settings/warmed-accounts', heading: 'Supplier catalogue' },
 	]
 	for (const { path, heading } of pages) {
