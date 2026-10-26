@@ -163,6 +163,24 @@ describe("durable advertising runner", () => {
     expect(result.results).toEqual([{ operationId: "op", state: "accepted" }]);
   });
 
+  it.each([
+    ["safe no-effect", { state: "no_effect" as const, providerEnforcedFenceOrExpiry: true }],
+    ["unresolved", { state: "unresolved" as const }],
+  ])("stops after a failed %s reconciliation finish", async (_label, reconciliation) => {
+    const ctx = setup({ state: "unknown" }, true, false);
+    ctx.operation.reconciliationOnly = true;
+    ctx.operation.state = "reconciliation_required";
+    const reconcile = vi.fn(async () => reconciliation);
+    await expect(runAdvertisingOperations({
+      ...ctx, workerId: "worker", authorize: async () => ({ allowed: true, token: "synthetic token" }),
+      verifyPaused: async () => ({ confirmedPaused: true }), reconcile,
+    })).rejects.toThrow("Advertising operation finish was not persisted.");
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(ctx.repository.finish).toHaveBeenCalledTimes(1);
+    expect(ctx.repository.claim).toHaveBeenCalledTimes(1);
+    expect(ctx.provider.dispatchStep).not.toHaveBeenCalled();
+  });
+
   it("rejects failed synthetic activation finish after exact active readback", async () => {
     const ctx = setup({ state: "confirmed", providerId: "remote-c1" }, true, false);
     ctx.operation.kind = "activate";
@@ -178,17 +196,34 @@ describe("durable advertising runner", () => {
     expect(ctx.repository.claim).toHaveBeenCalledTimes(1);
   });
 
+  it("returns activation acceptance when synthetic active readback and finish both succeed", async () => {
+    const ctx = setup({ state: "confirmed", providerId: "remote-c1" });
+    ctx.operation.kind = "activate";
+    const verifyActivated = vi.fn(async () => ({ confirmedActive: true, evidence: { status: "ACTIVE" } }));
+    const result = await runAdvertisingOperations({
+      ...ctx, workerId: "worker", authorize: async () => ({ allowed: true, token: "synthetic token" }),
+      verifyPaused: async () => ({ confirmedPaused: true }),
+      verifyActivation: async () => ({ eligible: true }), verifyActivated,
+    });
+    expect(result.results).toEqual([{ operationId: "op", state: "accepted" }]);
+    expect(verifyActivated).toHaveBeenCalledTimes(1);
+    expect(ctx.repository.finish).toHaveBeenCalledTimes(1);
+    expect(ctx.repository.claim).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects failed manual escalation finish before any provider dispatch", async () => {
     const ctx = setup({ state: "unknown" }, true, false);
     ctx.operation.reconciliationOnly = true;
     ctx.operation.outcome = { reconcileAttempts: 10 };
+    const reconcile = vi.fn(async () => ({ state: "unresolved" as const }));
     await expect(runAdvertisingOperations({
       ...ctx, workerId: "worker", authorize: async () => ({ allowed: true, token: "server-token" }),
-      verifyPaused: async () => ({ confirmedPaused: true }),
+      verifyPaused: async () => ({ confirmedPaused: true }), reconcile,
     })).rejects.toThrow("Advertising operation finish was not persisted.");
     expect(ctx.repository.finish).toHaveBeenCalledTimes(1);
     expect(ctx.provider.dispatchStep).not.toHaveBeenCalled();
     expect(ctx.repository.claim).toHaveBeenCalledTimes(1);
+    expect(reconcile).not.toHaveBeenCalled();
   });
 
   it("rejects failed finish for unavailable activation contract before provider work", async () => {
@@ -225,6 +260,51 @@ describe("durable advertising runner", () => {
     expect(ctx.repository.finish).toHaveBeenCalledTimes(1);
     expect(ctx.repository.reserve).not.toHaveBeenCalled();
     expect(ctx.provider.dispatchStep).not.toHaveBeenCalled();
+    expect(ctx.repository.claim).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects failed finish after a failed reservation without dispatch or readback", async () => {
+    const ctx = setup({ state: "confirmed", providerId: "unused" }, true, false);
+    vi.mocked(ctx.repository.reserve).mockResolvedValueOnce(false);
+    const verifyPaused = vi.fn(async () => ({ confirmedPaused: true }));
+    await expect(runAdvertisingOperations({
+      ...ctx, workerId: "worker", authorize: async () => ({ allowed: true, token: "server-token" }), verifyPaused,
+    })).rejects.toThrow("Advertising operation finish was not persisted.");
+    expect(ctx.repository.reserve).toHaveBeenCalledTimes(1);
+    expect(ctx.repository.finish).toHaveBeenCalledTimes(1);
+    expect(ctx.provider.dispatchStep).not.toHaveBeenCalled();
+    expect(verifyPaused).not.toHaveBeenCalled();
+    expect(ctx.repository.claim).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects failed finish when the bounded window expires before a provider step", async () => {
+    const ctx = setup({ state: "confirmed", providerId: "unused" }, true, false);
+    let clockCalls = 0;
+    const now = () => {
+      clockCalls += 1;
+      return new Date(clockCalls >= 4 ? 2_000 : 0);
+    };
+    await expect(runAdvertisingOperations({
+      ...ctx, workerId: "worker", maxDurationMs: 21_000, now,
+      authorize: async () => ({ allowed: true, token: "server-token" }),
+      verifyPaused: async () => ({ confirmedPaused: true }),
+    })).rejects.toThrow("Advertising operation finish was not persisted.");
+    expect(ctx.repository.finish).toHaveBeenCalledTimes(1);
+    expect(ctx.repository.claim).toHaveBeenCalledTimes(1);
+    expect(ctx.repository.heartbeat).not.toHaveBeenCalled();
+    expect(ctx.provider.dispatchStep).not.toHaveBeenCalled();
+  });
+
+  it("rejects failed finish when provider confirms without a remote identifier", async () => {
+    const ctx = setup({ state: "confirmed" }, true, false);
+    const verifyPaused = vi.fn(async () => ({ confirmedPaused: true }));
+    await expect(runAdvertisingOperations({
+      ...ctx, workerId: "worker", authorize: async () => ({ allowed: true, token: "server-token" }), verifyPaused,
+    })).rejects.toThrow("Advertising operation finish was not persisted.");
+    expect(ctx.repository.record).toHaveBeenCalledTimes(1);
+    expect(ctx.provider.dispatchStep).toHaveBeenCalledTimes(1);
+    expect(ctx.repository.finish).toHaveBeenCalledTimes(1);
+    expect(verifyPaused).not.toHaveBeenCalled();
     expect(ctx.repository.claim).toHaveBeenCalledTimes(1);
   });
 
