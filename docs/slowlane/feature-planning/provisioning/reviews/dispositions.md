@@ -10,3 +10,9 @@ No findings rejected. Full independent re-review requested.
 - P2 refund-intent window: accepted. Added same-AppTx invalidateEligibilityOnAppTx helper with idempotent effect receipt, atomic Billing effect reservation plus source invalidation for every paid refund/cancel path and reversal ingest; authoritative pending-effect check also guards legacy rows.
 - P3 superseded ack: accepted. Exact superseded receipt terminates only old fenced row, never current acknowledgement/eligibility; test requires no endless retry.
 No findings rejected; full re-review requested.
+
+## Final closures
+- PRD full round2: /root/prd_reviewer, zero new and zero unresolved findings; reviews/prd-round-2.md.
+- Technical spec full round2: /root/spec_reviewer, zero new and zero unresolved findings; reviews/spec-round-2.md.
+- Implementation plan full round1 and combined consistency: /root/plan_reviewer, zero new and zero unresolved findings; reviews/plan-round-1.md.
+All five findings were accepted/fixed; none rejected or waived. No implementation authorized or performed.
