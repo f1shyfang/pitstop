@@ -101,10 +101,9 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
     const amount = integerString(intent.amount);
     const amountCapturable = integerString(intent.amount_capturable);
     const amountReceived = integerString(intent.amount_received);
-    const currency =
-      typeof intent.currency === "string"
-        ? intent.currency.toUpperCase()
-        : sessionCurrency;
+    const intentCurrency =
+      typeof intent.currency === "string" ? intent.currency.toUpperCase() : "";
+    const currency = intentCurrency || sessionCurrency;
     const chargeId = id(charge?.id);
     const chargeAmount = charge ? integerString(charge.amount) : "0";
     const chargeRefunded = charge ? integerString(charge.amount_refunded) : "0";
@@ -140,7 +139,7 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
         intent.status === "succeeded" &&
         amount === binding.amountMinor &&
         amountReceived === binding.amountMinor &&
-        currency === binding.currency &&
+        intentCurrency === binding.currency &&
         sessionAmount === binding.amountMinor &&
         sessionCurrency === binding.currency &&
         typeof chargeId === "string" &&
@@ -180,7 +179,7 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
               amountReceivedMinor: amountReceived,
               chargeAmountMinor: chargeAmount,
               refundedMinor: chargeRefunded,
-              currency,
+              currency: intentCurrency,
             },
           }
         : {}),
