@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import { PaidAdvertisingSettings } from "@/modules/advertising/presentation/paid-advertising-settings";
+import { ApiEntitlementPanel } from "@/modules/billing/client/ApiEntitlement";
 import { BillingSettings } from "@/modules/billing/client/BillingSettings";
 import {
   IdentityAccount,
@@ -660,24 +661,7 @@ function Integrations({
   );
 }
 function Api() {
-  return (
-    <section className="surface">
-      <h2>API access status unavailable</h2>
-      <p>
-        API access can be shown after this workspace’s plan and entitlements are
-        verified.
-      </p>
-      <InfoRow title="API docs" description="Endpoints, sign-in and examples">
-        <Button href="https://developers.usefastlane.ai/">Open docs ↗</Button>
-      </InfoRow>
-      <InfoRow
-        title="Agent skill"
-        description="SKILL.md lets Claude Code, Codex or any Markdown agent use the API"
-      >
-        <Button href="https://app.usefastlane.ai/SKILL.md">Open skill ↗</Button>
-      </InfoRow>
-    </section>
-  );
+  return <ApiEntitlementPanel />;
 }
 function Warmed() {
   return <WarmedPanel />;
