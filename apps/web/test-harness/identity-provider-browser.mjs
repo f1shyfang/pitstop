@@ -41,6 +41,7 @@ const navigationMock = `
   const getPath = () => window.__identityPath || "/home";
   window.__identityNavigate = (path) => { window.__identityPath = path; for (const listener of listeners) listener(); };
   export function usePathname() { return useSyncExternalStore(subscribe, getPath, getPath); }
+  export function useRouter() { return { push: window.__identityNavigate, replace: window.__identityNavigate }; }
   export function useSearchParams() { return new URLSearchParams(window.location.search); }
 `;
 const bundle = await build({
@@ -63,6 +64,10 @@ const bundle = await build({
           path: "link-mock",
           namespace: "identity-harness",
         }));
+        build.onResolve({ filter: /^next\/image$/ }, () => ({
+          path: "image-mock",
+          namespace: "identity-harness",
+        }));
         build.onResolve({ filter: /^next\/navigation$/ }, () => ({
           path: "navigation-mock",
           namespace: "identity-harness",
@@ -75,6 +80,14 @@ const bundle = await build({
           { filter: /^link-mock$/, namespace: "identity-harness" },
           () => ({
             contents: `import React from "react"; export default function Link({href,children,onClick,...props}) { return React.createElement("a", {href, ...props, onClick: (event) => { onClick?.(event); if (!event.defaultPrevented && href?.startsWith("/")) { event.preventDefault(); window.__identityNavigate?.(href); } }}, children); }`,
+            loader: "js",
+            resolveDir: app,
+          }),
+        );
+        build.onLoad(
+          { filter: /^image-mock$/, namespace: "identity-harness" },
+          () => ({
+            contents: `import React from "react"; export default function Image(props) { return React.createElement("img", props); }`,
             loader: "js",
             resolveDir: app,
           }),
@@ -304,8 +317,14 @@ await page.evaluate(() => {
       const result = envelope({
         actor: {
           id: `actor-${actorSuffix}`,
-          displayName: `Fixture ${actorSuffix}`,
-          email: null,
+          displayName:
+            actorSuffix === "new"
+              ? "Synthetic Workspace Owner With A Long Unbroken Identifier 20261026"
+              : `Fixture ${actorSuffix}`,
+          email:
+            actorSuffix === "new"
+              ? "synthetic-workspace-owner-20261026-0123456789abcdef0123456789abcdef@clerk_test.example.invalid"
+              : null,
           imageUrl: null,
           timezone: "UTC",
           region: null,
@@ -1283,6 +1302,78 @@ await page.screenshot({
 });
 await page.setViewportSize({ width: 1280, height: 850 });
 await page.evaluate(() => window.__identityOpenShell());
+if (process.env.WORKSPACE_LAYOUT_REGRESSION === "1") {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => {
+    window.__noWorkspaces = true;
+    window.__createdWorkspaces = [];
+    window.__identitySetAuth({
+      isLoaded: true,
+      isSignedIn: true,
+      userId: "clerk-new",
+    });
+  });
+  await page.waitForFunction(
+    () =>
+      window.__identitySnapshot?.().status === "ready" &&
+      window.__identitySnapshot?.().actorId === "actor-new",
+  );
+  await page.evaluate(() => window.__identityNavigate("/settings/workspaces"));
+  await page.getByRole("heading", { name: "Your workspaces" }).waitFor();
+  await page.getByRole("button", { name: "New workspace" }).click();
+  await page.getByLabel("Name").fill("Pointer interception regression");
+  const submit = page.getByRole("button", {
+    name: "Create workspace",
+    exact: true,
+  });
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 1024, height: 720 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await submit.waitFor({ state: "visible" });
+    const geometry = await submit.evaluate((button) => {
+      const rect = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        rect.x + rect.width / 2,
+        rect.y + rect.height / 2,
+      );
+      const hitButton = hit?.closest("button");
+      const sidebar = document.querySelector(".sidebar");
+      const describe = (element) =>
+        element
+          ? {
+              tag: element.tagName,
+              className: String(element.className),
+              text: element.textContent?.slice(0, 90),
+            }
+          : null;
+      return {
+        viewport: { width: innerWidth, height: innerHeight },
+        submit: {
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+        },
+        hit: describe(hit),
+        hitButton: describe(hitButton),
+        sidebarScrollWidth: sidebar?.scrollWidth,
+      };
+    });
+    console.log("workspace pointer geometry:", JSON.stringify(geometry));
+    if (geometry.hitButton?.className !== "button dark")
+      throw new Error("Create workspace is not the direct pointer target.");
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await submit.click();
+  console.log(
+    "PASS: long synthetic identity did not intercept workspace creation at desktop, tablet, or mobile widths.",
+  );
+  await browser.close();
+  process.exit(0);
+}
 await page.evaluate(() => window.__identityNavigate("/settings/members"));
 await page.getByRole("heading", { name: "People" }).waitFor();
 await page.locator(".workspace-select").click();

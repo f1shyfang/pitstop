@@ -431,16 +431,22 @@ textarea {
   white-space: normal;
   min-height: 79px;
 }
+.account-menu > span:not(.avatar) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .account-menu strong {
   display: block;
   font-size: 13px;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 .account-menu small {
   display: block;
   font-size: 12px;
   color: #77716a;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .account-menu > svg {
   margin-left: auto;
