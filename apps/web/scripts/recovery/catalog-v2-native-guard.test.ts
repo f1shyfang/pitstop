@@ -1,8 +1,11 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   assertGrantStillActive,
   assertNativeOptIn,
+  assertPinnedPostgresVersion,
   assertWithinBudget,
   awaitWithCancellation,
   CATALOG_V2_NATIVE_DATABASE_URL,
@@ -22,6 +25,7 @@ import {
   nativeCanonicalQueryAcknowledged,
   nativeFixtureSchemaPrefix,
   nativeStatementFailureStatus,
+  postgresPackageVersionFromEntry,
   triggerDefinitionHasQualifiedReferences,
   validateGrantPath,
   validateNativeDatabaseUrl,
@@ -66,6 +70,46 @@ function grant(overrides: Record<string, unknown> = {}) {
 }
 
 describe("native catalog V2 preconnection guards", () => {
+  it("resolves postgres through its public entry and rejects an unpinned package", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "native-postgres-layout-"));
+    const packageRoot = resolve(root, "node_modules/postgres");
+    const entryPath = resolve(packageRoot, "src/index.js");
+    try {
+      await mkdir(resolve(packageRoot, "src"), { recursive: true });
+      await writeFile(entryPath, "export default {};");
+      await writeFile(
+        resolve(packageRoot, "package.json"),
+        JSON.stringify({ name: "postgres", version: "3.4.9" }),
+      );
+      expect(await postgresPackageVersionFromEntry(entryPath)).toBe("3.4.9");
+      expect(() => assertPinnedPostgresVersion("3.4.9")).not.toThrow();
+
+      await writeFile(
+        resolve(packageRoot, "package.json"),
+        JSON.stringify({ name: "postgres", version: "3.4.8" }),
+      );
+      const mismatchedVersion =
+        await postgresPackageVersionFromEntry(entryPath);
+      expect(mismatchedVersion).toBe("3.4.8");
+      expect(() => assertPinnedPostgresVersion(mismatchedVersion)).toThrow(
+        /requires postgres 3\.4\.9; found 3\.4\.8/,
+      );
+
+      await writeFile(
+        resolve(packageRoot, "package.json"),
+        JSON.stringify({ name: "not-postgres", version: "3.4.9" }),
+      );
+      const unrelatedPackageVersion =
+        await postgresPackageVersionFromEntry(entryPath);
+      expect(unrelatedPackageVersion).toBeUndefined();
+      expect(() =>
+        assertPinnedPostgresVersion(unrelatedPackageVersion),
+      ).toThrow(/requires postgres 3\.4\.9; found unknown/);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("accepts only an explicitly opted-in complete configuration", () => {
     expect(assertNativeOptIn({})).toBe(false);
     expect(() =>

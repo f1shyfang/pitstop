@@ -721,14 +721,43 @@ export async function assertPinnedRuntime(webRoot: string): Promise<void> {
   if (!process.env.npm_config_user_agent?.startsWith("pnpm/12.14.0 "))
     throw new Error("Native fixture must run under pnpm 12.14.0");
   const require = createRequire(resolve(webRoot, "package.json"));
-  const driverPath = require.resolve("postgres/package.json");
-  const driver = JSON.parse(await readFile(driverPath, "utf8")) as {
-    version?: string;
-  };
-  if (driver.version !== "3.4.9")
+  const driverEntryPath = require.resolve("postgres");
+  const driverVersion = await postgresPackageVersionFromEntry(driverEntryPath);
+  assertPinnedPostgresVersion(driverVersion);
+}
+
+export function assertPinnedPostgresVersion(
+  driverVersion: string | undefined,
+): void {
+  if (driverVersion !== "3.4.9")
     throw new Error(
-      `Native fixture requires postgres 3.4.9; found ${driver.version ?? "unknown"}`,
+      `Native fixture requires postgres 3.4.9; found ${driverVersion ?? "unknown"}`,
     );
+}
+
+export async function postgresPackageVersionFromEntry(
+  driverEntryPath: string,
+): Promise<string | undefined> {
+  let directory = dirname(await realpath(driverEntryPath));
+  while (true) {
+    try {
+      const manifest = JSON.parse(
+        await readFile(resolve(directory, "package.json"), "utf8"),
+      ) as { name?: string; version?: string };
+      if (manifest.name === "postgres") return manifest.version;
+    } catch (error) {
+      if (
+        !error ||
+        typeof error !== "object" ||
+        !("code" in error) ||
+        error.code !== "ENOENT"
+      )
+        throw error;
+    }
+    const parent = dirname(directory);
+    if (parent === directory) return undefined;
+    directory = parent;
+  }
 }
 
 export function assertGrantStillActive(
