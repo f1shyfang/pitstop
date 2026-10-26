@@ -11,13 +11,25 @@ import type { BillingTransaction } from "@/modules/billing/application/credit-le
 export type MediaQuotaTerminalReconciler = (tx: AppTx & BillingTransaction, facts: VerifiedUploadFacts) => Promise<void>;
 
 /** Service capability protects abandoned upload recovery, including after creator membership is revoked. */
-export function createPostgresMediaRecoveryRepository(sql: CreativeSql, access: AppMediaRecoverySql, terminalReconcile?: MediaQuotaTerminalReconciler): MediaRecoveryRepository {
+export function createPostgresMediaRecoveryRepository(
+  sql: CreativeSql,
+  access: AppMediaRecoverySql,
+  terminalReconcile?: MediaQuotaTerminalReconciler,
+  options: { terminalOnly?: boolean } = {},
+): MediaRecoveryRepository {
   const repository: MediaRecoveryRepository = {
     async listRecoverable(input) {
       access.authorize();
       const candidates = await createPostgresMediaUploadRepository(sql).listRecoverable({ limit: input.limit });
+      const eligible = options.terminalOnly
+        ? candidates.filter((candidate) =>
+            candidate.status === "rejected" &&
+            candidate.uploadState === "cleanup_pending" &&
+            candidate.quotaState === "committed",
+          )
+        : candidates;
       const claimed: RecoverableMediaUpload[] = [];
-      for (const candidate of candidates) {
+      for (const candidate of eligible) {
         const leaseToken = randomUUID();
         const fence = await access.claim({
           workspaceId: candidate.workspaceId,

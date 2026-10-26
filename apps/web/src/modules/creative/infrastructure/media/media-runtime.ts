@@ -67,7 +67,12 @@ export function createCreativeMediaRuntime(
   // fenced Billing verifier reconciles the persisted deletion receipt on the supplied AppTx.
   const recovery = storage && probe && (quota || dependencies.terminalQuotaReconcile)
     ? createMediaRecoveryRunner({
-        repository: createPostgresMediaRecoveryRepository(sql, createAppMediaRecoverySql(), dependencies.terminalQuotaReconcile),
+        repository: createPostgresMediaRecoveryRepository(
+          sql,
+          createAppMediaRecoverySql(),
+          dependencies.terminalQuotaReconcile,
+          { terminalOnly: !quota },
+        ),
         ...(quota ? { quota } : {}),
         storage,
         probe,
