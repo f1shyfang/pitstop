@@ -6,6 +6,8 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AppDb } from "@/lib/db";
+import type { verifyProvisioningDeliveryOnAppTx } from "@/modules/provisioning/adapters/billing-purchase-payment";
+import type { ProvisioningJob } from "@/modules/provisioning/application/runner";
 
 const dbBinding = vi.hoisted(() => ({ database: undefined as unknown }));
 vi.mock("server-only", () => ({}));
@@ -57,6 +59,27 @@ type NativeAuthority = {
   pnpmHash: string;
 };
 
+type DeliveryVerifierInput = Parameters<
+  typeof verifyProvisioningDeliveryOnAppTx
+>[1];
+type SupplierLookupJob = Extract<ProvisioningJob, { kind: "supplier.lookup" }>;
+
+function requireSupplierLookupJob(
+  job: ProvisioningJob | null,
+  expected: { workspaceId: string; orderId: string; operationId: string },
+): SupplierLookupJob {
+  if (
+    job?.kind !== "supplier.lookup" ||
+    job.workspaceId !== expected.workspaceId ||
+    job.orderId !== expected.orderId ||
+    job.operationId !== expected.operationId
+  )
+    throw new Error(
+      "Claimed job was not the expected owner-scoped supplier lookup",
+    );
+  return job;
+}
+
 function guardLazyResult<T>(
   pending: T,
   label: string,
@@ -90,11 +113,11 @@ describe("billing delivery native authority guard", () => {
       parseNativeAuthority({
         SLOWLANE_DELIVERY_VERIFIER_DATABASE_URL:
           "postgres://slowlane_test@127.0.0.1:55432/slowlane_test_delivery_verifier_locks_20261026",
-      } as NodeJS.ProcessEnv),
+      }),
     ).toThrow(/Partial/);
     const complete = Object.fromEntries(
       AUTHORITY_KEYS.map((key) => [key, "x"]),
-    ) as NodeJS.ProcessEnv;
+    );
     Object.assign(complete, {
       SLOWLANE_DELIVERY_VERIFIER_NATIVE_AUTHORITY: "root-approved-local-only",
       SLOWLANE_DELIVERY_VERIFIER_GRANT_EXPIRES_AT: new Date(
@@ -172,7 +195,9 @@ describe("billing delivery native authority guard", () => {
   });
 });
 
-function parseNativeAuthority(env: NodeJS.ProcessEnv): NativeAuthority {
+function parseNativeAuthority(
+  env: Readonly<Record<string, string | undefined>>,
+): NativeAuthority {
   const values = AUTHORITY_KEYS.map((key) => env[key]?.trim() ?? "");
   if (values.every((value) => !value))
     throw new Error("Root-issued native authority is absent");
@@ -1182,7 +1207,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const { verifyProvisioningDeliveryOnAppTx } = await import(
         "../adapters/billing-purchase-payment"
       );
-      const input = {
+      const input: DeliveryVerifierInput = {
         operationId: paymentId,
         workspaceId,
         orderId,
@@ -2212,11 +2237,15 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         });
         if (!job)
           throw new Error("Actual owner-scoped supplier job was not claimed");
-          return job;
+        return requireSupplierLookupJob(job, {
+          workspaceId: candidate.input.workspaceId,
+          orderId: candidate.input.orderId,
+          operationId: candidate.supplierId,
+        });
         };
         const recordClaimedSupplierOutcome = async (
           candidate: Awaited<ReturnType<typeof seedLockOrder>>,
-          job: NonNullable<Awaited<ReturnType<typeof runner.claimNext>>>,
+          job: SupplierLookupJob,
           version: string,
           status: "delivered" | "rejected",
           suffix: string,
@@ -2921,7 +2950,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           throw cancellationWriteResult.error;
         expect(cancellationWriteResult.result.dispatched).toBe(false);
         expect("error" in cancellationVerifierResult).toBe(true);
-      expect(cancellationResult.dispatched).toBe(false);
       const cancellationState = await observerDb<
         {
           fulfillment_state: string;
@@ -3056,9 +3084,14 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         throw new Error(
           "Cross-workspace supplier collision job was not claimed",
         );
+      const collisionSupplierJob = requireSupplierLookupJob(collisionJob, {
+        workspaceId: collisionForeign.input.workspaceId,
+        orderId: collisionForeign.input.orderId,
+        operationId: collisionForeign.supplierId,
+      });
       pauseCollisionCommit = true;
       const collisionWriter = collisionRunner
-        .recordSupplierOutcome(collisionJob, {
+        .recordSupplierOutcome(collisionSupplierJob, {
           operationId: collisionForeign.supplierId,
           status: "delivered",
           externalReference: `supplier-order-${collisionForeign.input.orderId}`,
@@ -4308,7 +4341,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             throw new Error(
               "Main-order supplier quarantine job was not claimed",
             );
-        await runner.recordSupplierOutcome(mainQuarantineJob, {
+        const mainSupplierJob = requireSupplierLookupJob(mainQuarantineJob, {
+          workspaceId,
+          orderId,
+          operationId: supplierOperationId,
+        });
+        await runner.recordSupplierOutcome(mainSupplierJob, {
           operationId: supplierOperationId,
           status: "rejected",
           externalReference: `supplier-order-${orderId}`,
