@@ -4,8 +4,10 @@ import {
   cp,
   mkdir,
   mkdtemp,
+  readlink,
   rm,
   symlink,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -935,6 +937,18 @@ function fakeSession(scenario: FakeScenario) {
 async function runSyntheticOrchestrator(scenario: FakeScenario) {
   const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
   const webRootSource = fileURLToPath(new URL("../../", import.meta.url));
+  const checkoutNodeModules = resolve(repoRoot, "apps/web/node_modules");
+  let restoreNodeModulesTarget: string | null = null;
+  try {
+    const target = await readlink(checkoutNodeModules);
+    if (target === "/workspace/slowlane-cloud-master/apps/web/node_modules") {
+      restoreNodeModulesTarget = target;
+      await unlink(checkoutNodeModules);
+    }
+  } catch {
+    // A source-only checkout normally has no package symlink; if it does, only
+    // the exact local test dependency link is temporarily removed.
+  }
   const tempRoot = await mkdtemp(resolve(tmpdir(), "slowlane-bootstrap-test-"));
   const webRoot = resolve(tempRoot, "apps/web");
   const grantRunId = `synthetic-stage-b-${Math.random().toString(36).slice(2, 11)}`;
@@ -1103,6 +1117,8 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
     vi.resetModules();
     await rm(tempRoot, { recursive: true, force: true });
     await rm(artifactRoot, { recursive: true, force: true });
+    if (restoreNodeModulesTarget)
+      await symlink(restoreNodeModulesTarget, checkoutNodeModules, "dir");
   }
 }
 
