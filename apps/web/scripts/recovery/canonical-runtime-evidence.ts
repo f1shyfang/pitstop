@@ -26,9 +26,9 @@ export const P4_SOURCE_COMMIT =
 export const P4_SOURCE_TREE_SHA256 =
   "c21444c880cb7e8f9c55cd7a33acb447fb94ecdc0f960f2da89aae34a2f25637" as const;
 export const P2_SOURCE_COMMIT =
-  "9e7596b8b7fc98a5e02c37d4d0886f80593d12ca" as const;
+  "6ccb5487c7f346406d98330c0736f46f44fc2f44" as const;
 export const P2_SOURCE_TREE_SHA256 =
-  "173b8d2d1317661e7f3da43685bbc6e1439f94c8a2d768587358c5a667d7ac20" as const;
+  "d271777b2dfd580369199fa69b40bfdad028a479bd54f875192b5097bc90964d" as const;
 export const PINNED_LOCKFILE_SHA256 =
   "3f7c6d67da7167c530b3a3e769bcd7c54e8ae84b21243bb4e876f5a55a20e3cd" as const;
 
