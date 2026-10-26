@@ -847,7 +847,7 @@ function requireSidecar(
   return sidecar;
 }
 
-async function captureSupplementalCatalog(
+export async function captureSupplementalCatalog(
   query: LedgerQuery,
 ): Promise<SupplementalCatalogInventory> {
   const targetRows = asRows(
