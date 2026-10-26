@@ -149,7 +149,7 @@ function extensionMemberRow(): ExtensionMembershipRow {
     object_type: "function",
     object_schema: "public",
     object_name: "digest",
-    object_identity: "public.digest(bytea, text)",
+    object_identity: "public.digest(pg_catalog.bytea,pg_catalog.text)",
   };
 }
 
@@ -1296,6 +1296,21 @@ describe("metadata recovery inputs", () => {
     const result = assertCompleteCatalogControlEvidence(inventory);
     expect(result.assertions).toHaveLength(4);
     expect(result.observed.routines).toHaveLength(8);
+
+    const oldDigestDisplayIdentity = structuredClone(inventory);
+    const oldDigestMember =
+      oldDigestDisplayIdentity.sections.extensionMembership.find(
+        (row) =>
+          row.extension_name === "pgcrypto" &&
+          row.object_class === "pg_proc" &&
+          row.object_name === "digest",
+      );
+    if (!oldDigestMember)
+      throw new Error("Expected pgcrypto digest membership fixture");
+    oldDigestMember.object_identity = "public.digest(bytea, text)";
+    expect(() =>
+      assertCompleteCatalogControlEvidence(oldDigestDisplayIdentity),
+    ).toThrow(/qualified extension member identity/);
 
     const changedBody = structuredClone(inventory);
     const bodyRow = changedBody.sections.routines.find(
