@@ -1784,6 +1784,10 @@ export async function runCanonicalReferenceFixture(
             "name" in terminalFailure
               ? String(terminalFailure.name)
               : "FixtureFailure",
+          errorMessage:
+            terminalFailure instanceof Error
+              ? terminalFailure.message
+              : String(terminalFailure ?? "unknown fixture failure"),
           cleanupErrorName:
             cleanupFailure &&
             typeof cleanupFailure === "object" &&
@@ -1807,7 +1811,7 @@ export async function runCanonicalReferenceFixture(
       );
     if (terminalFailure instanceof Error)
       fail(
-        `fixture stopped at ${observed.phase}; no blind retry is permitted (${terminalFailure.name})`,
+        `fixture stopped at ${observed.phase}; no blind retry is permitted (${terminalFailure.name}: ${terminalFailure.message})`,
       );
     fail(`fixture stopped at ${observed.phase}; no blind retry is permitted`);
   }
