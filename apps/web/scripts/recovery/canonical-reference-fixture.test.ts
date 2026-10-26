@@ -77,8 +77,8 @@ function syntheticGrant(now = Date.now()): ReferenceFixtureGrant {
       databaseOid: "337779",
       role: REFERENCE_TARGET.role,
       databaseOwner: REFERENCE_TARGET.databaseOwner,
-      serverAddress: REFERENCE_TARGET.serverAddress,
-      serverPort: REFERENCE_TARGET.serverPort,
+      serverAddress: "172.17.0.2/32",
+      serverPort: 5432,
       serverVersionNum: REFERENCE_TARGET.serverVersionNum,
       postmasterStart: new Date(now - 5_000).toISOString(),
       serverIdentityAttestationSha256: "c".repeat(64),
@@ -565,6 +565,30 @@ describe("canonical prefix reference fixture source guards", () => {
     expect(grant).not.toHaveProperty("rootRatified");
   });
 
+  it("accepts a separately attested server address and port without changing the client endpoint", () => {
+    const grant = syntheticGrant();
+    grant.target.serverAddress = "10.42.8.19/24";
+    grant.target.serverPort = 6432;
+    const input = {
+      now: Date.now(),
+      currentSourceCommit: grant.sourceCommit,
+      currentSourceFiles: grant.sourceFiles,
+    };
+    expect(() => validateReferenceFixtureGrant(grant, input)).not.toThrow();
+    expect(grant.target.host).toBe("127.0.0.1");
+    expect(grant.target.port).toBe(55432);
+    const invalidAddress = structuredClone(grant);
+    invalidAddress.target.serverAddress = "10.42.8.19/33";
+    expect(() => validateReferenceFixtureGrant(invalidAddress, input)).toThrow(
+      /fixed local PG18 profile/,
+    );
+    const invalidPort = structuredClone(grant);
+    invalidPort.target.serverPort = 65_536;
+    expect(() => validateReferenceFixtureGrant(invalidPort, input)).toThrow(
+      /fixed local PG18 profile/,
+    );
+  });
+
   it("rejects issuer, target, source, input, approval-field, and budget tampering", () => {
     const source = syntheticGrant();
     const input = {
@@ -696,6 +720,21 @@ describe("canonical prefix reference fixture source guards", () => {
         { name: "pgcrypto", version: "1.4", schema: "public" },
         { name: "plpgsql", version: "1.0", schema: "pg_catalog" },
       ]);
+      const emptyCaptureReceipt = JSON.parse(
+        await readFile(
+          resolve(evidenceRoot, "catalog/-1/receipt.json"),
+          "utf8",
+        ),
+      ) as Record<string, unknown>;
+      expect(emptyCaptureReceipt.profile).toMatchObject({
+        serverAddress: "172.17.0.2/32",
+        serverPort: 5432,
+      });
+      expect(emptyCaptureReceipt.emptyBaselinePrerequisite).toMatchObject({
+        binding: "root-grant-provided-raw-catalog-hashes",
+        collection:
+          "separate-read-only-P2-and-supplemental-capture-before-grant-issuance",
+      });
       const terminal = JSON.parse(
         await readFile(resolve(evidenceRoot, "terminal.json"), "utf8"),
       ) as Record<string, unknown>;

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, open, readFile, realpath } from "node:fs/promises";
+import { isIP } from "node:net";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import {
   captureSupplementalCatalog,
@@ -45,8 +46,6 @@ export const REFERENCE_TARGET = {
   databaseName: "slowlane_metadata_prefix_refs_20261026",
   role: "slowlane_test",
   databaseOwner: "slowlane_test",
-  serverAddress: "172.17.0.2",
-  serverPort: 5432,
   serverVersionNum: "180006",
   pgcryptoAvailableVersion: "1.4",
   plpgsqlVersion: "1.0",
@@ -123,8 +122,8 @@ export type ReferenceFixtureGrant = {
     databaseOid: string;
     role: typeof REFERENCE_TARGET.role;
     databaseOwner: typeof REFERENCE_TARGET.databaseOwner;
-    serverAddress: typeof REFERENCE_TARGET.serverAddress;
-    serverPort: typeof REFERENCE_TARGET.serverPort;
+    serverAddress: string;
+    serverPort: number;
     serverVersionNum: typeof REFERENCE_TARGET.serverVersionNum;
     postmasterStart: string;
     serverIdentityAttestationSha256: string;
@@ -175,6 +174,18 @@ export type ReferenceFixtureSummary = {
   grantSha256: string;
   artifactIndexSha256: string;
 };
+
+function isValidServerAddress(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const parts = value.split("/");
+  if (parts.length < 1 || parts.length > 2) return false;
+  const family = isIP(parts[0]);
+  if (family === 0) return false;
+  if (parts.length === 1) return true;
+  if (!/^(0|[1-9][0-9]*)$/.test(parts[1])) return false;
+  const prefix = Number(parts[1]);
+  return prefix <= (family === 4 ? 32 : 128);
+}
 
 type Profile = {
   databaseOid: string;
@@ -461,8 +472,10 @@ export function validateReferenceFixtureGrant(
     grant.target.databaseName !== REFERENCE_TARGET.databaseName ||
     grant.target.role !== REFERENCE_TARGET.role ||
     grant.target.databaseOwner !== REFERENCE_TARGET.databaseOwner ||
-    grant.target.serverAddress !== REFERENCE_TARGET.serverAddress ||
-    grant.target.serverPort !== REFERENCE_TARGET.serverPort ||
+    !isValidServerAddress(grant.target.serverAddress) ||
+    !Number.isSafeInteger(grant.target.serverPort) ||
+    grant.target.serverPort < 1 ||
+    grant.target.serverPort > 65_535 ||
     grant.target.serverVersionNum !== REFERENCE_TARGET.serverVersionNum ||
     !/^[a-f0-9]{64}$/.test(grant.target.serverIdentityAttestationSha256) ||
     !/^[a-f0-9]{64}$/.test(grant.target.emptyBaselineInventorySha256) ||
@@ -1472,6 +1485,14 @@ export async function runCanonicalReferenceFixture(
       ),
       nativeUnitInventoryDigest: canonicalUnitInventorySha256(units),
       targetGrantDigest: input.grantSha256,
+      emptyBaselinePrerequisite: {
+        binding: "root-grant-provided-raw-catalog-hashes",
+        collection:
+          "separate-read-only-P2-and-supplemental-capture-before-grant-issuance",
+        inventorySha256: input.grant.target.emptyBaselineInventorySha256,
+        supplementalSha256: input.grant.target.emptyBaselineSupplementalSha256,
+        syntheticValuesAccepted: false,
+      },
     });
 
     assertGrantActive(input.grant, wallClock);
@@ -1642,6 +1663,18 @@ export async function runCanonicalReferenceFixture(
         inventorySha256,
         supplementalSha256,
         originalLedgerSha256: ledgerSha256,
+        emptyBaselinePrerequisite:
+          throughOrdinal === -1
+            ? {
+                binding: "root-grant-provided-raw-catalog-hashes",
+                collection:
+                  "separate-read-only-P2-and-supplemental-capture-before-grant-issuance",
+                inventorySha256:
+                  input.grant.target.emptyBaselineInventorySha256,
+                supplementalSha256:
+                  input.grant.target.emptyBaselineSupplementalSha256,
+              }
+            : null,
         profile,
         transaction,
         reviewed: false,
