@@ -39,7 +39,7 @@ CREATE TABLE users (id uuid PRIMARY KEY, email varchar(254));
 CREATE TABLE identity_workspaces (id uuid PRIMARY KEY, name varchar(80) NOT NULL, owner_user_id uuid NOT NULL REFERENCES users(id));
 CREATE TABLE identity_memberships (workspace_id uuid NOT NULL REFERENCES identity_workspaces(id), user_id uuid NOT NULL REFERENCES users(id), PRIMARY KEY (workspace_id, user_id));
 CREATE TABLE identity_audit_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL REFERENCES identity_workspaces(id), actor_user_id uuid REFERENCES users(id), actor_kind varchar(8) NOT NULL, action varchar(100) NOT NULL, target_type varchar(40) NOT NULL, target_id varchar(120) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now());
-CREATE TABLE billing_purchase_payments (operation_id uuid PRIMARY KEY, workspace_id uuid NOT NULL, initiator_user_id uuid NOT NULL, order_id uuid NOT NULL, amount_minor bigint NOT NULL, currency varchar(3) NOT NULL, state varchar(24) NOT NULL, paid_minor bigint NOT NULL DEFAULT 0, authorized_minor bigint NOT NULL, authorization_expires_at timestamptz, refunded_minor bigint NOT NULL DEFAULT 0, provider varchar(64) DEFAULT 'stripe', provider_payment_id varchar(256), evidence_version integer NOT NULL, checkout_url text, checkout_session_id varchar(256), checkout_intent_key varchar(256), created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE billing_purchase_payments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), operation_id uuid NOT NULL UNIQUE, workspace_id uuid NOT NULL, initiator_user_id uuid NOT NULL, order_id uuid NOT NULL UNIQUE, amount_minor bigint NOT NULL, currency varchar(3) NOT NULL, state varchar(24) NOT NULL, paid_minor bigint NOT NULL DEFAULT 0, authorized_minor bigint NOT NULL, authorization_expires_at timestamptz, refunded_minor bigint NOT NULL DEFAULT 0, provider varchar(64) DEFAULT 'stripe', provider_payment_id varchar(256), evidence_version integer NOT NULL, checkout_url text, checkout_session_id varchar(256), checkout_intent_key varchar(256), created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE billing_purchase_effects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), operation_id uuid NOT NULL, request_id varchar(128) NOT NULL, initiator_user_id uuid NOT NULL, kind varchar(24) NOT NULL, amount_minor bigint NOT NULL, expected_version integer, supplier_evidence_id uuid, supplier_evidence_revision integer, supplier_evidence_hash varchar(64), state varchar(32) NOT NULL, provider_effect_id varchar(256), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(operation_id, request_id));
 CREATE TABLE billing_accounts (id uuid PRIMARY KEY);
 CREATE TABLE billing_provider_outbox (
@@ -414,6 +414,7 @@ async function verifyRepositoryLifecycle(database: unknown) {
     throw new Error(
       `verified delivery capture was not queued: ${JSON.stringify(capture)}`,
     );
+  expect(capture.orderId).toBe(refundOrder.orderId);
   const [deliveryEvent] = await databaseClient
     .select()
     .from(provisioningEvents)
@@ -653,6 +654,9 @@ async function verifyRepositoryLifecycle(database: unknown) {
     );
     expect(settled.state).toBe("paid");
     expect(settled.paidMinor).toBe("1200");
+    expect(settled.evidenceId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
     expect(verifiedAppTx).toBeTruthy();
     await runner.recordPaymentCapture(capture, {
       status: "confirmed",
@@ -673,6 +677,12 @@ async function verifyRepositoryLifecycle(database: unknown) {
     orderId: refundOrder.orderId,
   });
   if (!orderAfterCapture) throw new Error("refund test order missing");
+  expect(orderAfterCapture).toMatchObject({
+    id: refundOrder.orderId,
+    fulfillment: "fulfilled",
+    payment: "confirmed",
+    recovery: "clear",
+  });
   await (database as any).transaction((transaction: unknown) =>
     repository.assign({
       transaction,
