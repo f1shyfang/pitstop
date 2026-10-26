@@ -59,7 +59,6 @@ export function createMetaReadyImageReader(
         objectKey: manifest.objectKey,
         objectVersion: manifest.objectVersion,
         maxBytes: input.byteSize,
-        signal,
       });
       if (signal.aborted) throw new Error("Private Creative read was cancelled.");
       if (
