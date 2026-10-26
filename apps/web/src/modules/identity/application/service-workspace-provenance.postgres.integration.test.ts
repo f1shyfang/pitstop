@@ -62,6 +62,8 @@ const native = describe.skipIf(!databaseUrl)(
     let previousToken: string | undefined;
     let previousScopes: string | undefined;
     let previousAppOrigin: string | undefined;
+    let previousFetchDescriptor: PropertyDescriptor | undefined;
+    let outboundCalls = 0;
 
     function guardedUrl(): URL {
       if (!databaseUrl) throw new Error("Native target URL is not configured");
@@ -189,6 +191,16 @@ const native = describe.skipIf(!databaseUrl)(
     }
 
     beforeAll(async () => {
+      previousFetchDescriptor = Object.getOwnPropertyDescriptor(
+        globalThis,
+        "fetch",
+      );
+      globalThis.fetch = async () => {
+        outboundCalls += 1;
+        throw new Error(
+          "Unexpected outbound request blocked by native fixture",
+        );
+      };
       previousToken = process.env.INTERNAL_JOB_TOKEN;
       previousScopes = process.env.INTERNAL_JOB_SCOPES;
       previousAppOrigin = process.env.APP_ORIGIN;
@@ -292,17 +304,38 @@ const native = describe.skipIf(!databaseUrl)(
     }, 60_000);
 
     afterAll(async () => {
-      if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
-      else process.env.INTERNAL_JOB_TOKEN = previousToken;
-      if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
-      else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-      if (previousAppOrigin === undefined) delete process.env.APP_ORIGIN;
-      else process.env.APP_ORIGIN = previousAppOrigin;
-      if (clientOne) await clientOne.end({ timeout: 5 });
-      if (observer) await observer.end({ timeout: 5 });
-      if (admin && schemaCreated)
-        await admin.unsafe(`drop schema if exists "${schemaName}" cascade`);
-      if (admin) await admin.end({ timeout: 5 });
+      try {
+        expect(outboundCalls).toBe(0);
+      } finally {
+        try {
+          if (previousToken === undefined)
+            delete process.env.INTERNAL_JOB_TOKEN;
+          else process.env.INTERNAL_JOB_TOKEN = previousToken;
+          if (previousScopes === undefined)
+            delete process.env.INTERNAL_JOB_SCOPES;
+          else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+          if (previousAppOrigin === undefined) delete process.env.APP_ORIGIN;
+          else process.env.APP_ORIGIN = previousAppOrigin;
+          await Promise.allSettled([
+            clientOne?.end({ timeout: 5 }),
+            observer?.end({ timeout: 5 }),
+          ]);
+          if (admin && schemaCreated)
+            await admin.unsafe(`drop schema if exists "${schemaName}" cascade`);
+        } finally {
+          try {
+            if (admin) await admin.end({ timeout: 5 });
+          } finally {
+            if (previousFetchDescriptor)
+              Object.defineProperty(
+                globalThis,
+                "fetch",
+                previousFetchDescriptor,
+              );
+            else Reflect.deleteProperty(globalThis, "fetch");
+          }
+        }
+      }
     });
 
     it("derives persisted owner provenance and denies forged, disabled, and changed owners", async () => {
