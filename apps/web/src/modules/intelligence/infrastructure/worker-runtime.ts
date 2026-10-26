@@ -2,6 +2,7 @@ import "server-only";
 import { appendAudit } from "@/lib/audit";
 import { type AppTx, getDb } from "@/lib/db";
 import {
+  assertServiceCapability,
   requireServiceCapability,
   type ServiceCapability,
   serviceCapabilityForCli,
@@ -104,9 +105,6 @@ function claimedExecution(
     reservationId: claim.reservationId,
     attempt: claim.attempt,
     fencingToken: claim.fencingToken,
-    currentConfigRevision: researchProviderConfigRevision(
-      claim.type as ResearchType,
-    ),
   };
 }
 
@@ -140,16 +138,36 @@ export async function runIntelligenceWorkerFromCli(
   );
 }
 
+/** Narrow internal seam for deterministic runtime tests with real transactions. */
+export function runIntelligenceWorkerWithCapabilityForTests(
+  capability: ServiceCapability,
+  input: WorkerRequest,
+  overrides: {
+    billing: IntelligenceBillingPort;
+    schedulerEnabled: boolean;
+    providerPorts: ResearchProviderPorts;
+  },
+): Promise<WorkerResult> {
+  return runWithCapability(capability, input, overrides);
+}
+
 function runWithCapability(
   capability: ServiceCapability,
   input: WorkerRequest,
+  overrides?: {
+    billing?: IntelligenceBillingPort;
+    schedulerEnabled?: boolean;
+    providerPorts?: ResearchProviderPorts;
+  },
 ): Promise<WorkerResult> {
+  assertServiceCapability(capability, "intelligence.jobs.run");
   return runWorker(
     {
       async runAuthorized(options) {
-        const billing = getBillingPort();
+        const billing = overrides?.billing ?? getBillingPort();
         const consumer = getPrivacyConsumer();
         const schedulerEnabled =
+          overrides?.schedulerEnabled ??
           process.env.INTELLIGENCE_RUNNER_ENABLED === "true";
         const outbox = await getDb().transaction((tx) =>
           repository.pendingInvalidations(
@@ -167,7 +185,7 @@ function runWithCapability(
               );
             },
           },
-          providerPorts: {
+          providerPorts: overrides?.providerPorts ?? {
             async discover(input) {
               let results: Array<{
                 result: ProviderResult;
@@ -309,9 +327,6 @@ function runWithCapability(
                   reservationId: candidate.billing_reference as string,
                   attempt: candidate.attempt,
                   fencingToken: candidate.fencing_token as string,
-                  currentConfigRevision: researchProviderConfigRevision(
-                    candidate.type as ResearchType,
-                  ),
                 },
                 audit,
               });
@@ -411,6 +426,10 @@ function runWithCapability(
                       tx: tx as unknown as AppTxExecutor,
                       repository,
                       execution,
+                      currentConfigRevision: () =>
+                        researchProviderConfigRevision(
+                          claim.type as ResearchType,
+                        ),
                       results,
                       digestSecret:
                         process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY ?? "",
@@ -455,6 +474,8 @@ function runWithCapability(
                 tx: tx as unknown as AppTxExecutor,
                 repository,
                 execution,
+                currentConfigRevision: () =>
+                  researchProviderConfigRevision(claim.type as ResearchType),
                 failureReason: safeReason,
                 digestSecret:
                   process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY ?? "",

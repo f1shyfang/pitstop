@@ -18,7 +18,6 @@ export type ClaimedResearchExecution = {
   reservationId: string;
   attempt: number;
   fencingToken: string;
-  currentConfigRevision: string;
 };
 
 export type TerminalResearchResult = {
@@ -31,6 +30,7 @@ export async function commitResearchTerminal(input: {
   tx: AppTxExecutor;
   repository: IntelligenceRepository;
   execution: ClaimedResearchExecution;
+  currentConfigRevision: () => string;
   results?: TerminalResearchResult[];
   failureReason?: string;
   digestSecret: string;
@@ -117,7 +117,7 @@ export async function commitResearchTerminal(input: {
     results: input.results,
     digestSecret: input.digestSecret,
     billingState: "unknown",
-    currentConfigRevision: input.execution.currentConfigRevision,
+    currentConfigRevision: input.currentConfigRevision(),
     beforeWrite,
   });
   if (!saved.committed) {

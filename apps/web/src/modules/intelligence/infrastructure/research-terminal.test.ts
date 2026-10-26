@@ -19,7 +19,6 @@ const execution: ClaimedResearchExecution = {
   reservationId: "reservation-exact",
   attempt: 1,
   fencingToken: "40000000-0000-4000-8000-000000000004",
-  currentConfigRevision: "meta-config-r1",
 };
 
 const previousScopes = process.env.INTERNAL_JOB_SCOPES;
@@ -49,7 +48,7 @@ function lockedExecution(overrides: Record<string, unknown> = {}) {
     fencing_token: execution.fencingToken,
     lease_until: new Date(Date.now() + 60_000),
     state: "running",
-    config_revision: execution.currentConfigRevision,
+    config_revision: "meta-config-r1",
     owner_user_id: execution.requestedBy,
     ...overrides,
   };
@@ -68,6 +67,7 @@ describe("private research terminal bookkeeping", () => {
         tx: {} as AppTxExecutor,
         repository,
         execution,
+        currentConfigRevision: () => "meta-config-r1",
         failureReason: "provider_error",
         digestSecret: "fixture-secret",
         audit: vi.fn(async () => {}),
@@ -92,6 +92,7 @@ describe("private research terminal bookkeeping", () => {
       tx: {} as AppTxExecutor,
       repository,
       execution,
+      currentConfigRevision: () => "meta-config-r1",
       results: [],
       digestSecret: "fixture-secret",
       audit,
@@ -136,6 +137,7 @@ describe("private research terminal bookkeeping", () => {
       tx: {} as AppTxExecutor,
       repository,
       execution,
+      currentConfigRevision: () => "meta-config-r1",
       results: [],
       digestSecret: "fixture-secret",
       audit,
@@ -172,6 +174,7 @@ describe("private research terminal bookkeeping", () => {
       tx: {} as AppTxExecutor,
       repository,
       execution,
+      currentConfigRevision: () => "meta-config-r1",
       results: [],
       digestSecret: "fixture-secret",
       audit,
@@ -196,6 +199,7 @@ describe("private research terminal bookkeeping", () => {
         tx: {} as AppTxExecutor,
         repository,
         execution,
+        currentConfigRevision: () => "meta-config-r1",
         results: [],
         digestSecret: "fixture-secret",
         audit: vi.fn(async () => {}),
