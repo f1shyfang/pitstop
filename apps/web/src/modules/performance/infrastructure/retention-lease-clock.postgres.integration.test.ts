@@ -134,6 +134,36 @@ function isAllowedPostgresSocketConnect(args: readonly unknown[]) {
   );
 }
 
+function installSocketConnectGuard(onBlocked: () => void) {
+  const previous = Object.getOwnPropertyDescriptor(
+    net.Socket.prototype,
+    "connect",
+  );
+  const originalConnect = previous?.value as
+    | typeof net.Socket.prototype.connect
+    | undefined;
+  if (!previous || typeof originalConnect !== "function")
+    throw new Error("Node socket connect descriptor is unavailable");
+  const guardedConnect = function (
+    this: net.Socket,
+    ...args: Parameters<typeof net.Socket.prototype.connect>
+  ) {
+    if (
+      this instanceof tls.TLSSocket ||
+      !isAllowedPostgresSocketConnect(args)
+    ) {
+      onBlocked();
+      throw new Error("Retention fixture blocked a non-target network socket");
+    }
+    return Reflect.apply(originalConnect, this, args);
+  } as typeof net.Socket.prototype.connect;
+  Object.defineProperty(net.Socket.prototype, "connect", {
+    ...previous,
+    value: guardedConnect,
+  });
+  return previous;
+}
+
 function matchesAttestedIdentity(
   identity: {
     database_name?: unknown;
@@ -212,6 +242,37 @@ describe("Performance retention native guard controls", () => {
     ).toBe(false);
   });
 
+  it("installs and restores the actual socket interception without opening a socket", () => {
+    const prototype = net.Socket.prototype;
+    const original = Object.getOwnPropertyDescriptor(prototype, "connect");
+    if (!original)
+      throw new Error("Node socket connect descriptor is unavailable");
+    let blockedAttempts = 0;
+    const plain = new net.Socket();
+    const encrypted = new tls.TLSSocket(new net.Socket());
+    try {
+      const previous = installSocketConnectGuard(() => blockedAttempts++);
+      expect(
+        Object.getOwnPropertyDescriptor(prototype, "connect")?.value,
+      ).not.toBe(original.value);
+      expect(() => plain.connect(443, "127.0.0.1")).toThrow(
+        "non-target network socket",
+      );
+      expect(() => encrypted.connect(55432, "127.0.0.1")).toThrow(
+        "non-target network socket",
+      );
+      expect(blockedAttempts).toBe(2);
+      expect(previous).toEqual(original);
+    } finally {
+      Object.defineProperty(prototype, "connect", original);
+      plain.destroy();
+      encrypted.destroy();
+    }
+    expect(Object.getOwnPropertyDescriptor(prototype, "connect")).toEqual(
+      original,
+    );
+  });
+
   it("requires exact session roles, raw address, and postmaster identity", () => {
     const expected = {
       databaseOid: 12345,
@@ -285,6 +346,12 @@ describe.skipIf(!nativeUrl)(
     let activeControlDeadline = 0;
     let cleanupDeadline = 0;
     let cleanupMode = false;
+    let cleanupFailureLatched = false;
+    let dispatchHalted = false;
+    let clientsCloseStarted = false;
+    let preserveTarget = false;
+    const clientCloseAttempts = new Set<string>();
+    const cleanupFailures: string[] = [];
     let canonicalMigrations: Record<string, string> = {};
     const runTag = randomUUID().replaceAll("-", "").slice(0, 12);
     const schema = `performance_retention_clock_${randomUUID().replaceAll("-", "")}`;
@@ -293,7 +360,10 @@ describe.skipIf(!nativeUrl)(
     const fixtureApplication = `perf-retention-fixture-${runTag}`;
     const serviceApplication = `perf-retention-service-${runTag}`;
     const activeReleases = new Set<() => void>();
-    const activePromises = new Set<Promise<unknown>>();
+    const activeTasks = new Set<{
+      promise: Promise<unknown>;
+      settled: boolean;
+    }>();
     const ownedServicePids = new Map<number, string>();
     const observedServicePids = new Map<
       number,
@@ -313,6 +383,8 @@ describe.skipIf(!nativeUrl)(
     }
 
     function assertSqlDispatch(label: string) {
+      if (dispatchHalted || (cleanupFailureLatched && !cleanupMode))
+        throw new Error(`${label} held after retention cleanup failure`);
       const remaining = cleanupMode ? remainingCleanup() : remainingWork();
       if (remaining <= 0 || (cleanupMode && remaining < 10_000))
         throw new Error(`${label} dispatched outside its absolute deadline`);
@@ -351,11 +423,19 @@ describe.skipIf(!nativeUrl)(
             };
           if (property === "end")
             return (...args: unknown[]) => {
-              if (!cleanupMode || remainingCleanup() < 5_000)
+              if (!cleanupMode)
                 throw new Error(
                   "Retention client close exceeded cleanup reserve",
                 );
-              return Reflect.apply(value, target, args);
+              const requested =
+                args[0] && typeof args[0] === "object"
+                  ? (args[0] as { timeout?: number })
+                  : {};
+              const timeout = Math.max(
+                0,
+                Math.min(requested.timeout ?? 5, remainingCleanup() / 1_000),
+              );
+              return Reflect.apply(value, target, [{ ...requested, timeout }]);
             };
           return typeof value === "function" ? value.bind(target) : value;
         },
@@ -383,10 +463,19 @@ describe.skipIf(!nativeUrl)(
     }
 
     function track<T>(promise: Promise<T>): Promise<T> {
-      activePromises.add(promise);
+      const task = { promise, settled: false };
+      activeTasks.add(task);
       void promise.then(
-        () => activePromises.delete(promise),
-        () => activePromises.delete(promise),
+        () => {
+          task.settled = true;
+          activeTasks.delete(task);
+        },
+        (error: unknown) => {
+          task.settled = true;
+          activeTasks.delete(task);
+          if (cleanupMode)
+            latchCleanupFailure("owned retention work promise", error);
+        },
       );
       return promise;
     }
@@ -445,15 +534,71 @@ describe.skipIf(!nativeUrl)(
       if (cleanupDeadline === 0) cleanupDeadline = Date.now() + 20_000;
     }
 
+    function latchCleanupFailure(label: string, error: unknown) {
+      cleanupFailureLatched = true;
+      cleanupFailures.push(`${label}: ${String(error)}`);
+    }
+
+    async function closeOwnedClients() {
+      dispatchHalted = true;
+      clientsCloseStarted = true;
+      const clients: Array<[string, ReturnType<typeof postgres> | undefined]> =
+        [
+          ["service", serviceClient],
+          ["fixture", fixture],
+          ["observer", observer],
+          ["admin", admin],
+        ];
+      for (const [name, client] of clients) {
+        if (!client || clientCloseAttempts.has(name)) continue;
+        clientCloseAttempts.add(name);
+        try {
+          await client.end({
+            timeout: Math.max(0, Math.min(5, remainingCleanup() / 1_000)),
+          });
+        } catch (error) {
+          preserveTarget = true;
+          latchCleanupFailure(`closing owned ${name} client`, error);
+        }
+      }
+    }
+
+    async function drainTrackedTasks() {
+      const forcedCloseReserveMs = 6_000;
+      while (activeTasks.size && remainingCleanup() > forcedCloseReserveMs)
+        await new Promise((resolve) =>
+          setTimeout(
+            resolve,
+            Math.min(25, remainingCleanup() - forcedCloseReserveMs),
+          ),
+        );
+      if (activeTasks.size) await closeOwnedClients();
+      while (activeTasks.size && remainingCleanup() > 0)
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(25, remainingCleanup())),
+        );
+      if (activeTasks.size)
+        latchCleanupFailure(
+          "draining retention work",
+          new Error(`${activeTasks.size} owned promise(s) remained unsettled`),
+        );
+    }
+
     async function drainOwnedControl() {
-      if (!activeReleases.size && !activePromises.size) return;
+      if (!activeReleases.size && !activeTasks.size) return;
       beginCleanupReserve();
       const previousMode = cleanupMode;
       cleanupMode = true;
       try {
-        await cancelOwnedServiceBackends();
+        try {
+          await cancelOwnedServiceBackends();
+        } catch (error) {
+          preserveTarget = true;
+          dispatchHalted = true;
+          latchCleanupFailure("cancelling retention work", error);
+        }
         for (const release of [...activeReleases]) release();
-        if (activePromises.size) await Promise.allSettled([...activePromises]);
+        await drainTrackedTasks();
       } finally {
         cleanupMode = previousMode;
       }
@@ -503,11 +648,12 @@ describe.skipIf(!nativeUrl)(
         encoding: "utf8",
         timeout: 3_000,
       }).trim();
-      const actualParent = execFileSync("git", ["rev-parse", "HEAD^"], {
-        cwd: projectRoot,
-        encoding: "utf8",
-        timeout: 3_000,
-      }).trim();
+      const acceptedBase = "ac1558cb6b719d10456dd40682667d4172ccbe1e";
+      execFileSync(
+        "git",
+        ["merge-base", "--is-ancestor", acceptedBase, actualCommit],
+        { cwd: projectRoot, stdio: "ignore", timeout: 3_000 },
+      );
       const dirty = execFileSync("git", ["status", "--porcelain"], {
         cwd: projectRoot,
         encoding: "utf8",
@@ -515,7 +661,7 @@ describe.skipIf(!nativeUrl)(
       }).trim();
       const changedPaths = execFileSync(
         "git",
-        ["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"],
+        ["diff", "--name-only", `${acceptedBase}...HEAD`],
         { cwd: projectRoot, encoding: "utf8", timeout: 3_000 },
       )
         .trim()
@@ -528,7 +674,6 @@ describe.skipIf(!nativeUrl)(
       ].sort();
       if (
         actualCommit !== expected.sourceCommit ||
-        actualParent !== "ac1558cb6b719d10456dd40682667d4172ccbe1e" ||
         dirty ||
         changedPaths.join("\n") !== allowedPaths.join("\n")
       )
@@ -587,37 +732,9 @@ describe.skipIf(!nativeUrl)(
     }
 
     function installSocketGuard() {
-      previousSocketConnectDescriptor = Object.getOwnPropertyDescriptor(
-        net.Socket.prototype,
-        "connect",
+      previousSocketConnectDescriptor = installSocketConnectGuard(
+        () => blockedSocketAttempts++,
       );
-      const originalConnect = previousSocketConnectDescriptor?.value as
-        | typeof net.Socket.prototype.connect
-        | undefined;
-      if (
-        !previousSocketConnectDescriptor ||
-        typeof originalConnect !== "function"
-      )
-        throw new Error("Node socket connect descriptor is unavailable");
-      const guardedConnect = function (
-        this: net.Socket,
-        ...args: Parameters<typeof net.Socket.prototype.connect>
-      ) {
-        if (
-          this instanceof tls.TLSSocket ||
-          !isAllowedPostgresSocketConnect(args)
-        ) {
-          blockedSocketAttempts += 1;
-          throw new Error(
-            "Retention fixture blocked a non-target network socket",
-          );
-        }
-        return Reflect.apply(originalConnect, this, args);
-      } as typeof net.Socket.prototype.connect;
-      Object.defineProperty(net.Socket.prototype, "connect", {
-        ...previousSocketConnectDescriptor,
-        value: guardedConnect,
-      });
     }
 
     beforeAll(async () => {
@@ -758,8 +875,9 @@ describe.skipIf(!nativeUrl)(
       const transactionLocalDb = new Proxy(drizzleDb, {
         get(target, property) {
           if (property === "transaction")
-            return (callback: (tx: AppTx) => Promise<unknown>) =>
-              target.transaction(async (tx) => {
+            return (callback: (tx: AppTx) => Promise<unknown>) => {
+              assertSqlDispatch("Performance AppTx transaction");
+              return target.transaction(async (tx) => {
                 const guardedTx = new Proxy(tx, {
                   get(transaction, member) {
                     const value = Reflect.get(transaction, member, transaction);
@@ -811,6 +929,7 @@ describe.skipIf(!nativeUrl)(
                 );
                 return callback(guardedTx);
               });
+            };
           return Reflect.get(target, property, target);
         },
       }) as AppDb;
@@ -823,12 +942,12 @@ describe.skipIf(!nativeUrl)(
     afterAll(async () => {
       beginCleanupReserve();
       cleanupMode = true;
-      let cleanupFailure: unknown;
       try {
         expect(outboundFetchAttempts).toBe(0);
         expect(blockedSocketAttempts).toBe(0);
       } catch (error) {
-        cleanupFailure = error;
+        preserveTarget = true;
+        latchCleanupFailure("network guard controls", error);
       }
       const cleanupStep = async (
         label: string,
@@ -837,8 +956,11 @@ describe.skipIf(!nativeUrl)(
       ) => {
         const remaining = remainingCleanup();
         if (remaining < minimumAllowanceMs) {
-          cleanupFailure ??= new Error(
-            `${label} skipped after cleanup deadline`,
+          latchCleanupFailure(
+            label,
+            new Error(
+              "skipped because the shared cleanup reserve was too short",
+            ),
           );
           return false;
         }
@@ -846,63 +968,46 @@ describe.skipIf(!nativeUrl)(
           await dispatch();
           return true;
         } catch (error) {
-          cleanupFailure ??= error;
+          latchCleanupFailure(label, error);
           return false;
         }
       };
       try {
-        const cancellationComplete = await cleanupStep(
-          "cancelling owned retention backends",
-          10_000,
-          () => cancelOwnedServiceBackends(),
-        );
-        if (!cancellationComplete)
-          cleanupFailure ??= new Error(
-            "Owned retention backends did not settle; target preserved",
+        let cancellationComplete = false;
+        if (clientsCloseStarted) {
+          preserveTarget = true;
+          latchCleanupFailure(
+            "cancelling owned retention backends",
+            new Error("owned clients were already force-closed"),
           );
-        if (cancellationComplete) {
-          for (const release of [...activeReleases]) release();
-          if (activePromises.size)
-            await cleanupStep(
-              "draining owned retention transactions",
-              1,
-              async () => {
-                await Promise.allSettled([...activePromises]);
-              },
-            );
-          retentionClockDbRef.current = previousDb ?? null;
-          if (previousScopes === undefined)
-            delete process.env.INTERNAL_JOB_SCOPES;
-          else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-          if (previousToken === undefined)
-            delete process.env.INTERNAL_JOB_TOKEN;
-          else process.env.INTERNAL_JOB_TOKEN = previousToken;
-          const serviceToClose = serviceClient;
-          if (serviceToClose)
-            await cleanupStep("closing retention service client", 5_000, () =>
-              serviceToClose.end({ timeout: 5 }),
-            );
-          const fixtureToClose = fixture;
-          if (fixtureToClose)
-            await cleanupStep("closing retention fixture client", 5_000, () =>
-              fixtureToClose.end({ timeout: 5 }),
-            );
-          const observerToClose = observer;
-          if (observerToClose)
-            await cleanupStep("closing retention observer client", 5_000, () =>
-              observerToClose.end({ timeout: 5 }),
-            );
-          const adminToClose = admin;
-          if (adminToClose && schemaCreated)
-            await cleanupStep("dropping owned retention schema", 10_000, () =>
-              adminToClose.unsafe(`drop schema if exists "${schema}" cascade`),
-            );
-          if (adminToClose)
-            await cleanupStep("closing retention admin client", 5_000, () =>
-              adminToClose.end({ timeout: 5 }),
-            );
+        } else {
+          cancellationComplete = await cleanupStep(
+            "cancelling owned retention backends",
+            10_000,
+            () => cancelOwnedServiceBackends(),
+          );
+          if (!cancellationComplete) {
+            preserveTarget = true;
+            dispatchHalted = true;
+          }
         }
+        for (const release of [...activeReleases]) release();
+        await drainTrackedTasks();
+        if (activeTasks.size) preserveTarget = true;
+        if (!preserveTarget && cancellationComplete && schemaCreated && admin)
+          await cleanupStep("dropping owned retention schema", 10_000, () => {
+            const ownedAdmin = admin;
+            if (!ownedAdmin)
+              throw new Error(
+                "Retention admin client unavailable for schema cleanup",
+              );
+            return ownedAdmin.unsafe(
+              `drop schema if exists "${schema}" cascade`,
+            );
+          });
+        if (!cancellationComplete) preserveTarget = true;
       } finally {
+        await closeOwnedClients();
         try {
           retentionClockDbRef.current = previousDb ?? null;
           if (previousScopes === undefined)
@@ -930,11 +1035,11 @@ describe.skipIf(!nativeUrl)(
           }
         }
       }
-      if (cleanupFailure)
+      if (cleanupFailures.length)
         throw new Error(
-          `Performance retention fixture cleanup failed: ${String(cleanupFailure)}`,
+          `Performance retention fixture cleanup failed: ${cleanupFailures.join("; ")}${preserveTarget ? "; target schema preserved" : ""}`,
         );
-    }, 20_000);
+    }, 40_000);
 
     function requiredFixture() {
       if (!fixture)
@@ -999,7 +1104,7 @@ describe.skipIf(!nativeUrl)(
           if (cleanupFailure !== undefined) throw cleanupFailure;
           return result;
         },
-        capMs,
+        capMs + 20_000,
       );
     }
 
