@@ -17,7 +17,16 @@
       "handoff_file_present": true,
       "audit_report": "docs/slowlane/recovery/audit-identity-brand-creative.md",
       "admission": "Reviewed existing runtime candidate; additive APIs remain blocked draft",
-      "remaining_blockers": "New service/audit APIs exist only in preserved draft tree; syntax HOLD and tests unrun. Current combined real-Clerk gate pending."
+      "remaining_blockers": "New service/audit APIs exist only in preserved draft tree; syntax HOLD and tests unrun. Current combined real-Clerk gate pending.",
+      "execution_probe": {
+        "result": "unavailable",
+        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "runtime_status_tool": "not exposed",
+        "task_usage_tool": "not exposed",
+        "implementation_go": false,
+        "active_domain_writers": 0,
+        "disposition": "Remain at verified published handoff; no branch or code mutation."
+      }
     },
     {
       "domain": "brand",
@@ -34,7 +43,16 @@
       "handoff_file_present": true,
       "audit_report": "docs/slowlane/recovery/audit-identity-brand-creative.md",
       "admission": "Reviewed existing runtime candidate; integration gates remain",
-      "remaining_blockers": "Past-ad policy and Creative-owned attach/classify/detach workflow unresolved; latest native binding rerun pending."
+      "remaining_blockers": "Past-ad policy and Creative-owned attach/classify/detach workflow unresolved; latest native binding rerun pending.",
+      "execution_probe": {
+        "result": "unavailable",
+        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "runtime_status_tool": "not exposed",
+        "task_usage_tool": "not exposed",
+        "implementation_go": false,
+        "active_domain_writers": 0,
+        "disposition": "Remain at verified published handoff; no branch or code mutation."
+      }
     },
     {
       "domain": "intelligence",
@@ -51,7 +69,16 @@
       "handoff_file_present": true,
       "audit_report": "docs/slowlane/recovery/audit-intelligence-planning-performance.md",
       "admission": "BLOCKED published draft; do not integrate",
-      "remaining_blockers": "Malformed duplicated SQL migration and terminal/metering findings remain."
+      "remaining_blockers": "Malformed duplicated SQL migration and terminal/metering findings remain.",
+      "execution_probe": {
+        "result": "unavailable",
+        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "runtime_status_tool": "not exposed",
+        "task_usage_tool": "not exposed",
+        "implementation_go": false,
+        "active_domain_writers": 0,
+        "disposition": "Remain at verified published handoff; no branch or code mutation."
+      }
     },
     {
       "domain": "planning",
@@ -68,7 +95,16 @@
       "handoff_file_present": true,
       "audit_report": "docs/slowlane/recovery/audit-intelligence-planning-performance.md",
       "admission": "Narrow reviewed delta eligible for controlled test queue",
-      "remaining_blockers": "Latest runtime tests unrun; preserve scope of D5 source approval and run root combined/native tests."
+      "remaining_blockers": "Latest runtime tests unrun; preserve scope of D5 source approval and run root combined/native tests.",
+      "execution_probe": {
+        "result": "unavailable",
+        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "runtime_status_tool": "not exposed",
+        "task_usage_tool": "not exposed",
+        "implementation_go": false,
+        "active_domain_writers": 0,
+        "disposition": "Remain at verified published handoff; no branch or code mutation."
+      }
     },
     {
       "domain": "creative",
@@ -85,7 +121,16 @@
       "handoff_file_present": true,
       "audit_report": "docs/slowlane/recovery/audit-identity-brand-creative.md",
       "admission": "BLOCKED broad runtime and recovered staging drafts",
-      "remaining_blockers": "No final broad approval; latest binding and distribution objects unreviewed, committed-quota/deadline findings remain."
+      "remaining_blockers": "No final broad approval; latest binding and distribution objects unreviewed, committed-quota/deadline findings remain.",
+      "execution_probe": {
+        "result": "unavailable",
+        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "runtime_status_tool": "not exposed",
+        "task_usage_tool": "not exposed",
+        "implementation_go": false,
+        "active_domain_writers": 0,
+        "disposition": "Remain at verified published handoff; no branch or code mutation."
+      }
     },
     {
       "domain": "publishing",
@@ -102,7 +147,16 @@
       "handoff_file_present": true,
       "audit_report": "docs/slowlane/recovery/audit-provider-payment-domains.md",
       "admission": "Published runtime incomplete; only local callback slice eligible",
-      "remaining_blockers": "Durable publication/scheduling/credential/media work remains; local 0013 owner-evidence draft unreviewed."
+      "remaining_blockers": "Durable publication/scheduling/credential/media work remains; local 0013 owner-evidence draft unreviewed.",
+      "execution_probe": {
+        "result": "unavailable",
+        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "runtime_status_tool": "not exposed",
+        "task_usage_tool": "not exposed",
+        "implementation_go": false,
+        "active_domain_writers": 0,
+        "disposition": "Remain at verified published handoff; no branch or code mutation."
+      }
     },
     {
       "domain": "advertising",
@@ -119,7 +173,16 @@
       "handoff_file_present": true,
       "audit_report": "docs/slowlane/recovery/audit-provider-payment-domains.md",
       "admission": "BLOCKED latest source pending independent review",
-      "remaining_blockers": "Latest 4c source is newer than partial approval; terminal reconciliation/credential bindings and tests remain."
+      "remaining_blockers": "Latest 4c source is newer than partial approval; terminal reconciliation/credential bindings and tests remain.",
+      "execution_probe": {
+        "result": "unavailable",
+        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "runtime_status_tool": "not exposed",
+        "task_usage_tool": "not exposed",
+        "implementation_go": false,
+        "active_domain_writers": 0,
+        "disposition": "Remain at verified published handoff; no branch or code mutation."
+      }
     },
     {
       "domain": "performance",
@@ -136,7 +199,16 @@
       "handoff_file_present": true,
       "audit_report": "docs/slowlane/recovery/audit-intelligence-planning-performance.md",
       "admission": "BLOCKED partial implementation",
-      "remaining_blockers": "Current binding comparison includes state not in strict credential binding; fixtures and authority consumer alignment incomplete."
+      "remaining_blockers": "Current binding comparison includes state not in strict credential binding; fixtures and authority consumer alignment incomplete.",
+      "execution_probe": {
+        "result": "unavailable",
+        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "runtime_status_tool": "not exposed",
+        "task_usage_tool": "not exposed",
+        "implementation_go": false,
+        "active_domain_writers": 0,
+        "disposition": "Remain at verified published handoff; no branch or code mutation."
+      }
     },
     {
       "domain": "billing",
@@ -153,7 +225,16 @@
       "handoff_file_present": true,
       "audit_report": "docs/slowlane/recovery/audit-provider-payment-domains.md",
       "admission": "Reviewed local producer deltas eligible; domain incomplete",
-      "remaining_blockers": "Default purchase_capture outbox instance still lacks supplier verifier; 0012 DDL execution pending."
+      "remaining_blockers": "Default purchase_capture outbox instance still lacks supplier verifier; 0012 DDL execution pending.",
+      "execution_probe": {
+        "result": "unavailable",
+        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "runtime_status_tool": "not exposed",
+        "task_usage_tool": "not exposed",
+        "implementation_go": false,
+        "active_domain_writers": 0,
+        "disposition": "Remain at verified published handoff; no branch or code mutation."
+      }
     },
     {
       "domain": "provisioning",
@@ -170,7 +251,16 @@
       "handoff_file_present": true,
       "audit_report": "docs/slowlane/recovery/audit-provider-payment-domains.md",
       "admission": "Capture slice reviewed; new-order admission incomplete",
-      "remaining_blockers": "Configured capture verifier exists, but atomic new-order admission is still unavailable in published consumer; actual new Billing port needs binding."
+      "remaining_blockers": "Configured capture verifier exists, but atomic new-order admission is still unavailable in published consumer; actual new Billing port needs binding.",
+      "execution_probe": {
+        "result": "unavailable",
+        "evidence": "Harmless pwd or git status rejected before execution: No usable execution environment is available.",
+        "runtime_status_tool": "not exposed",
+        "task_usage_tool": "not exposed",
+        "implementation_go": false,
+        "active_domain_writers": 0,
+        "disposition": "Remain at verified published handoff; no branch or code mutation."
+      }
     }
   ],
   "recovery_objects": [
@@ -196,5 +286,6 @@
   "audited_utc": "2026-10-26T02:37:38.278945+00:00",
   "all_ten_handoffs_accounted_for": true,
   "all_domains_complete": false,
-  "archives_or_deletions_performed": false
+  "archives_or_deletions_performed": false,
+  "last_environment_check_utc": "2026-10-26 04:21:31 UTC"
 }
