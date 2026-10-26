@@ -462,6 +462,30 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			return { orderId: localOrder, workspaceId: localWorkspace, operationId, eventId, topic };
 		}
 
+		async function deferIntentionalFixtureRetry(job: {
+			id: string;
+			eventId: string;
+			workspaceId: string;
+			orderId: string;
+			operationId: string;
+		}, label: string): Promise<void> {
+			// Test isolation only: preserve the genuine accepted/unknown state, but keep this exact valid retry out of later claimNext cases.
+			const [deferred] = await currentClient()`
+				update provisioning_outbox as o
+				set next_attempt_at=now()+interval '1 hour'
+				from provisioning_operations as op
+				where o.id=${job.id} and o.event_id=${job.eventId}
+					and o.workspace_id=${job.workspaceId} and o.order_id=${job.orderId}
+					and o.topic='provisioning.supplier.lookup' and o.status='pending'
+					and o.next_attempt_at is not null
+					and op.operation_id=${job.operationId} and op.workspace_id=o.workspace_id
+					and op.order_id=o.order_id and op.dispatch_status='unknown'
+				returning o.id
+			`;
+			if (deferred?.id !== job.id)
+				throw new Error(`Could not isolate the exact intentional nonterminal fixture retry: ${label}`);
+		}
+
 		async function seedOutboxPointingAt(input: {
 			localOrderId: string;
 			localWorkspaceId?: string;
@@ -715,6 +739,10 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 				externalReference: "native-supplier-reference",
 				sourceVersion: "10",
 			});
+			const [retryOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, submit.id));
+			const [retryOperation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, submit.operationId));
+			expect(retryOutbox).toMatchObject({ id: submit.id, eventId: submit.eventId, orderId: submit.orderId, workspaceId: submit.workspaceId, topic: "provisioning.supplier.lookup", status: "pending" });
+			expect(retryOperation?.dispatchStatus).toBe("unknown");
 			const after = await currentDb().select().from(provisioningOutbox).where(inArray(provisioningOutbox.eventId, invalidOutboxes));
 			expect(after).toEqual(before);
 			expect(await currentDb().select().from(provisioningOperations).where(inArray(provisioningOperations.operationId, foreignOperationIds))).toEqual(beforeForeignOperations);
@@ -723,6 +751,7 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const recreated = await createRunner();
 			await expect(recreated.claimNext({ workerId: "ordinary-native-worker-2", leaseMilliseconds: 30_000 })).resolves.toBeNull();
 			expect(outbound).not.toHaveBeenCalled();
+			await deferIntentionalFixtureRetry(submit, "invalid-prefix progress accepted supplier result");
 		});
 
 		it("revalidates an Order tuple changed by a separately observed fixture lock race", async () => {
@@ -872,6 +901,11 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 					externalReference: "restored-owner-supplier-reference",
 					sourceVersion: "10",
 				});
+				const [retryOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, submit.id));
+				const [retryOperation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, submit.operationId));
+				expect(retryOutbox).toMatchObject({ id: submit.id, eventId: submit.eventId, orderId: submit.orderId, workspaceId: submit.workspaceId, topic: "provisioning.supplier.lookup", status: "pending" });
+				expect(retryOperation?.dispatchStatus).toBe("unknown");
+				await deferIntentionalFixtureRetry(submit, "restored Identity owner accepted supplier result");
 			}
 		}, 30_000);
 
@@ -1202,7 +1236,12 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			const [quarantined] = await currentDb().select().from(provisioningEvents).where(eq(provisioningEvents.eventId, `${tuple.operationId}:12`));
 			expect(quarantined?.operationId).toBe(tuple.operationId);
 			expect(quarantined?.processingStatus).toBe("quarantined");
+			const [retryOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, conflict.id));
+			const [retryOperation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, conflict.operationId));
+			expect(retryOutbox).toMatchObject({ id: conflict.id, eventId: conflict.eventId, orderId: conflict.orderId, workspaceId: conflict.workspaceId, topic: "provisioning.supplier.lookup", status: "pending" });
+			expect(retryOperation?.dispatchStatus).toBe("unknown");
 			expect(outbound).not.toHaveBeenCalled();
+			await deferIntentionalFixtureRetry(conflict, "supplier digest conflict quarantine retry");
 		});
 
 		it("claims and finishes at MAX-1 while leaving every unincrementable MAX counter unchanged", async () => {
@@ -1242,6 +1281,11 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeServerCidr || !nativeServerPo
 			expect(finished?.dispatchStatus).toBe("confirmed");
 			expect(await currentDb().select().from(provisioningOutbox).where(inArray(provisioningOutbox.eventId, invalid.map((tuple) => tuple.eventId)))).toEqual(invalidOutboxBefore);
 			expect(await currentDb().select().from(provisioningOperations).where(inArray(provisioningOperations.operationId, invalid.map((tuple) => tuple.operationId)))).toEqual(invalidOperationsBefore);
+			const [retryOutbox] = await currentDb().select().from(provisioningOutbox).where(eq(provisioningOutbox.id, submit.id));
+			const [retryOperation] = await currentDb().select().from(provisioningOperations).where(eq(provisioningOperations.operationId, submit.operationId));
+			expect(retryOutbox).toMatchObject({ id: submit.id, eventId: submit.eventId, orderId: submit.orderId, workspaceId: submit.workspaceId, topic: "provisioning.supplier.lookup", status: "pending" });
+			expect(retryOperation?.dispatchStatus).toBe("unknown");
+			await deferIntentionalFixtureRetry(submit, "MAX-1 boundary accepted supplier result");
 		});
 
 		it.each([
