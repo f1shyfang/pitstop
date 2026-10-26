@@ -114,6 +114,10 @@ async function readShape(
   const constraints = await query(
     `SELECT c.relname AS table_name, con.conname AS name, con.contype AS kind,
             pg_get_constraintdef(con.oid, true) AS definition,
+            ARRAY(SELECT a.attname
+                    FROM unnest(con.conkey) WITH ORDINALITY k(attnum, ordinality)
+                    JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
+                   ORDER BY k.ordinality) AS columns,
             con.condeferrable AS deferrable, con.condeferred AS initially_deferred,
             con.convalidated AS validated, con.conislocal AS is_local,
             con.coninhcount AS inheritance_count
@@ -230,7 +234,7 @@ function validateOriginalShape(
       ordinal: 3,
       name: "created_at",
       type: "bigint",
-      not_null: true,
+      not_null: false,
       default_expr: null,
       identity_kind: "",
       generated_kind: "",
@@ -250,12 +254,58 @@ function validateOriginalShape(
   const constraints = shape.constraints.filter(
     (row) => row.table_name === "__drizzle_migrations",
   );
+  const notNullConstraints = constraints
+    .filter((row) => row.kind === "n")
+    .map((row) => ({
+      name: row.name,
+      columns: row.columns,
+      definition: row.definition,
+      deferrable: row.deferrable,
+      initially_deferred: row.initially_deferred,
+      validated: row.validated,
+      is_local: row.is_local,
+      inheritance_count: row.inheritance_count,
+    }))
+    .sort((left, right) => String(left.name).localeCompare(String(right.name)));
+  const expectedNotNullConstraints = [
+    {
+      name: "__drizzle_migrations_hash_not_null",
+      columns: ["hash"],
+      definition: "NOT NULL hash",
+      deferrable: false,
+      initially_deferred: false,
+      validated: true,
+      is_local: true,
+      inheritance_count: 0,
+    },
+    {
+      name: "__drizzle_migrations_id_not_null",
+      columns: ["id"],
+      definition: "NOT NULL id",
+      deferrable: false,
+      initially_deferred: false,
+      validated: true,
+      is_local: true,
+      inheritance_count: 0,
+    },
+  ];
+  if (stableJson(notNullConstraints) !== stableJson(expectedNotNullConstraints))
+    fail("Drizzle migration automatic NOT NULL constraint set differs");
+  const keyAndCheckConstraints = constraints.filter((row) => row.kind !== "n");
+  const primaryKeyColumns = keyAndCheckConstraints[0]?.columns;
   if (
-    constraints.length !== 1 ||
-    constraints[0].name !== "__drizzle_migrations_pkey" ||
-    constraints[0].kind !== "p" ||
-    constraints[0].definition !== "PRIMARY KEY (id)" ||
-    constraints[0].validated !== true
+    keyAndCheckConstraints.length !== 1 ||
+    keyAndCheckConstraints[0].name !== "__drizzle_migrations_pkey" ||
+    keyAndCheckConstraints[0].kind !== "p" ||
+    keyAndCheckConstraints[0].definition !== "PRIMARY KEY (id)" ||
+    !Array.isArray(primaryKeyColumns) ||
+    primaryKeyColumns.length !== 1 ||
+    primaryKeyColumns[0] !== "id" ||
+    keyAndCheckConstraints[0].validated !== true ||
+    keyAndCheckConstraints[0].deferrable !== false ||
+    keyAndCheckConstraints[0].initially_deferred !== false ||
+    keyAndCheckConstraints[0].is_local !== true ||
+    keyAndCheckConstraints[0].inheritance_count !== 0
   )
     fail("Drizzle migration primary key definition differs");
   return true;
@@ -304,13 +354,16 @@ export function createCanonicalLedgerReaders(
         const id: string | number = Number.isSafeInteger(asNumber)
           ? asNumber
           : idText;
+        const createdAt = bigintText(
+          row.created_at,
+          `original ledger created_at ${index}`,
+        );
+        if (createdAt === null)
+          fail(`original Drizzle ledger created_at ${index} is NULL`);
         return {
           id,
           hash: stringValue(row.hash, `original ledger hash ${index}`),
-          createdAt: bigintText(
-            row.created_at,
-            `original ledger created_at ${index}`,
-          ),
+          createdAt,
         };
       });
       const identities = new Set(
