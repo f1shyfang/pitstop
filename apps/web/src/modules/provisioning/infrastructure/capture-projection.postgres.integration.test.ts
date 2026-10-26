@@ -209,6 +209,8 @@ const native = describe.skipIf(!connectionString)(
       const orderId = randomUUID();
       const supplierOperationId = randomUUID();
       const unresolvedOperationId = randomUUID();
+      const currentOwnerOrderId = randomUUID();
+      const currentOwnerLookupOperationId = randomUUID();
       const supplierEvidenceId = randomUUID();
       const handoffOperationId = randomUUID();
       const supplierEvidenceRef = `delivery-${randomUUID()}`;
@@ -234,6 +236,18 @@ const native = describe.skipIf(!connectionString)(
           const url = new URL(String(input));
           const method = init?.method ?? "GET";
           requestLog.push({ method, path: url.pathname });
+          if (
+            url.origin === "https://supplier.invalid" &&
+            method === "GET" &&
+            url.pathname ===
+              `/v1/provisioning/operations/${currentOwnerLookupOperationId}`
+          )
+            return Response.json({
+              operationId: currentOwnerLookupOperationId,
+              status: "pending",
+              externalReference: `current-owner-order-${currentOwnerOrderId}`,
+              sourceVersion: "1",
+            });
           if (url.origin !== "https://api.stripe.com")
             throw new Error(`Unexpected external request to ${url.origin}`);
           if (
@@ -1753,7 +1767,9 @@ const native = describe.skipIf(!connectionString)(
         `;
         await resetLookupForTest();
         const collisionOutboxKey = `projection-unit-collision-${randomUUID()}`;
-        const collisionEventId = `${supplierOperationId}:2`;
+        const collisionOrderId = randomUUID();
+        const collisionSupplierOperationId = randomUUID();
+        const collisionEventId = `${collisionSupplierOperationId}:1`;
         const [originUnit] = await observerDb<{ id: string }[]>`
           select id from provisioning_units
           where origin_workspace_id=${workspaceId} and origin_order_id=${orderId}
@@ -1761,17 +1777,31 @@ const native = describe.skipIf(!connectionString)(
         if (!originUnit)
           throw new Error("Collision writer requires the real origin unit.");
         await observerDb`
-          update provisioning_operations set dispatch_status='confirmed',
-            external_reference=${`supplier-order-${orderId}`},
-            lease_owner=null,lease_until=null
-          where operation_id=${supplierOperationId}
+          insert into provisioning_orders
+            (id,workspace_id,creator_actor_id,offer_id,offer_version,
+              quote_price_minor,currency,quote_snapshot,billing_authorization_ref,
+              billing_authorization_expires_at,fulfillment_state,payment_state,
+              recovery_state,version)
+          select ${collisionOrderId},workspace_id,creator_actor_id,offer_id,
+            offer_version,quote_price_minor,currency,quote_snapshot,null,null,
+            fulfillment_state,payment_state,'clear',1
+          from provisioning_orders where id=${orderId}
+        `;
+        await observerDb`
+          insert into provisioning_operations
+            (workspace_id,order_id,kind,operation_id,provider_namespace,
+              request_hash,external_reference,dispatch_status)
+          values(${workspaceId},${collisionOrderId},'submit',
+            ${collisionSupplierOperationId},'supplier',
+            ${`supplier:${collisionOrderId}`},
+            ${`supplier-order-${collisionOrderId}`},'confirmed')
         `;
         await observerDb`
           insert into provisioning_outbox
             (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
-          values(${workspaceId},${orderId},'provisioning.supplier.lookup',
+          values(${workspaceId},${collisionOrderId},'provisioning.supplier.lookup',
             ${collisionOutboxKey},
-            ${JSON.stringify({ operationId: supplierOperationId })}::jsonb,
+            ${observerDb.json({ operationId: collisionSupplierOperationId })}::jsonb,
             'pending',clock_timestamp()-interval '1 second')
         `;
         const collisionJob = await runnerStore.claimNext({
@@ -1780,7 +1810,7 @@ const native = describe.skipIf(!connectionString)(
         });
         expect(collisionJob).toMatchObject({
           kind: "supplier.lookup",
-          operationId: supplierOperationId,
+          operationId: collisionSupplierOperationId,
         });
         if (collisionJob?.kind !== "supplier.lookup")
           throw new Error(
@@ -1827,11 +1857,11 @@ const native = describe.skipIf(!connectionString)(
         await collisionLockReached;
         const collisionWriter = runnerStore
           .recordSupplierOutcome(collisionJob, {
-            operationId: supplierOperationId,
+            operationId: collisionSupplierOperationId,
             status: "delivered",
-            externalReference: `supplier-order-${orderId}`,
+            externalReference: `supplier-order-${collisionOrderId}`,
             evidenceRef: supplierEvidenceRef,
-            sourceVersion: "2",
+            sourceVersion: "1",
             unitId: `unit-${orderId}`,
             platform: "tiktok",
           })
@@ -1931,12 +1961,14 @@ const native = describe.skipIf(!connectionString)(
             version=version+1 where id=${orderId}
         `;
         await observerDb`
-          update provisioning_operations set dispatch_status='confirmed',
-            lease_owner=null,lease_until=null
-          where operation_id=${supplierOperationId}
+          delete from provisioning_outbox where idempotency_key=${collisionOutboxKey}
         `;
         await observerDb`
-          delete from provisioning_outbox where idempotency_key=${collisionOutboxKey}
+          delete from provisioning_operations
+          where operation_id=${collisionSupplierOperationId}
+        `;
+        await observerDb`
+          delete from provisioning_orders where id=${collisionOrderId}
         `;
         await resetLookupForTest();
         const [historicalRevision] = await observerDb<{ version: number }[]>`
@@ -1997,6 +2029,35 @@ const native = describe.skipIf(!connectionString)(
           values(${workspaceId},${deniedOrdinaryOrderId},'provisioning.supplier.lookup',
             ${deniedOrdinaryOutboxKey},
             ${JSON.stringify({ operationId: deniedOrdinaryOperationId })}::jsonb,
+            'pending',clock_timestamp()-interval '1 minute')
+        `;
+        const currentOwnerLookupKey = `current-owner-lookup-${randomUUID()}`;
+        await observerDb`
+          insert into provisioning_orders
+            (id,workspace_id,creator_actor_id,offer_id,offer_version,
+              quote_price_minor,currency,quote_snapshot,billing_authorization_ref,
+              billing_authorization_expires_at,fulfillment_state,payment_state,
+              recovery_state,version)
+          select ${currentOwnerOrderId},workspace_id,${newOwnerId},offer_id,
+            offer_version,quote_price_minor,currency,quote_snapshot,null,null,
+            fulfillment_state,payment_state,'clear',1
+          from provisioning_orders where id=${orderId}
+        `;
+        await observerDb`
+          insert into provisioning_operations
+            (workspace_id,order_id,kind,operation_id,provider_namespace,
+              request_hash,external_reference,dispatch_status)
+          values(${workspaceId},${currentOwnerOrderId},'submit',
+            ${currentOwnerLookupOperationId},'supplier',
+            ${`supplier:${currentOwnerOrderId}`},
+            ${`current-owner-order-${currentOwnerOrderId}`},'unknown')
+        `;
+        await observerDb`
+          insert into provisioning_outbox
+            (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
+          values(${workspaceId},${currentOwnerOrderId},'provisioning.supplier.lookup',
+            ${currentOwnerLookupKey},
+            ${observerDb.json({ operationId: currentOwnerLookupOperationId })}::jsonb,
             'pending',clock_timestamp()-interval '1 minute')
         `;
         const validQuote = {
@@ -2087,11 +2148,17 @@ const native = describe.skipIf(!connectionString)(
           { maxJobs: 2, leaseMilliseconds: 30_000 },
         );
         expect(projected).toEqual({
-          claimed: 1,
-          completed: 1,
+          claimed: 2,
+          completed: 2,
           unknown: 0,
           failed: 0,
         });
+        expect(requestLog.slice(beforeProjectionRequests)).toEqual([
+          {
+            method: "GET",
+            path: `/v1/provisioning/operations/${currentOwnerLookupOperationId}`,
+          },
+        ]);
         expect(
           await observerDb<
             {
@@ -2112,7 +2179,7 @@ const native = describe.skipIf(!connectionString)(
         await observerDb`
           delete from provisioning_orders where id=${invalidPrefixOrderId}
         `;
-        expect(requestLog).toHaveLength(beforeProjectionRequests);
+        expect(requestLog).toHaveLength(beforeProjectionRequests + 1);
         expect(mockFetch).toHaveBeenCalledTimes(requestLog.length);
         const [deniedOrdinaryOutbox] = await observerDb<
           { status: string; attempts: number; lease_owner: string | null }[]
@@ -2125,14 +2192,61 @@ const native = describe.skipIf(!connectionString)(
           attempts: 0,
           lease_owner: null,
         });
+        const [currentOwnerOutbox] = await observerDb<
+          {
+            status: string;
+            attempts: number;
+            lease_owner: string | null;
+            next_attempt_at: Date | null;
+            reconciliation_reason: string | null;
+          }[]
+        >`
+          select status,attempts,lease_owner,next_attempt_at,
+            payload->>'reconciliationReason' as reconciliation_reason
+          from provisioning_outbox where idempotency_key=${currentOwnerLookupKey}
+        `;
+        expect(currentOwnerOutbox).toMatchObject({
+          status: "pending",
+          attempts: 1,
+          lease_owner: null,
+          reconciliation_reason: "Supplier has not confirmed a terminal result",
+        });
+        expect(currentOwnerOutbox?.next_attempt_at?.getTime()).toBeGreaterThan(
+          Date.now(),
+        );
+        const [currentOwnerOperation] = await observerDb<
+          {
+            dispatch_status: string;
+            attempts: number;
+            lease_owner: string | null;
+          }[]
+        >`
+          select dispatch_status,attempts,lease_owner from provisioning_operations
+          where operation_id=${currentOwnerLookupOperationId}
+        `;
+        expect(currentOwnerOperation).toEqual({
+          dispatch_status: "unknown",
+          attempts: 1,
+          lease_owner: null,
+        });
         await observerDb`
           delete from provisioning_outbox where idempotency_key=${deniedOrdinaryOutboxKey}
+        `;
+        await observerDb`
+          delete from provisioning_outbox where idempotency_key=${currentOwnerLookupKey}
         `;
         await observerDb`
           delete from provisioning_operations where operation_id=${deniedOrdinaryOperationId}
         `;
         await observerDb`
+          delete from provisioning_operations
+          where operation_id=${currentOwnerLookupOperationId}
+        `;
+        await observerDb`
           delete from provisioning_orders where id=${deniedOrdinaryOrderId}
+        `;
+        await observerDb`
+          delete from provisioning_orders where id=${currentOwnerOrderId}
         `;
         const [orderState] = await observerDb<
           {
@@ -2231,9 +2345,15 @@ const native = describe.skipIf(!connectionString)(
           update provisioning_orders set payment_state='pending',version=version+1
           where id=${orderId}
         `;
+        const [auditBeforeLockGraph] = await observerDb<{ count: number }[]>`
+          select count(*)::integer as count from identity_audit_events
+          where action='provisioning.payment.capture_confirmed'
+            and target_id=${orderId}
+        `;
         const barrierClaim = await claimLookupForTest(
           "projection-full-lock-graph",
         );
+        let captureAuditCountAfterLockGraph = 0;
         const heldBarriers = new Map<
           string,
           { release: () => void; done: Promise<unknown> }
@@ -2308,7 +2428,10 @@ const native = describe.skipIf(!connectionString)(
             where action='provisioning.payment.capture_confirmed'
               and target_id=${orderId}
           `;
-          expect(barrierAudit?.count).toBe(3);
+          captureAuditCountAfterLockGraph = barrierAudit?.count ?? -1;
+          expect(captureAuditCountAfterLockGraph).toBe(
+            (auditBeforeLockGraph?.count ?? -1) + 1,
+          );
         } finally {
           for (const barrier of heldBarriers.values()) barrier.release();
           await Promise.all([...heldBarriers.values()].map(({ done }) => done));
@@ -2574,7 +2697,7 @@ const native = describe.skipIf(!connectionString)(
           where action='provisioning.payment.capture_confirmed'
             and target_id=${orderId}
         `;
-        expect(auditBeforeReplay?.count).toBe(3);
+        expect(auditBeforeReplay?.count).toBe(captureAuditCountAfterLockGraph);
         await observerDb`
           update provisioning_operations set dispatch_status='unknown',
             lease_owner=null,lease_until=null
