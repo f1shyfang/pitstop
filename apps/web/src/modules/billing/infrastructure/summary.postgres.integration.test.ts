@@ -294,10 +294,16 @@ describe.skipIf(!connectionString)(
           (select count(*)::int from identity_audit_events where action like 'billing.%') as audits,
           (select count(*)::int from billing_quotes) as quotes,
           (select count(*)::int from billing_operations) as operations,
+          (select count(*)::int from billing_allocations) as allocations,
+          (select count(*)::int from billing_ledger) as ledger,
+          (select count(*)::int from billing_credit_lots) as credit_lots,
+          (select coalesce(sum(available),0)::text from billing_credit_lots) as credit_available,
+          (select coalesce(sum(reserved),0)::text from billing_credit_lots) as credit_reserved,
           (select count(*)::int from billing_checkout_intents) as checkouts,
           (select count(*)::int from billing_provider_inbox) as provider_inbox,
           (select count(*)::int from billing_provider_outbox) as provider_outbox,
           (select count(*)::int from billing_purchase_payments) as payments,
+          (select count(*)::int from billing_purchase_effects) as purchase_effects,
           (select count(*)::int from billing_feedback) as feedback
       `;
       return row;
