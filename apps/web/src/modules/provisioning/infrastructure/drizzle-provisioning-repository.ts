@@ -932,16 +932,31 @@ export function createDrizzleProvisioningRunnerStore(
 									),
 								),
 						),
-						inArray(provisioningOutbox.topic, [
-							"provisioning.payment.reserve",
-							"provisioning.payment.lookup",
-							"provisioning.payment.cancel_or_refund",
-							"provisioning.payment.cancel_lookup",
-							"provisioning.payment.capture",
-							"provisioning.supplier.submit",
-							"provisioning.supplier.lookup",
-							"provisioning.supplier.cancel",
-						]),
+						exists(
+							db
+								.select({ id: provisioningOperations.id })
+								.from(provisioningOperations)
+								.innerJoin(
+									provisioningOrders,
+									and(
+										eq(provisioningOrders.id, provisioningOutbox.orderId),
+										eq(provisioningOrders.workspaceId, provisioningOutbox.workspaceId),
+									),
+								)
+								.where(
+									and(
+										eq(provisioningOperations.workspaceId, provisioningOrders.workspaceId),
+										eq(provisioningOperations.orderId, provisioningOrders.id),
+										eq(provisioningOperations.generation, 1),
+										lt(provisioningOperations.fenceVersion, maxPostgresInteger),
+										lt(provisioningOperations.attempts, maxPostgresInteger),
+										lt(provisioningOutbox.attempts, maxPostgresInteger),
+										ordinaryCandidateRoutePredicate(),
+										ordinaryCandidatePayloadPredicate(provisioningOutbox, provisioningOrders.id),
+										ordinaryMapPrerequisites(provisioningOutbox, provisioningOrders, provisioningOperations),
+									),
+								),
+						),
 					),
 				)
 				.orderBy(asc(provisioningOutbox.createdAt))
@@ -950,9 +965,9 @@ export function createDrizzleProvisioningRunnerStore(
 			for (const candidate of candidates) {
 				const payload = candidate.payload;
 				const operationId =
-					typeof payload.operationId === "string" ? payload.operationId : null;
+					payloadOperationId(payload);
 				const orderId = candidate.orderId;
-				if (!orderId || !operationId) continue;
+				if (!orderId || !operationId || !isUuidText(candidate.workspaceId)) continue;
 				const [candidateOrder] = await db
 					.select({ creatorActorId: provisioningOrders.creatorActorId })
 					.from(provisioningOrders)
@@ -979,28 +994,86 @@ export function createDrizzleProvisioningRunnerStore(
 									and(
 										eq(provisioningOrders.id, orderId),
 										eq(provisioningOrders.workspaceId, candidate.workspaceId),
+									eq(provisioningOrders.creatorActorId, candidateOrder.creatorActorId),
 									),
 								)
 								.for("update")
 								.limit(1);
+							if (!order) return null;
+							const [discoveredOutbox] = await tx
+								.select()
+								.from(provisioningOutbox)
+								.where(
+									and(
+										eq(provisioningOutbox.id, candidate.id),
+										eq(provisioningOutbox.workspaceId, order.workspaceId),
+										eq(provisioningOutbox.orderId, order.id),
+									),
+								)
+								.limit(1);
+							if (
+								!discoveredOutbox ||
+								!sameOutboxIdentity(candidate, discoveredOutbox) ||
+								payloadOperationId(discoveredOutbox.payload) !== operationId
+							)
+								return null;
+							const [discoveredOperation] = await tx
+								.select()
+								.from(provisioningOperations)
+								.where(
+									and(
+										eq(provisioningOperations.operationId, operationId),
+										eq(provisioningOperations.workspaceId, order.workspaceId),
+										eq(provisioningOperations.orderId, order.id),
+									),
+								)
+								.limit(1);
+							if (
+								!discoveredOperation ||
+								!isValidOrdinaryTuple(discoveredOutbox, order, discoveredOperation)
+							)
+								return null;
 							const [operation] = await tx
 								.select()
 								.from(provisioningOperations)
-								.where(eq(provisioningOperations.operationId, operationId))
+								.where(
+									and(
+										eq(provisioningOperations.operationId, discoveredOperation.operationId),
+										eq(provisioningOperations.workspaceId, order.workspaceId),
+										eq(provisioningOperations.orderId, order.id),
+										eq(provisioningOperations.kind, discoveredOperation.kind),
+										eq(provisioningOperations.providerNamespace, discoveredOperation.providerNamespace),
+										eq(provisioningOperations.generation, 1),
+										ordinaryRoutePredicate(discoveredOutbox.topic),
+									),
+								)
 								.for("update")
 								.limit(1);
 							const [outbox] = await tx
 								.select()
 								.from(provisioningOutbox)
-								.where(eq(provisioningOutbox.id, candidate.id))
+								.where(
+									and(
+										eq(provisioningOutbox.id, discoveredOutbox.id),
+										eq(provisioningOutbox.workspaceId, order.workspaceId),
+										eq(provisioningOutbox.orderId, order.id),
+										eq(provisioningOutbox.eventId, discoveredOutbox.eventId),
+										eq(provisioningOutbox.topic, discoveredOutbox.topic),
+										ordinaryLockedPayloadPredicate(provisioningOutbox, order.id, operationId),
+									),
+								)
 								.for("update", { skipLocked: true })
 								.limit(1);
 							if (
 								!order ||
 								!operation ||
 								!outbox ||
-								outbox.status === "delivered" ||
-								outbox.status === "dead_letter"
+								!sameOperationIdentity(discoveredOperation, operation) ||
+								!sameOutboxIdentity(discoveredOutbox, outbox) ||
+								!isValidOrdinaryTuple(outbox, order, operation, true) ||
+								order.creatorActorId !== candidateOrder.creatorActorId ||
+								(outbox.status !== "pending" && !(outbox.status === "leased" && outbox.leaseUntil && outbox.leaseUntil <= now)) ||
+								(outbox.nextAttemptAt && outbox.nextAttemptAt > now)
 							)
 								return null;
 							if (
@@ -1039,14 +1112,14 @@ export function createDrizzleProvisioningRunnerStore(
 							}
 							if (
 								operation.dispatchStatus === "confirmed" &&
-								candidate.topic !== "provisioning.supplier.lookup"
+								outbox.topic !== "provisioning.supplier.lookup"
 							) {
 								await finishOutbox(tx, outbox.id);
 								return null;
 							}
 							if (
 								["unknown", "dispatching"].includes(operation.dispatchStatus) &&
-								candidate.topic.includes("supplier.submit")
+								outbox.topic.includes("supplier.submit")
 							) {
 								await tx
 									.update(provisioningOutbox)
@@ -1064,7 +1137,7 @@ export function createDrizzleProvisioningRunnerStore(
 							}
 
 							const isLookup =
-								candidate.topic === "provisioning.supplier.lookup";
+								outbox.topic === "provisioning.supplier.lookup";
 							if (
 								operation.dispatchStatus !== "queued" &&
 								operation.dispatchStatus !== "unknown" &&
@@ -1073,7 +1146,7 @@ export function createDrizzleProvisioningRunnerStore(
 								return null;
 							if (
 								order.cancelRequestedAt &&
-								candidate.topic.includes("supplier.submit")
+								outbox.topic.includes("supplier.submit")
 							) {
 								await tx
 									.update(provisioningOperations)
@@ -1086,7 +1159,7 @@ export function createDrizzleProvisioningRunnerStore(
 								return null;
 							}
 							if (
-								candidate.topic.includes("supplier.submit") &&
+								outbox.topic.includes("supplier.submit") &&
 								(!order.billingAuthorizationRef ||
 									!order.billingAuthorizationExpiresAt ||
 									order.billingAuthorizationExpiresAt <= now ||
@@ -1113,7 +1186,7 @@ export function createDrizzleProvisioningRunnerStore(
 									);
 								return null;
 							}
-							if (candidate.topic.includes("supplier.submit")) {
+							if (outbox.topic.includes("supplier.submit")) {
 								let reservationValid = true;
 								const quoteAvailability = order.quoteSnapshot.availabilityMode;
 								if (quoteAvailability === "local") {
@@ -1166,7 +1239,7 @@ export function createDrizzleProvisioningRunnerStore(
 								}
 							}
 							if (
-								candidate.topic.includes("payment.reserve") &&
+								outbox.topic.includes("payment.reserve") &&
 								(order.cancelRequestedAt || order.fulfillment !== "pending")
 							) {
 								await tx
@@ -1179,7 +1252,7 @@ export function createDrizzleProvisioningRunnerStore(
 									.where(eq(provisioningOutbox.id, outbox.id));
 								return null;
 							}
-							if (candidate.topic === "provisioning.payment.capture") {
+							if (outbox.topic === "provisioning.payment.capture") {
 								const [deliveredUnit] = await tx
 									.select({ id: provisioningUnits.id })
 									.from(provisioningUnits)
@@ -1281,7 +1354,7 @@ export function createDrizzleProvisioningRunnerStore(
 
 		async recordPaymentReservation(job, result) {
 			await withWorkspaceMutation(job, async (tx) => {
-				const { order, operation, outbox } = await lockJob(tx, job);
+				const { order, operation, outbox } = await lockJob(tx, job, ["payment.reserve", "payment.lookup"]);
 				await tx
 					.update(provisioningOperations)
 					.set({
@@ -1350,12 +1423,13 @@ export function createDrizzleProvisioningRunnerStore(
 		},
 
 		async recordPaymentCancellation(job, result) {
+			assertJobFamily(job, ["payment.cancel_or_refund", "payment.cancel_lookup"]);
 			if (result.status === "unknown") {
 				await this.markUnknown(job, "payment_response");
 				return;
 			}
 			await withWorkspaceMutation(job, async (tx) => {
-				const { order, operation, outbox } = await lockJob(tx, job);
+				const { order, operation, outbox } = await lockJob(tx, job, ["payment.cancel_or_refund", "payment.cancel_lookup"]);
 				await tx
 					.update(provisioningOperations)
 					.set({
@@ -1443,7 +1517,7 @@ export function createDrizzleProvisioningRunnerStore(
 
 		async recordPaymentCapture(job, result) {
 			await withWorkspaceMutation(job, async (tx) => {
-				const { order, operation, outbox } = await lockJob(tx, job);
+				const { order, operation, outbox } = await lockJob(tx, job, ["payment.capture"]);
 				if (result.status === "unknown") {
 					await markOperationUnknown(
 						tx,
@@ -1502,8 +1576,16 @@ export function createDrizzleProvisioningRunnerStore(
 		},
 
 		async recordSupplierOutcome(job, result) {
+			assertJobFamily(job, ["supplier.submit", "supplier.lookup", "supplier.cancel"]);
+			if (
+				!isUuidText(result.operationId) ||
+				result.operationId.toLowerCase() !== job.operationId.toLowerCase()
+			)
+				throw conflict("Provisioning job identity is no longer valid");
 			await withWorkspaceMutation(job, async (tx) => {
-				const { order, operation, outbox } = await lockJob(tx, job);
+				const { order, operation, outbox } = await lockJob(tx, job, ["supplier.submit", "supplier.lookup", "supplier.cancel"]);
+				if (result.operationId.toLowerCase() !== operation.operationId.toLowerCase())
+					throw conflict("Provisioning job identity is no longer valid");
 				const safePayload = {
 					operationId: result.operationId,
 					status: result.status,
@@ -1531,6 +1613,12 @@ export function createDrizzleProvisioningRunnerStore(
 						),
 					)
 					.limit(1);
+				if (
+					existingEvent &&
+					(!existingEvent.operationId ||
+						existingEvent.operationId.toLowerCase() !== operation.operationId.toLowerCase())
+				)
+					throw conflict("Supplier event identity is no longer valid");
 				if (existingEvent && existingEvent.payloadDigest !== payloadDigest) {
 					await tx
 						.update(provisioningEvents)
@@ -1610,7 +1698,7 @@ export function createDrizzleProvisioningRunnerStore(
 							priorNumber === null ||
 							incomingNumber <= priorNumber
 						) {
-							await tx
+							const [insertedStaleEvent] = await tx
 								.insert(provisioningEvents)
 								.values({
 									providerNamespace: "supplier",
@@ -1628,7 +1716,10 @@ export function createDrizzleProvisioningRunnerStore(
 									processingReason:
 										"supplier source version is stale or not monotonic",
 								})
-								.onConflictDoNothing();
+								.onConflictDoNothing()
+								.returning({ id: provisioningEvents.id });
+							if (!insertedStaleEvent)
+								throw conflict("Supplier event identity is no longer valid");
 							await tx
 								.update(provisioningOrders)
 								.set({
@@ -1904,7 +1995,10 @@ export function createDrizzleProvisioningRunnerStore(
 
 		async markUnknown(job, reason) {
 			await withWorkspaceMutation(job, async (tx) => {
-				const { order, operation, outbox } = await lockJob(tx, job);
+				const { order, operation, outbox } = await lockJob(tx, job, [
+					"payment.reserve", "payment.lookup", "payment.cancel_or_refund", "payment.cancel_lookup",
+					"payment.capture", "supplier.submit", "supplier.lookup", "supplier.cancel",
+				]);
 				await markOperationUnknown(
 					tx,
 					order,
@@ -1917,10 +2011,12 @@ export function createDrizzleProvisioningRunnerStore(
 		},
 
 		async markDefiniteFailure(job, reason) {
-			if (job.kind !== "payment.reserve" && job.kind !== "payment.lookup")
+			if (job.kind !== "payment.reserve" && job.kind !== "payment.lookup") {
+				assertJobIdentifiers(job);
 				return;
+			}
 			await withWorkspaceMutation(job, async (tx) => {
-				const { order, operation, outbox } = await lockJob(tx, job);
+				const { order, operation, outbox } = await lockJob(tx, job, ["payment.reserve", "payment.lookup"]);
 				await tx
 					.update(provisioningOperations)
 					.set({
@@ -2017,7 +2113,290 @@ type LockedJob = {
 	outbox: typeof provisioningOutbox.$inferSelect;
 };
 
-async function lockJob(tx: DbTx, job: ProvisioningJob): Promise<LockedJob> {
+type OrdinaryTopic =
+	| "provisioning.payment.reserve"
+	| "provisioning.payment.lookup"
+	| "provisioning.payment.cancel_or_refund"
+	| "provisioning.payment.cancel_lookup"
+	| "provisioning.payment.capture"
+	| "provisioning.supplier.submit"
+	| "provisioning.supplier.lookup"
+	| "provisioning.supplier.cancel";
+
+type OrdinaryRoute = {
+	kinds: readonly string[];
+	namespace: "purchase-payment" | "supplier";
+};
+
+const ordinaryRoutes: Record<OrdinaryTopic, OrdinaryRoute> = {
+	"provisioning.payment.reserve": { kinds: ["checkout"], namespace: "purchase-payment" },
+	"provisioning.payment.lookup": { kinds: ["checkout"], namespace: "purchase-payment" },
+	"provisioning.payment.cancel_or_refund": { kinds: ["refund"], namespace: "purchase-payment" },
+	"provisioning.payment.cancel_lookup": { kinds: ["refund"], namespace: "purchase-payment" },
+	"provisioning.payment.capture": { kinds: ["handoff"], namespace: "purchase-payment" },
+	"provisioning.supplier.submit": { kinds: ["submit"], namespace: "supplier" },
+	"provisioning.supplier.lookup": { kinds: ["submit", "cancel"], namespace: "supplier" },
+	"provisioning.supplier.cancel": { kinds: ["cancel"], namespace: "supplier" },
+};
+
+const uuidTextPattern =
+	"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
+const maxPostgresInteger = 2_147_483_647;
+
+function isUuidText(value: unknown): value is string {
+	return typeof value === "string" && new RegExp(uuidTextPattern).test(value);
+}
+
+function assertJobIdentifiers(job: ProvisioningJob): void {
+	if (
+		![job.id, job.eventId, job.workspaceId, job.orderId, job.operationId, job.initiatorUserId].every(isUuidText) ||
+		typeof job.leaseOwner !== "string" ||
+		job.leaseOwner.length < 1 ||
+		job.leaseOwner.length > 128 ||
+		!Number.isSafeInteger(job.fenceVersion) ||
+		job.fenceVersion < 1
+	)
+		throw conflict("Provisioning job identity is no longer valid");
+}
+
+function assertJobFamily(
+	job: ProvisioningJob,
+	allowed: readonly ProvisioningJob["kind"][],
+): void {
+	assertJobIdentifiers(job);
+	if (!allowed.includes(job.kind))
+		throw conflict("Provisioning job identity is no longer valid");
+}
+
+function ordinaryRoute(topic: string): OrdinaryRoute | null {
+	return Object.hasOwn(ordinaryRoutes, topic)
+		? ordinaryRoutes[topic as OrdinaryTopic]
+		: null;
+}
+
+function payloadOperationId(payload: unknown): string | null {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+	const value = (payload as JsonRecord).operationId;
+	return isUuidText(value) ? value : null;
+}
+
+function validNextOperationId(payload: unknown): boolean {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+	const value = (payload as JsonRecord).nextOperationId;
+	return value === undefined || isUuidText(value);
+}
+
+function hasRequiredNextOperationId(
+	outbox: typeof provisioningOutbox.$inferSelect,
+	order: typeof provisioningOrders.$inferSelect,
+): boolean {
+	if (
+		outbox.topic !== "provisioning.payment.reserve" &&
+		outbox.topic !== "provisioning.payment.lookup"
+	)
+		return true;
+	if (
+		order.cancelRequestedAt ||
+		["cancelled", "expired", "rejected"].includes(order.fulfillment)
+	)
+		return true;
+	return isUuidText(outbox.payload.nextOperationId);
+}
+
+function isValidOrdinaryTuple(
+	outbox: typeof provisioningOutbox.$inferSelect,
+	order: typeof provisioningOrders.$inferSelect,
+	operation: typeof provisioningOperations.$inferSelect,
+	requireIncrementable = false,
+): boolean {
+	const route = ordinaryRoute(outbox.topic);
+	if (
+		!route ||
+		operation.generation !== 1 ||
+		operation.workspaceId !== order.workspaceId ||
+		operation.orderId !== order.id ||
+		operation.providerNamespace !== route.namespace ||
+		!route.kinds.includes(operation.kind) ||
+		outbox.workspaceId !== order.workspaceId ||
+		outbox.orderId !== order.id ||
+		payloadOperationId(outbox.payload)?.toLowerCase() !== operation.operationId.toLowerCase() ||
+		!validNextOperationId(outbox.payload) ||
+		!hasRequiredNextOperationId(outbox, order)
+	)
+		return false;
+	if (
+		Object.hasOwn(outbox.payload, "orderId") &&
+		(typeof outbox.payload.orderId !== "string" ||
+			outbox.payload.orderId.toLowerCase() !== order.id.toLowerCase())
+	)
+		return false;
+	if (
+		requireIncrementable &&
+		(operation.fenceVersion >= maxPostgresInteger ||
+			operation.attempts >= maxPostgresInteger ||
+			outbox.attempts >= maxPostgresInteger)
+	)
+		return false;
+	if (outbox.topic === "provisioning.payment.capture")
+		return Boolean(
+			order.billingAuthorizationRef &&
+			typeof outbox.payload.supplierEvidenceRef === "string" &&
+			outbox.payload.supplierEvidenceRef.length > 0 &&
+			typeof outbox.payload.supplierEvidenceId === "string" &&
+			outbox.payload.supplierEvidenceId.length > 0,
+		);
+	if (outbox.topic === "provisioning.supplier.submit") {
+		if (!order.quoteSnapshot || typeof order.quoteSnapshot !== "object" || Array.isArray(order.quoteSnapshot)) return false;
+		return Boolean(
+			order.billingAuthorizationRef &&
+			typeof order.quoteSnapshot.externalOfferId === "string" &&
+			order.quoteSnapshot.externalOfferId.length > 0 &&
+			(order.quoteSnapshot.platform === "tiktok" ||
+				order.quoteSnapshot.platform === "instagram"),
+		);
+	}
+	if (outbox.topic === "provisioning.supplier.cancel")
+		return typeof operation.externalReference === "string" && operation.externalReference.length > 0;
+	return true;
+}
+
+function ordinaryRoutePredicate(topic: string) {
+	const route = ordinaryRoute(topic);
+	if (!route) return sql`false`;
+	return and(
+		eq(provisioningOperations.providerNamespace, route.namespace),
+		inArray(provisioningOperations.kind, [...route.kinds]),
+		eq(provisioningOperations.generation, 1),
+	);
+}
+
+function ordinaryCandidatePayloadPredicate(
+	outbox: typeof provisioningOutbox,
+	orderId: typeof provisioningOrders.id,
+) {
+	return and(
+		sql`jsonb_typeof(${outbox.payload}) = 'object'`,
+		sql`jsonb_typeof(${outbox.payload}->'operationId') = 'string'`,
+		sql`${provisioningOperations.operationId}::text = lower(${outbox.payload}->>'operationId')`,
+		sql`(not (${outbox.payload} ? 'orderId') or (jsonb_typeof(${outbox.payload}->'orderId') = 'string' and lower(${outbox.payload}->>'orderId') = lower(${orderId}::text)))`,
+		sql`(not (${outbox.payload} ? 'nextOperationId') or (jsonb_typeof(${outbox.payload}->'nextOperationId') = 'string' and ${outbox.payload}->>'nextOperationId' ~ ${uuidTextPattern}))`,
+	);
+}
+
+function ordinaryLockedPayloadPredicate(
+	outbox: typeof provisioningOutbox,
+	orderId: string,
+	operationId: string,
+) {
+	return and(
+		sql`jsonb_typeof(${outbox.payload}) = 'object'`,
+		sql`jsonb_typeof(${outbox.payload}->'operationId') = 'string'`,
+		sql`lower(${outbox.payload}->>'operationId') = lower(${operationId})`,
+		sql`(not (${outbox.payload} ? 'orderId') or (jsonb_typeof(${outbox.payload}->'orderId') = 'string' and lower(${outbox.payload}->>'orderId') = lower(${orderId}::text)))`,
+	);
+}
+
+function ordinaryCandidateRoutePredicate() {
+	return or(
+		and(
+			inArray(provisioningOutbox.topic, ["provisioning.payment.reserve", "provisioning.payment.lookup"]),
+			eq(provisioningOperations.kind, "checkout"),
+			eq(provisioningOperations.providerNamespace, "purchase-payment"),
+		),
+		and(
+			inArray(provisioningOutbox.topic, ["provisioning.payment.cancel_or_refund", "provisioning.payment.cancel_lookup"]),
+			eq(provisioningOperations.kind, "refund"),
+			eq(provisioningOperations.providerNamespace, "purchase-payment"),
+		),
+		and(
+			eq(provisioningOutbox.topic, "provisioning.payment.capture"),
+			eq(provisioningOperations.kind, "handoff"),
+			eq(provisioningOperations.providerNamespace, "purchase-payment"),
+		),
+		and(
+			eq(provisioningOutbox.topic, "provisioning.supplier.submit"),
+			eq(provisioningOperations.kind, "submit"),
+			eq(provisioningOperations.providerNamespace, "supplier"),
+		),
+		and(
+			eq(provisioningOutbox.topic, "provisioning.supplier.lookup"),
+			inArray(provisioningOperations.kind, ["submit", "cancel"]),
+			eq(provisioningOperations.providerNamespace, "supplier"),
+		),
+		and(
+			eq(provisioningOutbox.topic, "provisioning.supplier.cancel"),
+			eq(provisioningOperations.kind, "cancel"),
+			eq(provisioningOperations.providerNamespace, "supplier"),
+		),
+	);
+}
+
+function ordinaryMapPrerequisites(
+	outbox: typeof provisioningOutbox,
+	order: typeof provisioningOrders,
+	operation: typeof provisioningOperations,
+) {
+	return and(
+		sql`(${outbox.topic} <> 'provisioning.payment.capture' or (${order.billingAuthorizationRef} is not null and length(${order.billingAuthorizationRef}) > 0 and jsonb_typeof(${outbox.payload}->'supplierEvidenceRef') = 'string' and length(${outbox.payload}->>'supplierEvidenceRef') > 0 and jsonb_typeof(${outbox.payload}->'supplierEvidenceId') = 'string' and length(${outbox.payload}->>'supplierEvidenceId') > 0))`,
+		sql`(${outbox.topic} <> 'provisioning.supplier.submit' or (${order.billingAuthorizationRef} is not null and length(${order.billingAuthorizationRef}) > 0 and jsonb_typeof(${order.quoteSnapshot}->'externalOfferId') = 'string' and length(${order.quoteSnapshot}->>'externalOfferId') > 0 and jsonb_typeof(${order.quoteSnapshot}->'platform') = 'string' and ${order.quoteSnapshot}->>'platform' in ('tiktok', 'instagram')))` ,
+		sql`(${outbox.topic} <> 'provisioning.supplier.cancel' or (${operation.externalReference} is not null and length(${operation.externalReference}) > 0))`,
+		sql`(${outbox.topic} not in ('provisioning.payment.reserve', 'provisioning.payment.lookup') or ${order.cancelRequestedAt} is not null or ${order.fulfillment} in ('cancelled', 'expired', 'rejected') or (jsonb_typeof(${outbox.payload}->'nextOperationId') = 'string' and ${outbox.payload}->>'nextOperationId' ~ ${uuidTextPattern}))`,
+	);
+}
+
+function sameOutboxIdentity(
+	left: typeof provisioningOutbox.$inferSelect,
+	right: typeof provisioningOutbox.$inferSelect,
+): boolean {
+	const leftPayload = left.payload && typeof left.payload === "object" && !Array.isArray(left.payload) ? left.payload : null;
+	const rightPayload = right.payload && typeof right.payload === "object" && !Array.isArray(right.payload) ? right.payload : null;
+	return (
+		left.id === right.id &&
+		left.workspaceId === right.workspaceId &&
+		left.orderId === right.orderId &&
+		left.eventId === right.eventId &&
+		left.topic === right.topic &&
+		leftPayload !== null &&
+		rightPayload !== null &&
+		payloadOperationId(left.payload)?.toLowerCase() === payloadOperationId(right.payload)?.toLowerCase() &&
+		(leftPayload.orderId ?? null) === (rightPayload.orderId ?? null)
+	);
+}
+
+function sameOperationIdentity(
+	left: typeof provisioningOperations.$inferSelect,
+	right: typeof provisioningOperations.$inferSelect,
+): boolean {
+	return (
+		left.id === right.id &&
+		left.operationId === right.operationId &&
+		left.workspaceId === right.workspaceId &&
+		left.orderId === right.orderId &&
+		left.kind === right.kind &&
+		left.providerNamespace === right.providerNamespace &&
+		left.generation === right.generation
+	);
+}
+
+function matchesFreshJob(job: ProvisioningJob, mapped: ProvisioningJob | null): boolean {
+	if (!mapped || mapped.kind !== job.kind) return false;
+	const baseKeys = new Set([
+		"id", "eventId", "workspaceId", "orderId", "operationId",
+		"initiatorUserId", "leaseOwner", "fenceVersion", "kind",
+	]);
+	const expected = Object.entries(mapped).filter(([key]) => !baseKeys.has(key));
+	const actual = Object.entries(job).filter(([key]) => !baseKeys.has(key));
+	return expected.length === actual.length && expected.every(([key, value]) =>
+		actual.some(([actualKey, actualValue]) => actualKey === key && actualValue === value),
+	);
+}
+
+async function lockJob(
+	tx: DbTx,
+	job: ProvisioningJob,
+	allowedKinds: readonly ProvisioningJob["kind"][],
+): Promise<LockedJob> {
+	assertJobFamily(job, allowedKinds);
 	const [order] = await tx
 		.select()
 		.from(provisioningOrders)
@@ -2025,28 +2404,89 @@ async function lockJob(tx: DbTx, job: ProvisioningJob): Promise<LockedJob> {
 			and(
 				eq(provisioningOrders.id, job.orderId),
 				eq(provisioningOrders.workspaceId, job.workspaceId),
+				eq(provisioningOrders.creatorActorId, job.initiatorUserId),
 			),
 		)
 		.for("update")
 		.limit(1);
+	if (!order) throw conflict("Provisioning job identity is no longer valid");
+	const [discoveredOutbox] = await tx
+		.select()
+		.from(provisioningOutbox)
+		.where(
+			and(
+				eq(provisioningOutbox.id, job.id),
+				eq(provisioningOutbox.workspaceId, order.workspaceId),
+				eq(provisioningOutbox.orderId, order.id),
+				eq(provisioningOutbox.eventId, job.eventId),
+			),
+		)
+		.limit(1);
+	const [discoveredOperation] = await tx
+		.select()
+		.from(provisioningOperations)
+		.where(
+			and(
+				eq(provisioningOperations.operationId, job.operationId),
+				eq(provisioningOperations.workspaceId, order.workspaceId),
+				eq(provisioningOperations.orderId, order.id),
+			),
+		)
+		.limit(1);
+	if (
+		!discoveredOutbox ||
+		!discoveredOperation ||
+		!isValidOrdinaryTuple(discoveredOutbox, order, discoveredOperation)
+	)
+		throw conflict("Provisioning job identity is no longer valid");
 	const [operation] = await tx
 		.select()
 		.from(provisioningOperations)
-		.where(eq(provisioningOperations.operationId, job.operationId))
+		.where(
+			and(
+				eq(provisioningOperations.operationId, job.operationId),
+				eq(provisioningOperations.workspaceId, order.workspaceId),
+				eq(provisioningOperations.orderId, order.id),
+				eq(provisioningOperations.kind, discoveredOperation.kind),
+				eq(provisioningOperations.providerNamespace, discoveredOperation.providerNamespace),
+				eq(provisioningOperations.generation, 1),
+			),
+		)
 		.for("update")
 		.limit(1);
 	const [outbox] = await tx
 		.select()
 		.from(provisioningOutbox)
-		.where(eq(provisioningOutbox.id, job.id))
+		.where(
+			and(
+				eq(provisioningOutbox.id, job.id),
+				eq(provisioningOutbox.workspaceId, order.workspaceId),
+				eq(provisioningOutbox.orderId, order.id),
+				eq(provisioningOutbox.eventId, job.eventId),
+				eq(provisioningOutbox.topic, discoveredOutbox.topic),
+				ordinaryLockedPayloadPredicate(provisioningOutbox, order.id, job.operationId),
+			),
+		)
 		.for("update")
 		.limit(1);
-	if (!order || !operation || !outbox)
+	if (
+		!operation ||
+		!outbox ||
+		!sameOperationIdentity(discoveredOperation, operation) ||
+		!sameOutboxIdentity(discoveredOutbox, outbox) ||
+		!isValidOrdinaryTuple(outbox, order, operation)
+	)
 		throw conflict("Provisioning job identity is no longer valid");
 	if (
+		outbox.status !== "leased" ||
+		operation.dispatchStatus !== "dispatching" ||
 		operation.leaseOwner !== job.leaseOwner ||
 		operation.fenceVersion !== job.fenceVersion ||
-		outbox.leaseOwner !== job.leaseOwner
+		outbox.leaseOwner !== job.leaseOwner ||
+		!matchesFreshJob(
+			job,
+			mapJob(outbox, order, operation, job.leaseOwner, job.fenceVersion),
+		)
 	) {
 		throw conflict("Provisioning job lease has been superseded");
 	}
