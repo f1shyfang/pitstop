@@ -42,3 +42,10 @@ pnpm typecheck
 pnpm test
 pnpm build
 ```
+
+## Work tracking
+
+Use [GitHub Issues](https://github.com/f1shyfang/fastlane-proj/issues) and the
+[Fastlane delivery project](https://github.com/users/f1shyfang/projects/2).
+See [the tracking workflow](docs/issue-tracking.md) for intake, triage, acceptance,
+and project synchronization.
