@@ -1,0 +1,23 @@
+{
+  "observed_date": "2026-10-26 Australia/Sydney",
+  "repository": "https://github.com/f1shyfang/fastlane-proj",
+  "planning_branch": "MichaelF/planning-linkedin-outbound-generator-20261026",
+  "refs": {
+    "main": "61486fb99e470f2a72a39458cdc6be040989d7d4",
+    "MichaelF/copy-webapp-template": "eaae7b4b8094db91cfeb40950d5f0081ae82d206",
+    "MichaelF/slowlane-recovery-integration": "a5c241ceba6356bc995dfdf9f15e3477ca0f8390",
+    "MichaelF/slowlane-creative": "02b8757b0320bf94a5392846c8d8b42bd92e85c5",
+    "MichaelF/slowlane-billing-composition": "ef5ab1aec07666e25d1eba94a701e31521093eed",
+    "MichaelF/slowlane-brand": "91e1190b8a2fba9f8f786edbe67cf6d5ba767f54",
+    "MichaelF/slowlane-identity": "c302c961427fec38ff9d6ec7c6bf8ffb72294ab7"
+  },
+  "live_browser_acceptance": "not run",
+  "provider_calls": "none",
+  "implementation": "none",
+  "final_artifact_sha256": {
+    "prd.md": "a94ab4d9fd7a5bce02672d277e0a7a11d4e93510480b3f3596aead4134ddcb69",
+    "technical-specification.md": "ad7db70ce4ff6ff23f9125bf472195282d564b47996d5ad609a089ab540ac020",
+    "implementation-plan.md": "a2572095a2335d3eeb5126be1f7da6f817eca0128f00256cb6f1a0e0e64567ae",
+    "coverage.md": "d5ec87a6d2c9c2c74b6fccc46ba4ce93de3ad91524e09593fba2a9f7aacdabb9"
+  }
+}

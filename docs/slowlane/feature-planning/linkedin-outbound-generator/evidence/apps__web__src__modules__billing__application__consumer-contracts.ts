@@ -1,0 +1,897 @@
+import { createHash } from "node:crypto";
+import { sql } from "drizzle-orm";
+import type { WorkspaceContext } from "../domain/contracts";
+import { BillingError } from "../domain/contracts";
+import type {
+  BillingAuthorizationPort,
+  BillingTransaction,
+} from "./credit-ledger";
+
+const MAX_UNITS = BigInt("9000000000000000");
+const QUOTE_TTL_MS = 5 * 60 * 1000;
+/** Server-owned action registry: catalog data can price only these shipped consumers. */
+export const CONFIGURED_BILLING_ACTIONS = [
+  "creative.static",
+  "creative.video",
+  "intelligence.research",
+  "planning.relay",
+] as const;
+export type ConfiguredBillingAction =
+  (typeof CONFIGURED_BILLING_ACTIONS)[number];
+const ALLOWED_ACTIONS = new Set<string>(CONFIGURED_BILLING_ACTIONS);
+type ConsumerAuthorization = Pick<
+  BillingAuthorizationPort,
+  "lockAuthorizedBillingScope" | "authorizeOperation"
+>;
+export type WorkspaceOperationLookupAuthorization = {
+  /** Membership-only fence; must work for the original workspace after a funding link is closed. */
+  authorizeWorkspaceMemberForOperationLookup(
+    tx: BillingTransaction,
+    context: WorkspaceContext,
+  ): Promise<void>;
+};
+type Snapshot = {
+  features?: Record<string, unknown>;
+  generationActions?: Record<string, unknown>;
+  pricedActions?: Record<string, unknown>;
+};
+
+type SafeInputField =
+  | { type: "string"; minLength: number; maxLength: number; enum?: string[] }
+  | { type: "integer"; minimum: number; maximum: number }
+  | { type: "boolean" };
+const RESERVED_PROPERTY_NAMES = new Set([
+  "__proto__",
+  "constructor",
+  "toString",
+  "toLocaleString",
+  "valueOf",
+  "hasOwnProperty",
+  "isPrototypeOf",
+  "propertyIsEnumerable",
+  "__defineGetter__",
+  "__defineSetter__",
+  "__lookupGetter__",
+  "__lookupSetter__",
+]);
+
+function plainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      (Object.getPrototypeOf(value) === Object.prototype ||
+        Object.getPrototypeOf(value) === null),
+  );
+}
+
+function validateConfiguredInputSchema(
+  input: Record<string, unknown>,
+  rawSchema: unknown,
+  rawOutputPolicy: unknown,
+): Record<string, unknown> {
+  if (
+    !plainRecord(rawSchema) ||
+    Object.keys(rawSchema).some(
+      (key) =>
+        !["type", "properties", "required", "additionalProperties"].includes(
+          key,
+        ),
+    ) ||
+    rawSchema.type !== "object" ||
+    rawSchema.additionalProperties !== false ||
+    !plainRecord(rawSchema.properties) ||
+    !Array.isArray(rawSchema.required) ||
+    !plainRecord(rawOutputPolicy) ||
+    rawOutputPolicy.mode !== "fixed" ||
+    rawOutputPolicy.outputCount !== 1 ||
+    Object.keys(rawOutputPolicy).some(
+      (key) => key !== "mode" && key !== "outputCount",
+    )
+  )
+    unavailable(
+      "The approved action input or fixed-output policy is unavailable",
+    );
+
+  const propertyNames = Object.keys(rawSchema.properties);
+  if (
+    propertyNames.length > 128 ||
+    rawSchema.required.some(
+      (key) => typeof key !== "string" || !propertyNames.includes(key),
+    ) ||
+    new Set(rawSchema.required).size !== rawSchema.required.length
+  )
+    unavailable("The approved action input schema is invalid");
+
+  const schema = Object.create(null) as Record<string, SafeInputField>;
+  for (const [key, rawField] of Object.entries(rawSchema.properties)) {
+    if (
+      !/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) ||
+      RESERVED_PROPERTY_NAMES.has(key) ||
+      !plainRecord(rawField)
+    )
+      unavailable("The approved action input schema is invalid");
+    if (
+      rawField.type === "string" &&
+      Object.keys(rawField).every((fieldKey) =>
+        ["type", "minLength", "maxLength", "enum"].includes(fieldKey),
+      ) &&
+      Number.isSafeInteger(rawField.minLength) &&
+      Number.isSafeInteger(rawField.maxLength) &&
+      (rawField.minLength as number) >= 0 &&
+      (rawField.maxLength as number) <= 32 * 1024 &&
+      (rawField.minLength as number) <= (rawField.maxLength as number) &&
+      (rawField.enum === undefined ||
+        (Array.isArray(rawField.enum) &&
+          rawField.enum.every(
+            (item) =>
+              typeof item === "string" &&
+              item.length >= (rawField.minLength as number) &&
+              item.length <= (rawField.maxLength as number),
+          )))
+    ) {
+      schema[key] = rawField as SafeInputField;
+    } else if (
+      rawField.type === "integer" &&
+      Object.keys(rawField).every((fieldKey) =>
+        ["type", "minimum", "maximum"].includes(fieldKey),
+      ) &&
+      Number.isSafeInteger(rawField.minimum) &&
+      Number.isSafeInteger(rawField.maximum) &&
+      (rawField.minimum as number) <= (rawField.maximum as number)
+    ) {
+      schema[key] = rawField as SafeInputField;
+    } else if (
+      rawField.type === "boolean" &&
+      Object.keys(rawField).length === 1
+    ) {
+      schema[key] = rawField as SafeInputField;
+    } else {
+      unavailable(
+        "The approved action input schema uses unsupported validation rules",
+      );
+    }
+  }
+
+  for (const key of rawSchema.required as string[]) {
+    if (!Object.hasOwn(input, key))
+      throw new BillingError(
+        "INVALID_INPUT",
+        `Required action input is missing: ${key}`,
+      );
+  }
+  for (const [key, value] of Object.entries(input)) {
+    const field = Object.hasOwn(schema, key) ? schema[key] : undefined;
+    if (!field)
+      throw new BillingError(
+        "INVALID_INPUT",
+        `Action input is not approved: ${key}`,
+      );
+    if (field.type === "string") {
+      if (
+        typeof value !== "string" ||
+        value.length < field.minLength ||
+        value.length > field.maxLength ||
+        (field.enum && !field.enum.includes(value))
+      )
+        throw new BillingError(
+          "INVALID_INPUT",
+          `Action input is invalid: ${key}`,
+        );
+    } else if (field.type === "integer") {
+      if (
+        typeof value !== "number" ||
+        !Number.isSafeInteger(value) ||
+        value < field.minimum ||
+        value > field.maximum
+      )
+        throw new BillingError(
+          "INVALID_INPUT",
+          `Action input is invalid: ${key}`,
+        );
+    } else if (typeof value !== "boolean") {
+      throw new BillingError(
+        "INVALID_INPUT",
+        `Action input is invalid: ${key}`,
+      );
+    }
+  }
+  return input;
+}
+
+function rows<T>(value: unknown): T[] {
+  return Array.isArray(value)
+    ? (value as T[])
+    : ((value as { rows?: T[] }).rows ?? []);
+}
+
+function canonicalize(value: unknown, depth = 0): string {
+  if (depth > 32)
+    throw new BillingError(
+      "INVALID_INPUT",
+      "Generation inputs are too deeply nested",
+    );
+  if (value === null || typeof value === "boolean" || typeof value === "string")
+    return JSON.stringify(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || !Number.isSafeInteger(value))
+      throw new BillingError(
+        "INVALID_INPUT",
+        "Generation inputs must use exact integers",
+      );
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value))
+    return `[${value.map((item) => canonicalize(item, depth + 1)).join(",")}]`;
+  if (value && typeof value === "object") {
+    if (
+      Object.getPrototypeOf(value) !== Object.prototype &&
+      Object.getPrototypeOf(value) !== null
+    )
+      throw new BillingError(
+        "INVALID_INPUT",
+        "Generation inputs must be plain JSON objects",
+      );
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${canonicalize(record[key], depth + 1)}`,
+      )
+      .join(",")}}`;
+  }
+  throw new BillingError(
+    "INVALID_INPUT",
+    "Generation inputs must be JSON values",
+  );
+}
+
+/** Canonical JSON for idempotent retries before current catalog repricing. */
+export function canonicalizeConfiguredBillingInput(value: unknown): string {
+  return canonicalize(value);
+}
+
+function hash(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function unavailable(message: string): never {
+  throw new BillingError("CONFIGURATION_UNAVAILABLE", message, true);
+}
+
+async function currentSubscription(tx: BillingTransaction, accountId: string) {
+  return rows<{
+    account_state: string;
+    financial_hold: boolean;
+    status: string;
+    paid_period_start: Date | string | null;
+    paid_period_end: Date | string | null;
+    catalog_version: string;
+    snapshot: Snapshot;
+    approved_by: string | null;
+    approved_at: Date | string | null;
+    enabled_at: Date | string | null;
+  }>(
+    await tx.execute(sql`
+      select a.state as account_state,a.financial_hold,s.status,s.paid_period_start,
+        s.paid_period_end,c.version as catalog_version,c.snapshot,c.approved_by,
+        c.approved_at,c.enabled_at
+      from billing_accounts a
+      join billing_subscriptions s on s.account_id=a.id
+      join billing_catalog_versions c on c.version=s.catalog_version
+      where a.id=${accountId}
+      order by s.updated_at desc limit 1 for update of a,s,c
+    `),
+  )[0];
+}
+
+function isCurrentPaidSubscription(
+  subscription: Awaited<ReturnType<typeof currentSubscription>>,
+  now = Date.now(),
+): boolean {
+  return Boolean(
+    subscription &&
+      subscription.account_state === "active" &&
+      !subscription.financial_hold &&
+      subscription.paid_period_start &&
+      subscription.paid_period_end &&
+      subscription.approved_by &&
+      subscription.approved_at &&
+      subscription.enabled_at &&
+      new Date(subscription.paid_period_start).getTime() <= now &&
+      new Date(subscription.paid_period_end).getTime() > now &&
+      new Date(subscription.enabled_at).getTime() <= now &&
+      ["active", "cancel_at_end"].includes(subscription.status),
+  );
+}
+
+export type GenerationQuoteInput = {
+  action: "creative.static" | "creative.video";
+  inputs: Record<string, unknown>;
+};
+
+export type ConfiguredActionQuoteInput = {
+  action: ConfiguredBillingAction;
+  inputs: Record<string, unknown>;
+};
+
+export type GenerationQuote = {
+  quoteId: string;
+  action: GenerationQuoteInput["action"];
+  canonicalInputs: string;
+  /** Pass this value to the existing credit reservation API as canonicalPayload. */
+  canonicalPayload: string;
+  inputHash: string;
+  units: string;
+  catalogVersion: string;
+  expiresAt: string;
+};
+
+export type ConfiguredActionQuote<
+  A extends ConfiguredBillingAction = ConfiguredBillingAction,
+> = Omit<GenerationQuote, "action"> & {
+  action: A;
+};
+
+/**
+ * Issue a server-priced generation quote inside the caller's Identity workspace transaction.
+ * The approved snapshot schema is `generationActions[action] = { feature, units }`; the named
+ * feature must be explicitly enabled. This helper only creates quote evidence, never credits.
+ */
+export async function issueGenerationQuoteInTransaction(
+  tx: BillingTransaction,
+  authorization: ConsumerAuthorization,
+  context: WorkspaceContext,
+  input: GenerationQuoteInput,
+): Promise<GenerationQuote> {
+  return issueConfiguredActionQuoteInTransaction(
+    tx,
+    authorization,
+    context,
+    input,
+  );
+}
+
+export async function issueConfiguredActionQuoteInTransaction<
+  A extends ConfiguredBillingAction,
+>(
+  tx: BillingTransaction,
+  authorization: ConsumerAuthorization,
+  context: WorkspaceContext,
+  input: ConfiguredActionQuoteInput & { action: A },
+): Promise<ConfiguredActionQuote<A>> {
+  if (!ALLOWED_ACTIONS.has(input.action))
+    throw new BillingError("INVALID_INPUT", "Priced action is not registered");
+  if (!plainRecord(input.inputs))
+    throw new BillingError(
+      "INVALID_INPUT",
+      "Generation inputs must be an object",
+    );
+
+  // Bound traversal before consulting catalog data. The configured action schema below then
+  // rejects unknown/cost-sensitive inputs and returns the canonical approved object.
+  const earlyCanonicalInputs = canonicalize(input.inputs);
+  if (Buffer.byteLength(earlyCanonicalInputs, "utf8") > 32 * 1024)
+    throw new BillingError(
+      "INVALID_INPUT",
+      "Generation inputs exceed the supported size",
+    );
+
+  const scope = await authorization.lockAuthorizedBillingScope(tx, context);
+  await authorization.authorizeOperation(tx, context, scope.accountId);
+  const subscription = await currentSubscription(tx, scope.accountId);
+  if (!isCurrentPaidSubscription(subscription))
+    unavailable(
+      "A current approved paid subscription is required to quote generation",
+    );
+
+  // New actions use the approved pricedActions registry. Keep the pre-existing generation
+  // catalog shape readable during migration, but it is valid only for registered Creative keys.
+  const action =
+    subscription.snapshot.pricedActions?.[input.action] ??
+    (input.action === "creative.static" || input.action === "creative.video"
+      ? subscription.snapshot.generationActions?.[input.action]
+      : undefined);
+  if (!action || typeof action !== "object" || Array.isArray(action))
+    unavailable("No approved generation price is configured for this action");
+  const price = action as Record<string, unknown>;
+  const feature = price.feature;
+  const rawUnits = price.units;
+  if (
+    Object.keys(price).some(
+      (key) =>
+        !["feature", "units", "inputSchema", "outputPolicy"].includes(key),
+    ) ||
+    typeof feature !== "string" ||
+    !/^[a-zA-Z0-9:_-]{1,80}$/.test(feature) ||
+    typeof rawUnits !== "string" ||
+    !/^[1-9]\d{0,15}$/.test(rawUnits)
+  )
+    unavailable("The approved generation price mapping is invalid");
+  const units = BigInt(rawUnits as string);
+  if (units <= BigInt(0) || units > MAX_UNITS)
+    unavailable("The approved generation price is outside the supported range");
+  const featureEnabled = subscription.snapshot.features?.[feature];
+  if (typeof featureEnabled !== "boolean")
+    unavailable("The approved generation feature mapping is unavailable");
+  if (!featureEnabled)
+    throw new BillingError(
+      "ENTITLEMENT_DENIED",
+      "The configured action is not included in the approved plan",
+    );
+
+  const normalizedInputs = validateConfiguredInputSchema(
+    input.inputs,
+    price.inputSchema,
+    price.outputPolicy,
+  );
+  const canonicalInputs = canonicalize(normalizedInputs);
+  const canonicalPayload = canonicalInputs;
+  if (Buffer.byteLength(canonicalPayload, "utf8") > 32 * 1024)
+    throw new BillingError(
+      "INVALID_INPUT",
+      "Generation inputs exceed the supported size",
+    );
+  const inputHash = hash(canonicalPayload);
+
+  const expiresAt = new Date(Date.now() + QUOTE_TTL_MS);
+  const inserted = rows<{ id: string }>(
+    await tx.execute(sql`
+      insert into billing_quotes(account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at)
+      values(${scope.accountId},${context.workspaceId},${scope.linkId},${context.actorId},${input.action},${inputHash},
+        ${subscription.catalog_version},${units.toString()},${expiresAt.toISOString()}::timestamptz)
+      returning id
+    `),
+  )[0];
+  if (!inserted) unavailable("Generation quote could not be persisted");
+  return {
+    quoteId: inserted.id,
+    action: input.action,
+    canonicalInputs,
+    canonicalPayload,
+    inputHash,
+    units: units.toString(),
+    catalogVersion: subscription.catalog_version,
+    expiresAt: expiresAt.toISOString(),
+  };
+}
+
+export type ResearchUsageRequest = {
+  jobId: string;
+  workspaceId: string;
+  actorId: string;
+  provider: string;
+  purpose: ResearchPurpose;
+};
+
+export type ResearchPurpose =
+  | "competitor_ads"
+  | "customer_sources"
+  | "trend_sources"
+  | "customer_analysis"
+  | "trends";
+const RESEARCH_PURPOSES = new Set<ResearchPurpose>([
+  "competitor_ads",
+  "customer_sources",
+  "trend_sources",
+  "customer_analysis",
+  "trends",
+]);
+
+export type ResearchReservationCommand = ResearchUsageRequest & {
+  context: WorkspaceContext;
+  action: "intelligence.research";
+  quoteId: string;
+  canonicalPayload: string;
+  inputHash: string;
+  catalogVersion: string;
+  units: string;
+};
+
+export type ResearchReservationResult = {
+  reservationId: string;
+  billable: boolean;
+};
+
+export type VerifiedResearchUsageEvidence = {
+  reservationId: string;
+  operationId: string;
+  jobId: string;
+  workspaceId: string;
+  actorId: string;
+  provider: string;
+  purpose: ResearchPurpose;
+  usageReference: string;
+  evidenceId: string;
+  authority: string;
+  outcome: "usage" | "zero_capture" | "ambiguous";
+  zeroCaptureReason?: "stale" | "cancelled" | "no_billable_usage";
+  actualUsage: string | null;
+  /** Opaque verifier-issued proof; public callers cannot supply this value. */
+  proof: object;
+};
+
+export type VerifiedResearchNonDispatchEvidence = {
+  reservationId: string;
+  operationId: string;
+  jobId: string;
+  workspaceId: string;
+  actorId: string;
+  provider: string;
+  purpose: ResearchPurpose;
+  evidenceId: string;
+  authority: string;
+  outcome: "verified_not_dispatched";
+  proof: object;
+};
+
+function assertVerifiedResearchEvidence(
+  evidence:
+    | VerifiedResearchUsageEvidence
+    | VerifiedResearchNonDispatchEvidence
+    | null,
+  reservationId: string,
+): asserts evidence is
+  | VerifiedResearchUsageEvidence
+  | VerifiedResearchNonDispatchEvidence {
+  if (
+    !evidence ||
+    evidence.reservationId !== reservationId ||
+    !evidence.operationId ||
+    !evidence.jobId ||
+    !evidence.workspaceId ||
+    !evidence.actorId ||
+    !evidence.provider ||
+    !evidence.purpose ||
+    !evidence.evidenceId ||
+    !evidence.authority ||
+    !evidence.proof ||
+    typeof evidence.proof !== "object" ||
+    Array.isArray(evidence.proof)
+  )
+    throw new BillingError(
+      "RECONCILIATION_PENDING",
+      "Trusted research evidence is unavailable or does not match this reservation",
+      true,
+    );
+  if (
+    "usageReference" in evidence &&
+    !["usage", "zero_capture", "ambiguous"].includes(evidence.outcome)
+  )
+    throw new BillingError(
+      "RECONCILIATION_PENDING",
+      "Trusted research usage outcome is invalid",
+      true,
+    );
+  if (
+    !("usageReference" in evidence) &&
+    evidence.outcome !== "verified_not_dispatched"
+  )
+    throw new BillingError(
+      "RECONCILIATION_PENDING",
+      "Trusted research release outcome is invalid",
+      true,
+    );
+}
+
+/**
+ * Inject the service's real Identity and ledger/evidence bindings. The context resolver must
+ * return the current authorized transaction context, and the reserve writer must debit/hold
+ * credits atomically in this same tx. Settlement must resolve persisted, purpose-scoped provider
+ * evidence; it must not treat a caller string as proof by itself.
+ */
+export type ResearchUsageBillingDependencies<Tx extends BillingTransaction> = {
+  resolveAuthorizedContext(
+    tx: Tx,
+    identity: Pick<ResearchUsageRequest, "workspaceId" | "actorId">,
+  ): Promise<WorkspaceContext>;
+  authorization: ConsumerAuthorization;
+  reserveCredits(
+    tx: Tx,
+    command: ResearchReservationCommand,
+  ): Promise<ResearchReservationResult>;
+  settlement: {
+    resolveUsageEvidence(
+      tx: Tx,
+      reservationId: string,
+      usageReference: string,
+    ): Promise<VerifiedResearchUsageEvidence | null>;
+    capture(tx: Tx, evidence: VerifiedResearchUsageEvidence): Promise<void>;
+    resolveNonDispatchEvidence(
+      tx: Tx,
+      reservationId: string,
+    ): Promise<VerifiedResearchNonDispatchEvidence | null>;
+    release(
+      tx: Tx,
+      evidence: VerifiedResearchNonDispatchEvidence,
+      outcome: "verified_not_dispatched",
+    ): Promise<void>;
+    reconcile(
+      tx: Tx,
+      reservationId: string,
+    ): Promise<"settled" | "release_safe" | "unknown">;
+  };
+};
+
+/** Exact transaction-aware port expected by Intelligence Research. */
+export type ResearchUsageBillingPort<Tx extends BillingTransaction> = {
+  reserve(
+    tx: Tx,
+    input: ResearchUsageRequest,
+  ): Promise<ResearchReservationResult>;
+  capture(tx: Tx, reservationId: string, usageReference: string): Promise<void>;
+  release(
+    tx: Tx,
+    reservationId: string,
+    outcome: "verified_not_dispatched",
+  ): Promise<void>;
+  reconcile(
+    tx: Tx,
+    reservationId: string,
+  ): Promise<"settled" | "release_safe" | "unknown">;
+};
+
+/**
+ * Bind Research jobs to the approved `intelligence.research` action price. The provider,
+ * purpose, job, actor, and workspace are hashed into the quote intent before the caller's
+ * same-transaction ledger writer reserves it. No Performance consent or synthetic cost applies.
+ */
+export function createResearchUsageBillingPort<Tx extends BillingTransaction>(
+  dependencies: ResearchUsageBillingDependencies<Tx>,
+): ResearchUsageBillingPort<Tx> {
+  return {
+    async reserve(tx, input) {
+      if (
+        !input ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          input.jobId,
+        ) ||
+        !/^[a-zA-Z0-9:_-]{1,80}$/.test(input.provider) ||
+        !RESEARCH_PURPOSES.has(input.purpose) ||
+        typeof input.workspaceId !== "string" ||
+        typeof input.actorId !== "string"
+      )
+        throw new BillingError(
+          "INVALID_INPUT",
+          "Research reservation identity is invalid",
+        );
+      const context = await dependencies.resolveAuthorizedContext(tx, {
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+      });
+      if (
+        context.workspaceId !== input.workspaceId ||
+        context.actorId !== input.actorId
+      )
+        throw new BillingError(
+          "FORBIDDEN",
+          "Research identity does not match the authorized workspace context",
+        );
+      const scope = await dependencies.authorization.lockAuthorizedBillingScope(
+        tx,
+        context,
+      );
+      await dependencies.authorization.authorizeOperation(
+        tx,
+        context,
+        scope.accountId,
+      );
+      const canonicalPayload = canonicalize({
+        actorId: input.actorId,
+        jobId: input.jobId,
+        provider: input.provider,
+        purpose: input.purpose,
+        workspaceId: input.workspaceId,
+      });
+      const prior = rows<{
+        id: string;
+        workspace_id: string;
+        actor_id: string;
+        payload_hash: string;
+        state: string;
+        units: string;
+      }>(
+        await tx.execute(sql`
+          select id,workspace_id,actor_id,payload_hash,state,units::text
+          from billing_operations
+          where account_id=${scope.accountId} and action='intelligence.research'
+            and idempotency_key=${input.jobId}
+          for update
+        `),
+      )[0];
+      if (prior) {
+        if (
+          prior.workspace_id !== input.workspaceId ||
+          prior.actor_id !== input.actorId ||
+          prior.payload_hash !== hash(canonicalPayload)
+        )
+          throw new BillingError(
+            "IDEMPOTENCY_CONFLICT",
+            "Research job ID is bound to another request or workspace",
+          );
+        return {
+          reservationId: prior.id,
+          billable: BigInt(prior.units) > BigInt(0),
+        };
+      }
+      const quote = await issueConfiguredActionQuoteInTransaction(
+        tx,
+        dependencies.authorization,
+        context,
+        {
+          action: "intelligence.research",
+          inputs: JSON.parse(canonicalPayload) as Record<string, unknown>,
+        },
+      );
+      return dependencies.reserveCredits(tx, {
+        ...input,
+        context,
+        action: "intelligence.research",
+        quoteId: quote.quoteId,
+        canonicalPayload: quote.canonicalPayload,
+        inputHash: quote.inputHash,
+        catalogVersion: quote.catalogVersion,
+        units: quote.units,
+      });
+    },
+    async capture(tx, reservationId, usageReference) {
+      const evidence = await dependencies.settlement.resolveUsageEvidence(
+        tx,
+        reservationId,
+        usageReference,
+      );
+      assertVerifiedResearchEvidence(evidence, reservationId);
+      if (
+        !("usageReference" in evidence) ||
+        evidence.usageReference !== usageReference
+      )
+        throw new BillingError(
+          "RECONCILIATION_PENDING",
+          "Verified research usage evidence does not match the requested reference",
+          true,
+        );
+      if (
+        evidence.outcome === "zero_capture" &&
+        !["stale", "cancelled", "no_billable_usage"].includes(
+          evidence.zeroCaptureReason ?? "",
+        )
+      )
+        throw new BillingError(
+          "RECONCILIATION_PENDING",
+          "Zero-capture research evidence requires a verified reason",
+          true,
+        );
+      if (evidence.outcome === "ambiguous") {
+        await dependencies.settlement.reconcile(tx, reservationId);
+        return;
+      }
+      await dependencies.settlement.capture(tx, evidence);
+    },
+    async release(tx, reservationId, outcome) {
+      const evidence = await dependencies.settlement.resolveNonDispatchEvidence(
+        tx,
+        reservationId,
+      );
+      assertVerifiedResearchEvidence(evidence, reservationId);
+      if (evidence.outcome !== "verified_not_dispatched")
+        throw new BillingError(
+          "RECONCILIATION_PENDING",
+          "Research reservation was not verified as undispatched",
+          true,
+        );
+      await dependencies.settlement.release(tx, evidence, outcome);
+    },
+    reconcile: (tx, reservationId) =>
+      dependencies.settlement.reconcile(tx, reservationId),
+  };
+}
+
+export type GenerationReservationLookup = {
+  operationId: string;
+  action: string;
+  state: string;
+  units: string;
+  evidenceVersion: number;
+  reconciliationReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** Workspace-scoped, member-authorized projection of an existing generation reservation. */
+export async function lookupGenerationReservationInTransaction(
+  tx: BillingTransaction,
+  authorization: WorkspaceOperationLookupAuthorization,
+  context: WorkspaceContext,
+  operationId: string,
+): Promise<GenerationReservationLookup | null> {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      operationId,
+    )
+  )
+    throw new BillingError(
+      "INVALID_INPUT",
+      "Reservation identifier is invalid",
+    );
+  await authorization.authorizeWorkspaceMemberForOperationLookup(tx, context);
+  const operation = rows<{
+    id: string;
+    action: string;
+    state: string;
+    units: string;
+    evidence_version: number;
+    reconciliation_reason: string | null;
+    created_at: Date | string;
+    updated_at: Date | string;
+  }>(
+    await tx.execute(sql`
+      select id,action,state,units::text,evidence_version,reconciliation_reason,created_at,updated_at
+      from billing_operations
+      where id=${operationId} and workspace_id=${context.workspaceId}
+        and action in ('creative.static','creative.video')
+      limit 1
+    `),
+  )[0];
+  if (!operation) return null;
+  return {
+    operationId: operation.id,
+    action: operation.action,
+    state: operation.state,
+    units: operation.units,
+    evidenceVersion: operation.evidence_version,
+    reconciliationReason: operation.reconciliation_reason,
+    createdAt: new Date(operation.created_at).toISOString(),
+    updatedAt: new Date(operation.updated_at).toISOString(),
+  };
+}
+
+export type AnalyticsEntitlement = {
+  decision: "allowed" | "denied" | "unavailable";
+  reason: string;
+  /** The immutable approved catalog version that supplied `features.analytics`. */
+  policyVersion: string | null;
+  effectiveAt: string | null;
+};
+
+/** Resolve analytics from current paid state and the exact approved catalog version. */
+export async function resolveAnalyticsEntitlementInTransaction(
+  tx: BillingTransaction,
+  authorization: ConsumerAuthorization,
+  context: WorkspaceContext,
+): Promise<AnalyticsEntitlement> {
+  const scope = await authorization.lockAuthorizedBillingScope(tx, context);
+  await authorization.authorizeOperation(tx, context, scope.accountId);
+  const subscription = await currentSubscription(tx, scope.accountId);
+  if (!isCurrentPaidSubscription(subscription))
+    return {
+      decision: "unavailable",
+      reason: "subscription_not_verified",
+      policyVersion: null,
+      effectiveAt: null,
+    };
+  const feature = subscription.snapshot.features?.analytics;
+  if (typeof feature !== "boolean")
+    return {
+      decision: "unavailable",
+      reason: "approved_analytics_mapping_missing",
+      policyVersion: policyVersion(subscription),
+      effectiveAt: new Date(
+        subscription.paid_period_end as Date | string,
+      ).toISOString(),
+    };
+  return {
+    decision: feature ? "allowed" : "denied",
+    reason: feature ? "approved" : "not_in_approved_plan",
+    policyVersion: policyVersion(subscription),
+    effectiveAt: new Date(
+      subscription.paid_period_end as Date | string,
+    ).toISOString(),
+  };
+}
+
+function policyVersion(
+  subscription: NonNullable<Awaited<ReturnType<typeof currentSubscription>>>,
+): string {
+  return `${subscription.catalog_version}@${new Date(subscription.paid_period_start as Date | string).toISOString()}/${new Date(subscription.paid_period_end as Date | string).toISOString()}`;
+}
