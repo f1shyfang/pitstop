@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { test, expect } from '@playwright/test'
 import { setupClerkTestingToken } from '@clerk/testing/playwright'
 import { loadAppEnvironment } from '../scripts/env.mjs'
+import { isPreparedClerkEmailCode } from '../scripts/clerk-email-code-readiness.mjs'
 import { reconstructOwnedInvitationToken } from '../scripts/invitation-token.mjs'
 
 test.describe.configure({ mode: 'serial' })
@@ -38,6 +39,14 @@ async function signIn(page, user) {
 		if (!user.email.includes('+clerk_test@')) {
 			throw new Error('The fixed Clerk test verification code is allowed only for +clerk_test synthetic users.')
 		}
+		const expectedAttemptId = await page.evaluate(() => {
+			const signIn = globalThis.Clerk?.client?.signIn
+			return typeof signIn?.id === 'string' ? signIn.id : null
+		})
+		await page.waitForFunction(isPreparedClerkEmailCode, {
+			expectedIdentifier: user.email,
+			expectedAttemptId,
+		}, { timeout: 10_000 })
 		// Clerk auto-submits this six-digit test code when the final digit is entered.
 		await verificationCode.fill('424242')
 	}
