@@ -495,7 +495,7 @@ describe("real provider protocol adapters with network-blocking transports", () 
           token: "sensitive",
         },
       ),
-    ).rejects.toThrow("Provider transport failed");
+    ).rejects.toBeInstanceOf(ProviderRequestUnknownError);
     try {
       await createProviderTransport(throwingFetcher as typeof fetch).request(
         "youtube",
