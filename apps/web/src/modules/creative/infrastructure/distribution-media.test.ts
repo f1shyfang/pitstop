@@ -379,6 +379,7 @@ describe("Publishing CreativePort media adapter", () => {
       placement_revision: 5,
       media_id: mediaId,
       creative_version_id: variantId,
+      current_creative_id: creativeId,
       media_version: 3,
       source_job_id: jobId,
       execution_approval_id: quoteId,
@@ -469,10 +470,33 @@ describe("Publishing CreativePort media adapter", () => {
           maxBytes: 8 * 1024 * 1024,
         }),
       );
+      const reboundIdentity = {
+        ...inputSnapshot,
+        variantId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        creativeId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      };
+      const reboundHash = hashCreativeInput(reboundIdentity);
+      activeRetention.job_input_snapshot = reboundIdentity;
+      activeRetention.quote_input_snapshot = reboundIdentity;
+      activeRetention.job_input_hash = reboundHash;
+      activeRetention.approval_digest = reboundHash;
+      await expect(
+        reader.openMediaRange(serviceContext, {
+          assetId: mediaId,
+          assetVersion: "3",
+          start: 0,
+          endExclusive: 512,
+        }),
+      ).rejects.toBeInstanceOf(DistributionReadDeniedError);
+      expect(storageRead).toHaveBeenCalledTimes(1);
+
       activeRetention.job_input_snapshot = {
         ...inputSnapshot,
         changedAfterRetention: true,
       };
+      activeRetention.quote_input_snapshot = quoteInputSnapshot;
+      activeRetention.job_input_hash = approvalDigest;
+      activeRetention.approval_digest = approvalDigest;
       await expect(
         reader.openMediaRange(serviceContext, {
           assetId: mediaId,

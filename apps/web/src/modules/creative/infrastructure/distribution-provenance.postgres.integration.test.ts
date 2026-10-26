@@ -377,6 +377,7 @@ async function assertIdentityBeforeDdl(): Promise<void> {
   const expectedOid = Number(expectedDatabaseOid);
   const expectedVersion = Number(expectedServerVersionNum);
   if (
+    !["postgres:", "postgresql:"].includes(parsed.protocol) ||
     parsed.hostname !== "127.0.0.1" ||
     parsed.port !== "55432" ||
     decodeURIComponent(parsed.username) !== "slowlane_test" ||
@@ -554,12 +555,6 @@ describe.skipIf(!enabled)(
           assetVersion: "1",
         }),
       );
-      await requireClient().unsafe(
-        `UPDATE creative_jobs SET input_snapshot=input_snapshot || '{"changed":true}'::jsonb
-        WHERE workspace_id=$1 AND id=$2`,
-        [fixture.workspaceId, fixture.jobId],
-      );
-
       const previousToken = process.env.INTERNAL_JOB_TOKEN;
       const previousScopes = process.env.INTERNAL_JOB_SCOPES;
       process.env.INTERNAL_JOB_TOKEN =
@@ -578,6 +573,20 @@ describe.skipIf(!enabled)(
           },
           persistedJob: { jobId: fixture.publishingJobId, fence: 4 },
         } as PublishingOwnerContext;
+        const initialRange = await mediaPort.openMediaRange(context, {
+          assetId: fixture.mediaId,
+          assetVersion: "1",
+          start: 0,
+          endExclusive: 512,
+        });
+        expect(initialRange.bytes).toHaveLength(512);
+        expect(rangeRead).toHaveBeenCalledTimes(1);
+
+        await requireClient().unsafe(
+          `UPDATE creative_jobs SET input_snapshot=input_snapshot || '{"changed":true}'::jsonb
+          WHERE workspace_id=$1 AND id=$2`,
+          [fixture.workspaceId, fixture.jobId],
+        );
         await expect(
           mediaPort.openMediaRange(context, {
             assetId: fixture.mediaId,
@@ -586,7 +595,7 @@ describe.skipIf(!enabled)(
             endExclusive: 512,
           }),
         ).rejects.toBeInstanceOf(DistributionReadDeniedError);
-        expect(rangeRead).not.toHaveBeenCalled();
+        expect(rangeRead).toHaveBeenCalledTimes(1);
       } finally {
         if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
         else process.env.INTERNAL_JOB_TOKEN = previousToken;

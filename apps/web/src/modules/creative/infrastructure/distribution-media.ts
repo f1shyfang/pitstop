@@ -68,6 +68,7 @@ type RetentionRow = {
 };
 
 type CurrentReadRow = RetentionRow & {
+  current_creative_id: string;
   media_status: string;
   media_upload_state: string;
   media_quota_state: string;
@@ -460,6 +461,7 @@ export function createDistributionMediaPort(
                  q.approved_at AS quote_approved_at, q.consumed_by_job_id AS quote_consumed_by_job_id,
                  q.input_hash AS approval_digest, q.input_snapshot AS quote_input_snapshot,
                  j.input_snapshot AS job_input_snapshot, j.input_hash AS job_input_hash,
+                 v.creative_id AS current_creative_id,
                  a.revision AS annotation_revision,
                  pj.placement_id AS effect_placement_id, pj.fence AS effect_fence,
                  ps.snapshot_digest AS placement_snapshot_digest,
@@ -632,13 +634,16 @@ function retentionMatches(
 }
 
 function validCurrentRead(row: CurrentReadRow): boolean {
+  const proof = coherentInputSnapshots({
+    jobSnapshot: row.job_input_snapshot,
+    jobHash: row.job_input_hash,
+    quoteSnapshot: row.quote_input_snapshot,
+    quoteHash: row.approval_digest,
+  });
   return (
-    coherentInputSnapshots({
-      jobSnapshot: row.job_input_snapshot,
-      jobHash: row.job_input_hash,
-      quoteSnapshot: row.quote_input_snapshot,
-      quoteHash: row.approval_digest,
-    }) !== null &&
+    proof !== null &&
+    proof.jobSnapshot.variantId === row.creative_version_id &&
+    proof.jobSnapshot.creativeId === row.current_creative_id &&
     row.media_status === "ready" &&
     row.media_upload_state === "complete" &&
     row.media_quota_state === "committed" &&
