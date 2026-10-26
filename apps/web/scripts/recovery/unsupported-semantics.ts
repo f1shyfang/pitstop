@@ -1,3 +1,9 @@
+import {
+  assertCompleteCatalogV2,
+  type CompleteCatalogInventoryV2,
+  type CompleteRoutineRow,
+  type CompleteTriggerRow,
+} from "./catalog";
 import { CANONICAL_MIGRATIONS, sha256 } from "./manifest";
 import type { DiagnosticRow } from "./snapshot-parity";
 
@@ -463,4 +469,391 @@ export function assessUnsupportedSemantics(
       missingEvidence,
     };
   });
+}
+
+type RoutineExpectation = {
+  schema: string;
+  name: string;
+  kind: string;
+  argumentTypes: Array<{
+    schema: string;
+    name: string;
+    formatted: string;
+    mode: string;
+    argument_name: string | null;
+  }>;
+  argumentsDeclaration: string;
+  returnType: { schema: string; name: string; formatted: string };
+  language: string;
+  volatility: string;
+  strict: boolean;
+  securityDefiner: boolean;
+  leakproof: boolean;
+  parallelSafety: string;
+};
+
+const routineExpectations: Record<string, RoutineExpectation> = {
+  "planning-canonical-jsonb": {
+    schema: "public",
+    name: "planning_canonical_jsonb",
+    kind: "f",
+    argumentTypes: [
+      {
+        schema: "pg_catalog",
+        name: "jsonb",
+        formatted: "jsonb",
+        mode: "i",
+        argument_name: "value",
+      },
+    ],
+    argumentsDeclaration: "value jsonb",
+    returnType: { schema: "pg_catalog", name: "text", formatted: "text" },
+    language: "sql",
+    volatility: "i",
+    strict: false,
+    securityDefiner: false,
+    leakproof: false,
+    parallelSafety: "s",
+  },
+  "advertising-mutation-routine": {
+    schema: "public",
+    name: "advertising_reject_evidence_mutation",
+    kind: "f",
+    argumentTypes: [],
+    argumentsDeclaration: "",
+    returnType: {
+      schema: "pg_catalog",
+      name: "trigger",
+      formatted: "trigger",
+    },
+    language: "plpgsql",
+    volatility: "v",
+    strict: false,
+    securityDefiner: false,
+    leakproof: false,
+    parallelSafety: "u",
+  },
+  "billing-ledger-mutation-routine": {
+    schema: "public",
+    name: "billing_reject_ledger_mutation",
+    kind: "f",
+    argumentTypes: [],
+    argumentsDeclaration: "",
+    returnType: {
+      schema: "pg_catalog",
+      name: "trigger",
+      formatted: "trigger",
+    },
+    language: "plpgsql",
+    volatility: "v",
+    strict: false,
+    securityDefiner: false,
+    leakproof: false,
+    parallelSafety: "u",
+  },
+};
+
+type TriggerExpectation = {
+  schema: string;
+  table: string;
+  name: string;
+  routineId: string;
+  updateColumns: string[];
+  onUpdate: boolean;
+  onDelete: boolean;
+};
+
+const triggerExpectations: Record<string, TriggerExpectation> = {
+  "trigger-advertising_audit_events_immutable": {
+    schema: "public",
+    table: "advertising_audit_events",
+    name: "advertising_audit_events_immutable",
+    routineId: "advertising-mutation-routine",
+    updateColumns: [],
+    onUpdate: true,
+    onDelete: true,
+  },
+  "trigger-advertising_reviews_snapshot_immutable": {
+    schema: "public",
+    table: "advertising_reviews",
+    name: "advertising_reviews_snapshot_immutable",
+    routineId: "advertising-mutation-routine",
+    updateColumns: [
+      "canonical_snapshot",
+      "snapshot_hash",
+      "dependency_versions",
+      "campaign_revision",
+    ],
+    onUpdate: true,
+    onDelete: false,
+  },
+  "trigger-advertising_operations_snapshot_immutable": {
+    schema: "public",
+    table: "advertising_operations",
+    name: "advertising_operations_snapshot_immutable",
+    routineId: "advertising-mutation-routine",
+    updateColumns: [
+      "snapshot",
+      "snapshot_hash",
+      "request_key",
+      "request_hash",
+      "review_id",
+    ],
+    onUpdate: true,
+    onDelete: false,
+  },
+  "trigger-advertising_operation_steps_request_immutable": {
+    schema: "public",
+    table: "advertising_operation_steps",
+    name: "advertising_operation_steps_request_immutable",
+    routineId: "advertising-mutation-routine",
+    updateColumns: [
+      "request",
+      "request_hash",
+      "stable_provider_key",
+      "ordinal",
+      "kind",
+    ],
+    onUpdate: true,
+    onDelete: false,
+  },
+  "billing-ledger-append-only-trigger": {
+    schema: "public",
+    table: "billing_ledger",
+    name: "billing_ledger_append_only",
+    routineId: "billing-ledger-mutation-routine",
+    updateColumns: [],
+    onUpdate: true,
+    onDelete: true,
+  },
+};
+
+function parseJsonRecord(value: unknown): Record<string, unknown> | null {
+  if (value && typeof value === "object" && !Array.isArray(value))
+    return value as Record<string, unknown>;
+  if (typeof value === "string") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function parseJsonArray(value: unknown): unknown[] | null {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function functionBody(statement: string): string | null {
+  const marker = " AS $$";
+  const start = statement.indexOf(marker);
+  const end = statement.lastIndexOf("$$;");
+  if (start < 0 || end < start + marker.length) return null;
+  return statement.slice(start + marker.length, end);
+}
+
+function routineMatchesCanonical(
+  entry: UnsupportedSpec,
+  routine: CompleteRoutineRow | undefined,
+): boolean {
+  const expected = routineExpectations[entry.id];
+  if (!expected || !routine) return false;
+  const argumentTypes = parseJsonArray(routine.argument_types);
+  const returnType = parseJsonRecord(routine.return_type);
+  const body = functionBody(entry.statement);
+  return Boolean(
+    body !== null &&
+      routine.schema === expected.schema &&
+      routine.name === expected.name &&
+      routine.kind === expected.kind &&
+      routine.definition !== null &&
+      routine.source === body &&
+      routine.arguments_declaration === expected.argumentsDeclaration &&
+      routine.input_argument_count === expected.argumentTypes.length &&
+      routine.default_argument_count === 0 &&
+      routine.argument_defaults === null &&
+      argumentTypes &&
+      argumentTypes.length === expected.argumentTypes.length &&
+      argumentTypes.every((value, index) => {
+        const actual = parseJsonRecord(value);
+        const wanted = expected.argumentTypes[index];
+        return Boolean(
+          actual &&
+            wanted &&
+            actual.position === index + 1 &&
+            actual.schema === wanted.schema &&
+            actual.name === wanted.name &&
+            actual.formatted === wanted.formatted &&
+            actual.mode === wanted.mode &&
+            actual.argument_name === wanted.argument_name,
+        );
+      }) &&
+      returnType &&
+      returnType.schema === expected.returnType.schema &&
+      returnType.name === expected.returnType.name &&
+      returnType.formatted === expected.returnType.formatted &&
+      routine.returns_set === false &&
+      routine.language === expected.language &&
+      routine.volatility === expected.volatility &&
+      routine.strict === expected.strict &&
+      routine.security_definer === expected.securityDefiner &&
+      routine.leakproof === expected.leakproof &&
+      routine.parallel_safety === expected.parallelSafety &&
+      routine.configuration === null &&
+      routine.coverage_gaps.length === 0,
+  );
+}
+
+function triggerMatchesExpected(
+  trigger: CompleteTriggerRow,
+  expected: TriggerExpectation,
+  routineEntry: UnsupportedSpec,
+): boolean {
+  return Boolean(
+    trigger.schema === expected.schema &&
+      trigger.table_name === expected.table &&
+      trigger.name === expected.name &&
+      trigger.enabled === "O" &&
+      trigger.internal === false &&
+      trigger.timing === "BEFORE" &&
+      trigger.row_level === true &&
+      trigger.on_update === expected.onUpdate &&
+      trigger.on_delete === expected.onDelete &&
+      trigger.on_insert === false &&
+      trigger.on_truncate === false &&
+      JSON.stringify(trigger.update_of_columns) ===
+        JSON.stringify(expected.updateColumns) &&
+      trigger.when_expression_raw === null &&
+      trigger.arguments_hex === "" &&
+      trigger.old_transition_table === null &&
+      trigger.new_transition_table === null &&
+      trigger.is_constraint === false &&
+      trigger.deferrable === false &&
+      trigger.initially_deferred === false &&
+      trigger.parent_trigger_oid === null &&
+      routineMatchesCanonical(routineEntry, trigger.routine),
+  );
+}
+
+/**
+ * Assess V2 catalog evidence without changing the legacy evidence contract.
+ * Matching catalog evidence never supplies behavioral proof or admission.
+ */
+export function assessUnsupportedSemanticsV2(
+  spec: UnsupportedSpec[],
+  inventory: CompleteCatalogInventoryV2,
+  canonicalFiles: Record<string, CanonicalFileEvidence>,
+): UnsupportedEvidenceAssessment[] {
+  const authoritativeSpec = buildUnsupportedSemanticsSpec(canonicalFiles);
+  if (stablePolicyJson(spec) !== stablePolicyJson(authoritativeSpec))
+    throw new Error(
+      "V2 unsupported semantics ledger is missing, reordered, duplicated, or differs from hash-verified canonical SQL",
+    );
+  assertCompleteCatalogV2(inventory);
+  const sections = inventory.sections;
+  const base = assessUnsupportedSemantics(authoritativeSpec, sections);
+  const baseById = new Map(
+    base.map((assessment) => [assessment.id, assessment]),
+  );
+  const result: UnsupportedEvidenceAssessment[] = [];
+  for (const entry of authoritativeSpec) {
+    const behaviorGap = `behavioral proof not run: ${entry.behavioralProof}`;
+    if (entry.id === "pgcrypto-extension") {
+      const pgcrypto = sections.extensions.find(
+        (row) => row.name === "pgcrypto",
+      );
+      const plpgsql = sections.extensions.find((row) => row.name === "plpgsql");
+      const matches =
+        pgcrypto?.version === "1.4" &&
+        pgcrypto.schema === "public" &&
+        plpgsql?.version === "1.0" &&
+        plpgsql.schema === "pg_catalog";
+      result.push({
+        id: entry.id,
+        status: matches ? "missing-evidence" : "catalog-mismatch",
+        observed: {
+          pgcrypto: pgcrypto ?? null,
+          plpgsql: plpgsql ?? null,
+          extensionMembership: sections.extensionMembership.filter(
+            (member) => member.extension_name === "pgcrypto",
+          ),
+        },
+        missingEvidence: [
+          behaviorGap,
+          "extension identity/version was observed; captured membership is retained, but no independently reviewed expected-member manifest is available",
+        ],
+      });
+      continue;
+    }
+    const routineExpected = routineExpectations[entry.id];
+    if (routineExpected) {
+      const matches = sections.routines.filter(
+        (routine) =>
+          routine.schema === routineExpected.schema &&
+          routine.name === routineExpected.name,
+      );
+      const matchingRoutine =
+        matches.length === 1 && routineMatchesCanonical(entry, matches[0])
+          ? matches[0]
+          : undefined;
+      result.push({
+        id: entry.id,
+        status: matchingRoutine ? "catalog-observed" : "catalog-mismatch",
+        observed: matches,
+        missingEvidence: matchingRoutine
+          ? [behaviorGap]
+          : [
+              behaviorGap,
+              "routine identity, source body, or captured execution properties differ from the hash-bound canonical statement",
+            ],
+      });
+      continue;
+    }
+    const triggerExpected = triggerExpectations[entry.id];
+    if (triggerExpected) {
+      const routineEntry = authoritativeSpec.find(
+        ({ id }) => id === triggerExpected.routineId,
+      );
+      const matches = sections.triggers.filter(
+        (trigger) => trigger.name === triggerExpected.name,
+      );
+      const matchingTrigger = matches.length === 1 ? matches[0] : undefined;
+      const exact =
+        matchingTrigger !== undefined &&
+        routineEntry !== undefined &&
+        triggerMatchesExpected(matchingTrigger, triggerExpected, routineEntry);
+      result.push({
+        id: entry.id,
+        status: exact ? "catalog-observed" : "catalog-mismatch",
+        observed: matches,
+        missingEvidence: exact
+          ? [behaviorGap]
+          : [
+              behaviorGap,
+              "qualified trigger target, full event/column set, enabled mode, or canonical routine body differs",
+            ],
+      });
+      continue;
+    }
+    const preserved = baseById.get(entry.id);
+    if (!preserved)
+      throw new Error(
+        `Unsupported semantics entry is not classified: ${entry.id}`,
+      );
+    result.push(preserved);
+  }
+  return result;
 }

@@ -204,10 +204,199 @@ const inventoryQueries: Record<string, string> = {
   `,
 };
 
+const completeInventoryQueries = {
+  routines: `
+    /* recovery:complete-catalog-v2:routines */
+    SELECT p.oid::text AS routine_oid,
+           n.nspname AS schema, p.proname AS name, p.prokind AS kind,
+           pg_get_function_identity_arguments(p.oid) AS identity_arguments,
+           pg_get_function_arguments(p.oid) AS arguments_declaration,
+           p.pronargs AS input_argument_count,
+           p.pronargdefaults AS default_argument_count,
+           CASE WHEN p.pronargdefaults = 0 THEN NULL
+                ELSE pg_get_expr(p.proargdefaults, 0) END AS argument_defaults,
+           COALESCE((
+             SELECT jsonb_agg(jsonb_build_object(
+               'position', args.ordinality,
+               'schema', arg_ns.nspname,
+               'name', arg_type.typname,
+               'formatted', format_type(args.type_oid, NULL),
+               'mode', CASE WHEN p.proargmodes IS NULL THEN 'i'
+                            ELSE p.proargmodes[args.ordinality::int]::text END,
+               'argument_name', CASE WHEN p.proargnames IS NULL THEN NULL
+                                     ELSE p.proargnames[args.ordinality::int] END
+             ) ORDER BY args.ordinality)
+               FROM unnest(COALESCE(p.proallargtypes, p.proargtypes::oid[]))
+                    WITH ORDINALITY AS args(type_oid, ordinality)
+               JOIN pg_type arg_type ON arg_type.oid = args.type_oid
+               JOIN pg_namespace arg_ns ON arg_ns.oid = arg_type.typnamespace
+           ), '[]'::jsonb) AS argument_types,
+           jsonb_build_object(
+             'schema', return_ns.nspname,
+             'name', return_type.typname,
+             'formatted', format_type(p.prorettype, NULL)
+           ) AS return_type,
+           p.proretset AS returns_set,
+           l.lanname AS language,
+           CASE WHEN p.prokind = 'a' THEN NULL
+                ELSE pg_get_functiondef(p.oid) END AS definition,
+           p.prosrc AS source,
+           p.provolatile AS volatility, p.proisstrict AS strict,
+           p.prosecdef AS security_definer, p.proleakproof AS leakproof,
+           p.proparallel AS parallel_safety, p.procost AS cost,
+           p.prorows AS estimated_rows,
+           pg_get_userbyid(p.proowner) AS owner,
+           p.proacl AS acl, p.proconfig AS configuration,
+           CASE WHEN p.prokind = 'a'
+                THEN ARRAY['aggregate definition is not exposed by pg_get_functiondef']::text[]
+                ELSE ARRAY[]::text[] END AS coverage_gaps
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      JOIN pg_language l ON l.oid = p.prolang
+      JOIN pg_type return_type ON return_type.oid = p.prorettype
+      JOIN pg_namespace return_ns ON return_ns.oid = return_type.typnamespace
+     WHERE (
+       (n.nspname NOT IN ('pg_catalog', 'information_schema', 'drizzle')
+        AND n.nspname NOT LIKE 'pg_toast%'
+        AND n.nspname NOT LIKE 'pg_temp_%')
+       OR EXISTS (
+         SELECT 1
+           FROM pg_trigger target_trigger
+           JOIN pg_class target_relation ON target_relation.oid = target_trigger.tgrelid
+           JOIN pg_namespace target_ns ON target_ns.oid = target_relation.relnamespace
+          WHERE target_trigger.tgfoid = p.oid
+            AND NOT target_trigger.tgisinternal
+            AND target_ns.nspname NOT IN ('pg_catalog', 'information_schema', 'drizzle')
+            AND target_ns.nspname NOT LIKE 'pg_toast%'
+            AND target_ns.nspname NOT LIKE 'pg_temp_%'
+       )
+       OR EXISTS (
+         SELECT 1
+           FROM pg_depend extension_dependency
+          WHERE extension_dependency.classid = 'pg_proc'::regclass
+            AND extension_dependency.objid = p.oid
+            AND extension_dependency.deptype = 'e'
+            AND extension_dependency.refclassid = 'pg_extension'::regclass
+       )
+     )
+     ORDER BY n.nspname, p.proname,
+              pg_get_function_identity_arguments(p.oid), p.prokind
+  `,
+  extensionMembership: `
+    /* recovery:complete-catalog-v2:extension-membership */
+    SELECT e.extname AS extension_name, e.extversion AS extension_version,
+           extension_ns.nspname AS extension_schema,
+           dependency.classid::regclass::text AS object_class,
+           dependency.objid::text AS object_oid,
+           dependency.objsubid AS object_subid,
+           identified.type AS object_type,
+           identified.schema AS object_schema,
+           identified.name AS object_name,
+           identified.identity AS object_identity
+      FROM pg_depend dependency
+      JOIN pg_extension e ON e.oid = dependency.refobjid
+      JOIN pg_namespace extension_ns ON extension_ns.oid = e.extnamespace
+      CROSS JOIN LATERAL pg_identify_object(
+        dependency.classid, dependency.objid, dependency.objsubid
+      ) AS identified(type, schema, name, identity)
+     WHERE dependency.refclassid = 'pg_extension'::regclass
+       AND dependency.deptype = 'e'
+     ORDER BY e.extname, dependency.classid::regclass::text,
+              identified.schema NULLS FIRST, identified.identity,
+              dependency.objsubid
+  `,
+  triggers: `
+    /* recovery:complete-catalog-v2:triggers */
+    SELECT n.nspname AS schema, c.relname AS table_name, t.tgname AS name,
+           pg_get_triggerdef(t.oid, true) AS definition, t.tgenabled AS enabled,
+           t.oid::text AS trigger_oid, t.tgfoid::text AS function_oid,
+           t.tgtype::int AS event_bits, t.tgisinternal AS internal,
+           CASE WHEN (t.tgtype & 64) <> 0 THEN 'INSTEAD OF'
+                WHEN (t.tgtype & 2) <> 0 THEN 'BEFORE'
+                ELSE 'AFTER' END AS timing,
+           (t.tgtype & 1) <> 0 AS row_level,
+           (t.tgtype & 4) <> 0 AS on_insert,
+           (t.tgtype & 8) <> 0 AS on_delete,
+           (t.tgtype & 16) <> 0 AS on_update,
+           (t.tgtype & 32) <> 0 AS on_truncate,
+           ARRAY(
+             SELECT a.attname
+               FROM unnest(t.tgattr::smallint[]) WITH ORDINALITY AS attr(attnum, ordinality)
+               JOIN pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = attr.attnum
+              ORDER BY attr.ordinality
+           ) AS update_of_columns,
+           t.tgqual::text AS when_expression_raw,
+           encode(t.tgargs, 'hex') AS arguments_hex,
+           t.tgoldtable AS old_transition_table,
+           t.tgnewtable AS new_transition_table,
+           t.tgconstraint <> 0 AS is_constraint,
+           COALESCE(con.condeferrable, false) AS deferrable,
+           COALESCE(con.condeferred, false) AS initially_deferred,
+           NULLIF(t.tgparentid, 0)::text AS parent_trigger_oid,
+           p.oid::text AS routine_oid,
+           fn_ns.nspname AS routine_schema, p.proname AS routine_name,
+           p.prokind AS routine_kind,
+           pg_get_function_identity_arguments(p.oid) AS routine_identity_arguments
+      FROM pg_trigger t
+      JOIN pg_class c ON c.oid = t.tgrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN pg_proc p ON p.oid = t.tgfoid
+      JOIN pg_namespace fn_ns ON fn_ns.oid = p.pronamespace
+      LEFT JOIN pg_constraint con ON con.oid = t.tgconstraint
+     WHERE NOT t.tgisinternal
+       AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'drizzle')
+       AND n.nspname NOT LIKE 'pg_toast%'
+       AND n.nspname NOT LIKE 'pg_temp_%'
+     ORDER BY n.nspname, c.relname, t.tgname
+  `,
+} as const;
+
 export type CatalogInventory = Record<
   keyof typeof inventoryQueries,
   Record<string, unknown>[]
 >;
+
+export type CompleteRoutineRow = Record<string, unknown> & {
+  routine_oid: string;
+  schema: string;
+  name: string;
+  kind: string;
+  identity_arguments: string;
+  definition: string | null;
+  coverage_gaps: string[];
+};
+
+export type CompleteTriggerRow = Record<string, unknown> & {
+  schema: string;
+  table_name: string;
+  name: string;
+  function_oid: string;
+  routine: CompleteRoutineRow;
+};
+
+export type ExtensionMembershipRow = Record<string, unknown> & {
+  extension_name: string;
+  extension_version: string;
+  extension_schema: string;
+  object_class: string;
+  object_oid: string;
+  object_subid: number;
+  object_type: string;
+  object_schema: string | null;
+  object_name: string | null;
+  object_identity: string | null;
+};
+
+export type CompleteCatalogSectionsV2 = Omit<CatalogInventory, "triggers"> & {
+  triggers: CompleteTriggerRow[];
+  routines: CompleteRoutineRow[];
+  extensionMembership: ExtensionMembershipRow[];
+};
+
+export type CompleteCatalogInventoryV2 = {
+  formatVersion: 2;
+  sections: CompleteCatalogSectionsV2;
+};
 
 export async function captureCatalog(query: Query): Promise<CatalogInventory> {
   const inventory: Partial<CatalogInventory> = {};
@@ -217,6 +406,522 @@ export async function captureCatalog(query: Query): Promise<CatalogInventory> {
   const result = inventory as CatalogInventory;
   assertDrizzleInfrastructure(result);
   return result;
+}
+
+export async function captureCompleteCatalog(
+  query: Query,
+): Promise<CompleteCatalogInventoryV2> {
+  const legacy = await captureCatalog(query);
+  const routines = await query(completeInventoryQueries.routines);
+  const extensionMembership = await query(
+    completeInventoryQueries.extensionMembership,
+  );
+  const triggerRows = await query(completeInventoryQueries.triggers);
+  const routinesByOid = new Map(
+    routines.map((row) => [String(row.routine_oid), row]),
+  );
+  const triggers = triggerRows.map((row) => {
+    const routine = routinesByOid.get(String(row.function_oid));
+    if (!routine)
+      throw new Error(
+        `Complete catalog trigger target is absent from routine inventory: ${String(row.routine_schema)}.${String(row.routine_name)}`,
+      );
+    if (
+      routine.schema !== row.routine_schema ||
+      routine.name !== row.routine_name ||
+      routine.kind !== row.routine_kind ||
+      routine.identity_arguments !== row.routine_identity_arguments
+    )
+      throw new Error(
+        `Complete catalog trigger target identity disagrees with routine inventory: ${String(row.routine_schema)}.${String(row.routine_name)}`,
+      );
+    return { ...row, routine } as CompleteTriggerRow;
+  });
+  const result: CompleteCatalogInventoryV2 = {
+    formatVersion: 2,
+    sections: {
+      ...legacy,
+      triggers,
+      routines: routines as CompleteRoutineRow[],
+      extensionMembership: extensionMembership as ExtensionMembershipRow[],
+    },
+  };
+  assertCompleteCatalogV2(result);
+  return result;
+}
+
+export function assertCompleteCatalogV2(
+  value: unknown,
+): asserts value is CompleteCatalogInventoryV2 {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    (value as Record<string, unknown>).formatVersion !== 2
+  )
+    throw new Error("Complete catalog must use formatVersion 2");
+  if (
+    JSON.stringify(Object.keys(value as Record<string, unknown>).sort()) !==
+    JSON.stringify(["formatVersion", "sections"])
+  )
+    throw new Error("Complete catalog V2 has unknown or missing root fields");
+  const sections = (value as Record<string, unknown>).sections;
+  if (!sections || typeof sections !== "object" || Array.isArray(sections))
+    throw new Error("Complete catalog V2 sections are missing");
+  const record = sections as Record<string, unknown>;
+  const expected = [
+    ...Object.keys(inventoryQueries).filter(
+      (section) => section !== "triggers",
+    ),
+    "triggers",
+    "routines",
+    "extensionMembership",
+  ].sort();
+  if (JSON.stringify(Object.keys(record).sort()) !== JSON.stringify(expected))
+    throw new Error("Complete catalog V2 has missing or unknown sections");
+  for (const section of expected) {
+    if (!Array.isArray(record[section]))
+      throw new Error(`Complete catalog V2 section ${section} is not an array`);
+    if (!(record[section] as unknown[]).every(isCatalogRecord))
+      throw new Error(
+        `Complete catalog V2 section ${section} has malformed rows`,
+      );
+  }
+  const routines = record.routines as CompleteRoutineRow[];
+  const routineByOid = new Map<string, CompleteRoutineRow>();
+  const routineIdentities = new Set<string>();
+  for (const routine of routines) {
+    assertExactCatalogRowKeys(
+      routine,
+      [
+        "routine_oid",
+        "schema",
+        "name",
+        "kind",
+        "identity_arguments",
+        "arguments_declaration",
+        "input_argument_count",
+        "default_argument_count",
+        "argument_defaults",
+        "argument_types",
+        "return_type",
+        "returns_set",
+        "language",
+        "definition",
+        "source",
+        "volatility",
+        "strict",
+        "security_definer",
+        "leakproof",
+        "parallel_safety",
+        "cost",
+        "estimated_rows",
+        "owner",
+        "acl",
+        "configuration",
+        "coverage_gaps",
+      ],
+      "routine",
+    );
+    const argumentTypes = parseJsonArray(routine.argument_types);
+    const returnType = parseJsonRecord(routine.return_type);
+    if (
+      !isNonemptyString(routine.routine_oid) ||
+      !isNonemptyString(routine.schema) ||
+      !isNonemptyString(routine.name) ||
+      !isNonemptyString(routine.kind) ||
+      typeof routine.identity_arguments !== "string" ||
+      typeof routine.arguments_declaration !== "string" ||
+      !Number.isInteger(routine.input_argument_count) ||
+      !Number.isInteger(routine.default_argument_count) ||
+      (routine.argument_defaults !== null &&
+        typeof routine.argument_defaults !== "string") ||
+      !argumentTypes ||
+      !argumentTypes.every(isCompleteRoutineArgument) ||
+      !returnType ||
+      !hasExactObjectKeys(returnType, ["schema", "name", "formatted"]) ||
+      !isNonemptyString(returnType.schema) ||
+      !isNonemptyString(returnType.name) ||
+      !isNonemptyString(returnType.formatted) ||
+      typeof routine.returns_set !== "boolean" ||
+      !isNonemptyString(routine.language) ||
+      (routine.definition !== null && typeof routine.definition !== "string") ||
+      (routine.source !== null && typeof routine.source !== "string") ||
+      !isNonemptyString(routine.volatility) ||
+      typeof routine.strict !== "boolean" ||
+      typeof routine.security_definer !== "boolean" ||
+      typeof routine.leakproof !== "boolean" ||
+      !isNonemptyString(routine.parallel_safety) ||
+      typeof routine.cost !== "number" ||
+      typeof routine.estimated_rows !== "number" ||
+      !isNonemptyString(routine.owner) ||
+      (routine.acl !== null && !Array.isArray(routine.acl)) ||
+      (routine.configuration !== null &&
+        !Array.isArray(routine.configuration)) ||
+      !Array.isArray(routine.coverage_gaps) ||
+      !routine.coverage_gaps.every((gap) => typeof gap === "string")
+    )
+      throw new Error("Complete catalog V2 routine row is malformed");
+    const identity = JSON.stringify([
+      routine.schema,
+      routine.name,
+      argumentTypes?.map((argument) => [
+        argument.schema,
+        argument.name,
+        argument.mode,
+      ]),
+      routine.kind,
+    ]);
+    if (routineIdentities.has(identity))
+      throw new Error(
+        `Complete catalog V2 has duplicate routine identity ${identity}`,
+      );
+    routineIdentities.add(identity);
+    if (routineByOid.has(routine.routine_oid))
+      throw new Error(
+        `Complete catalog V2 has duplicate routine OID ${routine.routine_oid}`,
+      );
+    routineByOid.set(routine.routine_oid, routine);
+    if (routine.kind !== "a" && routine.definition === null)
+      throw new Error(
+        `Complete catalog V2 routine definition is missing for ${identity}`,
+      );
+    if (routine.kind === "a" && !routine.coverage_gaps.length)
+      throw new Error(
+        `Complete catalog V2 aggregate routine lacks an explicit coverage gap: ${identity}`,
+      );
+  }
+  for (const trigger of record.triggers as CompleteTriggerRow[]) {
+    assertExactCatalogRowKeys(
+      trigger,
+      [
+        "schema",
+        "table_name",
+        "name",
+        "definition",
+        "enabled",
+        "trigger_oid",
+        "function_oid",
+        "event_bits",
+        "internal",
+        "timing",
+        "row_level",
+        "on_insert",
+        "on_delete",
+        "on_update",
+        "on_truncate",
+        "update_of_columns",
+        "when_expression_raw",
+        "arguments_hex",
+        "old_transition_table",
+        "new_transition_table",
+        "is_constraint",
+        "deferrable",
+        "initially_deferred",
+        "parent_trigger_oid",
+        "routine_oid",
+        "routine_schema",
+        "routine_name",
+        "routine_kind",
+        "routine_identity_arguments",
+        "routine",
+      ],
+      "trigger",
+    );
+    if (
+      !isNonemptyString(trigger.schema) ||
+      !isNonemptyString(trigger.table_name) ||
+      !isNonemptyString(trigger.name) ||
+      !isNonemptyString(trigger.function_oid) ||
+      typeof trigger.definition !== "string" ||
+      !["O", "D", "R", "A"].includes(String(trigger.enabled)) ||
+      !isNonemptyString(trigger.trigger_oid) ||
+      !Number.isInteger(trigger.event_bits) ||
+      typeof trigger.internal !== "boolean" ||
+      !isNonemptyString(trigger.timing) ||
+      typeof trigger.row_level !== "boolean" ||
+      typeof trigger.on_insert !== "boolean" ||
+      typeof trigger.on_delete !== "boolean" ||
+      typeof trigger.on_update !== "boolean" ||
+      typeof trigger.on_truncate !== "boolean" ||
+      !Array.isArray(trigger.update_of_columns) ||
+      !trigger.update_of_columns.every(
+        (column) => typeof column === "string",
+      ) ||
+      (trigger.when_expression_raw !== null &&
+        typeof trigger.when_expression_raw !== "string") ||
+      typeof trigger.arguments_hex !== "string" ||
+      (trigger.old_transition_table !== null &&
+        typeof trigger.old_transition_table !== "string") ||
+      (trigger.new_transition_table !== null &&
+        typeof trigger.new_transition_table !== "string") ||
+      typeof trigger.is_constraint !== "boolean" ||
+      typeof trigger.deferrable !== "boolean" ||
+      typeof trigger.initially_deferred !== "boolean" ||
+      (trigger.parent_trigger_oid !== null &&
+        typeof trigger.parent_trigger_oid !== "string") ||
+      trigger.routine_oid !== trigger.function_oid ||
+      trigger.routine_schema !== trigger.routine?.schema ||
+      trigger.routine_name !== trigger.routine?.name ||
+      trigger.routine_kind !== trigger.routine?.kind ||
+      trigger.routine_identity_arguments !== trigger.routine?.identity_arguments
+    )
+      throw new Error("Complete catalog V2 trigger identity is malformed");
+    const eventBits = trigger.event_bits as number;
+    const expectedTiming =
+      (eventBits & 64) !== 0
+        ? "INSTEAD OF"
+        : (eventBits & 2) !== 0
+          ? "BEFORE"
+          : "AFTER";
+    if (
+      trigger.timing !== expectedTiming ||
+      trigger.row_level !== ((eventBits & 1) !== 0) ||
+      trigger.on_insert !== ((eventBits & 4) !== 0) ||
+      trigger.on_delete !== ((eventBits & 8) !== 0) ||
+      trigger.on_update !== ((eventBits & 16) !== 0) ||
+      trigger.on_truncate !== ((eventBits & 32) !== 0)
+    )
+      throw new Error(
+        `Complete catalog V2 trigger event fields disagree with tgtype: ${trigger.schema}.${trigger.table_name}.${trigger.name}`,
+      );
+    const routine = routineByOid.get(trigger.function_oid);
+    if (
+      !routine ||
+      stableCatalogValue(trigger.routine) !== stableCatalogValue(routine)
+    )
+      throw new Error(
+        `Complete catalog V2 trigger target is not joined to its routine row: ${trigger.schema}.${trigger.table_name}.${trigger.name}`,
+      );
+  }
+  const triggerIdentities = new Set<string>();
+  const triggerOids = new Set<string>();
+  for (const trigger of record.triggers as CompleteTriggerRow[]) {
+    const triggerOid = trigger.trigger_oid as string;
+    const identity = JSON.stringify([
+      trigger.schema,
+      trigger.table_name,
+      trigger.name,
+    ]);
+    if (triggerIdentities.has(identity))
+      throw new Error(
+        `Complete catalog V2 has duplicate trigger identity ${identity}`,
+      );
+    if (triggerOids.has(triggerOid))
+      throw new Error(
+        `Complete catalog V2 has duplicate trigger OID ${triggerOid}`,
+      );
+    triggerIdentities.add(identity);
+    triggerOids.add(triggerOid);
+  }
+  const memberships = record.extensionMembership as ExtensionMembershipRow[];
+  const membershipIdentities = new Set<string>();
+  const membershipHandles = new Set<string>();
+  const extensionRows = record.extensions as Record<string, unknown>[];
+  const extensionIdentityByName = new Map<
+    string,
+    { version: string; schema: string }
+  >();
+  for (const extension of extensionRows) {
+    assertExactCatalogRowKeys(
+      extension,
+      ["name", "version", "schema"],
+      "extension",
+    );
+    if (
+      !isNonemptyString(extension.name) ||
+      !isNonemptyString(extension.version) ||
+      !isNonemptyString(extension.schema)
+    )
+      throw new Error("Complete catalog V2 extension identity is malformed");
+    if (extensionIdentityByName.has(extension.name))
+      throw new Error(
+        `Complete catalog V2 has duplicate extension identity: ${extension.name}`,
+      );
+    extensionIdentityByName.set(extension.name, {
+      version: extension.version,
+      schema: extension.schema,
+    });
+  }
+  for (const member of memberships) {
+    assertExactCatalogRowKeys(
+      member,
+      [
+        "extension_name",
+        "extension_version",
+        "extension_schema",
+        "object_class",
+        "object_oid",
+        "object_subid",
+        "object_type",
+        "object_schema",
+        "object_name",
+        "object_identity",
+      ],
+      "extension membership",
+    );
+    if (
+      !isNonemptyString(member.extension_name) ||
+      !isNonemptyString(member.extension_version) ||
+      !isNonemptyString(member.extension_schema) ||
+      !isNonemptyString(member.object_class) ||
+      !isNonemptyString(member.object_oid) ||
+      !Number.isInteger(member.object_subid) ||
+      !isNonemptyString(member.object_type) ||
+      (member.object_schema !== null &&
+        typeof member.object_schema !== "string") ||
+      (member.object_name !== null && typeof member.object_name !== "string") ||
+      typeof member.object_identity !== "string" ||
+      member.object_identity.length === 0
+    )
+      throw new Error(
+        "Complete catalog V2 extension member identity is unresolved",
+      );
+    if (
+      member.object_class === "pg_proc" &&
+      (!isNonemptyString(member.object_schema) ||
+        !isNonemptyString(member.object_name))
+    )
+      throw new Error(
+        "Complete catalog V2 routine member is not schema-qualified",
+      );
+    const extensionIdentity = extensionIdentityByName.get(
+      member.extension_name,
+    );
+    if (
+      !extensionIdentity ||
+      extensionIdentity.version !== member.extension_version ||
+      extensionIdentity.schema !== member.extension_schema
+    )
+      throw new Error(
+        `Complete catalog V2 extension identity is missing or ambiguous: ${member.extension_name}`,
+      );
+    if (member.object_class === "pg_proc") {
+      const routine = routineByOid.get(member.object_oid);
+      if (
+        member.object_subid !== 0 ||
+        !routine ||
+        routine.schema !== member.object_schema ||
+        routine.name !== member.object_name
+      )
+        throw new Error(
+          `Complete catalog V2 extension routine member does not resolve to its captured pg_proc row: ${member.object_identity}`,
+        );
+    }
+    const handle = JSON.stringify([
+      member.object_class,
+      member.object_oid,
+      member.object_subid,
+    ]);
+    if (membershipHandles.has(handle))
+      throw new Error(
+        `Complete catalog V2 has duplicate or contradictory extension member handle ${handle}`,
+      );
+    membershipHandles.add(handle);
+    const identity = JSON.stringify([
+      member.extension_name,
+      member.object_class,
+      member.object_identity,
+      member.object_subid,
+    ]);
+    if (membershipIdentities.has(identity))
+      throw new Error(
+        `Complete catalog V2 has duplicate extension member ${identity}`,
+      );
+    membershipIdentities.add(identity);
+  }
+}
+
+function assertExactCatalogRowKeys(
+  row: Record<string, unknown>,
+  expected: string[],
+  label: string,
+): void {
+  if (
+    JSON.stringify(Object.keys(row).sort()) !==
+    JSON.stringify([...expected].sort())
+  )
+    throw new Error(
+      `Complete catalog V2 ${label} row has missing or unknown fields`,
+    );
+}
+
+function hasExactObjectKeys(
+  record: Record<string, unknown>,
+  expected: string[],
+): boolean {
+  return (
+    JSON.stringify(Object.keys(record).sort()) ===
+    JSON.stringify([...expected].sort())
+  );
+}
+
+function isCompleteRoutineArgument(
+  value: unknown,
+): value is Record<string, unknown> {
+  return (
+    isCatalogRecord(value) &&
+    hasExactObjectKeys(value, [
+      "position",
+      "schema",
+      "name",
+      "formatted",
+      "mode",
+      "argument_name",
+    ]) &&
+    Number.isInteger(value.position) &&
+    isNonemptyString(value.schema) &&
+    isNonemptyString(value.name) &&
+    isNonemptyString(value.formatted) &&
+    isNonemptyString(value.mode) &&
+    (value.argument_name === null || typeof value.argument_name === "string")
+  );
+}
+
+function parseJsonArray(value: unknown): unknown[] | null {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function parseJsonRecord(value: unknown): Record<string, unknown> | null {
+  if (isCatalogRecord(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return isCatalogRecord(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function stableCatalogValue(value: unknown): string {
+  if (value === null || typeof value !== "object")
+    return JSON.stringify(value) ?? "undefined";
+  if (Array.isArray(value))
+    return `[${value.map(stableCatalogValue).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableCatalogValue(record[key])}`)
+    .join(",")}}`;
+}
+
+function isCatalogRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function isNonemptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
 }
 
 export function assertDrizzleInfrastructure(inventory: CatalogInventory): void {
