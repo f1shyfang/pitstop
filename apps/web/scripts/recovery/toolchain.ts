@@ -8,6 +8,26 @@ export type ToolchainReceipt = {
   driverResolution: "pg" | "postgres";
 };
 
+export function resolveInstalledKitDriver(
+  webRoot: string,
+): ToolchainReceipt["driverResolution"] {
+  const kitRequire = createRequire(
+    resolve(webRoot, "node_modules/drizzle-kit/bin.cjs"),
+  );
+  try {
+    kitRequire.resolve("pg");
+    return "pg";
+  } catch {
+    const appRequire = createRequire(resolve(webRoot, "package.json"));
+    try {
+      appRequire.resolve("postgres");
+      return "postgres";
+    } catch {
+      throw new Error("Installed Drizzle Kit PostgreSQL driver is unavailable");
+    }
+  }
+}
+
 export async function assertToolchain(
   webRoot: string,
 ): Promise<ToolchainReceipt> {
@@ -28,26 +48,9 @@ export async function assertToolchain(
       `Recovery requires drizzle-kit 0.31.11 + drizzle-orm 0.44.7; found ${kitPackage.version} + ${ormPackage.version}`,
     );
   }
-  const kitRequire = createRequire(
-    resolve(webRoot, "node_modules/drizzle-kit/bin.cjs"),
-  );
-  let driverResolution: ToolchainReceipt["driverResolution"];
-  try {
-    kitRequire.resolve("pg");
-    driverResolution = "pg";
-  } catch {
-    const appRequire = createRequire(resolve(webRoot, "package.json"));
-    try {
-      appRequire.resolve("pg");
-      driverResolution = "pg";
-    } catch {
-      appRequire.resolve("postgres");
-      driverResolution = "postgres";
-    }
-  }
   return {
     drizzleKit: kitPackage.version,
     drizzleOrm: ormPackage.version,
-    driverResolution,
+    driverResolution: resolveInstalledKitDriver(webRoot),
   };
 }

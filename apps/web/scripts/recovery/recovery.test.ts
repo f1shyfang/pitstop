@@ -12,6 +12,11 @@ import {
   UNSUPPORTED_SEMANTICS,
 } from "./catalog";
 import {
+  assertCatalogControlEvidence,
+  CATALOG_CONTROL_FIXTURE,
+} from "./catalog-controls";
+import {
+  assertSameGrantedDatabase,
   assertUrlMatchesGrant,
   preflightReplayAndPullGrants,
   validateGrantShape,
@@ -29,6 +34,7 @@ import {
   assertDisposableOwnedDatabase,
   assertEmptyOwnedDatabase,
   assertLocalConnectionUrl,
+  isExpectedPostgresServerVersion,
   type Query,
 } from "./local-guard";
 import {
@@ -39,6 +45,7 @@ import {
 } from "./manifest";
 import { migrationTagParts } from "./naming";
 import { webRelativeWorkPath } from "./paths";
+import { sanitizeDiagnosticText, validateFreshPullArtifacts } from "./pull";
 import {
   assertRegisteredAdmission,
   createRegisteredConfig,
@@ -132,10 +139,42 @@ describe("metadata recovery inputs", () => {
     ).not.toThrow();
     expect(() =>
       assertLocalConnectionUrl("postgres://u:p@db.example.com:5432/other"),
-    ).toThrow(/local/);
+    ).toThrow(/host/);
     expect(() =>
       assertLocalConnectionUrl("postgres://u:p@localhost:5432/production"),
     ).toThrow(/reservation set/);
+    const strict = (raw: string) =>
+      assertLocalConnectionUrl(
+        raw,
+        localName,
+        "127.0.0.1",
+        55432,
+        "slowlane_test",
+      );
+    expect(
+      strict(`postgresql://slowlane_test:secret@127.0.0.1:55432/${localName}`)
+        .protocol,
+    ).toBe("postgresql:");
+    for (const unsafe of [
+      `mysql://slowlane_test:p@127.0.0.1:55432/${localName}`,
+      `postgres://slowlane_test:p@127.0.0.1/${localName}`,
+      `postgres://slowlane_test:p@127.0.0.1:55432/${localName}?host=remote`,
+      `postgres://slowlane_test:p@127.0.0.1:55432/${localName}#fragment`,
+      `postgres://slowlane_test:p@127.0.0.1:55432/${localName.replace("_", "%5f")}`,
+      `postgres://other:p@127.0.0.1:55432/${localName}`,
+      `postgres://slowlane_test:p@127.0.0.1:55433/${localName}`,
+      `postgres://slowlane_test:p@localhost:55432/${localName}`,
+      `postgres://slowlane_test:p@127.0.0.1:55432/${localName}?port=5432`,
+      `postgres://slowlane_test:p@127.0.0.1:55432/${localName}?user=other`,
+      `postgres://slowlane_test:p@127.0.0.1:55432/${localName}?dbname=other`,
+    ]) {
+      expect(() => strict(unsafe)).toThrow();
+    }
+    expect(isExpectedPostgresServerVersion("18.6", "18.6")).toBe(true);
+    expect(isExpectedPostgresServerVersion("18.6 (vendor build)", "18.6")).toBe(
+      true,
+    );
+    expect(isExpectedPostgresServerVersion("18.7", "18.6")).toBe(false);
   });
 
   it("requires matching database OID, ownership and an empty schema before writes", async () => {
@@ -206,8 +245,9 @@ describe("metadata recovery inputs", () => {
       version: 1 as const,
       purpose: "metadata-recovery" as const,
       sourceCommit: RECOVERY_SOURCE,
+      harnessCommit: "a".repeat(40),
       canonicalMigrations: Object.fromEntries(CANONICAL_MIGRATIONS),
-      allowedModes: ["prefix-replay" as const],
+      allowedModes: ["catalog-controls" as const],
       database: {
         host: "127.0.0.1" as const,
         port: 5432,
@@ -217,7 +257,7 @@ describe("metadata recovery inputs", () => {
       },
       issuedAt: new Date().toISOString(),
     };
-    expect(validateGrantShape(grant, "prefix-replay")).toBe(grant);
+    expect(validateGrantShape(grant, "catalog-controls")).toBe(grant);
     expect(
       assertUrlMatchesGrant(
         "postgres://recovery@127.0.0.1:5432/slowlane_metadata_prefix_20261026",
@@ -232,17 +272,17 @@ describe("metadata recovery inputs", () => {
         "postgres://recovery@127.0.0.1:5432/slowlane_metadata_registered_20261026",
         grant,
       ),
-    ).toThrow(/does not match/);
+    ).toThrow(/database name/);
     expect(() =>
       validateGrantShape(
         { ...grant, sourceCommit: "0".repeat(40) },
-        "prefix-replay",
+        "catalog-controls",
       ),
     ).toThrow(/source commit/);
     expect(() =>
       validateGrantShape(
         { ...grant, canonicalMigrations: {} },
-        "prefix-replay",
+        "catalog-controls",
       ),
     ).toThrow(/hash inventory/);
   });
@@ -252,6 +292,7 @@ describe("metadata recovery inputs", () => {
       version: 1 as const,
       purpose: "metadata-recovery" as const,
       sourceCommit: RECOVERY_SOURCE,
+      harnessCommit: "a".repeat(40),
       canonicalMigrations: Object.fromEntries(CANONICAL_MIGRATIONS),
       database: {
         host: "127.0.0.1" as const,
@@ -262,8 +303,12 @@ describe("metadata recovery inputs", () => {
       },
       issuedAt: new Date().toISOString(),
     };
-    const replayGrant = { ...base, allowedModes: ["prefix-replay"] as const };
-    const pullGrant = { ...base, allowedModes: ["drizzle-pull"] as const };
+    const modes: Array<"prefix-replay" | "drizzle-pull"> = [
+      "prefix-replay",
+      "drizzle-pull",
+    ];
+    const replayGrant = { ...base, allowedModes: modes };
+    const pullGrant = { ...base, allowedModes: modes };
     expect(
       preflightReplayAndPullGrants(
         replayGrant,
@@ -288,6 +333,18 @@ describe("metadata recovery inputs", () => {
         "postgres://recovery@127.0.0.1:5432/slowlane_metadata_prefix_20261026",
       ),
     ).toThrow(/same source, hashes, database, OID and role/);
+    expect(() =>
+      assertSameGrantedDatabase(replayGrant, {
+        ...pullGrant,
+        harnessCommit: "b".repeat(40),
+      }),
+    ).toThrow(/same source, hashes, database/);
+    expect(() =>
+      validateGrantShape(
+        { ...base, allowedModes: ["catalog-controls", "prefix-replay"] },
+        "prefix-replay",
+      ),
+    ).toThrow(/only catalog-controls/);
   });
 
   it("uses Kit's numeric prefix plus canonical suffix and accepts only explicit no-op evidence", () => {
@@ -357,6 +414,211 @@ describe("metadata recovery inputs", () => {
     );
     expect(UNSUPPORTED_SEMANTICS).toHaveLength(2);
     expect(UNSUPPORTED_SEMANTICS[1].migration).toBe("0007_publishing.sql");
+  });
+
+  it("validates the grant-bound catalog control assertions without database access", () => {
+    const inventory = {
+      tablesAndColumns: [
+        ...[
+          "source_a",
+          "source_b",
+          "sequence_control",
+          "exclusion_control",
+        ].map((name) => ({ schema: "metadata_control", name, kind: "r" })),
+        ...[
+          { column_name: "tenant_id", ordinal: 1, not_null: true },
+          { column_name: "code", ordinal: 2, not_null: true },
+          { column_name: "external_code", ordinal: 3, not_null: true },
+          {
+            column_name: "payload",
+            ordinal: 4,
+            not_null: false,
+            default_expr: "'seed'::text",
+          },
+          {
+            column_name: "status",
+            ordinal: 5,
+            not_null: true,
+            type: "metadata_control.control_status",
+            default_expr: "'queued'::metadata_control.control_status",
+          },
+        ].map((column) => ({
+          schema: "metadata_control",
+          name: "target",
+          kind: "r",
+          ...column,
+        })),
+      ],
+      enums: [
+        {
+          schema: "metadata_control",
+          name: "control_status",
+          values: ["queued", "running", "done"],
+        },
+      ],
+      constraints: [
+        ...["source_a_target_fk", "source_b_target_fk"].map((name) => ({
+          schema: "metadata_control",
+          table_name: name.startsWith("source_a") ? "source_a" : "source_b",
+          name,
+          kind: "f",
+          columns: ["tenant_id", "target_code"],
+          target: "metadata_control.target",
+          target_columns: ["tenant_id", "external_code"],
+          validated: true,
+          deferrable: name.startsWith("source_a"),
+          initially_deferred: name.startsWith("source_a"),
+          update_action: name.startsWith("source_a") ? "c" : "a",
+          delete_action: name.startsWith("source_b") ? "c" : "a",
+        })),
+        {
+          schema: "metadata_control",
+          table_name: "sequence_control",
+          name: "observed_not_null_control",
+          kind: "n",
+        },
+      ],
+      indexes: [
+        {
+          schema: "metadata_control",
+          name: "target_pk",
+          owned_by_constraint: "target_pk",
+        },
+        {
+          schema: "metadata_control",
+          name: "target_tenant_external_code_uq",
+          owned_by_constraint: "target_tenant_external_code_uq",
+        },
+        {
+          schema: "metadata_control",
+          name: "mixed_flags_idx",
+          key_elements: [
+            { column: "tenant_id", descending: false, nulls_first: true },
+            { column: "code", descending: true, nulls_first: false },
+          ],
+          included_columns: [{ column: "payload" }],
+        },
+        {
+          schema: "metadata_control",
+          name: "expression_partial_idx",
+          expressions: "lower(code)",
+          predicate: "payload IS NOT NULL",
+          key_elements: [{ expression: "lower(code)" }],
+        },
+        {
+          schema: "metadata_control",
+          name: "exclusion_range_control",
+          method: "gist",
+          owned_by_constraint: "exclusion_range_control",
+        },
+      ],
+      sequences: [
+        {
+          schema: "metadata_control",
+          name: "sequence_control_serial_id_seq",
+          owned_table: "sequence_control",
+          owned_column: "serial_id",
+        },
+        {
+          schema: "metadata_control",
+          name: "sequence_control_identity_id_seq",
+          owned_table: "sequence_control",
+          owned_column: "identity_id",
+        },
+      ],
+    } as unknown as CatalogInventory;
+    const evidence = assertCatalogControlEvidence(inventory);
+    expect(evidence.observedNotNullConstraintRows).toBe(1);
+    expect(evidence.assertions).toContain(
+      "mixed index ordering, NULL flags, and included columns",
+    );
+    expect(CATALOG_CONTROL_FIXTURE.join("\n")).not.toContain(
+      "CREATE EXTENSION",
+    );
+    expect(CATALOG_CONTROL_FIXTURE.join("\n")).toContain("INCLUDE (payload)");
+    expect(CATALOG_CONTROL_FIXTURE.join("\n")).toContain("lower(code)");
+  });
+
+  it("validates standalone installed-pull artifacts and sanitizes captured output", () => {
+    const tag = "0000_fresh_control";
+    const files = [
+      "schema.ts",
+      "relations.ts",
+      "meta/_journal.json",
+      "meta/0000_snapshot.json",
+      `${tag}.sql`,
+    ].map((path) => ({ path, sha256: "a".repeat(64) }));
+    const snapshot = {
+      id: "tool-root-id",
+      prevId: "",
+      version: "7",
+      dialect: "postgresql",
+      tables: {
+        "public.users": {
+          name: "users",
+          schema: "",
+          columns: {
+            id: {
+              name: "id",
+              type: "uuid",
+              primaryKey: true,
+              notNull: true,
+            },
+          },
+          indexes: {},
+          foreignKeys: {},
+          compositePrimaryKeys: {},
+          uniqueConstraints: {},
+          policies: {},
+          checkConstraints: {},
+          isRLSEnabled: false,
+        },
+      },
+      enums: {},
+      schemas: {},
+      sequences: {},
+      roles: {},
+      policies: {},
+      views: {},
+      _meta: { columns: {}, schemas: {}, tables: {} },
+    };
+    const journal = {
+      version: "7",
+      dialect: "postgresql",
+      entries: [{ idx: 0, version: "7", when: 100, tag, breakpoints: true }],
+    };
+    expect(() =>
+      validateFreshPullArtifacts(
+        files,
+        snapshot,
+        journal,
+        "export const users = {};",
+        "export {};",
+      ),
+    ).not.toThrow();
+    expect(() =>
+      validateFreshPullArtifacts(
+        files.filter(({ path }) => path !== `${tag}.sql`),
+        snapshot,
+        journal,
+        "export const users = {};",
+        "export {};",
+      ),
+    ).toThrow(/does not refer/);
+    expect(() =>
+      validateFreshPullArtifacts(
+        files,
+        { ...snapshot, dialect: "mysql" },
+        journal,
+        "schema",
+        "relations",
+      ),
+    ).toThrow(/invalid PostgreSQL v7 shape/);
+    expect(
+      sanitizeDiagnosticText(
+        "Error connecting postgres://secret:pw@127.0.0.1:55432/db password=pw",
+      ),
+    ).toBe("Error connecting [redacted PostgreSQL URL] password=[redacted]");
   });
 
   it("asserts the inherited Identity owner-membership deferrability from prefix 0002", () => {

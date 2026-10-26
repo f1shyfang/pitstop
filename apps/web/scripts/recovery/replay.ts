@@ -6,11 +6,16 @@ import {
   captureCatalog,
   UNSUPPORTED_SEMANTICS,
 } from "./catalog";
-import { loadGrant, preflightReplayAndPullGrants } from "./grant";
+import {
+  loadGrant,
+  preflightReplayAndPullGrants,
+  verifyHarnessCheckout,
+} from "./grant";
 import {
   assertDisposableOwnedDatabase,
   assertEmptyOwnedDatabase,
   assertLocalConnectionUrl,
+  assertPostgresServerVersion,
   connectWithKitDriver,
 } from "./local-guard";
 import {
@@ -37,6 +42,7 @@ export async function replayCanonicalPrefix(
   validateOrderedPrefix(options.prefixCount);
   const replayGrant = await loadGrant(options.grantFile, "prefix-replay");
   const pullGrant = await loadGrant(options.grantFile, "drizzle-pull");
+  await verifyHarnessCheckout(options.webRoot, replayGrant.harnessCommit);
   const url = process.env.SLOWLANE_METADATA_DATABASE_URL;
   if (!url)
     throw new Error(
@@ -47,16 +53,28 @@ export async function replayCanonicalPrefix(
     pullGrant,
     url,
   );
-  assertLocalConnectionUrl(url, grant.database.name);
+  assertLocalConnectionUrl(
+    url,
+    grant.database.name,
+    grant.database.host,
+    grant.database.port,
+    grant.database.role,
+  );
   const manifest = await verifyManifest(options.webRoot);
   const toolchain = await assertToolchain(options.webRoot);
   const connection = await connectWithKitDriver(url);
   try {
+    if (connection.driver !== toolchain.driverResolution)
+      throw new Error("Connected driver differs from installed Kit resolution");
     const identity = await assertDisposableOwnedDatabase(
       connection.query,
       grant.database.expectedOid,
       grant.database.name,
       grant.database.role,
+    );
+    const serverVersion = await assertPostgresServerVersion(
+      connection.query,
+      "18.6",
     );
     await assertEmptyOwnedDatabase(connection.query);
     await mkdir(options.outputRoot, { recursive: true });
@@ -65,11 +83,18 @@ export async function replayCanonicalPrefix(
       `${JSON.stringify(
         {
           source: RECOVERY_SOURCE,
+          harnessCommit: grant.harnessCommit,
           startedAt: new Date().toISOString(),
+          connectionTarget: {
+            host: grant.database.host,
+            port: grant.database.port,
+            role: grant.database.role,
+          },
           database: identity,
           driver: connection.driver,
           drizzleKit: toolchain.drizzleKit,
           drizzleOrm: toolchain.drizzleOrm,
+          serverVersion,
           manifest,
         },
         null,
@@ -103,6 +128,12 @@ export async function replayCanonicalPrefix(
         `${JSON.stringify(
           {
             source: RECOVERY_SOURCE,
+            harnessCommit: grant.harnessCommit,
+            connectionTarget: {
+              host: grant.database.host,
+              port: grant.database.port,
+              role: grant.database.role,
+            },
             prefix: file,
             migrationSha256: actualHash,
             capturedAt: new Date().toISOString(),
@@ -110,6 +141,7 @@ export async function replayCanonicalPrefix(
             driver: connection.driver,
             drizzleKit: toolchain.drizzleKit,
             drizzleOrm: toolchain.drizzleOrm,
+            serverVersion,
             catalog,
             unsupportedSemantics: UNSUPPORTED_SEMANTICS.filter(
               (item) =>

@@ -82,3 +82,11 @@ This isolated harness-only follow-up addresses six source-review findings. Regis
 - Each generation invocation now gets a unique reconstruction attempt directory for its candidate history, configuration, proposals, checkpoints, and completion marker. Failed attempts remain intact; a later index starts from the latest successfully completed prior index.
 
 The focused pure recovery suite and Biome are the only verification planned for this correction. Do not run `kit-smoke` until root separately grants the reviewed fixture that file-only command. No canonical SQL, inherited metadata, app config, or domain source is changed.
+
+## A1 diagnostic-preflight implementation checkpoint — 2026-10-26
+
+The isolated A1 source package adds a controls-only grant mode bound to an exact reviewed harness commit, exact granted database identity, and the pinned canonical manifest. Before connection, the guard requires a PostgreSQL URL with no query or fragment, an explicit granted loopback host/port, and exact granted role/database names. The harness verifies its committed tracked checkout before connection and records the driver selected by the installed Kit resolution. Driver connection/query/close and subprocess diagnostics are sanitized.
+
+The new `catalog-controls` runner captures an empty baseline, performs disposable catalog fixtures in a unique schema and transaction, checks deterministic results and the exact migrator-infrastructure projection, probes wrong ownership and extra reserved objects, rolls back, and compares schemas, relations, types, routines, extensions, and catalog hashes after rollback. It records expected and observed control evidence and whether rollback succeeded. It installs no extension and executes no canonical migration.
+
+Replay/pull receipts carry the reviewed harness pin and granted database target. Fresh pull validation rejects captured error evidence, malformed or unexpected PostgreSQL v7 snapshot/journal shapes, missing declarations and mismatched emitted paths; both unsupported deferred-FK catalog predicates are required at their corresponding prefixes. Registered execution remains blocked. This is still a source candidate pending independent implementation review: no grant was created, and no database connection, catalog control, canonical replay, fresh pull, or file-only smoke was run by this checkpoint.
