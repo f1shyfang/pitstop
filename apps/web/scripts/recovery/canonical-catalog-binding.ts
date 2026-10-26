@@ -51,7 +51,7 @@ type CapturedSidecar = {
   p2Sha256: string;
   supplemental: SupplementalCatalogInventory;
   supplementalSha256: string;
-  unsupportedAssessment: ReturnType<typeof assessUnsupportedSemanticsV2>;
+  unsupportedAssessment: ReturnType<typeof assessUnsupportedSemanticsV2> | null;
 };
 
 const captureSidecars = new WeakMap<object, CapturedSidecar>();
@@ -654,16 +654,11 @@ export function createCanonicalCatalogBinding(input: {
       assertDrizzleInfrastructure(inventory.sections);
       const supplemental = await captureSupplementalCatalog(queryFn);
       assertSupplementalP2Joins(inventory, supplemental);
-      const unsupportedAssessment = assessUnsupportedSemanticsV2(
-        unsupportedSpec,
-        inventory,
-        input.canonicalFiles,
-      );
       const sidecar: CapturedSidecar = {
         p2Sha256: sha256(stableJson(inventory)),
         supplemental,
         supplementalSha256: sha256(stableJson(supplemental)),
-        unsupportedAssessment,
+        unsupportedAssessment: null,
       };
       sidecars.set(inventory, sidecar);
       captureSidecars.set(inventory, sidecar);
@@ -688,11 +683,22 @@ export function createCanonicalCatalogBinding(input: {
       const reference = references.get(throughOrdinal);
       if (!reference)
         fail(`genuine V2 reference for prefix ${throughOrdinal} is absent`);
-      assertUnsupportedSemanticsAtPrefix(
-        sidecar.unsupportedAssessment,
-        unsupportedSpec,
-        throughOrdinal,
-      );
+      if (
+        unsupportedSpec.some(
+          ({ introductionPrefix }) => introductionPrefix <= throughOrdinal,
+        )
+      ) {
+        sidecar.unsupportedAssessment ??= assessUnsupportedSemanticsV2(
+          unsupportedSpec,
+          inventory as unknown as P2CompleteCatalogInventoryV2,
+          input.canonicalFiles,
+        );
+        assertUnsupportedSemanticsAtPrefix(
+          sidecar.unsupportedAssessment,
+          unsupportedSpec,
+          throughOrdinal,
+        );
+      }
       const expectedInventory = parseArtifact<P2CompleteCatalogInventoryV2>(
         input.evidence,
         reference.inventory.path,
@@ -806,11 +812,6 @@ export function createCanonicalCatalogBinding(input: {
         input.evidence.manifest.admissibilityRecord.path,
       );
       assertAdmissibilityRecord(record, ordinal);
-      assertUnsupportedSemanticsAtPrefix(
-        sidecar.unsupportedAssessment,
-        unsupportedSpec,
-        ordinal - 1,
-      );
     },
   };
   return binding;
