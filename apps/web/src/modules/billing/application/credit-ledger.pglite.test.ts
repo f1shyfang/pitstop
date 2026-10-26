@@ -61,6 +61,7 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
 
   beforeAll(async () => {
     await client.exec(await readFile("drizzle/0010_billing.sql", "utf8"));
+    await client.exec(await readFile("drizzle/0011_provisioning.sql", "utf8"));
     await rawDb.execute(
       sql`insert into billing_accounts(id,owner_actor_id) values(${accountId},${actorId})`,
     );
@@ -73,6 +74,15 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
     await rawDb.execute(
       sql`insert into billing_credit_lots(id,account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) values(${lotId},${accountId},'subscription','invoice-1','2026-10',10,10,0,0,0,0)`,
     );
+    await rawDb.execute(sql`
+      insert into provisioning_offers(
+        id,supplier_id,external_offer_id,platform,version,attributes,price_minor,currency,
+        available_count,verified_at,valid_until,source_evidence_ref,availability_mode
+      ) values(
+        '20000000-0000-4000-8000-000000000010','test-supplier','test-offer','tiktok',1,'{}',100,'USD',
+        1,now(),now()+interval '1 day','persisted-test-offer','indicative'
+      )
+    `);
     await rawDb.execute(
       sql`insert into billing_quotes(account_id,workspace_id,link_id,actor_id,action,input_hash,catalog_version,units,expires_at) values(${accountId},${workspaceId},${linkId},${actorId},'creative.static',${canonicalHash},'catalog-test',8,now()+interval '1 hour')`,
     );
@@ -191,6 +201,37 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
     const actions = createPurchasePaymentActions({
       repository,
       authorize: async () => {},
+      purchaseOrderAuthority: {
+        verifyPersistedOrder: async (tx, input) => {
+          const persisted = resultRows<{
+            id: string;
+            workspace_id: string;
+            creator_actor_id: string;
+            quote_price_minor: number;
+            currency: string;
+          }>(
+            await tx.execute(sql`
+            select id,workspace_id,creator_actor_id,quote_price_minor,currency
+            from provisioning_orders where id=${input.orderId} and workspace_id=${input.workspaceId}
+          `),
+          )[0];
+          if (
+            !persisted ||
+            persisted.creator_actor_id !== input.initiatorUserId ||
+            String(persisted.quote_price_minor) !== input.amountMinor ||
+            persisted.currency !== input.currency
+          )
+            throw new Error("Persisted order does not match purchase binding");
+          return {
+            verified: true,
+            operationId: input.operationId,
+            workspaceId: persisted.workspace_id,
+            orderId: persisted.id,
+            amountMinor: String(persisted.quote_price_minor),
+            currency: persisted.currency,
+          };
+        },
+      },
       now: () => new Date("2026-10-24T00:00:00.000Z"),
       provider: {
         createCheckout: async () => ({
@@ -253,6 +294,14 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
       amountMinor: "100",
       currency: "USD",
     };
+    await rawDb.execute(sql`
+      insert into provisioning_orders(
+        id,workspace_id,creator_actor_id,offer_id,offer_version,quote_price_minor,currency,quote_snapshot
+      ) values(
+        ${purchaseOrderId},${purchaseWorkspaceId},'20000000-0000-4000-8000-000000000004',
+        '20000000-0000-4000-8000-000000000010',1,100,'USD','{}'::jsonb
+      )
+    `);
     expect(
       (await actions.createPurchaseCheckout(serviceContext, binding))
         .checkoutUrl,
