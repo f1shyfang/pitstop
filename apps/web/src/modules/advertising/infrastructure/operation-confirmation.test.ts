@@ -140,7 +140,11 @@ async function fixture() {
   const firstCampaignId = randomUUID();
   const reviewedCampaignId = randomUUID();
   const foreignCampaignId = randomUUID();
-  const campaignIds = [firstCampaignId, reviewedCampaignId, foreignCampaignId];
+  const campaignIds: string[] = [
+    firstCampaignId,
+    reviewedCampaignId,
+    foreignCampaignId,
+  ];
   await db.insert(schema.advertisingCampaigns).values([
     {
       id: firstCampaignId,
@@ -151,7 +155,7 @@ async function fixture() {
       lifecycle: "draft",
       revision: 1,
       budgetMode: "daily",
-      amountMinor: 10_000n,
+      amountMinor: BigInt(10_000),
       currency: "USD",
       displayTimezone: "UTC",
     },
@@ -164,7 +168,7 @@ async function fixture() {
       lifecycle: "draft",
       revision: 1,
       budgetMode: "daily",
-      amountMinor: 10_000n,
+      amountMinor: BigInt(10_000),
       currency: "USD",
       displayTimezone: "UTC",
     },
@@ -177,7 +181,7 @@ async function fixture() {
       lifecycle: "draft",
       revision: 1,
       budgetMode: "daily",
-      amountMinor: 10_000n,
+      amountMinor: BigInt(10_000),
       currency: "USD",
       displayTimezone: "UTC",
     },
