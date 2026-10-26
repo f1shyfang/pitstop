@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { INSTALLER_BOOTSTRAP_DDL } from "./canonical-installer";
 import { CANONICAL_FILE_MANIFEST, stableJson } from "./canonical-protocol";
