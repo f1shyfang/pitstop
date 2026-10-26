@@ -179,6 +179,155 @@ routeSuite(
       runtime.resetBrandCompositionForTests();
     });
 
+    it("replays a matching receipt before active-job admission and returns scoped conflicts", async () => {
+      if (!client)
+        throw new Error("Route integration suite requires TEST_DATABASE_URL.");
+      const workspace = randomUUID();
+      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${workspace}::uuid, ${actorId}::uuid)`;
+      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${workspace}::uuid, ${actorId}::uuid)`;
+      const { PATCH: patchProfile } = await import(
+        "@/app/api/brand/[workspaceId]/profile/route"
+      );
+      const { POST: enqueue } = await import(
+        "@/app/api/brand/[workspaceId]/refresh/route"
+      );
+      const profileResponse = await patchProfile(
+        new Request(`https://brand.test/api/brand/${workspace}/profile`, {
+          method: "PATCH",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": randomUUID(),
+          },
+          body: JSON.stringify({
+            expectedRevision: 0,
+            patch: { website: "https://example.com" },
+          }),
+        }),
+        { params: Promise.resolve({ workspaceId: workspace }) },
+      );
+      expect(profileResponse.status).toBe(200);
+      const key = randomUUID();
+      const request = (idempotencyKey: string) =>
+        new Request(`https://brand.test/api/brand/${workspace}/refresh`, {
+          method: "POST",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": idempotencyKey,
+          },
+          body: JSON.stringify({ expectedRevision: 1 }),
+        });
+      const first = await enqueue(request(key), {
+        params: Promise.resolve({ workspaceId: workspace }),
+      });
+      expect(first.status).toBe(200);
+      const firstData = (await first.json()).data;
+      const beforeReplay = await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
+      const replay = await enqueue(request(key), {
+        params: Promise.resolve({ workspaceId: workspace }),
+      });
+      expect(replay.status).toBe(200);
+      expect((await replay.json()).data).toEqual({
+        ...firstData,
+        replayed: true,
+      });
+      const afterReplay = await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
+      expect(afterReplay[0]?.count).toBe(beforeReplay[0]?.count);
+
+      const conflict = await enqueue(request(randomUUID()), {
+        params: Promise.resolve({ workspaceId: workspace }),
+      });
+      expect(conflict.status).toBe(409);
+      const conflictBody = await conflict.json();
+      expect(conflictBody.error).toMatchObject({
+        code: "CONFLICT",
+        fields: { existingJobId: firstData.jobId },
+      });
+      const receipts = await client`SELECT count(*)::int AS count FROM brand_command_receipts WHERE workspace_id = ${workspace}::uuid`;
+      const queuedAudits = await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
+      expect(receipts[0]?.count).toBe(1);
+      expect(queuedAudits[0]?.count).toBe(beforeReplay[0]?.count);
+    });
+
+    it("commits stale-queue cleanup before a rate limit without adding a receipt", async () => {
+      if (!client)
+        throw new Error("Route integration suite requires TEST_DATABASE_URL.");
+      const workspace = randomUUID();
+      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${workspace}::uuid, ${actorId}::uuid)`;
+      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${workspace}::uuid, ${actorId}::uuid)`;
+      const { PATCH: patchProfile } = await import(
+        "@/app/api/brand/[workspaceId]/profile/route"
+      );
+      const { POST: enqueue } = await import(
+        "@/app/api/brand/[workspaceId]/refresh/route"
+      );
+      const profileResponse = await patchProfile(
+        new Request(`https://brand.test/api/brand/${workspace}/profile`, {
+          method: "PATCH",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": randomUUID(),
+          },
+          body: JSON.stringify({
+            expectedRevision: 0,
+            patch: { website: "https://example.com" },
+          }),
+        }),
+        { params: Promise.resolve({ workspaceId: workspace }) },
+      );
+      expect(profileResponse.status).toBe(200);
+      const profile = await client`SELECT id FROM brand_profiles WHERE workspace_id = ${workspace}::uuid`;
+      const staleJobId = randomUUID();
+      await client`INSERT INTO brand_refresh_jobs (id, workspace_id, profile_id, initiated_by, website_snapshot, base_knowledge_revision, status, attempt_count, created_at, updated_at) VALUES (${staleJobId}::uuid, ${workspace}::uuid, ${profile[0]!.id}::uuid, ${actorId}::uuid, 'https://example.com', 1, 'queued', 0, now() - interval '61 minutes', now() - interval '61 minutes')`;
+      await client`INSERT INTO brand_refresh_jobs (workspace_id, profile_id, initiated_by, website_snapshot, base_knowledge_revision, status, attempt_count, created_at, updated_at) SELECT ${workspace}::uuid, ${profile[0]!.id}::uuid, ${actorId}::uuid, 'https://example.com', 1, 'failed', 1, now() - interval '2 minutes', now() - interval '2 minutes' FROM generate_series(1, 10)`;
+      const key = randomUUID();
+      const response = await enqueue(
+        new Request(`https://brand.test/api/brand/${workspace}/refresh`, {
+          method: "POST",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": key,
+          },
+          body: JSON.stringify({ expectedRevision: 1 }),
+        }),
+        { params: Promise.resolve({ workspaceId: workspace }) },
+      );
+      expect(response.status).toBe(429);
+      const retryAfter = response.headers.get("Retry-After");
+      expect(Number(retryAfter)).toBeGreaterThan(0);
+      const rateError = (await response.json()).error;
+      expect(rateError).toMatchObject({
+        code: "RATE_LIMITED",
+        fields: { retryAfterSeconds: retryAfter },
+      });
+      expect(rateError.fields.retryAfterSeconds).toMatch(/^[1-9]\d*$/u);
+      const cleaned = await client`SELECT status, job_revision, claim_token, lease_expires_at, error_code FROM brand_refresh_jobs WHERE id = ${staleJobId}::uuid`;
+      expect(cleaned[0]).toMatchObject({
+        status: "failed",
+        job_revision: 2,
+        claim_token: null,
+        lease_expires_at: null,
+        error_code: "QUEUE_EXPIRED",
+      });
+      const receipts = await client`SELECT count(*)::int AS count FROM brand_command_receipts WHERE workspace_id = ${workspace}::uuid AND idempotency_key = ${key}::uuid`;
+      expect(receipts[0]?.count).toBe(0);
+      const audits = await client`SELECT action, actor_user_id, metadata FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action IN ('brand.refresh.queued', 'brand.refresh.admission_cleanup')`;
+      expect(audits).toEqual([
+        expect.objectContaining({
+          action: "brand.refresh.admission_cleanup",
+          actor_user_id: actorId,
+          metadata: { reason: "queue_expired" },
+        }),
+      ]);
+    });
+
     it("uses the real Identity actor/workspace lock and supplied AppTx for write and read routes", async () => {
       if (!client)
         throw new Error("Route integration suite requires TEST_DATABASE_URL.");
@@ -930,3 +1079,4 @@ routeSuite(
     });
   },
 );
+

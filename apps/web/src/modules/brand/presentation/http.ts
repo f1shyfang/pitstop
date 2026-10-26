@@ -14,6 +14,45 @@ export const PRIVATE_HEADERS = {
 const keySchema = z.string().uuid();
 export const MAX_JSON_BODY_BYTES = 64 * 1024;
 
+export type RefreshCleanupReason = "QUEUE_EXPIRED" | "AUTHORIZATION_LOST";
+export type DeferredBrandRouteFailure = {
+  code: string;
+  message: string;
+  status: number;
+  fields?: Record<string, string>;
+  retryAfterSeconds?: number;
+};
+
+const brandRouteTransactionOutcome = Symbol("brand-route-transaction-outcome");
+type BrandRouteTransactionOutcome<T> = {
+  [brandRouteTransactionOutcome]: true;
+  value?: T;
+  failure?: DeferredBrandRouteFailure;
+  cleanupReasons: RefreshCleanupReason[];
+};
+
+export function brandRouteTransactionOutcomeFor<T>(input: {
+  value?: T;
+  failure?: DeferredBrandRouteFailure;
+  cleanupReasons?: RefreshCleanupReason[];
+}): BrandRouteTransactionOutcome<T> {
+  return {
+    [brandRouteTransactionOutcome]: true,
+    ...input,
+    cleanupReasons: input.cleanupReasons ?? [],
+  };
+}
+
+function isBrandRouteTransactionOutcome<T>(
+  value: unknown,
+): value is BrandRouteTransactionOutcome<T> {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    brandRouteTransactionOutcome in value
+  );
+}
+
 export async function readJson(request: Request): Promise<unknown> {
   if (!request.body) return {};
   const reader = request.body.getReader();
@@ -77,6 +116,7 @@ export async function runBrandRoute<T>(
 ): Promise<Response> {
   try {
     const composition = getBrandComposition();
+    let retryAfterHeader: string | null = null;
     const handler = composition.identity.identityRoute(
       async (incomingRequest) => {
         try {
@@ -92,7 +132,7 @@ export async function runBrandRoute<T>(
               maxBytes: MAX_JSON_BODY_BYTES,
             });
           // Adapter calls requireActor/requireWorkspace; writes use supplied AppTx.
-          return intent === "read"
+          const result = intent === "read"
             ? await composition.identity.withAuthorizedRead(
                 incomingRequest,
                 workspaceId,
@@ -115,11 +155,23 @@ export async function runBrandRoute<T>(
                     transaction,
                     composition,
                   );
+                  const outcome = isBrandRouteTransactionOutcome<T>(result)
+                    ? result
+                    : null;
+                  for (const reason of outcome?.cleanupReasons ?? [])
+                    await appendBrandUserAudit(transaction, {
+                      workspaceId: context.workspaceId,
+                      actorId: context.actor.userId,
+                      action: "refresh.admission_cleanup",
+                      metadata: { reason: reason.toLowerCase() },
+                    });
+                  if (outcome?.failure) return outcome;
+                  const value = outcome ? outcome.value : result;
                   const replayed = Boolean(
-                    result &&
-                      typeof result === "object" &&
-                      "replayed" in result &&
-                      result.replayed === true,
+                    value &&
+                      typeof value === "object" &&
+                      "replayed" in value &&
+                      value.replayed === true,
                   );
                   if (!replayed)
                     await appendBrandUserAudit(transaction, {
@@ -127,9 +179,23 @@ export async function runBrandRoute<T>(
                       actorId: context.actor.userId,
                       action: auditAction,
                     });
-                  return result;
+                  return outcome ?? value;
                 },
               );
+          if (isBrandRouteTransactionOutcome<T>(result)) {
+            if (result.failure) {
+              if (result.failure.retryAfterSeconds !== undefined)
+                retryAfterHeader = String(result.failure.retryAfterSeconds);
+              throw composition.identity.toApiError({
+                code: result.failure.code,
+                message: result.failure.message,
+                status: result.failure.status,
+                fields: result.failure.fields,
+              });
+            }
+            return result.value as T;
+          }
+          return result as T;
         } catch (error) {
           if (error instanceof BrandError) {
             const code =
@@ -152,7 +218,17 @@ export async function runBrandRoute<T>(
         }
       },
     );
-    return handler(request);
+    const response = await handler(request);
+    if (retryAfterHeader && response.status === 429) {
+      const headers = new Headers(response.headers);
+      headers.set("Retry-After", retryAfterHeader);
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+    return response;
   } catch (error) {
     const requestId = crypto.randomUUID();
     const status = error instanceof BrandError ? error.status : 503;

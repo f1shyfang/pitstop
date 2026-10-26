@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BrandError } from "../../../../../modules/brand/domain/errors";
 import {
+  brandRouteTransactionOutcomeFor,
   idempotencyKey,
   readJson,
   runBrandRoute,
@@ -40,16 +41,45 @@ export async function POST(
           "expectedRevision is required.",
           400,
         );
-      return {
-        ...(await extraction.enqueue({
-          workspaceId: authorizedId,
-          actorId: actor.userId,
-          expectedRevision: parsed.data.expectedRevision,
-          idempotencyKey: idempotencyKey(request),
-          transaction: transaction!,
-        })),
-        status: "queued",
-      };
+      const result = await extraction.enqueue({
+        workspaceId: authorizedId,
+        actorId: actor.userId,
+        expectedRevision: parsed.data.expectedRevision,
+        idempotencyKey: idempotencyKey(request),
+        transaction: transaction!,
+      });
+      if (result.decision.admitted)
+        return brandRouteTransactionOutcomeFor({
+          value: {
+            jobId: result.jobId,
+            replayed: result.replayed,
+            status: "queued",
+          },
+          cleanupReasons: result.cleanupReasons,
+        });
+      if (result.decision.reason === "active_job")
+        return brandRouteTransactionOutcomeFor({
+          failure: {
+            code: "CONFLICT",
+            message: "A refresh job is already queued or running.",
+            status: 409,
+            fields: { existingJobId: result.decision.existingJobId },
+          },
+          cleanupReasons: result.cleanupReasons,
+        });
+      return brandRouteTransactionOutcomeFor({
+        failure: {
+          code: "RATE_LIMITED",
+          message: "Refresh rate limit reached.",
+          status: 429,
+          fields: {
+            retryAfterSeconds: String(result.decision.retryAfterSeconds),
+          },
+          retryAfterSeconds: result.decision.retryAfterSeconds,
+        },
+        cleanupReasons: result.cleanupReasons,
+      });
     },
   );
 }
+

@@ -25,6 +25,7 @@ import {
 import {
   BrandRefreshJobs,
   DurableBrandExtractionPort,
+  type RefreshEnqueueResult,
 } from "../infrastructure/refresh-jobs";
 import { createSafeWebsiteExtractor } from "../infrastructure/safe-website-extractor";
 import { registerBrandAuditActions } from "./audit";
@@ -42,7 +43,12 @@ export interface BrandIdentityPort {
     handler: (request: Request) => Promise<T>,
   ): (request: Request) => Promise<Response>;
   guardMutation(request: Request, options?: { maxBytes?: number }): void;
-  toApiError(error: { code: string; message: string; status: number }): Error;
+  toApiError(error: {
+    code: string;
+    message: string;
+    status: number;
+    fields?: Record<string, string>;
+  }): Error;
   withAuthorizedRead<T>(
     request: Request,
     workspaceId: string,
@@ -117,7 +123,7 @@ export interface BrandExtractionPort extends BrandRefreshJobPort {
     expectedRevision: number;
     idempotencyKey: string;
     transaction: object;
-  }): Promise<{ jobId: string; replayed: boolean }>;
+  }): Promise<RefreshEnqueueResult>;
 }
 
 /** Must validate brand.jobs.run service capability and recheck initiator membership. */
@@ -154,8 +160,8 @@ function createIdentityAdapter(): BrandIdentityPort {
   return {
     identityRoute,
     guardMutation,
-    toApiError: ({ code, message, status }) =>
-      new IdentityError(code as ErrorCode, message, status),
+    toApiError: ({ code, message, status, fields }) =>
+      new IdentityError(code as ErrorCode, message, status, fields),
     withAuthorizedRead: async (request, workspaceId, required, run) => {
       const actor = await requireActor();
       return withWorkspaceMutation(
@@ -219,9 +225,14 @@ function createProductionComposition(): BrandComposition {
     extraction: runnerConfigured
       ? new DurableBrandExtractionPort(jobs)
       : undefined,
-    refreshRunner: new DurableBrandRefreshRunner(jobs, (website) =>
-      extractor.extract(website),
-    ),
+    // Keep refresh admission unavailable until the authenticated service
+    // capability is configured. This is not evidence that a production
+    // schedule exists; schedule setup is an explicit deployment operation.
+    refreshRunner: runnerConfigured
+      ? new DurableBrandRefreshRunner(jobs, (website) =>
+          extractor.extract(website),
+        )
+      : undefined,
   };
 }
 
