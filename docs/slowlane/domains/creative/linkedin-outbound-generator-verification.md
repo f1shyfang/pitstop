@@ -81,3 +81,9 @@ Final focused checkpoint (policy source `5ce4608` plus the candidate infrastruct
 - Minimal manual brief tests prove optional tone/proof/second audience description do not become extra required inputs; name-only recipient context still fails.
 
 Full implementation remains incomplete. Merge/deploy is not authorized and this checkpoint must stay draft. Required next work is described in the stage table rather than hidden behind a simulated successful generator.
+
+## Publication and concurrent integration update
+
+Draft PR: https://github.com/f1shyfang/fastlane-proj/pull/26 . Git transport lacked credentials (`could not read Username`); the connected GitHub app published the exact tested tree instead. Initial published commit `d43bff279c19114128bcda33df7cdf73b8a2e465` has tree `1ff7a9d0caab873607162073afd67449c5628bdb`, byte-identical to the local two-commit checkpoint (`5ce4608`, `98d8c21`). These local policy/storage pins record execution provenance; the consolidated GitHub commit is the reviewable remote source.
+
+During PR creation the target advanced to `8a7ffb1490083691cf30dc832d5750bbdfe4a7d0`. Inspected delta: reviewed private E2E harness updates and its report only (8 files, no outbound or shared product/schema/runtime changes). Merged that exact current integration ancestry into the feature branch; no historical domain lane was adopted. Rechecked canonical journal and aggregator: still 0000–0002 / Identity+users, so the documented Stage2 gate is unchanged. The PR remains draft against the recovery integration branch, with no merge/deployment action.
