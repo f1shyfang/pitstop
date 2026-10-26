@@ -145,29 +145,89 @@ export class NativeDeadlineError extends Error {
   }
 }
 
+export class NativeQueryStageError extends Error {
+  constructor(
+    readonly queryStage: string,
+    cause: unknown,
+  ) {
+    super(`Native query failed during ${queryStage}`, { cause });
+    this.name = "NativeQueryStageError";
+  }
+}
+
 export function nativeStatementFailureStatus(
   error: unknown,
-  sqlAcknowledged: boolean,
+  sqlAcknowledgedStage: string | undefined,
+  expectedQueryStage: string,
 ): "completed" | "failed" | "uncertain" {
-  if (sqlAcknowledged) return "completed";
+  if (sqlAcknowledgedStage)
+    return sqlAcknowledgedStage === expectedQueryStage
+      ? "completed"
+      : "uncertain";
+  let stageSource = error;
+  let matchedStage = false;
+  for (let depth = 0; depth < 4 && stageSource; depth += 1) {
+    if (stageSource instanceof NativeQueryStageError) {
+      matchedStage = stageSource.queryStage === expectedQueryStage;
+      break;
+    }
+    if (stageSource instanceof NativeDeadlineError) {
+      matchedStage = stageSource.stage === expectedQueryStage;
+      break;
+    }
+    stageSource =
+      stageSource && typeof stageSource === "object" && "cause" in stageSource
+        ? stageSource.cause
+        : undefined;
+  }
+  if (!matchedStage) return "uncertain";
   let cause = error;
   for (let depth = 0; depth < 4 && cause; depth += 1) {
     if (cause && typeof cause === "object") {
-      if ("sqlAcknowledged" in cause && cause.sqlAcknowledged === true)
-        return "completed";
       const code =
         "code" in cause
           ? String(cause.code)
           : "sqlState" in cause
             ? String(cause.sqlState)
             : "";
-      if (/^[0-9A-Z]{5}$/.test(code)) return "failed";
+      if (/^[0-9A-Z]{5}$/.test(code))
+        return code.startsWith("08") || code === "40003"
+          ? "uncertain"
+          : "failed";
       cause = "cause" in cause ? cause.cause : undefined;
     } else {
       cause = undefined;
     }
   }
   return "uncertain";
+}
+
+export function nativeCanonicalQueryAcknowledged(
+  error: unknown,
+  expectedQueryStage: string,
+): boolean {
+  let current = error;
+  let stageMatches = false;
+  let stageWrapped = false;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    if (current instanceof NativeQueryStageError) {
+      stageWrapped = true;
+      stageMatches = current.queryStage === expectedQueryStage;
+      current = current.cause;
+      continue;
+    }
+    if (current instanceof NativeDeadlineError)
+      return (
+        (!stageWrapped || stageMatches) &&
+        current.stage === expectedQueryStage &&
+        current.sqlAcknowledged
+      );
+    current =
+      current && typeof current === "object" && "cause" in current
+        ? current.cause
+        : undefined;
+  }
+  return false;
 }
 
 export function triggerDefinitionHasQualifiedReferences(

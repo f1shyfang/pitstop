@@ -18,6 +18,8 @@ import {
   NATIVE_OPERATIONS,
   NativeDeadlineError,
   NativeLifecycle,
+  NativeQueryStageError,
+  nativeCanonicalQueryAcknowledged,
   nativeFixtureSchemaPrefix,
   nativeStatementFailureStatus,
   triggerDefinitionHasQualifiedReferences,
@@ -340,16 +342,91 @@ describe("native catalog V2 preconnection guards", () => {
 
   it("distinguishes acknowledged SQL, confirmed rejection and lost acknowledgement", () => {
     expect(
-      nativeStatementFailureStatus(new Error("later PID check failed"), true),
+      nativeStatementFailureStatus(
+        new Error("later PID check failed"),
+        "canonical-test-1",
+        "canonical-test-1",
+      ),
     ).toBe("completed");
-    expect(nativeStatementFailureStatus({ code: "23505" }, false)).toBe(
-      "failed",
+    expect(
+      nativeStatementFailureStatus(
+        new NativeQueryStageError("canonical-test-1", { code: "23505" }),
+        undefined,
+        "canonical-test-1",
+      ),
+    ).toBe("failed");
+    expect(
+      nativeStatementFailureStatus(
+        new NativeQueryStageError("canonical-test-1", {
+          code: "ECONNRESET",
+        }),
+        undefined,
+        "canonical-test-1",
+      ),
+    ).toBe("uncertain");
+    expect(
+      nativeStatementFailureStatus(
+        new NativeQueryStageError(
+          "canonical-test-1",
+          new Error("socket closed"),
+        ),
+        undefined,
+        "canonical-test-1",
+      ),
+    ).toBe("uncertain");
+    for (const code of ["08006", "08007", "40003"])
+      expect(
+        nativeStatementFailureStatus(
+          new NativeQueryStageError("canonical-test-1", { code }),
+          undefined,
+          "canonical-test-1",
+        ),
+      ).toBe("uncertain");
+  });
+
+  it("binds an acknowledgement to the submitted canonical query, not setup SQL", () => {
+    const canonicalStage = "canonical-20261026_entity_policy.sql-1";
+    const acknowledgedSetup = new NativeDeadlineError(
+      `${canonicalStage}:statement-timeout`,
+      undefined,
+      true,
     );
-    expect(nativeStatementFailureStatus({ code: "ECONNRESET" }, false)).toBe(
-      "uncertain",
+    const acknowledgedCanonical = new NativeDeadlineError(
+      canonicalStage,
+      undefined,
+      true,
     );
     expect(
-      nativeStatementFailureStatus(new Error("socket closed"), false),
+      nativeCanonicalQueryAcknowledged(acknowledgedSetup, canonicalStage),
+    ).toBe(false);
+    expect(
+      nativeStatementFailureStatus(
+        new NativeQueryStageError(
+          `${canonicalStage}:statement-timeout`,
+          acknowledgedSetup,
+        ),
+        undefined,
+        canonicalStage,
+      ),
     ).toBe("uncertain");
+    expect(
+      nativeCanonicalQueryAcknowledged(acknowledgedCanonical, canonicalStage),
+    ).toBe(true);
+    expect(
+      nativeStatementFailureStatus(
+        new NativeQueryStageError(`${canonicalStage}:statement-timeout`, {
+          code: "42501",
+        }),
+        undefined,
+        canonicalStage,
+      ),
+    ).toBe("uncertain");
+    expect(
+      nativeStatementFailureStatus(
+        new NativeQueryStageError(canonicalStage, { code: "23505" }),
+        undefined,
+        canonicalStage,
+      ),
+    ).toBe("failed");
   });
 });

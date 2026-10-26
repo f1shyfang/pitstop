@@ -25,6 +25,8 @@ import {
   NATIVE_FIXTURE_SERVER_VERSION_NUM,
   NativeDeadlineError,
   NativeLifecycle,
+  NativeQueryStageError,
+  nativeCanonicalQueryAcknowledged,
   nativeFixtureSchemaPrefix,
   nativeStatementFailureStatus,
   preflightNativeAttempt,
@@ -605,22 +607,35 @@ if (!optedIn) {
             )
           : cleanupStatementDeadlineAt();
       const remaining = Math.max(1, Math.floor(absoluteDeadline - Date.now()));
-      await executeSql(
-        `SET statement_timeout = ${remaining}`,
-        [],
-        `${stage}:statement-timeout`,
-        mode,
-        absoluteDeadline,
-      );
-      const rows = await executeSql(
-        query,
-        parameters,
-        stage,
-        mode,
-        absoluteDeadline,
-      );
+      try {
+        await executeSql(
+          `SET statement_timeout = ${remaining}`,
+          [],
+          `${stage}:statement-timeout`,
+          mode,
+          absoluteDeadline,
+        );
+      } catch (error) {
+        throw new NativeQueryStageError(`${stage}:statement-timeout`, error);
+      }
+      let rows: Row[];
+      try {
+        rows = await executeSql(
+          query,
+          parameters,
+          stage,
+          mode,
+          absoluteDeadline,
+        );
+      } catch (error) {
+        throw new NativeQueryStageError(stage, error);
+      }
       onQueryAcknowledged?.();
-      await assertPid(stage, mode, absoluteDeadline);
+      try {
+        await assertPid(stage, mode, absoluteDeadline);
+      } catch (error) {
+        throw new NativeQueryStageError(`${stage}:backend-pid`, error);
+      }
       if (mode === "work") workDeadlineAt(phaseStarted, phaseBudget);
       else assertCleanupWindow();
       return rows;
@@ -842,17 +857,18 @@ if (!optedIn) {
               startedAt: new Date().toISOString(),
             };
             attempt.statements.push(statementAttempt);
-            let sqlAcknowledged = false;
+            const canonicalQueryStage = `canonical-${file}-${index + 1}`;
+            let sqlAcknowledgedStage: string | undefined;
             try {
               await run(
                 statements[index],
                 [],
-                `canonical-${file}-${index + 1}`,
+                canonicalQueryStage,
                 phaseStarted,
                 budget("setupMs"),
                 "work",
                 () => {
-                  sqlAcknowledged = true;
+                  sqlAcknowledgedStage = canonicalQueryStage;
                   statementAttempt.sqlAcknowledgedAt = new Date().toISOString();
                 },
               );
@@ -860,15 +876,15 @@ if (!optedIn) {
               statementAttempt.completedAt = new Date().toISOString();
             } catch (error) {
               if (
-                error instanceof NativeDeadlineError &&
-                error.sqlAcknowledged
+                nativeCanonicalQueryAcknowledged(error, canonicalQueryStage)
               ) {
-                sqlAcknowledged = true;
+                sqlAcknowledgedStage = canonicalQueryStage;
                 statementAttempt.sqlAcknowledgedAt ??= new Date().toISOString();
               }
               statementAttempt.status = nativeStatementFailureStatus(
                 error,
-                sqlAcknowledged,
+                sqlAcknowledgedStage,
+                canonicalQueryStage,
               );
               statementAttempt.completedAt = new Date().toISOString();
               statementAttempt.errorIndex = privateDiagnostics.length - 1;
