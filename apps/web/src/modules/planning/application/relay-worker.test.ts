@@ -286,6 +286,51 @@ describe("Relay worker fences and settlement", () => {
     );
   });
 
+  it("isolates a revoked missing-operation failure and continues reconciliation", async () => {
+    const h = harness();
+    const missingOperationJob = {
+      ...job,
+      requestId: "revoked-missing-operation",
+      providerOperationId: "",
+    };
+    const laterJob = {
+      ...job,
+      requestId: "later-after-missing-operation",
+      providerOperationId: "later-operation",
+    };
+    vi.mocked(h.store.claim).mockResolvedValueOnce([]);
+    vi.mocked(h.store.claimReconciliation).mockResolvedValueOnce([
+      missingOperationJob,
+      laterJob,
+    ]);
+    vi.mocked(h.store.recordAttemptFailure).mockRejectedValueOnce(
+      new IdentityError("NOT_FOUND", "hidden"),
+    );
+    const gateway: RelayGateway = {
+      dispatch: vi.fn(),
+      reconcile: vi.fn(async () => ({
+        operationId: "later-operation",
+        state: "unknown" as const,
+      })),
+    };
+
+    await runRelayBatch({ ...h, gateway });
+
+    expect(h.store.recordAttemptFailure).toHaveBeenCalledTimes(1);
+    expect(h.store.recordAttemptFailure).toHaveBeenCalledWith(
+      missingOperationJob,
+      "unknown",
+      "OUTCOME_UNKNOWN",
+    );
+    expect(gateway.reconcile).toHaveBeenCalledTimes(1);
+    expect(gateway.reconcile).toHaveBeenCalledWith("later-operation");
+    expect(h.store.scheduleReconcile).toHaveBeenCalledWith(
+      laterJob,
+      "later-operation",
+      expect.any(Date),
+    );
+  });
+
   it("propagates a forbidden reservation write instead of treating it as denial", async () => {
     const h = harness();
     vi.mocked(h.store.recordReservation).mockRejectedValueOnce(

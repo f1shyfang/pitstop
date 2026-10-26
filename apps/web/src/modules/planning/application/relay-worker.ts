@@ -537,11 +537,16 @@ export async function runRelayBatch(input: {
         continue;
       }
       if (!job.providerOperationId) {
-        await input.store.recordAttemptFailure(
-          job,
-          "unknown",
-          "OUTCOME_UNKNOWN",
-        );
+        try {
+          await input.store.recordAttemptFailure(
+            job,
+            "unknown",
+            "OUTCOME_UNKNOWN",
+          );
+        } catch (error) {
+          if (isExpectedWorkspaceDenial(error)) continue;
+          throw error;
+        }
         failed++;
         continue;
       }
