@@ -185,6 +185,124 @@ describe("Relay worker fences and settlement", () => {
     );
   });
 
+  it("stops a job revoked after reservation and continues without dispatching it", async () => {
+    const h = harness();
+    const laterJob = { ...job, requestId: "later-after-reserve" };
+    vi.mocked(h.store.claim).mockResolvedValueOnce([job, laterJob]);
+    vi.mocked(h.store.recordReservation)
+      .mockRejectedValueOnce(new IdentityError("NOT_FOUND", "hidden"))
+      .mockResolvedValueOnce(true);
+    const gateway: RelayGateway = {
+      dispatch: vi.fn(async () => ({
+        operationId: "later-operation",
+        state: "confirmed_no_execution" as const,
+      })),
+      reconcile: vi.fn(),
+    };
+
+    await runRelayBatch({ ...h, gateway });
+
+    expect(h.billing.reserve).toHaveBeenCalledTimes(2);
+    expect(h.store.markDispatchPossible).toHaveBeenCalledTimes(1);
+    expect(gateway.dispatch).toHaveBeenCalledTimes(1);
+    expect(h.store.queueSettlement).toHaveBeenCalledTimes(1);
+    expect(h.store.queueSettlement).toHaveBeenCalledWith(
+      laterJob,
+      expect.objectContaining({ action: "release" }),
+    );
+  });
+
+  it("isolates a revoked fallback settlement after a false reservation fence", async () => {
+    const h = harness();
+    const laterJob = { ...job, requestId: "later-after-fallback" };
+    vi.mocked(h.store.claim).mockResolvedValueOnce([job, laterJob]);
+    vi.mocked(h.store.recordReservation)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    vi.mocked(h.store.queueSettlement).mockRejectedValueOnce(
+      new IdentityError("NOT_FOUND", "hidden"),
+    );
+    const gateway: RelayGateway = {
+      dispatch: vi.fn(async () => ({
+        operationId: "later-operation",
+        state: "completed" as const,
+        output: { text: "Later answer" },
+        billableDelivery: { reference: "later-delivery", units: 1 },
+      })),
+      reconcile: vi.fn(),
+    };
+
+    await expect(runRelayBatch({ ...h, gateway })).resolves.toMatchObject({
+      completed: 1,
+    });
+
+    expect(h.store.markDispatchPossible).toHaveBeenCalledTimes(1);
+    expect(gateway.dispatch).toHaveBeenCalledTimes(1);
+    expect(gateway.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({ requestId: laterJob.requestId }),
+    );
+    expect(h.billing.capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops a revoked reconciliation schedule and continues later candidates", async () => {
+    const h = harness();
+    const revokedJob = {
+      ...job,
+      requestId: "revoked-reconciliation",
+      providerOperationId: "revoked-operation",
+    };
+    const laterJob = {
+      ...job,
+      requestId: "later-reconciliation",
+      providerOperationId: "later-operation",
+    };
+    vi.mocked(h.store.claim).mockResolvedValueOnce([]);
+    vi.mocked(h.store.claimReconciliation).mockResolvedValueOnce([
+      revokedJob,
+      laterJob,
+    ]);
+    vi.mocked(h.store.authorize)
+      .mockResolvedValueOnce("unavailable")
+      .mockResolvedValueOnce("allowed");
+    vi.mocked(h.store.scheduleReconcile).mockRejectedValueOnce(
+      new IdentityError("NOT_FOUND", "hidden"),
+    );
+    const gateway: RelayGateway = {
+      dispatch: vi.fn(),
+      reconcile: vi.fn(async () => ({
+        operationId: "later-operation",
+        state: "unknown" as const,
+      })),
+    };
+
+    await runRelayBatch({ ...h, gateway });
+
+    expect(gateway.reconcile).toHaveBeenCalledTimes(1);
+    expect(gateway.reconcile).toHaveBeenCalledWith("later-operation");
+    expect(h.store.scheduleReconcile).toHaveBeenCalledTimes(2);
+    expect(h.store.queueSettlement).toHaveBeenCalledWith(
+      laterJob,
+      expect.objectContaining({ action: "retain" }),
+    );
+  });
+
+  it("propagates a forbidden reservation write instead of treating it as denial", async () => {
+    const h = harness();
+    vi.mocked(h.store.recordReservation).mockRejectedValueOnce(
+      new IdentityError("FORBIDDEN", "forbidden"),
+    );
+    const gateway: RelayGateway = {
+      dispatch: vi.fn(),
+      reconcile: vi.fn(),
+    };
+
+    await expect(runRelayBatch({ ...h, gateway })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(gateway.dispatch).not.toHaveBeenCalled();
+    expect(h.store.queueSettlement).not.toHaveBeenCalled();
+  });
+
   it("reserves before dispatch and captures only a validated billable delivery", async () => {
     const h = harness();
     const gateway: RelayGateway = {

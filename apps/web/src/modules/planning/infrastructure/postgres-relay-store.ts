@@ -992,15 +992,15 @@ export class PostgresRelayJobStore implements RelayJobStore {
                    FROM observed x
                    JOIN planning_billing_settlement_outbox o
                      ON o.id=x.id AND o.workspace_id=$1 AND o.request_id=$2
-                    AND o.attempt_id=x.attemptId AND o.reservation_id=x.reservationId
+                    AND o.attempt_id=x."attemptId" AND o.reservation_id=x."reservationId"
                     AND o.action=x.action
-                    AND o.delivery_reference IS NOT DISTINCT FROM x.deliveryReference
+                    AND o.delivery_reference IS NOT DISTINCT FROM x."deliveryReference"
                     AND o.units IS NOT DISTINCT FROM x.units
                     AND o.reason IS NOT DISTINCT FROM x.reason
                     AND o.state=x.state
-                    AND o.lease_token IS NOT DISTINCT FROM x.leaseToken
-                    AND o.lease_expires_at IS NOT DISTINCT FROM x.leaseExpiresAt
-                    AND o.updated_at IS NOT DISTINCT FROM x.updatedAt
+                    AND o.lease_token IS NOT DISTINCT FROM x."leaseToken"
+                    AND o.lease_expires_at IS NOT DISTINCT FROM x."leaseExpiresAt"
+                    AND o.updated_at IS NOT DISTINCT FROM x."updatedAt"
                    JOIN planning_requests r
                      ON r.id=o.request_id AND r.workspace_id=o.workspace_id
                     AND r.actor_id=$3 AND r.state=$4

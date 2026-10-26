@@ -98,21 +98,26 @@ export function createPlanningRelayRuntime(capability: ServiceCapability): {
                     AND r.cancel_requested_at IS NULL
                   ORDER BY r.next_attempt_at,r.created_at,r.id LIMIT ${bounded}`,
       );
-      return Array.from(
-        result as unknown as Array<{
-          requestId: string;
-          workspaceId: string;
-          initiatorId: string;
-          state: string;
-          nextAttemptAt: Date | string;
-          attempt: number;
-          leaseToken: string | null;
-          leaseExpiresAt: Date | string | null;
-          cancelRequestedAt: Date | string | null;
-          providerOperationId: string | null;
-          updatedAt: Date | string;
-        }>,
-      ).map((candidate) => ({ ...candidate, candidateClass: candidateKind }));
+      return (
+        result as unknown as {
+          rows: Array<{
+            requestId: string;
+            workspaceId: string;
+            initiatorId: string;
+            state: string;
+            nextAttemptAt: Date | string;
+            attempt: number;
+            leaseToken: string | null;
+            leaseExpiresAt: Date | string | null;
+            cancelRequestedAt: Date | string | null;
+            providerOperationId: string | null;
+            updatedAt: Date | string;
+          }>;
+        }
+      ).rows.map((candidate) => ({
+        ...candidate,
+        candidateClass: candidateKind,
+      }));
     },
     async listSettlementCandidates(limit) {
       const bounded = Math.max(1, Math.min(Math.floor(limit), 20));
@@ -139,9 +144,7 @@ export function createPlanningRelayRuntime(capability: ServiceCapability): {
          ORDER BY min(o.updated_at),min(o.created_at),o.request_id,o.workspace_id
          LIMIT ${bounded}
       `);
-      return Array.from(
-        result as unknown as Iterable<RelaySettlementCandidate>,
-      );
+      return (result as unknown as { rows: RelaySettlementCandidate[] }).rows;
     },
     async listSettlementCandidatesDetailed(limit) {
       return database.listSettlementCandidates(limit) as Promise<
