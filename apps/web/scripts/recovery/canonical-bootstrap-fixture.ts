@@ -3416,15 +3416,27 @@ export async function runCanonicalBootstrapFixture(input: {
         Date.parse(grant.expiresAt) - wallClock(),
       ),
     );
+    const acquisitionCleanupRemainingMs = Math.floor(
+      Date.parse(grant.cleanupExpiresAt) - wallClock(),
+    );
     const acquisitionCleanupMs = Math.min(
       grant.budgets.cleanupMs,
-      Math.max(1, Math.floor(acquisitionRemainingMs / 4)),
+      Math.max(
+        1,
+        Math.floor(
+          Math.min(acquisitionRemainingMs, acquisitionCleanupRemainingMs) / 4,
+        ),
+      ),
     );
     const connectTimeoutMs = Math.min(
       grant.budgets.connectMs,
       acquisitionRemainingMs - acquisitionCleanupMs,
     );
-    if (acquisitionRemainingMs <= 0 || connectTimeoutMs <= 0)
+    if (
+      acquisitionRemainingMs <= 0 ||
+      acquisitionCleanupRemainingMs <= 0 ||
+      connectTimeoutMs <= 0
+    )
       hold(
         "no bounded work time remains for reserved-session acquisition and shutdown",
       );

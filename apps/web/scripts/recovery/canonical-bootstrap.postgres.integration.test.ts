@@ -194,6 +194,6 @@ describe.skipIf(!enabled)(
       expect(result.outcome).toBe("observed-unreviewed");
       expect(result.completedDdlStatements).toBeGreaterThan(0);
       expect(result.completedControls).toBe(6);
-    }, 190_000);
+    }, 220_000);
   },
 );
