@@ -211,6 +211,10 @@ const native = describe.skipIf(!connectionString)(
       const unresolvedOperationId = randomUUID();
       const currentOwnerOrderId = randomUUID();
       const currentOwnerLookupOperationId = randomUUID();
+      const backlogTerminalOrderId = randomUUID();
+      const backlogSupplierOperationId = randomUUID();
+      const backlogHandoffOperationId = randomUUID();
+      const backlogSupplierEvidenceRef = `delivery-backlog-${randomUUID()}`;
       const supplierEvidenceId = randomUUID();
       const handoffOperationId = randomUUID();
       const supplierEvidenceRef = `delivery-${randomUUID()}`;
@@ -1767,6 +1771,7 @@ const native = describe.skipIf(!connectionString)(
         `;
         await resetLookupForTest();
         const collisionOutboxKey = `projection-unit-collision-${randomUUID()}`;
+        const collisionWorkspaceId = randomUUID();
         const collisionOrderId = randomUUID();
         const collisionSupplierOperationId = randomUUID();
         const collisionEventId = `${collisionSupplierOperationId}:1`;
@@ -1776,13 +1781,23 @@ const native = describe.skipIf(!connectionString)(
         `;
         if (!originUnit)
           throw new Error("Collision writer requires the real origin unit.");
+        await observerDb.begin(async (tx) => {
+          await tx`
+            insert into identity_workspaces(id,name,owner_user_id)
+            values(${collisionWorkspaceId},'Projection collision writer',${creatorId})
+          `;
+          await tx`
+            insert into identity_memberships(workspace_id,user_id)
+            values(${collisionWorkspaceId},${creatorId})
+          `;
+        });
         await observerDb`
           insert into provisioning_orders
             (id,workspace_id,creator_actor_id,offer_id,offer_version,
               quote_price_minor,currency,quote_snapshot,billing_authorization_ref,
               billing_authorization_expires_at,fulfillment_state,payment_state,
               recovery_state,version)
-          select ${collisionOrderId},workspace_id,creator_actor_id,offer_id,
+          select ${collisionOrderId},${collisionWorkspaceId},creator_actor_id,offer_id,
             offer_version,quote_price_minor,currency,quote_snapshot,null,null,
             fulfillment_state,payment_state,'clear',1
           from provisioning_orders where id=${orderId}
@@ -1791,7 +1806,7 @@ const native = describe.skipIf(!connectionString)(
           insert into provisioning_operations
             (workspace_id,order_id,kind,operation_id,provider_namespace,
               request_hash,external_reference,dispatch_status)
-          values(${workspaceId},${collisionOrderId},'submit',
+          values(${collisionWorkspaceId},${collisionOrderId},'submit',
             ${collisionSupplierOperationId},'supplier',
             ${`supplier:${collisionOrderId}`},
             ${`supplier-order-${collisionOrderId}`},'confirmed')
@@ -1799,7 +1814,7 @@ const native = describe.skipIf(!connectionString)(
         await observerDb`
           insert into provisioning_outbox
             (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
-          values(${workspaceId},${collisionOrderId},'provisioning.supplier.lookup',
+          values(${collisionWorkspaceId},${collisionOrderId},'provisioning.supplier.lookup',
             ${collisionOutboxKey},
             ${observerDb.json({ operationId: collisionSupplierOperationId })}::jsonb,
             'pending',clock_timestamp()-interval '1 second')
@@ -1894,6 +1909,7 @@ const native = describe.skipIf(!connectionString)(
               select waiting.pid from pg_stat_activity waiting
               where waiting.application_name=${appName}
                 and waiting.pid<>${writerPid}
+                and waiting.query ilike '%provisioning_units%'
                 and ${writerPid}=any(pg_blocking_pids(waiting.pid))
             `;
             if (blockedProjection) return;
@@ -1902,6 +1918,50 @@ const native = describe.skipIf(!connectionString)(
           throw new Error(
             "Projection did not wait behind the real supplier collision writer.",
           );
+        };
+        const collisionPrecedingLocks = [
+          {
+            query: "select id from identity_workspaces where id=$1 for update",
+            value: workspaceId,
+          },
+          {
+            query:
+              "select id from billing_purchase_payments where operation_id=$1 for update",
+            value: paymentId,
+          },
+          {
+            query:
+              "select id from billing_purchase_effects where operation_id=$1 and request_id=$2 for update",
+            value: [paymentId, requestId],
+          },
+          {
+            query:
+              "select id from billing_provider_outbox where effect_key=$1 for update",
+            value: [`purchase:${paymentId}:capture:${requestId}`],
+          },
+          {
+            query: "select id from provisioning_orders where id=$1 for update",
+            value: orderId,
+          },
+          {
+            query:
+              "select id from provisioning_operations where operation_id=$1 for update",
+            value: handoffOperationId,
+          },
+          {
+            query:
+              "select id from provisioning_outbox where order_id=$1 and topic='provisioning.payment.capture_lookup' for update",
+            value: orderId,
+          },
+        ] as const;
+        const assertCollisionProjectionHoldsPrefixLocks = async () => {
+          for (const lock of collisionPrecedingLocks)
+            await expect(
+              observerDb.unsafe(
+                lock.query.replace(" for update", " for update nowait"),
+                Array.isArray(lock.value) ? [...lock.value] : [lock.value],
+              ),
+            ).rejects.toMatchObject({ code: "55P03" });
         };
         let collisionProjectionOutcome:
           | Promise<{ result: unknown } | { error: unknown }>
@@ -1915,6 +1975,7 @@ const native = describe.skipIf(!connectionString)(
               (error: unknown) => ({ error }),
             );
           await waitForCollisionProjection(collisionWriterPid);
+          await assertCollisionProjectionHoldsPrefixLocks();
           releaseCollision();
           await collisionBarrier;
           expect(await collisionWriter).toBeNull();
@@ -2060,6 +2121,147 @@ const native = describe.skipIf(!connectionString)(
             ${observerDb.json({ operationId: currentOwnerLookupOperationId })}::jsonb,
             'pending',clock_timestamp()-interval '1 minute')
         `;
+        await observerDb`
+          insert into provisioning_orders
+            (id,workspace_id,creator_actor_id,offer_id,offer_version,
+              quote_price_minor,currency,quote_snapshot,billing_authorization_ref,
+              billing_authorization_expires_at,fulfillment_state,payment_state,
+              recovery_state,version)
+          select ${backlogTerminalOrderId},workspace_id,${newOwnerId},offer_id,
+            offer_version,quote_price_minor,currency,quote_snapshot,null,null,
+            fulfillment_state,payment_state,'clear',1
+          from provisioning_orders where id=${orderId}
+        `;
+        await observerDb`
+          insert into provisioning_operations
+            (workspace_id,order_id,kind,operation_id,provider_namespace,
+              request_hash,external_reference,dispatch_status)
+          values(${workspaceId},${backlogTerminalOrderId},'submit',
+            ${backlogSupplierOperationId},'supplier',
+            ${`supplier:${backlogTerminalOrderId}`},
+            ${`supplier-order-${backlogTerminalOrderId}`},'confirmed')
+        `;
+        const backlogSupplierLookupKey = `backlog-supplier-lookup-${randomUUID()}`;
+        await observerDb`
+          insert into provisioning_outbox
+            (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
+          values(${workspaceId},${backlogTerminalOrderId},'provisioning.supplier.lookup',
+            ${backlogSupplierLookupKey},
+            ${observerDb.json({ operationId: backlogSupplierOperationId })}::jsonb,
+            'pending',clock_timestamp()-interval '2 minutes')
+        `;
+        const backlogSupplierJob = await runnerStore.claimNext({
+          workerId: "projection-backlog-supplier-proof",
+          leaseMilliseconds: 30_000,
+        });
+        expect(backlogSupplierJob).toMatchObject({
+          kind: "supplier.lookup",
+          orderId: backlogTerminalOrderId,
+          operationId: backlogSupplierOperationId,
+        });
+        if (backlogSupplierJob?.kind !== "supplier.lookup")
+          throw new Error("Second terminal requires a genuine supplier job.");
+        await runnerStore.recordSupplierOutcome(backlogSupplierJob, {
+          operationId: backlogSupplierOperationId,
+          status: "delivered",
+          externalReference: `supplier-order-${backlogTerminalOrderId}`,
+          evidenceRef: backlogSupplierEvidenceRef,
+          sourceVersion: "1",
+          unitId: `unit-${backlogTerminalOrderId}`,
+          platform: "tiktok",
+        });
+        const [backlogSupplierEvent] = await observerDb<{ id: string }[]>`
+          select id from provisioning_events
+          where provider_namespace='supplier'
+            and event_id=${`${backlogSupplierOperationId}:1`}
+        `;
+        if (!backlogSupplierEvent?.id)
+          throw new Error("Second terminal requires a real supplier event.");
+        await observerDb`
+          insert into provisioning_operations
+            (workspace_id,order_id,kind,operation_id,provider_namespace,
+              request_hash,dispatch_status,fence_version)
+          values(${workspaceId},${backlogTerminalOrderId},'handoff',
+            ${backlogHandoffOperationId},'purchase-payment',
+            ${`capture:${backlogTerminalOrderId}:${backlogSupplierEvidenceRef}`},
+            'unknown',1)
+        `;
+        const secondTerminalLookupKey = `second-terminal-lookup-${randomUUID()}`;
+        await observerDb`
+          insert into provisioning_outbox
+            (workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
+          values(${workspaceId},${backlogTerminalOrderId},'provisioning.payment.capture_lookup',
+            ${secondTerminalLookupKey},
+            ${observerDb.json({
+              operationId: backlogHandoffOperationId,
+              supplierEvidenceId: backlogSupplierEvent.id,
+              supplierEvidenceRef: backlogSupplierEvidenceRef,
+            })}::jsonb,'pending',clock_timestamp()-interval '2 minutes')
+        `;
+        const [primaryLookupOutbox] = await observerDb<{ id: string }[]>`
+          select id from provisioning_outbox
+          where idempotency_key=${`payment-capture:${handoffOperationId}`}
+        `;
+        if (!primaryLookupOutbox?.id)
+          throw new Error("Primary terminal lookup fixture is missing.");
+        await observerDb`
+          update provisioning_outbox set status='leased',
+            lease_owner='projection-budget-preflight-suppressor',
+            lease_until=clock_timestamp()+interval '1 minute'
+          where id=${primaryLookupOutbox.id}
+        `;
+        const backlogPreflightClaim = await projectionStore.claimCaptureLookup({
+          workerId: "projection-second-terminal-preflight",
+          leaseMilliseconds: 30_000,
+        });
+        expect(backlogPreflightClaim).toMatchObject({
+          operationId: backlogHandoffOperationId,
+          orderId: backlogTerminalOrderId,
+          originalInitiatorId: newOwnerId,
+        });
+        if (!backlogPreflightClaim)
+          throw new Error(
+            "Second terminal backlog was not independently claimable.",
+          );
+        await observerDb`
+          update provisioning_operations set dispatch_status='unknown',
+            lease_owner=null,lease_until=null
+          where operation_id=${backlogHandoffOperationId}
+        `;
+        await observerDb`
+          update provisioning_outbox set status='pending',lease_owner=null,
+            lease_until=null,next_attempt_at=null,
+            created_at=clock_timestamp()+interval '1 second'
+          where id=${backlogPreflightClaim.outboxId}
+        `;
+        await observerDb`
+          update provisioning_outbox set status='pending',lease_owner=null,
+            lease_until=null,next_attempt_at=null
+          where id=${primaryLookupOutbox.id}
+        `;
+        const secondTerminalBeforeBudget = await observerDb<
+          {
+            id: string;
+            status: string;
+            attempts: number;
+            lease_owner: string | null;
+            lease_until: Date | null;
+            next_attempt_at: Date | null;
+            operation_status: string;
+            operation_fence: number;
+            operation_lease_owner: string | null;
+          }[]
+        >`
+          select outbox.id,outbox.status,outbox.attempts,outbox.lease_owner,
+            outbox.lease_until,outbox.next_attempt_at,
+            operation.dispatch_status as operation_status,
+            operation.fence_version as operation_fence,
+            operation.lease_owner as operation_lease_owner
+          from provisioning_outbox outbox
+          join provisioning_operations operation
+            on operation.operation_id::text=outbox.payload->>'operationId'
+          where outbox.id=${backlogPreflightClaim.outboxId}
+        `;
         const validQuote = {
           supplierId: "projection-supplier",
           platform: "tiktok",
@@ -2166,6 +2368,31 @@ const native = describe.skipIf(!connectionString)(
               status: string;
               attempts: number;
               lease_owner: string | null;
+              lease_until: Date | null;
+              next_attempt_at: Date | null;
+              operation_status: string;
+              operation_fence: number;
+              operation_lease_owner: string | null;
+            }[]
+          >`
+            select outbox.id,outbox.status,outbox.attempts,outbox.lease_owner,
+              outbox.lease_until,outbox.next_attempt_at,
+              operation.dispatch_status as operation_status,
+              operation.fence_version as operation_fence,
+              operation.lease_owner as operation_lease_owner
+            from provisioning_outbox outbox
+            join provisioning_operations operation
+              on operation.operation_id::text=outbox.payload->>'operationId'
+            where outbox.id=${backlogPreflightClaim.outboxId}
+          `,
+        ).toEqual(secondTerminalBeforeBudget);
+        expect(
+          await observerDb<
+            {
+              id: string;
+              status: string;
+              attempts: number;
+              lease_owner: string | null;
             }[]
           >`
             select id,status,attempts,lease_owner from provisioning_outbox
@@ -2247,6 +2474,29 @@ const native = describe.skipIf(!connectionString)(
         `;
         await observerDb`
           delete from provisioning_orders where id=${currentOwnerOrderId}
+        `;
+        await observerDb`
+          delete from provisioning_outbox where idempotency_key=${secondTerminalLookupKey}
+        `;
+        await observerDb`
+          delete from provisioning_operations where operation_id=${backlogHandoffOperationId}
+        `;
+        await observerDb`
+          delete from provisioning_outbox where idempotency_key=${backlogSupplierLookupKey}
+        `;
+        await observerDb`
+          delete from provisioning_events
+          where id=${backlogSupplierEvent.id}
+        `;
+        await observerDb`
+          delete from provisioning_units where origin_order_id=${backlogTerminalOrderId}
+        `;
+        await observerDb`
+          delete from provisioning_operations
+          where operation_id=${backlogSupplierOperationId}
+        `;
+        await observerDb`
+          delete from provisioning_orders where id=${backlogTerminalOrderId}
         `;
         const [orderState] = await observerDb<
           {
