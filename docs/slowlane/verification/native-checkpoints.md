@@ -44,6 +44,8 @@ Five native tests executed:4passed,1failed. Production bootstrap/PATCH concurren
 
 Identitybc186d0 rerun:5executed,4passed,1failed. Environment lifetime fixed; followup.remaining expectedfalse but actualtrue. Disabled-provider mode deliberately retains queued attempts for later retry; root requested truthful progress/queue-state assertions while retaining actual busy/free transition checks. Minimal documented Next proxy normalization fix published at this pin.
 
+Identity667890b rerun:7executed,6passed,1worker-fence test timeout plus unhandled invitation signing-key rejection. Earlier busy-workspace fixtures retain queued key1 attempts; new configured-provider test uses another keyring and global discovery appears to encounter those earlier attempts before its gated send. Root requested exact fixture isolation/terminalization plus awaiting worker rejection alongside gate, not a production arbitrary selector. Verify cause and retest corrected pin; no full pass claimed.
+
 ## Billing 9420907 checkpoint
 
 Native credit-ledger and media-quota tests:2executed,2passed in isolated random schemas on localhost task DB. Quota tests use real competing sessions with stub authorization. Purchase tests failed collection before any executed test: short fixture INTERNAL_JOB_TOKEN violates current Identity32byte minimum. Relayed fixture contract/cleanup correction; no purchase test pass claimed. Independent source re-review closes original lookup authorization leak but finds capture recovery/proof binding/current-authorized-amount defects and missing actual purchase composition; all relayed separately.
@@ -57,6 +59,8 @@ Refreshed Brand backend into detached verification tree and ran all Brand module
 New task-owned localhost database slowlane_test_performance_20261025 created specifically for this suite; no production configuration. Exact repository.integration.test.ts6executed/6failed. First actual readAnalytics query fails repository.ts250 with malformeduuidarray parameter22P02: scalar UUID passed to ANY($2::uuid[]). Subsequent5tests timeout5sec and cleanup hook10sec. Root relayed actual driver adapter serialization and transaction/deadlock investigation. Database preserved for diagnosis, no native pass claimed.
 
 Performancef66ce75 on fresh localhost slowlane_test_performance_f66ce75:6executed,5passed,1failed;182ms total tests. Array serialization and fake-driver-timer cascade fixed. Refund test204 expects replayed but same request key returns original current acknowledgement. Root requested align fixture with exact request replay semantics while retaining subsequent net-revenue/count assertions; no full pass yet.
+
+Performance16e1f55 on fresh localhost slowlane_test_performance_16e1f55:6executed/6passed,166ms tests. Reaches source scope, competing conversion/idempotency, actual refund/net-revenue, attribution lease/disabled consent, erasure and import authority assertions. Reported native failures closed; actual default production dependency bindings/UI/final review still open. Root removed its two older dedicated Performance checkpoint databases after successful rerun, preserving current16e1f55 test DB.
 
 Brand6b2f60f: exact new native concurrency suite3executed/3passed on PostgreSQL18.6 independent connections, in isolated random schema. Adds to80d2565 backend proof without clearing Creative binding/UI/finalreview.
 

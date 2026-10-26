@@ -1,15 +1,19 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { currentUser } from "@clerk/nextjs/server";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { IdentityError, notFound } from "@/lib/api/errors";
 import { appendAudit } from "@/lib/audit";
 import { type Actor, requireActor } from "@/lib/auth/actor";
-import { withWorkspaceMutation } from "@/lib/auth/workspace";
-import { getDb } from "@/lib/db";
+import {
+  requireWorkspaceInTransaction,
+  withWorkspaceMutation,
+} from "@/lib/auth/workspace";
+import { type AppDb, getDb } from "@/lib/db";
 import {
   identityInvitationAttempts,
   identityInvitations,
+  identityMemberPreferences,
   identityMemberships,
   identityWorkspaces,
   users,
@@ -99,8 +103,10 @@ export async function createInvitation(
         if (membership)
           return { invitation: null, outcome: "already_member" as const };
       }
-      const now2 = new Date();
-      const expiresAt = new Date(now2.getTime() + 14 * 24 * 60 * 60 * 1000);
+      const createdAt = new Date();
+      const expiresAt = new Date(
+        createdAt.getTime() + 14 * 24 * 60 * 60 * 1000,
+      );
       const deliveryAvailable = isClerkInvitationConfigured();
       const [row] = await tx
         .insert(identityInvitations)
@@ -113,6 +119,7 @@ export async function createInvitation(
           nonce: token.nonce,
           tokenHash: token.tokenHash,
           status: "pending",
+          createdAt,
           expiresAt,
           deliveryStatus: deliveryAvailable ? "queued" : "unavailable",
           attemptSequence: 1,
@@ -154,10 +161,28 @@ export async function listInvitations(
   rawCursor?: string,
   pageLimit = 25,
 ): Promise<{ items: InvitationDto[]; nextCursor: string | null }> {
+  return listInvitationsWithDb(
+    getDb(),
+    actor,
+    rawWorkspaceId,
+    rawCursor,
+    pageLimit,
+  );
+}
+export async function listInvitationsWithDb(
+  db: AppDb,
+  actor: Actor,
+  rawWorkspaceId: string,
+  rawCursor?: string,
+  pageLimit = 25,
+): Promise<{ items: InvitationDto[]; nextCursor: string | null }> {
   const cursor = decodeCursor(rawCursor, "invitations");
-  return getDb().transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const rows = await tx
-      .select({ invitation: identityInvitations })
+      .select({
+        invitation: identityInvitations,
+        cursorTime: sql<string>`to_char(${identityInvitations.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      })
       .from(identityInvitations)
       .innerJoin(
         identityMemberships,
@@ -176,7 +201,7 @@ export async function listInvitations(
           eq(identityWorkspaces.ownerUserId, actor.userId),
           ...(cursor
             ? [
-                sql`(${identityInvitations.createdAt}, ${identityInvitations.id}) < (${new Date(cursor.t)}::timestamptz, ${cursor.id}::uuid)`,
+                sql`(${identityInvitations.createdAt}, ${identityInvitations.id}) < (${cursor.t}::timestamptz, ${cursor.id}::uuid)`,
               ]
             : []),
         ),
@@ -213,7 +238,7 @@ export async function listInvitations(
         rows.length > pageLimit
           ? encodeCursor(
               "invitations",
-              pageRows.at(-1)!.invitation.createdAt,
+              pageRows.at(-1)!.cursorTime,
               pageRows.at(-1)!.invitation.id,
             )
           : null,
@@ -225,184 +250,224 @@ export async function revokeInvitation(
   rawWorkspaceId: string,
   id: string,
 ) {
-  return withWorkspaceMutation(
-    actor,
-    rawWorkspaceId,
-    "owner",
-    async (tx, ctx) => {
-      const [row] = await tx
-        .select()
-        .from(identityInvitations)
+  return revokeInvitationWithDb(getDb(), actor, rawWorkspaceId, id);
+}
+export async function revokeInvitationWithDb(
+  db: AppDb,
+  actor: Actor,
+  rawWorkspaceId: string,
+  id: string,
+) {
+  return db.transaction(async (tx) => {
+    const ctx = await requireWorkspaceInTransaction(
+      tx,
+      actor,
+      rawWorkspaceId,
+      "owner",
+    );
+    const [row] = await tx
+      .select()
+      .from(identityInvitations)
+      .where(
+        and(
+          eq(identityInvitations.workspaceId, rawWorkspaceId),
+          eq(identityInvitations.id, id),
+        ),
+      )
+      .limit(1);
+    if (!row) throw notFound();
+    if (row.status === "accepted")
+      throw new IdentityError(
+        "CONFLICT",
+        "Accepted invitations cannot be revoked.",
+      );
+    if (row.status === "pending" && row.expiresAt <= new Date()) {
+      await tx
+        .update(identityInvitations)
+        .set({ status: "expired" })
+        .where(eq(identityInvitations.id, id));
+      await tx
+        .update(identityInvitationAttempts)
+        .set({
+          status: "cancelled",
+          outcomeCode: "invitation_expired",
+          updatedAt: new Date(),
+        })
         .where(
           and(
-            eq(identityInvitations.workspaceId, rawWorkspaceId),
-            eq(identityInvitations.id, id),
+            eq(identityInvitationAttempts.invitationId, id),
+            eq(identityInvitationAttempts.status, "queued"),
           ),
-        )
-        .limit(1);
-      if (!row) throw notFound();
-      if (row.status === "accepted")
-        throw new IdentityError(
-          "CONFLICT",
-          "Accepted invitations cannot be revoked.",
         );
-      if (row.status === "pending" && row.expiresAt <= new Date()) {
-        await tx
-          .update(identityInvitations)
-          .set({ status: "expired" })
-          .where(eq(identityInvitations.id, id));
-        await tx
-          .update(identityInvitationAttempts)
-          .set({
-            status: "cancelled",
-            outcomeCode: "invitation_expired",
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(identityInvitationAttempts.invitationId, id),
-              eq(identityInvitationAttempts.status, "queued"),
-            ),
-          );
-        return { invitation: { ...dto(row), status: "expired" } };
-      }
-      if (row.status === "revoked" || row.status === "expired")
-        return { invitation: dto(row) };
-      if (row.status !== "revoked") {
-        await tx
-          .update(identityInvitations)
-          .set({ status: "revoked", revokedAt: new Date() })
-          .where(eq(identityInvitations.id, id));
-        await tx
-          .update(identityInvitationAttempts)
-          .set({
-            status: "cancelled",
-            outcomeCode: "revoked",
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(identityInvitationAttempts.invitationId, id),
-              eq(identityInvitationAttempts.status, "queued"),
-            ),
-          );
-        await appendAudit(tx, {
-          workspaceId: ctx.workspaceId,
-          actorUserId: userId(actor.userId),
-          actorKind: "user",
-          action: "identity.invitation.revoked",
-          targetType: "invitation",
-          targetId: id,
-          metadata: {},
-        });
-      }
-      return { invitation: { ...dto(row), status: "revoked" } };
-    },
-  );
+      return { invitation: { ...dto(row), status: "expired" } };
+    }
+    if (row.status === "revoked" || row.status === "expired")
+      return { invitation: dto(row) };
+    if (row.status !== "revoked") {
+      await tx
+        .update(identityInvitations)
+        .set({ status: "revoked", revokedAt: new Date() })
+        .where(eq(identityInvitations.id, id));
+      await tx
+        .update(identityInvitationAttempts)
+        .set({
+          status: "cancelled",
+          outcomeCode: "revoked",
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(identityInvitationAttempts.invitationId, id),
+            eq(identityInvitationAttempts.status, "queued"),
+          ),
+        );
+      await appendAudit(tx, {
+        workspaceId: ctx.workspaceId,
+        actorUserId: userId(actor.userId),
+        actorKind: "user",
+        action: "identity.invitation.revoked",
+        targetType: "invitation",
+        targetId: id,
+        metadata: {},
+      });
+    }
+    return { invitation: { ...dto(row), status: "revoked" } };
+  });
 }
 export async function resendInvitation(
   actor: Actor,
   rawWorkspaceId: string,
   id: string,
 ) {
-  return withWorkspaceMutation(
-    actor,
-    rawWorkspaceId,
-    "owner",
-    async (tx, ctx) => {
-      const [invite] = await tx
-        .select()
-        .from(identityInvitations)
-        .where(
-          and(
-            eq(identityInvitations.id, id),
-            eq(identityInvitations.workspaceId, rawWorkspaceId),
-          ),
-        )
-        .limit(1);
-      if (!invite) throw notFound();
-      if (invite.status !== "pending" || invite.expiresAt <= new Date())
-        throw new IdentityError(
-          "CONFLICT",
-          "Only pending, unexpired invitations can be resent.",
-        );
-      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const attempts = await tx
-        .select()
-        .from(identityInvitationAttempts)
-        .where(
-          and(
-            eq(identityInvitationAttempts.invitationId, id),
-            sql`${identityInvitationAttempts.createdAt} >= ${since}`,
-          ),
-        )
-        .orderBy(desc(identityInvitationAttempts.createdAt))
-        .limit(6);
-      if (
-        attempts.some(
-          (attempt) =>
-            attempt.status === "queued" || attempt.status === "started",
-        )
-      )
-        throw new IdentityError(
-          "CONFLICT",
-          "A delivery attempt is already in progress.",
-        );
-      if (attempts.length >= 5)
-        throw new IdentityError(
-          "RATE_LIMITED",
-          "This invitation has reached its daily resend limit.",
-        );
-      const latest = attempts[0];
-      if (latest && Date.now() - latest.createdAt.getTime() < 60_000)
-        throw new IdentityError(
-          "RATE_LIMITED",
-          "Wait before requesting another invitation email.",
-        );
-      const sequence = invite.attemptSequence + 1;
-      const deliveryAvailable = isClerkInvitationConfigured();
-      await tx.insert(identityInvitationAttempts).values({
-        workspaceId: rawWorkspaceId,
-        invitationId: id,
-        sequence,
-        status: "queued",
-        requestedBy: actor.userId,
-      });
-      const [updated] = await tx
-        .update(identityInvitations)
-        .set({
-          attemptSequence: sequence,
-          deliveryStatus: deliveryAvailable ? "queued" : "unavailable",
-        })
-        .where(eq(identityInvitations.id, id))
-        .returning();
-      await appendAudit(tx, {
-        workspaceId: ctx.workspaceId,
-        actorUserId: userId(actor.userId),
-        actorKind: "user",
-        action: "identity.invitation.delivery",
-        targetType: "invitation",
-        targetId: id,
-        metadata: { outcome: deliveryAvailable ? "queued" : "unavailable" },
-      });
-      return {
-        invitation: dto(updated),
-        possibleDuplicate: attempts.some(
-          (attempt) => attempt.status === "unknown",
-        ),
-      };
-    },
-  );
+  return resendInvitationWithDb(getDb(), actor, rawWorkspaceId, id);
 }
+export async function resendInvitationWithDb(
+  db: AppDb,
+  actor: Actor,
+  rawWorkspaceId: string,
+  id: string,
+) {
+  return db.transaction(async (tx) => {
+    const ctx = await requireWorkspaceInTransaction(
+      tx,
+      actor,
+      rawWorkspaceId,
+      "owner",
+    );
+    const [invite] = await tx
+      .select()
+      .from(identityInvitations)
+      .where(
+        and(
+          eq(identityInvitations.id, id),
+          eq(identityInvitations.workspaceId, rawWorkspaceId),
+        ),
+      )
+      .limit(1);
+    if (!invite) throw notFound();
+    if (invite.status !== "pending" || invite.expiresAt <= new Date())
+      throw new IdentityError(
+        "CONFLICT",
+        "Only pending, unexpired invitations can be resent.",
+      );
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const attempts = await tx
+      .select()
+      .from(identityInvitationAttempts)
+      .where(
+        and(
+          eq(identityInvitationAttempts.invitationId, id),
+          gte(identityInvitationAttempts.createdAt, since),
+        ),
+      )
+      .orderBy(desc(identityInvitationAttempts.createdAt))
+      .limit(6);
+    if (
+      attempts.some(
+        (attempt) =>
+          attempt.status === "queued" || attempt.status === "started",
+      )
+    )
+      throw new IdentityError(
+        "CONFLICT",
+        "A delivery attempt is already in progress.",
+      );
+    if (attempts.length >= 5)
+      throw new IdentityError(
+        "RATE_LIMITED",
+        "This invitation has reached its daily resend limit.",
+      );
+    const latest = attempts[0];
+    if (latest && Date.now() - latest.createdAt.getTime() < 60_000)
+      throw new IdentityError(
+        "RATE_LIMITED",
+        "Wait before requesting another invitation email.",
+      );
+    const sequence = invite.attemptSequence + 1;
+    const deliveryAvailable = isClerkInvitationConfigured();
+    await tx.insert(identityInvitationAttempts).values({
+      workspaceId: rawWorkspaceId,
+      invitationId: id,
+      sequence,
+      status: "queued",
+      requestedBy: actor.userId,
+    });
+    const [updated] = await tx
+      .update(identityInvitations)
+      .set({
+        attemptSequence: sequence,
+        deliveryStatus: deliveryAvailable ? "queued" : "unavailable",
+      })
+      .where(eq(identityInvitations.id, id))
+      .returning();
+    await appendAudit(tx, {
+      workspaceId: ctx.workspaceId,
+      actorUserId: userId(actor.userId),
+      actorKind: "user",
+      action: "identity.invitation.delivery",
+      targetType: "invitation",
+      targetId: id,
+      metadata: { outcome: deliveryAvailable ? "queued" : "unavailable" },
+    });
+    return {
+      invitation: dto(updated),
+      possibleDuplicate: attempts.some(
+        (attempt) => attempt.status === "unknown",
+      ),
+    };
+  });
+}
+export type InvitationAcceptanceProfile = Readonly<{
+  id: string;
+  emailAddresses: readonly {
+    emailAddress: string;
+    verification?: Readonly<{ status?: string | null }> | null;
+  }[];
+}>;
+
 export async function acceptInvitation(token: string) {
+  const actor = await requireActor();
+  const profile = await currentUser();
+  if (!profile)
+    throw new IdentityError(
+      "INVITATION_INVALID",
+      "This invitation is invalid or expired.",
+    );
+  return acceptInvitationWithDb(getDb(), actor, profile, token);
+}
+
+export async function acceptInvitationWithDb(
+  db: AppDb,
+  actor: Actor,
+  profile: InvitationAcceptanceProfile,
+  token: string,
+) {
   if (token.length > 512)
     throw new IdentityError(
       "INVITATION_INVALID",
       "This invitation is invalid or expired.",
     );
-  const actor = await requireActor();
-  const profile = await currentUser();
-  if (!profile || profile.id !== actor.clerkUserId)
+  if (profile.id !== actor.clerkUserId)
     throw new IdentityError(
       "INVITATION_INVALID",
       "This invitation is invalid or expired.",
@@ -427,7 +492,7 @@ export async function acceptInvitation(token: string) {
       "INVITATION_INVALID",
       "This invitation is invalid or expired.",
     );
-  const [invite] = await getDb()
+  const [invite] = await db
     .select()
     .from(identityInvitations)
     .where(eq(identityInvitations.id, parts[2]))
@@ -446,7 +511,7 @@ export async function acceptInvitation(token: string) {
       "INVITATION_INVALID",
       "This invitation is invalid or expired.",
     );
-  return getDb()
+  return db
     .transaction(async (tx) => {
       await tx.execute(
         sql`select id from identity_workspaces where id = ${invite.workspaceId} for update`,
@@ -538,5 +603,3 @@ export async function acceptInvitation(token: string) {
       return accepted;
     });
 }
-
-import { identityMemberPreferences } from "@/lib/db/schema";

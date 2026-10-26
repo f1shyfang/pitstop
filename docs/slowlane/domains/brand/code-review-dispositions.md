@@ -1,0 +1,44 @@
+# Brand code-review dispositions
+
+Status: author dispositions recorded; independent follow-up review still required. This does not supersede [the initial core review](code-review-initial.md) or [the targeted extractor review](extractor-review-initial.md).
+
+## Core findings
+
+| Finding | Author disposition | Current evidence |
+|---|---|---|
+| BR-CODE-1 stable rule IDs | Fixed: the repository inserts each generated/existing rule with its own ID. | `drizzle-brand-repository.test.ts` verifies the returned rule ID survives a later profile mutation and reload. |
+| BR-CODE-2 partial profile patch | Fixed: each allowlisted profile field is optional; empty and unknown-only patches are rejected. | `brand-service.test.ts` verifies one-field PATCH and strict unknown-field rejection. |
+| BR-CODE-3 snapshot consistency | Fixed in code: aggregate reads use one read-only repeatable-read transaction, and routes pass the Identity transaction through the Brand repository. | `drizzle-brand-repository.ts`; the Identity read callback must supply its AppTx when shared runtime wiring lands. Independent transaction review remains pending. |
+| BR-CODE-4 pronunciation audio readiness race | Fixed fail-closed: audio references return unavailable until Creative's ready-association lock is held through the Brand transaction and the authoritative asset version is stored. Text pronunciation remains available. | `app/api/brand/[workspaceId]/pronunciation/route.ts`; Creative's transaction-safe port is in progress and must be integrated before audio enablement. |
+| BR-CODE-5 expired receipts | Fixed: an expired same-key receipt is removed under the advisory lock and old receipts are pruned during mutations. | `drizzle-brand-repository.test.ts` verifies key reuse after 25 hours succeeds; this test ran in the PGlite wire harness. |
+| BR-CODE-6 archived product growth | Fixed in the aggregate path: only active products load into profile snapshots; archived rows remain durable and are not deleted when omitted from the active aggregate. A bounded archive-history list still needs a separate paged API before archive history is exposed. | `drizzle-brand-repository.ts`; archive persistence regression is pending. |
+| BR-CODE-7 empty promotion date | Fixed: every provided non-null date, including `""`, is Gregorian-validated. | `brand-service.test.ts` covers invalid day and empty string. |
+
+## Extractor findings
+
+| Finding | Author disposition | Current evidence |
+|---|---|---|
+| BR-EXT-REVIEW-1 quadratic malformed-tag parsing | Fixed: title parsing finds the first opener and scans once for its closer; metadata tags exclude nested angle brackets and are iterated as a single tokenizer. | `safe-website-extractor.test.ts` covers repeated malformed meta/title openers and enforces a bounded parse time. |
+| BR-EXT-REVIEW-2 reserved `3fff::/20` | Fixed: the public IPv6 predicate rejects this documentation range. | `safe-website-extractor.test.ts` includes `3fff::1`. |
+| Absolute wall-clock/DNS and redirect checks | Implemented before the targeted review; retained: DNS wait is bounded, HTTP requests have a hard deadline, total runtime caps each redirect, and each redirect is revalidated for scheme, port, credentials and public resolution. | `safe-website-extractor.test.ts` covers a stalled DNS promise, a stalled response, redirect revalidation, HTTPS downgrade rejection and a local HTTP transport fixture. |
+
+## Verification snapshot
+
+The Identity runtime bridge calls the shared `identityRoute`, `guardMutation`, `requireActor`, and `withWorkspaceMutation` functions. Brand reads also run inside the supplied workspace-locked AppTx. The lazy production composition constructs the Brand Drizzle repository, durable refresh queue, hardened website extractor, and service runner; only a named test override can replace it. The internal runner calls `requireServiceCapability(request, "brand.jobs.run")`, claims and completes under separate `withServiceWorkspaceMutation` transactions, and keeps website extraction outside database transactions. Verification used the coordinator's pinned Identity reference at `c5ebf852a48513bf55a01fa99ac0bacd9d36b148`; shared Identity files remain upstream-owned and excluded from the Brand change.
+
+Bound route integration tests exercise the production default composition and real shared Identity actor, membership, workspace lock, error envelope, AppTx, and CSRF path while mocking only Clerk's auth boundary. They cover profile PATCH/GET, rules, products, promotion, refresh enqueue/status, unauthorized access, missing membership, and origin rejection. `brand-refresh-runner.test.ts` covers capability rejection, pre-claim revocation, revocation during extraction, and stale fencing. Creative does not yet publish a compatible Brand ready-association/private-preview adapter or pronunciation-audio/upload pipeline; media association and audio commands therefore remain unavailable when the real Creative contract is absent.
+
+Final independent review report: [final-backend-review.md](final-backend-review.md), Gate CHANGES REQUIRED. Author dispositions for BR-FINAL-1 through BR-FINAL-4 follow.
+
+| Finding | Author disposition | Evidence |
+|---|---|---|
+| BR-FINAL-1 typed media receipt expiry | Fixed by the media worker: typed `lt(createdAt, cutoff)` scoped by workspace replaces raw Date interpolation. | `drizzle-brand-media-repository.test.ts` now exercises writes in the PGlite wire harness. |
+| BR-FINAL-2 exhausted refresh lease | Fixed: candidate selection includes expired attempt-2 jobs; the service-authorized, workspace-locked claim transaction terminalizes them to `failed`, clears the token/lease and increments revision. Late completion remains fenced. | New DB regression covers attempt-1 reclaim, second lease expiration, and stale completion. Runner audits the terminal change in the same transaction. |
+| BR-FINAL-3 expired dismiss receipt | Fixed: dismissal receipt lookup locks the scoped key, removes matching expired receipt, prunes only within the authorized workspace, and storeReceipt repeats expiry cleanup before insert. | Bound-route test reuses a 25-hour old unrelated receipt key for dismissal, then confirms same-key replay adds no second audit. |
+| BR-FINAL-4 confirmation replay across audio changes | Fixed: the route checks a stable confirmation receipt before reading current audio state or readiness. It recognizes both historical text/audio operation IDs and validates the original expected revision/hash. Replays return current profile with `replayed:true`, without changing newer pronunciation state. | Bound-route regression tests text confirmation then audio-state change and the reverse receipt branch. |
+| BR-FINAL-5 UTC source metadata | Fixed: Identity adapter no longer supplies literal UTC as workspace configuration; `BrandService` sets `timezoneSource:'utc-fallback'` when WorkspaceContext has no timezone. | Bound production composition uses shared Identity WorkspaceContext, which currently has no timezone field. |
+| BR-FINAL-6 bounded queue starvation | Fixed: candidate discovery joins the shared `identityMemberships` table before applying the candidate limit; service workspace lock/membership validation remains mandatory when claiming and completing. | PGlite regression creates an older revoked job followed by an eligible job and verifies `maxJobs: 1` processes the eligible job. |
+| Azure WireServer SSRF destination | Fixed: `168.63.129.16/32` is explicitly blocked, and IPv4-mapped IPv6 inherits the same predicate. | `safe-website-extractor.test.ts` includes both literal and mapped forms. |
+| Audited mutation lifecycle | Implemented: Brand registers a bounded allowlist of 14 fixed actions once per actual shared audit registry identity. Workspace mutations append safe empty metadata in the same supplied AppTx; receipt replays skip duplicate events. Internal job claim/complete/fail/expiry updates append system audit events in their service AppTx. | Bound-route tests verify audit event, duplicate-replay suppression and transaction rollback on audit insertion failure; `audit.test.ts` checks reloaded-registry registration. |
+
+Most recent verification: `pnpm --filter @repo/web exec tsc --noEmit --pretty false` passes. The serialized embedded PostgreSQL wire-harness command `node /workspace/scratch/5f6d83cf0414/run-brand-pglite.mjs pnpm --filter @repo/web exec vitest run src/modules/brand/ --no-file-parallelism` passes **57 tests across 9 Brand files**, including the bounded media-page repository tests, sparse-classification/reorder regression, bound route integration tests, explicit null product filter, and queue-starvation regression. This is PostgreSQL-engine evidence but not native multi-connection concurrency evidence; native PostgreSQL verification remains a coordinator gate. The final independent backend recheck is pending.

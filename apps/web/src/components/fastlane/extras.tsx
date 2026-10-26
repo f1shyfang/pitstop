@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { RadarClient } from "@/modules/intelligence/presentation/client";
+import { AnalyticsDashboard } from "@/modules/performance/client/AnalyticsDashboard";
 import { Competitors } from "./brand";
 import { Button, Empty, Icon, Modal, PageHeader, Pills, useStored } from "./ui";
 export function Extras({
@@ -17,25 +19,19 @@ export function Extras({
     "feedbackDrafts",
     [],
   );
-  const [copied, setCopied] = useState(false);
   if (path === "/radar")
     return (
       <>
         <PageHeader
           title="Radar"
-          description="What your competitors and brands in your space run on Meta"
+          description="Public competitor observations from the Meta Ad Library"
         >
-          <Button onClick={() => setModal(true)}>
-            Your competitors <span className="muted">4</span>
-          </Button>
+          <Button onClick={() => setModal(true)}>Your competitors</Button>
           <Button onClick={() => setModal(true)}>
             <Icon name="plus" size={18} /> Add competitor
           </Button>
         </PageHeader>
-        <Empty
-          title="No competitor ads yet"
-          description="No Meta ads to show from your competitors yet."
-        />
+        <RadarClient notify={notify} />
         {modal && (
           <Modal
             title="Your competitors"
@@ -50,18 +46,11 @@ export function Extras({
   if (path === "/analytics")
     return (
       <div className="narrow-page">
-        <PageHeader title="Analytics" />
-        <section className="surface">
-          <h2>Analytics is on Growth and Pro</h2>
-          <p>
-            See how every post does: views, likes and comments over time, split
-            by platform, format, account, avatar and campaign. Your plan does
-            not include it.
-          </p>
-          <Button className="dark" href="/settings/billing">
-            See plans
-          </Button>
-        </section>
+        <PageHeader
+          title="Analytics"
+          description="Verified performance observations, coverage and source availability."
+        />
+        <AnalyticsDashboard />
       </div>
     );
   if (path === "/refer")
@@ -69,53 +58,15 @@ export function Extras({
       <div className="narrow-page">
         <PageHeader title="Refer" />
         <section className="surface">
-          <p>Earn a share of every referral&apos;s first year.</p>
-          <div className="inline">
-            <input
-              aria-label="Referral link"
-              readOnly
-              value="https://slowlane-zeta.vercel.app/?atp=michael"
-            />
-            <Button
-              className="dark"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(
-                    "https://slowlane-zeta.vercel.app/?atp=michael",
-                  );
-                  setCopied(true);
-                  notify("Referral link copied");
-                } catch {
-                  notify("Select the link to copy it");
-                }
-              }}
-            >
-              {copied ? "Copied" : "Copy link"}
-            </Button>
-          </div>
-        </section>
-        <section className="form-panel section-space">
-          <div className="split-heading">
-            <h2>✓ Slowlane totals</h2>
-            <span>All time</span>
-          </div>
-          <div className="referral-totals">
-            {[
-              ["Total referrals", "0", "No referrals yet"],
-              ["Customers", "0", "No customers yet"],
-              ["Pending commission", "No pending commission", ""],
-            ].map(([title, value, text]) => (
-              <div key={title}>
-                <h3>{title}</h3>
-                <strong>{value}</strong>
-                {text && <p>{text}</p>}
-              </div>
-            ))}
-          </div>
-          <p className="referral-note">
-            Slowlane totals above are authoritative. The embedded dashboard
-            remains available for customer aliases, sales, payouts, coupons, and
-            resources.
+          <h2>Referral program unavailable</h2>
+          <p>
+            Referral attribution and commission totals are shown only after an
+            approved referral provider and verified billing authority are
+            connected.
+          </p>
+          <p className="muted">
+            No referral link, customer count, payout, or commission balance is
+            available for this workspace.
           </p>
         </section>
       </div>

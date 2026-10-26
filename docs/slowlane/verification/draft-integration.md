@@ -1,0 +1,175 @@
+# Draft source integration checkpoint
+
+Status: mechanical draft integration only. This is not a formal restack, domain approval, migration generation, or final verification. Checkout: `MichaelF/slowlane-integration-draft`.
+
+## Integrated source pins
+
+Merged in the requested dependency order, preserving the commits as merge parents:
+
+| Domain | Pinned commit |
+| --- | --- |
+| Billing | `07d549c0efaa954ed577a908e868452aafdced94` |
+| Brand | `6b2f60ff583ae07f59d4849697a2edc6d5c6fc71` |
+| Intelligence | `d0d54f95176fed866ff009334e5cb359ea08807c` |
+| Planning | `5c7a45591e543ed53d56ac22f9b4211c724d4c80` |
+| Creative | `1b91bdcbd2ca62bc433fdd8b0cea11093eaeb7ea` |
+| Publishing | `bec339717048e5f61ba1007687772dba15a8f137` |
+| Advertising | `cee964ea6c4a072953e7c3a69bab05a2ac9bdb67` |
+| Performance | `fb59d8b78fe88e243d33dd82ec4d5c84f395afa3` |
+| Provisioning | `40093735dfa584d7c934aefa72ed14df9de88c4d` |
+
+No moving tips were fetched. The integration branch also retains the Identity and root commits from its supplied base.
+
+## Mechanical resolutions
+
+- `fastlane/app.tsx`: kept Identity's provider, workspace selector, actor identity, loading/error states, and content wrapper. Kept Billing's sidebar billing status, retained Planning's Home, Composer, Thread, and workspace workflows, and preserved Performance's Home summary import. The account menu now shows the authenticated actor/workspace with billing marked unavailable rather than the base fixture credit balance. Aligned the wrapper's Thread prop with Planning's `threadId` API.
+- `fastlane/brand.tsx`: retained Brand profile/product workspaces, Intelligence's Competitors entry, and Creative's workspace-scoped media upload implementation. Removed imports left unused by replacing the fixture profile/media components.
+- `fastlane/settings.tsx`: retained Identity's Account/Workspaces/Members/Activity/Language/Notifications components and Planning's Agent/PostChoices/PostLabels settings. Integrated Publishing's `ConnectionsClient` and Provisioning's `WarmedPanel` through their assigned settings sections.
+- `fastlane/strategy.tsx`: retained Planning's Strategy/Planner implementation and routed Calendar to Publishing's `CalendarClient`; restored the Planning `Empty` component import.
+- `fastlane/extras.tsx`: retained both Intelligence Radar and Performance Analytics branches.
+- Merged package manifests, worker scripts, and dependencies. Added the already-imported `@aws-sdk/s3-presigned-post` dependency at `^3.1156.0`; ran real `pnpm install` successfully. Vitest keeps the shared `@` and `server-only` aliases with portable `fileURLToPath` paths. Test-only `server-only.ts` remains an empty module with its explanatory comment.
+- Resolved all Git conflict markers. No domain business implementation was changed to mask type errors.
+
+## Migration metadata
+
+The canonical Drizzle journal and snapshots were left as inherited from the root/Identity base. The journal has entries only through `0002_identity_foundation`; snapshots exist only for `0000` through `0002`. Canonical SQL files exist for `0003_brand` and `0005` through `0011`, while Intelligence's `0004_intelligence.sql` is under `src/modules/intelligence/infrastructure/migrations/`, not `apps/web/drizzle/`. No journal entries or snapshots were invented and migration generation was not represented as successful. Root needs to perform the ordered migration metadata integration.
+
+## Full typecheck
+
+The initial typecheck runs set `UNPOOLED`, which is not the variable read by the app. After confirming the configuration expects `DATABASE_URL_UNPOOLED`, reran with both URLs set explicitly: `env DATABASE_URL=postgres://mf@localhost:5432/slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/slowlane_backend_20261025 pnpm --filter @repo/web typecheck`. Next route type generation succeeded. The remaining TypeScript failures are all in Creative:
+
+- `creative/application/media-service.test.ts`: storage mock still returns the previous `uploadHeaders` shape instead of `uploadMethod`/`uploadFields`; repository mock lacks `createIntent`, `markReserved`, `markUploadStaging`, `recordVerified`, and additional methods; quota mock lacks `lookup`.
+- `creative/infrastructure/media/media-runtime.ts`: a call supplies one argument to a zero-argument function.
+- `creative/infrastructure/media/postgres-media-repository.ts`: `MediaInspection` is not defined/imported.
+- `creative/infrastructure/media/s3-private-storage.ts`: an `async` modifier is syntactically invalid at the `putImmutable` object member (line 147).
+- `creative/presentation/media-handlers.ts`: the repository object supplied to the handler factory lacks the newer `MediaUploadRepository` methods listed above.
+
+After adding the declared S3 presigned-post dependency, there are no unresolved module errors. The prior Identity/Planning/Provisioning UI call-site errors are gone. No provider credentials or database operations were used.
+
+## Focused checks and final state
+
+- `pnpm install`: passed; lockfile is current.
+- Focused Biome check on the five integrated `fastlane` files: no errors, one `noImgElement` warning in Creative's media preview at `brand.tsx:241`.
+- Focused `git diff --check` on those five UI files: passed. A whole-branch whitespace check reports trailing whitespace/extra EOF blank lines in pinned Billing docs and Billing/Creative/Advertising source files; those domain files were left unchanged.
+- No tests or provider-backed checks were run.
+
+The integrated source checkpoint before adding this report was `cda7e56911b46df9652179610360ce60e5ad9d3c`. The report was committed separately as `4ef181aed3e15230557b448fbbda7d13f028b02c`, which was the final HEAD at that checkpoint. The merge history and source pins are available locally for independent mechanical review.
+
+## Billing UI binding follow-up
+
+Applied the Billing-owned `settings-billing-api.patch` and `sidebar-billing.patch` from pinned Billing source `07d549c0efaa954ed577a908e868452aafdced94`, adapted to the integrated Identity/Planning/Publishing/Provisioning UI:
+
+- `fastlane/settings.tsx` now renders the existing `BillingSettings` through the current workspace API request hook, and the fixture-based local plan/credit page was removed. API settings show the patch's explicit unavailable state while entitlement status is not exposed there.
+- `fastlane/app.tsx` now binds the existing `BillingSidebarLink` and `BillingCreditBalance` to `useWorkspaceApi()`. Identity actor, email, and workspace labels remain intact.
+- The API settings branch remains a static unavailable message. Dynamic API entitlement status is still an upstream Billing gap; this checkpoint does not claim the API entitlement UI complete.
+
+Scoped Biome and whitespace checks for `app.tsx` and `settings.tsx` pass. The full typecheck was rerun with both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` set to the isolated local URL; it reports the same Creative-only failures listed above, with no new Billing or shared UI errors. No tests or external effects were run.
+
+Billing UI source changes and this report are checkpointed together in the current commit.
+
+## Updated published-source pins (2026-10-26)
+
+Merged the following new exact published pins, retaining the unchanged pins from the prior section and using no moving tips:
+
+| Domain | Integrated exact pin |
+| --- | --- |
+| Identity | `11a169dfcbe52dd7d80a08dd9262712f933aaf4a` |
+| Billing | `f1e28d47fed1004f07802ab2bd7734763737cd63` |
+| Creative | `6dc473882e8605fa31f29f0bbd729002d6bdd51e` |
+| Intelligence | `28662a06d4d3ed4a357a789affe26292be5b1267` |
+| Advertising | `a9eae79f12b5b35d7e1fd983ec14e246c01c004d` |
+| Performance | `f4fa5882657e546795b990d844ff982589caee39` |
+| Provisioning | `88d69c72397bb16b3489787bfaa89b42f48cc795` |
+
+Identity's app-shell toast scope update was combined with the existing Planning routing and Billing sidebar imports. Billing's `ApiEntitlementPanel` is now bound to the API settings branch; the existing Billing credit and sidebar balance remain in place. Advertising still owns the ad-account settings branch and its existing `PaidAdvertisingSettings`. The Creative native query/timestamp test corrections, Intelligence runtime registration update, Advertising workflow, Performance service/coverage updates, and Provisioning route fixture/documentation changes merged from the listed pins. No domain business logic was edited locally. No dependencies or migration SQL/journal/snapshots changed.
+
+The integrated source checkpoint before this report update was `c0fa89abfb9992dd0e351950eea0338a2bcb670e` on `MichaelF/slowlane-integration-draft`.
+
+The requested full typecheck was run with both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` set to `postgres://mf@localhost:5432/test_slowlane_backend_20261025`. It remains blocked by two current domain-owned errors:
+
+- Advertising: `apps/web/src/modules/advertising/infrastructure/meta-media.ts:62` passes `signal` to a function whose declared options contain only `workspaceId`, `objectKey`, `objectVersion`, and `maxBytes`.
+- Performance: `apps/web/src/modules/performance/infrastructure/identity-runtime.test.ts:22` supplies a `number` where the contract expects a `string`.
+
+Focused Biome on the six shared `fastlane` UI files completed with no errors and the existing Creative preview `<img>` warning at `brand.tsx:218`. Scoped UI `git diff --check` passed. Tests were not rerun against these newer pins. Root's earlier full-suite result is not evidence for this checkpoint.
+
+Independent Sol review placed canonical migration metadata integration on hold: first export Provisioning's four existing pgEnum objects (`fulfillmentState`, `paymentState`, `recoveryState`, `platform`) and run catalog/schema parity checks per migration prefix. The review also found a Publishing schema parity issue: `publishing_accounts.credential_id` is modeled as a single-column FK with `ON DELETE SET NULL`, while canonical `0007_publishing.sql` replaces it with `(workspace_id, credential_id) -> (workspace_id, id) DEFERRABLE INITIALLY DEFERRED`. Do not claim generated snapshots match the catalog until the owner resolves this and any Drizzle-unrepresentable deferrability is explicitly recorded in a drift ledger. This integration did not edit migration metadata.
+
+## Updated pinned draft integration (2026-10-25)
+
+This section supersedes the earlier pin list and typecheck results above for the current source checkpoint. It remains a mechanical draft integration; the new pins are candidates, not domain approvals, and this is not final migration or runtime verification. The merged source checkpoint before this report update was `0d291bdac00f6bb00cd7bff71c6e1fc3c8d1438b`.
+
+Merged the following exact pins in dependency order, without fetching moving tips:
+
+| Domain | Exact pinned source |
+| --- | --- |
+| Identity | `a6cec994c13408ab3338fe466184fade6928217b` |
+| Billing | `71ec3682413f98b0ffd120cff00ac688f7945d27` |
+| Brand | `6ef23b1ccb7881a88ee68d87336e3164ec075e59` |
+| Intelligence | `04c8db7f09d8a590d14e3bbec358d55d7609ebca` |
+| Planning | `2adab7be2002a38595e62504972a364fd0ef061b` |
+| Creative | `94a0ce048925cbdde94adfa5bad26b75cca06cd3` |
+| Publishing | `bd7d68fcedf8416effe31a18cd61cf9875952ed4` |
+| Performance | `a1f1e7ad207a25ab444b42208380b40fb68f56b6` |
+| Provisioning | `c584bdac630078ef5d077eef642babd68d3eaf1a` |
+| Advertising | `cee964ea6c4a072953e7c3a69bab05a2ac9bdb67` (already present; retained, not re-merged) |
+
+Mechanical resolutions retained existing domain ownership in shared UI. Identity's current account/setup route and no-workspace guard were integrated while keeping Billing's sidebar bindings. Brand kept its workspace profile/products UI and Creative port wiring. Intelligence's worker script was unioned with the existing Creative runner and package settings; its `0004_intelligence.sql` was moved to canonical `apps/web/drizzle/`. Creative's latest workspace media list/upload and authenticated preview URL implementation was retained in Brand's media section; the overlapping old fixture profile/rules and duplicate pronunciation-audio UI were omitted in favor of the already-integrated Brand workspace. Existing Calendar, settings, Analytics, ads and warmed-section bindings remain composed from their owning domains. Billing's pinned `settings-billing-api.patch` and `sidebar-billing.patch` remain applied through the current Identity workspace API hook; dynamic API entitlement status is still an upstream Billing gap and the settings API branch currently renders the explicit unavailable state.
+
+The package merge was followed by a real `pnpm install` (`Already up to date`). Migration SQL files are present through `0011_provisioning.sql`, but the inherited Drizzle journal/snapshots have not been regenerated or edited. The Intelligence SQL's canonical move does not mean migration metadata is complete. No schema was invented, and no migration-generation success is claimed.
+
+## Updated checks and known gaps
+
+- Full web typecheck passed with the two explicit isolated local config URLs: `env DATABASE_URL=postgres://mf@localhost:5432/test_slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/test_slowlane_backend_20261025 pnpm --filter @repo/web typecheck`. Next route type generation and `tsc --noEmit` completed successfully.
+- Focused Biome check of the six shared `fastlane` UI files (`app.tsx`, `brand.tsx`, `extras.tsx`, `settings.tsx`, `strategy.tsx`, `studio.tsx`) completed with no errors and one warning: `brand.tsx:218` uses `<img>` for Creative's media preview. Focused `git diff --check` on those UI files passed.
+- No tests were run against these newer pins. Root's previously completed Vitest run was against the older `1b994fc` checkpoint and reported 4 failed / 90 passed / 14 skipped files, with 6 failed / 406 passed / 61 skipped tests. Its failures were Billing `media-quota` and `publishing-capacity` setup due to an unconfigured Service runner, plus Creative's five outdated `media-service` mocks and `media-persistence` `creative_media_check2` fixture. Those results are historical and do not establish the state of the newer pins; log: `/tmp/slowlane-integration-vitest-20261025.log`.
+- The inherited account menu still contains “Workspace billing not connected” copy. Billing's dynamic API entitlement status and that copy remain upstream follow-ups; neither was represented as completed here.
+- This integration did not start an app/server, contact providers, access a database, apply migrations, or run provider-backed tests. The explicit database URLs were supplied only for Next config/typecheck.
+
+The source checkpoint for this follow-up is the merge at `0d291bdac00f6bb00cd7bff71c6e1fc3c8d1438b`; this report-only commit records that checkpoint and the verification above. The integrated branch remains local for independent mechanical review.
+
+## Advertising settings-entry binding
+
+Applied the pinned Advertising `settings-entry.patch` from `cee964ea6c4a072953e7c3a69bab05a2ac9bdb67` to `fastlane/settings.tsx`: `/settings/integrations/ad-account` now renders the existing `PaidAdvertisingSettings` module. The preexisting paid-plan `Empty` fixture branch and its now-unused import were removed. Other settings routes and domain-owned imports were preserved; no Advertising business logic was added.
+
+After this source change, `env DATABASE_URL=postgres://mf@localhost:5432/test_slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/test_slowlane_backend_20261025 pnpm --filter @repo/web typecheck` passed. Focused Biome on `settings.tsx` and scoped `git diff --check` passed. No runtime, database, provider, or test effects were run.
+
+## Narrow contract corrections and Provisioning schema exports (2026-10-26)
+
+No published pins moved. Three isolated follow-up commits were made on the draft integration branch:
+
+- Advertising `b804104`: `PrivateObjectStoragePort.readImmutable` and its S3 implementation accept only workspace, immutable key/version, and byte bound; neither consumes an abort signal. Removed the unsupported `signal` property from the call. The reader's existing default timeout and aborted checks before manifest lookup, after lookup, and after the read remain intact. This preserves current cancellation detection without claiming cancellation of an in-flight storage read.
+- Performance `6cd7861`: changed the test context's numeric `entitlementVersion` fixture to Billing's actual policy identity shape, `catalogVersion@paidPeriodStart/paidPeriodEnd`, using the existing `consumer-contract-approved` fixture version. Production policy and assertions were not changed.
+- Provisioning `bf34c43`: exported the existing `fulfillmentState`, `paymentState`, `recoveryState`, and `platform` pgEnum objects for inclusion in the Drizzle schema config. This changes TypeScript exports only; it does not change DDL or migration metadata.
+
+The integrated source head containing these changes is `bf34c43f31276c83c13bef57de921e9772f07f1` (the subsequent report-only commit is separate). No tests were rerun, and no migration/journal/snapshot changes, server, provider, or database operations were performed.
+
+Full web typecheck passed after these corrections with both explicit local config URLs: `env DATABASE_URL=postgres://mf@localhost:5432/test_slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/test_slowlane_backend_20261025 pnpm --filter @repo/web typecheck`. Focused `biome lint` on the three changed files and `git diff --check` passed. Full focused `biome check` also reports existing formatting/import-order differences in Advertising `meta-media.ts` and Provisioning `schema.ts`; these unrelated whole-file rewrites were intentionally not included in the narrow commits. The earlier Creative-only typecheck failures recorded above are superseded by this successful run.
+
+## Reviewed corrective commits adopted (2026-10-26)
+
+Root authorized adoption of the independently reviewed corrective branch through source commit `a88fbf1`. The following exact source commits were cherry-picked, in order, preserving their individual changes and commit provenance; no migration metadata or domain implementation was changed during adoption:
+
+| Source commit | Domain / change | Local cherry-pick |
+| --- | --- | --- |
+| `2dbd503` | Billing SQL contract fixtures | `a1d8886` |
+| `16d01d8` | Billing serializable bigint defaults | `bd4c8f5` |
+| `c4d8841` | Provisioning service capability fixture | `ffcfefb` |
+| `9dce4d6` | Publishing canonical migration path fixture | `2ae40b1` |
+| `03ff0ad` | Intelligence duplicate receipt check | `74a9d55` |
+| `57e1cb1` | Creative native repository fixtures, including timestamp/variant fixture corrections and typed job events | `6ecf842` |
+| `a3dab60` | Planning expired dispatch recovery fixture | `dee053f` |
+| `8c9deee` | Planning no-reservation settlement assertion | `1d6cae5` |
+| `399e4e5` | Provisioning Billing outbox fixture | `396ed94` |
+| `5e706ae` | Publishing test credential key fixture | `ee68349` |
+| `71f8b6b` | Provisioning paid purchase state fixture | `34f88c4` |
+| `a88fbf1` | Provisioning persisted capture evidence assertion | `3dc3026` |
+
+The integrated source head is `3dc3026f459f79ff0d2641ea2e6633cab735658c` before this report-only update. After adoption, full web typecheck passed with both local configuration URLs explicitly set: `env DATABASE_URL=postgres://mf@localhost:5432/test_slowlane_backend_20261025 DATABASE_URL_UNPOOLED=postgres://mf@localhost:5432/test_slowlane_backend_20261025 pnpm --filter @repo/web typecheck`. Focused Biome lint on the ten changed files produced no errors and 29 existing warnings (`noExplicitAny` in Provisioning integration fixtures and `noNonNullAssertion` in Publishing test fixtures); `git diff --check` passed. No tests were run in this checkout.
+
+Root's test evidence for the adopted corrective source, as reported for this review checkpoint: before the follow-ups, the full suite had 495 passing and 2 failing tests; focused native Creative was 4/4 and Planning 3/3; Publishing was 2/2; Provisioning was 1 test plus 2 embedded skips after its fixture correction. These results are recorded as external verification evidence, not as test runs performed on this integration head. Root's full sweep remains pending; no heavy tests were run here.
+
+## Full sequential Vitest at `ffc165a` (2026-10-26)
+
+Root authorized the full suite at the unchanged source head `ffc165a617a3abf2014fb112e9e21371f7f1b749`. Command: `pnpm --filter @repo/web exec vitest run --maxWorkers=1 --fileParallelism=false`, with `DATABASE_URL` and `DATABASE_URL_UNPOOLED` both explicitly set to `postgres://mf@localhost:5432/test_slowlane_backend_20261025`; all inherited variables beginning `TEST_DATABASE` were unset (none remained in the test process). No provider credentials, app/server, or native global database enablement were used.
+
+Result: 118 passed, 1 failed, 16 skipped files (135 total); 507 passed, 1 failed, 65 skipped tests (573 total), duration 79.65 seconds. The only failure is Billing `apps/web/src/modules/billing/application/credit-ledger.pglite.test.ts`, “reserves atomically, scopes allocations to workspace/account, and captures once” at line 138: expected error code `INSUFFICIENT_CREDITS`, got `RECONCILIATION_PENDING` with message “Quote is expired.” This appears in the fixture/contract path; no code or test was altered here. Raw complete output: `/tmp/slowlane-integration-ffc165a-vitest.log`. Source remains unchanged at the reviewed checkpoint; this entry is report-only.

@@ -1,10 +1,14 @@
-import { mkdirSync, readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = path.resolve(here, "..");
+const evidenceDirectory = path.resolve(
+  process.env.IDENTITY_EVIDENCE_DIR || path.join(here, "artifacts"),
+);
+mkdirSync(evidenceDirectory, { recursive: true });
 const repository = path.resolve(app, "../..");
 const pnpm = path.join(repository, "node_modules/.pnpm");
 const esbuildDir = readdirSync(pnpm).find((name) =>
@@ -27,7 +31,17 @@ const clerkMock = `
   window.__identityGetAuth = () => auth;
   export function useAuth() { return useSyncExternalStore(subscribe, snapshot, snapshot); }
   export function useClerk() { return { signOut: async () => window.__identitySetAuth({ isLoaded: true, isSignedIn: false, userId: null }) }; }
+  export function SignInButton({ children }) { return React.cloneElement(children, { onClick: () => window.__identitySetAuth({ isLoaded: true, isSignedIn: true, userId: "clerk-a" }) }); }
   export function UserProfile() { return React.createElement('div', null, 'Mock Clerk profile settings'); }
+`;
+const navigationMock = `
+  import { useSyncExternalStore } from "react";
+  const listeners = new Set();
+  const subscribe = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };
+  const getPath = () => window.__identityPath || "/home";
+  window.__identityNavigate = (path) => { window.__identityPath = path; for (const listener of listeners) listener(); };
+  export function usePathname() { return useSyncExternalStore(subscribe, getPath, getPath); }
+  export function useSearchParams() { return new URLSearchParams(window.location.search); }
 `;
 const bundle = await build({
   entryPoints: [entry],
@@ -49,6 +63,10 @@ const bundle = await build({
           path: "link-mock",
           namespace: "identity-harness",
         }));
+        build.onResolve({ filter: /^next\/navigation$/ }, () => ({
+          path: "navigation-mock",
+          namespace: "identity-harness",
+        }));
         build.onLoad(
           { filter: /^clerk-mock$/, namespace: "identity-harness" },
           () => ({ contents: clerkMock, loader: "js", resolveDir: app }),
@@ -56,10 +74,14 @@ const bundle = await build({
         build.onLoad(
           { filter: /^link-mock$/, namespace: "identity-harness" },
           () => ({
-            contents: `import React from "react"; export default function Link({href,children,...props}) { return React.createElement("a", {href, ...props}, children); }`,
+            contents: `import React from "react"; export default function Link({href,children,onClick,...props}) { return React.createElement("a", {href, ...props, onClick: (event) => { onClick?.(event); if (!event.defaultPrevented && href?.startsWith("/")) { event.preventDefault(); window.__identityNavigate?.(href); } }}, children); }`,
             loader: "js",
             resolveDir: app,
           }),
+        );
+        build.onLoad(
+          { filter: /^navigation-mock$/, namespace: "identity-harness" },
+          () => ({ contents: navigationMock, loader: "js", resolveDir: app }),
         );
       },
     },
@@ -84,6 +106,14 @@ if (process.env.CHROMIUM_RUNTIME_DIR) {
 }
 const browser = await chromium.launch(launchOptions);
 const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+await page.addInitScript(() => {
+  let nextIdentityOperation = 0;
+  Object.defineProperty(window.crypto, "randomUUID", {
+    configurable: true,
+    value: () =>
+      `00000000-0000-4000-8000-${String(++nextIdentityOperation).padStart(12, "0")}`,
+  });
+});
 const browserErrors = [];
 page.on("pageerror", (error) =>
   browserErrors.push(`${error.message}\n${error.stack || ""}`),
@@ -91,16 +121,56 @@ page.on("pageerror", (error) =>
 page.on("console", (message) => {
   if (message.type() === "error") browserErrors.push(message.text());
 });
-await page.setContent('<div id="root"></div>');
+await page.route("http://identity.test/**", (route) => {
+  const pathname = new URL(route.request().url()).pathname;
+  if (pathname.startsWith("/fonts/")) {
+    const fontName = path.basename(pathname);
+    const fontPath = path.join(app, "public/fonts", fontName);
+    try {
+      return route.fulfill({
+        contentType: "font/ttf",
+        body: readFileSync(fontPath),
+      });
+    } catch {
+      return route.fulfill({ status: 404, body: "Font not found" });
+    }
+  }
+  return route.fulfill({
+    contentType: "text/html",
+    body: '<div id="root"></div><span style="position:fixed;visibility:hidden;font:14px Inter">Slowlane</span>',
+  });
+});
+await page.goto("http://identity.test/settings/identity");
+await page.addStyleTag({
+  content: readFileSync(path.join(app, "src/app/globals.css"), "utf8"),
+});
+await page.evaluate(() => document.fonts.ready);
+if (!(await page.evaluate(() => document.fonts.check("14px Inter"))))
+  throw new Error(
+    "The application Inter font did not load in the browser harness.",
+  );
 await page.evaluate(() => {
+  window.__identityPath = "/settings/identity";
   window.__identityAuth = { isLoaded: false, isSignedIn: false, userId: null };
   window.__pendingApi = {};
   window.__fetchLog = [];
+  window.__bootstrapCalls = 0;
   window.__identityResult = null;
   window.__holdNextBootstrap = false;
   window.__holdNextSelection = false;
+  window.__holdNextCreate = false;
+  window.__resumeCreate = null;
   window.__canonicalSelection = { a: "workspace-a", b: "workspace-b" };
+  window.__noWorkspaces = false;
+  window.__createdWorkspaces = [];
+  window.__actorACreatedWorkspaces = [];
+  window.__nextCreatedWorkspace = 0;
   window.__workspaceOwner = { "workspace-a": "actor-a" };
+  window.__acceptedInvitation = false;
+  window.__rejectInvitation = false;
+  window.__acceptInvitationCalls = 0;
+  window.__removedInvitationReplay = false;
+  window.__selectionVersions = [];
   window.__members = [
     {
       id: "actor-a",
@@ -124,7 +194,14 @@ await page.evaluate(() => {
       joinedAt: "2026-01-03T00:00:00.000Z",
     },
   ];
-  window.__invitations = [];
+  window.__invitations = Array.from({ length: 26 }, (_, index) => ({
+    id: `invite-${index + 1}`,
+    email: `invitation-${index + 1}@example.test`,
+    status: "pending",
+    expiresAt: "2026-11-08T00:00:00.000Z",
+    createdAt: "2026-10-25T00:00:00.000Z",
+    deliveryStatus: "queued",
+  }));
   window.__workspacePreference = {
     language: "English",
     notificationEmailEnabled: true,
@@ -141,12 +218,28 @@ await page.evaluate(() => {
     socialAccounts: true,
     version: 1,
   };
-  window.__profilePreference = { timezone: "UTC", region: null, version: 1 };
+  window.__profilePreferences = {
+    a: { timezone: "UTC", region: null, version: 1 },
+    b: { timezone: "UTC", region: null, version: 1 },
+    new: { timezone: "UTC", region: null, version: 1 },
+  };
+  window.__profilePreference = window.__profilePreferences.a;
+  window.__delayNextProfilePatch = false;
+  window.__profilePatchActor = null;
+  window.__resumeProfilePatch = null;
   window.__activityFailure = false;
   window.fetch = async (url, init = {}) => {
     const value = String(url);
     const method = (init.method || "GET").toUpperCase();
     window.__fetchLog.push({ value, method });
+    const activeActorSuffix = () =>
+      window.__identityAuth.userId === "clerk-b"
+        ? "b"
+        : window.__identityAuth.userId === "clerk-new"
+          ? "new"
+          : "a";
+    const activeProfile = () =>
+      window.__profilePreferences[activeActorSuffix()];
     const envelope = (data) =>
       new Response(
         JSON.stringify({ data, meta: { requestId: "ui-harness" } }),
@@ -154,38 +247,58 @@ await page.evaluate(() => {
       );
     if (value.startsWith("/api/identity/bootstrap") && method === "POST") {
       const subject = window.__identityAuth.userId;
-      const actorSuffix = subject === "clerk-b" ? "b" : "a";
+      const actorSuffix =
+        subject === "clerk-b" ? "b" : subject === "clerk-new" ? "new" : "a";
       const rows =
-        actorSuffix === "b"
-          ? [
-              {
-                id: "workspace-b",
-                name: "Beta workspace",
-                role: "owner",
-                joinedAt: "2026-01-01T00:00:00.000Z",
-              },
-            ]
-          : [
-              {
-                id: "workspace-a",
-                name: "Alpha workspace",
-                role: "owner",
-                joinedAt: "2026-01-01T00:00:00.000Z",
-              },
-              {
-                id: "workspace-b",
-                name: "Beta workspace",
-                role: "member",
-                joinedAt: "2026-01-02T00:00:00.000Z",
-              },
-            ];
+        actorSuffix === "new"
+          ? window.__noWorkspaces
+            ? []
+            : [...window.__createdWorkspaces]
+          : actorSuffix === "b"
+            ? [
+                {
+                  id: "workspace-b",
+                  name: "Beta workspace",
+                  role: "owner",
+                  joinedAt: "2026-01-01T00:00:00.000Z",
+                },
+              ]
+            : [
+                {
+                  id: "workspace-a",
+                  name: "Alpha workspace",
+                  role: "owner",
+                  joinedAt: "2026-01-01T00:00:00.000Z",
+                },
+                {
+                  id: "workspace-b",
+                  name: "Beta workspace",
+                  role: "member",
+                  joinedAt: "2026-01-02T00:00:00.000Z",
+                },
+                ...(window.__acceptedInvitation
+                  ? [
+                      {
+                        id: "workspace-invited",
+                        name: "Invited workspace",
+                        role: "member",
+                        joinedAt: "2026-10-25T00:00:00.000Z",
+                      },
+                    ]
+                  : []),
+                ...window.__actorACreatedWorkspaces,
+              ];
+      window.__bootstrapCalls += 1;
       for (const row of rows)
         row.name = window.__workspaceNames?.[row.id] || row.name;
       for (const row of rows)
         row.role =
           (window.__workspaceOwner[row.id] ||
-            (row.id === "workspace-b" ? "actor-b" : "actor-a")) ===
-          `actor-${actorSuffix}`
+            (row.id === "workspace-b" || row.id === "workspace-invited"
+              ? "actor-b"
+              : row.id.startsWith("workspace-created-")
+                ? "actor-new"
+                : "actor-a")) === `actor-${actorSuffix}`
             ? "owner"
             : "member";
       const result = envelope({
@@ -199,17 +312,58 @@ await page.evaluate(() => {
         },
         workspaces: rows,
         selectedWorkspaceId:
-          window.__canonicalSelection?.[actorSuffix] || rows[0].id,
-        preferenceVersion: 1,
+          rows.find(
+            (row) => row.id === window.__canonicalSelection?.[actorSuffix],
+          )?.id ||
+          rows[0]?.id ||
+          null,
+        preferenceVersion: window.__profilePreferences[actorSuffix].version,
         nextWorkspaceCursor: null,
       });
-      if (actorSuffix === "b" && window.__holdNextBootstrap) {
+      if (window.__holdNextBootstrap) {
         window.__holdNextBootstrap = false;
         return await new Promise((resolve) => {
           window.__resumeBootstrap = () => resolve(result);
         });
       }
       return result;
+    }
+    if (value === "/api/identity/workspaces" && method === "POST") {
+      const body = JSON.parse(init.body || "{}");
+      if (window.__holdNextCreate) {
+        window.__holdNextCreate = false;
+        return await new Promise((resolve) => {
+          window.__resumeCreate = () =>
+            resolve(
+              envelope({
+                workspace: {
+                  id: "workspace-created-stale",
+                  name: body.name,
+                },
+              }),
+            );
+        });
+      }
+      const id = `workspace-created-${++window.__nextCreatedWorkspace}`;
+      const actorSuffix = activeActorSuffix();
+      const workspace = {
+        id,
+        name: body.name,
+        role: "owner",
+        joinedAt: "2026-10-25T00:00:00.000Z",
+      };
+      if (actorSuffix === "a") {
+        window.__actorACreatedWorkspaces = [
+          ...window.__actorACreatedWorkspaces,
+          workspace,
+        ];
+        window.__workspaceOwner[id] = "actor-a";
+      } else {
+        window.__createdWorkspaces = [...window.__createdWorkspaces, workspace];
+        window.__workspaceOwner[id] = "actor-new";
+        window.__noWorkspaces = false;
+      }
+      return envelope({ workspace: { id, name: workspace.name } });
     }
     if (
       value.startsWith("/api/identity/me/preferences") &&
@@ -233,16 +387,16 @@ await page.evaluate(() => {
         window.__holdNextSelection = false;
         return await new Promise((resolve) => {
           window.__resumeSelection = () => {
-            const suffix =
-              window.__identityAuth.userId === "clerk-b" ? "b" : "a";
+            const suffix = activeActorSuffix();
             window.__canonicalSelection = {
               ...window.__canonicalSelection,
               [suffix]: body.selectedWorkspaceId,
             };
+            window.__profilePreferences[suffix].version += 1;
             resolve(
               envelope({
                 preferences: {
-                  version: 2,
+                  version: window.__profilePreferences[suffix].version,
                   selectedWorkspaceId: body.selectedWorkspaceId,
                 },
               }),
@@ -251,26 +405,101 @@ await page.evaluate(() => {
         });
       }
       if (body.selectedWorkspaceId) {
-        const suffix = window.__identityAuth.userId === "clerk-b" ? "b" : "a";
+        window.__selectionVersions.push(body.version);
+        const suffix = activeActorSuffix();
+        if (body.version !== window.__profilePreferences[suffix].version)
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: "CONFLICT",
+                message: "Preference version conflict",
+                requestId: "ui-harness",
+              },
+            }),
+            { status: 409, headers: { "content-type": "application/json" } },
+          );
         window.__canonicalSelection = {
           ...window.__canonicalSelection,
           [suffix]: body.selectedWorkspaceId,
         };
+        window.__profilePreferences[suffix].version += 1;
+        return envelope({
+          preferences: {
+            version: window.__profilePreferences[suffix].version,
+            selectedWorkspaceId: body.selectedWorkspaceId,
+          },
+        });
       }
-      if (body.timezone !== undefined)
-        window.__profilePreference.timezone = body.timezone;
-      if (body.region !== undefined)
-        window.__profilePreference.region = body.region;
-      window.__profilePreference.version += 1;
-      return envelope({ preferences: { ...window.__profilePreference } });
+      const suffix = activeActorSuffix();
+      if (window.__delayNextProfilePatch) {
+        window.__delayNextProfilePatch = false;
+        window.__profilePatchActor = suffix;
+        return await new Promise((resolve) => {
+          window.__resumeProfilePatch = () => {
+            window.__resumeProfilePatch = null;
+            const profile = window.__profilePreferences[suffix];
+            if (body.timezone !== undefined) profile.timezone = body.timezone;
+            if (body.region !== undefined) profile.region = body.region;
+            profile.version += 1;
+            resolve(envelope({ preferences: { ...profile } }));
+          };
+        });
+      }
+      const profile = activeProfile();
+      if (body.version !== profile.version)
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: "CONFLICT",
+              message: "Account preference version conflict",
+              requestId: "ui-harness",
+            },
+          }),
+          { status: 409, headers: { "content-type": "application/json" } },
+        );
+      if (body.timezone !== undefined) profile.timezone = body.timezone;
+      if (body.region !== undefined) profile.region = body.region;
+      profile.version += 1;
+      window.__profilePreference = profile;
+      return envelope({ preferences: { ...profile } });
+    }
+    if (value === "/api/identity/invitations/accept" && method === "POST") {
+      window.__acceptInvitationCalls += 1;
+      const body = JSON.parse(init.body || "{}");
+      if (body.token !== "fixture-token" || window.__rejectInvitation)
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: "INVITATION_INVALID",
+              message: "This invitation is invalid or expired.",
+              requestId: "ui-harness",
+            },
+          }),
+          { status: 400, headers: { "content-type": "application/json" } },
+        );
+      if (window.__removedInvitationReplay)
+        return envelope({
+          workspaceId: "workspace-invited",
+          outcome: "already_accepted",
+          membershipActive: false,
+        });
+      window.__acceptedInvitation = true;
+      window.__workspaceOwner["workspace-invited"] = "actor-b";
+      return envelope({
+        workspaceId: "workspace-invited",
+        outcome: "joined",
+        membershipActive: true,
+      });
     }
     if (value === "/api/identity/me" && method === "GET") {
+      const profile = activeProfile();
+      window.__profilePreference = profile;
       return envelope({
         actor: {
-          timezone: window.__profilePreference.timezone,
-          region: window.__profilePreference.region,
+          timezone: profile.timezone,
+          region: profile.region,
         },
-        preferenceVersion: window.__profilePreference.version,
+        preferenceVersion: profile.version,
       });
     }
     const scoped = value.match(
@@ -286,6 +515,30 @@ await page.evaluate(() => {
       if (collection === "preferences" && method === "PATCH") {
         const body = JSON.parse(init.body || "{}");
         if (body.workspaceVersion !== undefined) {
+          const owner = window.__workspaceOwner[workspaceId] || "actor-a";
+          const ownerOnlyFields = [
+            "notificationEmailEnabled",
+            "failedPosts",
+            "disclosureReview",
+          ];
+          if (
+            owner !== "actor-a" &&
+            ownerOnlyFields.some((field) => field in body)
+          )
+            return new Response(
+              JSON.stringify({
+                error: {
+                  code: "FORBIDDEN",
+                  message:
+                    "Only a workspace owner can change notification preferences.",
+                  requestId: "ui-harness",
+                },
+              }),
+              {
+                status: 403,
+                headers: { "content-type": "application/json" },
+              },
+            );
           for (const key of [
             "language",
             "notificationEmailEnabled",
@@ -313,18 +566,48 @@ await page.evaluate(() => {
         const owner =
           window.__workspaceOwner[workspaceId] ||
           (workspaceId === "workspace-b" ? "actor-b" : "actor-a");
-        const items = window.__members.map((member) => ({
+        const scopedMembers = workspaceId.startsWith("workspace-created-")
+          ? [
+              {
+                id: "actor-new",
+                userId: "actor-new",
+                displayName: "Fixture new",
+                email: "new@example.test",
+                joinedAt: "2026-10-25T00:00:00.000Z",
+              },
+              {
+                id: "member-1",
+                userId: "member-1",
+                displayName: "Workspace Owner",
+                email: "owner@example.test",
+                joinedAt: "2026-10-25T00:00:00.000Z",
+              },
+            ]
+          : workspaceId === "workspace-a"
+            ? window.__members
+            : window.__members.filter((member) => member.userId === "actor-a");
+        const items = scopedMembers.map((member) => ({
           ...member,
           role: member.userId === owner ? "owner" : "member",
         }));
         return envelope({ items, nextCursor: null });
       }
-      if (collection === "invitations" && method === "GET")
-        return envelope({ items: window.__invitations, nextCursor: null });
+      if (collection === "invitations" && method === "GET") {
+        const cursor = new URLSearchParams(query || "").get("cursor");
+        const items =
+          cursor === "invitation-page-2"
+            ? window.__invitations.slice(25)
+            : window.__invitations.slice(0, 25);
+        const nextCursor =
+          !cursor && window.__invitations.length > 25
+            ? "invitation-page-2"
+            : null;
+        return envelope({ items, nextCursor });
+      }
       if (collection === "invitations" && method === "POST") {
         const body = JSON.parse(init.body || "{}");
         const invitation = {
-          id: "invite-1",
+          id: "invite-created",
           email: body.email,
           status: "pending",
           expiresAt: "2026-11-08T00:00:00.000Z",
@@ -416,6 +699,14 @@ await page.evaluate(() => {
         version: body.version + 1,
       });
     }
+    const leave = value.match(/^\/api\/identity\/workspaces\/([^?]+)\/leave$/);
+    if (leave && method === "POST") {
+      const workspaceId = leave[1];
+      window.__createdWorkspaces = window.__createdWorkspaces.filter(
+        (workspace) => workspace.id !== workspaceId,
+      );
+      return envelope({ left: true });
+    }
     const workspaceDetails = value.match(
       /^\/api\/identity\/workspaces\/([^?]+)$/,
     );
@@ -439,6 +730,32 @@ await page.evaluate(() => {
       });
     }
     if (value.startsWith("/api/test/")) {
+      const kind = new URLSearchParams(value.split("?")[1] || "").get("kind");
+      const status =
+        kind === "unauthorized"
+          ? 401
+          : kind === "forbidden"
+            ? 403
+            : kind === "missing"
+              ? 404
+              : null;
+      if (status) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code:
+                status === 401
+                  ? "UNAUTHENTICATED"
+                  : status === 403
+                    ? "FORBIDDEN"
+                    : "NOT_FOUND",
+              message: `Harness ${status} response`,
+              requestId: "ui-harness",
+            },
+          }),
+          { status, headers: { "content-type": "application/json" } },
+        );
+      }
       const key =
         value.match(/\/api\/test\/([^?]+)/)?.[1] +
         ":" +
@@ -553,6 +870,27 @@ await page.waitForFunction(
 );
 await page.getByLabel("Region").selectOption("AU");
 await page.waitForFunction(() => window.__profilePreference.region === "AU");
+assert(
+  (await snapshot()).preferenceVersion ===
+    (await page.evaluate(() => window.__profilePreferences.a.version)),
+  "Account preference save did not synchronize the provider version.",
+);
+await page.evaluate(() => window.__identitySelect("workspace-b"));
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-b",
+);
+assert(
+  (await page.evaluate(() => window.__selectionVersions.at(-1))) === 3,
+  "Workspace switch did not use the latest actor preference version.",
+);
+await page.evaluate(() => window.__identitySelect("workspace-a"));
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-a",
+);
 await page.getByRole("button", { name: "Load more activity" }).click();
 await page.getByText("identity member added", { exact: true }).waitFor();
 await page.evaluate(() => {
@@ -571,7 +909,23 @@ await page.waitForFunction(
     "Invitation queued. Delivery is not confirmed yet.",
 );
 await page.getByText("invitee@example.test", { exact: true }).waitFor();
-await page.getByRole("button", { name: "Resend" }).click();
+await page.getByRole("button", { name: "Load more invitations" }).click();
+await page.getByText("invitation-26@example.test", { exact: true }).waitFor();
+await page
+  .locator(".info-row")
+  .filter({ hasText: "invitation-26@example.test" })
+  .getByRole("button", { name: "Resend" })
+  .click();
+await page.waitForFunction(
+  () =>
+    window.__identityNotice ===
+    "Invitation requeued. Delivery is not confirmed yet.",
+);
+await page
+  .locator(".info-row")
+  .filter({ hasText: "invitee@example.test" })
+  .getByRole("button", { name: "Resend" })
+  .click();
 await page.waitForFunction(
   () =>
     window.__identityNotice ===
@@ -613,8 +967,42 @@ assert(
   "Member role did not hide owner-only notification controls.",
 );
 assert(
-  await page.getByLabel("Language").isDisabled(),
-  "Member role can still change workspace language.",
+  !(await page.getByLabel("Language").isDisabled()),
+  "Member role should be able to change workspace language.",
+);
+await page.getByLabel("Language").selectOption("French");
+await page.waitForFunction(
+  () => window.__workspacePreference.language === "French",
+);
+assert(
+  (await page.getByRole("switch", { name: "Failed posts" }).count()) === 0,
+  "Member role should not see owner-only notification controls.",
+);
+const memberOwnerOnlyAttempt = await page.evaluate(async () => {
+  const response = await window.fetch(
+    "/api/identity/workspaces/workspace-a/preferences",
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        workspaceVersion: window.__workspacePreference.version,
+        language: "German",
+        failedPosts: true,
+      }),
+    },
+  );
+  return response.status;
+});
+assert(
+  memberOwnerOnlyAttempt === 403,
+  "Mixed member/owner preference patch was not denied.",
+);
+assert(
+  await page.evaluate(
+    () =>
+      window.__workspacePreference.language === "French" &&
+      window.__workspacePreference.failedPosts === false,
+  ),
+  "Denied owner-only notification patch changed workspace preferences.",
 );
 await page.getByRole("button", { name: "Sign out" }).last().click();
 await page
@@ -767,6 +1155,550 @@ assert(
   (await page.locator("body").textContent()).includes("Current workspace"),
   "Rendered workspace settings did not show the selected workspace state.",
 );
+for (const kind of ["forbidden", "missing"]) {
+  const previousBootstrapCount = await page.evaluate(
+    () => window.__bootstrapCalls,
+  );
+  await page.evaluate((requestKind) => {
+    window.__identityStartRequest(requestKind);
+  }, kind);
+  await page.waitForFunction(
+    (requestKind) => window.__identityResult?.kind === requestKind,
+    kind,
+  );
+  await page.waitForFunction(
+    (previousCount) =>
+      window.__bootstrapCalls > previousCount &&
+      window.__identitySnapshot?.().status === "ready",
+    previousBootstrapCount,
+  );
+  assert(
+    (await snapshot()).actorId === "actor-a",
+    `A ${kind} response did not reconcile workspace identity.`,
+  );
+}
+await page.evaluate(() => window.__identityStartRequest("unauthorized"));
+await page.waitForFunction(
+  () => window.__identityResult?.kind === "unauthorized",
+);
+await page.waitForFunction(
+  () => window.__identitySnapshot?.().status === "signed_out",
+);
+assert(
+  (await snapshot()).actorId === null,
+  "A current 401 response did not clear the actor context.",
+);
+await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-a",
+);
+await page.evaluate(() => {
+  window.__delayNextProfilePatch = true;
+});
+await page.getByLabel("Timezone").selectOption("UTC");
+await page.waitForFunction(
+  () => typeof window.__resumeProfilePatch === "function",
+);
+await page.evaluate(() =>
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-b",
+  }),
+);
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-b",
+);
+await page.waitForFunction(
+  () => document.querySelector("#identity-timezone")?.value === "UTC",
+);
+await page.evaluate(() => window.__resumeProfilePatch());
+await page.waitForFunction(
+  () =>
+    window.__profilePreferences.a.timezone === "UTC" &&
+    !window.__resumeProfilePatch,
+);
+assert(
+  (await page.getByLabel("Timezone").inputValue()) === "UTC",
+  "A delayed Actor A profile response overwrote Actor B preferences.",
+);
+assert(
+  !(await page
+    .getByRole("alert")
+    .filter({ hasText: "Account context changed" })
+    .count()),
+  "A stale profile response surfaced an account-context error.",
+);
+await page.evaluate(() =>
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-a",
+  }),
+);
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-a",
+);
+await page.evaluate(() => {
+  window.__workspaceOwner["workspace-a"] = "actor-a";
+  void window.__identityRefresh?.();
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().role === "owner",
+);
+await page.screenshot({
+  path: path.join(evidenceDirectory, "identity-provider-browser.png"),
+  fullPage: true,
+});
+await page.setViewportSize({ width: 390, height: 844 });
+const identityMobileOverflow = await page.evaluate(() => ({
+  width: window.innerWidth,
+  documentWidth: document.documentElement.scrollWidth,
+  offenders: [...document.body.querySelectorAll("*")]
+    .map((element) => ({
+      tag: element.tagName,
+      className: typeof element.className === "string" ? element.className : "",
+      text: element.textContent?.trim().slice(0, 48),
+      right: Math.ceil(element.getBoundingClientRect().right),
+      width: Math.ceil(element.getBoundingClientRect().width),
+    }))
+    .filter((element) => element.right > window.innerWidth + 1)
+    .slice(0, 8),
+}));
+assert(
+  identityMobileOverflow.documentWidth <= identityMobileOverflow.width + 1,
+  `Identity settings overflow the mobile viewport: ${JSON.stringify(identityMobileOverflow)}`,
+);
+await page.screenshot({
+  path: path.join(evidenceDirectory, "identity-provider-browser-mobile.png"),
+  fullPage: true,
+});
+await page.setViewportSize({ width: 1280, height: 850 });
+await page.evaluate(() => window.__identityOpenShell());
+await page.evaluate(() => window.__identityNavigate("/settings/members"));
+await page.getByRole("heading", { name: "People" }).waitFor();
+await page.locator(".workspace-select").click();
+await page.getByRole("button", { name: "Beta workspace", exact: true }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-b",
+);
+await page.locator(".workspace-select").click();
+await page.getByRole("button", { name: "Alpha renamed", exact: true }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-a",
+);
+await page.getByRole("heading", { name: "People" }).waitFor();
+await page
+  .locator(".info-row")
+  .filter({ hasText: "Member Two" })
+  .getByRole("button", { name: "Remove" })
+  .click();
+await page.getByRole("dialog").getByText("Member Two").waitFor();
+await page.evaluate(() => {
+  window.__holdNextSelection = true;
+});
+await page.evaluate(() => {
+  void window.__identitySelect("workspace-b");
+});
+await page.getByRole("status").getByText("Loading your workspace…").waitFor();
+assert(
+  (await page.getByRole("dialog").count()) === 0 &&
+    !(await page.getByText("two@example.test", { exact: true }).count()),
+  "The real Slowlane shell retained A's member dialog while switching tenants.",
+);
+await page.evaluate(() => window.__resumeSelection());
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-b",
+);
+await page.getByRole("heading", { name: "People" }).waitFor();
+assert(
+  !(await page.getByText("two@example.test", { exact: true }).count()),
+  "The real Slowlane shell exposed an A member after switching to B.",
+);
+await page.screenshot({
+  path: path.join(evidenceDirectory, "slowlane-shell-desktop.png"),
+  fullPage: true,
+});
+await page.setViewportSize({ width: 390, height: 844 });
+assert(
+  await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+  ),
+  "The real Slowlane shell overflows the mobile viewport.",
+);
+await page.screenshot({
+  path: path.join(evidenceDirectory, "slowlane-shell-mobile.png"),
+  fullPage: true,
+});
+await page.setViewportSize({ width: 1280, height: 850 });
+await page.locator(".account-menu").click();
+await page.getByRole("button", { name: "Sign out" }).click();
+await page.waitForFunction(
+  () => window.__identitySnapshot?.().status === "signed_out",
+);
+await page.getByRole("heading", { name: "Sign in to continue" }).waitFor();
+assert(
+  !(await page.getByText("two@example.test", { exact: true }).count()),
+  "The real Slowlane shell retained A's member identity after sign out.",
+);
+await page.evaluate(() => {
+  window.history.replaceState(
+    null,
+    "",
+    "/invitations/accept#token=fixture-token",
+  );
+  window.__identityOpenInvitation();
+});
+await page
+  .getByRole("button", { name: "Sign in to accept invitation" })
+  .waitFor();
+assert(
+  await page.evaluate(() => window.location.hash === ""),
+  "Invitation capability was not removed from the address immediately.",
+);
+assert(
+  !(await page
+    .getByRole("button", { name: "Accept invitation", exact: true })
+    .count()),
+  "Signed-out recipient could accept before Clerk sign-in and bootstrap.",
+);
+await page.evaluate(() => {
+  window.__holdNextBootstrap = true;
+});
+await page
+  .getByRole("button", { name: "Sign in to accept invitation" })
+  .click();
+await page.waitForFunction(
+  () => typeof window.__resumeBootstrap === "function",
+);
+assert(
+  !(await page
+    .getByRole("button", { name: "Accept invitation", exact: true })
+    .count()),
+  "Invitation acceptance was enabled before authenticated bootstrap completed.",
+);
+await page.evaluate(() => window.__resumeBootstrap());
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-a",
+);
+await page
+  .getByRole("button", { name: "Accept invitation", exact: true })
+  .waitFor();
+await page.evaluate(() => {
+  window.__rejectInvitation = true;
+});
+await page
+  .getByRole("button", { name: "Accept invitation", exact: true })
+  .click();
+await page
+  .getByRole("alert")
+  .getByText("This invitation is invalid or expired.")
+  .waitFor();
+assert(
+  await page.evaluate(() => window.location.hash === ""),
+  "Failed acceptance restored the invitation capability to browser history.",
+);
+assert(
+  !(await page
+    .getByText("Invitation accepted. Your workspace access is ready.")
+    .count()),
+  "Failed invitation acceptance displayed success.",
+);
+await page.evaluate(() => {
+  window.__rejectInvitation = false;
+});
+await page.getByRole("button", { name: "Try again" }).click();
+await page
+  .getByText("Invitation accepted. Your workspace access is ready.")
+  .waitFor();
+await page.waitForFunction(() =>
+  window.__identityWorkspaces?.().includes("workspace-invited"),
+);
+assert(
+  (await page.evaluate(() => window.__bootstrapCalls)) > 0 &&
+    (await page.evaluate(() => window.__acceptInvitationCalls)) === 2,
+  "Acceptance did not POST and refresh canonical workspace membership.",
+);
+await page.evaluate(() => {
+  window.__acceptedInvitation = false;
+  window.__removedInvitationReplay = true;
+  window.__identityOpenShell();
+  window.__identityNavigate("/settings/members");
+});
+await page.getByRole("heading", { name: "People" }).waitFor();
+await page.evaluate(() => {
+  window.history.replaceState(
+    null,
+    "",
+    "/invitations/accept#token=fixture-token",
+  );
+  window.__identityOpenInvitation();
+});
+await page
+  .getByRole("button", { name: "Accept invitation", exact: true })
+  .waitFor();
+const beforeRemovedReplay = await page.evaluate(() => window.__bootstrapCalls);
+await page
+  .getByRole("button", { name: "Accept invitation", exact: true })
+  .click();
+await page
+  .getByRole("alert")
+  .getByText("The invitation did not activate workspace access.")
+  .waitFor();
+await page.waitForFunction(
+  (previousCount) =>
+    window.__bootstrapCalls > previousCount &&
+    window.__identitySnapshot?.().status === "ready",
+  beforeRemovedReplay,
+);
+assert(
+  !(await page
+    .getByText("Invitation accepted. Your workspace access is ready.")
+    .count()) &&
+    !(await page.evaluate(() =>
+      window.__identityWorkspaces?.().includes("workspace-invited"),
+    )),
+  "Removed-member invitation replay claimed active access.",
+);
+await page.evaluate(() => {
+  window.__noWorkspaces = true;
+  window.__createdWorkspaces = [];
+  window.__workspaceOwner = {};
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-new",
+  });
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-new" &&
+    window.__identityWorkspaces?.().length === 0,
+);
+await page.evaluate(() => {
+  window.__identityOpenShell();
+  window.__identityNavigate("/home");
+});
+await page
+  .getByRole("heading", { name: "Create or join a workspace" })
+  .waitFor();
+assert(
+  await page.getByRole("link", { name: "Create a workspace" }).count(),
+  "A signed-in account with no workspaces did not get a create-workspace CTA.",
+);
+assert(
+  await page.getByRole("link", { name: "Account and security" }).count(),
+  "Account access was unavailable before workspace creation.",
+);
+await page.evaluate(() => window.__identityNavigate("/settings/account"));
+await page.getByRole("heading", { name: "Profile and security" }).waitFor();
+await page.getByLabel("Timezone").waitFor();
+await page.evaluate(() => window.__identityNavigate("/settings/workspaces"));
+await page.getByRole("heading", { name: "Your workspaces" }).waitFor();
+await page.getByText("No workspaces", { exact: true }).waitFor();
+await page.getByRole("button", { name: "New workspace" }).click();
+await page.getByLabel("Name").fill("First workspace");
+await page.getByRole("button", { name: "Create workspace" }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-new" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-created-1" &&
+    window.__identitySnapshot?.().role === "owner",
+);
+await page.getByRole("heading", { name: "Workspace details" }).waitFor();
+await page.evaluate(() => {
+  window.__workspaceOwner["workspace-created-1"] = "member-1";
+  void window.__identityRefresh();
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().role === "member",
+);
+await page.evaluate(() => window.__identityNavigate("/settings/members"));
+await page.getByRole("button", { name: "Leave workspace" }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-new" &&
+    window.__identitySnapshot?.().workspaceId === null &&
+    window.__identityWorkspaces?.().length === 0,
+);
+await page
+  .getByRole("heading", { name: "Create or join a workspace" })
+  .waitFor();
+assert(
+  (await page.getByRole("link", { name: "Create a workspace" }).count()) > 0 &&
+    (await page.getByRole("link", { name: "Account and security" }).count()) >
+      0,
+  "Leaving the last workspace did not return the user to actor-scoped setup.",
+);
+await page.evaluate(() => window.__identityNavigate("/settings/account"));
+await page.getByRole("heading", { name: "Profile and security" }).waitFor();
+await page.evaluate(() => window.__identityNavigate("/settings/workspaces"));
+await page.getByRole("button", { name: "New workspace" }).click();
+await page.getByLabel("Name").fill("Second workspace");
+await page.getByRole("button", { name: "Create workspace" }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-created-2",
+);
+await page.evaluate(() => {
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-a",
+  });
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-a",
+);
+await page.evaluate(() => window.__identityNavigate("/settings/workspaces"));
+await page.getByRole("heading", { name: "Your workspaces" }).waitFor();
+await page.getByRole("button", { name: "New workspace" }).click();
+await page.getByLabel("Name").fill("Actor A third workspace");
+await page.getByRole("button", { name: "Create workspace" }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-a" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-created-3" &&
+    window.__identitySnapshot?.().role === "owner",
+);
+await page.getByRole("status").getByText("Workspace created.").waitFor();
+await page.evaluate(() => {
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-b",
+  });
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-b" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-b",
+);
+await page.locator(".toast").waitFor({ state: "detached" });
+await page.evaluate(() => {
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-a",
+  });
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-a" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-created-3",
+);
+await page.locator(".toast").waitFor({ state: "detached" });
+await page.getByRole("button", { name: "New workspace" }).click();
+await page.getByLabel("Name").fill("Actor A pending after workspace switch");
+await page.evaluate(() => {
+  window.__holdNextCreate = true;
+});
+await page.getByRole("button", { name: "Create workspace" }).click();
+await page.waitForFunction(() => typeof window.__resumeCreate === "function");
+await page.locator(".workspace-select").click();
+await page.getByRole("button", { name: "Beta workspace", exact: true }).click();
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-a" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-b",
+);
+await page.locator(".toast").waitFor({ state: "detached" });
+const switchedWorkspaceRequestStart = await page.evaluate(
+  () => window.__fetchLog.length,
+);
+await page.evaluate(() => window.__resumeCreate?.());
+await page.waitForTimeout(400);
+const delayedSameActorCreateResult = await page.evaluate(
+  (start) => ({
+    snapshot: window.__identitySnapshot?.(),
+    requests: window.__fetchLog.slice(start),
+    toast: document.querySelector(".toast")?.textContent || "",
+  }),
+  switchedWorkspaceRequestStart,
+);
+assert(
+  delayedSameActorCreateResult.snapshot?.actorId === "actor-a" &&
+    delayedSameActorCreateResult.snapshot?.workspaceId === "workspace-b" &&
+    !delayedSameActorCreateResult.requests.some(
+      (request) =>
+        request.value.startsWith("/api/identity/bootstrap") ||
+        (request.value.includes("/api/identity/me/preferences") &&
+          request.method === "PATCH"),
+    ) &&
+    !delayedSameActorCreateResult.toast.includes("Workspace created."),
+  "A delayed create selected into the changed workspace context for the same actor.",
+);
+await page.getByRole("button", { name: "New workspace" }).click();
+await page.getByLabel("Name").fill("Actor A pending after actor switch");
+await page.evaluate(() => {
+  window.__holdNextCreate = true;
+});
+await page.getByRole("button", { name: "Create workspace" }).click();
+await page.waitForFunction(() => typeof window.__resumeCreate === "function");
+await page.evaluate(() => {
+  window.__identitySetAuth({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-b",
+  });
+});
+await page.waitForFunction(
+  () =>
+    window.__identitySnapshot?.().status === "ready" &&
+    window.__identitySnapshot?.().actorId === "actor-b" &&
+    window.__identitySnapshot?.().workspaceId === "workspace-b",
+);
+const actorBRequestStart = await page.evaluate(() => window.__fetchLog.length);
+await page.evaluate(() => window.__resumeCreate?.());
+await page.waitForTimeout(400);
+const delayedCreateResult = await page.evaluate(
+  (start) => ({
+    snapshot: window.__identitySnapshot?.(),
+    requests: window.__fetchLog.slice(start),
+    toast: document.querySelector(".toast")?.textContent || "",
+  }),
+  actorBRequestStart,
+);
+assert(
+  delayedCreateResult.snapshot?.actorId === "actor-b" &&
+    delayedCreateResult.snapshot?.workspaceId === "workspace-b" &&
+    !delayedCreateResult.requests.some(
+      (request) =>
+        request.value.startsWith("/api/identity/bootstrap") ||
+        (request.value.includes("/api/identity/me/preferences") &&
+          request.method === "PATCH"),
+    ) &&
+    !delayedCreateResult.toast.includes("Workspace created."),
+  "A delayed actor-A workspace creation refreshed or selected into actor B's context.",
+);
 console.log(
   "PASS: production WorkspaceProvider + useWorkspaceApi in isolated mocked-Clerk browser harness",
 );
@@ -778,24 +1710,7 @@ console.log(
   failedSelection,
   JSON.stringify(await snapshot()),
 );
+if (browserErrors.length)
+  throw new Error(`Browser reported errors: ${JSON.stringify(browserErrors)}`);
 console.log("browser errors:", JSON.stringify(browserErrors));
-const evidenceDirectory = path.resolve(
-  process.env.IDENTITY_EVIDENCE_DIR || path.join(here, "artifacts"),
-);
-mkdirSync(evidenceDirectory, { recursive: true });
-await page.screenshot({
-  path: path.join(evidenceDirectory, "identity-provider-browser.png"),
-  fullPage: true,
-});
-await page.setViewportSize({ width: 390, height: 844 });
-assert(
-  await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth + 1,
-  ),
-  "Rendered workspace settings overflow the mobile viewport.",
-);
-await page.screenshot({
-  path: path.join(evidenceDirectory, "identity-provider-browser-mobile.png"),
-  fullPage: true,
-});
 await browser.close();

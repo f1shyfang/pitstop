@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import {
+  BrandMutationKeys,
+  isCompletionCurrent,
+  mutationRequestOptions,
+  preferNewerRevision,
+} from "./mutation-request";
+
+describe("BrandMutationKeys", () => {
+  it("preserves the complete first command across a displayed revision change", () => {
+    const keys = new BrandMutationKeys();
+    const body = { text: "Keep it clear" };
+    const firstAttempt = keys.begin("/rules", "POST", body, 3);
+
+    const retry = keys.begin("/rules", "POST", body, 4);
+    expect(retry).toEqual(firstAttempt);
+    expect(retry.command).toEqual({
+      expectedRevision: 3,
+      text: "Keep it clear",
+    });
+    keys.complete("/rules", "POST", body);
+    const rebased = keys.begin("/rules", "POST", body, 4);
+    expect(rebased.key).not.toBe(firstAttempt.key);
+    expect(rebased.command.expectedRevision).toBe(4);
+  });
+
+  it("separates different mutation intents and clears them on workspace changes", () => {
+    const keys = new BrandMutationKeys();
+    const first = keys.begin("/products", "POST", { name: "A" }, 0);
+    const second = keys.begin("/products", "POST", { name: "B" }, 0);
+
+    expect(second.key).not.toBe(first.key);
+    keys.clear();
+    expect(keys.begin("/products", "POST", { name: "A" }, 0).key).not.toBe(
+      first.key,
+    );
+  });
+});
+
+describe("async completion scope", () => {
+  it("rejects completions from another workspace or form instance", () => {
+    const submitted = { workspaceKey: "workspace-a:2", instance: 7 };
+    expect(isCompletionCurrent(submitted, "workspace-b:3", 7)).toBe(false);
+    expect(isCompletionCurrent(submitted, "workspace-a:2", 8)).toBe(false);
+    expect(isCompletionCurrent(submitted, "workspace-a:2", 7)).toBe(true);
+  });
+});
+
+describe("profile revision ordering", () => {
+  it("does not replace a newer displayed profile with a replayed response", () => {
+    const current = { revision: 5, value: "new" };
+    const replayed = { revision: 4, value: "old" };
+
+    expect(preferNewerRevision(current, replayed)).toBe(current);
+    expect(
+      preferNewerRevision(current, { revision: 6, value: "latest" }).revision,
+    ).toBe(6);
+  });
+});
+
+describe("mutationRequestOptions", () => {
+  it("sends JSON and the server-required UUID idempotency header", async () => {
+    const body = { expectedRevision: 3, name: "A" };
+    const request = mutationRequestOptions(
+      "POST",
+      body,
+      "b9c6f2e2-f52f-4f06-b18c-78b807c16132",
+    );
+    const headers = new Headers(request.headers);
+
+    expect(request.method).toBe("POST");
+    expect(headers.get("Content-Type")).toBe("application/json");
+    expect(headers.get("Idempotency-Key")).toBe(
+      "b9c6f2e2-f52f-4f06-b18c-78b807c16132",
+    );
+    expect(JSON.parse(String(request.body))).toEqual(body);
+  });
+});

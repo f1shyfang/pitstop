@@ -498,9 +498,10 @@ export async function runInvitationDeliveriesWithDb(
       );
     } catch (error) {
       if (error instanceof IdentityError && error.code === "NOT_FOUND") {
-        if (await markCancelled(db, candidate, "requester_removed"))
+        if (await markCancelled(db, candidate, "requester_removed")) {
           stats.cancelled++;
-        else skippedWorkspaces.push(candidate.workspaceId);
+          processed++;
+        } else skippedWorkspaces.push(candidate.workspaceId);
         continue;
       }
       throw error;

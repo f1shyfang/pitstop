@@ -3,7 +3,10 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { IdentityError, notFound } from "@/lib/api/errors";
 import { appendAudit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
-import { withWorkspaceMutation } from "@/lib/auth/workspace";
+import {
+  withWorkspaceMutation,
+  withWorkspaceMutationInDb,
+} from "@/lib/auth/workspace";
 import { type AppDb, getDb } from "@/lib/db";
 import {
   identityAuditEvents,
@@ -124,6 +127,7 @@ export async function listMembersWithDb(
         email: users.email,
         owner: identityWorkspaces.ownerUserId,
         joinedAt: identityMemberships.joinedAt,
+        cursorTime: sql<string>`to_char(${identityMemberships.joinedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       })
       .from(identityMemberships)
       .innerJoin(users, eq(users.id, identityMemberships.userId))
@@ -137,7 +141,7 @@ export async function listMembersWithDb(
           sql`exists (select 1 from identity_memberships authorized where authorized.workspace_id = ${id} and authorized.user_id = ${actor.userId})`,
           ...(cursor
             ? [
-                sql`(${identityMemberships.joinedAt}, ${identityMemberships.id}) > (${new Date(cursor.t)}::timestamptz, ${cursor.id}::uuid)`,
+                sql`(${identityMemberships.joinedAt}, ${identityMemberships.id}) > (${cursor.t}::timestamptz, ${cursor.id}::uuid)`,
               ]
             : []),
         ),
@@ -172,7 +176,7 @@ export async function listMembersWithDb(
         rows.length > pageLimit
           ? encodeCursor(
               "members",
-              pageRows.at(-1)!.joinedAt,
+              pageRows.at(-1)!.cursorTime,
               pageRows.at(-1)!.membershipId,
             )
           : null,
@@ -180,7 +184,15 @@ export async function listMembersWithDb(
   });
 }
 export async function removeMember(actor: Actor, id: string, target: string) {
-  return withWorkspaceMutation(actor, id, "owner", async (tx, ctx) => {
+  return removeMemberWithDb(getDb(), actor, id, target);
+}
+export async function removeMemberWithDb(
+  db: AppDb,
+  actor: Actor,
+  id: string,
+  target: string,
+) {
+  return withWorkspaceMutationInDb(db, actor, id, "owner", async (tx, ctx) => {
     if (target === actor.userId)
       throw new IdentityError(
         "CONFLICT",
@@ -219,7 +231,14 @@ export async function removeMember(actor: Actor, id: string, target: string) {
   });
 }
 export async function leaveWorkspace(actor: Actor, id: string) {
-  return withWorkspaceMutation(actor, id, "member", async (tx, ctx) => {
+  return leaveWorkspaceWithDb(getDb(), actor, id);
+}
+export async function leaveWorkspaceWithDb(
+  db: AppDb,
+  actor: Actor,
+  id: string,
+) {
+  return withWorkspaceMutationInDb(db, actor, id, "member", async (tx, ctx) => {
     if (ctx.role === "owner")
       throw new IdentityError(
         "CONFLICT",
@@ -257,7 +276,16 @@ export async function transferOwnership(
   target: string,
   version: number,
 ) {
-  return withWorkspaceMutation(actor, id, "owner", async (tx, ctx) => {
+  return transferOwnershipWithDb(getDb(), actor, id, target, version);
+}
+export async function transferOwnershipWithDb(
+  db: AppDb,
+  actor: Actor,
+  id: string,
+  target: string,
+  version: number,
+) {
+  return withWorkspaceMutationInDb(db, actor, id, "owner", async (tx, ctx) => {
     const [ws] = await tx
       .select()
       .from(identityWorkspaces)
@@ -316,8 +344,17 @@ export async function listAudit(
   rawCursor?: string,
   pageLimit = 25,
 ) {
+  return listAuditWithDb(getDb(), actor, id, rawCursor, pageLimit);
+}
+export async function listAuditWithDb(
+  db: AppDb,
+  actor: Actor,
+  id: string,
+  rawCursor?: string,
+  pageLimit = 25,
+) {
   const cursor = decodeCursor(rawCursor, "audit");
-  return getDb().transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const rows = await tx
       .select({
         id: identityAuditEvents.id,
@@ -328,6 +365,7 @@ export async function listAudit(
         actorKind: identityAuditEvents.actorKind,
         metadata: identityAuditEvents.metadata,
         createdAt: identityAuditEvents.createdAt,
+        cursorTime: sql<string>`to_char(${identityAuditEvents.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
         actorName: users.displayName,
       })
       .from(identityAuditEvents)
@@ -344,7 +382,7 @@ export async function listAudit(
           eq(identityAuditEvents.workspaceId, id),
           ...(cursor
             ? [
-                sql`(${identityAuditEvents.createdAt}, ${identityAuditEvents.id}) < (${new Date(cursor.t)}::timestamptz, ${cursor.id}::uuid)`,
+                sql`(${identityAuditEvents.createdAt}, ${identityAuditEvents.id}) < (${cursor.t}::timestamptz, ${cursor.id}::uuid)`,
               ]
             : []),
         ),
@@ -383,7 +421,7 @@ export async function listAudit(
         rows.length > pageLimit
           ? encodeCursor(
               "audit",
-              pageRows.at(-1)!.createdAt,
+              pageRows.at(-1)!.cursorTime,
               pageRows.at(-1)!.id,
             )
           : null,

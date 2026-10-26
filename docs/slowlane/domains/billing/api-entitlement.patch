@@ -1,0 +1,34 @@
+diff --git a/apps/web/src/components/fastlane/settings.tsx b/apps/web/src/components/fastlane/settings.tsx
+--- a/apps/web/src/components/fastlane/settings.tsx
++++ b/apps/web/src/components/fastlane/settings.tsx
+@@ -2,6 +2,7 @@
+ import Link from "next/link";
+ import { useState } from "react";
+ import { useWorkspaceApi } from "@/lib/client/api-fetch";
+ import { BillingSettings } from "@/modules/billing/client/BillingSettings";
++import { ApiEntitlementPanel } from "@/modules/billing/client/ApiEntitlement";
+ import { InfoRow, ThemeSwitch } from "./app";
+ import { angles, audiences, initialPosts, settingsGroups } from "./data";
+@@ -1018,21 +1018,6 @@
+ }
+ function Api() {
+   return (
+-    <section className="surface">
+-      <h2>API access status unavailable</h2>
+-      <p>
+-        API access can be shown after this workspace’s plan and entitlements are
+-        verified.
+-      </p>
+-      <InfoRow title="API docs" description="Endpoints, sign-in and examples">
+-        <Button href="https://developers.usefastlane.ai/">Open docs ↗</Button>
+-      </InfoRow>
+-      <InfoRow
+-        title="Agent skill"
+-        description="SKILL.md lets Claude Code, Codex or any Markdown agent use the API"
+-      >
+-        <Button href="https://app.usefastlane.ai/SKILL.md">Open skill ↗</Button>
+-      </InfoRow>
+-    </section>
++    <ApiEntitlementPanel />
+   );
+ }

@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { Role } from "@/lib/api/contracts";
 import { IdentityError, notFound } from "@/lib/api/errors";
-import { type AppTx, getDb } from "@/lib/db";
+import { type AppDb, type AppTx, getDb } from "@/lib/db";
 import { identityMemberships, identityWorkspaces } from "@/lib/db/schema";
 import { type WorkspaceId, workspaceId } from "@/modules/identity/domain/ids";
 import type { Actor } from "./actor";
@@ -69,7 +69,16 @@ export async function withWorkspaceMutation<T>(
   required: "member" | "owner",
   run: (tx: AppTx, ctx: WorkspaceContext) => Promise<T>,
 ): Promise<T> {
-  return getDb().transaction(async (tx) =>
-    run(tx, await check(tx, actor, id, required, true)),
+  return withWorkspaceMutationInDb(getDb(), actor, id, required, run);
+}
+export async function withWorkspaceMutationInDb<T>(
+  db: AppDb,
+  actor: Actor,
+  id: string,
+  required: "member" | "owner",
+  run: (tx: AppTx, ctx: WorkspaceContext) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) =>
+    run(tx, await requireWorkspaceInTransaction(tx, actor, id, required)),
   );
 }
