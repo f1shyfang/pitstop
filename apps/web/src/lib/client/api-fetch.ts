@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import type { ApiFailure, ApiSuccess } from "@/lib/api/contracts";
 export class ApiError extends Error {
@@ -48,23 +48,22 @@ export async function apiFetch<T>(
 }
 export function useWorkspaceApi() {
   const workspace = useWorkspace();
-  const controllers = useRef(new Set<AbortController>());
   const scope = [
     workspace.actor?.id ?? "",
     workspace.generation,
     workspace.selectedWorkspace?.id ?? "",
     workspace.status,
   ].join("\u0000");
+  const requestScope = useMemo(
+    () => ({ key: scope, controllers: new Set<AbortController>() }),
+    [scope],
+  );
   useEffect(() => {
-    // A scope change invalidates every request started in the previous tenant context.
-    void scope;
-    for (const controller of controllers.current) controller.abort();
-    controllers.current.clear();
     return () => {
-      for (const controller of controllers.current) controller.abort();
-      controllers.current.clear();
+      for (const controller of requestScope.controllers) controller.abort();
+      requestScope.controllers.clear();
     };
-  }, [scope]);
+  }, [requestScope]);
   const request = useCallback(
     async <T>(path: string, init: RequestInit = {}): Promise<T> => {
       const actorId = workspace.actor?.id;
@@ -75,7 +74,7 @@ export function useWorkspaceApi() {
       if (!workspaceId)
         throw new ApiError("NOT_FOUND", "Choose a workspace first.", 404);
       const controller = new AbortController();
-      controllers.current.add(controller);
+      requestScope.controllers.add(controller);
       const external = init.signal;
       const abort = () => controller.abort(external?.reason);
       external?.addEventListener("abort", abort, { once: true });
@@ -107,11 +106,11 @@ export function useWorkspaceApi() {
         }
         throw error;
       } finally {
-        controllers.current.delete(controller);
+        requestScope.controllers.delete(controller);
         external?.removeEventListener("abort", abort);
       }
     },
-    [workspace],
+    [requestScope, workspace],
   );
   return { request };
 }
