@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import net, { isIP } from "node:net";
@@ -15,6 +16,7 @@ vi.mock("server-only", () => ({}));
 
 const targetName = "slowlane_test_identity_actor_preferences_20261026";
 const targetRole = "slowlane_test";
+const repositoryRoot = new URL("../../../../../../", import.meta.url);
 const configKeys = {
   optIn: "SLOWLANE_TEST_IDENTITY_ACTOR_PREFERENCES_NATIVE",
   url: "SLOWLANE_TEST_IDENTITY_ACTOR_PREFERENCES_DATABASE_URL_UNPOOLED",
@@ -31,6 +33,16 @@ type NativeConfig = {
   serverAddressCidr: string;
   serverPort: number;
   postmasterStart: string;
+};
+type PreferenceActivity = {
+  pid: number;
+  datname: string;
+  usename: string;
+  application_name: string;
+  backend_start: string;
+  query: string;
+  wait_event_type: string | null;
+  blocker_pids: number[];
 };
 
 function validateNativeConfig(env: NativeEnvironment): NativeConfig {
@@ -242,6 +254,32 @@ describe("Identity actor preference native target guards", () => {
       }),
     ).toThrow("target URL is invalid");
   });
+
+  it("resolves pinned inputs from the repository root", async () => {
+    const lockfile = await readFile(new URL("pnpm-lock.yaml", repositoryRoot));
+    const rootPackage = await readFile(new URL("package.json", repositoryRoot));
+    const webPackage = await readFile(
+      new URL("apps/web/package.json", repositoryRoot),
+    );
+    const preferences = await readFile(
+      new URL(
+        "apps/web/src/modules/identity/application/preferences.ts",
+        repositoryRoot,
+      ),
+    );
+    expect(createHash("sha256").update(lockfile).digest("hex")).toBe(
+      "3f7c6d67da7167c530b3a3e769bcd7c54e8ae84b21243bb4e876f5a55a20e3cd",
+    );
+    expect(createHash("sha256").update(rootPackage).digest("hex")).toBe(
+      "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
+    );
+    expect(createHash("sha256").update(webPackage).digest("hex")).toBe(
+      "d42e78212babc789fdf35946161f50d7b68ce971ad56864188b0a27d0b38aeb8",
+    );
+    expect(createHash("sha256").update(preferences).digest("hex")).toBe(
+      "519cecd304a5db21ffa6178e6471f4885f94b82edbf2afed96181642b5402fea",
+    );
+  });
 });
 
 const migrationHashes: Record<string, string> = {
@@ -255,8 +293,12 @@ const migrationHashes: Record<string, string> = {
 const pinnedInputHashes: Record<string, string> = {
   "pnpm-lock.yaml":
     "3f7c6d67da7167c530b3a3e769bcd7c54e8ae84b21243bb4e876f5a55a20e3cd",
+  "package.json":
+    "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
   "apps/web/package.json":
     "d42e78212babc789fdf35946161f50d7b68ce971ad56864188b0a27d0b38aeb8",
+  "apps/web/src/modules/identity/application/preferences.ts":
+    "519cecd304a5db21ffa6178e6471f4885f94b82edbf2afed96181642b5402fea",
   "apps/web/src/modules/identity/application/core.ts":
     "3944cc869e29f6a5e7ba324d05ff0b8b68524069007bf0c063660b252b70d4a4",
   "apps/web/src/modules/identity/infrastructure/native-postgres.integration.test.ts":
@@ -279,7 +321,6 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
     const runId = randomUUID().replaceAll("-", "");
     const ownedSchema = `identity_actor_preferences_${runId}`;
     const migrationRoot = new URL("../../../../drizzle/", import.meta.url);
-    const repositoryRoot = new URL("../../../../../", import.meta.url);
     const appNames = {
       admin: `idprefs-${runId}-admin`,
       seed: `idprefs-${runId}-seed`,
@@ -366,6 +407,60 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
       if (process.versions.node !== "24.22.1")
         throw new Error(
           "Native Identity preference test requires pinned Node 24.22.1",
+        );
+      const packageManager = await readFile(
+        new URL("package.json", repositoryRoot),
+        "utf8",
+      );
+      if (
+        !/"packageManager"\s*:\s*"pnpm@12\.14\.0"/.test(packageManager) ||
+        !/"node"\s*:\s*"24\.22\.1"/.test(packageManager)
+      )
+        throw new Error("Repository package manager/runtime pins changed");
+      const toolPath = "/workspace/slowlane-toolchain/node_modules/.bin";
+      const installedPnpm = execFileSync(`${toolPath}/pnpm`, ["--version"], {
+        encoding: "utf8",
+        timeout: 5_000,
+        env: { ...process.env, PATH: `${toolPath}:${process.env.PATH ?? ""}` },
+      }).trim();
+      if (installedPnpm !== "12.14.0")
+        throw new Error(
+          "Native Identity preference test requires pinned pnpm 12.14.0",
+        );
+      const rootPath = repositoryRoot.pathname.replace(/\/$/, "");
+      const gitRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+        cwd: rootPath,
+        encoding: "utf8",
+      }).trim();
+      const status = execFileSync(
+        "git",
+        ["status", "--porcelain=v1", "--untracked-files=all"],
+        { cwd: rootPath, encoding: "utf8" },
+      ).trim();
+      const changedPaths = execFileSync(
+        "git",
+        [
+          "diff",
+          "--name-only",
+          "ac1558cb6b719d10456dd40682667d4172ccbe1e...HEAD",
+        ],
+        { cwd: rootPath, encoding: "utf8" },
+      )
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .sort();
+      const expectedPaths = [
+        "apps/web/src/modules/identity/application/actor-preferences.postgres.integration.test.ts",
+        "apps/web/src/modules/identity/application/preferences.ts",
+      ];
+      if (
+        gitRoot !== rootPath ||
+        status !== "" ||
+        JSON.stringify(changedPaths) !== JSON.stringify(expectedPaths)
+      )
+        throw new Error(
+          "Native Identity preference source must be the clean two-file isolated change",
         );
       for (const [relativePath, expectedHash] of Object.entries(
         pinnedInputHashes,
@@ -509,11 +604,14 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
 
     async function waitForOwnedPreferenceWaiters(
       blockerPid: number,
+      blockerBackendStart: string,
+      blockerName: string,
       deadline: number,
     ) {
       if (!observer) throw new Error("Identity preference observer is absent");
       const fixtureObserver = observer;
       const names = [appNames.first, appNames.second];
+      const ownedNames = [...names, blockerName];
       while (performance.now() < deadline) {
         const rows = await runBeforeDeadline(
           () =>
@@ -524,13 +622,18 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
                from pg_stat_activity
                where application_name = any($1::text[])
                  and datname=current_database() and usename=current_user`,
-              [names],
+              [ownedNames],
             ),
           "Identity preference waiter observation",
           deadline,
           2_000,
         );
-        const observed = rows.filter(
+        const activities = rows as unknown as PreferenceActivity[];
+        const byPid = new Map<number, PreferenceActivity>(
+          activities.map((row) => [row.pid, row]),
+        );
+        const blocker = activities.find((row) => row.pid === blockerPid);
+        const observed = activities.filter(
           (row) =>
             row.pid > 0 &&
             row.datname === targetName &&
@@ -540,13 +643,66 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
             row.wait_event_type === "Lock" &&
             typeof row.query === "string" &&
             /^update\s+"?identity_preferences"?/i.test(row.query.trim()) &&
-            row.blocker_pids.includes(blockerPid),
+            waiterChainReachesOwnedBlocker(row, byPid, blockerPid),
         );
-        if (new Set(observed.map((row) => row.application_name)).size === 2)
+        if (
+          blocker &&
+          blocker.datname === targetName &&
+          blocker.usename === targetRole &&
+          blocker.application_name === blockerName &&
+          blocker.backend_start === blockerBackendStart &&
+          typeof blocker.query === "string" &&
+          /identity_preferences/i.test(blocker.query) &&
+          new Set(observed.map((row) => row.application_name)).size === 2
+        )
           return observed;
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
       throw new Error("Both Identity preference CAS waiters were not observed");
+    }
+
+    function waiterChainReachesOwnedBlocker(
+      waiter: {
+        pid: number;
+        blocker_pids: number[];
+      },
+      rowsByPid: Map<number, PreferenceActivity>,
+      blockerPid: number,
+    ) {
+      const visited = new Set<number>();
+      const pending = [...waiter.blocker_pids];
+      let reachedOwnedBlocker = false;
+      if (pending.length === 0) return false;
+      while (pending.length) {
+        const pid = pending.pop();
+        if (pid === blockerPid) {
+          reachedOwnedBlocker = true;
+          continue;
+        }
+        if (pid === undefined || visited.has(pid)) continue;
+        visited.add(pid);
+        const intermediate = rowsByPid.get(pid);
+        if (
+          !intermediate ||
+          intermediate.datname !== targetName ||
+          intermediate.usename !== targetRole ||
+          ![appNames.first, appNames.second].includes(
+            intermediate.application_name,
+          ) ||
+          typeof intermediate.backend_start !== "string" ||
+          intermediate.wait_event_type !== "Lock" ||
+          typeof intermediate.query !== "string" ||
+          !/^update\s+"?identity_preferences"?/i.test(intermediate.query.trim())
+        )
+          return false;
+        if (
+          !Array.isArray(intermediate.blocker_pids) ||
+          intermediate.blocker_pids.length === 0
+        )
+          return false;
+        pending.push(...intermediate.blocker_pids);
+      }
+      return reachedOwnedBlocker;
     }
 
     async function cancelOwnedWaiter(
@@ -1079,7 +1235,6 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
         fixture.id,
         "CAS membership",
       );
-      const before = await readPreferences(fixture.id);
       await runWork(
         () =>
           fixtureSeed`
@@ -1088,6 +1243,8 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
           `,
         "CAS selected-membership fixture setup",
       );
+      const before = await readPreferences(fixture.id);
+      expect(before?.selected_workspace_id).toBe(selectedWorkspace);
       const blockerName = `idprefs-${runId}-blocker`;
       const blocker = makeClient(blockerName);
       let resolveRelease!: () => void;
@@ -1176,6 +1333,8 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
         contenders.push(settle(first), settle(second));
         const waiters = await waitForOwnedPreferenceWaiters(
           blockerPid,
+          blockerBackendStart,
+          blockerName,
           concurrentDeadline,
         );
         expect(waiters).toHaveLength(2);
@@ -1205,6 +1364,7 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
         );
         expect(finalRow).toEqual({
           ...before,
+          selected_workspace_id: selectedWorkspace,
           timezone: finalRow?.timezone,
           version: 2,
           updated_at: finalRow?.updated_at,
