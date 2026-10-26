@@ -183,3 +183,39 @@ Root ran the combined web Vitest suite sequentially on this exact checkpoint wit
 ## Root independent review of current draft
 
 Sol6.1medium initially found Advertising's supplied settings-entry patch unbound at0d291bd. Luna applied it, publishing af9ace0382254597639ef74c996e9c26522eef9d. Independent Sol scoped re-review confirmed PaidAdvertisingSettings mounts only in the ad-account branch, the fixture is removed and Publishing connections remain intact. Full typecheck passes with both task-local DB config URLs. Root sequential full Vitest is running against this pinned source; no new pass result is claimed yet.
+
+## Reviewed recovery candidate integration (2026-10-26)
+
+Created branch `MichaelF/slowlane-recovery-integration` from the unchanged recovery pointer `8ebb082bd36b2afc8c05270ae981445c58bdb7a9`. The original branch still points to `8ebb082`; this new branch is an unaccepted verification candidate, and the integration does not confer approval on all domain source.
+
+Only the authorized deltas were applied:
+
+| Approved source | Local commit | Scope |
+| --- | --- | --- |
+| Reviewed private browser harness `5e980bc6b01d3d7b767ce63cc1a773a2acbc94ef` | `35f19de` | Domain navigation/workspace browser regressions and harness documentation |
+| Billing source PASS `ef5ab1aec07666e25d1eba94a701e31521093eed` | `e0a9afc` | Pure owner transitions may omit an outbox receipt; Billing resource-allocation uniqueness target and schema declaration; targeted test/runtime contract |
+| Publishing callback source PASS `e9adc0704508e8c0a3208fd0f2bb3f058964b327` | `19a678f` | Static state-bound OAuth callback route registration, route inventory regression and callback amendment |
+| Reviewed test-only Billing correction `de6ddba8fc0ec7807ae61d5c21cd1f109f1cb128` | `54f4270` | Deterministic quote fixtures |
+| Root recovery accounting/docs `c4eb7c6cc5ab60cef580413db0e4b0a7dea914a4` | `46b05b7` | Ten-handoff recovery docs, independent audit records, schema drift notes and manifest |
+
+At the source checkpoint `46b05b7abbbc4979f70de4ca4d627eaf53100489`, canonical SQL `0000` through `0011` compares byte-for-byte unchanged from the preserved `8ebb082` base. Billing's uniquely reviewed `0012_billing_resource_allocation_workspace_id_unique.sql` is present with SHA-256 `643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de`; `0013_publishing_capacity_evidence.sql` is absent. No journal or snapshot was fabricated or changed. The Billing 0012 SQL has not been applied to a database.
+
+Full web typecheck passed with both explicit local config URLs set to `postgres://mf@localhost:5432/test_slowlane_backend_20261025`. Focused Biome lint covered the 15 changed TypeScript files: no errors, three existing `noNonNullAssertion` warnings in Publishing OAuth tests. `git diff --check` passed. The source checkpoint before the report update is `46b05b7abbbc4979f70de4ca4d627eaf53100489`; the report-only commit is separate. No code after this checkpoint is authorized before the sequential Vitest result is recorded. The full-domain source remains unaccepted pending integrated Sol, native, browser and root gates.
+
+## Sequential Vitest at reviewed recovery source head (2026-10-26)
+
+Ran the granted complete suite on source head `46b05b7abbbc4979f70de4ca4d627eaf53100489` using `pnpm --filter @repo/web exec vitest run --maxWorkers=1 --fileParallelism=false`. Both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` explicitly targeted `postgres://mf@localhost:5432/test_slowlane_backend_20261025`; all inherited `TEST_DATABASE*` environment variables were unset and verified absent. Result: 121 passed and 16 skipped files (137 total); 513 passed and 65 skipped tests (578 total), zero failures, 76.96 seconds. Full raw output: `/tmp/slowlane-reviewed-recovery-vitest.log`. This run did not use provider credentials, start an app/server, enable native database suites, apply migrations, or make external/live effects. It does not replace the pending integrated independent Sol, native and browser gates. Source tree is unchanged after the test; this section is report-only.
+
+## Billing producer ancestry completion and corrected test provenance (2026-10-26)
+
+Correction to the preceding recovery-candidate entry: source head `46b05b7abbbc4979f70de4ca4d627eaf53100489` contained the approved latest Billing owner-transition patch but omitted its reviewed producer ancestry. Its 513-pass sequential suite is valid for that incomplete tree only; it is not evidence of full reviewed Billing producer acceptance. This correction preserves that historical source and result rather than rewriting them.
+
+Merged the complete exact Billing source commit `ef5ab1aec07666e25d1eba94a701e31521093eed` with ancestry into this recovery candidate (`--no-ff`). Source merge commit `833d55261bb1bd2191f438349669d1d83ea15edb` has parents `53dc367639a85811af638d78e180e430ea98ea95` and the exact `ef5ab1a` commit. The complete reviewed producer ancestry is present: `1655324`, `c5b91f1`, `38d72db`, `c8ed3b5`, and `ef5ab1a`. Relative to `ef5ab1a`, `apps/web/src/modules/billing` differs only in the explicitly approved test-only deterministic fixture change at `application/credit-ledger.pglite.test.ts` from `de6ddba8fc0ec7807ae61d5c21cd1f109f1cb128`. The reviewed `purchase-intent-app-tx.test.ts`, Billing consumer runtime factory and supplied-AppTx purchase-intent API are present. Other approved Publishing callback, harness, test correction, root recovery docs and report history remain in ancestry.
+
+Canonical SQL `0000`–`0011` remains byte-identical to the original recovery base. The exact reviewed Billing `0012_billing_resource_allocation_workspace_id_unique.sql` remains the sole added migration, with SHA-256 `643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de`; Publishing `0013` remains absent, and no journal or snapshot was modified. The 0012 DDL has not been applied.
+
+At source checkpoint `833d55261bb1bd2191f438349669d1d83ea15edb`, full web typecheck passed with both explicit local configuration URLs. Focused Biome lint covered the 22 changed TypeScript files, reporting no errors and the same three existing Publishing OAuth-test non-null warnings; `git diff --check` passed. This source checkpoint and this report commit are recorded before rerunning the full sequential suite. The candidate remains unaccepted pending a new post-merge independent Sol review and remaining native/browser/root gates.
+
+## Sequential Vitest after complete Billing ancestry merge (2026-10-26)
+
+Reran the complete sequential suite on source head `833d55261bb1bd2191f438349669d1d83ea15edb` after merging the full reviewed Billing producer ancestry. Command: `pnpm --filter @repo/web exec vitest run --maxWorkers=1 --fileParallelism=false`. Both config URLs targeted `postgres://mf@localhost:5432/test_slowlane_backend_20261025`; inherited `TEST_DATABASE*` variables were unset and confirmed absent. Result: 122 passed and 16 skipped files (138 total); 516 passed and 66 skipped tests (582 total), zero failures, 76.69 seconds. Full raw output: `/tmp/slowlane-reviewed-recovery-complete-billing-vitest.log`. No provider, app/server, native database, migration application or live effects were enabled. This passing run applies to the complete reviewed Billing ancestry; integrated Sol review and remaining native/browser/root gates are still pending. Source tree is unchanged; this entry is report-only.

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
@@ -122,6 +123,18 @@ describe("durable OAuth connection workflow", () => {
       keyring: { getKey: async () => new Uint8Array(32).fill(19) },
       protocol: () => protocol,
       redirectUri: () => "https://app.example.test/callback",
+      resolveStateBinding: async (stateHash) => {
+        const [flow] = await db
+          .select({
+            workspaceId: schema.publishingOAuthFlows.workspaceId,
+            actorUserId: schema.publishingOAuthFlows.actorUserId,
+            provider: schema.publishingOAuthFlows.provider,
+          })
+          .from(schema.publishingOAuthFlows)
+          .where(eq(schema.publishingOAuthFlows.stateHash, stateHash))
+          .limit(1);
+        return flow ?? null;
+      },
       now: () => new Date("2026-10-25T00:00:00.000Z"),
     });
     ensurePublishingAuditActionsRegistered();
@@ -136,7 +149,7 @@ describe("durable OAuth connection workflow", () => {
       "https://app.example.test/callback",
     );
 
-    const candidates = await service.callback(actor, workspaceId, "tiktok", {
+    const candidates = await service.callback(actor, "tiktok", {
       state,
       code: "one-time-code",
     });
@@ -261,19 +274,31 @@ describe("durable OAuth connection workflow", () => {
       keyring: { getKey: async () => new Uint8Array(32).fill(9) },
       protocol: () => protocol,
       redirectUri: () => "https://app.example.test/callback",
+      resolveStateBinding: async (stateHash) => {
+        const [flow] = await db
+          .select({
+            workspaceId: schema.publishingOAuthFlows.workspaceId,
+            actorUserId: schema.publishingOAuthFlows.actorUserId,
+            provider: schema.publishingOAuthFlows.provider,
+          })
+          .from(schema.publishingOAuthFlows)
+          .where(eq(schema.publishingOAuthFlows.stateHash, stateHash))
+          .limit(1);
+        return flow ?? null;
+      },
       now: () => new Date("2026-10-25T00:00:00.000Z"),
     });
     ensurePublishingAuditActionsRegistered();
     const started = await service.start(actor, workspaceId, "tiktok");
     const state = new URL(started.authorizationUrl).searchParams.get("state")!;
     await expect(
-      service.callback(actor, workspaceId, "tiktok", {
+      service.callback(actor, "tiktok", {
         state,
         code: "one-time-code",
       }),
     ).rejects.toMatchObject({ code: "CONFLICT" });
     await expect(
-      service.callback(actor, workspaceId, "tiktok", {
+      service.callback(actor, "tiktok", {
         state,
         code: "one-time-code",
       }),

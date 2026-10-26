@@ -5,9 +5,7 @@ import type { ProviderName, ProviderTransport } from "./transport";
 import { assertSuccess, responseJson } from "./transport";
 
 export class OAuthExchangeError extends Error {
-  constructor(
-    readonly effect: "definite_no_effect" | "ambiguous",
-  ) {
+  constructor(readonly effect: "definite_no_effect" | "ambiguous") {
     super("Provider authorization could not be completed.");
     this.name = "OAuthExchangeError";
   }
@@ -37,8 +35,7 @@ function scopeList(value: string | undefined) {
 
 function tokenData(value: unknown) {
   const parsed = tokenReply.safeParse(value);
-  if (!parsed.success)
-    throw new OAuthExchangeError("ambiguous");
+  if (!parsed.success) throw new OAuthExchangeError("ambiguous");
   const expiresAt = parsed.data.expires_in
     ? new Date(Date.now() + parsed.data.expires_in * 1000).toISOString()
     : null;
@@ -66,15 +63,23 @@ function authorizeUrl(
     provider === "tiktok"
       ? new URL("https://www.tiktok.com/v2/auth/authorize/")
       : provider === "instagram"
-        ? new URL(`https://www.facebook.com/${requiredEnv("META_GRAPH_VERSION")}/dialog/oauth`)
+        ? new URL(
+            `https://www.facebook.com/${requiredEnv("META_GRAPH_VERSION")}/dialog/oauth`,
+          )
         : provider === "youtube"
           ? new URL("https://accounts.google.com/o/oauth2/v2/auth")
           : new URL("https://www.linkedin.com/oauth/v2/authorization");
-  url.searchParams.set("client_id", clientId);
+  url.searchParams.set(
+    provider === "tiktok" ? "client_key" : "client_id",
+    clientId,
+  );
   url.searchParams.set("redirect_uri", input.redirectUri);
   url.searchParams.set("state", input.state);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", input.scopes.join(provider === "tiktok" ? "," : " "));
+  url.searchParams.set(
+    "scope",
+    input.scopes.join(provider === "tiktok" ? "," : " "),
+  );
   if (provider === "youtube") {
     url.searchParams.set("access_type", "offline");
     url.searchParams.set("include_granted_scopes", "true");
@@ -128,7 +133,9 @@ async function exchange(
     };
   } else if (provider === "instagram") {
     const metaVersion = requiredEnv("META_GRAPH_VERSION");
-    const tokenUrl = new URL(`https://graph.facebook.com/${metaVersion}/oauth/access_token`);
+    const tokenUrl = new URL(
+      `https://graph.facebook.com/${metaVersion}/oauth/access_token`,
+    );
     tokenUrl.searchParams.set("client_id", requiredEnv("META_APP_ID"));
     tokenUrl.searchParams.set("client_secret", requiredEnv("META_APP_SECRET"));
     tokenUrl.searchParams.set("redirect_uri", redirectUri);
@@ -191,8 +198,7 @@ function capabilities(
       };
     case "linkedin":
       return {
-        linkedin_video:
-          has("w_member_social") || has("w_organization_social"),
+        linkedin_video: has("w_member_social") || has("w_organization_social"),
       };
   }
 }
@@ -286,7 +292,9 @@ export function createProviderOAuthProtocol(
       }
       if (provider === "instagram") {
         const version = requiredEnv("META_GRAPH_VERSION");
-        const permissionsUrl = new URL(`https://graph.facebook.com/${version}/me/permissions`);
+        const permissionsUrl = new URL(
+          `https://graph.facebook.com/${version}/me/permissions`,
+        );
         const permissionsResponse = await transport.request(provider, {
           url: permissionsUrl.toString(),
           token: accessToken,
@@ -308,8 +316,13 @@ export function createProviderOAuthProtocol(
         const actualScopes = permissions.data.data
           .filter((item) => item.status === "granted")
           .map((item) => item.permission);
-        const url = new URL(`https://graph.facebook.com/${version}/me/accounts`);
-        url.searchParams.set("fields", "id,name,access_token,instagram_business_account{id,username}");
+        const url = new URL(
+          `https://graph.facebook.com/${version}/me/accounts`,
+        );
+        url.searchParams.set(
+          "fields",
+          "id,name,access_token,instagram_business_account{id,username}",
+        );
         const response = await transport.request(provider, {
           url: url.toString(),
           token: accessToken,
@@ -361,7 +374,10 @@ export function createProviderOAuthProtocol(
       });
       await assertSuccess(userInfoResponse);
       const user = z
-        .object({ sub: z.string().min(1).max(256), name: z.string().min(1).max(200) })
+        .object({
+          sub: z.string().min(1).max(256),
+          name: z.string().min(1).max(200),
+        })
         .safeParse(await responseJson(userInfoResponse));
       if (!user.success)
         throw new Error("LinkedIn member identity could not be verified.");
@@ -412,7 +428,9 @@ export function createProviderOAuthProtocol(
           })
           .safeParse(await responseJson(aclsResponse));
         if (!acls.success)
-          throw new Error("LinkedIn organization authority could not be verified.");
+          throw new Error(
+            "LinkedIn organization authority could not be verified.",
+          );
         for (const acl of acls.data.elements) {
           if (!/^urn:li:organization:[0-9]+$/.test(acl.organizationalTarget))
             continue;
@@ -430,7 +448,10 @@ export function createProviderOAuthProtocol(
           });
           await assertSuccess(organizationResponse);
           const organization = z
-            .object({ id: z.string().min(1).max(256), localizedName: z.string().min(1).max(200) })
+            .object({
+              id: z.string().min(1).max(256),
+              localizedName: z.string().min(1).max(200),
+            })
             .safeParse(await responseJson(organizationResponse));
           if (!organization.success || organization.data.id !== organizationId)
             continue;

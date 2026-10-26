@@ -2,7 +2,9 @@ import { identityRoute } from "@/lib/api/route";
 import { withPublishingErrors } from "@/modules/publishing/presentation/errors";
 import { oauthCallbackHandler } from "@/modules/publishing/presentation/handlers";
 
-const callbackJson = identityRoute(withPublishingErrors(oauthCallbackHandler));
+const callbackJson = identityRoute(
+  withPublishingErrors((request) => oauthCallbackHandler(request, "youtube")),
+);
 
 export async function GET(request: Request): Promise<Response> {
   const result = await callbackJson(request);
