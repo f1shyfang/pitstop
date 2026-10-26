@@ -7,15 +7,27 @@ export type PerformancePlatform =
   | "youtube"
   | "linkedin"
   | "meta";
-export type ProviderConnection = {
+type ProviderConnectionIdentity = {
   sourceId: string;
-  provider: PerformancePlatform;
+  configurationRevision: number;
+  upstreamBindingRevision: string;
   externalAccountId: string;
   accessToken: string;
-  apiVersion?: string;
-  /** Required where provider daily reports use the account's local reporting day. */
-  reportingTimeZone?: string;
 };
+
+export type ProviderConnection =
+  | (ProviderConnectionIdentity & {
+      provider: "youtube";
+      protocol: "youtube_analytics_v2";
+      reportingTimeZone: "America/Los_Angeles";
+    })
+  | (ProviderConnectionIdentity & {
+      provider: "meta";
+      protocol: "meta_ads_insights";
+      apiVersion: `v${number}.${number}`;
+      reportingTimeZone: string;
+      metadataEvidenceRevision: string;
+    });
 export type ProviderObservation = {
   logicalKey: string;
   revisionKey: string;
@@ -221,7 +233,11 @@ export class YouTubeAnalyticsAdapter implements PerformanceProviderAdapter {
   }
 
   async fetchPage(input: ProviderFetchRequest): Promise<ProviderPage> {
-    if (input.connection.provider !== this.platform)
+    if (
+      input.connection.provider !== this.platform ||
+      input.connection.protocol !== "youtube_analytics_v2" ||
+      input.connection.reportingTimeZone !== "America/Los_Angeles"
+    )
       throw new Error("youtube_connection_contract_missing");
     const reportingTimeZone = "America/Los_Angeles";
     const startDate = calendarDay(input.from, reportingTimeZone),
