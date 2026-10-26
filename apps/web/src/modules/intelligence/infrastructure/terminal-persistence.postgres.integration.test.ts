@@ -1,12 +1,27 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import dgram from "node:dgram";
+import dns from "node:dns";
+import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
+import http from "node:http";
+import http2 from "node:http2";
+import https from "node:https";
+import { createRequire } from "node:module";
 import * as net from "node:net";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
+import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  it,
+  vi,
+  expect as vitestExpect,
+} from "vitest";
 import { appendAudit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppDb, AppTx } from "@/lib/db";
@@ -43,10 +58,20 @@ vi.mock("@/lib/db", async (importOriginal) => {
 
 const fixtureUrlEnv = "SLOWLANE_TEST_INTELLIGENCE_TERMINAL_DATABASE_URL";
 const optInEnv = "SLOWLANE_TEST_INTELLIGENCE_TERMINAL_CONFIRMED";
+const rootPreflightEnv = "SLOWLANE_TEST_INTELLIGENCE_TERMINAL_ROOT_PREFLIGHT";
 const targetName = "slowlane_test_intelligence_terminal_20261026";
 const targetRole = "slowlane_test";
 const targetHost = "127.0.0.1";
 const targetPort = 55432;
+const literalTargetUrl = `postgres://${targetRole}@${targetHost}:${targetPort}/${targetName}`;
+const checkoutRoot = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../../../../",
+);
+const webRoot = resolve(checkoutRoot, "apps/web");
+const pinnedPnpmExecutable =
+  "/workspace/slowlane-toolchain/node_modules/pnpm/pnpm";
+const pinnedGitExecutable = "/usr/local/bin/git";
 const requiredAuthorityEnv = [
   "SLOWLANE_TEST_INTELLIGENCE_TERMINAL_DATABASE_OID",
   "SLOWLANE_TEST_INTELLIGENCE_TERMINAL_SERVER_CIDR",
@@ -60,6 +85,7 @@ const requiredAuthorityEnv = [
 const environmentNames = [
   fixtureUrlEnv,
   optInEnv,
+  rootPreflightEnv,
   ...requiredAuthorityEnv,
   "INTERNAL_JOB_TOKEN",
   "INTERNAL_JOB_SCOPES",
@@ -74,13 +100,37 @@ const environmentNames = [
   "META_AD_LIBRARY_ACCESS_TOKEN",
   "TAVILY_API_KEY",
   "INTELLIGENCE_RUNNER_ENABLED",
+  "PGHOST",
+  "PGPORT",
+  "PGDATABASE",
+  "PGUSER",
+  "PGPASSWORD",
+  "PGOPTIONS",
+  "PGSERVICE",
+  "PGSERVICEFILE",
+  "PGSSLMODE",
+  "PGSSLROOTCERT",
+  "PGSSLCERT",
+  "PGSSLKEY",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "all_proxy",
 ];
 const authorityWasSupplied = environmentNames.some(
   (name) =>
-    [fixtureUrlEnv, optInEnv, ...requiredAuthorityEnv].includes(name) &&
-    process.env[name] !== undefined,
+    [
+      fixtureUrlEnv,
+      optInEnv,
+      rootPreflightEnv,
+      ...requiredAuthorityEnv,
+    ].includes(name) && process.env[name] !== undefined,
 );
-const nativeEnabled = process.env[optInEnv] === "1";
+const nativeEnabled =
+  process.env[optInEnv] === "root-approved-local-only" &&
+  Boolean(process.env[rootPreflightEnv]);
 const nativeSuite = describe.skipIf(!nativeEnabled && !authorityWasSupplied);
 
 const canonicalMigrations = [
@@ -172,30 +222,450 @@ const sharedCleanupLimitMs = 20_000;
 const connectLimitSeconds = 10;
 const lockLimitMs = 110_000;
 const statementLimitMs = 120_000;
-const startedAt = performance.now();
-const suiteDeadline = startedAt + workLimitMs;
-const cleanupDeadline = suiteDeadline + sharedCleanupLimitMs;
+const pinnedNodePath = "/workspace/slowlane-toolchain/node_modules/.bin/node";
+const suiteStartedAt = performance.now();
+let suiteDeadline = suiteStartedAt + workLimitMs;
+let cleanupDeadline = suiteDeadline + sharedCleanupLimitMs;
 let caseDeadline = suiteDeadline;
 let activeCaseName = "setup";
 let dispatchStopped = false;
+let holdLatched = false;
+let cleanupMode = false;
+let rootPreflight: RootPreflight | undefined;
+let rootWorkDeadlineEpoch = Number.POSITIVE_INFINITY;
+let rootCleanupDeadlineEpoch = Number.POSITIVE_INFINITY;
+let nativeCaseSuccesses = 0;
+let nativeCaseFailures = 0;
+let nativeCaseActive = false;
 const ownedWork: Promise<unknown>[] = [];
 let admin: ReturnType<typeof postgres> | undefined;
 let observer: ReturnType<typeof postgres> | undefined;
 let appClient: ReturnType<typeof postgres> | undefined;
 let appDb: AppDb | undefined;
 let repository: IntelligenceRepository | undefined;
+let invariantWorkspace: Awaited<ReturnType<typeof fixture>> | undefined;
+let invariantWorkspaceSnapshot:
+  | Awaited<ReturnType<typeof snapshot>>
+  | undefined;
 let appApplicationName: string | undefined;
+let observerApplicationName: string | undefined;
 let connectionIdentity: Record<string, unknown> | undefined;
 let outgoingAttempts = 0;
+let blockedNetworkAttempts = 0;
+let blockedCountAtNativeStart = 0;
+let outgoingCountAtNativeStart = 0;
 let restored = false;
 const cleanupFailures: unknown[] = [];
+let savedDbBinding: unknown;
 const savedEnv = new Map<string, PropertyDescriptor | undefined>();
-let savedFetch: PropertyDescriptor | undefined;
-let savedSocketConnect: PropertyDescriptor | undefined;
+const savedIoDescriptors = new Map<
+  { target: object; key: PropertyKey },
+  PropertyDescriptor | undefined
+>();
+let restoreIo: (() => void) | undefined;
+const ownedConnections = new Set<ReturnType<typeof postgres>>();
+const ownedBackendPids = new Map<
+  string,
+  {
+    pid: number;
+    backendStart: string;
+    applicationName: string;
+    databaseOid: string;
+  }
+>();
+const barrierReleases = new Set<() => void>();
+
+function guardMatchers<T>(matchers: T): T {
+  if (!matchers || typeof matchers !== "object") return matchers;
+  return new Proxy(matchers as object, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (
+        property === "not" ||
+        property === "resolves" ||
+        property === "rejects"
+      )
+        return guardMatchers(value);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        try {
+          const result = Reflect.apply(value, target, args);
+          if (
+            result &&
+            typeof (result as { then?: unknown }).then === "function"
+          )
+            return Promise.resolve(result).catch((error) => {
+              if (nativeCaseActive) {
+                holdLatched = true;
+                dispatchStopped = true;
+              }
+              throw error;
+            });
+          return result;
+        } catch (error) {
+          if (nativeCaseActive) {
+            holdLatched = true;
+            dispatchStopped = true;
+          }
+          throw error;
+        }
+      };
+    },
+  }) as T;
+}
+
+const expect = new Proxy(vitestExpect, {
+  apply(target, thisArg, args) {
+    return guardMatchers(Reflect.apply(target, thisArg, args));
+  },
+});
+
+function sha256(bytes: Uint8Array | string): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+async function directoryTreeSha256(root: string): Promise<string> {
+  const canonicalRoot = await realpath(root);
+  if (canonicalRoot !== root)
+    throw new Error("intelligence_terminal_dependency_root_symlink");
+  const files: string[] = [];
+  async function visit(directory: string): Promise<void> {
+    const entries = await readdir(directory, { withFileTypes: true });
+    entries.sort((left, right) => left.name.localeCompare(right.name));
+    for (const entry of entries) {
+      const path = resolve(directory, entry.name);
+      const details = await lstat(path);
+      if (details.isSymbolicLink())
+        throw new Error("intelligence_terminal_dependency_file_symlink");
+      if (details.isDirectory()) await visit(path);
+      else if (details.isFile())
+        files.push(`${relative(root, path)}\0${sha256(await readFile(path))}`);
+      else
+        throw new Error("intelligence_terminal_dependency_file_type_rejected");
+    }
+  }
+  await visit(root);
+  return sha256(files.join("\n"));
+}
+
+async function verifyRootPreflight(pins: RootPreflight): Promise<void> {
+  if (
+    value !== literalTargetUrl ||
+    process.version !== `v${pins.nodeVersion}` ||
+    (await realpath(process.execPath)) !==
+      (await realpath(pins.nodeExecutablePath))
+  )
+    throw new Error("intelligence_terminal_runtime_pin_mismatch");
+  const nodeBytes = await readFile(pins.nodeExecutablePath);
+  if (sha256(nodeBytes) !== pins.nodeExecutableSha256)
+    throw new Error("intelligence_terminal_node_hash_mismatch");
+  const packagePins = [
+    [resolve(webRoot, "package.json"), pins.appPackageSha256],
+    [resolve(checkoutRoot, "package.json"), pins.rootPackageSha256],
+    [resolve(checkoutRoot, "pnpm-lock.yaml"), pins.lockSha256],
+  ] as const;
+  for (const [path, expected] of packagePins)
+    if (sha256(await readFile(path)) !== expected)
+      throw new Error(
+        `intelligence_terminal_package_pin_mismatch:${relative(checkoutRoot, path)}`,
+      );
+  const rootPackage = JSON.parse(
+    await readFile(resolve(checkoutRoot, "package.json"), "utf8"),
+  ) as { packageManager?: string };
+  if (rootPackage.packageManager !== `pnpm@${pins.pnpmVersion}`)
+    throw new Error("intelligence_terminal_package_manager_pin_mismatch");
+  const pnpmVersion = execFileSync(pinnedPnpmExecutable, ["--version"], {
+    cwd: checkoutRoot,
+    encoding: "utf8",
+    env: {
+      PATH: "/workspace/slowlane-toolchain/node_modules/node/bin:/usr/bin:/bin",
+      HOME: "/workspace",
+      CI: "1",
+    },
+    timeout: 5_000,
+  }).trim();
+  if (pnpmVersion !== pins.pnpmVersion)
+    throw new Error("intelligence_terminal_pnpm_version_mismatch");
+  if (
+    sha256(await readFile(pinnedPnpmExecutable)) !== pins.pnpmExecutableSha256
+  )
+    throw new Error("intelligence_terminal_pnpm_hash_mismatch");
+  if (
+    pins.gitExecutablePath !== pinnedGitExecutable ||
+    sha256(await readFile(pinnedGitExecutable)) !== pins.gitExecutableSha256
+  )
+    throw new Error("intelligence_terminal_git_executable_pin_mismatch");
+  const gitEnvironment = {
+    PATH: "/usr/bin:/bin",
+    HOME: "/workspace",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_OPTIONAL_LOCKS: "0",
+  };
+  const gitVersion = execFileSync(pinnedGitExecutable, ["--version"], {
+    cwd: checkoutRoot,
+    encoding: "utf8",
+    env: gitEnvironment,
+    timeout: 5_000,
+  }).trim();
+  if (gitVersion !== pins.gitVersion)
+    throw new Error("intelligence_terminal_git_version_mismatch");
+  const requireFromApp = createRequire(resolve(webRoot, "package.json"));
+  for (const pin of pins.packageClosure) {
+    const packageRoot = pin.packageRootPath;
+    const packageJsonPath = resolve(packageRoot, "package.json");
+    const installed = JSON.parse(await readFile(packageJsonPath, "utf8")) as {
+      name?: string;
+      version?: string;
+    };
+    const loadedEntry = await realpath(requireFromApp.resolve(pin.name));
+    if (
+      (await realpath(packageRoot)) !== packageRoot ||
+      !loadedEntry.startsWith(`${packageRoot}/`) ||
+      installed.name !== pin.name ||
+      installed.version !== pin.version ||
+      (await realpath(packageJsonPath)) !==
+        (await realpath(pin.packageJsonPath)) ||
+      sha256(await readFile(packageJsonPath)) !== pin.sha256 ||
+      (await directoryTreeSha256(packageRoot)) !== pin.treeSha256
+    )
+      throw new Error(
+        `intelligence_terminal_dependency_pin_mismatch:${pin.name}`,
+      );
+  }
+  if (
+    pins.packageVersions.postgres !==
+      pins.packageClosure.find((pin) => pin.name === "postgres")?.version ||
+    pins.packageVersions.drizzle !==
+      pins.packageClosure.find((pin) => pin.name === "drizzle-orm")?.version ||
+    pins.packageVersions.vitest !==
+      pins.packageClosure.find((pin) => pin.name === "vitest")?.version
+  )
+    throw new Error("intelligence_terminal_dependency_version_pin_mismatch");
+  const head = execFileSync(pinnedGitExecutable, ["rev-parse", "HEAD"], {
+    cwd: checkoutRoot,
+    encoding: "utf8",
+    env: gitEnvironment,
+    timeout: 5_000,
+  }).trim();
+  if (head !== pins.reviewedHead)
+    throw new Error("intelligence_terminal_reviewed_head_mismatch");
+  const status = execFileSync(
+    pinnedGitExecutable,
+    ["status", "--porcelain", "--untracked-files=all"],
+    {
+      cwd: checkoutRoot,
+      encoding: "utf8",
+      env: gitEnvironment,
+      timeout: 5_000,
+    },
+  ).trim();
+  if (status.length > 0)
+    throw new Error("intelligence_terminal_worktree_not_clean");
+  for (const pin of pins.sourceClosure) {
+    const path = resolve(checkoutRoot, pin.path);
+    if (!path.startsWith(`${checkoutRoot}/`) || (await realpath(path)) !== path)
+      throw new Error(`intelligence_terminal_source_path_rejected:${pin.path}`);
+    const details = await stat(path);
+    const committedBytes = execFileSync(
+      pinnedGitExecutable,
+      ["show", `HEAD:${pin.path}`],
+      {
+        cwd: checkoutRoot,
+        encoding: "buffer",
+        env: gitEnvironment,
+        timeout: 5_000,
+      },
+    );
+    if (
+      !details.isFile() ||
+      sha256(await readFile(path)) !== pin.sha256 ||
+      sha256(committedBytes) !== pin.sha256
+    )
+      throw new Error(`intelligence_terminal_source_pin_mismatch:${pin.path}`);
+  }
+}
 
 type Outcome<T> =
   | { status: "fulfilled"; value: T }
   | { status: "rejected"; reason: unknown };
+
+type RootPreflight = {
+  reviewedHead: string;
+  sourceClosureMode: "loaded-production-source-closure";
+  sourceClosure: Array<{ path: string; sha256: string }>;
+  packageClosure: Array<{
+    name: string;
+    packageRootPath: string;
+    packageJsonPath: string;
+    version: string;
+    sha256: string;
+    treeSha256: string;
+  }>;
+  appPackageSha256: string;
+  rootPackageSha256: string;
+  lockSha256: string;
+  nodeExecutablePath: string;
+  nodeExecutableSha256: string;
+  nodeVersion: "24.22.1";
+  pnpmExecutablePath: string;
+  pnpmExecutableSha256: string;
+  pnpmVersion: "12.14.0";
+  gitExecutablePath: string;
+  gitExecutableSha256: string;
+  gitVersion: string;
+  packageVersions: { postgres: string; drizzle: string; vitest: string };
+  issuedAtEpochMs: number;
+  expiresAtEpochMs: number;
+  hardWorkDeadlineEpochMs: number;
+  cleanupDeadlineEpochMs: number;
+  conditionalSuccessTeardown: true;
+  successTeardownGranted: true;
+};
+
+const requiredLoadedSources = [
+  "apps/web/src/modules/intelligence/infrastructure/terminal-persistence.postgres.integration.test.ts",
+  "apps/web/src/modules/intelligence/infrastructure/research-terminal.ts",
+  "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts",
+  "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts",
+  "apps/web/src/modules/intelligence/infrastructure/runtime.ts",
+  "apps/web/src/modules/intelligence/infrastructure/provider-config.ts",
+  "apps/web/src/modules/intelligence/infrastructure/providers/meta-ad-library.ts",
+  "apps/web/src/modules/intelligence/infrastructure/providers/tavily-search.ts",
+  "apps/web/src/modules/intelligence/infrastructure/providers/shared.ts",
+  "apps/web/src/modules/intelligence/application/research-worker.ts",
+  "apps/web/src/modules/intelligence/application/worker.ts",
+  "apps/web/src/modules/identity/application/workspaces.ts",
+  "apps/web/src/lib/jobs/service.ts",
+  "apps/web/src/lib/auth/workspace.ts",
+  "apps/web/src/lib/audit.ts",
+  "apps/web/src/lib/db/schema.ts",
+];
+
+function parseRootPreflight(
+  raw: string | undefined,
+  now = Date.now(),
+): RootPreflight {
+  if (!raw) throw new Error("intelligence_terminal_root_preflight_required");
+  let parsed: Partial<RootPreflight>;
+  try {
+    parsed = JSON.parse(raw) as Partial<RootPreflight>;
+  } catch {
+    throw new Error("intelligence_terminal_root_preflight_invalid_json");
+  }
+  const sourceClosure = parsed.sourceClosure;
+  const packageClosure = parsed.packageClosure;
+  const packageVersions = parsed.packageVersions;
+  const validHash = (value: unknown) =>
+    typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
+  if (
+    !parsed.reviewedHead ||
+    !/^[a-f0-9]{40}$/u.test(parsed.reviewedHead) ||
+    parsed.sourceClosureMode !== "loaded-production-source-closure" ||
+    !Array.isArray(sourceClosure) ||
+    sourceClosure.length < requiredLoadedSources.length ||
+    sourceClosure.some(
+      (pin) => !pin || typeof pin.path !== "string" || !validHash(pin.sha256),
+    ) ||
+    new Set(sourceClosure.map((pin) => pin.path)).size !==
+      sourceClosure.length ||
+    !requiredLoadedSources.every((path) =>
+      sourceClosure.some((pin) => pin.path === path),
+    ) ||
+    !Array.isArray(packageClosure) ||
+    packageClosure.length < 3 ||
+    packageClosure.some(
+      (pin) =>
+        !pin ||
+        typeof pin.name !== "string" ||
+        typeof pin.packageRootPath !== "string" ||
+        typeof pin.version !== "string" ||
+        typeof pin.packageJsonPath !== "string" ||
+        !validHash(pin.sha256) ||
+        !validHash(pin.treeSha256),
+    ) ||
+    new Set(packageClosure.map((pin) => pin.name)).size !==
+      packageClosure.length ||
+    !["postgres", "drizzle-orm", "vitest"].every((name) =>
+      packageClosure.some((pin) => pin.name === name),
+    ) ||
+    !validHash(parsed.appPackageSha256) ||
+    !validHash(parsed.rootPackageSha256) ||
+    !validHash(parsed.lockSha256) ||
+    parsed.nodeExecutablePath !== pinnedNodePath ||
+    !validHash(parsed.nodeExecutableSha256) ||
+    parsed.nodeVersion !== "24.22.1" ||
+    parsed.pnpmExecutablePath !== pinnedPnpmExecutable ||
+    !validHash(parsed.pnpmExecutableSha256) ||
+    parsed.pnpmVersion !== "12.14.0" ||
+    parsed.gitExecutablePath !== pinnedGitExecutable ||
+    !validHash(parsed.gitExecutableSha256) ||
+    typeof parsed.gitVersion !== "string" ||
+    !/^[0-9]+\.[0-9]+\.[0-9]+$/u.test(parsed.gitVersion) ||
+    !packageVersions ||
+    typeof packageVersions.postgres !== "string" ||
+    typeof packageVersions.drizzle !== "string" ||
+    typeof packageVersions.vitest !== "string" ||
+    !Number.isSafeInteger(parsed.issuedAtEpochMs) ||
+    !Number.isSafeInteger(parsed.expiresAtEpochMs) ||
+    !Number.isSafeInteger(parsed.hardWorkDeadlineEpochMs) ||
+    !Number.isSafeInteger(parsed.cleanupDeadlineEpochMs) ||
+    parsed.conditionalSuccessTeardown !== true ||
+    parsed.successTeardownGranted !== true ||
+    Number(parsed.issuedAtEpochMs) > now ||
+    Number(parsed.expiresAtEpochMs) <= now ||
+    Number(parsed.hardWorkDeadlineEpochMs) <= now ||
+    Number(parsed.hardWorkDeadlineEpochMs) > now + workLimitMs ||
+    Number(parsed.hardWorkDeadlineEpochMs) >
+      Number(parsed.issuedAtEpochMs) + workLimitMs ||
+    Number(parsed.hardWorkDeadlineEpochMs) > Number(parsed.expiresAtEpochMs) ||
+    Number(parsed.cleanupDeadlineEpochMs) <
+      Number(parsed.hardWorkDeadlineEpochMs) ||
+    Number(parsed.cleanupDeadlineEpochMs) >
+      Number(parsed.hardWorkDeadlineEpochMs) + sharedCleanupLimitMs ||
+    Number(parsed.cleanupDeadlineEpochMs) >
+      Number(parsed.issuedAtEpochMs) + workLimitMs + sharedCleanupLimitMs ||
+    Number(parsed.cleanupDeadlineEpochMs) > Number(parsed.expiresAtEpochMs)
+  )
+    throw new Error("intelligence_terminal_root_preflight_rejected");
+  return parsed as RootPreflight;
+}
+
+function configureRootDeadlines(
+  pins: RootPreflight,
+  nowEpoch = Date.now(),
+  nowMono = performance.now(),
+) {
+  const workRemaining = Math.min(
+    workLimitMs,
+    pins.hardWorkDeadlineEpochMs - nowEpoch,
+  );
+  const cleanupRemaining = pins.cleanupDeadlineEpochMs - nowEpoch;
+  if (workRemaining <= 0 || cleanupRemaining <= 0)
+    throw new Error("intelligence_terminal_root_authority_expired");
+  rootWorkDeadlineEpoch = pins.hardWorkDeadlineEpochMs;
+  rootCleanupDeadlineEpoch = pins.cleanupDeadlineEpochMs;
+  suiteDeadline = nowMono + workRemaining;
+  cleanupDeadline =
+    nowMono + Math.min(cleanupRemaining, workRemaining + sharedCleanupLimitMs);
+  caseDeadline = suiteDeadline;
+}
+
+function startCleanupWindow(
+  nowMono = performance.now(),
+  nowEpoch = Date.now(),
+) {
+  cleanupMode = true;
+  dispatchStopped = true;
+  holdLatched = true;
+  cleanupDeadline =
+    nowMono +
+    Math.max(
+      0,
+      Math.min(sharedCleanupLimitMs, rootCleanupDeadlineEpoch - nowEpoch),
+    );
+  caseDeadline = cleanupDeadline;
+  return cleanupDeadline;
+}
 
 function settled<T>(promise: Promise<T>): Promise<Outcome<T>> {
   const observed = promise.then(
@@ -208,9 +678,19 @@ function settled<T>(promise: Promise<T>): Promise<Outcome<T>> {
 
 function assertTime(label: string) {
   const now = performance.now();
-  if (dispatchStopped)
+  if (cleanupMode) {
+    if (now >= cleanupDeadline || Date.now() >= rootCleanupDeadlineEpoch)
+      throw new Error(
+        `intelligence_terminal_cleanup_deadline_exceeded:${label}`,
+      );
+    return;
+  }
+  if (dispatchStopped || holdLatched)
     throw new Error(`intelligence_terminal_dispatch_stopped:${label}`);
-  if (now >= Math.min(suiteDeadline, caseDeadline))
+  if (
+    now >= Math.min(suiteDeadline, caseDeadline) ||
+    Date.now() >= rootWorkDeadlineEpoch
+  )
     throw new Error(`intelligence_terminal_deadline_exceeded:${label}`);
 }
 
@@ -238,7 +718,10 @@ async function withinCleanup<T>(
   promise: Promise<T>,
   label: string,
 ): Promise<T> {
-  const remaining = cleanupDeadline - performance.now();
+  const deadline = cleanupMode
+    ? cleanupDeadline
+    : Math.min(suiteDeadline, caseDeadline);
+  const remaining = deadline - performance.now();
   if (remaining <= 0)
     throw new Error(`intelligence_terminal_cleanup_timeout:${label}`);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -259,10 +742,21 @@ async function withinCleanup<T>(
 }
 
 async function attemptCleanup<T>(
-  promise: Promise<T>,
+  action: Promise<T> | (() => Promise<T>),
   label: string,
 ): Promise<T | undefined> {
   try {
+    const deadline = cleanupMode
+      ? cleanupDeadline
+      : Math.min(suiteDeadline, caseDeadline);
+    if (
+      performance.now() >= deadline ||
+      (cleanupMode && Date.now() >= rootCleanupDeadlineEpoch)
+    )
+      throw new Error(
+        `intelligence_terminal_cleanup_deadline_exceeded:${label}`,
+      );
+    const promise = typeof action === "function" ? action() : action;
     return await withinCleanup(promise, label);
   } catch (error) {
     cleanupFailures.push(error);
@@ -275,16 +769,31 @@ async function inCase<T>(name: string, work: () => Promise<T>): Promise<T> {
   activeCaseName = name;
   const prior = caseDeadline;
   caseDeadline = Math.min(suiteDeadline, performance.now() + perCaseLimitMs);
-  const promise = work();
-  const outcome = settled(promise);
+  nativeCaseActive = true;
   try {
+    const outcome = settled(work());
     const result = await within(outcome, `case:${name}`);
     if (result.status === "rejected") throw result.reason;
+    if (
+      invariantWorkspace &&
+      invariantWorkspaceSnapshot &&
+      name !== "suite-invariant-baseline"
+    )
+      expect(
+        await snapshot(
+          invariantWorkspace.workspaceId,
+          invariantWorkspace.jobId,
+        ),
+      ).toEqual(invariantWorkspaceSnapshot);
     return result.value;
   } catch (error) {
     dispatchStopped = true;
+    holdLatched = true;
+    nativeCaseFailures += 1;
     throw error;
   } finally {
+    if (!holdLatched) nativeCaseSuccesses += 1;
+    nativeCaseActive = false;
     caseDeadline = prior;
   }
 }
@@ -302,6 +811,20 @@ function exactTargetUrl(): URL {
     url.password !== "" ||
     url.search !== "" ||
     url.hash !== "" ||
+    [
+      "PGHOST",
+      "PGPORT",
+      "PGDATABASE",
+      "PGUSER",
+      "PGPASSWORD",
+      "PGOPTIONS",
+      "PGSERVICE",
+      "PGSERVICEFILE",
+      "PGSSLMODE",
+      "PGSSLROOTCERT",
+      "PGSSLCERT",
+      "PGSSLKEY",
+    ].some((name) => process.env[name] !== undefined) ||
     [
       "DATABASE_URL",
       "DATABASE_URL_UNPOOLED",
@@ -323,7 +846,7 @@ function validateAuthorityEnvironment(): {
   expectedCurrentUser: string;
   expectedVersion: number;
 } {
-  if (process.env[optInEnv] !== "1")
+  if (process.env[optInEnv] !== "root-approved-local-only")
     throw new Error("intelligence_terminal_opt_in_required");
   exactTargetUrl();
   for (const name of requiredAuthorityEnv)
@@ -340,9 +863,16 @@ function validateAuthorityEnvironment(): {
   if (
     !Number.isSafeInteger(expectedOid) ||
     expectedOid <= 0 ||
-    !/^127\.0\.0\.1\/(?:32)$/u.test(expectedCidr) ||
+    String(expectedOid) !== process.env[requiredAuthorityEnv[0]] ||
+    !(
+      /^(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\/32$/u.test(
+        expectedCidr,
+      ) || /^[0-9a-fA-F:]+\/128$/u.test(expectedCidr)
+    ) ||
     !Number.isSafeInteger(expectedPort) ||
-    expectedPort !== targetPort ||
+    expectedPort < 1 ||
+    expectedPort > 65_535 ||
+    String(expectedPort) !== process.env[requiredAuthorityEnv[2]] ||
     !expectedPostmasterStart ||
     expectedOwner !== targetRole ||
     expectedSessionUser !== targetRole ||
@@ -363,14 +893,102 @@ function validateAuthorityEnvironment(): {
 }
 
 function installExternalIoRestrictions() {
-  savedFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
-  globalThis.fetch = async () => {
-    outgoingAttempts += 1;
-    throw new Error("intelligence_terminal_external_fetch_blocked");
+  const restrictions: Array<{
+    target: object;
+    key: PropertyKey;
+    value: (...args: unknown[]) => never;
+  }> = [];
+  const deny = (target: object, key: PropertyKey, error: string) => {
+    restrictions.push({
+      target,
+      key,
+      value: (..._args: unknown[]) => {
+        outgoingAttempts += 1;
+        blockedNetworkAttempts += 1;
+        throw new Error(error);
+      },
+    });
   };
-  savedSocketConnect = Object.getOwnPropertyDescriptor(
-    net.Socket.prototype,
-    "connect",
+  deny(globalThis, "fetch", "intelligence_terminal_external_fetch_blocked");
+  deny(dns, "lookup", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "lookupService", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolve", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolve4", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolve6", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolveAny", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolveCname", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolveMx", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolveNaptr", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolveNs", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolvePtr", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolveSoa", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolveSrv", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "resolveTxt", "intelligence_terminal_external_dns_blocked");
+  deny(dns, "reverse", "intelligence_terminal_external_dns_blocked");
+  for (const method of [
+    "resolve",
+    "resolve4",
+    "resolve6",
+    "resolveAny",
+    "resolveCname",
+    "resolveMx",
+    "resolveNaptr",
+    "resolveNs",
+    "resolvePtr",
+    "resolveSoa",
+    "resolveSrv",
+    "resolveTxt",
+    "reverse",
+  ])
+    deny(
+      dns.Resolver.prototype,
+      method,
+      "intelligence_terminal_external_dns_blocked",
+    );
+  for (const method of [
+    "lookup",
+    "lookupService",
+    "resolve",
+    "resolve4",
+    "resolve6",
+    "resolveAny",
+    "resolveCname",
+    "resolveMx",
+    "resolveNaptr",
+    "resolveNs",
+    "resolvePtr",
+    "resolveSoa",
+    "resolveSrv",
+    "resolveTxt",
+    "reverse",
+  ])
+    deny(dns.promises, method, "intelligence_terminal_external_dns_blocked");
+  deny(http, "request", "intelligence_terminal_external_http_blocked");
+  deny(http, "get", "intelligence_terminal_external_http_blocked");
+  deny(https, "request", "intelligence_terminal_https_blocked");
+  deny(https, "get", "intelligence_terminal_https_blocked");
+  deny(http2, "connect", "intelligence_terminal_external_http2_blocked");
+  deny(tls, "connect", "intelligence_terminal_external_tls_blocked");
+  deny(
+    dgram.Socket.prototype,
+    "send",
+    "intelligence_terminal_external_datagram_blocked",
+  );
+  for (const restriction of restrictions) {
+    savedIoDescriptors.set(
+      { target: restriction.target, key: restriction.key },
+      Object.getOwnPropertyDescriptor(restriction.target, restriction.key),
+    );
+    Object.defineProperty(restriction.target, restriction.key, {
+      configurable: true,
+      writable: true,
+      value: restriction.value,
+    });
+  }
+  const socketKey = { target: net.Socket.prototype, key: "connect" };
+  savedIoDescriptors.set(
+    socketKey,
+    Object.getOwnPropertyDescriptor(socketKey.target, socketKey.key),
   );
   const originalConnect = net.Socket.prototype.connect;
   Object.defineProperty(net.Socket.prototype, "connect", {
@@ -380,15 +998,39 @@ function installExternalIoRestrictions() {
       const first = args[0];
       const options =
         typeof first === "object" && first !== null
-          ? (first as { host?: string; port?: number })
+          ? (first as {
+              host?: string;
+              hostname?: string;
+              port?: number;
+              path?: string;
+              socketPath?: string;
+              lookup?: unknown;
+            })
           : { port: first as number, host: args[1] as string | undefined };
-      if (options.host !== targetHost || Number(options.port) !== targetPort) {
+      if (
+        (options.host ?? options.hostname) !== targetHost ||
+        Number(options.port) !== targetPort ||
+        options.path !== undefined ||
+        options.socketPath !== undefined ||
+        options.lookup !== undefined
+      ) {
         outgoingAttempts += 1;
+        blockedNetworkAttempts += 1;
         throw new Error("intelligence_terminal_external_socket_blocked");
       }
       return Reflect.apply(originalConnect, this, args as never[]);
     },
   });
+  return () => restoreIoDescriptors();
+}
+
+function restoreIoDescriptors() {
+  for (const [reference, descriptor] of savedIoDescriptors) {
+    if (descriptor)
+      Object.defineProperty(reference.target, reference.key, descriptor);
+    else Reflect.deleteProperty(reference.target, reference.key);
+  }
+  savedIoDescriptors.clear();
 }
 
 function restoreProcessState() {
@@ -399,12 +1041,12 @@ function restoreProcessState() {
     else delete process.env[name];
   }
   savedEnv.clear();
-  if (savedFetch) Object.defineProperty(globalThis, "fetch", savedFetch);
-  if (savedSocketConnect)
-    Object.defineProperty(net.Socket.prototype, "connect", savedSocketConnect);
+  testDbRef.current = savedDbBinding;
+  restoreIoDescriptors();
 }
 
 function saveEnvironment() {
+  savedDbBinding = testDbRef.current;
   for (const name of environmentNames)
     savedEnv.set(name, Object.getOwnPropertyDescriptor(process.env, name));
 }
@@ -413,14 +1055,17 @@ function appName(purpose: string) {
   return `slowlane-int-terminal-${purpose}-${randomUUID().slice(0, 8)}`;
 }
 
-function makeNativeClient(applicationName: string) {
+function makeNativeClient(applicationName: string, databaseName = targetName) {
   assertTime(`connect:${applicationName}`);
   const url = exactTargetUrl();
-  const remainingMs = Math.max(
-    1,
-    Math.min(suiteDeadline, caseDeadline) - performance.now(),
-  );
-  return postgres(url.toString(), {
+  if (databaseName !== targetName && databaseName !== "postgres")
+    throw new Error("intelligence_terminal_maintenance_database_rejected");
+  url.pathname = `/${databaseName}`;
+  const dispatchDeadline = cleanupMode
+    ? cleanupDeadline
+    : Math.min(suiteDeadline, caseDeadline);
+  const remainingMs = Math.max(1, dispatchDeadline - performance.now());
+  const rawClient = postgres(url.toString(), {
     max: 1,
     prepare: false,
     connect_timeout: Math.max(
@@ -434,6 +1079,135 @@ function makeNativeClient(applicationName: string) {
       lock_timeout: Math.max(1, Math.min(lockLimitMs, remainingMs)),
     },
   });
+  ownedConnections.add(rawClient);
+  return new Proxy(rawClient, {
+    apply(target, thisArg, args) {
+      assertTime(`dispatch:${applicationName}:query`);
+      return guardQuery(Reflect.apply(target, thisArg, args));
+    },
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        assertTime(`dispatch:${applicationName}:${String(property)}`);
+        if (property === "end") {
+          const remaining = Math.max(
+            1,
+            Math.floor(
+              (cleanupMode
+                ? cleanupDeadline
+                : Math.min(suiteDeadline, caseDeadline)) - performance.now(),
+            ),
+          );
+          const boundedArgs = [
+            { timeout: Math.max(1, Math.min(5, Math.ceil(remaining / 1000))) },
+          ];
+          const result = Reflect.apply(value, target, boundedArgs);
+          return observeDispatchResult(
+            Promise.resolve(result).finally(() =>
+              ownedConnections.delete(target as ReturnType<typeof postgres>),
+            ),
+          );
+        }
+        const result = Reflect.apply(value, target, args);
+        return observeDispatchResult(result);
+      };
+    },
+  });
+}
+
+async function teardownOwnedTarget(): Promise<void> {
+  if (
+    !rootPreflight?.conditionalSuccessTeardown ||
+    !rootPreflight.successTeardownGranted ||
+    nativeCaseFailures !== 0 ||
+    nativeCaseSuccesses !== 12 ||
+    ownedConnections.size !== 0
+  )
+    throw new Error("intelligence_terminal_success_teardown_not_authorized");
+  const remaining = Math.max(
+    0,
+    Math.min(sharedCleanupLimitMs, rootCleanupDeadlineEpoch - Date.now()),
+  );
+  cleanupDeadline = Math.min(cleanupDeadline, performance.now() + remaining);
+  cleanupMode = true;
+  if (performance.now() >= cleanupDeadline)
+    throw new Error(
+      "intelligence_terminal_cleanup_deadline_exceeded:teardown-entry",
+    );
+  const maintenanceName = appName("success-teardown");
+  const maintenance = makeNativeClient(maintenanceName, "postgres");
+  try {
+    const [identity] = await maintenance`
+      select current_database() as database_name, session_user, current_user,
+             inet_server_addr()::cidr::text as server_cidr, inet_server_port() as server_port,
+             current_setting('server_version_num')::int as version_num,
+             pg_postmaster_start_time()::text as postmaster_start,
+             d.oid::text as target_oid, pg_get_userbyid(d.datdba) as target_owner,
+             (select count(*)::int from pg_stat_activity a where a.datid=d.oid) as target_sessions
+      from pg_database d where d.datname=${targetName}
+    `;
+    if (
+      identity?.database_name !== "postgres" ||
+      identity.session_user !== targetRole ||
+      identity.current_user !== targetRole ||
+      identity.server_cidr !== process.env[requiredAuthorityEnv[1]] ||
+      Number(identity.server_port) !==
+        Number(process.env[requiredAuthorityEnv[2]]) ||
+      Number(identity.version_num) !==
+        Number(process.env[requiredAuthorityEnv[7]]) ||
+      identity.postmaster_start !== process.env[requiredAuthorityEnv[3]] ||
+      String(identity.target_oid) !== process.env[requiredAuthorityEnv[0]] ||
+      identity.target_owner !== targetRole ||
+      Number(identity.target_sessions) !== 0
+    )
+      throw new Error(
+        "intelligence_terminal_success_teardown_identity_mismatch",
+      );
+    assertTime("success-teardown-drop-database");
+    await maintenance.unsafe(`drop database ${targetName}`);
+    const [remainingTarget] = await maintenance`
+      select oid::text as oid from pg_database where datname=${targetName} or oid=${Number(process.env[requiredAuthorityEnv[0]])}
+    `;
+    if (remainingTarget)
+      throw new Error(
+        "intelligence_terminal_success_teardown_postcheck_failed",
+      );
+  } finally {
+    await maintenance.end({ timeout: 2 });
+  }
+}
+
+async function trackOwnedBackend(
+  client: ReturnType<typeof postgres>,
+  applicationName: string,
+) {
+  assertTime(`backend-attestation:${applicationName}`);
+  const [session] = await client`
+    select pg_backend_pid()::int as pid,
+           a.backend_start::text as backend_start,
+           a.datid::text as database_oid,
+           a.application_name,
+           a.datname
+    from pg_stat_activity a where a.pid=pg_backend_pid()
+  `;
+  if (
+    !session ||
+    !Number.isSafeInteger(Number(session.pid)) ||
+    session.application_name !== applicationName ||
+    session.datname !== targetName ||
+    String(session.database_oid) !== process.env[requiredAuthorityEnv[0]] ||
+    !session.backend_start
+  )
+    throw new Error(
+      `intelligence_terminal_backend_identity_mismatch:${applicationName}`,
+    );
+  ownedBackendPids.set(applicationName, {
+    pid: Number(session.pid),
+    backendStart: String(session.backend_start),
+    applicationName,
+    databaseOid: String(session.database_oid),
+  });
 }
 
 function guardTx(tx: AppTx): AppTx {
@@ -443,10 +1217,12 @@ function guardTx(tx: AppTx): AppTx {
       if (property === "execute")
         return (...args: unknown[]) => {
           assertTime(`dispatch:${activeCaseName}:execute`);
-          return Reflect.apply(
-            value as (...values: unknown[]) => unknown,
-            target,
-            args,
+          return guardQuery(
+            Reflect.apply(
+              value as (...values: unknown[]) => unknown,
+              target,
+              args,
+            ),
           );
         };
       return typeof value === "function"
@@ -462,25 +1238,39 @@ function guardQuery<T>(query: T): T {
     typeof query !== "function"
   )
     return query;
-  return new Proxy(query as object, {
-    get(target, property) {
-      const value = Reflect.get(target, property, target);
-      if (property === "then" && typeof value === "function")
-        return (...args: unknown[]) => {
-          assertTime(`dispatch:${activeCaseName}:lazy-query`);
-          return Reflect.apply(value, target, args);
-        };
-      if (property === "execute" && typeof value === "function")
-        return (...args: unknown[]) => {
-          assertTime(`dispatch:${activeCaseName}:query-execute`);
-          return Reflect.apply(value, target, args);
-        };
+  const target =
+    typeof query === "function"
+      ? function guardedCallable() {}
+      : Object.create(null);
+  return new Proxy(target, {
+    apply(_target, _thisArg, args) {
+      assertTime(`dispatch:${activeCaseName}:query-call`);
+      return guardQuery(
+        Reflect.apply(query as (...args: unknown[]) => unknown, query, args),
+      );
+    },
+    get(_target, property) {
+      const value = Reflect.get(query as object, property, query);
       if (typeof value === "function")
-        return (...args: unknown[]) =>
-          guardQuery(Reflect.apply(value, target, args));
+        return (...args: unknown[]) => {
+          assertTime(`dispatch:${activeCaseName}:${String(property)}`);
+          return observeDispatchResult(Reflect.apply(value, query, args));
+        };
       return value;
     },
   }) as T;
+}
+
+function observeDispatchResult<T>(result: T): T {
+  if (result instanceof Promise)
+    return result.catch((error: unknown) => {
+      if (nativeCaseActive) {
+        holdLatched = true;
+        dispatchStopped = true;
+      }
+      throw error;
+    }) as T;
+  return guardQuery(result);
 }
 
 function guardDb(db: AppDb): AppDb {
@@ -490,10 +1280,11 @@ function guardDb(db: AppDb): AppDb {
       if (property === "transaction")
         return (callback: (tx: AppTx) => unknown, ...args: unknown[]) => {
           assertTime(`dispatch:${activeCaseName}:transaction`);
-          return Reflect.apply(
-            value as (...values: unknown[]) => unknown,
-            target,
-            [(tx: AppTx) => callback(guardTx(tx)), ...args],
+          return observeDispatchResult(
+            Reflect.apply(value as (...values: unknown[]) => unknown, target, [
+              (tx: AppTx) => callback(guardTx(tx)),
+              ...args,
+            ]),
           );
         };
       return typeof value === "function"
@@ -610,6 +1401,10 @@ async function fixture(input: { competitor?: boolean } = {}) {
       generation: 1,
       reservationId: `synthetic-reservation-marker-${jobId}`,
     });
+    await tx.execute(sql`
+      insert into intelligence_mutation_receipts(workspace_id,actor_id,operation,key,input_digest,state,result,expires_at)
+      values (${workspaceId},${ownerId},'research.create',${`fixture-receipt-${jobId}`},'synthetic-fixture-digest','committed',${JSON.stringify({ id: jobId })}::jsonb,now()+interval '1 day')
+    `);
   });
   return {
     workspaceId,
@@ -820,9 +1615,9 @@ async function waitPastLease(execution: ClaimedResearchExecution) {
     select lease_until from intelligence_research_jobs
     where workspace_id=${execution.workspaceId} and id=${execution.jobId}
   `;
-  if (!lease?.lease_until)
+  if (!(lease?.lease_until instanceof Date))
     throw new Error("intelligence_terminal_lease_missing");
-  const leaseMs = new Date(lease.lease_until).getTime();
+  const leaseMs = lease.lease_until.getTime();
   const clockAtWait = await dbClock();
   if (clockAtWait >= leaseMs)
     throw new Error("intelligence_terminal_lease_not_live_at_wait_entry");
@@ -909,6 +1704,237 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
       expect(hash).toMatch(/^[a-f0-9]{64}$/u);
   });
 
+  it("requires a complete root-issued source, dependency, executable, and teardown grant", () => {
+    const now = Date.now();
+    const sourceClosure = requiredLoadedSources.map((path) => ({
+      path,
+      sha256: "a".repeat(64),
+    }));
+    const packageClosure = ["postgres", "drizzle-orm", "vitest"].map(
+      (name) => ({
+        name,
+        packageRootPath: `/root-pinned/${name}`,
+        packageJsonPath: `/root-pinned/${name}/package.json`,
+        version: "1.0.0",
+        sha256: "b".repeat(64),
+        treeSha256: "4".repeat(64),
+      }),
+    );
+    const valid = {
+      reviewedHead: "c".repeat(40),
+      sourceClosureMode: "loaded-production-source-closure",
+      sourceClosure,
+      packageClosure,
+      appPackageSha256: "d".repeat(64),
+      rootPackageSha256: "e".repeat(64),
+      lockSha256: "f".repeat(64),
+      nodeExecutablePath: pinnedNodePath,
+      nodeExecutableSha256: "1".repeat(64),
+      nodeVersion: "24.22.1",
+      pnpmExecutablePath: pinnedPnpmExecutable,
+      pnpmExecutableSha256: "2".repeat(64),
+      pnpmVersion: "12.14.0",
+      gitExecutablePath: pinnedGitExecutable,
+      gitExecutableSha256: "3".repeat(64),
+      gitVersion: "2.52.0",
+      packageVersions: { postgres: "1.0.0", drizzle: "1.0.0", vitest: "1.0.0" },
+      issuedAtEpochMs: now - 1,
+      expiresAtEpochMs: now + 320_000,
+      hardWorkDeadlineEpochMs: now + 300_000,
+      cleanupDeadlineEpochMs: now + 310_000,
+      conditionalSuccessTeardown: true,
+      successTeardownGranted: true,
+    };
+    expect(parseRootPreflight(JSON.stringify(valid), now)).toMatchObject({
+      reviewedHead: valid.reviewedHead,
+    });
+    expect(() => parseRootPreflight(undefined, now)).toThrow(
+      /root_preflight_required/u,
+    );
+    expect(() => parseRootPreflight("{", now)).toThrow(
+      /root_preflight_invalid_json/u,
+    );
+    expect(() =>
+      parseRootPreflight(
+        JSON.stringify({ ...valid, expiresAtEpochMs: now }),
+        now,
+      ),
+    ).toThrow(/preflight_rejected/u);
+    expect(() =>
+      parseRootPreflight(
+        JSON.stringify({ ...valid, packageClosure: undefined }),
+        now,
+      ),
+    ).toThrow(/preflight_rejected/u);
+    expect(() =>
+      parseRootPreflight(
+        JSON.stringify({ ...valid, sourceClosure: sourceClosure.slice(1) }),
+        now,
+      ),
+    ).toThrow(/preflight_rejected/u);
+    expect(() =>
+      parseRootPreflight(
+        JSON.stringify({ ...valid, successTeardownGranted: false }),
+        now,
+      ),
+    ).toThrow(/preflight_rejected/u);
+  });
+
+  it("starts cleanup only at cleanup entry and clamps it to the root deadline", () => {
+    const prior = {
+      rootCleanupDeadlineEpoch,
+      cleanupDeadline,
+      caseDeadline,
+      cleanupMode,
+      holdLatched,
+      dispatchStopped,
+    };
+    try {
+      const nowEpoch = Date.now();
+      rootCleanupDeadlineEpoch = nowEpoch + 7_000;
+      const start = performance.now();
+      const deadline = startCleanupWindow(start, nowEpoch);
+      expect(deadline).toBe(start + 7_000);
+      expect(holdLatched).toBe(true);
+      expect(dispatchStopped).toBe(true);
+      rootCleanupDeadlineEpoch = nowEpoch + 100_000;
+      expect(startCleanupWindow(start + 2_000, nowEpoch + 2_000)).toBe(
+        start + 2_000 + sharedCleanupLimitMs,
+      );
+    } finally {
+      rootCleanupDeadlineEpoch = prior.rootCleanupDeadlineEpoch;
+      cleanupDeadline = prior.cleanupDeadline;
+      caseDeadline = prior.caseDeadline;
+      cleanupMode = prior.cleanupMode;
+      holdLatched = prior.holdLatched;
+      dispatchStopped = prior.dispatchStopped;
+    }
+  });
+
+  it("blocks DNS, fetch, HTTP, TLS, datagrams, and nonliteral sockets then restores exact descriptors", () => {
+    const refs: Array<[object, PropertyKey]> = [
+      [globalThis, "fetch"],
+      [dns, "lookup"],
+      [dns, "resolve4"],
+      [dns.promises, "lookup"],
+      [dns.promises, "resolve4"],
+      [dns.Resolver.prototype, "resolve4"],
+      [http, "request"],
+      [http, "get"],
+      [https, "request"],
+      [https, "get"],
+      [http2, "connect"],
+      [tls, "connect"],
+      [dgram.Socket.prototype, "send"],
+      [net.Socket.prototype, "connect"],
+    ];
+    const before = refs.map(([target, key]) =>
+      Object.getOwnPropertyDescriptor(target, key),
+    );
+    const attemptsBefore = outgoingAttempts;
+    const blockedBefore = blockedNetworkAttempts;
+    const restore = installExternalIoRestrictions();
+    const originals = [...savedIoDescriptors.entries()];
+    try {
+      expect(() => (globalThis.fetch as unknown as () => void)()).toThrow(
+        /fetch_blocked/u,
+      );
+      expect(() => dns.lookup("example.invalid", () => {})).toThrow(
+        /dns_blocked/u,
+      );
+      expect(() => dns.resolve4("example.invalid", () => {})).toThrow(
+        /dns_blocked/u,
+      );
+      expect(() => dns.promises.lookup("example.invalid")).toThrow(
+        /dns_blocked/u,
+      );
+      expect(() =>
+        new dns.Resolver().resolve4("example.invalid", () => {}),
+      ).toThrow(/dns_blocked/u);
+      expect(() => http.request("http://example.invalid")).toThrow(
+        /http_blocked/u,
+      );
+      expect(() => http.get("http://example.invalid")).toThrow(/http_blocked/u);
+      expect(() => https.request("https://example.invalid")).toThrow(
+        /https_blocked/u,
+      );
+      expect(() => https.get("https://example.invalid")).toThrow(
+        /https_blocked/u,
+      );
+      expect(() => http2.connect("https://example.invalid")).toThrow(
+        /http2_blocked/u,
+      );
+      expect(() => tls.connect(443, "example.invalid")).toThrow(/tls_blocked/u);
+      expect(() =>
+        Reflect.apply(
+          dgram.Socket.prototype.send,
+          Object.create(dgram.Socket.prototype),
+          [],
+        ),
+      ).toThrow(/datagram_blocked/u);
+      expect(() =>
+        Reflect.apply(
+          net.Socket.prototype.connect,
+          Object.create(net.Socket.prototype),
+          [{ host: "example.invalid", port: 443 }],
+        ),
+      ).toThrow(/socket_blocked/u);
+      expect(() =>
+        Reflect.apply(
+          net.Socket.prototype.connect,
+          Object.create(net.Socket.prototype),
+          [{ host: targetHost, port: targetPort, path: "/tmp/override.sock" }],
+        ),
+      ).toThrow(/socket_blocked/u);
+      expect(outgoingAttempts - attemptsBefore).toBe(14);
+      expect(blockedNetworkAttempts - blockedBefore).toBe(14);
+    } finally {
+      restore();
+    }
+    expect(
+      refs.map(([target, key]) => Object.getOwnPropertyDescriptor(target, key)),
+    ).toEqual(before);
+    for (const [reference, descriptor] of originals)
+      expect(
+        Object.getOwnPropertyDescriptor(reference.target, reference.key),
+      ).toEqual(descriptor);
+  });
+
+  it("blocks lazy client query-chain dispatch after HOLD is latched", () => {
+    const prior = { holdLatched, dispatchStopped, cleanupMode };
+    let dispatches = 0;
+    const lazy = {
+      values() {
+        return this;
+      },
+      execute() {
+        dispatches += 1;
+        return Promise.resolve("rows");
+      },
+    };
+    // biome-ignore lint/suspicious/noThenProperty: This is a synthetic postgres-js lazy query lifecycle control.
+    Object.defineProperty(lazy, "then", {
+      value(resolve: (value: string) => unknown) {
+        dispatches += 1;
+        return Promise.resolve("rows").then(resolve);
+      },
+    });
+    try {
+      cleanupMode = false;
+      holdLatched = false;
+      dispatchStopped = false;
+      const chained = guardQuery(lazy).values();
+      holdLatched = true;
+      expect(() => chained.then((value) => value)).toThrow(/dispatch_stopped/u);
+      expect(() => chained.execute()).toThrow(/dispatch_stopped/u);
+      expect(dispatches).toBe(0);
+    } finally {
+      holdLatched = prior.holdLatched;
+      dispatchStopped = prior.dispatchStopped;
+      cleanupMode = prior.cleanupMode;
+    }
+  });
+
   it("rejects absent, partial, malformed, override and password-bearing authority", () => {
     const prior = new Map(
       environmentNames.map((name) => [name, process.env[name]]),
@@ -916,7 +1942,7 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
     try {
       for (const name of environmentNames) delete process.env[name];
       expect(() => validateAuthorityEnvironment()).toThrow(/opt_in_required/u);
-      process.env[optInEnv] = "1";
+      process.env[optInEnv] = "root-approved-local-only";
       expect(() => validateAuthorityEnvironment()).toThrow(
         /target_url_required/u,
       );
@@ -939,8 +1965,8 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
         versionEnv,
       ] = requiredAuthorityEnv;
       process.env[oidEnv] = "12345";
-      process.env[cidrEnv] = "127.0.0.1/32";
-      process.env[portEnv] = "55432";
+      process.env[cidrEnv] = "172.17.0.2/32";
+      process.env[portEnv] = "5432";
       process.env[startEnv] = "2026-10-26 00:00:00+00";
       process.env[ownerEnv] = targetRole;
       process.env[sessionEnv] = targetRole;
@@ -948,8 +1974,8 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
       process.env[versionEnv] = "180006";
       expect(validateAuthorityEnvironment()).toMatchObject({
         expectedOid: 12345,
-        expectedCidr: "127.0.0.1/32",
-        expectedPort: targetPort,
+        expectedCidr: "172.17.0.2/32",
+        expectedPort: 5432,
         expectedOwner: targetRole,
         expectedSessionUser: targetRole,
         expectedCurrentUser: targetRole,
@@ -959,12 +1985,14 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
       expect(() => validateAuthorityEnvironment()).toThrow(
         /authority_malformed/u,
       );
-      process.env[cidrEnv] = "127.0.0.1/32";
-      process.env[portEnv] = "55433";
+      process.env[cidrEnv] = "172.17.0.2/32";
+      process.env[portEnv] = "5433";
+      expect(validateAuthorityEnvironment().expectedPort).toBe(5433);
+      process.env[portEnv] = "05433";
       expect(() => validateAuthorityEnvironment()).toThrow(
         /authority_malformed/u,
       );
-      process.env[portEnv] = "55432";
+      process.env[portEnv] = "5432";
       process.env[versionEnv] = "170006";
       expect(() => validateAuthorityEnvironment()).toThrow(
         /authority_malformed/u,
@@ -988,9 +2016,16 @@ nativeSuite(
 
     beforeAll(async () => {
       saveEnvironment();
-      installExternalIoRestrictions();
+      rootPreflight = parseRootPreflight(process.env[rootPreflightEnv]);
+      configureRootDeadlines(rootPreflight);
+      await verifyRootPreflight(rootPreflight);
+      await checkCanonicalMigrationBytes();
+      restoreIo = installExternalIoRestrictions();
+      blockedCountAtNativeStart = blockedNetworkAttempts;
+      outgoingCountAtNativeStart = outgoingAttempts;
       const authority = validateAuthorityEnvironment();
-      const preflight = makeNativeClient(appName("preflight"));
+      const preflightName = appName("preflight");
+      const preflight = makeNativeClient(preflightName);
       try {
         assertTime("target-identity-preflight");
         const [identity] = await within(
@@ -1001,10 +2036,10 @@ nativeSuite(
                d.oid::text as database_oid,
                pg_get_userbyid(d.datdba) as database_owner,
                current_setting('server_version_num')::int as version_num,
-               inet_server_addr()::text as server_address,
+               inet_server_addr()::cidr::text as server_cidr,
                inet_server_port() as server_port,
                pg_postmaster_start_time()::text as postmaster_start,
-               (inet_server_addr() <<= ${authority.expectedCidr}::cidr) as address_in_supplied_cidr
+               inet_server_addr()::cidr = ${authority.expectedCidr}::cidr as exact_server_cidr
         from pg_database d where d.datname=current_database()
       `,
           "source and target preflight",
@@ -1018,11 +2053,12 @@ nativeSuite(
           identity.version_num !== authority.expectedVersion ||
           Number(identity.server_port) !== authority.expectedPort ||
           identity.postmaster_start !== authority.expectedPostmasterStart ||
-          identity.address_in_supplied_cidr !== true ||
-          `${identity.server_address}/32` !== authority.expectedCidr
+          identity.exact_server_cidr !== true ||
+          identity.server_cidr !== authority.expectedCidr
         )
           throw new Error("intelligence_terminal_target_identity_mismatch");
         connectionIdentity = identity as Record<string, unknown>;
+        await trackOwnedBackend(preflight, preflightName);
         assertTime("fresh-inventory-preflight");
         const inventory = await within(
           preflight`
@@ -1040,17 +2076,21 @@ nativeSuite(
         await preflight.end({ timeout: 5 });
       }
 
-      await checkCanonicalMigrationBytes();
-      admin = makeNativeClient(appName("migrations"));
+      const adminName = appName("migrations");
+      admin = makeNativeClient(adminName);
+      await trackOwnedBackend(admin, adminName);
       await applyCanonicalMigrations();
 
       appApplicationName = appName("app");
       appClient = makeNativeClient(appApplicationName);
+      await trackOwnedBackend(appClient, appApplicationName);
       appDb = guardDb(
         drizzle(appClient, { schema: dbSchema }) as unknown as AppDb,
       );
       testDbRef.current = appDb;
-      observer = makeNativeClient(appName("observer"));
+      observerApplicationName = appName("observer");
+      observer = makeNativeClient(observerApplicationName);
+      await trackOwnedBackend(observer, observerApplicationName);
       repository = new IntelligenceRepository(async () => {
         throw new Error("intelligence_terminal_accidental_nested_transaction");
       });
@@ -1065,54 +2105,166 @@ nativeSuite(
       expect(
         assertServiceCapability(issueCapability(), "intelligence.jobs.run"),
       ).toBeUndefined();
+      invariantWorkspace = await fixture();
+      invariantWorkspaceSnapshot = await snapshot(
+        invariantWorkspace.workspaceId,
+        invariantWorkspace.jobId,
+      );
     }, 15_000);
 
     afterAll(async () => {
-      caseDeadline = cleanupDeadline;
-      for (const promise of ownedWork) {
+      startCleanupWindow();
+      for (const release of barrierReleases) {
         try {
-          await withinCleanup(
-            promise.then(
-              () => undefined,
-              () => undefined,
-            ),
-            "owned-work-drain",
-          );
-        } catch {
-          break;
-        }
-      }
-      let closeFailure: unknown;
-      for (const client of [observer, appClient, admin]) {
-        if (!client) continue;
-        try {
-          const remaining = Math.max(
-            1,
-            Math.min(5_000, cleanupDeadline - performance.now()),
-          );
-          await client.end({ timeout: Math.ceil(remaining / 1000) });
+          release();
         } catch (error) {
-          closeFailure ??= error;
+          cleanupFailures.push(error);
         }
       }
-      testDbRef.current = null;
-      restoreProcessState();
-      if (closeFailure)
-        throw new Error("intelligence_terminal_cleanup_uncertain", {
-          cause: closeFailure,
-        });
-      if (cleanupFailures.length)
+      const cleanupObserver = observer;
+      if (
+        cleanupObserver &&
+        performance.now() < cleanupDeadline &&
+        Date.now() < rootCleanupDeadlineEpoch
+      ) {
+        for (const backend of ownedBackendPids.values()) {
+          if (backend.applicationName === observerApplicationName) continue;
+          await attemptCleanup(async () => {
+            const [active] = await cleanupObserver`
+                select a.pid,a.backend_start::text as backend_start,a.application_name,
+                       a.datid::text as database_oid,a.datname,a.usename,a.state,
+                       a.query,a.query_start::text as query_start
+                from pg_stat_activity a
+                where a.pid=${backend.pid}
+                  and a.backend_start::text=${backend.backendStart}
+                  and a.application_name=${backend.applicationName}
+                  and a.datid::text=${backend.databaseOid}
+                  and a.datname=${targetName}
+                  and a.usename=${targetRole}
+                  and a.state='active'
+              `;
+            if (!active) return;
+            if (
+              typeof active.query !== "string" ||
+              !active.query ||
+              !active.query_start
+            )
+              throw new Error(
+                `intelligence_terminal_owned_query_identity_missing:${backend.applicationName}`,
+              );
+            const [cancelled] = await cleanupObserver`
+                select pg_cancel_backend(a.pid) as cancelled
+                from pg_stat_activity a
+                where a.pid=${backend.pid}
+                  and a.backend_start::text=${backend.backendStart}
+                  and a.application_name=${backend.applicationName}
+                  and a.datid::text=${backend.databaseOid}
+                  and a.datname=${targetName}
+                  and a.usename=${targetRole}
+                  and a.state='active'
+                  and a.query=${active.query}
+                  and a.query_start::text=${active.query_start}
+              `;
+            if (cancelled?.cancelled !== true)
+              throw new Error(
+                `intelligence_terminal_owned_query_cancel_unconfirmed:${backend.applicationName}`,
+              );
+          }, `cancel-owned-backend:${backend.applicationName}`);
+        }
+      }
+      for (const client of [...ownedConnections]) {
+        const failuresBeforeClose = cleanupFailures.length;
+        await attemptCleanup(
+          () =>
+            (
+              client as unknown as {
+                end(options?: { timeout?: number }): Promise<void>;
+              }
+            ).end({ timeout: 5 }),
+          "owned-connection-close",
+        );
+        if (cleanupFailures.length === failuresBeforeClose)
+          ownedConnections.delete(client);
+      }
+      let drained = false;
+      await attemptCleanup(async () => {
+        const remaining = cleanupDeadline - performance.now();
+        if (remaining <= 0)
+          throw new Error(
+            "intelligence_terminal_cleanup_deadline_exceeded:owned-work-drain",
+          );
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const outcome = await Promise.race([
+            Promise.allSettled(ownedWork).then(() => true),
+            new Promise<false>((resolve) => {
+              timer = setTimeout(() => resolve(false), remaining);
+            }),
+          ]);
+          if (!outcome)
+            throw new Error("intelligence_terminal_owned_work_unresolved");
+          drained = true;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }, "owned-work-drain");
+      const restore = () => {
+        testDbRef.current = null;
+        restoreProcessState();
+        if (restoreIo) {
+          restoreIo();
+          restoreIo = undefined;
+        }
+      };
+      if (ownedConnections.size || !drained)
+        cleanupFailures.push(
+          new Error("intelligence_terminal_cleanup_unsettled"),
+        );
+      if (cleanupFailures.length) {
+        restore();
         throw new Error("intelligence_terminal_owned_cleanup_uncertain", {
           cause: cleanupFailures[0],
         });
-      if (outgoingAttempts !== 0)
+      }
+      if (
+        outgoingAttempts !== outgoingCountAtNativeStart ||
+        blockedNetworkAttempts !== blockedCountAtNativeStart
+      ) {
+        restore();
         throw new Error(
-          `intelligence_terminal_external_attempts:${outgoingAttempts}`,
+          `intelligence_terminal_external_attempts:${outgoingAttempts - outgoingCountAtNativeStart}`,
         );
-      if (performance.now() > cleanupDeadline)
+      }
+      if (
+        performance.now() >= cleanupDeadline ||
+        Date.now() >= rootCleanupDeadlineEpoch
+      ) {
+        restore();
         throw new Error("intelligence_terminal_cleanup_deadline_exceeded");
-      if (connectionIdentity && connectionIdentity.database_name !== targetName)
+      }
+      if (
+        connectionIdentity &&
+        connectionIdentity.database_name !== targetName
+      ) {
+        restore();
         throw new Error("intelligence_terminal_target_identity_changed");
+      }
+      if (
+        nativeCaseFailures !== 0 ||
+        nativeCaseSuccesses !== 12 ||
+        !rootPreflight?.conditionalSuccessTeardown ||
+        !rootPreflight.successTeardownGranted ||
+        ownedConnections.size !== 0 ||
+        !drained
+      ) {
+        restore();
+        throw new Error("intelligence_terminal_hold_target_preserved");
+      }
+      try {
+        await teardownOwnedTarget();
+      } finally {
+        restore();
+      }
     }, 25_000);
 
     it("commits one synthetic discovery atomically with unknown settlement and no financial calls", async () => {
@@ -1148,7 +2300,7 @@ nativeSuite(
           { maxJobs: 1, maxOutbox: 0, maxRuntimeMs: 60_000 },
           { billing, schedulerEnabled: true, providerPorts },
         );
-        expect(result).toMatchObject({ claimed: 1, completed: 1 });
+        expect(result).toMatchObject({ jobsClaimed: 1, jobsFinished: 1 });
         expect(discoveries).toBe(1);
         noFinancialCalls(billing);
         const after = await snapshot(f.workspaceId, f.jobId);
@@ -1169,6 +2321,15 @@ nativeSuite(
         });
         expect(after.evidence).toHaveLength(1);
         expect(after.observations).toHaveLength(1);
+        expect(after.receiptSources).toEqual([
+          expect.objectContaining({
+            workspace_id: f.workspaceId,
+            actor_id: f.ownerId,
+            operation: "research.create",
+            key: `fixture-receipt-${f.jobId}`,
+            evidence_id: after.evidence[0]?.id,
+          }),
+        ]);
         expect(after.audit.map((row) => row.action)).toEqual([
           "intelligence.research.succeeded",
         ]);
@@ -1178,7 +2339,7 @@ nativeSuite(
           { maxJobs: 1, maxOutbox: 0, maxRuntimeMs: 60_000 },
           { billing, schedulerEnabled: true, providerPorts },
         );
-        expect(rerun.claimed).toBe(0);
+        expect(rerun.jobsClaimed).toBe(0);
         expect(discoveries).toBe(1);
         noFinancialCalls(billing);
         expect(await snapshot(f.workspaceId, f.jobId)).toEqual(after);
@@ -1218,7 +2379,7 @@ nativeSuite(
             { maxJobs: 1, maxOutbox: 0, maxRuntimeMs: 60_000 },
             { billing, schedulerEnabled: true, providerPorts },
           );
-          expect(result).toMatchObject({ claimed: 1, completed: 1 });
+          expect(result).toMatchObject({ jobsClaimed: 1, jobsFinished: 1 });
           const after = await snapshot(f.workspaceId, f.jobId);
           expect(after.job?.state).toBe(outcome);
           expect(after.job?.billing_state).toBe("unknown");
@@ -1377,7 +2538,7 @@ nativeSuite(
             },
           },
         );
-        expect(secondPass.claimed).toBe(0);
+        expect(secondPass.jobsClaimed).toBe(0);
         expect(discoveries).toBe(0);
         noFinancialCalls(billing);
         expect(await snapshot(f.workspaceId, f.jobId)).toEqual(after);
@@ -1498,6 +2659,55 @@ nativeSuite(
         expect(configAfter.evidence).toEqual([]);
         expect(configAfter.observations).toEqual([]);
         expect(configAfter.audit).toHaveLength(1);
+
+        const generationFixture = await fixture();
+        const generationClaim = await claim({
+          ...generationFixture,
+          configRevision: generationFixture.configRevision,
+        });
+        if (!generationClaim)
+          throw new Error("generation_fixture_claim_failed");
+        const generationBefore = await snapshot(
+          generationFixture.workspaceId,
+          generationFixture.jobId,
+        );
+        await raw(
+          `update intelligence_workspace_state set generation=generation+1,updated_at=clock_timestamp() where workspace_id=$1`,
+          [generationFixture.workspaceId],
+        );
+        const generationResult = await terminal(
+          generationFixture,
+          generationClaim,
+          [
+            {
+              target: { id: generationFixture.competitorId, version: 1 },
+              result: providerResult({
+                externalId: `generation-change-${generationFixture.jobId}`,
+              }),
+            },
+          ],
+        );
+        expect(generationResult).toMatchObject({
+          committed: false,
+          cancelled: true,
+        });
+        const generationAfter = await snapshot(
+          generationFixture.workspaceId,
+          generationFixture.jobId,
+        );
+        expect(generationAfter.job).toMatchObject({
+          state: "cancelled",
+          safe_reason: "inputs_changed",
+          billing_state: "unknown",
+        });
+        expect(generationAfter.batches).toEqual([]);
+        expect(generationAfter.evidence).toEqual([]);
+        expect(generationAfter.observations).toEqual([]);
+        expect(generationAfter.receipts).toEqual(generationBefore.receipts);
+        expect(generationAfter.receiptSources).toEqual(
+          generationBefore.receiptSources,
+        );
+        expect(generationAfter.audit).toHaveLength(1);
       });
     }, 160_000);
 
@@ -1547,13 +2757,16 @@ nativeSuite(
         const claimed = await claim({ ...f, configRevision: f.configRevision });
         if (!claimed) throw new Error("fixture_claim_failed");
         const execution = executionFor(f, claimed);
-        const blocker = makeNativeClient(appName("scope-blocker"));
+        const blockerName = appName("scope-blocker");
+        const blocker = makeNativeClient(blockerName);
+        await trackOwnedBackend(blocker, blockerName);
         const appNameWaiting = appName("scope-waiter");
         let release!: () => void;
         let locked!: () => void;
         const gate = new Promise<void>((resolve) => {
           release = resolve;
         });
+        barrierReleases.add(release);
         const ready = new Promise<void>((resolve) => {
           locked = resolve;
         });
@@ -1570,6 +2783,7 @@ nativeSuite(
         try {
           await within(ready, "workspace blocker ready");
           waitingClient = makeNativeClient(appNameWaiting);
+          await trackOwnedBackend(waitingClient, appNameWaiting);
           const waitingDb = guardDb(
             drizzle(waitingClient, { schema: dbSchema }) as unknown as AppDb,
           );
@@ -1608,13 +2822,14 @@ nativeSuite(
           await attemptCleanup(blockerOutcome, "blocker drain");
           if (terminalOutcome)
             await attemptCleanup(terminalOutcome, "terminal wait cleanup");
-          if (waitingClient)
+          const closingWaiter = waitingClient;
+          if (closingWaiter)
             await attemptCleanup(
-              waitingClient.end({ timeout: 5 }),
+              () => closingWaiter.end({ timeout: 5 }),
               "scope waiter close",
             );
           await attemptCleanup(
-            blocker.end({ timeout: 5 }),
+            () => blocker.end({ timeout: 5 }),
             "scope blocker close",
           );
           process.env.INTERNAL_JOB_SCOPES = "intelligence.jobs.run";
@@ -1636,6 +2851,7 @@ nativeSuite(
         const discoveryGate = new Promise<void>((resolve) => {
           releaseDiscovery = resolve;
         });
+        barrierReleases.add(releaseDiscovery);
         const started = new Promise<void>((resolve) => {
           discoveryStarted = resolve;
         });
@@ -1727,7 +2943,7 @@ nativeSuite(
             { maxJobs: 1, maxOutbox: 0, maxRuntimeMs: 60_000 },
             { billing, schedulerEnabled: true, providerPorts },
           );
-          expect(secondPass.claimed).toBe(0);
+          expect(secondPass.jobsClaimed).toBe(0);
           expect(discoveries).toBe(1);
           noFinancialCalls(billing);
         } finally {
@@ -1743,13 +2959,16 @@ nativeSuite(
         const claimed = await claim({ ...f, configRevision: f.configRevision });
         if (!claimed) throw new Error("fixture_claim_failed");
         const execution = executionFor(f, claimed);
-        const blocker = makeNativeClient(appName("expiry-blocker"));
+        const blockerName = appName("expiry-blocker");
+        const blocker = makeNativeClient(blockerName);
+        await trackOwnedBackend(blocker, blockerName);
         const waiterName = appName("expiry-waiter");
         let release!: () => void;
         let locked!: () => void;
         const gate = new Promise<void>((resolve) => {
           release = resolve;
         });
+        barrierReleases.add(release);
         const ready = new Promise<void>((resolve) => {
           locked = resolve;
         });
@@ -1766,6 +2985,7 @@ nativeSuite(
         try {
           await within(ready, "expiry blocker ready");
           waiter = makeNativeClient(waiterName);
+          await trackOwnedBackend(waiter, waiterName);
           const waiterDb = guardDb(
             drizzle(waiter, { schema: dbSchema }) as unknown as AppDb,
           );
@@ -1809,13 +3029,14 @@ nativeSuite(
           await attemptCleanup(blockerOutcome, "expiry blocker drain");
           if (commitOutcome)
             await attemptCleanup(commitOutcome, "expiry terminal cleanup");
-          if (waiter)
+          const closingWaiter = waiter;
+          if (closingWaiter)
             await attemptCleanup(
-              waiter.end({ timeout: 5 }),
+              () => closingWaiter.end({ timeout: 5 }),
               "expiry waiter close",
             );
           await attemptCleanup(
-            blocker.end({ timeout: 5 }),
+            () => blocker.end({ timeout: 5 }),
             "expiry blocker close",
           );
         }
@@ -1903,7 +3124,9 @@ nativeSuite(
         await raw(
           `create trigger ${triggerName} before update of inserted_count on intelligence_research_batches for each row execute function ${functionName}()`,
         );
-        const gateClient = makeNativeClient(appName("fence-gate"));
+        const gateName = appName("fence-gate");
+        const gateClient = makeNativeClient(gateName);
+        await trackOwnedBackend(gateClient, gateName);
         let gateLocked = false;
         let terminalOutcome: Promise<Outcome<unknown>> | undefined;
         let before: Awaited<ReturnType<typeof snapshot>> | undefined;
@@ -1913,9 +3136,12 @@ nativeSuite(
           gateLocked = true;
           before = await snapshot(f.workspaceId, f.jobId);
           const dispatchClock = await dbClock();
-          const dispatchLease = new Date(
-            String(before.job?.lease_until),
-          ).getTime();
+          const leaseValue = before.job?.lease_until;
+          if (!(leaseValue instanceof Date))
+            throw new Error(
+              "intelligence_terminal_lease_timestamp_not_native_date",
+            );
+          const dispatchLease = leaseValue.getTime();
           if (!Number.isFinite(dispatchLease) || dispatchClock >= dispatchLease)
             throw new Error(
               "intelligence_terminal_lease_not_live_at_final_cas_entry",
@@ -1984,7 +3210,8 @@ nativeSuite(
         } finally {
           if (gateLocked)
             await attemptCleanup(
-              gateClient`select pg_advisory_unlock(${firstKey},${secondKey})`,
+              () =>
+                gateClient`select pg_advisory_unlock(${firstKey},${secondKey})`,
               "final fence gate release",
             );
           let terminalSettled = !terminalOutcome;
@@ -1996,18 +3223,19 @@ nativeSuite(
               )) !== undefined;
           if (terminalSettled) {
             await attemptCleanup(
-              rawCleanup(
-                `drop trigger if exists ${triggerName} on intelligence_research_batches`,
-              ),
+              () =>
+                rawCleanup(
+                  `drop trigger if exists ${triggerName} on intelligence_research_batches`,
+                ),
               "drop final fence trigger",
             );
             await attemptCleanup(
-              rawCleanup(`drop function if exists ${functionName}()`),
+              () => rawCleanup(`drop function if exists ${functionName}()`),
               "drop final fence function",
             );
           }
           await attemptCleanup(
-            gateClient.end({ timeout: 5 }),
+            () => gateClient.end({ timeout: 5 }),
             "final fence gate close",
           );
         }
