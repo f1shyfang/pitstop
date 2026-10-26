@@ -2,6 +2,7 @@ import "server-only";
 import { appendAudit } from "@/lib/audit";
 import { type AppTx, getDb } from "@/lib/db";
 import {
+  assertServiceCapability,
   requireServiceCapability,
   type ServiceCapability,
   serviceCapabilityForCli,
@@ -14,6 +15,7 @@ import type {
 import {
   createResearchWorker,
   type IntelligenceInvalidationConsumer,
+  type ResearchProviderPorts,
 } from "../application/research-worker";
 import {
   runWorker,
@@ -29,6 +31,11 @@ import { researchProviderConfigRevision } from "./provider-config";
 import { readCompetitorAds } from "./providers/meta-ad-library";
 import type { ProviderResult } from "./providers/shared";
 import { searchSources } from "./providers/tavily-search";
+import {
+  type ClaimedResearchExecution,
+  commitResearchTerminal,
+  expireResearchTerminal,
+} from "./research-terminal";
 
 const repository = new IntelligenceRepository(async () => {
   throw new Error("worker_requires_trusted_service_transaction");
@@ -76,6 +83,44 @@ function audit(
   });
 }
 
+function claimedExecution(
+  workspaceId: string,
+  claim: {
+    id: string;
+    requested_by: string;
+    provider: string;
+    type: string;
+    reservationId: string | null;
+    attempt: number;
+    fencingToken: string;
+  },
+): ClaimedResearchExecution | null {
+  if (!claim.reservationId) return null;
+  return {
+    workspaceId,
+    jobId: claim.id,
+    requestedBy: claim.requested_by,
+    provider: claim.provider,
+    type: claim.type as ResearchType,
+    reservationId: claim.reservationId,
+    attempt: claim.attempt,
+    fencingToken: claim.fencingToken,
+  };
+}
+
+export async function commitDiscoveredResearch(input: {
+  discover: () => ReturnType<ResearchProviderPorts["discover"]>;
+  commitUnknown: (
+    output: Awaited<ReturnType<ResearchProviderPorts["discover"]>>,
+  ) => Promise<boolean>;
+}): Promise<boolean> {
+  const output = await input.discover();
+  // A provider reference is not durable metering proof. Keep all current
+  // orchestration output settlement-unknown until a separate proof contract is
+  // admitted; the existing capture port remains independent and unchanged.
+  return input.commitUnknown(output);
+}
+
 export async function runIntelligenceWorker(
   request: Request,
   input: WorkerRequest,
@@ -93,16 +138,36 @@ export async function runIntelligenceWorkerFromCli(
   );
 }
 
+/** Narrow internal seam for deterministic runtime tests with real transactions. */
+export function runIntelligenceWorkerWithCapabilityForTests(
+  capability: ServiceCapability,
+  input: WorkerRequest,
+  overrides: {
+    billing: IntelligenceBillingPort;
+    schedulerEnabled: boolean;
+    providerPorts: ResearchProviderPorts;
+  },
+): Promise<WorkerResult> {
+  return runWithCapability(capability, input, overrides);
+}
+
 function runWithCapability(
   capability: ServiceCapability,
   input: WorkerRequest,
+  overrides?: {
+    billing?: IntelligenceBillingPort;
+    schedulerEnabled?: boolean;
+    providerPorts?: ResearchProviderPorts;
+  },
 ): Promise<WorkerResult> {
+  assertServiceCapability(capability, "intelligence.jobs.run");
   return runWorker(
     {
       async runAuthorized(options) {
-        const billing = getBillingPort();
+        const billing = overrides?.billing ?? getBillingPort();
         const consumer = getPrivacyConsumer();
         const schedulerEnabled =
+          overrides?.schedulerEnabled ??
           process.env.INTELLIGENCE_RUNNER_ENABLED === "true";
         const outbox = await getDb().transaction((tx) =>
           repository.pendingInvalidations(
@@ -120,7 +185,7 @@ function runWithCapability(
               );
             },
           },
-          providerPorts: {
+          providerPorts: overrides?.providerPorts ?? {
             async discover(input) {
               let results: Array<{
                 result: ProviderResult;
@@ -245,6 +310,29 @@ function runWithCapability(
         );
         for (const candidate of expired) {
           if (options.signal.aborted || Date.now() >= options.deadline) break;
+          if (candidate.state === "running") {
+            if (!candidate.billing_reference || !candidate.fencing_token)
+              continue;
+            await getDb().transaction(async (tx) => {
+              await expireResearchTerminal({
+                capability,
+                tx: tx as unknown as AppTxExecutor,
+                repository,
+                execution: {
+                  workspaceId: candidate.workspace_id,
+                  jobId: candidate.id,
+                  requestedBy: candidate.requested_by,
+                  provider: candidate.provider,
+                  type: candidate.type as ResearchType,
+                  reservationId: candidate.billing_reference as string,
+                  attempt: candidate.attempt,
+                  fencingToken: candidate.fencing_token as string,
+                },
+                audit,
+              });
+            });
+            continue;
+          }
           try {
             await withServiceWorkspaceMutation(
               capability,
@@ -316,77 +404,53 @@ function runWithCapability(
           );
           if (!claim) continue;
           jobsClaimed++;
+          const execution = claimedExecution(candidate.workspace_id, claim);
+          if (!execution) {
+            // The claim cannot be terminalized safely without its persisted reservation identity.
+            continue;
+          }
           try {
-            const { results, verifiedUsageReferences } =
-              await lifecycle.discover({
-                type: claim.type,
-                query: claim.query,
-                competitors: claim.competitors,
-                signal: options.signal,
-              });
-            if (
-              verifiedUsageReferences.length !== results.length ||
-              verifiedUsageReferences.some((value) => value.length > 256)
-            )
-              throw new IntelligenceError(
-                "unavailable",
-                "verified_usage_unavailable",
-              );
-            const committed = await withServiceWorkspaceMutation(
-              capability,
-              {
-                workspaceId: candidate.workspace_id,
-                initiatorUserId: candidate.requested_by,
-              },
-              "owner",
-              async (tx, context) => {
-                if (!claim.reservationId)
-                  throw new IntelligenceError(
-                    "unavailable",
-                    "billing_reservation_missing",
-                  );
-                return lifecycle.captureAndCommit({
-                  tx: tx as unknown as AppTxExecutor,
-                  reservationId: claim.reservationId,
-                  usageReferences: verifiedUsageReferences,
-                  isCommitted: (saved) => saved.committed,
-                  commit: async () => {
-                    const saved = await repository.finishResearchJob(
-                      tx as unknown as AppTxExecutor,
-                      {
-                        workspaceId: context.workspaceId,
-                        jobId: claim.id,
-                        type: claim.type,
-                        fencingToken: claim.fencingToken,
-                        results,
-                        digestSecret:
-                          process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY ?? "",
-                        billingState: "settled",
-                        currentConfigRevision: researchProviderConfigRevision(
+            const committed = await commitDiscoveredResearch({
+              discover: () =>
+                lifecycle.discover({
+                  type: claim.type,
+                  query: claim.query,
+                  competitors: claim.competitors,
+                  signal: options.signal,
+                }),
+              async commitUnknown({ results }) {
+                return lifecycle.commitWithUnknownSettlement(async () => {
+                  const terminalized = await getDb().transaction((tx) =>
+                    commitResearchTerminal({
+                      capability,
+                      tx: tx as unknown as AppTxExecutor,
+                      repository,
+                      execution,
+                      currentConfigRevision: () =>
+                        researchProviderConfigRevision(
                           claim.type as ResearchType,
                         ),
-                      },
+                      results,
+                      digestSecret:
+                        process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY ?? "",
+                      audit,
+                    }),
+                  );
+                  if (!terminalized.committed)
+                    await getDb().transaction((tx) =>
+                      expireResearchTerminal({
+                        capability,
+                        tx: tx as unknown as AppTxExecutor,
+                        repository,
+                        execution,
+                        audit,
+                      }),
                     );
-                    if (saved.committed && saved.outcome)
-                      await audit(
-                        tx as unknown as AppTxExecutor,
-                        context.workspaceId,
-                        claim.id,
-                        saved.outcome,
-                      );
-                    else if (saved.cancelled)
-                      await audit(
-                        tx as unknown as AppTxExecutor,
-                        context.workspaceId,
-                        claim.id,
-                        "cancelled",
-                      );
-                    return saved;
-                  },
+                  return terminalized.committed;
                 });
               },
-            );
-            if (committed.committed) jobsFinished++;
+            });
+            if (committed) jobsFinished++;
           } catch (error) {
             const safeReason =
               error instanceof IntelligenceError &&
@@ -404,44 +468,31 @@ function runWithCapability(
               ].includes(error.reason)
                 ? error.reason
                 : "provider_error";
-            await withServiceWorkspaceMutation(
-              capability,
-              {
-                workspaceId: candidate.workspace_id,
-                initiatorUserId: candidate.requested_by,
-              },
-              "owner",
-              async (tx, context) => {
-                if (!claim.reservationId)
-                  throw new IntelligenceError(
-                    "unavailable",
-                    "billing_reservation_missing",
-                  );
-                await lifecycle.reconcileFailure({
-                  tx: tx as unknown as AppTxExecutor,
-                  reservationId: claim.reservationId,
-                  markFailed: async (billingState) => {
-                    const failed = await repository.failResearchJob(
-                      tx as unknown as AppTxExecutor,
-                      {
-                        workspaceId: context.workspaceId,
-                        jobId: claim.id,
-                        fencingToken: claim.fencingToken,
-                        reason: safeReason,
-                        billingState,
-                      },
-                    );
-                    if (failed)
-                      await audit(
-                        tx as unknown as AppTxExecutor,
-                        context.workspaceId,
-                        claim.id,
-                        "failed",
-                      );
-                  },
-                });
-              },
+            const terminalized = await getDb().transaction((tx) =>
+              commitResearchTerminal({
+                capability,
+                tx: tx as unknown as AppTxExecutor,
+                repository,
+                execution,
+                currentConfigRevision: () =>
+                  researchProviderConfigRevision(claim.type as ResearchType),
+                failureReason: safeReason,
+                digestSecret:
+                  process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY ?? "",
+                audit,
+              }),
             );
+            if (terminalized.committed) jobsFinished++;
+            else
+              await getDb().transaction((tx) =>
+                expireResearchTerminal({
+                  capability,
+                  tx: tx as unknown as AppTxExecutor,
+                  repository,
+                  execution,
+                  audit,
+                }),
+              );
           }
         }
         const remaining = await getDb().transaction((tx) =>

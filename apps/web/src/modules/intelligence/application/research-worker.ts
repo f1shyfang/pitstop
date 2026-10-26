@@ -76,6 +76,13 @@ export function createResearchWorker<TEvent extends InvalidationEvent>(input: {
       return result;
     },
 
+    /** Persist valid observations while leaving settlement explicitly unknown. */
+    async commitWithUnknownSettlement<T>(commit: () => Promise<T>): Promise<T> {
+      // Unknown settlement is deliberately never inferred as free, settled, or
+      // safe to release. This port performs no Billing operation.
+      return commit();
+    },
+
     async reconcileFailure<T>(args: {
       tx: AppTxExecutor;
       reservationId: string;
