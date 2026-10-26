@@ -958,6 +958,23 @@ if (!optedIn) {
         phaseStarted,
         phaseBudget,
       );
+      const digestIdentityRows = await run(
+        `SELECT p.oid::text AS object_oid,
+                'pg_proc'::regclass::text AS object_class,
+                n.nspname AS object_schema, p.proname AS object_name,
+                identified.type AS object_type,
+                identified.identity AS object_identity,
+                pg_get_function_identity_arguments(p.oid) AS identity_arguments
+           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+           CROSS JOIN LATERAL pg_identify_object(
+             'pg_proc'::regclass, p.oid, 0
+           ) AS identified(type, schema, name, identity)
+          WHERE p.oid = 'public.digest(bytea,text)'::regprocedure::oid`,
+        [],
+        "digest-routine-identity-control",
+        phaseStarted,
+        phaseBudget,
+      );
       const collectedMembers = inventory.sections.extensionMembership
         .filter(
           (row) =>
@@ -995,6 +1012,63 @@ if (!optedIn) {
         collectedMembers.length > 0,
         "real extension membership closure is nonempty",
       );
+      assert(
+        digestIdentityRows.length === 1,
+        "exact public.digest(bytea,text) regprocedure resolves to one routine",
+      );
+      const digestIdentity = digestIdentityRows[0];
+      assert(
+        digestIdentity !== undefined,
+        "digest identity control returns a row",
+      );
+      const digestMemberRows = inventory.sections.extensionMembership.filter(
+        (member) =>
+          member.extension_name === "pgcrypto" &&
+          member.object_oid === digestIdentity.object_oid,
+      );
+      assert(
+        digestMemberRows.length === 1,
+        "exact digest routine OID has one captured pgcrypto membership",
+      );
+      const digestMember = digestMemberRows[0];
+      assert(
+        digestMember !== undefined,
+        "exact digest membership row is captured",
+      );
+      assert(
+        digestMember.object_oid === digestIdentity.object_oid &&
+          digestMember.object_class === digestIdentity.object_class &&
+          digestIdentity.object_class === "pg_proc" &&
+          digestMember.object_schema === digestIdentity.object_schema &&
+          digestIdentity.object_schema === "public" &&
+          digestMember.object_name === digestIdentity.object_name &&
+          digestIdentity.object_name === "digest" &&
+          digestMember.object_identity === digestIdentity.object_identity &&
+          digestMember.object_type === digestIdentity.object_type,
+        "captured digest member matches independent OID, class, schema, name and raw identity",
+      );
+      const digestRoutineRows = inventory.sections.routines.filter(
+        (routine) => routine.routine_oid === digestIdentity.object_oid,
+      );
+      assert(
+        digestRoutineRows.length === 1,
+        "exact digest routine OID has one captured routine row",
+      );
+      const digestRoutine = digestRoutineRows[0];
+      assert(
+        digestRoutine !== undefined,
+        "exact digest routine row is captured",
+      );
+      assert(
+        digestRoutine.schema === digestIdentity.object_schema &&
+          digestRoutine.name === digestIdentity.object_name &&
+          digestRoutine.identity_arguments ===
+            digestIdentity.identity_arguments &&
+          digestIdentity.object_schema === "public" &&
+          digestIdentity.object_name === "digest" &&
+          digestIdentity.identity_arguments === "bytea, text",
+        "captured digest routine has the exact independently queried signature",
+      );
       for (const row of collectedMembers.filter(
         (member) => member.object_class === "pg_proc",
       )) {
@@ -1005,22 +1079,11 @@ if (!optedIn) {
           `extension routine ${row.object_oid} resolves into the real routine inventory`,
         );
       }
-      assert(
-        inventory.sections.extensionMembership.some(
-          (member) =>
-            member.extension_name === "pgcrypto" &&
-            member.object_class === "pg_proc" &&
-            member.object_schema === "public" &&
-            member.object_name === "digest" &&
-            member.object_identity === "public.digest(bytea, text)",
-        ),
-        "real pgcrypto digest(bytea,text) membership is captured",
-      );
       nativeAssertions.push(
         "actual pg_depend extension membership equals independent PostgreSQL query",
         "pgcrypto and plpgsql identities, versions and schemas match root attestation",
         "all captured extension pg_proc members resolve into captured routines",
-        "real pgcrypto digest(bytea,text) membership is present",
+        "real pgcrypto digest(bytea,text) membership matches independent routine identity",
       );
     }
 
