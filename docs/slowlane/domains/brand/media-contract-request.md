@@ -134,7 +134,7 @@ Brand accepts only `{assetId, expectedAssetVersion?}` from a client attach reque
 | `demo` | Implemented: MP4 or MOV, max 100 MiB and 30 seconds in `demo_video` context. |
 | `logo`, `product_image`, `general_photo` | Implemented: JPEG/PNG/WebP, max 10 MiB with decoded dimension/pixel bounds; private proxy preview. Antivirus scanning is not provided by the published adapter. |
 | `general_footage` | Implemented: MP4 or MOV, max 50 MiB and 600 seconds. |
-| `past_ad` | Current server adapter permits MP4/MOV only, max 50 MiB and 600 seconds. Current Brand UI also offers image assets for this usage. Keep the server's narrower allowlist; ask Creative/root to decide whether images should be permitted and publish a matching policy before enabling image past-ad associations. |
+| `past_ad` | Current server adapter permits MP4/MOV only, max 50 MiB and 600 seconds. General upload UI accepts images and videos, but its current upload/list/hide flow does not implement past-ad attachment or classification. The reviewed plans delegate final usage allowlists to Creative; still-image support needs root's explicit policy decision and Creative's matching implementation. See [past-ad policy handoff](past-ad-policy-handoff.md). |
 
 Usage validation must occur in `withReadyAssociation` as well as upload processing. A ready asset that is not allowed for the requested usage is rejected. Brand's manual classification command uses the same policy and cannot be used to bypass probing or usage restrictions.
 
@@ -143,7 +143,7 @@ Usage validation must occur in `withReadyAssociation` as well as upload processi
 Remaining integration evidence and decisions:
 
 - Run the new bound Brand-Creative route integration test on native PostgreSQL; current PGlite evidence is 9/9.
-- Resolve the `past_ad` image-vs-video policy mismatch between UI and server.
+- Ratify the `past_ad` MIME-family policy and complete the Creative-owned association/classification/detach UI; the current general image/video upload UI alone does not establish image past-ad support.
 - Wire and verify configured upload/storage providers. Brand tests seed Creative-ready fixtures directly and do not claim bytes were uploaded.
 - Preserve the Creative lock/revocation native test and the Brand's non-disclosing 404 mapping for stale, revoked, foreign, or otherwise unavailable assets.
 

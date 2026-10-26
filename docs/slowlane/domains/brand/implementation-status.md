@@ -29,7 +29,7 @@ Root reports native PostgreSQL 18.6 verification of the pre-Creative-binding bac
 
 - Native PostgreSQL integration of the new real-Creative bound route test is pending. Its PGlite run passed 9/9, including photo attach/readiness, foreign-asset rollback, revoked-asset denial, pronunciation audio confirmation and revocation, stale-version suppression, and empty context reads with storage credentials removed.
 - Creative upload routes/storage credentials are still not part of the Brand test path; media tests seed explicitly ready Creative rows. No file bytes or provider success are fabricated.
-- Creative's current Brand server policy accepts `past_ad` videos only, while the current Brand UI accepts image and video assets for `past_ad`. Keep server policy fail-closed; ask Creative/root to confirm whether `past_ad` should permit images and publish matching usage constraints before enabling that path.
+- Creative's current Brand server policy accepts `past_ad` videos only. General upload UI accepts images and videos but does not yet implement Brand past-ad attachment/classification; reviewed plans delegate final allowlists to Creative. Root must ratify the usage policy and coordinate Creative's owned association UI. The [policy handoff](past-ad-policy-handoff.md) specifies separate measured-family constraints, same-AppTx lock requirements and root's native test queue.
 - Root's final combined migration/application verification remains open. The published native concurrency cases have passed as reported above; local PGlite evidence alone is not used to establish that result.
 - The configured scheduler or CLI invocation for the authenticated Brand refresh runner still needs operational wiring.
 
