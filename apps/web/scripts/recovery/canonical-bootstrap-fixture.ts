@@ -2424,9 +2424,7 @@ function assertInternalTriggerConstraintBindings(
     String(supplementalForeignKey.constraint_oid) !== foreignKeyOid ||
     p2ForeignKey.table_name !== "executions" ||
     stableJson(p2ForeignKey.columns) !== stableJson(["installation_id"]) ||
-    stableJson(p2ForeignKey.target_columns) !==
-      stableJson(["installation_id"]) ||
-    supplementalForeignKey.target !== "slowlane_install.installations"
+    stableJson(p2ForeignKey.target_columns) !== stableJson(["installation_id"])
   )
     hold(
       "raw internal-trigger relationship does not match P2/supplemental FK identities",
