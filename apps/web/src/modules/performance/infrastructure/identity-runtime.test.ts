@@ -19,7 +19,8 @@ describe("Performance Identity transaction binding", () => {
       workspaceId: randomUUID(),
       permissions: new Set(["performance:read", "performance:write"]),
       analyticsEntitled: true,
-      entitlementVersion: 1,
+      entitlementVersion:
+        "consumer-contract-approved@2026-01-01T00:00:00.000Z/2026-02-01T00:00:00.000Z",
       membershipVersion: 1,
       transaction: transaction as unknown as AppTx,
     };
