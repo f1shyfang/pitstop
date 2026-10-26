@@ -393,6 +393,254 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
     process.env.META_AD_LIBRARY_RIGHTS_CONFIRMED = "true";
   });
 
+  it("cancels staged provider output when workspace generation changes during provider work", async () => {
+    const fixture = await createQueuedExecution();
+    let providerStarted!: () => void;
+    let releaseProvider!: () => void;
+    const started = new Promise<void>((resolveStarted) => {
+      providerStarted = resolveStarted;
+    });
+    const waitForProvider = new Promise<void>((resolveProvider) => {
+      releaseProvider = resolveProvider;
+    });
+    const discover = vi.fn(async () => {
+      providerStarted();
+      await waitForProvider;
+      return {
+        results: [
+          {
+            result: providerResult({
+              externalId: `generation-${fixture.jobId}`,
+            }),
+            target: { id: fixture.competitorId, version: 1 },
+          },
+        ],
+        verifiedUsageReferences: [],
+      };
+    });
+    const { result, billing } = runWorker({ discover });
+    await started;
+    await db.execute(sql`
+      update intelligence_workspace_state
+      set generation=generation+1,updated_at=clock_timestamp()
+      where workspace_id=${fixture.workspaceId}
+    `);
+    releaseProvider();
+    await result;
+    expect(await researchJob(fixture.jobId)).toMatchObject({
+      state: "cancelled",
+      safe_reason: "inputs_changed",
+      billing_state: "unknown",
+    });
+    expect(await batchCount(fixture.jobId)).toBe(0);
+    expect(await observationCount(fixture.jobId)).toBe(0);
+    expect(await auditOutcomes(fixture.jobId)).toEqual([
+      {
+        action: "intelligence.research.cancelled",
+        metadata: { outcome: "cancelled" },
+      },
+    ]);
+    expect(billing.capture).not.toHaveBeenCalled();
+    expect(billing.release).not.toHaveBeenCalled();
+    expect(billing.reconcile).not.toHaveBeenCalled();
+  });
+
+  it("cancels staged provider output when evidence is redacted during provider work", async () => {
+    const fixture = await createQueuedExecution();
+    const evidenceId = randomUUID();
+    await db.execute(sql`
+      insert into intelligence_evidence(workspace_id,id,kind,origin)
+      values(${fixture.workspaceId},${evidenceId},'trend_source','manual')
+    `);
+    let providerStarted!: () => void;
+    let releaseProvider!: () => void;
+    const started = new Promise<void>((resolveStarted) => {
+      providerStarted = resolveStarted;
+    });
+    const waitForProvider = new Promise<void>((resolveProvider) => {
+      releaseProvider = resolveProvider;
+    });
+    const discover = vi.fn(async () => {
+      providerStarted();
+      await waitForProvider;
+      return {
+        results: [
+          {
+            result: providerResult({ externalId: `redacted-${fixture.jobId}` }),
+            target: { id: fixture.competitorId, version: 1 },
+          },
+        ],
+        verifiedUsageReferences: [],
+      };
+    });
+    const { result, billing } = runWorker({ discover });
+    await started;
+    await db.transaction((tx) =>
+      repository.scrubEvidence(tx as never, fixture.workspaceId, evidenceId),
+    );
+    releaseProvider();
+    await result;
+    expect(await researchJob(fixture.jobId)).toMatchObject({
+      state: "cancelled",
+      safe_reason: "inputs_changed",
+      billing_state: "unknown",
+    });
+    expect(await batchCount(fixture.jobId)).toBe(0);
+    expect(await observationCount(fixture.jobId)).toBe(0);
+    expect(await auditOutcomes(fixture.jobId)).toEqual([
+      {
+        action: "intelligence.research.cancelled",
+        metadata: { outcome: "cancelled" },
+      },
+    ]);
+    expect(billing.capture).not.toHaveBeenCalled();
+    expect(billing.release).not.toHaveBeenCalled();
+    expect(billing.reconcile).not.toHaveBeenCalled();
+  });
+
+  it("cancels staged provider output when its competitor input is archived during provider work", async () => {
+    const fixture = await createQueuedExecution();
+    let providerStarted!: () => void;
+    let releaseProvider!: () => void;
+    const started = new Promise<void>((resolveStarted) => {
+      providerStarted = resolveStarted;
+    });
+    const waitForProvider = new Promise<void>((resolveProvider) => {
+      releaseProvider = resolveProvider;
+    });
+    const discover = vi.fn(async () => {
+      providerStarted();
+      await waitForProvider;
+      return {
+        results: [
+          {
+            result: providerResult({ externalId: `archived-${fixture.jobId}` }),
+            target: { id: fixture.competitorId, version: 1 },
+          },
+        ],
+        verifiedUsageReferences: [],
+      };
+    });
+    const { result, billing } = runWorker({ discover });
+    await started;
+    await db.execute(sql`
+      update intelligence_competitors
+      set archived_at=clock_timestamp(),version=version+1,updated_at=clock_timestamp()
+      where workspace_id=${fixture.workspaceId} and id=${fixture.competitorId}
+    `);
+    releaseProvider();
+    await result;
+    expect(await researchJob(fixture.jobId)).toMatchObject({
+      state: "cancelled",
+      safe_reason: "inputs_changed",
+      billing_state: "unknown",
+    });
+    expect(await batchCount(fixture.jobId)).toBe(0);
+    expect(await observationCount(fixture.jobId)).toBe(0);
+    expect(await auditOutcomes(fixture.jobId)).toEqual([
+      {
+        action: "intelligence.research.cancelled",
+        metadata: { outcome: "cancelled" },
+      },
+    ]);
+    expect(billing.capture).not.toHaveBeenCalled();
+    expect(billing.release).not.toHaveBeenCalled();
+    expect(billing.reconcile).not.toHaveBeenCalled();
+  });
+
+  it("rolls back staged content when the success audit insert fails", async () => {
+    const fixture = await createQueuedExecution();
+    const triggerSuffix = randomUUID().replaceAll("-", "");
+    const triggerName = `fail_research_audit_${triggerSuffix}`;
+    const functionName = `${triggerName}_fn`;
+    await client.exec(`
+      CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'controlled audit insert failure'; END; $$;
+      CREATE TRIGGER ${triggerName} BEFORE INSERT ON identity_audit_events
+      FOR EACH ROW EXECUTE FUNCTION ${functionName}();
+    `);
+    try {
+      const discover = vi.fn(async () => ({
+        results: [
+          {
+            result: providerResult({
+              externalId: `audit-failure-${fixture.jobId}`,
+            }),
+            target: { id: fixture.competitorId, version: 1 },
+          },
+        ],
+        verifiedUsageReferences: [],
+      }));
+      const { result, billing } = runWorker({ discover });
+      await expect(result).rejects.toThrow();
+      expect(await researchJob(fixture.jobId)).toMatchObject({
+        state: "running",
+        billing_state: "reserved",
+      });
+      expect(await batchCount(fixture.jobId)).toBe(0);
+      expect(await observationCount(fixture.jobId)).toBe(0);
+      expect(await auditOutcomes(fixture.jobId)).toEqual([]);
+      expect(billing.capture).not.toHaveBeenCalled();
+      expect(billing.release).not.toHaveBeenCalled();
+      expect(billing.reconcile).not.toHaveBeenCalled();
+    } finally {
+      await client.exec(
+        `DROP TRIGGER ${triggerName} ON identity_audit_events; DROP FUNCTION ${functionName}();`,
+      );
+    }
+  });
+
+  it("rolls back inserted evidence and observations when the final job fence is lost", async () => {
+    const fixture = await createQueuedExecution();
+    const triggerSuffix = randomUUID().replaceAll("-", "");
+    const triggerName = `lose_research_fence_${triggerSuffix}`;
+    const functionName = `${triggerName}_fn`;
+    await client.exec(`
+      CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.state='succeeded' THEN RETURN NULL; END IF;
+        RETURN NEW;
+      END; $$;
+      CREATE TRIGGER ${triggerName} BEFORE UPDATE ON intelligence_research_jobs
+      FOR EACH ROW EXECUTE FUNCTION ${functionName}();
+    `);
+    try {
+      const discover = vi.fn(async () => ({
+        results: [
+          {
+            result: providerResult({
+              externalId: `fence-loss-${fixture.jobId}`,
+            }),
+            target: { id: fixture.competitorId, version: 1 },
+          },
+        ],
+        verifiedUsageReferences: [],
+      }));
+      const { result, billing } = runWorker({ discover });
+      await result;
+      expect(await researchJob(fixture.jobId)).toMatchObject({
+        state: "failed",
+        safe_reason: "provider_error",
+        billing_state: "unknown",
+      });
+      expect(await batchCount(fixture.jobId)).toBe(0);
+      expect(await observationCount(fixture.jobId)).toBe(0);
+      expect(await auditOutcomes(fixture.jobId)).toEqual([
+        {
+          action: "intelligence.research.failed",
+          metadata: { outcome: "failed" },
+        },
+      ]);
+      expect(billing.capture).not.toHaveBeenCalled();
+      expect(billing.release).not.toHaveBeenCalled();
+      expect(billing.reconcile).not.toHaveBeenCalled();
+    } finally {
+      await client.exec(
+        `DROP TRIGGER ${triggerName} ON intelligence_research_jobs; DROP FUNCTION ${functionName}();`,
+      );
+    }
+  });
+
   it("terminalizes a lease that expires during provider work without retry or settlement", async () => {
     const fixture = await createQueuedExecution();
     let providerStarted!: () => void;
