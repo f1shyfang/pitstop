@@ -400,7 +400,36 @@ describe.skipIf(!connectionString)(
       expect(memberData).not.toHaveProperty("financialHold");
     });
 
-    it("serializes simultaneous first-owner requests across two workspaces and on the same workspace", async () => {
+    it("serializes first-owner requests that start together on one unbootstrapped workspace", async () => {
+      const owner = await seedUser();
+      const workspace = await seedWorkspace(owner.id);
+      expect(await ownerCounts(owner.id)).toEqual({
+        accounts: 0,
+        links: 0,
+        audits: 0,
+      });
+      setActor(owner.clerkId);
+      const initial = await runWorkspaceWaiterRace(workspace, 2, () =>
+        withDefaultApp(async ({ summaryRoute }) =>
+          Promise.all([
+            getSummary(summaryRoute, workspace),
+            getSummary(summaryRoute, workspace),
+          ]),
+        ),
+      );
+      expect(initial.map((response) => response.status)).toEqual([200, 200]);
+      const initialBodies = await Promise.all(initial.map(body));
+      expect(
+        initialBodies.map((result) => result.data?.availability?.state),
+      ).toEqual(["configured", "configured"]);
+      expect(await ownerCounts(owner.id)).toEqual({
+        accounts: 1,
+        links: 1,
+        audits: 2,
+      });
+    });
+
+    it("serializes simultaneous first-owner requests for different workspaces on the owner's advisory lock", async () => {
       const owner = await seedUser();
       const firstWorkspace = await seedWorkspace(owner.id);
       const secondWorkspace = await seedWorkspace(owner.id);
@@ -410,11 +439,13 @@ describe.skipIf(!connectionString)(
         audits: 0,
       });
       setActor(owner.clerkId);
-      const initial = await withDefaultApp(async ({ summaryRoute }) =>
-        Promise.all([
-          getSummary(summaryRoute, firstWorkspace),
-          getSummary(summaryRoute, secondWorkspace),
-        ]),
+      const initial = await runOwnerAdvisoryWaiterRace(owner.id, 2, () =>
+        withDefaultApp(async ({ summaryRoute }) =>
+          Promise.all([
+            getSummary(summaryRoute, firstWorkspace),
+            getSummary(summaryRoute, secondWorkspace),
+          ]),
+        ),
       );
       expect(initial.map((response) => response.status)).toEqual([200, 200]);
       const initialBodies = await Promise.all(initial.map(body));
@@ -430,28 +461,36 @@ describe.skipIf(!connectionString)(
         links: 1,
         audits: 2,
       });
+    });
 
-      const linkedWorkspace =
-        initialBodies[0].data?.availability?.state === "configured"
-          ? firstWorkspace
-          : secondWorkspace;
-      const repeated = await withDefaultApp(async ({ summaryRoute }) =>
-        Promise.all([
-          getSummary(summaryRoute, linkedWorkspace),
-          getSummary(summaryRoute, linkedWorkspace),
-        ]),
+    it("returns concurrent safe unconfigured summaries for an already-linked owner's other workspace without side effects", async () => {
+      const owner = await seedUser();
+      const firstWorkspace = await seedWorkspace(owner.id);
+      const secondWorkspace = await seedWorkspace(owner.id);
+      setActor(owner.clerkId);
+      const configured = await withDefaultApp(({ summaryRoute }) =>
+        getSummary(summaryRoute, firstWorkspace),
       );
-      expect(repeated.map((response) => response.status)).toEqual([200, 200]);
-      expect(
-        (await Promise.all(repeated.map(body))).every(
-          (result) => result.data?.availability?.state === "configured",
-        ),
-      ).toBe(true);
-      expect(await ownerCounts(owner.id)).toEqual({
-        accounts: 1,
-        links: 1,
-        audits: 2,
+      expect(configured.status).toBe(200);
+      expect((await body(configured)).data?.availability).toEqual({
+        state: "configured",
       });
+      const before = await counts();
+      const initialOwnerCounts = await ownerCounts(owner.id);
+
+      const responses = await runWorkspaceWaiterRace(secondWorkspace, 2, () =>
+        withDefaultApp(async ({ summaryRoute }) =>
+          Promise.all([
+            getSummary(summaryRoute, secondWorkspace),
+            getSummary(summaryRoute, secondWorkspace),
+          ]),
+        ),
+      );
+      expect(responses.map((response) => response.status)).toEqual([200, 200]);
+      for (const result of await Promise.all(responses.map(body)))
+        expectUnconfigured(requiredData(result));
+      expect(await counts()).toEqual(before);
+      expect(await ownerCounts(owner.id)).toEqual(initialOwnerCounts);
     });
 
     it("returns the same safe unconfigured summary to owners and members without creating links", async () => {
@@ -593,7 +632,7 @@ describe.skipIf(!connectionString)(
       let released = false;
       try {
         const pending = pendingRequest();
-        await waitForSummaryLockWait();
+        await waitForSummaryLockWait(1);
         hold.resolve(undefined);
         released = true;
         await transaction;
@@ -604,21 +643,108 @@ describe.skipIf(!connectionString)(
       }
     }
 
-    async function waitForSummaryLockWait() {
+    async function runWorkspaceWaiterRace<T>(
+      workspace: string,
+      expectedWaiters: number,
+      pendingRequest: () => Promise<T>,
+    ): Promise<T> {
+      const locked = deferred<void>();
+      const hold = deferred<void>();
+      const transaction = holder.begin(async (tx) => {
+        await tx`select id from identity_workspaces where id=${workspace} for update`;
+        locked.resolve(undefined);
+        await hold.promise;
+      });
+      await locked.promise;
+      let released = false;
+      try {
+        const pending = pendingRequest();
+        await waitForSummaryLockWait(expectedWaiters);
+        hold.resolve(undefined);
+        released = true;
+        await transaction;
+        return await pending;
+      } finally {
+        if (!released) hold.resolve(undefined);
+        await transaction;
+      }
+    }
+
+    async function runOwnerAdvisoryWaiterRace<T>(
+      ownerId: string,
+      expectedWaiters: number,
+      pendingRequest: () => Promise<T>,
+    ): Promise<T> {
+      const locked = deferred<number>();
+      const hold = deferred<void>();
+      const transaction = holder.begin(async (tx) => {
+        await tx`select pg_advisory_xact_lock(hashtext(${ownerId}))`;
+        const [backend] = await tx`select pg_backend_pid()::int as pid`;
+        locked.resolve(backend.pid);
+        await hold.promise;
+      });
+      const holderPid = await locked.promise;
+      let released = false;
+      try {
+        const pending = pendingRequest();
+        await waitForOwnerAdvisoryLockWait(holderPid, expectedWaiters);
+        hold.resolve(undefined);
+        released = true;
+        await transaction;
+        return await pending;
+      } finally {
+        if (!released) hold.resolve(undefined);
+        await transaction;
+      }
+    }
+
+    async function waitForSummaryLockWait(expectedWaiters: number) {
       const deadline = Date.now() + 5_000;
       while (Date.now() < deadline) {
         const waiters = await observer`
-          select wait_event_type, wait_event, state
-          from pg_stat_activity
-          where application_name=${appName}
+          select distinct a.pid
+          from pg_stat_activity a
+          where a.application_name=${appName}
             and datname=current_database()
-            and wait_event_type='Lock'
+            and a.wait_event_type='Lock'
+            and a.query ilike '%identity_workspaces%for update%'
         `;
-        if (waiters.length > 0) return;
+        if (waiters.length >= expectedWaiters) return;
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
       throw new Error(
-        "Summary request did not enter a PostgreSQL row-lock wait.",
+        `Expected ${expectedWaiters} summary requests to wait on the PostgreSQL workspace row lock.`,
+      );
+    }
+
+    async function waitForOwnerAdvisoryLockWait(
+      holderPid: number,
+      expectedWaiters: number,
+    ) {
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline) {
+        const waiters = await observer`
+          select distinct waiter.pid
+          from pg_stat_activity waiter
+          join pg_locks waiting_lock on waiting_lock.pid=waiter.pid
+            and waiting_lock.locktype='advisory' and not waiting_lock.granted
+          join pg_locks held_lock on held_lock.locktype=waiting_lock.locktype
+            and held_lock.database=waiting_lock.database
+            and held_lock.classid=waiting_lock.classid
+            and held_lock.objid=waiting_lock.objid
+            and held_lock.objsubid=waiting_lock.objsubid
+            and held_lock.granted and held_lock.pid=${holderPid}
+          where waiter.application_name=${appName}
+            and waiter.datname=current_database()
+            and waiter.wait_event_type='Lock'
+            and waiter.wait_event='advisory'
+            and waiter.query ilike '%pg_advisory_xact_lock%'
+        `;
+        if (waiters.length >= expectedWaiters) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error(
+        `Expected ${expectedWaiters} requests to wait on the owner's held advisory lock.`,
       );
     }
 
@@ -631,7 +757,113 @@ describe.skipIf(!connectionString)(
         getSummary(summaryRoute, firstWorkspace),
       );
       expect(configured.status).toBe(200);
-      const before = await counts();
+
+      const validMutation = (kind: string, bodyValue: unknown) =>
+        new Request(
+          `https://app.test/api/billing/workspaces/${secondWorkspace}/${kind}`,
+          {
+            method: "POST",
+            headers: {
+              origin: "https://app.test",
+              "sec-fetch-site": "same-origin",
+              "content-type": "application/json",
+              "idempotency-key": `summary-test:${randomUUID()}`,
+            },
+            body: JSON.stringify(bodyValue),
+          },
+        );
+
+      const [funding] = await db`
+        select account_id from billing_workspace_links
+        where workspace_id=${firstWorkspace} and state='active'
+      `;
+      const [linkedFixture] = await db`
+        insert into billing_workspace_links(account_id,workspace_id,ownership_version,state)
+        values(${funding.account_id},${secondWorkspace},${owner.id},'active')
+        returning id
+      `;
+      const catalogVersion = `summary-quote-${randomUUID()}`;
+      const catalogSnapshot = {
+        features: { generation_static: true },
+        generationActions: {
+          "creative.static": {
+            feature: "generation_static",
+            units: "17",
+            inputSchema: {
+              type: "object",
+              properties: {
+                prompt: { type: "string", minLength: 1, maxLength: 1000 },
+              },
+              required: ["prompt"],
+              additionalProperties: false,
+            },
+            outputPolicy: { mode: "fixed", outputCount: 1 },
+          },
+        },
+      };
+      await db`
+        insert into billing_catalog_versions(
+          version,snapshot,source_hash,approved_by,approved_at,enabled_at
+        ) values(
+          ${catalogVersion},
+          ${db.json(catalogSnapshot)}::jsonb,
+          'summary-quote-approved-fixture','native-test',now(),now()
+        )
+      `;
+      await db`
+        insert into billing_subscriptions(
+          account_id,provider,status,catalog_version,plan_key,
+          paid_period_start,paid_period_end
+        ) values(
+          ${funding.account_id},'native-test','active',${catalogVersion},'summary-test',
+          now()-interval '1 day',now()+interval '30 days'
+        )
+      `;
+      await db`
+        insert into billing_credit_lots(
+          account_id,origin_kind,origin_key,grant_period,units,available
+        ) values(
+          ${funding.account_id},'plan',${`summary-test:${randomUUID()}`},
+          'summary-test-period',17,17
+        )
+      `;
+      const input = { prompt: "A valid issued quote fixture" };
+      const pricingFixture = await db`
+        select s.status,s.catalog_version,jsonb_typeof(c.snapshot) as snapshot_type,
+          c.snapshot,c.approved_by,c.enabled_at
+        from billing_subscriptions s join billing_catalog_versions c
+          on c.version=s.catalog_version where s.account_id=${funding.account_id}
+      `;
+      expect(pricingFixture).toHaveLength(1);
+      expect(pricingFixture[0]).toMatchObject({
+        status: "active",
+        catalog_version: catalogVersion,
+        snapshot_type: "object",
+        snapshot: catalogSnapshot,
+        approved_by: "native-test",
+      });
+      const issued = await withDefaultApp(({ mutateBilling }) =>
+        mutateBilling(
+          validMutation("quotes", { action: "creative.static", input }),
+          secondWorkspace,
+          "quote",
+        ),
+      );
+      const issuedBody = await body(issued);
+      expect(issued.status, JSON.stringify(issuedBody)).toBe(200);
+      expect(issuedBody.data).toMatchObject({
+        quoteId: expect.stringMatching(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+        ),
+        action: "creative.static",
+        units: "17",
+      });
+      const quoteId = String(issuedBody.data?.quoteId);
+      await db`
+        update billing_workspace_links set state='inactive'
+        where id=${linkedFixture.id} and workspace_id=${secondWorkspace}
+      `;
+      const beforeUnlinkedReservation = await counts();
 
       const readFailures = await withDefaultApp(({ readBilling }) =>
         Promise.all(
@@ -653,20 +885,6 @@ describe.skipIf(!connectionString)(
         "CONFIGURATION_UNAVAILABLE",
       ]);
 
-      const validMutation = (kind: string, bodyValue: unknown) =>
-        new Request(
-          `https://app.test/api/billing/workspaces/${secondWorkspace}/${kind}`,
-          {
-            method: "POST",
-            headers: {
-              origin: "https://app.test",
-              "sec-fetch-site": "same-origin",
-              "content-type": "application/json",
-              "idempotency-key": `summary-test:${randomUUID()}`,
-            },
-            body: JSON.stringify(bodyValue),
-          },
-        );
       const mutationFailures = await withDefaultApp(({ mutateBilling }) =>
         Promise.all([
           mutateBilling(
@@ -676,9 +894,9 @@ describe.skipIf(!connectionString)(
           ),
           mutateBilling(
             validMutation("reservations", {
-              quoteId: randomUUID(),
+              quoteId,
               action: "creative.static",
-              input: {},
+              input,
             }),
             secondWorkspace,
             "reservation",
@@ -704,16 +922,7 @@ describe.skipIf(!connectionString)(
       expect(mutationFailures.map((response) => response.status)).toEqual([
         503, 503, 503, 503,
       ]);
-      expect((await counts()).accounts).toBe(before.accounts);
-      expect((await counts()).links).toBe(before.links);
-      expect((await counts()).audits).toBe(before.audits);
-      expect((await counts()).quotes).toBe(before.quotes);
-      expect((await counts()).operations).toBe(before.operations);
-      expect((await counts()).checkouts).toBe(before.checkouts);
-      expect((await counts()).provider_inbox).toBe(before.provider_inbox);
-      expect((await counts()).provider_outbox).toBe(before.provider_outbox);
-      expect((await counts()).payments).toBe(before.payments);
-      expect((await counts()).feedback).toBe(before.feedback);
+      expect(await counts()).toEqual(beforeUnlinkedReservation);
 
       const [ctx] = await db`
         select w.id as "workspaceId", m.id as "membershipVersion",
@@ -740,6 +949,7 @@ describe.skipIf(!connectionString)(
           ),
         ).rejects.toMatchObject({ code: "CONFIGURATION_UNAVAILABLE" });
       });
+      expect(await counts()).toEqual(beforeUnlinkedReservation);
     });
   },
 );
