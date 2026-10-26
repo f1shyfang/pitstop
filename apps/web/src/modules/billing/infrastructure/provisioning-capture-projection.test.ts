@@ -79,6 +79,7 @@ function fixture(input?: {
   billingOutboxState?: string;
   orderRecovery?: string;
   effectSupplierEvidenceId?: string;
+  originUnit?: boolean;
 }) {
   const supplierPayload = {
     operationId: supplierOperationId,
@@ -193,7 +194,33 @@ function fixture(input?: {
         dispatch_status: "unknown",
       },
     ],
+    input?.originUnit === false
+      ? []
+      : [
+          {
+            id: "40000000-0000-4000-8000-000000000001",
+            supplier_id: "supplier-one",
+            external_unit_id: "supplier-unit-reference",
+            platform: "tiktok",
+            state: "delivered",
+            source_evidence_ref: supplierEvidenceRef,
+            origin_workspace_id: claim.workspaceId,
+            origin_order_id: claim.orderId,
+          },
+        ],
     [],
+    [
+      {
+        id: "40000000-0000-4000-8000-000000000001",
+        supplier_id: "supplier-one",
+        external_unit_id: "supplier-unit-reference",
+        platform: "tiktok",
+        state: "delivered",
+        source_evidence_ref: supplierEvidenceRef,
+        origin_workspace_id: claim.workspaceId,
+        origin_order_id: claim.orderId,
+      },
+    ],
   ];
   const selectRows: unknown[][] = [
     [
@@ -374,6 +401,24 @@ describe("readProvisioningCaptureResultOnAppTx", () => {
       state: "captured",
       supplierEvidenceProcessingStatus: "quarantined",
       preserveHold: true,
+    });
+  });
+
+  it("holds historical capture truth when the origin unit history is missing", async () => {
+    enabledCapability();
+    const { tx } = fixture({ originUnit: false });
+    const result = await readProvisioningCaptureResultOnAppTx(
+      tx,
+      serviceCapabilityForCli("provisioning.jobs.run"),
+      claim,
+    );
+
+    expect(result).toMatchObject({
+      state: "captured",
+      preserveHold: true,
+      paymentEvidenceId: "30000000-0000-4000-8000-000000000001",
+      paidMinor: "1200",
+      refundedMinor: "0",
     });
   });
 

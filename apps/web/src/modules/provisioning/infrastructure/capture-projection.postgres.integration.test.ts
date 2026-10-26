@@ -3878,6 +3878,94 @@ const native = describe.skipIf(!connectionString)(
           lease_owner: null,
           lease_until: null,
         });
+
+        // Once capture is genuinely admitted, missing origin-unit history must
+        // preserve the financial proof and leave the order on reconciliation
+        // hold. It must never revive supplier work or issue another capture.
+        await observerDb`
+          delete from provisioning_outbox
+          where idempotency_key=${`capture-projection-refund:${unresolvedOperationId}`}
+        `;
+        await observerDb`
+          delete from provisioning_operations
+          where operation_id=${unresolvedOperationId}
+        `;
+        await observerDb`
+          update billing_purchase_effects
+          set supplier_evidence_hash=${originalHash}
+          where operation_id=${paymentId} and request_id=${requestId}
+        `;
+        await observerDb`
+          update billing_provider_outbox
+          set payload=jsonb_set(payload,'{supplierEvidenceHash}',
+            to_jsonb(${originalHash}::text))
+          where effect_key=${effectKey}
+        `;
+        await observerDb`
+          update provisioning_orders set payment_state='pending',
+            recovery_state='clear',fulfillment_state='fulfilled',
+            cancel_requested_at=null,version=version+1
+          where id=${orderId}
+        `;
+        await observerDb`
+          update provisioning_operations set dispatch_status='unknown',
+            lease_owner=null,lease_until=null
+          where operation_id=${handoffOperationId}
+        `;
+        await observerDb`
+          update provisioning_outbox set status='pending',delivered_at=null,
+            lease_owner=null,lease_until=null,next_attempt_at=null
+          where topic='provisioning.payment.capture_lookup' and order_id=${orderId}
+        `;
+        const proofBeforeMissingOrigin = await proofSnapshot();
+        const preservedProofBeforeMissingOrigin = {
+          payment: proofBeforeMissingOrigin.payment,
+          effect: proofBeforeMissingOrigin.effect,
+          billingOutbox: proofBeforeMissingOrigin.billingOutbox,
+          event: proofBeforeMissingOrigin.event,
+        };
+        await observerDb`
+          delete from provisioning_reservations where order_id=${orderId}
+        `;
+        await observerDb`
+          delete from provisioning_units
+          where origin_workspace_id=${workspaceId} and origin_order_id=${orderId}
+        `;
+        const missingOriginClaim = await claimLookupForTest(
+          "projection-missing-origin-unit",
+        );
+        expect(await readPositiveProof(missingOriginClaim)).toMatchObject({
+          state: "captured",
+          preserveHold: true,
+          orderPayment: "pending",
+          orderRecovery: "clear",
+        });
+        const beforeMissingOriginRequests = requestLog.length;
+        expect(
+          await projectionStore.projectCaptureLookup(
+            provisioningCapability,
+            missingOriginClaim,
+          ),
+        ).toEqual({ disposition: "completed", outcome: "capture_with_hold" });
+        expect(requestLog).toHaveLength(beforeMissingOriginRequests);
+        const proofAfterMissingOrigin = await proofSnapshot();
+        expect({
+          payment: proofAfterMissingOrigin.payment,
+          effect: proofAfterMissingOrigin.effect,
+          billingOutbox: proofAfterMissingOrigin.billingOutbox,
+          event: proofAfterMissingOrigin.event,
+        }).toEqual(preservedProofBeforeMissingOrigin);
+        expect(proofAfterMissingOrigin.unit).toEqual([]);
+        expect(proofAfterMissingOrigin.order[0]).toMatchObject({
+          payment_state: "pending",
+          recovery_state: "reconciliation_required",
+        });
+        const [missingOriginLookup] = await observerDb<{ status: string }[]>`
+          select status from provisioning_outbox
+          where topic='provisioning.payment.capture_lookup' and order_id=${orderId}
+        `;
+        expect(missingOriginLookup?.status).toBe("delivered");
+
         const [links] = await observerDb<{ count: number }[]>`
           select count(*)::integer as count from billing_workspace_links
           where workspace_id=${workspaceId}::text
