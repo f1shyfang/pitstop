@@ -1,43 +1,20 @@
-# Main integration checkpoint
+# Main integration checkpoint — transfer freeze
 
-All ten domain chats remain at their published recovery handoffs. The fresh execution probes at **2026-10-26 05:03:58 UTC** failed in every chat with “No usable execution environment is available.” No child writers are active. All ten remote domain branches still match the recovery manifest. No chats, branches or worktrees were replaced, archived or deleted.
+The program is frozen for transfer. No domain is accepted complete. The final authoritative handoff will be `docs/slowlane/recovery/TRANSFER.md` on `MichaelF/slowlane-transfer-20261026`.
 
-## Reviewed integration source
+Reviewed integration branch `MichaelF/slowlane-recovery-integration` is published at `8a7ffb1490083691cf30dc832d5750bbdfe4a7d0`. Application source is `5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98`; later integration commits add only reviewed private test harness files and reports.
 
-- Branch: `MichaelF/slowlane-recovery-integration`
-- Source: `385d07d4fdd50d714aa4347400fdffe77394f78a`
-- Published report: `a5c241ceba6356bc995dfdf9f15e3477ca0f8390`
-- Includes complete reviewed Billing producer ancestry, Identity service/audit APIs and native tests, sidebar overflow repair, request-scope cancellation repair, and Brand load-attempt fencing.
-- Each added source checkpoint received independent Sol 6.1 medium review. Luna 6 high implemented the changes.
-- Main verified source retention and the exact merge scope. Canonical migrations 0000–0011 are unchanged; reviewed Billing 0012 is present; unreviewed Publishing 0013 is absent.
+- Combined Vitest: 542 passed, 76 skipped, zero failures (126 files passed, 17 skipped; 88.06 seconds).
+- Typecheck and production build passed; 34 static pages generated.
+- Billing default-route native PostgreSQL: seven passed at `9806a6ec5159cc560e691e79a26982a2d1e2b661`; independent source/test-conformance gates passed.
+- Identity native checkpoint: twelve passed at the reviewed service/audit API and native-test commits.
+- Real Clerk TEST suite: five passed at browser merge `e8831bb1b4f7ad083fff259030b2d4f7b4e64cc6`, with exact application parity to the source above. All 14 page views, workspace isolation, invitation/member revocation and final error aggregation passed. Only supplier offers had the deliberately expected 503/PROVIDER_UNAVAILABLE. No paid/provider/order action was performed.
+- Final adopted harness: eleven pure tests passed. Post-run directory guard was independently reviewed; proper-directory behavior is preserved.
 
-Verification at that source:
+The Billing unconfigured-summary repair is integrated. It returns a safe unavailable summary for an authorized unlinked workspace; no additional account/link or spending authority is created. Strict paths and operational/reconciliation errors retain their existing behavior. The default purchase-capture verifier binding remains an open Billing integration obligation.
 
-| Check | Result |
-| --- | --- |
-| Combined Vitest | 534 passed, 69 skipped, zero failures; 124 files passed, 16 skipped |
-| Typecheck | Passed |
-| Production build | Passed; 34 static pages generated |
-| Identity native PostgreSQL checkpoint | 12 passed, zero skipped at reviewed Identity source/test pins |
+Publishing and Brand typed constraint metadata corrections are integrated and independently reviewed. Canonical 0000–0011 SQL remains unchanged; reviewed Billing 0012 is included; unreviewed Publishing 0013 is excluded. Migration journal/snapshots still cover only 0000–0002.
 
-Build and combined tests used explicit local database URLs with provider credentials absent. Existing production environment files were not used.
+Metadata recovery is an UNREVIEWED DRAFT at `aedd35a49fa60504a95c69b43190c42dfbadb149` on its separate branch. The earlier source review failed with eight findings. The follow-up reports 15 pure tests passed and unchanged inputs, but its file-only Kit smoke FAILED with an interactive-TTY error; it emitted no new migration. Registered commands are blocked pending missing parity/behavior/failure gates. No recovery-harness database, pull, migration or native execution occurred. Do not merge this draft as approved metadata.
 
-## Real signed-in browser gate
-
-The latest full run at harness `a0c705e10c9fc5ee6219b83d38131d0dec8e65f6` finished **four passed, one failed**. The setup, workspace lifecycle, cross-actor isolation, and invitation/member-revocation journeys passed. The final navigation journey reached all page headings, workspace request isolation, the exact Billing capability response, unavailable integration notices, and the expected supplier `503 / PROVIDER_UNAVAILABLE` check.
-
-The final aggregate check caught **two unexpected Billing summary 503 responses**. This remains a failed gate. Those responses have not been added to an allowance or mocked away.
-
-Read-only Sol diagnosis found deliberate unconfigured-workspace Billing branches that could explain the responses. A diagnostic run at `a25f659a031fdd20e3f37d68a984b4f89cf6da00` confirmed both responses as `CONFIGURATION_UNAVAILABLE / owner_link_required` during `/brand/products`, with no earlier successful summary for that workspace. The documented contract prohibits automatically attaching a second workspace to an existing billing account. Any repair must preserve that restriction and all spending checks.
-
-The bounded diagnostic capture passed independent review and reproduced the failure. Sol is planning an additive read-only summary state for an authorized but unlinked workspace. It must expose no financial data, create no second account or link, preserve strict mutation/consumer behavior, and retain genuine configuration/reconciliation errors. Independent Sol plan review passed. Luna has implementation GO in the isolated `MichaelF/slowlane-billing-summary-20261026` branch, with the fresh local `slowlane_test_summary_20261026` database reserved for native tests. Implementation, native results and independent source review remain pending.
-
-All synthetic Clerk test users, organizations and sessions were cleaned up. The local runner is stopped, port 3200 is free, and test manifest, invitation key, attestation and signed-in error context are absent. Local application rows remain preserved. Summary logs are restricted to mode 600.
-
-## Acceptance and ownership
-
-No domain is accepted complete. This checkpoint does not close outstanding domain features, native verification, migration metadata/catalog parity, shared consumer bindings, or external protocol requirements.
-
-Main retains final integration and acceptance. `draft_program_integration` exclusively owns the integration checkout. `recovery_browser_verification` exclusively owns the private harness checkout. Shared Billing and Identity changes require main-thread coordination. Cloud work may resume only after a successful per-chat execution check and an explicit isolated ownership grant.
-
-See `environment-and-ownership.md`, the recovery manifest, and the domain audit reports for the retained branches and remaining packages.
+All ten original cloud chats acknowledged freeze and reported no active child writer at 2026-10-26 07:54:25 UTC. Several could execute bash from /, but Git transport was policy-blocked in Intelligence/Performance; Planning and Provisioning still could not execute. All branches/chats/worktrees remain preserved. See TRANSFER for exact remote checkpoints, pending successor request and local-only material.
