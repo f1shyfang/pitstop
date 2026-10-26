@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { IdentityError } from "@/lib/api/errors";
 
 const mocks = vi.hoisted(() => ({
@@ -32,6 +32,12 @@ const actor = {
 const reviewId = "10000000-0000-4000-8000-000000000005";
 const snapshotHash = "a".repeat(64);
 const requestKey = "request-key-confirm-0001";
+const originalAppOrigin = process.env.APP_ORIGIN;
+
+afterAll(() => {
+  if (originalAppOrigin === undefined) delete process.env.APP_ORIGIN;
+  else process.env.APP_ORIGIN = originalAppOrigin;
+});
 
 function request(
   path: string,

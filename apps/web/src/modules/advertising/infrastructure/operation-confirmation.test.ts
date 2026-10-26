@@ -289,6 +289,8 @@ async function fixture() {
     ownerId,
     workspaceId,
     foreignWorkspaceId,
+    workspaceConnectionId,
+    workspaceAccountId,
     campaigns,
     seedReview,
   };
@@ -329,8 +331,14 @@ async function stateSnapshot(
   reviewIds: string[],
 ) {
   const campaigns = await client.query(
-    "select id, lifecycle, activation_state, accepted_activation_operation_id from advertising_campaigns where id = any($1::uuid[]) order by id",
+    "select id, revision, lifecycle, activation_state, accepted_activation_operation_id from advertising_campaigns where id = any($1::uuid[]) order by id",
     [campaignIds],
+  );
+  const accounts = await client.query(
+    "select id, account_revision from advertising_accounts order by id",
+  );
+  const connections = await client.query(
+    "select id, connection_revision from advertising_connections order by id",
   );
   const reviews = await client.query(
     "select id, consumed_at, invalidated_at from advertising_reviews where id = any($1::uuid[]) order by id",
@@ -347,10 +355,29 @@ async function stateSnapshot(
   );
   return {
     campaigns: campaigns.rows,
+    accounts: accounts.rows,
+    connections: connections.rows,
     reviews: reviews.rows,
     operations: operations.rows,
     steps: steps.rows,
     audits: audits.rows,
+  };
+}
+
+function rejectingFetchGuard() {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    throw new Error("Unexpected provider HTTP during confirmation");
+  };
+  return {
+    get calls() {
+      return calls;
+    },
+    restore() {
+      globalThis.fetch = originalFetch;
+    },
   };
 }
 
@@ -618,4 +645,62 @@ describe("advertising confirmation persistence parent binding", () => {
       await f.client.close();
     }
   });
+
+  it.each(["campaign", "account", "connection"] as const)(
+    "rejects a review after its %s revision changes without HTTP or persisted effects",
+    async (changedRevision) => {
+      const f = await fixture();
+      try {
+        const reviewId = await f.seedReview(f.campaigns.reviewed);
+        if (changedRevision === "campaign")
+          await f.db
+            .update(schema.advertisingCampaigns)
+            .set({ revision: 2 })
+            .where(eq(schema.advertisingCampaigns.id, f.campaigns.reviewed));
+        if (changedRevision === "account")
+          await f.db
+            .update(schema.advertisingAccounts)
+            .set({ revision: 2 })
+            .where(eq(schema.advertisingAccounts.id, f.workspaceAccountId));
+        if (changedRevision === "connection")
+          await f.db
+            .update(schema.advertisingConnections)
+            .set({ revision: 2 })
+            .where(
+              eq(schema.advertisingConnections.id, f.workspaceConnectionId),
+            );
+
+        const before = await stateSnapshot(
+          f.client,
+          [f.campaigns.first, f.campaigns.reviewed],
+          [reviewId],
+        );
+        const fetchGuard = rejectingFetchGuard();
+        try {
+          await expect(
+            confirm(
+              f.db,
+              f.actor,
+              f.workspaceId,
+              f.campaigns.reviewed,
+              reviewId,
+              `revision-${changedRevision}-confirm-key`,
+            ),
+          ).rejects.toMatchObject({ code: "CONFLICT" });
+          expect(fetchGuard.calls).toBe(0);
+        } finally {
+          fetchGuard.restore();
+        }
+        expect(
+          await stateSnapshot(
+            f.client,
+            [f.campaigns.first, f.campaigns.reviewed],
+            [reviewId],
+          ),
+        ).toEqual(before);
+      } finally {
+        await f.client.close();
+      }
+    },
+  );
 });
