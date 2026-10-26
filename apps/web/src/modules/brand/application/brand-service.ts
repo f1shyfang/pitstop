@@ -11,6 +11,7 @@ import {
   brandFieldKeys,
   confirmPronunciation,
   fieldLimits,
+  invalidatePronunciationConfirmation,
   isValidCalendarDate,
   normalizeRule,
   type Product,
@@ -117,6 +118,7 @@ export class BrandService {
       operation: "profile.patch",
       payload: patch,
       execute: (profile) => {
+        const currentName = profile.fields.name?.value ?? null;
         const fields = { ...profile.fields };
         for (const field of brandFieldKeys)
           if (field in patch) {
@@ -134,13 +136,13 @@ export class BrandService {
           next.serviceDescription = patch.serviceDescription?.trim()
             ? { value: patch.serviceDescription.trim(), provenance }
             : null;
-        if (profile.pronunciation.text && !next.pronunciation.text)
-          next.pronunciation = {
-            ...next.pronunciation,
-            confirmedFingerprint: null,
-            confirmedBy: null,
-            confirmedAt: null,
-          };
+        if (
+          ("name" in patch && currentName !== (fields.name?.value ?? null)) ||
+          (profile.pronunciation.text && !next.pronunciation.text)
+        )
+          next.pronunciation = invalidatePronunciationConfirmation(
+            next.pronunciation,
+          );
         return { profile: next, result: null };
       },
     });
@@ -416,6 +418,7 @@ export class BrandService {
         selectedSuggestionIds: selected.data.map((item) => item.id),
       },
       execute: (profile) => {
+        const currentName = profile.fields.name?.value ?? null;
         const fields = { ...profile.fields };
         for (const suggestion of selected.data) {
           const provenance: Provenance = {
@@ -427,8 +430,15 @@ export class BrandService {
           };
           fields[suggestion.field] = { value: suggestion.value, provenance };
         }
+        const nextPronunciation = selected.data.some(
+          (suggestion) =>
+            suggestion.field === "name" &&
+            currentName !== (fields.name?.value ?? null),
+        )
+          ? invalidatePronunciationConfirmation(profile.pronunciation)
+          : profile.pronunciation;
         return {
-          profile: { ...profile, fields },
+          profile: { ...profile, fields, pronunciation: nextPronunciation },
           result: {
             selectedSuggestionIds: selected.data.map((item) => item.id),
           },
@@ -462,3 +472,4 @@ export class BrandService {
     return { ...context, timezoneSource };
   }
 }
+

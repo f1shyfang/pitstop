@@ -41,7 +41,7 @@ export interface BrandIdentityPort {
   identityRoute<T>(
     handler: (request: Request) => Promise<T>,
   ): (request: Request) => Promise<Response>;
-  guardMutation(request: Request): void;
+  guardMutation(request: Request, options?: { maxBytes?: number }): void;
   toApiError(error: { code: string; message: string; status: number }): Error;
   withAuthorizedRead<T>(
     request: Request,
@@ -250,3 +250,4 @@ export function getBrandComposition(): BrandComposition {
     throw unavailableError("Brand backend composition is not configured.");
   }
 }
+

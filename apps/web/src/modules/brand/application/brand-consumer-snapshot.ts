@@ -1,0 +1,446 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { notFound } from "@/lib/api/errors";
+import {
+  requireWorkspaceInTransaction,
+  type WorkspaceContext,
+} from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
+import type { BrandMediaLink } from "../domain/media";
+import { BrandError } from "../domain/errors";
+import { pronunciationFingerprint, type BrandProfile } from "../domain/model";
+import type {
+  BrandAssetInspection,
+  BrandReadyAssociationPort,
+} from "./brand-media-service";
+import type { BrandService } from "./brand-service";
+import type { DrizzleBrandMediaRepository } from "../infrastructure/drizzle-brand-media-repository";
+import type {
+  BrandConsumerSnapshotV2,
+  BrandSnapshotMediaReference,
+  BrandSnapshotProduct,
+} from "../domain/consumer-snapshot";
+
+export const BRAND_SNAPSHOT_MAX_BYTES = 2 * 1024 * 1024;
+const MEDIA_PAGE_SIZE = 50;
+
+export type BrandSnapshotAuthorizedWorkspace = WorkspaceContext;
+
+export type BrandSnapshotServices = {
+  brand: Pick<BrandService, "getProfile">;
+  mediaRepository?: Pick<DrizzleBrandMediaRepository, "listPageState">;
+  readyAssociation?: Pick<BrandReadyAssociationPort, "inspect">;
+};
+
+export type BrandSnapshotCaptureErrorCode =
+  | "INVALID_CAPTURE_TIME"
+  | "WORKSPACE_MISMATCH"
+  | "INCONSISTENT_TRANSACTION"
+  | "KNOWLEDGE_CHANGED"
+  | "MEDIA_INCOMPLETE"
+  | "SNAPSHOT_TOO_LARGE";
+
+export class BrandSnapshotCaptureError extends Error {
+  constructor(
+    readonly code: BrandSnapshotCaptureErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "BrandSnapshotCaptureError";
+  }
+}
+
+/**
+ * Capture in the consumer-owned repeatable-read/serializable AppTx that will
+ * persist the intent. The supplied Identity context is rechecked and locked
+ * in that same transaction; do not call this from the default READ COMMITTED
+ * Brand route wrapper or pass a browser-selected workspace ID.
+ */
+export async function captureBrandSnapshot(
+  transaction: AppTx,
+  authorizedWorkspace: BrandSnapshotAuthorizedWorkspace,
+  expectedKnowledgeRevision: number,
+  captureTime: Date,
+  services: BrandSnapshotServices,
+): Promise<BrandConsumerSnapshotV2> {
+  if (!(captureTime instanceof Date) || !Number.isFinite(captureTime.getTime()))
+    throw new BrandSnapshotCaptureError(
+      "INVALID_CAPTURE_TIME",
+      "Brand snapshot capture time must be a valid date.",
+    );
+
+  if (!authorizedWorkspace.actor.userId || !authorizedWorkspace.workspaceId)
+    throw new BrandSnapshotCaptureError(
+      "WORKSPACE_MISMATCH",
+      "Brand snapshots require an authorized Identity workspace context.",
+    );
+
+  const currentWorkspace = await requireWorkspaceInTransaction(
+    transaction,
+    authorizedWorkspace.actor,
+    authorizedWorkspace.workspaceId,
+    "member",
+  );
+  if (
+    currentWorkspace.workspaceId !== authorizedWorkspace.workspaceId ||
+    currentWorkspace.actor.userId !== authorizedWorkspace.actor.userId
+  )
+    throw new BrandSnapshotCaptureError(
+      "WORKSPACE_MISMATCH",
+      "Identity returned a different workspace than the requested snapshot scope.",
+    );
+  const membershipResult = await transaction.execute(sql`
+    select user_id as "userId"
+      from identity_memberships
+     where workspace_id = ${authorizedWorkspace.workspaceId}
+       and user_id = ${authorizedWorkspace.actor.userId}
+     for share
+  `);
+  const membershipRow = resultRows(membershipResult)[0];
+  if (
+    !membershipRow ||
+    typeof membershipRow !== "object" ||
+    !("userId" in membershipRow) ||
+    membershipRow.userId !== authorizedWorkspace.actor.userId
+  )
+    throw notFound();
+  const isolationResult = await transaction.execute(
+    sql`select current_setting('transaction_isolation') as isolation`,
+  );
+  const isolationRow = resultRows(isolationResult)[0];
+  const isolation =
+    isolationRow &&
+    typeof isolationRow === "object" &&
+    "isolation" in isolationRow &&
+    typeof isolationRow.isolation === "string"
+      ? isolationRow.isolation
+      : null;
+  if (isolation !== "repeatable read" && isolation !== "serializable")
+    throw new BrandSnapshotCaptureError(
+      "INCONSISTENT_TRANSACTION",
+      "Brand snapshot capture requires a repeatable-read or serializable transaction.",
+    );
+
+  const { workspaceId } = authorizedWorkspace;
+  const profile = await services.brand.getProfile(workspaceId, transaction);
+  assertWorkspace(profile, workspaceId);
+  if (
+    !Number.isSafeInteger(expectedKnowledgeRevision) ||
+    profile.revision !== expectedKnowledgeRevision
+  )
+    throw new BrandSnapshotCaptureError(
+      "KNOWLEDGE_CHANGED",
+      "Brand knowledge changed. Reload before capturing a consumer snapshot.",
+    );
+  const media = await readAllMedia(
+    transaction,
+    workspaceId,
+    profile.revision,
+    profile.sellingMode === "products",
+    services.mediaRepository,
+    services.readyAssociation,
+  );
+
+  // The Brand aggregate revision is monotone and is updated by media writes.
+  // Re-reading it fences mixed page/profile reads even under READ COMMITTED.
+  const after = await services.brand.getProfile(workspaceId, transaction);
+  assertWorkspace(after, workspaceId);
+  if (
+    after.revision !== profile.revision ||
+    after.revision !== expectedKnowledgeRevision
+  )
+    throw new BrandSnapshotCaptureError(
+      "KNOWLEDGE_CHANGED",
+      "Brand knowledge changed while its consumer snapshot was being captured.",
+    );
+
+  const capturedAt = captureTime.toISOString();
+  const today = capturedAt.slice(0, 10);
+  const promotion =
+    profile.promotion &&
+    (!profile.promotion.lastDay || today <= profile.promotion.lastDay)
+      ? profile.promotion
+      : null;
+  const readyMedia = media.assets;
+  const pronunciationAudio = profile.pronunciation.audio
+    ? (readyMedia.find(
+        (asset) =>
+          asset.usage === "pronunciation" &&
+          asset.assetId === profile.pronunciation.audio?.assetId &&
+          asset.version === profile.pronunciation.audio?.version,
+      ) ?? null)
+    : null;
+  const fingerprintMatches = Boolean(
+    profile.pronunciation.text &&
+      profile.pronunciation.confirmedFingerprint ===
+        pronunciationFingerprint(
+          profile.pronunciation.text.value,
+          profile.pronunciation.audio,
+        ),
+  );
+
+  const selectedMode =
+    profile.sellingMode === "service"
+      ? {
+          mode: "service" as const,
+          description: profile.serviceDescription,
+        }
+      : {
+          mode: "products" as const,
+          products: profile.products
+            .filter((product) => !product.archivedAt)
+            .map((product) => ({
+              ...product,
+              photos: readyMedia
+                .filter(
+                  (asset) =>
+                    asset.usage === "product_image" &&
+                    asset.productId === product.id,
+                )
+                .sort(
+                  (left, right) =>
+                    left.ordinal - right.ordinal ||
+                    left.assetId.localeCompare(right.assetId),
+                ),
+              demo:
+                readyMedia.find(
+                  (asset) =>
+                    asset.usage === "demo" && asset.productId === product.id,
+                ) ?? null,
+            } satisfies BrandSnapshotProduct)),
+        };
+
+  const body = {
+    schemaVersion: 2 as const,
+    workspaceId,
+    knowledgeRevision: profile.revision,
+    capturedAt,
+    timezone: "UTC" as const,
+    timezoneSource: "utc-fallback" as const,
+    facts: {
+      website: profile.website,
+      fields: profile.fields,
+    },
+    rules: profile.rules
+      .map(({ id, kind, text, ordinal }) => ({ id, kind, text, ordinal }))
+      .sort(
+        (left, right) =>
+          left.kind.localeCompare(right.kind) ||
+          left.ordinal - right.ordinal ||
+          left.id.localeCompare(right.id),
+      ),
+    promotion,
+    sellingMode: profile.sellingMode,
+    selectedMode,
+    pronunciation: {
+      text: profile.pronunciation.text,
+      confirmed:
+        fingerprintMatches &&
+        (!profile.pronunciation.audio ||
+          (media.completeness === "complete" && pronunciationAudio !== null)),
+      audio: pronunciationAudio,
+    },
+    media,
+  };
+
+  const contentHash = createHash("sha256")
+    .update(canonicalSnapshotBody(body), "utf8")
+    .digest("hex");
+  const snapshot: BrandConsumerSnapshotV2 = { ...body, contentHash };
+  if (Buffer.byteLength(canonicalJson(snapshot), "utf8") > BRAND_SNAPSHOT_MAX_BYTES)
+    throw new BrandSnapshotCaptureError(
+      "SNAPSHOT_TOO_LARGE",
+      "Brand snapshot exceeds the 2 MiB serialized size limit.",
+    );
+  return snapshot;
+}
+
+function assertWorkspace(profile: BrandProfile, workspaceId: string): void {
+  if (profile.workspaceId !== workspaceId)
+    throw new BrandSnapshotCaptureError(
+      "WORKSPACE_MISMATCH",
+      "Brand data did not match the authorized workspace.",
+    );
+}
+
+function resultRows(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (
+    value &&
+    typeof value === "object" &&
+    "rows" in value &&
+    Array.isArray(value.rows)
+  )
+    return value.rows;
+  return [];
+}
+
+async function readAllMedia(
+  transaction: AppTx,
+  workspaceId: string,
+  knowledgeRevision: number,
+  includeProductMedia: boolean,
+  mediaRepository: BrandSnapshotServices["mediaRepository"],
+  readyAssociation: BrandSnapshotServices["readyAssociation"],
+): Promise<BrandConsumerSnapshotV2["media"]> {
+  if (!mediaRepository || !readyAssociation)
+    return { completeness: "unavailable", assets: [] };
+
+  const links: BrandMediaLink[] = [];
+  const seenAfterIds = new Set<string>();
+  let afterId: string | undefined;
+  const revision = knowledgeRevision;
+  let profileId: string | null | undefined;
+  do {
+    let page: Awaited<
+      ReturnType<DrizzleBrandMediaRepository["listPageState"]>
+    >;
+    try {
+      page = await mediaRepository.listPageState(workspaceId, transaction, {
+        limit: MEDIA_PAGE_SIZE,
+        ...(afterId ? { afterId } : {}),
+      });
+    } catch (error) {
+      if (error instanceof BrandError && error.code === "dependency_unavailable")
+        return { completeness: "unavailable", assets: [] };
+      throw new BrandSnapshotCaptureError(
+        "MEDIA_INCOMPLETE",
+        "Brand media associations could not be completely materialized.",
+      );
+    }
+    if (profileId === undefined) profileId = page.profileId;
+    if (page.profileId !== profileId || page.revision !== revision)
+      throw new BrandSnapshotCaptureError(
+        "KNOWLEDGE_CHANGED",
+        "Brand media changed while its consumer snapshot was being captured.",
+      );
+    links.push(...page.items);
+    if (page.hasMore) {
+      const last = page.items.at(-1);
+      if (!last || seenAfterIds.has(last.id))
+        throw new BrandSnapshotCaptureError(
+          "MEDIA_INCOMPLETE",
+          "Brand media pagination did not advance to a new page.",
+        );
+      afterId = last.id;
+      seenAfterIds.add(last.id);
+    } else {
+      afterId = undefined;
+    }
+  } while (afterId);
+
+  const consumerLinks = includeProductMedia
+    ? links
+    : links.filter((link) => link.productId === null);
+
+  if (consumerLinks.length === 0)
+    return { completeness: "complete", assets: [] };
+
+  const uniqueAssets = [
+    ...new Map(
+      consumerLinks.map((link) => [
+        `${link.assetId}:${link.assetVersion}`,
+        { assetId: link.assetId, version: link.assetVersion },
+      ]),
+    ).values(),
+  ];
+  const inspections: BrandAssetInspection[] = [];
+  try {
+    for (let offset = 0; offset < uniqueAssets.length; offset += 50) {
+      inspections.push(
+        ...(await readyAssociation.inspect(
+          transaction,
+          workspaceId,
+          uniqueAssets.slice(offset, offset + 50),
+        )),
+      );
+    }
+  } catch (error) {
+    if (error instanceof BrandError && error.code === "dependency_unavailable")
+      return { completeness: "unavailable", assets: [] };
+    throw new BrandSnapshotCaptureError(
+      "MEDIA_INCOMPLETE",
+      "Creative media could not be completely inspected for the snapshot.",
+    );
+  }
+
+  if (inspections.length !== uniqueAssets.length)
+    throw new BrandSnapshotCaptureError(
+      "MEDIA_INCOMPLETE",
+      "Creative returned an incomplete media inspection result.",
+    );
+  const inspectionByKey = new Map<string, (typeof inspections)[number]>();
+  for (const inspection of inspections) {
+    const key = `${inspection.assetId}:${inspection.version}`;
+    if (
+      inspection.workspaceId !== workspaceId ||
+      inspectionByKey.has(key) ||
+      !uniqueAssets.some((asset) => `${asset.assetId}:${asset.version}` === key)
+    )
+      throw new BrandSnapshotCaptureError(
+        "MEDIA_INCOMPLETE",
+        "Creative returned a mismatched media inspection result.",
+      );
+    inspectionByKey.set(key, inspection);
+  }
+
+  const assets: BrandSnapshotMediaReference[] = [];
+  const readyByProduct = new Set<string>();
+  for (const link of consumerLinks) {
+    const inspection = inspectionByKey.get(
+      `${link.assetId}:${link.assetVersion}`,
+    );
+    if (!inspection)
+      throw new BrandSnapshotCaptureError(
+        "MEDIA_INCOMPLETE",
+        "Creative omitted a requested media inspection.",
+      );
+    if (
+      inspection.status !== "ready" ||
+      inspection.version !== link.assetVersion ||
+      !inspection.mimeType ||
+      inspection.measuredBytes === null
+    ) {
+      continue;
+    }
+    const isMain =
+      link.usage === "product_image" &&
+      Boolean(link.productId) &&
+      !readyByProduct.has(link.productId!);
+    if (isMain) readyByProduct.add(link.productId!);
+    assets.push({
+      assetId: link.assetId,
+      version: link.assetVersion,
+      usage: link.usage,
+      productId: link.productId,
+      ordinal: link.ordinal,
+      isMain,
+      mimeType: inspection.mimeType,
+      measuredBytes: inspection.measuredBytes,
+      durationSeconds: inspection.durationSeconds,
+    });
+  }
+
+  return { completeness: "complete", assets };
+}
+
+function canonicalSnapshotBody(
+  body: Omit<BrandConsumerSnapshotV2, "contentHash">,
+): string {
+  const { capturedAt: _capturedAt, ...content } = body;
+  return canonicalJson(content);
+}
+
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object")
+    return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value))
+    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  const entries = Object.keys(record)
+    .filter((key) => record[key] !== undefined)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`);
+  return `{${entries.join(",")}}`;
+}

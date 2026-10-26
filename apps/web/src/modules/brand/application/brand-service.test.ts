@@ -3,6 +3,7 @@ import { conflictError } from "../domain/errors";
 import {
   type BrandProfile,
   createEmptyProfile,
+  normalizeRule,
   type Product,
 } from "../domain/model";
 import type {
@@ -170,6 +171,148 @@ describe("BrandService core invariants", () => {
     ).rejects.toThrow("maximum of ten");
   });
 
+  it("normalizes rule identity with NFC, collapsed whitespace, and lowercase", () => {
+    expect(normalizeRule("  Cafe\u0301\t  ISTANBUL\n")).toEqual({
+      text: "Cafe\u0301\t  ISTANBUL",
+      normalizedText: "café istanbul",
+    });
+  });
+
+  it("clears pronunciation confirmation when the brand name changes", async () => {
+    const service = new BrandService(new MemoryBrandRepository());
+    const workspaceId = "00000000-0000-4000-8000-000000000006";
+    const saved = await service.setPronunciation({
+      ...command(workspaceId, 0),
+      text: "Acme",
+    });
+    const confirmed = await service.confirmPronunciation({
+      ...command(workspaceId, saved.profile.revision),
+    });
+    expect(confirmed.profile.pronunciation.confirmedFingerprint).toBeTruthy();
+
+    const renamed = await service.patchProfile({
+      ...command(workspaceId, confirmed.profile.revision),
+      patch: { name: "Acme North" },
+    });
+    expect(renamed.profile.pronunciation).toMatchObject({
+      text: { value: "Acme" },
+      audio: null,
+      confirmedFingerprint: null,
+      confirmedBy: null,
+      confirmedAt: null,
+    });
+  });
+
+  it("preserves pronunciation confirmation for a name patch that does not change the name", async () => {
+    const service = new BrandService(new MemoryBrandRepository());
+    const workspaceId = "00000000-0000-4000-8000-000000000007";
+    const savedName = await service.patchProfile({
+      ...command(workspaceId, 0),
+      patch: { name: "Acme" },
+    });
+    const savedPronunciation = await service.setPronunciation({
+      ...command(workspaceId, savedName.profile.revision),
+      text: "Acme",
+    });
+    const confirmed = await service.confirmPronunciation({
+      ...command(workspaceId, savedPronunciation.profile.revision),
+    });
+    const unchanged = await service.patchProfile({
+      ...command(workspaceId, confirmed.profile.revision),
+      patch: { name: " Acme " },
+    });
+    expect(unchanged.profile.pronunciation.confirmedFingerprint).toBe(
+      confirmed.profile.pronunciation.confirmedFingerprint,
+    );
+  });
+
+  it("clears pronunciation confirmation when an extracted brand name is applied", async () => {
+    const service = new BrandService(new MemoryBrandRepository());
+    const workspaceId = "00000000-0000-4000-8000-000000000008";
+    const savedName = await service.patchProfile({
+      ...command(workspaceId, 0),
+      patch: { name: "Acme" },
+    });
+    const savedPronunciation = await service.setPronunciation({
+      ...command(workspaceId, savedName.profile.revision),
+      text: "Acme",
+    });
+    const confirmed = await service.confirmPronunciation({
+      ...command(workspaceId, savedPronunciation.profile.revision),
+    });
+    const applied = await service.applyExtraction({
+      ...command(workspaceId, confirmed.profile.revision),
+      jobId: crypto.randomUUID(),
+      jobRevision: 1,
+      selectedSuggestions: [
+        {
+          id: crypto.randomUUID(),
+          field: "name",
+          value: "Acme North",
+          sourceUrl: "https://example.com/about",
+          retrievedAt: "2026-10-26T00:00:00.000Z",
+        },
+      ],
+    });
+    expect(applied.profile.pronunciation).toMatchObject({
+      text: { value: "Acme" },
+      confirmedFingerprint: null,
+      confirmedBy: null,
+      confirmedAt: null,
+    });
+
+    const savedForCurrentName = await service.setPronunciation({
+      ...command(workspaceId, applied.profile.revision),
+      text: "Acme North",
+    });
+    const reconfirmed = await service.confirmPronunciation({
+      ...command(workspaceId, savedForCurrentName.profile.revision),
+    });
+    const sameName = await service.applyExtraction({
+      ...command(workspaceId, reconfirmed.profile.revision),
+      jobId: crypto.randomUUID(),
+      jobRevision: 1,
+      selectedSuggestions: [
+        {
+          id: crypto.randomUUID(),
+          field: "name",
+          value: "Acme North",
+          sourceUrl: "https://example.com/about",
+          retrievedAt: "2026-10-26T00:00:00.000Z",
+        },
+      ],
+    });
+    expect(sameName.profile.pronunciation.confirmedFingerprint).toBe(
+      reconfirmed.profile.pronunciation.confirmedFingerprint,
+    );
+  });
+
+  it("clears pronunciation confirmation when the brand name is removed", async () => {
+    const service = new BrandService(new MemoryBrandRepository());
+    const workspaceId = "00000000-0000-4000-8000-000000000009";
+    const savedName = await service.patchProfile({
+      ...command(workspaceId, 0),
+      patch: { name: "Acme" },
+    });
+    const savedPronunciation = await service.setPronunciation({
+      ...command(workspaceId, savedName.profile.revision),
+      text: "Acme",
+    });
+    const confirmed = await service.confirmPronunciation({
+      ...command(workspaceId, savedPronunciation.profile.revision),
+    });
+    const removed = await service.patchProfile({
+      ...command(workspaceId, confirmed.profile.revision),
+      patch: { name: null },
+    });
+    expect(removed.profile.fields.name).toBeUndefined();
+    expect(removed.profile.pronunciation).toMatchObject({
+      confirmedFingerprint: null,
+      confirmedBy: null,
+      confirmedAt: null,
+    });
+  });
+
   it("replays idempotent commands and conflicts on key reuse with a different payload", async () => {
     const service = new BrandService(new MemoryBrandRepository());
     const workspaceId = "00000000-0000-4000-8000-000000000003";
@@ -230,3 +373,4 @@ describe("BrandService core invariants", () => {
     ).toThrow("valid YYYY-MM-DD");
   });
 });
+

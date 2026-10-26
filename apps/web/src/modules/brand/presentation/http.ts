@@ -12,6 +12,7 @@ export const PRIVATE_HEADERS = {
   Vary: "Cookie, Authorization",
 };
 const keySchema = z.string().uuid();
+export const MAX_JSON_BODY_BYTES = 64 * 1024;
 
 export async function readJson(request: Request): Promise<unknown> {
   if (!request.body) return {};
@@ -23,21 +24,31 @@ export async function readJson(request: Request): Promise<unknown> {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 16 * 1024)
+      if (size > MAX_JSON_BODY_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          // The size limit remains the useful request error if cancellation fails.
+        }
         throw new BrandError(
           "validation",
-          "JSON body exceeds the 16 KiB limit.",
-          400,
+          "JSON body exceeds the 64 KiB limit.",
+          413,
         );
+      }
       chunks.push(value);
     }
   } finally {
     reader.releaseLock();
   }
   try {
-    return JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
-    );
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     throw new BrandError("validation", "Request body must be valid JSON.", 400);
   }
@@ -77,7 +88,9 @@ export async function runBrandRoute<T>(
             );
           }
           if (intent === "write")
-            composition.identity.guardMutation(incomingRequest);
+            composition.identity.guardMutation(incomingRequest, {
+              maxBytes: MAX_JSON_BODY_BYTES,
+            });
           // Adapter calls requireActor/requireWorkspace; writes use supplied AppTx.
           return intent === "read"
             ? await composition.identity.withAuthorizedRead(
@@ -157,3 +170,4 @@ export async function runBrandRoute<T>(
     );
   }
 }
+

@@ -4,7 +4,9 @@ import type { ApiFailure, ApiSuccess, ErrorCode } from "./contracts";
 import { IdentityError } from "./errors";
 
 const MAX_BINARY_MUTATION_BYTES = 4 * 1024 * 1024;
+const DEFAULT_JSON_MUTATION_BYTES = 16_384;
 type BinaryMutationOptions = { contentType: string; maxBytes: number };
+export type MutationOptions = { maxBytes?: number };
 function guardOrigin(request: Request): void {
   const origin = process.env.APP_ORIGIN;
   if (
@@ -14,8 +16,17 @@ function guardOrigin(request: Request): void {
   )
     throw new IdentityError("FORBIDDEN", "Request origin is not allowed.");
 }
-export function guardMutation(request: Request): void {
+export function guardMutation(
+  request: Request,
+  options: MutationOptions = {},
+): void {
   guardOrigin(request);
+  const maxBytes = options.maxBytes ?? DEFAULT_JSON_MUTATION_BYTES;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1)
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Invalid request body size limit.",
+    );
   const type = request.headers
     .get("content-type")
     ?.split(";")[0]
@@ -24,7 +35,7 @@ export function guardMutation(request: Request): void {
   if (type !== "application/json")
     throw new IdentityError("VALIDATION_ERROR", "Use application/json.", 415);
   const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > 16_384)
+  if (length > maxBytes)
     throw new IdentityError("VALIDATION_ERROR", "Request is too large.", 413);
 }
 export function guardBinaryMutation(
@@ -127,3 +138,4 @@ export function identityRoute<T>(
     }
   };
 }
+
