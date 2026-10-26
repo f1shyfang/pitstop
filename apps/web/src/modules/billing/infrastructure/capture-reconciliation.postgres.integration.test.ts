@@ -210,8 +210,8 @@ describe.skipIf(!connectionString)(
         DATABASE_URL_UNPOOLED: connectionString,
         TEST_DATABASE_URL_UNPOOLED: connectionString,
         APP_ORIGIN: appOrigin,
-        STRIPE_SECRET_KEY: "sk_test_capture-reconcile-fixture-0123456789",
-        STRIPE_WEBHOOK_SECRET: "whsec_capture-reconcile-fixture-0123456789",
+        STRIPE_SECRET_KEY: "sk_test_captureReconcileFixture0123456789",
+        STRIPE_WEBHOOK_SECRET: "whsec_captureReconcileFixture0123456789",
         STRIPE_RETURN_BASE_URL: appOrigin,
         STRIPE_PRICE_IDS: "{}",
         INTERNAL_JOB_TOKEN: token,
@@ -510,15 +510,22 @@ describe.skipIf(!connectionString)(
             async (_tx, identity) =>
               issuePurchaseServiceContext({ operationId, identity }),
           );
-        await expect(
-          direct.captureVerifiedPurchase(await issuedContext(), {
+        let directCaptureError: unknown;
+        try {
+          await direct.captureVerifiedPurchase(await issuedContext(), {
             operationId,
             expectedVersion: 4,
             requestId,
             supplierEvidenceId: evidenceId,
-          }),
-        ).rejects.toThrow();
-        expect(capturePosts).toBe(1);
+          });
+        } catch (error) {
+          directCaptureError = error;
+        }
+        expect(directCaptureError).toBeInstanceOf(Error);
+        expect(
+          capturePosts,
+          `Direct capture failed before Stripe capture: ${String(directCaptureError)}`,
+        ).toBe(1);
         const [unknownEffect] = await observer.unsafe(
           "select state,supplier_evidence_id,supplier_evidence_revision,supplier_evidence_hash from billing_purchase_effects where operation_id=$1 and request_id=$2",
           [operationId, requestId],
@@ -567,7 +574,7 @@ describe.skipIf(!connectionString)(
           [operationId],
         );
         await observer.unsafe(
-          "update provisioning_orders set version=2,recovery='confirmation_pending',billing_authorization_expires_at=clock_timestamp()-interval '1 minute' where id=$1",
+          "update provisioning_orders set version=2,recovery_state='confirmation_pending',billing_authorization_expires_at=clock_timestamp()-interval '1 minute' where id=$1",
           [orderId],
         );
         await appDb.getDb().transaction(async (tx) => {
@@ -615,7 +622,7 @@ describe.skipIf(!connectionString)(
             [operationId, requestId],
           ),
           outbox: await observer.unsafe(
-            "select state,lease_token,payload from billing_provider_outbox where effect_key=$1",
+            "select state,lease_token,payload::text as payload from billing_provider_outbox where effect_key=$1",
             [effectKey],
           ),
         });
@@ -648,7 +655,7 @@ describe.skipIf(!connectionString)(
           });
         };
         const [originalOutbox] = await observer.unsafe(
-          "select payload from billing_provider_outbox where effect_key=$1",
+          "select payload::text as payload from billing_provider_outbox where effect_key=$1",
           [effectKey],
         );
         await assertBindingHeldWithoutStripe(
@@ -671,7 +678,7 @@ describe.skipIf(!connectionString)(
           () =>
             observer.unsafe(
               "update billing_provider_outbox set payload=$1::jsonb where effect_key=$2",
-              [JSON.stringify(originalOutbox?.payload), effectKey],
+              [JSON.parse(String(originalOutbox?.payload)), effectKey],
             ),
         );
         await assertBindingHeldWithoutStripe(
@@ -752,7 +759,7 @@ describe.skipIf(!connectionString)(
         expect(stolenRows.payment).toEqual(before.payment);
         expect(stolenRows.effect).toEqual(before.effect);
         const [stolenOutbox] = await observer.unsafe(
-          "select state,lease_token,lease_until > clock_timestamp() as lease_live,payload from billing_provider_outbox where effect_key=$1",
+          "select state,lease_token,lease_until > clock_timestamp() as lease_live,payload::text as payload from billing_provider_outbox where effect_key=$1",
           [effectKey],
         );
         expect(stolenOutbox).toMatchObject({
@@ -782,7 +789,7 @@ describe.skipIf(!connectionString)(
         expect(expiredRows.payment).toEqual(before.payment);
         expect(expiredRows.effect).toEqual(before.effect);
         const [expiredLookupOutbox] = await observer.unsafe(
-          "select state,lease_token,lease_until <= clock_timestamp() as lease_expired,payload from billing_provider_outbox where effect_key=$1",
+          "select state,lease_token,lease_until <= clock_timestamp() as lease_expired,payload::text as payload from billing_provider_outbox where effect_key=$1",
           [effectKey],
         );
         expect(expiredLookupOutbox).toMatchObject({
@@ -912,7 +919,7 @@ describe.skipIf(!connectionString)(
         expect(expiredCommitRows.payment).toEqual(before.payment);
         expect(expiredCommitRows.effect).toEqual(before.effect);
         const [expiredOutbox] = await observer.unsafe(
-          "select state,lease_token,lease_until <= clock_timestamp() as lease_expired,payload from billing_provider_outbox where effect_key=$1",
+          "select state,lease_token,lease_until <= clock_timestamp() as lease_expired,payload::text as payload from billing_provider_outbox where effect_key=$1",
           [effectKey],
         );
         expect(expiredOutbox).toMatchObject({
