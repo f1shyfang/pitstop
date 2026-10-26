@@ -142,9 +142,23 @@ describe.skipIf(!enabled)("Creative SQL bridge PostgreSQL integration", () => {
     const uploadExpiry = new Date("2099-02-03T04:05:06.789Z");
     const stagingExpiry = new Date("2099-03-04T05:06:07.891Z");
     const quoteExpiry = new Date("2099-04-05T06:07:08.123Z");
-    const approvedAt = new Date("2099-04-05T06:08:09.456Z");
+    const approvedAt = new Date("2099-04-05T06:06:09.456Z");
     const intentId = randomUUID();
     const stagingId = randomUUID();
+    const creativeId = randomUUID();
+    const variantId = randomUUID();
+    const draftInputHash = "d".repeat(64);
+
+    await connection.unsafe(
+      `INSERT INTO creative_creatives (workspace_id,id,created_by,updated_by,title,format_key,mode_key)
+       VALUES ($1,$2,$3,$3,'Quote fixture','video','video')`,
+      [workspaceId, creativeId, actorId],
+    );
+    await connection.unsafe(
+      `INSERT INTO creative_variants (workspace_id,id,creative_id,created_by,draft_input_hash)
+       VALUES ($1,$2,$3,$4,$5)`,
+      [workspaceId, variantId, creativeId, actorId, draftInputHash],
+    );
 
     await database.transaction(async (tx) => {
       const mediaRepository = createPostgresMediaUploadRepository(bridge(tx));
@@ -206,7 +220,9 @@ describe.skipIf(!enabled)("Creative SQL bridge PostgreSQL integration", () => {
         actorId,
         operation: "video",
         snapshot: {
-          variantId: randomUUID(),
+          variantId,
+          variantVersion: 1,
+          variantInputHash: draftInputHash,
           annotationRevisionId: randomUUID(),
         },
         inputHash: "b".repeat(64),

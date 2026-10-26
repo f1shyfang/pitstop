@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   check,
@@ -14,7 +15,6 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
 
 const time = (name: string) => timestamp(name, { withTimezone: true }).defaultNow().notNull();
 const version = () => integer("version").default(1).notNull();
@@ -378,6 +378,21 @@ export const creativeOutbox = pgTable(
   (table) => [
     foreignKey({ columns: [table.workspaceId, table.jobId], foreignColumns: [creativeJobs.workspaceId, creativeJobs.id] }),
     index("creative_outbox_due_idx").on(table.status, table.nextAttemptAt),
+  ],
+);
+
+export const creativeJobEvents = pgTable(
+  "creative_job_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    jobId: uuid("job_id").notNull(),
+    eventType: varchar("event_type", { length: 80 }).notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: time("created_at"),
+  },
+  (table) => [
+    foreignKey({ columns: [table.workspaceId, table.jobId], foreignColumns: [creativeJobs.workspaceId, creativeJobs.id] }),
   ],
 );
 
