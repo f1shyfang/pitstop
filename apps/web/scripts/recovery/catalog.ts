@@ -718,6 +718,31 @@ export function assertCompleteCatalogV2(
   const membershipIdentities = new Set<string>();
   const membershipHandles = new Set<string>();
   const extensionRows = record.extensions as Record<string, unknown>[];
+  const extensionIdentityByName = new Map<
+    string,
+    { version: string; schema: string }
+  >();
+  for (const extension of extensionRows) {
+    assertExactCatalogRowKeys(
+      extension,
+      ["name", "version", "schema"],
+      "extension",
+    );
+    if (
+      !isNonemptyString(extension.name) ||
+      !isNonemptyString(extension.version) ||
+      !isNonemptyString(extension.schema)
+    )
+      throw new Error("Complete catalog V2 extension identity is malformed");
+    if (extensionIdentityByName.has(extension.name))
+      throw new Error(
+        `Complete catalog V2 has duplicate extension identity: ${extension.name}`,
+      );
+    extensionIdentityByName.set(extension.name, {
+      version: extension.version,
+      schema: extension.schema,
+    });
+  }
   for (const member of memberships) {
     assertExactCatalogRowKeys(
       member,
@@ -760,13 +785,14 @@ export function assertCompleteCatalogV2(
       throw new Error(
         "Complete catalog V2 routine member is not schema-qualified",
       );
-    const matchingExtensionRows = extensionRows.filter(
-      (extension) =>
-        extension.name === member.extension_name &&
-        extension.version === member.extension_version &&
-        extension.schema === member.extension_schema,
+    const extensionIdentity = extensionIdentityByName.get(
+      member.extension_name,
     );
-    if (matchingExtensionRows.length !== 1)
+    if (
+      !extensionIdentity ||
+      extensionIdentity.version !== member.extension_version ||
+      extensionIdentity.schema !== member.extension_schema
+    )
       throw new Error(
         `Complete catalog V2 extension identity is missing or ambiguous: ${member.extension_name}`,
       );
@@ -783,7 +809,6 @@ export function assertCompleteCatalogV2(
         );
     }
     const handle = JSON.stringify([
-      member.extension_name,
       member.object_class,
       member.object_oid,
       member.object_subid,

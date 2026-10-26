@@ -975,6 +975,16 @@ describe("metadata recovery inputs", () => {
       /extension identity is missing or ambiguous/,
     );
 
+    const conflictingExtensionRows = structuredClone(captured);
+    conflictingExtensionRows.sections.extensions.push({
+      name: "pgcrypto",
+      version: "2.0",
+      schema: "different_schema",
+    });
+    expect(() => assertCompleteCatalogV2(conflictingExtensionRows)).toThrow(
+      /duplicate extension identity: pgcrypto/,
+    );
+
     const contradictoryMemberHandle = structuredClone(captured);
     const originalMember =
       contradictoryMemberHandle.sections.extensionMembership[0];
@@ -985,6 +995,24 @@ describe("metadata recovery inputs", () => {
       object_identity: "public.other_function()",
     });
     expect(() => assertCompleteCatalogV2(contradictoryMemberHandle)).toThrow(
+      /duplicate or contradictory extension member handle/,
+    );
+
+    const crossExtensionHandle = structuredClone(captured);
+    crossExtensionHandle.sections.extensions.push({
+      name: "other_extension",
+      version: "1.0",
+      schema: "public",
+    });
+    const pgcryptoMember = crossExtensionHandle.sections.extensionMembership[0];
+    if (!pgcryptoMember)
+      throw new Error("Expected extension member for ownership mutation");
+    crossExtensionHandle.sections.extensionMembership.push({
+      ...pgcryptoMember,
+      extension_name: "other_extension",
+      extension_version: "1.0",
+    });
+    expect(() => assertCompleteCatalogV2(crossExtensionHandle)).toThrow(
       /duplicate or contradictory extension member handle/,
     );
 
