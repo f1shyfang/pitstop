@@ -44,6 +44,11 @@ type Decision = {
   numerator: string | null;
   denominator: string | null;
 };
+type SyncRun = {
+  id: string;
+  status: string;
+  sanitized_error?: string | null;
+};
 const platforms = [
   "all",
   "meta",
@@ -71,6 +76,8 @@ export function AnalyticsDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [selectedSourceId, setSelectedSourceId] = useState("");
+  const [syncRun, setSyncRun] = useState<SyncRun | null>(null);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -106,6 +113,12 @@ export function AnalyticsDashboard() {
           ]);
         if (generationRef.current !== generation) return;
         setSummary(nextSummary);
+        setSelectedSourceId((current) =>
+          current && nextSummary.sources.some((source) => source.id === current)
+            ? current
+            : (nextSummary.sources.find((source) => source.state === "active")
+                ?.id ?? ""),
+        );
         setConversions(nextConversions);
         setLearnings(nextLearnings);
         setDecisions(nextDecisions);
@@ -130,12 +143,64 @@ export function AnalyticsDashboard() {
     setConversions(null);
     setLearnings(null);
     setDecisions(null);
+    setSyncRun(null);
+    setSelectedSourceId("");
     setError(null);
     setBusy(false);
     setActionMessage("");
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  async function queueSourceSync() {
+    if (!selectedSourceId) return;
+    const generationAtStart = generation;
+    setBusy(true);
+    setActionMessage("");
+    try {
+      const queued = await requestRef.current<SyncRun>(
+        "/api/workspaces/:workspaceId/performance/sync",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": crypto.randomUUID() },
+          body: JSON.stringify({
+            sourceId: selectedSourceId,
+            ...defaultRange(days),
+          }),
+        },
+      );
+      if (generationRef.current === generationAtStart) {
+        setSyncRun(queued);
+        setActionMessage("Sync request queued. Provider work is asynchronous.");
+      }
+    } catch (reason) {
+      if (generationRef.current === generationAtStart)
+        setActionMessage(
+          reason instanceof Error ? reason.message : "Sync request failed",
+        );
+    } finally {
+      if (generationRef.current === generationAtStart) setBusy(false);
+    }
+  }
+
+  async function refreshSyncStatus() {
+    if (!syncRun) return;
+    const generationAtStart = generation;
+    setBusy(true);
+    try {
+      const current = await requestRef.current<SyncRun>(
+        `/api/workspaces/:workspaceId/performance/sync/${syncRun.id}`,
+      );
+      if (generationRef.current === generationAtStart) setSyncRun(current);
+    } catch (reason) {
+      if (generationRef.current === generationAtStart)
+        setActionMessage(
+          reason instanceof Error ? reason.message : "Sync status unavailable",
+        );
+    } finally {
+      if (generationRef.current === generationAtStart) setBusy(false);
+    }
+  }
 
   function formatMinorUnits(amount: string, currency: string): string {
     const formatter = new Intl.NumberFormat(undefined, {
@@ -346,6 +411,61 @@ export function AnalyticsDashboard() {
                 </span>
               ))}
             </div>
+            <div className="inline section-space">
+              <label>
+                Source{" "}
+                <select
+                  value={selectedSourceId}
+                  onChange={(event) => setSelectedSourceId(event.target.value)}
+                  disabled={
+                    !summary.sources.some((source) => source.state === "active")
+                  }
+                >
+                  {summary.sources.filter((source) => source.state === "active")
+                    .length === 0 ? (
+                    <option value="">No active sources</option>
+                  ) : null}
+                  {summary.sources
+                    .filter((source) => source.state === "active")
+                    .map((source) => (
+                      <option key={source.id} value={source.id}>
+                        {source.provider} · {source.id.slice(0, 8)}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <button
+                className="button"
+                type="button"
+                disabled={busy || !selectedSourceId}
+                onClick={() => void queueSourceSync()}
+              >
+                Queue sync
+              </button>
+              {syncRun ? (
+                <>
+                  <span role="status">
+                    Sync {syncRun.status}
+                    {syncRun.sanitized_error
+                      ? ` · ${syncRun.sanitized_error}`
+                      : ""}
+                  </span>
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void refreshSyncStatus()}
+                  >
+                    Check sync status
+                  </button>
+                </>
+              ) : null}
+            </div>
+            <p className="muted">
+              Sync queues background provider work. A queued run does not mean a
+              provider is connected; missing credentials or adapters remain a
+              failed or partial run.
+            </p>
           </>
         )}
       </section>

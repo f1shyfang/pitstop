@@ -268,7 +268,7 @@ export async function readAnalytics(
       };
     }
     const sourceFilters =
-      "r.source_id = ANY($2::uuid[]) AND r.interval_start >= $3 AND r.interval_end <= $4";
+      "r.source_id = ANY($2::uuid[]) AND ((r.interval_start >= $3 AND r.interval_end <= $4) OR (r.observation_kind = 'cumulative' AND r.interval_end IN ($3,$4)))";
     const revisions = await sql.unsafe(
       `SELECT r.id, r.source_id, r.logical_key, r.metric, r.definition_version, r.interval_start, r.interval_end,
             r.observation_kind, r.counter_epoch, r.value, r.amount_minor, r.currency, r.dimensions, r.provider_as_of,
@@ -380,6 +380,12 @@ export async function readAnalytics(
         currency: result.currency ?? sample.currency,
         cumulativeBoundaryUnavailable:
           result.value === null && result.amountMinor === null,
+        cumulativeBoundaryRevisions: {
+          baseline:
+            baselineRows.length === 1 ? String(baselineRows[0].id) : null,
+          endpoint:
+            endpointRows.length === 1 ? String(endpointRows[0].id) : null,
+        },
       });
     }
     const overlap = selected.some((row, index) =>
@@ -458,6 +464,15 @@ export async function readAnalytics(
           metric,
           cumulativeSources,
         });
+        const cumulativeBoundaryUnavailable = sourceMetric.some(
+          (row) => row.cumulativeBoundaryUnavailable === true,
+        );
+        if (cumulativeBoundaryUnavailable && assessed.state === "complete")
+          return {
+            sourceId: source.id,
+            state: "partial",
+            verifiedAt: assessed.verifiedAt,
+          };
         return { sourceId: source.id, ...assessed };
       });
       const state = perSource.some((row) => row.state === "stale")
@@ -615,7 +630,11 @@ export async function readAnalytics(
         row.cumulativeBoundaryUnavailable === undefined
           ? "provider_revision"
           : "cumulative_boundary_delta",
-      revision: String(row.revision_order),
+      revision:
+        row.cumulativeBoundaryRevisions === undefined
+          ? String(row.revision_order)
+          : null,
+      boundaryRevisions: row.cumulativeBoundaryRevisions ?? null,
     }));
     const unmapped = selected.reduce(
       (count, row) =>
