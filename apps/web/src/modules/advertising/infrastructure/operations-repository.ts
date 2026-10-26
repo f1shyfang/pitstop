@@ -302,6 +302,7 @@ export async function enqueueAdvertisingOperation(
     actor: Actor;
     workspaceId: string;
     reviewId: string;
+    campaignId?: string;
     snapshotHash: string;
     requestKey: string;
     operationId: string;
@@ -310,7 +311,7 @@ export async function enqueueAdvertisingOperation(
 ) {
   const now = input.now ?? new Date();
   const [reviewRef] = await tx.select().from(advertisingReviews).where(and(eq(advertisingReviews.workspaceId, input.workspaceId), eq(advertisingReviews.id, input.reviewId))).limit(1);
-  if (!reviewRef) throw notFound();
+  if (!reviewRef || (input.campaignId && reviewRef.campaignId !== input.campaignId)) throw notFound();
   const [campaignRef] = await tx.select({ accountId: advertisingCampaigns.accountId }).from(advertisingCampaigns).where(and(eq(advertisingCampaigns.workspaceId, input.workspaceId), eq(advertisingCampaigns.id, reviewRef.campaignId))).limit(1);
   if (!campaignRef?.accountId) throw conflict("Campaign no longer has a connected ad account.");
   const [accountRef] = await tx.select({ connectionId: advertisingAccounts.connectionId }).from(advertisingAccounts).where(and(eq(advertisingAccounts.workspaceId, input.workspaceId), eq(advertisingAccounts.id, campaignRef.accountId))).limit(1);

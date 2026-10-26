@@ -49,9 +49,13 @@ export type RunnerAuthorization = (input: {
   campaignId: string;
   operationId: string;
   snapshot: CampaignSnapshot | Record<string, unknown>;
+  snapshotHash: string;
   dependencyVersions?: Record<string, unknown>;
   accountRevision: number;
   connectionRevision: number;
+  workerId: string;
+  fence: number;
+  reconciliationOnly: boolean;
   signal: AbortSignal;
 }) => Promise<{ allowed: boolean; token?: string; safeReason?: string }>;
 
@@ -133,9 +137,10 @@ export async function runAdvertisingOperations(input: RunnerInput) {
     const snapshot = operation.snapshot as CampaignSnapshot;
     const auth = await input.authorize({
       workspaceId: operation.workspaceId, actorId: operation.actorId,
-      campaignId: operation.campaignId, operationId: operation.id, snapshot,
+      campaignId: operation.campaignId, operationId: operation.id, snapshot, snapshotHash: operation.snapshotHash,
       dependencyVersions: operation.dependencyVersions,
       accountRevision: operation.accountRevision, connectionRevision: operation.connectionRevision,
+      workerId: input.workerId, fence: operation.fence, reconciliationOnly: operation.reconciliationOnly === true,
       signal: deadlineSignal,
     });
     if (!auth.allowed || !auth.token) {
@@ -202,9 +207,10 @@ export async function runAdvertisingOperations(input: RunnerInput) {
       }
       const fresh = await input.authorize({
         workspaceId: operation.workspaceId, actorId: operation.actorId,
-        campaignId: operation.campaignId, operationId: operation.id, snapshot,
+        campaignId: operation.campaignId, operationId: operation.id, snapshot, snapshotHash: operation.snapshotHash,
         dependencyVersions: operation.dependencyVersions,
         accountRevision: operation.accountRevision, connectionRevision: operation.connectionRevision,
+        workerId: input.workerId, fence: operation.fence, reconciliationOnly: operation.reconciliationOnly === true,
         signal: deadlineSignal,
       });
       if (!fresh.allowed || !fresh.token) {

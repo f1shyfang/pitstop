@@ -59,6 +59,9 @@ function toSnapshot(detail: Awaited<ReturnType<typeof getCampaign>>): CampaignSn
       revision: detail.account.revision,
       trafficOptimizationGoal: typeof detail.account.capabilities.trafficOptimizationGoal === "string" ? detail.account.capabilities.trafficOptimizationGoal : undefined,
       trafficBillingEvent: typeof detail.account.capabilities.trafficBillingEvent === "string" ? detail.account.capabilities.trafficBillingEvent : undefined,
+      minimumDailyMinor: typeof detail.account.capabilities.minimumDailyMinor === "string" ? detail.account.capabilities.minimumDailyMinor : undefined,
+      minimumLifetimeMinor: typeof detail.account.capabilities.minimumLifetimeMinor === "string" ? detail.account.capabilities.minimumLifetimeMinor : undefined,
+      maximumBudgetMinor: typeof detail.account.capabilities.maximumBudgetMinor === "string" ? detail.account.capabilities.maximumBudgetMinor : undefined,
       trafficPromotedObject: isRecord(detail.account.capabilities.trafficPromotedObject) ? detail.account.capabilities.trafficPromotedObject : null,
     },
     adSets: detail.adSets.filter((set) => !set.archivedAt).map((set) => ({
@@ -146,8 +149,6 @@ export const postAdvertisingReview = identityRoute(async (request) => {
   const issues = await provider.preflight(loaded.snapshot);
   if (loaded.planningReference && !loaded.planningVersion)
     issues.push({ path: "planningReference", code: "planning_version_missing", message: "The planning reference has no immutable version." });
-  // Billing has not published an advertising launch entitlement. Never create a review without it.
-  issues.push({ path: "billing", code: "entitlement_unavailable", message: "Paid campaign eligibility is unavailable until Billing publishes an advertising launch capability." });
   if (issues.length) throw advertisingHttpError(new AdvertisingValidationError(issues));
 
   return withWorkspaceMutation(actor, workspaceId, "owner", async (tx) => {
@@ -174,11 +175,13 @@ export const postAdvertisingConfirm = identityRoute(async (request) => {
   const body = await readJson(request, confirmRequest);
   const actor = await requireActor();
   const workspaceId = workspaceIdFrom(request);
+  const campaignId = pathId(request, "campaigns");
   const operation = await withWorkspaceMutation(actor, workspaceId, "owner", async (tx) => {
     try {
       return await enqueueAdvertisingOperation(tx, {
         actor,
         workspaceId,
+        campaignId,
         reviewId: body.reviewId,
         snapshotHash: body.snapshotHash,
         requestKey: body.requestKey,

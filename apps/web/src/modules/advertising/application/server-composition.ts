@@ -149,10 +149,9 @@ function toRunnerOperation(claim: ClaimedOperation, reconciliationOnly = false):
 
 function campaignSnapshotFor(operation: RunnerOperation): CampaignSnapshot | null {
   if (operation.kind === "create_paused") {
-    const value = operation.snapshot as CampaignSnapshot;
-    return value?.schemaVersion === 1 && value.campaign ? value : null;
+    const value = operation.snapshot as Partial<CampaignSnapshot> | null;
+    return value?.schemaVersion === 1 && value.campaign && Array.isArray(value.adSets) ? value as CampaignSnapshot : null;
   }
-  const evidence = operation.snapshot as { expected?: unknown };
   return null;
 }
 
@@ -308,7 +307,15 @@ function makeAuthorizer(
       const [connection] = await tx.select().from(advertisingConnections).where(and(eq(advertisingConnections.workspaceId, input.workspaceId), eq(advertisingConnections.id, account.connectionId))).limit(1);
       const [operation] = await tx.select().from(advertisingOperations).where(and(eq(advertisingOperations.workspaceId, input.workspaceId), eq(advertisingOperations.id, input.operationId), eq(advertisingOperations.actorId, input.actorId))).limit(1);
       if (!connection || !operation || account.state !== "connected" || connection.state !== "connected" || account.revision !== input.accountRevision || connection.revision !== input.connectionRevision) return null;
-      if (!(await assetsReadyInTransaction(tx, deps.creativeAssets, { ...operation, snapshot: input.snapshot, kind: operation.kind, steps: [] } as unknown as RunnerOperation))) return null;
+      if (input.reconciliationOnly && (
+        operation.state !== "running" ||
+        operation.leaseOwner !== input.workerId ||
+        operation.fence !== input.fence ||
+        !operation.leaseExpiresAt ||
+        operation.leaseExpiresAt <= (deps.now ?? (() => new Date()))() ||
+        operation.snapshotHash !== input.snapshotHash
+      )) return null;
+      if (!input.reconciliationOnly && !(await assetsReadyInTransaction(tx, deps.creativeAssets, { ...operation, snapshot: input.snapshot, kind: operation.kind, steps: [] } as unknown as RunnerOperation))) return null;
       const caps = account.capabilities;
       const trafficOptimizationGoal = typeof caps.trafficOptimizationGoal === "string" ? caps.trafficOptimizationGoal : null;
       const trafficBillingEvent = typeof caps.trafficBillingEvent === "string" ? caps.trafficBillingEvent : null;
@@ -326,9 +333,12 @@ function makeAuthorizer(
       const campaignStart = campaign.startsAt?.toISOString() ?? null;
       const campaignEnd = campaign.endsAt?.toISOString() ?? null;
       const nowMs = (deps.now ?? (() => new Date()))().getTime();
-      if (!campaignStart || !campaignEnd || Date.parse(campaignStart) <= nowMs || Date.parse(campaignEnd) <= nowMs) return null;
+      if (!input.reconciliationOnly && (!campaignStart || !campaignEnd || Date.parse(campaignStart) <= nowMs || Date.parse(campaignEnd) <= nowMs)) return null;
       let validationSnapshot: CampaignSnapshot | null = null;
-      if (operation.kind === "create_paused") {
+      if (input.reconciliationOnly) {
+        // Reconciliation is terminal lookup only. It does not depend on current draft readiness,
+        // future schedule, planning state, or mutable creative availability.
+      } else if (operation.kind === "create_paused") {
         const snapshot = input.snapshot as CampaignSnapshot;
         if (campaign.lifecycle !== "submitting" || snapshot.campaign.revision !== campaign.revision || snapshot.campaign.accountId !== account.id ||
           snapshot.campaign.name !== campaign.name || snapshot.campaign.objective !== campaign.objective || snapshot.campaign.budgetMode !== campaign.budgetMode ||
@@ -347,7 +357,7 @@ function makeAuthorizer(
       return { accountId: account.id, secretRef: connection.secretRef, planningReference: campaign.planningReference, planningVersion: campaign.planningVersion, validationSnapshot };
     });
     if (!local?.secretRef) return { allowed: false, safeReason: "Secure Meta credential access is unavailable." };
-    if (input.snapshot && (input.snapshot as CampaignSnapshot).schemaVersion === 1) {
+    if (!input.reconciliationOnly && input.snapshot && (input.snapshot as CampaignSnapshot).schemaVersion === 1 && Array.isArray((input.snapshot as CampaignSnapshot).adSets)) {
       const snapshot = input.snapshot as CampaignSnapshot;
       if (snapshot.adSets.some((set) => set.ads.some((ad) => ad.creativeAsset)) && deps.imageUploadReady !== true)
         return { allowed: false, safeReason: "Private Creative image delivery is unavailable; no provider object was created." };
@@ -355,7 +365,7 @@ function makeAuthorizer(
       if (issues.length) return { allowed: false, safeReason: issues[0]?.message ?? "Fresh Meta schedule or account limits failed." };
     }
     const dependencyVersions = input.dependencyVersions ?? {};
-    if (local.planningReference !== null) {
+    if (!input.reconciliationOnly && local.planningReference !== null) {
       const reviewed = dependencyVersions.planning;
       if (!local.planningVersion || !reviewed || typeof reviewed !== "object" || Array.isArray(reviewed) ||
         (reviewed as Record<string, unknown>).reference !== local.planningReference ||
@@ -365,8 +375,10 @@ function makeAuthorizer(
       if (!planning.allowed) return { allowed: false, safeReason: planning.safeReason ?? "Planning dependency validation is unavailable." };
       if (planning.version !== undefined && planning.version !== local.planningVersion) return { allowed: false, safeReason: "The attached planning version changed after review." };
     }
-    const billing = await deps.billing.check({ ...input, dependencyVersions });
-    if (!billing.allowed) return { allowed: false, safeReason: billing.safeReason ?? "Billing launch eligibility is unavailable." };
+    if (!input.reconciliationOnly) {
+      const billing = await deps.billing.check({ ...input, dependencyVersions });
+      if (!billing.allowed) return { allowed: false, safeReason: billing.safeReason ?? "Billing launch eligibility is unavailable." };
+    }
     const token = await deps.credentials.getCredential({ workspaceId: input.workspaceId, actorId: input.actorId, accountId: local.accountId, secretRef: local.secretRef });
     return token ? { allowed: true, token } : { allowed: false, safeReason: "Secure Meta credential access is unavailable." };
   };
