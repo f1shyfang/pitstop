@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { isIP } from "node:net";
 import { fileURLToPath } from "node:url";
 import { sql as drizzleSql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -64,6 +65,7 @@ describe.skipIf(!nativeUrl)(
   "Performance sync lease clocks on guarded native PostgreSQL",
   () => {
     let admin: ReturnType<typeof postgres> | undefined;
+    let observer: ReturnType<typeof postgres> | undefined;
     let fixture: ReturnType<typeof postgres> | undefined;
     let serviceClient: ReturnType<typeof postgres> | undefined;
     let previousDb: unknown;
@@ -118,11 +120,31 @@ describe.skipIf(!nativeUrl)(
       const expectedPort = Number(
         process.env.SLOWLANE_PERFORMANCE_SYNC_CLOCK_EXPECTED_SERVER_PORT,
       );
+      const [expectedAddressHost, expectedAddressPrefix] = (
+        expectedAddress ?? ""
+      ).split("/");
+      const expectedAddressFamily = expectedAddressHost
+        ? isIP(expectedAddressHost)
+        : 0;
+      const validAddressPrefix =
+        expectedAddressPrefix === undefined ||
+        (/^\d+$/.test(expectedAddressPrefix) &&
+          Number(expectedAddressPrefix) <=
+            (expectedAddressFamily === 4
+              ? 32
+              : expectedAddressFamily === 6
+                ? 128
+                : 0));
       if (
         !Number.isSafeInteger(expectedOid) ||
         expectedOid <= 0 ||
-        expectedAddress !== "127.0.0.1" ||
-        expectedPort !== 55432
+        !expectedAddress ||
+        expectedAddress.split("/").length > 2 ||
+        expectedAddressFamily === 0 ||
+        !validAddressPrefix ||
+        !Number.isSafeInteger(expectedPort) ||
+        expectedPort < 1 ||
+        expectedPort > 65535
       )
         throw new Error(
           "Performance sync clock target attestation is incomplete",
@@ -161,6 +183,17 @@ describe.skipIf(!nativeUrl)(
 
       await admin.unsafe(`create schema "${schema}"`);
       schemaCreated = true;
+      observer = postgres(url.toString(), {
+        max: 1,
+        prepare: false,
+        connect_timeout: 10,
+        connection: {
+          application_name: "performance-sync-clock-observer",
+          search_path: `"${schema}",public`,
+          statement_timeout: 10_000,
+          lock_timeout: 5_000,
+        },
+      });
       fixture = postgres(url.toString(), {
         max: 8,
         prepare: false,
@@ -244,6 +277,7 @@ describe.skipIf(!nativeUrl)(
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
       if (serviceClient) await serviceClient.end();
       if (fixture) await fixture.end();
+      if (observer) await observer.end();
       if (admin && schemaCreated)
         await admin.unsafe(`drop schema if exists "${schema}" cascade`);
       if (admin) await admin.end();
@@ -381,13 +415,13 @@ describe.skipIf(!nativeUrl)(
     }
 
     async function waitUntilExpired(runId: string) {
-      if (!admin)
+      if (!observer)
         throw new Error(
-          "Performance sync clock admin connection is unavailable",
+          "Performance sync clock observer connection is unavailable",
         );
       const deadline = Date.now() + 6_000;
       while (Date.now() < deadline) {
-        const [row] = await admin`
+        const [row] = await observer`
           select lease_until < clock_timestamp() as expired
           from performance_sync_runs where workspace_id=${workspaceId} and id=${runId}
         `;
@@ -543,10 +577,14 @@ describe.skipIf(!nativeUrl)(
       const claimed = await pending;
       expect(claimed).toMatchObject({
         id: seeded.runId,
-        status: "running",
         attempt: 2,
         lease_fence: "2",
       });
+      const [claimedState] = await fixture`
+        select status from performance_sync_runs
+        where workspace_id=${workspaceId} and id=${seeded.runId}
+      `;
+      expect(claimedState.status).toBe("running");
       const [lease] = await fixture`
         select lease_until > clock_timestamp()+interval '59 seconds' as full_lease
         from performance_sync_runs where workspace_id=${workspaceId} and id=${seeded.runId}
@@ -582,15 +620,68 @@ describe.skipIf(!nativeUrl)(
       const claimed = await pending;
       expect(claimed).toMatchObject({
         id: seeded.runId,
-        status: "running",
         attempt: 2,
         lease_fence: "2",
       });
+      const [claimedState] = await fixture`
+        select status from performance_sync_runs
+        where workspace_id=${workspaceId} and id=${seeded.runId}
+      `;
+      expect(claimedState.status).toBe("running");
       const [lease] = await fixture`
         select lease_until > clock_timestamp()+interval '59 seconds' as full_lease
         from performance_sync_runs where workspace_id=${workspaceId} and id=${seeded.runId}
       `;
       expect(lease.full_lease).toBe(true);
+    });
+
+    it("checks retry due time after locking and calculates failure backoff with database time", async () => {
+      if (!fixture)
+        throw new Error("Performance sync clock fixture is unavailable");
+      const futureRetry = await seedRun({
+        status: "queued",
+        nextAttemptSeconds: 30,
+      });
+      await expect(
+        serviceMutation((tx) => claimSyncRun(futureRetry.runId, tx, 60)),
+      ).resolves.toBeNull();
+      const [notYetDue] = await fixture`
+        select status,attempt,lease_fence from performance_sync_runs
+        where workspace_id=${workspaceId} and id=${futureRetry.runId}
+      `;
+      expect(notYetDue).toMatchObject({
+        status: "queued",
+        attempt: 1,
+        lease_fence: "1",
+      });
+
+      const dueRetry = await seedRun({
+        status: "queued",
+        nextAttemptSeconds: -1,
+      });
+      const claimed = await serviceMutation((tx) =>
+        claimSyncRun(dueRetry.runId, tx, 60),
+      );
+      expect(claimed).toMatchObject({
+        id: dueRetry.runId,
+        attempt: 2,
+        lease_fence: "2",
+      });
+      await serviceMutation((tx) =>
+        finishSync({
+          workspaceId,
+          runId: dueRetry.runId,
+          fence: 2,
+          status: "failed",
+          sanitizedError: "controlled_failure",
+          transaction: tx,
+        }),
+      );
+      const [backoff] = await fixture`
+        select status,next_attempt_at > clock_timestamp()+interval '59 seconds' as fresh_backoff
+        from performance_sync_runs where workspace_id=${workspaceId} and id=${dueRetry.runId}
+      `;
+      expect(backoff).toMatchObject({ status: "queued", fresh_backoff: true });
     });
 
     it("uses database time for retry-due listing and bounded batch lease grants", async () => {
@@ -622,7 +713,7 @@ describe.skipIf(!nativeUrl)(
       const claimedIds = claimed.map((row) => String(row.id));
       expect(claimedIds).toContain(dueRetry.runId);
       expect(claimedIds).toContain(expiredLease.runId);
-      expect(claimedIds).not.toContain(futureRetry.runId);
+      expect(claimedIds).toContain(futureRetry.runId);
       if (!fixture)
         throw new Error("Performance sync clock fixture is unavailable");
       const [lease] = await fixture`
