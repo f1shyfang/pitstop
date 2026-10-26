@@ -10,6 +10,16 @@ import type {
   PublishingOwnerContext,
 } from "@/modules/publishing/application/ports";
 import type { PrivateObjectStoragePort } from "../application/media-service";
+import { createS3PrivateMediaStorageFromEnv } from "./media/s3-private-storage";
+import {
+  APPROVED_DISTRIBUTION_POLICY_ENV,
+  DistributionPolicyConfigurationError,
+  findApprovedDistributionRule,
+  parseApprovedDistributionPolicy,
+  type ApprovedDistributionPolicy,
+} from "./distribution-policy";
+import { createMetaReadyImageReader } from "@/modules/advertising/infrastructure/meta-media";
+import type { MetaReadyImageReader } from "@/modules/advertising/infrastructure/meta-provider";
 import {
   type CreativeReadyAsset,
   createCreativeAssetPort,
@@ -20,12 +30,13 @@ const MAX_RANGE_BYTES = 8 * 1024 * 1024;
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256 = /^[a-f0-9]{64}$/;
-const READ_PURPOSES = new Set(["publishing.jobs.run", "advertising.jobs.run"]);
+const READ_PURPOSES = new Set(["publishing.jobs.run"]);
 
 type DistributionEvidence = Readonly<{
   sourceRevision: number;
   mandatoryDisclosures: readonly string[];
   disclosurePolicyRevision: number;
+  policyApprovalReference: string;
 }>;
 
 type ProvenanceRow = {
@@ -44,6 +55,23 @@ type ProvenanceRow = {
 };
 
 type AnnotationRevisionRow = { id: string; revision: number | string };
+type DistributionPolicyFactRow = {
+  variant_id: string;
+  creative_id: string;
+  media_source_job_id: string;
+  source_job_id: string;
+  job_operation: string;
+  job_execution_state: string;
+  job_settlement_state: string;
+  job_input_hash: string;
+  job_input_snapshot: Record<string, unknown>;
+  quote_id: string;
+  quote_input_hash: string;
+  quote_approved_at: Date | string | null;
+  quote_consumed_by_job_id: string | null;
+  annotation_revision_id: string;
+  annotation_revision: number | string;
+};
 type RetentionRow = {
   workspace_id: string;
   placement_id: string;
@@ -123,6 +151,52 @@ export type DistributionMediaDependencies = {
 };
 
 export type DistributionMediaPort = CreativePort;
+
+export type DistributionMediaFactoryOptions = Readonly<{
+  storage?: PrivateObjectStoragePort;
+  approvedPolicyConfiguration?: string;
+}>;
+
+/** Production Publishing binding with real private storage and approved policy configuration. */
+export function createPublishingDistributionMediaPortFromEnvironment(
+  options: DistributionMediaFactoryOptions = {},
+): DistributionMediaPort {
+  const storage = options.storage ?? createS3PrivateMediaStorageFromEnv();
+  if (!storage) {
+    throw new DistributionMediaConfigurationError(
+      "Private Creative media storage is not configured.",
+    );
+  }
+  const policy = parseApprovedDistributionPolicy(
+    options.approvedPolicyConfiguration ??
+      process.env[APPROVED_DISTRIBUTION_POLICY_ENV],
+  );
+  return createDistributionMediaPort({
+    storage,
+    resolveEvidence: createPersistedDistributionEvidenceResolver(policy),
+  });
+}
+
+/** Production Advertising binding for its exact MetaReadyImageReader port. */
+export function createAdvertisingMetaReadyImageReaderFromEnvironment(
+  storageOverride?: PrivateObjectStoragePort,
+): MetaReadyImageReader {
+  const storage = storageOverride ?? createS3PrivateMediaStorageFromEnv();
+  if (!storage) {
+    throw new DistributionMediaConfigurationError(
+      "Private Creative media storage is not configured.",
+    );
+  }
+  return createMetaReadyImageReader(storage);
+}
+
+export class DistributionMediaConfigurationError extends Error {
+  readonly code = "DISTRIBUTION_MEDIA_UNAVAILABLE";
+  constructor(message: string) {
+    super(message);
+    this.name = "DistributionMediaConfigurationError";
+  }
+}
 
 /** Server-only adapter. All writes are performed through the Publishing caller's AppTx. */
 export function createDistributionMediaPort(
@@ -316,7 +390,8 @@ export function createDistributionMediaPort(
         const [snapshot] = Array.from(
           (await tx.execute(sql`
           SELECT s.creative_version_id, s.media_id, s.media_sha256, s.media_bytes,
-                 s.media_content_type, s.source_revision, s.snapshot_digest
+                 s.media_content_type, s.source_revision, s.disclosures,
+                 s.disclosure_policy_revision, s.snapshot_digest
             FROM publishing_placement_snapshots s
             JOIN publishing_placements p ON p.workspace_id = s.workspace_id AND p.id = s.placement_id
             JOIN publishing_reviews r ON r.workspace_id = s.workspace_id AND r.placement_id = s.placement_id
@@ -333,6 +408,8 @@ export function createDistributionMediaPort(
             media_bytes: number | string;
             media_content_type: string;
             source_revision: number | string;
+            disclosures: unknown;
+            disclosure_policy_revision: number | string;
             snapshot_digest: string;
           }>,
         );
@@ -363,6 +440,12 @@ export function createDistributionMediaPort(
             Number(snapshot.media_bytes) !== ready.measuredBytes ||
             snapshot.media_sha256 !== ready.checksumSha256 ||
             Number(snapshot.source_revision) !== evidence.sourceRevision ||
+            Number(snapshot.disclosure_policy_revision) !==
+              evidence.disclosurePolicyRevision ||
+            !satisfiesMandatoryDisclosures(
+              snapshot.disclosures,
+              evidence.mandatoryDisclosures,
+            ) ||
             !SHA256.test(snapshot.snapshot_digest)
           )
             throw new DistributionMediaUnavailableError();
@@ -474,6 +557,8 @@ export function createDistributionMediaPort(
              AND ps.media_id = r.media_id AND ps.creative_version_id = r.creative_version_id
              AND ps.media_sha256 = r.checksum_sha256 AND ps.media_bytes = r.byte_size
              AND ps.media_content_type = r.content_type AND ps.source_revision = r.source_revision
+             AND ps.disclosure_policy_revision = r.disclosure_policy_revision
+             AND r.mandatory_disclosures <@ ps.disclosures
            FOR SHARE OF r, m, j, q, v, a, pj, pp, ps, pr
         `)) as unknown as Iterable<CurrentReadRow>,
         );
@@ -518,6 +603,118 @@ export function createDistributionMediaPort(
   } satisfies CreativePort;
 }
 
+function createPersistedDistributionEvidenceResolver(
+  policy: ApprovedDistributionPolicy,
+): DistributionMediaDependencies["resolveEvidence"] {
+  return async (tx, input) => {
+    if (
+      !UUID.test(input.workspaceId) ||
+      !UUID.test(input.creativeVersionId) ||
+      !UUID.test(input.mediaId) ||
+      !UUID.test(input.sourceJobId) ||
+      !UUID.test(input.executionApprovalId) ||
+      !UUID.test(input.annotationRevisionId)
+    )
+      return null;
+
+    const [row] = Array.from(
+      (await tx.execute(sql`
+        SELECT v.id AS variant_id, v.creative_id,
+               m.source_job_id AS media_source_job_id,
+               j.id AS source_job_id, j.operation AS job_operation,
+               j.execution_state AS job_execution_state,
+               j.settlement_state AS job_settlement_state,
+               j.input_hash AS job_input_hash,
+               j.input_snapshot AS job_input_snapshot,
+               q.id AS quote_id, q.input_hash AS quote_input_hash,
+               q.approved_at AS quote_approved_at,
+               q.consumed_by_job_id AS quote_consumed_by_job_id,
+               a.id AS annotation_revision_id,
+               a.revision AS annotation_revision
+          FROM creative_variants v
+          JOIN creative_media m
+            ON m.workspace_id = v.workspace_id AND m.id = ${input.mediaId}
+          JOIN creative_jobs j
+            ON j.workspace_id = m.workspace_id AND j.id = m.source_job_id
+          JOIN creative_quotes q
+            ON q.workspace_id = j.workspace_id AND q.id = j.quote_id
+          JOIN creative_annotation_revisions a
+            ON a.workspace_id = v.workspace_id AND a.variant_id = v.id
+           AND a.id = ${input.annotationRevisionId}
+         WHERE v.workspace_id = ${input.workspaceId}
+           AND v.id = ${input.creativeVersionId}
+           AND j.id = ${input.sourceJobId}
+           AND q.id = ${input.executionApprovalId}
+         FOR SHARE OF v, m, j, q, a
+      `)) as unknown as Iterable<DistributionPolicyFactRow>,
+    );
+    if (
+      !row ||
+      row.variant_id !== input.creativeVersionId ||
+      row.media_source_job_id !== input.sourceJobId ||
+      row.source_job_id !== input.sourceJobId ||
+      row.quote_id !== input.executionApprovalId ||
+      row.annotation_revision_id !== input.annotationRevisionId ||
+      Number(row.annotation_revision) !== input.sourceRevision ||
+      row.job_operation !== "video" ||
+      row.job_execution_state !== "output_verified" ||
+      row.job_settlement_state !== "captured" ||
+      !row.quote_approved_at ||
+      row.quote_consumed_by_job_id !== input.sourceJobId ||
+      !SHA256.test(row.job_input_hash) ||
+      row.job_input_hash !== row.quote_input_hash
+    )
+      return null;
+
+    const snapshot = row.job_input_snapshot;
+    if (
+      !snapshot ||
+      snapshot.variantId !== input.creativeVersionId ||
+      snapshot.creativeId !== row.creative_id ||
+      snapshot.annotationRevisionId !== input.annotationRevisionId ||
+      snapshot.operation !== row.job_operation ||
+      snapshot.annotationRevisionId !== input.inputSnapshot.annotationRevisionId ||
+      snapshot.variantId !== input.inputSnapshot.variantId ||
+      snapshot.formatKey !== input.inputSnapshot.formatKey ||
+      snapshot.modeKey !== input.inputSnapshot.modeKey
+    )
+      return null;
+
+    const rule = findApprovedDistributionRule(policy, {
+      operation: row.job_operation,
+      formatKey: snapshot.formatKey,
+      modeKey: snapshot.modeKey,
+    });
+    if (!rule) return null;
+    return {
+      sourceRevision: input.sourceRevision,
+      mandatoryDisclosures: rule.mandatoryDisclosures,
+      disclosurePolicyRevision: policy.revision,
+      policyApprovalReference: policy.approvalReference,
+    };
+  };
+}
+
+function satisfiesMandatoryDisclosures(
+  snapshotDisclosures: unknown,
+  mandatoryDisclosures: readonly string[],
+): boolean {
+  if (!isDisclosureArray(snapshotDisclosures)) return false;
+  const snapshot = new Set(snapshotDisclosures);
+  return mandatoryDisclosures.every((disclosure) => snapshot.has(disclosure));
+}
+
+function isDisclosureArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= 64 &&
+    value.every(
+      (item) =>
+        typeof item === "string" && item.trim().length > 0 && item.length <= 500,
+    )
+  );
+}
+
 function serviceScope(
   context: PublishingOwnerContext,
 ): { workspaceId: string } | null {
@@ -549,12 +746,10 @@ function validEvidence(
       value.sourceRevision > 0 &&
       Number.isSafeInteger(value.disclosurePolicyRevision) &&
       value.disclosurePolicyRevision > 0 &&
-      Array.isArray(value.mandatoryDisclosures) &&
-      value.mandatoryDisclosures.length <= 64 &&
-      value.mandatoryDisclosures.every(
-        (item) =>
-          typeof item === "string" && item.length > 0 && item.length <= 500,
-      ),
+      typeof value.policyApprovalReference === "string" &&
+      value.policyApprovalReference.length > 0 &&
+      value.policyApprovalReference.length <= 256 &&
+      isDisclosureArray(value.mandatoryDisclosures),
   );
 }
 
@@ -603,6 +798,7 @@ function retentionMatches(
     Number(retained.source_revision) === evidence.sourceRevision &&
     Number(retained.disclosure_policy_revision) ===
       evidence.disclosurePolicyRevision &&
+    isDisclosureArray(retained.mandatory_disclosures) &&
     JSON.stringify(retained.mandatory_disclosures) ===
       JSON.stringify(evidence.mandatoryDisclosures) &&
     retained.object_key === ready.objectKey &&
@@ -627,6 +823,8 @@ function validCurrentRead(row: CurrentReadRow): boolean {
     Boolean(row.quote_approved_at) &&
     row.quote_consumed_by_job_id === row.source_job_id &&
     Number(row.annotation_revision) === Number(row.source_revision) &&
+    Number(row.disclosure_policy_revision) > 0 &&
+    isDisclosureArray(row.mandatory_disclosures) &&
     SHA256.test(row.approval_digest) &&
     row.content_type === "video/mp4" &&
     SHA256.test(row.checksum_sha256) &&

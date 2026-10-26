@@ -10,8 +10,12 @@ import type { Actor } from "@/lib/auth/actor";
 import type { AppTx } from "@/lib/db";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import type { PublishingOwnerContext } from "@/modules/publishing/application/ports";
+import type { PrivateObjectStoragePort } from "../application/media-service";
+import { DistributionPolicyConfigurationError } from "./distribution-policy";
 import {
+  createAdvertisingMetaReadyImageReaderFromEnvironment,
   createDistributionMediaPort,
+  createPublishingDistributionMediaPortFromEnvironment,
   DistributionMediaUnavailableError,
   DistributionReadDeniedError,
 } from "./distribution-media";
@@ -104,6 +108,7 @@ function deps(
       sourceRevision: 2,
       mandatoryDisclosures: ["Synthetic media"],
       disclosurePolicyRevision: 4,
+      policyApprovalReference: "creative-review:2026-10",
     }),
     ...overrides,
   };
@@ -119,6 +124,60 @@ function provenanceTx() {
   });
 }
 
+function persistedPolicyTx() {
+  const snapshot = {
+    ...provenance.input_snapshot,
+    operation: "video",
+    formatKey: "ai",
+    modeKey: "ai:video",
+  };
+  const policyFacts = {
+    variant_id: variantId,
+    creative_id: creativeId,
+    media_source_job_id: jobId,
+    source_job_id: jobId,
+    job_operation: "video",
+    job_execution_state: "output_verified",
+    job_settlement_state: "captured",
+    job_input_hash: approvalDigest,
+    job_input_snapshot: snapshot,
+    quote_id: quoteId,
+    quote_input_hash: approvalDigest,
+    quote_approved_at: new Date("2026-01-01T00:00:00Z"),
+    quote_consumed_by_job_id: jobId,
+    annotation_revision_id: annotationRevisionId,
+    annotation_revision: 2,
+  };
+  const statements: Array<{ sql: string; params: unknown[] }> = [];
+  const dialect = new PgDialect();
+  const execute = vi.fn(async (statement: SQL) => {
+    const query = dialect.sqlToQuery(statement);
+    statements.push(query);
+    if (/quote_input_hash AS/.test(query.sql)) return [policyFacts];
+    if (/FROM creative_media/.test(query.sql)) return [media];
+    if (/FROM creative_variants/.test(query.sql))
+      return [{ ...provenance, input_snapshot: snapshot }];
+    if (/FROM creative_annotation_revisions/.test(query.sql))
+      return [{ id: annotationRevisionId, revision: 2 }];
+    return [];
+  });
+  return { tx: { execute } as unknown as AppTx, statements, execute };
+}
+
+const approvedPolicyConfiguration = JSON.stringify({
+  version: 1,
+  approvalReference: "creative-review:2026-10",
+  revision: 4,
+  rules: [
+    {
+      operation: "video",
+      formatKey: "ai",
+      modeKey: "ai:video",
+      mandatoryDisclosures: ["Synthetic media"],
+    },
+  ],
+});
+
 const readyRequest = {
   creativeVersionId: variantId,
   assetId: mediaId,
@@ -127,6 +186,49 @@ const readyRequest = {
 };
 
 describe("Publishing CreativePort media adapter", () => {
+  it("builds the Advertising image reader with the configured immutable storage adapter", () => {
+    const storage = {
+      readImmutable: vi.fn(),
+      readRangeImmutable: vi.fn(),
+    } as unknown as PrivateObjectStoragePort;
+    const reader = createAdvertisingMetaReadyImageReaderFromEnvironment(storage);
+    expect(typeof reader.readReadyImage).toBe("function");
+  });
+
+  it("binds production policy to immutable job, quote, variant, and annotation evidence", async () => {
+    const storage = {
+      readImmutable: vi.fn(),
+      readRangeImmutable: vi.fn(),
+    } as unknown as PrivateObjectStoragePort;
+    expect(
+      () =>
+        createPublishingDistributionMediaPortFromEnvironment({
+          storage,
+          approvedPolicyConfiguration: undefined,
+        }),
+    ).toThrow(DistributionPolicyConfigurationError);
+
+    const adapter = createPublishingDistributionMediaPortFromEnvironment({
+      storage,
+      approvedPolicyConfiguration,
+    });
+    const { tx, statements } = persistedPolicyTx();
+    const result = await adapter.loadReadyVersion(tx, userContext, readyRequest);
+    expect(result).toMatchObject({
+      mandatoryDisclosures: ["Synthetic media"],
+      disclosurePolicyRevision: 4,
+      executionApprovalId: quoteId,
+      provenance: { approvalId: quoteId, sourceId: jobId },
+    });
+    const evidenceQuery = statements.find((statement) =>
+      /quote_input_hash AS/.test(statement.sql),
+    );
+    expect(evidenceQuery?.sql).toMatch(/FOR SHARE OF v, m, j, q, a/i);
+    expect(evidenceQuery?.params).toContain(annotationRevisionId);
+    expect(evidenceQuery?.params).toContain(jobId);
+    expect(evidenceQuery?.params).toContain(quoteId);
+  });
+
   it("loads exact media, variant, output, quote approval, and annotation provenance", async () => {
     const { tx, statements } = provenanceTx();
     const result = await createDistributionMediaPort(deps()).loadReadyVersion(
@@ -238,6 +340,8 @@ describe("Publishing CreativePort media adapter", () => {
             media_bytes: 1024,
             media_content_type: "video/mp4",
             source_revision: 2,
+            disclosures: ["Synthetic media"],
+            disclosure_policy_revision: 4,
             snapshot_digest: "c".repeat(64),
           },
         ];
