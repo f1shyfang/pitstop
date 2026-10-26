@@ -57,6 +57,10 @@ export type CampaignSnapshot = {
     | "timezone"
     | "revision"
   > & {
+    /** Verified account-level provider budget limits, preserved as exact minor-unit strings. */
+    minimumDailyMinor?: string;
+    minimumLifetimeMinor?: string;
+    maximumBudgetMinor?: string;
     /** Provider-confirmed delivery settings; absent values block launch. */
     trafficOptimizationGoal?: string;
     trafficBillingEvent?: string;
@@ -91,6 +95,98 @@ export type CampaignSnapshot = {
 };
 
 export type FieldIssue = { path: string; code: string; message: string };
+
+export type CampaignBudgetLimits = Pick<
+  NonNullable<CampaignSnapshot["account"]>,
+  "minimumDailyMinor" | "minimumLifetimeMinor" | "maximumBudgetMinor"
+>;
+
+/** Project only positive decimal-string facts from server-owned account capabilities. */
+export function projectCampaignBudgetLimits(
+  capabilities: unknown,
+): CampaignBudgetLimits {
+  const record = isRecord(capabilities) ? capabilities : {};
+  const positiveDecimal = (value: unknown): string | undefined => {
+    if (typeof value !== "string" || !/^\d+$/.test(value)) return undefined;
+    try {
+      return BigInt(value) > BigInt(0) ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const minimumDailyMinor = positiveDecimal(record.minimumDailyMinor);
+  const minimumLifetimeMinor = positiveDecimal(record.minimumLifetimeMinor);
+  const maximumBudgetMinor = positiveDecimal(record.maximumBudgetMinor);
+  return {
+    ...(minimumDailyMinor ? { minimumDailyMinor } : {}),
+    ...(minimumLifetimeMinor ? { minimumLifetimeMinor } : {}),
+    ...(maximumBudgetMinor ? { maximumBudgetMinor } : {}),
+  };
+}
+
+/** Validate selected-mode account limits and amount without coercion or unsafe BigInt calls. */
+export function validateCampaignBudget(input: {
+  budgetMode: unknown;
+  amountMinor: unknown;
+  limits: unknown;
+}): FieldIssue[] {
+  const limits = projectCampaignBudgetLimits(input.limits);
+  const issues: FieldIssue[] = [];
+  const validAmount = typeof input.amountMinor === "string" && /^\d+$/.test(input.amountMinor) && input.amountMinor.length <= 12;
+  let amount: bigint | null = null;
+  if (!validAmount) {
+    issues.push({
+      path: "amountMinor",
+      code: "invalid_money",
+      message: "Enter a verified positive campaign budget.",
+    });
+  } else {
+    amount = BigInt(input.amountMinor as string);
+    if (amount <= BigInt(0) || amount > BigInt("999999999999")) {
+      issues.push({
+        path: "amountMinor",
+        code: "amount_out_of_range",
+        message: "Enter an amount within the supported range.",
+      });
+      amount = null;
+    }
+  }
+  if (input.budgetMode !== "daily" && input.budgetMode !== "lifetime") return issues;
+  const minimum = input.budgetMode === "daily"
+    ? limits.minimumDailyMinor
+    : limits.minimumLifetimeMinor;
+  const maximum = limits.maximumBudgetMinor;
+  if (!minimum || !maximum) {
+    issues.push({
+      path: "budget",
+      code: "limits_unverified",
+      message: "Meta budget limits have not been verified for this account; launch is blocked.",
+    });
+    return issues;
+  }
+  const minimumValue = BigInt(minimum);
+  const maximumValue = BigInt(maximum);
+  if (minimumValue > maximumValue) {
+    issues.push({
+      path: "budget",
+      code: "limits_unverified",
+      message: "Meta budget limits are inconsistent for this account; launch is blocked.",
+    });
+    return issues;
+  }
+  if (amount !== null && (amount < minimumValue || amount > maximumValue)) {
+    issues.push({
+      path: "amountMinor",
+      code: "provider_budget_limit",
+      message: "Budget is outside the verified provider limits.",
+    });
+  }
+  return issues;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
 
 export class AdvertisingValidationError extends Error {
   constructor(readonly issues: FieldIssue[]) {

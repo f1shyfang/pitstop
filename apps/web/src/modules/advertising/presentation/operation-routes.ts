@@ -18,7 +18,7 @@ import {
   enqueueAdvertisingOperation,
   getAdvertisingOperationStatus,
 } from "../infrastructure/operations-repository";
-import { AdvertisingValidationError, type CampaignSnapshot } from "../domain/advertising";
+import { AdvertisingValidationError, projectCampaignBudgetLimits, type CampaignSnapshot } from "../domain/advertising";
 import { advertisingHttpError, pathId, workspaceIdFrom } from "../application/http";
 
 function configuredMetaProvider() {
@@ -57,6 +57,7 @@ function toSnapshot(detail: Awaited<ReturnType<typeof getCampaign>>): CampaignSn
       currency: detail.account.currency,
       timezone: detail.account.providerTimezone,
       revision: detail.account.revision,
+      ...projectCampaignBudgetLimits(detail.account.capabilities),
       trafficOptimizationGoal: typeof detail.account.capabilities.trafficOptimizationGoal === "string" ? detail.account.capabilities.trafficOptimizationGoal : undefined,
       trafficBillingEvent: typeof detail.account.capabilities.trafficBillingEvent === "string" ? detail.account.capabilities.trafficBillingEvent : undefined,
       trafficPromotedObject: isRecord(detail.account.capabilities.trafficPromotedObject) ? detail.account.capabilities.trafficPromotedObject : null,
