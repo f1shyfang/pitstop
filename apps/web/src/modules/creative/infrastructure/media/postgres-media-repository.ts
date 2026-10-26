@@ -277,11 +277,21 @@ export function createPostgresMediaUploadRepository(sql: MediaSql): MediaUploadR
 
     async listRecoverable(input) {
       const rows = await sql.unsafe<{ workspace_id: string; created_by: string; id: string; object_key: string; context: UploadContext; declared_bytes: number | string; reservation_id: string | null; reservation_key: string; quota_state: string; upload_state: string; multipart_state: string; multipart_upload_id: string | null; part_size: number; expected_parts: number; status: string; expires_at: Date | string; storage_version: string | null; byte_size: number | string | null; mime: MediaInspection["mime"] | null; checksum_sha256: string | null; width: number | null; height: number | null; duration_ms: number | null }>(
-        `SELECT workspace_id, created_by, id, object_key, context, declared_bytes, reservation_id, ('creative:upload:' || id::text) AS reservation_key, quota_state, upload_state, multipart_state, multipart_upload_id, part_size, expected_parts, status, expires_at, storage_version, byte_size, mime, checksum_sha256, width, height, duration_ms
-           FROM creative_media WHERE upload_state <> 'complete'
-             AND (upload_state IN ('multipart_completing','quota_commit_pending','cleanup_pending') OR expires_at <= now())
-             AND (recovery_lease_token IS NULL OR recovery_lease_until <= now())
-           ORDER BY updated_at ASC LIMIT $1`, [input.limit]);
+        `SELECT m.workspace_id, m.created_by, m.id, m.object_key, m.context, m.declared_bytes, m.reservation_id,
+                ('creative:upload:' || m.id::text) AS reservation_key, m.quota_state, m.upload_state,
+                m.multipart_state, m.multipart_upload_id, m.part_size, m.expected_parts, m.status,
+                m.expires_at, m.storage_version, m.byte_size, m.mime, m.checksum_sha256, m.width,
+                m.height, m.duration_ms
+           FROM creative_media m
+          WHERE m.upload_state <> 'complete'
+            AND m.status IN ('staging','validating','rejected')
+            AND m.object_key = 'creative/private/' || m.workspace_id::text || '/uploads/' || m.id::text
+            AND EXISTS (SELECT 1 FROM identity_workspaces w WHERE w.id=m.workspace_id)
+            AND m.recovery_fence >= 0 AND m.recovery_fence < 9007199254740991
+            AND (m.recovery_lease_token IS NULL OR m.recovery_lease_until <= clock_timestamp())
+            AND (m.upload_state IN ('multipart_completing','quota_commit_pending','cleanup_pending')
+                 OR m.expires_at <= clock_timestamp())
+          ORDER BY m.updated_at ASC, m.id ASC LIMIT $1`, [input.limit]);
       return rows.map((row): RecoverableMediaUpload => ({
         workspaceId: row.workspace_id, actorId: row.created_by, id: row.id, objectKey: row.object_key, reservationId: row.reservation_id,
         context: row.context, declaredBytes: Number(row.declared_bytes), reservationKey: row.reservation_key, quotaState: row.quota_state,
