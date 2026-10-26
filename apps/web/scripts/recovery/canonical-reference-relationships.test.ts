@@ -22,16 +22,32 @@ type FixtureFk = {
   name: string;
   child: string[];
   parent: string[];
+  childRelationOid: string;
+  childTable: string;
+  childAttnums: number[];
+  parentRelationOid: string;
+  parentTable: string;
+  parentAttnums: number[];
+  supportingIndexOid: string;
   update: "a" | "r";
   delete: "a" | "c";
   deferred: boolean;
 };
+// Synthetic labels and OIDs use the preserved Stage A PG18 prefix 2/12
+// observations for FK flags, empty UPDATE OF arrays, and dependency edges.
 const foreignKeyFixtures: FixtureFk[] = [
   {
     oid: "5001",
     name: "children_user_id_fkey",
     child: ["user_id"],
     parent: ["id"],
+    childRelationOid: "4100",
+    childTable: "children",
+    childAttnums: [4],
+    parentRelationOid: "4200",
+    parentTable: "users",
+    parentAttnums: [1],
+    supportingIndexOid: "4300",
     update: "a",
     delete: "a",
     deferred: true,
@@ -41,16 +57,39 @@ const foreignKeyFixtures: FixtureFk[] = [
     name: "children_tenant_manager_fkey",
     child: ["tenant_id", "manager_id"],
     parent: ["tenant_id", "id"],
+    childRelationOid: "4100",
+    childTable: "children",
+    childAttnums: [5, 6],
+    parentRelationOid: "4200",
+    parentTable: "users",
+    parentAttnums: [2, 1],
+    supportingIndexOid: "4301",
     update: "r",
     delete: "c",
     deferred: false,
   },
+  {
+    oid: "5003",
+    name: "nodes_parent_id_fkey",
+    child: ["parent_id"],
+    parent: ["id"],
+    childRelationOid: "4400",
+    childTable: "nodes",
+    childAttnums: [2],
+    parentRelationOid: "4400",
+    parentTable: "nodes",
+    parentAttnums: [1],
+    supportingIndexOid: "4401",
+    update: "a",
+    delete: "a",
+    deferred: false,
+  },
 ];
 
-function keys(names: string[], start = 1): Row[] {
+function keys(names: string[], attnums: number[]): Row[] {
   return names.map((name, index) => ({
     position: index + 1,
-    attnum: start + index,
+    attnum: attnums[index],
     name,
   }));
 }
@@ -75,16 +114,18 @@ function rowsFor(): {
     definition:
       "FOREIGN KEY (" +
       fk.child.join(", ") +
-      ") REFERENCES public.users (" +
+      ") REFERENCES public." +
+      fk.parentTable +
+      " (" +
       fk.parent.join(", ") +
       ")",
-    child_relation_oid: "4100",
+    child_relation_oid: fk.childRelationOid,
     child_schema: "public",
-    child_table: "children",
+    child_table: fk.childTable,
     child_relation_kind: "r",
-    parent_relation_oid: "4200",
+    parent_relation_oid: fk.parentRelationOid,
     parent_schema: "public",
-    parent_table: "users",
+    parent_table: fk.parentTable,
     parent_relation_kind: "r",
     parent_constraint_oid: null,
     is_local: true,
@@ -92,27 +133,41 @@ function rowsFor(): {
     deferrable: fk.deferred,
     initially_deferred: fk.deferred,
     validated: true,
-    no_inherit: false,
-    key_columns: keys(fk.child),
-    referenced_key_columns: keys(fk.parent),
+    no_inherit: true,
+    key_columns: keys(fk.child, fk.childAttnums),
+    referenced_key_columns: keys(fk.parent, fk.parentAttnums),
     match_type: "s",
     update_action: fk.update,
     delete_action: fk.delete,
-    supporting_index_oid: "4300",
+    supporting_index_oid: fk.supportingIndexOid,
     supporting_index_schema: "public",
-    supporting_index_name: "users_pkey",
+    supporting_index_name: ["synthetic_index_", fk.supportingIndexOid].join(""),
   }));
   const triggers: Row[] = [];
   const dependencies: Row[] = [];
   for (const [fkIndex, fk] of foreignKeyFixtures.entries()) {
     const flags = { deferrable: fk.deferred, initially_deferred: fk.deferred };
     const roles = [
-      ["RI_FKey_check_ins", "4100", "4200", 5, [], flags],
-      ["RI_FKey_check_upd", "4100", "4200", 17, fk.child, flags],
+      [
+        "RI_FKey_check_ins",
+        fk.childRelationOid,
+        fk.parentRelationOid,
+        5,
+        [],
+        flags,
+      ],
+      [
+        "RI_FKey_check_upd",
+        fk.childRelationOid,
+        fk.parentRelationOid,
+        17,
+        [],
+        flags,
+      ],
       [
         `RI_FKey_${actionName(fk.delete)}_del`,
-        "4200",
-        "4100",
+        fk.parentRelationOid,
+        fk.childRelationOid,
         9,
         [],
         fk.delete === "a"
@@ -121,44 +176,54 @@ function rowsFor(): {
       ],
       [
         `RI_FKey_${actionName(fk.update)}_upd`,
-        "4200",
-        "4100",
+        fk.parentRelationOid,
+        fk.childRelationOid,
         17,
-        fk.parent,
+        [],
         fk.update === "a"
           ? flags
           : { deferrable: false, initially_deferred: false },
       ],
     ] as const;
-    dependencies.push(
-      {
+    for (const attnum of fk.childAttnums)
+      dependencies.push({
         object_catalog: "pg_constraint",
         object_oid: fk.oid,
         object_subid: 0,
-        dependency_kind: "i",
+        dependency_kind: "a",
         referenced_catalog: "pg_class",
-        referenced_oid: "4100",
-        referenced_subid: 0,
-      },
-      {
+        referenced_oid: fk.childRelationOid,
+        referenced_subid: attnum,
+      });
+    for (const attnum of fk.parentAttnums)
+      dependencies.push({
         object_catalog: "pg_constraint",
         object_oid: fk.oid,
         object_subid: 0,
         dependency_kind: "n",
         referenced_catalog: "pg_class",
-        referenced_oid: "4200",
-        referenced_subid: 0,
-      },
-    );
+        referenced_oid: fk.parentRelationOid,
+        referenced_subid: attnum,
+      });
+    dependencies.push({
+      object_catalog: "pg_constraint",
+      object_oid: fk.oid,
+      object_subid: 0,
+      dependency_kind: "n",
+      referenced_catalog: "pg_class",
+      referenced_oid: fk.supportingIndexOid,
+      referenced_subid: 0,
+    });
     for (const [roleIndex, role] of roles.entries()) {
       const oid = String(6000 + fkIndex * 10 + roleIndex);
-      const updateColumns = [...role[4]];
-      const updateHandles = keys(updateColumns);
+      const updateColumns: string[] = [];
+      const updateHandles: Row[] = [];
       const trigger = {
         trigger_oid: oid,
         schema: "public",
         relation_oid: role[1],
-        table_name: role[1] === "4100" ? "children" : "users",
+        table_name:
+          role[1] === fk.childRelationOid ? fk.childTable : fk.parentTable,
         relation_kind: "r",
         name: `RI_ConstraintTrigger_c_${oid}`,
         internal: true,
@@ -180,7 +245,8 @@ function rowsFor(): {
         constraint_type: "f",
         related_relation_oid: role[2],
         related_schema: "public",
-        related_table: role[2] === "4100" ? "children" : "users",
+        related_table:
+          role[2] === fk.childRelationOid ? fk.childTable : fk.parentTable,
         function_oid: String(7000 + fkIndex * 10 + roleIndex),
         function_schema: "pg_catalog",
         function_name: role[0],
@@ -272,7 +338,7 @@ function rowsFor(): {
         validated: fk.validated,
         columns: fk.key_columns.map((column) => column.name),
         target_columns: fk.referenced_key_columns.map((column) => column.name),
-        target: "public.users",
+        target: "public." + fk.parent_table,
         update_action: fk.update_action,
         delete_action: fk.delete_action,
       })),
@@ -321,13 +387,16 @@ describe("canonical reference FK relationship collector", () => {
       CANONICAL_REFERENCE_RELATIONSHIP_SQL.foreignKeys,
       CANONICAL_REFERENCE_RELATIONSHIP_SQL.dependencies,
     ]);
-    expect(captured.foreignKeys).toHaveLength(2);
+    expect(captured.foreignKeys).toHaveLength(3);
     expect(captured.foreignKeys[0]?.constraint_oid).toBe("5001");
     expect(captured.foreignKeys[1]?.constraint_oid).toBe("5002");
     expect(captured.foreignKeys[1]?.key_columns).toEqual([
-      { position: 1, attnum: 1, name: "tenant_id" },
-      { position: 2, attnum: 2, name: "manager_id" },
+      { position: 1, attnum: 5, name: "tenant_id" },
+      { position: 2, attnum: 6, name: "manager_id" },
     ]);
+    expect(captured.foreignKeys[2]?.child_relation_oid).toBe(
+      captured.foreignKeys[2]?.parent_relation_oid,
+    );
     expect(() =>
       assertCanonicalReferenceRelationshipClosure(
         captured,
@@ -472,7 +541,7 @@ describe("canonical reference FK relationship collector", () => {
     expect(() =>
       validate(
         changed((value) => {
-          at(value.dependencies, 0).referenced_subid = 1;
+          at(value.dependencies, 0).referenced_subid = 0;
         }),
       ),
     ).toThrow(/dependency edge is missing/);
@@ -535,10 +604,24 @@ describe("canonical reference FK relationship collector", () => {
     expect(() =>
       validate(
         changed((value) => {
-          at(value.foreignKeys, 1).no_inherit = true;
+          at(value.foreignKeys, 1).no_inherit = false;
         }),
       ),
     ).toThrow(/unsupported partition, inheritance, or locality/);
+    expect(() =>
+      validate(
+        changed((value) => {
+          at(value.triggers, 1).update_of_columns = ["user_id"];
+        }),
+      ),
+    ).toThrow(/update-column order/);
+    expect(() =>
+      validate(
+        changed((value) => {
+          at(value.foreignKeys, 0).supporting_index_oid = "99999";
+        }),
+      ),
+    ).toThrow(/supporting index/);
     expect(() =>
       validate(
         changed((value) => {

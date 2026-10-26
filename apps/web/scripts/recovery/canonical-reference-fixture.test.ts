@@ -654,6 +654,11 @@ describe("canonical prefix reference fixture source guards", () => {
     expect(() => validateReferenceFixtureGrant(changedSource, input)).toThrow(
       /clean exact source checkout/,
     );
+    const changedDependency = structuredClone(source);
+    changedDependency.dependencyFiles[0]!.sha256 = "e".repeat(64);
+    expect(() =>
+      validateReferenceFixtureGrant(changedDependency, input),
+    ).toThrow(/inherited dependency hashes differ/);
     const changedInput = structuredClone(source);
     [changedInput.canonicalInputs[0], changedInput.canonicalInputs[1]] = [
       changedInput.canonicalInputs[1],

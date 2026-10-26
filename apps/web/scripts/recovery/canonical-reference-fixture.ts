@@ -563,15 +563,22 @@ function expectedSourceFiles(
 function expectedDependencyFiles(
   repoRoot: string,
 ): Array<{ path: string; sha256: string }> {
-  return FIXTURE_DEPENDENCY_PATHS.map((path) => ({
-    path,
-    sha256: sha256(
-      execFileSync("git", ["show", `HEAD:${path}`], {
-        cwd: repoRoot,
-        timeout: 5_000,
-      }),
-    ),
-  }));
+  return FIXTURE_DEPENDENCY_PATHS.map((path) => {
+    const baseline = execFileSync(
+      "git",
+      ["show", `${REFERENCE_FIXTURE_BASE_COMMIT}:${path}`],
+      { cwd: repoRoot, timeout: 5_000 },
+    );
+    const current = execFileSync("git", ["show", `HEAD:${path}`], {
+      cwd: repoRoot,
+      timeout: 5_000,
+    });
+    if (!current.equals(baseline))
+      fail(
+        `inherited dependency ${path} differs from the reviewed Stage A base`,
+      );
+    return { path, sha256: sha256(baseline) };
+  });
 }
 
 function currentCommit(repoRoot: string): string {
@@ -595,6 +602,21 @@ function requireCleanSource(repoRoot: string): string {
     ["merge-base", "--is-ancestor", REFERENCE_FIXTURE_BASE_COMMIT, "HEAD"],
     { cwd: repoRoot, stdio: "ignore", timeout: 5_000 },
   );
+  const committedPaths = execFileSync(
+    "git",
+    ["diff", "--name-only", `${REFERENCE_FIXTURE_BASE_COMMIT}...HEAD`],
+    { cwd: repoRoot, encoding: "utf8", timeout: 5_000 },
+  )
+    .split("\n")
+    .filter(Boolean);
+  const allowedPaths = new Set<string>(FIXTURE_SOURCE_PATHS);
+  const outOfScopePaths = committedPaths.filter(
+    (path) => !allowedPaths.has(path),
+  );
+  if (outOfScopePaths.length !== 0)
+    fail(
+      `committed source changes exceed the six-file fixture scope: ${outOfScopePaths.join(", ")}`,
+    );
   return commit;
 }
 

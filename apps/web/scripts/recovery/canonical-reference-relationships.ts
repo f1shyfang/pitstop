@@ -758,6 +758,7 @@ function requireDependency(
   referencedOid: string,
   kind: string,
   label: string,
+  referencedSubid = 0,
 ): void {
   const matches = dependencies.filter(
     (row) =>
@@ -766,9 +767,10 @@ function requireDependency(
       row.object_subid === 0 &&
       row.referenced_catalog === referencedCatalog &&
       row.referenced_oid === referencedOid &&
-      row.referenced_subid === 0,
+      row.referenced_subid === referencedSubid &&
+      row.dependency_kind === kind,
   );
-  if (matches.length !== 1 || matches[0]?.dependency_kind !== kind)
+  if (matches.length !== 1)
     fail(
       `${label} dependency edge is missing, duplicated, or has the wrong kind`,
     );
@@ -798,6 +800,7 @@ export function assertCanonicalReferenceRelationshipClosure(
     );
 
   const fkByOid = new Map<string, Record<string, unknown>>();
+  const expectedForeignKeyDependencies: Array<Record<string, unknown>> = [];
   const supportedSchemas = new Set(["public", "drizzle", "slowlane_install"]);
   for (const fk of foreignKeys) {
     const id = String(fk.constraint_oid);
@@ -813,7 +816,7 @@ export function assertCanonicalReferenceRelationshipClosure(
       fk.parent_constraint_oid !== null ||
       fk.is_local !== true ||
       fk.inheritance_count !== 0 ||
-      fk.no_inherit !== false
+      fk.no_inherit !== true
     )
       fail(
         `FK ${id} uses unsupported partition, inheritance, or locality profile`,
@@ -858,25 +861,83 @@ export function assertCanonicalReferenceRelationshipClosure(
       stableJson(p2Row.target_columns) !== stableJson(referencedColumns)
     )
       fail(`FK ${id} disagrees with supplemental or P2 identity evidence`);
+    for (const column of columnHandles(
+      fk.key_columns,
+      `FK ${id} child dependency columns`,
+    )) {
+      expectedForeignKeyDependencies.push({
+        object_catalog: "pg_constraint",
+        object_oid: id,
+        object_subid: 0,
+        dependency_kind: "a",
+        referenced_catalog: "pg_class",
+        referenced_oid: String(fk.child_relation_oid),
+        referenced_subid: column.attnum,
+      });
+      requireDependency(
+        dependencies,
+        "pg_constraint",
+        id,
+        "pg_class",
+        String(fk.child_relation_oid),
+        "a",
+        `FK ${id} child column ${column.position}`,
+        column.attnum,
+      );
+    }
+    for (const column of columnHandles(
+      fk.referenced_key_columns,
+      `FK ${id} referenced dependency columns`,
+    )) {
+      expectedForeignKeyDependencies.push({
+        object_catalog: "pg_constraint",
+        object_oid: id,
+        object_subid: 0,
+        dependency_kind: "n",
+        referenced_catalog: "pg_class",
+        referenced_oid: String(fk.parent_relation_oid),
+        referenced_subid: column.attnum,
+      });
+      requireDependency(
+        dependencies,
+        "pg_constraint",
+        id,
+        "pg_class",
+        String(fk.parent_relation_oid),
+        "n",
+        `FK ${id} referenced column ${column.position}`,
+        column.attnum,
+      );
+    }
+    expectedForeignKeyDependencies.push({
+      object_catalog: "pg_constraint",
+      object_oid: id,
+      object_subid: 0,
+      dependency_kind: "n",
+      referenced_catalog: "pg_class",
+      referenced_oid: String(fk.supporting_index_oid),
+      referenced_subid: 0,
+    });
     requireDependency(
       dependencies,
       "pg_constraint",
       id,
       "pg_class",
-      String(fk.child_relation_oid),
-      "i",
-      `FK ${id} owner table`,
-    );
-    requireDependency(
-      dependencies,
-      "pg_constraint",
-      id,
-      "pg_class",
-      String(fk.parent_relation_oid),
+      String(fk.supporting_index_oid),
       "n",
-      `FK ${id} referenced table`,
+      `FK ${id} supporting index`,
     );
   }
+  const capturedForeignKeyDependencies = dependencies.filter(
+    (row) => row.object_catalog === "pg_constraint",
+  );
+  if (
+    sortedStable(capturedForeignKeyDependencies) !==
+    sortedStable(expectedForeignKeyDependencies)
+  )
+    fail(
+      "FK dependency rows differ from exact child, referenced, and support-index handles",
+    );
 
   const supplementalInternal = supplemental.triggers.filter(
     (row) => row.internal === true,
@@ -923,14 +984,6 @@ export function assertCanonicalReferenceRelationshipClosure(
       if (stableJson(trigger[key]) !== stableJson(other?.[key]))
         fail(`internal trigger ${id} disagrees with supplemental ${key}`);
     const fk = related;
-    const childColumns = columnHandles(
-      fk.key_columns,
-      `FK ${fk.constraint_oid} key columns`,
-    ).map((column) => column.name);
-    const parentColumns = columnHandles(
-      fk.referenced_key_columns,
-      `FK ${fk.constraint_oid} referenced columns`,
-    ).map((column) => column.name);
     const immediate = { deferrable: false, initiallyDeferred: false };
     const deferred = {
       deferrable: fk.deferrable,
@@ -950,7 +1003,7 @@ export function assertCanonicalReferenceRelationshipClosure(
           relation: fk.child_relation_oid,
           related: fk.parent_relation_oid,
           event: 17,
-          columns: childColumns,
+          columns: [],
           flags: deferred,
         };
       const action = String(trigger.function_name).match(
@@ -968,7 +1021,7 @@ export function assertCanonicalReferenceRelationshipClosure(
         relation: fk.parent_relation_oid,
         related: fk.child_relation_oid,
         event: action[2] === "del" ? 9 : 17,
-        columns: action[2] === "upd" ? parentColumns : [],
+        columns: [],
         flags: isDeferred ? deferred : immediate,
       };
     })();
