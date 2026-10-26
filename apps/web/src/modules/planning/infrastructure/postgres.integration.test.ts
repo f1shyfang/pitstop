@@ -308,7 +308,7 @@ describe.skipIf(!testUrl)(
           state: "failed",
           error_code: "PROVIDER_FAILED",
           attempt_phase: "confirmed_no_execution",
-          settlement_action: "release",
+          settlement_action: null,
         });
         expect(auditEvents).toContainEqual({
           state: "failed",
