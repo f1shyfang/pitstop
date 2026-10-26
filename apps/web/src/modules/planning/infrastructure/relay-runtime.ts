@@ -33,7 +33,9 @@ const unavailableBilling: PlanningBillingPort = {
 function relayGatewayFromEnvironment() {
   const endpoint = process.env.PLANNING_RELAY_GATEWAY_URL?.trim();
   const credential = process.env.PLANNING_RELAY_GATEWAY_TOKEN?.trim();
-  const model = process.env.PLANNING_RELAY_MODEL?.trim();
+  const model = (
+    process.env.PLANNING_RELAY_GATEWAY_MODEL ?? process.env.PLANNING_RELAY_MODEL
+  )?.trim();
   if (!endpoint || !credential || !model) return null;
   return createRelayGateway({ endpoint, credential, model });
 }
@@ -42,7 +44,7 @@ function auditWithTransaction(tx: AppTx, event: RelayAuditEvent) {
   return appendAudit(tx, {
     workspaceId: event.workspaceId as WorkspaceId,
     actorUserId: event.actorUserId as UserId,
-    actorKind: "system",
+    actorKind: "user",
     action: "planning.relay_job_changed",
     targetType: "request",
     targetId: event.targetRequestId,
