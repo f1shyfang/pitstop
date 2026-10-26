@@ -1205,11 +1205,14 @@ async function runSyntheticOrchestrator(scenario: FakeScenario) {
             return fake.session;
           }
           const factory = (() => ({
-            reserve: async () => ({
-              unsafe: (sql: string, parameters?: readonly unknown[]) =>
-                fake.session.query(sql, parameters) as never,
-              release: async () => undefined,
-            }),
+            reserve: async () => {
+              advancePerformance(scenario.acquisitionAdvanceMs);
+              return {
+                unsafe: (sql: string, parameters?: readonly unknown[]) =>
+                  fake.session.query(sql, parameters) as never,
+                release: async () => undefined,
+              };
+            },
             end: async () => {
               fake.state.driverEndCalls += 1;
               if (fake.state.driverRootClosed) return;
@@ -1482,6 +1485,7 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
 
   it("bounds acquisition and initial PID inspection by the absolute work deadline", async () => {
     const acquireExpired = await runSyntheticOrchestrator({
+      useActualDriver: true,
       acquisitionAdvanceMs: 120_001,
     });
     expect(acquireExpired.error).toBeInstanceOf(Error);
@@ -1490,6 +1494,16 @@ describe("synthetic rollback-only bootstrap orchestration", () => {
     );
     expect(acquireExpired.state.ddl).toHaveLength(0);
     expect(acquireExpired.state.discarded).toBe(true);
+    expect(
+      acquireExpired.state.acquisitionConnectTimeoutMs,
+    ).toBeLessThanOrEqual(BOOTSTRAP_FIXTURE_BUDGET_CAPS.connectMs);
+    expect(acquireExpired.state.acquisitionCleanupMs).toBeLessThanOrEqual(
+      BOOTSTRAP_FIXTURE_BUDGET_CAPS.cleanupMs,
+    );
+    expect(
+      acquireExpired.state.acquisitionConnectTimeoutMs +
+        acquireExpired.state.acquisitionCleanupMs,
+    ).toBeLessThanOrEqual(120_000);
 
     const pidExpired = await runSyntheticOrchestrator({
       pidAdvanceMs: 120_001,
