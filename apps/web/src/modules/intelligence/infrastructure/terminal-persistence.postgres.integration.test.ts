@@ -219,6 +219,7 @@ const billingTableNames = [
 const workLimitMs = 360_000;
 const perCaseLimitMs = 150_000;
 const sharedCleanupLimitMs = 20_000;
+const forceCloseReserveMs = 5_000;
 const connectLimitSeconds = 10;
 const lockLimitMs = 110_000;
 const statementLimitMs = 120_000;
@@ -226,6 +227,7 @@ const pinnedNodePath = "/workspace/slowlane-toolchain/node_modules/.bin/node";
 const suiteStartedAt = performance.now();
 let suiteDeadline = suiteStartedAt + workLimitMs;
 let cleanupDeadline = suiteDeadline + sharedCleanupLimitMs;
+let cleanupPhaseDeadline: number | undefined;
 let caseDeadline = suiteDeadline;
 let activeCaseName = "setup";
 let dispatchStopped = false;
@@ -661,6 +663,7 @@ function startCleanupWindow(
   nowEpoch = Date.now(),
 ) {
   cleanupMode = true;
+  cleanupPhaseDeadline = undefined;
   dispatchStopped = true;
   holdLatched = true;
   cleanupDeadline =
@@ -695,7 +698,8 @@ function assertTime(label: string) {
 
 function assertCleanupTime(label: string) {
   if (
-    performance.now() >= cleanupDeadline ||
+    performance.now() >=
+      Math.min(cleanupDeadline, cleanupPhaseDeadline ?? cleanupDeadline) ||
     Date.now() >= rootCleanupDeadlineEpoch
   )
     throw new Error(`intelligence_terminal_cleanup_deadline_exceeded:${label}`);
@@ -724,10 +728,15 @@ async function within<T>(promise: Promise<T>, label: string): Promise<T> {
 async function withinCleanup<T>(
   promise: Promise<T>,
   label: string,
-): Promise<T> {
-  const deadline = cleanupMode
+  requestedDeadline = cleanupMode
     ? cleanupDeadline
-    : Math.min(suiteDeadline, caseDeadline);
+    : Math.min(suiteDeadline, caseDeadline),
+): Promise<T> {
+  const deadline = Math.min(
+    cleanupDeadline,
+    cleanupPhaseDeadline ?? cleanupDeadline,
+    requestedDeadline,
+  );
   const remaining = deadline - performance.now();
   if (remaining <= 0)
     throw new Error(`intelligence_terminal_cleanup_timeout:${label}`);
@@ -753,9 +762,10 @@ async function attemptCleanup<T>(
   label: string,
 ): Promise<T | undefined> {
   try {
-    const deadline = cleanupMode
-      ? cleanupDeadline
-      : Math.min(suiteDeadline, caseDeadline);
+    const deadline = Math.min(
+      cleanupMode ? cleanupDeadline : Math.min(suiteDeadline, caseDeadline),
+      cleanupPhaseDeadline ?? cleanupDeadline,
+    );
     if (
       performance.now() >= deadline ||
       (cleanupMode && Date.now() >= rootCleanupDeadlineEpoch)
@@ -767,8 +777,15 @@ async function attemptCleanup<T>(
     return await withinCleanup(promise, label);
   } catch (error) {
     cleanupFailures.push(error);
+    if (nativeCaseActive) latchUnexpectedCaseFailure(error);
     return undefined;
   }
+}
+
+function latchUnexpectedCaseFailure(_error: unknown): void {
+  if (!nativeCaseActive) return;
+  dispatchStopped = true;
+  holdLatched = true;
 }
 
 async function inCase<T>(name: string, work: () => Promise<T>): Promise<T> {
@@ -794,8 +811,7 @@ async function inCase<T>(name: string, work: () => Promise<T>): Promise<T> {
       ).toEqual(invariantWorkspaceSnapshot);
     return result.value;
   } catch (error) {
-    dispatchStopped = true;
-    holdLatched = true;
+    latchUnexpectedCaseFailure(error);
     nativeCaseFailures += 1;
     throw error;
   } finally {
@@ -1362,6 +1378,53 @@ async function closeOwnedConnection(
   trackDispatchOutcome(pending);
   await withinCleanup(pending, `cleanup-close:${label}`);
   ownedConnections.delete(client);
+}
+
+function forceCloseStartDeadline(now: number, deadline: number): number {
+  const remaining = Math.max(0, deadline - now);
+  const reserve = Math.min(forceCloseReserveMs, remaining / 2);
+  return deadline - reserve;
+}
+
+function startOwnedShutdowns<T>(
+  clients: readonly T[],
+  options: {
+    now: () => number;
+    closeStartDeadline: number;
+    cleanupDeadline: number;
+    close: (client: T, timeoutSeconds: number) => Promise<unknown>;
+    onClosed: (client: T) => void;
+    onFailure: (error: unknown) => void;
+  },
+): { attempted: T[]; tasks: Promise<void>[] } {
+  const attempted: T[] = [];
+  const tasks: Promise<void>[] = [];
+  for (const client of clients) {
+    const now = options.now();
+    if (now >= options.closeStartDeadline || now >= options.cleanupDeadline) {
+      options.onFailure(
+        new Error("intelligence_terminal_force_close_start_deadline_exceeded"),
+      );
+      break;
+    }
+    const remaining = Math.max(1, options.cleanupDeadline - now);
+    try {
+      const pending = options.close(
+        client,
+        Math.max(1, Math.min(5, Math.ceil(remaining / 1000))),
+      );
+      attempted.push(client);
+      tasks.push(
+        pending.then(
+          () => options.onClosed(client),
+          (error: unknown) => options.onFailure(error),
+        ),
+      );
+    } catch (error) {
+      options.onFailure(error);
+    }
+  }
+  return { attempted, tasks };
 }
 
 async function drainWithinCleanup(
@@ -1931,6 +1994,7 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
     const prior = {
       rootCleanupDeadlineEpoch,
       cleanupDeadline,
+      cleanupPhaseDeadline,
       caseDeadline,
       cleanupMode,
       holdLatched,
@@ -1951,10 +2015,62 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
     } finally {
       rootCleanupDeadlineEpoch = prior.rootCleanupDeadlineEpoch;
       cleanupDeadline = prior.cleanupDeadline;
+      cleanupPhaseDeadline = prior.cleanupPhaseDeadline;
       caseDeadline = prior.caseDeadline;
       cleanupMode = prior.cleanupMode;
       holdLatched = prior.holdLatched;
       dispatchStopped = prior.dispatchStopped;
+    }
+  });
+
+  it("reserves force-close time when observer cancellation remains unresolved", async () => {
+    const prior = { cleanupDeadline, cleanupPhaseDeadline };
+    const start = performance.now();
+    cleanupDeadline = start + 120;
+    const closeStartBy = forceCloseStartDeadline(start, cleanupDeadline);
+    cleanupPhaseDeadline = closeStartBy;
+    const cancellation = new Promise<never>(() => {});
+    try {
+      await expect(
+        withinCleanup(cancellation, "offline observer cancellation"),
+      ).rejects.toThrow(/cleanup_timeout/u);
+      expect(performance.now()).toBeGreaterThanOrEqual(closeStartBy);
+
+      cleanupPhaseDeadline = undefined;
+      const clients = ["app", "observer", "worker", "gate"];
+      const closeStarts: Array<{ client: string; at: number; budget: number }> =
+        [];
+      const resolvers: Array<() => void> = [];
+      const shutdowns = startOwnedShutdowns(clients, {
+        now: () => performance.now(),
+        closeStartDeadline: cleanupDeadline,
+        cleanupDeadline,
+        close(client, timeoutSeconds) {
+          closeStarts.push({
+            client,
+            at: performance.now(),
+            budget: timeoutSeconds,
+          });
+          return new Promise<void>((resolve) => resolvers.push(resolve));
+        },
+        onClosed: () => {},
+        onFailure: (error) => {
+          throw error;
+        },
+      });
+      expect(shutdowns.attempted).toEqual(clients);
+      expect(closeStarts.map(({ client }) => client)).toEqual(clients);
+      expect(
+        closeStarts.every(
+          ({ at, budget }) => at < cleanupDeadline && budget > 0,
+        ),
+      ).toBe(true);
+      expect(closeStarts[0]?.at).toBeLessThanOrEqual(closeStartBy + 25);
+      for (const resolve of resolvers) resolve();
+      await Promise.all(shutdowns.tasks);
+    } finally {
+      cleanupDeadline = prior.cleanupDeadline;
+      cleanupPhaseDeadline = prior.cleanupPhaseDeadline;
     }
   });
 
@@ -2085,6 +2201,76 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
       holdLatched = prior.holdLatched;
       dispatchStopped = prior.dispatchStopped;
       cleanupMode = prior.cleanupMode;
+    }
+  });
+
+  it("latches an unexpected case error before async finalizers while expected rejects stay verifiable", async () => {
+    const prior = {
+      nativeCaseActive,
+      holdLatched,
+      dispatchStopped,
+      cleanupDeadline,
+      cleanupPhaseDeadline,
+      caseDeadline,
+    };
+    let ordinaryDispatches = 0;
+    let privateCleanupChecks = 0;
+    const retainedQuery = guardQuery({
+      execute() {
+        ordinaryDispatches += 1;
+        return Promise.resolve();
+      },
+    });
+    try {
+      nativeCaseActive = true;
+      holdLatched = false;
+      dispatchStopped = false;
+      cleanupDeadline = performance.now() + 1_000;
+      cleanupPhaseDeadline = undefined;
+      caseDeadline = cleanupDeadline;
+      await expect(
+        (async () => {
+          try {
+            throw new Error("unexpected operation failure");
+          } catch (error) {
+            latchUnexpectedCaseFailure(error);
+            throw error;
+          } finally {
+            try {
+              retainedQuery.execute();
+            } catch {
+              // A retained ordinary query must be stopped after HOLD.
+            }
+            assertCleanupTime("offline private cleanup capability");
+            privateCleanupChecks += 1;
+          }
+        })(),
+      ).rejects.toThrow("unexpected operation failure");
+      expect(holdLatched).toBe(true);
+      expect(dispatchStopped).toBe(true);
+      expect(ordinaryDispatches).toBe(0);
+      expect(privateCleanupChecks).toBe(1);
+      expect(() => assertTime("offline resumed ordinary work")).toThrow(
+        /dispatch_stopped/u,
+      );
+
+      holdLatched = false;
+      dispatchStopped = false;
+      const expectedOutcome = await settled(
+        Promise.reject(new Error("expected negative transaction outcome")),
+      );
+      expect(expectedOutcome.status).toBe("rejected");
+      expect(() =>
+        assertTime("offline expected-result verification"),
+      ).not.toThrow();
+      ownedWork.pop();
+    } finally {
+      nativeCaseActive = prior.nativeCaseActive;
+      holdLatched = prior.holdLatched;
+      dispatchStopped = prior.dispatchStopped;
+      cleanupDeadline = prior.cleanupDeadline;
+      cleanupPhaseDeadline = prior.cleanupPhaseDeadline;
+      caseDeadline = prior.caseDeadline;
     }
   });
 
@@ -2318,14 +2504,28 @@ nativeSuite(
           cleanupFailures.push(error);
         }
       }
+      const closeStartDeadline = forceCloseStartDeadline(
+        performance.now(),
+        cleanupDeadline,
+      );
+      cleanupPhaseDeadline = closeStartDeadline;
       const cleanupObserver = observer;
       if (
         cleanupObserver &&
-        performance.now() < cleanupDeadline &&
+        performance.now() < closeStartDeadline &&
         Date.now() < rootCleanupDeadlineEpoch
       ) {
         for (const backend of ownedBackendPids.values()) {
           if (backend.applicationName === observerApplicationName) continue;
+          if (
+            performance.now() >= closeStartDeadline ||
+            Date.now() >= rootCleanupDeadlineEpoch
+          ) {
+            cleanupFailures.push(
+              new Error("intelligence_terminal_cancel_phase_deadline_exceeded"),
+            );
+            break;
+          }
           await attemptCleanup(async () => {
             const [active] = await runOwnedCleanupSql<Record<string, unknown>>(
               cleanupObserver,
@@ -2374,42 +2574,27 @@ nativeSuite(
           }, `cancel-owned-backend:${backend.applicationName}`);
         }
       }
-      const shutdownTasks: Promise<unknown>[] = [];
-      for (const client of [...ownedConnections]) {
-        if (
-          performance.now() >= cleanupDeadline ||
-          Date.now() >= rootCleanupDeadlineEpoch
-        ) {
-          cleanupFailures.push(
-            new Error(
-              "intelligence_terminal_cleanup_deadline_exceeded:owned-connection-close-start",
-            ),
-          );
-          break;
-        }
-        try {
+      cleanupPhaseDeadline = undefined;
+      const shutdowns = startOwnedShutdowns([...ownedConnections], {
+        now: performance.now.bind(performance),
+        closeStartDeadline: cleanupDeadline,
+        cleanupDeadline,
+        close(client, timeoutSeconds) {
           assertCleanupTime("owned-connection-close-start");
-          const remaining = Math.max(1, cleanupDeadline - performance.now());
-          const shutdown = client.end({
-            timeout: Math.max(1, Math.min(5, Math.ceil(remaining / 1000))),
-          });
+          const shutdown = client.end({ timeout: timeoutSeconds });
           trackDispatchOutcome(shutdown);
-          const outcome = shutdown.then(
-            () => {
-              ownedConnections.delete(client);
-            },
-            (error: unknown) => {
-              cleanupFailures.push(error);
-            },
-          );
-          shutdownTasks.push(outcome);
-          ownedWork.push(outcome);
-        } catch (error) {
+          return shutdown;
+        },
+        onClosed(client) {
+          ownedConnections.delete(client);
+        },
+        onFailure(error) {
           cleanupFailures.push(error);
-        }
-      }
+        },
+      });
+      ownedWork.push(...shutdowns.tasks);
       try {
-        await drainWithinCleanup(shutdownTasks, "owned-connection-shutdowns");
+        await drainWithinCleanup(shutdowns.tasks, "owned-connection-shutdowns");
       } catch (error) {
         cleanupFailures.push(error);
       }
@@ -3029,6 +3214,9 @@ nativeSuite(
             status: "rejected",
             reason: { code: "FORBIDDEN" },
           });
+        } catch (error) {
+          latchUnexpectedCaseFailure(error);
+          throw error;
         } finally {
           release();
           await attemptCleanup(blockerOutcome, "blocker drain");
@@ -3158,6 +3346,9 @@ nativeSuite(
           expect(secondPass.jobsClaimed).toBe(0);
           expect(discoveries).toBe(1);
           noFinancialCalls(billing);
+        } catch (error) {
+          latchUnexpectedCaseFailure(error);
+          throw error;
         } finally {
           releaseDiscovery();
           await attemptCleanup(workerOutcome, "provider worker cleanup");
@@ -3236,6 +3427,9 @@ nativeSuite(
             await within(commitOutcome, "expired terminal drain"),
           ).toMatchObject({ status: "fulfilled", value: { committed: false } });
           expect(leaseWait.clockAfterUs).toBeGreaterThan(leaseWait.leaseUs);
+        } catch (error) {
+          latchUnexpectedCaseFailure(error);
+          throw error;
         } finally {
           release();
           await attemptCleanup(blockerOutcome, "expiry blocker drain");
@@ -3419,6 +3613,9 @@ nativeSuite(
             status: "rejected",
             reason: { message: "research_terminal_fence_lost" },
           });
+        } catch (error) {
+          latchUnexpectedCaseFailure(error);
+          throw error;
         } finally {
           if (gateLocked)
             await attemptCleanup(
