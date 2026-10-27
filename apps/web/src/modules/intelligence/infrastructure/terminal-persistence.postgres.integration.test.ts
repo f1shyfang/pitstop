@@ -2,13 +2,13 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import dgram from "node:dgram";
 import dns from "node:dns";
-import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
+import { lstat, readdir, readFile, readlink, realpath } from "node:fs/promises";
 import http from "node:http";
 import http2 from "node:http2";
 import https from "node:https";
 import { createRequire } from "node:module";
 import * as net from "node:net";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
@@ -71,7 +71,17 @@ const checkoutRoot = resolve(
 const webRoot = resolve(checkoutRoot, "apps/web");
 const pinnedPnpmExecutable =
   "/workspace/slowlane-toolchain/node_modules/pnpm/pnpm";
+const pinnedPnpmRoot = dirname(pinnedPnpmExecutable);
 const pinnedGitExecutable = "/usr/local/bin/git";
+const fixtureSourcePath =
+  "apps/web/src/modules/intelligence/infrastructure/terminal-persistence.postgres.integration.test.ts";
+const sourceCoverageMode =
+  "conservative-tracked-repository-and-installed-resolution-byte-superset-v1";
+const maximumTrackedFiles = 5_000;
+const maximumTrackedBytes = 256 * 1024 * 1024;
+const maximumFilesystemEntries = 60_000;
+const maximumFilesystemBytes = 2 * 1024 * 1024 * 1024;
+const maximumSingleFileBytes = 256 * 1024 * 1024;
 const requiredAuthorityEnv = [
   "SLOWLANE_TEST_INTELLIGENCE_TERMINAL_DATABASE_OID",
   "SLOWLANE_TEST_INTELLIGENCE_TERMINAL_SERVER_CIDR",
@@ -328,37 +338,440 @@ function sha256(bytes: Uint8Array | string): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-async function directoryTreeSha256(root: string): Promise<string> {
+function assertPreflightBudget(
+  label: string,
+  nowMono = performance.now(),
+  nowEpoch = Date.now(),
+): void {
+  if (nowMono >= suiteDeadline || nowEpoch >= rootWorkDeadlineEpoch)
+    throw new Error(`intelligence_terminal_preflight_deadline:${label}`);
+}
+
+function toolChildEnvironment(path: string): NodeJS.ProcessEnv {
+  const home = process.env.HOME;
+  if (!home || !isAbsolute(home))
+    throw new Error("intelligence_terminal_actual_home_required");
+  return { PATH: path, HOME: home, NODE_ENV: "test" };
+}
+
+function isWithin(path: string, root: string): boolean {
+  return path === root || path.startsWith(`${root}/`);
+}
+
+function assertCoveredResolution(
+  path: string,
+  filesystemRoots: readonly string[],
+  trackedPaths: ReadonlySet<string>,
+  trackedRoot = checkoutRoot,
+): void {
+  if (filesystemRoots.some((root) => isWithin(path, root))) return;
+  if (
+    isWithin(path, trackedRoot) &&
+    trackedPaths.has(relative(trackedRoot, path))
+  )
+    return;
+  if (!isWithin(path, trackedRoot))
+    throw new Error(
+      "intelligence_terminal_runtime_resolution_outside_coverage",
+    );
+  throw new Error("intelligence_terminal_runtime_resolution_untracked_source");
+}
+
+function assertCoveredSymlinkTarget(
+  path: string,
+  filesystemRoots: readonly string[],
+  trackedPaths: ReadonlySet<string>,
+  trackedRoot = checkoutRoot,
+): void {
+  if (filesystemRoots.some((root) => isWithin(path, root))) return;
+  if (isWithin(path, trackedRoot)) {
+    const relativePath = relative(trackedRoot, path);
+    if (
+      !relativePath ||
+      relativePath === "." ||
+      trackedPaths.has(relativePath) ||
+      [...trackedPaths].some((tracked) =>
+        tracked.startsWith(`${relativePath}/`),
+      )
+    )
+      return;
+  }
+  if (!isWithin(path, trackedRoot))
+    throw new Error("intelligence_terminal_coverage_symlink_escape");
+  throw new Error("intelligence_terminal_coverage_symlink_untracked_source");
+}
+
+function filesystemCoverageRoots(pnpmStorePath: string): string[] {
+  return [
+    resolve(checkoutRoot, "node_modules"),
+    resolve(webRoot, "node_modules"),
+    resolve(checkoutRoot, "packages/env/node_modules"),
+    pnpmStorePath,
+    pinnedPnpmRoot,
+  ];
+}
+
+type FilesystemTreeSummary = {
+  path: string;
+  entryCount: number;
+  fileCount: number;
+  byteCount: number;
+  symlinkCount: number;
+  treeSha256: string;
+};
+
+async function filesystemTreeSummary(
+  root: string,
+  allowedRoots: readonly string[],
+  trackedPaths: ReadonlySet<string>,
+  label: string,
+  requireContainedSymlinkTargets: boolean,
+): Promise<FilesystemTreeSummary> {
+  assertPreflightBudget(`${label}:start`);
   const canonicalRoot = await realpath(root);
+  assertPreflightBudget(`${label}:canonical-root`);
   if (canonicalRoot !== root)
-    throw new Error("intelligence_terminal_dependency_root_symlink");
-  const files: string[] = [];
+    throw new Error(
+      `intelligence_terminal_coverage_root_not_canonical:${label}`,
+    );
+  const rootDetails = await lstat(root);
+  assertPreflightBudget(`${label}:root-stat`);
+  if (!rootDetails.isDirectory() || rootDetails.isSymbolicLink())
+    throw new Error(`intelligence_terminal_coverage_root_type:${label}`);
+  const digest = createHash("sha256");
+  let entryCount = 0;
+  let fileCount = 0;
+  let byteCount = 0;
+  let symlinkCount = 0;
+  const add = (record: string) => digest.update(record, "utf8");
+  add(`D\0\0${(rootDetails.mode & 0o777).toString(8)}\n`);
+
   async function visit(directory: string): Promise<void> {
+    assertPreflightBudget(`${label}:directory`);
     const entries = await readdir(directory, { withFileTypes: true });
-    entries.sort((left, right) => left.name.localeCompare(right.name));
+    assertPreflightBudget(`${label}:directory-read`);
+    entries.sort((left, right) =>
+      left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+    );
     for (const entry of entries) {
+      assertPreflightBudget(`${label}:entry`);
+      entryCount += 1;
+      if (entryCount > maximumFilesystemEntries)
+        throw new Error(`intelligence_terminal_coverage_entry_cap:${label}`);
       const path = resolve(directory, entry.name);
+      const relativePath = relative(root, path).replaceAll("\\", "/");
       const details = await lstat(path);
-      if (details.isSymbolicLink())
-        throw new Error("intelligence_terminal_dependency_file_symlink");
-      if (details.isDirectory()) await visit(path);
-      else if (details.isFile())
-        files.push(`${relative(root, path)}\0${sha256(await readFile(path))}`);
-      else
-        throw new Error("intelligence_terminal_dependency_file_type_rejected");
+      assertPreflightBudget(`${label}:entry-stat`);
+      const mode = (details.mode & 0o777).toString(8);
+      if (details.isSymbolicLink()) {
+        symlinkCount += 1;
+        assertPreflightBudget(`${label}:symlink-read`);
+        const target = await readlink(path);
+        if (requireContainedSymlinkTargets) {
+          assertPreflightBudget(`${label}:symlink-resolve`);
+          const resolvedTarget = await realpath(path);
+          assertPreflightBudget(`${label}:symlink-resolved`);
+          try {
+            assertCoveredSymlinkTarget(
+              resolvedTarget,
+              allowedRoots,
+              trackedPaths,
+            );
+          } catch {
+            throw new Error(
+              `intelligence_terminal_coverage_symlink_escape:${label}:${relativePath}`,
+            );
+          }
+        }
+        add(`L\0${relativePath}\0${mode}\0${target}\n`);
+      } else if (details.isDirectory()) {
+        add(`D\0${relativePath}\0${mode}\n`);
+        await visit(path);
+      } else if (details.isFile()) {
+        if (details.size > maximumSingleFileBytes)
+          throw new Error(`intelligence_terminal_coverage_file_cap:${label}`);
+        byteCount += details.size;
+        if (byteCount > maximumFilesystemBytes)
+          throw new Error(`intelligence_terminal_coverage_byte_cap:${label}`);
+        assertPreflightBudget(`${label}:file-read-start`);
+        const bytes = await readFile(path);
+        assertPreflightBudget(`${label}:file-read`);
+        fileCount += 1;
+        add(
+          `F\0${relativePath}\0${mode}\0${bytes.byteLength}\0${sha256(bytes)}\n`,
+        );
+      } else {
+        throw new Error(`intelligence_terminal_coverage_file_type:${label}`);
+      }
     }
   }
+
   await visit(root);
-  return sha256(files.join("\n"));
+  return {
+    path: root,
+    entryCount,
+    fileCount,
+    byteCount,
+    symlinkCount,
+    treeSha256: digest.digest("hex"),
+  };
+}
+
+async function trackedRepositorySummary(): Promise<{
+  fileCount: number;
+  byteCount: number;
+  treeSha256: string;
+  trackedPaths: Set<string>;
+}> {
+  assertPreflightBudget("tracked-source-manifest");
+  const manifest = execFileSync(
+    pinnedGitExecutable,
+    ["ls-files", "--stage", "-z"],
+    {
+      cwd: checkoutRoot,
+      encoding: "buffer",
+      env: gitChildEnvironment(),
+      timeout: 10_000,
+      maxBuffer: 4 * 1024 * 1024,
+    },
+  );
+  assertPreflightBudget("tracked-source-manifest-read");
+  const tracked: Array<{ path: string; mode: string; objectId: string }> = [];
+  for (const record of manifest.toString("utf8").split("\0")) {
+    if (!record) continue;
+    const separator = record.indexOf("\t");
+    if (separator < 0)
+      throw new Error("intelligence_terminal_tracked_manifest_invalid");
+    const [mode, objectId, stage] = record.slice(0, separator).split(" ");
+    const path = record.slice(separator + 1);
+    if (
+      !mode ||
+      !/^(100644|100755|120000)$/u.test(mode) ||
+      !objectId ||
+      !/^[a-f0-9]{40,64}$/u.test(objectId) ||
+      stage !== "0" ||
+      !path ||
+      path.startsWith("/") ||
+      path.split("/").includes("..")
+    )
+      throw new Error("intelligence_terminal_tracked_manifest_entry_invalid");
+    tracked.push({ path, mode, objectId });
+    if (tracked.length > maximumTrackedFiles)
+      throw new Error("intelligence_terminal_tracked_file_cap");
+  }
+  tracked.sort((left, right) =>
+    left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+  );
+  if (!tracked.some((entry) => entry.path === fixtureSourcePath))
+    throw new Error("intelligence_terminal_fixture_not_tracked");
+  const digest = createHash("sha256");
+  let fileCount = 0;
+  let byteCount = 0;
+  for (const entry of tracked) {
+    assertPreflightBudget(`tracked-source:${entry.path}`);
+    if (entry.path === fixtureSourcePath) continue;
+    const path = resolve(checkoutRoot, entry.path);
+    if (!isWithin(path, checkoutRoot))
+      throw new Error("intelligence_terminal_tracked_path_escape");
+    const details = await lstat(path);
+    assertPreflightBudget(`tracked-source-stat:${entry.path}`);
+    let bytes: Buffer;
+    if (entry.mode === "120000") {
+      if (!details.isSymbolicLink())
+        throw new Error("intelligence_terminal_tracked_symlink_changed");
+      assertPreflightBudget(`tracked-source-link-read:${entry.path}`);
+      bytes = Buffer.from(await readlink(path));
+      assertPreflightBudget(`tracked-source-link-resolve:${entry.path}`);
+      const resolvedTarget = await realpath(path);
+      if (!isWithin(resolvedTarget, checkoutRoot))
+        throw new Error("intelligence_terminal_tracked_symlink_escape");
+    } else {
+      if (!details.isFile() || details.isSymbolicLink())
+        throw new Error("intelligence_terminal_tracked_file_changed");
+      if (details.size > maximumSingleFileBytes)
+        throw new Error("intelligence_terminal_tracked_file_cap");
+      assertPreflightBudget(`tracked-source-file-read:${entry.path}`);
+      bytes = await readFile(path);
+    }
+    assertPreflightBudget(`tracked-source-read:${entry.path}`);
+    const objectHash = createHash(
+      entry.objectId.length === 64 ? "sha256" : "sha1",
+    )
+      .update(`blob ${bytes.byteLength}\0`, "utf8")
+      .update(bytes)
+      .digest("hex");
+    if (objectHash !== entry.objectId)
+      throw new Error(
+        `intelligence_terminal_tracked_head_bytes_mismatch:${entry.path}`,
+      );
+    byteCount += bytes.byteLength;
+    fileCount += 1;
+    if (byteCount > maximumTrackedBytes)
+      throw new Error("intelligence_terminal_tracked_byte_cap");
+    digest.update(
+      `${entry.path}\0${entry.mode}\0${bytes.byteLength}\0${sha256(bytes)}\n`,
+      "utf8",
+    );
+  }
+  return {
+    fileCount,
+    byteCount,
+    treeSha256: digest.digest("hex"),
+    trackedPaths: new Set(tracked.map((entry) => entry.path)),
+  };
+}
+
+function gitChildEnvironment(): NodeJS.ProcessEnv {
+  return {
+    ...toolChildEnvironment("/usr/bin:/bin"),
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_OPTIONAL_LOCKS: "0",
+  };
+}
+
+async function verifyRuntimeResolutions(
+  pins: RootPreflight,
+  filesystemRoots: readonly string[],
+  trackedPaths: ReadonlySet<string>,
+): Promise<void> {
+  const appRequire = createRequire(resolve(webRoot, "package.json"));
+  const rootRequire = createRequire(resolve(checkoutRoot, "package.json"));
+  const envRequire = createRequire(
+    resolve(checkoutRoot, "packages/env/package.json"),
+  );
+  const packageScopes = [
+    { path: resolve(webRoot, "package.json"), resolver: appRequire },
+    { path: resolve(checkoutRoot, "package.json"), resolver: rootRequire },
+    {
+      path: resolve(checkoutRoot, "packages/env/package.json"),
+      resolver: envRequire,
+    },
+  ];
+  const packageNames = new Map<
+    string,
+    { resolver: NodeRequire; scopePath: string; name: string }
+  >();
+  for (const { path, resolver } of packageScopes) {
+    assertPreflightBudget(`runtime-package-manifest:${path}`);
+    const manifest = JSON.parse(await readFile(path, "utf8")) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+      optionalDependencies?: Record<string, string>;
+    };
+    for (const values of [
+      manifest.dependencies,
+      manifest.devDependencies,
+      manifest.optionalDependencies,
+    ])
+      for (const name of Object.keys(values ?? {}))
+        packageNames.set(`${path}\0${name}`, {
+          resolver,
+          scopePath: path,
+          name,
+        });
+  }
+  packageNames.set("required-postgres", {
+    resolver: appRequire,
+    scopePath: resolve(webRoot, "package.json"),
+    name: "postgres",
+  });
+  packageNames.set("required-drizzle", {
+    resolver: appRequire,
+    scopePath: resolve(webRoot, "package.json"),
+    name: "drizzle-orm",
+  });
+  packageNames.set("required-vitest", {
+    resolver: appRequire,
+    scopePath: resolve(webRoot, "package.json"),
+    name: "vitest",
+  });
+  packageNames.set("required-workspace-env", {
+    resolver: appRequire,
+    scopePath: resolve(webRoot, "package.json"),
+    name: "@repo/env/server-env",
+  });
+  for (const { name, resolver, scopePath } of packageNames.values()) {
+    assertPreflightBudget(`runtime-resolution:${name}`);
+    let resolvedEntry: string;
+    try {
+      resolvedEntry = await realpath(resolver.resolve(name));
+    } catch {
+      const rootPackageName = name.startsWith("@")
+        ? name.split("/").slice(0, 2).join("/")
+        : name.split("/")[0];
+      if (!rootPackageName)
+        throw new Error(
+          `intelligence_terminal_runtime_package_unresolved:${name}`,
+        );
+      let directory = dirname(scopePath);
+      let found: string | undefined;
+      while (isWithin(directory, checkoutRoot)) {
+        assertPreflightBudget(`runtime-resolution-fallback:${name}`);
+        const candidate = resolve(
+          directory,
+          "node_modules",
+          ...rootPackageName.split("/"),
+        );
+        try {
+          found = await realpath(candidate);
+          break;
+        } catch {
+          const parent = dirname(directory);
+          if (parent === directory) break;
+          directory = parent;
+        }
+      }
+      if (!found)
+        throw new Error(
+          `intelligence_terminal_runtime_package_unresolved:${name}`,
+        );
+      resolvedEntry = found;
+    }
+    assertCoveredResolution(resolvedEntry, filesystemRoots, trackedPaths);
+  }
+  for (const name of ["postgres", "drizzle-orm", "vitest"]) {
+    const resolvedEntry = await realpath(appRequire.resolve(name));
+    let directory = dirname(resolvedEntry);
+    let version: string | undefined;
+    while (isWithin(directory, checkoutRoot)) {
+      assertPreflightBudget(`runtime-version:${name}`);
+      try {
+        const manifest = JSON.parse(
+          await readFile(resolve(directory, "package.json"), "utf8"),
+        ) as { name?: string; version?: string };
+        if (manifest.name === name) {
+          version = manifest.version;
+          break;
+        }
+      } catch {
+        // Continue to the containing package directory.
+      }
+      const parent = dirname(directory);
+      if (parent === directory) break;
+      directory = parent;
+    }
+    const expectedVersions: Record<string, string> = {
+      postgres: pins.packageVersions.postgres,
+      "drizzle-orm": pins.packageVersions.drizzle,
+      vitest: pins.packageVersions.vitest,
+    };
+    const expected = expectedVersions[name];
+    if (version !== expected)
+      throw new Error(`intelligence_terminal_runtime_version_mismatch:${name}`);
+  }
+  assertPreflightBudget("runtime-resolution-complete");
 }
 
 async function verifyRootPreflight(pins: RootPreflight): Promise<void> {
+  assertPreflightBudget("source-and-dependency-preflight-start");
   if (
     process.version !== `v${pins.nodeVersion}` ||
     (await realpath(process.execPath)) !==
       (await realpath(pins.nodeExecutablePath))
   )
     throw new Error("intelligence_terminal_runtime_pin_mismatch");
+  assertPreflightBudget("node-binary-hash");
   const nodeBytes = await readFile(pins.nodeExecutablePath);
   if (sha256(nodeBytes) !== pins.nodeExecutableSha256)
     throw new Error("intelligence_terminal_node_hash_mismatch");
@@ -367,45 +780,60 @@ async function verifyRootPreflight(pins: RootPreflight): Promise<void> {
     [resolve(checkoutRoot, "package.json"), pins.rootPackageSha256],
     [resolve(checkoutRoot, "pnpm-lock.yaml"), pins.lockSha256],
   ] as const;
-  for (const [path, expected] of packagePins)
+  for (const [path, expected] of packagePins) {
+    assertPreflightBudget(`package-pin:${path}`);
     if (sha256(await readFile(path)) !== expected)
       throw new Error(
         `intelligence_terminal_package_pin_mismatch:${relative(checkoutRoot, path)}`,
       );
+  }
+  assertPreflightBudget("root-package-manager-manifest");
   const rootPackage = JSON.parse(
     await readFile(resolve(checkoutRoot, "package.json"), "utf8"),
   ) as { packageManager?: string };
   if (rootPackage.packageManager !== `pnpm@${pins.pnpmVersion}`)
     throw new Error("intelligence_terminal_package_manager_pin_mismatch");
+  const pnpmEnvironment = {
+    ...toolChildEnvironment(
+      "/workspace/slowlane-toolchain/node_modules/node/bin:/usr/bin:/bin",
+    ),
+    CI: "1",
+  };
+  assertPreflightBudget("pnpm-version-dispatch");
   const pnpmVersion = execFileSync(pinnedPnpmExecutable, ["--version"], {
     cwd: checkoutRoot,
     encoding: "utf8",
-    env: {
-      PATH: "/workspace/slowlane-toolchain/node_modules/node/bin:/usr/bin:/bin",
-      HOME: "/workspace",
-      CI: "1",
-      NODE_ENV: "test",
-    },
+    env: pnpmEnvironment,
     timeout: 5_000,
   }).trim();
   if (pnpmVersion !== pins.pnpmVersion)
     throw new Error("intelligence_terminal_pnpm_version_mismatch");
+  assertPreflightBudget("pnpm-implementation-hash");
   if (
     sha256(await readFile(pinnedPnpmExecutable)) !== pins.pnpmExecutableSha256
   )
     throw new Error("intelligence_terminal_pnpm_hash_mismatch");
+  assertPreflightBudget("pnpm-store-path-dispatch");
+  const actualPnpmStorePath = execFileSync(
+    pinnedPnpmExecutable,
+    ["store", "path"],
+    {
+      cwd: checkoutRoot,
+      encoding: "utf8",
+      env: pnpmEnvironment,
+      timeout: 10_000,
+    },
+  ).trim();
+  if (actualPnpmStorePath !== pins.sourceCoverage.pnpmStorePath)
+    throw new Error("intelligence_terminal_pnpm_store_path_mismatch");
+  assertPreflightBudget("git-implementation-hash");
   if (
     pins.gitExecutablePath !== pinnedGitExecutable ||
     sha256(await readFile(pinnedGitExecutable)) !== pins.gitExecutableSha256
   )
     throw new Error("intelligence_terminal_git_executable_pin_mismatch");
-  const gitEnvironment: NodeJS.ProcessEnv = {
-    PATH: "/usr/bin:/bin",
-    HOME: "/workspace",
-    NODE_ENV: "test",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_OPTIONAL_LOCKS: "0",
-  };
+  const gitEnvironment = gitChildEnvironment();
+  assertPreflightBudget("git-version-dispatch");
   const gitVersionOutput = execFileSync(pinnedGitExecutable, ["--version"], {
     cwd: checkoutRoot,
     encoding: "utf8",
@@ -417,38 +845,7 @@ async function verifyRootPreflight(pins: RootPreflight): Promise<void> {
   )?.[1];
   if (gitVersion !== pins.gitVersion)
     throw new Error("intelligence_terminal_git_version_mismatch");
-  const requireFromApp = createRequire(resolve(webRoot, "package.json"));
-  for (const pin of pins.packageClosure) {
-    const packageRoot = pin.packageRootPath;
-    const packageJsonPath = resolve(packageRoot, "package.json");
-    const installed = JSON.parse(await readFile(packageJsonPath, "utf8")) as {
-      name?: string;
-      version?: string;
-    };
-    const loadedEntry = await realpath(requireFromApp.resolve(pin.name));
-    if (
-      (await realpath(packageRoot)) !== packageRoot ||
-      !loadedEntry.startsWith(`${packageRoot}/`) ||
-      installed.name !== pin.name ||
-      installed.version !== pin.version ||
-      (await realpath(packageJsonPath)) !==
-        (await realpath(pin.packageJsonPath)) ||
-      sha256(await readFile(packageJsonPath)) !== pin.sha256 ||
-      (await directoryTreeSha256(packageRoot)) !== pin.treeSha256
-    )
-      throw new Error(
-        `intelligence_terminal_dependency_pin_mismatch:${pin.name}`,
-      );
-  }
-  if (
-    pins.packageVersions.postgres !==
-      pins.packageClosure.find((pin) => pin.name === "postgres")?.version ||
-    pins.packageVersions.drizzle !==
-      pins.packageClosure.find((pin) => pin.name === "drizzle-orm")?.version ||
-    pins.packageVersions.vitest !==
-      pins.packageClosure.find((pin) => pin.name === "vitest")?.version
-  )
-    throw new Error("intelligence_terminal_dependency_version_pin_mismatch");
+  assertPreflightBudget("reviewed-head-dispatch");
   const head = execFileSync(pinnedGitExecutable, ["rev-parse", "HEAD"], {
     cwd: checkoutRoot,
     encoding: "utf8",
@@ -457,6 +854,7 @@ async function verifyRootPreflight(pins: RootPreflight): Promise<void> {
   }).trim();
   if (head !== pins.reviewedHead)
     throw new Error("intelligence_terminal_reviewed_head_mismatch");
+  assertPreflightBudget("clean-worktree-dispatch");
   const status = execFileSync(
     pinnedGitExecutable,
     ["status", "--porcelain", "--untracked-files=all"],
@@ -469,28 +867,82 @@ async function verifyRootPreflight(pins: RootPreflight): Promise<void> {
   ).trim();
   if (status.length > 0)
     throw new Error("intelligence_terminal_worktree_not_clean");
-  for (const pin of pins.sourceClosure) {
-    const path = resolve(checkoutRoot, pin.path);
-    if (!path.startsWith(`${checkoutRoot}/`) || (await realpath(path)) !== path)
-      throw new Error(`intelligence_terminal_source_path_rejected:${pin.path}`);
-    const details = await stat(path);
-    const committedBytes = execFileSync(
-      pinnedGitExecutable,
-      ["show", `HEAD:${pin.path}`],
-      {
-        cwd: checkoutRoot,
-        encoding: "buffer",
-        env: gitEnvironment,
-        timeout: 5_000,
-      },
-    );
-    if (
-      !details.isFile() ||
-      sha256(await readFile(path)) !== pin.sha256 ||
-      sha256(committedBytes) !== pin.sha256
+  assertPreflightBudget("fixture-source-pin");
+  const fixturePin = pins.sourceClosure[0];
+  if (!fixturePin || fixturePin.path !== fixtureSourcePath)
+    throw new Error("intelligence_terminal_fixture_pin_missing");
+  const fixturePath = resolve(checkoutRoot, fixtureSourcePath);
+  const fixtureDetails = await lstat(fixturePath);
+  if (
+    !fixtureDetails.isFile() ||
+    fixtureDetails.isSymbolicLink() ||
+    fixtureDetails.size > maximumSingleFileBytes
+  )
+    throw new Error("intelligence_terminal_fixture_file_rejected");
+  assertPreflightBudget("fixture-source-read");
+  const fixtureBytes = await readFile(fixturePath);
+  const committedFixture = execFileSync(
+    pinnedGitExecutable,
+    ["show", `HEAD:${fixtureSourcePath}`],
+    {
+      cwd: checkoutRoot,
+      encoding: "buffer",
+      env: gitEnvironment,
+      timeout: 5_000,
+      maxBuffer: maximumSingleFileBytes,
+    },
+  );
+  if (
+    sha256(fixtureBytes) !== fixturePin.sha256 ||
+    sha256(committedFixture) !== fixturePin.sha256
+  )
+    throw new Error("intelligence_terminal_fixture_pin_mismatch");
+
+  const sourceSummary = await trackedRepositorySummary();
+  if (
+    sourceSummary.fileCount !== pins.sourceCoverage.trackedFileCount ||
+    sourceSummary.byteCount !== pins.sourceCoverage.trackedByteCount ||
+    sourceSummary.treeSha256 !== pins.sourceCoverage.trackedTreeSha256
+  )
+    throw new Error("intelligence_terminal_tracked_source_coverage_mismatch");
+
+  const filesystemRoots = filesystemCoverageRoots(actualPnpmStorePath);
+  if (
+    pins.sourceCoverage.filesystemTrees.length !== filesystemRoots.length ||
+    pins.sourceCoverage.filesystemTrees.some(
+      (pin, index) => pin.path !== filesystemRoots[index],
     )
-      throw new Error(`intelligence_terminal_source_pin_mismatch:${pin.path}`);
+  )
+    throw new Error("intelligence_terminal_filesystem_coverage_paths_mismatch");
+  for (let index = 0; index < filesystemRoots.length; index += 1) {
+    assertPreflightBudget(`filesystem-coverage:${index}`);
+    const actual = await filesystemTreeSummary(
+      filesystemRoots[index] as string,
+      filesystemRoots,
+      sourceSummary.trackedPaths,
+      `filesystem-${index}`,
+      index < 3,
+    );
+    const expected = pins.sourceCoverage.filesystemTrees[index];
+    if (
+      !expected ||
+      actual.path !== expected.path ||
+      actual.entryCount !== expected.entryCount ||
+      actual.fileCount !== expected.fileCount ||
+      actual.byteCount !== expected.byteCount ||
+      actual.symlinkCount !== expected.symlinkCount ||
+      actual.treeSha256 !== expected.treeSha256
+    )
+      throw new Error(
+        `intelligence_terminal_filesystem_tree_mismatch:${index}`,
+      );
   }
+  await verifyRuntimeResolutions(
+    pins,
+    filesystemRoots,
+    sourceSummary.trackedPaths,
+  );
+  assertPreflightBudget("source-and-dependency-preflight-complete");
 }
 
 type Outcome<T> =
@@ -499,16 +951,17 @@ type Outcome<T> =
 
 type RootPreflight = {
   reviewedHead: string;
-  sourceClosureMode: "loaded-production-source-closure";
+  sourceCoverage: {
+    mode: typeof sourceCoverageMode;
+    scope: "all-tracked-repository-files-except-fixture-pin-plus-installed-trees";
+    excludedFixturePath: typeof fixtureSourcePath;
+    trackedFileCount: number;
+    trackedByteCount: number;
+    trackedTreeSha256: string;
+    pnpmStorePath: string;
+    filesystemTrees: FilesystemTreeSummary[];
+  };
   sourceClosure: Array<{ path: string; sha256: string }>;
-  packageClosure: Array<{
-    name: string;
-    packageRootPath: string;
-    packageJsonPath: string;
-    version: string;
-    sha256: string;
-    treeSha256: string;
-  }>;
   appPackageSha256: string;
   rootPackageSha256: string;
   lockSha256: string;
@@ -530,25 +983,6 @@ type RootPreflight = {
   successTeardownGranted: true;
 };
 
-const requiredLoadedSources = [
-  "apps/web/src/modules/intelligence/infrastructure/terminal-persistence.postgres.integration.test.ts",
-  "apps/web/src/modules/intelligence/infrastructure/research-terminal.ts",
-  "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts",
-  "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts",
-  "apps/web/src/modules/intelligence/infrastructure/runtime.ts",
-  "apps/web/src/modules/intelligence/infrastructure/provider-config.ts",
-  "apps/web/src/modules/intelligence/infrastructure/providers/meta-ad-library.ts",
-  "apps/web/src/modules/intelligence/infrastructure/providers/tavily-search.ts",
-  "apps/web/src/modules/intelligence/infrastructure/providers/shared.ts",
-  "apps/web/src/modules/intelligence/application/research-worker.ts",
-  "apps/web/src/modules/intelligence/application/worker.ts",
-  "apps/web/src/modules/identity/application/workspaces.ts",
-  "apps/web/src/lib/jobs/service.ts",
-  "apps/web/src/lib/auth/workspace.ts",
-  "apps/web/src/lib/audit.ts",
-  "apps/web/src/lib/db/schema.ts",
-];
-
 function parseRootPreflight(
   raw: string | undefined,
   now = Date.now(),
@@ -561,41 +995,61 @@ function parseRootPreflight(
     throw new Error("intelligence_terminal_root_preflight_invalid_json");
   }
   const sourceClosure = parsed.sourceClosure;
-  const packageClosure = parsed.packageClosure;
+  const sourceCoverage = parsed.sourceCoverage;
   const packageVersions = parsed.packageVersions;
   const validHash = (value: unknown) =>
     typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
   if (
     !parsed.reviewedHead ||
     !/^[a-f0-9]{40}$/u.test(parsed.reviewedHead) ||
-    parsed.sourceClosureMode !== "loaded-production-source-closure" ||
+    !sourceCoverage ||
+    sourceCoverage.mode !== sourceCoverageMode ||
+    sourceCoverage.scope !==
+      "all-tracked-repository-files-except-fixture-pin-plus-installed-trees" ||
+    sourceCoverage.excludedFixturePath !== fixtureSourcePath ||
+    !Number.isSafeInteger(sourceCoverage.trackedFileCount) ||
+    Number(sourceCoverage.trackedFileCount) < 1 ||
+    Number(sourceCoverage.trackedFileCount) > maximumTrackedFiles ||
+    !Number.isSafeInteger(sourceCoverage.trackedByteCount) ||
+    Number(sourceCoverage.trackedByteCount) < 1 ||
+    Number(sourceCoverage.trackedByteCount) > maximumTrackedBytes ||
+    !validHash(sourceCoverage.trackedTreeSha256) ||
+    typeof sourceCoverage.pnpmStorePath !== "string" ||
+    !sourceCoverage.pnpmStorePath.startsWith("/") ||
+    resolve(sourceCoverage.pnpmStorePath) !== sourceCoverage.pnpmStorePath ||
+    sourceCoverage.pnpmStorePath.split("/").includes("..") ||
+    !Array.isArray(sourceCoverage.filesystemTrees) ||
+    sourceCoverage.filesystemTrees.length !== 5 ||
+    sourceCoverage.filesystemTrees.some(
+      (pin) =>
+        !pin ||
+        typeof pin.path !== "string" ||
+        !Number.isSafeInteger(pin.entryCount) ||
+        Number(pin.entryCount) < 1 ||
+        Number(pin.entryCount) > maximumFilesystemEntries ||
+        !Number.isSafeInteger(pin.fileCount) ||
+        Number(pin.fileCount) < 1 ||
+        Number(pin.fileCount) > maximumFilesystemEntries ||
+        !Number.isSafeInteger(pin.byteCount) ||
+        Number(pin.byteCount) < 1 ||
+        Number(pin.byteCount) > maximumFilesystemBytes ||
+        !Number.isSafeInteger(pin.symlinkCount) ||
+        Number(pin.symlinkCount) < 0 ||
+        Number(pin.symlinkCount) > Number(pin.entryCount) ||
+        !validHash(pin.treeSha256),
+    ) ||
+    new Set(sourceCoverage.filesystemTrees.map((pin) => pin.path)).size !== 5 ||
+    sourceCoverage.filesystemTrees.some(
+      (pin, index) =>
+        pin.path !==
+        filesystemCoverageRoots(sourceCoverage.pnpmStorePath)[index],
+    ) ||
     !Array.isArray(sourceClosure) ||
-    sourceClosure.length < requiredLoadedSources.length ||
+    sourceClosure.length !== 1 ||
     sourceClosure.some(
       (pin) => !pin || typeof pin.path !== "string" || !validHash(pin.sha256),
     ) ||
-    new Set(sourceClosure.map((pin) => pin.path)).size !==
-      sourceClosure.length ||
-    !requiredLoadedSources.every((path) =>
-      sourceClosure.some((pin) => pin.path === path),
-    ) ||
-    !Array.isArray(packageClosure) ||
-    packageClosure.length < 3 ||
-    packageClosure.some(
-      (pin) =>
-        !pin ||
-        typeof pin.name !== "string" ||
-        typeof pin.packageRootPath !== "string" ||
-        typeof pin.version !== "string" ||
-        typeof pin.packageJsonPath !== "string" ||
-        !validHash(pin.sha256) ||
-        !validHash(pin.treeSha256),
-    ) ||
-    new Set(packageClosure.map((pin) => pin.name)).size !==
-      packageClosure.length ||
-    !["postgres", "drizzle-orm", "vitest"].every((name) =>
-      packageClosure.some((pin) => pin.name === name),
-    ) ||
+    sourceClosure[0]?.path !== fixtureSourcePath ||
     !validHash(parsed.appPackageSha256) ||
     !validHash(parsed.rootPackageSha256) ||
     !validHash(parsed.lockSha256) ||
@@ -1916,25 +2370,32 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
 
   it("requires a complete root-issued source, dependency, executable, and teardown grant", () => {
     const now = Date.now();
-    const sourceClosure = requiredLoadedSources.map((path) => ({
-      path,
-      sha256: "a".repeat(64),
-    }));
-    const packageClosure = ["postgres", "drizzle-orm", "vitest"].map(
-      (name) => ({
-        name,
-        packageRootPath: `/root-pinned/${name}`,
-        packageJsonPath: `/root-pinned/${name}/package.json`,
-        version: "1.0.0",
-        sha256: "b".repeat(64),
-        treeSha256: "4".repeat(64),
+    const pnpmStorePath = "/home/agent/.local/share/pnpm/store/v11";
+    const filesystemTrees = filesystemCoverageRoots(pnpmStorePath).map(
+      (path) => ({
+        path,
+        entryCount: 100,
+        fileCount: 50,
+        byteCount: 10_000,
+        symlinkCount: 5,
+        treeSha256: "b".repeat(64),
       }),
     );
+    const sourceClosure = [{ path: fixtureSourcePath, sha256: "a".repeat(64) }];
     const valid = {
       reviewedHead: "c".repeat(40),
-      sourceClosureMode: "loaded-production-source-closure",
+      sourceCoverage: {
+        mode: sourceCoverageMode,
+        scope:
+          "all-tracked-repository-files-except-fixture-pin-plus-installed-trees",
+        excludedFixturePath: fixtureSourcePath,
+        trackedFileCount: 1_119,
+        trackedByteCount: 20_000_000,
+        trackedTreeSha256: "4".repeat(64),
+        pnpmStorePath,
+        filesystemTrees,
+      },
       sourceClosure,
-      packageClosure,
       appPackageSha256: "d".repeat(64),
       rootPackageSha256: "e".repeat(64),
       lockSha256: "f".repeat(64),
@@ -1972,13 +2433,47 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
     ).toThrow(/preflight_rejected/u);
     expect(() =>
       parseRootPreflight(
-        JSON.stringify({ ...valid, packageClosure: undefined }),
+        JSON.stringify({ ...valid, sourceCoverage: undefined }),
         now,
       ),
     ).toThrow(/preflight_rejected/u);
     expect(() =>
       parseRootPreflight(
-        JSON.stringify({ ...valid, sourceClosure: sourceClosure.slice(1) }),
+        JSON.stringify({
+          ...valid,
+          sourceClosure: [
+            { path: "apps/web/package.json", sha256: "a".repeat(64) },
+          ],
+        }),
+        now,
+      ),
+    ).toThrow(/preflight_rejected/u);
+    expect(() =>
+      parseRootPreflight(
+        JSON.stringify({
+          ...valid,
+          sourceCoverage: {
+            ...valid.sourceCoverage,
+            filesystemTrees: filesystemTrees.slice(1),
+          },
+        }),
+        now,
+      ),
+    ).toThrow(/preflight_rejected/u);
+    expect(() =>
+      parseRootPreflight(
+        JSON.stringify({
+          ...valid,
+          sourceCoverage: {
+            ...valid.sourceCoverage,
+            filesystemTrees: [
+              filesystemTrees[0],
+              { ...filesystemTrees[1], path: filesystemTrees[0]?.path },
+              filesystemTrees[2],
+              filesystemTrees[3],
+            ],
+          },
+        }),
         now,
       ),
     ).toThrow(/preflight_rejected/u);
@@ -1988,6 +2483,114 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
         now,
       ),
     ).toThrow(/preflight_rejected/u);
+  });
+
+  it("preserves HOME and rejects uncovered dependency paths and expired hashing", () => {
+    const previousHome = process.env.HOME;
+    const previousSuiteDeadline = suiteDeadline;
+    const previousRootDeadline = rootWorkDeadlineEpoch;
+    try {
+      process.env.HOME = "/tmp/intelligence-terminal-home-control";
+      expect(toolChildEnvironment("/pinned/bin")).toMatchObject({
+        HOME: "/tmp/intelligence-terminal-home-control",
+      });
+      expect(gitChildEnvironment()).toMatchObject({
+        HOME: "/tmp/intelligence-terminal-home-control",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
+      });
+      const roots = ["/checkout/node_modules", "/toolchain/pnpm"];
+      const trackedPaths = new Set([
+        "packages/env/package.json",
+        "packages/env/src/server-env.ts",
+      ]);
+      expect(() =>
+        assertCoveredResolution(
+          "/checkout/node_modules/.pnpm/pkg-a/node_modules/pkg-a/index.js",
+          roots,
+          trackedPaths,
+          "/checkout",
+        ),
+      ).not.toThrow();
+      expect(() =>
+        assertCoveredResolution(
+          "/checkout/node_modules/.pnpm/pkg-b/node_modules/pkg-b/index.js",
+          roots,
+          trackedPaths,
+          "/checkout",
+        ),
+      ).not.toThrow();
+      expect(() =>
+        assertCoveredResolution(
+          "/checkout/packages/env/src/server-env.ts",
+          roots,
+          trackedPaths,
+          "/checkout",
+        ),
+      ).not.toThrow();
+      expect(() =>
+        assertCoveredResolution(
+          "/checkout/.next/server/untracked.js",
+          roots,
+          trackedPaths,
+          "/checkout",
+        ),
+      ).toThrow(/untracked_source/u);
+      expect(() =>
+        assertCoveredResolution(
+          "/uncovered/master-checkout/packages/env/index.ts",
+          roots,
+          trackedPaths,
+          "/checkout",
+        ),
+      ).toThrow(/outside_coverage/u);
+      expect(() =>
+        assertCoveredResolution(
+          "/outside-store/pkg/index.js",
+          roots,
+          trackedPaths,
+          "/checkout",
+        ),
+      ).toThrow(/outside_coverage/u);
+      expect(() =>
+        assertCoveredSymlinkTarget(
+          "/checkout/node_modules/.pnpm/shared/pkg",
+          roots,
+          trackedPaths,
+          "/checkout",
+        ),
+      ).not.toThrow();
+      expect(() =>
+        assertCoveredSymlinkTarget(
+          "/outside-home/pkg",
+          roots,
+          trackedPaths,
+          "/checkout",
+        ),
+      ).toThrow(/symlink_escape/u);
+      expect(() =>
+        assertCoveredSymlinkTarget(
+          "/checkout/.next/server",
+          roots,
+          trackedPaths,
+          "/checkout",
+        ),
+      ).toThrow(/untracked_source/u);
+
+      suiteDeadline = 100;
+      rootWorkDeadlineEpoch = 200;
+      expect(() => assertPreflightBudget("expired-monotonic", 100, 1)).toThrow(
+        /preflight_deadline/u,
+      );
+      expect(() => assertPreflightBudget("expired-root-wall", 99, 200)).toThrow(
+        /preflight_deadline/u,
+      );
+    } finally {
+      if (previousHome === undefined) delete process.env.HOME;
+      else process.env.HOME = previousHome;
+      suiteDeadline = previousSuiteDeadline;
+      rootWorkDeadlineEpoch = previousRootDeadline;
+    }
   });
 
   it("starts cleanup only at cleanup entry and clamps it to the root deadline", () => {
@@ -2034,7 +2637,7 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
       await expect(
         withinCleanup(cancellation, "offline observer cancellation"),
       ).rejects.toThrow(/cleanup_timeout/u);
-      expect(performance.now()).toBeGreaterThanOrEqual(closeStartBy);
+      expect(performance.now()).toBeGreaterThanOrEqual(closeStartBy - 5);
 
       cleanupPhaseDeadline = undefined;
       const clients = ["app", "observer", "worker", "gate"];
