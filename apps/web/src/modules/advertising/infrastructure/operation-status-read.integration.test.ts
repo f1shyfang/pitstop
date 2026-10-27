@@ -5,8 +5,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { requireActor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
 import * as identitySchema from "@/lib/db/schema";
+import { transferOwnershipWithDb } from "@/modules/identity/application/workspaces";
 import * as advertisingSchema from "./schema";
 
 const fixture = vi.hoisted(() => ({
@@ -315,6 +317,7 @@ async function persistedSnapshot() {
     ["advertising_reviews", "id"],
     ["advertising_campaigns", "id"],
     ["advertising_remote_objects", "id"],
+    ["advertising_audit_events", "id"],
     ["advertising_connections", "id"],
     ["advertising_accounts", "id"],
   ] as const;
@@ -389,7 +392,7 @@ describe("authenticated Advertising persisted operation status GET", () => {
   it("reads non-RFC UUID workspace and operation IDs and returns only safe progress fields", async () => {
     const created = await seedOperation({
       id: "30000000-0000-0000-0000-000000000001",
-      steps: stepKinds.slice(0, 5).map((kind, ordinal) => ({ ordinal, kind, state: "confirmed" })),
+      steps: stepKinds.slice(0, 5).map((kind, ordinal) => ({ ordinal, kind, state: "confirmed" })).reverse(),
       state: "accepted",
       acceptedAt: new Date("2026-10-26T12:35:00.000Z"),
     });
@@ -397,7 +400,7 @@ describe("authenticated Advertising persisted operation status GET", () => {
       id: "30000000-0000-4000-8000-000000000002",
       kind: "activate",
       creationOperationId: created.id,
-      steps: stepKinds.slice(5).map((kind, ordinal) => ({ ordinal, kind, state: "prepared" })),
+      steps: stepKinds.slice(5).map((kind, ordinal) => ({ ordinal, kind, state: "prepared" })).reverse(),
     });
     await db.update(advertisingSchema.advertisingConnections)
       .set({ state: "disconnected" })
@@ -499,6 +502,10 @@ describe("authenticated Advertising persisted operation status GET", () => {
         steps: [{ ordinal: 1, kind: "campaign" }],
       }),
       await seedOperation({
+        id: "33000000-0000-4000-8000-000000000005",
+        steps: [{ ordinal: 0, kind: "campaign" }, { ordinal: 2, kind: "ad_set" }],
+      }),
+      await seedOperation({
         id: "33000000-0000-4000-8000-000000000004",
         steps: [{ ordinal: 0, kind: sentinel }],
       }),
@@ -517,6 +524,20 @@ describe("authenticated Advertising persisted operation status GET", () => {
       expect(JSON.stringify(body)).not.toContain(sentinel);
     }
     expect(await persistedSnapshot()).toEqual(before);
+
+    const beforeConstraintAttempts = await persistedSnapshot();
+    const boundedOperation = invalid[0]!;
+    await expect(client!.query(`
+      INSERT INTO advertising_operation_steps
+        (workspace_id, operation_id, ordinal, kind, stable_provider_key, request_hash, request, state, fence)
+      VALUES ($1,$2,-1,'campaign','negative-ordinal',$3,'{}'::jsonb,'prepared',1)
+    `, [workspaceA, boundedOperation.id, "e".repeat(64)])).rejects.toThrow();
+    await expect(client!.query(`
+      INSERT INTO advertising_operation_steps
+        (workspace_id, operation_id, ordinal, kind, stable_provider_key, request_hash, request, state, fence)
+      VALUES ($1,$2,0,'campaign','duplicate-ordinal',$3,'{}'::jsonb,'prepared',1)
+    `, [workspaceA, boundedOperation.id, "e".repeat(64)])).rejects.toThrow();
+    expect(await persistedSnapshot()).toEqual(beforeConstraintAttempts);
   });
 
   it("keeps missing and foreign-parent operation lookups neutral and enforces canonical tenant parents", async () => {
@@ -603,10 +624,12 @@ describe("authenticated Advertising persisted operation status GET", () => {
     fixture.clerkUserId = "clerk-status-foreign";
     const foreignResponse = await getStatus(workspaceA, operation.id);
     expect(foreignResponse.status).toBe(404);
+    expect(await persistedSnapshot()).toEqual(before);
 
-    await db.update(identitySchema.identityWorkspaces)
-      .set({ ownerUserId: successorOwnerId })
-      .where(eq(identitySchema.identityWorkspaces.id, workspaceA));
+    fixture.clerkUserId = "clerk-status-owner";
+    const ownerActor = await requireActor();
+    await transferOwnershipWithDb(db, ownerActor, workspaceA, successorOwnerId, 1);
+    const beforeTransferredReads = await persistedSnapshot();
     fixture.clerkUserId = "clerk-status-owner";
     const transferredOldOwner = await getStatus(workspaceA, operation.id);
     expect(transferredOldOwner.status).toBe(403);
@@ -614,7 +637,7 @@ describe("authenticated Advertising persisted operation status GET", () => {
     const transferredNewOwner = await getStatus(workspaceA, operation.id);
     expect(transferredNewOwner.status).toBe(200);
     expect((await responseData(transferredNewOwner)).data?.id).toBe(operation.id);
-    expect(await persistedSnapshot()).toEqual(before);
+    expect(await persistedSnapshot()).toEqual(beforeTransferredReads);
   });
 
   it("denies unauthenticated sessions and unknown Clerk users through actual Actor lookup", async () => {
