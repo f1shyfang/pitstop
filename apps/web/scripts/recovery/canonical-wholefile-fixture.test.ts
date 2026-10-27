@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   CANONICAL_FILE_MANIFEST,
@@ -9,6 +10,7 @@ import {
   evaluateWholefileCandidatePrecondition,
   installWholefileEgressGuard,
   isWholefileTargetUrlAllowed,
+  observeWholefileSource,
   runWholefileControllerPureControl,
   validateWholefileGrant,
   verifyWholefileInputs,
@@ -196,6 +198,25 @@ function controlGrant(
 }
 
 describe("whole-file bounded fixture controls", () => {
+  it("observes only this clean committed four-file source candidate and its reviewed dependencies", async () => {
+    const repoRoot = resolve(process.cwd(), "../..");
+    const observed = await observeWholefileSource({
+      repoRoot,
+      webRoot: process.cwd(),
+    });
+    expect(observed.commit).toMatch(/^[a-f0-9]{40}$/);
+    expect(observed.sourceFiles.map(({ path }) => path)).toEqual([
+      "apps/web/scripts/recovery/canonical-wholefile-fixture.ts",
+      "apps/web/scripts/recovery/canonical-wholefile-fixture.test.ts",
+      "apps/web/scripts/recovery/canonical-wholefile.postgres.integration.test.ts",
+      "apps/web/scripts/recovery/vitest.canonical-wholefile.config.ts",
+    ]);
+    expect(observed.dependencyFiles.length).toBeGreaterThan(
+      WHOLEFILE_INHERITED_INPUTS.length,
+    );
+    expect(observed.runtime.commit).toBe(observed.commit);
+  });
+
   it("verifies all 13 canonical bytes, inherited metadata hashes, and the 63-unit provenance inventory", async () => {
     const verified = await verifyWholefileInputs(process.cwd());
     expect(verified.canonicalInputHashes).toHaveLength(13);
