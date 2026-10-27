@@ -10,7 +10,10 @@
     "nativePassed": 2,
     "faultSkipped": 1,
     "durationSeconds": 1.72,
-    "receiptVerdict": "PASS"
+    "receiptVerdict": "PASS",
+    "fileTestsPassed": 2,
+    "pureEgressGuardPassed": 1,
+    "actualPositiveTrialPassed": 1
   },
   "trials": [
     {
@@ -35,7 +38,10 @@
         "otherSessions": 0,
         "sameDatabaseOid": "371386"
       },
-      "receiptVerdict": "PASS"
+      "receiptVerdict": "PASS",
+      "fileTestsPassed": 2,
+      "pureEgressGuardPassed": 1,
+      "actualFaultTrialPassed": 1
     },
     {
       "runId": "bootstrapfault-20261026-232204-t2-root1",
@@ -59,7 +65,10 @@
         "otherSessions": 0,
         "sameDatabaseOid": "371386"
       },
-      "receiptVerdict": "PASS"
+      "receiptVerdict": "PASS",
+      "fileTestsPassed": 2,
+      "pureEgressGuardPassed": 1,
+      "actualFaultTrialPassed": 1
     },
     {
       "runId": "bootstrapfault-20261026-232350-t3-root1",
@@ -83,7 +92,10 @@
         "otherSessions": 0,
         "sameDatabaseOid": "371386"
       },
-      "receiptVerdict": "PASS"
+      "receiptVerdict": "PASS",
+      "fileTestsPassed": 2,
+      "pureEgressGuardPassed": 1,
+      "actualFaultTrialPassed": 1
     },
     {
       "runId": "bootstrapfault-20261026-232427-t4-root1",
@@ -107,7 +119,10 @@
         "otherSessions": 0,
         "sameDatabaseOid": "371386"
       },
-      "receiptVerdict": "PASS"
+      "receiptVerdict": "PASS",
+      "fileTestsPassed": 2,
+      "pureEgressGuardPassed": 1,
+      "actualFaultTrialPassed": 1
     }
   ],
   "faultFiles": 72,
@@ -128,5 +143,6 @@
     "T3/T4 are injected transport controls, not actual network loss or server cancellation noncooperation",
     "Independent restoration observations do not retroactively acknowledge controller rollback in T3/T4",
     "No canonical file execution, registered migration, domain activation or full catalog equivalence follows"
-  ]
+  ],
+  "testCountClarification": "Historical nativePassed fields count all passing tests in the native fixture file, including its one pure egress guard; explicit actual trial counts are separate."
 }
