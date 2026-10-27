@@ -1,15 +1,23 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, open, readFile, realpath } from "node:fs/promises";
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { isIP } from "node:net";
-import { dirname, relative, resolve, sep } from "node:path";
+import { tmpdir } from "node:os";
+import { join, relative, resolve, sep } from "node:path";
 import {
   captureSupplementalCatalog,
   type SupplementalCatalogInventory,
 } from "./canonical-catalog-binding";
 import {
-  acquirePostgresJsReservedSession,
   assertLocalTargetUrl,
   type CancelableQuery,
   type CanonicalSession,
@@ -33,9 +41,12 @@ import {
   captureCanonicalReferenceRelationships,
 } from "./canonical-reference-relationships";
 import {
-  observeRuntimeSource,
+  P2_SOURCE_COMMIT,
+  P2_SOURCE_TREE_SHA256,
+  P4_SOURCE_COMMIT,
+  P4_SOURCE_TREE_SHA256,
+  PINNED_LOCKFILE_SHA256,
   RUNTIME_BINDING_PATHS,
-  type RuntimeSourceObservation,
 } from "./canonical-runtime-evidence";
 import type { CompleteCatalogInventoryV2 } from "./catalog";
 import { assertCompleteCatalogV2, captureCompleteCatalog } from "./catalog";
@@ -140,6 +151,32 @@ export const WHOLEFILE_EXTRA_DEPENDENCY_PATHS = Object.freeze([
   "apps/web/scripts/recovery/manifest.ts",
   "pnpm-lock.yaml",
 ] as const);
+
+const WHOLEFILE_P4_SOURCE_PATHS = Object.freeze(
+  [
+    "apps/web/scripts/recovery/canonical-protocol.ts",
+    "apps/web/scripts/recovery/canonical-protocol.test.ts",
+    "apps/web/scripts/recovery/canonical-driver.ts",
+    "apps/web/scripts/recovery/canonical-driver.test.ts",
+    "apps/web/scripts/recovery/canonical-installer.ts",
+    "apps/web/scripts/recovery/canonical-installer.test.ts",
+    "apps/web/scripts/recovery/canonical-adoption.ts",
+    "apps/web/scripts/recovery/canonical-adoption.test.ts",
+    "apps/web/scripts/recovery/canonical-grant.ts",
+    "apps/web/scripts/recovery/canonical-grant.test.ts",
+    "apps/web/scripts/recovery/canonical-cli.ts",
+    "apps/web/scripts/recovery/vitest.config.ts",
+  ].sort(),
+);
+const WHOLEFILE_P2_SOURCE_PATHS = Object.freeze(
+  [
+    "apps/web/scripts/recovery/catalog.ts",
+    "apps/web/scripts/recovery/catalog-controls.ts",
+    "apps/web/scripts/recovery/recovery.test.ts",
+    "apps/web/scripts/recovery/unsupported-semantics.ts",
+    "apps/web/scripts/recovery/unsupported-semantics.test.ts",
+  ].sort(),
+);
 export const WHOLEFILE_INHERITED_INPUTS = Object.freeze(
   Object.entries(INHERITED_METADATA_SHA256).map(([path, digest]) =>
     Object.freeze({ path: `apps/web/drizzle/${path}`, sha256: digest }),
@@ -630,7 +667,8 @@ function assertTargetObject(
     fail("target does not match the fixed root-owned PG18 loopback profile");
   exactBaseline(target.baseline, "root-attested target baseline");
   const shouldHavePgcrypto =
-    (expected.kind === "control" &&
+    (phase === "negative-control" &&
+      expected.kind === "control" &&
       expected.controlKind === "pgcrypto-present-before-0009") ||
     (phase === "rollback-observation" &&
       expected.kind === "candidate" &&
@@ -940,32 +978,74 @@ export function wholefileGrantPath(webRoot: string, runId: string): string {
   );
 }
 
-function gitBytes(repoRoot: string, args: string[]): Buffer {
-  return execFileSync("git", args, {
-    cwd: repoRoot,
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: 5_000,
-  });
+type WholefileRuntimeSourceObservation = {
+  commit: string;
+  treeSha256: string;
+  p4Commit: string;
+  p4TreeSha256: string;
+  p2Commit: string;
+  p2TreeSha256: string;
+  lockfileSha256: string;
+  nodeVersion: string;
+  pnpmVersion: string;
+  postgresVersion: string;
+  drizzleKitVersion: string;
+  drizzleOrmVersion: string;
+  files: Array<{ path: string; sha256: string }>;
+};
+
+function boundedIoRemaining(
+  deadlineAt: number,
+  clock: () => number,
+  label: string,
+): number {
+  const remaining = Math.floor(deadlineAt - clock());
+  if (remaining <= 0) fail(`${label} deadline expired before dispatch`);
+  return remaining;
 }
 
-function gitText(repoRoot: string, args: string[]): string {
-  return execFileSync("git", args, {
+function gitBytes(
+  repoRoot: string,
+  args: string[],
+  deadlineAt: number,
+  clock: () => number,
+): Buffer {
+  const bytes = execFileSync("git", args, {
+    cwd: repoRoot,
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: Math.min(5_000, boundedIoRemaining(deadlineAt, clock, "git")),
+  });
+  boundedIoRemaining(deadlineAt, clock, "git");
+  return bytes;
+}
+
+function gitText(
+  repoRoot: string,
+  args: string[],
+  deadlineAt: number,
+  clock: () => number,
+): string {
+  const result = execFileSync("git", args, {
     cwd: repoRoot,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
-    timeout: 5_000,
+    timeout: Math.min(5_000, boundedIoRemaining(deadlineAt, clock, "git")),
   }).trim();
+  boundedIoRemaining(deadlineAt, clock, "git");
+  return result;
 }
 
 function committedPins(
   repoRoot: string,
   commit: string,
   paths: readonly string[],
+  deadlineAt: number,
+  clock: () => number,
 ): Array<{ path: string; sha256: string }> {
   return paths.map((path) => ({
     path,
     sha256: sha256WholefileGrant(
-      gitBytes(repoRoot, ["show", `${commit}:${path}`]),
+      gitBytes(repoRoot, ["show", `${commit}:${path}`], deadlineAt, clock),
     ),
   }));
 }
@@ -973,31 +1053,47 @@ function committedPins(
 export async function observeWholefileSource(input: {
   repoRoot: string;
   webRoot: string;
+  deadlineAt?: number;
+  clock?: () => number;
 }): Promise<{
   commit: string;
   treeSha256: string;
   sourceFiles: Array<{ path: string; sha256: string }>;
   dependencyFiles: Array<{ path: string; sha256: string }>;
-  runtime: RuntimeSourceObservation;
+  runtime: WholefileRuntimeSourceObservation;
 }> {
-  const status = gitText(input.repoRoot, [
-    "status",
-    "--porcelain",
-    "--untracked-files=all",
-  ]);
+  const clock = input.clock ?? (() => performance.now());
+  const deadlineAt = input.deadlineAt ?? clock() + 600_000;
+  const status = gitText(
+    input.repoRoot,
+    ["status", "--porcelain", "--untracked-files=all"],
+    deadlineAt,
+    clock,
+  );
   if (status) fail("source checkout has tracked or untracked drift");
-  const commit = gitText(input.repoRoot, ["rev-parse", "HEAD"]);
-  gitBytes(input.repoRoot, [
-    "merge-base",
-    "--is-ancestor",
-    "950e1a258bd05fbfafd27eb3454172d951a858c5",
-    "HEAD",
-  ]);
-  const changed = gitText(input.repoRoot, [
-    "diff",
-    "--name-only",
-    "950e1a258bd05fbfafd27eb3454172d951a858c5...HEAD",
-  ])
+  const commit = gitText(
+    input.repoRoot,
+    ["rev-parse", "HEAD"],
+    deadlineAt,
+    clock,
+  );
+  gitBytes(
+    input.repoRoot,
+    [
+      "merge-base",
+      "--is-ancestor",
+      "950e1a258bd05fbfafd27eb3454172d951a858c5",
+      "HEAD",
+    ],
+    deadlineAt,
+    clock,
+  );
+  const changed = gitText(
+    input.repoRoot,
+    ["diff", "--name-only", "950e1a258bd05fbfafd27eb3454172d951a858c5...HEAD"],
+    deadlineAt,
+    clock,
+  )
     .split("\n")
     .filter(Boolean);
   if (
@@ -1011,17 +1107,146 @@ export async function observeWholefileSource(input: {
     input.repoRoot,
     commit,
     WHOLEFILE_SOURCE_PATHS,
+    deadlineAt,
+    clock,
   );
-  const runtime = await observeRuntimeSource({
-    cwd: input.repoRoot,
-    webRoot: input.webRoot,
+  const verifyDependencyTree = (
+    sourceCommit: string,
+    expectedTree: string,
+    paths: readonly string[],
+  ) => {
+    gitBytes(
+      input.repoRoot,
+      ["merge-base", "--is-ancestor", sourceCommit, "HEAD"],
+      deadlineAt,
+      clock,
+    );
+    for (const path of paths) {
+      boundedIoRemaining(deadlineAt, clock, "dependency source verification");
+      const historical = gitBytes(
+        input.repoRoot,
+        ["show", `${sourceCommit}:${path}`],
+        deadlineAt,
+        clock,
+      );
+      const loadedHead = gitBytes(
+        input.repoRoot,
+        ["show", `HEAD:${path}`],
+        deadlineAt,
+        clock,
+      );
+      if (
+        sourceCommit === P4_SOURCE_COMMIT &&
+        path === "apps/web/scripts/recovery/vitest.config.ts"
+      ) {
+        const historicalText = historical.toString("utf8");
+        const acceptedText = historicalText.replace(
+          '      "scripts/recovery/canonical-grant.test.ts",\n',
+          [
+            '      "scripts/recovery/canonical-grant.test.ts",',
+            '      "scripts/recovery/canonical-runtime.test.ts",',
+            '      "scripts/recovery/canonical-runtime-evidence.test.ts",',
+            '      "scripts/recovery/canonical-catalog-binding.test.ts",',
+            '      "scripts/recovery/canonical-ledger-reader.test.ts",',
+            '      "scripts/recovery/canonical-runtime-cli.test.ts",',
+            "",
+          ].join("\n"),
+        );
+        if (
+          acceptedText === historicalText ||
+          !loadedHead.equals(Buffer.from(acceptedText, "utf8"))
+        )
+          fail("loaded P4 Vitest config differs from its ratified test delta");
+      } else if (!historical.equals(loadedHead)) {
+        fail(`loaded HEAD dependency differs from reviewed bytes: ${path}`);
+      }
+    }
+    const pins = committedPins(
+      input.repoRoot,
+      sourceCommit,
+      paths,
+      deadlineAt,
+      clock,
+    );
+    if (sha256WholefileGrant(stableJson(pins)) !== expectedTree)
+      fail("reviewed P2/P4 dependency tree differs from its pinned digest");
+  };
+  verifyDependencyTree(
+    P4_SOURCE_COMMIT,
+    P4_SOURCE_TREE_SHA256,
+    WHOLEFILE_P4_SOURCE_PATHS,
+  );
+  verifyDependencyTree(
+    P2_SOURCE_COMMIT,
+    P2_SOURCE_TREE_SHA256,
+    WHOLEFILE_P2_SOURCE_PATHS,
+  );
+  const runtimeFiles = RUNTIME_BINDING_PATHS.map((path) => {
+    boundedIoRemaining(deadlineAt, clock, "runtime binding source read");
+    const disk = readFileSync(resolve(input.repoRoot, path));
+    boundedIoRemaining(deadlineAt, clock, "runtime binding source read");
+    const committed = gitBytes(
+      input.repoRoot,
+      ["show", `${commit}:${path}`],
+      deadlineAt,
+      clock,
+    );
+    if (!disk.equals(committed))
+      fail(`runtime source differs from committed HEAD: ${path}`);
+    return { path, sha256: sha256WholefileGrant(disk) };
   });
+  const lockfileBytes = readFileSync(resolve(input.repoRoot, "pnpm-lock.yaml"));
+  boundedIoRemaining(deadlineAt, clock, "lockfile source read");
+  const lockfileSha256 = sha256WholefileGrant(lockfileBytes);
+  if (lockfileSha256 !== PINNED_LOCKFILE_SHA256)
+    fail("workspace lockfile differs from its reviewed dependency pin");
+  const pnpmVersion = execFileSync("pnpm", ["--version"], {
+    cwd: input.webRoot,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: Math.min(
+      5_000,
+      boundedIoRemaining(deadlineAt, clock, "pnpm version"),
+    ),
+  }).trim();
+  boundedIoRemaining(deadlineAt, clock, "pnpm version");
+  const packageVersion = (path: string): string => {
+    boundedIoRemaining(deadlineAt, clock, "installed package version read");
+    const value = JSON.parse(
+      readFileSync(resolve(input.webRoot, path), "utf8"),
+    ) as Record<string, unknown>;
+    boundedIoRemaining(deadlineAt, clock, "installed package version read");
+    if (typeof value.version !== "string")
+      fail(`installed package version is malformed: ${path}`);
+    return value.version;
+  };
+  const runtime: WholefileRuntimeSourceObservation = {
+    commit,
+    treeSha256: sha256WholefileGrant(stableJson(runtimeFiles)),
+    p4Commit: P4_SOURCE_COMMIT,
+    p4TreeSha256: P4_SOURCE_TREE_SHA256,
+    p2Commit: P2_SOURCE_COMMIT,
+    p2TreeSha256: P2_SOURCE_TREE_SHA256,
+    lockfileSha256,
+    nodeVersion: process.versions.node,
+    pnpmVersion,
+    postgresVersion: packageVersion("node_modules/postgres/package.json"),
+    drizzleKitVersion: packageVersion("node_modules/drizzle-kit/package.json"),
+    drizzleOrmVersion: packageVersion("node_modules/drizzle-orm/package.json"),
+    files: runtimeFiles,
+  };
   const extraPaths = [
     ...new Set([...RUNTIME_BINDING_PATHS, ...WHOLEFILE_EXTRA_DEPENDENCY_PATHS]),
   ]
     .filter((path) => !WHOLEFILE_SOURCE_PATHS.includes(path as never))
     .sort();
-  const dependencyFiles = committedPins(input.repoRoot, commit, extraPaths);
+  const dependencyFiles = committedPins(
+    input.repoRoot,
+    commit,
+    extraPaths,
+    deadlineAt,
+    clock,
+  );
   const treeSha256 = sha256WholefileGrant(stableJson(sourceFiles));
   if (runtime.commit !== commit || !isHash(treeSha256))
     fail("source observer returned a different checkout identity");
@@ -1035,6 +1260,8 @@ export async function validateWholefilePreflight(input: {
   grantBytes: string;
   grantSha256: string;
   now?: number;
+  deadlineAt?: number;
+  clock?: () => number;
 }): Promise<{
   sourceCommit: string;
   sourceTreeSha256: string;
@@ -1046,9 +1273,14 @@ export async function validateWholefilePreflight(input: {
   unitCount: number;
   unitInventorySha256: string;
 }> {
+  const clock = input.clock ?? (() => performance.now());
+  const deadlineAt =
+    input.deadlineAt ?? clock() + WHOLEFILE_BUDGET_CAPS.constructionOverallMs;
   const source = await observeWholefileSource({
     repoRoot: input.repoRoot,
     webRoot: input.webRoot,
+    deadlineAt,
+    clock,
   });
   validateWholefileGrant(input.grant, input.now ?? Date.now());
   if (
@@ -1091,7 +1323,11 @@ export async function validateWholefilePreflight(input: {
   }
   if (stableJson(parsed) !== stableJson(input.grant))
     fail("parsed root grant differs from the validated grant object");
-  const verifiedInputs = await verifyWholefileInputs(input.webRoot);
+  const verifiedInputs = await verifyWholefileInputs(
+    input.webRoot,
+    deadlineAt,
+    clock,
+  );
   return {
     sourceCommit: source.commit,
     sourceTreeSha256: source.treeSha256,
@@ -1099,7 +1335,11 @@ export async function validateWholefilePreflight(input: {
   };
 }
 
-export async function verifyWholefileInputs(webRoot: string): Promise<{
+export async function verifyWholefileInputs(
+  webRoot: string,
+  deadlineAt = performance.now() + WHOLEFILE_BUDGET_CAPS.constructionOverallMs,
+  clock: () => number = () => performance.now(),
+): Promise<{
   canonicalInputHashes: Array<{
     ordinal: number;
     filename: string;
@@ -1119,8 +1359,10 @@ export async function verifyWholefileInputs(webRoot: string): Promise<{
     ordinal,
     [filename, expectedHash],
   ] of CANONICAL_MIGRATIONS.entries()) {
+    boundedIoRemaining(deadlineAt, clock, "canonical SQL input read");
     const path = resolve(webRoot, "drizzle", filename);
-    const raw = await readFile(path);
+    const raw = readFileSync(path);
+    boundedIoRemaining(deadlineAt, clock, "canonical SQL input read");
     const actualHash = sha256WholefileGrant(raw);
     if (
       actualHash !== expectedHash ||
@@ -1141,7 +1383,9 @@ export async function verifyWholefileInputs(webRoot: string): Promise<{
   for (const [path, expectedHash] of Object.entries(
     INHERITED_METADATA_SHA256,
   )) {
-    const raw = await readFile(resolve(webRoot, "drizzle", path));
+    boundedIoRemaining(deadlineAt, clock, "inherited metadata input read");
+    const raw = readFileSync(resolve(webRoot, "drizzle", path));
+    boundedIoRemaining(deadlineAt, clock, "inherited metadata input read");
     if (sha256WholefileGrant(raw) !== expectedHash)
       fail(
         `inherited Drizzle metadata ${path} differs from its immutable hash`,
@@ -1550,11 +1794,39 @@ async function readIdentity(
   const expected = expectedIdentity(grant);
   expected.pgcryptoInstalledVersion = expectedPgcrypto;
   expected.pgcryptoSchema = expectedPgcrypto === null ? null : "public";
-  if (stableJson(identity) !== stableJson(expected))
+  assertWholefileTargetIdentity(identity, expected);
+  return identity;
+}
+
+function assertWholefileTargetIdentity(
+  actual: TargetIdentity,
+  expected: TargetIdentity,
+): void {
+  if (stableJson(actual) !== stableJson(expected))
     fail(
       "live target identity or extension state differs from root attestation",
     );
-  return identity;
+}
+
+function assertWholefileEmptyCoverage(input: {
+  rowCounts: WholefileSnapshot["rowCounts"];
+  sequences: WholefileSnapshot["sequences"];
+  sequenceDefaults: WholefileSnapshot["sequenceDefaults"];
+  originalLedgerRows: unknown[];
+  installationLedger: unknown;
+}): void {
+  if (input.sequences.length !== 0 || input.sequenceDefaults.length !== 0)
+    fail(
+      "application sequence or identity/default dependency is outside the empty no-sequence profile",
+    );
+  if (input.rowCounts.some((row) => row.count !== "0"))
+    fail(
+      "a candidate application table is nonempty; fixture will preserve and HOLD",
+    );
+  if (input.originalLedgerRows.length !== 0)
+    fail("original Drizzle ledger is not absent/empty");
+  if (input.installationLedger !== null)
+    fail("installer ledger is present in a whole-file reference target");
 }
 
 function quoteIdentifier(value: string): string {
@@ -1696,16 +1968,13 @@ async function captureWholefileSnapshot(input: {
     await query(PROFILE_SQL.sequenceDefaults),
     "sequence/default dependencies",
   );
-  if (sequences.length !== 0 || sequenceDefaults.length !== 0)
-    fail(
-      "application sequence or identity/default dependency is outside the empty no-sequence profile",
-    );
-  if (rowCounts.some((row) => row.count !== "0"))
-    fail(
-      "a candidate application table is nonempty; fixture will preserve and HOLD",
-    );
-  if (originalLedger.rows.length !== 0)
-    fail("original Drizzle ledger is not absent/empty");
+  assertWholefileEmptyCoverage({
+    rowCounts,
+    sequences,
+    sequenceDefaults,
+    originalLedgerRows: originalLedger.rows,
+    installationLedger,
+  });
   const snapshotWithoutHashes = {
     identity,
     catalog,
@@ -1735,10 +2004,13 @@ function assertSnapshotBaseline(
     fail(
       `${label} raw catalog/relationship/ledger/table/sequence hashes differ from independent root baseline`,
     );
-  if (snapshot.rowCounts.some((row) => row.count !== "0"))
-    fail(`${label} application rows are not empty`);
-  if (snapshot.sequences.length !== 0 || snapshot.sequenceDefaults.length !== 0)
-    fail(`${label} application sequence coverage is not empty`);
+  assertWholefileEmptyCoverage({
+    rowCounts: snapshot.rowCounts,
+    sequences: snapshot.sequences,
+    sequenceDefaults: snapshot.sequenceDefaults,
+    originalLedgerRows: snapshot.originalLedger.rows,
+    installationLedger: snapshot.installationLedger,
+  });
 }
 
 export function evaluateWholefileCandidatePrecondition(
@@ -2046,13 +2318,17 @@ class WholefileController {
     this.events.push({ event: "backend-pid-pinned", pid, at: this.clock() });
     return pid;
   }
-  async assertPid(phase: "work" | "cleanup" = "work"): Promise<void> {
+  async assertPid(
+    phase: "work" | "cleanup" = "work",
+    deadlineAt?: number,
+  ): Promise<void> {
     if (this.initialPid === null)
       fail("backend PID continuity was requested before initial PID pinning");
     const rows = asRows(
       await this.query("SELECT pg_backend_pid() AS pid", [], {
         phase,
         inspection: true,
+        deadlineAt,
       }),
       "backend PID continuity",
     );
@@ -2062,25 +2338,27 @@ class WholefileController {
         `reserved-session backend PID changed from ${this.initialPid} to ${pid}`,
       );
   }
-  async begin(): Promise<void> {
+  async begin(deadlineAt = this.workDeadlineAt): Promise<void> {
     if (this.state !== "idle")
       fail("BEGIN is not valid in the current phase state");
-    await this.query("BEGIN", [], { phase: "work" });
+    await this.query("BEGIN", [], { phase: "work", deadlineAt });
     this.beginAcknowledged = true;
     this.beginAcknowledgements += 1;
     this.state = "transaction";
     this.events.push({ event: "begin-acknowledged", at: this.clock() });
-    await this.assertPid();
+    await this.assertPid("work", deadlineAt);
   }
-  async commitConstruction(): Promise<void> {
+  async commitConstruction(deadlineAt = this.workDeadlineAt): Promise<void> {
     if (
       this.state !== "transaction" ||
       this.grant.phase !== "prefix-construction"
     )
       fail("COMMIT is available only to the prefix-construction phase");
-    await this.assertPid();
+    await this.assertPid("work", deadlineAt);
+    if (this.clock() >= deadlineAt)
+      fail("construction file deadline expired before COMMIT dispatch");
     try {
-      await this.query("COMMIT", [], { phase: "work" });
+      await this.query("COMMIT", [], { phase: "work", deadlineAt });
     } catch (error) {
       this.state = "commit-uncertain";
       this.events.push({ event: "commit-outcome-uncertain", at: this.clock() });
@@ -2089,7 +2367,13 @@ class WholefileController {
     this.state = "committed";
     this.commitAcknowledgements += 1;
     this.events.push({ event: "commit-acknowledged", at: this.clock() });
-    await this.assertPid();
+    if (this.clock() >= deadlineAt)
+      fail(
+        "construction file COMMIT acknowledgement arrived after its deadline",
+      );
+    await this.assertPid("work", deadlineAt);
+    if (this.clock() >= deadlineAt)
+      fail("construction file deadline expired after COMMIT PID verification");
     this.state = "idle";
   }
   async rollback(): Promise<void> {
@@ -2174,6 +2458,121 @@ class WholefileController {
   }
 }
 
+async function executeWholefileConstructionFile(input: {
+  controller: WholefileController;
+  file: WholefileSqlFile;
+  grant: WholefileGrant;
+  fileDeadlineAt: number;
+  clock: () => number;
+}): Promise<void> {
+  const { controller, file, grant, fileDeadlineAt, clock } = input;
+  const dispatchCountBefore = controller.canonicalDispatchCount;
+  await controller.begin(fileDeadlineAt);
+  await controller.query(
+    "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true)",
+    [`${grant.budgets.statementMs}ms`, `${grant.budgets.lockMs}ms`],
+    { phase: "work", deadlineAt: fileDeadlineAt },
+  );
+  await controller.query(file.sql, [], {
+    phase: "work",
+    wholefile: file,
+    deadlineAt: fileDeadlineAt,
+  });
+  if (controller.canonicalDispatchCount !== dispatchCountBefore + 1)
+    fail("construction file was not dispatched exactly once");
+  await controller.assertPid("work", fileDeadlineAt);
+  if (clock() >= fileDeadlineAt)
+    fail("construction file deadline expired before COMMIT dispatch");
+  await controller.commitConstruction(fileDeadlineAt);
+  if (clock() >= fileDeadlineAt)
+    fail("construction file COMMIT acknowledgement exceeded its deadline");
+}
+
+async function executeWholefileRollbackTransaction(input: {
+  controller: WholefileController;
+  grant: WholefileGrant;
+  candidate: WholefileSqlFile;
+  fileDeadlineAt: number;
+  clock: () => number;
+  captureInTransaction: () => Promise<void>;
+  captureAfterRollback: () => Promise<void>;
+  postFileErrorControl: boolean;
+}): Promise<boolean> {
+  const {
+    controller,
+    grant,
+    candidate,
+    fileDeadlineAt,
+    captureInTransaction,
+    captureAfterRollback,
+    postFileErrorControl,
+  } = input;
+  const dispatchCountBefore = controller.canonicalDispatchCount;
+  await controller.begin(fileDeadlineAt);
+  await controller.assertPid("work", fileDeadlineAt);
+  await controller.query(
+    "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true)",
+    [`${grant.budgets.statementMs}ms`, `${grant.budgets.lockMs}ms`],
+    { phase: "work", deadlineAt: fileDeadlineAt },
+  );
+  await controller.query(candidate.sql, [], {
+    phase: "work",
+    wholefile: candidate,
+    deadlineAt: fileDeadlineAt,
+  });
+  if (controller.canonicalDispatchCount !== dispatchCountBefore + 1)
+    fail("candidate whole-file query was not dispatched exactly once");
+  await controller.assertPid("work", fileDeadlineAt);
+  await captureInTransaction();
+  let expectedErrorObserved = false;
+  if (postFileErrorControl) {
+    if (
+      candidate.ordinal !== 2 ||
+      candidate.filename !== CANONICAL_FILE_MANIFEST[2]?.filename
+    )
+      fail("post-file error control is not bound to the fixed 0002 candidate");
+    try {
+      await controller.query("SELECT 1 / 0 AS stage_c_expected_error", [], {
+        phase: "work",
+        deadlineAt: fileDeadlineAt,
+      });
+    } catch (error) {
+      const candidateError = error as { code?: unknown };
+      if (candidateError?.code !== "22012") throw error;
+      expectedErrorObserved = true;
+    }
+    if (!expectedErrorObserved)
+      fail("fixed post-file control did not observe real SQLSTATE 22012");
+  }
+  await controller.rollback();
+  await captureAfterRollback();
+  return expectedErrorObserved;
+}
+
+function assertWrongProfileAbsenceDenial(
+  grant: WholefileGrant,
+  installedVersion: string | null,
+): void {
+  if (
+    grant.phase !== "negative-control" ||
+    grant.purpose !== WHOLEFILE_CONTROL_PURPOSE ||
+    grant.controlKind !== "pgcrypto-present-before-0009" ||
+    grant.candidateOrdinal !== 9
+  )
+    fail(
+      "only the fixed pgcrypto-present-before-0009 control uses absence denial",
+    );
+  const precondition = evaluateWholefileCandidatePrecondition(
+    grant.candidateOrdinal,
+    installedVersion,
+  );
+  if (
+    precondition.ready ||
+    precondition.observedVersion !== WHOLEFILE_TARGET_PROFILE.pgcryptoVersion
+  )
+    fail("wrong-profile control did not reach shared pgcrypto-absence denial");
+}
+
 export async function runWholefileControllerPureControl(
   control:
     | "deadline-before-dispatch"
@@ -2182,21 +2581,41 @@ export async function runWholefileControllerPureControl(
     | "rollback-lost-ack"
     | "failed-discard-latched"
     | "cancel-drain-shutdown"
-    | "wholefile-exact-string",
+    | "wholefile-exact-string"
+    | "construction-0002-single-dispatch"
+    | "construction-deadline-before-commit"
+    | "rollback-0002-error-control"
+    | "wrong-profile-before-begin",
 ): Promise<Record<string, unknown>> {
+  const rollbackControl =
+    control === "rollback-0002-error-control" ||
+    control === "wrong-profile-before-begin";
   const grant = {
-    phase: "prefix-construction",
+    phase: rollbackControl ? "rollback-observation" : "prefix-construction",
+    purpose: rollbackControl
+      ? WHOLEFILE_TRIAL_PURPOSE
+      : WHOLEFILE_CONSTRUCTION_PURPOSE,
     expiresAt: "2030-01-01T00:00:00.000Z",
     cleanupExpiresAt: "2030-01-01T00:00:20.000Z",
     budgets: {
       statementMs: control === "cancel-drain-shutdown" ? 1 : 100,
+      fileMs: 100,
+      lockMs: 20,
       captureMs: 100,
       cleanupMs: control === "cancel-drain-shutdown" ? 4_000 : 20_000,
     },
+    candidateOrdinal:
+      control === "rollback-0002-error-control"
+        ? 2
+        : control === "wrong-profile-before-begin"
+          ? 9
+          : 0,
   } as unknown as WholefileGrant;
   const calls: Array<{ sql: string; parameters: readonly unknown[] }> = [];
   let discardCalls = 0;
   let cancelCalls = 0;
+  let now = 0;
+  let wholefileDispatched = false;
   const pendingControl: {
     settle?: (rows: Array<Record<string, unknown>>) => void;
   } = {};
@@ -2212,11 +2631,35 @@ export async function runWholefileControllerPureControl(
           pendingControl.settle = resolve;
         }) as CancelableQuery;
       if (sql === "SELECT pg_backend_pid() AS pid")
+        if (
+          control === "construction-deadline-before-commit" &&
+          wholefileDispatched
+        )
+          now = deadline;
+      if (sql === "SELECT pg_backend_pid() AS pid")
         return Promise.resolve([{ pid: 71 }]) as CancelableQuery;
       if (control === "rollback-lost-ack" && sql === "ROLLBACK")
         return Promise.reject(
           new Error("pure rollback acknowledgement lost"),
         ) as CancelableQuery;
+      if (sql.startsWith("CREATE TABLE pure_control"))
+        wholefileDispatched = true;
+      if (
+        control === "construction-deadline-before-commit" &&
+        sql.includes("--> statement-breakpoint")
+      ) {
+        wholefileDispatched = true;
+        now = deadline - 1;
+      }
+      if (
+        control === "rollback-0002-error-control" &&
+        sql.startsWith("SELECT 1 / 0")
+      )
+        return Promise.reject(
+          Object.assign(new Error("pure division by zero"), { code: "22012" }),
+        ) as CancelableQuery;
+      if (sql === "COMMIT" && control === "construction-deadline-before-commit")
+        return Promise.resolve([]) as CancelableQuery;
       return Promise.resolve([]) as CancelableQuery;
     },
     async release() {},
@@ -2229,9 +2672,16 @@ export async function runWholefileControllerPureControl(
       cancelCalls += 1;
     },
   };
-  const clock = () => 0;
+  const clock = () => now;
   const wallClock = () => Date.parse("2026-10-27T00:00:00.000Z");
-  const deadline = control === "deadline-before-dispatch" ? -1 : 200;
+  const deadline =
+    control === "deadline-before-dispatch"
+      ? -1
+      : control === "construction-0002-single-dispatch" ||
+          control === "construction-deadline-before-commit" ||
+          control === "rollback-0002-error-control"
+        ? 10_000
+        : 200;
   const controller = new WholefileController(
     session,
     grant,
@@ -2304,6 +2754,94 @@ export async function runWholefileControllerPureControl(
       state: controller.stateName,
       events: controller.events,
     };
+  } else if (
+    control === "construction-0002-single-dispatch" ||
+    control === "construction-deadline-before-commit"
+  ) {
+    const files = await readCanonicalSqlFiles(
+      process.cwd(),
+      performance.now() + deadline,
+      () => performance.now(),
+    );
+    const file = files[2];
+    if (!file) fail("synthetic canonical file 0002 is missing");
+    const units = canonicalStatementUnits(files);
+    let hold = false;
+    let holdReason: string | null = null;
+    try {
+      await controller.pinPid();
+      await executeWholefileConstructionFile({
+        controller,
+        file,
+        grant,
+        fileDeadlineAt: deadline,
+        clock,
+      });
+    } catch (error) {
+      hold = true;
+      holdReason = error instanceof Error ? error.message : "unknown error";
+      if (controller.stateName === "transaction")
+        try {
+          await controller.rollback();
+        } catch {}
+    }
+    return {
+      hold,
+      holdReason,
+      calls,
+      wholefileSqlDispatches: calls.filter((call) => call.sql === file.sql)
+        .length,
+      unitCount: units.filter((unit) => unit.fileOrdinal === 2).length,
+      commitAcknowledgements: controller.commitAcknowledgements,
+      rollbackAcknowledged: controller.rollbackAcknowledged,
+    };
+  } else if (control === "rollback-0002-error-control") {
+    const files = await readCanonicalSqlFiles(
+      process.cwd(),
+      performance.now() + deadline,
+      () => performance.now(),
+    );
+    const candidate = files[2];
+    if (!candidate) fail("synthetic canonical file 0002 is missing");
+    let inTransactionCaptured = false;
+    let afterRollbackCaptured = false;
+    await controller.pinPid();
+    const expectedError = await executeWholefileRollbackTransaction({
+      controller,
+      grant,
+      candidate,
+      fileDeadlineAt: deadline,
+      clock,
+      postFileErrorControl: true,
+      captureInTransaction: async () => {
+        inTransactionCaptured = true;
+      },
+      captureAfterRollback: async () => {
+        afterRollbackCaptured = true;
+      },
+    });
+    await controller.discard();
+    return {
+      calls,
+      wholefileSqlDispatches: calls.filter((call) => call.sql === candidate.sql)
+        .length,
+      expectedError,
+      inTransactionCaptured,
+      afterRollbackCaptured,
+      rollbackAcknowledged: controller.rollbackAcknowledged,
+      commitAcknowledgements: controller.commitAcknowledgements,
+      discardAcknowledged: controller.discardAcknowledged,
+    };
+  } else if (control === "wrong-profile-before-begin") {
+    const wrongProfileGrant = {
+      ...grant,
+      purpose: WHOLEFILE_CONTROL_PURPOSE,
+      phase: "negative-control",
+      targetKind: "control",
+      controlKind: "pgcrypto-present-before-0009",
+    } as unknown as WholefileGrant;
+    assertWrongProfileAbsenceDenial(wrongProfileGrant, "1.4");
+    return { calls, beginAcknowledged: false, dispatchCount: 0 };
   } else {
     const sql =
       "CREATE TABLE pure_control (id int);\n--> statement-breakpoint\nCREATE INDEX pure_control_id ON pure_control (id);";
@@ -2352,16 +2890,23 @@ function withinRoot(root: string, path: string): boolean {
 async function ensurePrivateDirectory(
   root: string,
   repoRoot: string,
+  deadlineAt: number,
+  clock: () => number,
 ): Promise<string> {
   const absolute = resolve(repoRoot, root);
-  const repo = await realpath(repoRoot);
+  boundedIoRemaining(deadlineAt, clock, "private directory setup");
+  const repo = realpathSync(repoRoot);
+  boundedIoRemaining(deadlineAt, clock, "private directory setup");
   if (!withinRoot(repo, absolute))
     fail("artifact path escapes the physical repository root");
-  await mkdir(absolute, { recursive: true, mode: 0o700 });
-  const stat = await lstat(absolute);
+  mkdirSync(absolute, { recursive: true, mode: 0o700 });
+  boundedIoRemaining(deadlineAt, clock, "private directory setup");
+  const stat = lstatSync(absolute);
+  boundedIoRemaining(deadlineAt, clock, "private directory setup");
   if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0)
     fail("artifact/grant root must be a private nonsymlink directory");
-  const actual = await realpath(absolute);
+  const actual = realpathSync(absolute);
+  boundedIoRemaining(deadlineAt, clock, "private directory setup");
   if (actual !== absolute) fail("artifact/grant root traverses a symlink");
   return absolute;
 }
@@ -2386,27 +2931,60 @@ async function writeOnceArtifact(input: {
   const path = resolve(input.root, relativePath);
   if (!withinRoot(input.root, path))
     fail("artifact path escapes the private run root");
-  const parent = dirname(path);
-  await mkdir(parent, { recursive: true, mode: 0o700 });
-  const parentStat = await lstat(parent);
-  if (
-    !parentStat.isDirectory() ||
-    parentStat.isSymbolicLink() ||
-    (parentStat.mode & 0o077) !== 0 ||
-    (await realpath(parent)) !== parent
-  )
-    fail(
-      "artifact parent must remain a private nonsymlink directory beneath the run root",
-    );
+  boundedIoRemaining(deadline, input.clock, "artifact serialization");
   const contents = `${stableJson(input.value)}\n`;
   const bytes = Buffer.from(contents, "utf8");
-  let handle: Awaited<ReturnType<typeof open>> | null = null;
+  const writer = String.raw`
+const fs = require('node:fs');
+const path = require('node:path');
+const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+const root = path.resolve(input.root);
+const file = path.resolve(root, input.relativePath);
+const rel = path.relative(root, file);
+if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) throw new Error('artifact escaped root');
+const rootStat = fs.lstatSync(root);
+if (!rootStat.isDirectory() || rootStat.isSymbolicLink() || (rootStat.mode & 0o077) !== 0 || fs.realpathSync(root) !== root) throw new Error('artifact root is not private and physical');
+const parent = path.dirname(file);
+fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
+const parentStat = fs.lstatSync(parent);
+if (!parentStat.isDirectory() || parentStat.isSymbolicLink() || (parentStat.mode & 0o077) !== 0 || fs.realpathSync(parent) !== parent) throw new Error('artifact parent is not private and physical');
+let fd;
+try {
+  fd = fs.openSync(file, 'wx', 0o600);
+  fs.writeFileSync(fd, input.contents, 'utf8');
+  fs.fsyncSync(fd);
+  fs.closeSync(fd);
+  fd = undefined;
+} finally {
+  if (fd !== undefined) fs.closeSync(fd);
+}
+process.stdout.write(JSON.stringify({ path: rel, bytes: Buffer.byteLength(input.contents, 'utf8') }));
+`;
   try {
-    handle = await open(path, "wx", 0o600);
-    if (input.clock() >= deadline)
-      fail("artifact write deadline expired before bytes");
-    await handle.writeFile(bytes);
-    await handle.sync();
+    const remaining = boundedIoRemaining(
+      deadline,
+      input.clock,
+      "artifact write",
+    );
+    const rawAck = execFileSync(process.execPath, ["-e", writer], {
+      input: JSON.stringify({
+        root: input.root,
+        relativePath,
+        contents,
+      }),
+      encoding: "utf8",
+      stdio: ["pipe", "pipe", "pipe"],
+      timeout: Math.min(remaining, input.artifactMs),
+      killSignal: "SIGKILL",
+      maxBuffer: 16 * 1024,
+    });
+    boundedIoRemaining(deadline, input.clock, "artifact write acknowledgement");
+    const ack = JSON.parse(rawAck) as { path?: unknown; bytes?: unknown };
+    if (
+      ack.path !== relative(input.root, path) ||
+      ack.bytes !== bytes.byteLength
+    )
+      fail("artifact child did not acknowledge the exact persisted file");
     return {
       path: relative(input.root, path),
       sha256: sha256WholefileGrant(bytes),
@@ -2419,15 +2997,389 @@ async function writeOnceArtifact(input: {
       "code" in error &&
       error.code === "EEXIST"
     )
-      fail(`write-once artifact collision at ${relative(input.root, path)}`);
+      fail("write-once artifact collision at " + relative(input.root, path));
     throw error;
+  }
+}
+
+async function persistWholefileTerminalAndIndex(input: {
+  append: (
+    path: string,
+    value: unknown,
+    deadlineAt: number,
+  ) => Promise<{ path: string; sha256: string; bytes: number }>;
+  artifacts: Array<{ path: string; sha256: string; bytes: number }>;
+  terminalPath: string;
+  indexPath: string;
+  terminal: Record<string, unknown>;
+  classification: "observed-unreviewed" | "HOLD";
+  deadlineAt: number;
+}): Promise<void> {
+  const terminalArtifact = await input.append(
+    input.terminalPath,
+    input.terminal,
+    input.deadlineAt,
+  );
+  await input.append(
+    input.indexPath,
+    {
+      evidenceClassification: input.classification,
+      includesIndexItself: false,
+      files: input.artifacts.map((artifact) => ({ ...artifact })),
+      terminalSha256: terminalArtifact.sha256,
+      rootRatified: false,
+      metadataAdmission: false,
+    },
+    input.deadlineAt,
+  );
+}
+
+export async function runWholefileArtifactPureControl(
+  control: "terminal-index-crosslink" | "terminal-index-tamper",
+): Promise<Record<string, unknown>> {
+  const root = mkdtempSync(join(tmpdir(), "wholefile-stage-c-pure-"));
+  const clock = () => performance.now();
+  const artifacts: Array<{ path: string; sha256: string; bytes: number }> = [];
+  const append = async (path: string, value: unknown, deadlineAt: number) => {
+    const row = await writeOnceArtifact({
+      root,
+      path,
+      value,
+      deadlineAt,
+      clock,
+      artifactMs: 5_000,
+    });
+    artifacts.push(row);
+    return row;
+  };
+  try {
+    const deadlineAt = clock() + 10_000;
+    await append(
+      "inputs.json",
+      { evidenceClassification: "synthetic-test-only", sqlDispatchCount: 0 },
+      deadlineAt,
+    );
+    const terminal = {
+      evidenceClassification: "HOLD",
+      syntheticTestOnly: true,
+      artifacts: artifacts.map((artifact) => ({ ...artifact })),
+      rootRatified: false,
+      metadataAdmission: false,
+    };
+    await persistWholefileTerminalAndIndex({
+      append,
+      artifacts,
+      terminalPath: "terminal.json",
+      indexPath: "index.json",
+      terminal,
+      classification: "HOLD",
+      deadlineAt,
+    });
+    if (control === "terminal-index-tamper")
+      writeFileSync(
+        resolve(root, "terminal.json"),
+        JSON.stringify({ ...terminal, syntheticTestOnly: false }) + "\n",
+        { mode: 0o600 },
+      );
+    const terminalBytes = readFileSync(resolve(root, "terminal.json"));
+    const index = JSON.parse(
+      readFileSync(resolve(root, "index.json"), "utf8"),
+    ) as {
+      terminalSha256?: unknown;
+      files?: Array<{ path?: unknown; sha256?: unknown }>;
+      includesIndexItself?: unknown;
+    };
+    const crosslinkValid =
+      index.terminalSha256 === sha256WholefileGrant(terminalBytes) &&
+      index.files?.some((row) => row.path === "terminal.json") === true &&
+      index.files?.some((row) => row.path === "index.json") !== true &&
+      index.includesIndexItself === false;
+    return { control, crosslinkValid, syntheticTestOnly: true };
   } finally {
-    await handle?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+export function runWholefileSnapshotPureControl(
+  control:
+    | "same-target-match"
+    | "same-target-mismatch"
+    | "nonempty-table"
+    | "sequence-present"
+    | "identity-default-present"
+    | "original-ledger-present",
+): Record<string, unknown> {
+  const target = WHOLEFILE_TARGETS[0];
+  if (!target) fail("fixed candidate00 identity is missing");
+  const expected: TargetIdentity = {
+    databaseOid: "16384",
+    databaseName: target.databaseName,
+    sessionUser: WHOLEFILE_TARGET_PROFILE.role,
+    role: WHOLEFILE_TARGET_PROFILE.role,
+    databaseOwner: WHOLEFILE_TARGET_PROFILE.databaseOwner,
+    serverAddress: "172.17.0.2/32",
+    serverPort: 5432,
+    serverVersionNum: WHOLEFILE_TARGET_PROFILE.serverVersionNum,
+    postmasterStart: "2026-10-26T00:00:00.000Z",
+    plpgsqlVersion: WHOLEFILE_TARGET_PROFILE.plpgsqlVersion,
+    pgcryptoAvailableVersion: WHOLEFILE_TARGET_PROFILE.pgcryptoVersion,
+    roleIsSuperuser: false,
+    databaseCreate: true,
+    pgcryptoRequiresSuperuser: false,
+    pgcryptoTrusted: true,
+    pgcryptoRequires: [],
+    pgcryptoInstalledVersion: null,
+    pgcryptoSchema: null,
+  };
+  try {
+    if (control === "same-target-mismatch")
+      assertWholefileTargetIdentity(
+        { ...expected, databaseOid: "16385" },
+        expected,
+      );
+    else if (control === "same-target-match")
+      assertWholefileTargetIdentity(expected, expected);
+    else
+      assertWholefileEmptyCoverage({
+        rowCounts:
+          control === "nonempty-table"
+            ? [{ schema: "app", name: "rows", count: "1" }]
+            : [{ schema: "app", name: "rows", count: "0" }],
+        sequences:
+          control === "sequence-present"
+            ? [{ schema: "app", name: "generated_id" }]
+            : [],
+        sequenceDefaults:
+          control === "identity-default-present"
+            ? [{ schema: "app", table_name: "rows", column_name: "id" }]
+            : [],
+        originalLedgerRows:
+          control === "original-ledger-present" ? [{ id: 1 }] : [],
+        installationLedger: null,
+      });
+    return { control, hold: false, syntheticTestOnly: true };
+  } catch (error) {
+    return {
+      control,
+      hold: true,
+      reason: error instanceof Error ? error.message : "unknown failure",
+      syntheticTestOnly: true,
+    };
   }
 }
 
 function readClock(): { monotonic: () => number; wall: () => number } {
   return { monotonic: () => performance.now(), wall: () => Date.now() };
+}
+
+async function awaitWholefileOperation<T>(input: {
+  operation: Promise<T>;
+  deadlineAt: number;
+  clock: () => number;
+  label: string;
+}): Promise<T> {
+  void input.operation.catch(() => undefined);
+  const remaining = boundedIoRemaining(
+    input.deadlineAt,
+    input.clock,
+    input.label,
+  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      input.operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`${input.label} exceeded its deadline`)),
+          remaining,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function acquireWholefileReservedSession(input: {
+  connectionString: string;
+  target: { role: string; databaseName: string; host: string };
+  connectDeadlineAt: number;
+  cleanupDeadlineAt: number;
+  cleanupMs: number;
+  cleanupExpiresAt: string;
+  clock: () => number;
+  wallClock: () => number;
+  verifiedPackageVersion: string;
+  factory: PostgresJsFactory;
+}): Promise<CanonicalSession> {
+  if (input.verifiedPackageVersion !== PINNED_POSTGRES_JS_VERSION)
+    fail("unsupported postgres-js version for the whole-file fixture");
+  assertLocalTargetUrl({
+    connectionString: input.connectionString,
+    ...input.target,
+  });
+  const connectRemaining = boundedIoRemaining(
+    input.connectDeadlineAt,
+    input.clock,
+    "reserved-session acquisition",
+  );
+  const root = input.factory(input.connectionString, {
+    max: 1,
+    connect_timeout: Math.max(1, Math.ceil(connectRemaining / 1_000)),
+  });
+  boundedIoRemaining(
+    input.connectDeadlineAt,
+    input.clock,
+    "client construction",
+  );
+  const reservePromise = Promise.resolve().then(() => root.reserve());
+  let reserveSettled = false;
+  let abandoned = false;
+  let acquiredReserved: Awaited<ReturnType<typeof root.reserve>> | null = null;
+  let lateReleasePromise: Promise<void> | null = null;
+  const observedReserve = reservePromise.then(
+    (reserved) => {
+      reserveSettled = true;
+      acquiredReserved = reserved;
+      if (abandoned) {
+        lateReleasePromise = Promise.resolve().then(() => reserved.release());
+        void lateReleasePromise.catch(() => undefined);
+      }
+      return reserved;
+    },
+    (error) => {
+      reserveSettled = true;
+      throw error;
+    },
+  );
+  void observedReserve.catch(() => undefined);
+  let endPromise: Promise<void> | null = null;
+  const endOnce = (deadlineAt?: number): Promise<void> => {
+    if (endPromise) return endPromise;
+    const closeDeadlineAt =
+      deadlineAt ??
+      Math.min(
+        input.clock() + input.cleanupMs,
+        input.clock() +
+          Math.max(0, Date.parse(input.cleanupExpiresAt) - input.wallClock()),
+      );
+    const remaining = boundedIoRemaining(
+      closeDeadlineAt,
+      input.clock,
+      "postgres client shutdown",
+    );
+    try {
+      endPromise = Promise.resolve(
+        root.end({ timeout: Math.max(1, Math.floor(remaining)) }),
+      );
+    } catch (error) {
+      endPromise = Promise.reject(error);
+    }
+    void endPromise.catch(() => undefined);
+    return endPromise;
+  };
+  let reserved: Awaited<ReturnType<typeof root.reserve>>;
+  try {
+    reserved = await awaitWholefileOperation({
+      operation: observedReserve,
+      deadlineAt: input.connectDeadlineAt,
+      clock: input.clock,
+      label: "postgres reserved-session acquisition",
+    });
+  } catch (acquisitionError) {
+    abandoned = true;
+    if (acquiredReserved && !lateReleasePromise) {
+      lateReleasePromise = Promise.resolve().then(() =>
+        acquiredReserved?.release(),
+      );
+      void lateReleasePromise.catch(() => undefined);
+    }
+    let endError: unknown = null;
+    try {
+      await awaitWholefileOperation({
+        operation: endOnce(input.cleanupDeadlineAt),
+        deadlineAt: input.cleanupDeadlineAt,
+        clock: input.clock,
+        label: "postgres client shutdown after acquisition failure",
+      });
+    } catch (error) {
+      endError = error;
+    }
+    if (!reserveSettled) {
+      try {
+        await awaitWholefileOperation({
+          operation: observedReserve.then(
+            () => undefined,
+            () => undefined,
+          ),
+          deadlineAt: input.cleanupDeadlineAt,
+          clock: input.clock,
+          label: "original reserve operation settlement",
+        });
+      } catch (error) {
+        endError = new AggregateError([endError, error]);
+      }
+    }
+    if (lateReleasePromise) {
+      try {
+        await awaitWholefileOperation({
+          operation: lateReleasePromise,
+          deadlineAt: input.cleanupDeadlineAt,
+          clock: input.clock,
+          label: "late reserved-handle release",
+        });
+      } catch (error) {
+        endError = new AggregateError([endError, error]);
+      }
+    }
+    if (endError)
+      throw new AggregateError(
+        [acquisitionError, endError],
+        "acquisition failed and its original client shutdown was not acknowledged",
+      );
+    throw acquisitionError;
+  }
+
+  let closed = false;
+  let discardPromise: Promise<void> | null = null;
+  let current: CancelableQuery | null = null;
+  const closeOnce = (): Promise<void> => {
+    if (discardPromise) return discardPromise;
+    if (closed) return Promise.resolve();
+    closed = true;
+    discardPromise = endOnce();
+    return discardPromise;
+  };
+  return {
+    query(sql, parameters = []) {
+      if (closed) throw new Error("whole-file reserved session is closed");
+      const pending = reserved.unsafe(sql, parameters);
+      current = pending;
+      void pending.then(
+        () => {
+          if (current === pending) current = null;
+        },
+        () => {
+          if (current === pending) current = null;
+        },
+      );
+      return pending;
+    },
+    async release() {
+      if (closed) {
+        if (discardPromise) await discardPromise;
+        return;
+      }
+      closed = true;
+      await reserved.release();
+    },
+    async discard() {
+      await closeOnce();
+    },
+    cancelCurrent() {
+      current?.cancel?.();
+    },
+  };
 }
 
 async function readCanonicalSqlFiles(
@@ -2443,7 +3395,9 @@ async function readCanonicalSqlFiles(
     if (clock() >= deadlineAt)
       fail("canonical file read exceeded work deadline");
     const path = resolve(webRoot, "drizzle", filename);
-    const raw = await readFile(path);
+    const raw = readFileSync(path);
+    if (clock() >= deadlineAt)
+      fail("canonical file read exceeded work deadline");
     const digest = sha256WholefileGrant(raw);
     if (
       digest !== expectedHash ||
@@ -2465,7 +3419,11 @@ async function readCanonicalSqlFiles(
   for (const [path, expectedHash] of Object.entries(
     INHERITED_METADATA_SHA256,
   )) {
-    const bytes = await readFile(resolve(webRoot, "drizzle", path));
+    if (clock() >= deadlineAt)
+      fail("inherited metadata read exceeded work deadline");
+    const bytes = readFileSync(resolve(webRoot, "drizzle", path));
+    if (clock() >= deadlineAt)
+      fail("inherited metadata read exceeded work deadline");
     if (sha256WholefileGrant(bytes) !== expectedHash)
       fail(`inherited metadata ${path} changed`);
   }
@@ -2492,7 +3450,7 @@ function validateGrantBytes(
 
 function validateRuntimePin(
   grant: WholefileGrant,
-  source: RuntimeSourceObservation,
+  source: WholefileRuntimeSourceObservation,
 ): void {
   const expected = {
     nodeVersion: source.nodeVersion,
@@ -2513,6 +3471,7 @@ async function preflight(input: {
   grantBytes: string;
   grantSha256: string;
   clock: ReturnType<typeof readClock>;
+  deadlineAt: number;
 }): Promise<{
   source: Awaited<ReturnType<typeof observeWholefileSource>>;
   sqlFiles: WholefileSqlFile[];
@@ -2522,6 +3481,8 @@ async function preflight(input: {
   const source = await observeWholefileSource({
     repoRoot: input.repoRoot,
     webRoot: input.webRoot,
+    deadlineAt: input.deadlineAt,
+    clock: input.clock.monotonic,
   });
   if (
     input.grant.sourceCommit !== source.commit ||
@@ -2542,7 +3503,7 @@ async function preflight(input: {
   validateRuntimePin(input.grant, source.runtime);
   const sqlFiles = await readCanonicalSqlFiles(
     input.webRoot,
-    input.clock.monotonic() + input.grant.budgets.overallMs,
+    input.deadlineAt,
     input.clock.monotonic,
   );
   return { source, sqlFiles };
@@ -2627,6 +3588,8 @@ type ResolvedPhaseInput = Omit<
   grantSha256: string;
   clock?: () => number;
   wallClock?: () => number;
+  entryStartedAt: number;
+  entryWorkDeadlineAt: number;
 };
 
 export type WholefileRootGrant = {
@@ -2638,10 +3601,19 @@ export type WholefileRootGrant = {
 export async function readRootWholefileGrant(input: {
   repoRoot: string;
   grantPath: string;
+  deadlineAt?: number;
+  clock?: () => number;
+  now?: number;
 }): Promise<WholefileRootGrant> {
+  const clock = input.clock ?? (() => performance.now());
+  const deadlineAt =
+    input.deadlineAt ?? clock() + WHOLEFILE_BUDGET_CAPS.constructionOverallMs;
+  const check = () => boundedIoRemaining(deadlineAt, clock, "root grant read");
   const lexicalGrantRoot = resolve(input.repoRoot, GRANT_ROOT);
-  const rootStat = await lstat(lexicalGrantRoot);
-  const grantRoot = await realpath(lexicalGrantRoot);
+  check();
+  const rootStat = lstatSync(lexicalGrantRoot);
+  const grantRoot = realpathSync(lexicalGrantRoot);
+  check();
   if (
     !rootStat.isDirectory() ||
     rootStat.isSymbolicLink() ||
@@ -2651,26 +3623,30 @@ export async function readRootWholefileGrant(input: {
   )
     fail("root grant directory must be a private owned nonsymlink directory");
   const lexicalPath = resolve(input.repoRoot, input.grantPath);
-  const lexicalStat = await lstat(lexicalPath);
+  check();
+  const lexicalStat = lstatSync(lexicalPath);
+  check();
   if (
     !lexicalStat.isFile() ||
     lexicalStat.isSymbolicLink() ||
     (lexicalStat.mode & 0o077) !== 0
   )
     fail("root grant must be a private nonsymlink regular file");
-  const grantPath = await realpath(lexicalPath);
+  const grantPath = realpathSync(lexicalPath);
+  check();
   if (!withinRoot(grantRoot, grantPath))
     fail("root grant path escapes the private grant root");
   if (process.getuid && lexicalStat.uid !== process.getuid())
     fail("root grant is not owned by the current trusted operator");
-  const bytes = await readFile(grantPath, "utf8");
+  const bytes = readFileSync(grantPath, "utf8");
+  check();
   let parsed: unknown;
   try {
     parsed = JSON.parse(bytes) as unknown;
   } catch {
     fail("root grant is not valid JSON");
   }
-  validateWholefileGrant(parsed);
+  validateWholefileGrant(parsed, input.now ?? Date.now());
   const grant = parsed as WholefileGrant;
   if (grantPath !== resolve(grantRoot, `${grant.runId}.json`))
     fail("root grant filename does not match its unique run identity");
@@ -2679,18 +3655,42 @@ export async function readRootWholefileGrant(input: {
   return { grant, bytes, sha256: sha256WholefileGrant(bytes) };
 }
 
+function phaseEntryDeadline(
+  startedAt: number,
+  grant: WholefileGrant,
+  wallNow: number,
+): number {
+  return Math.min(
+    startedAt + grant.budgets.overallMs,
+    startedAt + Math.max(0, Date.parse(grant.expiresAt) - wallNow),
+  );
+}
+
 export async function runWholefilePrefixConstruction(
   input: PhaseInput,
 ): Promise<WholefilePhaseResult> {
-  const rootGrant = await readRootWholefileGrant(input);
+  const monotonic = input.clock ?? (() => performance.now());
+  const wall = input.wallClock ?? (() => Date.now());
+  const entryStartedAt = monotonic();
+  const rootGrant = await readRootWholefileGrant({
+    ...input,
+    clock: monotonic,
+    now: wall(),
+    deadlineAt: entryStartedAt + WHOLEFILE_BUDGET_CAPS.constructionOverallMs,
+  });
   const { grant } = rootGrant;
   if (grant.phase !== "prefix-construction")
     fail("prefix constructor received another grant purpose");
+  const entryWorkDeadlineAt = phaseEntryDeadline(entryStartedAt, grant, wall());
+  if (monotonic() >= entryWorkDeadlineAt)
+    fail("prefix construction work deadline expired during grant read");
   const resolved: ResolvedPhaseInput = {
     ...input,
     grant,
     grantBytes: rootGrant.bytes,
     grantSha256: rootGrant.sha256,
+    entryStartedAt,
+    entryWorkDeadlineAt,
   };
   return runWholefilePhase(resolved, "prefix-construction");
 }
@@ -2698,15 +3698,28 @@ export async function runWholefilePrefixConstruction(
 export async function runWholefileRollbackObservation(
   input: PhaseInput,
 ): Promise<WholefilePhaseResult> {
-  const rootGrant = await readRootWholefileGrant(input);
+  const monotonic = input.clock ?? (() => performance.now());
+  const wall = input.wallClock ?? (() => Date.now());
+  const entryStartedAt = monotonic();
+  const rootGrant = await readRootWholefileGrant({
+    ...input,
+    clock: monotonic,
+    now: wall(),
+    deadlineAt: entryStartedAt + WHOLEFILE_BUDGET_CAPS.trialOverallMs,
+  });
   const { grant } = rootGrant;
   if (grant.phase !== "rollback-observation")
     fail("rollback observer received another grant purpose");
+  const entryWorkDeadlineAt = phaseEntryDeadline(entryStartedAt, grant, wall());
+  if (monotonic() >= entryWorkDeadlineAt)
+    fail("rollback observation work deadline expired during grant read");
   const resolved: ResolvedPhaseInput = {
     ...input,
     grant,
     grantBytes: rootGrant.bytes,
     grantSha256: rootGrant.sha256,
+    entryStartedAt,
+    entryWorkDeadlineAt,
   };
   return runWholefilePhase(resolved, "rollback-observation");
 }
@@ -2714,15 +3727,28 @@ export async function runWholefileRollbackObservation(
 export async function runWholefileNegativeControl(
   input: PhaseInput,
 ): Promise<WholefilePhaseResult> {
-  const rootGrant = await readRootWholefileGrant(input);
+  const monotonic = input.clock ?? (() => performance.now());
+  const wall = input.wallClock ?? (() => Date.now());
+  const entryStartedAt = monotonic();
+  const rootGrant = await readRootWholefileGrant({
+    ...input,
+    clock: monotonic,
+    now: wall(),
+    deadlineAt: entryStartedAt + WHOLEFILE_BUDGET_CAPS.trialOverallMs,
+  });
   const { grant } = rootGrant;
   if (grant.phase !== "negative-control")
     fail("negative-control runner received another grant purpose");
+  const entryWorkDeadlineAt = phaseEntryDeadline(entryStartedAt, grant, wall());
+  if (monotonic() >= entryWorkDeadlineAt)
+    fail("negative-control work deadline expired during grant read");
   const resolved: ResolvedPhaseInput = {
     ...input,
     grant,
     grantBytes: rootGrant.bytes,
     grantSha256: rootGrant.sha256,
+    entryStartedAt,
+    entryWorkDeadlineAt,
   };
   return runWholefilePhase(resolved, "negative-control");
 }
@@ -2735,7 +3761,14 @@ async function runWholefilePhase(
     monotonic: input.clock ?? (() => performance.now()),
     wall: input.wallClock ?? (() => Date.now()),
   };
-  const checked = await preflight({ ...input, clock });
+  const workDeadlineAt = input.entryWorkDeadlineAt;
+  const checked = await preflight({
+    ...input,
+    clock,
+    deadlineAt: workDeadlineAt,
+  });
+  if (clock.monotonic() >= workDeadlineAt)
+    fail("whole-file work deadline expired during preflight");
   const grant = input.grant;
   const target = expectedTarget(
     grant.target.targetId,
@@ -2748,11 +3781,15 @@ async function runWholefilePhase(
   const artifactRoot = await ensurePrivateDirectory(
     EVIDENCE_ROOT,
     input.repoRoot,
+    workDeadlineAt,
+    clock.monotonic,
   ).then((parent) => resolve(parent, grant.runId));
   if (!withinRoot(resolve(input.repoRoot, EVIDENCE_ROOT), artifactRoot))
     fail("run artifact directory escaped private evidence root");
-  await mkdir(artifactRoot, { recursive: false, mode: 0o700 });
-  const artifactStat = await lstat(artifactRoot);
+  boundedIoRemaining(workDeadlineAt, clock.monotonic, "run artifact directory");
+  mkdirSync(artifactRoot, { recursive: false, mode: 0o700 });
+  const artifactStat = lstatSync(artifactRoot);
+  boundedIoRemaining(workDeadlineAt, clock.monotonic, "run artifact directory");
   if (
     !artifactStat.isDirectory() ||
     artifactStat.isSymbolicLink() ||
@@ -2760,15 +3797,6 @@ async function runWholefilePhase(
   )
     fail("run evidence directory must be private and nonsymlink");
   const artifacts: Array<{ path: string; sha256: string; bytes: number }> = [];
-  const started = clock.monotonic();
-  const expiryRemainingMs = Math.max(
-    0,
-    Date.parse(grant.expiresAt) - clock.wall(),
-  );
-  const workDeadlineAt = Math.min(
-    started + grant.budgets.overallMs,
-    started + expiryRemainingMs,
-  );
   const append = async (path: string, value: unknown, deadlineAt: number) => {
     const row = await writeOnceArtifact({
       root: artifactRoot,
@@ -2788,12 +3816,15 @@ async function runWholefilePhase(
     guardedTargetConnectCalls: number;
     guardedSocketAttempts: number;
     guardedFetchAttempts: number;
+    cleanupDeadlineAt?: number;
   }): Promise<void> => {
-    const cleanupDeadlineAt = Math.min(
-      clock.monotonic() + grant.budgets.cleanupMs,
-      clock.monotonic() +
-        Math.max(0, Date.parse(grant.cleanupExpiresAt) - clock.wall()),
-    );
+    const cleanupDeadlineAt =
+      input.cleanupDeadlineAt ??
+      Math.min(
+        clock.monotonic() + grant.budgets.cleanupMs,
+        clock.monotonic() +
+          Math.max(0, Date.parse(grant.cleanupExpiresAt) - clock.wall()),
+      );
     const description = {
       evidenceClassification: "HOLD",
       phase,
@@ -2830,21 +3861,15 @@ async function runWholefilePhase(
       independentRootReview: "required-after-fixture-session-close",
       artifacts: artifacts.map((artifact) => ({ ...artifact })),
     };
-    await append("terminal.json", terminal, cleanupDeadlineAt);
-    await append(
-      "index.json",
-      {
-        evidenceClassification: "HOLD",
-        includesIndexItself: false,
-        files: artifacts.map((artifact) => ({ ...artifact })),
-        terminalSha256: sha256WholefileGrant(
-          Buffer.from(`${stableJson(terminal)}\n`, "utf8"),
-        ),
-        rootRatified: false,
-        metadataAdmission: false,
-      },
-      cleanupDeadlineAt,
-    );
+    await persistWholefileTerminalAndIndex({
+      append,
+      artifacts,
+      terminalPath: "terminal.json",
+      indexPath: "index.json",
+      terminal,
+      classification: "HOLD",
+      deadlineAt: cleanupDeadlineAt,
+    });
   };
   await append(
     "inputs.json",
@@ -2893,7 +3918,7 @@ async function runWholefilePhase(
     },
     workDeadlineAt,
   );
-  const artifactParent = await realpath(resolve(input.repoRoot, EVIDENCE_ROOT));
+  const artifactParent = realpathSync(resolve(input.repoRoot, EVIDENCE_ROOT));
   if (!withinRoot(artifactParent, artifactRoot))
     fail("run evidence directory has an unexpected physical root");
   if (clock.monotonic() >= workDeadlineAt) {
@@ -2927,33 +3952,40 @@ async function runWholefilePhase(
   }
   const egressGuard = installWholefileEgressGuard();
   let session: CanonicalSession;
+  let acquisitionCleanupDeadlineAt: number | null = null;
   try {
     const { default: postgres } = await import("postgres");
     const factory: PostgresJsFactory = (url, options) => postgres(url, options);
-    const connectTimeoutMs = Math.min(
-      grant.budgets.connectMs,
-      Math.floor(workDeadlineAt - clock.monotonic()),
+    const acquisitionStartedAt = clock.monotonic();
+    acquisitionCleanupDeadlineAt = Math.min(
+      acquisitionStartedAt + grant.budgets.cleanupMs,
+      acquisitionStartedAt +
+        Math.max(0, Date.parse(grant.cleanupExpiresAt) - clock.wall()),
     );
-    const cleanupExpiryRemaining = Math.floor(
-      Date.parse(grant.cleanupExpiresAt) - clock.wall(),
+    const acquisitionConnectDeadlineAt = Math.min(
+      workDeadlineAt,
+      acquisitionStartedAt + grant.budgets.connectMs,
     );
-    const acquisitionCleanupMs = Math.min(
-      grant.budgets.cleanupMs,
-      cleanupExpiryRemaining - connectTimeoutMs,
-    );
-    if (connectTimeoutMs <= 0 || acquisitionCleanupMs <= 0)
+    if (
+      acquisitionConnectDeadlineAt <= acquisitionStartedAt ||
+      acquisitionCleanupDeadlineAt <= acquisitionStartedAt
+    )
       fail(
         "insufficient root-authorized absolute time remains for acquisition and bounded shutdown",
       );
-    session = await acquirePostgresJsReservedSession({
+    session = await acquireWholefileReservedSession({
       connectionString: input.connectionString,
       target: {
         role: grant.target.role,
         databaseName: grant.target.databaseName,
         host: `${grant.target.host}:${grant.target.port}`,
       },
-      connectTimeoutMs,
-      cleanupMs: acquisitionCleanupMs,
+      connectDeadlineAt: acquisitionConnectDeadlineAt,
+      cleanupDeadlineAt: acquisitionCleanupDeadlineAt,
+      cleanupMs: grant.budgets.cleanupMs,
+      cleanupExpiresAt: grant.cleanupExpiresAt,
+      clock: clock.monotonic,
+      wallClock: clock.wall,
       verifiedPackageVersion: grant.runtime.postgresVersion,
       factory,
     });
@@ -2967,6 +3999,7 @@ async function runWholefilePhase(
         guardedTargetConnectCalls: egressGuard.targetConnectCalls(),
         guardedSocketAttempts: egressGuard.socketAttempts(),
         guardedFetchAttempts: egressGuard.fetchAttempts(),
+        cleanupDeadlineAt: acquisitionCleanupDeadlineAt ?? undefined,
       });
     } catch (artifactError) {
       throw new AggregateError(
@@ -3001,8 +4034,10 @@ async function runWholefilePhase(
   );
   let terminalFailure: unknown = null;
   let baselineBefore: WholefileSnapshot | null = null;
-  let inTransaction: WholefileSnapshot | null = null;
-  let afterRollback: WholefileSnapshot | null = null;
+  const observedSnapshots: {
+    inTransaction: WholefileSnapshot | null;
+    afterRollback: WholefileSnapshot | null;
+  } = { inTransaction: null, afterRollback: null };
   let afterPreconditionDenial: WholefileSnapshot | null = null;
   let expectedErrorObserved = false;
   let pgcryptoPreconditionReached = false;
@@ -3060,27 +4095,13 @@ async function runWholefilePhase(
           workDeadlineAt,
           clock.monotonic() + grant.budgets.fileMs,
         );
-        await controller.begin();
-        await controller.query(
-          "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true)",
-          [`${grant.budgets.statementMs}ms`, `${grant.budgets.lockMs}ms`],
-          { phase: "work" },
-        );
-        const dispatchCountBefore = controller.canonicalDispatchCount;
-        const fileQuery = controller.query(file.sql, [], {
-          phase: "work",
-          wholefile: file,
-          deadlineAt: perFileDeadline,
+        await executeWholefileConstructionFile({
+          controller,
+          file,
+          grant,
+          fileDeadlineAt: perFileDeadline,
+          clock: clock.monotonic,
         });
-        await fileQuery;
-        if (controller.canonicalDispatchCount !== dispatchCountBefore + 1)
-          fail("construction file was not dispatched exactly once");
-        await controller.assertPid();
-        await controller.commitConstruction();
-        if (clock.monotonic() > perFileDeadline)
-          fail(
-            "construction file exceeded its original finite per-file deadline",
-          );
         const postCommit = await captureWholefileSnapshot({
           query,
           grant,
@@ -3137,14 +4158,10 @@ async function runWholefilePhase(
         grant.purpose === WHOLEFILE_CONTROL_PURPOSE &&
         grant.controlKind === "pgcrypto-present-before-0009"
       ) {
-        if (
-          precondition.ready ||
-          precondition.observedVersion !==
-            WHOLEFILE_TARGET_PROFILE.pgcryptoVersion
-        )
-          fail(
-            "wrong-profile control did not reach the exact shared pgcrypto-absence predicate",
-          );
+        assertWrongProfileAbsenceDenial(
+          grant,
+          baselineBefore.pgcryptoInstalledVersion,
+        );
         await controller.assertPid();
         afterPreconditionDenial = await captureWholefileSnapshot({
           query,
@@ -3167,12 +4184,6 @@ async function runWholefilePhase(
       } else {
         if (!precondition.ready)
           fail("candidate pgcrypto absence precondition failed before BEGIN");
-        await controller.begin();
-        await controller.assertPid();
-        await controller.query(
-          "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true)",
-          [`${grant.budgets.statementMs}ms`, `${grant.budgets.lockMs}ms`],
-        );
         const candidate = checked.sqlFiles[grant.candidateOrdinal];
         if (!candidate)
           fail(
@@ -3182,78 +4193,65 @@ async function runWholefilePhase(
           workDeadlineAt,
           clock.monotonic() + grant.budgets.fileMs,
         );
-        const dispatchCountBefore = controller.canonicalDispatchCount;
-        await controller.query(candidate.sql, [], {
-          phase: "work",
-          wholefile: candidate,
-          deadlineAt: fileDeadline,
-        });
-        if (controller.canonicalDispatchCount !== dispatchCountBefore + 1)
-          fail("candidate whole-file query was not dispatched exactly once");
-        await controller.assertPid();
-        inTransaction = await captureWholefileSnapshot({
-          query,
+        expectedErrorObserved = await executeWholefileRollbackTransaction({
+          controller,
           grant,
-          deadlineAt: Math.min(
-            fileDeadline,
-            clock.monotonic() + grant.budgets.captureMs,
-          ),
+          candidate,
+          fileDeadlineAt: fileDeadline,
           clock: clock.monotonic,
-          expectedPgcrypto:
-            grant.candidateOrdinal >= 9
-              ? WHOLEFILE_TARGET_PROFILE.pgcryptoVersion
-              : grant.target.pgcryptoInstalledVersion,
-        });
-        expectedCandidatePostExtension(inTransaction, grant.candidateOrdinal);
-        await archiveSnapshot(
-          append,
-          "in-transaction",
-          inTransaction,
-          workDeadlineAt,
-        );
-        if (
-          phase === "negative-control" &&
-          grant.purpose === WHOLEFILE_CONTROL_PURPOSE &&
-          grant.controlKind === "post-file-error-0002"
-        ) {
-          if (grant.candidateOrdinal !== 2)
-            fail("post-file error control is mapped to a different candidate");
-          try {
-            await controller.query(
-              "SELECT 1 / 0 AS stage_c_expected_error",
-              [],
-              { phase: "work" },
+          postFileErrorControl:
+            phase === "negative-control" &&
+            grant.purpose === WHOLEFILE_CONTROL_PURPOSE &&
+            grant.controlKind === "post-file-error-0002",
+          captureInTransaction: async () => {
+            observedSnapshots.inTransaction = await captureWholefileSnapshot({
+              query,
+              grant,
+              deadlineAt: Math.min(
+                fileDeadline,
+                clock.monotonic() + grant.budgets.captureMs,
+              ),
+              clock: clock.monotonic,
+              expectedPgcrypto:
+                grant.candidateOrdinal >= 9
+                  ? WHOLEFILE_TARGET_PROFILE.pgcryptoVersion
+                  : grant.target.pgcryptoInstalledVersion,
+            });
+            expectedCandidatePostExtension(
+              observedSnapshots.inTransaction,
+              grant.candidateOrdinal,
             );
-          } catch (error) {
-            const candidateError = error as { code?: unknown };
-            if (candidateError?.code !== "22012") throw error;
-            expectedErrorObserved = true;
-          }
-          if (!expectedErrorObserved)
-            fail("fixed post-file control did not observe real SQLSTATE 22012");
-        }
-        await controller.rollback();
-        afterRollback = await captureWholefileSnapshot({
-          query: async (sql, parameters) =>
-            controller.query(sql, parameters, {
-              phase: "cleanup",
-              inspection: true,
-            }),
-          grant,
-          deadlineAt: controller.cleanupInspectionDeadline,
-          clock: clock.monotonic,
+            await archiveSnapshot(
+              append,
+              "in-transaction",
+              observedSnapshots.inTransaction,
+              workDeadlineAt,
+            );
+          },
+          captureAfterRollback: async () => {
+            observedSnapshots.afterRollback = await captureWholefileSnapshot({
+              query: async (sql, parameters) =>
+                controller.query(sql, parameters, {
+                  phase: "cleanup",
+                  inspection: true,
+                }),
+              grant,
+              deadlineAt: controller.cleanupInspectionDeadline,
+              clock: clock.monotonic,
+            });
+            assertRootBaselineMatches(
+              observedSnapshots.afterRollback,
+              grant,
+              "post-rollback same-target baseline",
+            );
+            await archiveSnapshot(
+              append,
+              "after-rollback",
+              observedSnapshots.afterRollback,
+              controller.cleanupInspectionDeadline,
+            );
+          },
         });
-        assertRootBaselineMatches(
-          afterRollback,
-          grant,
-          "post-rollback same-target baseline",
-        );
-        await archiveSnapshot(
-          append,
-          "after-rollback",
-          afterRollback,
-          controller.cleanupInspectionDeadline,
-        );
       }
     }
     if (controller.stateName === "transaction")
@@ -3310,8 +4308,8 @@ async function runWholefilePhase(
       candidateOrdinal: grant.candidateOrdinal,
       predecessorThroughOrdinal: grant.target.predecessorThroughOrdinal,
       baseline: baselineBefore?.hashes ?? null,
-      inTransaction: inTransaction?.hashes ?? null,
-      afterRollback: afterRollback?.hashes ?? null,
+      inTransaction: observedSnapshots.inTransaction?.hashes ?? null,
+      afterRollback: observedSnapshots.afterRollback?.hashes ?? null,
       afterPreconditionDenial: afterPreconditionDenial?.hashes ?? null,
       canonicalFileDispatchCount: controller.canonicalDispatchCount,
       canonicalSettlementAcknowledgements:
@@ -3344,18 +4342,15 @@ async function runWholefilePhase(
           : null,
       artifacts: artifacts.map((artifact) => ({ ...artifact })),
     };
-    await append("terminal.json", terminalReceipt, cleanupDeadlineAt);
-    const index = {
-      evidenceClassification: success ? "observed-unreviewed" : "HOLD",
-      includesIndexItself: false,
-      files: artifacts.map((artifact) => ({ ...artifact })),
-      terminalSha256: sha256WholefileGrant(
-        Buffer.from(`${stableJson(terminalReceipt)}\n`, "utf8"),
-      ),
-      metadataAdmission: false,
-      rootRatified: false,
-    };
-    await append("index.json", index, cleanupDeadlineAt);
+    await persistWholefileTerminalAndIndex({
+      append,
+      artifacts,
+      terminalPath: "terminal.json",
+      indexPath: "index.json",
+      terminal: terminalReceipt,
+      classification: success ? "observed-unreviewed" : "HOLD",
+      deadlineAt: cleanupDeadlineAt,
+    });
   } catch (error) {
     artifactFailure = error;
   }
@@ -3374,7 +4369,7 @@ async function runWholefilePhase(
       grant.controlKind === "post-file-error-0002" &&
       expectedErrorObserved &&
       controller.rollbackAcknowledged &&
-      afterRollback !== null &&
+      observedSnapshots.afterRollback !== null &&
       controller.discardAcknowledged) ||
       (grant.purpose === WHOLEFILE_CONTROL_PURPOSE &&
         grant.controlKind === "pgcrypto-present-before-0009" &&

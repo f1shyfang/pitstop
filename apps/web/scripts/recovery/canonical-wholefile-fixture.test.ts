@@ -11,7 +11,9 @@ import {
   installWholefileEgressGuard,
   isWholefileTargetUrlAllowed,
   observeWholefileSource,
+  runWholefileArtifactPureControl,
   runWholefileControllerPureControl,
+  runWholefileSnapshotPureControl,
   validateWholefileGrant,
   verifyWholefileInputs,
   WHOLEFILE_BUDGET_CAPS,
@@ -197,6 +199,32 @@ function controlGrant(
   };
 }
 
+function controlConstructionGrant(
+  controlKind: "post-file-error-0002" | "pgcrypto-present-before-0009",
+): WholefilePrefixConstructionGrant {
+  const base = constructionGrant();
+  const target = WHOLEFILE_TARGETS.find(
+    (entry) => entry.kind === "control" && entry.controlKind === controlKind,
+  );
+  if (target?.kind !== "control")
+    throw new Error(`fixed ${controlKind} construction target is missing`);
+  return {
+    ...base,
+    targetKind: "control",
+    controlKind,
+    candidateOrdinal: target.candidateOrdinal,
+    constructionFileCount: target.constructionFileCount,
+    target: {
+      ...base.target,
+      targetId: target.targetId,
+      databaseName: target.databaseName,
+      predecessorThroughOrdinal: target.predecessorThroughOrdinal,
+      pgcryptoInstalledVersion: null,
+      pgcryptoSchema: null,
+    },
+  };
+}
+
 describe("whole-file bounded fixture controls", () => {
   it("observes only this clean committed four-file source candidate and its reviewed dependencies", async () => {
     const repoRoot = resolve(process.cwd(), "../..");
@@ -366,6 +394,19 @@ describe("whole-file bounded fixture controls", () => {
       "post-file-error-0002",
       "pgcrypto-present-before-0009",
     ] as const) {
+      const construction = controlConstructionGrant(kind);
+      expect(() =>
+        validateWholefileGrant(
+          construction,
+          Date.parse("2026-10-26T12:00:00Z"),
+        ),
+      ).not.toThrow();
+      const preprepared = controlConstructionGrant(kind);
+      preprepared.target.pgcryptoInstalledVersion = "1.4";
+      preprepared.target.pgcryptoSchema = "public";
+      expect(() =>
+        validateWholefileGrant(preprepared, Date.parse("2026-10-26T12:00:00Z")),
+      ).toThrow(/phase-specific fixed profile/);
       const control = controlGrant(kind);
       expect(() =>
         validateWholefileGrant(control, Date.parse("2026-10-26T12:00:00Z")),
@@ -400,6 +441,76 @@ describe("whole-file bounded fixture controls", () => {
     expect(() =>
       validateWholefileGrant(control, Date.parse("2026-10-26T12:00:00Z")),
     ).toThrow(/preparation/);
+  });
+
+  it("executes shared construction and rollback orchestration with whole-file 0002 bytes", async () => {
+    const construction = await runWholefileControllerPureControl(
+      "construction-0002-single-dispatch",
+    );
+    expect(construction.hold, JSON.stringify(construction)).toBe(false);
+    expect(construction.wholefileSqlDispatches).toBe(1);
+    expect(construction.unitCount).toBe(51);
+    expect(construction.commitAcknowledgements).toBe(1);
+    expect(construction.calls).toContainEqual({
+      sql: "COMMIT",
+      parameters: [],
+    });
+
+    const expired = await runWholefileControllerPureControl(
+      "construction-deadline-before-commit",
+    );
+    expect(expired.hold).toBe(true);
+    expect(expired.wholefileSqlDispatches).toBe(1);
+    expect(expired.commitAcknowledgements).toBe(0);
+    expect(expired.calls).not.toContainEqual({ sql: "COMMIT", parameters: [] });
+
+    const errorControl = await runWholefileControllerPureControl(
+      "rollback-0002-error-control",
+    );
+    expect(errorControl.wholefileSqlDispatches).toBe(1);
+    expect(errorControl.expectedError).toBe(true);
+    expect(errorControl.inTransactionCaptured).toBe(true);
+    expect(errorControl.afterRollbackCaptured).toBe(true);
+    expect(errorControl.rollbackAcknowledged).toBe(true);
+    expect(errorControl.commitAcknowledgements).toBe(0);
+    expect(errorControl.discardAcknowledged).toBe(true);
+    expect(errorControl.calls).toContainEqual({
+      sql: "SELECT 1 / 0 AS stage_c_expected_error",
+      parameters: [],
+    });
+
+    const wrongProfile = await runWholefileControllerPureControl(
+      "wrong-profile-before-begin",
+    );
+    expect(wrongProfile.calls).toEqual([]);
+    expect(wrongProfile.beginAcknowledged).toBe(false);
+    expect(wrongProfile.dispatchCount).toBe(0);
+  });
+
+  it("fails closed on a mismatched target, nonempty table, or sequence coverage", () => {
+    expect(runWholefileSnapshotPureControl("same-target-match").hold).toBe(
+      false,
+    );
+    for (const control of [
+      "same-target-mismatch",
+      "nonempty-table",
+      "sequence-present",
+      "identity-default-present",
+      "original-ledger-present",
+    ] as const)
+      expect(runWholefileSnapshotPureControl(control).hold).toBe(true);
+  });
+
+  it("cross-links the persisted terminal bytes from the write-once artifact index", async () => {
+    const valid = await runWholefileArtifactPureControl(
+      "terminal-index-crosslink",
+    );
+    expect(valid.crosslinkValid).toBe(true);
+    expect(valid.syntheticTestOnly).toBe(true);
+    const tampered = await runWholefileArtifactPureControl(
+      "terminal-index-tamper",
+    );
+    expect(tampered.crosslinkValid).toBe(false);
   });
 
   it("uses the same exact 0009 absence predicate for the fixed wrong-profile control", () => {
