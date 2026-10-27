@@ -146,6 +146,8 @@ async function seedWorkspaceIdentity() {
       { workspaceId: workspaceA, userId: memberId },
       { workspaceId: workspaceA, userId: successorOwnerId },
       { workspaceId: workspaceB, userId: ownerId },
+      { workspaceId: workspaceB, userId: memberId },
+      { workspaceId: workspaceB, userId: successorOwnerId },
       { workspaceId: foreignWorkspace, userId: foreignOwnerId },
     ]);
   });
@@ -609,32 +611,35 @@ describe("authenticated Advertising persisted operation status GET", () => {
   });
 
   it("re-authorizes owner policy, transfer and foreign membership through actual Identity", async () => {
+    // The existing Identity audit writer requires RFC-profile UUID bits; the
+    // PostgreSQL-only UUID selector case is covered independently above.
     const operation = await seedOperation({
       id: "35000000-0000-4000-8000-000000000001",
+      workspaceId: workspaceB,
       steps: [{ ordinal: 0, kind: "campaign" }],
     });
     const before = await persistedSnapshot();
-    const ownerResponse = await getStatus(workspaceA, operation.id);
+    const ownerResponse = await getStatus(workspaceB, operation.id);
     expect(ownerResponse.status).toBe(200);
 
     fixture.clerkUserId = "clerk-status-member";
-    const memberResponse = await getStatus(workspaceA, operation.id);
+    const memberResponse = await getStatus(workspaceB, operation.id);
     expect(memberResponse.status).toBe(403);
 
     fixture.clerkUserId = "clerk-status-foreign";
-    const foreignResponse = await getStatus(workspaceA, operation.id);
+    const foreignResponse = await getStatus(workspaceB, operation.id);
     expect(foreignResponse.status).toBe(404);
     expect(await persistedSnapshot()).toEqual(before);
 
     fixture.clerkUserId = "clerk-status-owner";
     const ownerActor = await requireActor();
-    await transferOwnershipWithDb(db, ownerActor, workspaceA, successorOwnerId, 1);
+    await transferOwnershipWithDb(db, ownerActor, workspaceB, successorOwnerId, 1);
     const beforeTransferredReads = await persistedSnapshot();
     fixture.clerkUserId = "clerk-status-owner";
-    const transferredOldOwner = await getStatus(workspaceA, operation.id);
+    const transferredOldOwner = await getStatus(workspaceB, operation.id);
     expect(transferredOldOwner.status).toBe(403);
     fixture.clerkUserId = "clerk-status-successor";
-    const transferredNewOwner = await getStatus(workspaceA, operation.id);
+    const transferredNewOwner = await getStatus(workspaceB, operation.id);
     expect(transferredNewOwner.status).toBe(200);
     expect((await responseData(transferredNewOwner)).data?.id).toBe(operation.id);
     expect(await persistedSnapshot()).toEqual(beforeTransferredReads);
