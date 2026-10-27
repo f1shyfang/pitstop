@@ -1,11 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import net from "node:net";
+import { dirname, relative, resolve, sep } from "node:path";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { AppDb } from "@/lib/db";
+import type { AppDb, AppTx } from "@/lib/db";
 import type { verifyProvisioningDeliveryOnAppTx } from "@/modules/provisioning/adapters/billing-purchase-payment";
 import type { ProvisioningJob } from "@/modules/provisioning/application/runner";
 
@@ -66,13 +69,20 @@ type SupplierLookupJob = Extract<ProvisioningJob, { kind: "supplier.lookup" }>;
 
 function requireSupplierLookupJob(
   job: ProvisioningJob | null,
-  expected: { workspaceId: string; orderId: string; operationId: string },
+  expected: {
+    workspaceId: string;
+    orderId: string;
+    operationId: string;
+    initiatorUserId?: string;
+  },
 ): SupplierLookupJob {
   if (
     job?.kind !== "supplier.lookup" ||
     job.workspaceId !== expected.workspaceId ||
     job.orderId !== expected.orderId ||
-    job.operationId !== expected.operationId
+    job.operationId !== expected.operationId ||
+    (expected.initiatorUserId !== undefined &&
+      job.initiatorUserId !== expected.initiatorUserId)
   )
     throw new Error(
       "Claimed job was not the expected owner-scoped supplier lookup",
@@ -80,10 +90,127 @@ function requireSupplierLookupJob(
   return job;
 }
 
+async function resolveLoadedSourceClosure(gitRoot: string): Promise<{
+  files: Array<{ path: string; sha256: string }>;
+  packages: string[];
+}> {
+  const appRoot = resolve(gitRoot, "apps/web");
+  const configPath = resolve(appRoot, "tsconfig.json");
+  const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+  if (configFile.error)
+    throw new Error("Unable to read TypeScript resolution config");
+  const parsed = ts.parseJsonConfigFileContent(
+    configFile.config,
+    ts.sys,
+    appRoot,
+    undefined,
+    configPath,
+  );
+  if (parsed.errors.length)
+    throw new Error("TypeScript resolution config is invalid");
+  const entry = resolve(
+    gitRoot,
+    "apps/web/src/modules/provisioning/infrastructure/delivery-verifier-lock-order.postgres.integration.test.ts",
+  );
+  const pending = [entry];
+  const visited = new Set<string>();
+  const sourceRoots = [
+    resolve(gitRoot, "apps/web/src"),
+    resolve(gitRoot, "packages"),
+  ];
+  const externalPackages = new Set<string>();
+  const addSpecifier = (specifier: string, containingFile: string) => {
+    const internalAlias =
+      specifier.startsWith("@/") || specifier.startsWith("@repo/");
+    if (!specifier.startsWith(".") && !internalAlias) {
+      if (specifier.startsWith("node:")) return;
+      const segments = specifier.split("/");
+      const packageName = specifier.startsWith("@")
+        ? segments.slice(0, 2).join("/")
+        : segments[0];
+      if (!packageName)
+        throw new Error(`Unable to classify external import: ${specifier}`);
+      externalPackages.add(packageName);
+      return;
+    }
+    const result = ts.resolveModuleName(
+      specifier,
+      containingFile,
+      parsed.options,
+      ts.sys,
+    ).resolvedModule;
+    if (!result)
+      throw new Error(
+        `Unresolved internal import in pinned source closure: ${specifier}`,
+      );
+    const filename = resolve(result.resolvedFileName);
+    if (
+      !sourceRoots.some(
+        (root) => filename === root || filename.startsWith(`${root}${sep}`),
+      )
+    )
+      throw new Error(
+        `Internal import escaped pinned source roots: ${specifier}`,
+      );
+    pending.push(filename);
+  };
+  while (pending.length) {
+    const filename = pending.pop();
+    if (!filename || visited.has(filename)) continue;
+    visited.add(filename);
+    const sourceText = await readFile(filename, "utf8");
+    const source = ts.createSourceFile(
+      filename,
+      sourceText,
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const visit = (node: ts.Node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      )
+        addSpecifier(node.moduleSpecifier.text, filename);
+      if (ts.isCallExpression(node)) {
+        const arg = node.arguments[0];
+        const isDynamicImport =
+          node.expression.kind === ts.SyntaxKind.ImportKeyword;
+        const isRequire =
+          ts.isIdentifier(node.expression) &&
+          node.expression.text === "require";
+        const isMock =
+          ts.isPropertyAccessExpression(node.expression) &&
+          ["mock", "doMock"].includes(node.expression.name.text);
+        if (isDynamicImport || isRequire || isMock) {
+          if (!arg || !ts.isStringLiteral(arg))
+            throw new Error(
+              `Computed module loading is outside the pinned source closure: ${filename}`,
+            );
+          addSpecifier(arg.text, filename);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  const closure: Array<{ path: string; sha256: string }> = [];
+  for (const filename of [...visited].sort()) {
+    const path = relative(gitRoot, filename).split(sep).join("/");
+    const bytes = await readFile(filename);
+    closure.push({
+      path,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    });
+  }
+  return { files: closure, packages: [...externalPackages].sort() };
+}
+
 function guardLazyResult<T>(
   pending: T,
   label: string,
   checkDeadline: (label: string) => void,
+  trackDispatched?: (promise: Promise<unknown>) => void,
 ): T {
   if (
     !pending ||
@@ -97,10 +224,17 @@ function guardLazyResult<T>(
       if (typeof value !== "function") return value;
       return (...args: unknown[]) => {
         checkDeadline(`${label}.${String(key)}`);
+        const result = Reflect.apply(value, target, args);
+        if (
+          ["then", "catch", "finally", "cancel"].includes(String(key)) &&
+          trackDispatched
+        )
+          trackDispatched(Promise.resolve(result));
         return guardLazyResult(
-          Reflect.apply(value, target, args),
+          result,
           `${label}.${String(key)}`,
           checkDeadline,
+          trackDispatched,
         );
       };
     },
@@ -192,6 +326,39 @@ describe("billing delivery native authority guard", () => {
       /expired before tagged query\.values\.then/,
     );
     expect(dispatches).toBe(0);
+  });
+
+  it("guards postgres Query values, cancel, and Promise conversion without eager dispatch", async () => {
+    const client = postgres(
+      "postgres://slowlane_test@127.0.0.1:55432/slowlane_test_delivery_verifier_locks_20261026",
+      { max: 1, connect_timeout: 1 },
+    );
+    const query = client`select 1 as value`;
+    expect(typeof query.values).toBe("function");
+    expect(typeof query.cancel).toBe("function");
+    let open = true;
+    let dispatches = 0;
+    const guarded = guardLazyResult(query, "postgres Query", (label) => {
+      if (!open) throw new Error(`expired before ${label}`);
+      if (["then", "catch", "finally"].some((method) => label.endsWith(method)))
+        dispatches += 1;
+    });
+    const valued = guarded.values();
+    expect(dispatches).toBe(0);
+    open = false;
+    expect(() => valued.cancel()).toThrow(
+      /expired before postgres Query\.values\.cancel/,
+    );
+    expect(() => valued.catch(() => undefined)).toThrow(
+      /expired before postgres Query\.values\.catch/,
+    );
+    const converted = await Promise.resolve(guarded).then(
+      () => false,
+      () => true,
+    );
+    expect(converted).toBe(true);
+    expect(dispatches).toBe(0);
+    await client.end({ timeout: 1 });
   });
 });
 
@@ -287,7 +454,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
   "Billing delivery verifier on root-guarded PostgreSQL",
   () => {
     let authority: NativeAuthority | undefined;
+    let adminRaw: ReturnType<typeof postgres> | undefined;
+    let appRaw: ReturnType<typeof postgres> | undefined;
+    let observerRaw: ReturnType<typeof postgres> | undefined;
+    let barrierRaw: ReturnType<typeof postgres> | undefined;
     let admin: ReturnType<typeof postgres> | undefined;
+    let cleanupAdmin: ReturnType<typeof postgres> | undefined;
     let app: ReturnType<typeof postgres> | undefined;
     let observer: ReturnType<typeof postgres> | undefined;
     let barrier: ReturnType<typeof postgres> | undefined;
@@ -299,9 +471,26 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       | { pid: number; backendStart: string; applicationName: string }
       | undefined;
     let workDeadline = 0;
-    let cleanupDeadline = 0;
+    let workDeadlineMonotonic = 0;
+    let rootExpiryMonotonic = 0;
+    let cleanupDeadlineMonotonic = 0;
     const ownedTasks: Promise<unknown>[] = [];
     const barrierReleases = new Set<() => void>();
+    const ownedSessions = new Map<
+      number,
+      {
+        backendStart: string;
+        databaseOid: string;
+        databaseName: string;
+        databaseOwner: string;
+        sessionUser: string;
+        currentUser: string;
+        serverCidr: string;
+        serverPort: number;
+        postmasterStart: string;
+        applicationName: string;
+      }
+    >();
     const schema = `billing_delivery_${randomUUID().replaceAll("-", "")}`;
     const appName = `billing-delivery-${schema.slice(-16)}`;
     const originalEnv = new Map<string, string | undefined>();
@@ -336,18 +525,29 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
     function checkWork(label: string): void {
       if (holdLatched) throw new Error(`Native HOLD latched before ${label}`);
       if (
-        !workDeadline ||
-        Date.now() >= Math.min(workDeadline, authority?.expiresAt ?? 0)
+        !workDeadlineMonotonic ||
+        performance.now() >=
+          Math.min(workDeadlineMonotonic, rootExpiryMonotonic)
       )
         throw new Error(`Native whole-work deadline expired before ${label}`);
     }
 
     function checkCleanup(label: string): void {
       if (
-        !cleanupDeadline ||
-        Date.now() >= Math.min(cleanupDeadline, authority?.expiresAt ?? 0)
+        !cleanupDeadlineMonotonic ||
+        performance.now() >=
+          Math.min(cleanupDeadlineMonotonic, rootExpiryMonotonic)
       )
         throw new Error(`Native cleanup deadline expired before ${label}`);
+    }
+
+    function workPollDeadline(durationMs: number): number {
+      checkWork("poll deadline creation");
+      return Math.min(
+        performance.now() + durationMs,
+        workDeadlineMonotonic,
+        rootExpiryMonotonic,
+      );
     }
 
     async function awaitWork<T>(
@@ -355,8 +555,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       label: string,
     ): Promise<T> {
       checkWork(label);
-      const remaining =
-        Math.min(workDeadline, authority?.expiresAt ?? 0) - Date.now();
+      const remaining = Math.min(
+        5_000,
+        Math.min(workDeadlineMonotonic, rootExpiryMonotonic) -
+          performance.now(),
+      );
       if (remaining <= 0)
         throw new Error(`Native work deadline expired while awaiting ${label}`);
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -384,48 +587,184 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       if (!reason) throw new Error("HOLD reason is required");
     }
 
-    function checkDispatch(label: string): void {
-      if (cleanupDeadline) checkCleanup(label);
-      else checkWork(label);
+    function trackOwnedTask(promise: Promise<unknown>): void {
+      ownedTasks.push(
+        promise.then(
+          () => undefined,
+          () => undefined,
+        ),
+      );
     }
 
-    function guardDeferred<T>(pending: T, label: string): T {
-      return guardLazyResult(pending, label, checkDispatch);
+    function cleanupQueryText(args: unknown[]): string {
+      const first = args[0];
+      if (typeof first === "string") return first.trim();
+      if (Array.isArray(first))
+        return first.map(String).join("?").replace(/\s+/g, " ").trim();
+      return "";
+    }
+
+    function allowCleanupSql(key: PropertyKey, args: unknown[]): void {
+      checkCleanup(`cleanup ${String(key)} dispatch`);
+      if (key === "end" || key === "begin") return;
+      const text = cleanupQueryText(args);
+      if (
+        /^select pg_backend_pid\(\) as pid, backend_start::text as backend_start,/i.test(
+          text,
+        ) ||
+        /^select a\.pid,a\.backend_start::text as backend_start,a\.application_name,a\.query,/i.test(
+          text,
+        ) ||
+        /^select pg_cancel_backend\(a\.pid\) as cancelled/i.test(text) ||
+        /^set local statement_timeout='4s'$/i.test(text) ||
+        new RegExp(`^drop schema if exists "${schema}" cascade$`, "i").test(
+          text,
+        )
+      )
+        return;
+      throw new Error(
+        "Cleanup SQL was outside its narrow owned-command allowlist",
+      );
+    }
+
+    function guardDeferred<T>(
+      pending: T,
+      label: string,
+      mode: "work" | "cleanup",
+    ): T {
+      return guardLazyResult(
+        pending,
+        label,
+        (dispatchLabel) =>
+          mode === "cleanup"
+            ? checkCleanup(dispatchLabel)
+            : checkWork(dispatchLabel),
+        trackOwnedTask,
+      );
     }
 
     // biome-ignore lint/suspicious/noExplicitAny: postgres-js exposes a generic tagged-query callable.
-    function guardedSql<T extends (...args: any[]) => any>(client: T): T {
+    function guardedSql<T extends (...args: any[]) => any>(
+      client: T,
+      mode: "work" | "cleanup" = "work",
+    ): T {
       return new Proxy(client, {
         apply(target, thisArg, args) {
-          checkDispatch("postgres tagged-query dispatch");
+          if (mode === "cleanup") allowCleanupSql("tagged query", args);
+          else checkWork("postgres tagged-query dispatch");
           return guardDeferred(
             Reflect.apply(target, thisArg, args),
             "postgres tagged-query await",
+            mode,
           );
         },
         get(target, key, receiver) {
           const value = Reflect.get(target, key, receiver) as unknown;
           if (typeof value !== "function") return value;
           return (...args: unknown[]) => {
-            checkDispatch(`postgres ${String(key)} dispatch`);
+            if (mode === "cleanup") allowCleanupSql(key, args);
+            else checkWork(`postgres ${String(key)} dispatch`);
             if (key === "begin" && typeof args[0] === "function") {
               const callback = args[0] as (tx: T) => unknown;
-              args[0] = (tx: T) => callback(guardedSql(tx));
+              args[0] = (tx: T) => callback(guardedSql(tx, mode));
             }
             const result = Reflect.apply(value, target, args);
             return key === "begin" || key === "end"
-              ? guardDeferred(result, `postgres ${String(key)}`)
-              : guardDeferred(result, `postgres ${String(key)} await`);
+              ? guardDeferred(result, `postgres ${String(key)}`, mode)
+              : guardDeferred(result, `postgres ${String(key)} await`, mode);
           };
         },
       }) as T;
     }
 
+    async function registerOwnedSession(
+      client: ReturnType<typeof postgres>,
+      expectedApplicationName: string,
+    ): Promise<number> {
+      checkWork("owned PostgreSQL session registration");
+      const [row] = await client<
+        {
+          pid: number;
+          backend_start: string;
+          database_name: string;
+          database_oid: string;
+          database_owner: string;
+          session_user: string;
+          current_user: string;
+          application_name: string;
+          server_cidr: string | null;
+          server_port: number;
+          postmaster_start: string;
+        }[]
+      >`
+        select pg_backend_pid() as pid,a.backend_start::text as backend_start,
+          current_database() as database_name,d.oid::text as database_oid,
+          pg_get_userbyid(d.datdba) as database_owner,session_user,current_user,
+          a.application_name,inet_server_addr()::cidr::text as server_cidr,
+          inet_server_port() as server_port,pg_postmaster_start_time()::text as postmaster_start
+        from pg_stat_activity a cross join pg_database d
+        where a.pid=pg_backend_pid() and d.datname=current_database()
+      `;
+      if (
+        !authority ||
+        row?.database_name !== TARGET ||
+        row.database_oid !== authority.databaseOid ||
+        row.database_owner !== "slowlane_test" ||
+        row.session_user !== authority.sessionUser ||
+        row.current_user !== authority.currentUser ||
+        row.application_name !== expectedApplicationName ||
+        row.server_cidr !== authority.serverCidr ||
+        row.server_port !== authority.serverPort ||
+        row.postmaster_start !== authority.postmasterStart
+      )
+        throw new Error(
+          "Owned PostgreSQL session identity did not match root authority",
+        );
+      const pid = Number(row.pid);
+      const previous = ownedSessions.get(pid);
+      if (
+        previous &&
+        (previous.backendStart !== row.backend_start ||
+          previous.applicationName !== row.application_name)
+      )
+        throw new Error(
+          "PostgreSQL PID was reused with a different session identity",
+        );
+      ownedSessions.set(pid, {
+        backendStart: row.backend_start,
+        databaseOid: row.database_oid,
+        databaseName: row.database_name,
+        databaseOwner: row.database_owner,
+        sessionUser: row.session_user,
+        currentUser: row.current_user,
+        serverCidr: row.server_cidr ?? "",
+        serverPort: row.server_port,
+        postmasterStart: row.postmaster_start,
+        applicationName: row.application_name,
+      });
+      return pid;
+    }
+
+    async function prewarmOwnedSessions(
+      client: ReturnType<typeof postgres>,
+      expectedApplicationName: string,
+      count: number,
+    ): Promise<void> {
+      await awaitWork(
+        Promise.all(
+          Array.from({ length: count }, () =>
+            registerOwnedSession(client, expectedApplicationName),
+          ),
+        ),
+        `pre-register ${count} ${expectedApplicationName} sessions`,
+      );
+    }
+
     async function verifyAdminTargetStillOwned(): Promise<void> {
       checkCleanup("admin target ownership recheck");
-      if (!admin || !authority || !adminIdentity)
+      if (!cleanupAdmin || !authority || !adminIdentity)
         throw new Error("Owned admin identity is unavailable");
-      const [row] = await admin`
+      const [row] = await cleanupAdmin`
         select pg_backend_pid() as pid, backend_start::text as backend_start,
           application_name, current_database() as database_name, d.oid::text as database_oid,
           session_user, current_user, pg_get_userbyid(d.datdba) as database_owner,
@@ -454,53 +793,123 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
 
     async function cancelOnlyOwnedBlockedQueries(): Promise<void> {
       checkCleanup("owned query cancellation");
-      if (!admin || !adminIdentity || !authority)
+      if (!cleanupAdmin || !adminIdentity || !authority)
         throw new Error(
           "Cannot cancel without the recorded native admin identity",
         );
       await verifyAdminTargetStillOwned();
-      const ownedNames = [appName, `${appName}-observer`, `${appName}-barrier`];
-      const blockers = await admin<
+      const ownedPids = [...ownedSessions.keys()];
+      if (!ownedPids.length)
+        throw new Error(
+          "No pre-registered owned sessions are available for cancellation",
+        );
+      const blockedSessions = await cleanupAdmin<
         {
           pid: number;
           backend_start: string;
           application_name: string;
+          database_oid: string;
+          database_name: string;
+          session_user: string;
           query: string;
           blockers: number[];
           blocker_starts: string[];
           blocker_names: string[];
+          blocker_oids: string[];
+          blocker_namespaces: string[];
+          blocker_users: string[];
         }[]
       >`
         select a.pid,a.backend_start::text as backend_start,a.application_name,a.query,
+          d.oid::text as database_oid,d.datname as database_name,a.usename as session_user,
           pg_blocking_pids(a.pid) as blockers,
           (select array_agg(b.backend_start::text order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid))) as blocker_starts,
-          (select array_agg(b.application_name order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid))) as blocker_names
+          (select array_agg(b.application_name order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid))) as blocker_names,
+          (select array_agg(b.datid::text order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid))) as blocker_oids,
+          (select array_agg(db.datname order by b.pid) from pg_stat_activity b join pg_database db on db.oid=b.datid where b.pid=any(pg_blocking_pids(a.pid))) as blocker_namespaces,
+          (select array_agg(b.usename order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid))) as blocker_users
         from pg_stat_activity a join pg_database d on d.oid=a.datid
-        where d.datname=${TARGET} and a.pid<>pg_backend_pid()
-          and a.application_name=any(${ownedNames}::text[])
+        where a.pid=any(${ownedPids}::int[]) and d.datname=${TARGET}
           and a.state='active' and a.wait_event_type='Lock'
           and a.query ~* '(provisioning_orders|provisioning_operations|provisioning_units|billing_purchase_payments)'
       `;
-      for (const row of blockers) {
+      for (const row of blockedSessions) {
         checkCleanup("exact owned query cancellation dispatch");
+        const ownedWorker = ownedSessions.get(Number(row.pid));
+        const exactBlockers = row.blockers
+          .map((pid) => ({
+            pid: Number(pid),
+            identity: ownedSessions.get(Number(pid)),
+          }))
+          .sort((left, right) => left.pid - right.pid);
         if (
-          !row.blockers.length ||
+          !ownedWorker ||
+          ownedWorker.backendStart !== row.backend_start ||
+          ownedWorker.applicationName !== row.application_name ||
+          ownedWorker.databaseOid !== row.database_oid ||
+          ownedWorker.databaseName !== row.database_name ||
+          ownedWorker.sessionUser !== row.session_user ||
+          ownedWorker.currentUser !== authority.currentUser ||
+          ownedWorker.databaseOwner !== "slowlane_test" ||
+          ownedWorker.serverCidr !== authority.serverCidr ||
+          ownedWorker.serverPort !== authority.serverPort ||
+          ownedWorker.postmasterStart !== authority.postmasterStart ||
+          !exactBlockers.length ||
+          exactBlockers.some((blocker) => !blocker.identity) ||
           row.blockers.length !== row.blocker_starts.length ||
           row.blockers.length !== row.blocker_names.length ||
-          row.blocker_names.some((name) => !ownedNames.includes(name))
+          row.blockers.length !== row.blocker_oids.length ||
+          row.blockers.length !== row.blocker_namespaces.length ||
+          row.blockers.length !== row.blocker_users.length ||
+          exactBlockers.some(
+            (blocker, index) =>
+              blocker.identity?.backendStart !== row.blocker_starts[index] ||
+              blocker.identity.applicationName !== row.blocker_names[index] ||
+              blocker.identity.databaseOid !== row.blocker_oids[index] ||
+              blocker.identity.databaseName !== row.blocker_namespaces[index] ||
+              blocker.identity.sessionUser !== row.blocker_users[index],
+          )
         )
           throw new Error(
-            "Refusing cancellation because blocker identity is not entirely owned",
+            "Refusing cancellation without exact registered worker and blocker identities",
           );
-        const [result] = await admin<{ cancelled: boolean }[]>`
+        const orderedBlockerPids = exactBlockers.map(({ pid }) => pid);
+        const orderedBlockerStarts = exactBlockers.map(({ identity }) => {
+          if (!identity)
+            throw new Error("Registered blocker identity disappeared");
+          return identity.backendStart;
+        });
+        const orderedBlockerNames = exactBlockers.map(({ identity }) => {
+          if (!identity)
+            throw new Error("Registered blocker identity disappeared");
+          return identity.applicationName;
+        });
+        const orderedBlockerOids = exactBlockers.map(({ identity }) => {
+          if (!identity)
+            throw new Error("Registered blocker identity disappeared");
+          return identity.databaseOid;
+        });
+        const orderedBlockerUsers = exactBlockers.map(({ identity }) => {
+          if (!identity)
+            throw new Error("Registered blocker identity disappeared");
+          return identity.sessionUser;
+        });
+        const [result] = await cleanupAdmin<{ cancelled: boolean }[]>`
           select pg_cancel_backend(a.pid) as cancelled
           from pg_stat_activity a join pg_database d on d.oid=a.datid
           where a.pid=${row.pid} and a.backend_start::text=${row.backend_start}
             and a.application_name=${row.application_name} and a.query=${row.query}
             and d.datname=${TARGET} and d.oid::text=${authority.databaseOid}
+            and a.usename=${authority.sessionUser} and a.datid::text=${ownedWorker.databaseOid}
+            and inet_server_addr()::cidr::text=${authority.serverCidr}
+            and inet_server_port()=${authority.serverPort}
+            and pg_postmaster_start_time()::text=${authority.postmasterStart}
             and a.state='active' and a.wait_event_type='Lock'
-            and (select array_agg(b.backend_start::text order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid)))=${row.blocker_starts}::text[]
-            and (select array_agg(b.application_name order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid)))=${row.blocker_names}::text[]
+            and (select array_agg(b.pid order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid)))=${orderedBlockerPids}::int[]
+            and (select array_agg(b.backend_start::text order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid)))=${orderedBlockerStarts}::text[]
+            and (select array_agg(b.application_name order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid)))=${orderedBlockerNames}::text[]
+            and (select array_agg(b.datid::text order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid)))=${orderedBlockerOids}::text[]
+            and (select array_agg(b.usename order by b.pid) from pg_stat_activity b where b.pid=any(pg_blocking_pids(a.pid)))=${orderedBlockerUsers}::text[]
             and cardinality(pg_blocking_pids(a.pid))>0
         `;
         if (!result?.cancelled)
@@ -552,6 +961,13 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       try {
         authority = parseNativeAuthority(process.env);
         workDeadline = Math.min(Date.now() + 180_000, authority.expiresAt);
+        const monotonicNow = performance.now();
+        rootExpiryMonotonic =
+          monotonicNow + Math.max(0, authority.expiresAt - Date.now());
+        workDeadlineMonotonic = Math.min(
+          monotonicNow + 180_000,
+          rootExpiryMonotonic,
+        );
       const url = guardedUrl();
       const migrationPins = [
         [
@@ -655,64 +1071,109 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           "/workspace/slowlane-toolchain/node_modules/.bin/pnpm",
         );
         const nodeBytes = await readFile(process.execPath);
-        const closurePins = [
-          [
-            "apps/web/src/modules/provisioning/adapters/billing-purchase-payment.ts",
-            "005f21ab21e6f472580073cf94e98eec3e6069afd4a7351912ade5ec3c6b6dbd",
-          ],
-          [
-            "apps/web/src/modules/provisioning/infrastructure/drizzle-provisioning-repository.ts",
-            "dcf8c48eaadf73e7747fbf67ee8d4acd4bd1e34e881ebf38aaa08744f27abaa7",
-          ],
-          [
-            "apps/web/src/modules/provisioning/infrastructure/schema.ts",
-            "c6cbadac4297558df0e3f8574a96aa3553c6eaf169030bc6c7e8f8212148d833",
-          ],
-          [
-            "apps/web/src/modules/billing/application/purchase-payments.ts",
-            "466e928bdc1781b5387db4426ed778dc0b66e5f0adf3e33856be617d54ecd4b2",
-          ],
-          [
-            "apps/web/src/modules/billing/infrastructure/postgres-purchase-repository.ts",
-            "196af0fe2d35b5f89a985721ab2db99d8405092c48319f7bcd78ce4c7ea21a36",
-          ],
-          [
-            "apps/web/src/modules/billing/infrastructure/effect-runtime.ts",
-            "c426dc8d461f6e49e0221ebfb7f9e745b815f12d8df575f70b77d135c4e7d5a4",
-          ],
-          [
-            "apps/web/src/modules/billing/infrastructure/purchase-service-context.ts",
-            "53d95e2bf73cd4482e458c30a0ff8922f1ec0bb2b6e037d2367e4c90d4508afb",
-          ],
-          [
-            "apps/web/src/modules/provisioning/infrastructure/capture-projection-store.ts",
-            "e4326aff59abf5083cb018f33e0d5040cb1fd6a19e16e00df95c055189f3fbd9",
-          ],
-          [
-            "apps/web/src/modules/identity/application/workspaces.ts",
-            "abbecd73a5ab88534794e3fe17ec4c8bcf77383f6de3ccfd8b965312861afec8",
-          ],
-          [
-            "apps/web/src/lib/jobs/service.ts",
-            "48ff38676b5371da4be6b17682b0b948f93f53d3f315256808c245484250895c",
-          ],
-          [
-            "apps/web/src/lib/db/schema.ts",
-            "9bcd79872ce48ce24a7b5ecd9c47c3d2f5834437bb08d764f06225ad18d3208e",
-          ],
-          [
-            "apps/web/src/lib/db/index.ts",
-            "61d6c9aa85bf75b527c8590b595ded7fecd82b4753e61b9e8f92379724b0586d",
-          ],
-        ] as const;
-        const closureParts: string[] = [];
-        for (const [path, expectedHash] of closurePins) {
-          const bytes = await readFile(new URL(path, `file://${gitRoot}/`));
-          const actualHash = createHash("sha256").update(bytes).digest("hex");
-          if (actualHash !== expectedHash)
-            throw new Error(`Imported production source pin mismatch: ${path}`);
-          closureParts.push(`${path}\0${expectedHash}\n`);
+        const loadedClosure = await resolveLoadedSourceClosure(gitRoot);
+        const installedVersions = new Map<string, string>();
+        const packageQueue = [
+          ...new Set([
+            ...loadedClosure.packages,
+            "postgres",
+            "drizzle-orm",
+            "vitest",
+            "typescript",
+          ]),
+        ];
+        const locatePackage = async (packageName: string, importer: string) => {
+          const resolved = createRequire(importer).resolve(packageName);
+          let directory = dirname(resolved);
+          while (directory !== dirname(directory)) {
+            try {
+              const manifestPath = resolve(directory, "package.json");
+              const manifest = JSON.parse(
+                await readFile(manifestPath, "utf8"),
+              ) as {
+                name?: string;
+                version?: string;
+              };
+              if (manifest.name === packageName && manifest.version)
+                return { manifestPath, manifest };
+            } catch {
+              /* Walk to the owning package root. */
+            }
+            directory = dirname(directory);
+          }
+          throw new Error(
+            `Unable to resolve installed package manifest: ${packageName}`,
+          );
+        };
+        while (packageQueue.length) {
+          const packageName = packageQueue.shift();
+          if (!packageName || installedVersions.has(packageName)) continue;
+          const { manifestPath, manifest } = await locatePackage(
+            packageName,
+            import.meta.url,
+          );
+          installedVersions.set(packageName, manifest.version!);
+          const packageManifest = JSON.parse(
+            await readFile(manifestPath, "utf8"),
+          ) as {
+            dependencies?: Record<string, string>;
+            optionalDependencies?: Record<string, string>;
+            peerDependencies?: Record<string, string>;
+            peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+          };
+          for (const dependency of Object.keys(
+            packageManifest.dependencies ?? {},
+          ))
+            packageQueue.push(dependency);
+          for (const dependency of Object.keys(
+            packageManifest.optionalDependencies ?? {},
+          )) {
+            try {
+              await locatePackage(dependency, manifestPath);
+              packageQueue.push(dependency);
+            } catch {
+              /* An absent optional package is not loaded by this installation. */
+            }
+          }
+          for (const dependency of Object.keys(
+            packageManifest.peerDependencies ?? {},
+          )) {
+            try {
+              await locatePackage(dependency, manifestPath);
+              packageQueue.push(dependency);
+            } catch {
+              if (!packageManifest.peerDependenciesMeta?.[dependency]?.optional)
+                throw new Error(
+                  `Required installed peer dependency is missing: ${dependency}`,
+                );
         }
+          }
+        }
+        const versionPins = [
+          ["postgres", "3.4.9"],
+          ["drizzle-orm", "0.44.7"],
+          ["vitest", "4.1.12"],
+          ["typescript", "5.9.3"],
+        ] as const;
+        for (const [packageName, expected] of versionPins)
+          if (installedVersions.get(packageName) !== expected)
+            throw new Error(
+              `Installed package version pin mismatch: ${packageName}`,
+            );
+        const pnpmVersion = execFileSync(
+          "/workspace/slowlane-toolchain/node_modules/.bin/pnpm",
+          ["--version"],
+          { encoding: "utf8", timeout: 2_000 },
+        ).trim();
+        if (pnpmVersion !== "12.14.0")
+          throw new Error("Installed pnpm executable version pin mismatch");
+        const closureParts = loadedClosure.files.map(
+          ({ path, sha256 }) => `${path}\0${sha256}\n`,
+        );
+        for (const [packageName, version] of [...installedVersions].sort(
+          ([left], [right]) => left.localeCompare(right),
+        ))
+          closureParts.push(`package:${packageName}\0${version}\n`);
         const closureHash = createHash("sha256")
           .update(closureParts.join(""))
           .digest("hex");
@@ -760,7 +1221,10 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         },
         onnotice: () => {},
       } as const;
-        admin = guardedSql(postgres(url.toString(), baseOptions));
+        adminRaw = postgres(url.toString(), baseOptions);
+        admin = guardedSql(adminRaw);
+        cleanupAdmin = guardedSql(adminRaw, "cleanup");
+        await registerOwnedSession(admin, appName);
       const [identity] = await admin<
         {
           database_name: string;
@@ -821,25 +1285,23 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
 
       await admin.unsafe(`create schema "${schema}"`);
       schemaCreated = true;
-        app = guardedSql(
-          postgres(url.toString(), {
+        appRaw = postgres(url.toString(), {
         ...baseOptions,
         max: 8,
         connection: { ...baseOptions.connection, search_path: schema },
-          }),
-        );
-        observer = guardedSql(
-          postgres(url.toString(), {
+        });
+        app = guardedSql(appRaw);
+        observerRaw = postgres(url.toString(), {
         ...baseOptions,
+          max: 2,
         connection: {
           ...baseOptions.connection,
           search_path: schema,
           application_name: `${appName}-observer`,
         },
-          }),
-        );
-        barrier = guardedSql(
-          postgres(url.toString(), {
+        });
+        observer = guardedSql(observerRaw);
+        barrierRaw = postgres(url.toString(), {
         ...baseOptions,
         max: 8,
         connection: {
@@ -847,8 +1309,13 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           search_path: schema,
           application_name: `${appName}-barrier`,
         },
-          }),
-        );
+        });
+        barrier = guardedSql(barrierRaw);
+        await Promise.all([
+          prewarmOwnedSessions(app, appName, 8),
+          prewarmOwnedSessions(observer, `${appName}-observer`, 2),
+          prewarmOwnedSessions(barrier, `${appName}-barrier`, 8),
+        ]);
       const migrationNames = [
         "0000_create_users.sql",
         "0001_sudden_salo.sql",
@@ -913,90 +1380,133 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
 
     afterAll(async () => {
       const failures: unknown[] = [];
-      cleanupDeadline = Math.min(
-        Date.now() + 20_000,
-        authority?.expiresAt ?? 0,
+      const cleanupStart = performance.now();
+      const expiryRemaining = Math.max(
+        0,
+        (authority?.expiresAt ?? Date.now()) - Date.now(),
       );
+      cleanupDeadlineMonotonic =
+        cleanupStart + Math.min(20_000, expiryRemaining);
       const preserveSchema = testFailed || holdLatched;
       holdLatched = true;
       for (const release of barrierReleases) release();
-      const attempt = async (action: () => Promise<unknown>) => {
+      const attempt = async (label: string, action: () => Promise<unknown>) => {
         try {
-          checkCleanup("cleanup action");
-        } catch (error) {
-          failures.push(error);
-          return;
-        }
-        try {
+          checkCleanup(label);
           await action();
         } catch (error) {
           failures.push(error);
         }
       };
-      const drainOwnedTasks = async () => {
-        if (!ownedTasks.length) return;
+      const attemptBounded = async (
+        label: string,
+        action: () => Promise<unknown>,
+        maximumMs: number,
+      ) => {
+        try {
+          checkCleanup(label);
+          const remaining =
+            Math.min(cleanupDeadlineMonotonic, rootExpiryMonotonic) -
+            performance.now();
+          const budget = Math.min(maximumMs, Math.max(0, remaining - 5_000));
+          if (budget <= 0)
+            throw new Error(`No reserved cleanup budget remains for ${label}`);
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            const result = await Promise.race([
+              action().then(
+                (value) => ({ value }),
+                (error: unknown) => ({ error }),
+              ),
+              new Promise<{ timeout: true }>((resolve) => {
+                timer = setTimeout(() => resolve({ timeout: true }), budget);
+              }),
+            ]);
+            if ("timeout" in result)
+              throw new Error(`${label} exceeded its bounded cleanup window`);
+            if ("error" in result) throw result.error;
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        } catch (error) {
+          failures.push(error);
+        }
+      };
+      const drainOwnedTasks = async (deadline: number) => {
         const remaining =
-          Math.min(cleanupDeadline, authority?.expiresAt ?? 0) - Date.now();
+          Math.min(deadline, cleanupDeadlineMonotonic, rootExpiryMonotonic) -
+          performance.now();
         if (remaining <= 0)
-          throw new Error("No cleanup budget remains to drain owned work");
+          throw new Error(
+            "No reserved cleanup budget remains to drain owned work",
+          );
         let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-          const outcome = await Promise.race([
+          const result = await Promise.race([
             Promise.allSettled(ownedTasks).then((settled) => ({ settled })),
             new Promise<{ timeout: true }>((resolve) => {
               timer = setTimeout(() => resolve({ timeout: true }), remaining);
             }),
           ]);
-          if ("timeout" in outcome)
+          if ("timeout" in result)
             throw new Error(
-              "Owned PostgreSQL tasks did not settle within cleanup budget",
+              "Owned PostgreSQL tasks did not settle within reserved cleanup budget",
             );
-          const rejected = outcome.settled.filter(
-            (result) => result.status === "rejected",
+          const rejected = result.settled.filter(
+            (item) => item.status === "rejected",
           );
           if (rejected.length)
             throw new AggregateError(
-              rejected.map((result) =>
-                result.status === "rejected" ? result.reason : undefined,
+              rejected.map((item) =>
+                item.status === "rejected" ? item.reason : undefined,
               ),
-              "Owned native task rejected during cleanup",
+              "Owned native tasks rejected",
             );
         } finally {
           if (timer) clearTimeout(timer);
         }
       };
-      try {
-        if (ownedTasks.length) {
-          try {
-            await drainOwnedTasks();
-          } catch (error) {
-            failures.push(error);
-            if (
-              error instanceof Error &&
-              error.message.includes("did not settle")
-            ) {
-              await attempt(cancelOnlyOwnedBlockedQueries);
-              await attempt(drainOwnedTasks);
-            }
-          }
-        }
-        const closeClients = [app, observer, barrier].flatMap((client) =>
-          client ? [() => client.end({ timeout: 3 })] : [],
+      const closeWorkClients = async () => {
+        const clients = [appRaw, observerRaw, barrierRaw].filter(
+          (client): client is ReturnType<typeof postgres> => Boolean(client),
         );
         await Promise.all(
-          closeClients.map((closeClient) => attempt(closeClient)),
+          clients.map((client) =>
+            attempt("bounded original client close", () =>
+              client.end({ timeout: 2 }),
+            ),
+          ),
         );
-        if (ownedTasks.length) await attempt(drainOwnedTasks);
+      };
+      try {
+        // Reserve cancellation and bounded original-client closes before waiting
+        // for any transaction or query that may be stuck behind a held lock.
+        await attemptBounded(
+          "exact owned cancellation",
+          cancelOnlyOwnedBlockedQueries,
+          3_000,
+        );
+        await closeWorkClients();
+        let drained = false;
+          try {
+          if (ownedTasks.length)
+            await drainOwnedTasks(cleanupDeadlineMonotonic - 500);
+          drained = true;
+          } catch (error) {
+            failures.push(error);
+            }
+        const cleanupAdminClient = cleanupAdmin;
         if (
-          admin &&
+          adminRaw &&
+          cleanupAdminClient &&
           schemaCreated &&
           !preserveSchema &&
-          failures.length === 0
+          failures.length === 0 &&
+          drained
         ) {
-          const adminDb = admin;
-          await attempt(async () => {
+          await attempt("owned schema drop", async () => {
             await verifyAdminTargetStillOwned();
-            await adminDb.begin(async (tx) => {
+            await cleanupAdminClient.begin(async (tx) => {
               checkCleanup("owned schema drop transaction");
                   await tx`set local statement_timeout='4s'`;
               checkCleanup("owned schema drop dispatch");
@@ -1004,8 +1514,10 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             });
           });
         }
-        const adminToClose = admin;
-        if (adminToClose) await attempt(() => adminToClose.end({ timeout: 3 }));
+        if (adminRaw)
+          await attempt("bounded original admin close", () =>
+            adminRaw!.end({ timeout: 2 }),
+          );
       } finally {
         if (previousFetch) globalThis.fetch = previousFetch;
         for (const [key, value] of originalEnv) {
@@ -1261,6 +1773,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const witnessRowsGate = new Promise<void>((resolve) => {
         releaseWitnessRows = resolve;
       });
+        barrierReleases.add(releaseWitnessRows);
       const witnessRowsReached = new Promise<void>((resolve) => {
         signalWitnessRows = resolve;
       });
@@ -1281,6 +1794,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const witnessUnitGate = new Promise<void>((resolve) => {
         releaseWitnessUnit = resolve;
       });
+        barrierReleases.add(releaseWitnessUnit);
       const witnessUnitReached = new Promise<void>((resolve) => {
         signalWitnessUnit = resolve;
       });
@@ -1301,9 +1815,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           (error: unknown) => ({ error }),
         );
       let verifierAtUnitWithWitnessesHeld = false;
-      const witnessUnitWaitDeadline = Date.now() + 3_000;
+        const witnessUnitWaitDeadline = workPollDeadline(3_000);
       try {
-        while (Date.now() < witnessUnitWaitDeadline) {
+          while (performance.now() < witnessUnitWaitDeadline) {
           const [activity] = await observerDb<
             { query: string; blockers: number[] }[]
           >`
@@ -1373,7 +1887,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         let observed:
           | { pid: number; query: string; blockers: number[] }
           | undefined;
-        const deadline = performance.now() + 2_500;
+          const deadline = workPollDeadline(2_500);
         try {
           while (performance.now() < deadline) {
             const [activity] = await observerDb<
@@ -1424,6 +1938,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const foreignPaymentGate = new Promise<void>((resolve) => {
         releaseForeignPayment = resolve;
       });
+        barrierReleases.add(releaseForeignPayment);
       const foreignPaymentReached = new Promise<void>((resolve) => {
         signalForeignPayment = resolve;
       });
@@ -1450,9 +1965,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           () => ({ rejected: true }),
         );
       let foreignTupleBlocked = false;
-      const foreignTupleDeadline = Date.now() + 1_000;
+        const foreignTupleDeadline = workPollDeadline(1_000);
       try {
-        while (Date.now() < foreignTupleDeadline) {
+          while (performance.now() < foreignTupleDeadline) {
           const [activity] = await observerDb<{ pid: number }[]>`
             select waiting.pid from pg_stat_activity waiting
             where waiting.application_name=${appName}
@@ -1500,6 +2015,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const unitGate = new Promise<void>((resolve) => {
         releaseUnit = resolve;
       });
+        barrierReleases.add(releaseUnit);
       const unitHolder = barrierDb.begin(async (tx) => {
         await tx`
           select id from provisioning_units
@@ -1517,7 +2033,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           (error: unknown) => ({ accepted: false as const, error }),
         );
       let unitWaitObserved = false;
-      const unitDeadline = performance.now() + 2_500;
+        const unitDeadline = workPollDeadline(2_500);
       try {
         while (performance.now() < unitDeadline) {
           const [activity] = await observerDb<
@@ -1932,10 +2448,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         input,
       );
 
-      const seedLockOrder = async (
-        reverse: boolean,
-        withSupplierOutbox = false,
-      ) => {
+        const seedLockOrder = async (reverse: boolean) => {
         const lockWorkspaceId = randomUUID();
         const lockCreatorId = randomUUID();
         const lockOrderId = randomUUID();
@@ -2022,7 +2535,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           await tx.insert(provisioningEvents).values({
             id: lockEventId,
             providerNamespace: "supplier",
-            eventId: `supplier-event-${lockSupplierId}`,
+              eventId: `${lockSupplierId}:1`,
             payloadDigest: createHash("sha256")
               .update(lockEventId)
               .digest("hex"),
@@ -2051,20 +2564,13 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               ${lockOrderId}::uuid,1200,'USD','authorized',1200,${lockExpiry},
               'stripe',${lockSessionId},1,${`delivery:${lockPaymentId}`})
           `);
-          if (withSupplierOutbox)
-            await tx.insert(provisioningOutbox).values({
-              workspaceId: lockWorkspaceId,
-              orderId: lockOrderId,
-              topic: "provisioning.supplier.lookup",
-              idempotencyKey: `delivery-lock-writer:${lockOrderId}`,
-              payload: { operationId: lockSupplierId, orderId: lockOrderId },
-              status: "pending",
-            });
         });
         return {
           paymentId: lockPaymentId,
           supplierId: lockSupplierId,
           unitId: lockUnitId,
+            sourceEvidenceRef: lockEvidenceRef,
+            externalReference: `supplier-order-${lockOrderId}`,
           input: {
             operationId: lockPaymentId,
             workspaceId: lockWorkspaceId,
@@ -2074,8 +2580,24 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           },
         };
       };
+      type RaceCandidate = Omit<
+        Awaited<ReturnType<typeof seedLockOrder>>,
+        "input"
+      > & {
+        input: DeliveryVerifierInput;
+        originalInput?: DeliveryVerifierInput;
+        digestHistory?: {
+          id: string;
+          eventKey: string;
+          payloadDigest: string;
+          payload: unknown;
+          authenticationMetadata: unknown;
+          receivedAt: string;
+          setupRoute: string;
+        };
+      };
       const assertAscendingOperationLocks = async (
-        candidate: Awaited<ReturnType<typeof seedLockOrder>>,
+        candidate: RaceCandidate,
       ) => {
         const lowId = [candidate.paymentId, candidate.supplierId].sort()[0];
         const highId = [candidate.paymentId, candidate.supplierId].sort()[1];
@@ -2086,9 +2608,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const lowGate = new Promise<void>((resolve) => {
           releaseLow = resolve;
         });
+          barrierReleases.add(releaseLow);
         const highGate = new Promise<void>((resolve) => {
           releaseHigh = resolve;
         });
+          barrierReleases.add(releaseHigh);
         let signalLow!: () => void;
         let signalHigh!: () => void;
         const lowReady = new Promise<void>((resolve) => {
@@ -2126,7 +2650,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (error: unknown) => ({ error }),
           );
         const blockedBy = async (pid: number): Promise<boolean> => {
-          const deadline = performance.now() + 2_500;
+            const deadline = workPollDeadline(2_500);
           while (performance.now() < deadline) {
             const [activity] = await observerDb<
               { blockers: number[]; query: string }[]
@@ -2161,7 +2685,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         if ("error" in result) throw result.error;
         expect(result.value.verified).toBe(true);
       };
-      const supplierFirst = await seedLockOrder(false, true);
+        const supplierFirst = await seedLockOrder(false);
       await assertAscendingOperationLocks(supplierFirst);
       const checkoutFirst = await seedLockOrder(true);
       await assertAscendingOperationLocks(checkoutFirst);
@@ -2176,6 +2700,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         let writerCommitGate: Promise<void> | undefined;
         let stagedWriterPid = 0;
         let stagedWriterBackendStart = "";
+        let inspectWriterBeforeCommit:
+          | ((tx: AppTx) => Promise<void>)
+          | undefined;
       const runner = createDrizzleProvisioningRunnerStore(
         applicationDb.getDb() as never,
         (job, run) =>
@@ -2194,6 +2721,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 );
                 const result = await run(tx as never);
                 if (pauseWriterCommit) {
+                  await inspectWriterBeforeCommit?.(tx);
                   signalWriterStaged?.();
                   if (!writerCommitGate)
                     throw new Error(
@@ -2205,16 +2733,30 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               },
           ),
       );
-        const claimActualSupplierOutcome = async (
-        candidate: Awaited<ReturnType<typeof seedLockOrder>>,
+        const queueActualSupplierLookup = async (
+        candidate: RaceCandidate,
         suffix: string,
       ) => {
         const outboxId = randomUUID();
-        await observerDb`
-          update provisioning_operations
-          set dispatch_status='unknown',lease_owner=null,lease_until=null
-          where operation_id=${candidate.supplierId}::uuid
+          const [operationBeforeQueue] = await observerDb<
+            {
+              dispatch_status: string;
+              workspace_id: string;
+              order_id: string;
+              kind: string;
+              provider_namespace: string;
+            }[]
+          >`
+            select dispatch_status,workspace_id,order_id,kind,provider_namespace
+            from provisioning_operations where operation_id=${candidate.supplierId}::uuid
         `;
+          expect(operationBeforeQueue).toEqual({
+            dispatch_status: "confirmed",
+            workspace_id: candidate.input.workspaceId,
+            order_id: candidate.input.orderId,
+            kind: "submit",
+            provider_namespace: "supplier",
+          });
         await observerDb`
           insert into provisioning_outbox
             (id,event_id,workspace_id,order_id,topic,idempotency_key,payload,status)
@@ -2226,191 +2768,874 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               orderId: candidate.input.orderId,
             })}::jsonb,'pending')
         `;
-        const job = await runner.claimNext({
-          workerId: `delivery-writer-${suffix}`,
-          leaseMilliseconds: 30_000,
-        });
-        expect(job).toMatchObject({
-          kind: "supplier.lookup",
-          orderId: candidate.input.orderId,
-          operationId: candidate.supplierId,
-        });
+          const [outboxBeforeClaim] = await observerDb<
+            {
+              id: string;
+              event_id: string;
+              workspace_id: string;
+              order_id: string;
+              topic: string;
+              status: string;
+              operation_id: string;
+              payload_order_id: string;
+            }[]
+          >`
+            select id,event_id::text as event_id,workspace_id,order_id,topic,status,
+              payload->>'operationId' as operation_id,payload->>'orderId' as payload_order_id
+            from provisioning_outbox where id=${outboxId}::uuid
+              and idempotency_key=${`delivery-writer:${suffix}:${outboxId}`}
+          `;
+          expect(outboxBeforeClaim).toEqual({
+            id: outboxId,
+            event_id: expect.any(String),
+            workspace_id: candidate.input.workspaceId,
+            order_id: candidate.input.orderId,
+            topic: "provisioning.supplier.lookup",
+            status: "pending",
+            operation_id: candidate.supplierId,
+            payload_order_id: candidate.input.orderId,
+          });
+          expect(outboxBeforeClaim?.event_id).toMatch(/^[0-9a-f-]{36}$/i);
+          expect(outboxBeforeClaim?.event_id).not.toBe(
+            candidate.input.supplierEvidenceId,
+          );
+          return outboxId;
+        };
+        const readPendingSupplierLookupBaseline = async (
+          candidate: RaceCandidate,
+          outboxId: string,
+        ) => {
+          const [state] = await observerDb<
+            { dispatch_status: string; fence_version: number; operation_attempts: number; operation_lease_owner: string | null; outbox_status: string; outbox_attempts: number; outbox_lease_owner: string | null; topic: string; operation_id: string }[]
+          >`
+            select operation.dispatch_status,operation.fence_version,
+              operation.attempts as operation_attempts,
+              operation.lease_owner as operation_lease_owner,
+              outbox.status as outbox_status,outbox.attempts as outbox_attempts,
+              outbox.lease_owner as outbox_lease_owner,outbox.topic,
+              outbox.payload->>'operationId' as operation_id
+            from provisioning_operations operation join provisioning_outbox outbox
+              on outbox.id=${outboxId}::uuid
+            where operation.operation_id=${candidate.supplierId}::uuid
+              and operation.workspace_id=${candidate.input.workspaceId}::uuid
+              and operation.order_id=${candidate.input.orderId}::uuid
+              and operation.kind='submit' and operation.provider_namespace='supplier'
+              and outbox.workspace_id=${candidate.input.workspaceId}::uuid
+              and outbox.order_id=${candidate.input.orderId}::uuid
+              and outbox.topic='provisioning.supplier.lookup'
+              and outbox.status='pending'
+              and outbox.payload->>'operationId'=${candidate.supplierId}
+              and outbox.payload->>'orderId'=${candidate.input.orderId}
+          `;
+          expect(state).toMatchObject({
+            dispatch_status: "confirmed",
+            operation_lease_owner: null,
+            outbox_status: "pending",
+            outbox_lease_owner: null,
+            topic: "provisioning.supplier.lookup",
+            operation_id: candidate.supplierId,
+          });
+          if (!state) throw new Error("Exact pending supplier lookup tuple was not visible before claim");
+          return state;
+        };
+        const claimQueuedSupplierLookup = async (
+          candidate: RaceCandidate,
+          suffix: string,
+          outboxId: string,
+        ) => {
+          const baseline = await readPendingSupplierLookupBaseline(candidate, outboxId);
+          const job = await runner.claimNext({
+            workerId: `delivery-writer-${suffix}`,
+            leaseMilliseconds: 60_000,
+          });
         if (!job)
           throw new Error("Actual owner-scoped supplier job was not claimed");
-        return requireSupplierLookupJob(job, {
+          const supplierJob = requireSupplierLookupJob(job, {
           workspaceId: candidate.input.workspaceId,
           orderId: candidate.input.orderId,
           operationId: candidate.supplierId,
         });
+          expect(supplierJob.id).toBe(outboxId);
+          const [claimState] = await observerDb<
+            {
+              dispatch_status: string;
+              operation_lease_owner: string | null;
+              operation_fence_version: number;
+              operation_attempts: number;
+              operation_lease_until: string;
+              outbox_status: string;
+              outbox_attempts: number;
+              outbox_lease_owner: string | null;
+              topic: string;
+              operation_id: string;
+            }[]
+          >`
+            select operation.dispatch_status,operation.lease_owner as operation_lease_owner,
+              operation.fence_version as operation_fence_version,
+              operation.attempts as operation_attempts,
+              operation.lease_until::text as operation_lease_until,
+              outbox.status as outbox_status,outbox.attempts as outbox_attempts,
+              outbox.lease_owner as outbox_lease_owner,
+              outbox.topic,outbox.payload->>'operationId' as operation_id
+            from provisioning_operations operation join provisioning_outbox outbox
+              on outbox.id=${supplierJob.id}::uuid
+            where operation.operation_id=${candidate.supplierId}::uuid
+              and operation.workspace_id=${candidate.input.workspaceId}::uuid
+              and operation.order_id=${candidate.input.orderId}::uuid
+              and operation.kind='submit' and operation.provider_namespace='supplier'
+              and outbox.workspace_id=${candidate.input.workspaceId}::uuid
+              and outbox.order_id=${candidate.input.orderId}::uuid
+              and outbox.topic='provisioning.supplier.lookup'
+              and outbox.payload->>'operationId'=${candidate.supplierId}
+          `;
+          expect(claimState).toMatchObject({
+            dispatch_status: "dispatching",
+            operation_lease_owner: supplierJob.leaseOwner,
+            outbox_status: "leased",
+            outbox_lease_owner: supplierJob.leaseOwner,
+            topic: "provisioning.supplier.lookup",
+            operation_id: candidate.supplierId,
+          });
+          expect(claimState?.operation_fence_version).toBe(baseline.fence_version + 1);
+          expect(claimState?.operation_attempts).toBe(baseline.operation_attempts + 1);
+          expect(claimState?.outbox_attempts).toBe(baseline.outbox_attempts + 1);
+          expect(
+            Date.parse(claimState?.operation_lease_until ?? "") - Date.now(),
+          ).toBeGreaterThan(10_000);
+          await assertPersistedSupplierClaim(candidate, supplierJob, outboxId, baseline);
+          return { job: supplierJob, outboxId };
         };
-        const recordClaimedSupplierOutcome = async (
-          candidate: Awaited<ReturnType<typeof seedLockOrder>>,
-          job: SupplierLookupJob,
-          version: string,
-          status: "delivered" | "rejected",
+        const assertPersistedSupplierClaim = async (
+          candidate: RaceCandidate,
+          claimedJob: SupplierLookupJob,
+          outboxId: string,
+          baseline: Awaited<ReturnType<typeof readPendingSupplierLookupBaseline>>,
+        ) => {
+          const [state] = await observerDb<
+            {
+              dispatch_status: string;
+              operation_lease_owner: string | null;
+              operation_fence_version: number;
+              operation_attempts: number;
+              operation_lease_until: string;
+              outbox_status: string;
+              outbox_attempts: number;
+              outbox_lease_owner: string | null;
+              outbox_lease_until: string;
+              topic: string;
+              operation_id: string;
+            }[]
+          >`
+            select operation.dispatch_status,
+              operation.lease_owner as operation_lease_owner,
+              operation.fence_version as operation_fence_version,
+              operation.attempts as operation_attempts,
+              operation.lease_until::text as operation_lease_until,
+              outbox.status as outbox_status,outbox.attempts as outbox_attempts,
+              outbox.lease_owner as outbox_lease_owner,
+              outbox.lease_until::text as outbox_lease_until,outbox.topic,
+              outbox.payload->>'operationId' as operation_id
+            from provisioning_operations operation join provisioning_outbox outbox
+              on outbox.id=${outboxId}::uuid
+            where operation.operation_id=${candidate.supplierId}::uuid
+              and operation.workspace_id=${candidate.input.workspaceId}::uuid
+              and operation.order_id=${candidate.input.orderId}::uuid
+              and operation.kind='submit' and operation.provider_namespace='supplier'
+              and outbox.workspace_id=${candidate.input.workspaceId}::uuid
+              and outbox.order_id=${candidate.input.orderId}::uuid
+              and outbox.topic='provisioning.supplier.lookup'
+              and outbox.payload->>'operationId'=${candidate.supplierId}
+          `;
+          expect(state).toMatchObject({
+            dispatch_status: "dispatching",
+            operation_lease_owner: claimedJob.leaseOwner,
+            operation_fence_version: baseline.fence_version + 1,
+            operation_attempts: baseline.operation_attempts + 1,
+            outbox_status: "leased",
+            outbox_attempts: baseline.outbox_attempts + 1,
+            outbox_lease_owner: claimedJob.leaseOwner,
+            topic: "provisioning.supplier.lookup",
+            operation_id: candidate.supplierId,
+          });
+          expect(
+            Date.parse(state?.operation_lease_until ?? "") - Date.now(),
+          ).toBeGreaterThan(10_000);
+          expect(
+            Date.parse(state?.outbox_lease_until ?? "") - Date.now(),
+          ).toBeGreaterThan(10_000);
+        };
+        const claimActualSupplierOutcome = async (
+          candidate: RaceCandidate,
           suffix: string,
         ) => {
-        await runner.recordSupplierOutcome(job, {
+          const outboxId = await queueActualSupplierLookup(candidate, suffix);
+          return claimQueuedSupplierLookup(candidate, suffix, outboxId);
+        };
+        const prepareRaceCandidate = async (
+          candidate: RaceCandidate,
+          profile: "higher" | "stale" | "digest",
+        ): Promise<RaceCandidate> => {
+          const originalInput = { ...candidate.input };
+          if (profile !== "digest")
+            return {
+              ...candidate,
+              input: originalInput,
+              originalInput,
+            };
+
+          // Prepare the current version through the real claim and result writer.
+          // This is a fixture-runner result, not evidence of an external vendor call.
+          const historyClaim = await claimActualSupplierOutcome(
+            candidate,
+            `digest-history-${randomUUID()}`,
+          );
+          await recordClaimedSupplierOutcome(
+            candidate,
+            historyClaim,
+            "2",
+            "delivered",
+          );
+          const historyEventKey = `${candidate.supplierId}:2`;
+          const [historyEvent] = await observerDb<
+            {
+              id: string;
+              provider_namespace: string;
+              event_id: string;
+              payload_digest: string;
+              sanitized_payload: unknown;
+              evidence_ref: string;
+              authentication_metadata: unknown;
+              operation_id: string;
+              source_version: string;
+              processing_status: string;
+              received_at: string;
+            }[]
+          >`
+            select id,provider_namespace,event_id,payload_digest,sanitized_payload,
+              evidence_ref,authentication_metadata,operation_id,source_version,
+              processing_status,received_at::text as received_at
+            from provisioning_events where provider_namespace='supplier'
+              and event_id=${historyEventKey}
+              and operation_id=${candidate.supplierId}::uuid
+              and source_version='2'
+          `;
+          expect(historyEvent).toMatchObject({
+            provider_namespace: "supplier",
+            event_id: historyEventKey,
+            operation_id: candidate.supplierId,
+            source_version: "2",
+            processing_status: "processed",
+            evidence_ref: candidate.sourceEvidenceRef,
+            authentication_metadata: {
+              transport: "https",
+              authentication: "supplier_api_bearer",
+            },
+          });
+          if (!historyEvent)
+            throw new Error("Actual fixture supplier result did not persist its version-2 Event");
+          const prepared = {
+            ...candidate,
+            input: {
+              ...candidate.input,
+              supplierEvidenceId: historyEvent.id,
+            },
+            originalInput,
+            digestHistory: {
+              id: historyEvent.id,
+              eventKey: historyEvent.event_id,
+              payloadDigest: historyEvent.payload_digest,
+              payload: historyEvent.sanitized_payload,
+              authenticationMetadata: historyEvent.authentication_metadata,
+              receivedAt: historyEvent.received_at,
+              setupRoute: "actual fixture-runner claim and supplier result; not external vendor truth",
+            },
+          };
+          const positive = await applicationDb
+            .getDb()
+            .transaction((tx) =>
+              verifyProvisioningDeliveryOnAppTx(tx, prepared.input),
+            );
+          expect(positive.verified).toBe(true);
+          await expect(
+            applicationDb
+              .getDb()
+              .transaction((tx) =>
+                verifyProvisioningDeliveryOnAppTx(tx, originalInput),
+              ),
+          ).rejects.toThrow(/not authoritative/i);
+          return prepared;
+        };
+        const snapshotRaceCandidate = async (
+          candidate: RaceCandidate,
+          outboxId: string,
+          queryClient:
+            | ReturnType<typeof postgres>
+            | postgres.TransactionSql = observerDb,
+        ) => {
+          const [snapshot] = await queryClient<{ state: unknown }[]>`
+            select jsonb_build_object(
+              'payment',(select to_jsonb(row) from billing_purchase_payments row where operation_id=${candidate.paymentId}::uuid),
+              'order',(select to_jsonb(row) from provisioning_orders row where id=${candidate.input.orderId}::uuid),
+              'operations',(select jsonb_agg(to_jsonb(row) order by operation_id) from provisioning_operations row where order_id=${candidate.input.orderId}::uuid),
+              'events',(select jsonb_agg(to_jsonb(row) order by id) from provisioning_events row where operation_id=${candidate.supplierId}::uuid),
+              'units',(select jsonb_agg(to_jsonb(row) order by id) from provisioning_units row where origin_order_id=${candidate.input.orderId}::uuid),
+              'reservations',(select jsonb_agg(to_jsonb(row) order by id) from provisioning_reservations row where order_id=${candidate.input.orderId}::uuid),
+              'outbox',(select to_jsonb(row) from provisioning_outbox row where id=${outboxId}::uuid and workspace_id=${candidate.input.workspaceId}::uuid and order_id=${candidate.input.orderId}::uuid and topic='provisioning.supplier.lookup'),
+              'effects',(select jsonb_agg(to_jsonb(row) order by id) from billing_purchase_effects row where operation_id=${candidate.paymentId}::uuid),
+              'billing_outbox',(select jsonb_agg(to_jsonb(row) order by id) from billing_provider_outbox row where effect_key like ${`purchase:${candidate.paymentId}:%`})
+            ) as state
+          `;
+          return snapshot.state;
+        };
+        const snapshotRaceFinance = async (
+          candidate: RaceCandidate,
+        ) => {
+          const [snapshot] = await observerDb<{ state: unknown }[]>`
+            select jsonb_build_object(
+              'payment',(select to_jsonb(row) from billing_purchase_payments row where operation_id=${candidate.paymentId}::uuid),
+              'effects',(select jsonb_agg(to_jsonb(row) order by id) from billing_purchase_effects row where operation_id=${candidate.paymentId}::uuid),
+              'billing_outbox',(select jsonb_agg(to_jsonb(row) order by id) from billing_provider_outbox row where effect_key like ${`purchase:${candidate.paymentId}:%`})
+            ) as state
+          `;
+          return snapshot.state;
+        };
+        const assertRaceOutcome = async (
+          candidate: RaceCandidate,
+          profile: "higher" | "stale" | "digest",
+          claimed: { job: SupplierLookupJob; outboxId: string },
+        ) => {
+          const version =
+            profile === "higher" ? "2" : profile === "stale" ? "0" : "2";
+          const eventKey = `${candidate.supplierId}:${version}`;
+          const [matchingEventCount] = await observerDb<{ count: number }[]>`
+            select count(*)::int as count from provisioning_events
+            where provider_namespace='supplier' and operation_id=${candidate.supplierId}::uuid
+              and event_id=${eventKey}
+          `;
+          expect(matchingEventCount?.count).toBe(1);
+          const [event] = await observerDb<
+            {
+              id: string;
+              event_id: string;
+              source_version: string;
+              processing_status: string;
+              processing_reason: string | null;
+              payload_digest: string;
+              sanitized_payload: unknown;
+              authentication_metadata: unknown;
+              received_at: string;
+            }[]
+          >`
+            select id,event_id,source_version,processing_status,processing_reason,
+              payload_digest,sanitized_payload,authentication_metadata,
+              received_at::text as received_at from provisioning_events
+            where provider_namespace='supplier' and operation_id=${candidate.supplierId}::uuid
+              and event_id=${eventKey}
+          `;
+          const [row] = await observerDb<
+            {
+              dispatch_status: string;
+              recovery: string;
+              fulfillment: string;
+              outbox_status: string;
+              outbox_lease_owner: string | null;
+            }[]
+          >`
+            select operation.dispatch_status,ord.recovery,ord.fulfillment,
+              outbox.status as outbox_status,outbox.lease_owner as outbox_lease_owner
+            from provisioning_operations operation
+            join provisioning_orders ord on ord.id=operation.order_id
+            join provisioning_outbox outbox on outbox.id=${claimed.outboxId}::uuid
+            where operation.operation_id=${candidate.supplierId}::uuid
+              and operation.workspace_id=${candidate.input.workspaceId}::uuid
+              and operation.order_id=${candidate.input.orderId}::uuid
+              and operation.kind='submit' and operation.provider_namespace='supplier'
+              and outbox.workspace_id=${candidate.input.workspaceId}::uuid
+              and outbox.order_id=${candidate.input.orderId}::uuid
+              and outbox.topic='provisioning.supplier.lookup'
+              and outbox.payload->>'operationId'=${candidate.supplierId}
+          `;
+          if (profile === "higher") {
+            expect(event).toMatchObject({
+              source_version: "2",
+              processing_status: "processed",
+            });
+            expect(row).toMatchObject({
+              dispatch_status: "confirmed",
+              recovery: "clear",
+              fulfillment: "fulfilled",
+              outbox_status: "delivered",
+              outbox_lease_owner: null,
+            });
+          } else if (profile === "stale") {
+            expect(event).toMatchObject({
+              source_version: "0",
+              processing_status: "quarantined",
+              processing_reason:
+                "supplier source version is stale or not monotonic",
+            });
+            expect(row).toMatchObject({
+              dispatch_status: "unknown",
+              recovery: "reconciliation_required",
+              outbox_status: "pending",
+              outbox_lease_owner: null,
+            });
+          } else {
+            expect(candidate.digestHistory).toBeDefined();
+            const conflictingPayload = {
+              operationId: candidate.supplierId,
+              status: "rejected",
+              externalReference: candidate.externalReference,
+              evidenceRef: candidate.sourceEvidenceRef,
+              sourceVersion: "2",
+              unitId: candidate.unitId,
+              platform: "tiktok",
+            };
+            const conflictingDigest = createHash("sha256")
+              .update(JSON.stringify(conflictingPayload))
+              .digest("hex");
+            expect(conflictingDigest).not.toBe(
+              candidate.digestHistory?.payloadDigest,
+            );
+            expect(candidate.digestHistory?.setupRoute).toMatch(
+              /actual fixture-runner claim and supplier result/,
+            );
+            expect(event).toMatchObject({
+              id: candidate.digestHistory?.id,
+              event_id: candidate.digestHistory?.eventKey,
+              source_version: "2",
+              processing_status: "quarantined",
+              processing_reason: "event identity digest mismatch",
+              payload_digest: candidate.digestHistory?.payloadDigest,
+              sanitized_payload: candidate.digestHistory?.payload,
+              authentication_metadata:
+                candidate.digestHistory?.authenticationMetadata,
+              received_at: candidate.digestHistory?.receivedAt,
+            });
+            expect(row).toMatchObject({
+              dispatch_status: "unknown",
+              recovery: "reconciliation_required",
+              outbox_status: "pending",
+              outbox_lease_owner: null,
+            });
+          }
+          expect(event).toBeDefined();
+          return event;
+        };
+        const recordClaimedSupplierOutcome = async (
+          candidate: RaceCandidate,
+          claimed: { job: SupplierLookupJob; outboxId: string },
+          version: string,
+          status: "delivered" | "rejected",
+        ) => {
+          await runner.recordSupplierOutcome(claimed.job, {
           operationId: candidate.supplierId,
           status,
-            externalReference: `supplier-order-${candidate.input.orderId}`,
-            evidenceRef: `writer-${suffix}-${version}`,
+            externalReference: candidate.externalReference,
+            evidenceRef: candidate.sourceEvidenceRef,
             sourceVersion: version,
             unitId: candidate.unitId,
             platform: "tiktok",
           });
+          const unknown = version === "0" || status === "rejected";
+          const [outcomeState] = await observerDb<
+            {
+              dispatch_status: string;
+              outbox_status: string;
+              topic: string;
+              operation_id: string;
+            }[]
+          >`
+          select operation.dispatch_status,outbox.status as outbox_status,outbox.topic,
+            outbox.payload->>'operationId' as operation_id
+          from provisioning_operations operation join provisioning_outbox outbox
+            on outbox.id=${claimed.outboxId}::uuid
+          where operation.operation_id=${candidate.supplierId}::uuid
+            and operation.workspace_id=${candidate.input.workspaceId}::uuid
+            and operation.order_id=${candidate.input.orderId}::uuid
+            and operation.kind='submit' and operation.provider_namespace='supplier'
+            and outbox.workspace_id=${candidate.input.workspaceId}::uuid
+            and outbox.order_id=${candidate.input.orderId}::uuid
+            and outbox.topic='provisioning.supplier.lookup'
+            and outbox.payload->>'operationId'=${candidate.supplierId}
+        `;
+          expect(outcomeState).toEqual({
+            dispatch_status: unknown ? "unknown" : "confirmed",
+            outbox_status: unknown ? "pending" : "delivered",
+            topic: "provisioning.supplier.lookup",
+            operation_id: candidate.supplierId,
+          });
+          if (unknown) {
+            await observerDb`
+            update provisioning_outbox set next_attempt_at=now()+interval '1 hour'
+            where id=${claimed.outboxId}::uuid
+              and workspace_id=${candidate.input.workspaceId}::uuid
+              and order_id=${candidate.input.orderId}::uuid
+              and topic='provisioning.supplier.lookup' and status='pending'
+              and payload->>'operationId'=${candidate.supplierId}
+          `;
+            const [deferred] = await observerDb<
+              {
+                id: string;
+                status: string;
+                eligible: boolean;
+                operation_id: string;
+              }[]
+            >`
+            select id,status,next_attempt_at>now() as eligible,
+              payload->>'operationId' as operation_id
+            from provisioning_outbox where id=${claimed.outboxId}::uuid
+              and workspace_id=${candidate.input.workspaceId}::uuid
+              and order_id=${candidate.input.orderId}::uuid
+              and topic='provisioning.supplier.lookup'
+          `;
+            expect(deferred).toEqual({
+              id: claimed.outboxId,
+              status: "pending",
+              eligible: true,
+              operation_id: candidate.supplierId,
+            });
+          }
         };
         const recordActualSupplierOutcome = async (
-          candidate: Awaited<ReturnType<typeof seedLockOrder>>,
+          candidate: RaceCandidate,
           version: string,
           status: "delivered" | "rejected",
           suffix: string,
         ) => {
-          const job = await claimActualSupplierOutcome(candidate, suffix);
+          const claimed = await claimActualSupplierOutcome(candidate, suffix);
           await recordClaimedSupplierOutcome(
             candidate,
-            job,
+            claimed,
             version,
             status,
-            suffix,
           );
         };
-        const waitForOrderBlock = async (
-          workerPid: number,
-          workerStart: string,
-          blockerPid: number,
-          blockerStart: string,
-        ): Promise<void> => {
-          const deadline = Math.min(workDeadline, Date.now() + 2_500);
-          while (Date.now() < deadline) {
-            const [row] = await observerDb<
-              { backend_start: string; blockers: number[]; query: string }[]
+        const observeExactLockWait = async (input: {
+          workerPid: number;
+          workerStart: string;
+          blockerPid: number;
+          blockerStart: string;
+          queryPattern: RegExp;
+          label: string;
+        }): Promise<void> => {
+          if (!input.workerPid || !input.blockerPid)
+            throw new Error(
+              `${input.label} PID was not captured from its genuine transaction`,
+            );
+          const deadline = workPollDeadline(5_000);
+          while (performance.now() < deadline) {
+            const [activity] = await observerDb<
+              {
+                pid: number;
+                backend_start: string;
+                application_name: string;
+                query: string;
+                blockers: number[];
+              }[]
             >`
-            select backend_start::text as backend_start, pg_blocking_pids(pid) as blockers, query
-            from pg_stat_activity where pid=${workerPid} and application_name=${appName}
-          `;
-            const [blocker] = await observerDb<{ backend_start: string }[]>`
-            select backend_start::text as backend_start from pg_stat_activity where pid=${blockerPid}
+              select a.pid,a.backend_start::text as backend_start,a.application_name,
+                a.query,pg_blocking_pids(a.pid) as blockers
+              from pg_stat_activity a
+              where a.pid=${input.workerPid} and a.datname=${TARGET}
+                and a.wait_event_type='Lock'
           `;
             if (
-              row?.backend_start === workerStart &&
-              blocker?.backend_start === blockerStart &&
-              row.blockers.some(
-                (pid: number | string) => Number(pid) === blockerPid,
-              ) &&
-              /provisioning_orders/i.test(row.query)
-            )
+              activity?.backend_start === input.workerStart &&
+              activity.application_name === appName &&
+              input.queryPattern.test(activity.query) &&
+              activity.blockers.includes(input.blockerPid)
+            ) {
+              const [blocker] = await observerDb<
+                {
+                  backend_start: string;
+                  application_name: string;
+                  datname: string;
+                  usename: string;
+                }[]
+              >`
+                select backend_start::text as backend_start,application_name,datname,usename
+                from pg_stat_activity where pid=${input.blockerPid}
+              `;
+              const identity = ownedSessions.get(input.blockerPid);
+              expect(blocker).toMatchObject({
+                backend_start: input.blockerStart,
+                application_name: identity?.applicationName,
+                datname: TARGET,
+                usename: authority?.sessionUser,
+              });
+              expect(identity?.backendStart).toBe(input.blockerStart);
               return;
+            }
             await new Promise((resolve) => setTimeout(resolve, 10));
           }
           throw new Error(
-            `Actual supplier writer/verifier was not observed blocked on Order by owned PID ${blockerPid}`,
+            `Did not observe ${input.label} blocked by the exact registered PID`,
           );
         };
-        const raceActualSupplierOutcome = async (
-          candidate: Awaited<ReturnType<typeof seedLockOrder>>,
-          version: string,
-          status: "delivered" | "rejected",
-          suffix: string,
-          writerWins: boolean,
+        const startVerifier = (
+          candidate: RaceCandidate,
         ) => {
-          const job = await claimActualSupplierOutcome(candidate, suffix);
-          if (writerWins) {
-            let signal!: () => void;
-            let release!: () => void;
+          let pid = 0;
+          let backendStart = "";
+          let signalReady!: () => void;
             const ready = new Promise<void>((resolve) => {
-              signal = resolve;
+            signalReady = resolve;
             });
-            const gate = new Promise<void>((resolve) => {
-              release = resolve;
+          const task = applicationDb
+              .getDb()
+              .transaction(async (tx) => {
+              const identities = await tx.execute(sql`
+              select pg_backend_pid() as pid,backend_start::text as backend_start
+              from pg_stat_activity where pid=pg_backend_pid()
+            `);
+              pid = Number(identities[0]?.pid);
+              backendStart = String(identities[0]?.backend_start ?? "");
+              signalReady();
+              return verifyProvisioningDeliveryOnAppTx(tx, candidate.input);
+            })
+            .then(
+              (value) => ({ value }),
+              (error: unknown) => ({ error }),
+                );
+          ownedTasks.push(task);
+          return {
+            task,
+            ready,
+            get pid() {
+              return pid;
+            },
+            get backendStart() {
+              return backendStart;
+            },
+          };
+        };
+        const assertSupplierOperationClaimInsideTransaction = async (
+          tx: AppTx,
+          candidate: RaceCandidate,
+          outboxId: string,
+          baseline: Awaited<ReturnType<typeof readPendingSupplierLookupBaseline>>,
+        ) => {
+          const rows = await tx.execute(sql`
+            select operation.dispatch_status,operation.lease_owner,
+              operation.fence_version,operation.attempts as operation_attempts,
+              operation.lease_until,outbox.status as outbox_status,
+              outbox.attempts as outbox_attempts,outbox.lease_owner as outbox_lease_owner,
+              outbox.lease_until as outbox_lease_until
+            from provisioning_operations operation
+            join provisioning_outbox outbox on outbox.id=${outboxId}::uuid
+            where operation.operation_id=${candidate.supplierId}::uuid
+              and operation.workspace_id=${candidate.input.workspaceId}::uuid
+              and operation.order_id=${candidate.input.orderId}::uuid
+              and operation.kind='submit' and operation.provider_namespace='supplier'
+              and outbox.workspace_id=${candidate.input.workspaceId}::uuid
+              and outbox.order_id=${candidate.input.orderId}::uuid
+              and outbox.topic='provisioning.supplier.lookup'
+              and outbox.payload->>'operationId'=${candidate.supplierId}
+          `);
+          const state = rows[0] as
+            | {
+                dispatch_status?: string;
+                lease_owner?: string | null;
+                fence_version?: number;
+                operation_attempts?: number;
+                lease_until?: Date | string | null;
+                outbox_status?: string;
+                outbox_attempts?: number;
+                outbox_lease_owner?: string | null;
+                outbox_lease_until?: Date | string | null;
+              }
+            | undefined;
+          expect(state).toMatchObject({
+            dispatch_status: "dispatching",
+            outbox_status: "leased",
+          });
+          expect(state?.lease_owner).toBeTruthy();
+          expect(state?.lease_owner).toBe(state?.outbox_lease_owner);
+          expect(Number(state?.fence_version)).toBe(baseline.fence_version + 1);
+          expect(state?.operation_attempts).toBe(baseline.operation_attempts + 1);
+          expect(state?.outbox_attempts).toBe(baseline.outbox_attempts + 1);
+          expect(
+            Date.parse(String(state?.lease_until)) - Date.now(),
+          ).toBeGreaterThan(10_000);
+          expect(
+            Date.parse(String(state?.outbox_lease_until)) - Date.now(),
+          ).toBeGreaterThan(10_000);
+        };
+        const assertSupplierBranchInsideTransaction = async (
+          tx: AppTx,
+          candidate: RaceCandidate,
+          profile: "higher" | "stale" | "digest",
+        ) => {
+          const version =
+            profile === "higher" ? "2" : profile === "stale" ? "0" : "2";
+          const eventKey = `${candidate.supplierId}:${version}`;
+          const rows = await tx.execute(sql`
+            select operation.dispatch_status,ord.recovery,ord.fulfillment,
+              event.event_id,event.source_version,event.processing_status,event.processing_reason
+            from provisioning_operations operation
+            join provisioning_orders ord on ord.id=operation.order_id
+            join provisioning_events event on event.operation_id=operation.operation_id
+            where operation.operation_id=${candidate.supplierId}::uuid
+              and operation.workspace_id=${candidate.input.workspaceId}::uuid
+              and operation.order_id=${candidate.input.orderId}::uuid
+              and operation.kind='submit' and operation.provider_namespace='supplier'
+              and event.provider_namespace='supplier' and event.event_id=${eventKey}
+          `);
+          const row = rows[0];
+          if (profile === "higher")
+            expect(row).toMatchObject({
+              dispatch_status: "confirmed",
+              recovery: "clear",
+              fulfillment: "fulfilled",
+              event_id: eventKey,
+              source_version: "2",
+              processing_status: "processed",
             });
-            writerCommitGate = gate;
-            barrierReleases.add(release);
-            signalWriterStaged = signal;
+          else if (profile === "stale")
+            expect(row).toMatchObject({
+              dispatch_status: "unknown",
+              recovery: "reconciliation_required",
+              event_id: eventKey,
+              source_version: "0",
+              processing_status: "quarantined",
+              processing_reason:
+                "supplier source version is stale or not monotonic",
+            });
+          else
+            expect(row).toMatchObject({
+              dispatch_status: "unknown",
+              recovery: "reconciliation_required",
+              event_id: eventKey,
+              source_version: "2",
+              processing_status: "quarantined",
+              processing_reason: "event identity digest mismatch",
+            });
+        };
+        const runRatifiedSupplierRace = async (
+          sourceCandidate: RaceCandidate,
+          profile: "higher" | "stale" | "digest",
+          schedule: "R1" | "R2" | "R3",
+        ) => {
+          const candidate = await prepareRaceCandidate(
+            sourceCandidate,
+            profile,
+          );
+          const suffix = `ratified-${profile}-${schedule}-${randomUUID()}`;
+          const capturesBefore = capturePostCount;
+          const outboxId = await queueActualSupplierLookup(candidate, suffix);
+          let claimed: { job: SupplierLookupJob; outboxId: string } | undefined;
+          const result = {
+            version:
+              profile === "higher" ? "2" : profile === "stale" ? "0" : "2",
+            status:
+              profile === "digest"
+                ? ("rejected" as const)
+                : ("delivered" as const),
+          };
+          if (schedule !== "R2")
+            claimed = await claimQueuedSupplierLookup(
+              candidate,
+              suffix,
+              outboxId,
+                );
+
+          if (schedule === "R1") {
+            let signalStaged!: () => void;
+            let releaseWriter!: () => void;
+            const staged = new Promise<void>((resolve) => {
+              signalStaged = resolve;
+            });
+            const commitGate = new Promise<void>((resolve) => {
+              releaseWriter = resolve;
+            });
+            barrierReleases.add(releaseWriter);
             pauseWriterCommit = true;
+            writerCommitGate = commitGate;
+            inspectWriterBeforeCommit = (tx) =>
+              assertSupplierBranchInsideTransaction(tx, candidate, profile);
+            signalWriterStaged = signalStaged;
             stagedWriterPid = 0;
             stagedWriterBackendStart = "";
             const writer = recordClaimedSupplierOutcome(
               candidate,
-              job,
-              version,
-              status,
-              suffix,
+              claimed!,
+              result.version,
+              result.status,
             ).then(
               () => ({ ok: true as const }),
-              (error: unknown) => ({ error }),
-            );
-            ownedTasks.push(writer);
-            const readyOrFailure = await Promise.race([
-              ready.then(() => "ready" as const),
-              writer.then((_result) => "writer-finished" as const),
-              new Promise<"deadline">((resolve) =>
-                setTimeout(
-                  () => resolve("deadline"),
-                  Math.max(0, Math.min(2_500, workDeadline - Date.now())),
-                ),
-              ),
-            ]);
-            if (readyOrFailure !== "ready")
-              throw new Error(
-                "Actual supplier writer failed before staging its Order mutation",
-              );
-            const pid = stagedWriterPid;
-            let verifierPid = 0;
-            let verifierBackendStart = "";
-            const verifier = applicationDb
-              .getDb()
-              .transaction(async (tx) => {
-                const identities = await tx.execute(
-                  sql`select pg_backend_pid() as pid,backend_start::text as backend_start from pg_stat_activity where pid=pg_backend_pid()`,
-                );
-                verifierPid = Number(identities[0]?.pid);
-                verifierBackendStart = String(
-                  identities[0]?.backend_start ?? "",
-                );
-                return verifyProvisioningDeliveryOnAppTx(tx, candidate.input);
-              })
-              .then(
-                () => ({ accepted: true as const }),
                 (error: unknown) => ({ error }),
               );
-            ownedTasks.push(verifier);
-            const waitDeadline = Math.min(workDeadline, Date.now() + 2_500);
-            let verifierObserved = false;
-            while (Date.now() < waitDeadline && !verifierObserved) {
-              const [activity] = await observerDb<{ pid: number }[]>`
-              select pid from pg_stat_activity where application_name=${appName}
-                and wait_event_type='Lock' and query ilike '%provisioning_orders%'
-                and ${pid} = any(pg_blocking_pids(pid)) order by query_start desc limit 1
-            `;
-              if (activity && activity.pid === verifierPid)
-                verifierObserved = true;
-              else await new Promise((resolve) => setTimeout(resolve, 10));
-            }
-            if (!verifierObserved)
+            ownedTasks.push(writer);
+            const stageState = await awaitWork(
+              Promise.race([
+                staged.then(() => "staged" as const),
+                writer.then(() => "writer-settled" as const),
+              ]),
+              "R1 genuine post-run commit gate",
+            );
+            if (stageState !== "staged")
               throw new Error(
-                "Verifier did not wait on staged actual supplier writer",
+                "R1 actual writer settled before its post-run commit gate",
               );
+            expect(stagedWriterPid).toBeGreaterThan(0);
+            const financeBeforeB = await snapshotRaceFinance(candidate);
+            const verifier = startVerifier(candidate);
+            await verifier.ready;
             try {
-              await waitForOrderBlock(
-                verifierPid,
-                verifierBackendStart,
-                pid,
-                stagedWriterBackendStart,
-              );
+              await observeExactLockWait({
+                workerPid: verifier.pid,
+                workerStart: verifier.backendStart,
+                blockerPid: stagedWriterPid,
+                blockerStart: stagedWriterBackendStart,
+                queryPattern: /provisioning_orders/i,
+                label: "R1 verifier Order wait",
+              });
             } finally {
-              release();
-              barrierReleases.delete(release);
+              releaseWriter();
+              barrierReleases.delete(releaseWriter);
             }
-            await gate;
             pauseWriterCommit = false;
+            writerCommitGate = undefined;
+            inspectWriterBeforeCommit = undefined;
+            signalWriterStaged = undefined;
             const [writerResult, verifierResult] = await Promise.all([
               writer,
-              verifier,
+              verifier.task,
             ]);
             if ("error" in writerResult) throw writerResult.error;
             expect(verifierResult).toHaveProperty("error");
-          } else {
+            const persisted = await assertRaceOutcome(
+              candidate,
+              profile,
+              claimed!,
+            );
+            expect(persisted).toBeDefined();
+            expect(await snapshotRaceFinance(candidate)).toEqual(
+              financeBeforeB,
+            );
+            await expect(
+              applicationDb
+                .getDb()
+                .transaction((tx) =>
+                  verifyProvisioningDeliveryOnAppTx(tx, candidate.input),
+                ),
+            ).rejects.toThrow(/not authoritative/i);
+          } else if (schedule === "R2") {
+            const claimBaseline = await readPendingSupplierLookupBaseline(
+              candidate,
+              outboxId,
+            );
+            const [candidateUnit] = await observerDb<{ id: string }[]>`
+              select id from provisioning_units where supplier_id='delivery-verifier-supplier'
+                and external_unit_id=${candidate.unitId}
+                and origin_workspace_id=${candidate.input.workspaceId}::uuid
+                and origin_order_id=${candidate.input.orderId}::uuid
+            `;
+            if (!candidateUnit)
+              throw new Error(
+                "R2 candidate Unit was not found by full origin tuple",
+              );
             let signalUnit!: () => void;
             let releaseUnit!: () => void;
             const unitReady = new Promise<void>((resolve) => {
@@ -2420,137 +3645,349 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               releaseUnit = resolve;
             });
             barrierReleases.add(releaseUnit);
-            const unitHolder = barrierDb
-              .begin(async (tx) => {
-                await tx`select id from provisioning_units where origin_order_id=${candidate.input.orderId}::uuid for update`;
+            let unitHolderPid = 0;
+            let unitHolderBackendStart = "";
+            const holder = barrierDb.begin(async (tx) => {
+              const [identity] = await tx<
+                { pid: number; backend_start: string }[]
+              >`
+                select pg_backend_pid() as pid,backend_start::text as backend_start
+                from pg_stat_activity where pid=pg_backend_pid()
+              `;
+              unitHolderPid = Number(identity?.pid);
+              unitHolderBackendStart = identity?.backend_start ?? "";
+              const [unit] = await tx<{ id: string }[]>`
+                select id from provisioning_units where id=${candidateUnit.id}::uuid
+                  and origin_workspace_id=${candidate.input.workspaceId}::uuid
+                  and origin_order_id=${candidate.input.orderId}::uuid for update
+              `;
+              if (!unit)
+                throw new Error(
+                  "R2 read-only Unit holder missed its exact unit",
+                );
                 signalUnit();
                 await unitGate;
-              })
-              .then(
-                () => ({ ok: true as const }),
-                (error: unknown) => ({ error }),
-              );
-            ownedTasks.push(unitHolder);
-            await awaitWork(unitReady, "unitReady barrier");
-            let verifierPid = 0;
-            let verifierBackendStart = "";
-            const verifier = applicationDb
-              .getDb()
-              .transaction(async (tx) => {
-                const identities = await tx.execute(
-                  sql`select pg_backend_pid() as pid,backend_start::text as backend_start from pg_stat_activity where pid=pg_backend_pid()`,
-                );
-                verifierPid = Number(identities[0]?.pid);
-                verifierBackendStart = String(
-                  identities[0]?.backend_start ?? "",
-                );
-                return verifyProvisioningDeliveryOnAppTx(tx, candidate.input);
-              })
-              .then(
-                (value) => ({ value }),
-                (error: unknown) => ({ error }),
-              );
-            ownedTasks.push(verifier);
-            let verifierObservedOnUnit = false;
-            const blockedDeadline = Math.min(workDeadline, Date.now() + 2_500);
-            while (Date.now() < blockedDeadline && !verifierObservedOnUnit) {
-              const [row] = await observerDb<{ pid: number; query: string }[]>`
-              select pid,query from pg_stat_activity where application_name=${appName}
-                and wait_event_type='Lock' and query ilike '%provisioning_units%'
-              order by query_start desc limit 1
-            `;
-              if (row && row.pid === verifierPid) verifierObservedOnUnit = true;
-              else await new Promise((resolve) => setTimeout(resolve, 10));
-            }
-            if (!verifierObservedOnUnit)
-              throw new Error(
-                "Verifier never reached its genuine final Unit lock",
-              );
+              return identity;
+            });
+            ownedTasks.push(holder);
+            await awaitWork(unitReady, "R2 exact read-only Unit lock");
+            const beforeB = await snapshotRaceCandidate(candidate, outboxId);
+            const verifier = startVerifier(candidate);
+            await verifier.ready;
+            await observeExactLockWait({
+              workerPid: verifier.pid,
+              workerStart: verifier.backendStart,
+              blockerPid: unitHolderPid,
+              blockerStart: unitHolderBackendStart,
+              queryPattern: /provisioning_units/i,
+              label: "R2 valid B final Unit wait",
+            });
+            let claimStarted!: () => void;
+            let releaseClaimCommit!: () => void;
+            const claimReady = new Promise<void>((resolve) => {
+              claimStarted = resolve;
+            });
+            const claimCommitGate = new Promise<void>((resolve) => {
+              releaseClaimCommit = resolve;
+            });
             stagedWriterPid = 0;
             stagedWriterBackendStart = "";
+            let claimObserved = false;
+            pauseWriterCommit = true;
+            signalWriterStaged = undefined;
+            writerCommitGate = claimCommitGate;
+            inspectWriterBeforeCommit = async (tx) => {
+              await assertSupplierOperationClaimInsideTransaction(
+                tx,
+                candidate,
+                outboxId,
+                claimBaseline,
+              );
+              claimObserved = true;
+              claimStarted();
+              await claimCommitGate;
+            };
+            const claimPromise = runner
+              .claimNext({
+                workerId: `delivery-writer-${suffix}`,
+                leaseMilliseconds: 60_000,
+              })
+              .then(
+                (job) => ({ job }),
+                (error: unknown) => ({ error }),
+              );
+            ownedTasks.push(claimPromise);
+            const claimPidDeadline = workPollDeadline(5_000);
+            while (!stagedWriterPid && performance.now() < claimPidDeadline)
+              await new Promise((resolve) => setTimeout(resolve, 10));
+            await observeExactLockWait({
+              workerPid: stagedWriterPid,
+              workerStart: stagedWriterBackendStart,
+              blockerPid: verifier.pid,
+              blockerStart: verifier.backendStart,
+              queryPattern: /provisioning_orders/i,
+              label: "R2 actual claim Order wait",
+            });
+            const [stillConfirmed] = await observerDb<
+              { dispatch_status: string; status: string }[]
+            >`
+              select operation.dispatch_status,outbox.status
+              from provisioning_operations operation join provisioning_outbox outbox
+                on outbox.id=${outboxId}::uuid
+              where operation.operation_id=${candidate.supplierId}::uuid
+                and operation.workspace_id=${candidate.input.workspaceId}::uuid
+                and operation.order_id=${candidate.input.orderId}::uuid
+                and operation.kind='submit' and operation.provider_namespace='supplier'
+                and outbox.workspace_id=${candidate.input.workspaceId}::uuid
+                and outbox.order_id=${candidate.input.orderId}::uuid
+                and outbox.topic='provisioning.supplier.lookup'
+                and outbox.status='pending'
+            `;
+            expect(stillConfirmed).toEqual({
+              dispatch_status: "confirmed",
+              status: "pending",
+            });
+            try {
+              releaseUnit();
+              await holder;
+              const verifierResult = await awaitWork(
+                verifier.task,
+                "R2 verified B completion",
+              );
+              if ("error" in verifierResult) throw verifierResult.error;
+              expect(verifierResult.value.verified).toBe(true);
+              expect(await snapshotRaceCandidate(candidate, outboxId)).toEqual(
+                beforeB,
+              );
+              await awaitWork(
+                claimReady,
+                "R2 claim business mutation before commit",
+              );
+              expect(claimObserved).toBe(true);
+              releaseClaimCommit();
+              const claimedResult = await awaitWork(
+                claimPromise,
+                "R2 genuine claim commit",
+              );
+              if ("error" in claimedResult) throw claimedResult.error;
+              const supplierJob = requireSupplierLookupJob(
+                claimedResult.job ?? null,
+                {
+                  workspaceId: candidate.input.workspaceId,
+                  orderId: candidate.input.orderId,
+                  operationId: candidate.supplierId,
+                  initiatorUserId: candidate.input.initiatorUserId,
+                },
+              );
+              expect(supplierJob.leaseOwner).toBe(`delivery-writer-${suffix}`);
+              claimed = { job: supplierJob, outboxId };
+              expect(supplierJob.id).toBe(outboxId);
+              await assertPersistedSupplierClaim(
+                candidate,
+                supplierJob,
+                outboxId,
+                claimBaseline,
+              );
+            } finally {
+              releaseUnit();
+              releaseClaimCommit();
+              pauseWriterCommit = false;
+              writerCommitGate = undefined;
+              inspectWriterBeforeCommit = undefined;
+              signalWriterStaged = undefined;
+              barrierReleases.delete(releaseUnit);
+            }
+            await recordClaimedSupplierOutcome(
+              candidate,
+              claimed!,
+              result.version,
+              result.status,
+            );
+            await assertRaceOutcome(candidate, profile, claimed!);
+            await expect(
+              applicationDb
+              .getDb()
+                .transaction((tx) =>
+                  verifyProvisioningDeliveryOnAppTx(tx, candidate.input),
+                ),
+            ).rejects.toThrow(/not authoritative/i);
+          } else {
+            let signalSnapshotStarted!: () => void;
+            let releaseSnapshot!: () => void;
+            const snapshotStarted = new Promise<void>((resolve) => {
+              signalSnapshotStarted = resolve;
+            });
+            const snapshotGate = new Promise<void>((resolve) => {
+              releaseSnapshot = resolve;
+            });
+            barrierReleases.add(releaseSnapshot);
+            const snapshotObserver = observerDb
+              .begin(async (tx) => {
+                await tx`set transaction isolation level repeatable read, read only`;
+                const before = await snapshotRaceCandidate(
+                  candidate,
+                  claimed!.outboxId,
+                  tx,
+                );
+                signalSnapshotStarted();
+                await snapshotGate;
+                const after = await snapshotRaceCandidate(
+                  candidate,
+                  claimed!.outboxId,
+                  tx,
+                );
+                return { before, after };
+              })
+              .then(
+                (snapshot) => ({ snapshot }),
+                (error: unknown) => ({ error }),
+              );
+            ownedTasks.push(snapshotObserver);
+            await awaitWork(
+              snapshotStarted,
+              "R3 repeatable-read B snapshot start",
+            );
+            let signalOperation!: () => void;
+            let releaseOperation!: () => void;
+            const operationReady = new Promise<void>((resolve) => {
+              signalOperation = resolve;
+            });
+            const operationGate = new Promise<void>((resolve) => {
+              releaseOperation = resolve;
+            });
+            let holderPid = 0;
+            let holderBackendStart = "";
+            barrierReleases.add(releaseOperation);
+            const holder = barrierDb.begin(async (tx) => {
+              const [identity] = await tx<
+                { pid: number; backend_start: string }[]
+              >`
+                select pg_backend_pid() as pid,backend_start::text as backend_start
+                from pg_stat_activity where pid=pg_backend_pid()
+            `;
+              holderPid = Number(identity?.pid);
+              holderBackendStart = identity?.backend_start ?? "";
+              const [operation] = await tx<{ operation_id: string }[]>`
+                select operation_id from provisioning_operations
+                where operation_id=${candidate.supplierId}::uuid
+                  and workspace_id=${candidate.input.workspaceId}::uuid
+                  and order_id=${candidate.input.orderId}::uuid
+                  and kind='submit' and provider_namespace='supplier'
+                for update
+              `;
+              if (!operation)
+              throw new Error(
+                  "R3 exact supplier-operation holder missed row",
+              );
+              signalOperation();
+              await operationGate;
+              return identity;
+            });
+            ownedTasks.push(holder);
+            await awaitWork(operationReady, "R3 exact supplier-operation lock");
+            const holderIdentity = {
+              pid: holderPid,
+              backend_start: holderBackendStart,
+            };
+            if (!holderIdentity.pid || !holderIdentity.backend_start)
+              throw new Error(
+                "R3 operation-lock holder identity is unavailable",
+              );
+            const verifier = startVerifier(candidate);
+            await verifier.ready;
+            await observeExactLockWait({
+              workerPid: verifier.pid,
+              workerStart: verifier.backendStart,
+              blockerPid: Number(holderIdentity.pid),
+              blockerStart: holderIdentity.backend_start,
+              queryPattern: /provisioning_operations/i,
+              label: "R3 verifier supplier-operation wait",
+            });
+            stagedWriterPid = 0;
+            stagedWriterBackendStart = "";
+            pauseWriterCommit = false;
             const writer = recordClaimedSupplierOutcome(
               candidate,
-              job,
-              version,
-              status,
-              suffix,
+              claimed!,
+              result.version,
+              result.status,
             ).then(
               () => ({ ok: true as const }),
               (error: unknown) => ({ error }),
             );
             ownedTasks.push(writer);
-            let holderResult: Awaited<typeof unitHolder> | undefined;
-            try {
-              const waitDeadline = Math.min(workDeadline, Date.now() + 2_500);
-              let writerWaitObserved = false;
-              while (Date.now() < waitDeadline && !writerWaitObserved) {
-                const [row] = await observerDb<
-                  {
-                    pid: number;
-                    backend_start: string;
-                    query: string;
-                    blockers: number[];
-                  }[]
-                >`
-                select pid,backend_start::text as backend_start,query,pg_blocking_pids(pid) as blockers from pg_stat_activity
-                where application_name=${appName} and wait_event_type='Lock'
-                  and query ilike '%provisioning_orders%'
-                  and ${verifierPid}=any(pg_blocking_pids(pid)) order by query_start desc limit 1
-              `;
-                writerWaitObserved = Boolean(
-                  row?.pid &&
-                    row.backend_start === stagedWriterBackendStart &&
-                    row.blockers.some(
-                      (pid: number | string) => Number(pid) === verifierPid,
-                    ),
-                );
-                if (writerWaitObserved) {
-                  const [blocker] = await observerDb<
-                    { backend_start: string }[]
-                  >`
-                  select backend_start::text as backend_start from pg_stat_activity where pid=${verifierPid}
-                `;
-                  writerWaitObserved =
-                    blocker?.backend_start === verifierBackendStart;
-                }
-                if (!writerWaitObserved)
+            const writerPidDeadline = workPollDeadline(5_000);
+            while (!stagedWriterPid && performance.now() < writerPidDeadline)
                   await new Promise((resolve) => setTimeout(resolve, 10));
-              }
-              if (!writerWaitObserved)
-                throw new Error(
-                  "Actual supplier outcome writer did not wait on B's true Order lock",
-                );
+            try {
+              await observeExactLockWait({
+                workerPid: stagedWriterPid,
+                workerStart: stagedWriterBackendStart,
+                blockerPid: verifier.pid,
+                blockerStart: verifier.backendStart,
+                queryPattern: /provisioning_orders/i,
+                label: "R3 actual result-writer Order wait",
+              });
             } finally {
-              releaseUnit();
-              holderResult = await unitHolder;
-              barrierReleases.delete(releaseUnit);
+              releaseOperation();
+              barrierReleases.delete(releaseOperation);
             }
-            if (holderResult && "error" in holderResult)
-              throw holderResult.error;
-            const [verifierResult, writerResult] = await Promise.all([
-              verifier,
+            const verifierResult = await awaitWork(
+              verifier.task,
+              "R3 dispatching proof rejection",
+            );
+            expect(verifierResult).toHaveProperty("error");
+            expect((verifierResult as { error?: unknown }).error).toMatchObject(
+              { message: expect.stringMatching(/not authoritative/i) },
+            );
+            releaseSnapshot();
+            barrierReleases.delete(releaseSnapshot);
+            const snapshotResult = await awaitWork(
+              snapshotObserver,
+              "R3 B rollback snapshot completion",
+            );
+            if ("error" in snapshotResult) throw snapshotResult.error;
+            expect(snapshotResult.snapshot.after).toEqual(
+              snapshotResult.snapshot.before,
+            );
+            const writerResult = await awaitWork(
               writer,
-            ]);
-            if ("error" in verifierResult) throw verifierResult.error;
-            expect(verifierResult.value.verified).toBe(true);
+              "R3 genuine result writer completion",
+            );
             if ("error" in writerResult) throw writerResult.error;
+            await assertRaceOutcome(candidate, profile, claimed!);
+            await expect(
+              applicationDb
+                .getDb()
+                .transaction((tx) =>
+                  verifyProvisioningDeliveryOnAppTx(tx, candidate.input),
+                ),
+            ).rejects.toThrow(/not authoritative/i);
+            releaseOperation();
+            releaseSnapshot();
+            await Promise.allSettled([holder]);
           }
+          expect(capturePostCount).toBe(capturesBefore);
       };
       await recordActualSupplierOutcome(
         supplierFirst,
         "2",
         "delivered",
-        "higher",
+          "sequential-higher",
       );
       const [higherEvent] = await observerDb<
-        { source_version: string; processing_status: string }[]
+          {
+            event_id: string;
+            source_version: string;
+            processing_status: string;
+          }[]
       >`
-        select source_version,processing_status from provisioning_events
-        where provider_namespace='supplier'
-          and operation_id=${supplierFirst.supplierId}::uuid
+        select event_id,source_version,processing_status from provisioning_events
+        where provider_namespace='supplier' and operation_id=${supplierFirst.supplierId}::uuid
           and source_version='2'
       `;
       expect(higherEvent).toMatchObject({
+          event_id: `${supplierFirst.supplierId}:2`,
         source_version: "2",
         processing_status: "processed",
       });
@@ -2560,78 +3997,61 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           .transaction((tx) =>
             verifyProvisioningDeliveryOnAppTx(tx, supplierFirst.input),
           ),
-      ).rejects.toThrow();
+        ).rejects.toThrow(/not authoritative/i);
+
+        const staleSequential = await seedLockOrder(true);
       await recordActualSupplierOutcome(
-        supplierFirst,
+          staleSequential,
         "0",
         "delivered",
-        "stale",
+          "sequential-stale",
       );
       const [staleEvent] = await observerDb<
-        { source_version: string; processing_status: string }[]
+          {
+            event_id: string;
+            source_version: string;
+            processing_status: string;
+            processing_reason: string;
+          }[]
       >`
-        select source_version,processing_status from provisioning_events
-        where provider_namespace='supplier'
-          and operation_id=${supplierFirst.supplierId}::uuid
-          and source_version='0'
+        select event_id,source_version,processing_status,processing_reason
+        from provisioning_events where provider_namespace='supplier'
+          and operation_id=${staleSequential.supplierId}::uuid and source_version='0'
       `;
       expect(staleEvent).toMatchObject({
+          event_id: `${staleSequential.supplierId}:0`,
         source_version: "0",
         processing_status: "quarantined",
+          processing_reason:
+            "supplier source version is stale or not monotonic",
       });
-      await recordActualSupplierOutcome(
-        supplierFirst,
-        "2",
-        "rejected",
+
+        const digestSequential = await prepareRaceCandidate(
+          await seedLockOrder(false),
         "digest",
       );
-      const [digestQuarantine] = await observerDb<
-        { source_version: string; processing_status: string }[]
-      >`
-        select source_version,processing_status from provisioning_events
-        where provider_namespace='supplier'
-          and operation_id=${supplierFirst.supplierId}::uuid
-          and source_version='2'
-      `;
-      expect(digestQuarantine).toMatchObject({
-        source_version: "2",
-        processing_status: "quarantined",
-      });
-        const supplierRaceCases = [
-          { label: "higher", version: "2", status: "delivered" as const },
-          { label: "stale", version: "0", status: "delivered" as const },
-          { label: "digest", version: "2", status: "rejected" as const },
-        ];
-        for (const raceCase of supplierRaceCases) {
-          for (const writerWins of [true, false]) {
-            const candidate = await seedLockOrder(writerWins);
-            const suffix = `race-${raceCase.label}-${writerWins ? "writer" : "verifier"}-${randomUUID()}`;
-            await raceActualSupplierOutcome(
-              candidate,
-              raceCase.version,
-              raceCase.status,
-              suffix,
-              writerWins,
+        const digestClaim = await claimActualSupplierOutcome(
+          digestSequential,
+          "sequential-digest",
         );
-            if (!writerWins)
-      await expect(
-        applicationDb
-          .getDb()
-          .transaction((tx) =>
-                    verifyProvisioningDeliveryOnAppTx(tx, candidate.input),
-          ),
-      ).rejects.toThrow();
-            const [actualOutcome] = await observerDb<
-              { source_version: string; processing_status: string }[]
-      >`
-            select source_version,processing_status from provisioning_events
-            where provider_namespace='supplier' and operation_id=${candidate.supplierId}::uuid
-            order by created_at desc,id desc limit 1
-      `;
-            expect(actualOutcome?.source_version).toBe(raceCase.version);
-            expect(actualOutcome?.processing_status).toBe(
-              raceCase.label === "higher" ? "processed" : "quarantined",
+        await recordClaimedSupplierOutcome(
+          digestSequential,
+          digestClaim,
+          "2",
+          "rejected",
       );
+        await assertRaceOutcome(digestSequential, "digest", digestClaim);
+
+        const supplierRaceCases = ["higher", "stale", "digest"] as const;
+        const supplierRaceSchedules = ["R1", "R2", "R3"] as const;
+        let supplierRaceOrdinal = 0;
+        for (const profile of supplierRaceCases) {
+          for (const schedule of supplierRaceSchedules) {
+            const candidate = await seedLockOrder(
+              supplierRaceOrdinal % 2 === 1,
+            );
+            supplierRaceOrdinal += 1;
+            await runRatifiedSupplierRace(candidate, profile, schedule);
           }
         }
 
@@ -2844,8 +4264,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         );
         ownedTasks.push(cancellationWaitsForVerifier);
         let cancellationWaitObserved = false;
-        const cancelWaitDeadline = Math.min(workDeadline, Date.now() + 2_500);
-        while (Date.now() < cancelWaitDeadline && !cancellationWaitObserved) {
+        const cancelWaitDeadline = workPollDeadline(2_500);
+        while (
+          performance.now() < cancelWaitDeadline &&
+          !cancellationWaitObserved
+        ) {
           const [activity] = await observerDb<
             { blockers: number[]; query: string }[]
           >`
@@ -2921,8 +4344,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           );
         ownedTasks.push(cancellationVerifier);
         let verifierWaitObserved = false;
-        const verifierWaitDeadline = Math.min(workDeadline, Date.now() + 2_500);
-        while (Date.now() < verifierWaitDeadline && !verifierWaitObserved) {
+        const verifierWaitDeadline = workPollDeadline(2_500);
+        while (
+          performance.now() < verifierWaitDeadline &&
+          !verifierWaitObserved
+        ) {
           const [activity] = await observerDb<
             { blockers: number[]; query: string }[]
           >`
@@ -2994,50 +4420,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       ).rejects.toThrow();
 
       const collisionOrigin = await seedLockOrder(true);
-      const collisionForeign = await seedLockOrder(false, true);
-        for (const candidate of [supplierFirst, checkoutFirst]) {
-          const idempotencyKey = `delivery-lock-writer:${candidate.input.orderId}`;
-          const [outbox] = await observerDb<
-            {
-              id: string;
-              workspace_id: string;
-              order_id: string;
-              topic: string;
-              status: string;
-              operation_id: string;
-            }[]
-          >`
-          select id,workspace_id,order_id,topic,status,payload->>'operationId' as operation_id
-          from provisioning_outbox where idempotency_key=${idempotencyKey}
-        `;
-          expect(outbox).toMatchObject({
-            workspace_id: candidate.input.workspaceId,
-            order_id: candidate.input.orderId,
-            topic: "provisioning.supplier.lookup",
-            status: "pending",
-            operation_id: candidate.supplierId,
-          });
-          if (!outbox)
-            throw new Error(
-              "Exact case-local supplier outbox row was not present",
-            );
-      await observerDb`
-          update provisioning_outbox set next_attempt_at=now()+interval '1 hour'
-          where id=${outbox.id}::uuid and workspace_id=${candidate.input.workspaceId}::uuid
-            and order_id=${candidate.input.orderId}::uuid and topic='provisioning.supplier.lookup'
-            and idempotency_key=${idempotencyKey} and status='pending'
-            and payload->>'operationId'=${candidate.supplierId}
-      `;
-          const [deferred] = await observerDb<
-            { status: string; eligible: boolean }[]
-          >`
-          select status,next_attempt_at>now() as eligible from provisioning_outbox
-          where id=${outbox.id}::uuid and workspace_id=${candidate.input.workspaceId}::uuid
-            and order_id=${candidate.input.orderId}::uuid and topic='provisioning.supplier.lookup'
-            and idempotency_key=${idempotencyKey} and payload->>'operationId'=${candidate.supplierId}
-        `;
-          expect(deferred).toEqual({ status: "pending", eligible: true });
-        }
+        const collisionForeign = await seedLockOrder(false);
       let pauseCollisionCommit = false;
       let signalCollisionStaged!: () => void;
       let releaseCollision!: () => void;
@@ -3070,6 +4453,39 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             },
           ),
       );
+        const collisionOutboxId = randomUUID();
+        const collisionIdempotencyKey = `collision-writer:${collisionForeign.input.orderId}:${collisionOutboxId}`;
+        await observerDb`
+        insert into provisioning_outbox
+          (id,event_id,workspace_id,order_id,topic,idempotency_key,payload,status)
+        values(${collisionOutboxId}::uuid,${randomUUID()}::uuid,
+          ${collisionForeign.input.workspaceId}::uuid,${collisionForeign.input.orderId}::uuid,
+          'provisioning.supplier.lookup',${collisionIdempotencyKey},
+          ${JSON.stringify({ operationId: collisionForeign.supplierId, orderId: collisionForeign.input.orderId })}::jsonb,
+          'pending')
+      `;
+        const [collisionOutboxBeforeClaim] = await observerDb<
+          {
+            id: string;
+            workspace_id: string;
+            order_id: string;
+            topic: string;
+            status: string;
+            operation_id: string;
+          }[]
+        >`
+        select id,workspace_id,order_id,topic,status,payload->>'operationId' as operation_id
+        from provisioning_outbox where id=${collisionOutboxId}::uuid
+          and idempotency_key=${collisionIdempotencyKey}
+      `;
+        expect(collisionOutboxBeforeClaim).toEqual({
+          id: collisionOutboxId,
+          workspace_id: collisionForeign.input.workspaceId,
+          order_id: collisionForeign.input.orderId,
+          topic: "provisioning.supplier.lookup",
+          status: "pending",
+          operation_id: collisionForeign.supplierId,
+        });
       const collisionJob = await collisionRunner.claimNext({
         workerId: `collision-claim-${randomUUID()}`,
         leaseMilliseconds: 30_000,
@@ -3079,6 +4495,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         workspaceId: collisionForeign.input.workspaceId,
         orderId: collisionForeign.input.orderId,
         operationId: collisionForeign.supplierId,
+          initiatorUserId: collisionForeign.input.initiatorUserId,
       });
       if (!collisionJob)
         throw new Error(
@@ -3089,6 +4506,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         orderId: collisionForeign.input.orderId,
         operationId: collisionForeign.supplierId,
       });
+        expect(collisionSupplierJob.id).toBe(collisionOutboxId);
       pauseCollisionCommit = true;
       const collisionWriter = collisionRunner
         .recordSupplierOutcome(collisionSupplierJob, {
@@ -3115,7 +4533,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           (error: unknown) => ({ accepted: false as const, error }),
         );
       let collisionWaitObserved = false;
-      const collisionWaitDeadline = performance.now() + 2_500;
+        const collisionWaitDeadline = workPollDeadline(2_500);
       try {
         while (performance.now() < collisionWaitDeadline) {
           const [activity] = await observerDb<
@@ -3488,6 +4906,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const c1bUnitGate = new Promise<void>((resolve) => {
           releaseC1bUnit = resolve;
         });
+          barrierReleases.add(releaseC1bUnit);
         const c1bUnitReached = new Promise<void>((resolve) => {
           signalC1bUnit = resolve;
         });
@@ -3508,8 +4927,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (error: unknown) => ({ error }),
           );
         let c1bVerifierPid: number | undefined;
-        const c1bVerifierDeadline = Date.now() + 3_000;
-        while (Date.now() < c1bVerifierDeadline) {
+          const c1bVerifierDeadline = workPollDeadline(3_000);
+          while (performance.now() < c1bVerifierDeadline) {
           const [activity] = await observerDb<{ pid: number }[]>`
             select pid from pg_stat_activity where application_name=${appName}
               and wait_event_type='Lock' and query ilike '%provisioning_units%'
@@ -3531,8 +4950,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
-          const c1bWaitDeadline = Date.now() + 3_000;
-          while (Date.now() < c1bWaitDeadline) {
+            const c1bWaitDeadline = workPollDeadline(3_000);
+            while (performance.now() < c1bWaitDeadline) {
             const [activity] = await observerDb<{ blockers: number[] }[]>`
               select pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
@@ -3711,8 +5130,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (error: unknown) => ({ error }),
           );
           let c1bFirstPid: number | undefined;
-          const c1bFirstDeadline = Date.now() + 3_000;
-          while (Date.now() < c1bFirstDeadline) {
+            const c1bFirstDeadline = workPollDeadline(3_000);
+            while (performance.now() < c1bFirstDeadline) {
             const [activity] = await observerDb<{ pid: number }[]>`
               select pid from pg_stat_activity where application_name=${appName}
                 and query ilike '%update billing_purchase_payments set state%'
@@ -3735,8 +5154,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (error: unknown) => ({ error }),
             );
           let c1bFirstWaitObserved = false;
-          const c1bFirstWaitDeadline = Date.now() + 1_500;
-          while (Date.now() < c1bFirstWaitDeadline) {
+            const c1bFirstWaitDeadline = workPollDeadline(1_500);
+            while (performance.now() < c1bFirstWaitDeadline) {
             const [activity] = await observerDb<{ blockers: number[] }[]>`
               select pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
@@ -3996,6 +5415,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const verifierUnitGate = new Promise<void>((resolve) => {
           releaseVerifierUnit = resolve;
         });
+          barrierReleases.add(releaseVerifierUnit);
         const verifierUnitReached = new Promise<void>((resolve) => {
           signalVerifierUnit = resolve;
         });
@@ -4018,9 +5438,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           let verifierUnitWaiter:
             | { pid: number; blockers: number[] }
             | undefined;
-        const verifierUnitDeadline = Date.now() + 3_000;
+          const verifierUnitDeadline = workPollDeadline(3_000);
         try {
-          while (Date.now() < verifierUnitDeadline) {
+            while (performance.now() < verifierUnitDeadline) {
             const [activity] = await observerDb<
               { pid: number; blockers: number[] }[]
             >`
@@ -4044,9 +5464,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (error: unknown) => ({ error }),
             );
           let projectionWaitObserved = false;
-          const projectionWaitDeadline = Date.now() + 3_000;
+            const projectionWaitDeadline = workPollDeadline(3_000);
           try {
-            while (Date.now() < projectionWaitDeadline) {
+              while (performance.now() < projectionWaitDeadline) {
               const [activity] = await observerDb<{ blockers: number[] }[]>`
                 select pg_blocking_pids(pid) as blockers
                 from pg_stat_activity where application_name=${appName}
@@ -4114,8 +5534,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (error: unknown) => ({ error }),
             );
           let projectionBackendPid: number | undefined;
-          const projectionBackendDeadline = Date.now() + 3_000;
-          while (Date.now() < projectionBackendDeadline) {
+            const projectionBackendDeadline = workPollDeadline(3_000);
+            while (performance.now() < projectionBackendDeadline) {
             const [activity] = await observerDb<{ pid: number }[]>`
               select pid from pg_stat_activity
               where application_name=${appName}
@@ -4137,8 +5557,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (error: unknown) => ({ error }),
             );
           let verifierWaitObserved = false;
-          const verifierWaitDeadline = Date.now() + 1_500;
-          while (Date.now() < verifierWaitDeadline) {
+            const verifierWaitDeadline = workPollDeadline(1_500);
+            while (performance.now() < verifierWaitDeadline) {
             const [activity] = await observerDb<{ blockers: number[] }[]>`
               select pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
@@ -4207,6 +5627,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const refundVerifierGate = new Promise<void>((resolve) => {
           releaseRefundVerifier = resolve;
         });
+          barrierReleases.add(releaseRefundVerifier);
         const refundVerifierReached = new Promise<void>((resolve) => {
           signalRefundVerifier = resolve;
         });
@@ -4234,8 +5655,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (error: unknown) => ({ error }),
           );
         let refundVerifierPid: number | undefined;
-        const refundVerifierDeadline = Date.now() + 3_000;
-        while (Date.now() < refundVerifierDeadline) {
+          const refundVerifierDeadline = workPollDeadline(3_000);
+          while (performance.now() < refundVerifierDeadline) {
           const [activity] = await observerDb<{ pid: number }[]>`
             select pid from pg_stat_activity where application_name=${appName}
               and wait_event_type='Lock' and query ilike '%provisioning_units%'
@@ -4261,9 +5682,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (error: unknown) => ({ error }),
           );
         let refundPaymentWaitObserved = false;
-        const refundPaymentDeadline = Date.now() + 3_000;
+          const refundPaymentDeadline = workPollDeadline(3_000);
         try {
-          while (Date.now() < refundPaymentDeadline) {
+            while (performance.now() < refundPaymentDeadline) {
             const [activity] = await observerDb<{ blockers: number[] }[]>`
               select pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
@@ -4474,8 +5895,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (error: unknown) => ({ error }),
             );
           let refundReservationPid: number | undefined;
-          const refundReservationDeadline = Date.now() + 3_000;
-          while (Date.now() < refundReservationDeadline) {
+            const refundReservationDeadline = workPollDeadline(3_000);
+            while (performance.now() < refundReservationDeadline) {
             const [activity] = await observerDb<{ pid: number }[]>`
               select pid from pg_stat_activity
               where application_name=${appName}
@@ -4497,8 +5918,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (error: unknown) => ({ error }),
             );
           let refundFirstVerifierWait = false;
-          const refundFirstVerifierDeadline = Date.now() + 1_500;
-          while (Date.now() < refundFirstVerifierDeadline) {
+            const refundFirstVerifierDeadline = workPollDeadline(1_500);
+            while (performance.now() < refundFirstVerifierDeadline) {
             const [activity] = await observerDb<{ blockers: number[] }[]>`
               select pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
@@ -4576,7 +5997,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         );
         providerState = "requires_capture";
         const issueCandidateContext = async (
-          candidate: Awaited<ReturnType<typeof seedLockOrder>>,
+          candidate: RaceCandidate,
         ) =>
           withServiceWorkspaceMutation(
             serviceCapabilityForCli("provisioning.jobs.run"),
@@ -4597,6 +6018,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const cancelOrderGate = new Promise<void>((resolve) => {
           releaseCancelOrder = resolve;
         });
+          barrierReleases.add(releaseCancelOrder);
         const cancelOrderReached = new Promise<void>((resolve) => {
           signalCancelOrder = resolve;
         });
@@ -4620,8 +6042,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (error: unknown) => ({ error }),
           );
         let cancelBVerifierPid: number | undefined;
-        const cancelBVerifierDeadline = Date.now() + 3_000;
-        while (Date.now() < cancelBVerifierDeadline) {
+          const cancelBVerifierDeadline = workPollDeadline(3_000);
+          while (performance.now() < cancelBVerifierDeadline) {
           const [activity] = await observerDb<{ pid: number }[]>`
             select pid from pg_stat_activity where application_name=${appName}
               and wait_event_type='Lock' and query ilike '%provisioning_orders%'
@@ -4644,9 +6066,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           },
         );
         let cancellationPaymentWaitObserved = false;
-        const cancellationPaymentDeadline = Date.now() + 3_000;
+          const cancellationPaymentDeadline = workPollDeadline(3_000);
         try {
-          while (Date.now() < cancellationPaymentDeadline) {
+            while (performance.now() < cancellationPaymentDeadline) {
             const [activity] = await observerDb<{ blockers: number[] }[]>`
               select pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
@@ -4708,8 +6130,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (error: unknown) => ({ error }),
             );
           let cancelPaymentUpdatePid: number | undefined;
-          const cancelPaymentUpdateDeadline = Date.now() + 3_000;
-          while (Date.now() < cancelPaymentUpdateDeadline) {
+            const cancelPaymentUpdateDeadline = workPollDeadline(3_000);
+            while (performance.now() < cancelPaymentUpdateDeadline) {
             const [activity] = await observerDb<{ pid: number }[]>`
               select pid from pg_stat_activity where application_name=${appName}
                 and query ilike '%update billing_purchase_payments set state%'
@@ -4732,8 +6154,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (error: unknown) => ({ error }),
             );
           let cancelFirstWaitObserved = false;
-          const cancelFirstWaitDeadline = Date.now() + 1_500;
-          while (Date.now() < cancelFirstWaitDeadline) {
+            const cancelFirstWaitDeadline = workPollDeadline(1_500);
+            while (performance.now() < cancelFirstWaitDeadline) {
             const [activity] = await observerDb<{ blockers: number[] }[]>`
               select pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
