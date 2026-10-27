@@ -87,13 +87,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
-function operationIdFrom(request: Request): string {
+function operationPathIds(request: Request): {
+  workspaceId: string;
+  operationId: string;
+} {
   const parts = new URL(request.url).pathname.split("/").filter(Boolean);
+  const advertisingIndex = parts.indexOf("advertising");
   const index = parts.indexOf("operations");
+  const workspaceId = parts[advertisingIndex + 1];
   const id = parts[index + 1];
-  if (!id || !/^[0-9a-f-]{36}$/i.test(id))
+  const canonicalUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (
+    advertisingIndex < 0 ||
+    index !== advertisingIndex + 2 ||
+    !workspaceId ||
+    !canonicalUuid.test(workspaceId)
+  )
+    throw new IdentityError("VALIDATION_ERROR", "A valid workspace ID is required.");
+  if (!id || !canonicalUuid.test(id))
     throw new IdentityError("VALIDATION_ERROR", "A valid operation ID is required.");
-  return id;
+  return { workspaceId, operationId: id };
 }
 
 const reviewRequest = z.object({}).strict();
@@ -195,9 +208,8 @@ export const postAdvertisingConfirm = identityRoute(async (request) => {
 });
 
 export const getAdvertisingOperation = identityRoute(async (request) => {
+  const { workspaceId, operationId } = operationPathIds(request);
   const actor = await requireActor();
-  const workspaceId = workspaceIdFrom(request);
-  const operationId = operationIdFrom(request);
   return withWorkspaceMutation(actor, workspaceId, "owner", async (tx) => {
     try {
       return await getAdvertisingOperationStatus(tx, { workspaceId, operationId });

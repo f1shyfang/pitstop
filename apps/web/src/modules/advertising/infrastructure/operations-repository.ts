@@ -429,33 +429,113 @@ export async function getAdvertisingOperationStatus(
   tx: AppTx,
   input: { workspaceId: string; operationId: string },
 ) {
+  const progressUnavailable = () =>
+    conflict("Stored operation progress is unavailable.");
+  const isOperationKind = (
+    value: string,
+  ): value is "create_paused" | "activate" =>
+    value === "create_paused" || value === "activate";
+  const isOperationState = (
+    value: string,
+  ): value is
+    | "queued"
+    | "running"
+    | "reconciliation_required"
+    | "accepted"
+    | "rejected"
+    | "manual_resolution_required" =>
+    value === "queued" ||
+    value === "running" ||
+    value === "reconciliation_required" ||
+    value === "accepted" ||
+    value === "rejected" ||
+    value === "manual_resolution_required";
+  const isStepKind = (
+    value: string,
+  ): value is ProviderDispatchStep["kind"] =>
+    value === "campaign" ||
+    value === "ad_set" ||
+    value === "image_upload" ||
+    value === "ad_creative" ||
+    value === "ad" ||
+    value === "activate_ad" ||
+    value === "activate_ad_set" ||
+    value === "activate_campaign";
+  const isStepState = (
+    value: string,
+  ): value is "prepared" | "dispatching" | "confirmed" | "rejected" | "unknown" =>
+    value === "prepared" ||
+    value === "dispatching" ||
+    value === "confirmed" ||
+    value === "rejected" ||
+    value === "unknown";
   const [operation] = await tx.select({
     id: advertisingOperations.id,
     campaignId: advertisingOperations.campaignId,
-    actorId: advertisingOperations.actorId,
     kind: advertisingOperations.kind,
     state: advertisingOperations.state,
-    safeError: advertisingOperations.safeError,
     createdAt: advertisingOperations.createdAt,
     updatedAt: advertisingOperations.updatedAt,
     acceptedAt: advertisingOperations.acceptedAt,
-    outcome: advertisingOperations.outcome,
-  }).from(advertisingOperations).where(and(
-    eq(advertisingOperations.workspaceId, input.workspaceId),
-    eq(advertisingOperations.id, input.operationId),
-  )).limit(1);
+  })
+    .from(advertisingOperations)
+    .innerJoin(
+      advertisingCampaigns,
+      and(
+        eq(advertisingCampaigns.workspaceId, advertisingOperations.workspaceId),
+        eq(advertisingCampaigns.id, advertisingOperations.campaignId),
+      ),
+    )
+    .where(and(
+      eq(advertisingOperations.workspaceId, input.workspaceId),
+      eq(advertisingOperations.id, input.operationId),
+    ))
+    .limit(1);
   if (!operation) throw notFound();
+  if (!isOperationKind(operation.kind) || !isOperationState(operation.state))
+    throw progressUnavailable();
+
   const steps = await tx.select({
     ordinal: advertisingOperationSteps.ordinal,
     kind: advertisingOperationSteps.kind,
     state: advertisingOperationSteps.state,
-    providerId: advertisingOperationSteps.providerId,
-    safeEvidence: advertisingOperationSteps.safeEvidence,
-  }).from(advertisingOperationSteps).where(and(
-    eq(advertisingOperationSteps.workspaceId, input.workspaceId),
-    eq(advertisingOperationSteps.operationId, input.operationId),
-  )).orderBy(asc(advertisingOperationSteps.ordinal));
-  return { ...operation, steps };
+  })
+    .from(advertisingOperationSteps)
+    .where(and(
+      eq(advertisingOperationSteps.workspaceId, input.workspaceId),
+      eq(advertisingOperationSteps.operationId, input.operationId),
+    ))
+    .orderBy(asc(advertisingOperationSteps.ordinal))
+    .limit(1_602);
+  if (
+    steps.length < 1 ||
+    steps.length > 1_601
+  ) {
+    throw progressUnavailable();
+  }
+  const publicSteps = steps.map((step, index) => {
+    if (
+      !Number.isInteger(step.ordinal) ||
+      step.ordinal !== index ||
+      !isStepKind(step.kind) ||
+      !isStepState(step.state)
+    ) throw progressUnavailable();
+    return {
+      ordinal: step.ordinal,
+      kind: step.kind,
+      state: step.state,
+    };
+  });
+  return {
+    id: operation.id,
+    campaignId: operation.campaignId,
+    kind: operation.kind,
+    state: operation.state,
+    createdAt: operation.createdAt,
+    updatedAt: operation.updatedAt,
+    acceptedAt: operation.acceptedAt,
+    steps: publicSteps,
+  };
 }
 
 export type ClaimedOperation = {
