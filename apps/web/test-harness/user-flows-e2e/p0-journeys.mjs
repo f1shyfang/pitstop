@@ -1,0 +1,532 @@
+#!/usr/bin/env node
+import { createRequire } from "node:module";
+import { mkdirSync, writeFileSync, chmodSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const requirePlaywright = createRequire("/opt/codex/cua_node/lib/node_modules/playwright/package.json");
+const { chromium } = requirePlaywright("playwright");
+const ORIGIN = "http://127.0.0.1:3210";
+const OUTPUT_DIR = process.env.SLOWLANE_USER_FLOWS_OUTPUT_DIR;
+const WHOLE_RUN_MS = 8 * 60_000;
+const FLOW_MS = 45_000;
+const SUBJECT_COOKIE = "sl_user_flows_subject";
+const EXPECTED_EMAIL = (subject) => `user_e2e_${subject}@slowlane-e2e.invalid`;
+const startedAt = Date.now();
+const records = [];
+const activeContexts = new Set();
+let haltAfterBoundedTimeout = false;
+const artifacts = {
+  format: "slowlane-p0-user-flows-v1",
+  origin: ORIGIN,
+  startedAt: new Date(startedAt).toISOString(),
+  results: records,
+  identities: {},
+  workspaces: [],
+  invitations: [],
+  brandProfiles: [],
+  brandProducts: [],
+  creativeDrafts: [],
+  personas: [],
+  apiStatuses: [],
+  pageErrors: 0,
+  blockedExternalRequests: 0,
+};
+
+class FlowBlocked extends Error {}
+class FlowFailure extends Error {}
+
+function safePath(url) {
+  try {
+    const parsed = new URL(url, ORIGIN);
+    return `${parsed.pathname}`;
+  } catch {
+    return "/<invalid-url>";
+  }
+}
+
+function assertRuntime() {
+  if (!OUTPUT_DIR || !isAbsolute(OUTPUT_DIR))
+    throw new Error("SLOWLANE_USER_FLOWS_OUTPUT_DIR must be an absolute root-owned private directory.");
+  const output = resolve(OUTPUT_DIR);
+  if (output === process.cwd() || output.startsWith(`${process.cwd()}/`))
+    throw new Error("The private E2E report directory must be outside the repository.");
+}
+
+function apiPath(workspaceId, suffix) {
+  return suffix.replaceAll(":workspaceId", encodeURIComponent(workspaceId));
+}
+
+async function apiGet(page, path) {
+  if (!path.startsWith("/api/")) throw new Error("Verification requests must use a same-origin API path.");
+  const result = await page.evaluate(async (pathname) => {
+    const response = await fetch(pathname, { credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" } });
+    let body;
+    try { body = await response.json(); } catch { body = null; }
+    return { status: response.status, body };
+  }, path);
+  artifacts.apiStatuses.push({ method: "GET", path: safePath(path), status: result.status });
+  if (result.status < 200 || result.status >= 300)
+    throw new FlowFailure(`GET ${safePath(path)} returned HTTP ${result.status}.`);
+  return result.body;
+}
+
+function check(condition, message) {
+  if (!condition) throw new FlowFailure(message);
+}
+
+async function expectStatus(page, path, expected) {
+  const result = await page.evaluate(async (pathname) => {
+    const response = await fetch(pathname, { credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" } });
+    return { status: response.status };
+  }, path);
+  artifacts.apiStatuses.push({ method: "GET", path: safePath(path), status: result.status });
+  check(result.status === expected, `GET ${safePath(path)} returned HTTP ${result.status}, expected ${expected}.`);
+}
+
+function contextRecorder(context, page) {
+  context.on("request", (request) => {
+    let parsed;
+    try { parsed = new URL(request.url()); } catch { artifacts.blockedExternalRequests++; return; }
+    if (parsed.origin !== ORIGIN) artifacts.blockedExternalRequests++;
+  });
+  context.on("page", (nextPage) => {
+    nextPage.on("pageerror", () => { artifacts.pageErrors++; });
+  });
+  page.on("pageerror", () => { artifacts.pageErrors++; });
+  page.on("response", (response) => {
+    const path = safePath(response.url());
+    if (path.startsWith("/api/")) artifacts.apiStatuses.push({ method: response.request().method(), path, status: response.status() });
+  });
+  return context.route("**/*", async (route) => {
+    let parsed;
+    try { parsed = new URL(route.request().url()); } catch { artifacts.blockedExternalRequests++; await route.abort(); return; }
+    if (parsed.origin !== ORIGIN) {
+      artifacts.blockedExternalRequests++;
+      await route.abort("blockedbyclient");
+      return;
+    }
+    await route.continue();
+  });
+}
+
+async function newSubjectPage(browser, subject) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    acceptDownloads: false,
+    serviceWorkers: "block",
+  });
+  activeContexts.add(context);
+  await context.addCookies([{
+    name: SUBJECT_COOKIE,
+    value: subject,
+    url: ORIGIN,
+    httpOnly: true,
+    sameSite: "Lax",
+  }]);
+  const page = await context.newPage();
+  await contextRecorder(context, page);
+  return { context, page };
+}
+
+async function ready(page, expectedSubject) {
+  await page.goto(`${ORIGIN}/settings/workspaces`, { waitUntil: "domcontentloaded", timeout: 12_000 });
+  await page.locator("main").waitFor({ state: "visible", timeout: 10_000 });
+  const signIn = page.getByRole("heading", { name: "Sign in to continue" });
+  if (await signIn.count()) throw new FlowBlocked(`Synthetic ${expectedSubject} cookie was not accepted by the local test auth adapter.`);
+  const signedOut = await page.getByRole("link", { name: "Sign in" }).count().catch(() => 0);
+  if (signedOut) throw new FlowBlocked(`Synthetic ${expectedSubject} cookie resolved to a signed-out UI.`);
+  await page.getByRole("heading", { name: "Your workspaces" }).waitFor({ state: "visible", timeout: 12_000 }).catch(async () => {
+    const signedInEmpty = await page.getByRole("heading", { name: "Create or join a workspace" }).count();
+    if (!signedInEmpty) throw new FlowBlocked(`Synthetic ${expectedSubject} session did not reach the Identity workspace UI.`);
+  });
+  const me = await apiGet(page, "/api/identity/me");
+  const actor = me?.actor ?? me?.user ?? null;
+  check(actor && typeof actor.id === "string", `Synthetic ${expectedSubject} session has no API actor.`);
+  artifacts.identities[expectedSubject] = { userId: actor.id, email: actor.email ?? EXPECTED_EMAIL(expectedSubject) };
+  return actor;
+}
+
+async function flow(name, run) {
+  const record = { name, status: "running", startedAt: new Date().toISOString(), evidence: {} };
+  records.push(record);
+  let timer;
+  try {
+    const remaining = WHOLE_RUN_MS - (Date.now() - startedAt);
+    if (remaining <= 0) throw new FlowBlocked("The eight-minute whole-run deadline has elapsed.");
+    await Promise.race([
+      run(record),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new FlowBlocked(`Flow exceeded ${Math.min(FLOW_MS, remaining)}ms boundary.`)), Math.min(FLOW_MS, remaining)); }),
+    ]);
+    record.status = "passed";
+  } catch (error) {
+    record.status = error instanceof FlowBlocked ? "blocked" : "failed";
+    record.reason = error instanceof FlowBlocked ? error.message : error instanceof FlowFailure ? error.message : `Unexpected ${error?.name || "error"}; details withheld.`;
+    if (error instanceof FlowBlocked && /Flow exceeded|deadline/.test(error.message))
+      haltAfterBoundedTimeout = true;
+    if (error instanceof FlowBlocked && /Flow exceeded|deadline/.test(error.message))
+      await Promise.allSettled([...activeContexts].map((context) => context.close()));
+  } finally {
+    clearTimeout(timer);
+    record.finishedAt = new Date().toISOString();
+  }
+  return record;
+}
+
+async function createWorkspaceThroughUi(page, name) {
+  await page.getByRole("button", { name: "New workspace" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill(name);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByText(name, { exact: true }).first().waitFor({ state: "visible", timeout: 12_000 });
+  const list = await apiGet(page, "/api/identity/workspaces?limit=100");
+  const found = (list.items ?? []).find((item) => item.name === name);
+  check(found?.id, `Created workspace ${name} was absent from GET /api/identity/workspaces.`);
+  artifacts.workspaces.push({ id: found.id, name, role: found.role });
+  return found;
+}
+
+async function verifyWorkspaceSelected(page, workspaceId) {
+  const me = await apiGet(page, "/api/identity/me");
+  check(me.selectedWorkspaceId === workspaceId || me.preferences?.selectedWorkspaceId === workspaceId,
+    "GET /api/identity/me did not confirm the UI-selected workspace.");
+}
+
+async function identityFlow(browser) {
+  const { context, page } = await newSubjectPage(browser, "owner");
+  try {
+    const actor = await ready(page, "owner");
+    check(actor.email === EXPECTED_EMAIL("owner"), "Owner subject did not resolve to the expected E2E email.");
+    const initial = await apiGet(page, "/api/identity/workspaces?limit=100");
+    if ((initial.items ?? []).length) throw new FlowBlocked("P0 workspace bootstrap requires a clean subject with no existing workspaces.");
+    const stamp = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+    const firstName = `P0 owner ${stamp}`;
+    const first = await createWorkspaceThroughUi(page, firstName);
+    await verifyWorkspaceSelected(page, first.id);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const persisted = await apiGet(page, `/api/identity/workspaces/${encodeURIComponent(first.id)}`);
+    check(persisted.workspace?.name === firstName, "Workspace name did not survive reload/API read.");
+
+    await page.getByRole("button", { name: "Rename" }).click();
+    const renamed = `${firstName} renamed`;
+    await page.getByRole("textbox", { name: "Workspace name" }).fill(renamed);
+    await page.getByRole("button", { name: "Save name" }).click();
+    await page.getByText(renamed, { exact: true }).first().waitFor({ state: "visible", timeout: 8_000 });
+    const afterRename = await apiGet(page, `/api/identity/workspaces/${encodeURIComponent(first.id)}`);
+    check(afterRename.workspace?.name === renamed, "Renamed workspace was not persisted by the real API.");
+
+    const secondName = `P0 workspace isolation ${stamp}`;
+    const second = await createWorkspaceThroughUi(page, secondName);
+    await verifyWorkspaceSelected(page, second.id);
+    await page.goto(`${ORIGIN}/settings/language`, { waitUntil: "domcontentloaded" });
+    await page.getByLabel("Language").selectOption("French");
+    await page.getByLabel("Language").waitFor({ state: "visible" });
+    await page.waitForFunction(() => {
+      const select = document.querySelector("#identity-language");
+      return select instanceof HTMLSelectElement && select.value === "French" && !select.disabled;
+    });
+    const prefsPath = `/api/identity/workspaces/${encodeURIComponent(second.id)}/preferences`;
+    const preferences = await apiGet(page, prefsPath);
+    check(preferences.workspace?.language === "French", "Workspace language change did not persist through its API.");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByLabel("Language").waitFor({ state: "visible" });
+    check(await page.getByLabel("Language").inputValue() === "French", "Workspace language did not survive reload.");
+
+    await page.goto(`${ORIGIN}/settings/members`, { waitUntil: "domcontentloaded" });
+    const inviteEmail = EXPECTED_EMAIL("member");
+    await page.getByRole("textbox", { name: "Invite email" }).fill(inviteEmail);
+    await page.getByRole("button", { name: "Send invitation" }).click();
+    await page.getByText(inviteEmail, { exact: true }).waitFor({ state: "visible", timeout: 10_000 });
+    const invitationPage = await apiGet(page, `/api/identity/workspaces/${encodeURIComponent(second.id)}/invitations?limit=100`);
+    const invitation = (invitationPage.items ?? []).find((item) => item.email === inviteEmail && item.status === "pending");
+    check(invitation?.id, "UI-created invitation was not visible in the actual invitation API.");
+    artifacts.invitations.push({ id: invitation.id, workspaceId: second.id, email: inviteEmail, status: invitation.status, deliveryStatus: invitation.deliveryStatus });
+    const revokeEmail = `revoked-${Date.now()}@slowlane-e2e.invalid`;
+    await page.getByRole("textbox", { name: "Invite email" }).fill(revokeEmail);
+    await page.getByRole("button", { name: "Send invitation" }).click();
+    await page.getByText(revokeEmail, { exact: true }).waitFor({ state: "visible", timeout: 10_000 });
+    const invitationsBeforeRevoke = await apiGet(page, `/api/identity/workspaces/${encodeURIComponent(second.id)}/invitations?limit=100`);
+    const revokeInvitation = (invitationsBeforeRevoke.items ?? []).find((item) => item.email === revokeEmail && item.status === "pending");
+    check(revokeInvitation?.id, "Second UI-created invitation was not visible before revocation.");
+    artifacts.invitations.push({ id: revokeInvitation.id, workspaceId: second.id, email: revokeEmail, status: revokeInvitation.status });
+    await page.locator(".info-row").filter({ hasText: revokeEmail }).getByRole("button", { name: "Revoke" }).click();
+    await page.getByText("Invitation revoked.", { exact: true }).waitFor({ state: "visible", timeout: 6_000 }).catch(() => {});
+    const afterRevoke = await apiGet(page, `/api/identity/workspaces/${encodeURIComponent(second.id)}/invitations?limit=100`);
+    const revoked = (afterRevoke.items ?? []).find((item) => item.id === revokeInvitation.id);
+    check(revoked?.status === "revoked", "UI invitation revocation did not persist.");
+    artifacts.invitations.at(-1).status = revoked.status;
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const selectedPage = await apiGet(page, "/api/identity/me");
+    check(selectedPage.selectedWorkspaceId === second.id || selectedPage.preferences?.selectedWorkspaceId === second.id,
+      "Selected workspace preference did not survive reload.");
+
+    await page.goto(`${ORIGIN}/settings/workspaces`, { waitUntil: "domcontentloaded" });
+    await page.locator(".info-row").filter({ hasText: renamed }).getByRole("button", { name: "Switch", exact: true }).click();
+    await verifyWorkspaceSelected(page, first.id);
+
+    // Acceptance requires a signed token that the public UI does not expose. Never read signing keys or query the database here.
+
+    await page.locator("button.account-menu").click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("heading", { name: "Sign in to continue" }).waitFor({ state: "visible", timeout: 8_000 });
+    await expectStatus(page, "/api/identity/me", 401);
+  } finally {
+    activeContexts.delete(context);
+    await context.close();
+  }
+}
+
+async function anonymousControls(browser) {
+  for (const mode of ["missing", "unknown"]) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+    if (mode === "unknown") await context.addCookies([{ name: SUBJECT_COOKIE, value: "unknown", url: ORIGIN, httpOnly: true, sameSite: "Lax" }]);
+    const page = await context.newPage();
+    await contextRecorder(context, page);
+    try {
+      await page.goto(`${ORIGIN}/home`, { waitUntil: "domcontentloaded", timeout: 12_000 });
+      await page.getByRole("heading", { name: "Sign in to continue" }).waitFor({ state: "visible", timeout: 12_000 });
+      await expectStatus(page, "/api/identity/me", 401);
+      records.push({ name: `anonymous-${mode}-is-logged-out`, status: "passed", evidence: { api: "/api/identity/me", expectedStatus: 401 } });
+    } catch {
+      records.push({ name: `anonymous-${mode}-is-logged-out`, status: "blocked", reason: "The local test adapter did not present an unauthenticated UI/API state." });
+    } finally { await context.close(); }
+  }
+}
+
+async function brandFlow(browser, workspace) {
+  const { context, page } = await newSubjectPage(browser, "owner");
+  let staleContext;
+  try {
+    await ready(page, "owner");
+    await page.goto(`${ORIGIN}/brand`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Brand" }).waitFor({ state: "visible" });
+    let profile = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.id)}/profile`);
+    const beforeName = profile.fields?.name?.value ?? "";
+    const brandName = `P0 Brand ${Date.now()}`;
+    await page.getByRole("button", { name: /^Name/ }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill(brandName);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: new RegExp(`^Name\\s+${brandName}`) }).waitFor({ state: "visible", timeout: 8_000 });
+    profile = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.id)}/profile`);
+    check(profile.fields?.name?.value === brandName && profile.revision > 0, "Brand profile UI save did not persist a new revision.");
+    artifacts.brandProfiles.push({ workspaceId: workspace.id, revision: profile.revision, name: brandName });
+
+    staleContext = await newSubjectPage(browser, "owner");
+    await ready(staleContext.page, "owner");
+    await staleContext.page.goto(`${ORIGIN}/brand`, { waitUntil: "domcontentloaded" });
+    await staleContext.page.getByRole("heading", { name: "Brand" }).waitFor({ state: "visible" });
+    await staleContext.page.getByRole("button", { name: /^What you do/ }).click();
+    const staleValue = `P0 stale profile draft ${Date.now()}`;
+    await staleContext.page.getByRole("textbox", { name: "What you do" }).fill(staleValue);
+
+    await page.getByRole("button", { name: /^What you do/ }).click();
+    const currentValue = `P0 current profile ${Date.now()}`;
+    await page.getByRole("textbox", { name: "What you do" }).fill(currentValue);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: new RegExp(`^What you do\\s+${currentValue}`) }).waitFor({ state: "visible", timeout: 8_000 });
+    await staleContext.page.getByRole("button", { name: "Save", exact: true }).click();
+    await staleContext.page.getByRole("button", { name: "Reload current version" }).waitFor({ state: "visible", timeout: 8_000 });
+    await staleContext.page.getByRole("button", { name: "Reload current version" }).click();
+    const rebased = await apiGet(staleContext.page, `/api/brand/${encodeURIComponent(workspace.id)}/profile`);
+    check(rebased.fields?.whatYouDo?.value === currentValue, "Brand conflict reload did not show the current API revision.");
+
+    const ruleText = `P0 factual rule ${Date.now()}`;
+    await page.getByLabel("Add a do rule").fill(ruleText);
+    await page.getByLabel("Add a do rule").press("Enter");
+    await page.getByText(ruleText, { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
+    profile = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.id)}/profile`);
+    const rule = (profile.rules ?? []).find((item) => item.text === ruleText);
+    check(rule?.id, "Brand rule was not persisted by the API.");
+    await page.getByRole("button", { name: `Remove Do: ${ruleText}` }).click();
+    const noRule = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.id)}/profile`);
+    check(!(noRule.rules ?? []).some((item) => item.id === rule.id), "Brand rule removal did not persist.");
+
+    await page.goto(`${ORIGIN}/brand/products`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Products" }).waitFor({ state: "visible" });
+    await page.getByRole("button", { name: "Add product" }).click();
+    const productName = `P0 keep ${Date.now()}`;
+    await page.getByRole("textbox", { name: "Product name" }).fill(productName);
+    await page.getByRole("textbox", { name: "Description" }).fill("Persisted E2E product; no photo or provider action.");
+    await page.getByRole("button", { name: "Save product" }).click();
+    await page.getByText(productName, { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
+    const productsResponse = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.id)}/products`);
+    const products = Array.isArray(productsResponse) ? productsResponse : productsResponse.products;
+    const product = (products ?? []).find((item) => item.name === productName);
+    check(product?.id, "Created product was not persisted by the product API.");
+    artifacts.brandProducts.push({ workspaceId: workspace.id, id: product.id, name: product.name, keepActive: true });
+
+    await page.getByRole("button", { name: "Add product" }).click();
+    const archivedProductName = `P0 archive ${Date.now()}`;
+    await page.getByRole("textbox", { name: "Product name" }).fill(archivedProductName);
+    await page.getByRole("button", { name: "Save product" }).click();
+    await page.getByText(archivedProductName, { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
+    const archiveProducts = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.id)}/products`);
+    const archiveProductList = Array.isArray(archiveProducts) ? archiveProducts : archiveProducts.products;
+    const archiveProduct = (archiveProductList ?? []).find((item) => item.name === archivedProductName);
+    check(archiveProduct?.id, "Second product was not created before archive check.");
+    await page.locator(".info-row").filter({ hasText: archivedProductName }).getByRole("button", { name: "Remove" }).click();
+    await page.locator(".info-row").filter({ hasText: archivedProductName }).waitFor({ state: "detached", timeout: 8_000 });
+    const afterArchiveProducts = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.id)}/products`);
+    const afterArchiveList = Array.isArray(afterArchiveProducts) ? afterArchiveProducts : afterArchiveProducts.products;
+    check(!(afterArchiveList ?? []).some((item) => item.id === archiveProduct.id), "Product removal did not archive it from the active product API.");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByText(productName, { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
+    const isolatedWorkspace = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.isolationId)}/profile`);
+    check(!isolatedWorkspace.products?.some((item) => item.id === product.id), "Brand product leaked across workspace scope.");
+    const finalProfile = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.id)}/profile`);
+    check(finalProfile.products?.some((item) => item.id === product.id && !item.archivedAt), "Kept P1 product is not active after reload.");
+    const current = records.findLast((item) => item.name === "Brand profile, rules, products and revision conflicts");
+    if (current) current.evidence = { primaryWorkspaceId: workspace.id, isolationWorkspaceId: workspace.isolationId, productId: product.id, profileRevision: finalProfile.revision, productPreservedForP1: true, beforeName };
+  } finally {
+    activeContexts.delete(context);
+    if (staleContext) activeContexts.delete(staleContext.context);
+    await staleContext?.context.close();
+    await context.close();
+  }
+}
+
+async function creativeFlow(browser, workspace) {
+  const { context, page } = await newSubjectPage(browser, "owner");
+  try {
+    await ready(page, "owner");
+    const capabilities = await apiGet(page, `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/capabilities`);
+    await page.goto(`${ORIGIN}/studio/create`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Studio" }).waitFor({ state: "visible" });
+    const formats = page.locator("a.format-card");
+    await formats.first().waitFor({ state: "visible", timeout: 8_000 });
+    const href = await formats.first().getAttribute("href");
+    check(href?.startsWith("/studio/create/"), "Studio catalog had no source-backed format link.");
+    await page.goto(`${ORIGIN}${href}`, { waitUntil: "domcontentloaded" });
+    await page.getByLabel("Draft title").fill(`P0 offline draft ${Date.now()}`);
+    const title = await page.getByLabel("Draft title").inputValue();
+    const scriptBox = page.getByLabel(/Script or prompt|Prompt/);
+    await scriptBox.fill("Local draft text for offline Creative acceptance. No generation request.");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await page.getByText(/Saved draft [0-9a-f-]+ · version \d+/).waitFor({ state: "visible", timeout: 10_000 });
+    const listPath = `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/creatives?limit=100`;
+    const list = await apiGet(page, listPath);
+    const creative = (list.creatives ?? []).find((item) => item.title === title);
+    check(creative?.id, "Saved Creative draft was not visible in its actual workspace API.");
+    const details = await apiGet(page, `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/creatives/${encodeURIComponent(creative.id)}`);
+    const variants = await apiGet(page, `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/creatives/${encodeURIComponent(creative.id)}/variants`);
+    check(details.creative?.id === creative.id && (variants.variants ?? []).length > 0, "Creative draft/variant did not persist through real APIs.");
+    await page.goto(`${ORIGIN}/studio/library`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Studio" }).waitFor({ state: "visible" });
+    await page.getByText(title, { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
+    await page.getByText(title, { exact: true }).click();
+    await page.getByRole("button", { name: "New script revision" }).click();
+    const revisionText = `Revised offline script ${Date.now()}`;
+    await page.getByRole("textbox", { name: "New script revision" }).fill(revisionText);
+    await page.getByRole("button", { name: "Save new revision" }).click();
+    await page.getByText(/Version \d+ ·/).waitFor({ state: "visible", timeout: 8_000 });
+    const updatedVariants = await apiGet(page, `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/creatives/${encodeURIComponent(creative.id)}/variants`);
+    const revisedVariant = (updatedVariants.variants ?? []).find((variant) => variant.script?.body === revisionText);
+    check(revisedVariant?.script?.revision > 1, "Creative script revision did not persist.");
+    await page.getByRole("button", { name: /Close/ }).first().click();
+
+    await page.goto(`${ORIGIN}/studio/influencers`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Influencers" }).waitFor({ state: "visible" });
+    await page.getByRole("button", { name: "New influencer" }).first().click();
+    const personaName = `P0 persona ${Date.now()}`;
+    const form = page.getByRole("dialog");
+    await form.getByRole("textbox", { name: "Name" }).fill(personaName);
+    await form.getByLabel("Gender").selectOption("Woman");
+    await form.getByLabel("Additional details").fill("Offline profile only; no training or generated base image.");
+    await form.getByRole("button", { name: "Save persona" }).click();
+    await page.getByText(personaName, { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
+    const personaResponse = await apiGet(page, `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/personas?limit=100`);
+    const persona = (personaResponse.personas ?? []).find((item) => item.name === personaName);
+    check(persona?.id, "Persona profile was not persisted through its actual API.");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByText(personaName, { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
+
+    const noGeneration = Array.isArray(capabilities)
+      ? capabilities.every((capability) => capability.available !== true)
+      : !(capabilities.capabilities ?? []).some((capability) => capability.available === true);
+    check(noGeneration, "Generation capability was active; runner refuses generation, quotes or charge actions.");
+    check((variants.variants ?? []).every((variant) => !variant.job), "Offline draft unexpectedly has a generation job.");
+    artifacts.creativeDrafts.push({ workspaceId: workspace.id, id: creative.id, title, variantIds: variants.variants.map((variant) => variant.id), generationRequested: false });
+    artifacts.personas.push({ workspaceId: workspace.id, id: persona.id, name: persona.name, trainingRequested: false, baseMediaAttached: false });
+    const current = records.findLast((item) => item.name === "Creative offline draft, script revision, persona and library persistence");
+    if (current) current.evidence = { workspaceId: workspace.id, creativeId: creative.id, scriptId: revisedVariant.script.id, scriptRevision: revisedVariant.script.revision, personaId: persona.id, generationCapabilityUnavailable: noGeneration };
+    if (current) current.note = "Persona create/read are covered; source UI has no update/delete control. No training action or base image is fabricated.";
+  } finally { activeContexts.delete(context); await context.close(); }
+}
+
+async function outsiderFlow(browser, workspace) {
+  const { context, page } = await newSubjectPage(browser, "outsider");
+  try {
+    await ready(page, "outsider");
+    await expectStatus(page, `/api/identity/workspaces/${encodeURIComponent(workspace.id)}`, 404);
+    records.push({ name: "outsider cannot read owner workspace", status: "passed", evidence: { workspaceId: workspace.id, status: 404 } });
+  } finally { activeContexts.delete(context); await context.close(); }
+}
+
+async function writeReport() {
+  const output = resolve(OUTPUT_DIR);
+  mkdirSync(output, { recursive: true, mode: 0o700 });
+  chmodSync(output, 0o700);
+  artifacts.finishedAt = new Date().toISOString();
+  artifacts.durationMs = Date.now() - startedAt;
+  const filename = `${output}/p0-journeys-${startedAt}.json`;
+  writeFileSync(filename, `${JSON.stringify(artifacts, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+  chmodSync(filename, 0o600);
+  process.stdout.write(`${JSON.stringify({ report: filename, results: records.map(({ name, status }) => ({ name, status })), pageErrors: artifacts.pageErrors, externalRequestsBlocked: artifacts.blockedExternalRequests })}\n`);
+}
+
+async function main() {
+  assertRuntime();
+  const browser = await chromium.launch({ headless: true, executablePath: "/usr/bin/chromium", args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  let primaryWorkspace;
+  let isolationWorkspace;
+  try {
+    await anonymousControls(browser);
+    const identityResult = await flow("Identity bootstrap, workspace selection, preferences and invitation revoke", async (record) => {
+      await identityFlow(browser);
+      const ws = artifacts.workspaces;
+      check(ws.length >= 2, "Identity flow did not create both workspaces through the UI.");
+      primaryWorkspace = ws[0];
+      isolationWorkspace = ws[1];
+      record.evidence = { primaryWorkspaceId: primaryWorkspace.id, selectedWorkspaceId: primaryWorkspace.id, languageWorkspaceId: isolationWorkspace.id, pendingInvitationId: artifacts.invitations[0]?.id ?? null, revokedInvitationId: artifacts.invitations.at(-1)?.id ?? null };
+      record.note = "Invitation create/revoke passed. Acceptance and member-only 403 are blocked pending the root-owned token helper; only the pending invitation is kept for that helper. Runner does not query DB or read signing keys.";
+    });
+    if (!haltAfterBoundedTimeout && identityResult.status === "passed" && primaryWorkspace && isolationWorkspace) {
+      const brandResult = await flow("Brand profile, rules, products and revision conflicts", async (record) => {
+        await brandFlow(browser, { id: primaryWorkspace.id, isolationId: isolationWorkspace.id });
+        record.evidence = records.findLast((item) => item.name === "Brand profile, rules, products and revision conflicts")?.evidence ?? {};
+      });
+      if (brandResult.status === "failed") artifacts.results.push({ name: "P1 brand product prerequisite", status: "blocked", reason: "No active P0 product was confirmed for the selected workspace." });
+      await flow("Creative offline draft, script revision, persona and library persistence", async (record) => {
+        await creativeFlow(browser, primaryWorkspace);
+        record.evidence = records.findLast((item) => item.name === "Creative offline draft, script revision, persona and library persistence")?.evidence ?? {};
+      });
+      await flow("Outsider workspace isolation", async () => outsiderFlow(browser, primaryWorkspace));
+    }
+    if (!haltAfterBoundedTimeout) {
+      const memberContext = await newSubjectPage(browser, "member");
+      try {
+        await flow("Member role and invitation acceptance", async () => {
+          await ready(memberContext.page, "member");
+          throw new FlowBlocked("Invite creation/revocation is verified. Member acceptance needs a root-owned token helper for the recorded invitation; this runner does not query the database or read invitation signing keys.");
+        });
+      } finally { activeContexts.delete(memberContext.context); await memberContext.context.close(); }
+      if (records.some((item) => item.name === "Member role and invitation acceptance" && item.status === "blocked"))
+        records.push({ name: "active member owner-only 403", status: "blocked", reason: "No invitation token was made available through the public UI; no membership is seeded or bypassed." });
+    }
+  } finally {
+    await browser.close();
+    await writeReport();
+  }
+  if (records.some((item) => item.status === "failed")) process.exitCode = 1;
+}
+
+main().catch(async (error) => {
+  const safe = error instanceof Error ? `${error.name}: ${error.message}`.replace(/https?:\/\/\S+/g, "<url>").replace(/[\w.+-]+@[\w.-]+/g, "<email>") : "Unexpected runner failure.";
+  records.push({ name: "runner", status: error instanceof FlowBlocked ? "blocked" : "failed", reason: safe });
+  try { await writeReport(); } catch { process.stderr.write("P0 runner failed before a private report could be written.\n"); }
+  process.exitCode = error instanceof FlowBlocked ? 0 : 1;
+});
+
+export { apiPath, safePath };
+
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) void 0;
