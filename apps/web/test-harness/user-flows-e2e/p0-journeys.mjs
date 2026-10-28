@@ -9,6 +9,11 @@ const { chromium } = requirePlaywright("playwright");
 const ORIGIN = "http://127.0.0.1:3210";
 const OUTPUT_DIR = process.env.SLOWLANE_USER_FLOWS_OUTPUT_DIR;
 const WHOLE_RUN_MS = 8 * 60_000;
+const CLEANUP_RESERVE_MS = 20_000;
+const SETTLE_RESERVE_MS = 5_000;
+const WORK_RUN_MS = WHOLE_RUN_MS - CLEANUP_RESERVE_MS;
+const CONTEXT_CLOSE_MS = 5_000;
+const BROWSER_CLOSE_MS = 10_000;
 const FLOW_MS = 45_000;
 const SUBJECT_COOKIE = "sl_user_flows_subject";
 const EXPECTED_EMAIL = (subject) => `${subject}@slowlane-e2e.invalid`;
@@ -16,6 +21,8 @@ const startedAt = Date.now();
 const records = [];
 const activeContexts = new Set();
 let haltAfterBoundedTimeout = false;
+const originalTasks = [];
+const contextClosePromises = new WeakMap();
 const artifacts = {
   format: "slowlane-p0-user-flows-v1",
   origin: ORIGIN,
@@ -32,14 +39,50 @@ const artifacts = {
   pageErrors: 0,
   blockedExternalRequests: 0,
   shutdown: [],
+  holds: [],
 };
 
 class FlowBlocked extends Error {}
 class FlowFailure extends Error {}
 
-async function boundedShutdown(kind, action) {
+function retainOriginal(label, promise) {
+  const task = { label, state: "pending", promise };
+  originalTasks.push(task);
+  promise.then(
+    () => { task.state = "fulfilled"; },
+    () => { task.state = "rejected"; },
+  );
+  return task;
+}
+
+function hold(reason, evidence = {}) {
+  haltAfterBoundedTimeout = true;
+  artifacts.holds.push({ reason, ...evidence });
+  records.push({ name: "lifecycle cleanup", status: "hold", reason });
+}
+
+async function settleOriginalsBeforeReport() {
+  const pending = originalTasks.filter((task) => task.state === "pending");
+  if (!pending.length) return true;
   const remaining = Math.max(1, WHOLE_RUN_MS - (Date.now() - startedAt));
+  let timer;
+  const outcome = await Promise.race([
+    Promise.allSettled(pending.map((task) => task.promise)).then(() => "settled"),
+    new Promise((resolve) => { timer = setTimeout(() => resolve("timeout"), remaining); }),
+  ]);
+  clearTimeout(timer);
+  if (outcome !== "settled") {
+    const unsettled = originalTasks.filter((task) => task.state === "pending");
+    hold("Original flow or browser cleanup work remained unsettled at the overall deadline.", { unsettled: unsettled.map(({ label }) => label) });
+    return false;
+  }
+  return true;
+}
+
+async function boundedShutdown(kind, action, maxWaitMs) {
+  const remaining = Math.max(1, Math.min(maxWaitMs, WHOLE_RUN_MS - (Date.now() - startedAt) - SETTLE_RESERVE_MS));
   const original = Promise.resolve().then(action);
+  retainOriginal(`${kind}:original`, original);
   let timer;
   const outcome = await Promise.race([
     original.then(() => "settled", () => "rejected"),
@@ -48,28 +91,45 @@ async function boundedShutdown(kind, action) {
   clearTimeout(timer);
   artifacts.shutdown.push({ kind, outcome });
   original.catch(() => {});
+  if (outcome !== "settled") hold(`Original ${kind} shutdown did not receive a successful settlement.`, { kind, outcome });
   return outcome === "settled";
 }
 
 async function closeContext(context) {
-  const closed = await boundedShutdown("browser-context", () => context.close());
+  const prior = contextClosePromises.get(context);
+  if (prior) return prior;
+  const close = boundedShutdown("browser-context", () => context.close(), CONTEXT_CLOSE_MS);
+  contextClosePromises.set(context, close);
+  const closed = await close;
   if (closed) activeContexts.delete(context);
   return closed;
 }
 
+async function newRegisteredContext(browser, options) {
+  if (haltAfterBoundedTimeout) throw new FlowBlocked("Runner HOLD latched before browser context creation.");
+  const context = await browser.newContext(options);
+  activeContexts.add(context);
+  if (haltAfterBoundedTimeout) {
+    await closeContext(context);
+    throw new FlowBlocked("Runner HOLD latched while browser context creation was pending.");
+  }
+  return context;
+}
+
 async function launchBrowserBounded() {
-  const remaining = WHOLE_RUN_MS - (Date.now() - startedAt);
+  const remaining = WORK_RUN_MS - (Date.now() - startedAt);
   if (remaining <= 0) throw new FlowBlocked("The eight-minute whole-run deadline elapsed before Chromium launch.");
   const launch = chromium.launch({ headless: true, executablePath: "/usr/bin/chromium", args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  retainOriginal("chromium.launch", launch);
   let timer;
   let timedOut = false;
   launch.then((browser) => {
-    if (timedOut) void boundedShutdown("late-browser-launch", () => browser.close());
+    if (timedOut) void boundedShutdown("late-browser-launch", () => browser.close(), BROWSER_CLOSE_MS);
   }).catch(() => {});
   try {
     return await Promise.race([
       launch,
-      new Promise((_, reject) => { timer = setTimeout(() => { timedOut = true; reject(new FlowBlocked("Chromium launch exceeded the eight-minute whole-run deadline.")); }, remaining); }),
+      new Promise((_, reject) => { timer = setTimeout(() => { timedOut = true; hold("Chromium launch remained unsettled at the work deadline."); reject(new FlowBlocked("Chromium launch exceeded the eight-minute whole-run deadline.")); }, remaining); }),
     ]);
   } finally { clearTimeout(timer); }
 }
@@ -151,12 +211,15 @@ function contextRecorder(context, page) {
 }
 
 async function newSubjectPage(browser, subject) {
-  const context = await browser.newContext({
+  const context = await newRegisteredContext(browser, {
     viewport: { width: 1440, height: 1000 },
     acceptDownloads: false,
     serviceWorkers: "block",
   });
-  activeContexts.add(context);
+  if (haltAfterBoundedTimeout) {
+    await closeContext(context);
+    throw new FlowBlocked("Runner HOLD latched before browser context setup completed.");
+  }
   await context.addCookies([{
     name: SUBJECT_COOKIE,
     value: subject,
@@ -164,7 +227,15 @@ async function newSubjectPage(browser, subject) {
     httpOnly: false,
     sameSite: "Lax",
   }]);
+  if (haltAfterBoundedTimeout) {
+    await closeContext(context);
+    throw new FlowBlocked("Runner HOLD latched while configuring the browser context.");
+  }
   const page = await context.newPage();
+  if (haltAfterBoundedTimeout) {
+    await closeContext(context);
+    throw new FlowBlocked("Runner HOLD latched before the page could be used.");
+  }
   await contextRecorder(context, page);
   return { context, page };
 }
@@ -173,13 +244,14 @@ async function ready(page, expectedSubject) {
   await page.goto(`${ORIGIN}/settings/workspaces`, { waitUntil: "domcontentloaded", timeout: 12_000 });
   await page.locator("main").waitFor({ state: "visible", timeout: 10_000 });
   const signIn = page.getByRole("heading", { name: "Sign in to continue" });
-  if (await signIn.count()) throw new FlowBlocked(`Synthetic ${expectedSubject} cookie was not accepted by the local test auth adapter.`);
-  const signedOut = await page.getByRole("link", { name: "Sign in" }).count().catch(() => 0);
-  if (signedOut) throw new FlowBlocked(`Synthetic ${expectedSubject} cookie resolved to a signed-out UI.`);
-  await page.getByRole("heading", { name: "Your workspaces" }).waitFor({ state: "visible", timeout: 12_000 }).catch(async () => {
-    const signedInEmpty = await page.getByRole("heading", { name: "Create or join a workspace" }).count();
-    if (!signedInEmpty) throw new FlowBlocked(`Synthetic ${expectedSubject} session did not reach the Identity workspace UI.`);
-  });
+  const identityHeading = await Promise.any([
+    page.getByRole("heading", { name: "Your workspaces" }).waitFor({ state: "visible", timeout: 10_000 }).then(() => "workspaces"),
+    page.getByRole("heading", { name: "Create or join a workspace" }).waitFor({ state: "visible", timeout: 10_000 }).then(() => "empty"),
+  ]).catch(() => null);
+  if (!identityHeading) {
+    if (await signIn.count()) throw new FlowBlocked(`Synthetic ${expectedSubject} cookie was not accepted by the local test auth adapter.`);
+    throw new FlowBlocked(`Synthetic ${expectedSubject} session did not reach the Identity workspace UI.`);
+  }
   const me = await apiGet(page, "/api/identity/me");
   const actor = me?.actor ?? me?.user ?? null;
   check(actor && typeof actor.id === "string", `Synthetic ${expectedSubject} session has no API actor.`);
@@ -190,22 +262,32 @@ async function ready(page, expectedSubject) {
 
 async function flow(name, run) {
   const record = { name, status: "running", startedAt: new Date().toISOString(), evidence: {} };
+  if (haltAfterBoundedTimeout) {
+    record.status = "hold";
+    record.reason = "A prior lifecycle HOLD stopped this journey before it started.";
+    record.finishedAt = new Date().toISOString();
+    records.push(record);
+    return record;
+  }
   records.push(record);
   let timer;
   try {
-    const remaining = WHOLE_RUN_MS - (Date.now() - startedAt);
-    if (remaining <= 0) throw new FlowBlocked("The eight-minute whole-run deadline has elapsed.");
+    const remaining = WORK_RUN_MS - (Date.now() - startedAt);
+    if (remaining <= 0) throw new FlowBlocked("The eight-minute whole-run work deadline has elapsed.");
+    const original = retainOriginal(`flow:${name}`, Promise.resolve().then(() => run(record))).promise;
     await Promise.race([
-      run(record),
+      original,
       new Promise((_, reject) => { timer = setTimeout(() => reject(new FlowBlocked(`Flow exceeded ${Math.min(FLOW_MS, remaining)}ms boundary.`)), Math.min(FLOW_MS, remaining)); }),
     ]);
-    record.status = "passed";
+    record.status = haltAfterBoundedTimeout ? "hold" : "passed";
+    if (haltAfterBoundedTimeout) record.reason = "A lifecycle HOLD occurred before this flow completed.";
   } catch (error) {
-    record.status = error instanceof FlowBlocked ? "blocked" : "failed";
+    const deadlineHold = error instanceof FlowBlocked && /Flow exceeded|deadline/.test(error.message);
+    record.status = deadlineHold || haltAfterBoundedTimeout ? "hold" : error instanceof FlowBlocked ? "blocked" : "failed";
     record.reason = error instanceof FlowBlocked ? error.message : error instanceof FlowFailure ? error.message : `Unexpected ${error?.name || "error"}; details withheld.`;
-    if (error instanceof FlowBlocked && /Flow exceeded|deadline/.test(error.message))
+    if (deadlineHold)
       haltAfterBoundedTimeout = true;
-    if (error instanceof FlowBlocked && /Flow exceeded|deadline/.test(error.message))
+    if (deadlineHold)
       await Promise.all([...activeContexts].map((context) => closeContext(context)));
   } finally {
     clearTimeout(timer);
@@ -319,12 +401,13 @@ async function identityFlow(browser) {
 async function anonymousControls(browser) {
   for (const mode of ["missing", "unknown"]) {
     await flow(`anonymous-${mode}-is-logged-out`, async (record) => {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
-      activeContexts.add(context);
-      if (mode === "unknown") await context.addCookies([{ name: SUBJECT_COOKIE, value: "unknown", url: ORIGIN, httpOnly: false, sameSite: "Lax" }]);
-      const page = await context.newPage();
-      await contextRecorder(context, page);
+      const context = await newRegisteredContext(browser, { viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
       try {
+        if (mode === "unknown") await context.addCookies([{ name: SUBJECT_COOKIE, value: "unknown", url: ORIGIN, httpOnly: false, sameSite: "Lax" }]);
+        if (haltAfterBoundedTimeout) throw new FlowBlocked("Runner HOLD latched during anonymous cookie setup.");
+        const page = await context.newPage();
+        if (haltAfterBoundedTimeout) throw new FlowBlocked("Runner HOLD latched during anonymous page creation.");
+        await contextRecorder(context, page);
         await page.goto(`${ORIGIN}/home`, { waitUntil: "domcontentloaded", timeout: 12_000 });
         await page.getByRole("heading", { name: "Sign in to continue" }).waitFor({ state: "visible", timeout: 12_000 });
         await expectStatus(page, "/api/identity/me", 401);
@@ -518,7 +601,8 @@ async function outsiderFlow(browser, workspace) {
   try {
     await ready(page, "outsider");
     await expectStatus(page, `/api/identity/workspaces/${encodeURIComponent(workspace.id)}`, 404);
-    records.push({ name: "outsider cannot read owner workspace", status: "passed", evidence: { workspaceId: workspace.id, status: 404 } });
+    const current = records.findLast((item) => item.name === "Outsider workspace isolation");
+    if (current) current.evidence = { workspaceId: workspace.id, status: 404 };
   } finally { await closeContext(context); }
 }
 
@@ -566,29 +650,31 @@ async function main() {
         await flow("Outsider workspace isolation", async () => outsiderFlow(browser, primaryWorkspace));
     }
     if (!haltAfterBoundedTimeout) {
-      const memberContext = await newSubjectPage(browser, "member");
-      try {
-        await flow("Member role and invitation acceptance", async () => {
+      await flow("Member role and invitation acceptance", async () => {
+        const memberContext = await newSubjectPage(browser, "member");
+        try {
           await ready(memberContext.page, "member");
           throw new FlowBlocked("Invite creation/revocation is verified. Member acceptance needs a root-owned token helper for the recorded invitation; this runner does not query the database or read invitation signing keys.");
-        });
-      } finally { await closeContext(memberContext.context); }
+        } finally { await closeContext(memberContext.context); }
+      });
       if (records.some((item) => item.name === "Member role and invitation acceptance" && item.status === "blocked"))
         records.push({ name: "active member owner-only 403", status: "blocked", reason: "No invitation token was made available through the public UI; no membership is seeded or bypassed." });
     }
   } finally {
     await Promise.all([...activeContexts].map((context) => closeContext(context)));
-    await boundedShutdown("browser", () => browser.close());
+    await boundedShutdown("browser", () => browser.close(), BROWSER_CLOSE_MS);
+    await settleOriginalsBeforeReport();
     await writeReport();
   }
-  if (records.some((item) => item.status === "failed")) process.exitCode = 1;
+  if (records.some((item) => item.status === "failed" || item.status === "hold")) process.exitCode = 1;
 }
 
 main().catch(async (error) => {
   const safe = error instanceof Error ? `${error.name}: ${error.message}`.replace(/https?:\/\/\S+/g, "<url>").replace(/[\w.+-]+@[\w.-]+/g, "<email>") : "Unexpected runner failure.";
-  records.push({ name: "runner", status: error instanceof FlowBlocked ? "blocked" : "failed", reason: safe });
+  records.push({ name: "runner", status: haltAfterBoundedTimeout ? "hold" : error instanceof FlowBlocked ? "blocked" : "failed", reason: safe });
+  await settleOriginalsBeforeReport();
   try { await writeReport(); } catch { process.stderr.write("P0 runner failed before a private report could be written.\n"); }
-  process.exitCode = error instanceof FlowBlocked ? 0 : 1;
+  process.exitCode = haltAfterBoundedTimeout || !(error instanceof FlowBlocked) ? 1 : 0;
 });
 
 export { apiPath, safePath };
