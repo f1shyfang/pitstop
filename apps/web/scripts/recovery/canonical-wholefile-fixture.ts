@@ -1829,6 +1829,85 @@ function assertWholefileEmptyCoverage(input: {
     fail("installer ledger is present in a whole-file reference target");
 }
 
+type P2CensusRow = Record<string, unknown> & {
+  schema: unknown;
+  name: unknown;
+  kind: unknown;
+  ordinal: unknown;
+  column_name: unknown;
+};
+
+function assertP2OrdinaryTableCensus(
+  p2Rows: readonly P2CensusRow[],
+  ordinaryTables: readonly { schema: string; name: string }[],
+): void {
+  const p2OrdinaryTables = new Set<string>();
+  const p2OrdinaryColumns = new Set<string>();
+  for (const [index, row] of p2Rows.entries()) {
+    if (
+      typeof row.schema !== "string" ||
+      typeof row.name !== "string" ||
+      typeof row.kind !== "string"
+    )
+      fail(`P2 table census row ${index} has an invalid relation identity`);
+    if (row.kind !== "r" && row.kind !== "p") continue;
+    if (
+      typeof row.ordinal !== "number" ||
+      !Number.isSafeInteger(row.ordinal) ||
+      row.ordinal < 1 ||
+      typeof row.column_name !== "string"
+    )
+      fail(`P2 ordinary-table column row ${index} has an invalid identity`);
+    const relation = `${row.schema}.${row.name}`;
+    const column = `${relation}\u0000${row.ordinal}\u0000${row.column_name}`;
+    if (p2OrdinaryColumns.has(column))
+      fail(`P2 ordinary-table column census contains a duplicate: ${relation}`);
+    p2OrdinaryColumns.add(column);
+    p2OrdinaryTables.add(relation);
+  }
+  const applicationTableNames = new Set<string>();
+  for (const table of ordinaryTables) {
+    const relation = `${table.schema}.${table.name}`;
+    if (applicationTableNames.has(relation))
+      fail(`whole-table census contains a duplicate relation: ${relation}`);
+    applicationTableNames.add(relation);
+  }
+  if (
+    p2OrdinaryTables.size !== applicationTableNames.size ||
+    [...p2OrdinaryTables].some((relation) => !applicationTableNames.has(relation))
+  )
+    fail("ordinary relation identity coverage differs between whole-table and P2 inventories");
+}
+
+export function runWholefileP2CensusPureControl(
+  control: "cached-shape-match" | "missing-table" | "extra-table" | "duplicate-column",
+): Record<string, unknown> {
+  const cachedP2Rows: P2CensusRow[] = [
+    { schema: "public", name: "items", kind: "r", ordinal: 1, column_name: "id" },
+    { schema: "public", name: "items", kind: "r", ordinal: 2, column_name: "label" },
+    { schema: "public", name: "events", kind: "p", ordinal: 1, column_name: "id" },
+  ];
+  const ordinaryTables = [
+    { schema: "public", name: "items" },
+    { schema: "public", name: "events" },
+  ];
+  if (control === "missing-table") ordinaryTables.pop();
+  if (control === "extra-table")
+    cachedP2Rows.push({ schema: "public", name: "unexpected", kind: "r", ordinal: 1, column_name: "id" });
+  if (control === "duplicate-column") cachedP2Rows.push({ ...cachedP2Rows[0]! });
+  try {
+    assertP2OrdinaryTableCensus(cachedP2Rows, ordinaryTables);
+    return { control, hold: false, syntheticTestOnly: true };
+  } catch (error) {
+    return {
+      control,
+      hold: true,
+      reason: error instanceof Error ? error.message : "unknown failure",
+      syntheticTestOnly: true,
+    };
+  }
+}
+
 function quoteIdentifier(value: string): string {
   return `"${value.replaceAll('"', '""')}"`;
 }
@@ -1919,21 +1998,10 @@ async function captureWholefileSnapshot(input: {
       kind: row.kind as string,
     };
   });
-  const p2Tables = new Set(
-    catalog.sections.tablesAndColumns.map(
-      (row) => `${String(row.schema)}.${String(row.table_name)}`,
-    ),
+  assertP2OrdinaryTableCensus(
+    catalog.sections.tablesAndColumns as P2CensusRow[],
+    tables,
   );
-  const actualTableNames = new Set(
-    tables.map((row) => `${row.schema}.${row.name}`),
-  );
-  if (
-    p2Tables.size !== actualTableNames.size ||
-    [...p2Tables].some((key) => !actualTableNames.has(key))
-  )
-    fail(
-      "ordinary relation identity coverage differs between whole-table and P2 inventories",
-    );
   const rowCounts: WholefileSnapshot["rowCounts"] = [];
   for (const table of tables) {
     if (input.clock() >= input.deadlineAt)
