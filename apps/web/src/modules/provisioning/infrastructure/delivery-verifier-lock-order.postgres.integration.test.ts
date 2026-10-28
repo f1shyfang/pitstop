@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import net from "node:net";
 import { basename, dirname, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import ts from "typescript";
@@ -89,6 +90,33 @@ function requireSupplierLookupJob(
       "Claimed job was not the expected owner-scoped supplier lookup",
     );
   return job;
+}
+
+async function resolveInstalledDependencyManifest(
+  dependency: string,
+  parentManifestPath: string,
+): Promise<string> {
+  // Node treats bare built-in names (for example `punycode`) specially and
+  // returns null from resolve.paths(name). Appending the manifest subpath keeps
+  // package lookup in the parent's physical node_modules context.
+  const searchRoots = createRequire(parentManifestPath).resolve.paths(
+    `${dependency}/package.json`,
+  );
+  for (const root of searchRoots ?? []) {
+    const candidate = resolve(root, ...dependency.split("/"), "package.json");
+    try {
+      const manifestPath = realpathSync(candidate);
+      const manifest = JSON.parse(
+        await readFile(manifestPath, "utf8"),
+      ) as { name?: string; version?: string };
+      if (manifest.name === dependency && manifest.version) return manifestPath;
+    } catch {
+      /* Check the next physical Node resolution root. */
+    }
+  }
+  throw new Error(
+    `Required installed dependency manifest cannot be resolved from ${parentManifestPath}: ${dependency}`,
+  );
 }
 
 async function resolveLoadedSourceClosure(gitRoot: string): Promise<{
@@ -258,6 +286,48 @@ function guardLazyResult<T>(
 }
 
 describe("billing delivery native authority guard", () => {
+  it("resolves a required npm package that collides with a Node builtin", async () => {
+    const tr46ManifestPath = fileURLToPath(
+      new URL(
+        "../../../../../../node_modules/.pnpm/tr46@7.0.0/node_modules/tr46/package.json",
+        import.meta.url,
+      ),
+    );
+    const tr46Manifest = JSON.parse(
+      await readFile(tr46ManifestPath, "utf8"),
+    ) as {
+      name?: string;
+      version?: string;
+      dependencies?: Record<string, string>;
+    };
+    expect(tr46Manifest).toMatchObject({ name: "tr46", version: "7.0.0" });
+    expect(tr46Manifest.dependencies?.punycode).toBeDefined();
+    const parentRequire = createRequire(tr46ManifestPath);
+    expect(parentRequire.resolve.paths("punycode")).toBeNull();
+    expect(
+      parentRequire.resolve.paths("punycode/package.json")?.length,
+    ).toBeGreaterThan(0);
+
+    const manifestPath = await resolveInstalledDependencyManifest(
+      "punycode",
+      tr46ManifestPath,
+    );
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+      name?: string;
+      version?: string;
+    };
+    expect(manifest.name).toBe("punycode");
+    expect(manifest.version).toBe("2.3.1");
+    expect(manifestPath).toBe(
+      realpathSync(
+        new URL(
+          "../../../../../../node_modules/.pnpm/punycode@2.3.1/node_modules/punycode/package.json",
+          import.meta.url,
+        ),
+      ),
+    );
+  });
+
   it("rejects partial authority and keeps client and server addresses distinct", () => {
     expect(() =>
       parseNativeAuthority({
@@ -1200,30 +1270,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             `Unable to resolve installed package manifest: ${packageName}`,
           );
         };
-        const resolveDependencyManifest = async (
-          dependency: string,
-          parentManifestPath: string,
-        ) => {
-          const searchRoots = createRequire(parentManifestPath).resolve.paths(
-            dependency,
-          );
-          for (const root of searchRoots ?? []) {
-            const candidate = resolve(root, ...dependency.split("/"), "package.json");
-            try {
-              const manifestPath = realpathSync(candidate);
-              const manifest = JSON.parse(
-                await readFile(manifestPath, "utf8"),
-              ) as { name?: string; version?: string };
-              if (manifest.name === dependency && manifest.version)
-                return manifestPath;
-            } catch {
-              /* Check the next physical Node resolution root. */
-            }
-          }
-          throw new Error(
-            `Required installed dependency manifest cannot be resolved from ${parentManifestPath}: ${dependency}`,
-          );
-        };
         while (packageQueue.length) {
           const item = packageQueue.shift();
           if (!item) continue;
@@ -1252,7 +1298,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             try {
               packageQueue.push({
                 name: dependency,
-                resolvedFile: await resolveDependencyManifest(
+                resolvedFile: await resolveInstalledDependencyManifest(
                   dependency,
                   manifestPath,
                 ),
@@ -1275,7 +1321,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             try {
               packageQueue.push({
                 name: dependency,
-                resolvedFile: await resolveDependencyManifest(
+                resolvedFile: await resolveInstalledDependencyManifest(
                   dependency,
                   manifestPath,
                 ),
