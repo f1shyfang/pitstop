@@ -1359,6 +1359,22 @@ it("serializes fixture Date parameters exactly as the installed postgres-js time
   const timestamp = new Date("2026-10-28T13:20:30.123Z");
   expect(fixtureSqlParameter(timestamp)).toBe(types.date.serialize(timestamp));
   expect(fixtureSqlParameter("an existing text bind")).toBe("an existing text bind");
+
+  const sqlClient = postgres(CLIENT_URL, { max: 1 });
+  try {
+    const serializers = sqlClient.options.serializers as Record<string, (value: unknown) => unknown>;
+    const postgresJsTimestampSerializer = serializers["1184"];
+    expect(postgresJsTimestampSerializer(timestamp)).toBe(fixtureSqlParameter(timestamp));
+    drizzle(sqlClient);
+    const drizzleTimestampSerializer = serializers["1184"];
+    expect(drizzleTimestampSerializer).not.toBe(postgresJsTimestampSerializer);
+    expect(drizzleTimestampSerializer(timestamp)).toBe(timestamp);
+    // Drizzle intentionally installs identity serializers; raw fixture binds must
+    // therefore pass the already serialized value while AppDb binds retain Drizzle semantics.
+    expect(fixtureSqlParameter(timestamp)).not.toBe(drizzleTimestampSerializer(timestamp));
+  } finally {
+    await sqlClient.end({ timeout: 1 });
+  }
 });
 
 benchmarkCase("verifies complete local source, dependency, and tool pins without opening a socket", () => {
@@ -2041,7 +2057,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     await requireClient().unsafe("INSERT INTO creative_personas (workspace_id,created_by,name,attributes,base_media_id,base_media_version) VALUES ($1,$2,'Fixture persona','{}'::jsonb,$3,1)", [fixture.workspaceId, fixture.actorId, referenceId]);
     await requireClient().unsafe(`INSERT INTO creative_media_effects
       (workspace_id,media_id,actor_id,effect_kind,reservation_key,object_key,object_version,command_binding_sha256,outcome,recovery_lease_token,recovery_lease_until,recovery_fence)
-      VALUES ($1,$2,$3,'delete',$4,$5,'fixture-version',$6,'unknown',$7,$8,$9)`, [fixture.workspaceId, id, fixture.actorId, row.reservationKey, row.objectKey, "b".repeat(64), row.recoveryLeaseToken, row.recoveryLeaseUntil, row.recoveryFence]);
+      VALUES ($1,$2,$3,'delete',$4,$5,'fixture-version',$6,'unknown',$7,$8,$9)`, [fixture.workspaceId, id, fixture.actorId, row.reservationKey, row.objectKey, "b".repeat(64), row.recoveryLeaseToken, fixtureSqlParameter(row.recoveryLeaseUntil!), row.recoveryFence]);
     const foreignSetId = randomUUID();
     await requireClient().unsafe("INSERT INTO creative_sets (id,workspace_id,created_by,name,media_type) VALUES ($1,$2,$3,'Foreign C2 fixture set','image')", [foreignSetId, fixture.otherWorkspaceId, fixture.otherActorId]);
     await requireClient().unsafe("INSERT INTO creative_set_members (workspace_id,set_id,media_id,media_version,position) VALUES ($1,$2,$3,1,0)", [fixture.otherWorkspaceId, foreignSetId, foreignMediaId]);
