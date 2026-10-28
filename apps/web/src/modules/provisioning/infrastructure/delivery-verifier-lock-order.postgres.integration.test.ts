@@ -4741,6 +4741,160 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             'stripe',${cancellationSessionId},1,${`delivery:${cancellationPaymentId}`})
         `);
       });
+      type CancellationFixture = {
+        workspaceId: string;
+        creatorId: string;
+        orderId: string;
+        paymentId: string;
+        supplierId: string;
+        eventId: string;
+        unitId: string;
+        evidenceRef: string;
+        sessionId: string;
+        expiresAt: string;
+      };
+      const cancellationFixture: CancellationFixture = {
+        workspaceId: cancellationWorkspaceId,
+        creatorId: cancellationCreatorId,
+        orderId: cancellationOrderId,
+        paymentId: cancellationPaymentId,
+        supplierId: cancellationSupplierId,
+        eventId: cancellationEventId,
+        unitId: cancellationUnitId,
+        evidenceRef: cancellationEvidenceRef,
+        sessionId: cancellationSessionId,
+        expiresAt: cancellationExpiry,
+      };
+      const seedIndependentCancellationFixture = async (): Promise<CancellationFixture> => {
+        const target: CancellationFixture = {
+          workspaceId: randomUUID(),
+          creatorId: randomUUID(),
+          orderId: randomUUID(),
+          paymentId: randomUUID(),
+          supplierId: randomUUID(),
+          eventId: randomUUID(),
+          unitId: randomUUID(),
+          evidenceRef: `cancel-reservation-${randomUUID()}`,
+          sessionId: "",
+          expiresAt: new Date(Date.now() + 120_000).toISOString(),
+        };
+        target.sessionId = `cs_test_${target.paymentId.replaceAll("-", "")}`;
+        await applicationDb.getDb().transaction(async (tx) => {
+          await tx.insert(users).values({
+            id: target.creatorId,
+            email: `delivery-${target.creatorId}@example.invalid`,
+          });
+          await tx.insert(identityWorkspaces).values({
+            id: target.workspaceId,
+            name: "Delivery cancellation first integration",
+            ownerUserId: target.creatorId,
+          });
+          await tx.insert(identityMemberships).values({
+            workspaceId: target.workspaceId,
+            userId: target.creatorId,
+          });
+          await tx.insert(provisioningOrders).values({
+            id: target.orderId,
+            workspaceId: target.workspaceId,
+            creatorActorId: target.creatorId,
+            offerId: fixture.offerId,
+            offerVersion: 1,
+            quotePriceMinor: 1200,
+            currency: "USD",
+            quoteSnapshot: {
+              supplierId: "delivery-verifier-supplier",
+              platform: "tiktok",
+              priceMinor: 1200,
+              currency: "USD",
+              availabilityMode: "local",
+            },
+            billingAuthorizationRef: target.sessionId,
+            billingAuthorizationExpiresAt: new Date(target.expiresAt),
+            fulfillment: "pending",
+            payment: "pending",
+            recovery: "clear",
+            version: 1,
+          });
+          await tx.insert(provisioningOperations).values([
+            {
+              workspaceId: target.workspaceId,
+              orderId: target.orderId,
+              kind: "checkout",
+              operationId: target.paymentId,
+              generation: 1,
+              providerNamespace: "purchase-payment",
+              requestHash: `checkout-${target.orderId}`,
+              dispatchStatus: "queued",
+            },
+            {
+              workspaceId: target.workspaceId,
+              orderId: target.orderId,
+              kind: "submit",
+              operationId: target.supplierId,
+              generation: 1,
+              providerNamespace: "supplier",
+              requestHash: `supplier-${target.orderId}`,
+              dispatchStatus: "queued",
+            },
+          ]);
+          const [unit] = await tx
+            .insert(provisioningUnits)
+            .values({
+              id: target.unitId,
+              supplierId: "delivery-verifier-supplier",
+              externalUnitId: `reserved-${target.orderId}`,
+              offerId: fixture.offerId,
+              platform: "tiktok",
+              state: "reserved",
+              sourceEvidenceRef: target.evidenceRef,
+              originWorkspaceId: target.workspaceId,
+              originOrderId: target.orderId,
+            })
+            .returning();
+          if (!unit)
+            throw new Error("Independent cancellation Unit was not inserted");
+          await tx.insert(provisioningReservations).values({
+            workspaceId: target.workspaceId,
+            orderId: target.orderId,
+            unitId: unit.id,
+            expiresAt: new Date(Date.now() + 60_000),
+          });
+          await tx.insert(provisioningEvents).values({
+            id: target.eventId,
+            providerNamespace: "supplier",
+            eventId: `supplier-event-${target.supplierId}`,
+            payloadDigest: createHash("sha256")
+              .update(target.eventId)
+              .digest("hex"),
+            sanitizedPayload: {
+              status: "delivered",
+              evidenceRef: target.evidenceRef,
+              sourceVersion: "1",
+              unitId: unit.externalUnitId,
+              platform: "tiktok",
+            },
+            evidenceRef: target.evidenceRef,
+            authenticationMetadata: {
+              transport: "https",
+              authentication: "supplier_api_bearer",
+            },
+            operationId: target.supplierId,
+            sourceVersion: "1",
+            processingStatus: "processed",
+          });
+          await tx.execute(sql`
+            insert into billing_purchase_payments
+              (operation_id,workspace_id,initiator_user_id,order_id,amount_minor,
+               currency,state,authorized_minor,authorization_expires_at,
+               provider,provider_payment_id,evidence_version,checkout_intent_key)
+            values(${target.paymentId}::uuid,${target.workspaceId},
+              ${target.creatorId}::uuid,${target.orderId}::uuid,1200,
+              'USD','authorized',1200,${target.expiresAt},
+              'stripe',${target.sessionId},1,${`delivery:${target.paymentId}`})
+          `);
+        });
+        return target;
+      };
       const { createDrizzleProvisioningRepository } = await import(
         "./drizzle-provisioning-repository"
       );
@@ -4748,15 +4902,18 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         applicationDb.getDb() as never,
       );
         let cancellationWriterPid = 0;
-        const actualRequestCancellation = async (pauseAfterWrites?: {
-          ready: () => void;
-          gate: Promise<void>;
-        }) =>
+        const actualRequestCancellation = async (
+          target: CancellationFixture = cancellationFixture,
+          pauseAfterWrites?: {
+            ready: () => void;
+            gate: Promise<void>;
+          },
+        ) =>
           withServiceWorkspaceMutation(
         serviceCapabilityForCli("provisioning.jobs.run"),
         {
-          workspaceId: cancellationWorkspaceId,
-          initiatorUserId: cancellationCreatorId,
+          workspaceId: target.workspaceId,
+          initiatorUserId: target.creatorId,
         },
         "owner",
             async (tx, identity) => {
@@ -4768,10 +4925,10 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               role: identity.role,
             },
             operationId: randomUUID(),
-            orderId: cancellationOrderId,
+            orderId: target.orderId,
             expectedVersion: 1,
-                idempotencyKey: `cancel-${cancellationOrderId}-${randomUUID()}`,
-            requestHash: `cancel-hash-${cancellationOrderId}`,
+                idempotencyKey: `cancel-${target.orderId}-${randomUUID()}`,
+            requestHash: `cancel-hash-${target.orderId}`,
               });
               if (pauseAfterWrites) {
                 const identityRows = await tx.execute(
@@ -4889,20 +5046,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             );
         }
 
-        await observerDb`
-        update provisioning_orders set fulfillment_state='pending',cancel_requested_at=null,version=1
-        where id=${cancellationOrderId}::uuid and workspace_id=${cancellationWorkspaceId}::uuid
-      `;
-        await observerDb`
-        update provisioning_units set state='reserved',origin_workspace_id=${cancellationWorkspaceId}::uuid,
-          origin_order_id=${cancellationOrderId}::uuid,source_evidence_ref=${cancellationEvidenceRef}
-        where id=${cancellationUnitId}::uuid
-      `;
-        await observerDb`
-        update provisioning_reservations set released_at=null,release_evidence_ref=null,
-          expires_at=now()+interval '60 seconds'
-        where order_id=${cancellationOrderId}::uuid and unit_id=${cancellationUnitId}::uuid
-      `;
+        const cancellationFirstFixture =
+          await seedIndependentCancellationFixture();
         let signalCancellation!: () => void;
         let releaseCancellation!: () => void;
         const cancellationStaged = new Promise<void>((resolve) => {
@@ -4912,10 +5057,13 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           releaseCancellation = resolve;
         });
         barrierReleases.add(releaseCancellation);
-        const actualCancellationFirst = actualRequestCancellation({
-          ready: signalCancellation,
-          gate: cancellationGate,
-        }).then(
+        const actualCancellationFirst = actualRequestCancellation(
+          cancellationFirstFixture,
+          {
+            ready: signalCancellation,
+            gate: cancellationGate,
+          },
+        ).then(
           (result) => ({ result }),
           (error: unknown) => ({ error }),
         );
@@ -4933,11 +5081,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           .getDb()
           .transaction((tx) =>
             verifyProvisioningDeliveryOnAppTx(tx, {
-              operationId: cancellationPaymentId,
-              workspaceId: cancellationWorkspaceId,
-              orderId: cancellationOrderId,
-              initiatorUserId: cancellationCreatorId,
-              supplierEvidenceId: cancellationEventId,
+              operationId: cancellationFirstFixture.paymentId,
+              workspaceId: cancellationFirstFixture.workspaceId,
+              orderId: cancellationFirstFixture.orderId,
+              initiatorUserId: cancellationFirstFixture.creatorId,
+              supplierEvidenceId: cancellationFirstFixture.eventId,
           }),
           )
           .then(
@@ -4997,6 +5145,34 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               "actual cancellation verifier cleanup",
             );
         }
+      const [cancellationFirstState] = await observerDb<
+        {
+          fulfillment_state: string;
+          cancel_requested_at: Date | null;
+          reservation_released_at: Date | null;
+          release_evidence_ref: string | null;
+          unit_state: string;
+          unit_origin_order_id: string | null;
+        }[]
+      >`
+        select orders.fulfillment_state,orders.cancel_requested_at,
+          reservation.released_at as reservation_released_at,
+          reservation.release_evidence_ref,unit.state as unit_state,
+          unit.origin_order_id as unit_origin_order_id
+        from provisioning_orders orders
+        join provisioning_reservations reservation
+          on reservation.order_id=orders.id
+        join provisioning_units unit on unit.id=reservation.unit_id
+        where orders.id=${cancellationFirstFixture.orderId}::uuid
+      `;
+      expect(cancellationFirstState).toMatchObject({
+        fulfillment_state: "cancelled",
+        release_evidence_ref: "local_cancel_before_dispatch",
+        unit_state: "available",
+        unit_origin_order_id: null,
+      });
+      expect(cancellationFirstState?.cancel_requested_at).toBeTruthy();
+      expect(cancellationFirstState?.reservation_released_at).toBeTruthy();
       const cancellationState = await observerDb<
         {
           fulfillment_state: string;
