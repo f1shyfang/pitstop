@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { execFileSync } from "node:child_process";
-import { lstat, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { Socket } from "node:net";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -46,66 +46,14 @@ const CANONICAL_SQL = [
   "0011_provisioning.sql", "0012_billing_resource_allocation_workspace_id_unique.sql",
 ].map((name) => `apps/web/drizzle/${name}`);
 
-// This is the complete locally loaded application/config closure for this GET fixture.
-// The external grant must repeat the exact set and pin the raw bytes of every entry.
-const SOURCE_CLOSURE = [
-  "apps/web/src/app/api/publishing/workspaces/[workspaceId]/calendar/route.ts",
-  "apps/web/src/modules/publishing/presentation/handlers.ts",
-  "apps/web/src/modules/publishing/presentation/errors.ts",
-  "apps/web/src/modules/publishing/composition.ts",
-  "apps/web/src/modules/publishing/application/calendar.ts",
-  "apps/web/src/modules/publishing/contracts.ts",
-  "apps/web/src/modules/publishing/domain/errors.ts",
-  "apps/web/src/modules/publishing/domain/time.ts",
-  "apps/web/src/modules/publishing/infrastructure/repository.ts",
-  "apps/web/src/modules/publishing/infrastructure/schema.ts",
-  "apps/web/src/modules/publishing/infrastructure/audit.ts",
-  "apps/web/src/modules/publishing/infrastructure/secrets.ts",
-  "apps/web/src/modules/publishing/infrastructure/transport.ts",
-  "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts",
-  "apps/web/src/modules/publishing/infrastructure/providers/contracts.ts",
-  "apps/web/src/modules/publishing/infrastructure/providers/instagram.ts",
-  "apps/web/src/modules/publishing/infrastructure/providers/linkedin.ts",
-  "apps/web/src/modules/publishing/infrastructure/providers/tiktok.ts",
-  "apps/web/src/modules/publishing/infrastructure/providers/youtube.ts",
-  "apps/web/src/modules/publishing/domain/policy.ts",
-  "apps/web/src/modules/publishing/application/oauth-candidates.ts",
-  "apps/web/src/modules/publishing/application/oauth-maintenance.ts",
-  "apps/web/src/modules/publishing/application/oauth-connections.ts",
-  "apps/web/src/modules/publishing/application/ports.ts",
-  "apps/web/src/modules/identity/application/workspaces.ts",
-  "apps/web/src/lib/audit.ts",
-  "apps/web/src/modules/identity/domain/ids.ts",
-  "apps/web/src/modules/identity/domain/cursor.ts",
-  "apps/web/src/modules/identity/infrastructure/schema.ts",
-  "apps/web/src/modules/users/infrastructure/schema.ts",
-  "apps/web/src/lib/auth/actor.ts",
-  "apps/web/src/lib/auth/workspace.ts",
-  "apps/web/src/lib/api/contracts.ts",
-  "apps/web/src/lib/api/errors.ts",
-  "apps/web/src/lib/api/route.ts",
-  "apps/web/src/lib/api/validation.ts",
-  "apps/web/src/lib/db/index.ts",
-  "apps/web/src/lib/db/schema.ts",
-  "apps/web/src/test/server-only.ts",
-  "apps/web/src/modules/publishing/infrastructure/calendar-read.postgres.integration.test.ts",
-  "apps/web/vitest.config.ts",
-  "apps/web/next.config.ts",
-  "apps/web/tsconfig.json",
-  "apps/web/package.json",
-  "package.json",
-  "pnpm-workspace.yaml",
-  "pnpm-lock.yaml",
-  "packages/env/package.json",
-  "packages/env/src/server-env.ts",
-  "packages/env/src/index.ts",
-  "packages/env/tsconfig.json",
-  "apps/web/drizzle.config.ts",
-];
-
-const INHERITED_METADATA_INPUT_NAMES = [
-  "0000_create_users.sql", "0001_sudden_salo.sql", "0002_identity_foundation.sql", "0007_publishing.sql",
-];
+const INHERITED_METADATA_INPUTS = {
+  "apps/web/drizzle/meta/0000_snapshot.json": "1198d4ac892c648c4ce137060ce0c8908ec12b1fc9a6a1e1c497cc8d02c9b8eb",
+  "apps/web/drizzle/meta/0001_snapshot.json": "b9aab7062f6272c139da1affb126e9f0d3f24594bc762ccfc6a656877c2de602",
+  "apps/web/drizzle/meta/0002_snapshot.json": "ca6a8cd9f9d53f9ec3b3b1a7e419e9e2d3470bae8fcf78a8814827ce92216d8e",
+  "apps/web/drizzle/meta/_journal.json": "a497cd30c33f01914c9e5e87e483cb6e6833a0c0888012f2c7a7cf22d8d90a1b",
+} as const;
+const INHERITED_METADATA_PATHS = Object.keys(INHERITED_METADATA_INPUTS);
+const INHERITED_METADATA_HASHES = INHERITED_METADATA_PATHS.map((path) => INHERITED_METADATA_INPUTS[path as keyof typeof INHERITED_METADATA_INPUTS]);
 const FORBIDDEN_ENV = [
   "DATABASE_URL", "DATABASE_URL_UNPOOLED", "CLERK_SECRET_KEY", "CLERK_PUBLISHABLE_KEY",
   "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "META_APP_ID", "META_APP_SECRET", "META_GRAPH_VERSION",
@@ -133,7 +81,7 @@ type Authority = {
     tree: string;
     planSha256: string;
     fixtureSha256: string;
-    files: Record<string, string>;
+    files: string[];
     canonicalSql: Record<string, string>;
     inheritedMetadataInputs: Record<string, string>;
   };
@@ -289,12 +237,14 @@ function authorityFromEnvironment(env: Record<string, string | undefined>): { mo
   if (![issued, workEnd, cleanupEnd].every(Number.isFinite) || issued > now || workEnd <= now || workEnd - issued > ABSOLUTE_WORK_MS || cleanupEnd < workEnd || cleanupEnd - workEnd > SHARED_CLEANUP_MS) throw new Error("Root authority wall-clock window is invalid or expired.");
   const source = ownDataRecord(root.source, ["head", "tree", "planSha256", "fixtureSha256", "files", "canonicalSql", "inheritedMetadataInputs"], "Root authority source");
   if (!/^[0-9a-f]{40}$/.test(String(source.head)) || !/^[0-9a-f]{40}$/.test(String(source.tree)) || source.planSha256 !== PLAN_SHA256 || !/^[0-9a-f]{64}$/.test(String(source.fixtureSha256))) throw new Error("Root authority source identity is invalid.");
-  const files = ownDataRecord(source.files, SOURCE_CLOSURE, "Root source files");
-  for (const path of SOURCE_CLOSURE) if (!/^[0-9a-f]{64}$/.test(String(files[path]))) throw new Error(`Root source pin is invalid for ${path}.`);
+  const trackedPaths = trackedSourcePaths();
+  const files = validateSourceInventoryKeyset(source.files, trackedPaths);
+  const fixtureIndex = trackedPaths.indexOf(FIXTURE_PATH);
+  if (fixtureIndex < 0 || files[fixtureIndex] !== source.fixtureSha256) throw new Error("Fixture pin differs from its complete source-inventory entry.");
   const sql = ownDataRecord(source.canonicalSql, CANONICAL_SQL, "Canonical SQL pins");
   for (const path of CANONICAL_SQL) if (!/^[0-9a-f]{64}$/.test(String(sql[path]))) throw new Error(`Canonical SQL pin is invalid for ${path}.`);
-  const inherited = ownDataRecord(source.inheritedMetadataInputs, INHERITED_METADATA_INPUT_NAMES, "Inherited metadata input pins");
-  for (const name of INHERITED_METADATA_INPUT_NAMES) if (!/^[0-9a-f]{64}$/.test(String(inherited[name]))) throw new Error(`Inherited metadata input pin is invalid for ${name}.`);
+  const inherited = ownDataRecord(source.inheritedMetadataInputs, INHERITED_METADATA_PATHS, "Inherited metadata input pins");
+  for (const path of INHERITED_METADATA_PATHS) if (inherited[path] !== INHERITED_METADATA_INPUTS[path as keyof typeof INHERITED_METADATA_INPUTS]) throw new Error(`Inherited metadata input pin differs from the independent raw-byte expectation: ${path}.`);
   const tools = ownDataRecord(root.tools, ["node", "pnpm", "postgresJs", "drizzleOrm", "temporalPolyfill", "intlProfileSha256", "referents"], "Root tool pins");
   const node = ownDataRecord(tools.node, ["path", "version", "sha256"], "Root Node pin");
   const pnpm = ownDataRecord(tools.pnpm, ["path", "version", "sha256"], "Root pnpm pin");
@@ -362,6 +312,65 @@ function runBounded(executable: string, args: string[], timeout: number): string
   return output.trim();
 }
 
+function trackedSourcePaths(): string[] {
+  const output = execFileSync("git", ["ls-files", "-z"], {
+    cwd: REPO_ROOT,
+    env: cleanChildEnv(),
+    timeout: 2_000,
+    maxBuffer: 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (output.length === 0 || output[output.length - 1] !== 0) throw new Error("Git tracked-source inventory is empty or truncated.");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const paths = output.subarray(0, -1).toString("binary").split("\0").map((encoded) => decoder.decode(Buffer.from(encoded, "binary")));
+  if (paths.length < 1 || paths.length > 4_096 || new Set(paths).size !== paths.length) throw new Error("Git tracked-source inventory has an invalid bounded size or duplicate path.");
+  for (const path of paths) {
+    if (path.length > 4_096 || path.startsWith("/") || path.includes("\\") || path.split("/").some((part) => part === "" || part === "." || part === "..")) throw new Error("Git tracked-source inventory contains a non-canonical relative path.");
+  }
+  const canonicalPaths = canonicalTrackedPathOrder(paths);
+  if (paths.some((path, index) => path !== canonicalPaths[index])) throw new Error("Git tracked-source inventory order is not canonical UTF-8 bytewise order.");
+  return paths;
+}
+
+function canonicalTrackedPathOrder(paths: readonly string[]): string[] {
+  return [...paths].sort((left, right) => Buffer.compare(Buffer.from(left), Buffer.from(right)));
+}
+
+function validateSourceInventoryKeyset(value: unknown, trackedPaths: readonly string[]): string[] {
+  if (!Array.isArray(value) || value.length !== trackedPaths.length) throw new Error("Complete tracked source inventory has a missing or extra path entry.");
+  const inventory = value as unknown[];
+  for (let index = 0; index < trackedPaths.length; index += 1) {
+    if (!/^[0-9a-f]{64}$/.test(String(inventory[index]))) throw new Error(`Raw source hash is invalid for ${trackedPaths[index]}.`);
+  }
+  return inventory as string[];
+}
+
+async function verifySourceFileInventory(
+  expectedValue: unknown,
+  trackedPaths: readonly string[],
+  readBytes: (path: string) => Promise<Uint8Array>,
+): Promise<void> {
+  const expected = validateSourceInventoryKeyset(expectedValue, trackedPaths);
+  let totalBytes = 0;
+  for (let index = 0; index < trackedPaths.length; index += 1) {
+    const path = trackedPaths[index]!;
+    if (authority) assertWorkBudget();
+    const bytes = await readBytes(path);
+    totalBytes += bytes.byteLength;
+    if (totalBytes > 256 * 1024 * 1024) throw new Error("Tracked raw source inventory exceeded its aggregate byte budget.");
+    if (sha256(bytes) !== expected[index]) throw new Error(`Raw source bytes differ from root authority: ${path}`);
+  }
+}
+
+async function readTrackedSourceBytes(path: string): Promise<Uint8Array> {
+  const absolute = resolve(REPO_ROOT, path);
+  if (!absolute.startsWith(`${REPO_ROOT}/`)) throw new Error("Tracked source path escaped the repository root.");
+  const info = await lstat(absolute);
+  if (info.isSymbolicLink()) return Buffer.from(await readlinkSafe(absolute));
+  if (!info.isFile() || info.size > 64 * 1024 * 1024) throw new Error(`Tracked source entry is not a bounded regular file: ${path}`);
+  return readFile(absolute);
+}
+
 async function hashInstalledReferents(roots: string[]): Promise<string> {
   const records: string[] = [];
   const seenDirectories = new Set<string>();
@@ -424,20 +433,15 @@ async function verifySourceAndToolPins(value: Authority): Promise<void> {
   const status = runBounded("git", ["status", "--porcelain=v1", "--untracked-files=all"], 1_000);
   if (status !== "") throw new Error("Native source checkout is not clean.");
   if (sha256(await readFile(join(REPO_ROOT, PLAN_PATH))) !== PLAN_SHA256) throw new Error("Acceptance plan bytes changed.");
-  const fileBytes = await readFile(join(REPO_ROOT, FIXTURE_PATH));
+  const fileBytes = await readTrackedSourceBytes(FIXTURE_PATH);
   if (sha256(fileBytes) !== value.source.fixtureSha256) throw new Error("Native fixture bytes differ from root authority.");
-  for (const path of SOURCE_CLOSURE) {
-    assertWorkBudget();
-    if (sha256(await readFile(join(REPO_ROOT, path))) !== value.source.files[path]) throw new Error(`Source bytes differ from root authority: ${path}`);
-  }
+  const trackedPaths = trackedSourcePaths();
+  await verifySourceFileInventory(value.source.files, trackedPaths, readTrackedSourceBytes);
   for (const path of CANONICAL_SQL) {
     assertWorkBudget();
     if (sha256(await readFile(join(REPO_ROOT, path))) !== value.source.canonicalSql[path]) throw new Error(`Canonical SQL bytes differ from root authority: ${path}`);
   }
-  for (const name of INHERITED_METADATA_INPUT_NAMES) {
-    const path = `apps/web/drizzle/${name}`;
-    if (value.source.inheritedMetadataInputs[name] !== value.source.canonicalSql[path]) throw new Error(`Inherited metadata raw input pin does not match canonical source bytes: ${name}`);
-  }
+  await verifySourceFileInventory(INHERITED_METADATA_HASHES, INHERITED_METADATA_PATHS, readTrackedSourceBytes);
   if (sha256(JSON.stringify({ node: process.versions.node, icu: process.versions.icu, tz: process.env.TZ ?? null, zone: new Intl.DateTimeFormat().resolvedOptions().timeZone, temporal: "0.5.1" })) !== value.tools.intlProfileSha256) throw new Error("Node Intl/ICU/timezone profile differs from root authority.");
   const referentsHash = await hashInstalledReferents(value.tools.referents.roots);
   if (referentsHash !== value.tools.referents.sha256) throw new Error("Installed dependency referents differ from root authority.");
@@ -1165,13 +1169,10 @@ function validAuthorityForControl(): Authority {
       head: "1".repeat(40),
       tree: "2".repeat(40),
       planSha256: PLAN_SHA256,
-      fixtureSha256: "3".repeat(64),
-      files: Object.fromEntries(SOURCE_CLOSURE.map((path) => [path, "4".repeat(64)])),
+      fixtureSha256: "4".repeat(64),
+      files: trackedSourcePaths().map(() => "4".repeat(64)),
       canonicalSql: Object.fromEntries(CANONICAL_SQL.map((path) => [path, "5".repeat(64)])),
-      inheritedMetadataInputs: Object.fromEntries(INHERITED_METADATA_INPUT_NAMES.map((name) => [
-        name,
-        "5".repeat(64),
-      ])),
+      inheritedMetadataInputs: { ...INHERITED_METADATA_INPUTS },
     },
     tools: {
       node: { path: NODE_PATH, version: "v24.22.1", sha256: "7".repeat(64) },
@@ -1718,7 +1719,35 @@ describe("portable publishing calendar native authority controls", () => {
     expect(process.env[OFFLINE_BENCHMARK_ENV] === undefined || process.env[OFFLINE_BENCHMARK_ENV] === OFFLINE_BENCHMARK_VALUE).toBe(true);
     expect(installedRoots()).toHaveLength(3);
     expect(CANONICAL_SQL).toHaveLength(13);
-    expect(SOURCE_CLOSURE).toContain(FIXTURE_PATH);
+    expect(trackedSourcePaths()).toContain(FIXTURE_PATH);
+    expect(trackedSourcePaths()).toContain("packages/env/src/server.ts");
+    expect(INHERITED_METADATA_PATHS).toHaveLength(4);
+  });
+
+  it("requires an exact complete inventory and verifies raw relative bytes", async () => {
+    const paths = ["apps/web/next.config.ts", "packages/env/src/server.ts"];
+    const expected = [sha256("next-config"), sha256("server-env")];
+    expect(validateSourceInventoryKeyset(expected, paths)).toEqual(expected);
+    expect(() => validateSourceInventoryKeyset(expected.slice(0, 1), paths)).toThrow(/missing or extra/i);
+    expect(() => validateSourceInventoryKeyset([...expected, "f".repeat(64)], paths)).toThrow(/missing or extra/i);
+
+    const root = await mkdtemp(join(tmpdir(), "publishing-calendar-inventory-"));
+    try {
+      await mkdir(join(root, "apps/web"), { recursive: true });
+      await mkdir(join(root, "packages/env/src"), { recursive: true });
+      await writeFile(join(root, paths[0]!), "next-config");
+      await writeFile(join(root, paths[1]!), "server-env");
+      const readRelativeBytes = (path: string) => readFile(join(root, path));
+      await verifySourceFileInventory(expected, paths, readRelativeBytes);
+      expect(canonicalTrackedPathOrder([paths[1]!, paths[0]!])).toEqual(paths);
+      await expect(verifySourceFileInventory([...expected].reverse(), paths, readRelativeBytes)).rejects.toThrow(/raw source bytes differ/i);
+      await expect(verifySourceFileInventory([expected[0]!, "e".repeat(64)], paths, readRelativeBytes)).rejects.toThrow(/raw source bytes differ/i);
+
+      const actualMetadata = await verifySourceFileInventory(INHERITED_METADATA_HASHES, INHERITED_METADATA_PATHS, readTrackedSourceBytes);
+      expect(actualMetadata).toBeUndefined();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("hashes ordinary temporary referent trees without consulting host toolchain paths", async () => {
