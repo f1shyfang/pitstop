@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
+import {
+  userId as asUserId,
+  workspaceId as asWorkspaceId,
+} from "@/modules/identity/domain/ids";
 
 const registrationKey = Symbol.for(
   "slowlane.creative.audit-actions.registered",
@@ -62,8 +66,8 @@ describe("Creative audit action registration lifecycle", () => {
     const fakeTx = createFakeAuditTx();
     const reloadedSharedAudit = await import("@/lib/audit");
     const event = {
-      workspaceId,
-      actorUserId: actorId,
+      workspaceId: asWorkspaceId(workspaceId),
+      actorUserId: asUserId(actorId),
       actorKind: "user" as const,
       action: "creative.created",
       targetType: "creative",
