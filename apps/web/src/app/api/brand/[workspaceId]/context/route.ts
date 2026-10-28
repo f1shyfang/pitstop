@@ -1,4 +1,4 @@
-import { BrandError } from "../../../../../modules/brand/domain/errors";
+import { isBrandError } from "../../../../../modules/brand/domain/errors";
 import { pronunciationFingerprint } from "../../../../../modules/brand/domain/model";
 import { runBrandRoute } from "../../../../../modules/brand/presentation/http";
 
@@ -46,10 +46,7 @@ export async function GET(
           ).items;
           mediaAvailable = true;
         } catch (error) {
-          if (
-            !(error instanceof BrandError) ||
-            error.code !== "dependency_unavailable"
-          )
+          if (!isBrandError(error) || error.code !== "dependency_unavailable")
             throw error;
         }
       }

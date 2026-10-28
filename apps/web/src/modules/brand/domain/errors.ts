@@ -5,6 +5,15 @@ export type BrandErrorCode =
   | "forbidden"
   | "dependency_unavailable";
 
+const brandErrorMarker = Symbol.for("slowlane.brand.error");
+const brandErrorStatuses: Readonly<Record<BrandErrorCode, number>> = {
+  validation: 400,
+  conflict: 409,
+  not_found: 404,
+  forbidden: 403,
+  dependency_unavailable: 503,
+};
+
 export class BrandError extends Error {
   constructor(
     readonly code: BrandErrorCode,
@@ -14,6 +23,45 @@ export class BrandError extends Error {
     super(message);
     this.name = "BrandError";
   }
+}
+
+Object.defineProperty(BrandError.prototype, brandErrorMarker, {
+  value: true,
+});
+
+/** Recognizes Brand errors retained across module reloads without trusting names. */
+export function isBrandError(error: unknown): error is BrandError {
+  if (!(error instanceof Error) || typeof error.message !== "string")
+    return false;
+
+  let prototype: object | null = Object.getPrototypeOf(error);
+  let branded = false;
+  while (prototype && prototype !== Error.prototype) {
+    if (
+      Object.hasOwn(prototype, brandErrorMarker) &&
+      (prototype as Record<symbol, unknown>)[brandErrorMarker] === true
+    ) {
+      branded = true;
+      break;
+    }
+    prototype = Object.getPrototypeOf(prototype);
+  }
+  if (!branded) return false;
+
+  const candidate = error as Error & {
+    code?: unknown;
+    status?: unknown;
+  };
+  if (
+    typeof candidate.code !== "string" ||
+    !Object.hasOwn(brandErrorStatuses, candidate.code) ||
+    typeof candidate.status !== "number"
+  )
+    return false;
+
+  return (
+    brandErrorStatuses[candidate.code as BrandErrorCode] === candidate.status
+  );
 }
 
 export const validationError = (message: string) =>
