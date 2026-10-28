@@ -302,15 +302,16 @@ function trackLazyQuery(original: unknown, label: string, appName: string, sql?:
   if (!original || (typeof original !== "object" && typeof original !== "function")) return original;
   let guarded: object;
   const dispatch = (method: Function, receiver: object, property: PropertyKey, args: unknown[]) => {
-    const startsExecution = ["then", "catch", "finally", "execute", "handle", "forEach", "cancel"].includes(String(property));
+    const startsExecution = ["then", "catch", "finally", "execute", "forEach", "cancel"].includes(String(property));
     if (startsExecution) assertDispatch(`${label}.${String(property)}`, sql);
-    if (["cursor", "readable", "writable"].includes(String(property)))
+    // Query.handle() resolves after the driver handler returns, not when the Query itself settles.
+    if (["handle", "cursor", "readable", "writable"].includes(String(property)))
       throw new Error(`Creative C2 native guard refuses unsupported ${String(property)} query surface before dispatch.`);
     let result: unknown;
     try { result = Reflect.apply(method, receiver, args); }
     catch (error) { operationHistory.push({ label: `${label}.${String(property)}`, appName, sql, settled: "rejected", error: String(error) }); throw error; }
     if (result === receiver || result === target) {
-      if (property === "execute" || property === "handle" || property === "forEach") trackPromise(target as PromiseLike<unknown>, `${label}.${String(property)}`, appName, sql);
+      if (property === "execute" || property === "forEach") trackPromise(target as PromiseLike<unknown>, `${label}.${String(property)}`, appName, sql);
       return guarded;
     }
     if (result && typeof result === "object" && typeof (result as { then?: unknown }).then === "function")
@@ -1092,16 +1093,35 @@ it("preserves actual postgres Query and Drizzle builder laziness while enforcing
   expect(() => guardedRetained.then(() => undefined)).toThrow(/HOLD retained dispatch/);
   expect(executions).toBe(1);
 
-  let handleCalls = 0;
-  const guardedHandle = trackLazyQuery(new Query(strings, [], () => { handleCalls++; }, () => {}),
-    "portable.retained-handle", "portable-query", "SELECT handle", () => { if (hold) throw new Error("HOLD Query.handle"); }) as Promise<unknown> & { handle(): Promise<void> };
-  expect(() => guardedHandle.handle()).toThrow(/HOLD Query.handle/);
-  expect(handleCalls).toBe(0);
-  hold = false;
-  const handlePromise = guardedHandle.handle();
-  expect([...activeOperations.values()].some((operation) => operation.label === "portable.retained-handle.handle" && operation.original === handlePromise)).toBe(true);
+  let directHandleCalls = 0;
+  const guardedHandle = trackLazyQuery(new Query(strings, [], () => { directHandleCalls++; }, () => {}),
+    "portable.retained-handle", "portable-query", "SELECT handle", () => {}) as Promise<unknown> & { handle(): Promise<void> };
+  expect(() => guardedHandle.handle()).toThrow(/refuses unsupported handle/);
+  expect(directHandleCalls).toBe(0);
+  expect(executions).toBe(1);
+
+  let delayedQuery!: { resolve: (value: unknown) => void };
+  const unsettledQuery = new Query(strings, [], (query: { resolve: (value: unknown) => void }) => {
+    delayedQuery = query;
+    executions++;
+    setTimeout(() => query.resolve([{ value: 11 }]), 35);
+  }, () => {});
+  const handleSurface = unsettledQuery as typeof unsettledQuery & { handle(): Promise<void> };
+  const originalHandle = handleSurface.handle.bind(handleSurface);
+  let handlePromise!: Promise<void>;
+  handleSurface.handle = () => { handlePromise = originalHandle(); return handlePromise; };
+  const guardedUnsettled = trackLazyQuery(unsettledQuery, "portable.pending-execute", "portable-query", "SELECT pending", () => {}) as typeof unsettledQuery & { execute(): unknown };
+  guardedUnsettled.execute();
+  expect([...activeOperations.values()].some((operation) => operation.label === "portable.pending-execute.execute" && operation.original === unsettledQuery)).toBe(true);
   await handlePromise;
-  expect(handleCalls).toBe(1);
+  expect([...activeOperations.values()].some((operation) => operation.original === unsettledQuery)).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(delayedQuery).toBeDefined();
+  expect([...activeOperations.values()].some((operation) => operation.original === unsettledQuery)).toBe(true);
+  await guardedUnsettled;
+  await Promise.resolve();
+  expect([...activeOperations.values()].some((operation) => operation.original === unsettledQuery)).toBe(false);
+  expect(executions).toBe(2);
 
   let expired = false;
   const pgRaw = trackLazyQuery(new Query(strings, [], () => { executions++; }, () => {}), "portable.pgraw", "portable-query",
@@ -1109,7 +1129,7 @@ it("preserves actual postgres Query and Drizzle builder laziness while enforcing
   expect(pgRaw.raw()).toBe(pgRaw);
   expired = true;
   expect(() => pgRaw.then(() => undefined)).toThrow(/HOLD expired retained PgRaw/);
-  expect(executions).toBe(1);
+  expect(executions).toBe(2);
 
   const forEachQuery = trackLazyQuery(new Query(strings, [], (query: { resolve: (value: unknown) => void }) => {
     executions++;
@@ -1118,7 +1138,7 @@ it("preserves actual postgres Query and Drizzle builder laziness while enforcing
   forEachQuery.forEach(() => {});
   expect([...activeOperations.values()].some((operation) => operation.label === "portable.foreach.forEach")).toBe(true);
   await forEachQuery;
-  expect(executions).toBe(2);
+  expect(executions).toBe(3);
 
   const sqlClient = postgres(CLIENT_URL, { max: 1 });
   try {
