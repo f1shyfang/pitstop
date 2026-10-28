@@ -8,27 +8,42 @@ import {
 } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Studio } from "./studio";
+import { Studio, synchronizeStudioScriptDraft } from "./studio";
 
-const { request, workspace, workspaceApi } = vi.hoisted(() => {
-  const request = vi.fn();
-  const workspace = {
-    id: "workspace-1",
-    name: "Workspace",
+type TestWorkspace = {
+  status: "ready";
+  actor: { id: string };
+  selectedWorkspace: { id: string; name: string };
+  generation: number;
+  current: () => TestWorkspace;
+};
+
+const { request, identityWorkspace } = vi.hoisted(() => {
+  const state: {
+    request: ReturnType<typeof vi.fn>;
+    snapshot: TestWorkspace;
+  } = {
+    request: vi.fn(),
+    snapshot: undefined as never,
+  };
+  state.snapshot = {
     status: "ready",
+    actor: { id: "actor-1" },
+    selectedWorkspace: { id: "workspace-1", name: "Workspace" },
+    generation: 1,
+    current: () => state.snapshot,
   };
-  return {
-    request,
-    workspace,
-    workspaceApi: { request, isCurrent: () => true },
-  };
+  return { request: state.request, identityWorkspace: state };
 });
 
-vi.mock("@/modules/creative/client/workspace-client", () => ({
-  useWorkspaceApi: () => workspaceApi,
-  useWorkspace: () => workspace,
-  workspaceScopeKey: (value: { id: string }) => value.id,
-  uploadCreativeMedia: vi.fn(),
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => identityWorkspace.snapshot,
+}));
+
+vi.mock("@/lib/client/api-fetch", () => ({
+  useWorkspaceApi: () => ({
+    request: (path: string, init?: RequestInit) => request(path, init),
+  }),
 }));
 
 vi.mock("@/modules/creative/presentation/studio-builder", () => ({
@@ -116,6 +131,7 @@ const creative = {
 };
 
 const initialScriptText = "First line\nSecond line";
+const revisedScriptText = "Edited opening: First line\nSecond line";
 const reloadedScriptText = "Updated revision after reload";
 
 describe("Studio script revision editor", () => {
@@ -123,6 +139,13 @@ describe("Studio script revision editor", () => {
 
   beforeEach(() => {
     request.mockReset();
+    identityWorkspace.snapshot = {
+      ...identityWorkspace.snapshot,
+      status: "ready",
+      actor: { id: "actor-1" },
+      selectedWorkspace: { id: "workspace-1", name: "Workspace" },
+      generation: 1,
+    };
     let variantRead = 0;
     request.mockImplementation((path: string, init?: RequestInit) => {
       if (path.includes("/creative/creatives?") && !init?.method) {
@@ -174,10 +197,45 @@ describe("Studio script revision editor", () => {
     });
   });
 
+  it("ignores delayed hydration for the same variant while its editor is dirty", () => {
+    const currentDraft = { variantId: "variant-1", dirty: true };
+    const delayedRead = synchronizeStudioScriptDraft(currentDraft, {
+      id: "variant-1",
+      script: { body: { text: initialScriptText } },
+    });
+
+    expect(delayedRead).toEqual({
+      draft: currentDraft,
+      variantChanged: false,
+    });
+
+    expect(
+      synchronizeStudioScriptDraft(
+        { variantId: "variant-1", dirty: false },
+        {
+          id: "variant-1",
+          script: { body: { text: reloadedScriptText } },
+        },
+      ),
+    ).toMatchObject({ scriptText: reloadedScriptText, variantChanged: false });
+
+    expect(
+      synchronizeStudioScriptDraft(currentDraft, {
+        id: "variant-2",
+        script: { body: { text: "Other variant script" } },
+      }),
+    ).toEqual({
+      draft: { variantId: "variant-2", dirty: false },
+      scriptText: "Other variant script",
+      variantChanged: true,
+    });
+  });
+
   it("opens the stored text body, posts plain text, and reads the new revision", async () => {
-    render(<Studio path="/studio/library" notify={vi.fn()} />);
+    const view = render(<Studio path="/studio/library" notify={vi.fn()} />);
 
     fireEvent.click(await screen.findByRole("button", { name: /Saved draft/ }));
+    await screen.findByRole("option", { name: /Variant 1/ });
     fireEvent.click(
       await screen.findByRole("button", { name: "New script revision" }),
     );
@@ -186,6 +244,17 @@ describe("Studio script revision editor", () => {
       name: "New script revision",
     });
     expect(editor).toHaveProperty("value", initialScriptText);
+    fireEvent.change(editor, { target: { value: revisedScriptText } });
+
+    identityWorkspace.snapshot = { ...identityWorkspace.snapshot };
+    view.rerender(<Studio path="/studio/library" notify={vi.fn()} />);
+
+    expect(editor).toHaveProperty("value", revisedScriptText);
+    expect(
+      request.mock.calls.filter(([path]) =>
+        String(path).endsWith("/creative/creatives/creative-1/variants"),
+      ),
+    ).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Save new revision" }));
 
@@ -196,7 +265,7 @@ describe("Studio script revision editor", () => {
           method: "POST",
           body: JSON.stringify({
             expectedCreativeVersion: creative.version,
-            body: initialScriptText,
+            body: revisedScriptText,
             language: "en",
           }),
         }),
