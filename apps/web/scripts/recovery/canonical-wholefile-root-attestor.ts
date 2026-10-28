@@ -14,7 +14,7 @@ import {
 import { createRequire } from "node:module";
 import { isIP } from "node:net";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   assertCanonicalReferenceRelationshipClosure,
   assertIndependentCanonicalReferenceRelationships,
@@ -59,7 +59,7 @@ import { RUNTIME_BINDING_PATHS } from "./canonical-runtime-evidence";
 export const ROOT_ATTESTOR_PLAN_SHA256 =
   "5483fc7978b6c480c91cfb6bba5a10e7c9509cc1921b5cacf1f663cdfd8c10d1" as const;
 export const ROOT_ATTESTOR_BASE_COMMIT =
-  "897464a20c905dfc0eab45fa0d94a053fb195ddd" as const;
+  "571d3c4b04cd58ebf407a032fd3dd14db1355d9c" as const;
 export const ROOT_ATTESTOR_PURPOSE =
   "slowlane-metadata-wholefile-root-readonly-attestation" as const;
 export const ROOT_ATTESTOR_HOST_SEMANTICS =
@@ -69,7 +69,7 @@ const ROOT_HOST_BYTE_PINS = Object.freeze({
   installationScriptSha256: "60c2d513fcc633bf83c6f49707450b1200075c6ceaef9bf7fcba5d5577853797",
   binaryPackageSha256: "83752dd3762dc631703b33e14d4c09bead389992de0708cb59d76a6f5338e696",
 });
-export const ROOT_ATTESTOR_MAX_QUERY_COUNT = 256;
+export const ROOT_ATTESTOR_MAX_QUERY_COUNT = 512;
 const ORIGINAL_SHUTDOWN_RESERVE_MS = 1_000;
 
 const ROOT_ATTESTOR_SOURCE_PATHS = Object.freeze([
@@ -79,11 +79,11 @@ const ROOT_ATTESTOR_SOURCE_PATHS = Object.freeze([
 const ROOT_ATTESTOR_897_SOURCE_PINS = Object.freeze([
   {
     path: "apps/web/scripts/recovery/canonical-wholefile-fixture.ts",
-    sha256: "b1cdd5764eeaa89961212f2313f0e7241ae6d49cd54b6ceb6e0f814ad46a5336",
+    sha256: "5165610e289bd1d1c0dacbe7765ca3d15073a46634edf144fa2d8dcf304c4863",
   },
   {
     path: "apps/web/scripts/recovery/canonical-wholefile-fixture.test.ts",
-    sha256: "0dd7e63a9ae7d37b6d488047364389ae071b55dc6efa098e04648b2197306daa",
+    sha256: "045a17a4bba633d6cc60a90dde1225284ca9f75ec69af758df9e2dbd14808c5a",
   },
   {
     path: "apps/web/scripts/recovery/canonical-wholefile.postgres.integration.test.ts",
@@ -478,12 +478,14 @@ function within(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);
   return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !rel.startsWith(sep);
 }
-function assertNoSymlinkPath(path: string): void {
+function assertNoSymlinkPath(path: string, budget?: RootAttestorArtifactBudget): void {
   const parts = resolve(path).split(sep).filter(Boolean);
   let cursor: string = sep;
   for (const part of parts) {
+    checkArtifactBudget(budget, "symlink-path inspection");
     cursor = resolve(cursor, part);
     const stat = lstatSync(cursor);
+    checkArtifactBudget(budget, "symlink-path inspection acknowledgement");
     if (stat.isSymbolicLink()) fail(`symlink path component is forbidden: ${cursor}`);
   }
 }
@@ -577,7 +579,8 @@ export function validateRootAttestorGrant(value: unknown, input: {
     (!wrongExt && grant.target.candidateOrdinal >= 10 && grant.checkpoint !== "fresh-empty");
   if (grant.target.pgcryptoInstalledVersion !== (expectedPresent ? "1.4" : null) ||
       grant.target.pgcryptoSchema !== (expectedPresent ? "public" : null)) fail("pgcrypto checkpoint profile mismatch");
-  if (wrongExt !== grant.checkpoint.startsWith("wrong-extension-")) fail("wrong-extension checkpoint routed to the wrong target");
+  if (!wrongExt && grant.checkpoint.startsWith("wrong-extension-"))
+    fail("wrong-extension checkpoint routed to the wrong target");
   if (grant.checkpoint === "fresh-empty" && grant.target.checkpointThroughOrdinal !== -1)
     fail("fresh-empty checkpoint must describe an unconstructed target");
   if (grant.checkpoint === "constructed-predecessor" && !grant.receipts.construction) fail("constructed predecessor requires its actual construction receipt");
@@ -647,60 +650,81 @@ export async function observeRootAttestorSource(input: {
 }): Promise<{ commit: string; treeSha256: string; sourceFiles: ShaPath[]; source897Files: ShaPath[]; dependencyFiles: ShaPath[]; queryInventorySha256: string }> {
   const clock = input.clock ?? (() => performance.now());
   const repo = resolve(input.repoRoot);
-  const git = (args: string[]) => {
+  const gitRaw = (args: string[]) => {
     bounded(input.deadlineAt, clock, `source observer git ${args[0]}`);
-    const result = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", timeout: bounded(input.deadlineAt, clock, "git timeout"), maxBuffer: 2_000_000 });
+    const result = spawnSync("git", ["-C", repo, ...args], { timeout: bounded(input.deadlineAt, clock, "git timeout"), maxBuffer: 2_000_000 });
+    bounded(input.deadlineAt, clock, `source observer git ${args[0]} acknowledgement`);
     if (result.status !== 0) fail(`source observer git ${args[0]} failed`);
-    return result.stdout.trimEnd();
+    return Buffer.from(result.stdout);
   };
+  const git = (args: string[]) => gitRaw(args).toString("utf8").trimEnd();
   const head = git(["rev-parse", "HEAD"]);
   if (head !== input.expectedCommit || !/^[a-f0-9]{40}$/.test(head)) fail("source observer HEAD is not the reviewed grant commit");
   const mergeBase = git(["merge-base", ROOT_ATTESTOR_BASE_COMMIT, head]);
-  if (mergeBase !== ROOT_ATTESTOR_BASE_COMMIT) fail("attestor branch does not descend from exact 897 base");
+  if (mergeBase !== ROOT_ATTESTOR_BASE_COMMIT) fail("attestor branch does not descend from the exact reviewed source base");
   const status = git(["status", "--porcelain", "--untracked-files=all"]);
   if (status !== "") fail("attestor checkout is not clean");
   const changed = git(["diff", "--name-only", `${ROOT_ATTESTOR_BASE_COMMIT}...${head}`]).split("\n").filter(Boolean).sort();
   if (stableJson(changed) !== stableJson([...ROOT_ATTESTOR_SOURCE_PATHS].sort())) fail("branch delta is not exactly the two owned new files");
-  const sourceFiles = ROOT_ATTESTOR_SOURCE_PATHS.map((path) => ({ path, sha256: hash(readFileSync(join(repo, path))) }));
-  const committed = ROOT_ATTESTOR_SOURCE_PATHS.map((path) => hash(Buffer.from(git(["show", `${head}:${path}`]))));
+  const sourceFiles = ROOT_ATTESTOR_SOURCE_PATHS.map((path) => {
+    bounded(input.deadlineAt, clock, "owned source read");
+    const bytes = readFileSync(join(repo, path));
+    bounded(input.deadlineAt, clock, "owned source read acknowledgement");
+    const sha256 = hash(bytes);
+    bounded(input.deadlineAt, clock, "owned source hash acknowledgement");
+    return { path, sha256 };
+  });
+  const committed = ROOT_ATTESTOR_SOURCE_PATHS.map((path) => hash(gitRaw(["show", `${head}:${path}`])));
   if (sourceFiles.some((row, index) => row.sha256 !== committed[index])) fail("working source bytes differ from reviewed commit");
   const source897Files = ROOT_ATTESTOR_897_SOURCE_PINS.map((pin) => {
+    bounded(input.deadlineAt, clock, "inherited 897 source read");
     const actual = hash(readFileSync(join(repo, pin.path)));
+    bounded(input.deadlineAt, clock, "inherited 897 source hash acknowledgement");
     if (actual !== pin.sha256) fail(`inherited 897 source pin mismatch: ${pin.path}`);
     return { path: pin.path, sha256: actual };
   });
   const dependencyFiles = [...ROOT_ATTESTOR_DEPENDENCY_PINS].sort((a, b) => a.path.localeCompare(b.path)).map((pin) => {
     bounded(input.deadlineAt, clock, "dependency read");
     const bytes = readFileSync(join(repo, pin.path));
+    bounded(input.deadlineAt, clock, "dependency read acknowledgement");
     const actual = hash(bytes);
+    bounded(input.deadlineAt, clock, "dependency hash acknowledgement");
     if (actual !== pin.sha256) fail(`dependency pin mismatch: ${pin.path}`);
     return { path: pin.path, sha256: actual };
   });
   const exportedDependencies = [...new Set([...RUNTIME_BINDING_PATHS, ...WHOLEFILE_EXTRA_DEPENDENCY_PATHS])].sort();
   if (stableJson(exportedDependencies) !== stableJson(dependencyFiles.map((row) => row.path)))
     fail("reviewed dependency pin inventory differs from the runtime and whole-file dependency exports");
+  bounded(input.deadlineAt, clock, "canonical manifest verification");
   const canonical = await verifyManifest(join(repo, "apps/web"));
+  bounded(input.deadlineAt, clock, "canonical manifest verification acknowledgement");
   const expectedFilePins = CANONICAL_FILE_MANIFEST.map((file) => ({ path: `drizzle/${file.filename}`, sha256: file.sha256 }));
   if (stableJson(canonical.slice(0, expectedFilePins.length)) !== stableJson(expectedFilePins))
     fail("canonical SQL source manifest differs from its reviewed exact inventory");
   if (CANONICAL_MANIFEST_SHA256 !== hash(stableJson({ protocol: 1, source: "5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98", files: CANONICAL_FILE_MANIFEST })))
     fail("canonical manifest digest does not bind its full original file bytes");
-  const canonicalBytes = CANONICAL_FILE_MANIFEST.map((file) => ({
-    ...file,
-    path: `apps/web/drizzle/${file.filename}`,
-    sql: readFileSync(join(repo, "apps/web/drizzle", file.filename), "utf8"),
-  }));
+  const canonicalBytes = CANONICAL_FILE_MANIFEST.map((file) => {
+    bounded(input.deadlineAt, clock, "canonical SQL read");
+    const sql = readFileSync(join(repo, "apps/web/drizzle", file.filename), "utf8");
+    bounded(input.deadlineAt, clock, "canonical SQL read acknowledgement");
+    return { ...file, path: `apps/web/drizzle/${file.filename}`, sql };
+  });
   const unitRows = canonicalStatementUnits(canonicalBytes);
   if (unitRows.length !== WHOLEFILE_UNIT_COUNT || canonicalUnitInventorySha256(unitRows) !== WHOLEFILE_UNIT_INVENTORY_SHA256)
     fail("fixed canonical unit provenance inventory is stale");
   for (const row of WHOLEFILE_INHERITED_INPUTS) {
+    bounded(input.deadlineAt, clock, "inherited snapshot/journal read");
     const actual = hash(readFileSync(join(repo, row.path)));
+    bounded(input.deadlineAt, clock, "inherited snapshot/journal hash acknowledgement");
     if (actual !== row.sha256) fail(`inherited snapshot/journal pin mismatch: ${row.path}`);
   }
   const sourceTreeSha256 = hash(stableJson(sourceFiles));
-  const profileStart = readFileSync(join(repo, ROOT_ATTESTOR_SOURCE_PATHS[0]), "utf8").indexOf("const PROFILE_SQL = Object.freeze({");
-  const profileEnd = readFileSync(join(repo, ROOT_ATTESTOR_SOURCE_PATHS[0]), "utf8").indexOf("const READ_ONLY_BOUNDARY_SQL", profileStart);
-  const profileBytes = readFileSync(join(repo, ROOT_ATTESTOR_SOURCE_PATHS[0]), "utf8").slice(profileStart, profileEnd);
+  bounded(input.deadlineAt, clock, "PROFILE_SQL source read");
+  const sourceText = readFileSync(join(repo, ROOT_ATTESTOR_SOURCE_PATHS[0]), "utf8");
+  bounded(input.deadlineAt, clock, "PROFILE_SQL source read acknowledgement");
+  const profileStart = sourceText.indexOf("const PROFILE_SQL = Object.freeze({");
+  const profileEnd = sourceText.indexOf("const READ_ONLY_BOUNDARY_SQL", profileStart);
+  const profileBytes = sourceText.slice(profileStart, profileEnd);
   if (profileStart < 0 || profileEnd <= profileStart || hash(profileBytes) !== PROFILE_SQL_SOURCE_SECTION_SHA256)
     fail("copied read-only PROFILE_SQL source section hash changed");
   return { commit: head, treeSha256: sourceTreeSha256, sourceFiles, source897Files, dependencyFiles, queryInventorySha256: QUERY_INVENTORY_SHA256 };
@@ -726,8 +750,28 @@ type RootExecutionState = {
   sessionShutdownAcknowledged: boolean;
   lastQuerySettled: boolean;
   cancellationAttempted: boolean;
+  cleanupDeadlineAt: number | null;
   networkGuard: { targetConnectCalls: number; socketAttempts: number; fetchAttempts: number } | null;
 };
+type CleanupWindow = {
+  start(): number;
+  deadline(): number;
+};
+function createCleanupWindow(clock: () => number, budgetMs: number, absoluteGrantDeadlineAt: number, state?: RootExecutionState): CleanupWindow {
+  let started = false;
+  let deadlineAt = absoluteGrantDeadlineAt;
+  return {
+    start() {
+      if (!started) {
+        started = true;
+        deadlineAt = Math.min(clock() + budgetMs, absoluteGrantDeadlineAt);
+        if (state) state.cleanupDeadlineAt = deadlineAt;
+      }
+      return deadlineAt;
+    },
+    deadline: () => deadlineAt,
+  };
+}
 class RootAttestorExecutionError extends Error {
   constructor(message: string, readonly state: RootExecutionState, options?: ErrorOptions) {
     super(message, options);
@@ -737,17 +781,17 @@ class RootAttestorExecutionError extends Error {
 
 function recordOperation(state: RootExecutionState, clock: () => number, operation: string, status: RootOperationRecord["status"], sql?: string): void {
   state.operations.push({ operation, ...(sql ? { sqlSha256: queryHash(sql) } : {}), status, monotonicMs: Math.floor(clock()) });
-  if (state.operations.length > ROOT_ATTESTOR_MAX_QUERY_COUNT + 16) fail("operation transcript exceeds its finite bound");
+  if (state.operations.length > ROOT_ATTESTOR_MAX_QUERY_COUNT * 2 + 32) fail("operation transcript exceeds its finite bound");
 }
 
-function createBoundQuery(session: CanonicalSession, input: { deadlineAt: number; captureDeadlineAt: number; cleanupDeadlineAt: number; clock: () => number; queryCount: { value: number }; tableCountQueries: Set<string>; state: RootExecutionState }) {
+function createBoundQuery(session: CanonicalSession, input: { deadlineAt: number; captureDeadlineAt: number; cleanupWindow: CleanupWindow; clock: () => number; queryCount: { value: number }; tableCountQueries: Set<string>; state: RootExecutionState }) {
   return async (sql: string, parameters: readonly unknown[] = []): Promise<Array<Record<string, unknown>>> => {
     bounded(Math.min(input.deadlineAt, input.captureDeadlineAt), input.clock, "query/capture");
     input.queryCount.value++;
     const digest = queryHash(sql);
     if (input.queryCount.value > ROOT_ATTESTOR_MAX_QUERY_COUNT || (!ALLOWED_QUERY_HASHES.has(digest) && !input.tableCountQueries.has(digest)))
       fail("SQL is outside the finite public collector/profile inventory");
-    return boundedDispatch(session, sql, parameters, Math.min(input.deadlineAt, input.captureDeadlineAt), input.cleanupDeadlineAt, input.clock, "catalog query", input.state);
+    return boundedDispatch(session, sql, parameters, Math.min(input.deadlineAt, input.captureDeadlineAt), input.cleanupWindow, input.clock, "catalog query", input.state);
   };
 }
 
@@ -756,6 +800,107 @@ async function queryRows(query: (sql: string, parameters?: readonly unknown[]) =
 }
 
 function hashSemantic(value: unknown): string { return hash(stableJson(value)); }
+
+function assertExtensionRoutineMembershipClosure(
+  routines: readonly { routine_oid: unknown }[],
+  membership: readonly { object_class: string; object_oid: unknown }[],
+  allowApplicationRoutines: boolean,
+): void {
+  const routineOids = new Set(routines.map((row) => String(row.routine_oid)));
+  const extensionRoutineOids = new Set(membership.filter((row) => row.object_class === "pg_proc").map((row) => String(row.object_oid)));
+  if ([...extensionRoutineOids].some((oid) => !routineOids.has(oid)))
+    fail("installed extension membership references a routine missing from the complete routine inventory");
+  if (!allowApplicationRoutines && [...routineOids].some((oid) => !extensionRoutineOids.has(oid)))
+    fail("fresh-empty checkpoint contains a routine outside the default extension closure");
+}
+
+type AttestorTableRow = Record<string, unknown> & {
+  schema: unknown;
+  name: unknown;
+  kind: unknown;
+  ordinal: unknown;
+  column_name: unknown;
+};
+
+function assertP2OrdinaryTableCensus(
+  p2Rows: readonly AttestorTableRow[],
+  tableRows: readonly { schema: string; name: string; kind: string }[],
+  supplementalRows: readonly { schema: unknown; name: unknown; kind: unknown }[],
+): void {
+  const p2Relations = new Map<string, string>();
+  const p2Columns = new Set<string>();
+  const p2ColumnOrdinals = new Set<string>();
+  for (const [index, row] of p2Rows.entries()) {
+    if (typeof row.schema !== "string" || typeof row.name !== "string" || typeof row.kind !== "string")
+      fail(`P2 table census row ${index} has an invalid relation identity`);
+    if (row.kind !== "r" && row.kind !== "p") continue;
+    if (typeof row.ordinal !== "number" || !Number.isSafeInteger(row.ordinal) || row.ordinal < 1 || typeof row.column_name !== "string")
+      fail(`P2 ordinary-table column row ${index} has an invalid identity`);
+    const relation = `${row.schema}.${row.name}`;
+    const column = `${relation}\u0000${row.ordinal}\u0000${row.column_name}`;
+    const ordinal = `${relation}\u0000${row.ordinal}`;
+    if (p2Columns.has(column) || p2ColumnOrdinals.has(ordinal)) fail(`P2 ordinary-table census contains a duplicate column: ${relation}`);
+    p2Columns.add(column);
+    p2ColumnOrdinals.add(ordinal);
+    const priorKind = p2Relations.get(relation);
+    if (priorKind && priorKind !== row.kind) fail(`P2 ordinary-table census changes relation kind: ${relation}`);
+    p2Relations.set(relation, row.kind);
+  }
+  const wholeRelations = new Map<string, string>();
+  for (const [index, row] of tableRows.entries()) {
+    if (!row.schema || !row.name || (row.kind !== "r" && row.kind !== "p"))
+      fail(`ordinary-table census row ${index} has an unsupported identity`);
+    const relation = `${row.schema}.${row.name}`;
+    if (wholeRelations.has(relation)) fail(`ordinary-table census contains a duplicate relation: ${relation}`);
+    wholeRelations.set(relation, row.kind);
+  }
+  const supplementalRelations = new Map<string, string>();
+  for (const [index, row] of supplementalRows.entries()) {
+    if (typeof row.schema !== "string" || typeof row.name !== "string" || typeof row.kind !== "string")
+      fail(`supplemental table census row ${index} has an invalid relation identity`);
+    if (row.kind !== "r" && row.kind !== "p") continue;
+    const relation = `${row.schema}.${row.name}`;
+    if (supplementalRelations.has(relation)) fail(`supplemental table census contains a duplicate relation: ${relation}`);
+    supplementalRelations.set(relation, row.kind);
+  }
+  const equal = (left: Map<string, string>, right: Map<string, string>) =>
+    left.size === right.size && [...left].every(([name, kind]) => right.get(name) === kind);
+  if (!equal(p2Relations, wholeRelations) || !equal(p2Relations, supplementalRelations))
+    fail("ordinary relation identity coverage differs between P2, supplemental, and whole-table inventories");
+}
+
+export function rootAttestorP2CensusControl(
+  control: "cached-149" | "cached-158" | "missing-table" | "extra-table" | "duplicate-column",
+): { accepted: boolean; tableCount: number; generatedQueryCount: number; transcriptEventCount: number } {
+  const tableCount = control === "cached-158" ? 158 : 149;
+  const p2Rows: AttestorTableRow[] = Array.from({ length: tableCount }, (_, index) => ({
+    schema: "public", name: `app_${String(index).padStart(3, "0")}`, kind: "r", ordinal: 1, column_name: "id",
+  }));
+  const tableRows = p2Rows.map((row) => ({ schema: String(row.schema), name: String(row.name), kind: String(row.kind) }));
+  const supplementalRows = tableRows.map((row, index) => ({ schema: row.schema, name: row.name, kind: row.kind, object_oid: String(90000 + index) }));
+  if (control === "missing-table") tableRows.pop();
+  if (control === "extra-table") p2Rows.push({ schema: "public", name: "unexpected", kind: "p", ordinal: 1, column_name: "id" });
+  if (control === "duplicate-column") p2Rows.push({ ...p2Rows[0]! });
+  let accepted = false;
+  try { assertP2OrdinaryTableCensus(p2Rows, tableRows, supplementalRows); accepted = true; } catch { /* synthetic HOLD */ }
+  const generatedQueryCount = PUBLIC_QUERY_HASHES.length + Object.keys(PROFILE_SQL).length + 4 + tableRows.length;
+  const transcriptEventCount = generatedQueryCount * 2 + 16;
+  if (generatedQueryCount > ROOT_ATTESTOR_MAX_QUERY_COUNT || transcriptEventCount > ROOT_ATTESTOR_MAX_QUERY_COUNT * 2 + 32)
+    fail("synthetic cached table census exceeds the reviewed query/transcript limits");
+  return { accepted, tableCount, generatedQueryCount, transcriptEventCount };
+}
+
+export function rootAttestorRoutineClosureControl(
+  control: "application-routine" | "fresh-empty-application-routine" | "missing-extension-routine",
+): boolean {
+  const routines = [{ routine_oid: "73001" }, ...(control !== "missing-extension-routine" ? [{ routine_oid: "73002" }] : [])];
+  const membership = [
+    { object_class: "pg_proc", object_oid: "73001" },
+    ...(control === "missing-extension-routine" ? [{ object_class: "pg_proc", object_oid: "73002" }] : []),
+  ];
+  try { assertExtensionRoutineMembershipClosure(routines, membership, control !== "fresh-empty-application-routine"); return true; }
+  catch { return false; }
+}
 
 function validateIdentity(row: Record<string, unknown>, grant: WholefileRootGrant): RootIdentity {
   exactKeys(row, ["database_oid", "database_name", "session_user", "role", "database_owner", "server_address", "server_port", "server_version_num", "postmaster_start"], "identity row");
@@ -827,11 +972,7 @@ async function captureRootSnapshot(query: ReturnType<typeof createBoundQuery>, g
       catalog.sections.extensions.length !== expectedExtensions.size ||
       catalog.sections.extensionMembership.some((row) => !expectedExtensions.has(row.extension_name)))
     fail("captured extension/membership closure contains an ungranted extension object");
-  const extensionRoutineOids = new Set(catalog.sections.extensionMembership
-    .filter((row) => row.object_class === "pg_proc")
-    .map((row) => String(row.object_oid)));
-  if (catalog.sections.routines.some((row) => !extensionRoutineOids.has(String(row.routine_oid))))
-    fail("captured routine inventory contains a routine outside the exact installed-extension membership closure");
+  assertExtensionRoutineMembershipClosure(catalog.sections.routines, catalog.sections.extensionMembership, grant.checkpoint !== "fresh-empty");
   if (!catalog.sections.schemas.some((row) => row.name === "public") || !supplemental.namespaces.some((row) => row.name === "public"))
     fail("default public namespace is absent from the independently captured catalog");
   if (grant.checkpoint === "fresh-empty") {
@@ -859,6 +1000,11 @@ async function captureRootSnapshot(query: ReturnType<typeof createBoundQuery>, g
   if (tableRows.some((row) => typeof row.schema !== "string" || typeof row.name !== "string" || typeof row.kind !== "string" || !row.schema || !row.name))
     fail("ordinary table inventory contains malformed names or kinds");
   const tables = tableRows.map((row) => ({ schema: String(row.schema), name: String(row.name), kind: String(row.kind) }));
+  assertP2OrdinaryTableCensus(
+    catalog.sections.tablesAndColumns as AttestorTableRow[],
+    tables,
+    supplemental.relations as Array<{ schema: unknown; name: unknown; kind: unknown }>,
+  );
   if (tables.some((row) => row.schema === "drizzle" || row.schema === "slowlane_install")) fail("reserved installer/original-ledger table namespace is present");
   if (grant.checkpoint === "fresh-empty" && (tables.length !== 0 || catalog.sections.tablesAndColumns.length !== 0 || supplemental.relations.length !== 0))
     fail("fresh-empty checkpoint contains application relation objects");
@@ -899,14 +1045,22 @@ export type RootAttestorSessionFactory = (url: string, options: { max: 1; connec
   end(options?: { timeout?: number }): Promise<void>;
 };
 
-async function boundedDispatch(session: CanonicalSession, sql: string, parameters: readonly unknown[], deadlineAt: number, cleanupDeadlineAt: number, clock: () => number, label: string, state?: RootExecutionState): Promise<Array<Record<string, unknown>>> {
+async function boundedDispatch(session: CanonicalSession, sql: string, parameters: readonly unknown[], deadlineAt: number, cleanupWindow: CleanupWindow, clock: () => number, label: string, state?: RootExecutionState): Promise<Array<Record<string, unknown>>> {
   const remaining = bounded(deadlineAt, clock, label);
   if (state) {
     if (sql === READ_ONLY_BOUNDARY_SQL) state.transactionBeginAttempted = true;
     if (sql === ROLLBACK_SQL) state.rollbackAttempted = true;
     recordOperation(state, clock, label, "attempted", sql);
   }
-  const pending = session.query(sql, parameters);
+  let pending: Promise<Array<Record<string, unknown>>>;
+  try { pending = session.query(sql, parameters); }
+  catch (error) {
+    if (state) {
+      state.lastQuerySettled = true;
+      recordOperation(state, clock, label, "failed", sql);
+    }
+    throw error;
+  }
   void pending.catch(() => undefined);
   let settled = false;
   void pending.then(() => { settled = true; }, () => { settled = true; });
@@ -923,6 +1077,7 @@ async function boundedDispatch(session: CanonicalSession, sql: string, parameter
   } catch (error) {
     if (state) state.cancellationAttempted = true;
     try { session.cancelCurrent(); } catch { /* cancellation uncertainty remains a HOLD */ }
+    const cleanupDeadlineAt = cleanupWindow.start();
     const drainMs = Math.max(0, Math.floor(cleanupDeadlineAt - clock() - ORIGINAL_SHUTDOWN_RESERVE_MS));
     if (drainMs > 0) {
       let drainTimer: ReturnType<typeof setTimeout> | undefined;
@@ -952,24 +1107,28 @@ async function boundedAwait<T>(promise: Promise<T>, deadlineAt: number, clock: (
   } finally { if (timer) clearTimeout(timer); }
 }
 
-async function closeOwnedSession(session: CanonicalSession, state: RootExecutionState, deadlineAt: number, clock: () => number, label: string): Promise<void> {
+async function closeOwnedSession(session: CanonicalSession, state: RootExecutionState, cleanupWindow: CleanupWindow, clock: () => number, label: string): Promise<void> {
+  const deadlineAt = cleanupWindow.start();
   bounded(deadlineAt, clock, label);
-  state.sessionShutdownAttempted = true;
-  recordOperation(state, clock, label, "attempted");
+  recordOperation(state, clock, `${label} request`, "attempted");
   await boundedAwait(session.discard(), deadlineAt, clock, label);
-  state.sessionShutdownAcknowledged = true;
-  recordOperation(state, clock, label, "acknowledged");
+  if (!state.sessionShutdownAcknowledged) {
+    state.sessionShutdownAcknowledged = true;
+    recordOperation(state, clock, label, "acknowledged");
+  }
 }
 
-async function acquireOwnedSession(factory: RootAttestorSessionFactory, url: string, deadlineAt: number, cleanupDeadlineAt: number, clock: () => number, state: RootExecutionState): Promise<{ session: CanonicalSession; pid: number }> {
+async function acquireOwnedSession(factory: RootAttestorSessionFactory, url: string, deadlineAt: number, cleanupWindow: CleanupWindow, clock: () => number, state: RootExecutionState): Promise<{ session: CanonicalSession; pid: number }> {
   bounded(deadlineAt, clock, "connection acquisition");
   recordOperation(state, clock, "reserved client construction", "attempted");
   const root = factory(url, { max: 1, connect_timeout: Math.max(1, Math.ceil((deadlineAt - clock()) / 1000)) });
   recordOperation(state, clock, "reserved client construction", "acknowledged");
-  const pendingReserve = root.reserve();
+  let pendingReserve: Promise<Awaited<ReturnType<ReturnType<RootAttestorSessionFactory>["reserve"]>>>;
+  try { pendingReserve = Promise.resolve(root.reserve()); }
+  catch (reserveError) { pendingReserve = Promise.reject(reserveError); }
   void pendingReserve.catch(() => undefined);
   let reserveTimer: ReturnType<typeof setTimeout> | undefined;
-  let reserved;
+  let reserved: Awaited<typeof pendingReserve> | null = null;
   try {
     reserved = await Promise.race([
       pendingReserve,
@@ -978,25 +1137,73 @@ async function acquireOwnedSession(factory: RootAttestorSessionFactory, url: str
     bounded(deadlineAt, clock, "reserved session acquisition acknowledgement");
     recordOperation(state, clock, "reserved handle acquisition", "acknowledged");
   } catch (error) {
+    const cleanupDeadlineAt = cleanupWindow.start();
     const shutdownMs = Math.max(0, Math.floor(cleanupDeadlineAt - clock()));
-    if (shutdownMs < ORIGINAL_SHUTDOWN_RESERVE_MS) fail("acquisition failure left no original shutdown reserve");
-    const shutdown = root.end({ timeout: Math.max(1, Math.floor(shutdownMs / 1000)) });
+    if (shutdownMs <= 0) {
+      recordOperation(state, clock, "failed acquisition original shutdown", "unsettled");
+      void (reserved ? Promise.resolve(reserved) : pendingReserve).then((handle) => {
+        if (clock() >= cleanupDeadlineAt) throw new Error("late reserved handle arrived after the cleanup deadline");
+        recordOperation(state, clock, "late reserved handle release", "attempted");
+        return handle.release();
+      }).then(
+        () => recordOperation(state, clock, "late reserved handle release", "acknowledged"),
+        () => recordOperation(state, clock, "late reserved handle release", "unsettled"),
+      );
+      throw error;
+    }
+    state.sessionShutdownAttempted = true;
+    recordOperation(state, clock, "failed acquisition original shutdown", "attempted");
+    let shutdown: Promise<void>;
+    try { shutdown = Promise.resolve(root.end({ timeout: Math.max(0.001, shutdownMs / 1000) })); }
+    catch (shutdownError) { shutdown = Promise.reject(shutdownError); }
     void shutdown.catch(() => undefined);
-    if (shutdownMs > 0) await boundedAwait(shutdown, cleanupDeadlineAt, clock, "failed acquisition shutdown");
+    const lateHandleRelease = (reserved ? Promise.resolve(reserved) : pendingReserve).then((handle) => {
+      if (clock() >= cleanupDeadlineAt) throw new Error("late reserved handle arrived after the original cleanup deadline");
+      recordOperation(state, clock, "late reserved handle release", "attempted");
+      return handle.release();
+    });
+    void lateHandleRelease.then(
+      () => recordOperation(state, clock, "late reserved handle release", "acknowledged"),
+      () => recordOperation(state, clock, "late reserved handle release", "unsettled"),
+    );
+    const shutdownAck = boundedAwait(shutdown, cleanupDeadlineAt, clock, "failed acquisition original shutdown").then(() => {
+      state.sessionShutdownAcknowledged = true;
+      recordOperation(state, clock, "failed acquisition original shutdown", "acknowledged");
+    });
+    try { await Promise.all([shutdownAck, boundedAwait(Promise.resolve(lateHandleRelease), cleanupDeadlineAt, clock, "failed acquisition late handle release")]); }
+    catch { recordOperation(state, clock, "failed acquisition cleanup", "unsettled"); }
     throw error;
   } finally { if (reserveTimer) clearTimeout(reserveTimer); }
+  if (!reserved) fail("reserved handle acquisition completed without ownership");
   let closed = false;
   let discardPromise: Promise<void> | null = null;
   let current: CancelableQuery | null = null;
   const endPromise = () => {
     if (!discardPromise) {
-      discardPromise = (async () => {
-        closed = true;
-        await reserved.release();
-        const shutdownMs = Math.max(0, Math.floor(cleanupDeadlineAt - clock()));
-        if (shutdownMs < ORIGINAL_SHUTDOWN_RESERVE_MS) throw new Error("original cleanup deadline expired before client shutdown reserve");
-        await root.end({ timeout: Math.max(1, Math.floor(shutdownMs / 1000)) });
-      })();
+      closed = true;
+      const cleanupDeadlineAt = cleanupWindow.start();
+      const shutdownMs = Math.max(0, Math.floor(cleanupDeadlineAt - clock()));
+      if (shutdownMs <= 0) throw new Error("original cleanup deadline expired before client shutdown dispatch");
+      state.sessionShutdownAttempted = true;
+      recordOperation(state, clock, "original client shutdown", "attempted");
+      let shutdown: Promise<void>;
+      try { shutdown = Promise.resolve(root.end({ timeout: Math.max(0.001, shutdownMs / 1000) })); }
+      catch (shutdownError) { shutdown = Promise.reject(shutdownError); }
+      let release: Promise<void>;
+      try { release = Promise.resolve(reserved!.release()); }
+      catch (releaseError) { release = Promise.reject(releaseError); }
+      void release.catch(() => undefined);
+      void shutdown.catch(() => undefined);
+      const shutdownAck = boundedAwait(shutdown, cleanupDeadlineAt, clock, "original client shutdown");
+      const releaseAck = boundedAwait(release, cleanupDeadlineAt, clock, "reserved handle release");
+      void shutdownAck.then(() => {
+        state.sessionShutdownAcknowledged = true;
+        recordOperation(state, clock, "original client shutdown", "acknowledged");
+      }).catch(() => undefined);
+      discardPromise = Promise.all([
+        shutdownAck,
+        releaseAck,
+      ]).then(() => undefined);
       void discardPromise.catch(() => undefined);
     }
     return discardPromise;
@@ -1013,10 +1220,16 @@ async function acquireOwnedSession(factory: RootAttestorSessionFactory, url: str
     discard: endPromise,
     cancelCurrent() { current?.cancel?.(); },
   };
-  const pidRows = await boundedDispatch(session, BACKEND_PID_SQL, [], deadlineAt, cleanupDeadlineAt, clock, "initial backend PID query", state);
-  const pid = Number(pidRows[0]?.pid);
-  if (!Number.isSafeInteger(pid) || pid < 1) { await session.discard(); fail("backend PID is invalid"); }
-  return { session, pid };
+  try {
+    const pidRows = await boundedDispatch(session, BACKEND_PID_SQL, [], deadlineAt, cleanupWindow, clock, "initial backend PID query", state);
+    const pid = Number(pidRows[0]?.pid);
+    if (!Number.isSafeInteger(pid) || pid < 1) fail("backend PID is invalid");
+    return { session, pid };
+  } catch (error) {
+    try { await closeOwnedSession(session, state, cleanupWindow, clock, "acquisition-failure original session shutdown"); }
+    catch { /* ownership remains explicit and shutdown stays unacknowledged */ }
+    throw error;
+  }
 }
 
 export async function runRootReadOnlyAttestation(input: {
@@ -1031,14 +1244,22 @@ export async function runRootReadOnlyAttestation(input: {
 }): Promise<{ status: "observed-unreviewed"; metadataAdmission: false; rootRatified: false; pid: number; snapshot: RootSnapshot; state: RootExecutionState }> {
   const clock = input.clock ?? (() => performance.now());
   const wallNow = input.now ?? (() => Date.now());
-  const grant = validateRootAttestorGrant(input.grant, { now: wallNow() });
+  const validationNow = wallNow();
+  const monotonicAtValidation = clock();
+  const grant = validateRootAttestorGrant(input.grant, { now: validationNow });
   const workStart = input.entryStartedAt ?? clock();
-  const grantWorkRemaining = Math.max(0, exactIso(grant.expiresAt, "expiresAt") - wallNow());
-  const grantCleanupRemaining = Math.max(0, exactIso(grant.cleanupExpiresAt, "cleanupExpiresAt") - wallNow());
+  const grantWorkRemaining = Math.max(0, exactIso(grant.expiresAt, "expiresAt") - validationNow);
+  const grantCleanupRemaining = Math.max(0, exactIso(grant.cleanupExpiresAt, "cleanupExpiresAt") - validationNow);
   if (grantWorkRemaining <= 0 || grantCleanupRemaining <= 0) fail("grant expired before source preflight/connection");
   const workDeadlineAt = Math.min(workStart + grant.budgets.overallMs, clock() + grantWorkRemaining);
   const captureDeadlineAt = Math.min(workDeadlineAt, workStart + input.grant.budgets.captureMs);
-  const cleanupDeadlineAt = Math.min(workDeadlineAt + grant.budgets.cleanupMs, clock() + grantCleanupRemaining);
+  const state: RootExecutionState = {
+    operations: [], transactionBeginAttempted: false, transactionBeginAcknowledged: false,
+    rollbackAttempted: false, rollbackAcknowledged: false, sessionShutdownAttempted: false,
+    sessionShutdownAcknowledged: false, lastQuerySettled: true, cancellationAttempted: false,
+    cleanupDeadlineAt: null, networkGuard: null,
+  };
+  const cleanupWindow = createCleanupWindow(clock, grant.budgets.cleanupMs, monotonicAtValidation + grantCleanupRemaining, state);
   if (!rootAttestorIsLoopbackSelector(input.connectionString, grant.target.databaseName)) fail("connection selector must be the exact fixed localhost endpoint");
   if (grant.target.host !== WHOLEFILE_TARGET_PROFILE.clientHost || grant.target.port !== WHOLEFILE_TARGET_PROFILE.clientPort) fail("grant cannot change the connection endpoint");
   const snapshotHolder = { value: null as RootSnapshot | null };
@@ -1046,46 +1267,48 @@ export async function runRootReadOnlyAttestation(input: {
   let pid = 0;
   let queryCount = { value: 0 };
   const tableCountQueries = new Set<string>();
-  const state: RootExecutionState = {
-    operations: [], transactionBeginAttempted: false, transactionBeginAcknowledged: false,
-    rollbackAttempted: false, rollbackAcknowledged: false, sessionShutdownAttempted: false,
-    sessionShutdownAcknowledged: false, lastQuerySettled: true, cancellationAttempted: false, networkGuard: null,
-  };
   let rollbackAck = false;
   let closeAck = false;
   const guard = installWholefileEgressGuard();
   try {
-    const acquired = await acquireOwnedSession(input.factory, input.connectionString, Math.min(workDeadlineAt, clock() + grant.budgets.connectMs), cleanupDeadlineAt, clock, state);
+    const acquired = await acquireOwnedSession(input.factory, input.connectionString, Math.min(workDeadlineAt, clock() + grant.budgets.connectMs), cleanupWindow, clock, state);
     session = acquired.session;
     pid = acquired.pid;
-    const query = createBoundQuery(session, { deadlineAt: workDeadlineAt, captureDeadlineAt, cleanupDeadlineAt, clock, queryCount, tableCountQueries, state });
+    const query = createBoundQuery(session, { deadlineAt: workDeadlineAt, captureDeadlineAt, cleanupWindow, clock, queryCount, tableCountQueries, state });
     bounded(Math.min(workDeadlineAt, captureDeadlineAt), clock, "read-only begin");
-    await boundedDispatch(session, READ_ONLY_BOUNDARY_SQL, [], Math.min(workDeadlineAt, captureDeadlineAt), cleanupDeadlineAt, clock, "read-only BEGIN", state);
+    await boundedDispatch(session, READ_ONLY_BOUNDARY_SQL, [], Math.min(workDeadlineAt, captureDeadlineAt), cleanupWindow, clock, "read-only BEGIN", state);
     state.transactionBeginAcknowledged = true;
-    await boundedDispatch(session, LOCAL_TIMEOUT_SQL, [`${grant.budgets.statementMs}ms`, `${grant.budgets.lockMs}ms`], Math.min(workDeadlineAt, captureDeadlineAt), cleanupDeadlineAt, clock, "transaction-local timeouts", state);
+    await boundedDispatch(session, LOCAL_TIMEOUT_SQL, [`${grant.budgets.statementMs}ms`, `${grant.budgets.lockMs}ms`], Math.min(workDeadlineAt, captureDeadlineAt), cleanupWindow, clock, "transaction-local timeouts", state);
     const snapshot = await captureRootSnapshot(query, grant, captureDeadlineAt, clock, tableCountQueries);
     snapshotHolder.value = snapshot;
-    if (input.onSnapshot) await input.onSnapshot(snapshot);
+    if (input.onSnapshot) {
+      const callbackDeadlineAt = Math.min(workDeadlineAt, clock() + grant.budgets.artifactMs);
+      const callback = Promise.resolve().then(() => input.onSnapshot!(snapshot));
+      void callback.catch(() => undefined);
+      await boundedAwait(callback, callbackDeadlineAt, clock, "snapshot artifact callback");
+    }
+    const cleanupDeadlineAt = cleanupWindow.start();
     bounded(cleanupDeadlineAt, clock, "read-only rollback");
-    await boundedDispatch(session, ROLLBACK_SQL, [], cleanupDeadlineAt, cleanupDeadlineAt, clock, "read-only ROLLBACK", state);
+    await boundedDispatch(session, ROLLBACK_SQL, [], cleanupDeadlineAt, cleanupWindow, clock, "read-only ROLLBACK", state);
     rollbackAck = true;
     state.rollbackAcknowledged = true;
-    const pidAfter = Number((await boundedDispatch(session, BACKEND_PID_SQL, [], cleanupDeadlineAt, cleanupDeadlineAt, clock, "post-rollback PID query"))[0]?.pid);
+    const pidAfter = Number((await boundedDispatch(session, BACKEND_PID_SQL, [], cleanupDeadlineAt, cleanupWindow, clock, "post-rollback PID query"))[0]?.pid);
     if (pidAfter !== pid) fail("backend PID changed during root capture");
-    bounded(cleanupDeadlineAt, clock, "reserved session close");
-    await closeOwnedSession(session, state, cleanupDeadlineAt, clock, "original session shutdown");
+    bounded(cleanupWindow.start(), clock, "reserved session close");
+    await closeOwnedSession(session, state, cleanupWindow, clock, "original session shutdown");
     closeAck = true;
   } catch (error) {
     if (session && !closeAck) {
+      const cleanupDeadlineAt = cleanupWindow.start();
       try {
         if (!rollbackAck && state.transactionBeginAttempted && state.lastQuerySettled) {
-          await boundedDispatch(session, ROLLBACK_SQL, [], cleanupDeadlineAt, cleanupDeadlineAt, clock, "cleanup ROLLBACK", state);
+          await boundedDispatch(session, ROLLBACK_SQL, [], cleanupDeadlineAt, cleanupWindow, clock, "cleanup ROLLBACK", state);
           rollbackAck = true;
           state.rollbackAcknowledged = true;
         }
       } catch { /* preserve uncertain rollback as HOLD */ }
       try {
-        if (!state.sessionShutdownAttempted) await closeOwnedSession(session, state, cleanupDeadlineAt, clock, "cleanup original session shutdown");
+        if (!state.sessionShutdownAttempted) await closeOwnedSession(session, state, cleanupWindow, clock, "cleanup original session shutdown");
         closeAck = state.sessionShutdownAcknowledged;
       } catch { /* preserve uncertain shutdown as HOLD */ }
     }
@@ -1111,6 +1334,12 @@ export function rootAttestorSourcePinRows(): readonly ShaPath[] {
 
 export function rootAttestorStableJson(value: unknown): string { return stableJson(value); }
 
+export function rootAttestorHashRawBytesForTests(bytes: Uint8Array): string { return hash(Buffer.from(bytes)); }
+
+export function rootAttestorRepoRootFromModule(modulePath: string): string {
+  return resolve(dirname(modulePath), "../../../../");
+}
+
 export function rootAttestorIsLoopbackSelector(url: string, databaseName: string): boolean {
   return url === `postgres://slowlane_test@127.0.0.1:55432/${databaseName}`;
 }
@@ -1123,37 +1352,63 @@ export function rootAttestorAbsoluteArtifactPath(root: string, runId: string, na
   return target;
 }
 
-export function writeRootAttestorArtifactOnce(path: string, value: unknown): string {
+export type RootAttestorArtifactBudget = { deadlineAt: number; clock: () => number; label?: string };
+
+function checkArtifactBudget(budget: RootAttestorArtifactBudget | undefined, phase: string): void {
+  if (budget) bounded(budget.deadlineAt, budget.clock, `${budget.label ?? "artifact"} ${phase}`);
+}
+
+export function writeRootAttestorArtifactOnce(path: string, value: unknown, budget?: RootAttestorArtifactBudget): string {
+  checkArtifactBudget(budget, "serialization");
   const parent = dirname(path);
   const parentStat = lstatSync(parent);
+  checkArtifactBudget(budget, "parent inspection");
   if (!parentStat.isDirectory() || parentStat.isSymbolicLink() || (parentStat.mode & 0o777) !== 0o700) fail("private artifact directory must be a nonsymlink 0700 directory");
   const bytes = `${stableJson(value)}\n`;
+  checkArtifactBudget(budget, "serialization acknowledgement");
   const fd = openSync(path, "wx", 0o600);
-  try { writeFileSync(fd, bytes, { encoding: "utf8" }); fsyncSync(fd); } finally { closeSync(fd); }
+  try {
+    checkArtifactBudget(budget, "exclusive create acknowledgement");
+    writeFileSync(fd, bytes, { encoding: "utf8" });
+    checkArtifactBudget(budget, "write acknowledgement");
+    fsyncSync(fd);
+    checkArtifactBudget(budget, "fsync acknowledgement");
+  } finally { closeSync(fd); }
+  checkArtifactBudget(budget, "close acknowledgement");
   if ((lstatSync(path).mode & 0o777) !== 0o600) fail("artifact mode must be 0600");
+  checkArtifactBudget(budget, "mode verification");
   return hash(bytes);
 }
 
-function ensurePrivateRunDirectory(outputRoot: string, runId: string, repoRoot: string): string {
+function ensurePrivateRunDirectory(outputRoot: string, runId: string, repoRoot: string, budget?: RootAttestorArtifactBudget): string {
+  checkArtifactBudget(budget, "run directory preflight");
   const expectedRoot = resolve(repoRoot, "apps/web/scripts/recovery/.work/canonical-wholefile-root-attestations");
   if (resolve(outputRoot) !== expectedRoot) fail("outputRoot is not the dedicated attestor evidence root");
   const rootRelative = relative(resolve(repoRoot), expectedRoot);
   if (rootRelative.startsWith("..") || rootRelative.includes(`..${sep}`)) fail("attestor evidence root escapes checkout");
-  assertNoSymlinkPath(repoRoot);
+  assertNoSymlinkPath(repoRoot, budget);
   let ancestor = resolve(repoRoot);
   for (const component of rootRelative.split(sep)) {
     ancestor = resolve(ancestor, component);
-    if (existsSync(ancestor)) assertNoSymlinkPath(ancestor);
+    const ancestorExists = existsSync(ancestor);
+    checkArtifactBudget(budget, "evidence root ancestor inspection");
+    if (ancestorExists) assertNoSymlinkPath(ancestor, budget);
   }
   mkdirSync(expectedRoot, { recursive: true, mode: 0o700 });
+  checkArtifactBudget(budget, "evidence root creation");
   const rootStat = lstatSync(expectedRoot);
+  checkArtifactBudget(budget, "evidence root verification");
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink() || (rootStat.mode & 0o777) !== 0o700) fail("evidence root must be nonsymlink mode 0700");
   const runDirectory = resolve(expectedRoot, runId);
   if (!within(expectedRoot, runDirectory)) fail("run evidence directory escapes root");
   mkdirSync(runDirectory, { recursive: false, mode: 0o700 });
+  checkArtifactBudget(budget, "run directory creation");
   const runStat = lstatSync(runDirectory);
+  checkArtifactBudget(budget, "run directory verification");
   if (!runStat.isDirectory() || runStat.isSymbolicLink() || (runStat.mode & 0o777) !== 0o700) fail("run evidence directory must be a new nonsymlink mode 0700 directory");
-  if (realpathSync(runDirectory) !== runDirectory) fail("run evidence directory is not physically rooted at its granted path");
+  const physicalRunDirectory = realpathSync(runDirectory);
+  checkArtifactBudget(budget, "run directory physical-path verification");
+  if (physicalRunDirectory !== runDirectory) fail("run evidence directory is not physically rooted at its granted path");
   return runDirectory;
 }
 
@@ -1166,23 +1421,37 @@ function verifyReceiptFiles(grant: WholefileRootGrant, deadlineAt: number, clock
   for (const [label, reference] of references) {
     if (!reference) continue;
     bounded(deadlineAt, clock, `${label} receipt validation`);
-    assertNoSymlinkPath(reference.path);
+    assertNoSymlinkPath(reference.path, { deadlineAt, clock, label: `${label} receipt` });
     const stat = lstatSync(reference.path);
+    bounded(deadlineAt, clock, `${label} receipt stat acknowledgement`);
     if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0) fail(`${label} receipt must be a private nonsymlink regular file`);
     const bytes = readFileSync(reference.path);
+    bounded(deadlineAt, clock, `${label} receipt read acknowledgement`);
     const digest = hash(bytes);
+    bounded(deadlineAt, clock, `${label} receipt hash acknowledgement`);
     if (digest !== reference.sha256) fail(`${label} receipt bytes do not match their root-granted digest`);
-    verified.push({ label, path: realpathSync(reference.path), sha256: digest, bytes: bytes.byteLength });
+    const physicalPath = realpathSync(reference.path);
+    bounded(deadlineAt, clock, `${label} receipt physical-path acknowledgement`);
+    verified.push({ label, path: physicalPath, sha256: digest, bytes: bytes.byteLength });
   }
   return verified;
 }
 
-function persistSnapshotArtifacts(runDirectory: string, snapshot: RootSnapshot): Array<{ path: string; sha256: string; bytes: number }> {
+function persistSnapshotArtifacts(
+  runDirectory: string,
+  snapshot: RootSnapshot,
+  budget: RootAttestorArtifactBudget,
+  onArtifact?: (row: { path: string; sha256: string; bytes: number }) => void,
+): Array<{ path: string; sha256: string; bytes: number }> {
   const records: Array<{ path: string; sha256: string; bytes: number }> = [];
   const write = (name: string, value: unknown) => {
     const path = join(runDirectory, name);
-    const digest = writeRootAttestorArtifactOnce(path, value);
-    records.push({ path: name, sha256: digest, bytes: readFileSync(path).byteLength });
+    const digest = writeRootAttestorArtifactOnce(path, value, budget);
+    const bytes = readFileSync(path);
+    checkArtifactBudget(budget, `${name} readback`);
+    const row = { path: name, sha256: digest, bytes: bytes.byteLength };
+    records.push(row);
+    onArtifact?.(row);
   };
   write("identity.json", snapshot.profile);
   write("catalog.json", snapshot.catalog);
@@ -1215,12 +1484,20 @@ export function rootAttestorProgramIsExplicit(argv: string[]): boolean {
   return argv.length === 5 && argv[2] === "attest-readonly";
 }
 
-function verifyInstalledPackage(requireFromWeb: NodeRequire, packageName: string, expectedVersion: string): void {
-  let cursor = dirname(realpathSync(requireFromWeb.resolve(packageName)));
+function verifyInstalledPackage(requireFromWeb: NodeRequire, packageName: string, expectedVersion: string, deadlineAt: number, clock: () => number): void {
+  bounded(deadlineAt, clock, `${packageName} package resolution`);
+  const packagePath = realpathSync(requireFromWeb.resolve(packageName));
+  bounded(deadlineAt, clock, `${packageName} package path acknowledgement`);
+  let cursor = dirname(packagePath);
   for (let depth = 0; depth < 12; depth += 1) {
     const manifestPath = join(cursor, "package.json");
-    if (existsSync(manifestPath)) {
-      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { name?: unknown; version?: unknown };
+    bounded(deadlineAt, clock, `${packageName} manifest preflight`);
+    const hasManifest = existsSync(manifestPath);
+    bounded(deadlineAt, clock, `${packageName} manifest preflight acknowledgement`);
+    if (hasManifest) {
+      const manifestBytes = readFileSync(manifestPath, "utf8");
+      bounded(deadlineAt, clock, `${packageName} package manifest read`);
+      const manifest = JSON.parse(manifestBytes) as { name?: unknown; version?: unknown };
       if (manifest.name === packageName) {
         if (manifest.version !== expectedVersion) fail(`loaded package ${packageName} is not the pinned version`);
         return;
@@ -1233,12 +1510,19 @@ function verifyInstalledPackage(requireFromWeb: NodeRequire, packageName: string
   fail(`loaded package ${packageName} has no verifiable owning package manifest`);
 }
 
-function verifyPinnedPnpm(): void {
+function verifyPinnedPnpm(deadlineAt: number, clock: () => number): void {
   const pnpm = "/workspace/slowlane-toolchain/node_modules/.bin/pnpm";
-  const remaining = 2_000;
+  const remaining = Math.min(2_000, bounded(deadlineAt, clock, "pinned pnpm verification"));
   const result = spawnSync(pnpm, ["--version"], { encoding: "utf8", timeout: remaining, maxBuffer: 1024 });
+  bounded(deadlineAt, clock, "pinned pnpm verification acknowledgement");
   if (result.status !== 0 || result.stdout.trim() !== PINNED_RUNTIME.pnpmVersion)
     fail("pnpm tool version differs from the pinned managed toolchain");
+}
+
+function newArtifactBudget(workDeadlineAt: number, artifactMs: number, clock: () => number, label: string, cleanupDeadlineAt?: number): RootAttestorArtifactBudget {
+  const caps = [workDeadlineAt, clock() + artifactMs];
+  if (cleanupDeadlineAt !== undefined) caps.push(cleanupDeadlineAt);
+  return { deadlineAt: Math.min(...caps), clock, label };
 }
 
 async function main(): Promise<void> {
@@ -1246,84 +1530,141 @@ async function main(): Promise<void> {
   const [grantPath, connectionString] = process.argv.slice(3);
   if (!grantPath || !connectionString) fail("grant path and fixed local connection URL are required");
   const entryStartedAt = performance.now();
+  const entryCapDeadlineAt = entryStartedAt + 90_000;
+  const ioClock = () => performance.now();
+  bounded(entryCapDeadlineAt, ioClock, "grant read");
   const bytes = readFileSync(grantPath);
+  bounded(entryCapDeadlineAt, ioClock, "grant read acknowledgement");
   let parsed: unknown;
   try { parsed = JSON.parse(bytes.toString("utf8")); } catch { fail("grant JSON is malformed"); }
   const grant = validateRootAttestorGrant(parsed);
-  const repoRoot = resolve(dirname(grantPath), "../../../..");
+  const grantWorkRemaining = Math.max(0, exactIso(grant.expiresAt, "expiresAt") - Date.now());
+  const workDeadlineAt = Math.min(entryCapDeadlineAt, entryStartedAt + grant.budgets.overallMs, performance.now() + grantWorkRemaining);
+  bounded(workDeadlineAt, ioClock, "grant preflight");
+  const repoRoot = rootAttestorRepoRootFromModule(fileURLToPath(import.meta.url));
   const expectedGrantDirectory = resolve(repoRoot, "apps/web/scripts/recovery/.work/canonical-wholefile-root-attestor-grants");
-  assertNoSymlinkPath(grantPath);
-  if (resolve(dirname(grantPath)) !== expectedGrantDirectory || (lstatSync(grantPath).mode & 0o777) !== 0o600)
+  assertNoSymlinkPath(grantPath, { deadlineAt: workDeadlineAt, clock: ioClock, label: "grant path" });
+  const grantStat = lstatSync(grantPath);
+  bounded(workDeadlineAt, ioClock, "grant stat acknowledgement");
+  if (resolve(dirname(grantPath)) !== expectedGrantDirectory || (grantStat.mode & 0o777) !== 0o600)
     fail("root grant must be a private 0600 file in the dedicated attestor grant directory");
-  if (bytes.toString("utf8") !== `${stableJson(grant)}\n`) fail("root grant bytes are not the exact stable write-once serialization");
+  const serializedGrant = stableJson(grant);
+  bounded(workDeadlineAt, ioClock, "grant serialization verification");
+  if (bytes.toString("utf8") !== `${serializedGrant}\n`) fail("root grant bytes are not the exact stable write-once serialization");
   if (basename(grantPath) !== `${grant.runId}.json`) fail("grant filename does not match run id");
   const webRoot = resolve(repoRoot, "apps/web");
-  const source = await observeRootAttestorSource({ repoRoot, expectedCommit: grant.sourceCommit, deadlineAt: entryStartedAt + grant.budgets.overallMs });
+  const source = await observeRootAttestorSource({ repoRoot, expectedCommit: grant.sourceCommit, deadlineAt: workDeadlineAt, clock: ioClock });
   if (source.treeSha256 !== grant.sourceTreeSha256 || source.queryInventorySha256 !== grant.queryInventorySha256 ||
       stableJson(source.sourceFiles) !== stableJson(grant.sourceFiles) || stableJson(source.source897Files) !== stableJson(grant.source897Files) ||
       stableJson(source.dependencyFiles) !== stableJson(grant.dependencyFiles))
     fail("source/query/dependency inventory does not match the root grant");
-  const verifiedReceipts = verifyReceiptFiles(grant, entryStartedAt + grant.budgets.overallMs, () => performance.now());
+  const verifiedReceipts = verifyReceiptFiles(grant, workDeadlineAt, ioClock);
   const forbiddenEnvironmentKeys = new Set(["DATABASE_URL", "DATABASE_URL_UNPOOLED", "NEON_BRANCH", "PGHOST", "PGPORT", "PGUSER", "PGDATABASE", "PGPASSWORD", "PGSERVICE", "PGOPTIONS"]);
   if (Object.keys(process.env).some((name) => forbiddenEnvironmentKeys.has(name))) fail("inherited database/provider environment is present; explicit root attestation is unavailable");
+  bounded(workDeadlineAt, ioClock, "runtime preflight");
   if (process.version !== `v${PINNED_RUNTIME.nodeVersion}`) fail("Node runtime version differs from the pinned toolchain");
-  verifyPinnedPnpm();
-  const runDirectory = ensurePrivateRunDirectory(grant.outputRoot, grant.runId, repoRoot);
+  verifyPinnedPnpm(workDeadlineAt, ioClock);
+  const inputArtifactBudget = newArtifactBudget(workDeadlineAt, grant.budgets.artifactMs, ioClock, "input artifact");
+  const runDirectory = ensurePrivateRunDirectory(grant.outputRoot, grant.runId, repoRoot, inputArtifactBudget);
   const artifactRows: Array<{ path: string; sha256: string; bytes: number }> = [];
-  const write = (name: string, value: unknown) => {
+  const write = (name: string, value: unknown, budget: RootAttestorArtifactBudget) => {
     const path = join(runDirectory, name);
-    const digest = writeRootAttestorArtifactOnce(path, value);
-    artifactRows.push({ path: name, sha256: digest, bytes: readFileSync(path).byteLength });
+    const digest = writeRootAttestorArtifactOnce(path, value, budget);
+    const outputBytes = readFileSync(path);
+    checkArtifactBudget(budget, `${name} readback`);
+    artifactRows.push({ path: name, sha256: digest, bytes: outputBytes.byteLength });
   };
-  write("inputs.json", { grantSha256: hash(bytes), grant, verifiedReceipts, source });
+  write("inputs.json", { grantSha256: hash(bytes), grant, verifiedReceipts, source }, inputArtifactBudget);
+  bounded(workDeadlineAt, ioClock, "driver package import preflight");
   const req = createRequire(join(webRoot, "package.json"));
-  verifyInstalledPackage(req, "postgres", PINNED_RUNTIME.postgresVersion);
-  verifyInstalledPackage(req, "drizzle-kit", PINNED_RUNTIME.drizzleKitVersion);
-  verifyInstalledPackage(req, "drizzle-orm", PINNED_RUNTIME.drizzleOrmVersion);
+  verifyInstalledPackage(req, "postgres", PINNED_RUNTIME.postgresVersion, workDeadlineAt, ioClock);
+  verifyInstalledPackage(req, "drizzle-kit", PINNED_RUNTIME.drizzleKitVersion, workDeadlineAt, ioClock);
+  verifyInstalledPackage(req, "drizzle-orm", PINNED_RUNTIME.drizzleOrmVersion, workDeadlineAt, ioClock);
   const postgresModule = req("postgres") as unknown as RootAttestorSessionFactory;
+  bounded(workDeadlineAt, ioClock, "driver package import acknowledgement");
   let output: Awaited<ReturnType<typeof runRootReadOnlyAttestation>>;
   try {
     output = await runRootReadOnlyAttestation({
       grant, connectionString, factory: postgresModule, entryStartedAt,
-      onSnapshot: async (snapshot) => { artifactRows.push(...persistSnapshotArtifacts(runDirectory, snapshot)); },
+      onSnapshot: async (snapshot) => {
+        const budget = newArtifactBudget(workDeadlineAt, grant.budgets.artifactMs, ioClock, "snapshot artifacts");
+        persistSnapshotArtifacts(runDirectory, snapshot, budget, (row) => artifactRows.push(row));
+      },
     });
   } catch (error) {
     try {
+      const cleanupDeadlineAt = error instanceof RootAttestorExecutionError ? error.state.cleanupDeadlineAt : null;
+      const failureBudget = newArtifactBudget(cleanupDeadlineAt ?? workDeadlineAt, grant.budgets.artifactMs, ioClock, "failure artifact", cleanupDeadlineAt ?? undefined);
       write("failure.json", {
         status: "HOLD",
         error: error instanceof Error ? error.message : "unknown failure",
         executionState: error instanceof RootAttestorExecutionError ? error.state : null,
         artifactRows,
-      });
-    } catch { /* terminal artifact failure remains surfaced by the original exception */ }
+      }, failureBudget);
+    } catch (artifactError) {
+      throw new AggregateError([error, artifactError], "root attestation failed and bounded HOLD artifact could not be persisted");
+    }
     throw error;
   }
-  const terminal = {
-    status: output.status,
-    metadataAdmission: false,
-    rootRatified: false,
-    checkpoint: grant.checkpoint,
-    target: grant.target,
-    backendPid: output.pid,
-    rollbackAttempted: output.state.rollbackAttempted,
-    rollbackAcknowledged: output.state.rollbackAcknowledged,
-    originalSessionShutdownAttempted: output.state.sessionShutdownAttempted,
-    originalSessionShutdownAcknowledged: output.state.sessionShutdownAcknowledged,
-    operationTranscript: output.state.operations,
-    networkGuard: output.state.networkGuard,
-    hashes: output.snapshot.hashes,
-    artifacts: [...artifactRows],
-    indexPath: "index.json",
-  };
-  const terminalPath = join(runDirectory, "terminal.json");
-  const terminalSha256 = writeRootAttestorArtifactOnce(terminalPath, terminal);
-  const terminalRow = { path: "terminal.json", sha256: terminalSha256, bytes: readFileSync(terminalPath).byteLength };
-  artifactRows.push(terminalRow);
-  const index = rootAttestorBuildIndex(artifactRows.slice(0, -1), terminalRow);
-  const indexPath = join(runDirectory, "index.json");
-  const indexSha256 = writeRootAttestorArtifactOnce(indexPath, index);
-  if (hash(readFileSync(terminalPath)) !== terminalSha256 || hash(readFileSync(indexPath)) !== indexSha256) fail("persisted terminal/index bytes failed their own digest checks");
-  process.stdout.write(`${stableJson({ status: output.status, hashes: output.snapshot.hashes, rollbackAcknowledged: output.state.rollbackAcknowledged, originalSessionShutdownAcknowledged: output.state.sessionShutdownAcknowledged, metadataAdmission: false, rootRatified: false, terminalSha256, indexSha256 })}\n`);
+  const terminalArtifactBudget = newArtifactBudget(
+    output.state.cleanupDeadlineAt ?? workDeadlineAt,
+    grant.budgets.artifactMs,
+    ioClock,
+    "terminal/index artifacts",
+    output.state.cleanupDeadlineAt ?? undefined,
+  );
+  try {
+    const terminal = {
+      status: output.status,
+      metadataAdmission: false,
+      rootRatified: false,
+      checkpoint: grant.checkpoint,
+      target: grant.target,
+      backendPid: output.pid,
+      rollbackAttempted: output.state.rollbackAttempted,
+      rollbackAcknowledged: output.state.rollbackAcknowledged,
+      originalSessionShutdownAttempted: output.state.sessionShutdownAttempted,
+      originalSessionShutdownAcknowledged: output.state.sessionShutdownAcknowledged,
+      cleanupDeadlineAt: output.state.cleanupDeadlineAt,
+      operationTranscript: output.state.operations,
+      networkGuard: output.state.networkGuard,
+      hashes: output.snapshot.hashes,
+      artifacts: [...artifactRows],
+      indexPath: "index.json",
+    };
+    const terminalPath = join(runDirectory, "terminal.json");
+    const terminalSha256 = writeRootAttestorArtifactOnce(terminalPath, terminal, terminalArtifactBudget);
+    const terminalBytes = readFileSync(terminalPath);
+    checkArtifactBudget(terminalArtifactBudget, "terminal readback");
+    const terminalRow = { path: "terminal.json", sha256: terminalSha256, bytes: terminalBytes.byteLength };
+    artifactRows.push(terminalRow);
+    const index = rootAttestorBuildIndex(artifactRows.slice(0, -1), terminalRow);
+    const indexPath = join(runDirectory, "index.json");
+    const indexSha256 = writeRootAttestorArtifactOnce(indexPath, index, terminalArtifactBudget);
+    const persistedTerminal = readFileSync(terminalPath);
+    checkArtifactBudget(terminalArtifactBudget, "terminal cross-link readback");
+    const persistedIndex = readFileSync(indexPath);
+    checkArtifactBudget(terminalArtifactBudget, "index cross-link readback");
+    if (hash(persistedTerminal) !== terminalSha256 || hash(persistedIndex) !== indexSha256) fail("persisted terminal/index bytes failed their own digest checks");
+    const resultLine = `${stableJson({ status: output.status, hashes: output.snapshot.hashes, rollbackAcknowledged: output.state.rollbackAcknowledged, originalSessionShutdownAcknowledged: output.state.sessionShutdownAcknowledged, metadataAdmission: false, rootRatified: false, terminalSha256, indexSha256 })}\n`;
+    checkArtifactBudget(terminalArtifactBudget, "result serialization");
+    process.stdout.write(resultLine);
+  } catch (error) {
+    try {
+      const cleanupDeadlineAt = output.state.cleanupDeadlineAt ?? workDeadlineAt;
+      const failureBudget = newArtifactBudget(cleanupDeadlineAt, grant.budgets.artifactMs, ioClock, "terminal failure artifact", cleanupDeadlineAt);
+      write("failure.json", {
+        status: "HOLD",
+        error: error instanceof Error ? error.message : "terminal/index persistence failed",
+        executionState: output.state,
+        snapshotHashes: output.snapshot.hashes,
+        artifactRows,
+      }, failureBudget);
+    } catch (artifactError) {
+      throw new AggregateError([error, artifactError], "terminal/index persistence failed and bounded HOLD artifact could not be persisted");
+    }
+    throw error;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
