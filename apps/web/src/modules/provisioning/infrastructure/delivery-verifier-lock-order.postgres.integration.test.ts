@@ -6231,7 +6231,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           paid_minor: "1200",
         });
         expect(successfulC1aPayment?.evidence_version).toBeGreaterThan(1);
-        const projectionOperationId = randomUUID();
+        // The capture-lookup handoff carries the capture effect's request ID;
+        // the projection reader matches that ID against the persisted effect.
+        const projectionOperationId = captureRequestId;
           const projectionOutboxId = randomUUID();
           const projectionOutboxKey = `delivery-verifier-projection:${randomUUID()}`;
         await applicationDb.getDb().transaction(async (tx) => {
