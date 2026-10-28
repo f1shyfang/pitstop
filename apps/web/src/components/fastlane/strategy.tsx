@@ -48,11 +48,12 @@ export function Strategy({
   notify: (s: string) => void;
 }) {
   const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
+  const { generation, isCurrent } = usePlanningWorkspace();
   const generationRef = useRef(generation);
   const router = useRouter();
   const [goal, setGoal] = useState("");
   const [goalVersion, setGoalVersion] = useState<number | null>(null);
+  const [goalReady, setGoalReady] = useState(false);
   const [draftGoal, setDraftGoal] = useState("");
   const [modal, setModal] = useState("");
   const [audiencesList, setAudiencesList] = useState<Audience[]>([]);
@@ -63,7 +64,9 @@ export function Strategy({
   const [goalLoadError, setGoalLoadError] = useState("");
   const [newAudience, setNewAudience] = useState("");
   const load = useCallback(async () => {
+    const requestGeneration = generation;
     setLoading(true);
+    setGoalReady(false);
     setAudienceLoadError("");
     setCampaignLoadError("");
     setGoalLoadError("");
@@ -74,9 +77,11 @@ export function Strategy({
       planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
       planningFetch<{ items: Campaign[] }>("/api/planning/campaigns"),
     ]);
+    if (!isCurrent(requestGeneration)) return;
     if (objective.status === "fulfilled") {
       setGoal(objective.value?.text ?? "");
       setGoalVersion(objective.value?.version ?? null);
+      setGoalReady(true);
     } else setGoalLoadError("Workspace goal could not load.");
     if (audiencePage.status === "fulfilled")
       setAudiencesList(audiencePage.value.items);
@@ -85,12 +90,13 @@ export function Strategy({
       setCampaigns(campaignPage.value.items);
     else setCampaignLoadError("Campaign drafts could not load.");
     setLoading(false);
-  }, [planningFetch]);
+  }, [generation, isCurrent, planningFetch]);
   useEffect(() => {
     if (generationRef.current === generation) return;
     generationRef.current = generation;
     setGoal("");
     setGoalVersion(null);
+    setGoalReady(false);
     setAudiencesList([]);
     setCampaigns([]);
     setAudienceLoadError("");
@@ -207,6 +213,7 @@ export function Strategy({
             <span>Goal</span> {goal || "Add a workspace goal"}{" "}
             <Button
               className="compact"
+              disabled={!goalReady}
               onClick={() => {
                 setDraftGoal(goal);
                 setModal("goal");
@@ -314,7 +321,7 @@ export function Strategy({
                 onChange={(event) => setDraftGoal(event.target.value)}
               />
             </label>
-            <Button type="submit" className="dark">
+            <Button type="submit" className="dark" disabled={!goalReady}>
               Save goal
             </Button>
           </form>
