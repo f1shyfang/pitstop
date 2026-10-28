@@ -4,7 +4,7 @@ import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import net from "node:net";
-import { dirname, relative, resolve, sep } from "node:path";
+import { basename, dirname, relative, resolve, sep } from "node:path";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import ts from "typescript";
@@ -1172,6 +1172,13 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         }
         const locatePackage = async (packageName: string, resolvedFile: string) => {
           const resolved = realpathSync(resolvedFile);
+          if (basename(resolved) === "package.json") {
+            const manifest = JSON.parse(
+              await readFile(resolved, "utf8"),
+            ) as { name?: string; version?: string };
+            if (manifest.name === packageName && manifest.version)
+              return { manifestPath: resolved, manifest };
+          }
           let directory = dirname(resolved);
           while (directory !== dirname(directory)) {
             try {
@@ -1191,6 +1198,30 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           }
           throw new Error(
             `Unable to resolve installed package manifest: ${packageName}`,
+          );
+        };
+        const resolveDependencyManifest = async (
+          dependency: string,
+          parentManifestPath: string,
+        ) => {
+          const searchRoots = createRequire(parentManifestPath).resolve.paths(
+            dependency,
+          );
+          for (const root of searchRoots ?? []) {
+            const candidate = resolve(root, ...dependency.split("/"), "package.json");
+            try {
+              const manifestPath = realpathSync(candidate);
+              const manifest = JSON.parse(
+                await readFile(manifestPath, "utf8"),
+              ) as { name?: string; version?: string };
+              if (manifest.name === dependency && manifest.version)
+                return manifestPath;
+            } catch {
+              /* Check the next physical Node resolution root. */
+            }
+          }
+          throw new Error(
+            `Required installed dependency manifest cannot be resolved from ${parentManifestPath}: ${dependency}`,
           );
         };
         while (packageQueue.length) {
@@ -1214,11 +1245,17 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             peerDependencies?: Record<string, string>;
             peerDependenciesMeta?: Record<string, { optional?: boolean }>;
           };
-          const queueDependency = (dependency: string, required: boolean) => {
+          const queueDependency = async (
+            dependency: string,
+            required: boolean,
+          ) => {
             try {
               packageQueue.push({
                 name: dependency,
-                resolvedFile: createRequire(manifestPath).resolve(dependency),
+                resolvedFile: await resolveDependencyManifest(
+                  dependency,
+                  manifestPath,
+                ),
               });
             } catch {
               if (required)
@@ -1228,17 +1265,20 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             }
           };
           for (const dependency of Object.keys(packageManifest.dependencies ?? {}))
-            queueDependency(dependency, true);
+            await queueDependency(dependency, true);
           for (const dependency of Object.keys(
             packageManifest.optionalDependencies ?? {},
-          )) queueDependency(dependency, false);
+          )) await queueDependency(dependency, false);
           for (const dependency of Object.keys(
             packageManifest.peerDependencies ?? {},
           )) {
             try {
               packageQueue.push({
                 name: dependency,
-                resolvedFile: createRequire(manifestPath).resolve(dependency),
+                resolvedFile: await resolveDependencyManifest(
+                  dependency,
+                  manifestPath,
+                ),
               });
             } catch {
               if (!packageManifest.peerDependenciesMeta?.[dependency]?.optional)
@@ -3283,7 +3323,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               .transaction((tx) =>
                 verifyProvisioningDeliveryOnAppTx(tx, originalInput),
               ),
-          ).rejects.toThrow(/not authoritative/i);
+          ).rejects.toThrow(
+            "Supplier evidence does not match the immutable order quote",
+          );
           return prepared;
         };
         const snapshotRaceCandidate = async (
@@ -5375,6 +5417,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
+        ownedTasks.push(c1bVerifier);
         let c1bVerifierPid: number | undefined;
         let c1bVerifierBlockers: number[] = [];
           const c1bVerifierDeadline = workPollDeadline(3_000);
@@ -5402,6 +5445,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
+          ownedTasks.push(c1bRun);
             const c1bWaitDeadline = workPollDeadline(3_000);
             while (performance.now() < c1bWaitDeadline) {
             const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
@@ -5586,6 +5630,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
+          ownedTasks.push(c1bFirstRun);
           let c1bFirstPid: number | undefined;
             const c1bFirstDeadline = workPollDeadline(3_000);
             while (performance.now() < c1bFirstDeadline) {
@@ -5611,6 +5656,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
+          ownedTasks.push(c1bFirstVerifier);
           let c1bFirstWaitObserved = false;
             const c1bFirstWaitDeadline = workPollDeadline(1_500);
             while (performance.now() < c1bFirstWaitDeadline) {
@@ -5904,6 +5950,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
+        ownedTasks.push(verifierFirst);
           let verifierUnitWaiter:
             | { pid: number; blockers: number[] }
             | undefined;
@@ -5933,6 +5980,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
+          ownedTasks.push(projectionBehindVerifier);
           let projectionWaitObserved = false;
             const projectionWaitDeadline = workPollDeadline(3_000);
           try {
@@ -6137,6 +6185,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
+        ownedTasks.push(refundVerifier);
         let refundVerifierPid: number | undefined;
         let refundVerifierBlockers: number[] = [];
           const refundVerifierDeadline = workPollDeadline(3_000);
@@ -6167,6 +6216,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
+        ownedTasks.push(refundWaitingBehindVerifier);
         let refundPaymentWaitObserved = false;
           const refundPaymentDeadline = workPollDeadline(3_000);
         try {
@@ -6393,6 +6443,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
+          ownedTasks.push(fullRefundAttempt);
           let refundReservationPid: number | undefined;
             const refundReservationDeadline = workPollDeadline(3_000);
             while (performance.now() < refundReservationDeadline) {
@@ -6417,6 +6468,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
+          ownedTasks.push(refundFirstVerifier);
           let refundFirstVerifierWait = false;
             const refundFirstVerifierDeadline = workPollDeadline(1_500);
             while (performance.now() < refundFirstVerifierDeadline) {
@@ -6437,7 +6489,10 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           }
           expect(refundFirstVerifierWait).toBe(true);
           expect("error" in (await awaitWork(refundFirstVerifier, "refund-first verifier completion"))).toBe(true);
-          const fullRefund = await fullRefundAttempt;
+          const fullRefund = await awaitWork(
+            fullRefundAttempt,
+            "full refund after refund-first verifier rejection",
+          );
           if (!fullRefund || "error" in fullRefund)
             throw (
               fullRefund?.error ?? new Error("Full refund did not complete")
@@ -6448,13 +6503,14 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             refundedMinor: "1200",
           });
         } finally {
+          if (fullRefundAttempt)
+            await awaitWork(fullRefundAttempt, "full refund cleanup drain");
           await observerDb.unsafe(
             "drop trigger pause_delivery_refund_reservation_trigger on billing_purchase_payments",
           );
           await observerDb.unsafe(
             "drop function pause_delivery_refund_reservation()",
           );
-          if (fullRefundAttempt) await fullRefundAttempt;
         }
         expect(refundPostCount).toBe(2);
         expect(capturePostCount).toBe(3);
@@ -6550,6 +6606,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
+        ownedTasks.push(cancelBVerifier);
         let cancelBVerifierPid: number | undefined;
         let cancelBVerifierBlockers: number[] = [];
           const cancelBVerifierDeadline = workPollDeadline(3_000);
@@ -6577,6 +6634,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             requestId: randomUUID(),
           },
         );
+        ownedTasks.push(cancelWaitingBehindVerifier);
         let cancellationPaymentWaitObserved = false;
           const cancellationPaymentDeadline = workPollDeadline(3_000);
         try {
