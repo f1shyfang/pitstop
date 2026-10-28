@@ -351,6 +351,27 @@ function guardLazyResult<T>(
   }) as T;
 }
 
+type OwnedTaskSettlement =
+  | { status: "fulfilled" }
+  | { status: "rejected"; reason: unknown };
+
+function observeOwnedTask(
+  pending: PromiseLike<unknown>,
+): Promise<OwnedTaskSettlement> {
+  // Subscribe synchronously while the work guard is open; Promise.resolve would
+  // defer guarded-thenable assimilation until a later microtask.
+  return new Promise((resolve) => {
+    try {
+      pending.then(
+        () => resolve({ status: "fulfilled" }),
+        (reason: unknown) => resolve({ status: "rejected", reason }),
+      );
+    } catch (reason) {
+      resolve({ status: "rejected", reason });
+    }
+  });
+}
+
 describe("billing delivery native authority guard", () => {
   it("uses PaymentIntent IDs accepted by the real Stripe adapter", async () => {
     const requests: string[] = [];
@@ -605,6 +626,26 @@ describe("billing delivery native authority guard", () => {
       /expired before tagged query\.values\.then/,
     );
     expect(dispatches).toBe(0);
+  });
+
+  it("captures an owned lazy task before the cleanup guard closes", async () => {
+    let open = true;
+    const guarded = guardLazyResult(
+      Promise.resolve("settled"),
+      "owned task",
+      (label) => {
+        if (!open) throw new Error(`expired before ${label}`);
+      },
+    );
+    const observed = observeOwnedTask(guarded);
+    open = false;
+    await expect(observed).resolves.toEqual({ status: "fulfilled" });
+    await expect(
+      observeOwnedTask(Promise.reject(new Error("expected task rejection"))),
+    ).resolves.toMatchObject({
+      status: "rejected",
+      reason: { message: "expected task rejection" },
+    });
   });
 
   it("guards postgres Query values, cancel, and Promise conversion without eager dispatch", async () => {
@@ -886,7 +927,22 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       if (!reason) throw new Error("HOLD reason is required");
     }
 
-    function trackOwnedTask(promise: Promise<unknown>): void {
+    function registerOwnedTasks(...promises: PromiseLike<unknown>[]): void {
+      const registration =
+        new Error().stack?.split("\n")[2]?.trim() ?? "unknown registration";
+      for (const promise of promises) {
+        ownedTasks.push(
+          observeOwnedTask(promise).then((settlement) => ({
+            ...settlement,
+            registration,
+          })),
+        );
+      }
+    }
+
+    function trackDeferredSqlChain(promise: Promise<unknown>): void {
+      // Individual deferred SQL chains report failures to their owning business
+      // task; retain their completion without reclassifying expected query errors.
       ownedTasks.push(
         promise.then(
           () => undefined,
@@ -938,7 +994,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           mode === "cleanup"
             ? checkCleanup(dispatchLabel)
             : checkWork(dispatchLabel),
-        trackOwnedTask,
+        trackDeferredSqlChain,
       );
     }
 
@@ -1804,7 +1860,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         let timer: ReturnType<typeof setTimeout> | undefined;
       try {
           const result = await Promise.race([
-            Promise.allSettled(ownedTasks).then((settled) => ({ settled })),
+            Promise.all(ownedTasks).then((settled) => ({ settled })),
             new Promise<{ timeout: true }>((resolve) => {
               timer = setTimeout(() => resolve({ timeout: true }), remaining);
             }),
@@ -1814,14 +1870,30 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               "Owned PostgreSQL tasks did not settle within reserved cleanup budget",
             );
           const rejected = result.settled.filter(
-            (item) => item.status === "rejected",
+            (item): item is {
+              status: "rejected";
+              reason: unknown;
+              registration: string;
+            } =>
+              item !== null &&
+              typeof item === "object" &&
+              "status" in item &&
+              item.status === "rejected" &&
+              "registration" in item,
           );
           if (rejected.length)
             throw new AggregateError(
-              rejected.map((item) =>
-                item.status === "rejected" ? item.reason : undefined,
-              ),
-              "Owned native tasks rejected",
+              rejected.map((item) => item.reason),
+              `Owned native tasks rejected: ${rejected
+                .map((item) => {
+                  const reason = item.reason;
+                  const summary =
+                    reason instanceof Error
+                      ? `${reason.name}: ${reason.message}`
+                      : typeof reason;
+                  return `${item.registration} (${summary})`;
+                })
+                .join("; ")}`,
             );
         } finally {
           if (timer) clearTimeout(timer);
@@ -2152,7 +2224,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         signalWitnessRows();
         await witnessRowsGate;
       });
-      ownedTasks.push(witnessRowsHolder);
+      registerOwnedTasks(witnessRowsHolder);
       await awaitSignalOrTaskFailure(
         witnessRowsReached,
         witnessRowsHolder,
@@ -2178,7 +2250,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         signalWitnessUnit();
         await witnessUnitGate;
       });
-      ownedTasks.push(witnessUnitHolder);
+      registerOwnedTasks(witnessUnitHolder);
       await awaitSignalOrTaskFailure(
         witnessUnitReached,
         witnessUnitHolder,
@@ -2191,7 +2263,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           (result) => ({ result }),
           (error: unknown) => ({ error }),
         );
-      ownedTasks.push(witnessLockVerifier);
+      registerOwnedTasks(witnessLockVerifier);
       let verifierAtUnitWithWitnessesHeld = false;
         const witnessUnitWaitDeadline = workPollDeadline(3_000);
       try {
@@ -2263,7 +2335,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           signalReady();
           await gate;
         });
-        ownedTasks.push(holder);
+        registerOwnedTasks(holder);
         let pending:
           | Promise<{ value: T } | { error: unknown }>
           | undefined;
@@ -2282,7 +2354,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (value) => ({ value }),
             (error: unknown) => ({ error }),
           );
-          ownedTasks.push(pending);
+          registerOwnedTasks(pending);
           while (performance.now() < deadline) {
             const [activity] = await observerDb<
               { pid: number; query: string; blockers: number[] }[]
@@ -2350,7 +2422,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         signalForeignPayment();
         await foreignPaymentGate;
       });
-      ownedTasks.push(foreignPaymentHolder);
+      registerOwnedTasks(foreignPaymentHolder);
       await awaitSignalOrTaskFailure(
         foreignPaymentReached,
         foreignPaymentHolder,
@@ -2368,7 +2440,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           () => ({ rejected: false }),
           () => ({ rejected: true }),
         );
-      ownedTasks.push(foreignPaymentLookup);
+      registerOwnedTasks(foreignPaymentLookup);
       let foreignTupleBlocked = false;
         const foreignTupleDeadline = workPollDeadline(1_000);
       try {
@@ -2437,7 +2509,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         signalUnitReady();
         await unitGate;
       });
-      ownedTasks.push(unitHolder);
+      registerOwnedTasks(unitHolder);
       await awaitSignalOrTaskFailure(unitReady, unitHolder, "unitReady barrier");
       const expiresDuringWait = applicationDb
         .getDb()
@@ -2446,7 +2518,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           () => ({ accepted: true as const }),
           (error: unknown) => ({ accepted: false as const, error }),
         );
-      ownedTasks.push(expiresDuringWait);
+      registerOwnedTasks(expiresDuringWait);
       let unitWaitObserved = false;
         const unitDeadline = workPollDeadline(2_500);
       try {
@@ -3065,7 +3137,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         };
         const lowHolder = lockExactOperation(lowId, signalLow, lowGate);
         const highHolder = lockExactOperation(highId, signalHigh, highGate);
-        ownedTasks.push(lowHolder, highHolder);
+        registerOwnedTasks(lowHolder, highHolder);
         let pending:
           | Promise<{ value: Awaited<ReturnType<typeof verifyProvisioningDeliveryOnAppTx>> } | { error: unknown }>
           | undefined;
@@ -3083,7 +3155,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (value) => ({ value }),
             (error: unknown) => ({ error }),
           );
-        ownedTasks.push(pending);
+        registerOwnedTasks(pending);
         const blockedBy = async (pid: number): Promise<boolean> => {
             const deadline = workPollDeadline(2_500);
           while (performance.now() < deadline) {
@@ -3889,7 +3961,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (value) => ({ value }),
               (error: unknown) => ({ error }),
                 );
-          ownedTasks.push(task);
+          registerOwnedTasks(task);
           return {
             task,
             ready,
@@ -4071,7 +4143,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               () => ({ ok: true as const }),
                 (error: unknown) => ({ error }),
               );
-            ownedTasks.push(writer);
+            registerOwnedTasks(writer);
             await awaitSignalOrTaskFailure(
               staged,
               writer,
@@ -4179,7 +4251,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 await unitGate;
               return identity;
             });
-            ownedTasks.push(holder);
+            registerOwnedTasks(holder);
             await awaitSignalOrTaskFailure(
               unitReady,
               holder,
@@ -4241,7 +4313,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 (job) => ({ job }),
                 (error: unknown) => ({ error }),
               );
-            ownedTasks.push(claimPromise);
+            registerOwnedTasks(claimPromise);
             await awaitSignalOrTaskFailure(
               claimTransactionStarted,
               claimPromise,
@@ -4388,7 +4460,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               await operationGate;
               return identity;
             });
-            ownedTasks.push(holder);
+            registerOwnedTasks(holder);
             await awaitSignalOrTaskFailure(
               operationReady,
               holder,
@@ -4449,7 +4521,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               () => ({ ok: true as const }),
               (error: unknown) => ({ error }),
             );
-            ownedTasks.push(writer);
+            registerOwnedTasks(writer);
             try {
               await awaitSignalOrTaskFailure(
                 writerTransactionStarted,
@@ -5013,7 +5085,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (value) => ({ value }),
             (error: unknown) => ({ error }),
           );
-        ownedTasks.push(verifierFirst);
+        registerOwnedTasks(verifierFirst);
         let cancellationWaitsForVerifier:
           | Promise<
               | {
@@ -5034,7 +5106,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           (result) => ({ result }),
           (error: unknown) => ({ error }),
         );
-        ownedTasks.push(cancellationWaitsForVerifier);
+        registerOwnedTasks(cancellationWaitsForVerifier);
         let cancellationWaitObserved = false;
         const cancelWaitDeadline = workPollDeadline(2_500);
         while (
@@ -5104,7 +5176,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           (result) => ({ result }),
           (error: unknown) => ({ error }),
         );
-        ownedTasks.push(actualCancellationFirst);
+        registerOwnedTasks(actualCancellationFirst);
         let cancellationVerifier:
           | Promise<{ value: unknown } | { error: unknown }>
           | undefined;
@@ -5129,7 +5201,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (value) => ({ value }),
             (error: unknown) => ({ error }),
           );
-        ownedTasks.push(cancellationVerifier);
+        registerOwnedTasks(cancellationVerifier);
         let verifierWaitObserved = false;
         const verifierWaitDeadline = workPollDeadline(2_500);
         while (
@@ -5368,7 +5440,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           () => ({ committed: true as const }),
           (error: unknown) => ({ committed: false as const, error }),
         );
-      ownedTasks.push(collisionWriter);
+      registerOwnedTasks(collisionWriter);
       try {
       await awaitSignalOrTaskFailure(
         collisionStaged,
@@ -5384,7 +5456,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           () => ({ accepted: true as const }),
           (error: unknown) => ({ accepted: false as const, error }),
         );
-      ownedTasks.push(collisionBlockedB);
+      registerOwnedTasks(collisionBlockedB);
       let collisionWaitObserved = false;
         const collisionWaitDeadline = workPollDeadline(2_500);
       try {
@@ -5861,7 +5933,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           signalC1bUnit();
           await c1bUnitGate;
         });
-        ownedTasks.push(c1bUnitHolder);
+        registerOwnedTasks(c1bUnitHolder);
         await awaitSignalOrTaskFailure(
           c1bUnitReached,
           c1bUnitHolder,
@@ -5874,7 +5946,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
-        ownedTasks.push(c1bVerifier);
+        registerOwnedTasks(c1bVerifier);
         let c1bVerifierPid: number | undefined;
         let c1bVerifierBlockers: number[] = [];
           const c1bVerifierDeadline = workPollDeadline(3_000);
@@ -5902,7 +5974,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
-          ownedTasks.push(c1bRun);
+          registerOwnedTasks(c1bRun);
             const c1bWaitDeadline = workPollDeadline(3_000);
             while (performance.now() < c1bWaitDeadline) {
             const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
@@ -6087,7 +6159,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
-          ownedTasks.push(c1bFirstRun);
+          registerOwnedTasks(c1bFirstRun);
           let c1bFirstPid: number | undefined;
             const c1bFirstDeadline = workPollDeadline(3_000);
             while (performance.now() < c1bFirstDeadline) {
@@ -6113,7 +6185,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
-          ownedTasks.push(c1bFirstVerifier);
+          registerOwnedTasks(c1bFirstVerifier);
           let c1bFirstWaitObserved = false;
             const c1bFirstWaitDeadline = workPollDeadline(1_500);
             while (performance.now() < c1bFirstWaitDeadline) {
@@ -6549,7 +6621,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           signalVerifierUnit();
           await verifierUnitGate;
         });
-        ownedTasks.push(verifierUnitHolder);
+        registerOwnedTasks(verifierUnitHolder);
         await awaitSignalOrTaskFailure(
           verifierUnitReached,
           verifierUnitHolder,
@@ -6562,7 +6634,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
-        ownedTasks.push(verifierFirst);
+        registerOwnedTasks(verifierFirst);
           let verifierUnitWaiter:
             | { pid: number; blockers: number[] }
             | undefined;
@@ -6592,7 +6664,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
-          ownedTasks.push(projectionBehindVerifier);
+          registerOwnedTasks(projectionBehindVerifier);
           let projectionWaitObserved = false;
             const projectionWaitDeadline = workPollDeadline(3_000);
           try {
@@ -6668,7 +6740,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
-          ownedTasks.push(projectionFirstOutcome);
+          registerOwnedTasks(projectionFirstOutcome);
           let projectionBackendPid: number | undefined;
             const projectionBackendDeadline = workPollDeadline(3_000);
             while (performance.now() < projectionBackendDeadline) {
@@ -6703,7 +6775,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
-          ownedTasks.push(blockedVerifier);
+          registerOwnedTasks(blockedVerifier);
           let verifierWaitObserved = false;
             const verifierWaitDeadline = workPollDeadline(1_500);
             while (performance.now() < verifierWaitDeadline) {
@@ -6819,7 +6891,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           await refundVerifierGate;
           return pid.pid;
         });
-        ownedTasks.push(refundVerifierUnitHolder);
+        registerOwnedTasks(refundVerifierUnitHolder);
         await awaitSignalOrTaskFailure(
             refundVerifierReached,
             refundVerifierUnitHolder,
@@ -6832,7 +6904,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
-        ownedTasks.push(refundVerifier);
+        registerOwnedTasks(refundVerifier);
         let refundVerifierPid: number | undefined;
         let refundVerifierBlockers: number[] = [];
           const refundVerifierDeadline = workPollDeadline(3_000);
@@ -6863,7 +6935,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
-        ownedTasks.push(refundWaitingBehindVerifier);
+        registerOwnedTasks(refundWaitingBehindVerifier);
         let refundPaymentWaitObserved = false;
           const refundPaymentDeadline = workPollDeadline(3_000);
         try {
@@ -7089,7 +7161,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
-          ownedTasks.push(fullRefundAttempt);
+          registerOwnedTasks(fullRefundAttempt);
           let refundReservationPid: number | undefined;
             const refundReservationDeadline = workPollDeadline(3_000);
             while (performance.now() < refundReservationDeadline) {
@@ -7114,7 +7186,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
-          ownedTasks.push(refundFirstVerifier);
+          registerOwnedTasks(refundFirstVerifier);
           let refundFirstVerifierWait = false;
             const refundFirstVerifierDeadline = workPollDeadline(1_500);
             while (performance.now() < refundFirstVerifierDeadline) {
@@ -7247,7 +7319,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           await cancelOrderGate;
           return pid.pid;
         });
-        ownedTasks.push(cancelOrderHolder);
+        registerOwnedTasks(cancelOrderHolder);
         await awaitSignalOrTaskFailure(
           cancelOrderReached,
           cancelOrderHolder,
@@ -7262,7 +7334,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (result) => ({ result }),
             (error: unknown) => ({ error }),
           );
-        ownedTasks.push(cancelBVerifier);
+        registerOwnedTasks(cancelBVerifier);
         let cancelBVerifierPid: number | undefined;
         let cancelBVerifierBlockers: number[] = [];
           const cancelBVerifierDeadline = workPollDeadline(3_000);
@@ -7290,7 +7362,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             requestId: randomUUID(),
           },
         );
-        ownedTasks.push(cancelWaitingBehindVerifier);
+        registerOwnedTasks(cancelWaitingBehindVerifier);
         let cancellationPaymentWaitObserved = false;
           const cancellationPaymentDeadline = workPollDeadline(3_000);
         try {
@@ -7365,7 +7437,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
-          ownedTasks.push(cancelFirstAttempt);
+          registerOwnedTasks(cancelFirstAttempt);
           let cancelPaymentUpdatePid: number | undefined;
             const cancelPaymentUpdateDeadline = workPollDeadline(3_000);
             while (performance.now() < cancelPaymentUpdateDeadline) {
@@ -7391,7 +7463,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
-          ownedTasks.push(cancelFirstVerifier);
+          registerOwnedTasks(cancelFirstVerifier);
           let cancelFirstWaitObserved = false;
             const cancelFirstWaitDeadline = workPollDeadline(1_500);
             while (performance.now() < cancelFirstWaitDeadline) {
