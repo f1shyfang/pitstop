@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +21,7 @@ import {
   rootAttestorTargetMapIsClosed,
   rootAttestorSourcePinRows,
   rootAttestorProfileSqlForTests,
+  observeRootAttestorSource,
   runRootReadOnlyAttestation,
   validateRootAttestorGrant,
   writeRootAttestorArtifactOnce,
@@ -210,6 +212,21 @@ describe("independent whole-file root attestor", () => {
     const rawGitBytes = Buffer.from("object bytes\n\n");
     expect(rootAttestorHashRawBytesForTests(rawGitBytes)).toBe(createHash("sha256").update(rawGitBytes).digest("hex"));
     expect(rootAttestorHashRawBytesForTests(rawGitBytes)).not.toBe(digest(rawGitBytes.toString("utf8").trimEnd()));
+  });
+
+  it("observes the exact clean reviewed source base and loaded dependency bytes", async () => {
+    const repoRoot = process.cwd().replace(/\/apps\/web$/, "");
+    const expectedCommit = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    const source = await observeRootAttestorSource({
+      repoRoot,
+      expectedCommit,
+      deadlineAt: performance.now() + 30_000,
+    });
+    expect(source.commit).toBe(expectedCommit);
+    expect(source.sourceFiles).toHaveLength(2);
+    expect(source.source897Files).toHaveLength(4);
+    expect(source.dependencyFiles).toHaveLength(rootAttestorSourcePinRows().length);
+    expect(source.queryInventorySha256).toMatch(/^[a-f0-9]{64}$/);
   });
 
   it("rejects self-issued, wrong-target, expired, and altered checkpoint grants before any driver factory", () => {
