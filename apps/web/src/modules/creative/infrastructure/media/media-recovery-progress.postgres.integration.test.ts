@@ -97,6 +97,10 @@ const rawAuthority = process.env.SLOWLANE_TEST_CREATIVE_C2_ROOT_AUTHORITY;
 const nativeRequested = rawUrl !== undefined || rawAuthority !== undefined;
 const nativeEnabled = rawUrl !== undefined && rawAuthority !== undefined;
 const NATIVE_PREFLIGHT_STARTED = performance.now();
+const benchmarkOptIn = process.env.SLOWLANE_CREATIVE_C2_OFFLINE_TOOLCHAIN_BENCHMARK;
+if (benchmarkOptIn !== undefined && benchmarkOptIn !== "run-root-approved-offline-only")
+  throw new Error("Malformed Creative C2 offline benchmark opt-in; no benchmark or native work started.");
+const benchmarkCase = benchmarkOptIn === "run-root-approved-offline-only" ? it : it.skip;
 const nativeSuite = nativeEnabled ? describe : describe.skip;
 const earlyAuthority = nativeEnabled ? parseAuthority() : undefined;
 type OwnedBackendIdentity = { pid: number; backendStart: string; datid: number; database: string; role: string; applicationName: string };
@@ -238,18 +242,28 @@ function makeCleanupController() {
           ["original task drain", input.drain, "drained"],
         ] as const) {
           if (key === "cancelled" && !result.verified) continue;
+          if (performance.now() >= phaseDeadline) {
+            errors.push(new Error(`Creative C2 HOLD: cleanup phase ${name} did not start before its reserved deadline.`));
+            continue;
+          }
           try {
             const original = action();
-            await waitWithinDeadline(original, phaseDeadline, name);
+            const registered = trackPromise(original, `cleanup:${name}`, "cleanup-controller");
+            await waitWithinDeadline(registered, phaseDeadline, name);
             result[key] = true;
           } catch (error) { errors.push(error); }
         }
       } finally {
         // Always initiate every owned close, even after identity/cancel/drain failure.
         try {
-          const closeOriginal = input.closeAll(input.deadlineMonotonic);
-          await waitWithinDeadline(closeOriginal, input.deadlineMonotonic, "all owned client close acknowledgements");
-          result.closed = true;
+          if (performance.now() >= input.deadlineMonotonic) {
+            errors.push(new Error("Creative C2 HOLD: close phase did not start before shared cleanup deadline."));
+          } else {
+            const closeOriginal = input.closeAll(input.deadlineMonotonic);
+            const registeredClose = trackPromise(closeOriginal, "cleanup:all-owned-close", "cleanup-controller");
+            await waitWithinDeadline(registeredClose, input.deadlineMonotonic, "all owned client close acknowledgements");
+            result.closed = true;
+          }
         } catch (error) { errors.push(error); }
       }
       return { ...result, errors, completed: result.verified && result.cancelled && result.drained && result.closed && errors.length === 0 };
@@ -266,11 +280,13 @@ function trackLazyQuery(original: unknown, label: string, appName: string, sql?:
   const dispatch = (method: Function, receiver: object, property: PropertyKey, args: unknown[]) => {
     const startsExecution = ["then", "catch", "finally", "execute", "forEach", "cancel"].includes(String(property));
     if (startsExecution) assertDispatch(`${label}.${String(property)}`, sql);
+    if (["cursor", "readable", "writable"].includes(String(property)))
+      throw new Error(`Creative C2 native guard refuses unsupported ${String(property)} query surface before dispatch.`);
     let result: unknown;
     try { result = Reflect.apply(method, receiver, args); }
     catch (error) { operationHistory.push({ label: `${label}.${String(property)}`, appName, sql, settled: "rejected", error: String(error) }); throw error; }
     if (result === receiver || result === target) {
-      if (property === "execute") trackPromise(target as PromiseLike<unknown>, `${label}.execute`, appName, sql);
+      if (property === "execute" || property === "forEach") trackPromise(target as PromiseLike<unknown>, `${label}.${String(property)}`, appName, sql);
       return guarded;
     }
     if (result && typeof result === "object" && typeof (result as { then?: unknown }).then === "function")
@@ -313,17 +329,17 @@ function guardTransaction<T extends object>(transaction: T, label: string, appNa
   return new Proxy(transaction, handler) as T;
 }
 
-function guardClient(sqlClient: ReturnType<typeof postgres>, appName: string) {
+function guardClient(sqlClient: ReturnType<typeof postgres>, appName: string, assertWork: DispatchAssertion = assertWorkActive) {
   for (const name of ["unsafe", "begin", "reserve", "end", "file", "listen", "notify", "subscribe", "largeObject"] as const) {
     const descriptor = Object.getOwnPropertyDescriptor(sqlClient, name);
     if (!descriptor || typeof descriptor.value !== "function" || !descriptor.configurable)
       throw new Error(`Native client method descriptor is not guardable: ${name}`);
     const original = descriptor.value as (...args: unknown[]) => unknown;
+    if (name === "unsafe") originalUnsafeMethods.set(sqlClient, original);
     Object.defineProperty(sqlClient, name, { ...descriptor, value: function (this: unknown, ...args: unknown[]) {
       const sqlText = typeof args[0] === "string" ? args[0] : undefined;
       if (name === "end") assertCleanupActive(`${appName}.${name}`);
-      else assertWorkActive(`${appName}.${name}`, sqlText);
-      if (name === "unsafe") originalUnsafeMethods.set(sqlClient, original);
+      else assertWork(`${appName}.${name}`, sqlText);
       if (name === "unsafe" || name === "file") return trackLazyQuery(Reflect.apply(original, sqlClient, args), `${appName}.${name}`, appName, sqlText);
       if (name === "begin") {
         const callbackIndex = args.findLastIndex((arg) => typeof arg === "function");
@@ -351,15 +367,15 @@ function guardClient(sqlClient: ReturnType<typeof postgres>, appName: string) {
   }
 }
 
-function ownPostgres(url: string, appName: string, options: Parameters<typeof postgres>[1] = {}) {
-  assertWorkActive(`open ${appName}`);
+function ownPostgres(url: string, appName: string, options: Parameters<typeof postgres>[1] = {}, assertWork: DispatchAssertion = assertWorkActive) {
+  assertWork(`open ${appName}`);
   const connection = { ...(options.connection ?? {}), application_name: appName };
   const owned = postgres(url, { ...options, connection });
-  guardClient(owned, appName);
+  guardClient(owned, appName, assertWork);
   const guarded = new Proxy(owned, {
     apply(target, thisArg, args) {
       const sqlText = typeof args[0] === "string" ? args[0] : undefined;
-      assertWorkActive(`${appName}.call`, sqlText);
+      assertWork(`${appName}.call`, sqlText);
       return trackLazyQuery(Reflect.apply(target, target, args), `${appName}.call`, appName, sqlText);
     },
   }) as typeof owned;
@@ -369,13 +385,21 @@ function ownPostgres(url: string, appName: string, options: Parameters<typeof po
   return guarded;
 }
 
-async function captureOwnedBackend(sqlClient: ReturnType<typeof postgres>, identity: Record<string, unknown>) {
-  const record = ownedClients.find((entry) => entry.client === sqlClient);
-  if (!record) throw new Error("Cannot register a backend for an unowned postgres client.");
+function backendIdentityFromRow(identity: Record<string, unknown>): OwnedBackendIdentity {
   const backend: OwnedBackendIdentity = {
     pid: Number(identity.pid), backendStart: String(identity.backend_start), datid: Number(identity.datid),
     database: String(identity.datname), role: String(identity.usename), applicationName: String(identity.application_name),
   };
+  if (!Number.isInteger(backend.pid) || backend.pid <= 0 || !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?[+-]\d\d(?::\d\d)?$/.test(backend.backendStart)
+    || !Number.isInteger(backend.datid) || backend.datid <= 0 || !backend.database || !backend.role || !backend.applicationName)
+    throw new Error("Native client identity projection did not contain all six exact backend fields.");
+  return backend;
+}
+
+async function captureOwnedBackend(sqlClient: ReturnType<typeof postgres>, identity: Record<string, unknown>) {
+  const record = ownedClients.find((entry) => entry.client === sqlClient);
+  if (!record) throw new Error("Cannot register a backend for an unowned postgres client.");
+  const backend = backendIdentityFromRow(identity);
   if (!Number.isInteger(backend.pid) || backend.pid <= 0 || !backend.backendStart || backend.database !== DATABASE_NAME
     || backend.role !== "slowlane_test" || backend.applicationName !== record.applicationName
     || (authority && backend.datid !== Number(authority.target.oid)))
@@ -386,20 +410,20 @@ async function captureOwnedBackend(sqlClient: ReturnType<typeof postgres>, ident
 
 async function openOwnedClient(kind: string, options: Parameters<typeof postgres>[1] = {}) {
   const owned = ownPostgres(rawUrl!, `creative-c2-${kind}-${randomUUID()}`, options);
-  const [identity] = await owned.unsafe(`SELECT pid,backend_start,datid,datname,usename,application_name
+  const [identity] = await owned.unsafe(`SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name
     FROM pg_stat_activity WHERE pid=pg_backend_pid()`);
   await captureOwnedBackend(owned, identity);
   return owned;
 }
 
-function cleanupUnsafe(sqlClient: ReturnType<typeof postgres>, authorityToken: symbol, statement: string, values: unknown[] = [], options?: Record<string, unknown>): PromiseLike<Array<Record<string, unknown>>> {
+function cleanupUnsafe(sqlClient: ReturnType<typeof postgres>, authorityToken: symbol, statement: string, values: unknown[] = [], options?: Record<string, unknown>, assertCleanup: DispatchAssertion = assertCleanupActive): PromiseLike<Array<Record<string, unknown>>> {
   if (authorityToken !== CLEANUP_QUERY_AUTHORITY) throw new Error("Creative C2 cleanup query requires the private cleanup authority.");
-  assertCleanupActive("dispatch private cleanup SQL");
+  assertCleanup("dispatch private cleanup SQL");
   const original = originalUnsafeMethods.get(sqlClient);
   const record = ownedClients.find((entry) => entry.client === sqlClient);
   if (!original || !record) throw new Error("Creative C2 cleanup query rejected an unregistered client.");
   const query = Reflect.apply(original, sqlClient, options ? [statement, values, options] : [statement, values]);
-  return trackLazyQuery(query, `${record.applicationName}.cleanup`, record.applicationName, statement, assertCleanupActive) as PromiseLike<Array<Record<string, unknown>>>;
+  return trackLazyQuery(query, `${record.applicationName}.cleanup`, record.applicationName, statement, assertCleanup) as PromiseLike<Array<Record<string, unknown>>>;
 }
 
 function nativeCase(name: string, run: () => Promise<void>, timeout = nativeCaseTimeout()) {
@@ -782,12 +806,35 @@ function makeBindings(database: AppDb = appDb as unknown as AppDb, sqlClient: Re
       })) as unknown as Promise<T>;
     },
   };
-  const access = createAppMediaRecoverySql({ database });
+  const access = trackAccessInvocations(createAppMediaRecoverySql({ database }), sqlClient);
   return {
     access,
     uploads: createPostgresMediaUploadRepository(creative),
     recovery: createPostgresMediaRecoveryRepository(creative, access),
   };
+}
+
+function trackAccessInvocations<T extends object>(access: T, sqlClient: ReturnType<typeof postgres>): T {
+  const record = ownedClients.find((entry) => entry.client === sqlClient);
+  const appName = record?.applicationName ?? "creative-c2-appdb";
+  return new Proxy(access, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver);
+      if (property !== "claim" || typeof value !== "function") return value;
+      return (...args: unknown[]) => trackPromise(Reflect.apply(value, target, args) as PromiseLike<unknown>,
+        `${appName}.access.claim`, appName);
+    },
+  });
+}
+
+function trackRunner<T extends { run: (...args: any[]) => PromiseLike<unknown> }>(runner: T, label: string, appName = "creative-c2-runner"): T {
+  return new Proxy(runner, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver);
+      if (property !== "run" || typeof value !== "function") return value;
+      return (...args: unknown[]) => trackPromise(Reflect.apply(value, target, args) as PromiseLike<unknown>, label, appName);
+    },
+  });
 }
 
 async function claimSpecific(fixture: Fixture, uploadId: string, leaseMs = 60_000) {
@@ -858,7 +905,7 @@ async function waitUntilBlocked(observer: ReturnType<typeof postgres>, pid: numb
   let latest: unknown;
   while (performance.now() < deadline) {
     assertWorkActive("poll lock blocker identity");
-    const [row] = await observer.unsafe(`SELECT pid,backend_start,query_start,pg_blocking_pids(pid) AS blockers,datid,datname,usename,application_name,query,state
+    const [row] = await observer.unsafe(`SELECT pid,backend_start::text AS backend_start,query_start::text AS query_start,pg_blocking_pids(pid) AS blockers,datid,datname,usename,application_name,query,state
       FROM pg_stat_activity WHERE pid=$1 AND datname=$2 AND usename=$3`, [pid, DATABASE_NAME, "slowlane_test"]);
     latest = row;
     if (row?.blockers?.includes(blockerPid)) return row;
@@ -872,7 +919,7 @@ async function waitForLockWaiter(observer: ReturnType<typeof postgres>, sql: str
   while (performance.now() < deadline) {
     assertWorkActive("poll exact lock waiter");
     const [row] = await observer.unsafe(sql, args);
-    if (row) return row as unknown as { pid: number; backend_start: Date | string; datid: number; datname: string; usename: string; application_name: string };
+    if (row) return row as unknown as { pid: number; backend_start: string; query_start: string; datid: number; datname: string; usename: string; application_name: string };
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error("Native lock waiter did not appear in pg_stat_activity.");
@@ -997,13 +1044,17 @@ it("preserves actual postgres Query and Drizzle builder laziness while enforcing
     query.resolve([{ value: 7 }]);
   }, () => {});
   const guardedQuery = trackLazyQuery(nativeQuery, "portable.actual-query", "portable-query", "SELECT portable_lazy", () => {}) as typeof nativeQuery & {
-    values(): unknown; raw(): unknown; execute(): unknown;
+    values(): unknown; raw(): unknown; execute(): unknown; cursor(...args: unknown[]): unknown; readable(): unknown; writable(): unknown;
   };
   const valuesBuilder = guardedQuery.values();
   expect(valuesBuilder).toBe(guardedQuery);
   expect(executions).toBe(0);
   const rawBuilder = guardedQuery.raw();
   expect(rawBuilder).toBe(guardedQuery);
+  expect(executions).toBe(0);
+  expect(() => guardedQuery.cursor()).toThrow(/refuses unsupported cursor/);
+  expect(() => guardedQuery.readable()).toThrow(/refuses unsupported readable/);
+  expect(() => guardedQuery.writable()).toThrow(/refuses unsupported writable/);
   expect(executions).toBe(0);
   await guardedQuery.execute();
   expect(executions).toBe(1);
@@ -1016,6 +1067,23 @@ it("preserves actual postgres Query and Drizzle builder laziness while enforcing
   expect(() => guardedRetained.then(() => undefined)).toThrow(/HOLD retained dispatch/);
   expect(executions).toBe(1);
 
+  let expired = false;
+  const pgRaw = trackLazyQuery(new Query(strings, [], () => { executions++; }, () => {}), "portable.pgraw", "portable-query",
+    "SELECT pg_raw", () => { if (expired) throw new Error("HOLD expired retained PgRaw"); }) as Promise<unknown> & { raw(): unknown };
+  expect(pgRaw.raw()).toBe(pgRaw);
+  expired = true;
+  expect(() => pgRaw.then(() => undefined)).toThrow(/HOLD expired retained PgRaw/);
+  expect(executions).toBe(1);
+
+  const forEachQuery = trackLazyQuery(new Query(strings, [], (query: { resolve: (value: unknown) => void }) => {
+    executions++;
+    setTimeout(() => query.resolve([{ value: 9 }]), 15);
+  }, () => {}), "portable.foreach", "portable-query", "SELECT foreach", () => {}) as Promise<unknown> & { forEach(fn: () => void): unknown };
+  forEachQuery.forEach(() => {});
+  expect([...activeOperations.values()].some((operation) => operation.label === "portable.foreach.forEach")).toBe(true);
+  await forEachQuery;
+  expect(executions).toBe(2);
+
   const sqlClient = postgres(CLIENT_URL, { max: 1 });
   try {
     const db = drizzle(sqlClient, { schema: dbSchema });
@@ -1027,6 +1095,35 @@ it("preserves actual postgres Query and Drizzle builder laziness while enforcing
   } finally {
     await sqlClient.end({ timeout: 1 });
   }
+});
+
+it("registers owned postgres unsafe methods before first use and routes private cleanup through that registry", () => {
+  let held = false;
+  const assertion = () => { if (held) throw new Error("HOLD private cleanup test"); };
+  const owned = ownPostgres(CLIENT_URL, `portable-cleanup-${randomUUID()}`, { max: 1 }, () => {});
+  expect(originalUnsafeMethods.has(owned)).toBe(true);
+  const lazy = cleanupUnsafe(owned, CLEANUP_QUERY_AUTHORITY, "SELECT portable_cleanup", [], undefined, assertion) as PromiseLike<unknown>;
+  held = true;
+  expect(() => lazy.then(() => undefined)).toThrow(/HOLD private cleanup test/);
+  expect([...activeOperations.values()].some((operation) => operation.sql === "SELECT portable_cleanup")).toBe(false);
+});
+
+it("registers original AppDb claim and runner promises immediately", async () => {
+  const sqlClient = postgres(CLIENT_URL, { max: 1 });
+  let resolveClaim!: (value: number) => void;
+  let resolveRunner!: (value: string) => void;
+  const claimOriginal = new Promise<number>((resolve) => { resolveClaim = resolve; });
+  const runnerOriginal = new Promise<string>((resolve) => { resolveRunner = resolve; });
+  const access = trackAccessInvocations({ claim: () => claimOriginal }, sqlClient);
+  const runner = trackRunner({ run: () => runnerOriginal }, "portable.runner.run", "portable-runner");
+  const claimPromise = access.claim();
+  const runnerPromise = runner.run();
+  expect([...activeOperations.values()].some((operation) => operation.original === claimOriginal && operation.label.endsWith("access.claim"))).toBe(true);
+  expect([...activeOperations.values()].some((operation) => operation.original === runnerOriginal && operation.label === "portable.runner.run")).toBe(true);
+  resolveClaim(7);
+  resolveRunner("settled");
+  await expect(claimPromise).resolves.toBe(7);
+  await expect(runnerPromise).resolves.toBe("settled");
 });
 
 it("keeps rejected close acknowledgements and late originals as HOLD, then records their actual settlement", async () => {
@@ -1096,12 +1193,34 @@ it("always starts closes, caches cleanup HOLD, and does not convert late cancel/
   expect(failed.errors).toContain(verifyFailure);
   expect(failedCancelCalls).toBe(0);
   expect(failedCloseCalls).toBe(1);
+
+  let expiredPhaseStarts = 0;
+  let reservedCloseStarts = 0;
+  const phaseExpired = await makeCleanupController()({
+    deadlineMonotonic: performance.now() + 100,
+    closeReserveMs: 100,
+    verify: async () => { expiredPhaseStarts++; },
+    cancel: async () => { expiredPhaseStarts++; },
+    drain: async () => { expiredPhaseStarts++; },
+    closeAll: async () => { reservedCloseStarts++; },
+  });
+  expect(expiredPhaseStarts).toBe(0);
+  expect(reservedCloseStarts).toBe(1);
+  expect(phaseExpired.verified).toBe(false);
+  expect(phaseExpired.closed).toBe(true);
 });
 
 it("pins canonical migration and plan bytes offline", async () => canonicalPreflight());
 
-const committedCheckoutTest = gitOutput(["status", "--porcelain", "--untracked-files=all"]) === "" ? it : it.skip;
-committedCheckoutTest("verifies complete local source, dependency, and tool pins without opening a socket", () => {
+it("validates the six-field setup backend identity projection independently", () => {
+  const row = { pid: 81, backend_start: "2026-10-28 12:00:00.123456+00", datid: 91, datname: DATABASE_NAME,
+    usename: "slowlane_test", application_name: "creative-c2-shape-control" };
+  expect(backendIdentityFromRow(row)).toEqual({ pid: 81, backendStart: row.backend_start, datid: 91, database: DATABASE_NAME,
+    role: "slowlane_test", applicationName: "creative-c2-shape-control" });
+  expect(() => backendIdentityFromRow({ ...row, backend_start: new Date(row.backend_start) })).toThrow(/six exact backend fields/);
+});
+
+benchmarkCase("verifies complete local source, dependency, and tool pins without opening a socket", () => {
   const roots = discoverResolvedDependencyRoots();
   const now = Date.now();
   const grant: RootAuthority = {
@@ -1175,10 +1294,6 @@ it("roundtrips a complete positive authority shape without authorizing a connect
   expect(parsed).toEqual(authorityShape);
 });
 
-const benchmarkOptIn = process.env.SLOWLANE_CREATIVE_C2_OFFLINE_TOOLCHAIN_BENCHMARK;
-if (benchmarkOptIn !== undefined && benchmarkOptIn !== "run-root-approved-offline-only")
-  throw new Error("Malformed Creative C2 offline benchmark opt-in; no benchmark or native work started.");
-const benchmarkCase = benchmarkOptIn === "run-root-approved-offline-only" ? it : it.skip;
 benchmarkCase("measures the complete local dependency referent hash walk offline only", () => {
   const started = performance.now();
   const roots = discoverResolvedDependencyRoots();
@@ -1210,12 +1325,16 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
       (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) AS owner_name,
       current_setting('server_version_num')::int AS server_version_num, inet_server_addr()::text AS server_addr,
       inet_server_port() AS server_port, pg_postmaster_start_time()::text AS postmaster_start,
-      pid,backend_start,datid,datname,usename,application_name FROM pg_stat_activity WHERE pid=pg_backend_pid()`);
-    await captureOwnedBackend(requireClient(), identity);
-    expect(identity).toEqual({ database_name: DATABASE_NAME, current_user: "slowlane_test", session_user: "slowlane_test",
+      pid,backend_start::text AS backend_start,datid,datname,usename,application_name FROM pg_stat_activity WHERE pid=pg_backend_pid()`);
+    const registeredBackend = await captureOwnedBackend(requireClient(), identity);
+    expect(registeredBackend).toEqual(backendIdentityFromRow(identity));
+    expect({ database_name: identity.database_name, current_user: identity.current_user, session_user: identity.session_user,
+      database_oid: identity.database_oid, owner_name: identity.owner_name, server_version_num: identity.server_version_num,
+      server_addr: identity.server_addr, server_port: identity.server_port, postmaster_start: identity.postmaster_start }).toEqual({
+      database_name: DATABASE_NAME, current_user: "slowlane_test", session_user: "slowlane_test",
       database_oid: authority!.target.oid, owner_name: authority!.target.owner, server_version_num: 180006,
-      server_addr: authority!.target.serverAddress, server_port: 5432,
-      postmaster_start: authority!.target.postmasterStart });
+      server_addr: authority!.target.serverAddress, server_port: 5432, postmaster_start: authority!.target.postmasterStart,
+    });
     const [inventory] = await requireClient().unsafe(`SELECT
       (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')) AS relations,
       (SELECT count(*)::int FROM pg_namespace WHERE nspname NOT IN ('public','pg_catalog','information_schema') AND nspname NOT LIKE 'pg_toast%') AS extra_schemas,
@@ -1252,6 +1371,8 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     cleanupDeadlineMonotonic = Math.min(performance.now() + cleanupGrant.window.maximumCleanupMs,
       performance.now() + Math.max(0, Date.parse(cleanupGrant.window.cleanupUntil) - Date.now()));
     const remaining = () => Math.max(0, cleanupDeadlineMonotonic - performance.now());
+    let cleanupIdentityVerified = false;
+    let cleanupCancellationVerified = false;
     const outcome = await runCleanupController({
       deadlineMonotonic: cleanupDeadlineMonotonic,
       closeReserveMs: 5_000,
@@ -1267,6 +1388,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
           || identity.server_addr !== cleanupGrant.target.serverAddress || identity.server_port !== cleanupGrant.target.serverPort
           || identity.postmaster_start !== cleanupGrant.target.postmasterStart)
           throw new Error("Creative C2 HOLD: exact target identity changed before cleanup.");
+        cleanupIdentityVerified = true;
       },
       cancel: async () => {
         const outstanding = [...activeOperations.values()].filter((operation) => operation.sql);
@@ -1276,7 +1398,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
           if (!backend) throw new Error(`Creative C2 HOLD: no exact registered backend for ${operation.appName}:${operation.label}.`);
           assertCleanupActive("cancel registered exact query");
           const [live] = await cleanupUnsafe(cleanupClient!, CLEANUP_QUERY_AUTHORITY,
-            `SELECT pid,backend_start,datid,datname,usename,application_name,query,query_start,state FROM pg_stat_activity
+            `SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name,query,query_start::text AS query_start,state FROM pg_stat_activity
              WHERE pid=$1 AND backend_start=$2 AND datid=$3 AND datname=$4 AND usename=$5 AND application_name=$6`,
             [backend.pid, backend.backendStart, backend.datid, backend.database, backend.role, backend.applicationName]);
           if (!live || live.state !== "active" || String(live.query).trim() !== operation.sql!.trim())
@@ -1287,13 +1409,15 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
             [backend.pid, backend.backendStart, backend.datid, backend.database, backend.role, backend.applicationName, live.query, live.query_start]);
           if (ack?.cancelled !== true) throw new Error(`Creative C2 HOLD: exact query cancellation not acknowledged (${backend.pid}).`);
         }
+        cleanupCancellationVerified = true;
       },
       drain: async () => {
-        while (activeOperations.size > 0) {
+        while ([...activeOperations.values()].some((operation) => !operation.label.startsWith("cleanup:"))) {
           assertCleanupActive("drain original SQL/application tasks");
           await new Promise<void>((resolve) => setTimeout(resolve, Math.min(25, remaining())));
         }
-        if (fixtureControlsCreated && cleanupGrant.cleanup.allowFixtureControlRemoval && !holdReason) {
+        if (fixtureControlsCreated && cleanupGrant.cleanup.allowFixtureControlRemoval && cleanupIdentityVerified
+          && cleanupCancellationVerified && !holdReason) {
           await cleanupUnsafe(cleanupClient!, CLEANUP_QUERY_AUTHORITY,
             "DROP TRIGGER IF EXISTS creative_c2_reject_finish_cleanup ON identity_audit_events; DROP FUNCTION IF EXISTS public.creative_c2_reject_finish_cleanup_fn()", [], { prepare: false });
           fixtureControlsCreated = false;
@@ -1347,7 +1471,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     const beforeExcluded = await snapshotRowsByIds([...excluded, ...controls]);
     const beforeFamilies = await tenantFamilySnapshot(fixture.workspaceId, [], [fixture.otherWorkspaceId, ...orphanWorkspaceIds]);
     const visits: string[] = [];
-    const first = createMediaRecoveryRunner({ repository: tracedRepository(requireRecovery().recovery, visits), ...adapters() });
+    const first = trackRunner(createMediaRecoveryRunner({ repository: tracedRepository(requireRecovery().recovery, visits), ...adapters() }), "runner:first.run");
     const firstResult = await first.run({ limit: 2 });
     expect(firstResult).toEqual({ visited: 2, ready: 0, cleaned: 0, deferred: 2, failed: 0 });
     expect(visits).toEqual([...due].sort().slice(0, 2));
@@ -1356,12 +1480,12 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     expect(firstClaim.filter((row) => row.recovery_lease_token !== null).map((row) => row.id)).toEqual([...due].sort().slice(0, 2));
     expect(new Set(firstClaim.filter((row) => row.recovery_lease_token !== null).map((row) => row.recovery_lease_token)).size).toBe(2);
     const secondVisits: string[] = [];
-    const second = createMediaRecoveryRunner({ repository: tracedRepository(makeBindings().recovery, secondVisits), ...adapters() });
+    const second = trackRunner(createMediaRecoveryRunner({ repository: tracedRepository(makeBindings().recovery, secondVisits), ...adapters() }), "runner:second.run");
     const secondResult = await second.run({ limit: 2 });
     expect(secondResult).toEqual({ visited: 2, ready: 0, cleaned: 0, deferred: 2, failed: 0 });
     expect(secondVisits).toEqual([...due].sort().slice(2, 4));
     const thirdVisits: string[] = [];
-    const third = createMediaRecoveryRunner({ repository: tracedRepository(makeBindings().recovery, thirdVisits), ...adapters() });
+    const third = trackRunner(createMediaRecoveryRunner({ repository: tracedRepository(makeBindings().recovery, thirdVisits), ...adapters() }), "runner:third.run");
     expect(await third.run({ limit: 2 })).toEqual({ visited: 1, ready: 0, cleaned: 0, deferred: 1, failed: 0 });
     expect(thirdVisits).toEqual([...due].sort().slice(4, 5));
     const afterExcluded = await snapshotRowsByIds([...excluded, ...controls]);
@@ -1494,7 +1618,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     const claims: Array<Promise<number | null>> = [];
     try {
       await blocker.begin(async (tx) => {
-        const [activity] = await tx.unsafe("SELECT pg_backend_pid() AS pid,backend_start,datid,datname,usename,application_name FROM pg_stat_activity WHERE pid=pg_backend_pid()");
+        const [activity] = await tx.unsafe("SELECT pg_backend_pid() AS pid,backend_start::text AS backend_start,datid,datname,usename,application_name FROM pg_stat_activity WHERE pid=pg_backend_pid()");
         const blockerPid = Number(activity.pid);
         expect(activity.datname).toBe(DATABASE_NAME);
         expect(activity.usename).toBe("slowlane_test");
@@ -1502,14 +1626,14 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
         expect(activity.application_name).toBe(ownedClients.find((entry) => entry.client === blocker)?.applicationName);
         await tx.unsafe("SELECT id FROM identity_workspaces WHERE id=$1 FOR UPDATE", [fixture.workspaceId]);
         for (let index = 0; index < 2; index++) {
-          const access = createAppMediaRecoverySql({ database: index === 0 ? appDbA : appDbB });
+          const access = trackAccessInvocations(createAppMediaRecoverySql({ database: index === 0 ? appDbA : appDbB }), index === 0 ? claimantA : claimantB);
           claims.push(access.claim({ workspaceId: row.workspaceId, uploadId: row.id, actorId: row.actorId, leaseToken: randomUUID(), leaseUntil: new Date(Date.now() + 60_000) }));
         }
         const deadline = Math.min(performance.now() + 8_000, caseDeadlineMonotonic);
-        let waiters: Array<{ pid: number; backend_start: Date | string; datid: number; datname: string; usename: string; application_name: string; query: string; query_start: Date | string }> = [];
+        let waiters: Array<{ pid: number; backend_start: string; datid: number; datname: string; usename: string; application_name: string; query: string; query_start: string }> = [];
         while (performance.now() < deadline) {
           assertWorkActive("observe both exact workspace-claim lock waiters");
-          waiters = await observer.unsafe<{ pid: number; backend_start: Date | string; datid: number; datname: string; usename: string; application_name: string; query: string; query_start: Date | string }[]>(`SELECT pid,backend_start,datid,datname,usename,application_name,query,query_start
+          waiters = await observer.unsafe<{ pid: number; backend_start: string; datid: number; datname: string; usename: string; application_name: string; query: string; query_start: string }[]>(`SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name,query,query_start::text AS query_start
             FROM pg_stat_activity WHERE datname=$2 AND usename=$3 AND application_name=ANY($4::text[]) AND pid<>$1
               AND wait_event_type='Lock' AND query ILIKE '%identity_workspaces%FOR UPDATE%' ORDER BY query_start`,
             [blockerPid, DATABASE_NAME, "slowlane_test", [claimantAName, claimantBName]]);
@@ -1518,8 +1642,11 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
         }
         expect(waiters).toHaveLength(2);
         expect(new Set(waiters.map((waiter) => Number(waiter.pid))).size).toBe(2);
-        expect(new Set(waiters.map((waiter) => String(waiter.backend_start))).size).toBe(2);
         expect(waiters.map((waiter) => waiter.application_name).sort()).toEqual([claimantAName, claimantBName].sort());
+        for (const waiter of waiters) {
+          const expectedBackend = ownedClients.find((entry) => entry.applicationName === waiter.application_name)?.backends.find((entry) => entry.pid === Number(waiter.pid));
+          expect(expectedBackend?.backendStart).toBe(waiter.backend_start);
+        }
         const firstEdge = await waitUntilBlocked(observer, Number(waiters[0].pid), blockerPid);
         expect(firstEdge.blockers).toContain(blockerPid);
         expect(firstEdge.backend_start).toEqual(waiters[0].backend_start);
@@ -1597,7 +1724,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
           claim = access.claim({ workspaceId: fixture.workspaceId, uploadId: id, actorId: fixture.actorId, leaseToken: randomUUID(), leaseUntil });
           const queryFilter = lockTarget === "workspace" ? "%identity_workspaces%FOR UPDATE%" : "%UPDATE creative_media%";
           const claimantAppName = ownedClients.find((entry) => entry.client === longWindowClient)?.applicationName;
-          const waiting = await waitForLockWaiter(observer, `SELECT pid,backend_start,datid,datname,usename,application_name FROM pg_stat_activity
+          const waiting = await waitForLockWaiter(observer, `SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name FROM pg_stat_activity
             WHERE datname=$3 AND usename=$4 AND application_name=$5 AND wait_event_type='Lock' AND pid<>$1 AND query ILIKE $2
             ORDER BY query_start DESC LIMIT 1`, [blockerPid, queryFilter, DATABASE_NAME, "slowlane_test", claimantAppName ?? ""]);
           expect(waiting.datname).toBe(DATABASE_NAME);
@@ -1669,7 +1796,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     const savedScopes = process.env.INTERNAL_JOB_SCOPES;
     try {
       process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
-      const access = createAppMediaRecoverySql({ database: appDb as unknown as AppDb });
+      const access = trackAccessInvocations(createAppMediaRecoverySql({ database: appDb as unknown as AppDb }), requireClient());
       expect(() => access.authorize()).toThrow(/service runner is not configured/i);
       await expect(access.claim({ workspaceId: fixture.workspaceId, uploadId: id, actorId: fixture.actorId, leaseToken: randomUUID(), leaseUntil: new Date(Date.now() + 60_000) })).rejects.toThrow(/service runner is not configured/i);
       expect(await rowSnapshot(fixture.workspaceId, [id])).toEqual(before);
@@ -1695,7 +1822,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
       return { state, reservationId: input.reservationId ?? "quota-fixture" };
     });
     const visits: string[] = [];
-    const runner = createMediaRecoveryRunner({ repository: tracedRepository(requireRecovery().recovery, visits), ...ports });
+    const runner = trackRunner(createMediaRecoveryRunner({ repository: tracedRepository(requireRecovery().recovery, visits), ...ports }), "runner:unknown-quota.run");
     expect(await runner.run({ limit: 3 })).toEqual({ visited: 3, ready: 0, cleaned: 0, deferred: 3, failed: 0 });
     expect(visits).toEqual([unknownId, missingVersionId, committedId]);
     expect(ports.quota.lookup).toHaveBeenCalledTimes(3);
@@ -1723,12 +1850,12 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     releaseGates.add(() => lateCompletion?.({ state: "complete", bytes: new Uint8Array([1]), objectVersion: "late-finally" }));
     ports.storage.recoverMultipart = vi.fn(async () => Promise.race([lateExternalCompletion, Promise.resolve({ state: "incomplete" as const })]));
     const firstVisits: string[] = [];
-    const first = createMediaRecoveryRunner({ repository: tracedRepository(requireRecovery().recovery, firstVisits), ...ports });
+    const first = trackRunner(createMediaRecoveryRunner({ repository: tracedRepository(requireRecovery().recovery, firstVisits), ...ports }), "runner:multipart-first.run");
     const result = await first.run({ limit: 1 });
     expect(result).toEqual({ visited: 1, ready: 0, cleaned: 0, deferred: 1, failed: 0 });
     expect(firstVisits).toEqual([id]);
     const secondVisits: string[] = [];
-    const restarted = createMediaRecoveryRunner({ repository: tracedRepository(makeBindings().recovery, secondVisits), ...adapters({ storageComplete: false }) });
+    const restarted = trackRunner(createMediaRecoveryRunner({ repository: tracedRepository(makeBindings().recovery, secondVisits), ...adapters({ storageComplete: false }) }), "runner:multipart-restarted.run");
     const second = await restarted.run({ limit: 1 });
     expect(second).toEqual({ visited: 0, ready: 0, cleaned: 0, deferred: 0, failed: 0 });
     expect(secondVisits).toEqual([]);
@@ -1878,24 +2005,32 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     expect(discovered).toBeDefined();
     const observer = await openOwnedClient("observer", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
     const blocker = await openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const claimant = await openOwnedClient("identity-claimant", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const claimantBindings = makeBindings(drizzle(claimant, { schema: dbSchema }) as unknown as AppDb, claimant);
+    const claimantAppName = ownedClients.find((entry) => entry.client === claimant)?.applicationName;
+    if (!claimantAppName) throw new Error("Recovery claimant has no independent registered postgres identity.");
     let removal: Promise<{ removed: boolean }> | undefined;
     let claim: Promise<number | null> | undefined;
     try {
       await blocker.begin(async (tx) => {
-        const [activity] = await tx.unsafe("SELECT pid,backend_start,datid,datname,usename,application_name FROM pg_stat_activity WHERE pid=pg_backend_pid()");
+        const [activity] = await tx.unsafe("SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name FROM pg_stat_activity WHERE pid=pg_backend_pid()");
         const blockerPid = Number(activity.pid);
         expect(activity.datname).toBe(DATABASE_NAME);
         expect(activity.usename).toBe("slowlane_test");
-        expect(activity.application_name).toBe(ownedClients.find((entry) => entry.client === blocker)?.applicationName);
+        const blockerRegistration = ownedClients.find((entry) => entry.client === blocker);
+        expect(activity.application_name).toBe(blockerRegistration?.applicationName);
+        expect(blockerRegistration?.backends).toContainEqual({ pid: blockerPid, backendStart: activity.backend_start, datid: Number(activity.datid),
+          database: activity.datname, role: activity.usename, applicationName: activity.application_name });
         await tx.unsafe("SELECT id FROM identity_workspaces WHERE id=$1 FOR UPDATE", [fixture.workspaceId]);
         const writerAppName = ownedClients.find((entry) => entry.client === client)?.applicationName;
         if (!writerAppName) throw new Error("Native Identity/recovery AppDb has no registered application identity.");
-        removal = removeMemberWithDb(appDb as unknown as AppDb, actor, fixture.workspaceId, fixture.actorId);
+        removal = trackPromise(removeMemberWithDb(appDb as unknown as AppDb, actor, fixture.workspaceId, fixture.actorId),
+          "identity.removeMemberWithDb", writerAppName);
         const deadline = Math.min(performance.now() + 8_000, caseDeadlineMonotonic);
-        let waiters: Array<{ pid: number; backend_start: Date | string; datid: number; datname: string; usename: string; application_name: string; query: string }> = [];
+        let waiters: Array<{ pid: number; backend_start: string; datid: number; datname: string; usename: string; application_name: string; query: string }> = [];
         while (performance.now() < deadline) {
           assertWorkActive("observe actual Identity writer lock owner");
-          waiters = await observer.unsafe<{ pid: number; backend_start: Date | string; datid: number; datname: string; usename: string; application_name: string; query: string }[]>(`SELECT pid,backend_start,datid,datname,usename,application_name,query
+          waiters = await observer.unsafe<{ pid: number; backend_start: string; datid: number; datname: string; usename: string; application_name: string; query: string }[]>(`SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name,query
             FROM pg_stat_activity WHERE datname=$2 AND usename=$3 AND application_name=$4 AND pid<>$1
               AND wait_event_type='Lock' AND query ILIKE '%identity_workspaces%FOR UPDATE%'`, [blockerPid, DATABASE_NAME, "slowlane_test", writerAppName]);
           if (waiters.length === 1) break;
@@ -1907,18 +2042,25 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
         const identityEdge = await waitUntilBlocked(observer, identityWriterPid, blockerPid);
         expect(identityEdge.blockers).toContain(blockerPid);
         expect([...activeOperations.values()].some((operation) => operation.appName === writerAppName && operation.sql?.trim() === waiters[0].query.trim())).toBe(true);
-        claim = bindings.access.claim({ workspaceId: fixture.workspaceId, uploadId: readyForRecovery, actorId: fixture.actorId, leaseToken: randomUUID(), leaseUntil: new Date(Date.now() + 60_000) });
+        claim = claimantBindings.access.claim({ workspaceId: fixture.workspaceId, uploadId: readyForRecovery, actorId: fixture.actorId, leaseToken: randomUUID(), leaseUntil: new Date(Date.now() + 60_000) });
         let bothWaiters: typeof waiters = [];
         while (performance.now() < deadline) {
           assertWorkActive("observe recovery claim queued behind Identity writer");
-          bothWaiters = await observer.unsafe<typeof waiters>(`SELECT pid,backend_start,datid,datname,usename,application_name,query
-            FROM pg_stat_activity WHERE datname=$2 AND usename=$3 AND application_name=$4 AND pid<>$1
+          bothWaiters = await observer.unsafe<typeof waiters>(`SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name,query
+            FROM pg_stat_activity WHERE datname=$2 AND usename=$3 AND application_name=ANY($4::text[]) AND pid<>$1
               AND wait_event_type='Lock' AND query ILIKE '%identity_workspaces%FOR UPDATE%' ORDER BY query_start`,
-            [blockerPid, DATABASE_NAME, "slowlane_test", writerAppName]);
+            [blockerPid, DATABASE_NAME, "slowlane_test", [writerAppName, claimantAppName]]);
           if (bothWaiters.length >= 2) break;
           await new Promise((resolve) => setTimeout(resolve, 50));
         }
         expect(bothWaiters).toHaveLength(2);
+        expect(new Set(bothWaiters.map((waiter) => waiter.pid)).size).toBe(2);
+        expect(bothWaiters.map((waiter) => waiter.application_name).sort()).toEqual([writerAppName, claimantAppName].sort());
+        for (const waiter of bothWaiters) {
+          const registration = ownedClients.find((entry) => entry.applicationName === waiter.application_name)?.backends.find((entry) => entry.pid === waiter.pid);
+          expect(registration).toMatchObject({ pid: waiter.pid, backendStart: waiter.backend_start, database: waiter.datname,
+            role: waiter.usename, applicationName: waiter.application_name });
+        }
         const claimWaiter = bothWaiters.find((waiter) => Number(waiter.pid) !== identityWriterPid);
         expect(claimWaiter).toBeDefined();
         if (!claimWaiter) throw new Error("Recovery claim has no distinct registered lock waiter.");
@@ -1941,7 +2083,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
       await expect(bindings.recovery.authorize(claimed, "commit_quota")).rejects.toThrow();
       expect(await tenantFamilySnapshot(fixture.workspaceId, [], [fixture.otherWorkspaceId])).toEqual(afterIdentityWriter);
     } finally {
-      retainOwned(blocker, observer);
+      retainOwned(blocker, observer, claimant);
     }
   }, nativeCaseTimeout());
 });
