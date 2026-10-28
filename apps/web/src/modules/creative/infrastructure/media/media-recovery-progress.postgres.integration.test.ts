@@ -964,6 +964,27 @@ async function waitUntilBlocked(observer: ReturnType<typeof postgres>, pid: numb
   throw new Error(`Native lock wait was not observable; last activity=${JSON.stringify(latest)}`);
 }
 
+async function waitUntilBlockedByAny(observer: ReturnType<typeof postgres>, pid: number, possibleBlockers: number[]) {
+  const deadline = Math.min(performance.now() + 8_000, caseDeadlineMonotonic, suiteDeadlineMonotonic);
+  let latest: unknown;
+  while (performance.now() < deadline) {
+    assertWorkActive("poll exact lock blocker alternatives");
+    const [row] = await observer.unsafe(`SELECT pid,backend_start::text AS backend_start,query_start::text AS query_start,pg_blocking_pids(pid) AS blockers,datid,datname,usename,application_name,query,state
+      FROM pg_stat_activity WHERE pid=$1 AND datname=$2 AND usename=$3`, [pid, DATABASE_NAME, "slowlane_test"]);
+    latest = row;
+    const blockers = Array.isArray(row?.blockers) ? row.blockers.map(Number) : [];
+    if (blockers.some((blocker) => possibleBlockers.includes(blocker))) return row;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`Native lock wait had no reported blocker edge in ${JSON.stringify(possibleBlockers)}; last activity=${JSON.stringify(latest)}`);
+}
+
+function claimWaitEdge(blockers: readonly number[], directBlockerPid: number, precedingWaiterPid: number) {
+  if (blockers.includes(precedingWaiterPid)) return "queued" as const;
+  if (blockers.includes(directBlockerPid)) return "direct" as const;
+  return undefined;
+}
+
 async function waitForLockWaiter(observer: ReturnType<typeof postgres>, sql: string, args: (string | number | Date | string[] | null)[] = []) {
   const deadline = Math.min(performance.now() + 8_000, caseDeadlineMonotonic, suiteDeadlineMonotonic);
   while (performance.now() < deadline) {
@@ -1349,6 +1370,14 @@ it("keeps generated postgres application names exact within PostgreSQL's 63-byte
   expect(ownedApplicationName("cleanup-control", "fedcba98-7654-3210-fedc-ba9876543210")).not.toBe(cleanupControl);
   expect(() => ownedApplicationName("identity-claimant-overlong", "01234567-89ab-cdef-0123-456789abcdef"))
     .toThrow(/63-byte limit/);
+});
+
+it("classifies only observed direct or queued PostgreSQL claim blocker edges", () => {
+  expect(claimWaitEdge([5343], 5343, 5342)).toBe("direct");
+  expect(claimWaitEdge([5342], 5343, 5342)).toBe("queued");
+  expect(claimWaitEdge([5343, 5342], 5343, 5342)).toBe("queued");
+  expect(claimWaitEdge([], 5343, 5342)).toBeUndefined();
+  expect(claimWaitEdge([1], 5343, 5342)).toBeUndefined();
 });
 
 it("serializes fixture Date parameters exactly as the installed postgres-js timestamp serializer", async () => {
@@ -1821,11 +1850,17 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
         expect(firstEdge.backend_start).toEqual(waiters[0].backend_start);
         expect(firstEdge.application_name).toBe(waiters[0].application_name);
         expect(Number(firstEdge.datid)).toBe(Number(authority!.target.oid));
-        const queuedEdge = await waitUntilBlocked(observer, Number(waiters[1].pid), blockerPid);
-        expect(queuedEdge.blockers).toContain(Number(waiters[0].pid));
-        expect(queuedEdge.backend_start).toEqual(waiters[1].backend_start);
-        expect(queuedEdge.application_name).toBe(waiters[1].application_name);
-        expect(Number(queuedEdge.datid)).toBe(Number(authority!.target.oid));
+        const secondEdge = await waitUntilBlockedByAny(observer, Number(waiters[1].pid), [blockerPid, Number(waiters[0].pid)]);
+        const reportedQueueRelation = claimWaitEdge(secondEdge.blockers.map(Number), blockerPid, Number(waiters[0].pid));
+        // Some PostgreSQL lock queues report the earlier claimant as a soft blocker;
+        // row-lock waits can instead report their actual lock owner directly. Preserve
+        // and assert the server's observed edge without inventing an unreported one.
+        expect(reportedQueueRelation).toBeDefined();
+        if (reportedQueueRelation === "queued") expect(secondEdge.blockers).toContain(Number(waiters[0].pid));
+        else expect(secondEdge.blockers).toContain(blockerPid);
+        expect(secondEdge.backend_start).toEqual(waiters[1].backend_start);
+        expect(secondEdge.application_name).toBe(waiters[1].application_name);
+        expect(Number(secondEdge.datid)).toBe(Number(authority!.target.oid));
         for (const waiter of waiters) {
           expect(waiter.datname).toBe(DATABASE_NAME);
           expect(waiter.usename).toBe("slowlane_test");
