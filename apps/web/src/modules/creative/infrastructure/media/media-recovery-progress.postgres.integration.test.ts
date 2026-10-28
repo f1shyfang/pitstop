@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { builtinModules, createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -16,6 +17,7 @@ import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import { createMediaRecoveryRunner, type MediaRecoveryRepository } from "../../application/media-recovery";
 import type { MediaProbePort, MediaQuotaPort, MediaUploadRepository, PrivateObjectStoragePort, RecoverableMediaUpload } from "../../application/media-service";
 import type { CreativeSql, CreativeSqlTransaction } from "../postgres-creative-repository";
+import { creativeMedia } from "../schema";
 import { createAppMediaRecoverySql } from "./app-media-recovery-sql";
 import { createPostgresMediaRecoveryRepository } from "./postgres-media-recovery-repository";
 import { createPostgresMediaUploadRepository } from "./postgres-media-repository";
@@ -40,6 +42,7 @@ const PLAN_PATH = fileURLToPath(new URL("../../../../../../../docs/slowlane/reco
 const DATABASE_NAME = "slowlane_test_creative_c2_native_20261028";
 const CLIENT_URL = `postgres://slowlane_test@127.0.0.1:55432/${DATABASE_NAME}`;
 const PURPOSE = "slowlane-creative-c2-native-acceptance";
+const CLEANUP_QUERY_AUTHORITY = Symbol("private-Creative-C2-cleanup-query-authority");
 const NODE_PATH = "/workspace/slowlane-toolchain/node_modules/.bin/node";
 const PNPM_PATH = "/workspace/slowlane-toolchain/node_modules/pnpm/pnpm";
 const CANONICAL = {
@@ -93,10 +96,13 @@ const rawUrl = process.env.SLOWLANE_TEST_CREATIVE_C2_DATABASE_URL;
 const rawAuthority = process.env.SLOWLANE_TEST_CREATIVE_C2_ROOT_AUTHORITY;
 const nativeRequested = rawUrl !== undefined || rawAuthority !== undefined;
 const nativeEnabled = rawUrl !== undefined && rawAuthority !== undefined;
+const NATIVE_PREFLIGHT_STARTED = performance.now();
 const nativeSuite = nativeEnabled ? describe : describe.skip;
 const earlyAuthority = nativeEnabled ? parseAuthority() : undefined;
+type OwnedBackendIdentity = { pid: number; backendStart: string; datid: number; database: string; role: string; applicationName: string };
 let authority: RootAuthority | undefined;
 let client: ReturnType<typeof postgres> | undefined;
+let cleanupClient: ReturnType<typeof postgres> | undefined;
 let appDb: ReturnType<typeof drizzle<typeof dbSchema>> | undefined;
 let recovery: ReturnType<typeof createPostgresMediaRecoveryRepository> | undefined;
 let uploads: ReturnType<typeof createPostgresMediaUploadRepository> | undefined;
@@ -105,18 +111,19 @@ let restoreNetworkGuards: (() => void) | undefined;
 let suiteDeadlineMonotonic = 0;
 let caseDeadlineMonotonic = 0;
 let currentCaseName = "";
+let currentCaseAuthority: Readonly<{ name: string; deadlineMonotonic: number }> | undefined;
 let holdReason: string | undefined;
 let cleanupDeadlineMonotonic = 0;
-let cleaning = false;
 const activeOperations = new Map<number, { label: string; appName: string; sql?: string; started: number; original: PromiseLike<unknown> | object }>();
 const operationHistory: Array<{ label: string; appName: string; sql?: string; settled: "fulfilled" | "rejected"; error?: string }> = [];
-const ownedClients: Array<{ client: ReturnType<typeof postgres>; applicationName: string }> = [];
+const ownedClients: Array<{ client: ReturnType<typeof postgres>; applicationName: string; backends: OwnedBackendIdentity[] }> = [];
+const runCleanupController = makeCleanupController();
+const originalUnsafeMethods = new WeakMap<object, (...args: unknown[]) => unknown>();
 const releaseGates = new Set<() => void>();
 let operationId = 0;
 const networkGuardCounters = { permittedTcp: 0, rejectedTcp: 0, rejectedOther: 0 };
 const originalJobToken = process.env.INTERNAL_JOB_TOKEN;
 const originalJobScopes = process.env.INTERNAL_JOB_SCOPES;
-const NATIVE_PREFLIGHT_STARTED = performance.now();
 
 function sha256(bytes: Uint8Array | string) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -158,8 +165,9 @@ function assertWorkActive(label: string, sql?: string) {
   if (holdReason) throw new Error(`Creative C2 HOLD (${holdReason}); refused ${label}.`);
   const grant = authority ?? earlyAuthority;
   if (!grant) throw new Error(`Creative C2 HOLD (root authority unavailable); refused ${label}.`);
+  const caseDeadline = currentCaseAuthority?.deadlineMonotonic ?? caseDeadlineMonotonic;
   if (Date.now() >= Date.parse(grant.window.workUntil) || performance.now() >= suiteDeadlineMonotonic
-    || (caseDeadlineMonotonic > 0 && performance.now() >= caseDeadlineMonotonic)) {
+    || (caseDeadline > 0 && performance.now() >= caseDeadline)) {
     latchHold(`work/case deadline reached before ${label}`);
     throw new Error(`Creative C2 HOLD (deadline); refused ${label}.`);
   }
@@ -178,7 +186,10 @@ function trackPromise<T extends PromiseLike<unknown> | object>(original: T, labe
   if (!original || typeof (original as { then?: unknown }).then !== "function") return original;
   const id = ++operationId;
   activeOperations.set(id, { label, appName, sql, started: performance.now(), original });
-  Promise.resolve(original).then(
+  const observe = original instanceof Promise
+    ? Promise.prototype.then.call(original, undefined, undefined) as Promise<unknown>
+    : Promise.resolve(original);
+  observe.then(
     () => { activeOperations.delete(id); operationHistory.push({ label, appName, sql, settled: "fulfilled" }); },
     (error: unknown) => { activeOperations.delete(id); operationHistory.push({ label, appName, sql, settled: "rejected", error: String(error) }); },
   );
@@ -196,26 +207,88 @@ async function waitWithinDeadline<T>(original: PromiseLike<T>, deadlineMonotonic
   } finally { if (timer) clearTimeout(timer); }
 }
 
-function trackLazyQuery(original: unknown, label: string, appName: string, sql?: string): unknown {
+type CleanupControllerResult = {
+  completed: boolean;
+  verified: boolean;
+  cancelled: boolean;
+  drained: boolean;
+  closed: boolean;
+  errors: unknown[];
+};
+
+function makeCleanupController() {
+  let invocation: Promise<CleanupControllerResult> | undefined;
+  return (input: {
+    deadlineMonotonic: number;
+    closeReserveMs: number;
+    verify: () => Promise<void>;
+    cancel: () => Promise<void>;
+    drain: () => Promise<void>;
+    closeAll: (deadlineMonotonic: number) => Promise<void>;
+  }) => {
+    if (invocation) return invocation;
+    invocation = (async () => {
+      const errors: unknown[] = [];
+      const result = { verified: false, cancelled: false, drained: false, closed: false };
+      const phaseDeadline = Math.max(performance.now(), input.deadlineMonotonic - input.closeReserveMs);
+      try {
+        for (const [name, action, key] of [
+          ["target verification", input.verify, "verified"],
+          ["owned query cancellation", input.cancel, "cancelled"],
+          ["original task drain", input.drain, "drained"],
+        ] as const) {
+          if (key === "cancelled" && !result.verified) continue;
+          try {
+            const original = action();
+            await waitWithinDeadline(original, phaseDeadline, name);
+            result[key] = true;
+          } catch (error) { errors.push(error); }
+        }
+      } finally {
+        // Always initiate every owned close, even after identity/cancel/drain failure.
+        try {
+          const closeOriginal = input.closeAll(input.deadlineMonotonic);
+          await waitWithinDeadline(closeOriginal, input.deadlineMonotonic, "all owned client close acknowledgements");
+          result.closed = true;
+        } catch (error) { errors.push(error); }
+      }
+      return { ...result, errors, completed: result.verified && result.cancelled && result.drained && result.closed && errors.length === 0 };
+    })();
+    return invocation;
+  };
+}
+
+type DispatchAssertion = (label: string, sql?: string) => void;
+
+function trackLazyQuery(original: unknown, label: string, appName: string, sql?: string, assertDispatch: DispatchAssertion = assertWorkActive): unknown {
   if (!original || (typeof original !== "object" && typeof original !== "function")) return original;
+  let guarded: object;
   const dispatch = (method: Function, receiver: object, property: PropertyKey, args: unknown[]) => {
-    assertWorkActive(`${label}.${String(property)}`, sql);
+    const startsExecution = ["then", "catch", "finally", "execute", "forEach", "cancel"].includes(String(property));
+    if (startsExecution) assertDispatch(`${label}.${String(property)}`, sql);
     let result: unknown;
     try { result = Reflect.apply(method, receiver, args); }
     catch (error) { operationHistory.push({ label: `${label}.${String(property)}`, appName, sql, settled: "rejected", error: String(error) }); throw error; }
+    if (result === receiver || result === target) {
+      if (property === "execute") trackPromise(target as PromiseLike<unknown>, `${label}.execute`, appName, sql);
+      return guarded;
+    }
     if (result && typeof result === "object" && typeof (result as { then?: unknown }).then === "function")
       return trackPromise(result as PromiseLike<unknown>, `${label}.${String(property)}`, appName, sql);
-    if (property === "values" || property === "raw" || property === "execute") return trackLazyQuery(result, `${label}.${String(property)}`, appName, sql);
+    if (result && (typeof result === "object" || typeof result === "function") && ["cursor", "readable", "writable"].includes(String(property)))
+      return trackLazyQuery(result, `${label}.${String(property)}`, appName, sql, assertDispatch);
     return result;
   };
-  return new Proxy(original as object, {
+  const target = original as object;
+  guarded = new Proxy(target, {
     get(target, property, receiver) {
-      const value = Reflect.get(target, property, receiver);
-      if (typeof value === "function" && ["then", "catch", "finally", "execute", "values", "raw"].includes(String(property)))
+      const value = Reflect.get(target, property, target);
+      if (typeof value === "function" && ["then", "catch", "finally", "execute", "values", "raw", "simple", "describe", "cursor", "forEach", "cancel", "readable", "writable"].includes(String(property)))
         return (...args: unknown[]) => dispatch(value, target, property, args);
       return value;
     },
   });
+  return guarded;
 }
 
 function guardTransaction<T extends object>(transaction: T, label: string, appName: string): T {
@@ -248,8 +321,9 @@ function guardClient(sqlClient: ReturnType<typeof postgres>, appName: string) {
     const original = descriptor.value as (...args: unknown[]) => unknown;
     Object.defineProperty(sqlClient, name, { ...descriptor, value: function (this: unknown, ...args: unknown[]) {
       const sqlText = typeof args[0] === "string" ? args[0] : undefined;
-      if (name === "end" || (cleaning && name === "unsafe")) assertCleanupActive(`${appName}.${name}`);
+      if (name === "end") assertCleanupActive(`${appName}.${name}`);
       else assertWorkActive(`${appName}.${name}`, sqlText);
+      if (name === "unsafe") originalUnsafeMethods.set(sqlClient, original);
       if (name === "unsafe" || name === "file") return trackLazyQuery(Reflect.apply(original, sqlClient, args), `${appName}.${name}`, appName, sqlText);
       if (name === "begin") {
         const callbackIndex = args.findLastIndex((arg) => typeof arg === "function");
@@ -289,12 +363,43 @@ function ownPostgres(url: string, appName: string, options: Parameters<typeof po
       return trackLazyQuery(Reflect.apply(target, target, args), `${appName}.call`, appName, sqlText);
     },
   }) as typeof owned;
-  ownedClients.push({ client: guarded, applicationName: appName });
+  const record = { client: guarded, applicationName: appName, backends: [] as OwnedBackendIdentity[] };
+  ownedClients.push(record);
+  if (originalUnsafeMethods.has(owned)) originalUnsafeMethods.set(guarded, originalUnsafeMethods.get(owned)!);
   return guarded;
 }
 
-function openOwnedClient(kind: string, options: Parameters<typeof postgres>[1] = {}) {
-  return ownPostgres(rawUrl!, `creative-c2-${kind}-${randomUUID()}`, options);
+async function captureOwnedBackend(sqlClient: ReturnType<typeof postgres>, identity: Record<string, unknown>) {
+  const record = ownedClients.find((entry) => entry.client === sqlClient);
+  if (!record) throw new Error("Cannot register a backend for an unowned postgres client.");
+  const backend: OwnedBackendIdentity = {
+    pid: Number(identity.pid), backendStart: String(identity.backend_start), datid: Number(identity.datid),
+    database: String(identity.datname), role: String(identity.usename), applicationName: String(identity.application_name),
+  };
+  if (!Number.isInteger(backend.pid) || backend.pid <= 0 || !backend.backendStart || backend.database !== DATABASE_NAME
+    || backend.role !== "slowlane_test" || backend.applicationName !== record.applicationName
+    || (authority && backend.datid !== Number(authority.target.oid)))
+    throw new Error("Native client backend identity did not match its registered exact target.");
+  if (!record.backends.some((existing) => existing.pid === backend.pid && existing.backendStart === backend.backendStart)) record.backends.push(backend);
+  return backend;
+}
+
+async function openOwnedClient(kind: string, options: Parameters<typeof postgres>[1] = {}) {
+  const owned = ownPostgres(rawUrl!, `creative-c2-${kind}-${randomUUID()}`, options);
+  const [identity] = await owned.unsafe(`SELECT pid,backend_start,datid,datname,usename,application_name
+    FROM pg_stat_activity WHERE pid=pg_backend_pid()`);
+  await captureOwnedBackend(owned, identity);
+  return owned;
+}
+
+function cleanupUnsafe(sqlClient: ReturnType<typeof postgres>, authorityToken: symbol, statement: string, values: unknown[] = [], options?: Record<string, unknown>): PromiseLike<Array<Record<string, unknown>>> {
+  if (authorityToken !== CLEANUP_QUERY_AUTHORITY) throw new Error("Creative C2 cleanup query requires the private cleanup authority.");
+  assertCleanupActive("dispatch private cleanup SQL");
+  const original = originalUnsafeMethods.get(sqlClient);
+  const record = ownedClients.find((entry) => entry.client === sqlClient);
+  if (!original || !record) throw new Error("Creative C2 cleanup query rejected an unregistered client.");
+  const query = Reflect.apply(original, sqlClient, options ? [statement, values, options] : [statement, values]);
+  return trackLazyQuery(query, `${record.applicationName}.cleanup`, record.applicationName, statement, assertCleanupActive) as PromiseLike<Array<Record<string, unknown>>>;
 }
 
 function nativeCase(name: string, run: () => Promise<void>, timeout = nativeCaseTimeout()) {
@@ -303,9 +408,15 @@ function nativeCase(name: string, run: () => Promise<void>, timeout = nativeCase
     currentCaseName = name;
     const startingOperationId = operationId;
     caseDeadlineMonotonic = Math.min(suiteDeadlineMonotonic, performance.now() + (authority?.window.maximumCaseMs ?? 30_000));
+    const caseAuthority = Object.freeze({ name, deadlineMonotonic: caseDeadlineMonotonic });
+    currentCaseAuthority = caseAuthority;
+    const originalRun = Promise.resolve().then(run);
+    let originalSettled = false;
+    void originalRun.then(() => { originalSettled = true; }, () => { originalSettled = true; });
+    const trackedRun = trackPromise(originalRun, `case:${name}`, `case:${name}`);
     try {
       assertWorkActive(`start case ${name}`);
-      await run();
+      await waitWithinDeadline(trackedRun, caseAuthority.deadlineMonotonic, `case ${name}`);
       assertWorkActive(`finish case ${name}`);
       const unsettled = [...activeOperations].filter(([id]) => id > startingOperationId).map(([, operation]) => operation);
       if (unsettled.length) throw new Error(`Creative C2 HOLD: case left original operations unsettled: ${unsettled.map((operation) => `${operation.appName}:${operation.label}:${operation.sql ?? ""}`).join("; ")}`);
@@ -315,14 +426,19 @@ function nativeCase(name: string, run: () => Promise<void>, timeout = nativeCase
     } finally {
       for (const release of releaseGates) release();
       releaseGates.clear();
-      currentCaseName = "";
-      caseDeadlineMonotonic = 0;
+      if (originalSettled) {
+        currentCaseName = "";
+        caseDeadlineMonotonic = 0;
+        currentCaseAuthority = undefined;
+      } else latchHold(`case ${name} original JavaScript task remains unsettled`);
     }
   }, timeout);
 }
 
 function gitOutput(args: string[]) {
-  return execFileSync("git", args, { cwd: REPO_ROOT, encoding: "utf8", timeout: 1200, maxBuffer: 32 * 1024 * 1024 }).trim();
+  const value = execFileSync("git", args, { cwd: REPO_ROOT, encoding: "utf8", timeout: 1200, maxBuffer: 32 * 1024 * 1024 }).trim();
+  assertPreflightWithin22Seconds();
+  return value;
 }
 
 function isolatedLocalToolEnv() {
@@ -331,11 +447,27 @@ function isolatedLocalToolEnv() {
 }
 
 type PackageManifest = { name?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string>; optionalDependencies?: Record<string, string>; peerDependencies?: Record<string, string>; peerDependenciesMeta?: Record<string, { optional?: boolean }> };
-function packageJson(path: string): PackageManifest { return JSON.parse(readFileSync(path, "utf8")) as PackageManifest; }
+function packageJson(path: string): PackageManifest {
+  const result = JSON.parse(readFileSync(path, "utf8")) as PackageManifest;
+  assertPreflightWithin22Seconds();
+  return result;
+}
 
 function assertPreflightWithin22Seconds() {
   if (nativeEnabled && performance.now() - NATIVE_PREFLIGHT_STARTED > 22_000)
     throw new Error("Native Creative C2 source/dependency preflight exceeded its 22-second hard cap.");
+}
+
+function assertResolvedRootPins(actual: string[], supplied: Array<{ path: string; sha256: string }>) {
+  const expectedPaths = supplied.map((entry) => entry.path).sort();
+  if (new Set(expectedPaths).size !== expectedPaths.length || actual.join("\0") !== expectedPaths.join("\0"))
+    throw new Error("Native Creative C2 resolved dependency root coverage is incomplete or changed.");
+}
+
+function assertReferentHash(root: string, expected: string) {
+  const actual = hashReferentTree(root);
+  assertPreflightWithin22Seconds();
+  if (actual !== expected) throw new Error(`Native Creative C2 installed dependency referents differ from the independent pin: ${root}`);
 }
 
 function installedPackageRoot(from: NodeJS.Require, name: string) {
@@ -379,6 +511,11 @@ function discoverResolvedDependencyRoots() {
       if (!visited.has(realpathSync(childManifest))) queue.push({ manifestPath: childManifest, includeDev: false });
     }
   }
+  for (const binDirectory of [join(REPO_ROOT, "node_modules/.bin"), join(REPO_ROOT, "apps/web/node_modules/.bin")]) {
+    assertPreflightWithin22Seconds();
+    if (!existsSync(binDirectory) || !statSync(binDirectory).isDirectory()) continue;
+    for (const entry of readdirSync(binDirectory).sort()) roots.add(join(binDirectory, entry));
+  }
   return [...roots].sort();
 }
 
@@ -394,16 +531,15 @@ function hashReferentTree(root: string) {
       const target = realpathSync(path);
       const targetInfo = statSync(target);
       hasher.update(`R\0${relativePath}\0${target}\n`);
-      // Dependency symlink referents are independently included as resolved roots in the complete graph.
-      if (relativePath.split("/").includes("node_modules")) return;
       if (targetInfo.isDirectory()) visitDirectory(target, `${relativePath}/@referent`);
-      else hasher.update(readFileSync(target));
+      else { hasher.update(readFileSync(target)); assertPreflightWithin22Seconds(); }
       return;
     }
     if (info.isDirectory()) { visitDirectory(path, relativePath); return; }
     if (!info.isFile()) throw new Error(`Unsupported dependency referent in pinned tree: ${path}`);
     hasher.update(`F\0${relativePath}\0${info.mode & 0o777}\0${info.size}\n`);
     hasher.update(readFileSync(path));
+    assertPreflightWithin22Seconds();
   }
   function visitDirectory(path: string, relativePath: string) {
     assertPreflightWithin22Seconds();
@@ -413,24 +549,32 @@ function hashReferentTree(root: string) {
     hasher.update(`D\0${relativePath}\0${real}\n`);
     for (const name of readdirSync(path).sort()) visit(join(path, name), `${relativePath}/${name}`);
   }
-  visit(realpathSync(root), ".");
-  return hasher.digest("hex");
+  visit(root, ".");
+  const digest = hasher.digest("hex");
+  assertPreflightWithin22Seconds();
+  return digest;
 }
 
 function hashTrackedGitTree() {
   const output = execFileSync("git", ["ls-tree", "-rz", "--full-tree", "HEAD"], { cwd: REPO_ROOT, timeout: 1500, maxBuffer: 64 * 1024 * 1024 });
+  assertPreflightWithin22Seconds();
   const hasher = createHash("sha256");
   for (const record of output.toString("utf8").split("\0").filter(Boolean)) {
     const tab = record.indexOf("\t");
     hasher.update(`${record.slice(0, tab)}\0${record.slice(tab + 1)}\n`);
   }
-  return hasher.digest("hex");
+  const digest = hasher.digest("hex");
+  assertPreflightWithin22Seconds();
+  return digest;
 }
 
 function hashPackageManifestSet() {
   const paths = gitOutput(["ls-files", "-z", "--", "package.json", "**/package.json"]).split("\0").filter(Boolean).sort();
   const hasher = createHash("sha256");
-  for (const path of paths) hasher.update(`${path}\0${sha256(readFileSync(join(REPO_ROOT, path)))}\n`);
+  for (const path of paths) {
+    hasher.update(`${path}\0${sha256(readFileSync(join(REPO_ROOT, path)))}\n`);
+    assertPreflightWithin22Seconds();
+  }
   return hasher.digest("hex");
 }
 
@@ -512,14 +656,9 @@ function parseAuthority(urlValue: string | undefined = rawUrl, encodedAuthority:
     || hashPackageManifestSet() !== grant.source.packageManifestSha256)
     throw new Error("Native Creative C2 lockfile or workspace package manifests differ from the independent pin.");
   const resolvedRoots = discoverResolvedDependencyRoots();
-  const expectedRoots = grant.source.resolvedDependencyRoots.map((entry) => entry.path).sort();
-  if (resolvedRoots.join("\0") !== expectedRoots.join("\0"))
-    throw new Error("Native Creative C2 resolved dependency root coverage is incomplete or changed.");
+  assertResolvedRootPins(resolvedRoots, grant.source.resolvedDependencyRoots);
   for (const dependency of grant.source.resolvedDependencyRoots) {
-    if (hashReferentTree(dependency.path) !== dependency.sha256)
-      throw new Error(`Native Creative C2 installed dependency referents differ from the independent pin: ${dependency.path}`);
-    if (performance.now() - NATIVE_PREFLIGHT_STARTED > 22_000)
-      throw new Error("Native Creative C2 complete source/dependency preflight exceeded its 22-second cap.");
+    assertReferentHash(dependency.path, dependency.sha256);
   }
   if (performance.now() - NATIVE_PREFLIGHT_STARTED > 22_000)
     throw new Error("Native Creative C2 complete source/dependency preflight exceeded its 22-second cap.");
@@ -534,6 +673,7 @@ function parseAuthority(urlValue: string | undefined = rawUrl, encodedAuthority:
     throw new Error("Native Creative C2 pnpm executable differs from the independently issued grant.");
   if (sha256(readFileSync(FIXTURE_PATH)) !== grant.source.fixtureSha256)
     throw new Error("Native Creative C2 fixture bytes differ from the independently pinned file.");
+  assertPreflightWithin22Seconds();
   return grant;
 }
 
@@ -737,7 +877,7 @@ async function waitForLockWaiter(observer: ReturnType<typeof postgres>, sql: str
   throw new Error("Native lock waiter did not appear in pg_stat_activity.");
 }
 
-function installNativeSocketGuards() {
+function installNativeSocketGuards(controlledConnect?: (...args: unknown[]) => unknown) {
   const net = runtimeRequire("node:net") as typeof import("node:net");
   const tls = runtimeRequire("node:tls") as typeof import("node:tls");
   const http = runtimeRequire("node:http") as typeof import("node:http");
@@ -765,22 +905,30 @@ function installNativeSocketGuards() {
     Object.defineProperty(target, key, { ...descriptor, value });
   };
   const connectDescriptor = originals[0]!;
+  const connectImplementation = controlledConnect ?? connectDescriptor.value as (...args: unknown[]) => unknown;
   setValue(net.Socket.prototype, "connect", function (this: import("node:net").Socket, ...args: unknown[]) {
     const first = args[0];
-    const hostDescriptor = first && typeof first === "object" ? Object.getOwnPropertyDescriptor(first, "host") : undefined;
-    const portDescriptor = first && typeof first === "object" ? Object.getOwnPropertyDescriptor(first, "port") : undefined;
-    if (!first || typeof first !== "object" || Array.isArray(first) || Object.getPrototypeOf(first) !== Object.prototype
-      || Reflect.ownKeys(first).some((key) => typeof key !== "string" || !["host", "port"].includes(key))
-      || Object.getOwnPropertyNames(first).length !== 2 || Object.getOwnPropertySymbols(first).length !== 0
-      || !hostDescriptor || !("value" in hostDescriptor) || !hostDescriptor.enumerable
-      || !portDescriptor || !("value" in portDescriptor) || !portDescriptor.enumerable
-      || hostDescriptor.value !== "127.0.0.1" || portDescriptor.value !== 55432
-      || args.length > 2 || (args.length === 2 && typeof args[1] !== "function")) {
+    let canonicalArgs: unknown[] | undefined;
+    if (typeof first === "number" && first === 55432 && args[1] === "127.0.0.1"
+      && (args.length === 2 || (args.length === 3 && typeof args[2] === "function"))) {
+      canonicalArgs = [55432, "127.0.0.1", ...(args.length === 3 ? [args[2]] : [])];
+    } else if (first && typeof first === "object" && !Array.isArray(first) && Object.getPrototypeOf(first) === Object.prototype) {
+      const hostDescriptor = Object.getOwnPropertyDescriptor(first, "host");
+      const portDescriptor = Object.getOwnPropertyDescriptor(first, "port");
+      const valid = Reflect.ownKeys(first).every((key) => typeof key === "string" && ["host", "port"].includes(key))
+        && Object.getOwnPropertyNames(first).length === 2 && Object.getOwnPropertySymbols(first).length === 0
+        && !!hostDescriptor && "value" in hostDescriptor && hostDescriptor.enumerable
+        && !!portDescriptor && "value" in portDescriptor && portDescriptor.enumerable
+        && hostDescriptor.value === "127.0.0.1" && portDescriptor.value === 55432
+        && (args.length === 1 || (args.length === 2 && typeof args[1] === "function"));
+      if (valid) canonicalArgs = [{ host: "127.0.0.1", port: 55432 }, ...(args.length === 2 ? [args[1]] : [])];
+    }
+    if (!canonicalArgs) {
       networkGuardCounters.rejectedTcp++;
-      throw new Error("Creative C2 native guard rejected a noncanonical TCP socket overload.");
+      throw new Error("Creative C2 native guard rejected a noncanonical TCP socket overload; only literal target positional/object forms are accepted.");
     }
     networkGuardCounters.permittedTcp++;
-    return (connectDescriptor.value as (...values: unknown[]) => unknown).apply(this, args);
+    return Reflect.apply(connectImplementation, this, canonicalArgs);
   });
   const deny = () => { networkGuardCounters.rejectedOther++; throw new Error("Creative C2 native fixture forbids DNS, TLS, HTTP, and fetch."); };
   for (const [target, key] of descriptors.slice(1)) setValue(target, key, deny);
@@ -801,7 +949,12 @@ it("exercises literal TCP rejection and DNS/HTTP denial while preserving exact d
     Object.getOwnPropertyDescriptor(http, "get"),
   ];
   const before = { ...networkGuardCounters };
-  const restore = installNativeSocketGuards();
+  const connectCalls: Array<{ receiver: unknown; args: unknown[] }> = [];
+  const controlledResult = { controlled: "socket" };
+  const restore = installNativeSocketGuards(function (this: unknown, ...args: unknown[]) {
+    connectCalls.push({ receiver: this, args });
+    return controlledResult;
+  });
   try {
     const socket = new net.Socket();
     expect(() => socket.connect({ host: "localhost", port: 55432 })).toThrow(/noncanonical TCP socket/);
@@ -811,6 +964,14 @@ it("exercises literal TCP rejection and DNS/HTTP denial while preserving exact d
       host: { get: () => "127.0.0.1", enumerable: true }, port: { value: 55432, enumerable: true },
     });
     expect(() => socket.connect(getterOptions as never)).toThrow(/noncanonical TCP socket/);
+    const callback = () => {};
+    expect(socket.connect(55432, "127.0.0.1", callback) as unknown).toBe(controlledResult);
+    const supplied = Object.freeze({ host: "127.0.0.1", port: 55432 });
+    expect(socket.connect(supplied as never, callback) as unknown).toBe(controlledResult);
+    expect(connectCalls).toHaveLength(2);
+    expect(connectCalls[0].args).toEqual([55432, "127.0.0.1", callback]);
+    expect(connectCalls[1].args).toEqual([{ host: "127.0.0.1", port: 55432 }, callback]);
+    expect(connectCalls[1].args[0]).not.toBe(supplied);
     expect(() => dns.lookup("example.invalid", () => {})).toThrow(/forbids DNS/);
     expect(() => http.get("https://example.invalid")).toThrow(/forbids DNS/);
     expect(() => net.createConnection({ host: "127.0.0.1", port: 55432 })).toThrow(/forbids DNS/);
@@ -818,11 +979,53 @@ it("exercises literal TCP rejection and DNS/HTTP denial while preserving exact d
     expect(() => dgram.createSocket("udp4")).toThrow(/forbids DNS/);
     expect(networkGuardCounters.rejectedTcp - before.rejectedTcp).toBe(4);
     expect(networkGuardCounters.rejectedOther - before.rejectedOther).toBe(5);
-    expect(networkGuardCounters.permittedTcp).toBe(before.permittedTcp);
+    expect(networkGuardCounters.permittedTcp - before.permittedTcp).toBe(2);
   } finally { restore(); }
   expect(Object.getOwnPropertyDescriptor(net.Socket.prototype, "connect")).toEqual(originalDescriptors[0]);
   expect(Object.getOwnPropertyDescriptor(dns, "lookup")).toEqual(originalDescriptors[1]);
   expect(Object.getOwnPropertyDescriptor(http, "get")).toEqual(originalDescriptors[2]);
+});
+
+it("preserves actual postgres Query and Drizzle builder laziness while enforcing dispatch HOLD", async () => {
+  const packageRoot = installedPackageRoot(runtimeRequire, "postgres");
+  const { Query } = await import(pathToFileURL(join(packageRoot, "src/query.js")).href) as { Query: new (...args: any[]) => Promise<unknown> };
+  let executions = 0;
+  const strings = Object.assign(["SELECT portable_lazy"], { raw: ["SELECT portable_lazy"] });
+  const nativeQuery = new Query(strings, [], (query: { resolve: (value: unknown) => void }) => {
+    executions++;
+    query.resolve([{ value: 7 }]);
+  }, () => {});
+  const guardedQuery = trackLazyQuery(nativeQuery, "portable.actual-query", "portable-query", "SELECT portable_lazy", () => {}) as typeof nativeQuery & {
+    values(): unknown; raw(): unknown; execute(): unknown;
+  };
+  const valuesBuilder = guardedQuery.values();
+  expect(valuesBuilder).toBe(guardedQuery);
+  expect(executions).toBe(0);
+  const rawBuilder = guardedQuery.raw();
+  expect(rawBuilder).toBe(guardedQuery);
+  expect(executions).toBe(0);
+  await guardedQuery.execute();
+  expect(executions).toBe(1);
+
+  let hold = false;
+  const guardedRetained = trackLazyQuery(new Query(strings, [], () => { executions++; }, () => {}),
+    "portable.retained-query", "portable-query", "SELECT retained", () => { if (hold) throw new Error("HOLD retained dispatch"); }) as Promise<unknown> & { raw(): unknown };
+  expect(guardedRetained.raw()).toBe(guardedRetained);
+  hold = true;
+  expect(() => guardedRetained.then(() => undefined)).toThrow(/HOLD retained dispatch/);
+  expect(executions).toBe(1);
+
+  const sqlClient = postgres(CLIENT_URL, { max: 1 });
+  try {
+    const db = drizzle(sqlClient, { schema: dbSchema });
+    let builderHold = false;
+    const builder = trackLazyQuery(db.select().from(creativeMedia).limit(1), "portable.drizzle-builder", "portable-drizzle",
+      "SELECT from creative_media", () => { if (builderHold) throw new Error("HOLD Drizzle dispatch"); }) as { then: (...args: unknown[]) => unknown };
+    builderHold = true;
+    expect(() => builder.then(() => undefined)).toThrow(/HOLD Drizzle dispatch/);
+  } finally {
+    await sqlClient.end({ timeout: 1 });
+  }
 });
 
 it("keeps rejected close acknowledgements and late originals as HOLD, then records their actual settlement", async () => {
@@ -844,7 +1047,109 @@ it("keeps rejected close acknowledgements and late originals as HOLD, then recor
   expect([...operationHistory].some((entry) => entry.label === "portable.late-query" && entry.settled === "fulfilled")).toBe(true);
 });
 
+it("always starts closes, caches cleanup HOLD, and does not convert late cancel/end into ACKs", async () => {
+  const controller = makeCleanupController();
+  let cancelStarted = 0;
+  let closeStarted = 0;
+  let settleCancel!: () => void;
+  let settleClose!: () => void;
+  const originalCancel = new Promise<void>((resolve) => { settleCancel = resolve; });
+  const originalClose = new Promise<void>((resolve) => { settleClose = resolve; });
+  const input = {
+    deadlineMonotonic: performance.now() + 60,
+    closeReserveMs: 20,
+    verify: async () => {},
+    cancel: () => { cancelStarted++; return originalCancel; },
+    drain: async () => {},
+    closeAll: () => { closeStarted++; return originalClose; },
+  };
+  const first = controller(input);
+  const result = await first;
+  expect(result.completed).toBe(false);
+  expect(result.cancelled).toBe(false);
+  expect(result.closed).toBe(false);
+  expect(result.errors.length).toBeGreaterThan(0);
+  expect(cancelStarted).toBe(1);
+  expect(closeStarted).toBe(1);
+  expect(controller(input)).toBe(first);
+  settleCancel();
+  settleClose();
+  await originalCancel;
+  await originalClose;
+  expect(result.closed).toBe(false);
+  expect(closeStarted).toBe(1);
+
+  let failedCancelCalls = 0;
+  let failedCloseCalls = 0;
+  const verifyFailure = new Error("portable target identity mismatch");
+  const failed = await makeCleanupController()({
+    deadlineMonotonic: performance.now() + 100,
+    closeReserveMs: 10,
+    verify: async () => { throw verifyFailure; },
+    cancel: async () => { failedCancelCalls++; },
+    drain: async () => {},
+    closeAll: async () => { failedCloseCalls++; throw new Error("portable end ACK failure"); },
+  });
+  expect(failed.verified).toBe(false);
+  expect(failed.closed).toBe(false);
+  expect(failed.errors).toContain(verifyFailure);
+  expect(failedCancelCalls).toBe(0);
+  expect(failedCloseCalls).toBe(1);
+});
+
 it("pins canonical migration and plan bytes offline", async () => canonicalPreflight());
+
+const committedCheckoutTest = gitOutput(["status", "--porcelain", "--untracked-files=all"]) === "" ? it : it.skip;
+committedCheckoutTest("verifies complete local source, dependency, and tool pins without opening a socket", () => {
+  const roots = discoverResolvedDependencyRoots();
+  const now = Date.now();
+  const grant: RootAuthority = {
+    purpose: PURPOSE,
+    version: 1,
+    source: {
+      head: gitOutput(["rev-parse", "HEAD"]),
+      tree: gitOutput(["rev-parse", "HEAD^{tree}"]),
+      planSha256: sha256(readFileSync(PLAN_PATH)),
+      fixtureSha256: sha256(readFileSync(FIXTURE_PATH)),
+      loadedSourceSha256: hashTrackedGitTree(),
+      canonicalSha256: { ...CANONICAL },
+      lockSha256: sha256(readFileSync(join(REPO_ROOT, "pnpm-lock.yaml"))),
+      packageManifestSha256: hashPackageManifestSet(),
+      resolvedDependencyRoots: roots.map((path) => ({ path, sha256: hashReferentTree(path) })),
+      node: { path: process.execPath, realpath: realpathSync(process.execPath), sha256: sha256(readFileSync(process.execPath)), version: process.versions.node },
+      pnpm: { path: PNPM_PATH, realpath: realpathSync(PNPM_PATH), sha256: sha256(readFileSync(PNPM_PATH)), version: "12.14.0" },
+    },
+    target: { database: DATABASE_NAME, oid: "12345", role: "slowlane_test", owner: "slowlane_test", currentUser: "slowlane_test", sessionUser: "slowlane_test",
+      serverAddress: "172.17.0.2/32", serverPort: 5432, serverVersionNum: 180006, postmasterStart: "2026-10-28 10:00:00+00" },
+    window: { issuedAt: new Date(now - 1000).toISOString(), workUntil: new Date(now + 179_000).toISOString(), cleanupUntil: new Date(now + 199_000).toISOString(),
+      expiresAt: new Date(now + 219_000).toISOString(), maximumSuiteMs: 180_000, maximumCaseMs: 30_000, maximumCleanupMs: 20_000 },
+    cleanup: { retainTarget: true, allowFixtureControlRemoval: false },
+  };
+  expect(parseAuthority(CLIENT_URL, JSON.stringify(grant), true)).toEqual(grant);
+});
+
+it("rejects missing, extra, changed, and cyclic dependency referent pins", () => {
+  const root = mkdtempSync(join(tmpdir(), "creative-c2-pins-"));
+  try {
+    const packageRoot = join(root, "declared");
+    const nested = join(packageRoot, "nested");
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(join(packageRoot, "index.js"), "module.exports = 1;\n");
+    writeFileSync(join(nested, "payload.bin"), "referent bytes\n");
+    symlinkSync(packageRoot, join(nested, "cycle"), "dir");
+    const alias = join(root, "alias");
+    symlinkSync(packageRoot, alias, "dir");
+    const hash = hashReferentTree(packageRoot);
+    expect(hash).toMatch(/^[a-f0-9]{64}$/);
+    expect(() => assertResolvedRootPins([packageRoot], [])).toThrow(/coverage/);
+    expect(() => assertResolvedRootPins([packageRoot], [{ path: packageRoot, sha256: hash }, { path: alias, sha256: hash }])).toThrow(/coverage/);
+    expect(() => assertReferentHash(packageRoot, "0".repeat(64))).toThrow(/referents differ/);
+    expect(() => assertReferentHash(alias, hash)).toThrow(/referents differ/);
+    writeFileSync(join(nested, "payload.bin"), "changed referent bytes\n");
+    expect(() => assertReferentHash(packageRoot, hash)).toThrow(/referents differ/);
+    expect(() => assertResolvedRootPins([packageRoot], [{ path: packageRoot, sha256: hash }])).not.toThrow();
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 
 it("roundtrips a complete positive authority shape without authorizing a connection", () => {
   const now = Date.now();
@@ -896,14 +1201,16 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     restoreNetworkGuards = installNativeSocketGuards();
     suiteDeadlineMonotonic = performance.now() + Math.min(authority.window.maximumSuiteMs, Date.parse(authority.window.workUntil) - Date.now());
     client = ownPostgres(rawUrl!, `creative-c2-main-${randomUUID()}`, {
-      max: 8, connect_timeout: 5, idle_timeout: 2, onnotice: () => {},
+      max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {},
       connection: { statement_timeout: 10_000, lock_timeout: 3_000 },
     });
     const [identity] = await requireClient().unsafe(`SELECT current_database() AS database_name, current_user, session_user,
       (SELECT oid::text FROM pg_database WHERE datname=current_database()) AS database_oid,
       (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) AS owner_name,
       current_setting('server_version_num')::int AS server_version_num, inet_server_addr()::text AS server_addr,
-      inet_server_port() AS server_port, pg_postmaster_start_time()::text AS postmaster_start`);
+      inet_server_port() AS server_port, pg_postmaster_start_time()::text AS postmaster_start,
+      pid,backend_start,datid,datname,usename,application_name FROM pg_stat_activity WHERE pid=pg_backend_pid()`);
+    await captureOwnedBackend(requireClient(), identity);
     expect(identity).toEqual({ database_name: DATABASE_NAME, current_user: "slowlane_test", session_user: "slowlane_test",
       database_oid: authority!.target.oid, owner_name: authority!.target.owner, server_version_num: 180006,
       server_addr: authority!.target.serverAddress, server_port: 5432,
@@ -916,6 +1223,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
       (SELECT count(*)::int FROM pg_extension WHERE extname <> 'plpgsql') AS extra_extensions,
       (SELECT count(*)::int FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()) AS other_sessions`);
     expect(inventory).toEqual({ relations: 0, extra_schemas: 0, public_functions: 0, public_triggers: 0, extra_extensions: 0, other_sessions: 0 });
+    cleanupClient = await openOwnedClient("cleanup-control", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
     for (const [name] of Object.entries(CANONICAL)) {
       const migration = await readFile(new URL(name, `file://${MIGRATION_ROOT}/`), "utf8");
       await requireClient().unsafe(migration, [], { prepare: false });
@@ -936,82 +1244,80 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
 
   afterAll(async () => {
     const errors: unknown[] = [];
-    if (!authority) throw new Error("Creative C2 HOLD: cleanup lacks root authority.");
-    // One wall and monotonic bound starts at the first cleanup instruction.
-    cleanupDeadlineMonotonic = Math.min(performance.now() + authority.window.maximumCleanupMs,
-      performance.now() + Math.max(0, Date.parse(authority.window.cleanupUntil) - Date.now()));
-    cleaning = true;
-    const remaining = () => Math.max(0, cleanupDeadlineMonotonic - performance.now());
-    const bounded = async <T>(promise: PromiseLike<T>, label: string): Promise<T> => {
-      assertCleanupActive(label);
-      return waitWithinDeadline(promise, cleanupDeadlineMonotonic, label);
-    };
-    let drained = false;
     try {
-      if (client) {
-        const [identity] = await bounded(client.unsafe(`SELECT current_database() AS database_name,current_user,session_user,
-          (SELECT oid::text FROM pg_database WHERE datname=current_database()) AS database_oid,
-          inet_server_addr()::text AS server_addr,inet_server_port() AS server_port,pg_postmaster_start_time()::text AS postmaster_start`), "cleanup target identity verification");
-        if (identity.database_name !== authority.target.database || identity.database_oid !== authority.target.oid
-          || identity.current_user !== authority.target.role || identity.session_user !== authority.target.role
-          || identity.server_addr !== authority.target.serverAddress || identity.server_port !== authority.target.serverPort
-          || identity.postmaster_start !== authority.target.postmasterStart)
+    if (!authority) throw new Error("Creative C2 HOLD: cleanup lacks root authority.");
+    const cleanupGrant = authority;
+    // One wall and monotonic bound starts at the first cleanup instruction.
+    cleanupDeadlineMonotonic = Math.min(performance.now() + cleanupGrant.window.maximumCleanupMs,
+      performance.now() + Math.max(0, Date.parse(cleanupGrant.window.cleanupUntil) - Date.now()));
+    const remaining = () => Math.max(0, cleanupDeadlineMonotonic - performance.now());
+    const outcome = await runCleanupController({
+      deadlineMonotonic: cleanupDeadlineMonotonic,
+      closeReserveMs: 5_000,
+      verify: async () => {
+        assertCleanupActive("verify exact cleanup target");
+        if (!cleanupClient) throw new Error("Creative C2 HOLD: cleanup control client was never registered.");
+        const [identity] = await cleanupUnsafe(cleanupClient, CLEANUP_QUERY_AUTHORITY,
+          `SELECT current_database() AS database_name,current_user,session_user,
+           (SELECT oid::text FROM pg_database WHERE datname=current_database()) AS database_oid,
+           inet_server_addr()::text AS server_addr,inet_server_port() AS server_port,pg_postmaster_start_time()::text AS postmaster_start`);
+        if (identity.database_name !== cleanupGrant.target.database || identity.database_oid !== cleanupGrant.target.oid
+          || identity.current_user !== cleanupGrant.target.role || identity.session_user !== cleanupGrant.target.role
+          || identity.server_addr !== cleanupGrant.target.serverAddress || identity.server_port !== cleanupGrant.target.serverPort
+          || identity.postmaster_start !== cleanupGrant.target.postmasterStart)
           throw new Error("Creative C2 HOLD: exact target identity changed before cleanup.");
-      }
-      const appNames = [...new Set(ownedClients.map(({ applicationName }) => applicationName))];
-      if (client && activeOperations.size > 0) {
-        const backends = await bounded(client.unsafe(`SELECT pid,backend_start,datid,datname,usename,application_name,query
-          FROM pg_stat_activity WHERE datname=$1 AND usename=$2 AND application_name=ANY($3::text[]) AND state='active' AND pid<>pg_backend_pid()`,
-          [authority.target.database, authority.target.role, appNames]), "owned PID/backend identity inventory");
-        for (const backend of backends) {
-          assertCleanupActive("cancel exact owned backend query");
-          if (!/^[0-9]+$/.test(String(backend.pid)) || backend.datname !== authority.target.database
-            || backend.usename !== authority.target.role || !appNames.includes(backend.application_name))
-            throw new Error("Creative C2 HOLD: backend PID/database/role/application identity mismatched.");
-          const registeredSql = [...activeOperations.values()].filter((operation) => operation.appName === backend.application_name && operation.sql)
-            .map((operation) => operation.sql!.trim());
-          if (!registeredSql.includes(String(backend.query).trim()))
-            throw new Error(`Creative C2 HOLD: backend query does not match a registered original SQL task (pid=${backend.pid}, query=${backend.query}).`);
-          const [cancelAck] = await bounded(client.unsafe(`SELECT pg_cancel_backend(pid) AS cancelled FROM pg_stat_activity
-            WHERE pid=$1 AND backend_start=$2 AND datid=(SELECT oid FROM pg_database WHERE datname=$3)
-              AND datname=$3 AND usename=$4 AND application_name=$5`,
-            [backend.pid, backend.backend_start, authority.target.database, authority.target.role, backend.application_name]), "exact query cancellation acknowledgement");
-          if (cancelAck?.cancelled !== true)
-            throw new Error(`Creative C2 HOLD: exact query cancellation was not positively acknowledged for pid=${backend.pid}.`);
+      },
+      cancel: async () => {
+        const outstanding = [...activeOperations.values()].filter((operation) => operation.sql);
+        for (const operation of outstanding) {
+          const record = ownedClients.find((entry) => entry.applicationName === operation.appName);
+          const backend = record?.backends.find((entry) => entry.database === cleanupGrant.target.database && entry.role === cleanupGrant.target.role);
+          if (!backend) throw new Error(`Creative C2 HOLD: no exact registered backend for ${operation.appName}:${operation.label}.`);
+          assertCleanupActive("cancel registered exact query");
+          const [live] = await cleanupUnsafe(cleanupClient!, CLEANUP_QUERY_AUTHORITY,
+            `SELECT pid,backend_start,datid,datname,usename,application_name,query,query_start,state FROM pg_stat_activity
+             WHERE pid=$1 AND backend_start=$2 AND datid=$3 AND datname=$4 AND usename=$5 AND application_name=$6`,
+            [backend.pid, backend.backendStart, backend.datid, backend.database, backend.role, backend.applicationName]);
+          if (!live || live.state !== "active" || String(live.query).trim() !== operation.sql!.trim())
+            throw new Error(`Creative C2 HOLD: active query no longer matches registered original (${backend.pid}).`);
+          const [ack] = await cleanupUnsafe(cleanupClient!, CLEANUP_QUERY_AUTHORITY,
+            `SELECT pg_cancel_backend(pid) AS cancelled FROM pg_stat_activity WHERE pid=$1 AND backend_start=$2 AND datid=$3
+             AND datname=$4 AND usename=$5 AND application_name=$6 AND query=$7 AND query_start=$8 AND state='active'`,
+            [backend.pid, backend.backendStart, backend.datid, backend.database, backend.role, backend.applicationName, live.query, live.query_start]);
+          if (ack?.cancelled !== true) throw new Error(`Creative C2 HOLD: exact query cancellation not acknowledged (${backend.pid}).`);
         }
-      }
-      while (activeOperations.size > 0) {
-        assertCleanupActive("drain original SQL/application tasks");
-        const pending = [...activeOperations.values()].map(({ label, appName, sql }) => `${appName}:${label}${sql ? ` SQL=${sql}` : ""}`);
-        await bounded(new Promise<void>((resolve) => setTimeout(resolve, Math.min(25, remaining()))), `drain originals [${pending.join(" | ")}]`);
-      }
-      drained = true;
-      if (fixtureControlsCreated && authority.cleanup.allowFixtureControlRemoval && !holdReason) {
-        await bounded(client!.unsafe("DROP TRIGGER IF EXISTS creative_c2_reject_finish_cleanup ON identity_audit_events; DROP FUNCTION IF EXISTS public.creative_c2_reject_finish_cleanup_fn()", [], { prepare: false }), "root-authorized fixture-control teardown ACK");
-        fixtureControlsCreated = false;
-      }
-    } catch (error) {
-      errors.push(error);
-      latchHold(`cleanup identity/drain failure: ${String(error)}`);
+      },
+      drain: async () => {
+        while (activeOperations.size > 0) {
+          assertCleanupActive("drain original SQL/application tasks");
+          await new Promise<void>((resolve) => setTimeout(resolve, Math.min(25, remaining())));
+        }
+        if (fixtureControlsCreated && cleanupGrant.cleanup.allowFixtureControlRemoval && !holdReason) {
+          await cleanupUnsafe(cleanupClient!, CLEANUP_QUERY_AUTHORITY,
+            "DROP TRIGGER IF EXISTS creative_c2_reject_finish_cleanup ON identity_audit_events; DROP FUNCTION IF EXISTS public.creative_c2_reject_finish_cleanup_fn()", [], { prepare: false });
+          fixtureControlsCreated = false;
+        }
+      },
+      closeAll: async (deadline) => {
+        const acks = ownedClients.map(({ client: owned }) => {
+          // Initiate every original close before awaiting any one acknowledgement.
+          try { return Promise.resolve(owned.end({ timeout: Math.max(1, Math.floor((deadline - performance.now()) / 1000)) })); }
+          catch (error) { return Promise.reject(error); }
+        });
+        await waitWithinDeadline(Promise.allSettled(acks).then((results) => {
+          const failures = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+          if (failures.length) throw new AggregateError(failures, "One or more original postgres end acknowledgements failed.");
+        }), deadline, "all original client end acknowledgements");
+      },
+    });
+    errors.push(...outcome.errors);
+    if (!outcome.completed) latchHold("cleanup failed to verify, cancel, drain, and close within shared deadline");
+    } finally {
+      try { restoreNetworkGuards?.(); } catch (error) { errors.push(error); }
+      restoreNetworkGuards = undefined;
+      if (originalJobToken === undefined) delete process.env.INTERNAL_JOB_TOKEN; else process.env.INTERNAL_JOB_TOKEN = originalJobToken;
+      if (originalJobScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES; else process.env.INTERNAL_JOB_SCOPES = originalJobScopes;
     }
-    if (!drained && activeOperations.size) errors.push(new Error(`Creative C2 HOLD: unresolved originals remain: ${[...activeOperations.values()].map((entry) => `${entry.appName}:${entry.label}:${entry.sql ?? ""}`).join("; ")}`));
-    const closeAcks: Promise<unknown>[] = [];
-    if (drained) {
-      for (const { client: owned } of ownedClients) {
-        try {
-          assertCleanupActive("start owned client close");
-          closeAcks.push(Promise.resolve(owned.end({ timeout: Math.max(1, Math.floor(remaining() / 1000)) })));
-        } catch (error) { errors.push(error); }
-      }
-      try { await bounded(Promise.all(closeAcks), "all owned client close acknowledgements"); }
-      catch (error) { errors.push(error); latchHold(`client close failure: ${String(error)}`); }
-    }
-    if (drained && activeOperations.size === 0 && closeAcks.length === ownedClients.length) {
-      try { restoreNetworkGuards?.(); restoreNetworkGuards = undefined; } catch (error) { errors.push(error); }
-    }
-    if (originalJobToken === undefined) delete process.env.INTERNAL_JOB_TOKEN; else process.env.INTERNAL_JOB_TOKEN = originalJobToken;
-    if (originalJobScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES; else process.env.INTERNAL_JOB_SCOPES = originalJobScopes;
-    cleaning = false;
     if (errors.length) throw new AggregateError(errors,
       `Creative C2 HOLD: native cleanup did not receive all acknowledgements; case=${currentCaseName || "suite-cleanup"}; hold=${holdReason ?? "none"}; operations=${JSON.stringify(operationHistory)}`);
   }, 20_000);
@@ -1020,13 +1326,14 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     const fixture = await seedWorkspace();
     const old = new Date(Date.now() - 60_000);
     const excluded: string[] = [];
-    const orphanWorkspaceId = randomUUID();
-    await requireClient().unsafe("INSERT INTO identity_workspaces (id,name,owner_user_id) VALUES ($1,'C2 Orphan Actor',$2)", [orphanWorkspaceId, fixture.otherActorId]);
+    const orphanWorkspaceIds: string[] = [];
     for (let i = 0; i < 11; i++) {
       excluded.push((await seedMedia(fixture, { status: "archived", uploadState: "initializing", updatedAt: old })).id as string);
       excluded.push((await seedMedia(fixture, { objectKey: `wrong/${randomUUID()}`, updatedAt: old })).id as string);
       excluded.push((await seedMedia(fixture, { recoveryFence: "9007199254740991", updatedAt: old })).id as string);
-      excluded.push((await seedMedia(fixture, { workspaceId: orphanWorkspaceId, actorId: fixture.actorId, updatedAt: old })).id as string);
+      const absentWorkspaceId = randomUUID();
+      orphanWorkspaceIds.push(absentWorkspaceId);
+      excluded.push((await seedMedia(fixture, { workspaceId: absentWorkspaceId, actorId: fixture.actorId, updatedAt: old })).id as string);
     }
     const controls = [
       (await seedMedia(fixture, { status: "ready", uploadState: "complete", quotaState: "committed", storageVersion: "ready-control-version", byteSize: 100, expiresInMs: 600_000, updatedAt: old })).id as string,
@@ -1037,7 +1344,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     const tiedAt = new Date(old.getTime() + 1);
     for (let index = 0; index < 5; index++) due.push((await seedMedia(fixture, { updatedAt: tiedAt })).id as string);
     const beforeExcluded = await snapshotRowsByIds([...excluded, ...controls]);
-    const beforeFamilies = await tenantFamilySnapshot(fixture.workspaceId, [], [fixture.otherWorkspaceId, orphanWorkspaceId]);
+    const beforeFamilies = await tenantFamilySnapshot(fixture.workspaceId, [], [fixture.otherWorkspaceId, ...orphanWorkspaceIds]);
     const visits: string[] = [];
     const first = createMediaRecoveryRunner({ repository: tracedRepository(requireRecovery().recovery, visits), ...adapters() });
     const firstResult = await first.run({ limit: 2 });
@@ -1058,7 +1365,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     expect(thirdVisits).toEqual([...due].sort().slice(4, 5));
     const afterExcluded = await snapshotRowsByIds([...excluded, ...controls]);
     expect(afterExcluded).toEqual(beforeExcluded);
-    expect(withoutClaimChangesInFamilies(await tenantFamilySnapshot(fixture.workspaceId, [], [fixture.otherWorkspaceId, orphanWorkspaceId]), due))
+    expect(withoutClaimChangesInFamilies(await tenantFamilySnapshot(fixture.workspaceId, [], [fixture.otherWorkspaceId, ...orphanWorkspaceIds]), due))
       .toEqual(withoutClaimChangesInFamilies(beforeFamilies, due));
     const claimed = await requireClient().unsafe(`SELECT count(*)::int AS count FROM creative_media WHERE id=ANY($1::uuid[]) AND recovery_lease_token IS NOT NULL`, [due]);
     expect(claimed[0].count).toBe(5);
@@ -1133,8 +1440,8 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     expect(await tenantFamilySnapshot(fixture.workspaceId, [], [fixture.otherWorkspaceId])).toEqual(changedKeyFamilies);
 
     const lockedId = (await seedMedia(fixture)).id as string;
-    const observer = openOwnedClient("observer", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
-    const blocker = openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const observer = await openOwnedClient("observer", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const blocker = await openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
     let claim: Promise<number | null> | undefined;
     try {
       await blocker.begin(async (tx) => {
@@ -1154,7 +1461,6 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     }
 
     const orphanWorkspace = randomUUID();
-    await requireClient().unsafe("INSERT INTO identity_workspaces (id,name,owner_user_id) VALUES ($1,'C2 orphan membership',$2)", [orphanWorkspace, fixture.otherActorId]);
     const orphan = (await seedMedia(fixture, { workspaceId: orphanWorkspace, actorId: fixture.actorId })).id as string;
     const beforeOrphan = await rowSnapshot(orphanWorkspace, [orphan]);
     const beforeOrphanFamilies = await tenantFamilySnapshot(fixture.workspaceId, [], [fixture.otherWorkspaceId, orphanWorkspace]);
@@ -1171,10 +1477,10 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     const row = candidate.find((item) => item.workspaceId === fixture.workspaceId && item.id === rowId);
     expect(row).toBeDefined();
     if (!row) throw new Error("Native claim fixture discovery did not return its scoped row.");
-    const observer = openOwnedClient("observer", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
-    const blocker = openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
-    const claimantA = openOwnedClient("claimant-a", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
-    const claimantB = openOwnedClient("claimant-b", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const observer = await openOwnedClient("observer", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const blocker = await openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const claimantA = await openOwnedClient("claimant-a", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const claimantB = await openOwnedClient("claimant-b", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
     const appDbA = drizzle(claimantA, { schema: dbSchema }) as unknown as AppDb;
     const appDbB = drizzle(claimantB, { schema: dbSchema }) as unknown as AppDb;
     const claimantAName = ownedClients.find((entry) => entry.client === claimantA)!.applicationName;
@@ -1248,7 +1554,7 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     const fixture = await seedWorkspace();
     const id = (await seedMedia(fixture, { workspaceId: fixture.otherWorkspaceId, actorId: fixture.otherActorId, updatedAt: new Date(Date.now() + 1000) })).id as string;
     const beforeFamilies = await tenantFamilySnapshot(fixture.workspaceId, [], [fixture.otherWorkspaceId]);
-    const blocker = openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const blocker = await openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
     try {
       await blocker.begin(async (tx) => {
         await tx.unsafe("SELECT id FROM identity_workspaces WHERE id=$1 FOR UPDATE", [fixture.workspaceId]);
@@ -1264,9 +1570,9 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
 
   nativeCase("rechecks lease expiry after real workspace and media lock waits", async () => {
     const fixture = await seedWorkspace();
-    const observer = openOwnedClient("observer", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
-    const blocker = openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
-    const longWindowClient = openOwnedClient("short-lease", {
+    const observer = await openOwnedClient("observer", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const blocker = await openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const longWindowClient = await openOwnedClient("short-lease", {
       max: 2, connect_timeout: 5, idle_timeout: 2, onnotice: () => {},
       connection: { statement_timeout: 15_000, lock_timeout: 10_000 },
     });
@@ -1330,8 +1636,8 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     const id = (await seedMedia(fixture, { updatedAt: new Date(Date.now() + 1000) })).id as string;
     const before = await rowSnapshot(fixture.workspaceId, [id]);
     const beforeFamilies = await tenantFamilySnapshot(fixture.workspaceId, [], [fixture.otherWorkspaceId]);
-    const observer = openOwnedClient("observer", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
-    const blocker = openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const observer = await openOwnedClient("observer", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const blocker = await openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
     const savedScopes = process.env.INTERNAL_JOB_SCOPES;
     let claim: Promise<number | null> | undefined;
     try {
@@ -1526,10 +1832,9 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     const [beforeAudit] = await requireClient().unsafe("SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id=$1", [fixture.workspaceId]);
     fixtureControlsCreated = true;
     const safeWorkspace = fixture.workspaceId.replaceAll("-", "");
-    const safeMedia = id.replaceAll("-", "");
     await requireClient().unsafe(`CREATE FUNCTION public.creative_c2_reject_finish_cleanup_fn() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
-        IF NEW.workspace_id='${safeWorkspace}'::uuid AND NEW.target_id='${safeMedia}'::uuid
+        IF NEW.workspace_id='${safeWorkspace}'::uuid AND NEW.target_id='${id}'
           AND NEW.actor_user_id='${fixture.actorId.replaceAll("-", "")}'::uuid AND NEW.action='media.upload.reject'
           AND NEW.target_type='media' THEN RAISE EXCEPTION 'fixture audit failure'; END IF;
         RETURN NEW;
@@ -1570,8 +1875,8 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     const bindings = makeBindings();
     const discovered = (await bindings.uploads.listRecoverable({ limit: 200 })).find((row) => row.id === readyForRecovery);
     expect(discovered).toBeDefined();
-    const observer = openOwnedClient("observer", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
-    const blocker = openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const observer = await openOwnedClient("observer", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    const blocker = await openOwnedClient("blocker", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
     let removal: Promise<{ removed: boolean }> | undefined;
     let claim: Promise<number | null> | undefined;
     try {
