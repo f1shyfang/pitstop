@@ -452,7 +452,9 @@ test("one fake fixture child can only produce observed-unreviewed process status
   assert.equal(invocationSeen.options.detached, true);
   assert.equal(invocationSeen.options.env.DATABASE_URL, undefined);
   const processResult = JSON.parse(fs.readFileSync(result.resultPath, "utf8"));
-  assert.equal(processResult.observedUnreviewedOnly, true);
+  assert.equal(processResult.observedUnreviewedOnly, false);
+  assert.equal(processResult.launcherStatus, "HOLD");
+  assert.equal(processResult.unreviewedObservationAvailable, true);
   assert.equal(processResult.rootRatified, false);
   await assert.rejects(
     launcher.launchValidatedPhase({ type: "fixture", grantPath: written.file, expectedSha256: written.sha256 }, {
@@ -504,6 +506,83 @@ test("late nonzero child exit records HOLD without interpreting artifacts as suc
   assert.equal(result.failureCode, "child-failure-or-uncertain-drain");
   assert.equal(fs.existsSync(path.join(repo, "apps/web/scripts/recovery/.work/canonical-wholefile-evidence", grant.runId, "index.json")), false);
   assert.equal(JSON.parse(fs.readFileSync(result.resultPath, "utf8")).rootRatified, false);
+});
+
+test("bounded phase I/O checks expiry before dispatch and closes a handle returned after timeout", async () => {
+  const startMono = Number(process.hrtime.bigint()) / 1e6;
+  const startWall = Date.now();
+  let dispatches = 0;
+  await assert.rejects(launcher.boundedPhaseIO(() => { dispatches += 1; return Promise.resolve(); }, {
+    hardDeadlineMono: startMono - 1, hardDeadlineEpochMs: startWall + 10_000,
+  }, { monoNow: () => Number(process.hrtime.bigint()) / 1e6, wallNow: () => Date.now() }, "expired dispatch"), { code: "artifact-deadline" });
+  assert.equal(dispatches, 0);
+
+  let closed = false;
+  const timing = {
+    hardDeadlineMono: startMono + 20,
+    hardDeadlineEpochMs: startWall + 20,
+  };
+  const work = launcher.boundedPhaseIO(() => new Promise((resolve) => setTimeout(() => resolve({ close: async () => { closed = true; } }), 45)), timing, {
+    monoNow: () => Number(process.hrtime.bigint()) / 1e6,
+    wallNow: () => Date.now(),
+  }, "late open", (handle) => handle.close());
+  await assert.rejects(work, { code: "artifact-deadline" });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(closed, true);
+});
+
+test("late writes and late acknowledgements cannot publish a success-labelled process result", async () => {
+  const startMono = Number(process.hrtime.bigint()) / 1e6;
+  const startWall = Date.now();
+  let persisted = null;
+  const timing = { hardDeadlineMono: startMono + 20, hardDeadlineEpochMs: startWall + 20 };
+  const publication = launcher.processResultPublication({ launcherStatus: "observed-unreviewed", terminalSha256: HASH });
+  const operation = launcher.boundedPhaseIO(() => new Promise((resolve) => setTimeout(() => {
+    persisted = JSON.stringify(publication);
+    resolve("write-ack");
+  }, 45)), timing, { monoNow: () => Number(process.hrtime.bigint()) / 1e6, wallNow: () => Date.now() }, "late process-result write");
+  await assert.rejects(operation, { code: "artifact-deadline" });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.ok(persisted);
+  assert.equal(JSON.parse(persisted).launcherStatus, "HOLD");
+  assert.equal(JSON.parse(persisted).observedUnreviewedOnly, false);
+  assert.equal(JSON.parse(persisted).unreviewedObservationAvailable, true);
+
+  let clockExpired = false;
+  const ackTiming = { hardDeadlineMono: startMono + 1_000, hardDeadlineEpochMs: startWall + 1_000 };
+  await assert.rejects(launcher.boundedPhaseIO(() => Promise.resolve().then(() => {
+    clockExpired = true;
+    return 1;
+  }), ackTiming, {
+    monoNow: () => clockExpired ? ackTiming.hardDeadlineMono + 1 : Number(process.hrtime.bigint()) / 1e6,
+    wallNow: () => Date.now(),
+  }, "late acknowledgement"), { code: "artifact-deadline" });
+});
+
+test("log writer observes both error and delayed close before settling as HOLD", async () => {
+  class FakeLogStream extends EventEmitter {
+    constructor() { super(); this.writableFinished = false; this.closed = false; this.destroyed = false; }
+    end() {
+      setTimeout(() => {
+        this.emit("error", Object.assign(new Error("injected async writer error"), { code: "EIO" }));
+        setTimeout(() => { this.closed = true; this.emit("close"); }, 35);
+      }, 5);
+    }
+    destroy() { this.destroyed = true; }
+  }
+  const stream = new FakeLogStream();
+  const writer = { path: "/unused", stream, counter: { bytes: 0, truncated: false, error: null, sha256: null } };
+  const startWall = Date.now();
+  const startMono = Number(process.hrtime.bigint()) / 1e6;
+  const startedAt = Date.now();
+  const result = await launcher.finishLogWriter(writer, {
+    hardDeadlineMono: startMono + 1_000,
+    hardDeadlineEpochMs: startWall + 1_000,
+  }, { monoNow: () => Number(process.hrtime.bigint()) / 1e6, wallNow: () => Date.now() }, "injected log");
+  assert.equal(result.error, "EIO");
+  assert.equal(stream.closed, true);
+  assert.equal(stream.destroyed, true);
+  assert.ok(Date.now() - startedAt >= 30, "error settlement must not stand in for the later close acknowledgement");
 });
 
 test("missing PID and asynchronous spawn errors settle as bounded HOLD outcomes", async () => {

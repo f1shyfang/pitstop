@@ -643,26 +643,50 @@ function remainingPhaseMs(timing, deps) {
   return Math.floor(Math.min(timing.hardDeadlineMono - deps.monoNow(), timing.hardDeadlineEpochMs - deps.wallNow()));
 }
 
-async function boundedPhaseIO(operation, timing, deps, label) {
-  const remaining = remainingPhaseMs(timing, deps);
-  if (remaining <= 0) fail("artifact-deadline", label + " reached the shared phase deadline");
+async function boundedPhaseIO(dispatch, timing, deps, label, onLate = null) {
+  if (typeof dispatch !== "function") fail("artifact-operation", label + " must be dispatched lazily");
+  const beforeDispatch = remainingPhaseMs(timing, deps);
+  if (beforeDispatch <= 0) fail("artifact-deadline", label + " reached the shared phase deadline before dispatch");
   let timer;
+  let timedOut = false;
+  let operation;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(Object.assign(new Error(label + " reached the shared phase deadline"), { code: "artifact-deadline" })), remaining);
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(Object.assign(new Error(label + " reached the shared phase deadline"), { code: "artifact-deadline" }));
+    }, beforeDispatch);
   });
-  return Promise.race([operation, timeout])
-    .catch((error) => {
-      operation.catch(() => {});
-      throw error;
-    })
-    .finally(() => clearTimeout(timer));
+  // Recheck after installing the timer and immediately before dispatch. The
+  // caller's thunk keeps a timeout from starting filesystem work at all.
+  if (remainingPhaseMs(timing, deps) <= 0) {
+    clearTimeout(timer);
+    fail("artifact-deadline", label + " reached the shared phase deadline before dispatch");
+  }
+  try { operation = Promise.resolve(dispatch()); }
+  catch (error) { clearTimeout(timer); throw error; }
+  const observed = operation.then(
+    (value) => {
+      if (timedOut || remainingPhaseMs(timing, deps) <= 0) {
+        timedOut = true;
+        if (typeof onLate === "function") {
+          try { Promise.resolve(onLate(value)).catch(() => {}); } catch { /* late cleanup remains unacknowledged */ }
+        }
+        throw Object.assign(new Error(label + " acknowledged after the shared phase deadline"), { code: "artifact-deadline" });
+      }
+      return value;
+    },
+    (error) => { throw error; },
+  );
+  // Attach a rejection observer now so a late failure cannot become unhandled.
+  observed.catch(() => {});
+  return Promise.race([observed, timeout]).finally(() => clearTimeout(timer));
 }
 
 async function readHandleBytes(handle, byteLength, timing, deps, label) {
   const bytes = Buffer.alloc(byteLength);
   let offset = 0;
   while (offset < byteLength) {
-    const result = await boundedPhaseIO(handle.read(bytes, offset, byteLength - offset, offset), timing, deps, label);
+    const result = await boundedPhaseIO(() => handle.read(bytes, offset, byteLength - offset, offset), timing, deps, label);
     if (result.bytesRead <= 0) fail("artifact-readback", label + " ended before all bytes were read");
     offset += result.bytesRead;
   }
@@ -674,23 +698,21 @@ async function writeOnceJson(filePath, value, timing, deps, mode = FILE_MODE) {
   const flags = fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_RDWR | (fs.constants.O_NOFOLLOW || 0);
   let handle = null;
   try {
-    handle = await boundedPhaseIO(fs.promises.open(filePath, flags, mode), timing, deps, "write-once launcher artifact open");
-    await boundedPhaseIO(handle.writeFile(bytes), timing, deps, "write-once launcher artifact write");
-    await boundedPhaseIO(handle.sync(), timing, deps, "write-once launcher artifact fsync");
-    const stat = await boundedPhaseIO(handle.stat(), timing, deps, "write-once launcher artifact stat");
+    handle = await boundedPhaseIO(() => fs.promises.open(filePath, flags, mode), timing, deps, "write-once launcher artifact open", (lateHandle) => lateHandle.close());
+    await boundedPhaseIO(() => handle.writeFile(bytes), timing, deps, "write-once launcher artifact write");
+    await boundedPhaseIO(() => handle.sync(), timing, deps, "write-once launcher artifact fsync");
+    const stat = await boundedPhaseIO(() => handle.stat(), timing, deps, "write-once launcher artifact stat");
     if (!stat.isFile() || (stat.mode & 0o777) !== mode || stat.size !== bytes.byteLength ||
         (typeof process.getuid === "function" && stat.uid !== process.getuid()))
       fail("artifact-write", "write-once launcher artifact did not persist with the expected private shape");
     const readback = await readHandleBytes(handle, bytes.byteLength, timing, deps, "write-once launcher artifact readback");
-    await boundedPhaseIO(handle.close(), timing, deps, "write-once launcher artifact close");
+    await boundedPhaseIO(() => handle.close(), timing, deps, "write-once launcher artifact close");
     handle = null;
     if (!readback.equals(bytes)) fail("artifact-readback", "write-once launcher artifact readback differs from its original bytes");
     return { sha256: hashBytes(readback), bytes: readback.byteLength };
   } catch (error) {
     if (handle) {
-      const closeOperation = handle.close();
-      closeOperation.catch(() => {});
-      try { await boundedPhaseIO(closeOperation, timing, deps, "launcher artifact failure close"); } catch { /* retain the original uncertainty */ }
+      try { await boundedPhaseIO(() => handle.close(), timing, deps, "launcher artifact failure close"); } catch { /* retain the original uncertainty */ }
     }
     throw error;
   }
@@ -971,21 +993,25 @@ function logChildStream(stream, writer, counter) {
 async function finishLogWriter(writer, timing, deps, label) {
   let handle = null;
   try {
-    const finish = writer.stream.writableFinished ? Promise.resolve() : waitForStreamEvent(writer.stream, "finish");
-    const close = writer.stream.closed ? Promise.resolve() : waitForStreamEvent(writer.stream, "close");
-    writer.stream.end();
-    await boundedPhaseIO(finish, timing, deps, label + " finish");
-    await boundedPhaseIO(close, timing, deps, label + " close");
+    // Observe both terminal events before ending the stream. A single stream
+    // error rejects both event waiters; both outcomes stay observed together.
+    const [finishResult, closeResult] = await boundedPhaseIO(() => {
+      const finish = observeStreamEvent(writer.stream, "finish");
+      const close = observeStreamEvent(writer.stream, "close");
+      writer.stream.end();
+      return Promise.all([finish, close]);
+    }, timing, deps, label + " finish/close settlement");
+    if (finishResult.error || closeResult.error) throw finishResult.error || closeResult.error;
     const flags = fs.constants.O_RDWR | (fs.constants.O_NOFOLLOW || 0);
-    handle = await boundedPhaseIO(fs.promises.open(writer.path, flags), timing, deps, label + " readback open");
-    await boundedPhaseIO(handle.sync(), timing, deps, label + " fsync");
-    const stat = await boundedPhaseIO(handle.stat(), timing, deps, label + " stat");
+    handle = await boundedPhaseIO(() => fs.promises.open(writer.path, flags), timing, deps, label + " readback open", (lateHandle) => lateHandle.close());
+    await boundedPhaseIO(() => handle.sync(), timing, deps, label + " fsync");
+    const stat = await boundedPhaseIO(() => handle.stat(), timing, deps, label + " stat");
     if (!stat.isFile() || (stat.mode & 0o777) !== FILE_MODE || stat.size > MAX_LOG_BYTES ||
         (typeof process.getuid === "function" && stat.uid !== process.getuid()))
       fail("log-file", label + " has an invalid private file shape");
     const readback = await readHandleBytes(handle, stat.size, timing, deps, label + " readback");
     if (readback.byteLength !== writer.counter.bytes) fail("log-file", label + " readback differs from acknowledged log writes");
-    await boundedPhaseIO(handle.close(), timing, deps, label + " readback close");
+    await boundedPhaseIO(() => handle.close(), timing, deps, label + " readback close");
     handle = null;
     writer.counter.sha256 = hashBytes(readback);
     writer.closed = true;
@@ -994,14 +1020,34 @@ async function finishLogWriter(writer, timing, deps, label) {
     writer.counter.error ||= error.code || "log-write-uncertain";
     writer.stream.destroy();
     if (handle) {
-      const closeOperation = handle.close();
-      closeOperation.catch(() => {});
-      try { await boundedPhaseIO(closeOperation, timing, deps, label + " failure close"); } catch { /* preserve unacknowledged close as HOLD */ }
+      try { await boundedPhaseIO(() => handle.close(), timing, deps, label + " failure close"); } catch { /* preserve unacknowledged close as HOLD */ }
     }
-    const streamClose = writer.stream.closed ? Promise.resolve() : waitForStreamEvent(writer.stream, "close");
-    try { await boundedPhaseIO(streamClose, timing, deps, label + " failure stream close"); } catch { /* preserve unacknowledged close as HOLD */ }
+    try { await boundedPhaseIO(() => writer.stream.closed ? Promise.resolve() : observeStreamEvent(writer.stream, "close"), timing, deps, label + " failure stream close"); } catch { /* preserve unacknowledged close as HOLD */ }
     return writer.counter;
   }
+}
+
+function observeStreamEvent(stream, eventName) {
+  if (eventName === "finish" && stream.writableFinished) return Promise.resolve({ event: eventName });
+  if (eventName === "close" && stream.closed) return Promise.resolve({ event: eventName });
+  return new Promise((resolve) => {
+    const cleanup = () => {
+      stream.removeListener(eventName, onEvent);
+      stream.removeListener("error", onError);
+    };
+    const onEvent = () => { cleanup(); resolve({ event: eventName }); };
+    // Writable errors settle the finish waiter, but close remains pending
+    // until the actual close event. This preserves the independent shutdown
+    // acknowledgement rather than treating an error as closure.
+    const onError = (error) => {
+      if (eventName === "close") return;
+      cleanup();
+      resolve({ error });
+    };
+    stream.once(eventName, onEvent);
+    if (eventName === "close") stream.on("error", onError);
+    else stream.once("error", onError);
+  });
 }
 
 function waitForStreamEvent(stream, eventName) {
@@ -1219,6 +1265,18 @@ function phaseTiming(parsed, nowMs, terminalReserveMs = PROCESS_TERMINAL_RESERVE
   return { hardDeadlineEpochMs, killAtEpochMs, terminalReserveMs: terminalReserve, observedAtEpochMs: nowMs };
 }
 
+function processResultPublication(result) {
+  return {
+    ...result,
+    // This write-once file may become visible after its caller times out.
+    // Therefore it never asserts successful launcher completion.
+    launcherStatus: "HOLD",
+    phaseStatus: "HOLD",
+    observedUnreviewedOnly: false,
+    unreviewedObservationAvailable: result.launcherStatus === "observed-unreviewed",
+  };
+}
+
 function createRunStateDirectories(privateRoot, uid) {
   checkTargetRoot(privateRoot);
   const state = ensurePrivateDirectory(path.join(privateRoot, "stagec-root-phase-launcher"), privateRoot, uid);
@@ -1230,15 +1288,19 @@ function createRunStateDirectories(privateRoot, uid) {
 async function createLogWriter(filePath, timing, deps) {
   const flags = fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0);
   const counter = { bytes: 0, truncated: false, error: null, sha256: null };
-  const stream = fs.createWriteStream(filePath, { flags, mode: FILE_MODE, highWaterMark: 64 * 1024, autoClose: true });
-  stream.on("error", (error) => { counter.error = error.code || "log-write-error"; });
+  let stream;
   try {
-    await boundedPhaseIO(waitForStreamEvent(stream, "open"), timing, deps, "launcher log open");
+    stream = await boundedPhaseIO(() => {
+      stream = fs.createWriteStream(filePath, { flags, mode: FILE_MODE, highWaterMark: 64 * 1024, autoClose: true });
+      stream.on("error", (error) => { counter.error = error.code || "log-write-error"; });
+      return waitForStreamEvent(stream, "open").then(() => stream);
+    }, timing, deps, "launcher log open", (lateStream) => lateStream.destroy());
     return { path: filePath, stream, counter, closed: false };
   } catch (error) {
-    stream.destroy();
-    const close = stream.closed ? Promise.resolve() : waitForStreamEvent(stream, "close");
-    try { await boundedPhaseIO(close, timing, deps, "launcher log open failure close"); } catch { /* preserve the original uncertainty */ }
+    if (stream) {
+      stream.destroy();
+      try { await boundedPhaseIO(() => stream.closed ? Promise.resolve() : observeStreamEvent(stream, "close"), timing, deps, "launcher log open failure close"); } catch { /* preserve the original uncertainty */ }
+    }
     throw error;
   }
 }
@@ -1269,7 +1331,7 @@ async function prepareRun(phase, privateRoot, timing, deps, now = Date.now(), ui
   catch (error) {
     stdout.stream.destroy();
     const close = stdout.stream.closed ? Promise.resolve() : waitForStreamEvent(stdout.stream, "close");
-    try { await boundedPhaseIO(close, timing, deps, "partial launcher log setup close"); } catch { /* retain partial setup as HOLD */ }
+    try { await boundedPhaseIO(() => close, timing, deps, "partial launcher log setup close"); } catch { /* retain partial setup as HOLD */ }
     throw error;
   }
   return {
@@ -1374,7 +1436,6 @@ async function launchValidatedPhase(args, overrides = {}) {
       grantSha256: parsed.grantSha256,
       launcherStatus: exitStatus,
       phaseStatus: artifactResult?.terminal?.status || artifactResult?.terminal?.evidenceClassification || "HOLD",
-      observedUnreviewedOnly: exitStatus === "observed-unreviewed",
       metadataAdmission: false,
       rootRatified: false,
       launchStartedAt: new Date(startedWall).toISOString(),
@@ -1389,7 +1450,7 @@ async function launchValidatedPhase(args, overrides = {}) {
       stderrLog: { path: path.basename(runState.stderrPath), bytes: logResults[1].bytes, sha256: logResults[1].sha256, truncated: logResults[1].truncated, error: logResults[1].error },
       failureCode,
     };
-    try { await writeOnceJson(runState.resultPath, result, timing, deps); }
+    try { await writeOnceJson(runState.resultPath, processResultPublication(result), timing, deps); }
     catch (error) {
       exitStatus = "HOLD";
       failureCode ||= error.code || "process-result-write-failure";
@@ -1433,6 +1494,9 @@ module.exports = Object.freeze({
   validateGrantObject,
   readGrantFile,
   phaseTiming,
+  boundedPhaseIO,
+  finishLogWriter,
+  processResultPublication,
   childEnvironment,
   invocationFor,
   expectedFixtureCounters,
