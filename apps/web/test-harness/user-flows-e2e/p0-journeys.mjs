@@ -152,6 +152,14 @@ function safePath(url) {
   }
 }
 
+function libraryDraftCard(page, title) {
+  const escapedTitle = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const titleSuffix = new RegExp(` · ${escapedTitle}$`);
+  return page.locator("button.post-card").filter({
+    has: page.locator(".post-title").filter({ hasText: titleSuffix }),
+  });
+}
+
 function markJourneyStep(record, page, name, edge) {
   record.steps ??= [];
   record.steps.push({
@@ -782,7 +790,9 @@ async function creativeDraftFlow(browser, workspace, record) {
     markJourneyStep(record, page, "creative.library.goto", "after");
     markJourneyStep(record, page, "creative.library.heading", "before");
     await page.getByRole("heading", { name: "Studio", exact: true }).waitFor({ state: "visible" });
-    await page.getByText(title, { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
+    const draftCard = libraryDraftCard(page, title);
+    await draftCard.waitFor({ state: "visible", timeout: 8_000 });
+    check(await draftCard.count() === 1, "Same-run Creative draft did not appear as one unique library card.");
     markJourneyStep(record, page, "creative.library.heading", "after");
     const noGeneration = Array.isArray(capabilities)
       ? capabilities.every((capability) => capability.available !== true)
@@ -826,8 +836,10 @@ async function creativeScriptFlow(browser, workspace, record, draft) {
     markJourneyStep(record, page, "creative.script.library-goto", "after");
     await page.getByRole("heading", { name: "Studio", exact: true }).waitFor({ state: "visible" });
     markJourneyStep(record, page, "creative.script.select-draft", "before");
-    await page.getByText(draft.title, { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
-    await page.getByText(draft.title, { exact: true }).click();
+    const draftCard = libraryDraftCard(page, draft.title);
+    await draftCard.waitFor({ state: "visible", timeout: 8_000 });
+    check(await draftCard.count() === 1, "Same-run Creative draft did not appear as one unique library card.");
+    await draftCard.click();
     markJourneyStep(record, page, "creative.script.select-draft", "after");
     const scriptCollectionPath = `${creativePath}/scripts`;
     const revisionText = `Revised offline script ${Date.now()}`;
