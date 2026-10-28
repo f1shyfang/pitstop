@@ -276,7 +276,14 @@ export function Strategy({
               description="Start a draft for one of your active audiences."
             />
           )}
-          {goalLoadError && <p role="status">{goalLoadError}</p>}
+          {goalLoadError && (
+            <p role="status">
+              {goalLoadError}{" "}
+              <Button disabled={loading} onClick={() => void load()}>
+                Retry goal load
+              </Button>
+            </p>
+          )}
         </section>
       )}
       {modal === "goal" && (
