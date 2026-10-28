@@ -11,11 +11,13 @@ import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 import type { PlanningBillingPort } from "../application/relay-worker";
 import { toSqlConnection } from "./identity-runtime";
 import type {
+  ObservedRelayJobCandidate,
   PlanningRelayDatabase,
   RelayAuditEvent,
   RelaySettlementCandidate,
 } from "./postgres-relay-store";
 import { createRelayGateway } from "./relay-gateway";
+import { recordRevokedExpiredExecution } from "./relay-revoked-expiry";
 
 /** Drizzle adapters expose raw rows as either a RowList array or `{ rows }`. */
 export function normalizeRelayDriverRows<T>(result: unknown): T[] {
@@ -218,6 +220,22 @@ export function createPlanningRelayRuntime(capability: ServiceCapability): {
           `),
         );
         return updated.length > 0;
+      });
+    },
+    async recoverRevokedExpiredExecution(
+      candidate: ObservedRelayJobCandidate,
+    ) {
+      assertServiceCapability(capability, "planning.jobs.run");
+      return getDb().transaction(async (tx) => {
+        assertServiceCapability(capability, "planning.jobs.run");
+        return recordRevokedExpiredExecution({
+          tx,
+          capability,
+          candidate,
+          async appendAudit(event) {
+            await auditWithTransaction(tx, event);
+          },
+        });
       });
     },
     async deferSettlementObservation(candidate) {
