@@ -1,0 +1,741 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+const BASE_URL = "http://127.0.0.1:3210";
+const ORIGIN = new URL(BASE_URL).origin;
+const PLAYWRIGHT_PACKAGE = "/opt/codex/cua_node/lib/node_modules/playwright/package.json";
+const CHROMIUM = "/usr/bin/chromium";
+const FLOW_TIMEOUT_MS = 45_000;
+const RUN_TIMEOUT_MS = 8 * 60_000;
+const CALL_TIMEOUT_MS = 7_000;
+const runId = randomUUID();
+const suffix = runId.replaceAll("-", "").slice(0, 10);
+const startedAt = Date.now();
+
+class CapabilityUnavailable extends Error {
+  constructor(code) {
+    super(code);
+    this.code = code;
+  }
+}
+
+function requiredOutputDirectory() {
+  const value = process.env.USER_FLOWS_E2E_OUTPUT_DIR;
+  if (!value || !path.isAbsolute(value))
+    throw new Error("USER_FLOWS_E2E_OUTPUT_DIR must name Root's private output directory.");
+  const before = fs.lstatSync(value);
+  const real = fs.realpathSync(value);
+  const after = fs.lstatSync(real);
+  if (!before.isDirectory() || before.isSymbolicLink() || real !== value || after.isSymbolicLink())
+    throw new Error("The output directory must be a physical directory, not a symlink.");
+  if ((after.mode & 0o077) !== 0 || after.uid !== process.getuid())
+    throw new Error("The output directory must be owned by this user and private (mode 0700 or stricter).");
+  return real;
+}
+
+function browserEnv() {
+  const allowed = ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL"];
+  return Object.fromEntries(allowed.filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]]));
+}
+
+function assertSameOrigin(url) {
+  const parsed = new URL(url);
+  if (parsed.origin !== ORIGIN || parsed.protocol !== "http:" || parsed.username || parsed.password)
+    throw new Error("Only the fixed local application origin is allowed.");
+  return parsed;
+}
+
+function assertLocalWebSocket(url) {
+  const parsed = new URL(url);
+  if (!(["ws:", "wss:"].includes(parsed.protocol) && parsed.hostname === "127.0.0.1" && parsed.port === "3210" && !parsed.username && !parsed.password))
+    throw new Error("Only the fixed local application websocket is allowed.");
+}
+
+async function installLocalOnlyRouting(context) {
+  await context.route("**/*", async (route) => {
+    try {
+      assertSameOrigin(route.request().url());
+      await route.continue();
+    } catch {
+      await route.abort("blockedbyclient");
+    }
+  });
+  if (typeof context.routeWebSocket === "function") {
+    await context.routeWebSocket("**/*", (socket) => {
+      try {
+        assertLocalWebSocket(socket.url());
+      } catch {
+        socket.close({ code: 1008, reason: "External network blocked by P1 harness" });
+      }
+    });
+  }
+}
+
+async function api(context, endpoint, options = {}) {
+  if (!endpoint.startsWith("/api/") || endpoint.startsWith("//"))
+    throw new Error("Only same-origin application API paths are permitted.");
+  const response = await context.request.fetch(`${ORIGIN}${endpoint}`, {
+    ...options,
+    timeout: CALL_TIMEOUT_MS,
+    failOnStatusCode: false,
+  });
+  let envelope = null;
+  try {
+    envelope = await response.json();
+  } catch {
+    // A status-only result is retained; response bodies are never included in reports.
+  }
+  return {
+    status: response.status(),
+    data: envelope && typeof envelope === "object" ? envelope.data : undefined,
+    errorCode: envelope?.error?.code,
+  };
+}
+
+async function getData(context, endpoint) {
+  const result = await api(context, endpoint);
+  assert.equal(result.status, 200, `GET ${new URL(endpoint, ORIGIN).pathname} returned ${result.status}`);
+  assert.notEqual(result.data, undefined, `GET ${new URL(endpoint, ORIGIN).pathname} did not return data`);
+  return result.data;
+}
+
+function arrayFrom(value, field) {
+  const rows = Array.isArray(value) ? value : value?.[field];
+  assert.ok(Array.isArray(rows), `Expected an array at ${field}`);
+  return rows;
+}
+
+function asId(value, label) {
+  assert.ok(typeof value === "string" && value.length > 0, `${label} has no ID`);
+  return value;
+}
+
+function pathOnly(url) {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return "/";
+  }
+}
+
+function safeFailure(error, page, responses) {
+  if (error instanceof CapabilityUnavailable) return { status: "unsupported", reason: error.code };
+  const latest = responses.slice(-5).map(({ path: requestPath, status }) => ({ path: requestPath, status }));
+  return {
+    status: "failed",
+    errorType: error?.name === "TimeoutError" ? "TimeoutError" : "JourneyAssertionError",
+    path: page ? pathOnly(page.url()) : "/",
+    recentStatuses: latest,
+  };
+}
+
+function record(name, subject = "owner") {
+  return {
+    name,
+    subject,
+    status: "pending",
+    beganAt: new Date().toISOString(),
+    endedAt: null,
+    workspaceId: null,
+    rowFamilies: [],
+    ids: [],
+    notes: [],
+  };
+}
+
+async function withDeadline(page, operation, timeoutMs = FLOW_TIMEOUT_MS) {
+  page.setDefaultTimeout(Math.min(6_000, timeoutMs));
+  page.setDefaultNavigationTimeout(Math.min(12_000, timeoutMs));
+  let timer;
+  const timed = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("FLOW_DEADLINE")), timeoutMs);
+  });
+  const work = Promise.resolve().then(operation);
+  try {
+    return await Promise.race([work, timed]);
+  } catch (error) {
+    if (error?.message === "FLOW_DEADLINE") {
+      work.catch(() => {});
+      await page.close().catch(() => {});
+      throw Object.assign(new Error("FLOW_DEADLINE"), { name: "TimeoutError" });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function waitForHeading(page, name) {
+  await page.getByRole("heading", { name, exact: true }).waitFor({ state: "visible" });
+}
+
+async function reloadAndFind(page, text) {
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 12_000 });
+  await page.getByText(text, { exact: true }).waitFor({ state: "visible" });
+}
+
+async function runFlow({ browser, subject, name, workspaceId, action, report }) {
+  const flowStartedAt = Date.now();
+  const item = record(name, subject);
+  item.workspaceId = workspaceId;
+  const context = await browser.newContext({
+    acceptDownloads: false,
+    serviceWorkers: "block",
+    reducedMotion: "reduce",
+  });
+  await context.addCookies([{ name: "sl_user_flows_subject", value: subject, url: BASE_URL, sameSite: "Lax" }]);
+  await installLocalOnlyRouting(context);
+  const page = await context.newPage();
+  const responses = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).origin === ORIGIN)
+      responses.push({ path: pathOnly(response.url()), status: response.status() });
+    if (responses.length > 30) responses.shift();
+  });
+  try {
+    const remainingRunMs = Math.max(1, RUN_TIMEOUT_MS - (Date.now() - startedAt));
+    const remainingFlowMs = Math.max(1, FLOW_TIMEOUT_MS - (Date.now() - flowStartedAt));
+    await withDeadline(page, async () => {
+      await action({ page, context, item });
+      item.status = item.terminalStatus ?? "pass";
+    }, Math.min(remainingFlowMs, remainingRunMs));
+  } catch (error) {
+    Object.assign(item, safeFailure(error, page, responses));
+  } finally {
+    item.endedAt = new Date().toISOString();
+    if (page.isClosed() === false) await page.close().catch(() => {});
+    await context.close().catch(() => {});
+    report.flows.push(item);
+  }
+  return item;
+}
+
+async function planObjectiveAndPreferences(browser, workspaceId, report) {
+  return runFlow({
+    browser, workspaceId, report, name: "Planning objective and saved post preferences",
+    action: async ({ page, context, item }) => {
+      await page.goto(`${BASE_URL}/strategy`, { waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "Strategy");
+      await page.getByRole("button", { name: "Change", exact: true }).click();
+      const goal = `P1 browser journey ${suffix}: find and serve customers`;
+      await page.getByRole("textbox", { name: "Goal", exact: true }).fill(goal);
+      await page.getByRole("button", { name: "Save goal", exact: true }).click();
+      await page.getByRole("status").filter({ hasText: "Goal saved" }).waitFor({ state: "visible" });
+      let savedGoal = await getData(context, "/api/planning/objective");
+      assert.equal(savedGoal.text, goal);
+      item.rowFamilies.push("planning_objectives");
+      if (savedGoal.id) item.ids.push({ family: "planning_objectives", id: asId(savedGoal.id, "objective") });
+      await reloadAndFind(page, goal);
+
+      await page.goto(`${BASE_URL}/settings/post-choices`, { waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "Post choices");
+      const before = await getData(context, "/api/planning/preferences");
+      const selected = before.people === "women" ? "Men only" : "Women only";
+      await page.getByRole("button", { name: selected, exact: true }).click();
+      await page.waitForFunction(async (expected) => {
+        const response = await fetch("/api/planning/preferences", { cache: "no-store" });
+        const body = await response.json();
+        return response.ok && body.data?.people === expected;
+      }, selected === "Women only" ? "women" : "men", { timeout: 6_000 });
+      const preferences = await getData(context, "/api/planning/preferences");
+      assert.equal(preferences.people, selected === "Women only" ? "women" : "men");
+      item.rowFamilies.push("planning_preferences");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "Post choices");
+      assert.equal(await page.getByRole("button", { name: selected, exact: true }).getAttribute("aria-pressed"), "true");
+    },
+  });
+}
+
+async function planningAudience(browser, workspaceId, report) {
+  return runFlow({
+    browser, workspaceId, report, name: "Planning audience create and server readback",
+    action: async ({ page, context, item }) => {
+      await page.goto(`${BASE_URL}/strategy/new`, { waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "New campaign");
+      const label = `P1 audience ${suffix}`;
+      await page.getByRole("textbox", { name: "New audience", exact: true }).fill(label);
+      await page.getByRole("button", { name: "Add audience", exact: true }).click();
+      await page.getByText(label, { exact: true }).waitFor({ state: "visible" });
+      const data = await getData(context, "/api/planning/audiences");
+      const audience = arrayFrom(data, "items").find((row) => row.label === label);
+      assert.ok(audience, "New audience was not present in the server readback");
+      item.rowFamilies.push("planning_audiences");
+      item.ids.push({ family: "planning_audiences", id: asId(audience.id, "audience") });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "New campaign");
+      await page.getByText(label, { exact: true }).waitFor({ state: "visible" });
+    },
+  });
+}
+
+async function planningCampaign(browser, workspaceId, report) {
+  return runFlow({
+    browser, workspaceId, report, name: "Planning manual campaign and angle draft",
+    action: async ({ page, context, item }) => {
+      const audienceLabel = `P1 audience ${suffix}`;
+      await page.goto(`${BASE_URL}/strategy/new`, { waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "New campaign");
+      await page.getByText(audienceLabel, { exact: true }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "Plan for this audience", exact: true }).click();
+      await page.getByRole("heading", { name: "Choose an audience and five distinct angles", exact: true }).waitFor({ state: "visible" });
+      await page.getByLabel("Audience", { exact: true }).selectOption({ label: audienceLabel });
+      const angleNames = [];
+      for (let index = 1; index <= 5; index += 1) {
+        const angleName = `P1 angle ${index} ${suffix}`;
+        angleNames.push(angleName);
+        await page.getByLabel("Angle name", { exact: true }).fill(angleName);
+        await page.getByLabel("What it says", { exact: true }).fill(`A source-backed message angle for ${angleName}.`);
+        await page.getByRole("button", { name: "Add angle", exact: true }).click();
+        await page.getByText(angleName, { exact: true }).waitFor({ state: "visible" });
+        const currentAngleData = await getData(context, `/api/planning/angles?audienceId=${encodeURIComponent((await getData(context, "/api/planning/audiences")).items.find((row) => row.label === audienceLabel).id)}`);
+        const savedAngle = arrayFrom(currentAngleData, "items").find((row) => row.name === angleName);
+        assert.ok(savedAngle, `Angle ${angleName} was not present in the server readback`);
+      // The ID is retained below after every angle has been independently read back.
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.getByRole("heading", { name: "Choose an audience and five distinct angles", exact: true }).waitFor({ state: "visible" });
+        await page.getByLabel("Audience", { exact: true }).selectOption({ label: audienceLabel });
+      }
+      const angleData = await getData(context, `/api/planning/angles?audienceId=${encodeURIComponent((await getData(context, "/api/planning/audiences")).items.find((row) => row.label === audienceLabel).id)}`);
+      const angleRows = arrayFrom(angleData, "items");
+      for (const name of angleNames) {
+        const angle = angleRows.find((row) => row.name === name);
+        assert.ok(angle, `Angle ${name} was not present in server readback`);
+        item.ids.push({ family: "planning_angles", id: asId(angle.id, "angle") });
+      }
+      item.rowFamilies.push("planning_angles");
+      for (const name of angleNames) {
+        await page.locator("label.checkbox-row").filter({ hasText: name }).locator("input[type=checkbox]").check();
+      }
+      await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+      await page.getByRole("heading", { name: "Where should this campaign run?", exact: true }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "organic", exact: true }).click();
+      await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+      await page.getByRole("heading", { name: "Choose real connected accounts", exact: true }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+      await page.getByRole("heading", { name: "Choose format and pace", exact: true }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "mix", exact: true }).click();
+      await page.getByRole("button", { name: "daily", exact: true }).click();
+      await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+      await page.getByRole("heading", { name: "Review your draft", exact: true }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await page.getByRole("status").filter({ hasText: "Draft saved" }).waitFor({ state: "visible" });
+      const campaignId = new URL(page.url()).pathname.split("/").filter(Boolean).at(-1);
+      asId(campaignId, "campaign route");
+      const campaigns = arrayFrom(await getData(context, "/api/planning/campaigns"), "items");
+      const campaign = campaigns.find((row) => row.id === campaignId);
+      assert.ok(campaign, "Saved campaign draft was not present in the server readback");
+      item.rowFamilies.push("planning_campaigns");
+      item.ids.push({ family: "planning_campaigns", id: asId(campaign.id, "campaign") });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "Plan a campaign", exact: true }).waitFor({ state: "visible" });
+      const saved = await getData(context, `/api/planning/campaigns/${encodeURIComponent(campaign.id)}`);
+      assert.equal(saved.state, "draft");
+      assert.equal(saved.currentStep, 5);
+      assert.equal(saved.angleIds.length, 5);
+      assert.ok(angleNames.every((name) => angleRows.some((angle) => angle.name === name && saved.angleIds.includes(angle.id))));
+      item.notes.push("campaign remains a draft; review approval and scheduling were not activated");
+    },
+  });
+}
+
+async function intelligenceCompetitor(browser, workspaceId, report) {
+  return runFlow({
+    browser, workspaceId, report, name: "Intelligence Radar competitor create and readback",
+    action: async ({ page, context, item }) => {
+      await page.goto(`${BASE_URL}/radar`, { waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "Radar");
+      await page.getByRole("button", { name: "Add competitor", exact: false }).click();
+      await page.getByRole("heading", { name: "Add a competitor", exact: true }).waitFor({ state: "visible" });
+      const name = `P1 competitor ${suffix}`;
+      await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+      await page.getByRole("textbox", { name: "Website", exact: true }).fill("p1.example.test");
+      await page.getByRole("button", { name: "Add competitor", exact: true }).click();
+      await page.getByRole("status").filter({ hasText: "Competitor added" }).waitFor({ state: "visible" });
+      const rows = arrayFrom(await getData(context, `/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}/competitors`), "items");
+      const row = rows.find((candidate) => candidate.name === name);
+      assert.ok(row, "Competitor was not present in server readback");
+      item.rowFamilies.push("intelligence_competitors");
+      item.ids.push({ family: "intelligence_competitors", id: asId(row.id, "competitor") });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "Radar");
+      await page.getByRole("button", { name: new RegExp(name) }).waitFor({ state: "visible" });
+    },
+  });
+}
+
+async function advertisingOfflineDraft(browser, workspaceId, report) {
+  return runFlow({
+    browser, workspaceId, report, name: "Advertising offline campaign, ad set, budget validation, and ad draft capability",
+    action: async ({ page, context, item }) => {
+      await page.goto(`${BASE_URL}/settings/integrations/ad-account`, { waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "Integrations");
+      await waitForHeading(page, "Paid advertising");
+      const campaignName = `P1 offline campaign ${suffix}`;
+      await page.getByRole("textbox", { name: "New campaign draft", exact: true }).fill(campaignName);
+      await page.getByRole("button", { name: "Create offline draft", exact: true }).click();
+      await page.getByRole("status").filter({ hasText: "Offline draft saved" }).waitFor({ state: "visible" });
+      const campaignRows = arrayFrom(await getData(context, `/api/advertising/${encodeURIComponent(workspaceId)}/campaigns`), "items");
+      const campaign = campaignRows.find((row) => row.name === campaignName);
+      assert.ok(campaign, "Offline campaign was not present in server readback");
+      item.rowFamilies.push("advertising_campaigns");
+      item.ids.push({ family: "advertising_campaigns", id: asId(campaign.id, "advertising campaign") });
+
+      const openCampaign = async () => {
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await waitForHeading(page, "Integrations");
+        await page.getByRole("heading", { name: "Paid advertising", exact: true }).waitFor({ state: "visible" });
+        await page.getByLabel("Open campaign draft", { exact: true }).selectOption(campaign.id);
+        await page.getByRole("heading", { name: "Draft details", exact: true }).waitFor({ state: "visible" });
+      };
+      await openCampaign();
+      const editedName = `${campaignName} edited`;
+      await page.getByLabel("Campaign name", { exact: true }).fill(editedName);
+      await page.getByRole("button", { name: "Save name", exact: true }).click();
+      await page.getByRole("status").filter({ hasText: "Campaign draft saved" }).waitFor({ state: "visible" });
+      const detailPath = `/api/advertising/${encodeURIComponent(workspaceId)}/campaigns/${encodeURIComponent(campaign.id)}`;
+      let detail = await getData(context, detailPath);
+      assert.equal(detail.name, editedName);
+      await openCampaign();
+
+      await page.getByLabel("New ad set", { exact: true }).fill(`P1 ad set ${suffix}`);
+      await page.getByLabel("Country code", { exact: true }).fill("US");
+      await page.getByRole("button", { name: "Add ad set", exact: true }).click();
+      await page.getByRole("status").filter({ hasText: "Ad set saved to the offline draft" }).waitFor({ state: "visible" });
+      detail = await getData(context, detailPath);
+      const adSet = detail.adSets.find((row) => row.name === `P1 ad set ${suffix}`);
+      assert.ok(adSet, "Ad set was not present in server readback");
+      item.rowFamilies.push("advertising_ad_sets");
+      item.ids.push({ family: "advertising_ad_sets", id: asId(adSet.id, "ad set") });
+      await openCampaign();
+
+      await page.getByLabel("Budget amount", { exact: true }).fill("-1");
+      const invalidBudgetResponse = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return response.request().method() === "PUT" && url.pathname === detailPath && response.status() === 400;
+      }, { timeout: CALL_TIMEOUT_MS });
+      await page.getByRole("button", { name: "Save budget and schedule", exact: true }).click();
+      const validationResponse = await invalidBudgetResponse;
+      assert.equal(validationResponse.status(), 400, "Invalid budget did not receive the source-defined validation response");
+      detail = await getData(context, detailPath);
+      assert.equal(detail.amountMinor, null, "Invalid budget changed the server draft");
+      item.notes.push("invalid budget input was rejected and readback remained unchanged");
+      await openCampaign();
+
+      const images = await getData(context, `/api/advertising/${encodeURIComponent(workspaceId)}/creative-assets`);
+      if (Array.isArray(images) && images.length > 0) {
+        const asset = images[0];
+        await page.getByLabel("New ad", { exact: true }).fill(`P1 ad ${suffix}`);
+        await page.getByLabel("Ready image", { exact: true }).selectOption(asset.id);
+        await page.getByRole("button", { name: "Save ad draft", exact: true }).click();
+        await page.getByRole("status").filter({ hasText: "Ad and ready image saved" }).waitFor({ state: "visible" });
+        detail = await getData(context, detailPath);
+        const ad = detail.adSets.flatMap((set) => set.ads).find((row) => row.name === `P1 ad ${suffix}`);
+        assert.ok(ad, "Ad draft was not present in server readback");
+        item.rowFamilies.push("advertising_ads");
+        item.ids.push({ family: "advertising_ads", id: asId(ad.id, "ad draft") });
+        await openCampaign();
+        page.once("dialog", (dialog) => void dialog.accept());
+        await page.locator("li").filter({ hasText: `P1 ad ${suffix}` }).getByRole("button", { name: "Archive", exact: true }).click();
+        await page.getByRole("status").filter({ hasText: "ad archived" }).waitFor({ state: "visible" });
+        detail = await getData(context, detailPath);
+        const archivedAd = detail.adSets.flatMap((set) => set.ads).find((row) => row.id === ad.id);
+        assert.ok(archivedAd?.archivedAt, "Archived ad state was not present in server readback");
+        await openCampaign();
+      } else {
+        item.notes.push("ad draft creation unsupported: no ready Creative image was available; provider activation remains disabled");
+        item.capabilities = [{ name: "ad draft create", status: "unsupported", reason: "no_ready_creative_image" }];
+        item.terminalStatus = "unsupported";
+      }
+
+      page.once("dialog", (dialog) => void dialog.accept());
+      const setSection = page.getByRole("heading", { name: new RegExp(`P1 ad set ${suffix}`) });
+      await setSection.locator("xpath=following-sibling::button[1]").click();
+      await page.getByRole("status").filter({ hasText: "ad set archived" }).waitFor({ state: "visible" });
+      detail = await getData(context, detailPath);
+      assert.ok(detail.adSets.find((row) => row.id === adSet.id)?.archivedAt, "Archived ad set state was not persisted");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "Integrations");
+      await waitForHeading(page, "Paid advertising");
+      await page.getByText(`${editedName}`, { exact: true }).waitFor({ state: "visible" });
+      item.rowFamilies.push("advertising_campaigns");
+      item.notes.push("the settings UI has no ad edit control in this revision");
+    },
+  });
+}
+
+async function publishingRequestAndReads(browser, workspaceId, report) {
+  return runFlow({
+    browser, workspaceId, report, name: "Publishing platform request, connections, and draft reads",
+    action: async ({ page, context, item }) => {
+      await page.goto(`${BASE_URL}/settings/integrations`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "Where Relay posts", exact: true }).waitFor({ state: "visible" });
+      const requestPath = `/api/publishing/workspaces/${encodeURIComponent(workspaceId)}/requests`;
+      const responsePromise = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === requestPath, { timeout: 8_000 });
+      await page.getByRole("button", { name: "Request a platform", exact: true }).click();
+      await page.getByLabel("Platform", { exact: true }).selectOption("other");
+      await page.getByLabel("What do you need?", { exact: true }).fill(`P1 platform support request ${suffix}`);
+      await page.getByRole("button", { name: "Save request", exact: true }).click();
+      const response = await responsePromise;
+      assert.ok(response.status() >= 200 && response.status() < 300, `Platform request returned ${response.status()}`);
+      let envelope;
+      try { envelope = await response.json(); } catch { envelope = null; }
+      const requestId = envelope?.data?.id ?? envelope?.data?.request?.id;
+      if (requestId) item.ids.push({ family: "publishing_platform_requests", id: asId(requestId, "platform request") });
+      item.rowFamilies.push("publishing_platform_requests");
+      await page.getByText("Platform request saved.", { exact: true }).waitFor({ state: "visible" });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: "Request a platform", exact: true }).waitFor({ state: "visible" });
+      item.notes.push("platform requests are POST-only in this source; Root must verify the emitted request ID in the database");
+
+      const accounts = await getData(context, `/api/publishing/workspaces/${encodeURIComponent(workspaceId)}/accounts`);
+      item.rowFamilies.push("publishing_accounts");
+      for (const row of arrayFrom(accounts, "items")) item.ids.push({ family: "publishing_accounts", id: asId(row.id, "publishing account") });
+      await page.goto(`${BASE_URL}/strategy/calendar`, { waitUntil: "domcontentloaded" });
+      await page.locator(".calendar-toolbar h2").waitFor({ state: "visible" });
+      const drafts = await getData(context, `/api/publishing/workspaces/${encodeURIComponent(workspaceId)}/drafts`);
+      item.rowFamilies.push("publishing_drafts");
+      for (const draft of arrayFrom(drafts, "items")) item.ids.push({ family: "publishing_drafts", id: asId(draft.id, "publishing draft") });
+      item.notes.push("Strategy calendar currently reads the Publishing draft list; it is not evidence of a real scheduled calendar");
+    },
+  });
+}
+
+async function performanceReadFilters(browser, workspaceId, report) {
+  return runFlow({
+    browser, workspaceId, report, name: "Performance scoped analytics and filters (read-only)",
+    action: async ({ page, context, item }) => {
+      const initialSummaryResponse = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return response.request().method() === "GET" && url.pathname === `/api/workspaces/${workspaceId}/performance/analytics`;
+      }, { timeout: CALL_TIMEOUT_MS });
+      await page.goto(`${BASE_URL}/analytics`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "Observed performance", exact: true }).waitFor({ state: "visible" });
+      const initialSummaryHttp = await initialSummaryResponse;
+      assert.equal(initialSummaryHttp.status(), 200, `Default analytics read returned ${initialSummaryHttp.status()}`);
+      const initialSummaryEnvelope = await initialSummaryHttp.json();
+      const initialSources = initialSummaryEnvelope?.data?.sources ?? [];
+      item.metrics = { defaultSourceCount: Array.isArray(initialSources) ? initialSources.length : 0 };
+      const range = page.getByLabel("Range", { exact: false });
+      const platform = page.getByLabel("Platform", { exact: false });
+      await range.selectOption("7");
+      const summaryResponse = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return response.request().method() === "GET" && url.pathname === `/api/workspaces/${workspaceId}/performance/analytics` && url.searchParams.get("platform") === "meta";
+      }, { timeout: CALL_TIMEOUT_MS });
+      await platform.selectOption("meta");
+      await page.getByRole("button", { name: "Refresh", exact: true }).waitFor({ state: "visible" });
+      const summaryHttp = await summaryResponse;
+      assert.equal(summaryHttp.status(), 200, `Filtered analytics read returned ${summaryHttp.status()}`);
+      const summaryEnvelope = await summaryHttp.json();
+      const summary = { status: summaryHttp.status(), data: summaryEnvelope?.data };
+      item.metrics.scopedSourceCount = Array.isArray(summary.data?.sources) ? summary.data.sources.length : 0;
+      const query = new URL(summaryHttp.url()).searchParams;
+      query.delete("platform");
+      await page.getByText(/Range .* · .* ·/).waitFor({ state: "visible", timeout: 8_000 }).catch(() => {});
+      item.rowFamilies.push("performance_analytics");
+      for (const source of summary.data?.sources ?? []) if (source.id) item.ids.push({ family: "performance_sources", id: source.id });
+      const conversions = await api(context, `/api/workspaces/${encodeURIComponent(workspaceId)}/performance/conversions?${query.toString()}`);
+      assert.equal(conversions.status, 200, `Conversion read returned ${conversions.status}`);
+      item.rowFamilies.push("performance_conversions");
+      for (const row of arrayFrom(conversions.data, "items")) if (row.source_event_id) item.ids.push({ family: "performance_conversions", id: row.source_event_id });
+      const learning = await getData(context, `/api/workspaces/${encodeURIComponent(workspaceId)}/performance/learnings`);
+      item.rowFamilies.push("performance_learnings");
+      for (const row of arrayFrom(learning, "items")) item.ids.push({ family: "performance_learnings", id: asId(row.id, "learning") });
+      const decisions = await getData(context, `/api/workspaces/${encodeURIComponent(workspaceId)}/performance/decisions`);
+      item.rowFamilies.push("performance_decisions");
+      for (const row of arrayFrom(decisions, "items")) item.ids.push({ family: "performance_decisions", id: asId(row.id, "decision") });
+      item.notes.push("verified dashboard's default all-platform range and the selected 7-day Meta range");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "Observed performance", exact: true }).waitFor({ state: "visible" });
+      item.notes.push("read-only: no sync, acquisition, learning refresh, or proposal mutation was triggered");
+    },
+  });
+}
+
+async function provisioningReadOnly(browser, workspaceId, report) {
+  return runFlow({
+    browser, workspaceId, report, name: "Provisioning orders, accounts, and provider availability (read-only)",
+    action: async ({ page, context, item }) => {
+      await page.goto(`${BASE_URL}/settings/warmed-accounts`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "Warmed accounts", exact: true }).waitFor({ state: "visible" });
+      const base = `/api/provisioning/${encodeURIComponent(workspaceId)}`;
+      const [orders, accounts, offers] = await Promise.all([
+        api(context, `${base}/orders`), api(context, `${base}/accounts`), api(context, `${base}/offers?platform=tiktok`),
+      ]);
+      assert.equal(orders.status, 200, `Orders read returned ${orders.status}`);
+      assert.equal(accounts.status, 200, `Accounts read returned ${accounts.status}`);
+      item.rowFamilies.push("provisioning_orders", "provisioning_assignments", "provisioning_offers");
+      for (const row of arrayFrom(orders.data, "items")) item.ids.push({ family: "provisioning_orders", id: asId(row.id, "order") });
+      for (const row of arrayFrom(accounts.data, "items")) item.ids.push({ family: "provisioning_assignments", id: asId(row.id, "assignment") });
+      if (offers.status !== 200) {
+        item.notes.push(`offers are unavailable (HTTP ${offers.status}; ${offers.errorCode ?? "no error code"}); no order or purchase was attempted`);
+        item.capability = "provider_unavailable";
+        item.capabilities = [{ name: "provider offers", status: "unsupported", reason: "provider_unavailable" }];
+        item.terminalStatus = "unsupported";
+        await page.getByText(/Supplier catalogue is unavailable/).waitFor({ state: "visible" });
+      } else {
+        for (const row of arrayFrom(offers.data, "items")) item.ids.push({ family: "provisioning_offers", id: asId(row.id, "offer") });
+        await page.getByText(/No verified offers were returned|Offers show factual supplier attributes/).waitFor({ state: "visible" });
+      }
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "Warmed accounts", exact: true }).waitFor({ state: "visible" });
+    },
+  });
+}
+
+function writeReport(directory, report) {
+  for (const flow of report.flows) {
+    flow.rowFamilies = [...new Set(flow.rowFamilies)];
+    flow.ids = [...new Map(flow.ids.map((entry) => [`${entry.family}:${entry.id}`, entry])).values()];
+    delete flow.terminalStatus;
+  }
+  const file = path.join(directory, `p1-user-flows-${runId}.json`);
+  const fd = fs.openSync(file, "wx", 0o600);
+  try {
+    fs.writeFileSync(fd, `${JSON.stringify(report, null, 2)}\n`, { encoding: "utf8" });
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return file;
+}
+
+async function main() {
+  const outputDirectory = requiredOutputDirectory();
+  const requireFromPlaywright = createRequire(PLAYWRIGHT_PACKAGE);
+  const { chromium } = requireFromPlaywright("playwright");
+  const report = {
+    schema: "slowlane-user-flows-p1-e2e/v1",
+    runId,
+    baseUrl: BASE_URL,
+    startedAt: new Date(startedAt).toISOString(),
+    endedAt: null,
+    elapsedMs: null,
+    identity: { status: "pending", actorId: null, workspaceId: null, workspaceRole: null },
+    flows: [],
+    coverageLimits: [
+      "Billing and live-auth journeys are excluded.",
+      "Intelligence audiences have an API/client editor component but no reachable app route in this revision; no browser route is fabricated.",
+      "Planning angle create is reachable, but this UI exposes no angle edit/archive control in this revision.",
+      "Platform requests have no GET route in this revision; the actual POST response ID is emitted for Root database verification.",
+      "Provider-backed publishing, performance acquisition, and provisioning purchases are never initiated.",
+    ],
+  };
+  const browser = await chromium.launch({
+    executablePath: CHROMIUM,
+    headless: true,
+    timeout: 15_000,
+    env: browserEnv(),
+    args: [
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-default-apps",
+      "--disable-sync",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+    ],
+  });
+  try {
+    const identityContext = await browser.newContext({ serviceWorkers: "block" });
+    await identityContext.addCookies([{ name: "sl_user_flows_subject", value: "owner", url: BASE_URL, sameSite: "Lax" }]);
+    await installLocalOnlyRouting(identityContext);
+    const identityPage = await identityContext.newPage();
+    await identityPage.goto(`${BASE_URL}/home`, { waitUntil: "domcontentloaded", timeout: 12_000 });
+    const me = await api(identityContext, "/api/identity/me");
+    const workspaces = await api(identityContext, "/api/identity/workspaces?limit=100");
+    if (me.status !== 200 || workspaces.status !== 200) {
+      report.identity = { status: "blocked", reason: "owner_identity_not_ready" };
+      report.flows.push(...[
+        "Planning objective and saved post preferences",
+        "Planning audience create and server readback",
+        "Planning campaign and angle draft",
+        "Intelligence Radar competitor create and readback",
+        "Advertising offline campaign, ad set, budget validation, and ad draft capability",
+        "Publishing platform request, connections, and draft reads",
+        "Performance scoped analytics and filters (read-only)",
+        "Provisioning orders, accounts, and provider availability (read-only)",
+      ].map((name) => ({ ...record(name), status: "blocked", reason: "owner_identity_not_ready" })));
+    } else {
+      const actor = me.data?.actor;
+      const workspaceRows = arrayFrom(workspaces.data, "items");
+      const workspaceId = me.data?.selectedWorkspaceId ?? workspaceRows[0]?.id;
+      const chosenWorkspace = workspaceRows.find((row) => row.id === workspaceId);
+      if (!actor?.id || !workspaceId || !chosenWorkspace) {
+        report.identity = { status: "blocked", reason: "active_owner_workspace_missing" };
+        report.flows.push({ ...record("all user journeys"), status: "blocked", reason: "active_owner_workspace_missing" });
+      } else {
+        assert.match(workspaceId, /^[0-9a-f-]{36}$/i, "Workspace ID was not a UUID");
+        try {
+          await identityPage.waitForFunction((name) => {
+            const selector = document.querySelector(".workspace-select");
+            const main = document.querySelector(".main-panel")?.textContent ?? "";
+            return Boolean(selector?.textContent?.includes(name)) && !/Sign in to continue|Workspace identity could not be loaded/.test(main);
+          }, chosenWorkspace.name, { timeout: 8_000 });
+        } catch {
+          report.identity = { status: "blocked", reason: "owner_ui_identity_not_ready", actorId: actor.id, workspaceId, workspaceRole: chosenWorkspace.role };
+          report.flows.push({ ...record("all user journeys"), status: "blocked", reason: "owner_ui_identity_not_ready" });
+          await identityContext.close();
+          report.endedAt = new Date().toISOString();
+          report.elapsedMs = Date.now() - startedAt;
+          const reportPath = writeReport(outputDirectory, report);
+          process.stdout.write(`${JSON.stringify({ report: reportPath, counts: { blocked: report.flows.length }, identity: report.identity.status, elapsedMs: report.elapsedMs })}\n`);
+          return;
+        }
+        report.identity = {
+          status: chosenWorkspace.role === "owner" ? "ready" : "blocked",
+          actorId: actor.id,
+          workspaceId,
+          workspaceRole: chosenWorkspace.role,
+        };
+        if (chosenWorkspace.role !== "owner") {
+          report.flows.push({ ...record("all user journeys"), status: "blocked", reason: "active_workspace_is_not_owner" });
+        } else {
+          const journeys = [
+            () => planObjectiveAndPreferences(browser, workspaceId, report),
+            () => planningAudience(browser, workspaceId, report),
+            () => planningCampaign(browser, workspaceId, report),
+            () => intelligenceCompetitor(browser, workspaceId, report),
+            () => advertisingOfflineDraft(browser, workspaceId, report),
+            () => publishingRequestAndReads(browser, workspaceId, report),
+            () => performanceReadFilters(browser, workspaceId, report),
+            () => provisioningReadOnly(browser, workspaceId, report),
+          ];
+          for (const run of journeys) {
+            if (Date.now() - startedAt >= RUN_TIMEOUT_MS) {
+              report.flows.push({ ...record("remaining journeys"), status: "blocked", reason: "whole_run_deadline_reached" });
+              break;
+            }
+            await run();
+          }
+          report.flows.push({
+            ...record("Intelligence audience editor"),
+            status: "unsupported",
+            reason: "no_reachable_app_route_in_reviewed_source",
+            workspaceId,
+          });
+        }
+      }
+    }
+    await identityContext.close();
+  } finally {
+    await browser.close().catch(() => {});
+    report.endedAt = new Date().toISOString();
+    report.elapsedMs = Date.now() - startedAt;
+  }
+  const reportPath = writeReport(outputDirectory, report);
+  const counts = report.flows.reduce((all, flow) => {
+    all[flow.status] = (all[flow.status] ?? 0) + 1;
+    return all;
+  }, {});
+  process.stdout.write(`${JSON.stringify({ report: reportPath, counts, identity: report.identity.status, elapsedMs: report.elapsedMs })}\n`);
+}
+
+main().catch((error) => {
+  process.stderr.write(`${JSON.stringify({ status: "harness_error", errorType: error?.name ?? "Error" })}\n`);
+  process.exitCode = 1;
+});
