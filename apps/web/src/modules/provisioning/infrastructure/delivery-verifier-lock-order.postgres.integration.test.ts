@@ -133,21 +133,32 @@ function installRootGrantedSocketGuard(
     let host: unknown;
     let port: unknown;
     let callbacks: unknown[];
+    let forwardedArgs = args;
     if (typeof first === "number") {
       port = first;
       host = args[1];
       callbacks = args.slice(2);
     } else if (typeof first === "object" && first !== null) {
-      const options = first as Record<string, unknown>;
-      const optionNames = Object.keys(options).sort();
+      const options = first as object;
+      const optionNames = Reflect.ownKeys(options);
+      const hostDescriptor = Object.getOwnPropertyDescriptor(options, "host");
+      const portDescriptor = Object.getOwnPropertyDescriptor(options, "port");
       if (
+        Object.getPrototypeOf(options) !== Object.prototype ||
         optionNames.length !== 2 ||
-        optionNames[0] !== "host" ||
-        optionNames[1] !== "port"
+        !optionNames.includes("host") ||
+        !optionNames.includes("port") ||
+        !hostDescriptor ||
+        !Object.hasOwn(hostDescriptor, "value") ||
+        !portDescriptor ||
+        !Object.hasOwn(portDescriptor, "value") ||
+        ["path", "localAddress", "localPort", "family", "lookup", "signal"].some(
+          (name) => name in options,
+        )
       )
         throw new Error("Blocked socket outside the root-granted endpoint");
-      host = options.host;
-      port = options.port;
+      host = hostDescriptor.value;
+      port = portDescriptor.value;
       callbacks = args.slice(1);
     } else {
       throw new Error("Blocked socket outside the root-granted endpoint");
@@ -159,7 +170,12 @@ function installRootGrantedSocketGuard(
       callbacks.some((callback) => typeof callback !== "function")
     )
       throw new Error("Blocked socket outside the root-granted endpoint");
-    return original.apply(this, args);
+    if (typeof first === "object" && first !== null)
+      forwardedArgs = [
+        { host: "127.0.0.1", port: 55432 },
+        ...callbacks,
+      ];
+    return original.apply(this, forwardedArgs);
   };
   Object.defineProperty(socketPrototype, "connect", {
     ...descriptor,
@@ -400,12 +416,46 @@ describe("billing delivery native authority guard", () => {
       restoreGuard = installRootGrantedSocketGuard(socketPrototype);
       const connect = socketPrototype.connect as (...args: unknown[]) => unknown;
       const callback = () => {};
+      const suppliedOptions = { host: "127.0.0.1", port: 55432 };
       expect(connect.call(socket, 55432, "127.0.0.1", callback)).toBe(
         sentinel,
       );
       expect(
-        connect.call(socket, { host: "127.0.0.1", port: 55432 }, callback),
+        connect.call(socket, suppliedOptions, callback),
       ).toBe(sentinel);
+      expect(forwarded[1]?.[0]).not.toBe(suppliedOptions);
+      expect(forwarded[1]?.[0]).toEqual({
+        host: "127.0.0.1",
+        port: 55432,
+      });
+      expect(Object.getPrototypeOf(forwarded[1]?.[0])).toBe(Object.prototype);
+
+      const inheritedPath = Object.assign(
+        Object.create({ path: "/tmp/postgres.sock" }),
+        { host: "127.0.0.1", port: 55432 },
+      );
+      const hiddenLookup = { host: "127.0.0.1", port: 55432 };
+      Object.defineProperty(hiddenLookup, "lookup", {
+        value: () => "127.0.0.1",
+      });
+      let hostGetterReads = 0;
+      const changingHost = { port: 55432 };
+      Object.defineProperty(changingHost, "host", {
+        enumerable: true,
+        get() {
+          hostGetterReads += 1;
+          return "127.0.0.1";
+        },
+      });
+      let portGetterReads = 0;
+      const changingPort = { host: "127.0.0.1" };
+      Object.defineProperty(changingPort, "port", {
+        enumerable: true,
+        get() {
+          portGetterReads += 1;
+          return 55432;
+        },
+      });
 
       for (const args of [
         [55432, "api.stripe.com"],
@@ -415,10 +465,16 @@ describe("billing delivery native authority guard", () => {
         [55432, "127.0.0.1", "unexpected-extra-argument"],
         [{ host: "127.0.0.1", port: 55432, path: "/tmp/postgres.sock" }],
         [{ host: "127.0.0.1", port: 55432, lookup: () => "127.0.0.1" }],
+        [inheritedPath],
+        [hiddenLookup],
+        [changingHost],
+        [changingPort],
       ])
         expect(() => connect.call(socket, ...args)).toThrow(
           /Blocked socket outside the root-granted endpoint/,
         );
+      expect(hostGetterReads).toBe(0);
+      expect(portGetterReads).toBe(0);
       expect(forwarded).toEqual([
         [55432, "127.0.0.1", callback],
         [{ host: "127.0.0.1", port: 55432 }, callback],
