@@ -354,12 +354,22 @@ async function identityFlow(browser) {
 
     await page.getByRole("button", { name: "Rename" }).click();
     const renamed = `${firstName} renamed`;
-    await page.getByRole("textbox", { name: "Workspace name" }).fill(renamed);
+    const renameInput = page.getByRole("textbox", { name: "Workspace name" });
+    await renameInput.fill(renamed);
+    const actualRenameInputValue = await renameInput.inputValue();
+    check(actualRenameInputValue === renamed, "Workspace rename input did not contain the requested name immediately before Save.");
     const renamePath = `/api/identity/workspaces/${encodeURIComponent(first.id)}`;
     const renameAck = armResponse(page, "workspace-rename", (response) => safePath(response.url()) === safePath(renamePath) && response.request().method() === "PATCH");
     await page.getByRole("button", { name: "Save name" }).click();
     const renameResponse = await renameAck;
     check(renameResponse.status() >= 200 && renameResponse.status() < 300, "Workspace rename PATCH did not succeed.");
+    const renamePayload = renameResponse.request().postDataJSON();
+    check(renamePayload?.name === renamed && renamePayload?.version === persisted.version,
+      "Workspace rename PATCH payload did not match the typed name and canonical pre-rename version.");
+    artifacts.workspaceRename = {
+      inputValue: actualRenameInputValue,
+      payload: { name: renamePayload.name, version: renamePayload.version },
+    };
     await page.locator(".toast").filter({ hasText: "Workspace name saved." }).waitFor({ state: "visible", timeout: 8_000 });
     const afterRename = await apiGet(page, `/api/identity/workspaces/${encodeURIComponent(first.id)}`);
     check(afterRename.workspace?.name === renamed, "Renamed workspace was not persisted by the real API.");
