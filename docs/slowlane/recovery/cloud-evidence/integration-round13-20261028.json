@@ -52,5 +52,12 @@
   "skipsAcceptedAsPasses": false,
   "clerkRetested": false,
   "metadataIntegrated": false,
-  "independentReview": "bounded source and native receipts for integrated Billing/Planning independently accepted; extra combined receipt review pending capacity"
+  "independentReview": {
+    "decision": "RECEIPT PASS",
+    "agent": "/root/independent_review_round12",
+    "sourceHead": "5d0349be297412a75bb983f32a9d7c5547f9ddc6",
+    "rawLogHashesAndProcessCrosslinksVerified": true,
+    "skipsRemainUnaccepted": true,
+    "noReruns": true
+  }
 }
