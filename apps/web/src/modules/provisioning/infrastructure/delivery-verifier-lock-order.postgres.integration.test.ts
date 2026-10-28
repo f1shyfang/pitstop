@@ -5650,6 +5650,46 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             }),
         );
         const captureRequestId = randomUUID();
+        const [c1aStartState] = await observerDb<
+          {
+            payment_state: string;
+            evidence_version: number;
+            order_payment_state: string;
+            recovery_state: string;
+            fulfillment_state: string;
+            checkout_dispatch: string;
+            submit_dispatch: string;
+            event_status: string;
+            unit_state: string;
+          }[]
+        >`
+          select payment.state as payment_state,payment.evidence_version,
+            orders.payment_state as order_payment_state,orders.recovery_state,
+            orders.fulfillment_state,checkout.dispatch_status as checkout_dispatch,
+            submit.dispatch_status as submit_dispatch,event.processing_status as event_status,
+            unit.state as unit_state
+          from billing_purchase_payments payment
+          join provisioning_orders orders on orders.id=payment.order_id
+          join provisioning_operations checkout on checkout.order_id=orders.id
+            and checkout.kind='checkout' and checkout.generation=1
+          join provisioning_operations submit on submit.order_id=orders.id
+            and submit.kind='submit' and submit.generation=1
+          join provisioning_events event on event.id=${eventId}::uuid
+          join provisioning_units unit on unit.origin_order_id=orders.id
+            and unit.origin_workspace_id=orders.workspace_id
+          where payment.operation_id=${paymentId}::uuid and orders.id=${orderId}::uuid
+        `;
+        expect(c1aStartState).toEqual({
+          payment_state: "authorized",
+          evidence_version: 4,
+          order_payment_state: "pending",
+          recovery_state: "clear",
+          fulfillment_state: "fulfilled",
+          checkout_dispatch: "confirmed",
+          submit_dispatch: "confirmed",
+          event_status: "processed",
+          unit_state: "delivered",
+        });
         await observerDb.unsafe(
           "create sequence delivery_test_commit_failure_counter",
         );
@@ -5669,8 +5709,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           before update of state on billing_purchase_payments
           for each row execute function reject_delivery_capture_commit()
         `);
+        let c1aAttempt: unknown;
         try {
-          const c1aAttempt = await holdPaymentAndObserve(
+          c1aAttempt = await holdPaymentAndObserve(
             () =>
               actions.captureVerifiedPurchase(context, {
                 operationId: paymentId,
@@ -5693,6 +5734,14 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const [c1aFailureCount] = await observerDb<
           { last_value: string; is_called: boolean }[]
         >`select last_value::text as last_value,is_called from delivery_test_commit_failure_counter`;
+        if (!c1aFailureCount?.is_called) {
+          const diagnostic = new Error(
+            `C1a capture stopped before its expected paid-state trigger; POST count=${capturePostCount}; action result=${c1aAttempt instanceof Error ? `${c1aAttempt.name}: ${c1aAttempt.message}` : String(c1aAttempt)}; initial tuple=${JSON.stringify(c1aStartState)}`,
+          );
+          throw new Error(diagnostic.message, {
+            cause: c1aAttempt instanceof Error ? c1aAttempt : diagnostic,
+          });
+        }
         expect(c1aFailureCount).toEqual({ last_value: "1", is_called: true });
         expect(capturePostCount).toBe(1);
         expect(providerFetch).toHaveBeenCalled();
