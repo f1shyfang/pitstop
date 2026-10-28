@@ -723,7 +723,8 @@ export async function observeRootAttestorSource(input: {
   const sourceText = readFileSync(join(repo, ROOT_ATTESTOR_SOURCE_PATHS[0]), "utf8");
   bounded(input.deadlineAt, clock, "PROFILE_SQL source read acknowledgement");
   const profileStart = sourceText.indexOf("const PROFILE_SQL = Object.freeze({");
-  const profileEnd = sourceText.indexOf("const READ_ONLY_BOUNDARY_SQL", profileStart);
+  const profileClose = sourceText.indexOf("\n});", profileStart);
+  const profileEnd = profileClose < 0 ? -1 : profileClose + "\n});".length;
   const profileBytes = sourceText.slice(profileStart, profileEnd);
   if (profileStart < 0 || profileEnd <= profileStart || hash(profileBytes) !== PROFILE_SQL_SOURCE_SECTION_SHA256)
     fail("copied read-only PROFILE_SQL source section hash changed");
