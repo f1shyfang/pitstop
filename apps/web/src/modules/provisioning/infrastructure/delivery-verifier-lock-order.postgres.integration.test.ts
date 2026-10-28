@@ -5258,14 +5258,17 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       );
         const collisionOutboxId = randomUUID();
         const collisionIdempotencyKey = `collision-writer:${collisionForeign.input.orderId}:${collisionOutboxId}`;
+        // The real runner claims eligible rows FIFO by created_at. This
+        // schema-valid fixture timestamp prioritizes this new tuple ahead of
+        // still-pending cancellation work without changing or consuming it.
         await observerDb`
         insert into provisioning_outbox
-          (id,event_id,workspace_id,order_id,topic,idempotency_key,payload,status)
+          (id,event_id,workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
         values(${collisionOutboxId}::uuid,${randomUUID()}::uuid,
           ${collisionForeign.input.workspaceId}::uuid,${collisionForeign.input.orderId}::uuid,
           'provisioning.supplier.lookup',${collisionIdempotencyKey},
           ${observerDb.json({ operationId: collisionForeign.supplierId, orderId: collisionForeign.input.orderId })}::jsonb,
-          'pending')
+          'pending',timestamp with time zone '2000-01-01 00:00:00+00')
       `;
         const [collisionOutboxBeforeClaim] = await observerDb<
           {
@@ -5275,9 +5278,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             topic: string;
             status: string;
             operation_id: string;
+            constructor_priority: boolean;
           }[]
         >`
-        select id,workspace_id,order_id,topic,status,payload->>'operationId' as operation_id
+        select id,workspace_id,order_id,topic,status,payload->>'operationId' as operation_id,
+          created_at < now()-interval '1 year' as constructor_priority
         from provisioning_outbox where id=${collisionOutboxId}::uuid
           and idempotency_key=${collisionIdempotencyKey}
       `;
@@ -5288,6 +5293,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           topic: "provisioning.supplier.lookup",
           status: "pending",
           operation_id: collisionForeign.supplierId,
+          constructor_priority: true,
         });
       const collisionJob = await collisionRunner.claimNext({
         workerId: `collision-claim-${randomUUID()}`,
@@ -6640,6 +6646,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         });
 
         const mainQuarantineOutboxId = randomUUID();
+        // Keep the later real global claimNext focused on this explicitly
+        // constructed quarantine tuple; older pending cancellation work stays
+        // intact and is neither marked complete nor treated as executed.
         await observerDb`
           update provisioning_operations set dispatch_status='unknown',
             lease_owner=null,lease_until=null
@@ -6647,12 +6656,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         `;
         await observerDb`
           insert into provisioning_outbox
-            (id,event_id,workspace_id,order_id,topic,idempotency_key,payload,status)
+            (id,event_id,workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
           values(${mainQuarantineOutboxId}::uuid,${randomUUID()}::uuid,
             ${workspaceId}::uuid,${orderId}::uuid,'provisioning.supplier.lookup',
             ${`delivery-verifier-main-quarantine:${mainQuarantineOutboxId}`},
             ${observerDb.json({ operationId: supplierOperationId, orderId })}::jsonb,
-            'pending')
+            'pending',timestamp with time zone '1999-01-01 00:00:00+00')
         `;
         const mainQuarantineJob = await runner.claimNext({
           workerId: `delivery-verifier-main-quarantine-${mainQuarantineOutboxId}`,
