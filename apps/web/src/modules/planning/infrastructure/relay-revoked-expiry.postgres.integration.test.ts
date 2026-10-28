@@ -17,6 +17,7 @@ import {
   rm,
   symlink,
   writeFile,
+  chmod,
 } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -108,6 +109,9 @@ type Fixture = {
 };
 
 const nativePrefix = "PLANNING_REVOKED_EXPIRY_NATIVE_";
+const offlineBenchmarkFlag =
+  "PLANNING_REVOKED_EXPIRY_OFFLINE_TOOLCHAIN_BENCHMARK";
+const offlineBenchmarkOptIn = "run-root-approved-offline-only";
 const nativeDatabaseUrl = process.env[`${nativePrefix}DATABASE_URL`];
 const nativeAuthorityKeys = [
   "DATABASE_URL",
@@ -139,6 +143,19 @@ function hasNativeAuthorization(
     (key) => env[`${nativePrefix}${key}`] !== undefined,
   );
 }
+
+function shouldRunOfflineToolchainBenchmarks(
+  env: Readonly<Record<string, string | undefined>>,
+): boolean {
+  const value = env[offlineBenchmarkFlag];
+  if (value === undefined) return false;
+  if (value !== offlineBenchmarkOptIn)
+    throw new Error("Invalid offline-only toolchain benchmark authority.");
+  return true;
+}
+
+const offlineToolchainBenchmarksEnabled =
+  shouldRunOfflineToolchainBenchmarks(process.env);
 
 function assertNativeAuthorityComplete(
   env: Readonly<Record<string, string | undefined>>,
@@ -759,6 +776,20 @@ function installNativeSocketAndFetchGuards(): () => void {
 }
 
 describe("Planning native target guard controls", () => {
+  it("accepts only the explicit offline benchmark opt-in", () => {
+    expect(shouldRunOfflineToolchainBenchmarks({})).toBe(false);
+    expect(() =>
+      shouldRunOfflineToolchainBenchmarks({
+        [offlineBenchmarkFlag]: "true",
+      }),
+    ).toThrow("Invalid offline-only toolchain benchmark authority.");
+    expect(
+      shouldRunOfflineToolchainBenchmarks({
+        [offlineBenchmarkFlag]: offlineBenchmarkOptIn,
+      }),
+    ).toBe(true);
+  });
+
   it("ignores generic test URLs and treats any dedicated authority as opt-in", () => {
     expect(hasNativeAuthorization({
       TEST_DATABASE_URL:
@@ -852,7 +883,10 @@ describe("Planning native target guard controls", () => {
       await mkdir(externalPackageRoot, { recursive: true });
       await writeFile(join(externalPackageRoot, "index.js"), "export const pin = 1;\n");
       await symlink(externalPackageRoot, join(modulesRoot, "@slowlane-env"), "dir");
+      await symlink(modulesRoot, join(modulesRoot, "cycle"), "dir");
       const first = hashResolutionTrees([modulesRoot], Date.now() + 5_000);
+      const repeated = hashResolutionTrees([modulesRoot], Date.now() + 5_000);
+      expect(repeated).toBe(first);
       await writeFile(join(externalPackageRoot, "index.js"), "export const pin = 2;\n");
       const second = hashResolutionTrees([modulesRoot], Date.now() + 5_000);
       expect(second).not.toBe(first);
@@ -861,25 +895,60 @@ describe("Planning native target guard controls", () => {
     }
   });
 
-  it("hashes the full installed resolution trees within the native preflight budget", () => {
-    const repositoryRoot = resolve(process.cwd(), "../..");
-    const digest = hashInstalledResolutionTrees(
-      repositoryRoot,
-      "/workspace/slowlane-toolchain/node_modules",
-      Date.now() + 25_000,
+  it("verifies a contained executable profile without relying on installed workspace tools", async () => {
+    const temporaryRoot = await mkdtemp(join(tmpdir(), "planning-pnpm-profile-"));
+    const toolchainNodeModulesPath = join(temporaryRoot, "node_modules");
+    const executablePath = join(toolchainNodeModulesPath, "pnpm/pnpm");
+    const executable = Buffer.from(
+      "#!/bin/sh\n[ \"$1\" = \"--version\" ] || exit 2\nprintf '12.14.0\\n'\n",
     );
-    expect(digest).toMatch(/^[0-9a-f]{64}$/u);
+    try {
+      await mkdir(join(toolchainNodeModulesPath, "pnpm"), { recursive: true });
+      await writeFile(executablePath, executable);
+      await chmod(executablePath, 0o700);
+      await assertPinnedPnpmExecutable(
+        executablePath,
+        toolchainNodeModulesPath,
+        createHash("sha256").update(executable).digest("hex"),
+        "12.14.0",
+      );
+      await expect(
+        assertPinnedPnpmExecutable(
+          executablePath,
+          toolchainNodeModulesPath,
+          createHash("sha256").update(executable).digest("hex"),
+          "13.0.0",
+        ),
+      ).rejects.toThrow("Native pnpm executable does not match the reviewed pin.");
+    } finally {
+      await rm(temporaryRoot, { recursive: true, force: true });
+    }
   });
 
-  it("verifies the installed pinned pnpm executable at the source-pin boundary", async () => {
-    const toolchainNodeModulesPath = "/workspace/slowlane-toolchain/node_modules";
-    await assertPinnedPnpmExecutable(
-      join(toolchainNodeModulesPath, "pnpm/pnpm"),
-      toolchainNodeModulesPath,
-      "5e9119e6f4f18dace3795169e9b3672231ab3662505862dc3026571303a8ef32",
-      "12.14.0",
-    );
-  });
+  describe.skipIf(!offlineToolchainBenchmarksEnabled)(
+    "root-approved offline toolchain benchmarks",
+    () => {
+      it("hashes the full installed resolution trees within the native preflight budget", () => {
+        const repositoryRoot = resolve(process.cwd(), "../..");
+        const digest = hashInstalledResolutionTrees(
+          repositoryRoot,
+          "/workspace/slowlane-toolchain/node_modules",
+          Date.now() + 25_000,
+        );
+        expect(digest).toMatch(/^[0-9a-f]{64}$/u);
+      });
+
+      it("verifies the actual installed pinned pnpm executable at the source-pin boundary", async () => {
+        const toolchainNodeModulesPath = "/workspace/slowlane-toolchain/node_modules";
+        await assertPinnedPnpmExecutable(
+          join(toolchainNodeModulesPath, "pnpm/pnpm"),
+          toolchainNodeModulesPath,
+          "5e9119e6f4f18dace3795169e9b3672231ab3662505862dc3026571303a8ef32",
+          "12.14.0",
+        );
+      });
+    },
+  );
 
   it("accepts only the pinned password-free local test database URL", () => {
     expect(() =>
