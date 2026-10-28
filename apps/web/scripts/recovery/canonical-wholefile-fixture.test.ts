@@ -648,9 +648,20 @@ describe("whole-file bounded fixture controls", () => {
     );
     expect(delayedShutdown.timedOut).toBe(true);
     expect(delayedShutdown.acknowledgedAtDeadline).toBe(false);
+    expect(delayedShutdown.retryRejectedBeforeLateSettlement).toBe(true);
+    expect(delayedShutdown.lateRetryRejected).toBe(true);
     expect(delayedShutdown.acknowledgedAfterLateSettlement).toBe(false);
     expect(delayedShutdown.shutdownCalls).toBe(1);
     expect(delayedShutdown.shutdownTimeoutSeconds).toBeLessThan(0.5);
+
+    const controllerWindow = await runWholefileAcquisitionPureControl(
+      "valid-controller-window-after-acquisition-cleanup",
+    );
+    expect(controllerWindow.acquisitionDeadlinePassed).toBe(true);
+    expect(controllerWindow.discardAcknowledged).toBe(true);
+    expect(controllerWindow.shutdownCalls).toBe(1);
+    expect(controllerWindow.withinOriginalControllerWindow).toBe(true);
+    expect(controllerWindow.shutdownTimeoutSeconds).toBeLessThan(0.5);
 
     const lateReservation = await runWholefileAcquisitionPureControl(
       "acquisition-timeout-late-reservation",

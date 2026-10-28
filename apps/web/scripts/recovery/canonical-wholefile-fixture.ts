@@ -2072,6 +2072,7 @@ class WholefileController {
   private busy = false;
   private current: CancelableQuery | null = null;
   private discardPromise: Promise<void> | null = null;
+  private discardDeadlineAt: number | null = null;
   private discarded = false;
   private state:
     | "idle"
@@ -2408,7 +2409,10 @@ class WholefileController {
     allowPendingOperation = false,
   ): Promise<void> {
     if (this.discardPromise) {
-      await this.discardPromise;
+      if (this.discardAcknowledged) return;
+      await this.awaitDiscardAcknowledgement(
+        this.discardDeadlineAt ?? deadlineAt,
+      );
       return;
     }
     if (this.discarded) return;
@@ -2422,6 +2426,7 @@ class WholefileController {
     if (remaining <= 0)
       fail("shared cleanup deadline expired before session disposal");
     this.discarded = true;
+    this.discardDeadlineAt = effectiveDeadlineAt;
     this.events.push({ event: "discard-attempted", at: this.clock() });
     try {
       const deadlineAware = this.session as CanonicalSession & {
@@ -2435,6 +2440,16 @@ class WholefileController {
     } catch (error) {
       this.discardPromise = Promise.reject(error);
     }
+    await this.awaitDiscardAcknowledgement(effectiveDeadlineAt);
+  }
+
+  private async awaitDiscardAcknowledgement(deadlineAt: number): Promise<void> {
+    if (!this.discardPromise) fail("reserved-session shutdown was not started");
+    const remaining = boundedIoRemaining(
+      deadlineAt,
+      this.clock,
+      "reserved-session disposal",
+    );
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
@@ -2451,6 +2466,10 @@ class WholefileController {
           );
         }),
       ]);
+      if (this.clock() >= deadlineAt)
+        fail(
+          "reserved-session shutdown acknowledgement arrived after deadline",
+        );
       this.discardAcknowledged = true;
       this.state = "discarded";
       this.events.push({ event: "discard-acknowledged", at: this.clock() });
@@ -3260,10 +3279,7 @@ async function acquireWholefileReservedSession(input: {
   let endPromise: Promise<void> | null = null;
   const endOnce = (deadlineAt?: number): Promise<void> => {
     if (endPromise) return endPromise;
-    const closeDeadlineAt = Math.min(
-      deadlineAt ?? input.cleanupDeadlineAt,
-      input.cleanupDeadlineAt,
-    );
+    const closeDeadlineAt = deadlineAt ?? input.cleanupDeadlineAt;
     try {
       const remaining = boundedIoRemaining(
         closeDeadlineAt,
@@ -3399,17 +3415,21 @@ export async function runWholefileAcquisitionPureControl(
   control:
     | "partly-consumed-cleanup"
     | "delayed-shutdown-ack"
+    | "valid-controller-window-after-acquisition-cleanup"
     | "acquisition-timeout-late-reservation"
     | "acquisition-timeout-delayed-shutdown",
 ): Promise<Record<string, unknown>> {
   const start = performance.now();
   const wallStart = Date.now();
   const cleanupMs =
-    control === "partly-consumed-cleanup" || control === "delayed-shutdown-ack"
-      ? 1_500
-      : control === "acquisition-timeout-delayed-shutdown"
-        ? 120
-        : 300;
+    control === "valid-controller-window-after-acquisition-cleanup"
+      ? 25
+      : control === "partly-consumed-cleanup" ||
+          control === "delayed-shutdown-ack"
+        ? 1_500
+        : control === "acquisition-timeout-delayed-shutdown"
+          ? 120
+          : 300;
   const connectMs = control.startsWith("acquisition-timeout") ? 25 : 1_000;
   const cleanupExpiresAt = new Date(wallStart + cleanupMs).toISOString();
   const cleanupDeadlineAt = Math.min(
@@ -3505,6 +3525,39 @@ export async function runWholefileAcquisitionPureControl(
     };
   }
 
+  if (control === "valid-controller-window-after-acquisition-cleanup") {
+    if (!session) fail("synthetic reserved session was not acquired");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const acquisitionDeadlinePassed = performance.now() >= cleanupDeadlineAt;
+    const controllerCleanupMs = 1_500;
+    const controllerGrant = {
+      phase: "rollback-observation",
+      budgets: { cleanupMs: controllerCleanupMs },
+      cleanupExpiresAt: new Date(
+        Date.now() + controllerCleanupMs,
+      ).toISOString(),
+    } as unknown as WholefileGrant;
+    const controller = new WholefileController(
+      session,
+      controllerGrant,
+      () => performance.now(),
+      () => Date.now(),
+      performance.now() + 1_000,
+    );
+    const effectiveDeadlineAt =
+      controller.startCleanupWindow() - WHOLEFILE_CLEANUP_TERMINAL_RESERVE_MS;
+    const remainingControllerCleanup = effectiveDeadlineAt - performance.now();
+    await controller.discard();
+    return {
+      acquisitionDeadlinePassed,
+      discardAcknowledged: controller.discardAcknowledged,
+      shutdownCalls,
+      shutdownTimeoutSeconds: shutdownTimeouts[0] ?? null,
+      withinOriginalControllerWindow:
+        (shutdownTimeouts[0] ?? Infinity) * 1_000 <= remainingControllerCleanup,
+    };
+  }
+
   if (control === "delayed-shutdown-ack") {
     if (!session) fail("synthetic reserved session was not acquired");
     const grant = {
@@ -3526,11 +3579,24 @@ export async function runWholefileAcquisitionPureControl(
       timedOut = true;
     }
     const acknowledgedAtDeadline = controller.discardAcknowledged;
+    let retryRejectedBeforeLateSettlement = false;
+    try {
+      await controller.discard();
+    } catch {
+      retryRejectedBeforeLateSettlement = true;
+    }
     resolveShutdown?.();
-    await controller.discard();
+    let lateRetryRejected = false;
+    try {
+      await controller.discard();
+    } catch {
+      lateRetryRejected = true;
+    }
     return {
       timedOut,
       acknowledgedAtDeadline,
+      retryRejectedBeforeLateSettlement,
+      lateRetryRejected,
       acknowledgedAfterLateSettlement: controller.discardAcknowledged,
       shutdownCalls,
       shutdownTimeoutSeconds: shutdownTimeouts[0] ?? null,
