@@ -2788,7 +2788,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (workspace_id,order_id,kind,operation_id,generation,provider_namespace,
              request_hash,dispatch_status)
           values(${workspaceId}::uuid,${orderId}::uuid,'submit',
-            ${ambiguousSupplierId}::uuid,1,'supplier','ambiguous-supplier','confirmed')
+            ${ambiguousSupplierId}::uuid,2,'supplier','ambiguous-supplier','confirmed')
         `,
         async () =>
           observerDb`delete from provisioning_operations where operation_id=${ambiguousSupplierId}::uuid`,
