@@ -664,8 +664,9 @@ function parseAuthority(urlValue: string | undefined = rawUrl, encodedAuthority:
     throw new Error("Native Creative C2 complete source/dependency preflight exceeded its 22-second cap.");
   if (sha256(readFileSync(PLAN_PATH)) !== grant.source.planSha256 || grant.source.planSha256 !== "b195b20ba9c856d87c20a6f2a1236d28d98b11787addb3815c29d19a577e7c23")
     throw new Error("Native Creative C2 acceptance plan bytes changed from the reviewed authority.");
-  if (realpathSync(process.execPath) !== grant.source.node.realpath || sha256(readFileSync(process.execPath)) !== grant.source.node.sha256
-    || process.execPath !== grant.source.node.path || process.execPath !== NODE_PATH || process.versions.node !== grant.source.node.version || grant.source.node.version !== "24.22.1")
+  if (grant.source.node.path !== NODE_PATH || realpathSync(NODE_PATH) !== grant.source.node.realpath
+    || realpathSync(process.execPath) !== grant.source.node.realpath || sha256(readFileSync(grant.source.node.realpath)) !== grant.source.node.sha256
+    || process.versions.node !== grant.source.node.version || grant.source.node.version !== "24.22.1")
     throw new Error("Native Creative C2 Node executable differs from the independently issued grant.");
   if (grant.source.pnpm.path !== PNPM_PATH || realpathSync(grant.source.pnpm.path) !== grant.source.pnpm.realpath
     || sha256(readFileSync(grant.source.pnpm.realpath)) !== grant.source.pnpm.sha256 || grant.source.pnpm.version !== "12.14.0"
@@ -1116,7 +1117,7 @@ committedCheckoutTest("verifies complete local source, dependency, and tool pins
       lockSha256: sha256(readFileSync(join(REPO_ROOT, "pnpm-lock.yaml"))),
       packageManifestSha256: hashPackageManifestSet(),
       resolvedDependencyRoots: roots.map((path) => ({ path, sha256: hashReferentTree(path) })),
-      node: { path: process.execPath, realpath: realpathSync(process.execPath), sha256: sha256(readFileSync(process.execPath)), version: process.versions.node },
+      node: { path: NODE_PATH, realpath: realpathSync(NODE_PATH), sha256: sha256(readFileSync(realpathSync(NODE_PATH))), version: process.versions.node },
       pnpm: { path: PNPM_PATH, realpath: realpathSync(PNPM_PATH), sha256: sha256(readFileSync(PNPM_PATH)), version: "12.14.0" },
     },
     target: { database: DATABASE_NAME, oid: "12345", role: "slowlane_test", owner: "slowlane_test", currentUser: "slowlane_test", sessionUser: "slowlane_test",
