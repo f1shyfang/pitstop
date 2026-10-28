@@ -791,6 +791,14 @@ async function seedWorkspace(): Promise<Fixture> {
   return fixture;
 }
 
+function fixtureSqlParameter(value: Date): string;
+function fixtureSqlParameter<T>(value: T): T;
+function fixtureSqlParameter(value: unknown): unknown {
+  // Match the production creativeSqlStatement bridge: native fixture SQL keeps the
+  // same ISO text that postgres-js's timestamp serializer would emit for a Date.
+  return value instanceof Date ? value.toISOString() : value;
+}
+
 async function seedMedia(fixture: Fixture, input: {
   id?: string; workspaceId?: string; actorId?: string; status?: string; uploadState?: string; quotaState?: string;
   multipartState?: string; expiresInMs?: number; updatedAt?: Date; objectKey?: string; recoveryFence?: string;
@@ -808,7 +816,7 @@ async function seedMedia(fixture: Fixture, input: {
     input.status ?? "staging", input.uploadState ?? "initializing", input.quotaState ?? "reserved", input.multipartState ?? "uploading",
     input.storageVersion ?? null, input.byteSize ?? null, input.byteSize == null ? null : "image/png",
     input.byteSize == null ? null : "a".repeat(64), input.recoveryFence ?? "0", input.leaseToken ?? null,
-    input.leaseInMs ?? 100_000, input.updatedAt ?? new Date(),
+    input.leaseInMs ?? 100_000, fixtureSqlParameter(input.updatedAt ?? new Date()),
   ]);
   return result[0] as Record<string, unknown>;
 }
@@ -1341,6 +1349,16 @@ it("keeps generated postgres application names exact within PostgreSQL's 63-byte
   expect(ownedApplicationName("cleanup-control", "fedcba98-7654-3210-fedc-ba9876543210")).not.toBe(cleanupControl);
   expect(() => ownedApplicationName("identity-claimant-overlong", "01234567-89ab-cdef-0123-456789abcdef"))
     .toThrow(/63-byte limit/);
+});
+
+it("serializes fixture Date parameters exactly as the installed postgres-js timestamp serializer", async () => {
+  const packageRoot = installedPackageRoot(runtimeRequire, "postgres");
+  const { types } = await import(pathToFileURL(join(packageRoot, "src/types.js")).href) as {
+    types: { date: { serialize(value: Date): string } };
+  };
+  const timestamp = new Date("2026-10-28T13:20:30.123Z");
+  expect(fixtureSqlParameter(timestamp)).toBe(types.date.serialize(timestamp));
+  expect(fixtureSqlParameter("an existing text bind")).toBe("an existing text bind");
 });
 
 benchmarkCase("verifies complete local source, dependency, and tool pins without opening a socket", () => {
