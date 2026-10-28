@@ -1,0 +1,49 @@
+{
+  "scope": "bounded-local-native-actor-provisioning",
+  "status": "independently-reviewed-native-pass-integrated-test-only",
+  "sourceCommit": "7c5896b8f2c8c4bd091901da9e719bb24c8ab3dd",
+  "fixtureSha256": "770ea20114cb2c7425f8d48a2a02cefda8ef83afe42d60bdb33e3b4bdd87887d",
+  "integrationCommit": "8dc8340",
+  "independentReview": "/root/projection_final_independent_review: SOURCEPASS and RECEIPTPASS",
+  "results": {
+    "offline": 12,
+    "native": 6,
+    "skipped": 0,
+    "exitCode": 0,
+    "vitestSeconds": 9.61,
+    "processMs": 10006
+  },
+  "target": {
+    "positiveOid": 411168,
+    "retainedRelations": 35,
+    "remainingFixtureFunctions": 0,
+    "remainingFixtureTriggers": 0,
+    "otherSessions": 0
+  },
+  "rawLogSha256": "50fd5ad6e8836a1b1ab98e8ab5ec3dbebe7e6df8dbd3450af147a489c0a0c9bf",
+  "privateArtifactSha256": {
+    "root4-independent-coverage-7c.json": "3ea3118ae31328306aed90b6a29491ae56b607a9e41ecbe25881781cc2d18575",
+    "root3-created-target.json": "5a2f88f32ae573a978f16d263090316d724ce5c5de7c57351cebc195b0eb8ad9",
+    "root3-fresh-baseline.json": "ce0e963394873ebf10bf6d01ce2338d7fdaabf4ba53c3bc1df8cf01cecc85f66",
+    "root3-native-authority.json": "f6d6776319ff74fd3e0d5a8eb62d713d59ee9ceca77662a92a7deb7d53939858",
+    "root3-process-result.json": "ce44248789499f47b06f8504ec5a9894a842a1b613d2fe779dfef2010b688bbd",
+    "root3-authority-revoked.json": "10abeb6885bd14a7029c6dbcfa670a6d2987107727f23f7974cecf79e58c8c4b",
+    "root3-success-postinspection.json": "d324fd9bf5cf3a1c06b49d55636414845a3e8b354b4f1862fa542a1390601a46",
+    "root3-preserved-root2-target.json": "753fd1bf99e9f0021f0202c30deddcb1cc0cdd673d5c502bea1ab85e7439864a"
+  },
+  "heldAttempts": [
+    {
+      "positiveOid": 411164,
+      "status": "preflight-HOLD-empty-preserved"
+    },
+    {
+      "positiveOid": 411165,
+      "status": "preflight-HOLD-empty-preserved"
+    }
+  ],
+  "limits": [
+    "Clerk mocked and external egress guarded",
+    "No real Clerk or whole-domain acceptance",
+    "No production code or schema change"
+  ]
+}
