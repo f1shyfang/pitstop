@@ -426,16 +426,32 @@ async function captureOwnedBackend(sqlClient: ReturnType<typeof postgres>, ident
   const record = ownedClients.find((entry) => entry.client === sqlClient);
   if (!record) throw new Error("Cannot register a backend for an unowned postgres client.");
   const backend = backendIdentityFromRow(identity);
-  if (!Number.isInteger(backend.pid) || backend.pid <= 0 || !backend.backendStart || backend.database !== DATABASE_NAME
-    || backend.role !== "slowlane_test" || backend.applicationName !== record.applicationName
-    || (authority && backend.datid !== Number(authority.target.oid)))
-    throw new Error("Native client backend identity did not match its registered exact target.");
+  const mismatches = [
+    ...(backend.database !== DATABASE_NAME ? ["database"] : []),
+    ...(backend.role !== "slowlane_test" ? ["role"] : []),
+    ...(backend.applicationName !== record.applicationName ? ["application_name"] : []),
+    ...(authority && backend.datid !== Number(authority.target.oid) ? ["database_oid"] : []),
+  ];
+  if (mismatches.length)
+    throw new Error(`Native client backend identity did not match its registered exact target (${mismatches.join(", ")}).`);
   if (!record.backends.some((existing) => existing.pid === backend.pid && existing.backendStart === backend.backendStart)) record.backends.push(backend);
   return backend;
 }
 
+function ownedApplicationName(kind: string, id = randomUUID()) {
+  if (!/^[a-z0-9-]+$/.test(kind) || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))
+    throw new Error("Owned postgres application name requires a lowercase kind and UUID identity.");
+  const prefix = `creative-c2-${kind}-`;
+  const suffix = id.replaceAll("-", "");
+  if (prefix.length + suffix.length > 63)
+    throw new Error("Owned postgres application name exceeds PostgreSQL's exact 63-byte limit.");
+  return `${prefix}${suffix}`;
+}
+
 async function openOwnedClient(kind: string, options: Parameters<typeof postgres>[1] = {}) {
-  const owned = ownPostgres(rawUrl!, `creative-c2-${kind}-${randomUUID()}`, options);
+  // PostgreSQL silently truncates application_name at 63 bytes. Keep the whole UUID
+  // while ensuring every registered name is exactly the value pg_stat_activity reports.
+  const owned = ownPostgres(rawUrl!, ownedApplicationName(kind), options);
   const [identity] = await owned.unsafe(`SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name
     FROM pg_stat_activity WHERE pid=pg_backend_pid()`);
   await captureOwnedBackend(owned, identity);
@@ -1312,6 +1328,19 @@ it("validates the six-field setup backend identity projection independently", ()
   expect(backendIdentityFromRow(row)).toEqual({ pid: 81, backendStart: row.backend_start, datid: 91, database: DATABASE_NAME,
     role: "slowlane_test", applicationName: "creative-c2-shape-control" });
   expect(() => backendIdentityFromRow({ ...row, backend_start: new Date(row.backend_start) })).toThrow(/six exact backend fields/);
+});
+
+it("keeps generated postgres application names exact within PostgreSQL's 63-byte field", () => {
+  const suffix = "0123456789abcdef0123456789abcdef";
+  const cleanupControl = ownedApplicationName("cleanup-control", "01234567-89ab-cdef-0123-456789abcdef");
+  const identityClaimant = ownedApplicationName("identity-claimant", "01234567-89ab-cdef-0123-456789abcdef");
+  expect(cleanupControl).toBe(`creative-c2-cleanup-control-${suffix}`);
+  expect(identityClaimant).toBe(`creative-c2-identity-claimant-${suffix}`);
+  expect(cleanupControl).toHaveLength(60);
+  expect(identityClaimant).toHaveLength(62);
+  expect(ownedApplicationName("cleanup-control", "fedcba98-7654-3210-fedc-ba9876543210")).not.toBe(cleanupControl);
+  expect(() => ownedApplicationName("identity-claimant-overlong", "01234567-89ab-cdef-0123-456789abcdef"))
+    .toThrow(/63-byte limit/);
 });
 
 benchmarkCase("verifies complete local source, dependency, and tool pins without opening a socket", () => {
