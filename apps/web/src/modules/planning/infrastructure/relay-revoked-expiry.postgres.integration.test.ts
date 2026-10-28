@@ -2642,9 +2642,15 @@ describe.skipIf(!nativeAuthorizationPresent)(
                WHERE id=${pendingNoopId} AND workspace_id=${fixture.workspaceId}`,
           ).resolves.toEqual([pendingNoopBefore]);
           const transferredOwnerMember = await observerClient<
-            { state: string; safe_evidence: string; settlement_state: string }[]
+            {
+              state: string;
+              error_code: string;
+              phase: string;
+              safe_evidence: string;
+              settlement_state: string;
+            }[]
           >`
-            SELECT r.state,a.safe_evidence,a.settlement_state
+            SELECT r.state,r.error_code,a.phase,a.safe_evidence,a.settlement_state
               FROM planning_requests r JOIN planning_request_attempts a
                 ON a.workspace_id=r.workspace_id AND a.request_id=r.id
              WHERE r.id=${transferredOwnerMemberPositive.requestId}
@@ -2652,10 +2658,18 @@ describe.skipIf(!nativeAuthorizationPresent)(
           expect(transferredOwnerMember).toEqual([
             {
               state: "failed",
+              error_code: "PROVIDER_FAILED",
+              phase: "confirmed_no_execution",
               safe_evidence: "LEASE_EXPIRED_RECOVERY",
-              settlement_state: "unknown",
+              settlement_state: "release_pending",
             },
           ]);
+          await expect(
+            observerClient<{ action: string; state: string }[]>`
+              SELECT action,state FROM planning_billing_settlement_outbox
+               WHERE request_id=${transferredOwnerMemberPositive.requestId}
+                 AND workspace_id=${fixture.workspaceId}`,
+          ).resolves.toEqual([{ action: "release", state: "pending" }]);
 
           const requestWaitCandidate = await seedNativeCandidate(
             observerClient,
