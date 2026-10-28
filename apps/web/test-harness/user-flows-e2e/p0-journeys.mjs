@@ -11,7 +11,7 @@ const OUTPUT_DIR = process.env.SLOWLANE_USER_FLOWS_OUTPUT_DIR;
 const WHOLE_RUN_MS = 8 * 60_000;
 const FLOW_MS = 45_000;
 const SUBJECT_COOKIE = "sl_user_flows_subject";
-const EXPECTED_EMAIL = (subject) => `user_e2e_${subject}@slowlane-e2e.invalid`;
+const EXPECTED_EMAIL = (subject) => `${subject}@slowlane-e2e.invalid`;
 const startedAt = Date.now();
 const records = [];
 const activeContexts = new Set();
@@ -31,10 +31,48 @@ const artifacts = {
   apiStatuses: [],
   pageErrors: 0,
   blockedExternalRequests: 0,
+  shutdown: [],
 };
 
 class FlowBlocked extends Error {}
 class FlowFailure extends Error {}
+
+async function boundedShutdown(kind, action) {
+  const remaining = Math.max(1, WHOLE_RUN_MS - (Date.now() - startedAt));
+  const original = Promise.resolve().then(action);
+  let timer;
+  const outcome = await Promise.race([
+    original.then(() => "settled", () => "rejected"),
+    new Promise((resolve) => { timer = setTimeout(() => resolve("timeout"), remaining); }),
+  ]);
+  clearTimeout(timer);
+  artifacts.shutdown.push({ kind, outcome });
+  original.catch(() => {});
+  return outcome === "settled";
+}
+
+async function closeContext(context) {
+  const closed = await boundedShutdown("browser-context", () => context.close());
+  if (closed) activeContexts.delete(context);
+  return closed;
+}
+
+async function launchBrowserBounded() {
+  const remaining = WHOLE_RUN_MS - (Date.now() - startedAt);
+  if (remaining <= 0) throw new FlowBlocked("The eight-minute whole-run deadline elapsed before Chromium launch.");
+  const launch = chromium.launch({ headless: true, executablePath: "/usr/bin/chromium", args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  let timer;
+  let timedOut = false;
+  launch.then((browser) => {
+    if (timedOut) void boundedShutdown("late-browser-launch", () => browser.close());
+  }).catch(() => {});
+  try {
+    return await Promise.race([
+      launch,
+      new Promise((_, reject) => { timer = setTimeout(() => { timedOut = true; reject(new FlowBlocked("Chromium launch exceeded the eight-minute whole-run deadline.")); }, remaining); }),
+    ]);
+  } finally { clearTimeout(timer); }
+}
 
 function safePath(url) {
   try {
@@ -68,7 +106,9 @@ async function apiGet(page, path) {
   artifacts.apiStatuses.push({ method: "GET", path: safePath(path), status: result.status });
   if (result.status < 200 || result.status >= 300)
     throw new FlowFailure(`GET ${safePath(path)} returned HTTP ${result.status}.`);
-  return result.body;
+  if (!result.body || typeof result.body !== "object" || !Object.hasOwn(result.body, "data"))
+    throw new FlowFailure(`GET ${safePath(path)} did not return the standard API data envelope.`);
+  return result.body.data;
 }
 
 function check(condition, message) {
@@ -121,7 +161,7 @@ async function newSubjectPage(browser, subject) {
     name: SUBJECT_COOKIE,
     value: subject,
     url: ORIGIN,
-    httpOnly: true,
+    httpOnly: false,
     sameSite: "Lax",
   }]);
   const page = await context.newPage();
@@ -143,7 +183,8 @@ async function ready(page, expectedSubject) {
   const me = await apiGet(page, "/api/identity/me");
   const actor = me?.actor ?? me?.user ?? null;
   check(actor && typeof actor.id === "string", `Synthetic ${expectedSubject} session has no API actor.`);
-  artifacts.identities[expectedSubject] = { userId: actor.id, email: actor.email ?? EXPECTED_EMAIL(expectedSubject) };
+  check(actor.email === EXPECTED_EMAIL(expectedSubject), `Synthetic ${expectedSubject} API actor email did not match its configured E2E subject.`);
+  artifacts.identities[expectedSubject] = { userId: actor.id, email: actor.email };
   return actor;
 }
 
@@ -165,7 +206,7 @@ async function flow(name, run) {
     if (error instanceof FlowBlocked && /Flow exceeded|deadline/.test(error.message))
       haltAfterBoundedTimeout = true;
     if (error instanceof FlowBlocked && /Flow exceeded|deadline/.test(error.message))
-      await Promise.allSettled([...activeContexts].map((context) => context.close()));
+      await Promise.all([...activeContexts].map((context) => closeContext(context)));
   } finally {
     clearTimeout(timer);
     record.finishedAt = new Date().toISOString();
@@ -271,25 +312,25 @@ async function identityFlow(browser) {
     await page.getByRole("heading", { name: "Sign in to continue" }).waitFor({ state: "visible", timeout: 8_000 });
     await expectStatus(page, "/api/identity/me", 401);
   } finally {
-    activeContexts.delete(context);
-    await context.close();
+    await closeContext(context);
   }
 }
 
 async function anonymousControls(browser) {
   for (const mode of ["missing", "unknown"]) {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
-    if (mode === "unknown") await context.addCookies([{ name: SUBJECT_COOKIE, value: "unknown", url: ORIGIN, httpOnly: true, sameSite: "Lax" }]);
-    const page = await context.newPage();
-    await contextRecorder(context, page);
-    try {
-      await page.goto(`${ORIGIN}/home`, { waitUntil: "domcontentloaded", timeout: 12_000 });
-      await page.getByRole("heading", { name: "Sign in to continue" }).waitFor({ state: "visible", timeout: 12_000 });
-      await expectStatus(page, "/api/identity/me", 401);
-      records.push({ name: `anonymous-${mode}-is-logged-out`, status: "passed", evidence: { api: "/api/identity/me", expectedStatus: 401 } });
-    } catch {
-      records.push({ name: `anonymous-${mode}-is-logged-out`, status: "blocked", reason: "The local test adapter did not present an unauthenticated UI/API state." });
-    } finally { await context.close(); }
+    await flow(`anonymous-${mode}-is-logged-out`, async (record) => {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      activeContexts.add(context);
+      if (mode === "unknown") await context.addCookies([{ name: SUBJECT_COOKIE, value: "unknown", url: ORIGIN, httpOnly: false, sameSite: "Lax" }]);
+      const page = await context.newPage();
+      await contextRecorder(context, page);
+      try {
+        await page.goto(`${ORIGIN}/home`, { waitUntil: "domcontentloaded", timeout: 12_000 });
+        await page.getByRole("heading", { name: "Sign in to continue" }).waitFor({ state: "visible", timeout: 12_000 });
+        await expectStatus(page, "/api/identity/me", 401);
+        record.evidence = { api: "/api/identity/me", expectedStatus: 401 };
+      } finally { await closeContext(context); }
+    });
   }
 }
 
@@ -337,7 +378,15 @@ async function brandFlow(browser, workspace) {
     profile = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.id)}/profile`);
     const rule = (profile.rules ?? []).find((item) => item.text === ruleText);
     check(rule?.id, "Brand rule was not persisted by the API.");
+    const ruleDeletePath = `/api/brand/${encodeURIComponent(workspace.id)}/rules/${encodeURIComponent(rule.id)}`;
+    const ruleDeleteResponse = page.waitForResponse((response) =>
+      safePath(response.url()) === safePath(ruleDeletePath) && response.request().method() === "DELETE",
+      { timeout: 12_000 },
+    );
     await page.getByRole("button", { name: `Remove Do: ${ruleText}` }).click();
+    const deletedRuleResponse = await ruleDeleteResponse;
+    check(deletedRuleResponse.status() >= 200 && deletedRuleResponse.status() < 300, "Brand rule DELETE did not succeed.");
+    await page.locator(".info-row").filter({ hasText: ruleText }).waitFor({ state: "detached", timeout: 8_000 });
     const noRule = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.id)}/profile`);
     check(!(noRule.rules ?? []).some((item) => item.id === rule.id), "Brand rule removal did not persist.");
 
@@ -378,10 +427,8 @@ async function brandFlow(browser, workspace) {
     const current = records.findLast((item) => item.name === "Brand profile, rules, products and revision conflicts");
     if (current) current.evidence = { primaryWorkspaceId: workspace.id, isolationWorkspaceId: workspace.isolationId, productId: product.id, profileRevision: finalProfile.revision, productPreservedForP1: true, beforeName };
   } finally {
-    activeContexts.delete(context);
-    if (staleContext) activeContexts.delete(staleContext.context);
-    await staleContext?.context.close();
-    await context.close();
+    if (staleContext) await closeContext(staleContext.context);
+    await closeContext(context);
   }
 }
 
@@ -417,11 +464,24 @@ async function creativeFlow(browser, workspace) {
     await page.getByRole("button", { name: "New script revision" }).click();
     const revisionText = `Revised offline script ${Date.now()}`;
     await page.getByRole("textbox", { name: "New script revision" }).fill(revisionText);
+    const scriptCollectionPath = `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/creatives/${encodeURIComponent(creative.id)}/scripts`;
+    const scriptPostResponse = page.waitForResponse((response) =>
+      safePath(response.url()) === safePath(scriptCollectionPath) && response.request().method() === "POST",
+      { timeout: 12_000 },
+    );
     await page.getByRole("button", { name: "Save new revision" }).click();
+    const scriptResponse = await scriptPostResponse;
+    check(scriptResponse.status() === 201, "Creative script revision POST did not return 201.");
+    const scriptResult = await scriptResponse.json();
+    const savedScript = scriptResult?.data?.script;
+    check(typeof savedScript?.id === "string" && savedScript.body === revisionText, "Creative script POST response did not contain the saved revision.");
+    const savedScriptReadback = await apiGet(page, `${scriptCollectionPath}/${encodeURIComponent(savedScript.id)}`);
+    check(savedScriptReadback.script?.id === savedScript.id && savedScriptReadback.script.body === revisionText && savedScriptReadback.script.revision === savedScript.revision,
+      "Creative script revision did not persist through its exact-script GET.");
+    const afterScriptCreative = await apiGet(page, `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/creatives/${encodeURIComponent(creative.id)}`);
+    check(afterScriptCreative.creative?.version === details.creative.version + 1,
+      "Script append did not advance the Creative version exactly once.");
     await page.getByText(/Version \d+ ·/).waitFor({ state: "visible", timeout: 8_000 });
-    const updatedVariants = await apiGet(page, `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/creatives/${encodeURIComponent(creative.id)}/variants`);
-    const revisedVariant = (updatedVariants.variants ?? []).find((variant) => variant.script?.body === revisionText);
-    check(revisedVariant?.script?.revision > 1, "Creative script revision did not persist.");
     await page.getByRole("button", { name: /Close/ }).first().click();
 
     await page.goto(`${ORIGIN}/studio/influencers`, { waitUntil: "domcontentloaded" });
@@ -448,9 +508,9 @@ async function creativeFlow(browser, workspace) {
     artifacts.creativeDrafts.push({ workspaceId: workspace.id, id: creative.id, title, variantIds: variants.variants.map((variant) => variant.id), generationRequested: false });
     artifacts.personas.push({ workspaceId: workspace.id, id: persona.id, name: persona.name, trainingRequested: false, baseMediaAttached: false });
     const current = records.findLast((item) => item.name === "Creative offline draft, script revision, persona and library persistence");
-    if (current) current.evidence = { workspaceId: workspace.id, creativeId: creative.id, scriptId: revisedVariant.script.id, scriptRevision: revisedVariant.script.revision, personaId: persona.id, generationCapabilityUnavailable: noGeneration };
+    if (current) current.evidence = { workspaceId: workspace.id, creativeId: creative.id, creativeVersionAfterScript: afterScriptCreative.creative.version, scriptId: savedScript.id, scriptRevision: savedScript.revision, personaId: persona.id, generationCapabilityUnavailable: noGeneration };
     if (current) current.note = "Persona create/read are covered; source UI has no update/delete control. No training action or base image is fabricated.";
-  } finally { activeContexts.delete(context); await context.close(); }
+  } finally { await closeContext(context); }
 }
 
 async function outsiderFlow(browser, workspace) {
@@ -459,7 +519,7 @@ async function outsiderFlow(browser, workspace) {
     await ready(page, "outsider");
     await expectStatus(page, `/api/identity/workspaces/${encodeURIComponent(workspace.id)}`, 404);
     records.push({ name: "outsider cannot read owner workspace", status: "passed", evidence: { workspaceId: workspace.id, status: 404 } });
-  } finally { activeContexts.delete(context); await context.close(); }
+  } finally { await closeContext(context); }
 }
 
 async function writeReport() {
@@ -476,12 +536,12 @@ async function writeReport() {
 
 async function main() {
   assertRuntime();
-  const browser = await chromium.launch({ headless: true, executablePath: "/usr/bin/chromium", args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  const browser = await launchBrowserBounded();
   let primaryWorkspace;
   let isolationWorkspace;
   try {
     await anonymousControls(browser);
-    const identityResult = await flow("Identity bootstrap, workspace selection, preferences and invitation revoke", async (record) => {
+    const identityResult = haltAfterBoundedTimeout ? { status: "blocked" } : await flow("Identity bootstrap, workspace selection, preferences and invitation revoke", async (record) => {
       await identityFlow(browser);
       const ws = artifacts.workspaces;
       check(ws.length >= 2, "Identity flow did not create both workspaces through the UI.");
@@ -496,11 +556,14 @@ async function main() {
         record.evidence = records.findLast((item) => item.name === "Brand profile, rules, products and revision conflicts")?.evidence ?? {};
       });
       if (brandResult.status === "failed") artifacts.results.push({ name: "P1 brand product prerequisite", status: "blocked", reason: "No active P0 product was confirmed for the selected workspace." });
-      await flow("Creative offline draft, script revision, persona and library persistence", async (record) => {
-        await creativeFlow(browser, primaryWorkspace);
-        record.evidence = records.findLast((item) => item.name === "Creative offline draft, script revision, persona and library persistence")?.evidence ?? {};
-      });
-      await flow("Outsider workspace isolation", async () => outsiderFlow(browser, primaryWorkspace));
+      if (!haltAfterBoundedTimeout) {
+        await flow("Creative offline draft, script revision, persona and library persistence", async (record) => {
+          await creativeFlow(browser, primaryWorkspace);
+          record.evidence = records.findLast((item) => item.name === "Creative offline draft, script revision, persona and library persistence")?.evidence ?? {};
+        });
+      }
+      if (!haltAfterBoundedTimeout)
+        await flow("Outsider workspace isolation", async () => outsiderFlow(browser, primaryWorkspace));
     }
     if (!haltAfterBoundedTimeout) {
       const memberContext = await newSubjectPage(browser, "member");
@@ -509,12 +572,13 @@ async function main() {
           await ready(memberContext.page, "member");
           throw new FlowBlocked("Invite creation/revocation is verified. Member acceptance needs a root-owned token helper for the recorded invitation; this runner does not query the database or read invitation signing keys.");
         });
-      } finally { activeContexts.delete(memberContext.context); await memberContext.context.close(); }
+      } finally { await closeContext(memberContext.context); }
       if (records.some((item) => item.name === "Member role and invitation acceptance" && item.status === "blocked"))
         records.push({ name: "active member owner-only 403", status: "blocked", reason: "No invitation token was made available through the public UI; no membership is seeded or bypassed." });
     }
   } finally {
-    await browser.close();
+    await Promise.all([...activeContexts].map((context) => closeContext(context)));
+    await boundedShutdown("browser", () => browser.close());
     await writeReport();
   }
   if (records.some((item) => item.status === "failed")) process.exitCode = 1;
