@@ -6436,8 +6436,13 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 outbox.payload->>'operationId' as payload_operation_id
               from provisioning_orders orders
               join billing_purchase_payments payment
-                on payment.order_id=orders.id and payment.workspace_id=orders.workspace_id
-              join provisioning_events event on event.id=${eventId}::uuid
+                on payment.order_id=orders.id
+                -- billing_purchase_payments.workspace_id is text in 0010_billing.sql.
+                and payment.workspace_id=orders.workspace_id::text
+              join provisioning_events event
+                on event.id=${eventId}::uuid
+                and event.operation_id=${supplierOperationId}::uuid
+                and event.provider_namespace='supplier'
               join provisioning_operations operation
                 on operation.operation_id=${projectionOperationId}::uuid
                 and operation.workspace_id=orders.workspace_id
@@ -6447,7 +6452,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 and outbox.workspace_id=orders.workspace_id
                 and outbox.order_id=orders.id
               where orders.id=${orderId}::uuid
+                and orders.workspace_id=${workspaceId}::uuid
                 and payment.operation_id=${paymentId}::uuid
+                and payment.workspace_id=${workspaceId}
             `;
             if (!state)
               throw new Error("Historical capture hold replay tuple disappeared");
