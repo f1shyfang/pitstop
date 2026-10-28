@@ -477,6 +477,79 @@ async function seedRunningSuggestion(
   };
 }
 
+describe("PostgresRelayJobStore revoked-expiry routing", () => {
+  it("counts closed rows once and sends only current members to legacy recovery", async () => {
+    const db = new PGlite();
+    const auditEvents: RelayAuditEvent[] = [];
+    try {
+      await applyMigration(db);
+      const connection = sqlConnection(db);
+      const candidates = [
+        { id: randomUUID(), actorId: randomUUID(), outcome: "recovered" },
+        { id: randomUUID(), actorId: randomUUID(), outcome: "member" },
+        { id: randomUUID(), actorId: randomUUID(), outcome: "stale" },
+      ] as const;
+      for (const candidate of candidates) {
+        const workspaceId = randomUUID();
+        await connection.query(
+          `INSERT INTO identity_workspaces (id) VALUES ($1)`,
+          [workspaceId],
+        );
+        await connection.query(
+          `INSERT INTO planning_requests
+             (id,workspace_id,actor_id,created_by,kind,state,input,input_hash,
+              lease_token,lease_expires_at,next_attempt_at,created_at,updated_at)
+           VALUES ($1,$2,$3,$3,'chat','running','{}'::jsonb,$4,$5,
+                   clock_timestamp()-interval '1 minute',
+                   clock_timestamp()-interval '1 minute',
+                   clock_timestamp()-interval '1 day',clock_timestamp()-interval '1 day')`,
+          [
+            candidate.id,
+            workspaceId,
+            candidate.actorId,
+            "c".repeat(64),
+            randomUUID(),
+          ],
+        );
+      }
+      const base = testDatabase(connection, auditEvents);
+      const routed: string[] = [];
+      const database: PlanningRelayDatabase = {
+        ...base,
+        async recoverRevokedExpiredExecution(candidate) {
+          const outcome =
+            candidates.find((item) => item.id === candidate.requestId)
+              ?.outcome ?? "stale";
+          routed.push(`${candidate.requestId}:${outcome}`);
+          return outcome;
+        },
+      };
+      const store = new PostgresRelayJobStore(database, async () => "allowed");
+      await expect(store.recoverExpired(3)).resolves.toBe(2);
+      expect(routed).toHaveLength(3);
+      const rows = await connection.query<{
+        id: string;
+        state: string;
+      }>(
+        `SELECT id,state FROM planning_requests WHERE id=ANY($1::uuid[]) ORDER BY id`,
+        [candidates.map((candidate) => candidate.id)],
+      );
+      expect(
+        Object.fromEntries(rows.rows.map((row) => [row.id, row.state])),
+      ).toEqual({
+        [candidates[0].id]: "running",
+        [candidates[1].id]: "failed",
+        [candidates[2].id]: "running",
+      });
+      expect(auditEvents.map((event) => event.targetRequestId)).toEqual([
+        candidates[1].id,
+      ]);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
 describe("PostgresRelayJobStore settlement outbox SQL", () => {
   it("defers only the observed revoked request and reaches the next dispatch candidate", async () => {
     const db = new PGlite();

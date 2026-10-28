@@ -118,6 +118,36 @@ describe("Planning Relay runtime gateway configuration", () => {
     await expect(selectedModel()).resolves.toBeNull();
   });
 
+  it("checks the live planning capability before opening the revoked-expiry transaction", async () => {
+    configure({});
+    process.env.INTERNAL_JOB_TOKEN =
+      "r2-purpose-only-synthetic-test-token-value";
+    process.env.INTERNAL_JOB_SCOPES = "planning.jobs.run";
+    const capability = serviceCapabilityForCli("planning.jobs.run");
+    const transaction = vi.fn();
+    dbHarness.database = { transaction };
+    const runtime = createPlanningRelayRuntime(capability);
+    process.env.INTERNAL_JOB_SCOPES = "";
+
+    await expect(
+      runtime.database.recoverRevokedExpiredExecution?.({
+        candidateClass: "expired_execution",
+        requestId: randomUUID(),
+        workspaceId: randomUUID(),
+        initiatorId: randomUUID(),
+        state: "running",
+        nextAttemptAt: new Date(),
+        attempt: 1,
+        leaseToken: randomUUID(),
+        leaseExpiresAt: new Date(),
+        cancelRequestedAt: null,
+        providerOperationId: null,
+        updatedAt: new Date(),
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("forwards a genuine user relay audit through the supplied embedded transaction", async () => {
     ensurePlanningAuditActionsRegistered();
     const database = new PGlite();

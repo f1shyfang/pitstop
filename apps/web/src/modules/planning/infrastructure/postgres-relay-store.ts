@@ -28,7 +28,7 @@ export type RelayJobCandidate = {
   updatedAt?: Date | string;
 };
 
-type ObservedRelayJobCandidate = RelayJobCandidate & {
+export type ObservedRelayJobCandidate = RelayJobCandidate & {
   candidateClass: NonNullable<RelayJobCandidate["candidateClass"]>;
   state: string;
   nextAttemptAt: Date | string;
@@ -112,6 +112,9 @@ export interface PlanningRelayDatabase {
   deferCandidateObservation?(
     candidate: ObservedRelayJobCandidate,
   ): Promise<boolean>;
+  recoverRevokedExpiredExecution?(
+    candidate: ObservedRelayJobCandidate,
+  ): Promise<"recovered" | "member" | "stale">;
   deferSettlementObservation?(
     candidate: RelaySettlementCandidate,
   ): Promise<number>;
@@ -164,6 +167,13 @@ export class PostgresRelayJobStore implements RelayJobStore {
     );
     let recoveredCount = 0;
     for (const candidate of candidates) {
+      if (this.database.recoverRevokedExpiredExecution) {
+        const outcome = await this.database.recoverRevokedExpiredExecution(
+          candidate,
+        );
+        if (outcome === "recovered") recoveredCount++;
+        if (outcome !== "member") continue;
+      }
       try {
         const recovered = await this.database.withServiceWorkspaceMutation(
           {
