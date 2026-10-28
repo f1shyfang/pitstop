@@ -3182,7 +3182,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           values(${outboxId}::uuid,${randomUUID()}::uuid,
             ${candidate.input.workspaceId}::uuid,${candidate.input.orderId}::uuid,
             'provisioning.supplier.lookup',${`delivery-writer:${suffix}:${outboxId}`},
-            ${JSON.stringify({
+            ${observerDb.json({
               operationId: candidate.supplierId,
               orderId: candidate.input.orderId,
             })}::jsonb,'pending')
@@ -3430,9 +3430,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                evidence_ref,operation_id,source_version,authentication_metadata,
                processing_status,processing_reason)
             values(${historyEventId}::uuid,'supplier',${historyEventKey},
-              ${historicalDigest},${JSON.stringify(historicalPayload)}::jsonb,
+              ${historicalDigest},${observerDb.json(historicalPayload)}::jsonb,
               ${candidate.sourceEvidenceRef},${candidate.supplierId}::uuid,'2',
-              ${JSON.stringify({ transport: "https", authentication: "supplier_api_bearer" })}::jsonb,
+              ${observerDb.json({ transport: "https", authentication: "supplier_api_bearer" })}::jsonb,
               'processed',null)
           `;
           const [historyEvent] = await observerDb<
@@ -5088,7 +5088,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         values(${collisionOutboxId}::uuid,${randomUUID()}::uuid,
           ${collisionForeign.input.workspaceId}::uuid,${collisionForeign.input.orderId}::uuid,
           'provisioning.supplier.lookup',${collisionIdempotencyKey},
-          ${JSON.stringify({ operationId: collisionForeign.supplierId, orderId: collisionForeign.input.orderId })}::jsonb,
+          ${observerDb.json({ operationId: collisionForeign.supplierId, orderId: collisionForeign.input.orderId })}::jsonb,
           'pending')
       `;
         const [collisionOutboxBeforeClaim] = await observerDb<
@@ -6475,7 +6475,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           values(${mainQuarantineOutboxId}::uuid,${randomUUID()}::uuid,
             ${workspaceId}::uuid,${orderId}::uuid,'provisioning.supplier.lookup',
             ${`delivery-verifier-main-quarantine:${mainQuarantineOutboxId}`},
-            ${JSON.stringify({ operationId: supplierOperationId, orderId })}::jsonb,
+            ${observerDb.json({ operationId: supplierOperationId, orderId })}::jsonb,
             'pending')
         `;
         const mainQuarantineJob = await runner.claimNext({
