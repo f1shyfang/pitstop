@@ -585,6 +585,50 @@ test("log writer observes both error and delayed close before settling as HOLD",
   assert.ok(Date.now() - startedAt >= 30, "error settlement must not stand in for the later close acknowledgement");
 });
 
+test("partial log setup expiry keeps a nonrejecting owner for the stdout error and close", async () => {
+  class DelayedCloseStream extends EventEmitter {
+    constructor() { super(); this.closed = false; this.destroyed = false; }
+    destroy() {
+      this.destroyed = true;
+      setTimeout(() => this.emit("error", Object.assign(new Error("late stdout error"), { code: "EIO" })), 5);
+      setTimeout(() => { this.closed = true; this.emit("close"); }, 35);
+    }
+  }
+  const repo = tempRoot("partial-setup-repo");
+  const written = writeGrant(repo, quickFixtureGrant("run-partial-log-setup-0001"));
+  const phase = launcher.readGrantFile("fixture", written.file, written.sha256, fixtureSourceConfig(repo), Date.now());
+  const privateRoot = tempRoot("partial-setup-private");
+  const timing = launcher.phaseTiming(phase, Date.now());
+  const startedMono = Number(process.hrtime.bigint()) / 1e6;
+  timing.hardDeadlineMono = startedMono + 10_000;
+  timing.hardDeadlineEpochMs = Date.now() + 10_000;
+  let expired = false;
+  const stream = new DelayedCloseStream();
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    await assert.rejects(launcher.prepareRun(phase, privateRoot, timing, {
+      wallNow: () => Date.now(),
+      monoNow: () => expired ? timing.hardDeadlineMono + 1 : Number(process.hrtime.bigint()) / 1e6,
+      createLogWriter: async (filePath) => {
+        if (path.basename(filePath) === "child.stderr.log") {
+          expired = true;
+          throw Object.assign(new Error("injected stderr setup failure after expiry"), { code: "artifact-deadline" });
+        }
+        return { path: filePath, stream, counter: { bytes: 0, truncated: false, error: null, sha256: null } };
+      },
+    }, Date.now(), process.getuid()), /injected stderr setup failure/);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  } finally {
+    process.removeListener("unhandledRejection", onUnhandled);
+  }
+  assert.equal(stream.destroyed, true);
+  assert.equal(stream.closed, true);
+  assert.equal(stream.listenerCount("error"), 0);
+  assert.deepEqual(unhandled, []);
+});
+
 test("missing PID and asynchronous spawn errors settle as bounded HOLD outcomes", async () => {
   async function runSpawnFailure(runId, pid, emitError) {
     const repo = tempRoot(runId + "-repo");

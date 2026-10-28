@@ -1325,12 +1325,13 @@ async function prepareRun(phase, privateRoot, timing, deps, now = Date.now(), ui
   }, timing, deps);
   const stdoutPath = path.join(runDirectory, "child.stdout.log");
   const stderrPath = path.join(runDirectory, "child.stderr.log");
-  const stdout = await createLogWriter(stdoutPath, timing, deps);
+  const createWriter = deps.createLogWriter || createLogWriter;
+  const stdout = await createWriter(stdoutPath, timing, deps);
   let stderr;
-  try { stderr = await createLogWriter(stderrPath, timing, deps); }
+  try { stderr = await createWriter(stderrPath, timing, deps); }
   catch (error) {
     stdout.stream.destroy();
-    const close = stdout.stream.closed ? Promise.resolve() : waitForStreamEvent(stdout.stream, "close");
+    const close = stdout.stream.closed ? Promise.resolve({ event: "close" }) : observeStreamEvent(stdout.stream, "close");
     try { await boundedPhaseIO(() => close, timing, deps, "partial launcher log setup close"); } catch { /* retain partial setup as HOLD */ }
     throw error;
   }
