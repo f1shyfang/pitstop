@@ -20,10 +20,12 @@ type TestWorkspace = {
 
 const { request, identityWorkspace } = vi.hoisted(() => {
   const state: {
-    request: ReturnType<typeof vi.fn>;
+    request: ReturnType<
+      typeof vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>
+    >;
     snapshot: TestWorkspace;
   } = {
-    request: vi.fn(),
+    request: vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>(),
     snapshot: undefined as never,
   };
   state.snapshot = {

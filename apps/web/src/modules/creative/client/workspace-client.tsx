@@ -122,7 +122,7 @@ export function useWorkspaceApi(): CreativeWorkspaceApi {
         }
         const linked = linkAbortSignals(
           scopedControllerSlot.controller.signal,
-          init?.signal,
+          init?.signal ?? undefined,
         );
         try {
           return await latestIdentity.current.request<T>(path, {
