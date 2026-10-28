@@ -3,9 +3,10 @@ import { createHash } from "node:crypto";
 import { sql as drizzleSql } from "drizzle-orm";
 import { appendAudit } from "@/lib/audit";
 import type { AppTx } from "@/lib/db";
-import type { WorkspaceId } from "@/modules/identity/domain/ids";
-import type { MediaQuotaEvidencePort, VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
 import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
+import type { MediaQuotaEvidencePort, VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
+import type { WorkspaceId } from "@/modules/identity/domain/ids";
+import { registerCreativeAuditActions } from "../audit";
 
 const DELETE_AUTHORITY = "aws_s3_private_delete_receipt_v1";
 
@@ -118,6 +119,7 @@ export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
         metadata: { operation_id: facts.operationId, evidence_id: facts.evidenceId, initiator_id: facts.initiatorUserId, outcome: "deleted" },
       };
       if (!auditId) {
+        registerCreativeAuditActions();
         await appendAudit(executor, audit);
         auditId = rows<{ id: string }>(await auditQuery())[0]?.id;
       }
