@@ -141,7 +141,7 @@ function safeFailure(error, page, responses) {
   const latest = responses.slice(-5).map(({ path: requestPath, status }) => ({ path: requestPath, status }));
   return {
     status: "failed",
-    errorType: ["TimeoutError", "UnexpectedApiFailure", "PageError", "MissingUiWrite"].includes(error?.name)
+    errorType: ["TimeoutError", "UnexpectedApiFailure", "UnexpectedConsoleError", "PageError", "MissingUiWrite"].includes(error?.name)
       ? error.name
       : "JourneyAssertionError",
     path: page ? pathOnly(page.url()) : "/",
@@ -155,6 +155,19 @@ function classifyApiFailures(failures, expectedApiFailures = []) {
       entry.method === failure.method && entry.path === failure.path && entry.status === failure.status && entry.errorCode === failure.errorCode,
     );
     failure.classification = expected ? "expected" : "unexpected";
+  }
+}
+
+function classifyConsoleErrors(errors, expectedApiFailures = [], apiFailures = []) {
+  for (const error of errors) {
+    const httpResource = /^Failed to load resource: the server responded with a status of ([1-5][0-9]{2}) \([A-Za-z ]+\)\.?$/.exec(error.privateText ?? "");
+    const expected = httpResource && expectedApiFailures.some((entry) =>
+      Number(httpResource[1]) === entry.status &&
+      (error.privateText.includes(entry.path) || error.path === entry.path) &&
+      apiFailures.some((failure) => failure.method === entry.method && failure.path === entry.path && failure.status === entry.status && failure.errorCode === entry.errorCode),
+    );
+    error.classification = expected ? "expected" : "unexpected";
+    delete error.privateText;
   }
 }
 
@@ -328,7 +341,7 @@ async function runFlow({ browser, subject, name, workspaceId, action, report }) 
   });
   page.on("console", (message) => {
     if (message.type() === "error" && !terminal)
-      consoleErrors.push({ type: "console_error", path: pathOnly(message.location().url || page.url()) });
+      consoleErrors.push({ type: "console_error", path: pathOnly(message.location().url || page.url()), privateText: message.text() });
   });
   page.on("pageerror", (error) => {
     if (!terminal) pageErrors.push({ name: error?.name === "TypeError" ? "TypeError" : "PageError" });
@@ -348,8 +361,11 @@ async function runFlow({ browser, subject, name, workspaceId, action, report }) 
       await action({ page, context, item: actionItem });
       await waitForObservers(pendingObservers, Math.min(1_000, remainingFlowMs));
       classifyApiFailures(apiFailures, actionItem.expectedApiFailures ?? []);
+      classifyConsoleErrors(consoleErrors, actionItem.expectedApiFailures ?? [], apiFailures);
       if (apiFailures.some((failure) => failure.classification === "unexpected"))
         throw Object.assign(new Error("UNEXPECTED_API_FAILURE"), { name: "UnexpectedApiFailure" });
+      if (consoleErrors.some((error) => error.classification === "unexpected"))
+        throw Object.assign(new Error("UNEXPECTED_CONSOLE_ERROR"), { name: "UnexpectedConsoleError" });
       if (pageErrors.length) throw Object.assign(new Error("PAGE_ERROR"), { name: "PageError" });
       if (writes.length < (actionItem.minimumUiWrites ?? 0))
         throw Object.assign(new Error("UI_WRITE_NOT_OBSERVED"), { name: "MissingUiWrite" });
@@ -369,6 +385,7 @@ async function runFlow({ browser, subject, name, workspaceId, action, report }) 
     terminal = true;
     await waitForObservers(pendingObservers, Math.min(1_000, RUN_TIMEOUT_MS - (Date.now() - startedAt)));
     classifyApiFailures(apiFailures, actionItem.expectedApiFailures ?? []);
+    classifyConsoleErrors(consoleErrors, actionItem.expectedApiFailures ?? [], apiFailures);
     Object.assign(item, safeFailure(error, page, responses));
     item.uiWrites = structuredClone(writes);
     item.apiFailures = structuredClone(apiFailures);
@@ -382,6 +399,10 @@ async function runFlow({ browser, subject, name, workspaceId, action, report }) 
       pageClose: await boundedClose(page, Math.min(1_000, RUN_TIMEOUT_MS - (Date.now() - startedAt))),
       contextClose: await boundedClose(context, Math.min(1_000, RUN_TIMEOUT_MS - (Date.now() - startedAt))),
     };
+    if (!item.cleanup.pageClose.acknowledged || !item.cleanup.contextClose.acknowledged) {
+      item.status = "hold";
+      item.reason = "flow_resource_close_unacknowledged";
+    }
     delete item.minimumUiWrites;
     delete item.expectedApiFailures;
     delete item.terminalStatus;
@@ -942,12 +963,30 @@ async function main() {
     report.endedAt = new Date().toISOString();
     report.elapsedMs = Date.now() - startedAt;
   }
+  const unacknowledgedShutdown = [report.cleanup?.identityContextClose, report.cleanup?.browserClose]
+    .some((observation) => observation && !observation.acknowledged) || report.flows.some((flow) =>
+      flow.cleanup && (!flow.cleanup.pageClose.acknowledged || !flow.cleanup.contextClose.acknowledged),
+    );
+  if (unacknowledgedShutdown) {
+    report.status = "hold";
+    report.holdReasons = ["identity context or browser close was not acknowledged within the bounded cleanup window"];
+    for (const flow of report.flows) {
+      if (flow.status === "pass") {
+        flow.status = "hold";
+        flow.reason = "overall_browser_cleanup_unacknowledged";
+      }
+    }
+  } else if (report.identity.status === "ready") {
+    report.status = "observed_unreviewed";
+  } else {
+    report.status = "blocked";
+  }
   const reportPath = writeReport(outputDirectory, report);
   const counts = report.flows.reduce((all, flow) => {
     all[flow.status] = (all[flow.status] ?? 0) + 1;
     return all;
   }, {});
-  process.stdout.write(`${JSON.stringify({ report: reportPath, counts, identity: report.identity.status, elapsedMs: report.elapsedMs })}\n`);
+  process.stdout.write(`${JSON.stringify({ report: reportPath, counts, identity: report.identity.status, status: report.status, elapsedMs: report.elapsedMs })}\n`);
 }
 
 main().catch((error) => {
