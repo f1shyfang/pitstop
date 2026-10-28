@@ -1,14 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import {
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+} from "node:fs";
 import { isIP, Socket } from "node:net";
 import {
-  lstat,
   mkdir,
   mkdtemp,
   readFile,
-  readdir,
-  readlink,
   realpath,
   rm,
   symlink,
@@ -439,44 +443,47 @@ function assertNativeAttestationMatches(
   ) throw new Error("Native database identity did not match the reviewed target.");
 }
 
-async function hashResolutionTrees(
+function hashResolutionTrees(
   roots: string[],
   deadline: number,
-): Promise<string> {
+): string {
   const hash = createHash("sha256");
   const visitedDirectories = new Set<string>();
   const checkDeadline = () => {
     if (Date.now() >= deadline)
       throw new Error("Installed dependency tree attestation exceeded its deadline.");
   };
-  const visitFile = async (filePath: string): Promise<void> => {
+  const visitFile = (filePath: string): void => {
     checkDeadline();
     hash.update(`file:${filePath}\0`);
-    hash.update(await readFile(filePath));
-  };
-  const visitPath = async (path: string): Promise<void> => {
+    hash.update(readFileSync(filePath));
     checkDeadline();
-    const resolvedPath = await realpath(path);
-    const stat = await lstat(resolvedPath);
+  };
+  const visitPath = (path: string): void => {
+    checkDeadline();
+    const resolvedPath = realpathSync(path);
+    const stat = lstatSync(resolvedPath);
+    checkDeadline();
     hash.update(`referent:${resolvedPath}\0${stat.mode}\0${stat.size}\0`);
     if (stat.isDirectory()) {
       if (visitedDirectories.has(resolvedPath)) return;
       visitedDirectories.add(resolvedPath);
-      const entries = await readdir(resolvedPath, { withFileTypes: true });
+      const entries = readdirSync(resolvedPath, { withFileTypes: true });
       entries.sort((left, right) => left.name.localeCompare(right.name));
       for (const entry of entries) {
         checkDeadline();
         const absolutePath = join(resolvedPath, entry.name);
-        const entryStat = await lstat(absolutePath);
+        const entryStat = lstatSync(absolutePath);
+        checkDeadline();
         hash.update(`entry:${absolutePath}\0${entryStat.mode}\0${entryStat.size}\0`);
         if (entryStat.isSymbolicLink()) {
-          const linkTarget = await readlink(absolutePath);
+          const linkTarget = readlinkSync(absolutePath);
           hash.update(`symlink:${linkTarget}\0`);
-          await visitPath(absolutePath);
+          visitPath(absolutePath);
         } else if (entryStat.isDirectory()) {
-          await visitPath(absolutePath);
+          visitPath(absolutePath);
         } else if (entryStat.isFile()) {
-          await visitFile(absolutePath);
+          visitFile(absolutePath);
         } else {
           throw new Error("Installed dependency tree contains an unsupported entry.");
         }
@@ -484,27 +491,28 @@ async function hashResolutionTrees(
       return;
     }
     if (stat.isFile()) {
-      await visitFile(resolvedPath);
+      visitFile(resolvedPath);
       return;
     }
     throw new Error("Installed dependency tree contains an unsupported referent.");
   };
   for (const rootPath of roots) {
     checkDeadline();
-    const rootStat = await lstat(rootPath);
+    const rootStat = lstatSync(rootPath);
+    checkDeadline();
     hash.update(`root:${rootPath}\0${rootStat.mode}\0${rootStat.size}\0`);
     if (rootStat.isSymbolicLink())
-      hash.update(`root-link:${await readlink(rootPath)}\0`);
-    await visitPath(rootPath);
+      hash.update(`root-link:${readlinkSync(rootPath)}\0`);
+    visitPath(rootPath);
   }
   return hash.digest("hex");
 }
 
-async function hashInstalledResolutionTrees(
+function hashInstalledResolutionTrees(
   root: string,
   toolchainNodeModulesPath: string,
   deadline: number,
-): Promise<string> {
+): string {
   return hashResolutionTrees(
     [
       resolve(root, "node_modules"),
@@ -643,7 +651,7 @@ async function verifyNativeSourcePinManifest(): Promise<{
     lockSha256 !== nativeConfigValue("REVIEWED_LOCK_SHA256") ||
     nativeConfigValue("PNPM_VERSION") !== "12.14.0"
   ) throw new Error("Native dependency/toolchain pin does not match.");
-  const installedTreeSha256 = await hashInstalledResolutionTrees(
+  const installedTreeSha256 = hashInstalledResolutionTrees(
     root,
     toolchainNodeModulesPath,
     workDeadline,
@@ -844,13 +852,23 @@ describe("Planning native target guard controls", () => {
       await mkdir(externalPackageRoot, { recursive: true });
       await writeFile(join(externalPackageRoot, "index.js"), "export const pin = 1;\n");
       await symlink(externalPackageRoot, join(modulesRoot, "@slowlane-env"), "dir");
-      const first = await hashResolutionTrees([modulesRoot], Date.now() + 5_000);
+      const first = hashResolutionTrees([modulesRoot], Date.now() + 5_000);
       await writeFile(join(externalPackageRoot, "index.js"), "export const pin = 2;\n");
-      const second = await hashResolutionTrees([modulesRoot], Date.now() + 5_000);
+      const second = hashResolutionTrees([modulesRoot], Date.now() + 5_000);
       expect(second).not.toBe(first);
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
     }
+  });
+
+  it("hashes the full installed resolution trees within the native preflight budget", () => {
+    const repositoryRoot = resolve(process.cwd(), "../..");
+    const digest = hashInstalledResolutionTrees(
+      repositoryRoot,
+      "/workspace/slowlane-toolchain/node_modules",
+      Date.now() + 25_000,
+    );
+    expect(digest).toMatch(/^[0-9a-f]{64}$/u);
   });
 
   it("verifies the installed pinned pnpm executable at the source-pin boundary", async () => {
