@@ -27,7 +27,6 @@ let haltAfterBoundedTimeout = false;
 const originalTasks = [];
 const contextClosePromises = new WeakMap();
 const flowStartedAt = new WeakMap();
-const flowPages = new WeakMap();
 const artifacts = {
   format: "slowlane-p0-user-flows-v1",
   origin: ORIGIN,
@@ -154,57 +153,12 @@ function safePath(url) {
 }
 
 function markJourneyStep(record, page, name, edge) {
-  flowPages.set(record, page);
   record.steps ??= [];
   record.steps.push({
     name,
     edge,
     elapsedMs: Math.max(0, Date.now() - (flowStartedAt.get(record) ?? Date.now())),
     pathname: safePath(page.url()),
-  });
-}
-
-async function captureHoldUiDiagnostics(page) {
-  return page.evaluate(() => {
-    const visible = (element) => {
-      if (!(element instanceof HTMLElement)) return false;
-      const style = window.getComputedStyle(element);
-      const rect = element.getBoundingClientRect();
-      return (
-        style.display !== "none" &&
-        style.visibility !== "hidden" &&
-        Number(style.opacity) !== 0 &&
-        rect.width > 0 &&
-        rect.height > 0
-      );
-    };
-    const exactVisibleText = (selector, expected) =>
-      [...document.querySelectorAll(selector)].some(
-        (element) => element.textContent?.trim() === expected && visible(element),
-      );
-    const exactVisibleButton = (expected) =>
-      [...document.querySelectorAll("button")].some((element) => {
-        const name = element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "";
-        return name === expected && visible(element);
-      });
-    return {
-      pathname: window.location.pathname,
-      headings: {
-        brand: exactVisibleText("h1,h2,h3", "Brand"),
-        products: exactVisibleText("h1,h2,h3", "Products"),
-        studio: exactVisibleText("h1,h2,h3", "Studio"),
-        influencers: exactVisibleText("h1,h2,h3", "Influencers"),
-      },
-      buttons: {
-        addProduct: exactVisibleButton("Add product"),
-        saveProduct: exactVisibleButton("Save product"),
-        saveDraft: exactVisibleButton("Save draft"),
-        newScriptRevision: exactVisibleButton("New script revision"),
-        saveNewRevision: exactVisibleButton("Save new revision"),
-        newInfluencer: exactVisibleButton("New influencer"),
-        savePersona: exactVisibleButton("Save persona"),
-      },
-    };
   });
 }
 
@@ -374,17 +328,8 @@ async function flow(name, run) {
     record.reason = safeErrorMessage(error);
     if (deadlineHold)
       haltAfterBoundedTimeout = true;
-    if (deadlineHold) {
-      const page = flowPages.get(record);
-      if (page) {
-        try {
-          record.holdUi = await captureHoldUiDiagnostics(page);
-        } catch {
-          record.holdUi = { capture: "unavailable" };
-        }
-      }
+    if (deadlineHold)
       await Promise.all([...activeContexts].map((context) => closeContext(context)));
-    }
   } finally {
     clearTimeout(timer);
     record.finishedAt = new Date().toISOString();
@@ -568,7 +513,6 @@ async function anonymousControls(browser) {
 
 async function brandProfileFlow(browser, workspace, record) {
   const { context, page } = await newSubjectPage(browser, "owner");
-  flowPages.set(record, page);
   let staleContext;
   try {
     await ready(page, "owner");
@@ -685,7 +629,6 @@ async function brandProfileFlow(browser, workspace, record) {
 
 async function brandProductsFlow(browser, workspace, record) {
   const { context, page } = await newSubjectPage(browser, "owner");
-  flowPages.set(record, page);
   try {
     markJourneyStep(record, page, "brand.products.ready", "before");
     await ready(page, "owner");
@@ -776,7 +719,6 @@ async function brandProductsFlow(browser, workspace, record) {
 
 async function creativeDraftFlow(browser, workspace, record) {
   const { context, page } = await newSubjectPage(browser, "owner");
-  flowPages.set(record, page);
   try {
     markJourneyStep(record, page, "creative.draft.ready", "before");
     await ready(page, "owner");
@@ -868,7 +810,6 @@ async function creativeScriptFlow(browser, workspace, record, draft) {
   if (typeof creativeId !== "string" || typeof draft?.title !== "string" || !draft.title || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(creativeId))
     throw new FlowBlocked("The same-run Creative draft ID is unavailable; script revision is blocked.");
   const { context, page } = await newSubjectPage(browser, "owner");
-  flowPages.set(record, page);
   try {
     markJourneyStep(record, page, "creative.script.ready", "before");
     await ready(page, "owner");
@@ -933,7 +874,6 @@ async function creativeScriptFlow(browser, workspace, record, draft) {
 
 async function creativePersonaFlow(browser, workspace, record) {
   const { context, page } = await newSubjectPage(browser, "owner");
-  flowPages.set(record, page);
   try {
     markJourneyStep(record, page, "creative.persona.ready", "before");
     await ready(page, "owner");
