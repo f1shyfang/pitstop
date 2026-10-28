@@ -67,12 +67,9 @@ export function registerCreativeAuditActions(): void {
   registerActionsOnce(registerAuditActions);
 }
 
-/** Test seam for a shared audit registry reloaded while Creative composition stays cached. */
-export function registerCreativeAuditActionsForTests(
-  registerer: typeof registerAuditActions,
-): void {
-  registerActionsOnce(registerer);
-}
+// Keep import-time registration for Creative code that writes directly through
+// the shared audit API, and refresh it when retained Creative code appends.
+registerCreativeAuditActions();
 
 export type CreativeAuditEvent = {
   workspaceId: string;
