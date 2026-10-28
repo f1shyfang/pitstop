@@ -6056,6 +6056,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
+          ownedTasks.push(projectionFirstOutcome);
           let projectionBackendPid: number | undefined;
             const projectionBackendDeadline = workPollDeadline(3_000);
             while (performance.now() < projectionBackendDeadline) {
@@ -6080,6 +6081,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
+          ownedTasks.push(blockedVerifier);
           let verifierWaitObserved = false;
             const verifierWaitDeadline = workPollDeadline(1_500);
             while (performance.now() < verifierWaitDeadline) {
@@ -6709,6 +6711,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
+          ownedTasks.push(cancelFirstAttempt);
           let cancelPaymentUpdatePid: number | undefined;
             const cancelPaymentUpdateDeadline = workPollDeadline(3_000);
             while (performance.now() < cancelPaymentUpdateDeadline) {
@@ -6734,6 +6737,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (result) => ({ result }),
               (error: unknown) => ({ error }),
             );
+          ownedTasks.push(cancelFirstVerifier);
           let cancelFirstWaitObserved = false;
             const cancelFirstWaitDeadline = workPollDeadline(1_500);
             while (performance.now() < cancelFirstWaitDeadline) {
