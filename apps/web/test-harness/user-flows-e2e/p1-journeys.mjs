@@ -14,6 +14,7 @@ const CALL_TIMEOUT_MS = 7_000;
 const runId = randomUUID();
 const suffix = runId.replaceAll("-", "").slice(0, 10);
 const startedAt = Date.now();
+const contextObservers = new WeakMap();
 
 class CapabilityUnavailable extends Error {
   constructor(code) {
@@ -88,6 +89,20 @@ async function api(context, endpoint, options = {}) {
   } catch {
     // A status-only result is retained; response bodies are never included in reports.
   }
+  const method = String(options.method ?? "GET").toUpperCase();
+  const requestPath = new URL(endpoint, ORIGIN).pathname;
+  const observer = contextObservers.get(context);
+  if (method === "GET" && observer)
+    observer.readbacks.push({ method, path: requestPath, status: response.status() });
+  if (response.status() >= 400 && observer)
+    observer.apiFailures.push({
+      method,
+      path: requestPath,
+      status: response.status(),
+      errorCode: envelope?.error?.code ?? null,
+      classification: "pending",
+      source: "direct-readback",
+    });
   return {
     status: response.status(),
     data: envelope && typeof envelope === "object" ? envelope.data : undefined,
@@ -126,10 +141,21 @@ function safeFailure(error, page, responses) {
   const latest = responses.slice(-5).map(({ path: requestPath, status }) => ({ path: requestPath, status }));
   return {
     status: "failed",
-    errorType: error?.name === "TimeoutError" ? "TimeoutError" : "JourneyAssertionError",
+    errorType: ["TimeoutError", "UnexpectedApiFailure", "PageError", "MissingUiWrite"].includes(error?.name)
+      ? error.name
+      : "JourneyAssertionError",
     path: page ? pathOnly(page.url()) : "/",
     recentStatuses: latest,
   };
+}
+
+function classifyApiFailures(failures, expectedApiFailures = []) {
+  for (const failure of failures) {
+    const expected = expectedApiFailures.some((entry) =>
+      entry.method === failure.method && entry.path === failure.path && entry.status === failure.status && entry.errorCode === failure.errorCode,
+    );
+    failure.classification = expected ? "expected" : "unexpected";
+  }
 }
 
 function record(name, subject = "owner") {
@@ -143,10 +169,58 @@ function record(name, subject = "owner") {
     rowFamilies: [],
     ids: [],
     notes: [],
+    uiWrites: [],
+    apiFailures: [],
+    readbacks: [],
+    consoleErrors: [],
+    pageErrors: [],
+    blockedExternalRequests: 0,
   };
 }
 
-async function withDeadline(page, operation, timeoutMs = FLOW_TIMEOUT_MS) {
+const closePromises = new WeakMap();
+
+function originalClose(target) {
+  let pending = closePromises.get(target);
+  if (!pending) {
+    pending = Promise.resolve().then(() => target.close());
+    pending.catch(() => {});
+    closePromises.set(target, pending);
+  }
+  return pending;
+}
+
+async function boundedClose(target, timeoutMs) {
+  if (!target) return { attempted: false, acknowledged: false };
+  if (!closePromises.has(target) && typeof target.isClosed === "function" && target.isClosed())
+    return { attempted: false, acknowledged: true };
+  const pending = originalClose(target);
+  let timer;
+  const settled = await Promise.race([
+    pending.then(
+      () => ({ acknowledged: true }),
+      () => ({ acknowledged: false }),
+    ),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve({ acknowledged: false }), Math.max(1, timeoutMs));
+    }),
+  ]);
+  clearTimeout(timer);
+  return { attempted: true, acknowledged: settled.acknowledged };
+}
+
+async function waitForObservers(pending, timeoutMs = 1_000) {
+  if (!pending.size) return true;
+  let timer;
+  const settled = await Promise.race([
+    Promise.allSettled([...pending]).then(() => true),
+    new Promise((resolve) => { timer = setTimeout(() => resolve(false), Math.max(1, timeoutMs)); }),
+  ]);
+  clearTimeout(timer);
+  return settled;
+}
+
+async function withDeadline(page, operation, timeoutMs = FLOW_TIMEOUT_MS, onTimeout = () => {}) {
   page.setDefaultTimeout(Math.min(6_000, timeoutMs));
   page.setDefaultNavigationTimeout(Math.min(12_000, timeoutMs));
   let timer;
@@ -158,8 +232,9 @@ async function withDeadline(page, operation, timeoutMs = FLOW_TIMEOUT_MS) {
     return await Promise.race([work, timed]);
   } catch (error) {
     if (error?.message === "FLOW_DEADLINE") {
+      onTimeout();
       work.catch(() => {});
-      await page.close().catch(() => {});
+      await boundedClose(page, Math.min(1_000, RUN_TIMEOUT_MS - (Date.now() - startedAt)));
       throw Object.assign(new Error("FLOW_DEADLINE"), { name: "TimeoutError" });
     }
     throw error;
@@ -190,24 +265,126 @@ async function runFlow({ browser, subject, name, workspaceId, action, report }) 
   await installLocalOnlyRouting(context);
   const page = await context.newPage();
   const responses = [];
+  const writes = [];
+  const writeRequests = new Map();
+  const writeQueues = new Map();
+  const apiFailures = [];
+  const readbacks = [];
+  const consoleErrors = [];
+  const pageErrors = [];
+  const pendingObservers = new Set();
+  let blockedExternalRequests = 0;
+  let terminal = false;
+  const actionItem = structuredClone(item);
+  contextObservers.set(context, { apiFailures, readbacks });
+  const addPending = (promise) => {
+    pendingObservers.add(promise);
+    promise.catch(() => {}).finally(() => pendingObservers.delete(promise));
+  };
+  page.on("request", (request) => {
+    const requestUrl = new URL(request.url());
+    if (requestUrl.origin !== ORIGIN || !requestUrl.pathname.startsWith("/api/")) return;
+    const method = request.method().toUpperCase();
+    if (!["POST", "PUT", "PATCH", "DELETE"].includes(method)) return;
+    const write = { method, path: requestUrl.pathname, status: null, errorCode: null };
+    writes.push(write);
+    writeRequests.set(request, write);
+    const key = `${method}\u0000${requestUrl.pathname}`;
+    const queue = writeQueues.get(key) ?? [];
+    queue.push(write);
+    writeQueues.set(key, queue);
+  });
   page.on("response", (response) => {
-    if (new URL(response.url()).origin === ORIGIN)
-      responses.push({ path: pathOnly(response.url()), status: response.status() });
+    const responseUrl = new URL(response.url());
+    if (responseUrl.origin === ORIGIN) {
+      responses.push({ path: responseUrl.pathname, status: response.status() });
+      if (responses.length > 30) responses.shift();
+      const request = response.request();
+      const method = request.method().toUpperCase();
+      const pathName = responseUrl.pathname;
+      const key = `${method}\u0000${pathName}`;
+      const queued = writeQueues.get(key)?.find((entry) => entry.status === null);
+      const write = writeRequests.get(request) ?? queued;
+      if (write) {
+        write.status = response.status();
+        const queue = writeQueues.get(key);
+        if (queue) {
+          const index = queue.indexOf(write);
+          if (index >= 0) queue.splice(index, 1);
+        }
+      }
+      if (response.status() >= 400 && pathName.startsWith("/api/")) {
+        const failure = { method, path: pathName, status: response.status(), errorCode: null, classification: "pending" };
+        apiFailures.push(failure);
+        const observe = response.json().then((envelope) => {
+          const code = envelope?.error?.code;
+          failure.errorCode = typeof code === "string" ? code : null;
+          if (write) write.errorCode = failure.errorCode;
+        }).catch(() => {});
+        addPending(observe);
+      }
+    }
     if (responses.length > 30) responses.shift();
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error" && !terminal)
+      consoleErrors.push({ type: "console_error", path: pathOnly(message.location().url || page.url()) });
+  });
+  page.on("pageerror", (error) => {
+    if (!terminal) pageErrors.push({ name: error?.name === "TypeError" ? "TypeError" : "PageError" });
+  });
+  page.on("requestfailed", (request) => {
+    if (terminal) return;
+    try {
+      if (new URL(request.url()).origin !== ORIGIN) blockedExternalRequests += 1;
+    } catch {
+      blockedExternalRequests += 1;
+    }
   });
   try {
     const remainingRunMs = Math.max(1, RUN_TIMEOUT_MS - (Date.now() - startedAt));
     const remainingFlowMs = Math.max(1, FLOW_TIMEOUT_MS - (Date.now() - flowStartedAt));
     await withDeadline(page, async () => {
-      await action({ page, context, item });
-      item.status = item.terminalStatus ?? "pass";
-    }, Math.min(remainingFlowMs, remainingRunMs));
+      await action({ page, context, item: actionItem });
+      await waitForObservers(pendingObservers, Math.min(1_000, remainingFlowMs));
+      classifyApiFailures(apiFailures, actionItem.expectedApiFailures ?? []);
+      if (apiFailures.some((failure) => failure.classification === "unexpected"))
+        throw Object.assign(new Error("UNEXPECTED_API_FAILURE"), { name: "UnexpectedApiFailure" });
+      if (pageErrors.length) throw Object.assign(new Error("PAGE_ERROR"), { name: "PageError" });
+      if (writes.length < (actionItem.minimumUiWrites ?? 0))
+        throw Object.assign(new Error("UI_WRITE_NOT_OBSERVED"), { name: "MissingUiWrite" });
+      if (writes.some((write) => write.status === null))
+        throw Object.assign(new Error("UI_WRITE_RESPONSE_NOT_OBSERVED"), { name: "MissingUiWrite" });
+    }, Math.min(remainingFlowMs, remainingRunMs), () => { terminal = true; });
+    terminal = true;
+    Object.assign(item, structuredClone(actionItem));
+    item.uiWrites = structuredClone(writes);
+    item.apiFailures = structuredClone(apiFailures);
+    item.readbacks = structuredClone(readbacks);
+    item.consoleErrors = structuredClone(consoleErrors);
+    item.pageErrors = structuredClone(pageErrors);
+    item.blockedExternalRequests = blockedExternalRequests;
+    item.status = item.terminalStatus ?? "pass";
   } catch (error) {
+    terminal = true;
+    await waitForObservers(pendingObservers, Math.min(1_000, RUN_TIMEOUT_MS - (Date.now() - startedAt)));
+    classifyApiFailures(apiFailures, actionItem.expectedApiFailures ?? []);
     Object.assign(item, safeFailure(error, page, responses));
+    item.uiWrites = structuredClone(writes);
+    item.apiFailures = structuredClone(apiFailures);
+    item.readbacks = structuredClone(readbacks);
+    item.consoleErrors = structuredClone(consoleErrors);
+    item.pageErrors = structuredClone(pageErrors);
+    item.blockedExternalRequests = blockedExternalRequests;
   } finally {
     item.endedAt = new Date().toISOString();
-    if (page.isClosed() === false) await page.close().catch(() => {});
-    await context.close().catch(() => {});
+    item.cleanup = {
+      pageClose: await boundedClose(page, Math.min(1_000, RUN_TIMEOUT_MS - (Date.now() - startedAt))),
+      contextClose: await boundedClose(context, Math.min(1_000, RUN_TIMEOUT_MS - (Date.now() - startedAt))),
+    };
+    delete item.minimumUiWrites;
+    delete item.expectedApiFailures;
+    delete item.terminalStatus;
     report.flows.push(item);
   }
   return item;
@@ -217,6 +394,7 @@ async function planObjectiveAndPreferences(browser, workspaceId, report) {
   return runFlow({
     browser, workspaceId, report, name: "Planning objective and saved post preferences",
     action: async ({ page, context, item }) => {
+      item.minimumUiWrites = 2;
       await page.goto(`${BASE_URL}/strategy`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Strategy");
       await page.getByRole("button", { name: "Change", exact: true }).click();
@@ -254,6 +432,7 @@ async function planningAudience(browser, workspaceId, report) {
   return runFlow({
     browser, workspaceId, report, name: "Planning audience create and server readback",
     action: async ({ page, context, item }) => {
+      item.minimumUiWrites = 1;
       await page.goto(`${BASE_URL}/strategy/new`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "New campaign");
       const label = `P1 audience ${suffix}`;
@@ -276,11 +455,12 @@ async function planningCampaign(browser, workspaceId, report) {
   return runFlow({
     browser, workspaceId, report, name: "Planning manual campaign and angle draft",
     action: async ({ page, context, item }) => {
+      item.minimumUiWrites = 1;
       const audienceLabel = `P1 audience ${suffix}`;
       await page.goto(`${BASE_URL}/strategy/new`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "New campaign");
       await page.getByText(audienceLabel, { exact: true }).waitFor({ state: "visible" });
-      await page.getByRole("button", { name: "Plan for this audience", exact: true }).click();
+      await page.locator(".info-row").filter({ hasText: audienceLabel }).getByRole("button", { name: "Plan for this audience", exact: true }).click();
       await page.getByRole("heading", { name: "Choose an audience and five distinct angles", exact: true }).waitFor({ state: "visible" });
       await page.getByLabel("Audience", { exact: true }).selectOption({ label: audienceLabel });
       const angleNames = [];
@@ -346,6 +526,7 @@ async function intelligenceCompetitor(browser, workspaceId, report) {
   return runFlow({
     browser, workspaceId, report, name: "Intelligence Radar competitor create and readback",
     action: async ({ page, context, item }) => {
+      item.minimumUiWrites = 1;
       await page.goto(`${BASE_URL}/radar`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Radar");
       await page.getByRole("button", { name: "Add competitor", exact: false }).click();
@@ -371,6 +552,7 @@ async function advertisingOfflineDraft(browser, workspaceId, report) {
   return runFlow({
     browser, workspaceId, report, name: "Advertising offline campaign, ad set, budget validation, and ad draft capability",
     action: async ({ page, context, item }) => {
+      item.minimumUiWrites = 3;
       await page.goto(`${BASE_URL}/settings/integrations/ad-account`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Integrations");
       await waitForHeading(page, "Paid advertising");
@@ -413,6 +595,12 @@ async function advertisingOfflineDraft(browser, workspaceId, report) {
       await openCampaign();
 
       await page.getByLabel("Budget amount", { exact: true }).fill("-1");
+      item.expectedApiFailures = [...(item.expectedApiFailures ?? []), {
+        method: "PUT",
+        path: new URL(detailPath, ORIGIN).pathname,
+        status: 400,
+        errorCode: "VALIDATION_ERROR",
+      }];
       const invalidBudgetResponse = page.waitForResponse((response) => {
         const url = new URL(response.url());
         return response.request().method() === "PUT" && url.pathname === detailPath && response.status() === 400;
@@ -425,8 +613,19 @@ async function advertisingOfflineDraft(browser, workspaceId, report) {
       item.notes.push("invalid budget input was rejected and readback remained unchanged");
       await openCampaign();
 
-      const images = await getData(context, `/api/advertising/${encodeURIComponent(workspaceId)}/creative-assets`);
-      if (Array.isArray(images) && images.length > 0) {
+      const imagesResponse = await api(context, `/api/advertising/${encodeURIComponent(workspaceId)}/creative-assets`);
+      if (imagesResponse.status === 503 && imagesResponse.errorCode === "PROVIDER_UNAVAILABLE") {
+        item.expectedApiFailures = [...(item.expectedApiFailures ?? []), {
+          method: "GET",
+          path: `/api/advertising/${encodeURIComponent(workspaceId)}/creative-assets`,
+          status: 503,
+          errorCode: "PROVIDER_UNAVAILABLE",
+        }];
+      } else {
+        assert.equal(imagesResponse.status, 200, `Creative asset read returned ${imagesResponse.status}`);
+      }
+      const images = imagesResponse.data;
+      if (imagesResponse.status === 200 && Array.isArray(images) && images.length > 0) {
         const asset = images[0];
         await page.getByLabel("New ad", { exact: true }).fill(`P1 ad ${suffix}`);
         await page.getByLabel("Ready image", { exact: true }).selectOption(asset.id);
@@ -447,7 +646,7 @@ async function advertisingOfflineDraft(browser, workspaceId, report) {
         await openCampaign();
       } else {
         item.notes.push("ad draft creation unsupported: no ready Creative image was available; provider activation remains disabled");
-        item.capabilities = [{ name: "ad draft create", status: "unsupported", reason: "no_ready_creative_image" }];
+        item.capabilities = [{ name: "ad draft create", status: "unsupported", reason: imagesResponse.status === 503 ? "creative_assets_unavailable" : "no_ready_creative_image" }];
         item.terminalStatus = "unsupported";
       }
 
@@ -471,6 +670,7 @@ async function publishingRequestAndReads(browser, workspaceId, report) {
   return runFlow({
     browser, workspaceId, report, name: "Publishing platform request, connections, and draft reads",
     action: async ({ page, context, item }) => {
+      item.minimumUiWrites = 1;
       await page.goto(`${BASE_URL}/settings/integrations`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: "Where Relay posts", exact: true }).waitFor({ state: "visible" });
       const requestPath = `/api/publishing/workspaces/${encodeURIComponent(workspaceId)}/requests`;
@@ -572,8 +772,15 @@ async function provisioningReadOnly(browser, workspaceId, report) {
       for (const row of arrayFrom(orders.data, "items")) item.ids.push({ family: "provisioning_orders", id: asId(row.id, "order") });
       for (const row of arrayFrom(accounts.data, "items")) item.ids.push({ family: "provisioning_assignments", id: asId(row.id, "assignment") });
       if (offers.status !== 200) {
+        assert.equal(offers.status, 503, `Offers read returned ${offers.status}`);
+        assert.equal(offers.errorCode, "PROVIDER_UNAVAILABLE", "Only the explicit provider-unavailable response is an unsupported offer state");
+        item.expectedApiFailures = [...(item.expectedApiFailures ?? []), {
+          method: "GET",
+          path: `${base}/offers`,
+          status: 503,
+          errorCode: "PROVIDER_UNAVAILABLE",
+        }];
         item.notes.push(`offers are unavailable (HTTP ${offers.status}; ${offers.errorCode ?? "no error code"}); no order or purchase was attempted`);
-        item.capability = "provider_unavailable";
         item.capabilities = [{ name: "provider offers", status: "unsupported", reason: "provider_unavailable" }];
         item.terminalStatus = "unsupported";
         await page.getByText(/Supplier catalogue is unavailable/).waitFor({ state: "visible" });
@@ -648,6 +855,10 @@ async function main() {
     await identityPage.goto(`${BASE_URL}/home`, { waitUntil: "domcontentloaded", timeout: 12_000 });
     const me = await api(identityContext, "/api/identity/me");
     const workspaces = await api(identityContext, "/api/identity/workspaces?limit=100");
+    report.identityApiReads = [
+      { method: "GET", path: "/api/identity/me", status: me.status, errorCode: me.errorCode ?? null },
+      { method: "GET", path: "/api/identity/workspaces", status: workspaces.status, errorCode: workspaces.errorCode ?? null },
+    ];
     if (me.status !== 200 || workspaces.status !== 200) {
       report.identity = { status: "blocked", reason: "owner_identity_not_ready" };
       report.flows.push(...[
@@ -670,6 +881,7 @@ async function main() {
         report.flows.push({ ...record("all user journeys"), status: "blocked", reason: "active_owner_workspace_missing" });
       } else {
         assert.match(workspaceId, /^[0-9a-f-]{36}$/i, "Workspace ID was not a UUID");
+        let ownerUiReady = true;
         try {
           await identityPage.waitForFunction((name) => {
             const selector = document.querySelector(".workspace-select");
@@ -677,53 +889,56 @@ async function main() {
             return Boolean(selector?.textContent?.includes(name)) && !/Sign in to continue|Workspace identity could not be loaded/.test(main);
           }, chosenWorkspace.name, { timeout: 8_000 });
         } catch {
+          ownerUiReady = false;
           report.identity = { status: "blocked", reason: "owner_ui_identity_not_ready", actorId: actor.id, workspaceId, workspaceRole: chosenWorkspace.role };
           report.flows.push({ ...record("all user journeys"), status: "blocked", reason: "owner_ui_identity_not_ready" });
-          await identityContext.close();
-          report.endedAt = new Date().toISOString();
-          report.elapsedMs = Date.now() - startedAt;
-          const reportPath = writeReport(outputDirectory, report);
-          process.stdout.write(`${JSON.stringify({ report: reportPath, counts: { blocked: report.flows.length }, identity: report.identity.status, elapsedMs: report.elapsedMs })}\n`);
-          return;
         }
-        report.identity = {
-          status: chosenWorkspace.role === "owner" ? "ready" : "blocked",
-          actorId: actor.id,
-          workspaceId,
-          workspaceRole: chosenWorkspace.role,
-        };
-        if (chosenWorkspace.role !== "owner") {
-          report.flows.push({ ...record("all user journeys"), status: "blocked", reason: "active_workspace_is_not_owner" });
-        } else {
-          const journeys = [
-            () => planObjectiveAndPreferences(browser, workspaceId, report),
-            () => planningAudience(browser, workspaceId, report),
-            () => planningCampaign(browser, workspaceId, report),
-            () => intelligenceCompetitor(browser, workspaceId, report),
-            () => advertisingOfflineDraft(browser, workspaceId, report),
-            () => publishingRequestAndReads(browser, workspaceId, report),
-            () => performanceReadFilters(browser, workspaceId, report),
-            () => provisioningReadOnly(browser, workspaceId, report),
-          ];
-          for (const run of journeys) {
-            if (Date.now() - startedAt >= RUN_TIMEOUT_MS) {
-              report.flows.push({ ...record("remaining journeys"), status: "blocked", reason: "whole_run_deadline_reached" });
-              break;
-            }
-            await run();
-          }
-          report.flows.push({
-            ...record("Intelligence audience editor"),
-            status: "unsupported",
-            reason: "no_reachable_app_route_in_reviewed_source",
+        if (ownerUiReady) {
+          report.identity = {
+            status: chosenWorkspace.role === "owner" ? "ready" : "blocked",
+            actorId: actor.id,
             workspaceId,
-          });
+            workspaceRole: chosenWorkspace.role,
+          };
+          if (chosenWorkspace.role !== "owner") {
+            report.flows.push({ ...record("all user journeys"), status: "blocked", reason: "active_workspace_is_not_owner" });
+          } else {
+            const journeys = [
+              () => planObjectiveAndPreferences(browser, workspaceId, report),
+              () => planningAudience(browser, workspaceId, report),
+              () => planningCampaign(browser, workspaceId, report),
+              () => intelligenceCompetitor(browser, workspaceId, report),
+              () => advertisingOfflineDraft(browser, workspaceId, report),
+              () => publishingRequestAndReads(browser, workspaceId, report),
+              () => performanceReadFilters(browser, workspaceId, report),
+              () => provisioningReadOnly(browser, workspaceId, report),
+            ];
+            for (const run of journeys) {
+              if (Date.now() - startedAt >= RUN_TIMEOUT_MS) {
+                report.flows.push({ ...record("remaining journeys"), status: "blocked", reason: "whole_run_deadline_reached" });
+                break;
+              }
+              await run();
+            }
+            report.flows.push({
+              ...record("Intelligence audience editor"),
+              status: "unsupported",
+              reason: "no_reachable_app_route_in_reviewed_source",
+              workspaceId,
+            });
+          }
         }
       }
     }
-    await identityContext.close();
+    report.cleanup = {
+      ...(report.cleanup ?? {}),
+      identityContextClose: await boundedClose(identityContext, Math.min(1_000, RUN_TIMEOUT_MS - (Date.now() - startedAt))),
+    };
   } finally {
-    await browser.close().catch(() => {});
+    report.cleanup = {
+      ...(report.cleanup ?? {}),
+      browserClose: await boundedClose(browser, Math.min(2_000, RUN_TIMEOUT_MS - (Date.now() - startedAt))),
+    };
     report.endedAt = new Date().toISOString();
     report.elapsedMs = Date.now() - startedAt;
   }
