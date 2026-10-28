@@ -55,7 +55,7 @@ import { RUNTIME_BINDING_PATHS } from "./canonical-runtime-evidence";
 export const ROOT_ATTESTOR_PLAN_SHA256 =
   "5483fc7978b6c480c91cfb6bba5a10e7c9509cc1921b5cacf1f663cdfd8c10d1" as const;
 export const ROOT_ATTESTOR_BASE_COMMIT =
-  "571d3c4b04cd58ebf407a032fd3dd14db1355d9c" as const;
+  "93cf8efb3c1892a53b012af33fe82cd9511b8ce2" as const;
 export const ROOT_ATTESTOR_PURPOSE =
   "slowlane-metadata-wholefile-root-readonly-attestation" as const;
 export const ROOT_ATTESTOR_HOST_SEMANTICS =
@@ -75,11 +75,11 @@ const ROOT_ATTESTOR_SOURCE_PATHS = Object.freeze([
 const ROOT_ATTESTOR_897_SOURCE_PINS = Object.freeze([
   {
     path: "apps/web/scripts/recovery/canonical-wholefile-fixture.ts",
-    sha256: "5165610e289bd1d1c0dacbe7765ca3d15073a46634edf144fa2d8dcf304c4863",
+    sha256: "0e2c772a5ac382b1142bbe12b2c7377d52bc8ba0e874a8016d401181e535f50d",
   },
   {
     path: "apps/web/scripts/recovery/canonical-wholefile-fixture.test.ts",
-    sha256: "045a17a4bba633d6cc60a90dde1225284ca9f75ec69af758df9e2dbd14808c5a",
+    sha256: "5e4c8cffad2fabcc1c30d1103357305751d6c78cb23d9eea923948a6d1c38cc5",
   },
   {
     path: "apps/web/scripts/recovery/canonical-wholefile.postgres.integration.test.ts",

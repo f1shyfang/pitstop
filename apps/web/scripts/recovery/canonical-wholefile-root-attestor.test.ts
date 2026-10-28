@@ -45,8 +45,8 @@ function syntheticGrant(overrides: Record<string, unknown> = {}): Record<string,
     { path: "apps/web/scripts/recovery/canonical-wholefile-root-attestor.test.ts", sha256: digest("owned tests") },
   ];
   const source897Files = [
-    { path: "apps/web/scripts/recovery/canonical-wholefile-fixture.ts", sha256: "5165610e289bd1d1c0dacbe7765ca3d15073a46634edf144fa2d8dcf304c4863" },
-    { path: "apps/web/scripts/recovery/canonical-wholefile-fixture.test.ts", sha256: "045a17a4bba633d6cc60a90dde1225284ca9f75ec69af758df9e2dbd14808c5a" },
+    { path: "apps/web/scripts/recovery/canonical-wholefile-fixture.ts", sha256: "0e2c772a5ac382b1142bbe12b2c7377d52bc8ba0e874a8016d401181e535f50d" },
+    { path: "apps/web/scripts/recovery/canonical-wholefile-fixture.test.ts", sha256: "5e4c8cffad2fabcc1c30d1103357305751d6c78cb23d9eea923948a6d1c38cc5" },
     { path: "apps/web/scripts/recovery/canonical-wholefile.postgres.integration.test.ts", sha256: "aaa5dd8cb4c320c64d3c63b9489e5f9c69d92c5280a84b9d95b2b1d08d827257" },
     { path: "apps/web/scripts/recovery/vitest.canonical-wholefile.config.ts", sha256: "72eabd0350729bf25fe29dbcd120e25fb1d2f1d5ec87cea319719cf62a5dbc60" },
   ];
@@ -218,6 +218,7 @@ describe("independent whole-file root attestor", () => {
   it("observes the exact clean reviewed source base and loaded dependency bytes", async () => {
     const repoRoot = process.cwd().replace(/\/apps\/web$/, "");
     const expectedCommit = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    expect(ROOT_ATTESTOR_BASE_COMMIT).toBe("93cf8efb3c1892a53b012af33fe82cd9511b8ce2");
     const source = await observeRootAttestorSource({
       repoRoot,
       expectedCommit,
@@ -225,7 +226,12 @@ describe("independent whole-file root attestor", () => {
     });
     expect(source.commit).toBe(expectedCommit);
     expect(source.sourceFiles).toHaveLength(2);
-    expect(source.source897Files).toHaveLength(4);
+    expect(source.source897Files).toEqual([
+      { path: "apps/web/scripts/recovery/canonical-wholefile-fixture.ts", sha256: "0e2c772a5ac382b1142bbe12b2c7377d52bc8ba0e874a8016d401181e535f50d" },
+      { path: "apps/web/scripts/recovery/canonical-wholefile-fixture.test.ts", sha256: "5e4c8cffad2fabcc1c30d1103357305751d6c78cb23d9eea923948a6d1c38cc5" },
+      { path: "apps/web/scripts/recovery/canonical-wholefile.postgres.integration.test.ts", sha256: "aaa5dd8cb4c320c64d3c63b9489e5f9c69d92c5280a84b9d95b2b1d08d827257" },
+      { path: "apps/web/scripts/recovery/vitest.canonical-wholefile.config.ts", sha256: "72eabd0350729bf25fe29dbcd120e25fb1d2f1d5ec87cea319719cf62a5dbc60" },
+    ]);
     expect(source.dependencyFiles).toHaveLength(rootAttestorSourcePinRows().length);
     expect(source.queryInventorySha256).toMatch(/^[a-f0-9]{64}$/);
   });
