@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useWorkspace as useIdentityWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi as useIdentityWorkspaceApi } from "@/lib/client/api-fetch";
 import type {
@@ -73,7 +73,7 @@ export function useWorkspaceApi(): CreativeWorkspaceApi {
     controllerRef.current = { scope, controller: new AbortController() };
   }
   const scopedControllerSlot = controllerRef.current;
-  useEffect(() => {
+  useLayoutEffect(() => {
     // React Strict Mode replays effects without discarding this hook instance.
     // Give that same-scope API a fresh controller for the replayed setup.
     if (scopedControllerSlot.controller.signal.aborted) {
