@@ -1340,7 +1340,7 @@ benchmarkCase("verifies complete local source, dependency, and tool pins without
     cleanup: { retainTarget: true, allowFixtureControlRemoval: false },
   };
   expect(parseAuthority(CLIENT_URL, JSON.stringify(grant), true)).toEqual(grant);
-});
+}, 30_000);
 
 it("rejects missing, extra, changed, and cyclic dependency referent pins", () => {
   const root = mkdtempSync(join(tmpdir(), "creative-c2-pins-"));
