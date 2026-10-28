@@ -88,6 +88,52 @@ function fixtureSourceConfig(repo) {
   return { repo, commit: "93cf8efb3c1892a53b012af33fe82cd9511b8ce2" };
 }
 
+function quickFixtureGrant(runId) {
+  const now = Date.now();
+  const grant = fixtureGrant({ runId }, now);
+  grant.issuedAt = new Date(now - 1_000).toISOString();
+  grant.expiresAt = new Date(now + 2_000).toISOString();
+  grant.cleanupExpiresAt = new Date(now + 3_000).toISOString();
+  grant.budgets.cleanupMs = 1_000;
+  return grant;
+}
+
+function syntheticFixtureBundle(phase, artifactRoot, omitPath = null) {
+  fs.mkdirSync(artifactRoot, { recursive: true, mode: 0o700 });
+  fs.chmodSync(artifactRoot, 0o700);
+  const paths = launcher.expectedPhaseArtifactPaths(phase);
+  const priorRows = [];
+  for (const name of paths.filter((value) => value !== "terminal.json" && value !== omitPath)) {
+    const bytes = Buffer.from("synthetic captured phase artifact: " + name + "\n");
+    writePrivate(path.join(artifactRoot, name), bytes);
+    priorRows.push({ path: name, sha256: launcher.hashBytes(bytes), bytes: bytes.length });
+  }
+  const counters = launcher.expectedFixtureCounters(phase);
+  const terminal = {
+    evidenceClassification: "observed-unreviewed", purpose: phase.grant.purpose,
+    runId: phase.grant.runId, phase: phase.grant.phase, targetId: phase.row.targetId,
+    targetDatabase: phase.row.databaseName, candidateOrdinal: phase.row.candidateOrdinal,
+    predecessorThroughOrdinal: phase.row.predecessorThroughOrdinal,
+    artifacts: priorRows, rootRatified: false, metadataAdmission: false,
+    ...counters, pendingOperationAtTerminal: false, discardAcknowledged: true,
+    noCanonicalExecutionClaim: true, originalLedgerAdoption: false,
+    runtimeManifestApproval: false, reviewId: null, reviewedBy: null,
+    expectedSqlState22012Observed: phase.grant.controlKind === "post-file-error-0002",
+    pgcryptoAbsencePredicateReached: phase.grant.controlKind === "pgcrypto-present-before-0009" ||
+      (phase.grant.phase === "rollback-observation" && phase.grant.candidateOrdinal === 9),
+  };
+  const terminalBytes = Buffer.from(launcher.stable(terminal) + "\n");
+  writePrivate(path.join(artifactRoot, "terminal.json"), terminalBytes);
+  const terminalRow = { path: "terminal.json", sha256: launcher.hashBytes(terminalBytes), bytes: terminalBytes.length };
+  const rows = [...priorRows, terminalRow];
+  const index = {
+    evidenceClassification: "observed-unreviewed", includesIndexItself: false,
+    files: rows, terminalSha256: terminalRow.sha256, rootRatified: false, metadataAdmission: false,
+  };
+  writePrivate(path.join(artifactRoot, "index.json"), Buffer.from(launcher.stable(index) + "\n"));
+  return { rows, terminal, index, terminalPath: path.join(artifactRoot, "terminal.json"), indexPath: path.join(artifactRoot, "index.json") };
+}
+
 function attestorGrant(repo, overrides = {}) {
   const issuedAt = new Date(NOW - 1_000).toISOString();
   const expiresAt = new Date(NOW + 30_000).toISOString();
@@ -152,7 +198,7 @@ test("fixture grant requires exact closed target, role, raw OID, server address,
   }
 });
 
-test("grant path, raw digest, private mode, and consumed runId are fail closed", () => {
+test("grant path, raw digest, private mode, and consumed runId are fail closed", async () => {
   const repo = tempRoot("repo-path");
   const grant = fixtureGrant();
   const written = writeGrant(repo, grant);
@@ -175,7 +221,7 @@ test("grant path, raw digest, private mode, and consumed runId are fail closed",
   writePrivate(path.join(revoked, "run-replay-0001.json"), Buffer.from("{}\n"));
   const parsed = launcher.readGrantFile("fixture", replay.file, replay.sha256, fixtureSourceConfig(replayRepo), NOW);
   const timing = launcher.phaseTiming(parsed, NOW);
-  assert.throws(() => launcher.prepareRun(parsed, replayPrivateRoot, timing, NOW, process.getuid()), /already revoked/);
+  await assert.rejects(launcher.prepareRun(parsed, replayPrivateRoot, timing, {}, NOW, process.getuid()), /already revoked/);
 });
 
 test("expiry and unapproved purpose/checkpoint reject before launch", () => {
@@ -206,6 +252,65 @@ test("attestor grant accepts only fresh-empty fixed-profile identity and receipt
     mutate(changed);
     assert.throws(() => launcher.validateGrantObject("attestor", changed, NOW, { attestorRepo: repo }));
   }
+  for (const row of launcher.constants.TARGETS) {
+    const checkpoint = row.targetId === "control-pgcrypto-present-before-0009"
+      ? "wrong-extension-precontrol"
+      : "constructed-predecessor";
+    const candidate = attestorGrant(repo);
+    candidate.target = {
+      ...candidate.target,
+      targetId: row.targetId,
+      databaseName: row.databaseName,
+      candidateOrdinal: row.candidateOrdinal,
+      predecessorThroughOrdinal: row.predecessorThroughOrdinal,
+      checkpointThroughOrdinal: row.predecessorThroughOrdinal,
+    };
+    candidate.checkpoint = checkpoint;
+    const wrongExtension = row.targetId === "control-pgcrypto-present-before-0009";
+    const extensionPresent = wrongExtension || row.kind === "candidate" && row.candidateOrdinal >= 10;
+    candidate.target.pgcryptoInstalledVersion = extensionPresent ? "1.4" : null;
+    candidate.target.pgcryptoSchema = extensionPresent ? "public" : null;
+    candidate.receipts.construction = { path: "/private/construction.json", sha256: HASH };
+    if (wrongExtension) candidate.receipts.preparation = { path: "/private/preparation.json", sha256: HASH };
+    assert.equal(launcher.validateGrantObject("attestor", candidate, NOW, { attestorRepo: repo }).row.targetId, row.targetId);
+  }
+  const candidate10 = attestorGrant(repo);
+  candidate10.target.targetId = "candidate-10";
+  candidate10.target.databaseName = "slowlane_metadata_wholefile_20261026_10";
+  candidate10.target.candidateOrdinal = 10;
+  candidate10.target.predecessorThroughOrdinal = 9;
+  candidate10.target.checkpointThroughOrdinal = -1;
+  candidate10.target.pgcryptoInstalledVersion = null;
+  candidate10.target.pgcryptoSchema = null;
+  assert.equal(launcher.validateGrantObject("attestor", candidate10, NOW, { attestorRepo: repo }).grant.target.pgcryptoInstalledVersion, null);
+});
+
+test("candidate09 rollback terminal must reach its shared absence predicate", async () => {
+  const repo = tempRoot("candidate09-trial-repo");
+  const row = launcher.constants.TARGETS[8];
+  const grant = fixtureGrant({
+    purpose: "slowlane-metadata-wholefile-rollback-observation",
+    phase: "rollback-observation",
+    targetKind: "candidate",
+    candidateOrdinal: 9,
+    constructionReceiptSha256: HASH,
+    allowedPhases: ["rollback-observation"],
+    target: {
+      ...fixtureGrant().target,
+      targetId: row.targetId,
+      databaseName: row.databaseName,
+      predecessorThroughOrdinal: row.predecessorThroughOrdinal,
+    },
+  });
+  delete grant.constructionFileCount;
+  const phase = launcher.validateGrantObject("fixture", grant, NOW);
+  phase.repo = repo;
+  phase.grantPath = "/private/candidate09.json";
+  phase.grantSha256 = HASH;
+  const invocation = launcher.invocationFor(phase);
+  const bundle = syntheticFixtureBundle(phase, invocation.artifactRoot);
+  assert.equal(bundle.terminal.pgcryptoAbsencePredicateReached, true);
+  assert.equal((await launcher.verifyArtifactIndex(phase, invocation)).terminal.pgcryptoAbsencePredicateReached, true);
 });
 
 test("child environment is a strict whitelist and reconstructs only the fixed loopback URL", () => {
@@ -243,6 +348,8 @@ test("child timeout is bounded by the original grant envelope and signals only i
   child.pid = 765432;
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
+  const writer = () => ({ stream: new PassThrough(), counter: { bytes: 0, truncated: false, error: null } });
+  const logWriters = { stdout: writer(), stderr: writer() };
   const startWall = Date.now();
   const startMono = Number(process.hrtime.bigint()) / 1e6;
   const shortTiming = {
@@ -259,7 +366,7 @@ test("child timeout is bounded by the original grant envelope and signals only i
     groupExists: () => false,
     signalGroup: (pid, signal) => { sent.push([pid, signal]); return true; },
     progress: () => {},
-  }, { stdout: 1, stderr: 2 });
+  }, logWriters);
   assert.equal(result.forcedTermination, true);
   assert.equal(result.exitObserved, false);
   assert.equal(result.groupDrained, true);
@@ -273,40 +380,36 @@ test("artifact verification checks terminal hash crosslink, indexed bytes, and o
   phase.grantPath = "/private/grant.json";
   phase.grantSha256 = HASH;
   const invocation = launcher.invocationFor(phase);
-  fs.mkdirSync(invocation.artifactRoot, { recursive: true, mode: 0o700 });
-  fs.chmodSync(invocation.artifactRoot, 0o700);
-  const input = Buffer.from("synthetic pinned-phase artifact\n");
-  writePrivate(path.join(invocation.artifactRoot, "inputs.json"), input);
-  const earlier = [{ path: "inputs.json", sha256: launcher.hashBytes(input), bytes: input.length }];
-  const terminal = {
-    evidenceClassification: "observed-unreviewed", purpose: phase.grant.purpose, runId: phase.grant.runId, phase: phase.grant.phase,
-    targetId: phase.row.targetId, targetDatabase: phase.row.databaseName, candidateOrdinal: phase.row.candidateOrdinal,
-    predecessorThroughOrdinal: phase.row.predecessorThroughOrdinal,
-    artifacts: earlier, rootRatified: false, metadataAdmission: false,
-    canonicalFileDispatchCount: 1, canonicalSettlementAcknowledgements: 1, beginAcknowledged: true,
-    commitAcknowledgements: 1, beginAcknowledgements: 1, rollbackAcknowledged: false, pendingOperationAtTerminal: false,
-    discardAcknowledged: true, noCanonicalExecutionClaim: true, originalLedgerAdoption: false,
-    runtimeManifestApproval: false, reviewId: null, reviewedBy: null,
-    expectedSqlState22012Observed: false, pgcryptoAbsencePredicateReached: false,
-  };
-  const terminalBytes = Buffer.from(launcher.stable(terminal) + "\n");
-  writePrivate(path.join(invocation.artifactRoot, "terminal.json"), terminalBytes);
-  const terminalRow = { path: "terminal.json", sha256: launcher.hashBytes(terminalBytes), bytes: terminalBytes.length };
-  const index = {
-    evidenceClassification: "observed-unreviewed", includesIndexItself: false, files: [...earlier, terminalRow],
-    terminalSha256: terminalRow.sha256, rootRatified: false, metadataAdmission: false,
-  };
-  writePrivate(path.join(invocation.artifactRoot, "index.json"), Buffer.from(launcher.stable(index) + "\n"));
+  const bundle = syntheticFixtureBundle(phase, invocation.artifactRoot);
+  assert.equal(bundle.rows.length, 21);
+  const terminalRow = bundle.rows.at(-1);
   assert.equal((await launcher.verifyArtifactIndex(phase, invocation)).terminalSha256, terminalRow.sha256);
   await assert.rejects(launcher.verifyArtifactIndex(phase, invocation, -1, () => 0), /envelope/);
-  const tampered = { ...terminal, targetId: "candidate-02" };
+  const tampered = { ...bundle.terminal, targetId: "candidate-02" };
   fs.writeFileSync(path.join(invocation.artifactRoot, "terminal.json"), Buffer.from(launcher.stable(tampered) + "\n"));
   await assert.rejects(launcher.verifyArtifactIndex(phase, invocation), /bytes differ|crosslink/);
+
+  const missingPhase = { ...phase, grant: { ...phase.grant, runId: "run-missing-capture-0001" } };
+  const missingInvocation = launcher.invocationFor(missingPhase);
+  syntheticFixtureBundle(missingPhase, missingInvocation.artifactRoot, "before/catalog.json");
+  await assert.rejects(launcher.verifyArtifactIndex(missingPhase, missingInvocation), /mandatory capture/);
+});
+
+test("mandatory artifact inventory covers the maximum 12-file construction", () => {
+  const row = launcher.constants.TARGETS[11];
+  const phase = { kind: "fixture", row, grant: { phase: "prefix-construction", constructionFileCount: 12 } };
+  const paths = launcher.expectedPhaseArtifactPaths(phase);
+  assert.equal(paths.length, 131);
+  assert.equal(new Set(paths).size, 131);
+  assert.ok(paths.includes("construction/file-0011/hashes.json"));
+  assert.ok(paths.includes("construction/file-0011-receipt.json"));
+  const attestor = launcher.expectedPhaseArtifactPaths({ kind: "attestor" });
+  assert.equal(attestor.length, 11);
 });
 
 test("one fake fixture child can only produce observed-unreviewed process status", async () => {
   const repo = tempRoot("launch-repo");
-  const grant = fixtureGrant({ runId: "run-launch-0001" }, Date.now());
+  const grant = quickFixtureGrant("run-launch-0001");
   const written = writeGrant(repo, grant);
   const privateRoot = tempRoot("launch-private");
   let invocationSeen;
@@ -331,27 +434,13 @@ test("one fake fixture child can only produce observed-unreviewed process status
       invocationSeen = { argv, options };
       setImmediate(() => {
         const artifacts = path.join(repo, "apps/web/scripts/recovery/.work/canonical-wholefile-evidence", grant.runId);
-        fs.mkdirSync(artifacts, { recursive: true, mode: 0o700 });
-        fs.chmodSync(artifacts, 0o700);
-        const input = Buffer.from("synthetic phase input\n");
-        writePrivate(path.join(artifacts, "inputs.json"), input);
-        const earlier = [{ path: "inputs.json", sha256: launcher.hashBytes(input), bytes: input.length }];
-        const terminal = {
-          evidenceClassification: "observed-unreviewed", purpose: grant.purpose, runId: grant.runId, phase: "prefix-construction",
-          targetId: "candidate-01", targetDatabase: grant.target.databaseName, candidateOrdinal: 1,
-          predecessorThroughOrdinal: 0,
-          artifacts: earlier, rootRatified: false, metadataAdmission: false,
-          canonicalFileDispatchCount: 1, canonicalSettlementAcknowledgements: 1, beginAcknowledged: true,
-          commitAcknowledgements: 1, beginAcknowledgements: 1, rollbackAcknowledged: false, pendingOperationAtTerminal: false,
-          discardAcknowledged: true, noCanonicalExecutionClaim: true, originalLedgerAdoption: false,
-          runtimeManifestApproval: false, reviewId: null, reviewedBy: null,
-          expectedSqlState22012Observed: false, pgcryptoAbsencePredicateReached: false,
-        };
-        const terminalBytes = Buffer.from(launcher.stable(terminal) + "\n");
-        writePrivate(path.join(artifacts, "terminal.json"), terminalBytes);
-        const terminalRow = { path: "terminal.json", sha256: launcher.hashBytes(terminalBytes), bytes: terminalBytes.length };
-        const index = { evidenceClassification: "observed-unreviewed", includesIndexItself: false, files: [...earlier, terminalRow], terminalSha256: terminalRow.sha256, rootRatified: false, metadataAdmission: false };
-        writePrivate(path.join(artifacts, "index.json"), Buffer.from(launcher.stable(index) + "\n"));
+        syntheticFixtureBundle({
+          kind: "fixture",
+          row: launcher.constants.TARGETS[0],
+          grant,
+        }, artifacts);
+        child.stdout.end();
+        child.stderr.end();
         child.emit("close", 0, null);
       });
       return child;
@@ -383,7 +472,7 @@ test("one fake fixture child can only produce observed-unreviewed process status
 
 test("late nonzero child exit records HOLD without interpreting artifacts as success", async () => {
   const repo = tempRoot("late-failure-repo");
-  const grant = fixtureGrant({ runId: "run-late-failure-0001" }, Date.now());
+  const grant = quickFixtureGrant("run-late-failure-0001");
   const written = writeGrant(repo, grant);
   const child = new EventEmitter();
   child.pid = 765434;
@@ -403,7 +492,11 @@ test("late nonzero child exit records HOLD without interpreting artifacts as suc
     signalGroup: () => true,
     progress: () => {},
     spawn: () => {
-      setTimeout(() => child.emit("close", 23, null), 15);
+      setTimeout(() => {
+        child.stdout.end();
+        child.stderr.end();
+        child.emit("close", 23, null);
+      }, 15);
       return child;
     },
   });
@@ -411,4 +504,49 @@ test("late nonzero child exit records HOLD without interpreting artifacts as suc
   assert.equal(result.failureCode, "child-failure-or-uncertain-drain");
   assert.equal(fs.existsSync(path.join(repo, "apps/web/scripts/recovery/.work/canonical-wholefile-evidence", grant.runId, "index.json")), false);
   assert.equal(JSON.parse(fs.readFileSync(result.resultPath, "utf8")).rootRatified, false);
+});
+
+test("missing PID and asynchronous spawn errors settle as bounded HOLD outcomes", async () => {
+  async function runSpawnFailure(runId, pid, emitError) {
+    const repo = tempRoot(runId + "-repo");
+    const grant = quickFixtureGrant(runId);
+    const written = writeGrant(repo, grant);
+    const child = new EventEmitter();
+    if (pid !== null) child.pid = pid;
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    const began = Date.now();
+    const result = await launcher.launchValidatedPhase({ type: "fixture", grantPath: written.file, expectedSha256: written.sha256 }, {
+      sourceConfig: () => fixtureSourceConfig(repo),
+      inspectSource: () => ({ repo, commit: grant.sourceCommit }),
+      verifyNode: () => {},
+      verifyPnpm: () => {},
+      childEnvSource: { PATH: "/usr/bin:/bin", HOME: "/tmp/launcher-home" },
+      privateRoot: tempRoot(runId + "-private"),
+      uid: process.getuid(),
+      monoNow: () => Number(process.hrtime.bigint()) / 1e6,
+      wallNow: () => Date.now(),
+      groupExists: () => false,
+      signalGroup: () => true,
+      progress: () => {},
+      spawn: () => {
+        setTimeout(() => {
+          if (emitError) child.emit("error", Object.assign(new Error("synthetic spawn error"), { code: "ENOENT" }));
+          child.stdout.end();
+          child.stderr.end();
+          child.emit("close", emitError ? -2 : 0, null);
+        }, 10);
+        return child;
+      },
+    });
+    assert.ok(Date.now() - began < 1_000);
+    assert.equal(result.status, "HOLD");
+    return result;
+  }
+  const missingPid = await runSpawnFailure("run-missing-pid-0001", null, false);
+  assert.equal(missingPid.child.spawnError, "missing-pid");
+  assert.equal(missingPid.child.groupDrained, false);
+  const asyncError = await runSpawnFailure("run-async-error-0001", 765435, true);
+  assert.equal(asyncError.child.spawnError, "ENOENT");
+  assert.equal(asyncError.child.exitObserved, true);
 });

@@ -32,7 +32,8 @@ const MAX_GRANT_BYTES = 2 * 1024 * 1024;
 const MAX_LOG_BYTES = 4 * 1024 * 1024;
 const MAX_PHASE_ARTIFACT_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_PHASE_ARTIFACT_TOTAL_BYTES = 512 * 1024 * 1024;
-const MAX_PHASE_ARTIFACT_COUNT = 128;
+const MAX_PHASE_ARTIFACT_COUNT = 131;
+const MAX_PINNED_NODE_BYTES = 512 * 1024 * 1024;
 const MAX_PROGRESS_INTERVAL_MS = 30_000;
 const PROCESS_TERMINAL_RESERVE_MS = 1_000;
 const TERMINATE_GRACE_MS = 250;
@@ -309,7 +310,7 @@ function validateTargetIdentity(target, row, phase, type, now) {
   const wrongExtension = row.targetId === "control-pgcrypto-present-before-0009";
   const expectedPgcrypto = type === "fixture"
     ? phase === "negative-control" && wrongExtension || phase === "rollback-observation" && row.candidateOrdinal >= 10
-    : target.checkpoint !== "fresh-empty" && (wrongExtension && target.checkpoint.startsWith("wrong-extension-") || !wrongExtension && row.candidateOrdinal >= 10);
+    : phase !== "fresh-empty" && (wrongExtension && phase.startsWith("wrong-extension-") || !wrongExtension && row.candidateOrdinal >= 10);
   if ((target.pgcryptoInstalledVersion !== null) !== expectedPgcrypto || (target.pgcryptoSchema !== null) !== expectedPgcrypto || (expectedPgcrypto && (target.pgcryptoInstalledVersion !== "1.4" || target.pgcryptoSchema !== "public")))
     fail("grant-target", "pgcrypto presence differs from the exact phase/checkpoint profile");
   return oid;
@@ -501,28 +502,30 @@ function gitText(repo, args, timeoutMs, env) {
   return rawGit(repo, args, timeoutMs, env).toString("utf8").replace(/[\r\n]+$/, "");
 }
 
-function pinRowsFromGit(repo, commit, paths, deadlineAt, clock, env) {
+function pinRowsFromGit(repo, commit, paths, deadlineAt, clock, env, progress) {
   return paths.map((file) => {
+    progress?.();
     const remaining = Math.floor(deadlineAt - clock());
     if (remaining <= 0) fail("source-deadline", "source pin check reached its absolute phase deadline");
-    const bytes = rawGit(repo, ["show", `${commit}:${file}`], Math.min(5_000, remaining), env);
+    const bytes = rawGit(repo, ["show", `${commit}:${file}`], Math.min(1_000, remaining), env);
     const diskPath = path.join(repo, file);
     const diskBytes = fs.readFileSync(diskPath);
     if (!diskBytes.equals(bytes)) fail("source-drift", `working bytes differ from the selected committed source: ${file}`);
+    progress?.();
     return { path: file, sha256: hashBytes(bytes) };
   });
 }
 
-function expectedPinsFor(type, repo, env, deadlineAt, clock) {
+function expectedPinsFor(type, repo, env, deadlineAt, clock, progress) {
   if (type === "fixture") {
     const sourceFiles = FIXTURE_SOURCE_PATHS.map((file, index) => ({ path: file, sha256: FIXTURE_SOURCE_HASHES[index] }));
-    const dependencyFiles = pinRowsFromGit(repo, FIXTURE_COMMIT, FIXTURE_DEPENDENCY_PATHS, deadlineAt, clock, env);
+    const dependencyFiles = pinRowsFromGit(repo, FIXTURE_COMMIT, FIXTURE_DEPENDENCY_PATHS, deadlineAt, clock, env, progress);
     return { sourceFiles, dependencyFiles, baseFiles: [], sourceTreeSha256: hashBytes(Buffer.from(stable(sourceFiles), "utf8")) };
   }
   const sourceFiles = ATTESTOR_SOURCE_PATHS.map((file, index) => ({ path: file, sha256: ATTESTOR_SOURCE_HASHES[index] }));
   const baseFiles = FIXTURE_BASE_PATHS.map((file, index) => ({ path: file, sha256: FIXTURE_BASE_HASHES[index] }));
-  const dependencyFiles = pinRowsFromGit(repo, ATTESTOR_COMMIT, ATTESTOR_DEPENDENCY_PATHS, deadlineAt, clock, env);
-  const baseActual = pinRowsFromGit(FIXTURE_REPO, FIXTURE_COMMIT, FIXTURE_BASE_PATHS, deadlineAt, clock, env);
+  const dependencyFiles = pinRowsFromGit(repo, ATTESTOR_COMMIT, ATTESTOR_DEPENDENCY_PATHS, deadlineAt, clock, env, progress);
+  const baseActual = pinRowsFromGit(FIXTURE_REPO, FIXTURE_COMMIT, FIXTURE_BASE_PATHS, deadlineAt, clock, env, progress);
   if (stable(baseActual) !== stable(baseFiles)) fail("source-drift", "attestor inherited fixture bytes differ from the reviewed 93 base");
   return { sourceFiles, dependencyFiles, baseFiles, sourceTreeSha256: hashBytes(Buffer.from(stable(sourceFiles), "utf8")) };
 }
@@ -531,26 +534,57 @@ function verifySelectedSource(phase, dependencies, deadlineAt, clock) {
   const repo = phase.repo;
   const expectedCommit = phase.sourceCommit;
   const env = dependencies.sourceEnv;
+  const phaseStartedAt = dependencies.phaseStartedMono ?? clock();
+  let lastProgressAt = phaseStartedAt;
+  const reportProgress = () => {
+    const current = clock();
+    if (current - lastProgressAt >= MAX_PROGRESS_INTERVAL_MS && typeof dependencies.progress === "function") {
+      const wallRemaining = dependencies.phaseHardDeadlineEpochMs === undefined
+        ? Number.POSITIVE_INFINITY
+        : dependencies.phaseHardDeadlineEpochMs - (dependencies.wallNow ? dependencies.wallNow() : Date.now());
+      dependencies.progress({
+        runId: phase.grant.runId,
+        elapsedMs: Math.max(0, Math.floor(current - phaseStartedAt)),
+        remainingMs: Math.max(0, Math.floor(Math.min(deadlineAt - current, wallRemaining))),
+      });
+      lastProgressAt = current;
+    }
+  };
   const remaining = Math.floor(deadlineAt - clock());
   if (remaining <= 0) fail("source-deadline", "source preflight exceeded the grant envelope");
   const resolvedRepo = fs.realpathSync(repo);
   if (resolvedRepo !== repo) fail("source-path", "selected published source directory is not its fixed physical path");
-  const head = gitText(repo, ["rev-parse", "HEAD"], Math.min(3_000, remaining), env);
+  reportProgress();
+  const head = gitText(repo, ["rev-parse", "HEAD"], Math.min(1_000, remaining), env);
+  reportProgress();
   if (head !== expectedCommit) fail("source-commit", "selected published source HEAD differs from its reviewed commit");
-  const status = gitText(repo, ["status", "--porcelain", "--untracked-files=all"], Math.min(5_000, Math.max(1, deadlineAt - clock())), env);
+  const status = gitText(repo, ["status", "--porcelain", "--untracked-files=all"], Math.min(1_000, Math.max(1, deadlineAt - clock())), env);
+  reportProgress();
   if (status !== "") fail("source-dirty", "selected published source checkout is not clean");
-  const pins = expectedPinsFor(phase.kind, repo, env, deadlineAt, clock);
+  const pins = expectedPinsFor(phase.kind, repo, env, deadlineAt, clock, reportProgress);
+  reportProgress();
   const grant = phase.grant;
   if (grant.sourceTreeSha256 !== pins.sourceTreeSha256 || stable(grant.sourceFiles) !== stable(pins.sourceFiles) || stable(grant.dependencyFiles) !== stable(pins.dependencyFiles)) fail("source-grant-pins", "grant source/dependency inventory differs from reviewed committed bytes");
   if (phase.kind === "attestor" && stable(grant.source897Files) !== stable(pins.baseFiles)) fail("source-base-pins", "attestor grant does not bind the exact reviewed 93 fixture bytes");
   return { repo, commit: head, sourceFiles: pins.sourceFiles, baseFiles: pins.baseFiles, dependencyFiles: pins.dependencyFiles };
 }
 
-function verifyNodeRuntime() {
-  const bytes = fs.readFileSync(NODE);
-  if (hashBytes(bytes) !== NODE_SHA256) fail("node-pin", "pinned Node executable bytes do not match the reviewed digest");
-  if (process.execPath !== fs.realpathSync(NODE) && path.resolve(process.execPath) !== path.resolve(NODE)) fail("node-pin", "launcher is not running under the pinned Node executable");
+async function verifyNodeRuntime(timing, deps) {
+  const nodePhysicalPath = fs.realpathSync(NODE);
+  if (process.execPath !== nodePhysicalPath && path.resolve(process.execPath) !== path.resolve(NODE)) fail("node-pin", "launcher is not running under the pinned Node executable");
   if (process.version !== "v24.22.1") fail("node-pin", "launcher Node version is not 24.22.1");
+  const stat = fs.statSync(nodePhysicalPath);
+  if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_PINNED_NODE_BYTES) fail("node-pin", "pinned Node executable size is outside its fixed bound");
+  const bytes = await boundedArtifactStream(
+    nodePhysicalPath,
+    MAX_PINNED_NODE_BYTES,
+    timing.hardDeadlineMono,
+    deps.monoNow,
+    false,
+    timing.hardDeadlineEpochMs,
+    deps.wallNow,
+  );
+  if (bytes.sha256 !== NODE_SHA256) fail("node-pin", "pinned Node executable bytes do not match the reviewed digest");
 }
 
 function childEnvironment(phaseType, grantPath, connectionString, envSource = process.env) {
@@ -605,16 +639,61 @@ function ensurePrivateDirectory(directory, parent, expectedUid) {
   return assertPrivateDirectory(absolute, expectedUid);
 }
 
-function writeOnceJson(filePath, value, mode = FILE_MODE) {
-  const bytes = Buffer.from(`${stable(value)}\n`, "utf8");
-  const fd = fs.openSync(filePath, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0), mode);
+function remainingPhaseMs(timing, deps) {
+  return Math.floor(Math.min(timing.hardDeadlineMono - deps.monoNow(), timing.hardDeadlineEpochMs - deps.wallNow()));
+}
+
+async function boundedPhaseIO(operation, timing, deps, label) {
+  const remaining = remainingPhaseMs(timing, deps);
+  if (remaining <= 0) fail("artifact-deadline", label + " reached the shared phase deadline");
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error(label + " reached the shared phase deadline"), { code: "artifact-deadline" })), remaining);
+  });
+  return Promise.race([operation, timeout])
+    .catch((error) => {
+      operation.catch(() => {});
+      throw error;
+    })
+    .finally(() => clearTimeout(timer));
+}
+
+async function readHandleBytes(handle, byteLength, timing, deps, label) {
+  const bytes = Buffer.alloc(byteLength);
+  let offset = 0;
+  while (offset < byteLength) {
+    const result = await boundedPhaseIO(handle.read(bytes, offset, byteLength - offset, offset), timing, deps, label);
+    if (result.bytesRead <= 0) fail("artifact-readback", label + " ended before all bytes were read");
+    offset += result.bytesRead;
+  }
+  return bytes;
+}
+
+async function writeOnceJson(filePath, value, timing, deps, mode = FILE_MODE) {
+  const bytes = Buffer.from(stable(value) + "\n", "utf8");
+  const flags = fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_RDWR | (fs.constants.O_NOFOLLOW || 0);
+  let handle = null;
   try {
-    fs.writeFileSync(fd, bytes);
-    fs.fsyncSync(fd);
-  } finally { fs.closeSync(fd); }
-  const stat = fs.lstatSync(filePath);
-  if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o777) !== mode || stat.size !== bytes.byteLength) fail("artifact-write", "write-once launcher artifact did not persist with the expected private shape");
-  return { sha256: hashBytes(fs.readFileSync(filePath)), bytes: bytes.byteLength };
+    handle = await boundedPhaseIO(fs.promises.open(filePath, flags, mode), timing, deps, "write-once launcher artifact open");
+    await boundedPhaseIO(handle.writeFile(bytes), timing, deps, "write-once launcher artifact write");
+    await boundedPhaseIO(handle.sync(), timing, deps, "write-once launcher artifact fsync");
+    const stat = await boundedPhaseIO(handle.stat(), timing, deps, "write-once launcher artifact stat");
+    if (!stat.isFile() || (stat.mode & 0o777) !== mode || stat.size !== bytes.byteLength ||
+        (typeof process.getuid === "function" && stat.uid !== process.getuid()))
+      fail("artifact-write", "write-once launcher artifact did not persist with the expected private shape");
+    const readback = await readHandleBytes(handle, bytes.byteLength, timing, deps, "write-once launcher artifact readback");
+    await boundedPhaseIO(handle.close(), timing, deps, "write-once launcher artifact close");
+    handle = null;
+    if (!readback.equals(bytes)) fail("artifact-readback", "write-once launcher artifact readback differs from its original bytes");
+    return { sha256: hashBytes(readback), bytes: readback.byteLength };
+  } catch (error) {
+    if (handle) {
+      const closeOperation = handle.close();
+      closeOperation.catch(() => {});
+      try { await boundedPhaseIO(closeOperation, timing, deps, "launcher artifact failure close"); } catch { /* retain the original uncertainty */ }
+    }
+    throw error;
+  }
 }
 
 function noSymlinkPhysicalFile(root, relativePath) {
@@ -709,6 +788,10 @@ async function verifyArtifactIndex(phase, invocation, deadlineAt = Number.POSITI
     if (index.protocol !== 1) fail("artifact-index", "attestor artifact protocol differs");
     rows = index.artifacts;
   }
+  const requiredPaths = expectedPhaseArtifactPaths(phase).sort();
+  const actualPaths = Array.isArray(rows) ? rows.map((row) => row.path).sort() : [];
+  if (stable(actualPaths) !== stable(requiredPaths))
+    fail("artifact-inventory", "phase artifact index omits or adds a mandatory capture");
   if (!Array.isArray(rows) || rows.length < 2 || rows.length > MAX_PHASE_ARTIFACT_COUNT) fail("artifact-index", "artifact index is incomplete or exceeds the fixed entry count");
   const names = new Set();
   let terminalRow = null;
@@ -743,13 +826,14 @@ async function verifyArtifactIndex(phase, invocation, deadlineAt = Number.POSITI
     for (const [key, value] of Object.entries(expected)) if (terminal[key] !== value) fail("artifact-counters", `fixture terminal ${key} does not match the single issued phase`);
     if (terminal.purpose !== phase.grant.purpose ||
         terminal.predecessorThroughOrdinal !== phase.row.predecessorThroughOrdinal ||
-        terminal.beginAcknowledgements !== (expected.beginAcknowledged ? 1 : 0) ||
+        terminal.beginAcknowledgements !== expected.beginAcknowledgements ||
         terminal.pendingOperationAtTerminal !== false || terminal.discardAcknowledged !== true ||
         terminal.noCanonicalExecutionClaim !== true || terminal.originalLedgerAdoption !== false ||
         terminal.runtimeManifestApproval !== false || terminal.reviewId !== null || terminal.reviewedBy !== null)
       fail("artifact-terminal", "fixture terminal lifecycle, phase, or claim fields are not an acknowledged observed-unreviewed outcome");
     const expectsSqlError = phase.grant.controlKind === "post-file-error-0002";
-    const expectsAbsencePredicate = phase.grant.controlKind === "pgcrypto-present-before-0009";
+    const expectsAbsencePredicate = phase.grant.controlKind === "pgcrypto-present-before-0009" ||
+      (phase.grant.phase === "rollback-observation" && phase.grant.candidateOrdinal === 9);
     if (terminal.expectedSqlState22012Observed !== expectsSqlError ||
         terminal.pgcryptoAbsencePredicateReached !== expectsAbsencePredicate)
       fail("artifact-control", "fixed negative-control terminal does not report its exact observed predicate/outcome");
@@ -772,6 +856,7 @@ function expectedFixtureCounters(phase) {
       canonicalFileDispatchCount: grant.constructionFileCount,
       canonicalSettlementAcknowledgements: grant.constructionFileCount,
       beginAcknowledged: grant.constructionFileCount > 0,
+      beginAcknowledgements: grant.constructionFileCount,
       commitAcknowledgements: grant.constructionFileCount,
       rollbackAcknowledged: false,
     };
@@ -780,6 +865,7 @@ function expectedFixtureCounters(phase) {
     canonicalFileDispatchCount: 1,
     canonicalSettlementAcknowledgements: 1,
     beginAcknowledged: true,
+    beginAcknowledgements: 1,
     commitAcknowledgements: 0,
     rollbackAcknowledged: true,
   };
@@ -787,6 +873,7 @@ function expectedFixtureCounters(phase) {
     canonicalFileDispatchCount: 1,
     canonicalSettlementAcknowledgements: 1,
     beginAcknowledged: true,
+    beginAcknowledgements: 1,
     commitAcknowledgements: 0,
     rollbackAcknowledged: true,
   };
@@ -794,9 +881,37 @@ function expectedFixtureCounters(phase) {
     canonicalFileDispatchCount: 0,
     canonicalSettlementAcknowledgements: 0,
     beginAcknowledged: false,
+    beginAcknowledgements: 0,
     commitAcknowledgements: 0,
     rollbackAcknowledged: false,
   };
+}
+
+const SNAPSHOT_ARTIFACT_NAMES = Object.freeze([
+  "catalog.json", "supplemental.json", "relationships.json", "original-ledger.json",
+  "installation-ledger.json", "table-row-coverage.json", "sequence-coverage.json",
+  "identity.json", "hashes.json",
+]);
+
+function snapshotArtifactPaths(prefix) {
+  return SNAPSHOT_ARTIFACT_NAMES.map((name) => prefix ? prefix + "/" + name : name);
+}
+
+function expectedPhaseArtifactPaths(phase) {
+  if (phase.kind === "attestor") return ["inputs.json", ...SNAPSHOT_ARTIFACT_NAMES, "terminal.json"];
+  const paths = ["inputs.json", ...snapshotArtifactPaths("before")];
+  if (phase.grant.phase === "prefix-construction") {
+    for (let ordinal = 0; ordinal < phase.grant.constructionFileCount; ordinal += 1) {
+      const prefix = "construction/file-" + String(ordinal).padStart(4, "0");
+      paths.push(...snapshotArtifactPaths(prefix), prefix + "-receipt.json");
+    }
+  } else if (phase.grant.controlKind === "pgcrypto-present-before-0009") {
+    paths.push(...snapshotArtifactPaths("after-precondition-denial"));
+  } else {
+    paths.push(...snapshotArtifactPaths("in-transaction"), ...snapshotArtifactPaths("after-rollback"));
+  }
+  paths.push("terminal.json");
+  return paths;
 }
 
 function checkTargetRoot(root) {
@@ -828,16 +943,23 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
 }
 
-function logChildStream(stream, fd, counter) {
+function logChildStream(stream, writer, counter) {
   if (!stream) return;
+  writer.stream.on("error", (error) => { counter.error = error.code || "log-write-error"; });
   stream.on("data", (chunk) => {
     if (counter.error) return;
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
     const accepted = Math.max(0, Math.min(bytes.length, MAX_LOG_BYTES - counter.bytes));
     if (accepted > 0) {
       try {
-        fs.writeSync(fd, bytes.subarray(0, accepted));
+        const writable = writer.stream.write(bytes.subarray(0, accepted), (error) => {
+          if (error) counter.error = error.code || "log-write-error";
+        });
         counter.bytes += accepted;
+        if (!writable) {
+          stream.pause();
+          writer.stream.once("drain", () => stream.resume());
+        }
       } catch (error) {
         counter.error = error.code || "log-write-error";
       }
@@ -846,7 +968,71 @@ function logChildStream(stream, fd, counter) {
   });
 }
 
-async function superviseChild(invocation, env, timing, runId, deps, logFds) {
+async function finishLogWriter(writer, timing, deps, label) {
+  let handle = null;
+  try {
+    const finish = writer.stream.writableFinished ? Promise.resolve() : waitForStreamEvent(writer.stream, "finish");
+    const close = writer.stream.closed ? Promise.resolve() : waitForStreamEvent(writer.stream, "close");
+    writer.stream.end();
+    await boundedPhaseIO(finish, timing, deps, label + " finish");
+    await boundedPhaseIO(close, timing, deps, label + " close");
+    const flags = fs.constants.O_RDWR | (fs.constants.O_NOFOLLOW || 0);
+    handle = await boundedPhaseIO(fs.promises.open(writer.path, flags), timing, deps, label + " readback open");
+    await boundedPhaseIO(handle.sync(), timing, deps, label + " fsync");
+    const stat = await boundedPhaseIO(handle.stat(), timing, deps, label + " stat");
+    if (!stat.isFile() || (stat.mode & 0o777) !== FILE_MODE || stat.size > MAX_LOG_BYTES ||
+        (typeof process.getuid === "function" && stat.uid !== process.getuid()))
+      fail("log-file", label + " has an invalid private file shape");
+    const readback = await readHandleBytes(handle, stat.size, timing, deps, label + " readback");
+    if (readback.byteLength !== writer.counter.bytes) fail("log-file", label + " readback differs from acknowledged log writes");
+    await boundedPhaseIO(handle.close(), timing, deps, label + " readback close");
+    handle = null;
+    writer.counter.sha256 = hashBytes(readback);
+    writer.closed = true;
+    return writer.counter;
+  } catch (error) {
+    writer.counter.error ||= error.code || "log-write-uncertain";
+    writer.stream.destroy();
+    if (handle) {
+      const closeOperation = handle.close();
+      closeOperation.catch(() => {});
+      try { await boundedPhaseIO(closeOperation, timing, deps, label + " failure close"); } catch { /* preserve unacknowledged close as HOLD */ }
+    }
+    const streamClose = writer.stream.closed ? Promise.resolve() : waitForStreamEvent(writer.stream, "close");
+    try { await boundedPhaseIO(streamClose, timing, deps, label + " failure stream close"); } catch { /* preserve unacknowledged close as HOLD */ }
+    return writer.counter;
+  }
+}
+
+function waitForStreamEvent(stream, eventName) {
+  return new Promise((resolve, reject) => {
+    stream.once(eventName, resolve);
+    stream.once("error", reject);
+  });
+}
+
+function observeChildOutputEnd(stream) {
+  const state = { ended: !stream || stream.readableEnded, error: null, promise: null };
+  if (!stream || state.ended) {
+    state.promise = Promise.resolve();
+    return state;
+  }
+  state.promise = new Promise((resolve) => {
+    stream.once("end", () => { state.ended = true; resolve(); });
+    stream.on("error", (error) => { state.error = error.code || "child-output-error"; });
+  });
+  return state;
+}
+
+async function awaitChildOutputEnd(states, hardDeadlineAt, hardDeadlineEpochMs, deps) {
+  for (const state of states) if (state.stream) state.stream.resume();
+  const remainingUntilHard = () => Math.min(hardDeadlineAt - deps.monoNow(), hardDeadlineEpochMs - deps.wallNow());
+  while (states.some((state) => !state.ended) && remainingUntilHard() > 0)
+    await Promise.race([Promise.all(states.map((state) => state.promise)), wait(Math.min(PROCESS_DRAIN_POLL_MS, remainingUntilHard()))]);
+  return states.every((state) => state.ended && !state.error);
+}
+
+async function superviseChild(invocation, env, timing, runId, deps, logWriters) {
   const launchAt = deps.monoNow();
   const childDeadlineAt = timing.killDeadlineMono ?? (launchAt + Math.max(0, timing.killAtEpochMs - deps.wallNow()));
   const hardDeadlineAt = timing.hardDeadlineMono ?? (launchAt + Math.max(0, timing.hardDeadlineEpochMs - deps.wallNow()));
@@ -859,11 +1045,15 @@ async function superviseChild(invocation, env, timing, runId, deps, logFds) {
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
-  if (!child || !Number.isSafeInteger(child.pid) || child.pid <= 0) fail("child-spawn", "owned process group was not created");
-  const stdoutCounter = { bytes: 0, truncated: false };
-  const stderrCounter = { bytes: 0, truncated: false };
-  logChildStream(child.stdout, logFds.stdout, stdoutCounter);
-  logChildStream(child.stderr, logFds.stderr, stderrCounter);
+  if (!child || typeof child.once !== "function") fail("child-spawn", "child process handle cannot report original error and close acknowledgements");
+  const stdoutCounter = logWriters.stdout.counter;
+  const stderrCounter = logWriters.stderr.counter;
+  const stdoutOutput = observeChildOutputEnd(child.stdout);
+  const stderrOutput = observeChildOutputEnd(child.stderr);
+  stdoutOutput.stream = child.stdout;
+  stderrOutput.stream = child.stderr;
+  logChildStream(child.stdout, logWriters.stdout, stdoutCounter);
+  logChildStream(child.stderr, logWriters.stderr, stderrCounter);
   let spawnError = null;
   let closed = false;
   let closeInfo = null;
@@ -872,9 +1062,52 @@ async function superviseChild(invocation, env, timing, runId, deps, logFds) {
     child.once("close", (code, signal) => {
       closed = true;
       closeInfo = { code, signal };
+      if (child.stdout) child.stdout.resume();
+      if (child.stderr) child.stderr.resume();
       resolve(closeInfo);
     });
   });
+  const pidIsOwned = Number.isSafeInteger(child.pid) && child.pid > 0;
+  if (!pidIsOwned) {
+    spawnError ||= Object.assign(new Error("spawn did not provide an owned process-group PID"), { code: "missing-pid" });
+    let interruptedWithoutPid = null;
+    let outputsDrained = false;
+    const onUnknownPidInterrupt = (signal) => { interruptedWithoutPid = signal; };
+    process.on("SIGINT", onUnknownPidInterrupt);
+    process.on("SIGTERM", onUnknownPidInterrupt);
+    try {
+      while (!closed && !interruptedWithoutPid) {
+        const remaining = remainingUntil(childDeadlineAt, timing.killAtEpochMs);
+        if (remaining <= 0) break;
+        await Promise.race([closePromise, wait(Math.min(PROCESS_DRAIN_POLL_MS, remaining))]);
+      }
+      outputsDrained = closed
+        ? await awaitChildOutputEnd([stdoutOutput, stderrOutput], hardDeadlineAt, timing.hardDeadlineEpochMs, deps)
+        : false;
+    } finally {
+      process.removeListener("SIGINT", onUnknownPidInterrupt);
+      process.removeListener("SIGTERM", onUnknownPidInterrupt);
+    }
+    return {
+      pid: null,
+      spawnError: String(spawnError.code || spawnError.name || "missing-pid"),
+      exitObserved: closed,
+      exitCode: closeInfo?.code ?? null,
+      signal: closeInfo?.signal ?? null,
+      forcedTermination: false,
+      interrupted: interruptedWithoutPid,
+      terminateSignal: null,
+      killSignal: null,
+      groupDrained: false,
+      outputsDrained,
+      outputError: stdoutOutput.error || stderrOutput.error,
+      groupSignalError: "pid-unavailable",
+      stdout: stdoutCounter,
+      stderr: stderrCounter,
+      hardDeadlineEpochMs: timing.hardDeadlineEpochMs,
+      childDeadlineEpochMs: timing.killAtEpochMs,
+    };
+  }
   let interrupted = null;
   const onInterrupt = (signal) => { interrupted = signal; };
   process.on("SIGINT", onInterrupt);
@@ -941,6 +1174,9 @@ async function superviseChild(invocation, env, timing, runId, deps, logFds) {
       while (deps.groupExists(child.pid) && deps.monoNow() < drainDeadline && remainingUntil(hardDeadlineAt, timing.hardDeadlineEpochMs) > 0)
         await wait(Math.min(PROCESS_DRAIN_POLL_MS, drainDeadline - deps.monoNow(), remainingUntil(hardDeadlineAt, timing.hardDeadlineEpochMs)));
     }
+    const outputsDrained = closed
+      ? await awaitChildOutputEnd([stdoutOutput, stderrOutput], hardDeadlineAt, timing.hardDeadlineEpochMs, deps)
+      : false;
     groupDrained = !deps.groupExists(child.pid);
     return {
       pid: child.pid,
@@ -953,6 +1189,8 @@ async function superviseChild(invocation, env, timing, runId, deps, logFds) {
       terminateSignal,
       killSignal,
       groupDrained,
+      outputsDrained,
+      outputError: stdoutOutput.error || stderrOutput.error,
       groupSignalError,
       stdout: stdoutCounter,
       stderr: stderrCounter,
@@ -989,7 +1227,23 @@ function createRunStateDirectories(privateRoot, uid) {
   return { state, revoked, runs };
 }
 
-function prepareRun(phase, privateRoot, timing, now = Date.now(), uid = typeof process.getuid === "function" ? process.getuid() : null) {
+async function createLogWriter(filePath, timing, deps) {
+  const flags = fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0);
+  const counter = { bytes: 0, truncated: false, error: null, sha256: null };
+  const stream = fs.createWriteStream(filePath, { flags, mode: FILE_MODE, highWaterMark: 64 * 1024, autoClose: true });
+  stream.on("error", (error) => { counter.error = error.code || "log-write-error"; });
+  try {
+    await boundedPhaseIO(waitForStreamEvent(stream, "open"), timing, deps, "launcher log open");
+    return { path: filePath, stream, counter, closed: false };
+  } catch (error) {
+    stream.destroy();
+    const close = stream.closed ? Promise.resolve() : waitForStreamEvent(stream, "close");
+    try { await boundedPhaseIO(close, timing, deps, "launcher log open failure close"); } catch { /* preserve the original uncertainty */ }
+    throw error;
+  }
+}
+
+async function prepareRun(phase, privateRoot, timing, deps, now = Date.now(), uid = typeof process.getuid === "function" ? process.getuid() : null) {
   const dirs = createRunStateDirectories(privateRoot, uid);
   const revokedPath = path.join(dirs.revoked, `${phase.grant.runId}.json`);
   if (fs.existsSync(revokedPath)) fail("grant-revoked-or-replayed", "runId is already revoked or consumed by a prior launcher attempt");
@@ -997,7 +1251,7 @@ function prepareRun(phase, privateRoot, timing, now = Date.now(), uid = typeof p
   try { fs.mkdirSync(runDirectory, { mode: PRIVATE_MODE }); }
   catch (error) { if (error.code === "EEXIST") fail("grant-revoked-or-replayed", "runId already has a launcher result directory"); throw error; }
   assertPrivateDirectory(runDirectory, uid);
-  writeOnceJson(revokedPath, {
+  await writeOnceJson(revokedPath, {
     protocol: 1,
     runId: phase.grant.runId,
     grantSha256: phase.grantSha256,
@@ -1006,12 +1260,23 @@ function prepareRun(phase, privateRoot, timing, now = Date.now(), uid = typeof p
     disposition: "consumed-before-single-child-launch",
     recordedAt: new Date(now).toISOString(),
     hardDeadlineAt: new Date(timing.hardDeadlineEpochMs).toISOString(),
-  });
+  }, timing, deps);
   const stdoutPath = path.join(runDirectory, "child.stdout.log");
   const stderrPath = path.join(runDirectory, "child.stderr.log");
-  const stdoutFd = fs.openSync(stdoutPath, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0), FILE_MODE);
-  const stderrFd = fs.openSync(stderrPath, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW || 0), FILE_MODE);
-  return { ...dirs, runDirectory, revokedPath, stdoutPath, stderrPath, logFds: { stdout: stdoutFd, stderr: stderrFd }, resultPath: path.join(runDirectory, "process-result.json") };
+  const stdout = await createLogWriter(stdoutPath, timing, deps);
+  let stderr;
+  try { stderr = await createLogWriter(stderrPath, timing, deps); }
+  catch (error) {
+    stdout.stream.destroy();
+    const close = stdout.stream.closed ? Promise.resolve() : waitForStreamEvent(stdout.stream, "close");
+    try { await boundedPhaseIO(close, timing, deps, "partial launcher log setup close"); } catch { /* retain partial setup as HOLD */ }
+    throw error;
+  }
+  return {
+    ...dirs, runDirectory, revokedPath, stdoutPath, stderrPath,
+    logWriters: { stdout, stderr },
+    resultPath: path.join(runDirectory, "process-result.json"),
+  };
 }
 
 function assertInvocationShape(argv) {
@@ -1052,7 +1317,9 @@ async function launchValidatedPhase(args, overrides = {}) {
   const hardDeadlineMono = entryMonoMs + Math.max(0, timing.hardDeadlineEpochMs - entryWallMs);
   timing.hardDeadlineMono = hardDeadlineMono;
   timing.killDeadlineMono = entryMonoMs + Math.max(0, timing.killAtEpochMs - entryWallMs);
-  if (deps.verifyNode) deps.verifyNode(); else verifyNodeRuntime();
+  deps.phaseStartedMono = entryMonoMs;
+  deps.phaseHardDeadlineEpochMs = timing.hardDeadlineEpochMs;
+  if (deps.verifyNode) await deps.verifyNode(); else await verifyNodeRuntime(timing, deps);
   if (deps.monoNow() >= hardDeadlineMono || deps.wallNow() >= timing.hardDeadlineEpochMs) fail("source-deadline", "pinned runtime verification reached the issued absolute phase envelope");
   const sourceClock = () => {
     if (deps.monoNow() >= hardDeadlineMono || deps.wallNow() >= timing.hardDeadlineEpochMs) fail("source-deadline", "source verification reached the issued absolute phase envelope");
@@ -1072,7 +1339,7 @@ async function launchValidatedPhase(args, overrides = {}) {
   if (deps.monoNow() >= hardDeadlineMono || deps.wallNow() >= timing.hardDeadlineEpochMs) fail("source-deadline", "launcher preflight reached the issued absolute phase envelope");
   if (deps.monoNow() >= timing.killDeadlineMono || deps.wallNow() >= timing.killAtEpochMs) fail("source-deadline", "launcher preflight left no permitted child run window before the terminal reserve");
   const privateRoot = deps.privateRoot || PRIVATE_ROOT;
-  const runState = prepareRun(parsed, privateRoot, timing, deps.wallNow(), deps.uid);
+  const runState = await prepareRun(parsed, privateRoot, timing, deps, deps.wallNow(), deps.uid);
   const startedWall = entryWallMs;
   const startedMono = entryMonoMs;
   let childResult = null;
@@ -1080,9 +1347,9 @@ async function launchValidatedPhase(args, overrides = {}) {
   let failureCode = null;
   let exitStatus = "HOLD";
   try {
-    childResult = await superviseChild(invocation, childEnv, timing, parsed.grant.runId, deps, runState.logFds);
-    if (!childResult.exitObserved || childResult.exitCode !== 0 || childResult.signal !== null || childResult.spawnError || childResult.forcedTermination || !childResult.groupDrained || childResult.stdout.error || childResult.stderr.error) {
-      failureCode = childResult.forcedTermination ? "forced-termination" : childResult.stdout.error || childResult.stderr.error ? "child-log-failure" : "child-failure-or-uncertain-drain";
+    childResult = await superviseChild(invocation, childEnv, timing, parsed.grant.runId, deps, runState.logWriters);
+    if (!childResult.exitObserved || childResult.exitCode !== 0 || childResult.signal !== null || childResult.spawnError || childResult.forcedTermination || !childResult.groupDrained || !childResult.outputsDrained || childResult.outputError || childResult.stdout.error || childResult.stderr.error) {
+      failureCode = childResult.forcedTermination ? "forced-termination" : childResult.stdout.error || childResult.stderr.error ? "child-log-failure" : childResult.outputError || !childResult.outputsDrained ? "child-output-drain-uncertain" : "child-failure-or-uncertain-drain";
     } else {
       artifactResult = await verifyArtifactIndex(parsed, invocation, hardDeadlineMono, deps.monoNow, timing.hardDeadlineEpochMs, deps.wallNow);
       exitStatus = "observed-unreviewed";
@@ -1090,9 +1357,13 @@ async function launchValidatedPhase(args, overrides = {}) {
   } catch (error) {
     failureCode = error.code || "launcher-failure";
   } finally {
-    for (const fd of [runState.logFds.stdout, runState.logFds.stderr]) {
-      try { fs.fsyncSync(fd); } catch { failureCode ||= "log-fsync-failure"; exitStatus = "HOLD"; }
-      try { fs.closeSync(fd); } catch { failureCode ||= "log-close-failure"; exitStatus = "HOLD"; }
+    const logResults = await Promise.all([
+      finishLogWriter(runState.logWriters.stdout, timing, deps, "stdout log"),
+      finishLogWriter(runState.logWriters.stderr, timing, deps, "stderr log"),
+    ]);
+    if (logResults.some((entry) => entry.error)) {
+      failureCode ||= "child-log-failure";
+      exitStatus = "HOLD";
     }
     const result = {
       protocol: 1,
@@ -1114,11 +1385,11 @@ async function launchValidatedPhase(args, overrides = {}) {
       artifactIndexSha256: artifactResult?.indexSha256 || null,
       terminalSha256: artifactResult?.terminalSha256 || null,
       artifactCount: artifactResult?.artifactCount || 0,
-      stdoutLog: path.basename(runState.stdoutPath),
-      stderrLog: path.basename(runState.stderrPath),
+      stdoutLog: { path: path.basename(runState.stdoutPath), bytes: logResults[0].bytes, sha256: logResults[0].sha256, truncated: logResults[0].truncated, error: logResults[0].error },
+      stderrLog: { path: path.basename(runState.stderrPath), bytes: logResults[1].bytes, sha256: logResults[1].sha256, truncated: logResults[1].truncated, error: logResults[1].error },
       failureCode,
     };
-    try { writeOnceJson(runState.resultPath, result); }
+    try { await writeOnceJson(runState.resultPath, result, timing, deps); }
     catch (error) {
       exitStatus = "HOLD";
       failureCode ||= error.code || "process-result-write-failure";
@@ -1164,6 +1435,8 @@ module.exports = Object.freeze({
   phaseTiming,
   childEnvironment,
   invocationFor,
+  expectedFixtureCounters,
+  expectedPhaseArtifactPaths,
   verifySelectedSource,
   verifyArtifactIndex,
   prepareRun,
