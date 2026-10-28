@@ -15,6 +15,7 @@ import {
   runWholefileArtifactPureControl,
   runWholefileControllerPureControl,
   runWholefileP2CensusPureControl,
+  runWholefileReservedLifecyclePureControl,
   runWholefileSnapshotPureControl,
   validateWholefileGrant,
   verifyWholefileInputs,
@@ -693,6 +694,96 @@ describe("whole-file bounded fixture controls", () => {
     expect(lostShutdown.errorName).toBe("AggregateError");
     expect(lostShutdown.shutdownCalls).toBe(1);
     expect(lostShutdown.shutdownTimeoutSeconds).toBeLessThan(1);
+  });
+
+  it("releases a reserved handle only after a controller and adapter prove known idle", async () => {
+    for (const control of ["fresh-idle", "timely-commit", "timely-rollback"] as const) {
+      const result = await runWholefileReservedLifecyclePureControl(control);
+      expect(result.releaseCalls).toBe(1);
+      expect(result.endCalls).toBe(1);
+      expect(result.endTimeoutSeconds).toBeGreaterThan(0);
+      expect(result.discardAcknowledged).toBe(true);
+      const lifecycle = result.finalLifecycle as {
+        discardProof: { safeToRelease: boolean; transactionOutcome: string; boundaryOutcomeUncertain: boolean; adapterCurrentAtDiscard: boolean };
+        reservedReleaseAcknowledged: boolean;
+        clientEndAcknowledged: boolean;
+        events: Array<{ event: string }>;
+      };
+      expect(lifecycle.discardProof).toMatchObject({
+        safeToRelease: true,
+        transactionOutcome: "known-idle",
+        boundaryOutcomeUncertain: false,
+        adapterCurrentAtDiscard: false,
+      });
+      expect(lifecycle.reservedReleaseAcknowledged).toBe(true);
+      expect(lifecycle.clientEndAcknowledged).toBe(true);
+      expect(lifecycle.events.map(({ event }) => event)).toContain("reserved-handle-release-acknowledged");
+      expect(lifecycle.events.map(({ event }) => event)).toContain("client-end-acknowledged");
+      const events = result.events as string[];
+      expect(events.indexOf("reserved-release-attempted")).toBeLessThan(events.indexOf("client-end-attempted"));
+    }
+
+    for (const control of ["begin-rejected", "begin-lost-ack", "open-transaction", "rollback-rejected", "commit-uncertain", "pending-query"] as const) {
+      const result = await runWholefileReservedLifecyclePureControl(control);
+      expect(result.releaseCalls).toBe(0);
+      expect(result.endCalls).toBe(1);
+      expect(result.endTimeoutSeconds).toBe(0);
+      const lifecycle = result.finalLifecycle as {
+        discardProof: { safeToRelease: boolean; transactionOutcome: string; boundaryOutcomeUncertain: boolean; controllerCurrent: boolean; controllerBusy: boolean };
+        reservedReleaseAttempted: boolean;
+        clientEndTimeoutSeconds: number | null;
+      };
+      expect(lifecycle.discardProof.safeToRelease).toBe(false);
+      expect(lifecycle.reservedReleaseAttempted).toBe(false);
+      expect(lifecycle.clientEndTimeoutSeconds).toBe(0);
+      if (control === "begin-rejected") {
+        expect(lifecycle.discardProof.controllerCurrent).toBe(false);
+        expect(lifecycle.discardProof.boundaryOutcomeUncertain).toBe(true);
+      }
+      if (control === "open-transaction")
+        expect(lifecycle.discardProof.transactionOutcome).toBe("open");
+      if (control === "rollback-rejected" || control === "commit-uncertain" || control === "begin-rejected")
+        expect(lifecycle.discardProof.transactionOutcome).toBe("uncertain");
+      if (control === "pending-query" || control === "begin-lost-ack")
+        expect(lifecycle.discardProof.controllerBusy || lifecycle.discardProof.controllerCurrent).toBe(true);
+    }
+  });
+
+  it("starts original client shutdown despite release failure and never launders late acknowledgements", async () => {
+    const releaseThrows = await runWholefileReservedLifecyclePureControl("release-throws");
+    expect(releaseThrows.releaseCalls).toBe(1);
+    expect(releaseThrows.endCalls).toBe(1);
+    expect(releaseThrows.discardAcknowledged).toBe(false);
+    expect((releaseThrows.events as string[]).indexOf("client-end-attempted")).toBeGreaterThan((releaseThrows.events as string[]).indexOf("reserved-release-attempted"));
+    expect((releaseThrows.finalLifecycle as { clientEndAcknowledged: boolean }).clientEndAcknowledged).toBe(true);
+
+    const releaseStalls = await runWholefileReservedLifecyclePureControl("release-stalls");
+    expect(releaseStalls.releaseCalls).toBe(1);
+    expect(releaseStalls.endCalls).toBe(1);
+    expect(releaseStalls.discardAcknowledged).toBe(false);
+    expect((releaseStalls.finalLifecycle as { clientEndAcknowledged: boolean }).clientEndAcknowledged).toBe(true);
+
+    const endRejected = await runWholefileReservedLifecyclePureControl("end-rejected");
+    expect(endRejected.releaseCalls).toBe(1);
+    expect(endRejected.endCalls).toBe(1);
+    expect(endRejected.discardAcknowledged).toBe(false);
+    expect((endRejected.finalLifecycle as { clientEndError: { message: string } }).clientEndError.message).toMatch(/client end failure/);
+
+    for (const control of ["end-late", "retry-after-late-end"] as const) {
+      const result = await runWholefileReservedLifecyclePureControl(control);
+      expect(result.releaseCalls).toBe(1);
+      expect(result.endCalls).toBe(1);
+      expect(result.discardAcknowledged).toBe(false);
+      expect((result.finalLifecycle as { clientEndAcknowledged: boolean; clientEndLateAcknowledgedAt: number | null }).clientEndAcknowledged).toBe(false);
+      expect((result.finalLifecycle as { clientEndLateAcknowledgedAt: number | null }).clientEndLateAcknowledgedAt).not.toBeNull();
+      if (control === "retry-after-late-end") expect(result.retryRejected).toBe(true);
+    }
+
+    const partlyConsumed = await runWholefileReservedLifecyclePureControl("partly-consumed-cleanup");
+    expect(partlyConsumed.releaseCalls).toBe(1);
+    expect(partlyConsumed.endCalls).toBe(1);
+    expect(partlyConsumed.discardAcknowledged).toBe(true);
+    expect((partlyConsumed.finalLifecycle as { discardProof: { safeToRelease: boolean } }).discardProof.safeToRelease).toBe(true);
   });
 
   it("blocks non-target socket and fetch attempts, counts them, and restores exact descriptors", async () => {
