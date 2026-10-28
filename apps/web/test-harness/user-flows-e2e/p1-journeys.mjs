@@ -68,6 +68,9 @@ async function installLocalOnlyRouting(context) {
     await context.routeWebSocket("**/*", (socket) => {
       try {
         assertLocalWebSocket(socket.url());
+        // Let the local Next dev server's HMR socket complete the real handshake.
+        // Playwright forwards messages automatically after connecting upstream.
+        socket.connectToServer();
       } catch {
         socket.close({ code: 1008, reason: "External network blocked by P1 harness" });
       }
@@ -82,6 +85,7 @@ async function api(context, endpoint, options = {}) {
     ...options,
     timeout: CALL_TIMEOUT_MS,
     failOnStatusCode: false,
+    maxRedirects: 0,
   });
   let envelope = null;
   try {
@@ -108,6 +112,21 @@ async function api(context, endpoint, options = {}) {
     data: envelope && typeof envelope === "object" ? envelope.data : undefined,
     errorCode: envelope?.error?.code,
   };
+}
+
+function prearmResponse(page, predicate, options) {
+  // Resolve to a tagged outcome immediately so a failing click cannot leave a
+  // later waitForResponse rejection unobserved.
+  return page.waitForResponse(predicate, options).then(
+    (response) => ({ response }),
+    (error) => ({ error }),
+  );
+}
+
+async function responseFrom(outcomePromise) {
+  const outcome = await outcomePromise;
+  if (outcome.error) throw outcome.error;
+  return outcome.response;
 }
 
 async function getData(context, endpoint) {
@@ -622,12 +641,12 @@ async function advertisingOfflineDraft(browser, workspaceId, report) {
         status: 400,
         errorCode: "VALIDATION_ERROR",
       }];
-      const invalidBudgetResponse = page.waitForResponse((response) => {
+      const invalidBudgetResponse = prearmResponse(page, (response) => {
         const url = new URL(response.url());
         return response.request().method() === "PUT" && url.pathname === detailPath && response.status() === 400;
       }, { timeout: CALL_TIMEOUT_MS });
       await page.getByRole("button", { name: "Save budget and schedule", exact: true }).click();
-      const validationResponse = await invalidBudgetResponse;
+      const validationResponse = await responseFrom(invalidBudgetResponse);
       assert.equal(validationResponse.status(), 400, "Invalid budget did not receive the source-defined validation response");
       detail = await getData(context, detailPath);
       assert.equal(detail.amountMinor, null, "Invalid budget changed the server draft");
@@ -695,12 +714,12 @@ async function publishingRequestAndReads(browser, workspaceId, report) {
       await page.goto(`${BASE_URL}/settings/integrations`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: "Where Relay posts", exact: true }).waitFor({ state: "visible" });
       const requestPath = `/api/publishing/workspaces/${encodeURIComponent(workspaceId)}/requests`;
-      const responsePromise = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === requestPath, { timeout: 8_000 });
+      const responsePromise = prearmResponse(page, (response) => response.request().method() === "POST" && new URL(response.url()).pathname === requestPath, { timeout: 8_000 });
       await page.getByRole("button", { name: "Request a platform", exact: true }).click();
       await page.getByLabel("Platform", { exact: true }).selectOption("other");
       await page.getByLabel("What do you need?", { exact: true }).fill(`P1 platform support request ${suffix}`);
       await page.getByRole("button", { name: "Save request", exact: true }).click();
-      const response = await responsePromise;
+      const response = await responseFrom(responsePromise);
       assert.ok(response.status() >= 200 && response.status() < 300, `Platform request returned ${response.status()}`);
       let envelope;
       try { envelope = await response.json(); } catch { envelope = null; }
@@ -729,13 +748,13 @@ async function performanceReadFilters(browser, workspaceId, report) {
   return runFlow({
     browser, workspaceId, report, name: "Performance scoped analytics and filters (read-only)",
     action: async ({ page, context, item }) => {
-      const initialSummaryResponse = page.waitForResponse((response) => {
+      const initialSummaryResponse = prearmResponse(page, (response) => {
         const url = new URL(response.url());
         return response.request().method() === "GET" && url.pathname === `/api/workspaces/${workspaceId}/performance/analytics`;
       }, { timeout: CALL_TIMEOUT_MS });
       await page.goto(`${BASE_URL}/analytics`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: "Observed performance", exact: true }).waitFor({ state: "visible" });
-      const initialSummaryHttp = await initialSummaryResponse;
+      const initialSummaryHttp = await responseFrom(initialSummaryResponse);
       assert.equal(initialSummaryHttp.status(), 200, `Default analytics read returned ${initialSummaryHttp.status()}`);
       const initialSummaryEnvelope = await initialSummaryHttp.json();
       const initialSources = initialSummaryEnvelope?.data?.sources ?? [];
@@ -743,13 +762,13 @@ async function performanceReadFilters(browser, workspaceId, report) {
       const range = page.getByLabel("Range", { exact: false });
       const platform = page.getByLabel("Platform", { exact: false });
       await range.selectOption("7");
-      const summaryResponse = page.waitForResponse((response) => {
+      const summaryResponse = prearmResponse(page, (response) => {
         const url = new URL(response.url());
         return response.request().method() === "GET" && url.pathname === `/api/workspaces/${workspaceId}/performance/analytics` && url.searchParams.get("platform") === "meta";
       }, { timeout: CALL_TIMEOUT_MS });
       await platform.selectOption("meta");
       await page.getByRole("button", { name: "Refresh", exact: true }).waitFor({ state: "visible" });
-      const summaryHttp = await summaryResponse;
+      const summaryHttp = await responseFrom(summaryResponse);
       assert.equal(summaryHttp.status(), 200, `Filtered analytics read returned ${summaryHttp.status()}`);
       const summaryEnvelope = await summaryHttp.json();
       const summary = { status: summaryHttp.status(), data: summaryEnvelope?.data };
