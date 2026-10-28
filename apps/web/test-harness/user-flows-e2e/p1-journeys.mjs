@@ -308,11 +308,6 @@ async function waitForHeading(page, name) {
   await page.getByRole("heading", { name, exact: true }).waitFor({ state: "visible" });
 }
 
-async function reloadAndFind(page, text) {
-  await page.reload({ waitUntil: "domcontentloaded", timeout: 12_000 });
-  await page.getByText(text, { exact: true }).waitFor({ state: "visible" });
-}
-
 async function runFlow({ browser, subject = "owner", name, workspaceId, action, report }) {
   const flowStartedAt = Date.now();
   const item = record(name, subject);
@@ -524,7 +519,12 @@ async function planningGoal(browser, workspaceId, report) {
       assert.equal(savedGoal.text, goal);
       item.rowFamilies.push("planning_objectives");
       if (savedGoal.id) item.ids.push({ family: "planning_objectives", id: asId(savedGoal.id, "objective") });
-      await reloadAndFind(page, goal);
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 12_000 });
+      await waitForHeading(page, "Strategy");
+      const reloadedGoalSummary = page.locator(".goal-summary").filter({ hasText: goal });
+      await reloadedGoalSummary.waitFor({ state: "visible" });
+      const renderedGoalSummary = await reloadedGoalSummary.evaluate((element) => element.textContent ?? "");
+      assert.ok(renderedGoalSummary.includes(goal), "Saved goal text was not present in the Strategy summary after UI reload");
     },
   });
 }
