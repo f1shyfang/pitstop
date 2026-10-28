@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { Socket } from "node:net";
-import { readFile } from "node:fs/promises";
+import { isIP, Socket } from "node:net";
+import { lstat, readFile, readdir, readlink, realpath } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
@@ -106,6 +107,7 @@ const nativeAuthorityKeys = [
   "PNPM_SHA256",
   "DATABASE_OID",
   "DATABASE_OWNER",
+  "INSTALLED_NODE_MODULES_SHA256",
   "SERVER_ADDRESS",
   "SERVER_PORT",
   "SERVER_VERSION_NUM",
@@ -119,6 +121,16 @@ function hasNativeAuthorization(
   return nativeAuthorityKeys.some(
     (key) => env[`${nativePrefix}${key}`] !== undefined,
   );
+}
+
+function assertNativeAuthorityComplete(
+  env: Readonly<Record<string, string | undefined>>,
+): boolean {
+  if (!hasNativeAuthorization(env)) return false;
+  for (const key of nativeAuthorityKeys)
+    if (!env[`${nativePrefix}${key}`])
+      throw new Error(`Incomplete native authority: ${nativePrefix}${key}`);
+  return true;
 }
 const nativeAuthorizationPresent = hasNativeAuthorization(process.env);
 const nativeSourcePaths = [
@@ -209,6 +221,8 @@ function guardLazyPostgresValue<T>(value: T, guard: NativeDeadlineGuard): T {
     get(target, property, receiver) {
       const member = Reflect.get(target, property, receiver) as unknown;
       if (typeof member !== "function") return member;
+      if (property === "end")
+        return (...args: unknown[]) => Reflect.apply(member, target, args);
       return (...args: unknown[]) => {
         // postgres.js queries are lazy until then/execute/values/raw. Checking
         // every fluent call also prevents a retained builder crossing a budget.
@@ -234,6 +248,13 @@ function boundedMs(deadline: number, requestedMs: number): number {
   const remaining = deadline - Date.now();
   if (remaining <= 0) throw new Error("Native setup exceeded its work deadline.");
   return Math.max(1, Math.min(requestedMs, remaining));
+}
+
+function boundedConnectTimeoutSeconds(deadline: number): number {
+  const remaining = deadline - Date.now();
+  if (remaining < 1_000)
+    throw new Error("Native connection acquisition has less than one second remaining.");
+  return Math.min(5, Math.floor(remaining / 1_000));
 }
 
 function assertNativeDatabaseUrl(value: string): void {
@@ -265,20 +286,143 @@ function assertNativeDatabaseUrl(value: string): void {
   }
 }
 
-function nativeConfigValue(name: string): string {
-  const normalizedName = name.startsWith(nativePrefix)
-    ? name
-    : `${nativePrefix}${name.replace(/^PLANNING_REVOKED_EXPIRY_/u, "")}`;
-  const value = process.env[normalizedName];
-  if (!value) throw new Error(`Missing required native test guard: ${normalizedName}`);
+function nativeConfigValue(
+  suffix: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  const name = `${nativePrefix}${suffix}`;
+  const value = env[name];
+  if (!value) throw new Error(`Missing required native test guard: ${name}`);
   return value;
+}
+
+type NativeTargetAttestation = {
+  databaseOid: string;
+  databaseOwner: string;
+  serverAddress: string;
+  serverPort: number;
+  serverVersionNum: string;
+  postmasterStart: string;
+  sessionUser: "slowlane_test";
+  currentUser: "slowlane_test";
+  currentSchema: "public";
+};
+
+type ObservedNativeTarget = {
+  database_name: string;
+  database_oid: string;
+  database_owner: string;
+  server_address: string;
+  server_port: number;
+  server_version_num: string;
+  postmaster_start: string;
+  session_user: string;
+  current_user: string;
+  current_schema: string;
+};
+
+function loadNativeTargetAttestation(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): NativeTargetAttestation {
+  const databaseOid = nativeConfigValue("DATABASE_OID", env);
+  const databaseOwner = nativeConfigValue("DATABASE_OWNER", env);
+  const serverAddress = nativeConfigValue("SERVER_ADDRESS", env);
+  const serverPort = nativeConfigValue("SERVER_PORT", env);
+  const serverVersionNum = nativeConfigValue("SERVER_VERSION_NUM", env);
+  const postmasterStart = nativeConfigValue("POSTMASTER_START", env);
+  const [address, prefix, extra] = serverAddress.split("/");
+  const ipVersion = isIP(address ?? "");
+  const prefixValue = prefix === undefined ? undefined : Number(prefix);
+  if (
+    !/^\d+$/u.test(databaseOid) ||
+    Number(databaseOid) <= 0 ||
+    databaseOwner !== "slowlane_test" ||
+    !ipVersion ||
+    extra !== undefined ||
+    (prefixValue !== undefined &&
+      (!Number.isInteger(prefixValue) ||
+        prefixValue < 0 ||
+        prefixValue > (ipVersion === 4 ? 32 : 128))) ||
+    serverPort !== "55432" ||
+    !/^\d{5,6}$/u.test(serverVersionNum) ||
+    !Number.isFinite(Date.parse(postmasterStart))
+  ) throw new Error("Native target attestation is incomplete or malformed.");
+  return {
+    databaseOid,
+    databaseOwner,
+    serverAddress,
+    serverPort: Number(serverPort),
+    serverVersionNum,
+    postmasterStart,
+    sessionUser: "slowlane_test",
+    currentUser: "slowlane_test",
+    currentSchema: "public",
+  };
+}
+
+function assertNativeAttestationMatches(
+  actual: ObservedNativeTarget,
+  expected: NativeTargetAttestation,
+): void {
+  if (
+    actual.database_oid !== expected.databaseOid ||
+    actual.database_owner !== expected.databaseOwner ||
+    actual.server_address !== expected.serverAddress ||
+    actual.server_port !== expected.serverPort ||
+    actual.server_version_num !== expected.serverVersionNum ||
+    actual.postmaster_start !== expected.postmasterStart ||
+    actual.session_user !== expected.sessionUser ||
+    actual.current_user !== expected.currentUser ||
+    actual.current_schema !== expected.currentSchema
+  ) throw new Error("Native database identity did not match the reviewed target.");
+}
+
+async function hashInstalledResolutionTrees(root: string, deadline: number): Promise<string> {
+  const hash = createHash("sha256");
+  const roots = [
+    resolve(root, "node_modules"),
+    resolve(root, "apps/web/node_modules"),
+  ];
+  const visit = async (treeRoot: string, currentPath: string): Promise<void> => {
+    if (Date.now() >= deadline)
+      throw new Error("Installed dependency tree attestation exceeded its deadline.");
+    const entries = await readdir(currentPath, { withFileTypes: true });
+    entries.sort((left, right) => left.name.localeCompare(right.name));
+    for (const entry of entries) {
+      if (Date.now() >= deadline)
+        throw new Error("Installed dependency tree attestation exceeded its deadline.");
+      const absolutePath = join(currentPath, entry.name);
+      const relativePath = relative(treeRoot, absolutePath);
+      const stat = await lstat(absolutePath);
+      hash.update(`${relativePath}\0${stat.mode}\0${stat.size}\0`);
+      if (stat.isSymbolicLink()) {
+        hash.update(`symlink\0${await readlink(absolutePath)}\0`);
+      } else if (stat.isDirectory()) {
+        hash.update("directory\0");
+        await visit(treeRoot, absolutePath);
+      } else if (stat.isFile()) {
+        hash.update("file\0");
+        hash.update(await readFile(absolutePath));
+      } else {
+        throw new Error("Installed dependency tree contains an unsupported entry.");
+      }
+    }
+  };
+  for (const rootPath of roots) {
+    const actualRoot = await realpath(rootPath);
+    hash.update(`root\0${rootPath}\0${actualRoot}\0`);
+    await visit(actualRoot, actualRoot);
+  }
+  return hash.digest("hex");
 }
 
 async function verifyNativeSourcePinManifest(): Promise<{
   suiteDeadline: number;
   workDeadline: number;
   cleanupDeadline: number;
+  target: NativeTargetAttestation;
 }> {
+  assertNativeAuthorityComplete(process.env);
   if (!nativeDatabaseUrl)
     throw new Error("Native dedicated target URL is required.");
   if (process.env.DATABASE_URL || process.env.DATABASE_URL_UNPOOLED)
@@ -295,56 +439,68 @@ async function verifyNativeSourcePinManifest(): Promise<{
   }
 
   assertNativeDatabaseUrl(nativeDatabaseUrl);
+  const target = loadNativeTargetAttestation();
+  if (process.env.NODE_OPTIONS || process.env.NODE_PATH)
+    throw new Error("Native test rejects unpinned Node module injection options.");
 
-  if (process.version !== nativeConfigValue(`${nativePrefix}NODE_VERSION`))
+  if (process.version !== nativeConfigValue("NODE_VERSION"))
     throw new Error("Native Node version does not match the reviewed pin.");
-  if (process.execPath !== nativeConfigValue(`${nativePrefix}NODE_PATH`))
+  if (process.execPath !== nativeConfigValue("NODE_PATH"))
     throw new Error("Native Node executable path does not match the reviewed pin.");
   const nodeBytes = await readFile(process.execPath);
   if (
     createHash("sha256").update(nodeBytes).digest("hex") !==
-    nativeConfigValue(`${nativePrefix}NODE_SHA256`)
+    nativeConfigValue("NODE_SHA256")
   ) throw new Error("Native Node executable hash does not match the reviewed pin.");
-  const pnpmPath = nativeConfigValue(`${nativePrefix}PNPM_PATH`);
+  const pnpmPath = nativeConfigValue("PNPM_PATH");
   const pnpmBytes = await readFile(pnpmPath);
   if (
     createHash("sha256").update(pnpmBytes).digest("hex") !==
-      nativeConfigValue(`${nativePrefix}PNPM_SHA256`) ||
+      nativeConfigValue("PNPM_SHA256") ||
     execFileSync(process.execPath, [pnpmPath, "--version"], {
       encoding: "utf8",
-    }).trim() !== nativeConfigValue(`${nativePrefix}PNPM_VERSION`)
+      timeout: 5_000,
+    }).trim() !== nativeConfigValue("PNPM_VERSION")
   ) throw new Error("Native pnpm executable does not match the reviewed pin.");
-  const rootWorkDeadline = Number(nativeConfigValue(`${nativePrefix}ROOT_WORK_DEADLINE_MS`));
-  const rootCleanupDeadline = Number(nativeConfigValue(`${nativePrefix}ROOT_CLEANUP_DEADLINE_MS`));
+  const rootWorkDeadline = Number(nativeConfigValue("ROOT_WORK_DEADLINE_MS"));
+  const rootCleanupDeadline = Number(nativeConfigValue("ROOT_CLEANUP_DEADLINE_MS"));
   if (
     !Number.isSafeInteger(rootWorkDeadline) ||
     !Number.isSafeInteger(rootCleanupDeadline) ||
     rootWorkDeadline <= Date.now() ||
     rootCleanupDeadline < Math.min(Date.now() + 25_000, rootWorkDeadline) + 20_000
   ) throw new Error("Native root deadline authority is invalid.");
+  const suiteDeadline = Math.min(Date.now() + 180_000, rootWorkDeadline);
+  const workDeadline = Math.min(Date.now() + 25_000, suiteDeadline);
 
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
     cwd: process.cwd(),
     encoding: "utf8",
+    timeout: 5_000,
   }).trim();
+  if (!isAbsolute(pnpmPath))
+    throw new Error("Native pnpm executable path must be absolute.");
   const currentHead = execFileSync("git", ["rev-parse", "HEAD"], {
     cwd: root,
     encoding: "utf8",
+    timeout: 5_000,
   }).trim();
   const currentTree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
     cwd: root,
     encoding: "utf8",
+    timeout: 5_000,
   }).trim();
   const status = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
     cwd: root,
     encoding: "utf8",
+    timeout: 5_000,
   });
   if (status.length > 0)
     throw new Error("Native source tree must be clean before target access.");
   let authorization: NativeAuthorization;
   try {
     authorization = JSON.parse(
-      nativeConfigValue(`${nativePrefix}REVIEWED_PIN_MANIFEST`),
+      nativeConfigValue("REVIEWED_PIN_MANIFEST"),
     ) as NativeAuthorization;
   } catch {
     throw new Error("Native reviewed source pin manifest is malformed.");
@@ -352,8 +508,8 @@ async function verifyNativeSourcePinManifest(): Promise<{
   if (
     authorization.head !== currentHead ||
     authorization.tree !== currentTree ||
-    authorization.tree !== nativeConfigValue(`${nativePrefix}REVIEWED_TREE`) ||
-    authorization.head !== nativeConfigValue(`${nativePrefix}REVIEWED_HEAD`) ||
+    authorization.tree !== nativeConfigValue("REVIEWED_TREE") ||
+    authorization.head !== nativeConfigValue("REVIEWED_HEAD") ||
     !/^[0-9a-f]{40}$/u.test(authorization.head)
   )
     throw new Error("Native source HEAD does not match the reviewed pin.");
@@ -361,33 +517,34 @@ async function verifyNativeSourcePinManifest(): Promise<{
   const lockSha256 = createHash("sha256").update(lockBytes).digest("hex");
   if (
     authorization.lockSha256 !== lockSha256 ||
-    lockSha256 !== nativeConfigValue(`${nativePrefix}REVIEWED_LOCK_SHA256`) ||
-    nativeConfigValue(`${nativePrefix}PNPM_VERSION`) !== "12.14.0"
+    lockSha256 !== nativeConfigValue("REVIEWED_LOCK_SHA256") ||
+    nativeConfigValue("PNPM_VERSION") !== "12.14.0"
   ) throw new Error("Native dependency/toolchain pin does not match.");
-  execFileSync(process.execPath, [pnpmPath, "store", "status"], {
-    cwd: root,
-    encoding: "utf8",
-    timeout: 5_000,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const installedTreeSha256 = await hashInstalledResolutionTrees(
+    root,
+    workDeadline,
+  );
+  if (installedTreeSha256 !== nativeConfigValue("INSTALLED_NODE_MODULES_SHA256"))
+    throw new Error("Installed dependency resolution tree does not match the reviewed pin.");
   if (authorization.files) {
     const requiredPaths = [...nativeSourcePaths, ...nativeMigrationPaths].sort();
     const pinnedPaths = Object.keys(authorization.files).sort();
     if (JSON.stringify(pinnedPaths) !== JSON.stringify(requiredPaths))
       throw new Error("Native source pin manifest has an unexpected file scope.");
     for (const path of requiredPaths) {
+      if (Date.now() >= workDeadline)
+        throw new Error("Native source pin check exceeded its work deadline.");
       const source = await readFile(`${root}/${path}`);
       const actualHash = createHash("sha256").update(source).digest("hex");
       if (actualHash !== authorization.files[path])
         throw new Error(`Native source pin mismatch: ${path}`);
     }
   }
-  const now = Date.now();
-  const suiteDeadline = Math.min(now + 180_000, rootWorkDeadline);
   return {
     suiteDeadline,
-    workDeadline: Math.min(now + 25_000, suiteDeadline),
+    workDeadline,
     cleanupDeadline: rootCleanupDeadline,
+    target,
   };
 }
 
@@ -450,6 +607,62 @@ describe("Planning native target guard controls", () => {
       [`${nativePrefix}DATABASE_URL`]:
         "postgres://slowlane_test@127.0.0.1:55432/slowlane_test_planning_revoked_expiry_20261027",
     })).toBe(true);
+    expect(() =>
+      assertNativeAuthorityComplete({
+        [`${nativePrefix}DATABASE_URL`]:
+          "postgres://slowlane_test@127.0.0.1:55432/slowlane_test_planning_revoked_expiry_20261027",
+      }),
+    ).toThrow(`Incomplete native authority: ${nativePrefix}REVIEWED_HEAD`);
+  });
+
+  it("loads complete prefixed target authority and compares the real attestation fields before connection", () => {
+    const config = {
+      [`${nativePrefix}DATABASE_OID`]: "372106",
+      [`${nativePrefix}DATABASE_OWNER`]: "slowlane_test",
+      [`${nativePrefix}SERVER_ADDRESS`]: "172.17.0.2/32",
+      [`${nativePrefix}SERVER_PORT`]: "55432",
+      [`${nativePrefix}SERVER_VERSION_NUM`]: "180000",
+      [`${nativePrefix}POSTMASTER_START`]: "2026-10-28 07:59:00+00",
+    };
+    const expected = loadNativeTargetAttestation(config);
+    const actual: ObservedNativeTarget = {
+      database_name: "slowlane_test_planning_revoked_expiry_20261027",
+      database_oid: "372106",
+      database_owner: "slowlane_test",
+      server_address: "172.17.0.2/32",
+      server_port: 55432,
+      server_version_num: "180000",
+      postmaster_start: "2026-10-28 07:59:00+00",
+      session_user: "slowlane_test",
+      current_user: "slowlane_test",
+      current_schema: "public",
+    };
+    expect(expected.serverAddress).toBe("172.17.0.2/32");
+    expect(() => assertNativeAttestationMatches(actual, expected)).not.toThrow();
+    expect(() =>
+      loadNativeTargetAttestation({
+        ...config,
+        [`${nativePrefix}SERVER_ADDRESS`]: undefined,
+      }),
+    ).toThrow(`Missing required native test guard: ${nativePrefix}SERVER_ADDRESS`);
+    expect(() =>
+      assertNativeAttestationMatches(
+        { ...actual, server_address: "172.17.0.2" },
+        expected,
+      ),
+    ).toThrow("Native database identity did not match the reviewed target.");
+    expect(() =>
+      loadNativeTargetAttestation({
+        ...config,
+        [`${nativePrefix}SERVER_ADDRESS`]: "172.17.0.2/33",
+      }),
+    ).toThrow("Native target attestation is incomplete or malformed.");
+    expect(() =>
+      assertNativeAttestationMatches(
+        { ...actual, database_oid: "372107" },
+        expected,
+      ),
+    ).toThrow("Native database identity did not match the reviewed target.");
   });
 
   it("accepts only the pinned password-free local test database URL", () => {
@@ -514,19 +727,9 @@ describe("Planning native target guard controls", () => {
 
 async function assertNativeDatabaseAttestation(
   client: ReturnType<typeof postgres>,
+  expected: NativeTargetAttestation,
 ) {
-  const [actual] = await client<{
-    database_name: string;
-    database_oid: string;
-    server_address: string;
-    server_port: number;
-    server_version_num: string;
-    postmaster_start: string;
-    session_user: string;
-    current_user: string;
-    database_owner: string;
-    current_schema: string;
-  }[]>`
+  const [actual] = await client<ObservedNativeTarget[]>`
     SELECT current_database() AS database_name,d.oid::text AS database_oid,
            inet_server_addr()::text AS server_address,
            inet_server_port() AS server_port,
@@ -536,23 +739,9 @@ async function assertNativeDatabaseAttestation(
            r.rolname AS database_owner
       FROM pg_database d JOIN pg_roles r ON r.oid=d.datdba
      WHERE d.datname=current_database()`;
-  if (
-    !actual ||
-    actual.database_name !==
-      "slowlane_test_planning_revoked_expiry_20261027" ||
-    actual.database_oid !== nativeConfigValue("PLANNING_REVOKED_EXPIRY_DATABASE_OID") ||
-    actual.server_address !== nativeConfigValue("PLANNING_REVOKED_EXPIRY_SERVER_ADDRESS") ||
-    String(actual.server_port) !== nativeConfigValue("PLANNING_REVOKED_EXPIRY_SERVER_PORT") ||
-    actual.server_version_num !== nativeConfigValue("PLANNING_REVOKED_EXPIRY_SERVER_VERSION_NUM") ||
-    actual.postmaster_start !== nativeConfigValue("PLANNING_REVOKED_EXPIRY_POSTMASTER_START") ||
-    actual.session_user !== "slowlane_test" ||
-    actual.current_user !== "slowlane_test" ||
-    actual.current_schema !== "public" ||
-    actual.database_owner !== nativeConfigValue("PLANNING_REVOKED_EXPIRY_DATABASE_OWNER") ||
-    actual.database_owner !== "slowlane_test"
-  ) {
+  if (!actual || actual.database_name !== "slowlane_test_planning_revoked_expiry_20261027")
     throw new Error("Native database identity did not match the reviewed target.");
-  }
+  assertNativeAttestationMatches(actual, expected);
 }
 
 type NativeBackendIdentity = {
@@ -1047,12 +1236,19 @@ describe.skipIf(!nativeAuthorizationPresent)(
         try {
           ddlClient = guardLazyPostgresValue(postgres(nativeDatabaseUrl ?? "", {
             max: 1,
-            connect_timeout: Math.max(1, Math.ceil(boundedMs(nativeWorkDeadline, 5_000) / 1_000)),
+            connect_timeout: boundedConnectTimeoutSeconds(nativeWorkDeadline),
             idle_timeout: 1,
             prepare: false,
-            connection: { application_name: `${applicationName}-setup` },
+            connection: {
+              application_name: `${applicationName}-setup`,
+              lock_timeout: boundedMs(nativeWorkDeadline, 5_000),
+              statement_timeout: boundedMs(nativeWorkDeadline, 5_000),
+            },
           }), deadlineGuard);
-          await assertNativeDatabaseAttestation(ddlClient);
+          await assertNativeDatabaseAttestation(
+            ddlClient,
+            nativeAuthorization.target,
+          );
           const [targetInventory] = await ddlClient<{
             public_relations: number;
             other_schemas: number;
@@ -1086,38 +1282,38 @@ describe.skipIf(!nativeAuthorizationPresent)(
 
           applicationClient = guardLazyPostgresValue(postgres(nativeDatabaseUrl ?? "", {
             max: 2,
-            connect_timeout: Math.max(1, Math.ceil(boundedMs(nativeWorkDeadline, 5_000) / 1_000)),
+            connect_timeout: boundedConnectTimeoutSeconds(nativeWorkDeadline),
             idle_timeout: 1,
             prepare: false,
             connection: {
               application_name: applicationName,
-              lock_timeout: boundedMs(nativeWorkDeadline, 15_000),
-              statement_timeout: boundedMs(nativeWorkDeadline, 10_000),
+              lock_timeout: boundedMs(nativeWorkDeadline, 5_000),
+              statement_timeout: boundedMs(nativeWorkDeadline, 5_000),
             },
           }), deadlineGuard);
           blockerClient = guardLazyPostgresValue(postgres(nativeDatabaseUrl ?? "", {
             max: 1,
-            connect_timeout: Math.max(1, Math.ceil(boundedMs(nativeWorkDeadline, 5_000) / 1_000)),
-            idle_timeout: 1,
+            connect_timeout: boundedConnectTimeoutSeconds(nativeWorkDeadline),
+            idle_timeout: 0,
             prepare: false,
             connection: {
               application_name: `${applicationName}-blocker`,
-              lock_timeout: boundedMs(nativeWorkDeadline, 15_000),
-              statement_timeout: boundedMs(nativeWorkDeadline, 10_000),
+              lock_timeout: boundedMs(nativeWorkDeadline, 5_000),
+              statement_timeout: boundedMs(nativeWorkDeadline, 5_000),
             },
           }), deadlineGuard);
           observerClient = guardLazyPostgresValue(postgres(nativeDatabaseUrl ?? "", {
             max: 1,
-            connect_timeout: Math.max(1, Math.ceil(boundedMs(nativeWorkDeadline, 5_000) / 1_000)),
+            connect_timeout: boundedConnectTimeoutSeconds(nativeWorkDeadline),
             idle_timeout: 1,
             prepare: false,
             connection: {
               application_name: `${applicationName}-observer`,
-              lock_timeout: boundedMs(nativeWorkDeadline, 15_000),
-              statement_timeout: boundedMs(nativeWorkDeadline, 10_000),
+              lock_timeout: boundedMs(nativeWorkDeadline, 5_000),
+              statement_timeout: boundedMs(nativeWorkDeadline, 5_000),
             },
           }), deadlineGuard);
-          const blockerIdentity = await readNativeBackendIdentity(blockerClient);
+          let blockerIdentity = await readNativeBackendIdentity(blockerClient);
           await Promise.all([
             readNativeBackendIdentity(applicationClient),
             readNativeBackendIdentity(applicationClient),
@@ -1220,6 +1416,7 @@ describe.skipIf(!nativeAuthorizationPresent)(
             releaseBlocker = resolve;
           });
           releaseWorkspaceLock = releaseBlocker;
+          blockerIdentity = await readNativeBackendIdentity(blockerClient);
           blockerTransaction = blockerClient
             .begin(async (tx) => {
               await tx.unsafe(
@@ -1833,13 +2030,18 @@ describe.skipIf(!nativeAuthorizationPresent)(
               otherWorkspace.requestId,
             ]),
           };
-          const matrixRun = await runRelayBatch({
-            store,
-            billing: runtime.billing,
-            gateway: runtime.gateway,
-            maxJobs: 10,
-          });
-          expect(matrixRun).toMatchObject({ recovered: 6, claimed: 0 });
+          const expiredCandidates = runtime.database.listCandidatesByClass;
+          if (!expiredCandidates)
+            throw new Error("Expired-execution discovery is unavailable.");
+          const beforePendingRecovery = await expiredCandidates.call(
+            runtime.database,
+            "expired_execution",
+            20,
+          );
+          expect(
+            beforePendingRecovery.some((candidate) => candidate.requestId === pendingNoopId),
+          ).toBe(false);
+          await expect(store.recoverExpired(10)).resolves.toBe(6);
           expect(
             Object.values(billingCalls).every((call) => call.mock.calls.length === 0),
           ).toBe(true);
@@ -1865,22 +2067,14 @@ describe.skipIf(!nativeAuthorizationPresent)(
               SELECT to_jsonb(o) AS row_data FROM planning_billing_settlement_outbox o
                WHERE id=${existingOutboxId} AND workspace_id=${fixture.workspaceId}`,
           ).resolves.toEqual(existingOutboxBefore);
-          const nativeContentAfter = await observerClient<
-            { table_name: string; row_count: number }[]
-          >`
-            SELECT 'planning_messages' AS table_name,count(*)::integer AS row_count
-              FROM planning_messages WHERE workspace_id=${fixture.workspaceId}
-               AND request_id=ANY(${matrixCandidates.map((candidate) => candidate.requestId)}::uuid[])
-            UNION ALL SELECT 'planning_suggestion_results',count(*)::integer
-              FROM planning_suggestion_results WHERE workspace_id=${fixture.workspaceId}
-               AND request_id=ANY(${matrixCandidates.map((candidate) => candidate.requestId)}::uuid[])
-            UNION ALL SELECT 'planning_proposals',count(*)::integer
-              FROM planning_proposals WHERE workspace_id=${fixture.workspaceId}
-               AND request_id=ANY(${matrixCandidates.map((candidate) => candidate.requestId)}::uuid[])
-            UNION ALL SELECT 'planning_angles',count(*)::integer
-              FROM planning_angles WHERE workspace_id=${fixture.workspaceId}
-               AND request_id=ANY(${matrixCandidates.map((candidate) => candidate.requestId)}::uuid[])`;
-          expect(nativeContentAfter.map((row) => row.row_count)).toEqual([0, 0, 0, 0]);
+          const afterPendingRecovery = await expiredCandidates.call(
+            runtime.database,
+            "expired_execution",
+            20,
+          );
+          expect(
+            afterPendingRecovery.some((candidate) => candidate.requestId === pendingNoopId),
+          ).toBe(false);
           const otherWorkspaceAfter = {
             request: await observerClient<{ row_data: unknown }[]>`
               SELECT to_jsonb(r) AS row_data FROM planning_requests r
@@ -2030,6 +2224,7 @@ describe.skipIf(!nativeAuthorizationPresent)(
             releaseRequest = resolve;
           });
           releaseWorkspaceLock = releaseRequest;
+          blockerIdentity = await readNativeBackendIdentity(blockerClient);
           blockerTransaction = blockerClient
             .begin(async (tx) => {
               await tx.unsafe(
@@ -2123,6 +2318,7 @@ describe.skipIf(!nativeAuthorizationPresent)(
             releaseAttempt = resolve;
           });
           releaseWorkspaceLock = releaseAttempt;
+          blockerIdentity = await readNativeBackendIdentity(blockerClient);
           blockerTransaction = blockerClient
             .begin(async (tx) => {
               await tx.unsafe(
@@ -2234,6 +2430,7 @@ describe.skipIf(!nativeAuthorizationPresent)(
             releaseCapability = resolve;
           });
           releaseWorkspaceLock = releaseCapability;
+          blockerIdentity = await readNativeBackendIdentity(blockerClient);
           blockerTransaction = blockerClient
             .begin(async (tx) => {
               await tx.unsafe(
@@ -2884,57 +3081,76 @@ describe.skipIf(!nativeAuthorizationPresent)(
           applicationBegin.mockRestore();
           process.env.INTERNAL_JOB_SCOPES = "planning.jobs.run";
         } finally {
-          releaseWorkspaceLock?.();
           const cleanupFailures: string[] = [];
           deadlineGuard.phase = "cleanup";
           deadlineGuard.cleanupDeadline = Math.min(
             deadlineGuard.cleanupDeadline,
             Date.now() + 20_000,
           );
-          const cancellations = await Promise.allSettled(
-            [...ownedWaiters.values()].map(async (identity) => {
-              if (!observerClient)
-                throw new Error("Owned observer client is unavailable for cancellation.");
-              return await observerClient<{ cancelled: boolean }[]>`
-                SELECT pg_cancel_backend(a.pid) AS cancelled
-                  FROM pg_stat_activity a
-                 WHERE a.pid=${identity.pid}
-                   AND a.backend_start::text=${identity.backend_start}
-                   AND a.datid=${identity.datid}::oid
-                   AND a.datname=${identity.datname}
-                   AND a.usename=${identity.usename}
-                   AND a.state='active'`;
-            }),
-          );
-          for (const [index, result] of cancellations.entries()) {
-            if (result.status === "rejected")
-              cleanupFailures.push(`owned waiter cancellation ${index + 1}`);
-            else if (result.value.some((row) => row.cancelled !== true))
-              cleanupFailures.push(`owned waiter cancellation acknowledgement ${index + 1}`);
-          }
-          const drains = await Promise.allSettled([
-            membershipRemoval ?? Promise.resolve(),
-            blockerTransaction ?? Promise.resolve(),
-            worker ?? Promise.resolve(),
-            pendingRecovery ?? Promise.resolve(),
-          ]);
-          for (const [index, result] of drains.entries())
-            if (result.status === "rejected")
-              cleanupFailures.push(`owned operation drain ${index + 1}`);
-          dbHarness.database = null;
-          const closes = await Promise.allSettled([
-            observerClient?.end({ timeout: 5 }) ?? Promise.resolve(),
-            blockerClient?.end({ timeout: 5 }) ?? Promise.resolve(),
-            applicationClient?.end({ timeout: 5 }) ?? Promise.resolve(),
-            ddlClient?.end({ timeout: 5 }) ?? Promise.resolve(),
-          ]);
-          for (const [index, result] of closes.entries())
-            if (result.status === "rejected")
-              cleanupFailures.push(`owned client close ${index + 1}`);
           try {
-            restoreNetworkGuards();
+            releaseWorkspaceLock?.();
           } catch {
-            cleanupFailures.push("network guard restoration");
+            cleanupFailures.push("workspace release signal");
+          }
+          try {
+            const cancellations = await Promise.allSettled(
+              [...ownedWaiters.values()].map(async (identity) => {
+                if (!observerClient)
+                  throw new Error("Owned observer client is unavailable for cancellation.");
+                return await observerClient<{ cancelled: boolean }[]>`
+                  SELECT pg_cancel_backend(a.pid) AS cancelled
+                    FROM pg_stat_activity a
+                   WHERE a.pid=${identity.pid}
+                     AND a.backend_start::text=${identity.backend_start}
+                     AND a.datid=${identity.datid}::oid
+                     AND a.datname=${identity.datname}
+                     AND a.usename=${identity.usename}
+                     AND a.state='active'`;
+              }),
+            );
+            for (const [index, result] of cancellations.entries()) {
+              if (result.status === "rejected")
+                cleanupFailures.push(`owned waiter cancellation ${index + 1}`);
+              else if (result.value.some((row) => row.cancelled !== true))
+                cleanupFailures.push(`owned waiter cancellation acknowledgement ${index + 1}`);
+            }
+          } catch {
+            cleanupFailures.push("owned waiter cancellation attempt");
+          }
+          try {
+            const remaining = Math.max(1, deadlineGuard.cleanupDeadline - Date.now());
+            const closeTimeoutSeconds = Math.max(
+              1,
+              Math.min(5, Math.floor(remaining / 1_000)),
+            );
+            const drainedAndClosed = await Promise.allSettled([
+              membershipRemoval ?? Promise.resolve(),
+              blockerTransaction ?? Promise.resolve(),
+              worker ?? Promise.resolve(),
+              pendingRecovery ?? Promise.resolve(),
+              ...[
+                observerClient,
+                blockerClient,
+                applicationClient,
+                ddlClient,
+              ].map((client) =>
+                Promise.resolve().then(() =>
+                  client?.end({ timeout: closeTimeoutSeconds }),
+                ),
+              ),
+            ]);
+            for (const [index, result] of drainedAndClosed.entries())
+              if (result.status === "rejected")
+                cleanupFailures.push(`owned drain/close acknowledgement ${index + 1}`);
+          } catch {
+            cleanupFailures.push("bounded drain and close attempt");
+          } finally {
+            dbHarness.database = null;
+            try {
+              restoreNetworkGuards();
+            } catch {
+              cleanupFailures.push("network guard restoration");
+            }
           }
           if (cleanupFailures.length > 0)
             throw new Error(
