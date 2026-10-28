@@ -2424,7 +2424,14 @@ class WholefileController {
     this.discarded = true;
     this.events.push({ event: "discard-attempted", at: this.clock() });
     try {
-      this.discardPromise = Promise.resolve(this.session.discard());
+      const deadlineAware = this.session as CanonicalSession & {
+        discardBy?: (absoluteDeadlineAt: number) => Promise<void>;
+      };
+      this.discardPromise = Promise.resolve(
+        deadlineAware.discardBy
+          ? deadlineAware.discardBy(effectiveDeadlineAt)
+          : this.session.discard(),
+      );
     } catch (error) {
       this.discardPromise = Promise.reject(error);
     }
@@ -3205,10 +3212,7 @@ async function acquireWholefileReservedSession(input: {
   target: { role: string; databaseName: string; host: string };
   connectDeadlineAt: number;
   cleanupDeadlineAt: number;
-  cleanupMs: number;
-  cleanupExpiresAt: string;
   clock: () => number;
-  wallClock: () => number;
   verifiedPackageVersion: string;
   factory: PostgresJsFactory;
 }): Promise<CanonicalSession> {
@@ -3256,21 +3260,19 @@ async function acquireWholefileReservedSession(input: {
   let endPromise: Promise<void> | null = null;
   const endOnce = (deadlineAt?: number): Promise<void> => {
     if (endPromise) return endPromise;
-    const closeDeadlineAt =
-      deadlineAt ??
-      Math.min(
-        input.clock() + input.cleanupMs,
-        input.clock() +
-          Math.max(0, Date.parse(input.cleanupExpiresAt) - input.wallClock()),
-      );
-    const remaining = boundedIoRemaining(
-      closeDeadlineAt,
-      input.clock,
-      "postgres client shutdown",
+    const closeDeadlineAt = Math.min(
+      deadlineAt ?? input.cleanupDeadlineAt,
+      input.cleanupDeadlineAt,
     );
     try {
+      const remaining = boundedIoRemaining(
+        closeDeadlineAt,
+        input.clock,
+        "postgres client shutdown",
+      );
       endPromise = Promise.resolve(
-        root.end({ timeout: Math.max(1, Math.floor(remaining)) }),
+        // postgres-js accepts seconds and multiplies by 1000 internally.
+        root.end({ timeout: remaining / 1_000 }),
       );
     } catch (error) {
       endPromise = Promise.reject(error);
@@ -3343,11 +3345,17 @@ async function acquireWholefileReservedSession(input: {
   let closed = false;
   let discardPromise: Promise<void> | null = null;
   let current: CancelableQuery | null = null;
-  const closeOnce = (): Promise<void> => {
+  const closeOnce = (deadlineAt = input.cleanupDeadlineAt): Promise<void> => {
     if (discardPromise) return discardPromise;
-    if (closed) return Promise.resolve();
+    if (closed) {
+      discardPromise = Promise.reject(
+        new Error("reserved session was already released without shutdown ack"),
+      );
+      void discardPromise.catch(() => undefined);
+      return discardPromise;
+    }
     closed = true;
-    discardPromise = endOnce();
+    discardPromise = endOnce(deadlineAt);
     return discardPromise;
   };
   return {
@@ -3376,9 +3384,192 @@ async function acquireWholefileReservedSession(input: {
     async discard() {
       await closeOnce();
     },
+    async discardBy(absoluteDeadlineAt: number) {
+      await closeOnce(absoluteDeadlineAt);
+    },
     cancelCurrent() {
       current?.cancel?.();
     },
+  } as CanonicalSession & {
+    discardBy: (absoluteDeadlineAt: number) => Promise<void>;
+  };
+}
+
+export async function runWholefileAcquisitionPureControl(
+  control:
+    | "partly-consumed-cleanup"
+    | "delayed-shutdown-ack"
+    | "acquisition-timeout-late-reservation"
+    | "acquisition-timeout-delayed-shutdown",
+): Promise<Record<string, unknown>> {
+  const start = performance.now();
+  const wallStart = Date.now();
+  const cleanupMs =
+    control === "partly-consumed-cleanup" || control === "delayed-shutdown-ack"
+      ? 1_500
+      : control === "acquisition-timeout-delayed-shutdown"
+        ? 120
+        : 300;
+  const connectMs = control.startsWith("acquisition-timeout") ? 25 : 1_000;
+  const cleanupExpiresAt = new Date(wallStart + cleanupMs).toISOString();
+  const cleanupDeadlineAt = Math.min(
+    start + cleanupMs,
+    start + Math.max(0, Date.parse(cleanupExpiresAt) - wallStart),
+  );
+  const connectDeadlineAt = start + connectMs;
+  let reserveCalls = 0;
+  let releaseCalls = 0;
+  let shutdownCalls = 0;
+  const shutdownTimeouts: number[] = [];
+  let resolveShutdown: (() => void) | undefined;
+  const reserved = {
+    unsafe: () => Promise.resolve([]) as CancelableQuery,
+    release: () => {
+      releaseCalls += 1;
+    },
+  };
+  const factory: PostgresJsFactory = () => ({
+    reserve() {
+      reserveCalls += 1;
+      if (control === "acquisition-timeout-late-reservation")
+        return new Promise((resolve) => {
+          setTimeout(() => resolve(reserved), connectMs + 20);
+        });
+      if (control === "acquisition-timeout-delayed-shutdown")
+        return new Promise(() => {});
+      return Promise.resolve(reserved);
+    },
+    end(options) {
+      shutdownCalls += 1;
+      shutdownTimeouts.push(options?.timeout ?? -1);
+      if (
+        control === "delayed-shutdown-ack" ||
+        control === "acquisition-timeout-delayed-shutdown"
+      )
+        return new Promise((resolve) => {
+          resolveShutdown = resolve;
+        });
+      return Promise.resolve();
+    },
+  });
+  const target = WHOLEFILE_TARGETS[0];
+  if (!target) fail("synthetic acquisition target is missing");
+  const connectionString =
+    "postgres://slowlane_test@127.0.0.1:55432/slowlane_metadata_wholefile_20261026_00";
+  let session: CanonicalSession | null = null;
+  let acquisitionError: unknown = null;
+  try {
+    session = await acquireWholefileReservedSession({
+      connectionString,
+      target: {
+        role: WHOLEFILE_TARGET_PROFILE.role,
+        databaseName: target.databaseName,
+        host: `${WHOLEFILE_TARGET_PROFILE.clientHost}:${WHOLEFILE_TARGET_PROFILE.clientPort}`,
+      },
+      connectDeadlineAt,
+      cleanupDeadlineAt,
+      clock: () => performance.now(),
+      verifiedPackageVersion: PINNED_POSTGRES_JS_VERSION,
+      factory,
+    });
+  } catch (error) {
+    acquisitionError = error;
+  }
+
+  if (control === "partly-consumed-cleanup") {
+    if (!session) fail("synthetic reserved session was not acquired");
+    const grant = {
+      phase: "rollback-observation",
+      budgets: { cleanupMs },
+      cleanupExpiresAt,
+    } as unknown as WholefileGrant;
+    const controller = new WholefileController(
+      session,
+      grant,
+      () => performance.now(),
+      () => Date.now(),
+      performance.now() + 1_000,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const remainingAtDiscard = cleanupDeadlineAt - performance.now();
+    await controller.discard();
+    return {
+      acquired: true,
+      reserveCalls,
+      shutdownCalls,
+      shutdownTimeoutSeconds: shutdownTimeouts[0] ?? null,
+      remainingAtDiscard,
+      discardAcknowledged: controller.discardAcknowledged,
+      withinOriginalCleanup:
+        (shutdownTimeouts[0] ?? Infinity) * 1_000 <= remainingAtDiscard - 1_000,
+    };
+  }
+
+  if (control === "delayed-shutdown-ack") {
+    if (!session) fail("synthetic reserved session was not acquired");
+    const grant = {
+      phase: "rollback-observation",
+      budgets: { cleanupMs },
+      cleanupExpiresAt,
+    } as unknown as WholefileGrant;
+    const controller = new WholefileController(
+      session,
+      grant,
+      () => performance.now(),
+      () => Date.now(),
+      performance.now() + 1_000,
+    );
+    let timedOut = false;
+    try {
+      await controller.discard();
+    } catch {
+      timedOut = true;
+    }
+    const acknowledgedAtDeadline = controller.discardAcknowledged;
+    resolveShutdown?.();
+    await controller.discard();
+    return {
+      timedOut,
+      acknowledgedAtDeadline,
+      acknowledgedAfterLateSettlement: controller.discardAcknowledged,
+      shutdownCalls,
+      shutdownTimeoutSeconds: shutdownTimeouts[0] ?? null,
+      events: controller.events,
+    };
+  }
+
+  if (control === "acquisition-timeout-late-reservation") {
+    if (!acquisitionError)
+      fail("late synthetic reservation unexpectedly beat connect deadline");
+    return {
+      acquisitionRejected: true,
+      cleanupAcknowledged: !(acquisitionError instanceof AggregateError),
+      reserveCalls,
+      releaseCalls,
+      shutdownCalls,
+      shutdownTimeoutSeconds: shutdownTimeouts[0] ?? null,
+      errorName:
+        acquisitionError instanceof Error
+          ? acquisitionError.name
+          : "UnknownError",
+    };
+  }
+
+  if (!acquisitionError)
+    fail("synthetic acquisition unexpectedly survived its connect deadline");
+  const acquisitionFailure = acquisitionError;
+  resolveShutdown?.();
+  return {
+    acquisitionRejected: true,
+    cleanupAcknowledged: !(acquisitionFailure instanceof AggregateError),
+    reserveCalls,
+    releaseCalls,
+    shutdownCalls,
+    shutdownTimeoutSeconds: shutdownTimeouts[0] ?? null,
+    errorName:
+      acquisitionFailure instanceof Error
+        ? acquisitionFailure.name
+        : "UnknownError",
   };
 }
 
@@ -3982,10 +4173,7 @@ async function runWholefilePhase(
       },
       connectDeadlineAt: acquisitionConnectDeadlineAt,
       cleanupDeadlineAt: acquisitionCleanupDeadlineAt,
-      cleanupMs: grant.budgets.cleanupMs,
-      cleanupExpiresAt: grant.cleanupExpiresAt,
       clock: clock.monotonic,
-      wallClock: clock.wall,
       verifiedPackageVersion: grant.runtime.postgresVersion,
       factory,
     });

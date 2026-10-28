@@ -11,6 +11,7 @@ import {
   installWholefileEgressGuard,
   isWholefileTargetUrlAllowed,
   observeWholefileSource,
+  runWholefileAcquisitionPureControl,
   runWholefileArtifactPureControl,
   runWholefileControllerPureControl,
   runWholefileSnapshotPureControl,
@@ -631,6 +632,43 @@ describe("whole-file bounded fixture controls", () => {
     expect(result.discardAcknowledged).toBe(true);
     expect(result.pendingAfterShutdown).toBe(true);
     expect(result.state).toBe("discarded");
+  });
+
+  it("bounds acquisition and postgres-js shutdown against the original absolute cleanup deadline", async () => {
+    const partlyConsumed = await runWholefileAcquisitionPureControl(
+      "partly-consumed-cleanup",
+    );
+    expect(partlyConsumed.discardAcknowledged).toBe(true);
+    expect(partlyConsumed.shutdownCalls).toBe(1);
+    expect(partlyConsumed.withinOriginalCleanup).toBe(true);
+    expect(partlyConsumed.shutdownTimeoutSeconds).toBeLessThan(0.5);
+
+    const delayedShutdown = await runWholefileAcquisitionPureControl(
+      "delayed-shutdown-ack",
+    );
+    expect(delayedShutdown.timedOut).toBe(true);
+    expect(delayedShutdown.acknowledgedAtDeadline).toBe(false);
+    expect(delayedShutdown.acknowledgedAfterLateSettlement).toBe(false);
+    expect(delayedShutdown.shutdownCalls).toBe(1);
+    expect(delayedShutdown.shutdownTimeoutSeconds).toBeLessThan(0.5);
+
+    const lateReservation = await runWholefileAcquisitionPureControl(
+      "acquisition-timeout-late-reservation",
+    );
+    expect(lateReservation.acquisitionRejected).toBe(true);
+    expect(lateReservation.cleanupAcknowledged).toBe(true);
+    expect(lateReservation.releaseCalls).toBe(1);
+    expect(lateReservation.shutdownCalls).toBe(1);
+    expect(lateReservation.shutdownTimeoutSeconds).toBeLessThan(0.3);
+
+    const lostShutdown = await runWholefileAcquisitionPureControl(
+      "acquisition-timeout-delayed-shutdown",
+    );
+    expect(lostShutdown.acquisitionRejected).toBe(true);
+    expect(lostShutdown.cleanupAcknowledged).toBe(false);
+    expect(lostShutdown.errorName).toBe("AggregateError");
+    expect(lostShutdown.shutdownCalls).toBe(1);
+    expect(lostShutdown.shutdownTimeoutSeconds).toBeLessThan(0.12);
   });
 
   it("blocks non-target socket and fetch attempts, counts them, and restores exact descriptors", async () => {
