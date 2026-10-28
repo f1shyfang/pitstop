@@ -11,6 +11,7 @@ const CHROMIUM = "/usr/bin/chromium";
 const FLOW_TIMEOUT_MS = 45_000;
 const RUN_TIMEOUT_MS = 8 * 60_000;
 const CALL_TIMEOUT_MS = 7_000;
+const FLOW_SCOPES = new Set(["all", "planning", "intelligence", "advertising", "publishing", "performance", "provisioning"]);
 const runId = randomUUID();
 const suffix = runId.replaceAll("-", "").slice(0, 10);
 const startedAt = Date.now();
@@ -136,6 +137,12 @@ async function getData(context, endpoint) {
   return result.data;
 }
 
+function workspaceScoped(endpoint, workspaceId) {
+  const url = new URL(endpoint, ORIGIN);
+  url.searchParams.set("workspaceId", workspaceId);
+  return `${url.pathname}${url.search}`;
+}
+
 function arrayFrom(value, field) {
   const rows = Array.isArray(value) ? value : value?.[field];
   assert.ok(Array.isArray(rows), `Expected an array at ${field}`);
@@ -163,6 +170,7 @@ function safeFailure(error, page, responses) {
     errorType: ["TimeoutError", "UnexpectedApiFailure", "UnexpectedConsoleError", "PageError", "MissingUiWrite"].includes(error?.name)
       ? error.name
       : "JourneyAssertionError",
+    message: safeErrorMessage(error),
     path: page ? pathOnly(page.url()) : "/",
     recentStatuses: latest,
   };
@@ -171,11 +179,12 @@ function safeFailure(error, page, responses) {
 function safeErrorMessage(error) {
   return String(error?.message ?? "Setup failed")
     .replace(/https?:\/\/[^\s"'<>]+/gi, "[url]")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email]")
     .replace(/\b(cookie|token|secret|authorization|password)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
     .replace(/[\r\n\t\x00-\x1f\x7f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 160);
+    .slice(0, 200);
 }
 
 function classifyApiFailures(failures, expectedApiFailures = []) {
@@ -357,7 +366,7 @@ async function runFlow({ browser, subject = "owner", name, workspaceId, action, 
     if (requestUrl.origin !== ORIGIN || !requestUrl.pathname.startsWith("/api/")) return;
     const method = request.method().toUpperCase();
     if (!["POST", "PUT", "PATCH", "DELETE"].includes(method)) return;
-    const write = { method, path: requestUrl.pathname, status: null, errorCode: null };
+    const write = { method, path: requestUrl.pathname, status: null, errorCode: null, responseId: null };
     writes.push(write);
     writeRequests.set(request, write);
     const key = `${method}\u0000${requestUrl.pathname}`;
@@ -378,6 +387,12 @@ async function runFlow({ browser, subject = "owner", name, workspaceId, action, 
       const write = writeRequests.get(request) ?? queued;
       if (write) {
         write.status = response.status();
+        const observeWriteId = response.json().then((envelope) => {
+          const candidates = [envelope?.data?.id, envelope?.data?.objective?.id, envelope?.data?.campaign?.id];
+          const responseId = candidates.find((value) => typeof value === "string" && value.length > 0);
+          if (responseId) write.responseId = responseId;
+        }).catch(() => {});
+        addPending(observeWriteId);
         const queue = writeQueues.get(key);
         if (queue) {
           const index = queue.indexOf(write);
@@ -444,6 +459,7 @@ async function runFlow({ browser, subject = "owner", name, workspaceId, action, 
     await waitForObservers(pendingObservers, Math.min(1_000, RUN_TIMEOUT_MS - (Date.now() - startedAt)));
     classifyApiFailures(apiFailures, actionItem.expectedApiFailures ?? []);
     classifyConsoleErrors(consoleErrors, actionItem.expectedApiFailures ?? [], apiFailures);
+    Object.assign(item, structuredClone(actionItem));
     Object.assign(item, safeFailure(error, page, responses));
     item.uiWrites = structuredClone(writes);
     item.apiFailures = structuredClone(apiFailures);
@@ -481,7 +497,7 @@ async function planObjectiveAndPreferences(browser, workspaceId, report) {
       await page.getByRole("textbox", { name: "Goal", exact: true }).fill(goal);
       await page.getByRole("button", { name: "Save goal", exact: true }).click();
       await page.getByRole("status").filter({ hasText: "Goal saved" }).waitFor({ state: "visible" });
-      let savedGoal = await getData(context, "/api/planning/objective");
+      let savedGoal = await getData(context, workspaceScoped("/api/planning/objective", workspaceId));
       assert.equal(savedGoal.text, goal);
       item.rowFamilies.push("planning_objectives");
       if (savedGoal.id) item.ids.push({ family: "planning_objectives", id: asId(savedGoal.id, "objective") });
@@ -489,15 +505,16 @@ async function planObjectiveAndPreferences(browser, workspaceId, report) {
 
       await page.goto(`${BASE_URL}/settings/post-choices`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Post choices");
-      const before = await getData(context, "/api/planning/preferences");
+      const before = await getData(context, workspaceScoped("/api/planning/preferences", workspaceId));
       const selected = before.people === "women" ? "Men only" : "Women only";
       await page.getByRole("button", { name: selected, exact: true }).click();
-      await page.waitForFunction(async (expected) => {
-        const response = await fetch("/api/planning/preferences", { cache: "no-store" });
+      await page.waitForFunction(async ({ expected, workspaceId: scopedWorkspaceId }) => {
+        const query = new URLSearchParams({ workspaceId: scopedWorkspaceId });
+        const response = await fetch(`/api/planning/preferences?${query}`, { cache: "no-store" });
         const body = await response.json();
         return response.ok && body.data?.people === expected;
-      }, selected === "Women only" ? "women" : "men", { timeout: 6_000 });
-      const preferences = await getData(context, "/api/planning/preferences");
+      }, { expected: selected === "Women only" ? "women" : "men", workspaceId }, { timeout: 6_000 });
+      const preferences = await getData(context, workspaceScoped("/api/planning/preferences", workspaceId));
       assert.equal(preferences.people, selected === "Women only" ? "women" : "men");
       item.rowFamilies.push("planning_preferences");
       await page.reload({ waitUntil: "domcontentloaded" });
@@ -518,7 +535,7 @@ async function planningAudience(browser, workspaceId, report) {
       await page.getByRole("textbox", { name: "New audience", exact: true }).fill(label);
       await page.getByRole("button", { name: "Add audience", exact: true }).click();
       await page.getByText(label, { exact: true }).waitFor({ state: "visible" });
-      const data = await getData(context, "/api/planning/audiences");
+      const data = await getData(context, workspaceScoped("/api/planning/audiences", workspaceId));
       const audience = arrayFrom(data, "items").find((row) => row.label === label);
       assert.ok(audience, "New audience was not present in the server readback");
       item.rowFamilies.push("planning_audiences");
@@ -550,22 +567,27 @@ async function planningCampaign(browser, workspaceId, report) {
         await page.getByLabel("What it says", { exact: true }).fill(`A source-backed message angle for ${angleName}.`);
         await page.getByRole("button", { name: "Add angle", exact: true }).click();
         await page.getByText(angleName, { exact: true }).waitFor({ state: "visible" });
-        const currentAngleData = await getData(context, `/api/planning/angles?audienceId=${encodeURIComponent((await getData(context, "/api/planning/audiences")).items.find((row) => row.label === audienceLabel).id)}`);
+        const audienceRows = arrayFrom(await getData(context, workspaceScoped("/api/planning/audiences", workspaceId)), "items");
+        const currentAudience = audienceRows.find((row) => row.label === audienceLabel);
+        assert.ok(currentAudience, "Audience was not present in the server readback");
+        const currentAngleData = await getData(context, workspaceScoped(`/api/planning/angles?audienceId=${encodeURIComponent(currentAudience.id)}`, workspaceId));
         const savedAngle = arrayFrom(currentAngleData, "items").find((row) => row.name === angleName);
         assert.ok(savedAngle, `Angle ${angleName} was not present in the server readback`);
+        item.rowFamilies.push("planning_angles");
+        item.ids.push({ family: "planning_angles", id: asId(savedAngle.id, "angle") });
       // The ID is retained below after every angle has been independently read back.
         await page.reload({ waitUntil: "domcontentloaded" });
         await page.getByRole("heading", { name: "Choose an audience and five distinct angles", exact: true }).waitFor({ state: "visible" });
         await page.getByLabel("Audience", { exact: true }).selectOption({ label: audienceLabel });
       }
-      const angleData = await getData(context, `/api/planning/angles?audienceId=${encodeURIComponent((await getData(context, "/api/planning/audiences")).items.find((row) => row.label === audienceLabel).id)}`);
+      const audienceRows = arrayFrom(await getData(context, workspaceScoped("/api/planning/audiences", workspaceId)), "items");
+      const finalAudience = audienceRows.find((row) => row.label === audienceLabel);
+      assert.ok(finalAudience, "Audience was not present in the server readback");
+      const angleData = await getData(context, workspaceScoped(`/api/planning/angles?audienceId=${encodeURIComponent(finalAudience.id)}`, workspaceId));
       const angleRows = arrayFrom(angleData, "items");
       for (const name of angleNames) {
-        const angle = angleRows.find((row) => row.name === name);
-        assert.ok(angle, `Angle ${name} was not present in server readback`);
-        item.ids.push({ family: "planning_angles", id: asId(angle.id, "angle") });
+        assert.ok(angleRows.some((row) => row.name === name), `Angle ${name} was not present in server readback`);
       }
-      item.rowFamilies.push("planning_angles");
       for (const name of angleNames) {
         await page.locator("label.checkbox-row").filter({ hasText: name }).locator("input[type=checkbox]").check();
       }
@@ -584,14 +606,14 @@ async function planningCampaign(browser, workspaceId, report) {
       await page.getByRole("status").filter({ hasText: "Draft saved" }).waitFor({ state: "visible" });
       const campaignId = new URL(page.url()).pathname.split("/").filter(Boolean).at(-1);
       asId(campaignId, "campaign route");
-      const campaigns = arrayFrom(await getData(context, "/api/planning/campaigns"), "items");
+      const campaigns = arrayFrom(await getData(context, workspaceScoped("/api/planning/campaigns", workspaceId)), "items");
       const campaign = campaigns.find((row) => row.id === campaignId);
       assert.ok(campaign, "Saved campaign draft was not present in the server readback");
       item.rowFamilies.push("planning_campaigns");
       item.ids.push({ family: "planning_campaigns", id: asId(campaign.id, "campaign") });
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: "Plan a campaign", exact: true }).waitFor({ state: "visible" });
-      const saved = await getData(context, `/api/planning/campaigns/${encodeURIComponent(campaign.id)}`);
+      const saved = await getData(context, workspaceScoped(`/api/planning/campaigns/${encodeURIComponent(campaign.id)}`, workspaceId));
       assert.equal(saved.state, "draft");
       assert.equal(saved.currentStep, 5);
       assert.equal(saved.angleIds.length, 5);
@@ -894,6 +916,7 @@ async function main() {
   const outputDirectory = requiredOutputDirectory();
   const requireFromPlaywright = createRequire(PLAYWRIGHT_PACKAGE);
   const { chromium } = requireFromPlaywright("playwright");
+  const requestedScope = process.env.USER_FLOWS_E2E_SCOPE ?? "all";
   const report = {
     schema: "slowlane-user-flows-p1-e2e/v1",
     runId,
@@ -901,6 +924,7 @@ async function main() {
     startedAt: new Date(startedAt).toISOString(),
     endedAt: null,
     elapsedMs: null,
+    scope: requestedScope,
     identity: { status: "pending", actorId: null, workspaceId: null, workspaceRole: null },
     flows: [],
     coverageLimits: [
@@ -911,6 +935,26 @@ async function main() {
       "Provider-backed publishing, performance acquisition, and provisioning purchases are never initiated.",
     ],
   };
+  const journeyDefinitions = [
+    { scope: "planning", name: "Planning objective and saved post preferences", run: (browser, workspaceId, report) => planObjectiveAndPreferences(browser, workspaceId, report) },
+    { scope: "planning", name: "Planning audience create and server readback", run: (browser, workspaceId, report) => planningAudience(browser, workspaceId, report) },
+    { scope: "planning", name: "Planning manual campaign and angle draft", run: (browser, workspaceId, report) => planningCampaign(browser, workspaceId, report) },
+    { scope: "intelligence", name: "Intelligence Radar competitor create and readback", run: (browser, workspaceId, report) => intelligenceCompetitor(browser, workspaceId, report) },
+    { scope: "advertising", name: "Advertising offline campaign, ad set, budget validation, and ad draft capability", run: (browser, workspaceId, report) => advertisingOfflineDraft(browser, workspaceId, report) },
+    { scope: "publishing", name: "Publishing platform request, connections, and draft reads", run: (browser, workspaceId, report) => publishingRequestAndReads(browser, workspaceId, report) },
+    { scope: "performance", name: "Performance scoped analytics and filters (read-only)", run: (browser, workspaceId, report) => performanceReadFilters(browser, workspaceId, report) },
+    { scope: "provisioning", name: "Provisioning orders, accounts, and provider availability (read-only)", run: (browser, workspaceId, report) => provisioningReadOnly(browser, workspaceId, report) },
+  ];
+  if (!FLOW_SCOPES.has(requestedScope)) {
+    report.status = "failed";
+    report.scopeError = "USER_FLOWS_E2E_SCOPE is outside the closed supported scope list";
+    report.endedAt = new Date().toISOString();
+    report.elapsedMs = Date.now() - startedAt;
+    const reportPath = writeReport(outputDirectory, report);
+    process.stdout.write(`${JSON.stringify({ report: reportPath, counts: {}, identity: "not_checked", status: report.status, elapsedMs: report.elapsedMs })}\n`);
+    process.exitCode = 1;
+    return;
+  }
   const browser = await chromium.launch({
     executablePath: CHROMIUM,
     headless: true,
@@ -940,16 +984,11 @@ async function main() {
     ];
     if (me.status !== 200 || workspaces.status !== 200) {
       report.identity = { status: "blocked", reason: "owner_identity_not_ready" };
-      report.flows.push(...[
-        "Planning objective and saved post preferences",
-        "Planning audience create and server readback",
-        "Planning campaign and angle draft",
-        "Intelligence Radar competitor create and readback",
-        "Advertising offline campaign, ad set, budget validation, and ad draft capability",
-        "Publishing platform request, connections, and draft reads",
-        "Performance scoped analytics and filters (read-only)",
-        "Provisioning orders, accounts, and provider availability (read-only)",
-      ].map((name) => ({ ...record(name), status: "blocked", reason: "owner_identity_not_ready" })));
+      report.flows.push(...journeyDefinitions.map((journey) => ({
+        ...record(journey.name),
+        status: requestedScope === "all" || journey.scope === requestedScope ? "blocked" : "not_run",
+        reason: requestedScope === "all" || journey.scope === requestedScope ? "owner_identity_not_ready" : "scope_filter_excluded",
+      })));
     } else {
       const actor = me.data?.actor;
       const workspaceRows = arrayFrom(workspaces.data, "items");
@@ -982,29 +1021,20 @@ async function main() {
           if (chosenWorkspace.role !== "owner") {
             report.flows.push({ ...record("all user journeys"), status: "blocked", reason: "active_workspace_is_not_owner" });
           } else {
-            const journeys = [
-              () => planObjectiveAndPreferences(browser, workspaceId, report),
-              () => planningAudience(browser, workspaceId, report),
-              () => planningCampaign(browser, workspaceId, report),
-              () => intelligenceCompetitor(browser, workspaceId, report),
-              () => advertisingOfflineDraft(browser, workspaceId, report),
-              () => publishingRequestAndReads(browser, workspaceId, report),
-              () => performanceReadFilters(browser, workspaceId, report),
-              () => provisioningReadOnly(browser, workspaceId, report),
-            ];
-            for (const run of journeys) {
-              if (Date.now() - startedAt >= RUN_TIMEOUT_MS) {
-                report.flows.push({ ...record("remaining journeys"), status: "blocked", reason: "whole_run_deadline_reached" });
-                break;
+            for (const journey of journeyDefinitions) {
+              if (requestedScope !== "all" && journey.scope !== requestedScope) {
+                report.flows.push({ ...record(journey.name), status: "not_run", reason: "scope_filter_excluded", workspaceId });
+                continue;
               }
-              await run();
+              if (Date.now() - startedAt >= RUN_TIMEOUT_MS) {
+                report.flows.push({ ...record(journey.name), status: "blocked", reason: "whole_run_deadline_reached", workspaceId });
+                continue;
+              }
+              await journey.run(browser, workspaceId, report);
             }
-            report.flows.push({
-              ...record("Intelligence audience editor"),
-              status: "unsupported",
-              reason: "no_reachable_app_route_in_reviewed_source",
-              workspaceId,
-            });
+            report.flows.push(requestedScope === "all" || requestedScope === "intelligence"
+              ? { ...record("Intelligence audience editor"), status: "unsupported", reason: "no_reachable_app_route_in_reviewed_source", workspaceId }
+              : { ...record("Intelligence audience editor"), status: "not_run", reason: "scope_filter_excluded", workspaceId });
           }
         }
       }
