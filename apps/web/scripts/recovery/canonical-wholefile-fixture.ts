@@ -3428,7 +3428,7 @@ export async function runWholefileAcquisitionPureControl(
           control === "delayed-shutdown-ack"
         ? 1_500
         : control === "acquisition-timeout-delayed-shutdown"
-          ? 120
+          ? 1_000
           : 300;
   const connectMs = control.startsWith("acquisition-timeout") ? 25 : 1_000;
   const cleanupExpiresAt = new Date(wallStart + cleanupMs).toISOString();

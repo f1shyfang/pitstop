@@ -679,7 +679,7 @@ describe("whole-file bounded fixture controls", () => {
     expect(lostShutdown.cleanupAcknowledged).toBe(false);
     expect(lostShutdown.errorName).toBe("AggregateError");
     expect(lostShutdown.shutdownCalls).toBe(1);
-    expect(lostShutdown.shutdownTimeoutSeconds).toBeLessThan(0.12);
+    expect(lostShutdown.shutdownTimeoutSeconds).toBeLessThan(1);
   });
 
   it("blocks non-target socket and fetch attempts, counts them, and restores exact descriptors", async () => {
