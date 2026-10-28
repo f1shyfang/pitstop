@@ -524,8 +524,8 @@ async function brandFlow(browser, workspace) {
       precedingGetRevision: profile.revision ?? null,
       requestExpectedRevision: brandNameRequestBody?.expectedRevision ?? brandNameRequestBody?.revision ?? null,
       responseStatus: brandNameResponse.status(),
-      responseErrorCode: typeof brandNameError?.code === "string" ? safeErrorMessage({ message: brandNameError.code }).slice(0, 120) : null,
-      responseErrorMessage: brandNameError?.message ? safeErrorMessage({ message: brandNameError.message }) : null,
+      responseErrorCode: typeof brandNameError?.code === "string" ? safeErrorMessage(new Error(brandNameError.code)).slice(0, 120) : null,
+      responseErrorMessage: brandNameError?.message ? safeErrorMessage(new Error(brandNameError.message)) : null,
     } });
     check(brandNameResponse.status() >= 200 && brandNameResponse.status() < 300, "Brand name PATCH did not succeed.");
     await page.locator(".toast").filter({ hasText: "Brand details saved." }).waitFor({ state: "visible", timeout: 8_000 });
@@ -563,8 +563,8 @@ async function brandFlow(browser, workspace) {
       precedingGetRevision: stalePrecedingGet.revision ?? null,
       requestExpectedRevision: staleRequestBody?.expectedRevision ?? staleRequestBody?.revision ?? null,
       responseStatus: staleProfileResponse.status(),
-      responseErrorCode: typeof staleError?.code === "string" ? safeErrorMessage({ message: staleError.code }).slice(0, 120) : null,
-      responseErrorMessage: staleError?.message ? safeErrorMessage({ message: staleError.message }) : null,
+      responseErrorCode: typeof staleError?.code === "string" ? safeErrorMessage(new Error(staleError.code)).slice(0, 120) : null,
+      responseErrorMessage: staleError?.message ? safeErrorMessage(new Error(staleError.message)) : null,
     };
     const brandRecord = records.findLast((item) => item.name === "Brand profile, rules, products and revision conflicts");
     if (brandRecord) brandRecord.conflictDiagnostic = staleEvidence;
