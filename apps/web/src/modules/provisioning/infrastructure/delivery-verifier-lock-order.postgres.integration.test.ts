@@ -6305,6 +6305,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           payment_state: "confirmed",
           recovery_state: "clear",
         });
+        // Fixture-only replay for the two immediate projection-race schedules,
+        // while the capture is paid and no refund or quarantine hold exists.
         const resetProjection = async () => {
             const [orderBeforeReset] = await observerDb<
               { payment_state: string; recovery_state: string }[]
@@ -6330,7 +6332,22 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             where id=${projectionOutboxId}::uuid and idempotency_key=${projectionOutboxKey}
               and workspace_id=${workspaceId}::uuid and order_id=${orderId}::uuid
           `;
+          const [paymentBeforeReset] = await observerDb<
+            {
+              state: string;
+              paid_minor: string;
+              refunded_minor: string;
+              pending_refund_minor: string;
+            }[]
+          >`
+            select state,paid_minor::text as paid_minor,
+              refunded_minor::text as refunded_minor,
+              pending_refund_minor::text as pending_refund_minor
+            from billing_purchase_payments
+            where operation_id=${paymentId}::uuid and order_id=${orderId}::uuid
+          `;
             expect(orderBeforeReset?.payment_state).toBe("confirmed");
+          expect(orderBeforeReset?.recovery_state).toBe("clear");
             expect(operationBeforeReset).toEqual({
               dispatch_status: "confirmed",
               kind: "handoff",
@@ -6341,6 +6358,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               topic: "provisioning.payment.capture_lookup",
               operation_id: projectionOperationId,
             });
+          expect(paymentBeforeReset).toEqual({
+            state: "paid",
+            paid_minor: "1200",
+            refunded_minor: "0",
+            pending_refund_minor: "0",
+          });
           await observerDb`
             update provisioning_orders
             set payment_state='pending',recovery_state='clear'
@@ -6361,6 +6384,129 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               and topic='provisioning.payment.capture_lookup' and status='delivered'
               and payload->>'operationId'=${projectionOperationId}
           `;
+        };
+        // Replay the lookup after supplier digest quarantine. Requeue only the
+        // handoff/outbox; keep the resulting order hold and Billing evidence.
+        const requeueProjectionPreservingHold = async () => {
+          const readReplayState = async () => {
+            const [state] = await observerDb<
+              {
+                order_payment_state: string;
+                order_recovery_state: string;
+                order_version: number;
+                payment_state: string;
+                paid_minor: string;
+                refunded_minor: string;
+                pending_refund_minor: string;
+                evidence_version: number;
+                event_status: string;
+                operation_status: string;
+                operation_lease_owner: string | null;
+                operation_lease_until: Date | null;
+                operation_attempts: number;
+                operation_fence: number;
+                outbox_status: string;
+                outbox_event_id: string;
+                outbox_lease_owner: string | null;
+                outbox_lease_until: Date | null;
+                outbox_delivered_at: Date | null;
+                outbox_next_attempt_at: Date | null;
+                payload_operation_id: string;
+              }[]
+            >`
+              select orders.payment_state as order_payment_state,
+                orders.recovery_state as order_recovery_state,
+                orders.version as order_version,
+                payment.state as payment_state,
+                payment.paid_minor::text as paid_minor,
+                payment.refunded_minor::text as refunded_minor,
+                payment.pending_refund_minor::text as pending_refund_minor,
+                payment.evidence_version,event.processing_status as event_status,
+                operation.dispatch_status as operation_status,
+                operation.lease_owner as operation_lease_owner,
+                operation.lease_until as operation_lease_until,
+                operation.attempts as operation_attempts,
+                operation.fence_version as operation_fence,
+                outbox.status as outbox_status,
+                outbox.event_id::text as outbox_event_id,
+                outbox.lease_owner as outbox_lease_owner,
+                outbox.lease_until as outbox_lease_until,
+                outbox.delivered_at as outbox_delivered_at,
+                outbox.next_attempt_at as outbox_next_attempt_at,
+                outbox.payload->>'operationId' as payload_operation_id
+              from provisioning_orders orders
+              join billing_purchase_payments payment
+                on payment.order_id=orders.id and payment.workspace_id=orders.workspace_id
+              join provisioning_events event on event.id=${eventId}::uuid
+              join provisioning_operations operation
+                on operation.operation_id=${projectionOperationId}::uuid
+                and operation.workspace_id=orders.workspace_id
+                and operation.order_id=orders.id
+              join provisioning_outbox outbox
+                on outbox.id=${projectionOutboxId}::uuid
+                and outbox.workspace_id=orders.workspace_id
+                and outbox.order_id=orders.id
+              where orders.id=${orderId}::uuid
+                and payment.operation_id=${paymentId}::uuid
+            `;
+            if (!state)
+              throw new Error("Historical capture hold replay tuple disappeared");
+            return state;
+          };
+          const before = await readReplayState();
+          expect(before).toMatchObject({
+            order_payment_state: "pending",
+            order_recovery_state: "reconciliation_required",
+            payment_state: "partially_refunded",
+            paid_minor: "1200",
+            refunded_minor: "500",
+            pending_refund_minor: "0",
+            event_status: "quarantined",
+            operation_status: "confirmed",
+            operation_lease_owner: null,
+            operation_lease_until: null,
+            outbox_status: "delivered",
+            outbox_lease_owner: null,
+            outbox_lease_until: null,
+            outbox_delivered_at: expect.any(Date),
+            payload_operation_id: projectionOperationId,
+          });
+          await observerDb.begin(async (tx) => {
+            const [operationReset] = await tx<{ operation_id: string }[]>`
+              update provisioning_operations set dispatch_status='unknown',
+                lease_owner=null,lease_until=null,attempts=0
+              where operation_id=${projectionOperationId}::uuid
+                and workspace_id=${workspaceId}::uuid and order_id=${orderId}::uuid
+                and kind='handoff' and provider_namespace='purchase-payment'
+                and dispatch_status='confirmed'
+              returning operation_id::text as operation_id
+            `;
+            expect(operationReset?.operation_id).toBe(projectionOperationId);
+            const [outboxReset] = await tx<{ id: string }[]>`
+              update provisioning_outbox set status='pending',delivered_at=null,
+                lease_owner=null,lease_until=null,next_attempt_at=null
+              where id=${projectionOutboxId}::uuid
+                and idempotency_key=${projectionOutboxKey}
+                and workspace_id=${workspaceId}::uuid and order_id=${orderId}::uuid
+                and topic='provisioning.payment.capture_lookup' and status='delivered'
+                and payload->>'operationId'=${projectionOperationId}
+              returning id::text as id
+            `;
+            expect(outboxReset?.id).toBe(projectionOutboxId);
+          });
+          const after = await readReplayState();
+          expect(after).toEqual({
+            ...before,
+            operation_status: "unknown",
+            operation_lease_owner: null,
+            operation_lease_until: null,
+            operation_attempts: 0,
+            outbox_status: "pending",
+            outbox_lease_owner: null,
+            outbox_lease_until: null,
+            outbox_delivered_at: null,
+            outbox_next_attempt_at: null,
+          });
         };
         await resetProjection();
         const verifierFirstClaim = await projectionStore.claimCaptureLookup({
@@ -6601,10 +6747,33 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           cancelCallsBeforePaidCancellation,
         );
 
+        // Synthetic pending-order replay for the refund/verifier lock race;
+        // keep the paid Billing evidence authoritative and verify the prior
+        // projected tuple before applying this fixture-only state setup.
+        const [beforeRefundReplayOrder] = await observerDb<
+          { payment_state: string; recovery_state: string }[]
+        >`
+          select payment_state,recovery_state from provisioning_orders
+          where id=${orderId}::uuid and workspace_id=${workspaceId}::uuid
+        `;
+        expect(beforeRefundReplayOrder).toEqual({
+          payment_state: "confirmed",
+          recovery_state: "clear",
+        });
         await observerDb`
           update provisioning_orders set payment_state='pending',recovery_state='clear'
           where id=${orderId}::uuid
         `;
+        const [refundReplayOrder] = await observerDb<
+          { payment_state: string; recovery_state: string }[]
+        >`
+          select payment_state,recovery_state from provisioning_orders
+          where id=${orderId}::uuid and workspace_id=${workspaceId}::uuid
+        `;
+        expect(refundReplayOrder).toEqual({
+          payment_state: "pending",
+          recovery_state: "clear",
+        });
           const [refundBefore] = await observerDb<
             { evidence_version: number }[]
           >`
@@ -6846,7 +7015,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         `;
         expect(departedCreator?.count).toBe(0);
 
-        await resetProjection();
+        await requeueProjectionPreservingHold();
         const refundedProjectionClaim =
           await projectionStore.claimCaptureLookup({
             workerId: "delivery-verifier-refund-hold-projection",
@@ -6873,10 +7042,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           recovery_state: "reconciliation_required",
         });
 
-        await observerDb`
-          update provisioning_orders set payment_state='pending',recovery_state='clear'
-          where id=${orderId}::uuid
-        `;
         const [fullRefundBefore] = await observerDb<
           { evidence_version: number }[]
         >`
@@ -7009,6 +7174,16 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           paid_minor: "1200",
           refunded_minor: "1200",
           pending_refund_minor: "0",
+        });
+        const [heldAfterFullRefund] = await observerDb<
+          { payment_state: string; recovery_state: string }[]
+        >`
+          select payment_state,recovery_state from provisioning_orders
+          where id=${orderId}::uuid and workspace_id=${workspaceId}::uuid
+        `;
+        expect(heldAfterFullRefund).toEqual({
+          payment_state: "pending",
+          recovery_state: "reconciliation_required",
         });
 
         const cancelBFirst = await seedLockOrder(false);
