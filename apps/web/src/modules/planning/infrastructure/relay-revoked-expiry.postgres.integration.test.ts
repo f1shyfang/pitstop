@@ -13,7 +13,10 @@ import type { Actor } from "@/lib/auth/actor";
 import * as schema from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import { userId } from "@/modules/identity/domain/ids";
-import { removeMemberWithDb } from "@/modules/identity/application/workspaces";
+import {
+  removeMemberWithDb,
+  transferOwnershipWithDb,
+} from "@/modules/identity/application/workspaces";
 import { runRelayBatch } from "../application/relay-worker";
 import { ensurePlanningAuditActionsRegistered } from "./audit-actions";
 import { PostgresRelayJobStore } from "./postgres-relay-store";
@@ -87,7 +90,37 @@ type Fixture = {
   leaseToken: string;
 };
 
-const nativeDatabaseUrl = process.env.TEST_DATABASE_URL;
+const nativePrefix = "PLANNING_REVOKED_EXPIRY_NATIVE_";
+const nativeDatabaseUrl = process.env[`${nativePrefix}DATABASE_URL`];
+const nativeAuthorityKeys = [
+  "DATABASE_URL",
+  "REVIEWED_HEAD",
+  "REVIEWED_TREE",
+  "REVIEWED_PIN_MANIFEST",
+  "REVIEWED_LOCK_SHA256",
+  "NODE_VERSION",
+  "NODE_PATH",
+  "NODE_SHA256",
+  "PNPM_VERSION",
+  "PNPM_PATH",
+  "PNPM_SHA256",
+  "DATABASE_OID",
+  "DATABASE_OWNER",
+  "SERVER_ADDRESS",
+  "SERVER_PORT",
+  "SERVER_VERSION_NUM",
+  "POSTMASTER_START",
+  "ROOT_WORK_DEADLINE_MS",
+  "ROOT_CLEANUP_DEADLINE_MS",
+] as const;
+function hasNativeAuthorization(
+  env: Readonly<Record<string, string | undefined>>,
+): boolean {
+  return nativeAuthorityKeys.some(
+    (key) => env[`${nativePrefix}${key}`] !== undefined,
+  );
+}
+const nativeAuthorizationPresent = hasNativeAuthorization(process.env);
 const nativeSourcePaths = [
   "apps/web/src/modules/planning/infrastructure/relay-runtime.ts",
   "apps/web/src/modules/planning/infrastructure/postgres-relay-store.ts",
@@ -139,8 +172,69 @@ const nativeMigrationPaths = Array.from(
 
 type NativeAuthorization = {
   head: string;
-  files: Record<string, string>;
+  tree: string;
+  lockSha256: string;
+  files?: Record<string, string>;
 };
+
+type NativeDeadlineGuard = {
+  workDeadline: number;
+  cleanupDeadline: number;
+  phase: "work" | "cleanup";
+};
+
+function assertNativeDispatchAllowed(guard: NativeDeadlineGuard): void {
+  const deadline =
+    guard.phase === "work" ? guard.workDeadline : guard.cleanupDeadline;
+  if (Date.now() >= deadline)
+    throw new Error(`Native SQL dispatch exceeded its ${guard.phase} deadline.`);
+}
+
+function guardLazyPostgresValue<T>(value: T, guard: NativeDeadlineGuard): T {
+  if ((typeof value !== "object" && typeof value !== "function") || value === null)
+    return value;
+  const queryLike =
+    typeof value === "function" ||
+    (typeof (value as { then?: unknown }).then === "function" &&
+      ["values", "raw", "execute"].some(
+        (key) => typeof (value as Record<string, unknown>)[key] === "function",
+      ));
+  if (!queryLike) return value;
+  return new Proxy(value as object & (T extends (...args: never[]) => unknown ? T : object), {
+    apply(target, thisArg, args) {
+      assertNativeDispatchAllowed(guard);
+      const result = Reflect.apply(target as Function, thisArg, args);
+      return guardLazyPostgresValue(result, guard);
+    },
+    get(target, property, receiver) {
+      const member = Reflect.get(target, property, receiver) as unknown;
+      if (typeof member !== "function") return member;
+      return (...args: unknown[]) => {
+        // postgres.js queries are lazy until then/execute/values/raw. Checking
+        // every fluent call also prevents a retained builder crossing a budget.
+        assertNativeDispatchAllowed(guard);
+        const guardedArgs =
+          property === "begin" && typeof args[0] === "function"
+            ? [
+                (tx: unknown) =>
+                  Reflect.apply(args[0] as Function, undefined, [
+                    guardLazyPostgresValue(tx, guard),
+                  ]),
+                ...args.slice(1),
+              ]
+            : args;
+        const result = Reflect.apply(member, target, guardedArgs);
+        return guardLazyPostgresValue(result, guard);
+      };
+    },
+  }) as T;
+}
+
+function boundedMs(deadline: number, requestedMs: number): number {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new Error("Native setup exceeded its work deadline.");
+  return Math.max(1, Math.min(requestedMs, remaining));
+}
 
 function assertNativeDatabaseUrl(value: string): void {
   let parsed: URL;
@@ -172,17 +266,21 @@ function assertNativeDatabaseUrl(value: string): void {
 }
 
 function nativeConfigValue(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Missing required native test guard: ${name}`);
+  const normalizedName = name.startsWith(nativePrefix)
+    ? name
+    : `${nativePrefix}${name.replace(/^PLANNING_REVOKED_EXPIRY_/u, "")}`;
+  const value = process.env[normalizedName];
+  if (!value) throw new Error(`Missing required native test guard: ${normalizedName}`);
   return value;
 }
 
 async function verifyNativeSourcePinManifest(): Promise<{
-  schema: string;
-  cleanupSchema: string | null;
+  suiteDeadline: number;
+  workDeadline: number;
+  cleanupDeadline: number;
 }> {
   if (!nativeDatabaseUrl)
-    throw new Error("Native TEST_DATABASE_URL is required.");
+    throw new Error("Native dedicated target URL is required.");
   if (process.env.DATABASE_URL || process.env.DATABASE_URL_UNPOOLED)
     throw new Error("Native tests reject application database variables.");
   for (const key of [
@@ -198,14 +296,32 @@ async function verifyNativeSourcePinManifest(): Promise<{
 
   assertNativeDatabaseUrl(nativeDatabaseUrl);
 
-  if (process.version !== nativeConfigValue("PLANNING_REVOKED_EXPIRY_NODE_VERSION"))
+  if (process.version !== nativeConfigValue(`${nativePrefix}NODE_VERSION`))
     throw new Error("Native Node version does not match the reviewed pin.");
-  const schema = nativeConfigValue("PLANNING_REVOKED_EXPIRY_SCHEMA");
-  if (!/^slowlane_planning_revoked_expiry_[a-z0-9_]{1,48}$/u.test(schema))
-    throw new Error("Native schema name is not an approved identifier.");
-  const cleanupValue = process.env.PLANNING_REVOKED_EXPIRY_CLEANUP_SCHEMA;
-  if (cleanupValue && cleanupValue !== schema)
-    throw new Error("Native cleanup authorization does not match its schema.");
+  if (process.execPath !== nativeConfigValue(`${nativePrefix}NODE_PATH`))
+    throw new Error("Native Node executable path does not match the reviewed pin.");
+  const nodeBytes = await readFile(process.execPath);
+  if (
+    createHash("sha256").update(nodeBytes).digest("hex") !==
+    nativeConfigValue(`${nativePrefix}NODE_SHA256`)
+  ) throw new Error("Native Node executable hash does not match the reviewed pin.");
+  const pnpmPath = nativeConfigValue(`${nativePrefix}PNPM_PATH`);
+  const pnpmBytes = await readFile(pnpmPath);
+  if (
+    createHash("sha256").update(pnpmBytes).digest("hex") !==
+      nativeConfigValue(`${nativePrefix}PNPM_SHA256`) ||
+    execFileSync(process.execPath, [pnpmPath, "--version"], {
+      encoding: "utf8",
+    }).trim() !== nativeConfigValue(`${nativePrefix}PNPM_VERSION`)
+  ) throw new Error("Native pnpm executable does not match the reviewed pin.");
+  const rootWorkDeadline = Number(nativeConfigValue(`${nativePrefix}ROOT_WORK_DEADLINE_MS`));
+  const rootCleanupDeadline = Number(nativeConfigValue(`${nativePrefix}ROOT_CLEANUP_DEADLINE_MS`));
+  if (
+    !Number.isSafeInteger(rootWorkDeadline) ||
+    !Number.isSafeInteger(rootCleanupDeadline) ||
+    rootWorkDeadline <= Date.now() ||
+    rootCleanupDeadline < Math.min(Date.now() + 25_000, rootWorkDeadline) + 20_000
+  ) throw new Error("Native root deadline authority is invalid.");
 
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
     cwd: process.cwd(),
@@ -215,32 +331,63 @@ async function verifyNativeSourcePinManifest(): Promise<{
     cwd: root,
     encoding: "utf8",
   }).trim();
+  const currentTree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
+    cwd: root,
+    encoding: "utf8",
+  }).trim();
+  const status = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  if (status.length > 0)
+    throw new Error("Native source tree must be clean before target access.");
   let authorization: NativeAuthorization;
   try {
     authorization = JSON.parse(
-      nativeConfigValue("PLANNING_REVOKED_EXPIRY_REVIEWED_PIN_MANIFEST"),
+      nativeConfigValue(`${nativePrefix}REVIEWED_PIN_MANIFEST`),
     ) as NativeAuthorization;
   } catch {
     throw new Error("Native reviewed source pin manifest is malformed.");
   }
   if (
     authorization.head !== currentHead ||
+    authorization.tree !== currentTree ||
+    authorization.tree !== nativeConfigValue(`${nativePrefix}REVIEWED_TREE`) ||
+    authorization.head !== nativeConfigValue(`${nativePrefix}REVIEWED_HEAD`) ||
     !/^[0-9a-f]{40}$/u.test(authorization.head)
   )
     throw new Error("Native source HEAD does not match the reviewed pin.");
-  const requiredPaths = [...nativeSourcePaths, ...nativeMigrationPaths].sort();
-  const pinnedPaths = Object.keys(authorization.files).sort();
-  if (JSON.stringify(pinnedPaths) !== JSON.stringify(requiredPaths))
-    throw new Error("Native source pin manifest has an unexpected file scope.");
-  for (const path of requiredPaths) {
-    const source = await readFile(`${root}/${path}`);
-    const actualHash = createHash("sha256").update(source).digest("hex");
-    if (actualHash !== authorization.files[path])
-      throw new Error(`Native source pin mismatch: ${path}`);
+  const lockBytes = await readFile(`${root}/pnpm-lock.yaml`);
+  const lockSha256 = createHash("sha256").update(lockBytes).digest("hex");
+  if (
+    authorization.lockSha256 !== lockSha256 ||
+    lockSha256 !== nativeConfigValue(`${nativePrefix}REVIEWED_LOCK_SHA256`) ||
+    nativeConfigValue(`${nativePrefix}PNPM_VERSION`) !== "12.14.0"
+  ) throw new Error("Native dependency/toolchain pin does not match.");
+  execFileSync(process.execPath, [pnpmPath, "store", "status"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 5_000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (authorization.files) {
+    const requiredPaths = [...nativeSourcePaths, ...nativeMigrationPaths].sort();
+    const pinnedPaths = Object.keys(authorization.files).sort();
+    if (JSON.stringify(pinnedPaths) !== JSON.stringify(requiredPaths))
+      throw new Error("Native source pin manifest has an unexpected file scope.");
+    for (const path of requiredPaths) {
+      const source = await readFile(`${root}/${path}`);
+      const actualHash = createHash("sha256").update(source).digest("hex");
+      if (actualHash !== authorization.files[path])
+        throw new Error(`Native source pin mismatch: ${path}`);
+    }
   }
+  const now = Date.now();
+  const suiteDeadline = Math.min(now + 180_000, rootWorkDeadline);
   return {
-    schema,
-    cleanupSchema: cleanupValue === schema ? schema : null,
+    suiteDeadline,
+    workDeadline: Math.min(now + 25_000, suiteDeadline),
+    cleanupDeadline: rootCleanupDeadline,
   };
 }
 
@@ -269,25 +416,42 @@ function installNativeSocketAndFetchGuards(): () => void {
       throw new Error("Native socket guard rejected a non-target connection.");
     return Reflect.apply(originalConnect, this, args) as Socket;
   };
-  Object.defineProperty(Socket.prototype, "connect", {
-    ...socketDescriptor,
-    value: guardedConnect,
-  });
-  Object.defineProperty(globalThis, "fetch", {
-    configurable: true,
-    writable: true,
-    value: async () => {
-      throw new Error("Native test network access is disabled.");
-    },
-  });
-  return () => {
+  const restore = () => {
     Object.defineProperty(Socket.prototype, "connect", socketDescriptor);
     if (originalFetch) Object.defineProperty(globalThis, "fetch", originalFetch);
     else Reflect.deleteProperty(globalThis, "fetch");
   };
+  try {
+    Object.defineProperty(Socket.prototype, "connect", {
+      ...socketDescriptor,
+      value: guardedConnect,
+    });
+    Object.defineProperty(globalThis, "fetch", {
+      configurable: true,
+      writable: true,
+      value: async () => {
+        throw new Error("Native test network access is disabled.");
+      },
+    });
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  return restore;
 }
 
 describe("Planning native target guard controls", () => {
+  it("ignores generic test URLs and treats any dedicated authority as opt-in", () => {
+    expect(hasNativeAuthorization({
+      TEST_DATABASE_URL:
+        "postgres://slowlane_test@127.0.0.1:55432/slowlane_test_planning_revoked_expiry_20261027",
+    })).toBe(false);
+    expect(hasNativeAuthorization({
+      [`${nativePrefix}DATABASE_URL`]:
+        "postgres://slowlane_test@127.0.0.1:55432/slowlane_test_planning_revoked_expiry_20261027",
+    })).toBe(true);
+  });
+
   it("accepts only the pinned password-free local test database URL", () => {
     expect(() =>
       assertNativeDatabaseUrl(
@@ -360,14 +524,18 @@ async function assertNativeDatabaseAttestation(
     postmaster_start: string;
     session_user: string;
     current_user: string;
+    database_owner: string;
+    current_schema: string;
   }[]>`
     SELECT current_database() AS database_name,d.oid::text AS database_oid,
            inet_server_addr()::text AS server_address,
            inet_server_port() AS server_port,
            current_setting('server_version_num') AS server_version_num,
            pg_postmaster_start_time()::text AS postmaster_start,
-           session_user,current_user
-      FROM pg_database d WHERE d.datname=current_database()`;
+           session_user,current_user,current_schema() AS current_schema,
+           r.rolname AS database_owner
+      FROM pg_database d JOIN pg_roles r ON r.oid=d.datdba
+     WHERE d.datname=current_database()`;
   if (
     !actual ||
     actual.database_name !==
@@ -378,10 +546,84 @@ async function assertNativeDatabaseAttestation(
     actual.server_version_num !== nativeConfigValue("PLANNING_REVOKED_EXPIRY_SERVER_VERSION_NUM") ||
     actual.postmaster_start !== nativeConfigValue("PLANNING_REVOKED_EXPIRY_POSTMASTER_START") ||
     actual.session_user !== "slowlane_test" ||
-    actual.current_user !== "slowlane_test"
+    actual.current_user !== "slowlane_test" ||
+    actual.current_schema !== "public" ||
+    actual.database_owner !== nativeConfigValue("PLANNING_REVOKED_EXPIRY_DATABASE_OWNER") ||
+    actual.database_owner !== "slowlane_test"
   ) {
     throw new Error("Native database identity did not match the reviewed target.");
   }
+}
+
+type NativeBackendIdentity = {
+  pid: number;
+  backend_start: string;
+  datid: string;
+  datname: string;
+  usename: string;
+  session_user?: string;
+  current_user?: string;
+};
+
+async function readNativeBackendIdentity(
+  client: ReturnType<typeof postgres>,
+): Promise<NativeBackendIdentity> {
+  const [identity] = await client<NativeBackendIdentity[]>`
+    SELECT pid,backend_start::text,datid::text,datname,usename,
+           session_user,current_user
+      FROM pg_stat_activity WHERE pid=pg_backend_pid()`;
+  if (
+    !identity ||
+    identity.datname !== "slowlane_test_planning_revoked_expiry_20261027" ||
+    identity.usename !== "slowlane_test" ||
+    identity.session_user !== "slowlane_test" ||
+    identity.current_user !== "slowlane_test"
+  ) throw new Error("Native owned backend identity did not match the attested target.");
+  return identity;
+}
+
+async function observeNativeOwnedLockWait(
+  observer: ReturnType<typeof postgres>,
+  applicationName: string,
+  queryNeedle: string,
+  blocker: NativeBackendIdentity,
+  excludePid?: number,
+): Promise<NativeBackendIdentity | null> {
+  const [wait] = await observer<
+    (NativeBackendIdentity & { wait_event_type: string | null; blockers: number[] })[]
+  >`
+    SELECT a.pid,a.backend_start::text,a.datid::text,a.datname,a.usename,
+           a.wait_event_type,pg_blocking_pids(a.pid) AS blockers
+      FROM pg_stat_activity a
+     WHERE a.application_name=${applicationName}
+       AND a.state='active' AND a.wait_event_type='Lock'
+       AND a.query ILIKE ${`%${queryNeedle}%`}
+       AND a.datname='slowlane_test_planning_revoked_expiry_20261027'
+       AND a.usename='slowlane_test'
+       AND (${excludePid ?? 0}=0 OR a.pid<>${excludePid ?? 0})
+       AND ${blocker.pid}=ANY(pg_blocking_pids(a.pid))`;
+  if (!wait) return null;
+  const [currentBlocker] = await observer<NativeBackendIdentity[]>`
+    SELECT pid,backend_start::text,datid::text,datname,usename
+      FROM pg_stat_activity WHERE pid=${blocker.pid}`;
+  if (
+    !currentBlocker ||
+    currentBlocker.backend_start !== blocker.backend_start ||
+    currentBlocker.datid !== blocker.datid ||
+    currentBlocker.datname !== blocker.datname ||
+    currentBlocker.usename !== blocker.usename ||
+    wait.datid !== blocker.datid ||
+    wait.datname !== blocker.datname ||
+    wait.usename !== blocker.usename ||
+    !wait.blockers.includes(blocker.pid)
+  ) throw new Error("Native lock wait did not match exact owned backend identities.");
+  return {
+    pid: wait.pid,
+    backend_start: wait.backend_start,
+    datid: wait.datid,
+    datname: wait.datname,
+    usename: wait.usename,
+  };
 }
 
 async function seedNativeCandidate(
@@ -437,6 +679,90 @@ async function seedNativeCandidate(
     ],
   );
   return { requestId, attemptId, leaseToken };
+}
+
+async function seedNativeContent(
+  client: ReturnType<typeof postgres>,
+  input: { workspaceId: string; initiatorId: string; requestId: string },
+) {
+  const threadId = randomUUID();
+  const messageId = randomUUID();
+  const proposalId = randomUUID();
+  const resultId = randomUUID();
+  const angleId = randomUUID();
+  await client.unsafe(
+    `INSERT INTO planning_threads (id,workspace_id,title,created_by)
+     VALUES ($1,$2,'Retained revoked-expiry fixture',$3)`,
+    [threadId, input.workspaceId, input.initiatorId],
+  );
+  await client.unsafe(
+    `INSERT INTO planning_messages
+       (id,workspace_id,thread_id,sequence,role,text,intent,request_id,created_by)
+     VALUES ($1,$2,$3,1,'assistant','Retained synthetic message','general',$4,$5)`,
+    [messageId, input.workspaceId, threadId, input.requestId, input.initiatorId],
+  );
+  await client.unsafe(
+    `INSERT INTO planning_proposals
+       (id,workspace_id,thread_id,request_id,message_id,draft_payload,created_by)
+     VALUES ($1,$2,$3,$4,$5,'{"source":"synthetic-retained"}'::jsonb,$6)`,
+    [proposalId, input.workspaceId, threadId, input.requestId, messageId, input.initiatorId],
+  );
+  await client.unsafe(
+    `INSERT INTO planning_suggestion_results
+       (id,workspace_id,request_id,suggestions,adapter_id,model_id)
+     VALUES ($1,$2,$3,'[{"name":"Retained synthetic suggestion"}]'::jsonb,
+             'offline-fixture','offline-model')`,
+    [resultId, input.workspaceId, input.requestId],
+  );
+  await client.unsafe(
+    `INSERT INTO planning_angles
+       (id,workspace_id,audience_id,name,description,normalized_name,provenance,
+        request_id,created_by)
+     VALUES ($1,$2,$3,'Retained fixture angle','Synthetic retained angle',
+             'retained-fixture-angle','provider',$4,$5)`,
+    [angleId, input.workspaceId, randomUUID(), input.requestId, input.initiatorId],
+  );
+  return { threadId, messageId, proposalId, resultId, angleId };
+}
+
+async function nativeContentSnapshot(
+  client: ReturnType<typeof postgres>,
+  workspaceId: string,
+  requestIds: string[],
+) {
+  return {
+    threads: await client<{ row_data: unknown }[]>`
+      SELECT to_jsonb(t) AS row_data FROM planning_threads t
+       WHERE workspace_id=${workspaceId}
+         AND id IN (SELECT thread_id FROM planning_messages
+                     WHERE workspace_id=${workspaceId}
+                       AND request_id=ANY(${requestIds}::uuid[]))
+       ORDER BY id`,
+    messages: await client<{ row_data: unknown }[]>`
+      SELECT to_jsonb(m) AS row_data FROM planning_messages m
+       WHERE workspace_id=${workspaceId} AND request_id=ANY(${requestIds}::uuid[])
+       ORDER BY id`,
+    proposals: await client<{ row_data: unknown }[]>`
+      SELECT to_jsonb(p) AS row_data FROM planning_proposals p
+       WHERE workspace_id=${workspaceId} AND request_id=ANY(${requestIds}::uuid[])
+       ORDER BY id`,
+    suggestions: await client<{ row_data: unknown }[]>`
+      SELECT to_jsonb(s) AS row_data FROM planning_suggestion_results s
+       WHERE workspace_id=${workspaceId} AND request_id=ANY(${requestIds}::uuid[])
+       ORDER BY id`,
+    angles: await client<{ row_data: unknown }[]>`
+      SELECT to_jsonb(a) AS row_data FROM planning_angles a
+       WHERE workspace_id=${workspaceId} AND request_id=ANY(${requestIds}::uuid[])
+       ORDER BY id`,
+    outbox: await client<{ row_data: unknown }[]>`
+      SELECT to_jsonb(o) AS row_data FROM planning_billing_settlement_outbox o
+       WHERE workspace_id=${workspaceId} AND request_id=ANY(${requestIds}::uuid[])
+       ORDER BY id`,
+    audit: await client<{ row_data: unknown }[]>`
+      SELECT to_jsonb(a) AS row_data FROM identity_audit_events a
+       WHERE workspace_id=${workspaceId} AND target_id=ANY(${requestIds}::text[])
+       ORDER BY id`,
+  };
 }
 
 async function seedExpiredExecution(
@@ -688,91 +1014,114 @@ describe("Planning revoked expired execution (embedded AppTx integration)", () =
   });
 });
 
-describe.skipIf(!nativeDatabaseUrl)(
+describe.skipIf(!nativeAuthorizationPresent)(
   "Planning revoked expiry (explicitly guarded native PostgreSQL fixture)",
   () => {
     it(
       "observes revocation committed while the real workspace fence is blocked",
       async () => {
-        const { schema: schemaName, cleanupSchema } =
-          await verifyNativeSourcePinManifest();
+        const nativeAuthorization = await verifyNativeSourcePinManifest();
+        const nativeWorkDeadline = Math.min(
+          nativeAuthorization.workDeadline,
+          nativeAuthorization.suiteDeadline,
+          Date.now() + 30_000,
+        );
+        const cleanupDeadline = nativeAuthorization.cleanupDeadline;
         const restoreNetworkGuards = installNativeSocketAndFetchGuards();
-        const nativeWorkDeadline = Date.now() + 30_000;
+        const deadlineGuard: NativeDeadlineGuard = {
+          workDeadline: nativeWorkDeadline,
+          cleanupDeadline,
+          phase: "work",
+        };
         const applicationName = `planning-revoked-expiry-${randomUUID().slice(0, 8)}`;
         let ddlClient: ReturnType<typeof postgres> | undefined;
         let applicationClient: ReturnType<typeof postgres> | undefined;
         let blockerClient: ReturnType<typeof postgres> | undefined;
         let observerClient: ReturnType<typeof postgres> | undefined;
-        let createdSchema: string | null = null;
         let releaseWorkspaceLock: (() => void) | undefined;
         let blockerTransaction: Promise<unknown> | undefined;
         let membershipRemoval: Promise<unknown> | undefined;
         let pendingRecovery: Promise<unknown> | undefined;
         let worker: Promise<Awaited<ReturnType<typeof runRelayBatch>>> | undefined;
+        const ownedWaiters = new Map<number, NativeBackendIdentity>();
         try {
-          ddlClient = postgres(nativeDatabaseUrl ?? "", {
+          ddlClient = guardLazyPostgresValue(postgres(nativeDatabaseUrl ?? "", {
             max: 1,
-            connect_timeout: 5,
+            connect_timeout: Math.max(1, Math.ceil(boundedMs(nativeWorkDeadline, 5_000) / 1_000)),
             idle_timeout: 1,
             prepare: false,
             connection: { application_name: `${applicationName}-setup` },
-          });
+          }), deadlineGuard);
           await assertNativeDatabaseAttestation(ddlClient);
-          const schemaRows = await ddlClient<{ schema_name: string }[]>`
-            SELECT schema_name FROM information_schema.schemata
-             WHERE schema_name=${schemaName}`;
-          if (schemaRows.length > 0)
-            throw new Error("The root-authorized native schema already exists.");
-
-          await ddlClient.unsafe(`CREATE SCHEMA ${schemaName}`);
-          createdSchema = schemaName;
+          const [targetInventory] = await ddlClient<{
+            public_relations: number;
+            other_schemas: number;
+            other_sessions: number;
+          }[]>`
+            SELECT
+              (SELECT count(*)::integer FROM pg_class c
+                JOIN pg_namespace n ON n.oid=c.relnamespace
+               WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')) AS public_relations,
+              (SELECT count(*)::integer FROM pg_namespace
+                WHERE nspname NOT IN ('pg_catalog','information_schema','public')
+                  AND nspname NOT LIKE 'pg_toast%') AS other_schemas,
+              (SELECT count(*)::integer FROM pg_stat_activity
+                WHERE datid=(SELECT oid FROM pg_database WHERE datname=current_database())
+                  AND pid<>pg_backend_pid()) AS other_sessions`;
+          if (
+            !targetInventory ||
+            targetInventory.public_relations !== 0 ||
+            targetInventory.other_schemas !== 0 ||
+            targetInventory.other_sessions !== 0
+          ) throw new Error("Native public target is not a fresh, unshared database.");
           const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
             cwd: process.cwd(),
             encoding: "utf8",
           }).trim();
           await ddlClient.begin(async (tx) => {
-            await tx.unsafe(`SET LOCAL search_path TO ${schemaName}`);
             for (const path of nativeMigrationPaths) {
               await tx.unsafe(await readFile(`${root}/${path}`, "utf8"));
             }
           });
 
-          applicationClient = postgres(nativeDatabaseUrl ?? "", {
+          applicationClient = guardLazyPostgresValue(postgres(nativeDatabaseUrl ?? "", {
             max: 2,
-            connect_timeout: 5,
+            connect_timeout: Math.max(1, Math.ceil(boundedMs(nativeWorkDeadline, 5_000) / 1_000)),
             idle_timeout: 1,
             prepare: false,
             connection: {
               application_name: applicationName,
-              search_path: schemaName,
-              lock_timeout: 15_000,
-              statement_timeout: 10_000,
+              lock_timeout: boundedMs(nativeWorkDeadline, 15_000),
+              statement_timeout: boundedMs(nativeWorkDeadline, 10_000),
             },
-          });
-          blockerClient = postgres(nativeDatabaseUrl ?? "", {
+          }), deadlineGuard);
+          blockerClient = guardLazyPostgresValue(postgres(nativeDatabaseUrl ?? "", {
             max: 1,
-            connect_timeout: 5,
+            connect_timeout: Math.max(1, Math.ceil(boundedMs(nativeWorkDeadline, 5_000) / 1_000)),
             idle_timeout: 1,
             prepare: false,
             connection: {
               application_name: `${applicationName}-blocker`,
-              search_path: schemaName,
-              lock_timeout: 15_000,
-              statement_timeout: 10_000,
+              lock_timeout: boundedMs(nativeWorkDeadline, 15_000),
+              statement_timeout: boundedMs(nativeWorkDeadline, 10_000),
             },
-          });
-          observerClient = postgres(nativeDatabaseUrl ?? "", {
+          }), deadlineGuard);
+          observerClient = guardLazyPostgresValue(postgres(nativeDatabaseUrl ?? "", {
             max: 1,
-            connect_timeout: 5,
+            connect_timeout: Math.max(1, Math.ceil(boundedMs(nativeWorkDeadline, 5_000) / 1_000)),
             idle_timeout: 1,
             prepare: false,
             connection: {
               application_name: `${applicationName}-observer`,
-              search_path: schemaName,
-              lock_timeout: 15_000,
-              statement_timeout: 10_000,
+              lock_timeout: boundedMs(nativeWorkDeadline, 15_000),
+              statement_timeout: boundedMs(nativeWorkDeadline, 10_000),
             },
-          });
+          }), deadlineGuard);
+          const blockerIdentity = await readNativeBackendIdentity(blockerClient);
+          await Promise.all([
+            readNativeBackendIdentity(applicationClient),
+            readNativeBackendIdentity(applicationClient),
+          ]);
           const applicationDb = drizzlePostgres(
             applicationClient,
             { schema },
@@ -849,6 +1198,16 @@ describe.skipIf(!nativeDatabaseUrl)(
               ],
             );
           });
+          await seedNativeContent(observerClient, {
+            workspaceId: fixture.workspaceId,
+            initiatorId: fixture.initiatorId,
+            requestId: fixture.requestId,
+          });
+          const primaryContentBefore = await nativeContentSnapshot(
+            observerClient,
+            fixture.workspaceId,
+            [fixture.requestId],
+          );
 
           let signalLockHeld!: () => void;
           let signalLockFailure!: (error: unknown) => void;
@@ -902,24 +1261,20 @@ describe.skipIf(!nativeDatabaseUrl)(
           void membershipRemoval.catch(() => undefined);
 
           const waitDeadline = Math.min(nativeWorkDeadline, Date.now() + 12_000);
-          let observedRemovalWait = false;
+          let removalWaiter: NativeBackendIdentity | null = null;
           while (Date.now() < waitDeadline) {
-            const waiting = await observerClient<
-              { pid: number; query: string; wait_event_type: string | null }[]
-            >`
-              SELECT pid,query,wait_event_type FROM pg_stat_activity
-               WHERE application_name=${applicationName}
-                 AND state='active' AND wait_event_type='Lock'
-                 AND query ILIKE '%identity_workspaces%'
-            `;
-            if (waiting.length === 1) {
-              observedRemovalWait = true;
-              break;
-            }
+            removalWaiter = await observeNativeOwnedLockWait(
+              observerClient,
+              applicationName,
+              "identity_workspaces",
+              blockerIdentity,
+            );
+            if (removalWaiter) break;
             await new Promise((resolve) => setTimeout(resolve, 25));
           }
-          if (!observedRemovalWait)
+          if (!removalWaiter)
             throw new Error("Native Identity removal lock wait was not observed.");
+          ownedWaiters.set(removalWaiter.pid, removalWaiter);
 
           worker = runRelayBatch({
             store,
@@ -933,24 +1288,21 @@ describe.skipIf(!nativeDatabaseUrl)(
             nativeWorkDeadline,
             Date.now() + 12_000,
           );
-          let observedLockWait = false;
+          let workerWaiter: NativeBackendIdentity | null = null;
           while (Date.now() < workerWaitDeadline) {
-            const waiting = await observerClient<
-              { pid: number; query: string; wait_event_type: string | null }[]
-            >`
-              SELECT pid,query,wait_event_type FROM pg_stat_activity
-               WHERE application_name=${applicationName}
-                 AND state='active' AND wait_event_type='Lock'
-                 AND query ILIKE '%FROM identity_workspaces%'
-            `;
-            if (waiting.length >= 2) {
-              observedLockWait = true;
-              break;
-            }
+            workerWaiter = await observeNativeOwnedLockWait(
+              observerClient,
+              applicationName,
+              "FROM identity_workspaces",
+              blockerIdentity,
+              removalWaiter.pid,
+            );
+            if (workerWaiter) break;
             await new Promise((resolve) => setTimeout(resolve, 25));
           }
-          if (!observedLockWait)
+          if (!workerWaiter)
             throw new Error("Native worker workspace lock wait was not observed.");
+          ownedWaiters.set(workerWaiter.pid, workerWaiter);
           releaseBlocker();
           releaseWorkspaceLock = undefined;
           await blockerTransaction;
@@ -1000,6 +1352,17 @@ describe.skipIf(!nativeDatabaseUrl)(
             },
           ]);
           expect(outbox).toEqual([]);
+          const primaryContentAfter = await nativeContentSnapshot(
+            observerClient,
+            fixture.workspaceId,
+            [fixture.requestId],
+          );
+          const { audit: _primaryAuditBefore, ...primaryContentRowsBefore } =
+            primaryContentBefore;
+          const { audit: _primaryAuditAfter, ...primaryContentRowsAfter } =
+            primaryContentAfter;
+          expect(primaryContentRowsAfter).toEqual(primaryContentRowsBefore);
+          expect(primaryContentAfter.audit).toHaveLength(1);
 
           const liveInitiatorId = randomUUID();
           const liveRequestId = randomUUID();
@@ -1125,6 +1488,32 @@ describe.skipIf(!nativeDatabaseUrl)(
             safe_evidence: "INITIATOR_REVOKED_EXPIRED",
           });
           expect(liveOutbox).toEqual([]);
+
+          const successorOwnerId = randomUUID();
+          await observerClient.unsafe(`INSERT INTO users (id,email) VALUES ($1,$2)`, [
+            successorOwnerId,
+            `successor-${successorOwnerId}@example.test`,
+          ]);
+          await observerClient.unsafe(
+            `INSERT INTO identity_memberships (workspace_id,user_id)
+             VALUES ($1,$2)`,
+            [fixture.workspaceId, successorOwnerId],
+          );
+          const [workspaceVersion] = await observerClient<{ version: number }[]>`
+            SELECT version FROM identity_workspaces WHERE id=${fixture.workspaceId}`;
+          if (!workspaceVersion)
+            throw new Error("Native ownership-transfer workspace is missing.");
+          await transferOwnershipWithDb(
+            applicationDb,
+            {
+              userId: userId(fixture.ownerId),
+              clerkUserId: `synthetic-${fixture.ownerId}`,
+              sessionId: `synthetic-session-${fixture.ownerId}`,
+            } as Actor,
+            fixture.workspaceId,
+            successorOwnerId,
+            workspaceVersion.version,
+          );
 
           const liveCurrentMemberId = randomUUID();
           await observerClient.unsafe(`INSERT INTO users (id,email) VALUES ($1,$2)`, [
@@ -1286,6 +1675,53 @@ describe.skipIf(!nativeDatabaseUrl)(
             reservationId: "native-current-member-reservation",
             settlementState: "reserved",
           });
+          const memberPreparedPositive = await seedNativeCandidate(observerClient, {
+            workspaceId: fixture.workspaceId,
+            initiatorId: liveCurrentMemberId,
+            phase: "prepared",
+            reservationId: "native-current-member-prepared-reservation",
+            settlementState: "reserved",
+          });
+          const pendingNoopId = randomUUID();
+          await observerClient.unsafe(
+            `INSERT INTO planning_requests
+               (id,workspace_id,actor_id,created_by,kind,state,input,input_hash,
+                next_attempt_at,created_at,updated_at)
+             VALUES ($1,$2,$3,$3,'chat','pending','{}'::jsonb,$4,
+                     clock_timestamp()-interval '1 minute',
+                     clock_timestamp()-interval '1 minute',
+                     clock_timestamp()-interval '1 minute')`,
+            [
+              pendingNoopId,
+              fixture.workspaceId,
+              liveCurrentMemberId,
+              createHash("sha256").update(pendingNoopId).digest("hex"),
+            ],
+          );
+          const [pendingNoopBefore] = await observerClient<{ row_data: unknown }[]>`
+            SELECT to_jsonb(r) AS row_data FROM planning_requests r
+             WHERE id=${pendingNoopId} AND workspace_id=${fixture.workspaceId}`;
+          const transferredOwnerMemberPositive = await seedNativeCandidate(
+            observerClient,
+            {
+              workspaceId: fixture.workspaceId,
+              initiatorId: fixture.ownerId,
+              phase: "prepared",
+              reservationId: "native-transferred-owner-member-reservation",
+              settlementState: "reserved",
+            },
+          );
+
+          const retainedUnsupported = matrixCandidates.find(
+            (candidate) => !candidate.supported,
+          );
+          if (!retainedUnsupported)
+            throw new Error("Native unsupported-state snapshot control is missing.");
+          await seedNativeContent(observerClient, {
+            workspaceId: fixture.workspaceId,
+            initiatorId: liveInitiatorId,
+            requestId: retainedUnsupported.requestId,
+          });
 
           const unsupportedIds = matrixCandidates
             .filter((candidate) => !candidate.supported)
@@ -1300,6 +1736,11 @@ describe.skipIf(!nativeDatabaseUrl)(
             outbox: await observerClient<{ row_data: unknown }[]>`
               SELECT to_jsonb(o) AS row_data FROM planning_billing_settlement_outbox o
                WHERE request_id=ANY(${unsupportedIds}::uuid[]) ORDER BY id`,
+            content: await nativeContentSnapshot(
+              observerClient,
+              fixture.workspaceId,
+              unsupportedIds,
+            ),
           };
           const otherWorkspace = {
             id: randomUUID(),
@@ -1360,6 +1801,25 @@ describe.skipIf(!nativeDatabaseUrl)(
               ],
             );
           });
+          await seedNativeContent(observerClient, {
+            workspaceId: otherWorkspace.id,
+            initiatorId: otherWorkspace.initiatorId,
+            requestId: otherWorkspace.requestId,
+          });
+          await observerClient.unsafe(
+            `INSERT INTO planning_billing_settlement_outbox
+               (id,workspace_id,request_id,attempt_id,reservation_id,action,
+                idempotency_key,state,created_at,updated_at)
+             VALUES ($1,$2,$3,$4,'foreign-retained-reservation','retain',$5,'pending',
+                     clock_timestamp(),clock_timestamp())`,
+            [
+              randomUUID(),
+              otherWorkspace.id,
+              otherWorkspace.requestId,
+              otherWorkspace.attemptId,
+              `${otherWorkspace.attemptId}:foreign-retain`,
+            ],
+          );
           const otherWorkspaceBefore = {
             request: await observerClient<{ row_data: unknown }[]>`
               SELECT to_jsonb(r) AS row_data FROM planning_requests r
@@ -1369,14 +1829,17 @@ describe.skipIf(!nativeDatabaseUrl)(
               SELECT to_jsonb(a) AS row_data FROM planning_request_attempts a
                WHERE id=${otherWorkspace.attemptId}
                  AND workspace_id=${otherWorkspace.id}`,
+            related: await nativeContentSnapshot(observerClient, otherWorkspace.id, [
+              otherWorkspace.requestId,
+            ]),
           };
           const matrixRun = await runRelayBatch({
             store,
             billing: runtime.billing,
             gateway: runtime.gateway,
-            maxJobs: 5,
+            maxJobs: 10,
           });
-          expect(matrixRun).toMatchObject({ recovered: 4, claimed: 0 });
+          expect(matrixRun).toMatchObject({ recovered: 6, claimed: 0 });
           expect(
             Object.values(billingCalls).every((call) => call.mock.calls.length === 0),
           ).toBe(true);
@@ -1390,6 +1853,11 @@ describe.skipIf(!nativeDatabaseUrl)(
             outbox: await observerClient<{ row_data: unknown }[]>`
               SELECT to_jsonb(o) AS row_data FROM planning_billing_settlement_outbox o
                WHERE request_id=ANY(${unsupportedIds}::uuid[]) ORDER BY id`,
+            content: await nativeContentSnapshot(
+              observerClient,
+              fixture.workspaceId,
+              unsupportedIds,
+            ),
           };
           expect(unsupportedAfter).toEqual(unsupportedBefore);
           await expect(
@@ -1422,6 +1890,9 @@ describe.skipIf(!nativeDatabaseUrl)(
               SELECT to_jsonb(a) AS row_data FROM planning_request_attempts a
                WHERE id=${otherWorkspace.attemptId}
                  AND workspace_id=${otherWorkspace.id}`,
+            related: await nativeContentSnapshot(observerClient, otherWorkspace.id, [
+              otherWorkspace.requestId,
+            ]),
           };
           expect(otherWorkspaceAfter).toEqual(otherWorkspaceBefore);
           const supportedIds = matrixCandidates
@@ -1478,6 +1949,53 @@ describe.skipIf(!nativeDatabaseUrl)(
             },
           ]);
           expect(memberOutbox).toEqual([{ action: "retain", state: "pending" }]);
+          const memberPreparedRows = await observerClient<{
+            state: string;
+            error_code: string;
+            phase: string;
+            safe_evidence: string;
+            settlement_state: string;
+          }[]>`
+            SELECT r.state,r.error_code,a.phase,a.safe_evidence,a.settlement_state
+              FROM planning_requests r JOIN planning_request_attempts a
+                ON a.workspace_id=r.workspace_id AND a.request_id=r.id
+             WHERE r.id=${memberPreparedPositive.requestId}
+               AND r.workspace_id=${fixture.workspaceId}`;
+          expect(memberPreparedRows).toEqual([
+            {
+              state: "failed",
+              error_code: "PROVIDER_FAILED",
+              phase: "confirmed_no_execution",
+              safe_evidence: "LEASE_EXPIRED_RECOVERY",
+              settlement_state: "release_pending",
+            },
+          ]);
+          await expect(
+            observerClient<{ action: string; state: string }[]>`
+              SELECT action,state FROM planning_billing_settlement_outbox
+               WHERE request_id=${memberPreparedPositive.requestId}
+                 AND workspace_id=${fixture.workspaceId}`,
+          ).resolves.toEqual([{ action: "release", state: "pending" }]);
+          await expect(
+            observerClient<{ row_data: unknown }[]>`
+              SELECT to_jsonb(r) AS row_data FROM planning_requests r
+               WHERE id=${pendingNoopId} AND workspace_id=${fixture.workspaceId}`,
+          ).resolves.toEqual([pendingNoopBefore]);
+          const transferredOwnerMember = await observerClient<
+            { state: string; safe_evidence: string; settlement_state: string }[]
+          >`
+            SELECT r.state,a.safe_evidence,a.settlement_state
+              FROM planning_requests r JOIN planning_request_attempts a
+                ON a.workspace_id=r.workspace_id AND a.request_id=r.id
+             WHERE r.id=${transferredOwnerMemberPositive.requestId}
+               AND r.workspace_id=${fixture.workspaceId}`;
+          expect(transferredOwnerMember).toEqual([
+            {
+              state: "failed",
+              safe_evidence: "LEASE_EXPIRED_RECOVERY",
+              settlement_state: "unknown",
+            },
+          ]);
 
           const requestWaitCandidate = await seedNativeCandidate(
             observerClient,
@@ -1534,24 +2052,20 @@ describe.skipIf(!nativeDatabaseUrl)(
             nativeWorkDeadline,
             Date.now() + 12_000,
           );
-          let observedRequestWait = false;
+          let requestWaiter: NativeBackendIdentity | null = null;
           while (Date.now() < requestWaitDeadline) {
-            const waiting = await observerClient<
-              { pid: number; query: string; wait_event_type: string | null }[]
-            >`
-              SELECT pid,query,wait_event_type FROM pg_stat_activity
-               WHERE application_name=${applicationName}
-                 AND state='active' AND wait_event_type='Lock'
-                 AND query ILIKE '%FROM planning_requests r%'
-            `;
-            if (waiting.length > 0) {
-              observedRequestWait = true;
-              break;
-            }
+            requestWaiter = await observeNativeOwnedLockWait(
+              observerClient,
+              applicationName,
+              "FROM planning_requests r",
+              blockerIdentity,
+            );
+            if (requestWaiter) break;
             await new Promise((resolve) => setTimeout(resolve, 25));
           }
-          if (!observedRequestWait)
+          if (!requestWaiter)
             throw new Error("Native request-row lock wait was not observed.");
+          ownedWaiters.set(requestWaiter.pid, requestWaiter);
           await observerClient.unsafe(
             `UPDATE planning_request_attempts
                 SET remote_operation_id='operation-changed-behind-request-lock'
@@ -1632,24 +2146,20 @@ describe.skipIf(!nativeDatabaseUrl)(
             nativeWorkDeadline,
             Date.now() + 12_000,
           );
-          let observedAttemptWait = false;
+          let attemptWaiter: NativeBackendIdentity | null = null;
           while (Date.now() < attemptWaitDeadline) {
-            const waiting = await observerClient<
-              { pid: number; query: string; wait_event_type: string | null }[]
-            >`
-              SELECT pid,query,wait_event_type FROM pg_stat_activity
-               WHERE application_name=${applicationName}
-                 AND state='active' AND wait_event_type='Lock'
-                 AND query ILIKE '%FROM planning_request_attempts a%'
-            `;
-            if (waiting.length > 0) {
-              observedAttemptWait = true;
-              break;
-            }
+            attemptWaiter = await observeNativeOwnedLockWait(
+              observerClient,
+              applicationName,
+              "FROM planning_request_attempts a",
+              blockerIdentity,
+            );
+            if (attemptWaiter) break;
             await new Promise((resolve) => setTimeout(resolve, 25));
           }
-          if (!observedAttemptWait)
+          if (!attemptWaiter)
             throw new Error("Native attempt-row lock wait was not observed.");
+          ownedWaiters.set(attemptWaiter.pid, attemptWaiter);
           const expiryAtAttemptWait = await observerClient<
             { expired: boolean }[]
           >`
@@ -1750,24 +2260,20 @@ describe.skipIf(!nativeDatabaseUrl)(
               nativeWorkDeadline,
               Date.now() + 12_000,
             );
-            let capabilityBlocked = false;
+            let capabilityWaiter: NativeBackendIdentity | null = null;
             while (Date.now() < capabilityWaitDeadline) {
-              const waiting = await observerClient<
-                { pid: number; query: string; wait_event_type: string | null }[]
-              >`
-                SELECT pid,query,wait_event_type FROM pg_stat_activity
-                 WHERE application_name=${applicationName}
-                   AND state='active' AND wait_event_type='Lock'
-                   AND query ILIKE '%FROM identity_workspaces%'
-              `;
-              if (waiting.length > 0) {
-                capabilityBlocked = true;
-                break;
-              }
+              capabilityWaiter = await observeNativeOwnedLockWait(
+                observerClient,
+                applicationName,
+                "FROM identity_workspaces",
+                blockerIdentity,
+              );
+              if (capabilityWaiter) break;
               await new Promise((resolve) => setTimeout(resolve, 25));
             }
-            if (!capabilityBlocked)
+            if (!capabilityWaiter)
               throw new Error("Native capability revocation wait was not observed.");
+            ownedWaiters.set(capabilityWaiter.pid, capabilityWaiter);
             process.env.INTERNAL_JOB_SCOPES = "";
             releaseCapability();
             releaseWorkspaceLock = undefined;
@@ -1800,6 +2306,16 @@ describe.skipIf(!nativeDatabaseUrl)(
             initiatorId: liveInitiatorId,
             phase: "unknown",
           });
+          await seedNativeContent(observerClient, {
+            workspaceId: fixture.workspaceId,
+            initiatorId: liveInitiatorId,
+            requestId: rollbackCandidate.requestId,
+          });
+          const rollbackRelatedBefore = await nativeContentSnapshot(
+            observerClient,
+            fixture.workspaceId,
+            [rollbackCandidate.requestId],
+          );
           const [rollbackRequestBefore] = await observerClient<
             { row_data: unknown }[]
           >`
@@ -1851,6 +2367,11 @@ describe.skipIf(!nativeDatabaseUrl)(
           expect(rollbackRequestAfter).toEqual(rollbackRequestBefore);
           expect(rollbackAttemptAfter).toEqual(rollbackAttemptBefore);
           expect(rollbackAudit).toEqual([]);
+          expect(
+            await nativeContentSnapshot(observerClient, fixture.workspaceId, [
+              rollbackCandidate.requestId,
+            ]),
+          ).toEqual(rollbackRelatedBefore);
 
           await observerClient.unsafe(
             `UPDATE planning_requests
@@ -1963,6 +2484,12 @@ describe.skipIf(!nativeDatabaseUrl)(
             );
             if (!current)
               throw new Error(`Native ${driftCase.label} candidate was not discovered.`);
+            if (driftCase === requestDriftCases[0])
+              await seedNativeContent(observerClient, {
+                workspaceId: fixture.workspaceId,
+                initiatorId: liveInitiatorId,
+                requestId: seeded.requestId,
+              });
             await driftCase.mutate(seeded.requestId);
             const requestAtDrift = await observerClient<{ row_data: unknown }[]>`
               SELECT to_jsonb(r) AS row_data FROM planning_requests r
@@ -1970,6 +2497,11 @@ describe.skipIf(!nativeDatabaseUrl)(
             const attemptAtDrift = await observerClient<{ row_data: unknown }[]>`
               SELECT to_jsonb(a) AS row_data FROM planning_request_attempts a
                WHERE id=${seeded.attemptId} AND workspace_id=${fixture.workspaceId}`;
+            const relatedAtDrift = await nativeContentSnapshot(
+              observerClient,
+              fixture.workspaceId,
+              [seeded.requestId],
+            );
             await expect(
               guardedRecovery.call(runtime.database, current),
             ).resolves.toBe("stale");
@@ -1989,6 +2521,11 @@ describe.skipIf(!nativeDatabaseUrl)(
                  WHERE workspace_id=${fixture.workspaceId}
                    AND target_id=${seeded.requestId}`,
             ).toEqual([]);
+            expect(
+              await nativeContentSnapshot(observerClient, fixture.workspaceId, [
+                seeded.requestId,
+              ]),
+            ).toEqual(relatedAtDrift);
           }
 
           const attemptDriftCases = [
@@ -2067,6 +2604,12 @@ describe.skipIf(!nativeDatabaseUrl)(
             );
             if (!current)
               throw new Error(`Native ${driftCase.label} candidate was not discovered.`);
+            if (driftCase === attemptDriftCases[0])
+              await seedNativeContent(observerClient, {
+                workspaceId: fixture.workspaceId,
+                initiatorId: liveInitiatorId,
+                requestId: seeded.requestId,
+              });
             await driftCase.mutate(seeded);
             const requestAtDrift = await observerClient<{ row_data: unknown }[]>`
               SELECT to_jsonb(r) AS row_data FROM planning_requests r
@@ -2074,6 +2617,11 @@ describe.skipIf(!nativeDatabaseUrl)(
             const attemptAtDrift = await observerClient<{ row_data: unknown }[]>`
               SELECT to_jsonb(a) AS row_data FROM planning_request_attempts a
                WHERE id=${seeded.attemptId} AND workspace_id=${fixture.workspaceId}`;
+            const relatedAtDrift = await nativeContentSnapshot(
+              observerClient,
+              fixture.workspaceId,
+              [seeded.requestId],
+            );
             await expect(
               guardedRecovery.call(runtime.database, current),
             ).resolves.toBe("stale");
@@ -2093,6 +2641,11 @@ describe.skipIf(!nativeDatabaseUrl)(
                  WHERE workspace_id=${fixture.workspaceId}
                    AND target_id=${seeded.requestId}`,
             ).toEqual([]);
+            expect(
+              await nativeContentSnapshot(observerClient, fixture.workspaceId, [
+                seeded.requestId,
+              ]),
+            ).toEqual(relatedAtDrift);
           }
 
           const requestBindingCandidate = await seedNativeCandidate(
@@ -2103,6 +2656,11 @@ describe.skipIf(!nativeDatabaseUrl)(
               phase: "dispatch_possible",
             },
           );
+          await seedNativeContent(observerClient, {
+            workspaceId: fixture.workspaceId,
+            initiatorId: liveInitiatorId,
+            requestId: requestBindingCandidate.requestId,
+          });
           const siblingRequestId = randomUUID();
           await observerClient.unsafe(
             `INSERT INTO planning_requests
@@ -2146,6 +2704,11 @@ describe.skipIf(!nativeDatabaseUrl)(
           >`
             SELECT to_jsonb(a) AS row_data FROM planning_request_attempts a
              WHERE id=${requestBindingCandidate.attemptId}`;
+          const requestBindingContentAtDrift = await nativeContentSnapshot(
+            observerClient,
+            fixture.workspaceId,
+            [requestBindingCandidate.requestId],
+          );
           await expect(
             guardedRecovery.call(runtime.database, requestBindingObservation),
           ).resolves.toBe("stale");
@@ -2155,11 +2718,29 @@ describe.skipIf(!nativeDatabaseUrl)(
                WHERE id=${requestBindingCandidate.attemptId}`,
           ).resolves.toEqual(requestBindingAfterMutation);
           expect(requestBindingBefore).not.toEqual(requestBindingAfterMutation);
+          expect(
+            await nativeContentSnapshot(observerClient, fixture.workspaceId, [
+              requestBindingCandidate.requestId,
+            ]),
+          ).toEqual(requestBindingContentAtDrift);
 
-          const [wrongWorkspaceSource] = await observedCandidates.call(
+          const boundaryCandidate = await seedNativeCandidate(observerClient, {
+            workspaceId: fixture.workspaceId,
+            initiatorId: liveInitiatorId,
+            phase: "dispatch_possible",
+          });
+          await seedNativeContent(observerClient, {
+            workspaceId: fixture.workspaceId,
+            initiatorId: liveInitiatorId,
+            requestId: boundaryCandidate.requestId,
+          });
+          const boundaryCandidates = await observedCandidates.call(
             runtime.database,
             "expired_execution",
             20,
+          );
+          const wrongWorkspaceSource = boundaryCandidates.find(
+            (candidate) => candidate.requestId === boundaryCandidate.requestId,
           );
           if (!wrongWorkspaceSource)
             throw new Error("Native workspace-boundary source candidate is missing.");
@@ -2169,6 +2750,11 @@ describe.skipIf(!nativeDatabaseUrl)(
             SELECT to_jsonb(r) AS row_data FROM planning_requests r
              WHERE id=${wrongWorkspaceSource.requestId}
                AND workspace_id=${wrongWorkspaceSource.workspaceId}`;
+          const wrongWorkspaceRelatedBefore = await nativeContentSnapshot(
+            observerClient,
+            fixture.workspaceId,
+            [wrongWorkspaceSource.requestId],
+          );
           await expect(
             guardedRecovery.call(runtime.database, {
               ...wrongWorkspaceSource,
@@ -2181,73 +2767,170 @@ describe.skipIf(!nativeDatabaseUrl)(
                WHERE id=${wrongWorkspaceSource.requestId}
                  AND workspace_id=${wrongWorkspaceSource.workspaceId}`,
           ).resolves.toEqual(wrongWorkspaceSnapshot);
+          expect(
+            await nativeContentSnapshot(observerClient, fixture.workspaceId, [
+              wrongWorkspaceSource.requestId,
+            ]),
+          ).toEqual(wrongWorkspaceRelatedBefore);
           await expect(
             guardedRecovery.call(runtime.database, {
               ...wrongWorkspaceSource,
               requestId: randomUUID(),
             }),
           ).resolves.toBe("stale");
+
+          const malformedRequest = await seedNativeCandidate(observerClient, {
+            workspaceId: fixture.workspaceId,
+            initiatorId: liveInitiatorId,
+            phase: "dispatch_possible",
+          });
+          await seedNativeContent(observerClient, {
+            workspaceId: fixture.workspaceId,
+            initiatorId: liveInitiatorId,
+            requestId: malformedRequest.requestId,
+          });
+          const malformedCandidates = await observedCandidates.call(
+            runtime.database,
+            "expired_execution",
+            20,
+          );
+          const malformedObservation = malformedCandidates.find(
+            (candidate) => candidate.requestId === malformedRequest.requestId,
+          );
+          if (!malformedObservation)
+            throw new Error("Malformed-observation candidate was not discovered.");
+          const malformedBefore = await nativeContentSnapshot(
+            observerClient,
+            fixture.workspaceId,
+            [malformedRequest.requestId],
+          );
+          const incompleteObservation = { ...malformedObservation };
+          Reflect.deleteProperty(incompleteObservation, "updatedAt");
+          await expect(
+            Reflect.apply(guardedRecovery, runtime.database, [incompleteObservation]),
+          ).resolves.toBe("stale");
+          expect(
+            await nativeContentSnapshot(observerClient, fixture.workspaceId, [
+              malformedRequest.requestId,
+            ]),
+          ).toEqual(malformedBefore);
+
+          const missingAttempt = await seedNativeCandidate(observerClient, {
+            workspaceId: fixture.workspaceId,
+            initiatorId: liveInitiatorId,
+            phase: "dispatch_possible",
+          });
+          await seedNativeContent(observerClient, {
+            workspaceId: fixture.workspaceId,
+            initiatorId: liveInitiatorId,
+            requestId: missingAttempt.requestId,
+          });
+          const missingAttemptCandidates = await observedCandidates.call(
+            runtime.database,
+            "expired_execution",
+            20,
+          );
+          const missingAttemptObservation = missingAttemptCandidates.find(
+            (candidate) => candidate.requestId === missingAttempt.requestId,
+          );
+          if (!missingAttemptObservation)
+            throw new Error("Missing-attempt candidate was not discovered.");
+          const missingAttemptRequestBefore = await observerClient<
+            { row_data: unknown }[]
+          >`
+            SELECT to_jsonb(r) AS row_data FROM planning_requests r
+             WHERE id=${missingAttempt.requestId}
+               AND workspace_id=${fixture.workspaceId}`;
+          await observerClient.unsafe(
+            `DELETE FROM planning_request_attempts WHERE id=$1 AND workspace_id=$2`,
+            [missingAttempt.attemptId, fixture.workspaceId],
+          );
+          const missingAttemptBefore = await nativeContentSnapshot(
+            observerClient,
+            fixture.workspaceId,
+            [missingAttempt.requestId],
+          );
+          await expect(
+            guardedRecovery.call(runtime.database, missingAttemptObservation),
+          ).resolves.toBe("stale");
+          await expect(
+            observerClient<{ row_data: unknown }[]>`
+              SELECT to_jsonb(r) AS row_data FROM planning_requests r
+               WHERE id=${missingAttempt.requestId}
+                 AND workspace_id=${fixture.workspaceId}`,
+          ).resolves.toEqual(missingAttemptRequestBefore);
+          expect(
+            await observerClient<{ row_data: unknown }[]>`
+              SELECT to_jsonb(a) AS row_data FROM planning_request_attempts a
+               WHERE id=${missingAttempt.attemptId}
+                 AND workspace_id=${fixture.workspaceId}`,
+          ).toEqual([]);
+          expect(
+            await nativeContentSnapshot(observerClient, fixture.workspaceId, [
+              missingAttempt.requestId,
+            ]),
+          ).toEqual(missingAttemptBefore);
+
+          process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
+          const wrongPurposeCapability = serviceCapabilityForCli("creative.jobs.run");
+          const wrongPurposeRuntime = createPlanningRelayRuntime(wrongPurposeCapability);
+          const applicationBegin = vi.spyOn(applicationClient, "begin");
+          await expect(
+            wrongPurposeRuntime.database.recoverRevokedExpiredExecution?.(
+              malformedObservation,
+            ),
+          ).rejects.toMatchObject({ code: "FORBIDDEN" });
+          expect(applicationBegin).not.toHaveBeenCalled();
+          applicationBegin.mockRestore();
+          process.env.INTERNAL_JOB_SCOPES = "planning.jobs.run";
         } finally {
           releaseWorkspaceLock?.();
           const cleanupFailures: string[] = [];
-          const attemptCleanup = async (
-            name: string,
-            action: (() => Promise<unknown>) | undefined,
-          ) => {
-            if (!action) return true;
-            try {
-              await action();
-              return true;
-            } catch {
-              cleanupFailures.push(name);
-              return false;
-            }
-          };
-          let operationsDrained = true;
-          operationsDrained =
-            (await attemptCleanup("membership removal drain", () =>
-              membershipRemoval ?? Promise.resolve(),
-            )) && operationsDrained;
-          operationsDrained =
-            (await attemptCleanup("workspace blocker drain", () =>
-              blockerTransaction ?? Promise.resolve(),
-            )) && operationsDrained;
-          operationsDrained =
-            (await attemptCleanup("worker drain", () => worker ?? Promise.resolve())) &&
-            operationsDrained;
-          operationsDrained =
-            (await attemptCleanup("recovery drain", () =>
-              pendingRecovery ?? Promise.resolve(),
-            )) && operationsDrained;
-          dbHarness.database = null;
-          let clientsClosed = true;
-          clientsClosed =
-            (await attemptCleanup("observer client close", () =>
-              observerClient?.end({ timeout: 5 }) ?? Promise.resolve(),
-            )) && clientsClosed;
-          clientsClosed =
-            (await attemptCleanup("blocker client close", () =>
-              blockerClient?.end({ timeout: 5 }) ?? Promise.resolve(),
-            )) && clientsClosed;
-          clientsClosed =
-            (await attemptCleanup("application client close", () =>
-              applicationClient?.end({ timeout: 5 }) ?? Promise.resolve(),
-            )) && clientsClosed;
-          if (
-            createdSchema &&
-            cleanupSchema === createdSchema &&
-            ddlClient &&
-            operationsDrained &&
-            clientsClosed
-          ) {
-            await attemptCleanup("authorized fixture schema cleanup", () =>
-              ddlClient?.unsafe(`DROP SCHEMA IF EXISTS ${createdSchema} CASCADE`) ??
-                Promise.resolve(),
-            );
-          }
-          await attemptCleanup("setup client close", () =>
-            ddlClient?.end({ timeout: 5 }) ?? Promise.resolve(),
+          deadlineGuard.phase = "cleanup";
+          deadlineGuard.cleanupDeadline = Math.min(
+            deadlineGuard.cleanupDeadline,
+            Date.now() + 20_000,
           );
+          const cancellations = await Promise.allSettled(
+            [...ownedWaiters.values()].map(async (identity) => {
+              if (!observerClient)
+                throw new Error("Owned observer client is unavailable for cancellation.");
+              return await observerClient<{ cancelled: boolean }[]>`
+                SELECT pg_cancel_backend(a.pid) AS cancelled
+                  FROM pg_stat_activity a
+                 WHERE a.pid=${identity.pid}
+                   AND a.backend_start::text=${identity.backend_start}
+                   AND a.datid=${identity.datid}::oid
+                   AND a.datname=${identity.datname}
+                   AND a.usename=${identity.usename}
+                   AND a.state='active'`;
+            }),
+          );
+          for (const [index, result] of cancellations.entries()) {
+            if (result.status === "rejected")
+              cleanupFailures.push(`owned waiter cancellation ${index + 1}`);
+            else if (result.value.some((row) => row.cancelled !== true))
+              cleanupFailures.push(`owned waiter cancellation acknowledgement ${index + 1}`);
+          }
+          const drains = await Promise.allSettled([
+            membershipRemoval ?? Promise.resolve(),
+            blockerTransaction ?? Promise.resolve(),
+            worker ?? Promise.resolve(),
+            pendingRecovery ?? Promise.resolve(),
+          ]);
+          for (const [index, result] of drains.entries())
+            if (result.status === "rejected")
+              cleanupFailures.push(`owned operation drain ${index + 1}`);
+          dbHarness.database = null;
+          const closes = await Promise.allSettled([
+            observerClient?.end({ timeout: 5 }) ?? Promise.resolve(),
+            blockerClient?.end({ timeout: 5 }) ?? Promise.resolve(),
+            applicationClient?.end({ timeout: 5 }) ?? Promise.resolve(),
+            ddlClient?.end({ timeout: 5 }) ?? Promise.resolve(),
+          ]);
+          for (const [index, result] of closes.entries())
+            if (result.status === "rejected")
+              cleanupFailures.push(`owned client close ${index + 1}`);
           try {
             restoreNetworkGuards();
           } catch {
