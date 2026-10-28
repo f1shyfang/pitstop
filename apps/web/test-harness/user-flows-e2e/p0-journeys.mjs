@@ -515,6 +515,18 @@ async function brandFlow(browser, workspace) {
     const brandNameAck = armResponse(page, "brand-name-profile-patch", (response) => safePath(response.url()) === safePath(brandProfilePath) && response.request().method() === "PATCH");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const brandNameResponse = await brandNameAck;
+    let brandNameRequestBody = null;
+    try { brandNameRequestBody = brandNameResponse.request().postDataJSON(); } catch {}
+    let brandNameResponseBody = null;
+    try { brandNameResponseBody = await brandNameResponse.json(); } catch {}
+    const brandNameError = brandNameResponseBody?.error;
+    artifacts.brandProfiles.push({ workspaceId: workspace.id, commandDiagnostic: {
+      precedingGetRevision: profile.revision ?? null,
+      requestExpectedRevision: brandNameRequestBody?.expectedRevision ?? brandNameRequestBody?.revision ?? null,
+      responseStatus: brandNameResponse.status(),
+      responseErrorCode: typeof brandNameError?.code === "string" ? safeErrorMessage({ message: brandNameError.code }).slice(0, 120) : null,
+      responseErrorMessage: brandNameError?.message ? safeErrorMessage({ message: brandNameError.message }) : null,
+    } });
     check(brandNameResponse.status() >= 200 && brandNameResponse.status() < 300, "Brand name PATCH did not succeed.");
     await page.locator(".toast").filter({ hasText: "Brand details saved." }).waitFor({ state: "visible", timeout: 8_000 });
     profile = await apiGet(page, brandProfilePath);
@@ -538,9 +550,25 @@ async function brandFlow(browser, workspace) {
     check(currentProfileResponse.status() >= 200 && currentProfileResponse.status() < 300, "Current Brand profile PATCH did not succeed.");
     await page.locator(".toast").filter({ hasText: "Brand details saved." }).waitFor({ state: "visible", timeout: 8_000 });
     await page.getByRole("button", { name: new RegExp(`^What you do\\s+${currentValue}`) }).waitFor({ state: "visible", timeout: 8_000 });
+    const stalePrecedingGet = await apiGet(staleContext.page, brandProfilePath);
     const staleProfileAck = armResponse(staleContext.page, "brand-profile-stale-patch", (response) => safePath(response.url()) === safePath(brandProfilePath) && response.request().method() === "PATCH");
     await staleContext.page.getByRole("button", { name: "Save", exact: true }).click();
     const staleProfileResponse = await staleProfileAck;
+    let staleRequestBody = null;
+    try { staleRequestBody = staleProfileResponse.request().postDataJSON(); } catch {}
+    let staleResponseBody = null;
+    try { staleResponseBody = await staleProfileResponse.json(); } catch {}
+    const staleError = staleResponseBody?.error;
+    const staleEvidence = {
+      precedingGetRevision: stalePrecedingGet.revision ?? null,
+      requestExpectedRevision: staleRequestBody?.expectedRevision ?? staleRequestBody?.revision ?? null,
+      responseStatus: staleProfileResponse.status(),
+      responseErrorCode: typeof staleError?.code === "string" ? safeErrorMessage({ message: staleError.code }).slice(0, 120) : null,
+      responseErrorMessage: staleError?.message ? safeErrorMessage({ message: staleError.message }) : null,
+    };
+    const brandRecord = records.findLast((item) => item.name === "Brand profile, rules, products and revision conflicts");
+    if (brandRecord) brandRecord.conflictDiagnostic = staleEvidence;
+    artifacts.brandProfiles.push({ workspaceId: workspace.id, conflictDiagnostic: staleEvidence });
     check(staleProfileResponse.status() === 409, "Stale Brand profile PATCH did not return a revision conflict.");
     const rebaseDialog = staleContext.page.getByRole("dialog");
     await rebaseDialog.getByRole("button", { name: "Reload current version" }).waitFor({ state: "visible", timeout: 8_000 });
@@ -548,6 +576,7 @@ async function brandFlow(browser, workspace) {
     await rebaseDialog.getByRole("button", { name: "Reload current version" }).click();
     const rebaseReadResponse = await rebaseReadAck;
     check(rebaseReadResponse.status() >= 200 && rebaseReadResponse.status() < 300, "Brand rebase GET did not succeed.");
+    await rebaseDialog.getByRole("button", { name: "Reload current version" }).waitFor({ state: "hidden", timeout: 8_000 });
     const rebased = await apiGet(staleContext.page, `/api/brand/${encodeURIComponent(workspace.id)}/profile`);
     check(rebased.fields?.whatYouDo?.value === currentValue, "Brand conflict reload did not show the current API revision.");
 
@@ -637,7 +666,7 @@ async function creativeFlow(browser, workspace) {
     await ready(page, "owner");
     const capabilities = await apiGet(page, `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/capabilities`);
     await page.goto(`${ORIGIN}/studio/create`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: "Studio" }).waitFor({ state: "visible" });
+    await page.getByRole("heading", { name: "Studio", exact: true }).waitFor({ state: "visible" });
     const formats = page.locator("a.format-card");
     await formats.first().waitFor({ state: "visible", timeout: 8_000 });
     const href = await formats.first().getAttribute("href");
@@ -670,7 +699,7 @@ async function creativeFlow(browser, workspace) {
     const variants = await apiGet(page, `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/creatives/${encodeURIComponent(creative.id)}/variants`);
     check(details.creative?.id === creative.id && (variants.variants ?? []).length > 0, "Creative draft/variant did not persist through real APIs.");
     await page.goto(`${ORIGIN}/studio/library`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: "Studio" }).waitFor({ state: "visible" });
+    await page.getByRole("heading", { name: "Studio", exact: true }).waitFor({ state: "visible" });
     await page.getByText(title, { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
     await page.getByText(title, { exact: true }).click();
     await page.getByRole("button", { name: "New script revision" }).click();
