@@ -6519,14 +6519,24 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           let projectionBackendPid: number | undefined;
             const projectionBackendDeadline = workPollDeadline(3_000);
             while (performance.now() < projectionBackendDeadline) {
-            const [activity] = await observerDb<{ pid: number }[]>`
-              select pid from pg_stat_activity
-              where application_name=${appName}
-                and query ilike 'update provisioning_orders set payment_state%'
+            const [activity] = await observerDb<
+              { pid: number; backend_start: string; query: string }[]
+            >`
+              select activity.pid,activity.backend_start::text as backend_start,
+                activity.query
+              from pg_stat_activity activity
+              join pg_database db on db.oid=activity.datid
+              where activity.application_name=${appName}
+                and db.datname=${TARGET}
+                and activity.state='active'
+                and activity.query ~* '^[[:space:]]*update[[:space:]]+provisioning_orders[[:space:]]+set[[:space:]]+payment_state[[:space:]]*='
               order by query_start desc limit 1
             `;
             if (activity) {
               await assertRegisteredSession(activity.pid);
+              expect(activity.backend_start).toBe(
+                ownedSessions.get(activity.pid)?.backendStart,
+              );
               projectionBackendPid = activity.pid;
               break;
             }
