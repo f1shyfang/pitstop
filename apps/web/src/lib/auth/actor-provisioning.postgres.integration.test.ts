@@ -118,7 +118,7 @@ const MIGRATIONS = [
 const CANONICAL_MIGRATION_SHA256: Record<(typeof MIGRATIONS)[number], string> = {
   "0000_create_users.sql": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
   "0001_sudden_salo.sql": "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070",
-  "0002_identity_foundation.sql": "cb52a50fb912b3a27bdbafbb1c2a2e7ff3438acbf251e9297be91228006e7b7e",
+  "0002_identity_foundation.sql": "cb52a50fb912b3a27bdbafbb2c1a2e7ff3438acbf251e9297be91228006e7b7e",
 };
 const fixturePath = fileURLToPath(import.meta.url);
 const fixtureSha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -475,6 +475,13 @@ const pure = describe("actor provisioning fixture authority guards", () => {
       .toBe("/workspace/slowlane-toolchain/node_modules/pnpm/package.json");
     expect(pnpmPackageManifestPath("/workspace/slowlane-toolchain/node_modules/pnpm/pnpm"))
       .toBe("/workspace/slowlane-toolchain/node_modules/pnpm/package.json");
+  });
+
+  it("pins the actual bytes of every canonical identity migration", async () => {
+    for (const migration of MIGRATIONS) {
+      const bytes = await readFile(new URL(`../../../drizzle/${migration}`, import.meta.url));
+      expect(fixtureSha256(bytes), migration).toBe(CANONICAL_MIGRATION_SHA256[migration]);
+    }
   });
 
   it("restores APP_ORIGIN only after a captured descriptor was changed", () => {
