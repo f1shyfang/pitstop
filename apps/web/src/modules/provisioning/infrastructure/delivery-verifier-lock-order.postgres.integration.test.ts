@@ -119,6 +119,55 @@ async function resolveInstalledDependencyManifest(
   );
 }
 
+function installRootGrantedSocketGuard(
+  socketPrototype: typeof net.Socket.prototype,
+): () => void {
+  const descriptor = Object.getOwnPropertyDescriptor(
+    socketPrototype,
+    "connect",
+  );
+  if (!descriptor?.value) throw new Error("Socket guard unavailable");
+  const original = descriptor.value as (...args: unknown[]) => unknown;
+  const guarded = function (this: net.Socket, ...args: unknown[]) {
+    const first = args[0];
+    let host: unknown;
+    let port: unknown;
+    let callbacks: unknown[];
+    if (typeof first === "number") {
+      port = first;
+      host = args[1];
+      callbacks = args.slice(2);
+    } else if (typeof first === "object" && first !== null) {
+      const options = first as Record<string, unknown>;
+      const optionNames = Object.keys(options).sort();
+      if (
+        optionNames.length !== 2 ||
+        optionNames[0] !== "host" ||
+        optionNames[1] !== "port"
+      )
+        throw new Error("Blocked socket outside the root-granted endpoint");
+      host = options.host;
+      port = options.port;
+      callbacks = args.slice(1);
+    } else {
+      throw new Error("Blocked socket outside the root-granted endpoint");
+    }
+    if (
+      port !== 55432 ||
+      host !== "127.0.0.1" ||
+      callbacks.length > 1 ||
+      callbacks.some((callback) => typeof callback !== "function")
+    )
+      throw new Error("Blocked socket outside the root-granted endpoint");
+    return original.apply(this, args);
+  };
+  Object.defineProperty(socketPrototype, "connect", {
+    ...descriptor,
+    value: guarded,
+  });
+  return () => Object.defineProperty(socketPrototype, "connect", descriptor);
+}
+
 async function resolveLoadedSourceClosure(gitRoot: string): Promise<{
   files: Array<{ path: string; sha256: string }>;
   packages: Array<{ name: string; resolvedFile: string }>;
@@ -326,6 +375,59 @@ describe("billing delivery native authority guard", () => {
         ),
       ),
     );
+  });
+
+  it("guards postgres Socket.connect overloads at the granted endpoint", () => {
+    const socketPrototype = net.Socket.prototype;
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      socketPrototype,
+      "connect",
+    );
+    if (!originalDescriptor?.value)
+      throw new Error("Socket connect descriptor is unavailable");
+    const forwarded: unknown[][] = [];
+    const sentinel = { connected: true };
+    Object.defineProperty(socketPrototype, "connect", {
+      ...originalDescriptor,
+      value: function (...args: unknown[]) {
+        forwarded.push(args);
+        return sentinel;
+      },
+    });
+    const socket = new net.Socket();
+    let restoreGuard: (() => void) | undefined;
+    try {
+      restoreGuard = installRootGrantedSocketGuard(socketPrototype);
+      const connect = socketPrototype.connect as (...args: unknown[]) => unknown;
+      const callback = () => {};
+      expect(connect.call(socket, 55432, "127.0.0.1", callback)).toBe(
+        sentinel,
+      );
+      expect(
+        connect.call(socket, { host: "127.0.0.1", port: 55432 }, callback),
+      ).toBe(sentinel);
+
+      for (const args of [
+        [55432, "api.stripe.com"],
+        [55433, "127.0.0.1"],
+        [55432, "localhost"],
+        [55432],
+        [55432, "127.0.0.1", "unexpected-extra-argument"],
+        [{ host: "127.0.0.1", port: 55432, path: "/tmp/postgres.sock" }],
+        [{ host: "127.0.0.1", port: 55432, lookup: () => "127.0.0.1" }],
+      ])
+        expect(() => connect.call(socket, ...args)).toThrow(
+          /Blocked socket outside the root-granted endpoint/,
+        );
+      expect(forwarded).toEqual([
+        [55432, "127.0.0.1", callback],
+        [{ host: "127.0.0.1", port: 55432 }, callback],
+      ]);
+    } finally {
+      restoreGuard?.();
+      Object.defineProperty(socketPrototype, "connect", originalDescriptor);
+      socket.destroy();
+    }
   });
 
   it("rejects partial authority and keeps client and server addresses distinct", () => {
@@ -950,7 +1052,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
 
     async function cancelOnlyOwnedBlockedQueries(): Promise<void> {
       checkCleanup("owned query cancellation");
-      if (!cleanupAdmin || !adminIdentity || !authority)
+      if (!cleanupAdmin || !adminIdentity || !authority || !ownedSessions.size)
         throw new Error(
           "Cannot cancel without the recorded native admin identity",
         );
@@ -1077,34 +1179,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
     }
 
     function guardSockets(): () => void {
-      const socketPrototype = net.Socket.prototype;
-      const descriptor = Object.getOwnPropertyDescriptor(
-        socketPrototype,
-        "connect",
-      );
-      if (!descriptor?.value) throw new Error("Socket guard unavailable");
-      const original = descriptor.value as (...args: unknown[]) => unknown;
-      const guarded = function (this: net.Socket, ...args: unknown[]) {
-        const first = args[0];
-        const options =
-          typeof first === "object" && first !== null
-            ? (first as { host?: string; port?: number; path?: string })
-            : undefined;
-        if (
-          !options ||
-          options.path ||
-          options.host !== "127.0.0.1" ||
-          options.port !== 55432
-        )
-          throw new Error("Blocked socket outside the root-granted endpoint");
-        return original.apply(this, args);
-      };
-      Object.defineProperty(socketPrototype, "connect", {
-        ...descriptor,
-        value: guarded,
-      });
-      return () =>
-        Object.defineProperty(socketPrototype, "connect", descriptor);
+      return installRootGrantedSocketGuard(net.Socket.prototype);
     }
 
     function appUrl(): string {
@@ -1676,11 +1751,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       try {
         // Reserve cancellation and bounded original-client closes before waiting
         // for any transaction or query that may be stuck behind a held lock.
-        await attemptBounded(
-          "exact owned cancellation",
-          cancelOnlyOwnedBlockedQueries,
-          3_000,
-        );
+        if (cleanupAdmin && adminIdentity && authority && ownedSessions.size)
+          await attemptBounded(
+            "exact owned cancellation",
+            cancelOnlyOwnedBlockedQueries,
+            3_000,
+          );
         await closeWorkClients();
         let drained = false;
           try {
