@@ -343,12 +343,31 @@ function assertPreflightBudget(
   nowMono = performance.now(),
   nowEpoch = Date.now(),
 ): void {
+  if (holdLatched || dispatchStopped)
+    throw new Error(`intelligence_terminal_preflight_stopped:${label}`);
   if (nowMono >= suiteDeadline || nowEpoch >= rootWorkDeadlineEpoch)
     throw new Error(`intelligence_terminal_preflight_deadline:${label}`);
 }
 
-function toolChildEnvironment(path: string): NodeJS.ProcessEnv {
-  const home = process.env.HOME;
+function dispatchPreflight<T>(label: string, dispatch: () => T): T {
+  assertPreflightBudget(`${label}:dispatch`);
+  return dispatch();
+}
+
+async function awaitPreflightStep<T>(
+  label: string,
+  step: () => Promise<T>,
+): Promise<T> {
+  assertPreflightBudget(`${label}:start`);
+  const result = await step();
+  assertPreflightBudget(`${label}:complete`);
+  return result;
+}
+
+function toolChildEnvironment(
+  path: string,
+  home = process.env.HOME,
+): NodeJS.ProcessEnv {
   if (!home || !isAbsolute(home))
     throw new Error("intelligence_terminal_actual_home_required");
   return { PATH: path, HOME: home, NODE_ENV: "test" };
@@ -621,9 +640,9 @@ async function trackedRepositorySummary(): Promise<{
   };
 }
 
-function gitChildEnvironment(): NodeJS.ProcessEnv {
+function gitChildEnvironment(home = process.env.HOME): NodeJS.ProcessEnv {
   return {
-    ...toolChildEnvironment("/usr/bin:/bin"),
+    ...toolChildEnvironment("/usr/bin:/bin", home),
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_OPTIONAL_LOCKS: "0",
@@ -916,12 +935,16 @@ async function verifyRootPreflight(pins: RootPreflight): Promise<void> {
     throw new Error("intelligence_terminal_filesystem_coverage_paths_mismatch");
   for (let index = 0; index < filesystemRoots.length; index += 1) {
     assertPreflightBudget(`filesystem-coverage:${index}`);
-    const actual = await filesystemTreeSummary(
-      filesystemRoots[index] as string,
-      filesystemRoots,
-      sourceSummary.trackedPaths,
-      `filesystem-${index}`,
-      index < 3,
+    const actual = await awaitPreflightStep(
+      `filesystem-coverage:${index}`,
+      () =>
+        filesystemTreeSummary(
+          filesystemRoots[index] as string,
+          filesystemRoots,
+          sourceSummary.trackedPaths,
+          `filesystem-${index}`,
+          index < 3,
+        ),
     );
     const expected = pins.sourceCoverage.filesystemTrees[index];
     if (
@@ -2325,7 +2348,7 @@ async function applyCanonicalMigrations() {
   );
   if (!admin) throw new Error("intelligence_terminal_migration_client_missing");
   for (const [name] of canonicalMigrations) {
-    assertTime(`migration-apply:${name}`);
+    assertPreflightBudget(`migration-apply:${name}`);
     const body = await readFile(
       resolve(root, "apps/web/drizzle", name),
       "utf8",
@@ -2335,7 +2358,7 @@ async function applyCanonicalMigrations() {
       .map((statement) => statement.trim())
       .filter(Boolean);
     for (const statement of statements) {
-      assertTime(`migration-dispatch:${name}`);
+      assertPreflightBudget(`migration-dispatch:${name}`);
       await admin.unsafe(statement);
     }
   }
@@ -2485,20 +2508,29 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
     ).toThrow(/preflight_rejected/u);
   });
 
-  it("preserves HOME and rejects uncovered dependency paths and expired hashing", () => {
-    const previousHome = process.env.HOME;
+  it("preserves HOME and rejects uncovered dependency paths and expired hashing", async () => {
     const previousSuiteDeadline = suiteDeadline;
     const previousRootDeadline = rootWorkDeadlineEpoch;
+    const previousHold = holdLatched;
+    const previousDispatchStopped = dispatchStopped;
+    const home = process.env.HOME;
     try {
-      process.env.HOME = "/tmp/intelligence-terminal-home-control";
-      expect(toolChildEnvironment("/pinned/bin")).toMatchObject({
+      expect(
+        toolChildEnvironment(
+          "/pinned/bin",
+          "/tmp/intelligence-terminal-home-control",
+        ),
+      ).toMatchObject({
         HOME: "/tmp/intelligence-terminal-home-control",
       });
-      expect(gitChildEnvironment()).toMatchObject({
+      expect(
+        gitChildEnvironment("/tmp/intelligence-terminal-home-control"),
+      ).toMatchObject({
         HOME: "/tmp/intelligence-terminal-home-control",
         GIT_CONFIG_GLOBAL: "/dev/null",
         GIT_CONFIG_NOSYSTEM: "1",
       });
+      expect(process.env.HOME).toBe(home);
       const roots = ["/checkout/node_modules", "/toolchain/pnpm"];
       const trackedPaths = new Set([
         "packages/env/package.json",
@@ -2585,11 +2617,40 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
       expect(() => assertPreflightBudget("expired-root-wall", 99, 200)).toThrow(
         /preflight_deadline/u,
       );
+      let lateConnectOrDdlDispatches = 0;
+      expect(() =>
+        dispatchPreflight("late-connect", () => lateConnectOrDdlDispatches++),
+      ).toThrow(/preflight_deadline/u);
+      suiteDeadline = 1_000;
+      holdLatched = true;
+      expect(() => assertPreflightBudget("held-preflight", 10, 10)).toThrow(
+        /preflight_stopped/u,
+      );
+      expect(() =>
+        dispatchPreflight("held-ddl", () => lateConnectOrDdlDispatches++),
+      ).toThrow(/preflight_stopped/u);
+      expect(lateConnectOrDdlDispatches).toBe(0);
+      holdLatched = false;
+      suiteDeadline = performance.now() + 1_000;
+      rootWorkDeadlineEpoch = Date.now() + 5_000;
+      await expect(
+        awaitPreflightStep("delayed-tree", async () => {
+          suiteDeadline = 100;
+          return "hashed";
+        }),
+      ).rejects.toThrow(/preflight_deadline/u);
+      expect(() =>
+        dispatchPreflight(
+          "after-delayed-tree-connect",
+          () => lateConnectOrDdlDispatches++,
+        ),
+      ).toThrow(/preflight_deadline/u);
+      expect(lateConnectOrDdlDispatches).toBe(0);
     } finally {
-      if (previousHome === undefined) delete process.env.HOME;
-      else process.env.HOME = previousHome;
       suiteDeadline = previousSuiteDeadline;
       rootWorkDeadlineEpoch = previousRootDeadline;
+      holdLatched = previousHold;
+      dispatchStopped = previousDispatchStopped;
     }
   });
 
@@ -2992,7 +3053,9 @@ nativeSuite(
       outgoingCountAtNativeStart = outgoingAttempts;
       const authority = validateAuthorityEnvironment();
       const preflightName = appName("preflight");
-      const preflight = makeNativeClient(preflightName);
+      const preflight = dispatchPreflight("preflight-client", () =>
+        makeNativeClient(preflightName),
+      );
       try {
         assertTime("target-identity-preflight");
         const [identity] = await within(
@@ -3044,19 +3107,27 @@ nativeSuite(
       }
 
       const adminName = appName("migrations");
-      admin = makeNativeClient(adminName);
+      admin = dispatchPreflight("migration-client", () =>
+        makeNativeClient(adminName),
+      );
       await trackOwnedBackend(admin, adminName);
       await applyCanonicalMigrations();
 
-      appApplicationName = appName("app");
-      appClient = makeNativeClient(appApplicationName);
+      const appNameForClient = appName("app");
+      appApplicationName = appNameForClient;
+      appClient = dispatchPreflight("app-client", () =>
+        makeNativeClient(appNameForClient),
+      );
       await trackOwnedBackend(appClient, appApplicationName);
       appDb = guardDb(
         drizzle(appClient, { schema: dbSchema }) as unknown as AppDb,
       );
       testDbRef.current = appDb;
-      observerApplicationName = appName("observer");
-      observer = makeNativeClient(observerApplicationName);
+      const observerNameForClient = appName("observer");
+      observerApplicationName = observerNameForClient;
+      observer = dispatchPreflight("observer-client", () =>
+        makeNativeClient(observerNameForClient),
+      );
       await trackOwnedBackend(observer, observerApplicationName);
       repository = new IntelligenceRepository(async () => {
         throw new Error("intelligence_terminal_accidental_nested_transaction");
@@ -3096,7 +3167,7 @@ nativeSuite(
         invariantWorkspace.workspaceId,
         invariantWorkspace.jobId,
       );
-    }, 15_000);
+    }, workLimitMs);
 
     afterAll(async () => {
       startCleanupWindow();
