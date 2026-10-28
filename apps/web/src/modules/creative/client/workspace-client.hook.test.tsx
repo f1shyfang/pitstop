@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from "@testing-library/react";
-import { type ReactNode, StrictMode } from "react";
+import {
+  act,
+  cleanup,
+  render,
+  renderHook,
+  waitFor,
+} from "@testing-library/react";
+import { StrictMode, useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceApi } from "./workspace-client";
 
@@ -11,6 +17,22 @@ type MockWorkspace = {
   generation: number;
   current: () => MockWorkspace;
 };
+
+function PassiveApiReader({
+  api,
+}: {
+  api: ReturnType<typeof useWorkspaceApi>;
+}) {
+  useEffect(() => {
+    void api.request("/api/workspaces/test").catch(() => {});
+  }, [api]);
+  return null;
+}
+
+function HookParentWithPassiveReader() {
+  const api = useWorkspaceApi();
+  return <PassiveApiReader api={api} />;
+}
 
 const { identity } = vi.hoisted(() => {
   const state: {
@@ -103,6 +125,18 @@ describe("Creative workspace API hook", () => {
       ).resolves.toBe("ready");
     });
     expect(request).toHaveBeenCalledOnce();
+  });
+
+  it("sets up the parent scope before a child passive request replays", async () => {
+    const request = vi.fn().mockResolvedValue("ready");
+    identity.nextRequest = request;
+    render(
+      <StrictMode>
+        <HookParentWithPassiveReader />
+      </StrictMode>,
+    );
+
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   });
 
   it("does not revive APIs captured before ready or across scope changes", async () => {
