@@ -1430,7 +1430,7 @@ function runBoundedArtifactChild(
   const result = spawnSync(process.execPath, ["-e", script], {
     input: request,
     encoding: "utf8",
-    env: childEnvironment,
+    env: childEnvironment as NodeJS.ProcessEnv,
     stdio: ["pipe", "pipe", "pipe"],
     timeout: remaining,
     killSignal: "SIGKILL",
