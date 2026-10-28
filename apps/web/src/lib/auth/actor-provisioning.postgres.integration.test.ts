@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { lstat, readFile, readdir, readlink, realpath, stat } from "node:fs/promises";
+import { lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { readFile, realpath } from "node:fs/promises";
 import net from "node:net";
 import tls from "node:tls";
 import dns from "node:dns";
 import { dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -133,6 +135,12 @@ const nativeCleanupFailures: unknown[] = [];
 function ensurePreflight(): void {
   if (Date.now() >= preflightDeadline || Date.now() >= rootWorkDeadline)
     throw new Error("HOLD: source or target preflight exceeded its 22-second bound.");
+}
+
+function acquireAfterPreflight<T>(label: string, acquire: () => T): T {
+  ensurePreflight();
+  assertBefore(rootWorkDeadline, label);
+  return acquire();
 }
 
 function assertBefore(deadline: number, label: string): void {
@@ -484,6 +492,82 @@ const pure = describe("actor provisioning fixture authority guards", () => {
     }
   });
 
+  it("hashes the complete installed resolution graph within the unchanged 22-second preflight", () => {
+    const previousPreflight = preflightDeadline;
+    const previousRootDeadline = rootWorkDeadline;
+    const started = Date.now();
+    const deadline = started + 22_000;
+    preflightDeadline = deadline;
+    rootWorkDeadline = deadline;
+    try {
+      const repositoryRoot = execFileSync("git", ["-C", dirname(fixturePath), "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+      const expected = [
+        { path: join(repositoryRoot, "node_modules"), files: 28379 },
+        { path: join(repositoryRoot, "apps/web/node_modules"), files: 14783 },
+        { path: join(repositoryRoot, "packages/env/node_modules"), files: 1191 },
+      ];
+      for (const dependency of expected) {
+        const observed = hashTree(dependency.path, deadline);
+        expect(observed.files, dependency.path).toBe(dependency.files);
+        expect(observed.sha256, dependency.path).toMatch(/^[a-f0-9]{64}$/);
+      }
+      expect(Date.now() - started).toBeLessThan(22_000);
+    } finally {
+      preflightDeadline = previousPreflight;
+      rootWorkDeadline = previousRootDeadline;
+    }
+  }, 22_000);
+
+  it("preserves symlink target bytes and first-visited directory paths in the tree digest", () => {
+    const root = mkdtempSync(join(tmpdir(), "identity-actor-tree-digest-"));
+    try {
+      mkdirSync(join(root, "nested"));
+      writeFileSync(join(root, "nested", "value.txt"), "nested-content");
+      writeFileSync(join(root, "z-target.txt"), "file-content");
+      symlinkSync("nested", join(root, "a-dir-link"), "dir");
+      symlinkSync("nested", join(root, "b-dir-alias"), "dir");
+      symlinkSync("z-target.txt", join(root, "c-file-link"), "file");
+      const records: Array<[string, string]> = [
+        ["@root", fixtureSha256(Buffer.from(realpathSync(root)))],
+        ["a-dir-link", fixtureSha256(Buffer.from("symlink\0nested"))],
+        ["a-dir-link/value.txt", fixtureSha256(Buffer.from("nested-content"))],
+        ["b-dir-alias", fixtureSha256(Buffer.from("symlink\0nested"))],
+        ["c-file-link", fixtureSha256(Buffer.from("symlink\0z-target.txt"))],
+        ["c-file-link/@target", fixtureSha256(Buffer.from("file-content"))],
+        ["z-target.txt", fixtureSha256(Buffer.from("file-content"))],
+      ];
+      records.sort(([left], [right]) => left.localeCompare(right));
+      const expected = createHash("sha256");
+      for (const [path, digest] of records) expected.update(`${path}\0${digest}\n`);
+      expect(hashTree(root, Date.now() + 5_000)).toEqual({ sha256: expected.digest("hex"), files: records.length });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("holds expired dependency preflight before any socket acquisition", () => {
+    const previousPreflight = preflightDeadline;
+    const previousRootDeadline = rootWorkDeadline;
+    const socketConnect = vi.spyOn(net.Socket.prototype, "connect").mockImplementation(() => {
+      throw new Error("offline control observed a forbidden socket attempt");
+    });
+    preflightDeadline = Date.now() - 1;
+    rootWorkDeadline = Date.now() + 22_000;
+    try {
+      const repositoryRoot = execFileSync("git", ["-C", dirname(fixturePath), "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+      expect(() => hashTree(join(repositoryRoot, "node_modules"), preflightDeadline)).toThrow(/closure scan exceeded/);
+      expect(() => acquireAfterPreflight("offline socket acquisition", () => {
+        const socket = new net.Socket();
+        return socket.connect({ host: "127.0.0.1", port: 55432 });
+      })).toThrow(/preflight exceeded/);
+      expect(socketConnect).not.toHaveBeenCalled();
+    } finally {
+      socketConnect.mockRestore();
+      preflightDeadline = previousPreflight;
+      rootWorkDeadline = previousRootDeadline;
+    }
+  });
+
   it("restores APP_ORIGIN only after a captured descriptor was changed", () => {
     const prior = { configurable: true, enumerable: false, writable: true, value: "http://existing.test" };
     expect(originRestorePlan(undefined, false)).toEqual({ action: "none" });
@@ -627,41 +711,69 @@ function installLocalOnlyNetworkGuards(): NetworkGuards {
   };
 }
 
-async function hashTree(root: string): Promise<{ sha256: string; files: number }> {
-  const rootLinkInfo = await lstat(root);
-  const rootLink = rootLinkInfo.isSymbolicLink() ? await readlink(root) : null;
-  const rootPath = await realpath(root);
+function hashTree(root: string, deadline = preflightDeadline): { sha256: string; files: number } {
+  const maxRecords = 200_000;
+  const maxFileBytes = 256 * 1024 * 1024;
+  const checkDeadline = () => {
+    if (Date.now() >= deadline || Date.now() >= rootWorkDeadline)
+      throw new Error("HOLD: installed dependency closure scan exceeded the bounded preflight.");
+  };
+  const boundedSync = <T>(action: () => T): T => {
+    checkDeadline();
+    const result = action();
+    checkDeadline();
+    return result;
+  };
+  const rootLinkInfo = boundedSync(() => lstatSync(root));
+  const rootLink = rootLinkInfo.isSymbolicLink() ? boundedSync(() => readlinkSync(root)) : null;
+  const rootPath = boundedSync(() => realpathSync(root));
   const visited = new Set<string>();
   const entries: Array<[string, string]> = [];
-  async function walk(current: string, relative: string): Promise<void> {
-    if (Date.now() >= preflightDeadline) throw new Error("HOLD: installed dependency closure scan exceeded the bounded preflight.");
-    const resolved = await realpath(current);
-    const linkInfo = await lstat(current);
-    if (linkInfo.isSymbolicLink()) {
-      const target = await readlink(current);
-      entries.push([relative, fixtureSha256(Buffer.from(`symlink\0${target}`))]);
-      const targetInfo = await stat(resolved);
+  const record = (path: string, digest: string) => {
+    checkDeadline();
+    entries.push([path, digest]);
+    if (entries.length > maxRecords) throw new Error("HOLD: installed dependency closure exceeded the bounded record cap.");
+    checkDeadline();
+  };
+  function readFileDigest(resolved: string, fileSize: number): string {
+    if (fileSize > maxFileBytes) throw new Error("HOLD: dependency closure contains a file above the bounded size cap.");
+    const bytes = boundedSync(() => readFileSync(resolved));
+    return fixtureSha256(bytes);
+  }
+  function walk(current: string, relative: string): void {
+    checkDeadline();
+    const resolved = boundedSync(() => realpathSync(current));
+    const info = boundedSync(() => lstatSync(current));
+    if (info.isSymbolicLink()) {
+      const target = boundedSync(() => readlinkSync(current));
+      record(relative, fixtureSha256(Buffer.from(`symlink\0${target}`)));
+      const targetInfo = boundedSync(() => statSync(resolved));
       if (targetInfo.isFile()) {
-        entries.push([`${relative}/@target`, fixtureSha256(await readFile(resolved))]);
+        record(`${relative}/@target`, readFileDigest(resolved, targetInfo.size));
         return;
       }
       if (!targetInfo.isDirectory()) throw new Error("Dependency symlink target is not a file or directory.");
     }
-    const info = await stat(resolved);
-    if (info.isDirectory()) {
-      if (visited.has(resolved)) return;
-      visited.add(resolved);
-      const children = await readdir(current, { withFileTypes: true });
-      children.sort((a, b) => a.name.localeCompare(b.name));
-      for (const child of children) await walk(join(current, child.name), join(relative, child.name));
+    const targetInfo = boundedSync(() => statSync(resolved));
+    if (targetInfo.isDirectory()) {
+      walkDirectory(current, relative, resolved);
       return;
     }
-    if (!info.isFile()) throw new Error("Dependency closure contains a non-file, non-directory entry.");
-    entries.push([relative, fixtureSha256(await readFile(resolved))]);
+    if (!targetInfo.isFile()) throw new Error("Dependency closure contains a non-file, non-directory entry.");
+    record(relative, readFileDigest(resolved, targetInfo.size));
   }
-  entries.push(["@root", fixtureSha256(Buffer.from(rootPath))]);
-  if (rootLink) entries.push(["@root-link", fixtureSha256(Buffer.from(rootLink))]);
-  await walk(rootPath, "");
+  function walkDirectory(current: string, relative: string, resolved: string): void {
+    if (visited.has(resolved)) return;
+    visited.add(resolved);
+    const children = boundedSync(() => readdirSync(current, { withFileTypes: true }));
+    if (entries.length + children.length > maxRecords)
+      throw new Error("HOLD: installed dependency closure exceeded the bounded record cap.");
+    children.sort((a, b) => a.name.localeCompare(b.name));
+    for (const child of children) walk(join(current, child.name), join(relative, child.name));
+  }
+  record("@root", fixtureSha256(Buffer.from(rootPath)));
+  if (rootLink) record("@root-link", fixtureSha256(Buffer.from(rootLink)));
+  walk(rootPath, "");
   entries.sort(([a], [b]) => a.localeCompare(b));
   const hash = createHash("sha256");
   for (const [path, digest] of entries) hash.update(`${path}\0${digest}\n`);
@@ -694,7 +806,7 @@ async function verifyCompletePins(authority: NativeAuthority): Promise<string> {
       throw new Error("Root dependency pins omit a workspace resolution tree.");
   }
   for (const dependency of authority.pins.dependencyRoots) {
-    const observed = await hashTree(dependency.path);
+    const observed = hashTree(dependency.path);
     if (observed.sha256 !== dependency.sha256 || observed.files !== dependency.files)
       throw new Error("Installed dependency closure does not match root authority.");
   }
@@ -824,10 +936,11 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
         configurable: true, enumerable: true, writable: true, value: APP_ORIGIN,
       });
       guards = installLocalOnlyNetworkGuards();
-      admin = boundedSqlClient(postgres(connectionString, {
+      admin = acquireAfterPreflight("database observer acquisition", () => boundedSqlClient(postgres(connectionString, {
         max: 1, prepare: false, ssl: false, connect_timeout: 5, idle_timeout: 5,
         connection: { application_name: "identity_actor_fixture_observer", statement_timeout: 15_000, lock_timeout: 10_000 },
-      }), "identity observer");
+      }), "identity observer"));
+      ensurePreflight();
       const identity = await admin`
         select current_database() as dbname,
           (select oid::bigint from pg_database where datname=current_database()) as oid,
