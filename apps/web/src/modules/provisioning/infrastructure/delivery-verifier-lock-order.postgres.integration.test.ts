@@ -1884,6 +1884,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const evidenceVersionByPayment = new Map([[paymentId, 4]]);
         let providerState: "requires_capture" | "succeeded" =
           "requires_capture";
+      const providerCallTrace: string[] = [];
+      const providerStubFailures: string[] = [];
       let capturePostCount = 0;
       let cancelPostCount = 0;
       let refundPostCount = 0;
@@ -5486,8 +5488,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         async (input: RequestInfo | URL, init?: RequestInit) => {
           const url = new URL(String(input));
           const method = init?.method ?? "GET";
+          const requestLabel = `${method} ${url.pathname}`;
+          providerCallTrace.push(requestLabel);
+          try {
           if (url.origin !== "https://api.stripe.com")
-            throw new Error(`Unexpected external request to ${url.origin}`);
+            throw new Error("Unexpected external request origin");
           if (
             method === "GET" &&
             url.pathname.startsWith("/v1/checkout/sessions/") &&
@@ -5625,6 +5630,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           throw new Error(
             `Unexpected provider request: ${method} ${url.pathname}`,
           );
+          } catch (error) {
+            providerStubFailures.push(
+              `${requestLabel}: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`,
+            );
+            throw error;
+          }
         },
       );
       const originalFetch = globalThis.fetch;
@@ -5710,6 +5721,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           for each row execute function reject_delivery_capture_commit()
         `);
         let c1aAttempt: unknown;
+        const c1aProviderTraceOffset = providerCallTrace.length;
+        const c1aStubFailureOffset = providerStubFailures.length;
         try {
           c1aAttempt = await holdPaymentAndObserve(
             () =>
@@ -5736,7 +5749,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         >`select last_value::text as last_value,is_called from delivery_test_commit_failure_counter`;
         if (!c1aFailureCount?.is_called) {
           const diagnostic = new Error(
-            `C1a capture stopped before its expected paid-state trigger; POST count=${capturePostCount}; action result=${c1aAttempt instanceof Error ? `${c1aAttempt.name}: ${c1aAttempt.message}` : String(c1aAttempt)}; initial tuple=${JSON.stringify(c1aStartState)}`,
+            `C1a capture stopped before its expected paid-state trigger; POST count=${capturePostCount}; action result=${c1aAttempt instanceof Error ? `${c1aAttempt.name}: ${c1aAttempt.message}` : String(c1aAttempt)}; provider requests=${JSON.stringify(providerCallTrace.slice(c1aProviderTraceOffset))}; provider stub failures=${JSON.stringify(providerStubFailures.slice(c1aStubFailureOffset))}; initial tuple=${JSON.stringify(c1aStartState)}`,
           );
           throw new Error(diagnostic.message, {
             cause: c1aAttempt instanceof Error ? c1aAttempt : diagnostic,
