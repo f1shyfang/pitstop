@@ -515,6 +515,34 @@ async function hashInstalledResolutionTrees(
   );
 }
 
+async function assertPinnedPnpmExecutable(
+  pnpmPath: string,
+  toolchainNodeModulesPath: string,
+  expectedSha256: string,
+  expectedVersion: string,
+): Promise<void> {
+  if (!isAbsolute(pnpmPath) || !isAbsolute(toolchainNodeModulesPath))
+    throw new Error("Native toolchain paths must be absolute.");
+  const [realToolchainRoot, realPnpmPath] = await Promise.all([
+    realpath(toolchainNodeModulesPath),
+    realpath(pnpmPath),
+  ]);
+  const pnpmRelativePath = relative(realToolchainRoot, realPnpmPath);
+  if (
+    pnpmRelativePath === "" ||
+    pnpmRelativePath.startsWith("..") ||
+    isAbsolute(pnpmRelativePath)
+  ) throw new Error("Pinned pnpm executable is outside the pinned toolchain tree.");
+  const pnpmBytes = await readFile(pnpmPath);
+  if (
+    createHash("sha256").update(pnpmBytes).digest("hex") !== expectedSha256 ||
+    execFileSync(pnpmPath, ["--version"], {
+      encoding: "utf8",
+      timeout: 5_000,
+    }).trim() !== expectedVersion
+  ) throw new Error("Native pnpm executable does not match the reviewed pin.");
+}
+
 async function verifyNativeSourcePinManifest(): Promise<{
   suiteDeadline: number;
   workDeadline: number;
@@ -553,17 +581,12 @@ async function verifyNativeSourcePinManifest(): Promise<{
   ) throw new Error("Native Node executable hash does not match the reviewed pin.");
   const pnpmPath = nativeConfigValue("PNPM_PATH");
   const toolchainNodeModulesPath = nativeConfigValue("TOOLCHAIN_NODE_MODULES_PATH");
-  if (!isAbsolute(pnpmPath) || !isAbsolute(toolchainNodeModulesPath))
-    throw new Error("Native toolchain paths must be absolute.");
-  const pnpmBytes = await readFile(pnpmPath);
-  if (
-    createHash("sha256").update(pnpmBytes).digest("hex") !==
-      nativeConfigValue("PNPM_SHA256") ||
-    execFileSync(process.execPath, [pnpmPath, "--version"], {
-      encoding: "utf8",
-      timeout: 5_000,
-    }).trim() !== nativeConfigValue("PNPM_VERSION")
-  ) throw new Error("Native pnpm executable does not match the reviewed pin.");
+  await assertPinnedPnpmExecutable(
+    pnpmPath,
+    toolchainNodeModulesPath,
+    nativeConfigValue("PNPM_SHA256"),
+    nativeConfigValue("PNPM_VERSION"),
+  );
   const rootWorkDeadline = Number(nativeConfigValue("ROOT_WORK_DEADLINE_MS"));
   const rootCleanupDeadline = Number(nativeConfigValue("ROOT_CLEANUP_DEADLINE_MS"));
   if (
@@ -580,14 +603,6 @@ async function verifyNativeSourcePinManifest(): Promise<{
     encoding: "utf8",
     timeout: 5_000,
   }).trim();
-  const realToolchainRoot = await realpath(toolchainNodeModulesPath);
-  const realPnpmPath = await realpath(pnpmPath);
-  const pnpmRelativePath = relative(realToolchainRoot, realPnpmPath);
-  if (
-    pnpmRelativePath === "" ||
-    pnpmRelativePath.startsWith("..") ||
-    isAbsolute(pnpmRelativePath)
-  ) throw new Error("Pinned pnpm executable is outside the pinned toolchain tree.");
   const currentHead = execFileSync("git", ["rev-parse", "HEAD"], {
     cwd: root,
     encoding: "utf8",
@@ -836,6 +851,16 @@ describe("Planning native target guard controls", () => {
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
     }
+  });
+
+  it("verifies the installed pinned pnpm executable at the source-pin boundary", async () => {
+    const toolchainNodeModulesPath = "/workspace/slowlane-toolchain/node_modules";
+    await assertPinnedPnpmExecutable(
+      join(toolchainNodeModulesPath, "pnpm/pnpm"),
+      toolchainNodeModulesPath,
+      "5e9119e6f4f18dace3795169e9b3672231ab3662505862dc3026571303a8ef32",
+      "12.14.0",
+    );
   });
 
   it("accepts only the pinned password-free local test database URL", () => {
