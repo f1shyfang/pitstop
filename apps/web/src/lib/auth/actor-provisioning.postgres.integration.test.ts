@@ -97,6 +97,7 @@ type OwnedBackend = { pid: number; backendStart: string; applicationName: string
 type TrackedProvision = {
   promise: ReturnType<typeof provisionActor>;
   settled: boolean;
+  failure?: unknown;
   acknowledgement: Promise<void>;
 };
 type BoundedNativeWork = { promise: Promise<unknown>; settled: boolean };
@@ -126,6 +127,8 @@ let rootWorkDeadline = Number.POSITIVE_INFINITY;
 let nativeWorkDeadline = Number.POSITIVE_INFINITY;
 const outstandingNativeWork = new Set<BoundedNativeWork>();
 let abortNativeWork: (() => Promise<unknown>) | undefined;
+let nativeCleanupDeadline: number | undefined;
+const nativeCleanupFailures: unknown[] = [];
 
 function ensurePreflight(): void {
   if (Date.now() >= preflightDeadline || Date.now() >= rootWorkDeadline)
@@ -134,6 +137,37 @@ function ensurePreflight(): void {
 
 function assertBefore(deadline: number, label: string): void {
   if (Date.now() >= deadline) throw new Error(`HOLD: ${label} exceeded its absolute deadline.`);
+}
+
+function latchNativeCleanupDeadline(rootCleanupDeadline: number, rootExpiry: number): number {
+  nativeCleanupDeadline = selectNativeCleanupDeadline(nativeCleanupDeadline, Date.now(), rootCleanupDeadline, rootExpiry);
+  return nativeCleanupDeadline;
+}
+
+function selectNativeCleanupDeadline(
+  existing: number | undefined,
+  startedAt: number,
+  rootCleanupDeadline: number,
+  rootExpiry: number,
+): number {
+  return existing ?? Math.min(startedAt + 20_000, rootCleanupDeadline, rootExpiry);
+}
+
+function startOwnedClientShutdown(
+  clients: Array<ReturnType<typeof postgres>>,
+  deadline: number,
+  label: string,
+): Promise<PromiseSettledResult<void>[]> {
+  const endings: Promise<void>[] = [];
+  for (const client of clients) {
+    try {
+      assertBefore(deadline, `${label} client.end`);
+      endings.push(client.end({ timeout: 5 }));
+    } catch (error) {
+      nativeCleanupFailures.push(error);
+    }
+  }
+  return Promise.allSettled(endings);
 }
 
 function boundedNativePromise<T>(original: Promise<T>, label: string): Promise<T> {
@@ -148,12 +182,31 @@ function boundedNativePromise<T>(original: Promise<T>, label: string): Promise<T
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      void abortNativeWork?.();
+      try {
+        const cleanup = abortNativeWork?.();
+        if (cleanup) void cleanup.catch((error) => { nativeCleanupFailures.push(error); });
+      } catch (error) {
+        nativeCleanupFailures.push(error);
+      }
       reject(new Error(`HOLD: ${label} reached the absolute native work deadline.`));
     }, remaining);
   });
   return Promise.race([original, deadline]).finally(() => {
     if (timer) clearTimeout(timer);
+  });
+}
+
+function promiseFromStartedResult(result: unknown): Promise<unknown> | null {
+  if (!result || (typeof result !== "object" && typeof result !== "function")) return null;
+  if (result instanceof Promise) {
+    return new Promise((resolvePromise, rejectPromise) => {
+      Promise.prototype.then.call(result, resolvePromise, rejectPromise);
+    });
+  }
+  const then = Reflect.get(result, "then", result);
+  if (typeof then !== "function") return null;
+  return new Promise((resolvePromise, rejectPromise) => {
+    Reflect.apply(then, result, [resolvePromise, rejectPromise]);
   });
 }
 
@@ -163,17 +216,26 @@ function boundedSqlClient<T extends (...args: any[]) => any>(client: T, label: s
     return new Proxy(result as object, {
       get(target, key, receiver) {
         const value = Reflect.get(target, key, receiver);
-        if (key === "then" && typeof value === "function") {
-          return (resolveValue: (value: unknown) => unknown, rejectValue: (reason: unknown) => unknown) => {
-            assertBefore(nativeWorkDeadline, `${label} ${operation} dispatch`);
-            const original = new Promise<unknown>((resolvePromise, rejectPromise) => {
-              Reflect.apply(value, target, [resolvePromise, rejectPromise]);
-            });
-            return boundedNativePromise(original, `${label} ${operation}`).then(resolveValue, rejectValue);
-          };
-        }
         if (typeof value === "function") {
-          return (...args: unknown[]) => wrapResult(Reflect.apply(value, target, args), `${operation}.${String(key)}`);
+          return (...args: unknown[]) => {
+            assertBefore(nativeWorkDeadline, `${label} ${operation}.${String(key)} dispatch`);
+            if (key === "then") {
+              const original = new Promise<unknown>((resolvePromise, rejectPromise) => {
+                Reflect.apply(value, target, [resolvePromise, rejectPromise]);
+              });
+              return boundedNativePromise(original, `${label} ${operation}.then`).then(
+                args[0] as ((value: unknown) => unknown) | undefined,
+                args[1] as ((reason: unknown) => unknown) | undefined,
+              );
+            }
+            const result = Reflect.apply(value, target, args);
+            const started = new Set(["catch", "finally", "execute", "forEach", "handle", "readable", "writable"]);
+            if (started.has(String(key))) {
+              const original = promiseFromStartedResult(result);
+              if (original) return boundedNativePromise(original, `${label} ${operation}.${String(key)}`);
+            }
+            return wrapResult(result, `${operation}.${String(key)}`);
+          };
         }
         return value;
       },
@@ -195,7 +257,12 @@ function boundedSqlClient<T extends (...args: any[]) => any>(client: T, label: s
               ? (transactionClient: unknown) => Reflect.apply(arg, undefined, [boundedSqlClient(transactionClient as T, `${label} transaction`)])
               : arg)
             : args;
-          return wrapResult(Reflect.apply(value, target, callArgs), String(key));
+          const result = Reflect.apply(value, target, callArgs);
+          if (key === "begin") {
+            const original = promiseFromStartedResult(result);
+            if (original) return boundedNativePromise(original, `${label} begin`);
+          }
+          return wrapResult(result, String(key));
         };
       }
       return value;
@@ -227,6 +294,7 @@ function runAs<T>(db: AppDb, session: Session, profile: ClerkProfile | null, tas
 }
 
 function withinDeadline<T>(promise: Promise<T>, deadline: number, label: string): Promise<T> {
+  assertBefore(deadline, `${label} start`);
   const remaining = Math.max(1, deadline - Date.now());
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_resolve, reject) => {
@@ -283,8 +351,8 @@ function assertAuthorityShape(authority: NativeAuthority): void {
     throw new Error("Root authority requires a positive database OID.");
   if (
     authority.identity.dbname !== TARGET_DATABASE ||
-    authority.identity.serverCIDRraw !== "127.0.0.1" ||
-    authority.identity.serverPort !== 55432 ||
+    !isRawIPv4ServerCIDR(authority.identity.serverCIDRraw) ||
+    !Number.isInteger(authority.identity.serverPort) || authority.identity.serverPort < 1 || authority.identity.serverPort > 65535 ||
     authority.identity.serverVersion !== "180006" ||
     authority.identity.currentUser !== "slowlane_test" ||
     authority.identity.sessionUser !== "slowlane_test" ||
@@ -331,6 +399,44 @@ function assertAuthorityShape(authority: NativeAuthority): void {
     throw new Error("Root authority has not granted conditional fixture teardown.");
 }
 
+function isRawIPv4ServerCIDR(value: string): boolean {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/32$/.exec(value);
+  return Boolean(match && match.slice(1).every((octet) => Number(octet) <= 255));
+}
+
+function offlineAuthority(serverCIDRraw: string, serverPort: number): NativeAuthority {
+  return {
+    version: 1,
+    reviewHead: "a".repeat(40),
+    fixtureSha256: "b".repeat(64),
+    issuedAt: "2026-10-28T07:00:00.000Z",
+    workDeadline: "2026-10-28T07:02:00.000Z",
+    cleanupDeadline: "2026-10-28T07:02:20.000Z",
+    expiresAt: "2026-10-28T07:03:00.000Z",
+    conditionalSuccessTeardown: true,
+    pins: {
+      repositorySha256: "c".repeat(64),
+      dependencyRoots: [{ path: "/tmp/fixture-dependencies", sha256: "d".repeat(64), files: 1 }],
+      tools: {
+        node: { path: "/tmp/node", realPath: "/tmp/node", sha256: "e".repeat(64), version: "v24.22.1" },
+        pnpm: { path: "/tmp/pnpm", realPath: "/tmp/pnpm", sha256: "f".repeat(64), version: "12.14.0" },
+      },
+    },
+    identity: {
+      dbname: TARGET_DATABASE,
+      positiveOid: 12345,
+      serverCIDRraw,
+      serverPort,
+      serverVersion: "180006",
+      postmaster: "2026-10-28 07:29:37.219887+00",
+      currentUser: "slowlane_test",
+      sessionUser: "slowlane_test",
+      owner: "slowlane_test",
+      migrationSha256: CANONICAL_MIGRATION_SHA256,
+    },
+  };
+}
+
 const pure = describe("actor provisioning fixture authority guards", () => {
   it("accepts only the exact literal local target and rejects credential or query overrides", () => {
     expect(parseTargetUrl(`postgres://slowlane_test@127.0.0.1:55432/${TARGET_DATABASE}`).pathname)
@@ -355,6 +461,10 @@ const pure = describe("actor provisioning fixture authority guards", () => {
   it("keeps client endpoint and attested PostgreSQL server address as separate authority fields", () => {
     const clientEndpoint = parseTargetUrl(`postgres://slowlane_test@127.0.0.1:55432/${TARGET_DATABASE}`);
     expect(clientEndpoint.hostname).toBe("127.0.0.1");
+    const authority = offlineAuthority("172.17.0.2/32", 5432);
+    expect(() => assertAuthorityShape(authority)).not.toThrow();
+    authority.identity.serverCIDRraw = "10.24.8.9/32";
+    expect(() => assertAuthorityShape(authority)).not.toThrow();
     expect(() => assertServerIdentity("172.17.0.2/32", 5432, { serverCIDRraw: "172.17.0.3/32", serverPort: 5432 })).toThrow();
     expect(() => assertServerIdentity("172.17.0.2/32", 5432, { serverCIDRraw: "172.17.0.2/32", serverPort: 55432 })).toThrow();
     expect(() => assertServerIdentity("172.17.0.2/32", 5432, { serverCIDRraw: "172.17.0.2/32", serverPort: 5432 })).not.toThrow();
@@ -375,32 +485,57 @@ const pure = describe("actor provisioning fixture authority guards", () => {
   });
 
   it("detects any changed field or identity claim in complete legacy row images", () => {
-    const before = [{ id: LEGACY_ONE, email: "legacy-contact@example.test", created_at: "old", updated_at: "old" }];
-    expect(legacyRowsUnchanged(before, [{ ...before[0], clerk_user_id: null }])).toBe(true);
+    const before = [{
+      id: LEGACY_ONE,
+      email: "legacy-contact@example.test",
+      created_at: new Date("2020-01-02T03:04:05Z"),
+      updated_at: new Date("2020-01-02T03:04:05Z"),
+      clerk_user_id: null,
+      display_name: null,
+      image_url: null,
+      profile_synced_at: null,
+    }];
+    const separatelyReadRow = {
+      ...before[0],
+      created_at: new Date(before[0].created_at.getTime()),
+      updated_at: new Date(before[0].updated_at.getTime()),
+    };
+    expect(legacyRowsUnchanged(before, [separatelyReadRow])).toBe(true);
     expect(legacyRowsUnchanged(before, [{ ...before[0], clerk_user_id: "claimed" }])).toBe(false);
     expect(legacyRowsUnchanged(before, [{ ...before[0], email: "changed@example.test" }])).toBe(false);
+    expect(legacyRowsUnchanged(before, [{ ...separatelyReadRow, updated_at: new Date("2020-01-02T03:04:06Z") }])).toBe(false);
     expect(legacyRowsUnchanged(before, [])).toBe(false);
   });
 
   it("blocks lazy query dispatch after the absolute deadline and bounds unresolved cleanup work", async () => {
     const priorDeadline = nativeWorkDeadline;
-    let dispatched = false;
+    const rawClient = postgres(`postgres://slowlane_test@127.0.0.1:55432/${TARGET_DATABASE}`, {
+      max: 1, prepare: false, ssl: false, connect_timeout: 1,
+    });
     try {
-      const client = boundedSqlClient(() => ({
-        then(resolve: (value: string) => void) {
-          dispatched = true;
-          resolve("dispatched");
-        },
-      }), "offline control");
-      const lazyQuery = client();
+      const client = boundedSqlClient(rawClient, "offline control");
+      const lazyQuery = client`select 1`;
       nativeWorkDeadline = Date.now() - 1;
       await expect(Promise.resolve(lazyQuery)).rejects.toThrow(/absolute deadline/);
-      expect(dispatched).toBe(false);
+      expect(() => lazyQuery.catch(() => {})).toThrow(/absolute deadline/);
+      expect(() => lazyQuery.finally(() => {})).toThrow(/absolute deadline/);
+      expect(() => lazyQuery.execute()).toThrow(/absolute deadline/);
+      expect(() => lazyQuery.forEach(() => {})).toThrow(/absolute deadline/);
+      expect((lazyQuery as unknown as { executed: boolean }).executed).toBe(false);
       await expect(withinDeadline(new Promise<never>(() => {}), Date.now() + 5, "offline drain"))
         .rejects.toThrow(/absolute deadline/);
     } finally {
       nativeWorkDeadline = priorDeadline;
+      await rawClient.end({ timeout: 1 });
     }
+  });
+
+  it("latches one cleanup deadline and respects root cleanup and expiry bounds", () => {
+    const first = selectNativeCleanupDeadline(undefined, 1000, 25_000, 30_000);
+    expect(first).toBe(21_000);
+    expect(selectNativeCleanupDeadline(first, 10_000, 50_000, 60_000)).toBe(first);
+    expect(selectNativeCleanupDeadline(undefined, 1000, 8_000, 30_000)).toBe(8_000);
+    expect(selectNativeCleanupDeadline(undefined, 1000, 30_000, 7_000)).toBe(7_000);
   });
 });
 
@@ -430,12 +565,20 @@ function legacyRowsUnchanged(
   after: Array<Record<string, unknown> & { clerk_user_id?: string | null }>,
 ): boolean {
   if (before.length !== after.length) return false;
-  return before.every((row, index) => {
-    const observed = after[index];
-    return observed?.clerk_user_id === null &&
-      Object.keys(row).every((key) => observed[key] === row[key]) &&
-      Object.keys(observed).filter((key) => key !== "clerk_user_id").length === Object.keys(row).length;
-  });
+  return before.every((row, index) => after[index]?.clerk_user_id === null && structurallyEqual(row, after[index]));
+}
+
+function structurallyEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (left instanceof Date || right instanceof Date)
+    return left instanceof Date && right instanceof Date && left.getTime() === right.getTime();
+  if (Array.isArray(left) || Array.isArray(right))
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((value, index) => structurallyEqual(value, right[index]));
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  const leftKeys = Object.keys(left).sort();
+  const rightKeys = Object.keys(right).sort();
+  return structurallyEqual(leftKeys, rightKeys) && leftKeys.every((key) =>
+    structurallyEqual((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
 }
 
 type NetworkGuards = { restore(): void };
@@ -604,7 +747,7 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
       };
       tracked.acknowledgement = promise.then(
         () => { tracked.settled = true; },
-        () => { tracked.settled = true; },
+        (error: unknown) => { tracked.settled = true; tracked.failure = error; },
       );
       return tracked;
     }
@@ -828,20 +971,24 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
     });
 
     afterAll(async () => {
-      const cleanupDeadline = envAuthority.kind === "ready"
-        ? Math.min(Date.parse(envAuthority.authority.cleanupDeadline), Date.now() + 20_000)
+      const rootCleanupDeadline = envAuthority.kind === "ready"
+        ? Date.parse(envAuthority.authority.cleanupDeadline)
         : Date.now() + 20_000;
-      nativeWorkDeadline = cleanupDeadline;
+      const rootExpiry = envAuthority.kind === "ready"
+        ? Date.parse(envAuthority.authority.expiresAt)
+        : rootCleanupDeadline;
+      const cleanupDeadline = latchNativeCleanupDeadline(rootCleanupDeadline, rootExpiry);
+      nativeWorkDeadline = Date.now();
       try {
         const clients = [clientOne, clientTwo, admin].filter(
           (client): client is ReturnType<typeof postgres> => client !== undefined,
         );
-        const closing = abortAcknowledgement ?? Promise.allSettled(clients.map((client) => client.end({ timeout: 5 })));
+        const closing = abortAcknowledgement ?? startOwnedClientShutdown(clients, cleanupDeadline, "afterAll");
         const acknowledgements = await withinDeadline(closing, cleanupDeadline, "connection shutdown");
         const originalWork = Promise.allSettled([...outstandingNativeWork].map(({ promise }) => promise));
         const drained = await withinDeadline(originalWork, cleanupDeadline, "original query and application promises drain");
         if (Date.now() >= cleanupDeadline || acknowledgements.some((result) => result.status === "rejected") ||
-          drained.some((result) => result.status === "rejected"))
+          drained.some((result) => result.status === "rejected") || nativeCleanupFailures.length > 0)
           throw new Error("Identity fixture connection cleanup did not finish within its shared bound.");
       } finally {
         guards?.restore();
@@ -854,14 +1001,15 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
       // The fresh target is retained for the independent root receipt; no broad teardown runs here.
     }, 20_000);
 
-    abortNativeWork = async () => {
+    abortNativeWork = () => {
       nativeSuiteAborted = true;
       if (abortAcknowledgement) return abortAcknowledgement;
+      const cleanupDeadline = latchNativeCleanupDeadline(Date.parse(authority.cleanupDeadline), Date.parse(authority.expiresAt));
       const clients = [clientOne, clientTwo, admin].filter(
         (client): client is ReturnType<typeof postgres> => client !== undefined,
       );
-      const shutdown = Promise.allSettled(clients.map((client) => client.end({ timeout: 5 })));
-      abortAcknowledgement = withinDeadline(shutdown, Math.min(Date.now() + 20_000, Date.parse(authority.cleanupDeadline)), "deadline-triggered owned connection shutdown");
+      const shutdown = startOwnedClientShutdown(clients, cleanupDeadline, "deadline-triggered shutdown");
+      abortAcknowledgement = withinDeadline(shutdown, cleanupDeadline, "deadline-triggered owned connection shutdown");
       return abortAcknowledgement;
     };
 
@@ -926,8 +1074,10 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
       expect(await getAdmin()`select clerk_user_id,email from users where clerk_user_id in (${SUBJECT_A},${SUBJECT_B}) order by clerk_user_id`)
         .toEqual([{ clerk_user_id: SUBJECT_A, email: "legacy-contact@example.test" }, { clerk_user_id: SUBJECT_B, email: "legacy-contact@example.test" }]);
       const collisionRows = await getAdmin()`select id,email,clerk_user_id from users where email='legacy-contact@example.test' order by id`;
-      expect(collisionRows).toHaveLength(3);
-      expect(new Set(collisionRows.map(({ id }) => id)).size).toBe(3);
+      expect(collisionRows).toHaveLength(4);
+      expect(new Set(collisionRows.map(({ id }) => id)).size).toBe(4);
+      expect(collisionRows.map(({ id }) => id)).toContain(LEGACY_ONE);
+      expect(collisionRows.map(({ id }) => id)).toContain(LEGACY_TWO);
       expect(new Set(collisionRows.map(({ clerk_user_id }) => clerk_user_id).filter(Boolean))).toEqual(new Set([SUBJECT_A, SUBJECT_B]));
       const retainedWorkspace = "60000000-0000-4000-8000-000000000001";
       await getAdmin().begin(async (tx) => {
@@ -1088,19 +1238,26 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
           .toEqual([{ id: results[0].userId, clerk_user_id: subject }]);
         gateSucceeded = true;
       } finally {
-        const gateCleanupDeadline = Math.min(Date.parse(authority.cleanupDeadline), Date.now() + 20_000);
+        const gateCleanupDeadline = latchNativeCleanupDeadline(Date.parse(authority.cleanupDeadline), Date.parse(authority.expiresAt));
         nativeWorkDeadline = gateCleanupDeadline;
         let releaseFailure: unknown;
         if (gateAcquired && !released) {
           try {
+            assertBefore(gateCleanupDeadline, "owned advisory gate release");
             await getAdmin()`select pg_advisory_unlock(${gateKey[0]},${gateKey[1]})`;
           } catch (error) {
             releaseFailure = error;
           }
         }
         const cancellations = await withinDeadline(Promise.allSettled([
-          firstProvision && !firstProvision.settled ? cancelOwnedProvision(firstOwned) : Promise.resolve(false),
-          secondProvision && !secondProvision.settled ? cancelOwnedProvision(secondOwned) : Promise.resolve(false),
+          (async () => {
+            assertBefore(gateCleanupDeadline, "first exact owned-query cancellation");
+            return firstProvision && !firstProvision.settled ? cancelOwnedProvision(firstOwned) : false;
+          })(),
+          (async () => {
+            assertBefore(gateCleanupDeadline, "second exact owned-query cancellation");
+            return secondProvision && !secondProvision.settled ? cancelOwnedProvision(secondOwned) : false;
+          })(),
         ]), gateCleanupDeadline, "owned PostgreSQL query cancellation");
         await withinDeadline(Promise.all([
           firstProvision?.acknowledgement ?? Promise.resolve(),
@@ -1108,11 +1265,15 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
         ]), gateCleanupDeadline, "original provisioning promise acknowledgement");
         workAcknowledged = (!firstProvision || firstProvision.settled) && (!secondProvision || secondProvision.settled);
         if (!workAcknowledged) throw new Error("Owned provisioning query did not acknowledge completion.");
+        if (firstProvision?.failure !== undefined || secondProvision?.failure !== undefined)
+          throw new Error("Original provisioning promise rejection was observed; fixture state is preserved.");
         if (releaseFailure) throw new Error("Owned advisory gate release failed; fixture state is preserved.");
         if (cancellations.some((result) => result.status === "rejected"))
           throw new Error("Exact owned-query cancellation could not be acknowledged; fixture state is preserved.");
         if (gateSucceeded && workAcknowledged && Date.now() < Date.parse(authority.cleanupDeadline)) {
+          assertBefore(gateCleanupDeadline, "successful fixture trigger teardown");
           await getAdmin().unsafe("drop trigger if exists identity_actor_fixture_gate_after_insert on public.users");
+          assertBefore(gateCleanupDeadline, "successful fixture function teardown");
           await getAdmin().unsafe("drop function if exists public.identity_actor_fixture_gate()");
         }
       }
