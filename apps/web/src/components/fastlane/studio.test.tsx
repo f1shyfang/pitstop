@@ -126,7 +126,7 @@ const creative = {
   title: "Saved draft",
   formatKey: "slideshow",
   modeKey: "slideshow",
-  version: 3,
+  version: 1,
   createdAt: "2026-10-29T00:00:00.000Z",
 };
 
@@ -147,6 +147,7 @@ describe("Studio script revision editor", () => {
       generation: 1,
     };
     let variantRead = 0;
+    let detailVersion = 2;
     request.mockImplementation((path: string, init?: RequestInit) => {
       if (path.includes("/creative/creatives?") && !init?.method) {
         return Promise.resolve({ creatives: [creative], nextCursor: null });
@@ -158,7 +159,9 @@ describe("Studio script revision editor", () => {
         return Promise.resolve({ sets: [] });
       }
       if (path.endsWith("/creative/creatives/creative-1")) {
-        return Promise.resolve({ creative });
+        return Promise.resolve({
+          creative: { ...creative, version: detailVersion },
+        });
       }
       if (path.endsWith("/creative/creatives/creative-1/variants")) {
         const text =
@@ -191,6 +194,7 @@ describe("Studio script revision editor", () => {
         path.endsWith("/creative/creatives/creative-1/scripts") &&
         init?.method === "POST"
       ) {
+        detailVersion = 3;
         return Promise.resolve({ script: { body: "saved" } });
       }
       throw new Error(`Unexpected Studio request: ${path}`);
@@ -198,7 +202,11 @@ describe("Studio script revision editor", () => {
   });
 
   it("ignores delayed hydration for the same variant while its editor is dirty", () => {
-    const currentDraft = { variantId: "variant-1", dirty: true };
+    const currentDraft = {
+      variantId: "variant-1",
+      dirty: true,
+      expectedCreativeVersion: 1,
+    };
     const delayedRead = synchronizeStudioScriptDraft(currentDraft, {
       id: "variant-1",
       script: { body: { text: initialScriptText } },
@@ -211,7 +219,11 @@ describe("Studio script revision editor", () => {
 
     expect(
       synchronizeStudioScriptDraft(
-        { variantId: "variant-1", dirty: false },
+        {
+          variantId: "variant-1",
+          dirty: false,
+          expectedCreativeVersion: null,
+        },
         {
           id: "variant-1",
           script: { body: { text: reloadedScriptText } },
@@ -225,7 +237,11 @@ describe("Studio script revision editor", () => {
         script: { body: { text: "Other variant script" } },
       }),
     ).toEqual({
-      draft: { variantId: "variant-2", dirty: false },
+      draft: {
+        variantId: "variant-2",
+        dirty: false,
+        expectedCreativeVersion: null,
+      },
       scriptText: "Other variant script",
       variantChanged: true,
     });
@@ -264,7 +280,7 @@ describe("Studio script revision editor", () => {
         expect.objectContaining({
           method: "POST",
           body: JSON.stringify({
-            expectedCreativeVersion: creative.version,
+            expectedCreativeVersion: 2,
             body: revisedScriptText,
             language: "en",
           }),
