@@ -1918,7 +1918,7 @@ describe.skipIf(!nativeAuthorizationPresent)(
               observerClient,
               applicationName,
               "FROM identity_workspaces",
-              blockerIdentity,
+              removalWaiter,
               removalWaiter.pid,
             );
             if (workerWaiter) break;
