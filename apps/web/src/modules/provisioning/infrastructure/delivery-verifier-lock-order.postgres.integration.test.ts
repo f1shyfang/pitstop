@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import net from "node:net";
@@ -92,7 +93,7 @@ function requireSupplierLookupJob(
 
 async function resolveLoadedSourceClosure(gitRoot: string): Promise<{
   files: Array<{ path: string; sha256: string }>;
-  packages: string[];
+  packages: Array<{ name: string; resolvedFile: string }>;
 }> {
   const appRoot = resolve(gitRoot, "apps/web");
   const configPath = resolve(appRoot, "tsconfig.json");
@@ -118,7 +119,7 @@ async function resolveLoadedSourceClosure(gitRoot: string): Promise<{
     resolve(gitRoot, "apps/web/src"),
     resolve(gitRoot, "packages"),
   ];
-  const externalPackages = new Set<string>();
+  const externalPackages = new Map<string, { name: string; resolvedFile: string }>();
   const addSpecifier = (specifier: string, containingFile: string) => {
     const internalAlias =
       specifier.startsWith("@/") || specifier.startsWith("@repo/");
@@ -130,7 +131,17 @@ async function resolveLoadedSourceClosure(gitRoot: string): Promise<{
         : segments[0];
       if (!packageName)
         throw new Error(`Unable to classify external import: ${specifier}`);
-      externalPackages.add(packageName);
+      let resolvedFile: string;
+      try {
+        resolvedFile = createRequire(containingFile).resolve(specifier);
+      } catch {
+        throw new Error(`Unable to resolve external import in source closure: ${specifier}`);
+      }
+      const physicalFile = realpathSync(resolvedFile);
+      externalPackages.set(`${packageName}\0${physicalFile}`, {
+        name: packageName,
+        resolvedFile: physicalFile,
+      });
       return;
     }
     const result = ts.resolveModuleName(
@@ -203,7 +214,12 @@ async function resolveLoadedSourceClosure(gitRoot: string): Promise<{
       sha256: createHash("sha256").update(bytes).digest("hex"),
     });
   }
-  return { files: closure, packages: [...externalPackages].sort() };
+  return {
+    files: closure,
+    packages: [...externalPackages.values()].sort((left, right) =>
+      `${left.name}\0${left.resolvedFile}`.localeCompare(`${right.name}\0${right.resolvedFile}`),
+    ),
+  };
 }
 
 function guardLazyResult<T>(
@@ -580,6 +596,26 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       }
     }
 
+    async function awaitSignalOrTaskFailure(
+      signal: Promise<void>,
+      task: Promise<unknown>,
+      label: string,
+    ): Promise<void> {
+      const outcome = await awaitWork(
+        Promise.race([
+          signal.then(() => ({ ready: true as const })),
+          task.then(
+            () => ({ settled: true as const }),
+            (error: unknown) => ({ error }),
+          ),
+        ]),
+        label,
+      );
+      if ("error" in outcome) throw outcome.error;
+      if ("settled" in outcome)
+        throw new Error(`${label} task settled before readiness signal`);
+    }
+
     function latchHold(reason: string): void {
       holdLatched = true;
       testFailed = true;
@@ -743,6 +779,57 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         applicationName: row.application_name,
       });
       return pid;
+    }
+
+    async function assertRegisteredSession(pid: number): Promise<void> {
+      const expected = ownedSessions.get(Number(pid));
+      if (!expected || !authority || !observer)
+        throw new Error("Observed PostgreSQL backend was not pre-registered");
+      const [actual] = await observer<
+        {
+          pid: number;
+          backend_start: string;
+          application_name: string;
+          database_name: string;
+          database_oid: string;
+          database_owner: string;
+          session_user: string;
+          current_user: string;
+          server_cidr: string | null;
+          server_port: number;
+          postmaster_start: string;
+        }[]
+      >`
+        select a.pid,a.backend_start::text as backend_start,a.application_name,
+          d.datname as database_name,d.oid::text as database_oid,
+          pg_get_userbyid(d.datdba) as database_owner,a.usename as session_user,
+          current_user,inet_server_addr()::cidr::text as server_cidr,
+          inet_server_port() as server_port,
+          pg_postmaster_start_time()::text as postmaster_start
+        from pg_stat_activity a join pg_database d on d.oid=a.datid
+        where a.pid=${pid}
+      `;
+      if (
+        Number(actual?.pid) !== Number(pid) ||
+        actual.backend_start !== expected.backendStart ||
+        actual.application_name !== expected.applicationName ||
+        actual.database_name !== expected.databaseName ||
+        actual.database_oid !== expected.databaseOid ||
+        actual.database_name !== TARGET ||
+        actual.database_owner !== expected.databaseOwner ||
+        actual.database_owner !== "slowlane_test" ||
+        actual.session_user !== expected.sessionUser ||
+        actual.session_user !== authority.sessionUser ||
+        actual.current_user !== expected.currentUser ||
+        actual.current_user !== authority.currentUser ||
+        actual.server_cidr !== expected.serverCidr ||
+        actual.server_cidr !== authority.serverCidr ||
+        actual.server_port !== expected.serverPort ||
+        actual.server_port !== authority.serverPort ||
+        actual.postmaster_start !== expected.postmasterStart ||
+        actual.postmaster_start !== authority.postmasterStart
+      )
+        throw new Error("Observed PostgreSQL backend identity changed after registration");
     }
 
     async function prewarmOwnedSessions(
@@ -1072,18 +1159,19 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         );
         const nodeBytes = await readFile(process.execPath);
         const loadedClosure = await resolveLoadedSourceClosure(gitRoot);
-        const installedVersions = new Map<string, string>();
-        const packageQueue = [
-          ...new Set([
-            ...loadedClosure.packages,
-            "postgres",
-            "drizzle-orm",
-            "vitest",
-            "typescript",
-          ]),
-        ];
-        const locatePackage = async (packageName: string, importer: string) => {
-          const resolved = createRequire(importer).resolve(packageName);
+        const installedPackages = new Map<
+          string,
+          { name: string; version: string; manifestPath: string }
+        >();
+        const packageQueue = [...loadedClosure.packages];
+        for (const name of ["postgres", "drizzle-orm", "vitest", "typescript"]) {
+          packageQueue.push({
+            name,
+            resolvedFile: createRequire(import.meta.url).resolve(name),
+          });
+        }
+        const locatePackage = async (packageName: string, resolvedFile: string) => {
+          const resolved = realpathSync(resolvedFile);
           let directory = dirname(resolved);
           while (directory !== dirname(directory)) {
             try {
@@ -1106,13 +1194,18 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           );
         };
         while (packageQueue.length) {
-          const packageName = packageQueue.shift();
-          if (!packageName || installedVersions.has(packageName)) continue;
-          const { manifestPath, manifest } = await locatePackage(
-            packageName,
-            import.meta.url,
-          );
-          installedVersions.set(packageName, manifest.version!);
+          const item = packageQueue.shift();
+          if (!item) continue;
+          const { name: packageName, resolvedFile } = item;
+          const { manifestPath, manifest } = await locatePackage(packageName, resolvedFile);
+          if (installedPackages.has(manifestPath)) continue;
+          if (!manifest.version)
+            throw new Error(`Installed package has no version: ${packageName}`);
+          installedPackages.set(manifestPath, {
+            name: packageName,
+            version: manifest.version,
+            manifestPath,
+          });
           const packageManifest = JSON.parse(
             await readFile(manifestPath, "utf8"),
           ) as {
@@ -1121,26 +1214,32 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             peerDependencies?: Record<string, string>;
             peerDependenciesMeta?: Record<string, { optional?: boolean }>;
           };
-          for (const dependency of Object.keys(
-            packageManifest.dependencies ?? {},
-          ))
-            packageQueue.push(dependency);
+          const queueDependency = (dependency: string, required: boolean) => {
+            try {
+              packageQueue.push({
+                name: dependency,
+                resolvedFile: createRequire(manifestPath).resolve(dependency),
+              });
+            } catch {
+              if (required)
+                throw new Error(
+                  `Required transitive package cannot be resolved: ${packageName} -> ${dependency}`,
+                );
+            }
+          };
+          for (const dependency of Object.keys(packageManifest.dependencies ?? {}))
+            queueDependency(dependency, true);
           for (const dependency of Object.keys(
             packageManifest.optionalDependencies ?? {},
-          )) {
-            try {
-              await locatePackage(dependency, manifestPath);
-              packageQueue.push(dependency);
-            } catch {
-              /* An absent optional package is not loaded by this installation. */
-            }
-          }
+          )) queueDependency(dependency, false);
           for (const dependency of Object.keys(
             packageManifest.peerDependencies ?? {},
           )) {
             try {
-              await locatePackage(dependency, manifestPath);
-              packageQueue.push(dependency);
+              packageQueue.push({
+                name: dependency,
+                resolvedFile: createRequire(manifestPath).resolve(dependency),
+              });
             } catch {
               if (!packageManifest.peerDependenciesMeta?.[dependency]?.optional)
                 throw new Error(
@@ -1155,11 +1254,19 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           ["vitest", "4.1.12"],
           ["typescript", "5.9.3"],
         ] as const;
-        for (const [packageName, expected] of versionPins)
-          if (installedVersions.get(packageName) !== expected)
+        for (const [packageName, expected] of versionPins) {
+          const resolvedPackage = await locatePackage(
+            packageName,
+            createRequire(import.meta.url).resolve(packageName),
+          );
+          if (
+            installedPackages.get(resolvedPackage.manifestPath)?.version !==
+            expected
+          )
             throw new Error(
               `Installed package version pin mismatch: ${packageName}`,
             );
+        }
         const pnpmVersion = execFileSync(
           "/workspace/slowlane-toolchain/node_modules/.bin/pnpm",
           ["--version"],
@@ -1170,10 +1277,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const closureParts = loadedClosure.files.map(
           ({ path, sha256 }) => `${path}\0${sha256}\n`,
         );
-        for (const [packageName, version] of [...installedVersions].sort(
-          ([left], [right]) => left.localeCompare(right),
+        for (const item of [...installedPackages.values()].sort((left, right) =>
+          `${left.name}\0${left.manifestPath}`.localeCompare(`${right.name}\0${right.manifestPath}`),
         ))
-          closureParts.push(`package:${packageName}\0${version}\n`);
+          closureParts.push(
+            `package:${item.name}\0${relative(gitRoot, item.manifestPath).split(sep).join("/")}\0${item.version}\n`,
+          );
         const closureHash = createHash("sha256")
           .update(closureParts.join(""))
           .digest("hex");
@@ -1788,7 +1897,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         signalWitnessRows();
         await witnessRowsGate;
       });
-        await awaitWork(witnessRowsReached, "witnessRowsReached barrier");
+      ownedTasks.push(witnessRowsHolder);
+      await awaitSignalOrTaskFailure(
+        witnessRowsReached,
+        witnessRowsHolder,
+        "witnessRowsReached barrier",
+      );
       let releaseWitnessUnit!: () => void;
       let signalWitnessUnit!: () => void;
       const witnessUnitGate = new Promise<void>((resolve) => {
@@ -1798,15 +1912,23 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const witnessUnitReached = new Promise<void>((resolve) => {
         signalWitnessUnit = resolve;
       });
+      let witnessUnitHolderPid = 0;
       const witnessUnitHolder = barrierDb.begin(async (tx) => {
-        await tx`
-          select id from provisioning_units where id=${fallbackUnit.id}::uuid
+        const [unit] = await tx<{ id: string; pid: number }[]>`
+          select id,pg_backend_pid() as pid from provisioning_units where id=${fallbackUnit.id}::uuid
           for update
         `;
+        witnessUnitHolderPid = Number(unit?.pid);
+        if (!unit) throw new Error("Witness Unit holder missed its exact Unit");
         signalWitnessUnit();
         await witnessUnitGate;
       });
-        await awaitWork(witnessUnitReached, "witnessUnitReached barrier");
+      ownedTasks.push(witnessUnitHolder);
+      await awaitSignalOrTaskFailure(
+        witnessUnitReached,
+        witnessUnitHolder,
+        "witnessUnitReached barrier",
+      );
       const witnessLockVerifier = applicationDb
         .getDb()
         .transaction((tx) => verifyProvisioningDeliveryOnAppTx(tx, input))
@@ -1814,19 +1936,23 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           (result) => ({ result }),
           (error: unknown) => ({ error }),
         );
+      ownedTasks.push(witnessLockVerifier);
       let verifierAtUnitWithWitnessesHeld = false;
         const witnessUnitWaitDeadline = workPollDeadline(3_000);
       try {
           while (performance.now() < witnessUnitWaitDeadline) {
           const [activity] = await observerDb<
-            { query: string; blockers: number[] }[]
+            { pid: number; query: string; blockers: number[] }[]
           >`
-            select query,pg_blocking_pids(pid) as blockers
+            select pid,query,pg_blocking_pids(pid) as blockers
             from pg_stat_activity where application_name=${appName}
               and wait_event_type='Lock' and query ilike '%provisioning_units%'
             order by query_start desc limit 1
           `;
           if (activity?.query.includes("provisioning_units")) {
+            await assertRegisteredSession(activity.pid);
+            expect(activity.blockers).toContain(witnessUnitHolderPid);
+            await assertRegisteredSession(witnessUnitHolderPid);
             verifierAtUnitWithWitnessesHeld = true;
             expect(activity.blockers.length).toBeGreaterThan(0);
             break;
@@ -1836,15 +1962,17 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         expect(verifierAtUnitWithWitnessesHeld).toBe(true);
       } finally {
         releaseWitnessUnit();
-        await witnessUnitHolder;
+        barrierReleases.delete(releaseWitnessUnit);
+        await awaitWork(witnessUnitHolder, "witness Unit holder settlement");
       }
       try {
-        expect(await witnessLockVerifier).toMatchObject({
+        expect(await awaitWork(witnessLockVerifier, "witness verifier completion")).toMatchObject({
           result: { verified: true, supplierEvidenceId: eventId },
         });
       } finally {
         releaseWitnessRows();
-        await witnessRowsHolder;
+        barrierReleases.delete(releaseWitnessRows);
+        await awaitWork(witnessRowsHolder, "witness rows holder settlement");
         await observerDb`
           delete from provisioning_reservations where id=${fallbackReservation.id}::uuid
         `;
@@ -1870,6 +1998,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const gate = new Promise<void>((resolve) => {
           release = resolve;
         });
+        barrierReleases.add(release);
         const holder = barrierDb.begin(async (tx) => {
           const [locked] = await tx<{ pid: number }[]>`
             select pg_backend_pid() as pid from billing_purchase_payments
@@ -1879,16 +2008,26 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           signalReady();
           await gate;
         });
-        await ready;
-        const pending = work().then(
-          (value) => ({ value }),
-          (error: unknown) => ({ error }),
-        );
+        ownedTasks.push(holder);
+        let pending:
+          | Promise<{ value: T } | { error: unknown }>
+          | undefined;
         let observed:
           | { pid: number; query: string; blockers: number[] }
           | undefined;
-          const deadline = workPollDeadline(2_500);
+        let deadline = 0;
         try {
+          deadline = workPollDeadline(2_500);
+          await awaitSignalOrTaskFailure(
+            ready,
+            holder,
+            "payment row lock readiness",
+          );
+          pending = work().then(
+            (value) => ({ value }),
+            (error: unknown) => ({ error }),
+          );
+          ownedTasks.push(pending);
           while (performance.now() < deadline) {
             const [activity] = await observerDb<
               { pid: number; query: string; blockers: number[] }[]
@@ -1901,6 +2040,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               order by query_start desc limit 1
             `;
             if (activity?.query.includes(sqlFragment)) {
+              await assertRegisteredSession(activity.pid);
               observed = activity;
               break;
             }
@@ -1908,14 +2048,18 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           }
           expect(observed).toBeDefined();
           expect(observed?.blockers).toContain(holderPid);
+          await assertRegisteredSession(holderPid);
           expect(observed?.query).not.toMatch(
             /provisioning_orders|provisioning_operations|provisioning_units/i,
           );
         } finally {
           release();
-          await holder;
+          barrierReleases.delete(release);
+          await awaitWork(holder, "payment holder settlement");
         }
-        const result = await pending;
+        if (!pending)
+          throw new Error("Payment work was not started after row lock readiness");
+        const result = await awaitWork(pending, "payment operation completion");
         if ("error" in result) {
           if (allowExpectedError) return result.error as T;
           throw result.error;
@@ -1951,7 +2095,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         signalForeignPayment();
         await foreignPaymentGate;
       });
-        await awaitWork(foreignPaymentReached, "foreignPaymentReached barrier");
+      ownedTasks.push(foreignPaymentHolder);
+      await awaitSignalOrTaskFailure(
+        foreignPaymentReached,
+        foreignPaymentHolder,
+        "foreignPaymentReached barrier",
+      );
       const foreignPaymentLookup = applicationDb
         .getDb()
         .transaction((tx) =>
@@ -1964,6 +2113,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           () => ({ rejected: false }),
           () => ({ rejected: true }),
         );
+      ownedTasks.push(foreignPaymentLookup);
       let foreignTupleBlocked = false;
         const foreignTupleDeadline = workPollDeadline(1_000);
       try {
@@ -1976,16 +2126,21 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               and ${foreignPaymentPid}=any(pg_blocking_pids(waiting.pid))
           `;
           if (activity) {
+            await assertRegisteredSession(activity.pid);
             foreignTupleBlocked = true;
             break;
           }
           await new Promise((resolve) => setTimeout(resolve, 10));
         }
-        expect(await foreignPaymentLookup).toEqual({ rejected: true });
+        expect(
+          await awaitWork(foreignPaymentLookup, "foreign Payment lookup completion"),
+        ).toEqual({ rejected: true });
         expect(foreignTupleBlocked).toBe(false);
       } finally {
         releaseForeignPayment();
-        await foreignPaymentHolder;
+        barrierReleases.delete(releaseForeignPayment);
+        await awaitWork(foreignPaymentHolder, "foreign Payment holder settlement");
+        await awaitWork(foreignPaymentLookup, "foreign Payment lookup settlement");
       }
 
       await observerDb`
@@ -2016,15 +2171,19 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         releaseUnit = resolve;
       });
         barrierReleases.add(releaseUnit);
+      let unitHolderPid = 0;
       const unitHolder = barrierDb.begin(async (tx) => {
-        await tx`
-          select id from provisioning_units
+        const [unit] = await tx<{ id: string; pid: number }[]>`
+          select id,pg_backend_pid() as pid from provisioning_units
           where origin_order_id=${orderId}::uuid for update
         `;
+        unitHolderPid = Number(unit?.pid);
+        if (!unit) throw new Error("Expiry Unit holder missed its exact Unit");
         signalUnitReady();
         await unitGate;
       });
-        await awaitWork(unitReady, "unitReady barrier");
+      ownedTasks.push(unitHolder);
+      await awaitSignalOrTaskFailure(unitReady, unitHolder, "unitReady barrier");
       const expiresDuringWait = applicationDb
         .getDb()
         .transaction((tx) => verifyProvisioningDeliveryOnAppTx(tx, input))
@@ -2032,20 +2191,24 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           () => ({ accepted: true as const }),
           (error: unknown) => ({ accepted: false as const, error }),
         );
+      ownedTasks.push(expiresDuringWait);
       let unitWaitObserved = false;
         const unitDeadline = workPollDeadline(2_500);
       try {
         while (performance.now() < unitDeadline) {
           const [activity] = await observerDb<
-            { query: string; blockers: number[] }[]
+            { pid: number; query: string; blockers: number[] }[]
           >`
-            select query,pg_blocking_pids(pid) as blockers
+            select pid,query,pg_blocking_pids(pid) as blockers
             from pg_stat_activity
             where application_name=${appName} and wait_event_type='Lock'
               and pid<>pg_backend_pid()
             order by query_start desc limit 1
           `;
           if (activity?.query.includes("provisioning_units")) {
+            await assertRegisteredSession(activity.pid);
+            expect(activity.blockers).toContain(unitHolderPid);
+            await assertRegisteredSession(unitHolderPid);
             unitWaitObserved = true;
             expect(activity.blockers.length).toBeGreaterThan(0);
             break;
@@ -2058,9 +2221,13 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           await new Promise((resolve) => setTimeout(resolve, remaining));
       } finally {
         releaseUnit();
-        await unitHolder;
+        barrierReleases.delete(releaseUnit);
+        await awaitWork(unitHolder, "unit holder settlement");
+        await awaitWork(expiresDuringWait, "expiry verifier settlement");
       }
-      expect((await expiresDuringWait).accepted).toBe(false);
+      expect(
+        (await awaitWork(expiresDuringWait, "post-Unit expiry verifier completion")).accepted,
+      ).toBe(false);
       await observerDb`
         update billing_purchase_payments
         set authorization_expires_at=${expires}
@@ -2071,11 +2238,15 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const [snapshot] = await observerDb<{ state: unknown }[]>`
           select jsonb_build_object(
             'payment', (select to_jsonb(row) from billing_purchase_payments row where operation_id=${paymentId}::uuid),
+            'effects', (select jsonb_agg(to_jsonb(row) order by id) from billing_purchase_effects row where operation_id=${paymentId}::uuid),
+            'billing_outbox', (select jsonb_agg(to_jsonb(row) order by id) from billing_provider_outbox row where effect_key like ${`purchase:${paymentId}:%`}),
             'order', (select to_jsonb(row) from provisioning_orders row where id=${orderId}::uuid),
             'operations', (select jsonb_agg(to_jsonb(row) order by operation_id) from provisioning_operations row where order_id=${orderId}::uuid),
+            'outbox', (select jsonb_agg(to_jsonb(row) order by id) from provisioning_outbox row where workspace_id=${workspaceId}::uuid and order_id=${orderId}::uuid),
             'events', (select jsonb_agg(to_jsonb(row) order by id) from provisioning_events row where operation_id=${supplierOperationId}::uuid),
             'units', (select jsonb_agg(to_jsonb(row) order by id) from provisioning_units row where origin_order_id=${orderId}::uuid),
-            'reservations', (select jsonb_agg(to_jsonb(row) order by id) from provisioning_reservations row where order_id=${orderId}::uuid)
+            'reservations', (select jsonb_agg(to_jsonb(row) order by id) from provisioning_reservations row where order_id=${orderId}::uuid),
+            'audit', (select jsonb_agg(to_jsonb(row) order by id) from identity_audit_events row where workspace_id=${workspaceId}::uuid)
           ) as state
         `;
         return snapshot.state;
@@ -2639,8 +2810,16 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         };
         const lowHolder = lockExactOperation(lowId, signalLow, lowGate);
         const highHolder = lockExactOperation(highId, signalHigh, highGate);
-        await Promise.all([lowReady, highReady]);
-        const pending = applicationDb
+        ownedTasks.push(lowHolder, highHolder);
+        let pending:
+          | Promise<{ value: Awaited<ReturnType<typeof verifyProvisioningDeliveryOnAppTx>> } | { error: unknown }>
+          | undefined;
+        try {
+        await Promise.all([
+          awaitSignalOrTaskFailure(lowReady, lowHolder, "low Operation lock readiness"),
+          awaitSignalOrTaskFailure(highReady, highHolder, "high Operation lock readiness"),
+        ]);
+        pending = applicationDb
           .getDb()
           .transaction((tx) =>
             verifyProvisioningDeliveryOnAppTx(tx, candidate.input),
@@ -2649,19 +2828,22 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (value) => ({ value }),
             (error: unknown) => ({ error }),
           );
+        ownedTasks.push(pending);
         const blockedBy = async (pid: number): Promise<boolean> => {
             const deadline = workPollDeadline(2_500);
           while (performance.now() < deadline) {
             const [activity] = await observerDb<
-              { blockers: number[]; query: string }[]
+              { pid: number; blockers: number[]; query: string }[]
             >`
-              select pg_blocking_pids(pid) as blockers,query
+              select pid,pg_blocking_pids(pid) as blockers,query
               from pg_stat_activity
               where application_name=${appName} and wait_event_type='Lock'
                 and pid<>pg_backend_pid()
               order by query_start desc limit 1
             `;
+            if (activity) await assertRegisteredSession(activity.pid);
             if (activity?.blockers.includes(pid)) {
+              await assertRegisteredSession(pid);
               expect(activity.query).toMatch(/provisioning_operations/i);
               return true;
             }
@@ -2672,16 +2854,33 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         try {
           expect(await blockedBy(lowPid)).toBe(true);
           releaseLow();
-          await lowHolder;
+          await awaitWork(lowHolder, "low Operation holder settlement");
           expect(await blockedBy(highPid)).toBe(true);
           releaseHigh();
-          await highHolder;
+          await awaitWork(highHolder, "high Operation holder settlement");
         } finally {
           releaseLow();
           releaseHigh();
-          await Promise.allSettled([lowHolder, highHolder]);
+          barrierReleases.delete(releaseLow);
+          barrierReleases.delete(releaseHigh);
+          await awaitWork(
+            Promise.allSettled([lowHolder, highHolder]),
+            "ordered Operation holders settlement",
+          );
         }
-        const result = await pending;
+        } finally {
+          releaseLow();
+          releaseHigh();
+          barrierReleases.delete(releaseLow);
+          barrierReleases.delete(releaseHigh);
+          await awaitWork(
+            Promise.allSettled([lowHolder, highHolder]),
+            "ordered Operation holder cleanup",
+          );
+        }
+        if (!pending)
+          throw new Error("Verifier did not start after Operation holders locked");
+        const result = await awaitWork(pending, "ordered verifier completion");
         if ("error" in result) throw result.error;
         expect(result.value.verified).toBe(true);
       };
@@ -2983,19 +3182,39 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               originalInput,
             };
 
-          // Prepare the current version through the real claim and result writer.
-          // This is a fixture-runner result, not evidence of an external vendor call.
-          const historyClaim = await claimActualSupplierOutcome(
-            candidate,
-            `digest-history-${randomUUID()}`,
-          );
-          await recordClaimedSupplierOutcome(
-            candidate,
-            historyClaim,
-            "2",
-            "delivered",
-          );
+          // This canonical-valid synthetic row is historical fixture setup only:
+          // it creates the current proof without advancing order or unit state.
+          const historicalPayload = {
+            operationId: candidate.supplierId,
+            status: "delivered",
+            externalReference: candidate.externalReference,
+            evidenceRef: candidate.sourceEvidenceRef,
+            sourceVersion: "2",
+            unitId: candidate.unitId,
+            platform: "tiktok",
+          };
+          const historicalDigest = createHash("sha256")
+            .update(JSON.stringify(historicalPayload))
+            .digest("hex");
           const historyEventKey = `${candidate.supplierId}:2`;
+          const historyEventId = randomUUID();
+        const [activeReservationCount] = await observerDb<{ count: number }[]>`
+          select count(*)::int as count from provisioning_reservations
+          where workspace_id=${candidate.input.workspaceId}::uuid
+            and order_id=${candidate.input.orderId}::uuid and released_at is null
+        `;
+        expect(activeReservationCount?.count).toBe(0);
+          await observerDb`
+            insert into provisioning_events
+              (id,provider_namespace,event_id,payload_digest,sanitized_payload,
+               evidence_ref,operation_id,source_version,authentication_metadata,
+               processing_status,processing_reason)
+            values(${historyEventId}::uuid,'supplier',${historyEventKey},
+              ${historicalDigest},${JSON.stringify(historicalPayload)}::jsonb,
+              ${candidate.sourceEvidenceRef},${candidate.supplierId}::uuid,'2',
+              ${JSON.stringify({ transport: "https", authentication: "supplier_api_bearer" })}::jsonb,
+              'processed',null)
+          `;
           const [historyEvent] = await observerDb<
             {
               id: string;
@@ -3047,7 +3266,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               payload: historyEvent.sanitized_payload,
               authenticationMetadata: historyEvent.authentication_metadata,
               receivedAt: historyEvent.received_at,
-              setupRoute: "actual fixture-runner claim and supplier result; not external vendor truth",
+            setupRoute: "canonical-valid synthetic historical fixture row; no writer or vendor truth",
             },
           };
           const positive = await applicationDb
@@ -3081,8 +3300,10 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               'units',(select jsonb_agg(to_jsonb(row) order by id) from provisioning_units row where origin_order_id=${candidate.input.orderId}::uuid),
               'reservations',(select jsonb_agg(to_jsonb(row) order by id) from provisioning_reservations row where order_id=${candidate.input.orderId}::uuid),
               'outbox',(select to_jsonb(row) from provisioning_outbox row where id=${outboxId}::uuid and workspace_id=${candidate.input.workspaceId}::uuid and order_id=${candidate.input.orderId}::uuid and topic='provisioning.supplier.lookup'),
+              'all_outbox',(select jsonb_agg(to_jsonb(row) order by id) from provisioning_outbox row where workspace_id=${candidate.input.workspaceId}::uuid and order_id=${candidate.input.orderId}::uuid),
               'effects',(select jsonb_agg(to_jsonb(row) order by id) from billing_purchase_effects row where operation_id=${candidate.paymentId}::uuid),
-              'billing_outbox',(select jsonb_agg(to_jsonb(row) order by id) from billing_provider_outbox row where effect_key like ${`purchase:${candidate.paymentId}:%`})
+              'billing_outbox',(select jsonb_agg(to_jsonb(row) order by id) from billing_provider_outbox row where effect_key like ${`purchase:${candidate.paymentId}:%`}),
+              'audit',(select jsonb_agg(to_jsonb(row) order by id) from identity_audit_events row where workspace_id=${candidate.input.workspaceId}::uuid)
             ) as state
           `;
           return snapshot.state;
@@ -3141,7 +3362,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               outbox_lease_owner: string | null;
             }[]
           >`
-            select operation.dispatch_status,ord.recovery,ord.fulfillment,
+            select operation.dispatch_status,ord.recovery_state as recovery,
+              ord.fulfillment_state as fulfillment,
               outbox.status as outbox_status,outbox.lease_owner as outbox_lease_owner
             from provisioning_operations operation
             join provisioning_orders ord on ord.id=operation.order_id
@@ -3156,17 +3378,25 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               and outbox.payload->>'operationId'=${candidate.supplierId}
           `;
           if (profile === "higher") {
+            const [unit] = await observerDb<{ state: string }[]>`
+              select state from provisioning_units
+              where supplier_id='delivery-verifier-supplier'
+                and external_unit_id=${candidate.unitId}
+                and origin_workspace_id=${candidate.input.workspaceId}::uuid
+                and origin_order_id=${candidate.input.orderId}::uuid
+            `;
             expect(event).toMatchObject({
               source_version: "2",
               processing_status: "processed",
             });
             expect(row).toMatchObject({
               dispatch_status: "confirmed",
-              recovery: "clear",
+              recovery: "reconciliation_required",
               fulfillment: "fulfilled",
               outbox_status: "delivered",
               outbox_lease_owner: null,
             });
+            expect(unit).toEqual({ state: "quarantined" });
           } else if (profile === "stale") {
             expect(event).toMatchObject({
               source_version: "0",
@@ -3198,7 +3428,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               candidate.digestHistory?.payloadDigest,
             );
             expect(candidate.digestHistory?.setupRoute).toMatch(
-              /actual fixture-runner claim and supplier result/,
+              /canonical-valid synthetic historical fixture row/,
             );
             expect(event).toMatchObject({
               id: candidate.digestHistory?.id,
@@ -3346,6 +3576,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               input.queryPattern.test(activity.query) &&
               activity.blockers.includes(input.blockerPid)
             ) {
+              await assertRegisteredSession(input.workerPid);
+              await assertRegisteredSession(input.blockerPid);
               const [blocker] = await observerDb<
                 {
                   backend_start: string;
@@ -3471,11 +3703,17 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             profile === "higher" ? "2" : profile === "stale" ? "0" : "2";
           const eventKey = `${candidate.supplierId}:${version}`;
           const rows = await tx.execute(sql`
-            select operation.dispatch_status,ord.recovery,ord.fulfillment,
-              event.event_id,event.source_version,event.processing_status,event.processing_reason
+            select operation.dispatch_status,ord.recovery_state as recovery,
+              ord.fulfillment_state as fulfillment,
+              event.event_id,event.source_version,event.processing_status,event.processing_reason,
+              unit.state as unit_state
             from provisioning_operations operation
             join provisioning_orders ord on ord.id=operation.order_id
             join provisioning_events event on event.operation_id=operation.operation_id
+            join provisioning_units unit on unit.origin_workspace_id=operation.workspace_id
+              and unit.origin_order_id=operation.order_id
+              and unit.supplier_id='delivery-verifier-supplier'
+              and unit.external_unit_id=${candidate.unitId}
             where operation.operation_id=${candidate.supplierId}::uuid
               and operation.workspace_id=${candidate.input.workspaceId}::uuid
               and operation.order_id=${candidate.input.orderId}::uuid
@@ -3486,11 +3724,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           if (profile === "higher")
             expect(row).toMatchObject({
               dispatch_status: "confirmed",
-              recovery: "clear",
+              recovery: "reconciliation_required",
               fulfillment: "fulfilled",
               event_id: eventKey,
               source_version: "2",
               processing_status: "processed",
+              unit_state: "quarantined",
             });
           else if (profile === "stale")
             expect(row).toMatchObject({
@@ -3523,6 +3762,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           );
           const suffix = `ratified-${profile}-${schedule}-${randomUUID()}`;
           const capturesBefore = capturePostCount;
+          const [activeReservations] = await observerDb<{ count: number }[]>`
+            select count(*)::int as count from provisioning_reservations
+            where workspace_id=${candidate.input.workspaceId}::uuid
+              and order_id=${candidate.input.orderId}::uuid and released_at is null
+          `;
+          expect(activeReservations?.count).toBe(0);
           const outboxId = await queueActualSupplierLookup(candidate, suffix);
           let claimed: { job: SupplierLookupJob; outboxId: string } | undefined;
           const result = {
@@ -3557,6 +3802,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             signalWriterStaged = signalStaged;
             stagedWriterPid = 0;
             stagedWriterBackendStart = "";
+            try {
             const writer = recordClaimedSupplierOutcome(
               candidate,
               claimed!,
@@ -3567,42 +3813,32 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 (error: unknown) => ({ error }),
               );
             ownedTasks.push(writer);
-            const stageState = await awaitWork(
-              Promise.race([
-                staged.then(() => "staged" as const),
-                writer.then(() => "writer-settled" as const),
-              ]),
+            await awaitSignalOrTaskFailure(
+              staged,
+              writer,
               "R1 genuine post-run commit gate",
             );
-            if (stageState !== "staged")
-              throw new Error(
-                "R1 actual writer settled before its post-run commit gate",
-              );
             expect(stagedWriterPid).toBeGreaterThan(0);
             const financeBeforeB = await snapshotRaceFinance(candidate);
             const verifier = startVerifier(candidate);
-            await verifier.ready;
-            try {
-              await observeExactLockWait({
-                workerPid: verifier.pid,
-                workerStart: verifier.backendStart,
-                blockerPid: stagedWriterPid,
-                blockerStart: stagedWriterBackendStart,
-                queryPattern: /provisioning_orders/i,
-                label: "R1 verifier Order wait",
-              });
-            } finally {
-              releaseWriter();
-              barrierReleases.delete(releaseWriter);
-            }
-            pauseWriterCommit = false;
-            writerCommitGate = undefined;
-            inspectWriterBeforeCommit = undefined;
-            signalWriterStaged = undefined;
-            const [writerResult, verifierResult] = await Promise.all([
-              writer,
+            await awaitSignalOrTaskFailure(
+              verifier.ready,
               verifier.task,
-            ]);
+              `${schedule} verifier transaction readiness`,
+            );
+            await observeExactLockWait({
+              workerPid: verifier.pid,
+              workerStart: verifier.backendStart,
+              blockerPid: stagedWriterPid,
+              blockerStart: stagedWriterBackendStart,
+              queryPattern: /provisioning_orders/i,
+              label: "R1 verifier Order wait",
+            });
+            releaseWriter();
+            const [writerResult, verifierResult] = await awaitWork(
+              Promise.all([writer, verifier.task]),
+              "R1 writer and verifier completion",
+            );
             if ("error" in writerResult) throw writerResult.error;
             expect(verifierResult).toHaveProperty("error");
             const persisted = await assertRaceOutcome(
@@ -3614,6 +3850,10 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             expect(await snapshotRaceFinance(candidate)).toEqual(
               financeBeforeB,
             );
+            const raceStateBeforeFinalProof = await snapshotRaceCandidate(
+              candidate,
+              outboxId,
+            );
             await expect(
               applicationDb
                 .getDb()
@@ -3621,6 +3861,17 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                   verifyProvisioningDeliveryOnAppTx(tx, candidate.input),
                 ),
             ).rejects.toThrow(/not authoritative/i);
+            expect(await snapshotRaceCandidate(candidate, outboxId)).toEqual(
+              raceStateBeforeFinalProof,
+            );
+            } finally {
+              releaseWriter();
+              barrierReleases.delete(releaseWriter);
+              pauseWriterCommit = false;
+              writerCommitGate = undefined;
+              inspectWriterBeforeCommit = undefined;
+              signalWriterStaged = undefined;
+            }
           } else if (schedule === "R2") {
             const claimBaseline = await readPendingSupplierLookupBaseline(
               candidate,
@@ -3670,10 +3921,18 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               return identity;
             });
             ownedTasks.push(holder);
-            await awaitWork(unitReady, "R2 exact read-only Unit lock");
+            await awaitSignalOrTaskFailure(
+              unitReady,
+              holder,
+              "R2 exact read-only Unit lock",
+            );
             const beforeB = await snapshotRaceCandidate(candidate, outboxId);
             const verifier = startVerifier(candidate);
-            await verifier.ready;
+            await awaitSignalOrTaskFailure(
+              verifier.ready,
+              verifier.task,
+              `${schedule} verifier transaction readiness`,
+            );
             await observeExactLockWait({
               workerPid: verifier.pid,
               workerStart: verifier.backendStart,
@@ -3690,6 +3949,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             const claimCommitGate = new Promise<void>((resolve) => {
               releaseClaimCommit = resolve;
             });
+            barrierReleases.add(releaseClaimCommit);
             stagedWriterPid = 0;
             stagedWriterBackendStart = "";
             let claimObserved = false;
@@ -3707,6 +3967,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               claimStarted();
               await claimCommitGate;
             };
+            try {
             const claimPromise = runner
               .claimNext({
                 workerId: `delivery-writer-${suffix}`,
@@ -3717,9 +3978,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 (error: unknown) => ({ error }),
               );
             ownedTasks.push(claimPromise);
-            const claimPidDeadline = workPollDeadline(5_000);
-            while (!stagedWriterPid && performance.now() < claimPidDeadline)
-              await new Promise((resolve) => setTimeout(resolve, 10));
+            await awaitSignalOrTaskFailure(
+              claimReady,
+              claimPromise,
+              "R2 claim business mutation before commit",
+            );
             await observeExactLockWait({
               workerPid: stagedWriterPid,
               workerStart: stagedWriterBackendStart,
@@ -3747,9 +4010,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               dispatch_status: "confirmed",
               status: "pending",
             });
-            try {
               releaseUnit();
-              await holder;
+              await awaitWork(holder, "R2 read-only Unit holder settlement");
               const verifierResult = await awaitWork(
                 verifier.task,
                 "R2 verified B completion",
@@ -3758,10 +4020,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               expect(verifierResult.value.verified).toBe(true);
               expect(await snapshotRaceCandidate(candidate, outboxId)).toEqual(
                 beforeB,
-              );
-              await awaitWork(
-                claimReady,
-                "R2 claim business mutation before commit",
               );
               expect(claimObserved).toBe(true);
               releaseClaimCommit();
@@ -3796,6 +4054,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               inspectWriterBeforeCommit = undefined;
               signalWriterStaged = undefined;
               barrierReleases.delete(releaseUnit);
+              barrierReleases.delete(releaseClaimCommit);
             }
             await recordClaimedSupplierOutcome(
               candidate,
@@ -3804,6 +4063,10 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               result.status,
             );
             await assertRaceOutcome(candidate, profile, claimed!);
+            const raceStateBeforeFinalProof = await snapshotRaceCandidate(
+              candidate,
+              outboxId,
+            );
             await expect(
               applicationDb
               .getDb()
@@ -3811,41 +4074,13 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                   verifyProvisioningDeliveryOnAppTx(tx, candidate.input),
                 ),
             ).rejects.toThrow(/not authoritative/i);
+            expect(await snapshotRaceCandidate(candidate, outboxId)).toEqual(
+              raceStateBeforeFinalProof,
+            );
           } else {
-            let signalSnapshotStarted!: () => void;
-            let releaseSnapshot!: () => void;
-            const snapshotStarted = new Promise<void>((resolve) => {
-              signalSnapshotStarted = resolve;
-            });
-            const snapshotGate = new Promise<void>((resolve) => {
-              releaseSnapshot = resolve;
-            });
-            barrierReleases.add(releaseSnapshot);
-            const snapshotObserver = observerDb
-              .begin(async (tx) => {
-                await tx`set transaction isolation level repeatable read, read only`;
-                const before = await snapshotRaceCandidate(
-                  candidate,
-                  claimed!.outboxId,
-                  tx,
-                );
-                signalSnapshotStarted();
-                await snapshotGate;
-                const after = await snapshotRaceCandidate(
-                  candidate,
-                  claimed!.outboxId,
-                  tx,
-                );
-                return { before, after };
-              })
-              .then(
-                (snapshot) => ({ snapshot }),
-                (error: unknown) => ({ error }),
-              );
-            ownedTasks.push(snapshotObserver);
-            await awaitWork(
-              snapshotStarted,
-              "R3 repeatable-read B snapshot start",
+            const beforeB = await snapshotRaceCandidate(
+              candidate,
+              claimed!.outboxId,
             );
             let signalOperation!: () => void;
             let releaseOperation!: () => void;
@@ -3855,9 +4090,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             const operationGate = new Promise<void>((resolve) => {
               releaseOperation = resolve;
             });
+            barrierReleases.add(releaseOperation);
             let holderPid = 0;
             let holderBackendStart = "";
-            barrierReleases.add(releaseOperation);
             const holder = barrierDb.begin(async (tx) => {
               const [identity] = await tx<
                 { pid: number; backend_start: string }[]
@@ -3884,7 +4119,14 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               return identity;
             });
             ownedTasks.push(holder);
-            await awaitWork(operationReady, "R3 exact supplier-operation lock");
+            await awaitSignalOrTaskFailure(
+              operationReady,
+              holder,
+              "R3 exact supplier-operation lock",
+            );
+            let releaseWriterCommit = () => {};
+            let pauseR3WriterCommit = false;
+            try {
             const holderIdentity = {
               pid: holderPid,
               backend_start: holderBackendStart,
@@ -3894,7 +4136,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 "R3 operation-lock holder identity is unavailable",
               );
             const verifier = startVerifier(candidate);
-            await verifier.ready;
+            await awaitSignalOrTaskFailure(
+              verifier.ready,
+              verifier.task,
+              `${schedule} verifier transaction readiness`,
+            );
             await observeExactLockWait({
               workerPid: verifier.pid,
               workerStart: verifier.backendStart,
@@ -3905,7 +4151,20 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             });
             stagedWriterPid = 0;
             stagedWriterBackendStart = "";
-            pauseWriterCommit = false;
+            let signalWriterCommit!: () => void;
+            const writerReady = new Promise<void>((resolve) => {
+              signalWriterCommit = resolve;
+            });
+            const writerGate = new Promise<void>((resolve) => {
+              releaseWriterCommit = resolve;
+            });
+            barrierReleases.add(releaseWriterCommit);
+            pauseWriterCommit = true;
+            pauseR3WriterCommit = true;
+            writerCommitGate = writerGate;
+            signalWriterStaged = signalWriterCommit;
+            inspectWriterBeforeCommit = (tx) =>
+              assertSupplierBranchInsideTransaction(tx, candidate, profile);
             const writer = recordClaimedSupplierOutcome(
               candidate,
               claimed!,
@@ -3916,10 +4175,15 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               (error: unknown) => ({ error }),
             );
             ownedTasks.push(writer);
-            const writerPidDeadline = workPollDeadline(5_000);
-            while (!stagedWriterPid && performance.now() < writerPidDeadline)
-                  await new Promise((resolve) => setTimeout(resolve, 10));
             try {
+              const writerSignal = await Promise.race([
+                writerReady.then(() => "staged" as const),
+                writer.then((result) => {
+                  if ("error" in result) throw result.error;
+                  throw new Error("R3 writer committed before its gated stage");
+                }),
+              ]);
+              expect(writerSignal).toBe("staged");
               await observeExactLockWait({
                 workerPid: stagedWriterPid,
                 workerStart: stagedWriterBackendStart,
@@ -3940,22 +4204,22 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             expect((verifierResult as { error?: unknown }).error).toMatchObject(
               { message: expect.stringMatching(/not authoritative/i) },
             );
-            releaseSnapshot();
-            barrierReleases.delete(releaseSnapshot);
-            const snapshotResult = await awaitWork(
-              snapshotObserver,
-              "R3 B rollback snapshot completion",
+            await awaitWork(writerReady, "R3 writer staged after B rollback");
+            expect(await snapshotRaceCandidate(candidate, claimed!.outboxId)).toEqual(
+              beforeB,
             );
-            if ("error" in snapshotResult) throw snapshotResult.error;
-            expect(snapshotResult.snapshot.after).toEqual(
-              snapshotResult.snapshot.before,
-            );
+            releaseWriterCommit();
+            barrierReleases.delete(releaseWriterCommit);
             const writerResult = await awaitWork(
               writer,
               "R3 genuine result writer completion",
             );
             if ("error" in writerResult) throw writerResult.error;
             await assertRaceOutcome(candidate, profile, claimed!);
+            const raceStateBeforeFinalProof = await snapshotRaceCandidate(
+              candidate,
+              claimed!.outboxId,
+            );
             await expect(
               applicationDb
                 .getDb()
@@ -3963,9 +4227,29 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                   verifyProvisioningDeliveryOnAppTx(tx, candidate.input),
                 ),
             ).rejects.toThrow(/not authoritative/i);
+            expect(
+              await snapshotRaceCandidate(candidate, claimed!.outboxId),
+            ).toEqual(raceStateBeforeFinalProof);
             releaseOperation();
-            releaseSnapshot();
-            await Promise.allSettled([holder]);
+            releaseWriterCommit();
+            pauseWriterCommit = false;
+            writerCommitGate = undefined;
+            inspectWriterBeforeCommit = undefined;
+            signalWriterStaged = undefined;
+            barrierReleases.delete(releaseOperation);
+            } finally {
+              releaseOperation();
+              releaseWriterCommit();
+              barrierReleases.delete(releaseOperation);
+              barrierReleases.delete(releaseWriterCommit);
+              if (pauseR3WriterCommit) {
+                pauseWriterCommit = false;
+                writerCommitGate = undefined;
+                inspectWriterBeforeCommit = undefined;
+                signalWriterStaged = undefined;
+              }
+              await awaitWork(holder, "R3 operation-lock holder settlement");
+            }
           }
           expect(capturePostCount).toBe(capturesBefore);
       };
@@ -3991,6 +4275,49 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         source_version: "2",
         processing_status: "processed",
       });
+      const [higherEventBeforeRepeat] = await observerDb<
+        { id: string; payload_digest: string; sanitized_payload: unknown; authentication_metadata: unknown; received_at: string }[]
+      >`
+        select id,payload_digest,sanitized_payload,authentication_metadata,
+          received_at::text as received_at from provisioning_events
+        where provider_namespace='supplier' and operation_id=${supplierFirst.supplierId}::uuid
+          and event_id=${`${supplierFirst.supplierId}:2`}
+      `;
+      const [higherStateBeforeRepeat] = await observerDb<{ order_state: unknown; unit_state: string }[]>`
+        select to_jsonb(orders) as order_state,unit.state as unit_state
+        from provisioning_orders orders join provisioning_units unit
+          on unit.origin_workspace_id=orders.workspace_id and unit.origin_order_id=orders.id
+        where orders.id=${supplierFirst.input.orderId}::uuid
+          and unit.external_unit_id=${supplierFirst.unitId}
+      `;
+      const repeatedHigherClaim = await claimActualSupplierOutcome(
+        supplierFirst,
+        "same-payload-repeat-control",
+      );
+      await recordClaimedSupplierOutcome(
+        supplierFirst,
+        repeatedHigherClaim,
+        "2",
+        "delivered",
+      );
+      const [higherEventAfterRepeat] = await observerDb<
+        { id: string; payload_digest: string; sanitized_payload: unknown; authentication_metadata: unknown; received_at: string }[]
+      >`
+        select id,payload_digest,sanitized_payload,authentication_metadata,
+          received_at::text as received_at from provisioning_events
+        where provider_namespace='supplier' and operation_id=${supplierFirst.supplierId}::uuid
+          and event_id=${`${supplierFirst.supplierId}:2`}
+      `;
+      const [higherStateAfterRepeat] = await observerDb<{ order_state: unknown; unit_state: string }[]>`
+        select to_jsonb(orders) as order_state,unit.state as unit_state
+        from provisioning_orders orders join provisioning_units unit
+          on unit.origin_workspace_id=orders.workspace_id and unit.origin_order_id=orders.id
+        where orders.id=${supplierFirst.input.orderId}::uuid
+          and unit.external_unit_id=${supplierFirst.unitId}
+      `;
+      expect(higherEventAfterRepeat).toEqual(higherEventBeforeRepeat);
+      expect(higherStateAfterRepeat).toEqual(higherStateBeforeRepeat);
+      await assertRaceOutcome(supplierFirst, "higher", repeatedHigherClaim);
       await expect(
         applicationDb
           .getDb()
@@ -4257,8 +4584,23 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (error: unknown) => ({ error }),
           );
         ownedTasks.push(verifierFirst);
-        await awaitWork(verifierReady, "verifierReady barrier");
-        const cancellationWaitsForVerifier = actualRequestCancellation().then(
+        let cancellationWaitsForVerifier:
+          | Promise<
+              | {
+                  result: Awaited<
+                    ReturnType<typeof provisioningRepository.requestCancellation>
+                  >;
+                }
+              | { error: unknown }
+            >
+          | undefined;
+        try {
+        await awaitSignalOrTaskFailure(
+          verifierReady,
+          verifierFirst,
+          "verifierReady barrier",
+        );
+        cancellationWaitsForVerifier = actualRequestCancellation().then(
           (result) => ({ result }),
           (error: unknown) => ({ error }),
         );
@@ -4270,17 +4612,20 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           !cancellationWaitObserved
         ) {
           const [activity] = await observerDb<
-            { blockers: number[]; query: string }[]
+            { pid: number; blockers: number[]; query: string }[]
           >`
-          select pg_blocking_pids(pid) as blockers,query from pg_stat_activity
+          select pid,pg_blocking_pids(pid) as blockers,query from pg_stat_activity
           where application_name=${appName} and wait_event_type='Lock'
             and query ilike '%provisioning_orders%'
         `;
+          if (activity) await assertRegisteredSession(activity.pid);
           cancellationWaitObserved = Boolean(
             activity?.blockers.some(
               (pid: number | string) => Number(pid) === verifierPid,
             ),
           );
+          if (cancellationWaitObserved)
+            await assertRegisteredSession(verifierPid);
           if (!cancellationWaitObserved)
             await new Promise((resolve) => setTimeout(resolve, 10));
         }
@@ -4290,10 +4635,23 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           releaseVerifier();
           barrierReleases.delete(releaseVerifier);
         }
-        expect("error" in (await verifierFirst)).toBe(true);
-        const cancellationResult = await cancellationWaitsForVerifier;
+        expect("error" in (await awaitWork(verifierFirst, "cancellation verifier completion"))).toBe(true);
+        const cancellationResult = await awaitWork(
+          cancellationWaitsForVerifier,
+          "requestCancellation completion",
+        );
         if ("error" in cancellationResult) throw cancellationResult.error;
         expect(cancellationResult.result.dispatched).toBe(false);
+        } finally {
+          releaseVerifier();
+          barrierReleases.delete(releaseVerifier);
+          await awaitWork(verifierFirst, "cancellation verifier cleanup");
+          if (cancellationWaitsForVerifier)
+            await awaitWork(
+              cancellationWaitsForVerifier,
+              "requestCancellation cleanup",
+            );
+        }
 
         await observerDb`
         update provisioning_orders set fulfillment_state='pending',cancel_requested_at=null,version=1
@@ -4326,8 +4684,16 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           (error: unknown) => ({ error }),
         );
         ownedTasks.push(actualCancellationFirst);
-        await cancellationStaged;
-        const cancellationVerifier = applicationDb
+        let cancellationVerifier:
+          | Promise<{ value: unknown } | { error: unknown }>
+          | undefined;
+        try {
+        await awaitSignalOrTaskFailure(
+          cancellationStaged,
+          actualCancellationFirst,
+          "actual requestCancellation staged readiness",
+        );
+        cancellationVerifier = applicationDb
           .getDb()
           .transaction((tx) =>
             verifyProvisioningDeliveryOnAppTx(tx, {
@@ -4350,17 +4716,20 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           !verifierWaitObserved
         ) {
           const [activity] = await observerDb<
-            { blockers: number[]; query: string }[]
+            { pid: number; blockers: number[]; query: string }[]
           >`
-          select pg_blocking_pids(pid) as blockers,query from pg_stat_activity
+          select pid,pg_blocking_pids(pid) as blockers,query from pg_stat_activity
           where application_name=${appName} and wait_event_type='Lock'
             and query ilike '%provisioning_orders%'
         `;
+          if (activity) await assertRegisteredSession(activity.pid);
           verifierWaitObserved = Boolean(
             activity?.blockers.some(
               (pid: number | string) => Number(pid) === cancellationWriterPid,
             ),
       );
+          if (verifierWaitObserved)
+            await assertRegisteredSession(cancellationWriterPid);
           if (!verifierWaitObserved)
             await new Promise((resolve) => setTimeout(resolve, 10));
         }
@@ -4371,11 +4740,27 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           barrierReleases.delete(releaseCancellation);
         }
         const [cancellationWriteResult, cancellationVerifierResult] =
-          await Promise.all([actualCancellationFirst, cancellationVerifier]);
+          await awaitWork(
+            Promise.all([actualCancellationFirst, cancellationVerifier]),
+            "cancellation writer and verifier completion",
+          );
         if ("error" in cancellationWriteResult)
           throw cancellationWriteResult.error;
         expect(cancellationWriteResult.result.dispatched).toBe(false);
         expect("error" in cancellationVerifierResult).toBe(true);
+        } finally {
+          releaseCancellation();
+          barrierReleases.delete(releaseCancellation);
+          await awaitWork(
+            actualCancellationFirst,
+            "actual cancellation writer cleanup",
+          );
+          if (cancellationVerifier)
+            await awaitWork(
+              cancellationVerifier,
+              "actual cancellation verifier cleanup",
+            );
+        }
       const cancellationState = await observerDb<
         {
           fulfillment_state: string;
@@ -4425,12 +4810,14 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       let signalCollisionStaged!: () => void;
       let releaseCollision!: () => void;
       let collisionWriterPid = 0;
+      let collisionWriterBackendStart = "";
       const collisionStaged = new Promise<void>((resolve) => {
         signalCollisionStaged = resolve;
       });
       const collisionGate = new Promise<void>((resolve) => {
         releaseCollision = resolve;
       });
+      barrierReleases.add(releaseCollision);
       const collisionRunner = createDrizzleProvisioningRunnerStore(
         applicationDb.getDb() as never,
         (job, run) =>
@@ -4442,10 +4829,14 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               const result = await run(tx as never);
               if (pauseCollisionCommit) {
                   checkWork("collision writer PID query");
-                  const identities = await tx.execute(
-                    sql`select pg_backend_pid() as pid`,
-                  );
+                  const identities = await tx.execute(sql`
+                    select pg_backend_pid() as pid,backend_start::text as backend_start
+                    from pg_stat_activity where pid=pg_backend_pid()
+                  `);
                   collisionWriterPid = Number(identities[0]?.pid);
+                  collisionWriterBackendStart = String(
+                    identities[0]?.backend_start ?? "",
+                  );
                 signalCollisionStaged();
                 await collisionGate;
               }
@@ -4522,7 +4913,13 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           () => ({ committed: true as const }),
           (error: unknown) => ({ committed: false as const, error }),
         );
-      await collisionStaged;
+      ownedTasks.push(collisionWriter);
+      try {
+      await awaitSignalOrTaskFailure(
+        collisionStaged,
+        collisionWriter,
+        "cross-workspace writer pre-commit readiness",
+      );
       const collisionBlockedB = applicationDb
         .getDb()
         .transaction((tx) =>
@@ -4532,23 +4929,33 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           () => ({ accepted: true as const }),
           (error: unknown) => ({ accepted: false as const, error }),
         );
+      ownedTasks.push(collisionBlockedB);
       let collisionWaitObserved = false;
         const collisionWaitDeadline = workPollDeadline(2_500);
       try {
         while (performance.now() < collisionWaitDeadline) {
           const [activity] = await observerDb<
-            { blockers: number[]; query: string }[]
+            { pid: number; backend_start: string; application_name: string; blockers: number[]; query: string }[]
           >`
-            select pg_blocking_pids(pid) as blockers,query
+            select pid,backend_start::text as backend_start,application_name,
+              pg_blocking_pids(pid) as blockers,query
             from pg_stat_activity
             where application_name=${appName} and wait_event_type='Lock'
               and pid<>pg_backend_pid()
             order by query_start desc limit 1
           `;
+          if (activity) await assertRegisteredSession(activity.pid);
           if (
-            activity?.query.includes("provisioning_units") &&
+            activity &&
+            activity.application_name === appName &&
+            activity.query.includes("provisioning_units") &&
             activity.blockers.includes(collisionWriterPid)
           ) {
+            await assertRegisteredSession(activity.pid);
+            await assertRegisteredSession(collisionWriterPid);
+            expect(ownedSessions.get(collisionWriterPid)?.backendStart).toBe(
+              collisionWriterBackendStart,
+            );
             collisionWaitObserved = true;
             break;
           }
@@ -4557,10 +4964,17 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         expect(collisionWaitObserved).toBe(true);
       } finally {
         releaseCollision();
+        barrierReleases.delete(releaseCollision);
+        pauseCollisionCommit = false;
       }
-      const collisionResult = await collisionWriter;
+      const collisionResult = await awaitWork(
+        collisionWriter,
+        "cross-workspace writer completion",
+      );
       if (!collisionResult.committed) throw collisionResult.error;
-      expect((await collisionBlockedB).accepted).toBe(false);
+      expect(
+        (await awaitWork(collisionBlockedB, "cross-workspace B completion")).accepted,
+      ).toBe(false);
       const [quarantinedOriginUnit] = await observerDb<
         {
           state: string;
@@ -4577,6 +4991,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         origin_workspace_id: collisionOrigin.input.workspaceId,
         origin_order_id: collisionOrigin.input.orderId,
       });
+      } finally {
+        releaseCollision();
+        barrierReleases.delete(releaseCollision);
+        pauseCollisionCommit = false;
+      }
 
       if (!rejectingFetch)
         throw new Error("Rejecting outbound-request sentinel is unavailable");
@@ -4589,6 +5008,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             'billing_outbox', (select jsonb_agg(to_jsonb(row) order by id) from billing_provider_outbox row where effect_key like ${`purchase:${paymentId}:%`}),
             'order', (select to_jsonb(row) from provisioning_orders row where id=${orderId}::uuid),
             'operations', (select jsonb_agg(to_jsonb(row) order by operation_id) from provisioning_operations row where order_id=${orderId}::uuid),
+            'provisioning_outbox', (select jsonb_agg(to_jsonb(row) order by id) from provisioning_outbox row where workspace_id=${workspaceId}::uuid and order_id=${orderId}::uuid),
             'events', (select jsonb_agg(to_jsonb(row) order by id) from provisioning_events row where operation_id=${supplierOperationId}::uuid),
             'reservations', (select jsonb_agg(to_jsonb(row) order by id) from provisioning_reservations row where order_id=${orderId}::uuid),
             'units', (select jsonb_agg(to_jsonb(row) order by id) from provisioning_units row where origin_order_id=${orderId}::uuid),
@@ -4598,7 +5018,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         return snapshot.state;
       };
       const billingBeforeRollback = await wholeBillingSnapshot();
-      const outboundCallsBeforeRollback = rejectingFetch.mock.calls.length;
       const { createPostgresPurchasePaymentRepository } = await import(
         "@/modules/billing/infrastructure/postgres-purchase-repository"
       );
@@ -4643,9 +5062,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         }),
       ).rejects.toThrow("ROLLBACK_AFTER_B_PROOF_SENTINEL");
       expect(await wholeBillingSnapshot()).toEqual(billingBeforeRollback);
-        expect(rejectingFetch).toHaveBeenCalledTimes(
-          outboundCallsBeforeRollback,
-        );
+        expect(rejectingFetch).toHaveBeenCalledTimes(0);
 
       const providerFetch = vi.fn(
         async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -4724,11 +5141,19 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               select state,evidence_version from billing_purchase_payments
               where operation_id=${requestedPayment}::uuid
             `;
+            const registeredApplicationPids = [...ownedSessions]
+              .filter(([, identity]) => identity.applicationName === appName)
+              .map(([pid]) => pid);
+            if (registeredApplicationPids.length === 0)
+              throw new Error("No exact application backends were registered");
+            for (const pid of registeredApplicationPids)
+              await assertRegisteredSession(pid);
             const activeProofLocks = await observerDb<{ count: number }[]>`
               select count(*)::int as count
               from pg_locks lock
               join pg_stat_activity activity on activity.pid=lock.pid
-              where activity.application_name=${appName}
+              where activity.pid=any(${registeredApplicationPids}::int[])
+                and activity.application_name=${appName}
                 and lock.relation='billing_purchase_payments'::regclass
                 and lock.mode='RowShareLock' and lock.granted
             `;
@@ -4907,18 +5332,26 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           releaseC1bUnit = resolve;
         });
           barrierReleases.add(releaseC1bUnit);
+        let c1bUnitHolderPid = 0;
         const c1bUnitReached = new Promise<void>((resolve) => {
           signalC1bUnit = resolve;
         });
         const c1bUnitHolder = barrierDb.begin(async (tx) => {
-          await tx`
-            select id from provisioning_units where id=${c1bUnit.id}::uuid
+          const [unit] = await tx<{ id: string; pid: number }[]>`
+            select id,pg_backend_pid() as pid from provisioning_units where id=${c1bUnit.id}::uuid
             for update
           `;
+          c1bUnitHolderPid = Number(unit?.pid);
+          if (!unit) throw new Error("C1b Unit lock holder missed its exact Unit");
           signalC1bUnit();
           await c1bUnitGate;
         });
-          await awaitWork(c1bUnitReached, "c1bUnitReached barrier");
+        ownedTasks.push(c1bUnitHolder);
+        await awaitSignalOrTaskFailure(
+          c1bUnitReached,
+          c1bUnitHolder,
+          "c1bUnitReached barrier",
+        );
         const c1bVerifier = applicationDb
           .getDb()
           .transaction((tx) => verifyProvisioningDeliveryOnAppTx(tx, input))
@@ -4935,6 +5368,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             order by query_start desc limit 1
           `;
           if (activity) {
+            await assertRegisteredSession(activity.pid);
             c1bVerifierPid = activity.pid;
             break;
           }
@@ -4952,14 +5386,18 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           );
             const c1bWaitDeadline = workPollDeadline(3_000);
             while (performance.now() < c1bWaitDeadline) {
-            const [activity] = await observerDb<{ blockers: number[] }[]>`
-              select pg_blocking_pids(pid) as blockers
+            const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
+              select pid,pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
                 and wait_event_type='Lock'
                 and query ilike '%billing_purchase_payments%'
               order by query_start desc limit 1
             `;
+            if (activity) await assertRegisteredSession(activity.pid);
             if (activity?.blockers.includes(c1bVerifierPid ?? -1)) {
+              await assertRegisteredSession(c1bVerifierPid ?? -1);
+              expect(activity.blockers).toContain(c1bUnitHolderPid);
+              await assertRegisteredSession(c1bUnitHolderPid);
               c1bPaymentWait = true;
               break;
             }
@@ -4968,16 +5406,17 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           expect(c1bPaymentWait).toBe(true);
         } finally {
           releaseC1bUnit();
-          await c1bUnitHolder;
+          barrierReleases.delete(releaseC1bUnit);
+          await awaitWork(c1bUnitHolder, "C1b Unit holder settlement");
         }
-        expect(await c1bVerifier).toMatchObject({
+        expect(await awaitWork(c1bVerifier, "C1b verifier completion")).toMatchObject({
           result: {
             verified: true,
             operationId: paymentId,
             orderId,
           },
         });
-        const c1bResult = await c1bRun;
+        const c1bResult = await awaitWork(c1bRun!, "C1b reconciliation completion");
         if (!c1bResult || "error" in c1bResult)
             throw (
               c1bResult?.error ?? new Error("C1b reconciliation did not run")
@@ -5138,6 +5577,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               order by query_start desc limit 1
             `;
             if (activity) {
+              await assertRegisteredSession(activity.pid);
               c1bFirstPid = activity.pid;
               break;
             }
@@ -5156,22 +5596,24 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           let c1bFirstWaitObserved = false;
             const c1bFirstWaitDeadline = workPollDeadline(1_500);
             while (performance.now() < c1bFirstWaitDeadline) {
-            const [activity] = await observerDb<{ blockers: number[] }[]>`
-              select pg_blocking_pids(pid) as blockers
+            const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
+              select pid,pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
                 and wait_event_type='Lock'
                 and query ilike '%from billing_purchase_payments%'
               order by query_start desc limit 1
             `;
+            if (activity) await assertRegisteredSession(activity.pid);
             if (activity?.blockers.includes(c1bFirstPid ?? -1)) {
+              await assertRegisteredSession(c1bFirstPid ?? -1);
               c1bFirstWaitObserved = true;
               break;
             }
             await new Promise((resolve) => setTimeout(resolve, 10));
           }
           expect(c1bFirstWaitObserved).toBe(true);
-          expect("error" in (await c1bFirstVerifier)).toBe(true);
-          const c1bFirstOutcome = await c1bFirstRun;
+          expect("error" in (await awaitWork(c1bFirstVerifier, "C1b-first verifier completion"))).toBe(true);
+          const c1bFirstOutcome = await awaitWork(c1bFirstRun!, "C1b-first reconciliation completion");
           if (!c1bFirstOutcome || "error" in c1bFirstOutcome)
             throw c1bFirstOutcome?.error ?? new Error("C1b-first failed");
           expect(c1bFirstOutcome.result).toEqual({
@@ -5186,7 +5628,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           await observerDb.unsafe(
             "drop function pause_c1b_first_reconciliation()",
           );
-          if (c1bFirstRun) await c1bFirstRun;
+          if (c1bFirstRun)
+            await awaitWork(c1bFirstRun, "C1b-first cleanup");
         }
         expect(capturePostCount).toBe(c1bFirstNoPostOffset);
         const c1bFirstRequests = providerFetch.mock.calls
@@ -5416,18 +5859,26 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           releaseVerifierUnit = resolve;
         });
           barrierReleases.add(releaseVerifierUnit);
+        let verifierUnitHolderPid = 0;
         const verifierUnitReached = new Promise<void>((resolve) => {
           signalVerifierUnit = resolve;
         });
         const verifierUnitHolder = barrierDb.begin(async (tx) => {
-          await tx`
-            select id from provisioning_units where id=${projectionUnit.id}::uuid
+          const [unit] = await tx<{ id: string; pid: number }[]>`
+            select id,pg_backend_pid() as pid from provisioning_units where id=${projectionUnit.id}::uuid
             for update
           `;
+          verifierUnitHolderPid = Number(unit?.pid);
+          if (!unit) throw new Error("Projection Unit holder missed its exact Unit");
           signalVerifierUnit();
           await verifierUnitGate;
         });
-          await awaitWork(verifierUnitReached, "verifierUnitReached barrier");
+        ownedTasks.push(verifierUnitHolder);
+        await awaitSignalOrTaskFailure(
+          verifierUnitReached,
+          verifierUnitHolder,
+          "verifierUnitReached barrier",
+        );
         const verifierFirst = applicationDb
           .getDb()
           .transaction((tx) => verifyProvisioningDeliveryOnAppTx(tx, input))
@@ -5450,6 +5901,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               order by query_start desc limit 1
             `;
             if (activity) {
+              await assertRegisteredSession(activity.pid);
               verifierUnitWaiter = activity;
               break;
             }
@@ -5467,16 +5919,20 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             const projectionWaitDeadline = workPollDeadline(3_000);
           try {
               while (performance.now() < projectionWaitDeadline) {
-              const [activity] = await observerDb<{ blockers: number[] }[]>`
-                select pg_blocking_pids(pid) as blockers
+              const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
+                select pid,pg_blocking_pids(pid) as blockers
                 from pg_stat_activity where application_name=${appName}
                   and wait_event_type='Lock'
                   and query ilike '%from billing_purchase_payments%'
                 order by query_start desc limit 1
               `;
+                if (activity) await assertRegisteredSession(activity.pid);
                 if (
-                  activity?.blockers.includes(verifierUnitWaiter?.pid ?? -1)
+                  activity?.blockers.includes(verifierUnitWaiter?.pid ?? -1) &&
+                  activity.blockers.includes(verifierUnitHolderPid)
                 ) {
+                await assertRegisteredSession(verifierUnitWaiter?.pid ?? -1);
+                await assertRegisteredSession(verifierUnitHolderPid);
                 projectionWaitObserved = true;
                 break;
               }
@@ -5485,10 +5941,10 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             expect(projectionWaitObserved).toBe(true);
           } finally {
             releaseVerifierUnit();
-            await verifierUnitHolder;
+            await awaitWork(verifierUnitHolder, "projection Unit holder settlement");
           }
-          expect("error" in (await verifierFirst)).toBe(true);
-          expect(await projectionBehindVerifier).toEqual({
+          expect("error" in (await awaitWork(verifierFirst, "projection verifier completion"))).toBe(true);
+          expect(await awaitWork(projectionBehindVerifier, "projection behind verifier completion")).toEqual({
             result: { disposition: "completed", outcome: "paid" },
           });
             expect(providerFetch).toHaveBeenCalledTimes(
@@ -5496,8 +5952,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             );
         } finally {
           releaseVerifierUnit();
-          await verifierUnitHolder;
-          await verifierFirst;
+          barrierReleases.delete(releaseVerifierUnit);
+          await awaitWork(verifierUnitHolder, "projection Unit holder cleanup");
+          await awaitWork(verifierFirst, "projection verifier cleanup");
         }
 
         await resetProjection();
@@ -5543,6 +6000,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               order by query_start desc limit 1
             `;
             if (activity) {
+              await assertRegisteredSession(activity.pid);
               projectionBackendPid = activity.pid;
               break;
             }
@@ -5559,22 +6017,24 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           let verifierWaitObserved = false;
             const verifierWaitDeadline = workPollDeadline(1_500);
             while (performance.now() < verifierWaitDeadline) {
-            const [activity] = await observerDb<{ blockers: number[] }[]>`
-              select pg_blocking_pids(pid) as blockers
+            const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
+              select pid,pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
                 and wait_event_type='Lock'
                 and query ilike '%from billing_purchase_payments%'
               order by query_start desc limit 1
             `;
+            if (activity) await assertRegisteredSession(activity.pid);
             if (activity?.blockers.includes(projectionBackendPid ?? -1)) {
+              await assertRegisteredSession(projectionBackendPid ?? -1);
               verifierWaitObserved = true;
               break;
             }
             await new Promise((resolve) => setTimeout(resolve, 10));
           }
           expect(verifierWaitObserved).toBe(true);
-          expect("error" in (await blockedVerifier)).toBe(true);
-          expect(await projectionFirstOutcome).toEqual({
+          expect("error" in (await awaitWork(blockedVerifier, "projection-first verifier completion"))).toBe(true);
+          expect(await awaitWork(projectionFirstOutcome!, "projection-first result completion")).toEqual({
             result: { disposition: "completed", outcome: "paid" },
           });
             expect(providerFetch).toHaveBeenCalledTimes(
@@ -5587,7 +6047,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           await observerDb.unsafe(
             "drop function pause_delivery_projection_order()",
           );
-          if (projectionFirstOutcome) await projectionFirstOutcome;
+          if (projectionFirstOutcome)
+            await awaitWork(projectionFirstOutcome, "projection-first cleanup");
         }
 
         const cancelCallsBeforePaidCancellation =
@@ -5631,10 +6092,12 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const refundVerifierReached = new Promise<void>((resolve) => {
           signalRefundVerifier = resolve;
         });
+        let refundVerifierUnitPid = 0;
         const refundVerifierUnitHolder = barrierDb.begin(async (tx) => {
           const [pid] = await tx<{ pid: number }[]>`
             select pg_backend_pid() as pid
           `;
+          refundVerifierUnitPid = Number(pid?.pid);
           await tx`
             select id from provisioning_units where id=${refundUnit.id}::uuid
             for update
@@ -5643,8 +6106,10 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           await refundVerifierGate;
           return pid.pid;
         });
-          await awaitWork(
+        ownedTasks.push(refundVerifierUnitHolder);
+        await awaitSignalOrTaskFailure(
             refundVerifierReached,
+            refundVerifierUnitHolder,
             "refundVerifierReached barrier",
           );
         const refundVerifier = applicationDb
@@ -5663,6 +6128,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             order by query_start desc limit 1
           `;
           if (activity) {
+            await assertRegisteredSession(activity.pid);
             refundVerifierPid = activity.pid;
             break;
           }
@@ -5685,14 +6151,20 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           const refundPaymentDeadline = workPollDeadline(3_000);
         try {
             while (performance.now() < refundPaymentDeadline) {
-            const [activity] = await observerDb<{ blockers: number[] }[]>`
-              select pg_blocking_pids(pid) as blockers
+            const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
+              select pid,pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
                 and wait_event_type='Lock'
                 and query ilike '%from billing_purchase_payments%'
               order by query_start desc limit 1
             `;
-            if (activity?.blockers.includes(refundVerifierPid ?? -1)) {
+            if (activity) await assertRegisteredSession(activity.pid);
+            if (
+              activity?.blockers.includes(refundVerifierPid ?? -1) &&
+              activity.blockers.includes(refundVerifierUnitPid)
+            ) {
+              await assertRegisteredSession(refundVerifierPid ?? -1);
+              await assertRegisteredSession(refundVerifierUnitPid);
               refundPaymentWaitObserved = true;
               break;
             }
@@ -5701,11 +6173,18 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           expect(refundPaymentWaitObserved).toBe(true);
         } finally {
           releaseRefundVerifier();
-          await refundVerifierUnitHolder;
+          barrierReleases.delete(releaseRefundVerifier);
+          await awaitWork(refundVerifierUnitHolder, "refund Unit holder settlement");
         }
-        const refundVerifierResult = await refundVerifier;
+        const refundVerifierResult = await awaitWork(
+          refundVerifier,
+          "refund verifier completion",
+        );
         expect("error" in refundVerifierResult).toBe(true);
-        const partialRefund = await refundWaitingBehindVerifier;
+        const partialRefund = await awaitWork(
+          refundWaitingBehindVerifier,
+          "partial refund behind verifier completion",
+        );
         if ("error" in partialRefund) throw partialRefund.error;
         expect(partialRefund.result).toMatchObject({
           state: "partially_refunded",
@@ -5904,6 +6383,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               order by query_start desc limit 1
             `;
             if (activity) {
+              await assertRegisteredSession(activity.pid);
               refundReservationPid = activity.pid;
               break;
             }
@@ -5920,21 +6400,23 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           let refundFirstVerifierWait = false;
             const refundFirstVerifierDeadline = workPollDeadline(1_500);
             while (performance.now() < refundFirstVerifierDeadline) {
-            const [activity] = await observerDb<{ blockers: number[] }[]>`
-              select pg_blocking_pids(pid) as blockers
+            const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
+              select pid,pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
                 and wait_event_type='Lock'
                 and query ilike '%from billing_purchase_payments%'
               order by query_start desc limit 1
             `;
+            if (activity) await assertRegisteredSession(activity.pid);
             if (activity?.blockers.includes(refundReservationPid ?? -1)) {
+              await assertRegisteredSession(refundReservationPid ?? -1);
               refundFirstVerifierWait = true;
               break;
             }
             await new Promise((resolve) => setTimeout(resolve, 10));
           }
           expect(refundFirstVerifierWait).toBe(true);
-          expect("error" in (await refundFirstVerifier)).toBe(true);
+          expect("error" in (await awaitWork(refundFirstVerifier, "refund-first verifier completion"))).toBe(true);
           const fullRefund = await fullRefundAttempt;
           if (!fullRefund || "error" in fullRefund)
             throw (
@@ -6022,16 +6504,23 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const cancelOrderReached = new Promise<void>((resolve) => {
           signalCancelOrder = resolve;
         });
+        let cancelOrderHolderPid = 0;
         const cancelOrderHolder = barrierDb.begin(async (tx) => {
           const [pid] = await tx<{ pid: number }[]>`
             select pg_backend_pid() as pid from provisioning_orders
             where id=${cancelBFirst.input.orderId}::uuid for update
           `;
+          cancelOrderHolderPid = Number(pid?.pid);
           signalCancelOrder();
           await cancelOrderGate;
           return pid.pid;
         });
-          await awaitWork(cancelOrderReached, "cancelOrderReached barrier");
+        ownedTasks.push(cancelOrderHolder);
+        await awaitSignalOrTaskFailure(
+          cancelOrderReached,
+          cancelOrderHolder,
+          "cancelOrderReached barrier",
+        );
         const cancelBVerifier = applicationDb
           .getDb()
           .transaction((tx) =>
@@ -6050,6 +6539,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             order by query_start desc limit 1
           `;
           if (activity) {
+            await assertRegisteredSession(activity.pid);
             cancelBVerifierPid = activity.pid;
             break;
           }
@@ -6069,14 +6559,20 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           const cancellationPaymentDeadline = workPollDeadline(3_000);
         try {
             while (performance.now() < cancellationPaymentDeadline) {
-            const [activity] = await observerDb<{ blockers: number[] }[]>`
-              select pg_blocking_pids(pid) as blockers
+            const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
+              select pid,pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
                 and wait_event_type='Lock'
                 and query ilike '%from billing_purchase_payments%'
               order by query_start desc limit 1
             `;
-            if (activity?.blockers.includes(cancelBVerifierPid ?? -1)) {
+            if (activity) await assertRegisteredSession(activity.pid);
+            if (
+              activity?.blockers.includes(cancelBVerifierPid ?? -1) &&
+              activity.blockers.includes(cancelOrderHolderPid)
+            ) {
+              await assertRegisteredSession(cancelBVerifierPid ?? -1);
+              await assertRegisteredSession(cancelOrderHolderPid);
               cancellationPaymentWaitObserved = true;
               break;
             }
@@ -6085,9 +6581,13 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           expect(cancellationPaymentWaitObserved).toBe(true);
         } finally {
           releaseCancelOrder();
-          await cancelOrderHolder;
+          barrierReleases.delete(releaseCancelOrder);
+          await awaitWork(cancelOrderHolder, "cancel Order holder settlement");
         }
-        const cancelBProof = await cancelBVerifier;
+        const cancelBProof = await awaitWork(
+          cancelBVerifier,
+          "cancel B verifier completion",
+        );
         expect(cancelBProof).toMatchObject({
           result: {
             verified: true,
@@ -6095,7 +6595,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             orderId: cancelBFirst.input.orderId,
           },
         });
-        expect(await cancelWaitingBehindVerifier).toMatchObject({
+        expect(await awaitWork(cancelWaitingBehindVerifier, "cancel behind verifier completion")).toMatchObject({
           state: "canceled",
         });
         expect(cancelPostCount - cancelBRequestOffset).toBe(1);
@@ -6138,6 +6638,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               order by query_start desc limit 1
             `;
             if (activity) {
+              await assertRegisteredSession(activity.pid);
               cancelPaymentUpdatePid = activity.pid;
               break;
             }
@@ -6156,22 +6657,24 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           let cancelFirstWaitObserved = false;
             const cancelFirstWaitDeadline = workPollDeadline(1_500);
             while (performance.now() < cancelFirstWaitDeadline) {
-            const [activity] = await observerDb<{ blockers: number[] }[]>`
-              select pg_blocking_pids(pid) as blockers
+            const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
+              select pid,pg_blocking_pids(pid) as blockers
               from pg_stat_activity where application_name=${appName}
                 and wait_event_type='Lock'
                 and query ilike '%from billing_purchase_payments%'
               order by query_start desc limit 1
             `;
+            if (activity) await assertRegisteredSession(activity.pid);
             if (activity?.blockers.includes(cancelPaymentUpdatePid ?? -1)) {
+              await assertRegisteredSession(cancelPaymentUpdatePid ?? -1);
               cancelFirstWaitObserved = true;
               break;
             }
             await new Promise((resolve) => setTimeout(resolve, 10));
           }
           expect(cancelFirstWaitObserved).toBe(true);
-          expect("error" in (await cancelFirstVerifier)).toBe(true);
-          const canceled = await cancelFirstAttempt;
+          expect("error" in (await awaitWork(cancelFirstVerifier, "cancel-first verifier completion"))).toBe(true);
+          const canceled = await awaitWork(cancelFirstAttempt!, "cancel-first action completion");
           if (!canceled || "error" in canceled)
             throw canceled?.error ?? new Error("Payment cancellation failed");
           expect(canceled.result).toMatchObject({ state: "canceled" });
@@ -6182,7 +6685,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           await observerDb.unsafe(
             "drop function pause_delivery_payment_cancel()",
           );
-          if (cancelFirstAttempt) await cancelFirstAttempt;
+          if (cancelFirstAttempt)
+            await awaitWork(cancelFirstAttempt, "cancel-first cleanup");
         }
         expect(cancelPostCount - cancelFirstPostOffset).toBe(1);
         expect(cancelPostCount).toBe(2);
