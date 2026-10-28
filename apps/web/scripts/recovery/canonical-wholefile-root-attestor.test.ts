@@ -19,6 +19,7 @@ import {
   rootAttestorRepoRootFromModule,
   rootAttestorRoutineClosureControl,
   rootAttestorTargetMapIsClosed,
+  rootAttestorWriteDelayedArtifactForTests,
   rootAttestorSourcePinRows,
   rootAttestorProfileSqlForTests,
   observeRootAttestorSource,
@@ -539,18 +540,19 @@ describe("independent whole-file root attestor", () => {
     expect(createHash("sha256").update(readFileSync(path)).digest("hex")).not.toBe(persistedIndex.terminalSha256);
   });
 
-  it("does not return artifact success after the shared artifact deadline expires mid-write", () => {
+  it("kills a stalled artifact writer within its shared deadline and cannot index a late acknowledgement", () => {
     const root = mkdtempSync(join(tmpdir(), "wholefile-root-artifact-deadline-"));
     chmodSync(root, 0o700);
     tempRoots.push(root);
     const path = join(root, "terminal.json");
-    let tick = 0;
-    expect(() => writeRootAttestorArtifactOnce(path, { status: "observed-unreviewed" }, {
-      deadlineAt: 6,
-      clock: () => ++tick,
+    const budget = {
+      deadlineAt: performance.now() + 50,
+      clock: () => performance.now(),
       label: "synthetic shared artifact phase",
-    })).toThrow(/deadline expired/);
-    expect(existsSync(path)).toBe(true);
+    };
+    expect(() => rootAttestorWriteDelayedArtifactForTests(path, { status: "observed-unreviewed" }, budget, 1_000)).toThrow(/deadline expired|bounded child failed/);
+    expect(existsSync(path)).toBe(false);
     expect(existsSync(join(root, "index.json"))).toBe(false);
+    expect(() => writeRootAttestorArtifactOnce(join(root, "index.json"), { terminalSha256: "a".repeat(64) }, budget)).toThrow(/deadline expired/);
   });
 });

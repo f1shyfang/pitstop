@@ -1,15 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  closeSync,
   existsSync,
-  fsyncSync,
   lstatSync,
   mkdirSync,
-  openSync,
   readFileSync,
   realpathSync,
-  writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import { isIP } from "node:net";
@@ -1359,26 +1355,129 @@ function checkArtifactBudget(budget: RootAttestorArtifactBudget | undefined, pha
   if (budget) bounded(budget.deadlineAt, budget.clock, `${budget.label ?? "artifact"} ${phase}`);
 }
 
-export function writeRootAttestorArtifactOnce(path: string, value: unknown, budget?: RootAttestorArtifactBudget): string {
+type RootAttestorArtifactDetails = { sha256: string; bytes: number };
+
+const ROOT_ATTESTOR_ARTIFACT_WRITER = String.raw`
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+const root = path.resolve(input.root);
+const target = path.resolve(root, input.relativePath);
+const relativePath = path.relative(root, target);
+if (!relativePath || relativePath === '..' || relativePath.startsWith('..' + path.sep) || path.isAbsolute(relativePath)) throw new Error('artifact escaped private root');
+const rootStat = fs.lstatSync(root);
+if (!rootStat.isDirectory() || rootStat.isSymbolicLink() || (rootStat.mode & 0o777) !== 0o700 || fs.realpathSync(root) !== root) throw new Error('artifact root is not private and physical');
+const parent = path.dirname(target);
+const parentStat = fs.lstatSync(parent);
+if (!parentStat.isDirectory() || parentStat.isSymbolicLink() || (parentStat.mode & 0o777) !== 0o700 || fs.realpathSync(parent) !== parent) throw new Error('artifact parent is not private and physical');
+if (input.delayMs > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, input.delayMs);
+let fd;
+try {
+  fd = fs.openSync(target, 'wx', 0o600);
+  fs.writeFileSync(fd, input.contents, 'utf8');
+  fs.fsyncSync(fd);
+  fs.closeSync(fd);
+  fd = undefined;
+} finally {
+  if (fd !== undefined) fs.closeSync(fd);
+}
+const fileStat = fs.lstatSync(target);
+if (!fileStat.isFile() || fileStat.isSymbolicLink() || (fileStat.mode & 0o777) !== 0o600) throw new Error('artifact file is not a private regular file');
+const persisted = fs.readFileSync(target);
+if (!persisted.equals(Buffer.from(input.contents, 'utf8'))) throw new Error('artifact persisted bytes differ from input');
+process.stdout.write(JSON.stringify({ path: relativePath, sha256: crypto.createHash('sha256').update(persisted).digest('hex'), bytes: persisted.byteLength }));
+`;
+
+const ROOT_ATTESTOR_ARTIFACT_READER = String.raw`
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+const root = path.resolve(input.root);
+const target = path.resolve(root, input.relativePath);
+const relativePath = path.relative(root, target);
+if (!relativePath || relativePath === '..' || relativePath.startsWith('..' + path.sep) || path.isAbsolute(relativePath)) throw new Error('artifact escaped private root');
+const rootStat = fs.lstatSync(root);
+if (!rootStat.isDirectory() || rootStat.isSymbolicLink() || (rootStat.mode & 0o777) !== 0o700 || fs.realpathSync(root) !== root) throw new Error('artifact root is not private and physical');
+const parent = path.dirname(target);
+const parentStat = fs.lstatSync(parent);
+if (!parentStat.isDirectory() || parentStat.isSymbolicLink() || (parentStat.mode & 0o777) !== 0o700 || fs.realpathSync(parent) !== parent) throw new Error('artifact parent is not private and physical');
+const fileStat = fs.lstatSync(target);
+if (!fileStat.isFile() || fileStat.isSymbolicLink() || (fileStat.mode & 0o777) !== 0o600) throw new Error('artifact file is not a private regular file');
+const persisted = fs.readFileSync(target);
+process.stdout.write(JSON.stringify({ path: relativePath, sha256: crypto.createHash('sha256').update(persisted).digest('hex'), bytes: persisted.byteLength }));
+`;
+
+function runBoundedArtifactChild(
+  script: string,
+  root: string,
+  relativePath: string,
+  payload: Record<string, unknown>,
+  budget: RootAttestorArtifactBudget | undefined,
+  label: string,
+): RootAttestorArtifactDetails & { path: string } {
+  checkArtifactBudget(budget, `${label} dispatch`);
+  const request = JSON.stringify({ root, relativePath, ...payload });
+  checkArtifactBudget(budget, `${label} request serialization acknowledgement`);
+  const rawRemaining = budget ? budget.deadlineAt - budget.clock() : 10_000;
+  if (rawRemaining <= 0) fail(`${label} deadline expired before child dispatch`);
+  const remaining = Math.max(1, Math.floor(rawRemaining));
+  const result = spawnSync(process.execPath, ["-e", script], {
+    input: request,
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+    timeout: remaining,
+    killSignal: "SIGKILL",
+    maxBuffer: 16 * 1024,
+  });
+  checkArtifactBudget(budget, `${label} child acknowledgement`);
+  if (result.error) {
+    const errorCode = "code" in result.error ? String(result.error.code) : "unknown";
+    throw new Error(`${label} bounded child failed (${errorCode})`, { cause: result.error });
+  }
+  if (result.status !== 0 || result.signal !== null)
+    throw new Error(`${label} bounded child exited without an acknowledged result`);
+  let ack: unknown;
+  try { ack = JSON.parse(result.stdout); } catch { fail(`${label} bounded child returned malformed acknowledgement`); }
+  exactKeys(ack, ["path", "sha256", "bytes"], `${label} acknowledgement`);
+  if (ack.path !== relativePath || !isHash(ack.sha256) || !Number.isSafeInteger(ack.bytes) || Number(ack.bytes) < 0)
+    fail(`${label} bounded child acknowledgement does not match the requested artifact`);
+  return { path: relativePath, sha256: String(ack.sha256), bytes: Number(ack.bytes) };
+}
+
+function writeRootAttestorArtifactDetails(
+  path: string,
+  value: unknown,
+  budget?: RootAttestorArtifactBudget,
+  delayMs = 0,
+): RootAttestorArtifactDetails {
   checkArtifactBudget(budget, "serialization");
-  const parent = dirname(path);
-  const parentStat = lstatSync(parent);
-  checkArtifactBudget(budget, "parent inspection");
-  if (!parentStat.isDirectory() || parentStat.isSymbolicLink() || (parentStat.mode & 0o777) !== 0o700) fail("private artifact directory must be a nonsymlink 0700 directory");
   const bytes = `${stableJson(value)}\n`;
   checkArtifactBudget(budget, "serialization acknowledgement");
-  const fd = openSync(path, "wx", 0o600);
-  try {
-    checkArtifactBudget(budget, "exclusive create acknowledgement");
-    writeFileSync(fd, bytes, { encoding: "utf8" });
-    checkArtifactBudget(budget, "write acknowledgement");
-    fsyncSync(fd);
-    checkArtifactBudget(budget, "fsync acknowledgement");
-  } finally { closeSync(fd); }
-  checkArtifactBudget(budget, "close acknowledgement");
-  if ((lstatSync(path).mode & 0o777) !== 0o600) fail("artifact mode must be 0600");
-  checkArtifactBudget(budget, "mode verification");
-  return hash(bytes);
+  if (!Number.isSafeInteger(delayMs) || delayMs < 0 || delayMs > 30_000) fail("artifact writer test delay is invalid");
+  const root = resolve(dirname(path));
+  const relativePath = basename(path);
+  const details = runBoundedArtifactChild(ROOT_ATTESTOR_ARTIFACT_WRITER, root, relativePath, { contents: bytes, delayMs }, budget, "artifact write");
+  const expectedBytes = Buffer.byteLength(bytes, "utf8");
+  const expectedSha256 = hash(bytes);
+  if (details.bytes !== expectedBytes || details.sha256 !== expectedSha256) fail("artifact child acknowledgement does not bind the exact serialized bytes");
+  return { sha256: expectedSha256, bytes: expectedBytes };
+}
+
+function verifyRootAttestorArtifact(path: string, expected: RootAttestorArtifactDetails, budget: RootAttestorArtifactBudget): void {
+  const root = resolve(dirname(path));
+  const relativePath = basename(path);
+  const actual = runBoundedArtifactChild(ROOT_ATTESTOR_ARTIFACT_READER, root, relativePath, {}, budget, "artifact readback");
+  if (actual.sha256 !== expected.sha256 || actual.bytes !== expected.bytes) fail("persisted artifact bytes differ from the acknowledged write");
+}
+
+export function writeRootAttestorArtifactOnce(path: string, value: unknown, budget?: RootAttestorArtifactBudget): string {
+  return writeRootAttestorArtifactDetails(path, value, budget).sha256;
+}
+
+export function rootAttestorWriteDelayedArtifactForTests(path: string, value: unknown, budget: RootAttestorArtifactBudget, delayMs: number): string {
+  return writeRootAttestorArtifactDetails(path, value, budget, delayMs).sha256;
 }
 
 function ensurePrivateRunDirectory(outputRoot: string, runId: string, repoRoot: string, budget?: RootAttestorArtifactBudget): string {
@@ -1447,10 +1546,9 @@ function persistSnapshotArtifacts(
   const records: Array<{ path: string; sha256: string; bytes: number }> = [];
   const write = (name: string, value: unknown) => {
     const path = join(runDirectory, name);
-    const digest = writeRootAttestorArtifactOnce(path, value, budget);
-    const bytes = readFileSync(path);
+    const artifact = writeRootAttestorArtifactDetails(path, value, budget);
     checkArtifactBudget(budget, `${name} readback`);
-    const row = { path: name, sha256: digest, bytes: bytes.byteLength };
+    const row = { path: name, ...artifact };
     records.push(row);
     onArtifact?.(row);
   };
@@ -1570,10 +1668,9 @@ async function main(): Promise<void> {
   const artifactRows: Array<{ path: string; sha256: string; bytes: number }> = [];
   const write = (name: string, value: unknown, budget: RootAttestorArtifactBudget) => {
     const path = join(runDirectory, name);
-    const digest = writeRootAttestorArtifactOnce(path, value, budget);
-    const outputBytes = readFileSync(path);
+    const artifact = writeRootAttestorArtifactDetails(path, value, budget);
     checkArtifactBudget(budget, `${name} readback`);
-    artifactRows.push({ path: name, sha256: digest, bytes: outputBytes.byteLength });
+    artifactRows.push({ path: name, ...artifact });
   };
   write("inputs.json", { grantSha256: hash(bytes), grant, verifiedReceipts, source }, inputArtifactBudget);
   bounded(workDeadlineAt, ioClock, "driver package import preflight");
@@ -1634,19 +1731,17 @@ async function main(): Promise<void> {
       indexPath: "index.json",
     };
     const terminalPath = join(runDirectory, "terminal.json");
-    const terminalSha256 = writeRootAttestorArtifactOnce(terminalPath, terminal, terminalArtifactBudget);
-    const terminalBytes = readFileSync(terminalPath);
+    const terminalArtifact = writeRootAttestorArtifactDetails(terminalPath, terminal, terminalArtifactBudget);
     checkArtifactBudget(terminalArtifactBudget, "terminal readback");
-    const terminalRow = { path: "terminal.json", sha256: terminalSha256, bytes: terminalBytes.byteLength };
+    const terminalRow = { path: "terminal.json", ...terminalArtifact };
     artifactRows.push(terminalRow);
     const index = rootAttestorBuildIndex(artifactRows.slice(0, -1), terminalRow);
     const indexPath = join(runDirectory, "index.json");
-    const indexSha256 = writeRootAttestorArtifactOnce(indexPath, index, terminalArtifactBudget);
-    const persistedTerminal = readFileSync(terminalPath);
-    checkArtifactBudget(terminalArtifactBudget, "terminal cross-link readback");
-    const persistedIndex = readFileSync(indexPath);
-    checkArtifactBudget(terminalArtifactBudget, "index cross-link readback");
-    if (hash(persistedTerminal) !== terminalSha256 || hash(persistedIndex) !== indexSha256) fail("persisted terminal/index bytes failed their own digest checks");
+    const indexArtifact = writeRootAttestorArtifactDetails(indexPath, index, terminalArtifactBudget);
+    verifyRootAttestorArtifact(terminalPath, terminalArtifact, terminalArtifactBudget);
+    verifyRootAttestorArtifact(indexPath, indexArtifact, terminalArtifactBudget);
+    const terminalSha256 = terminalArtifact.sha256;
+    const indexSha256 = indexArtifact.sha256;
     const resultLine = `${stableJson({ status: output.status, hashes: output.snapshot.hashes, rollbackAcknowledged: output.state.rollbackAcknowledged, originalSessionShutdownAcknowledged: output.state.sessionShutdownAcknowledged, metadataAdmission: false, rootRatified: false, terminalSha256, indexSha256 })}\n`;
     checkArtifactBudget(terminalArtifactBudget, "result serialization");
     process.stdout.write(resultLine);
