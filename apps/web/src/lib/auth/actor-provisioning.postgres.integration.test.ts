@@ -501,15 +501,17 @@ const pure = describe("actor provisioning fixture authority guards", () => {
     rootWorkDeadline = deadline;
     try {
       const repositoryRoot = execFileSync("git", ["-C", dirname(fixturePath), "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-      const expected = [
-        { path: join(repositoryRoot, "node_modules"), files: 28379 },
-        { path: join(repositoryRoot, "apps/web/node_modules"), files: 14783 },
-        { path: join(repositoryRoot, "packages/env/node_modules"), files: 1191 },
-      ];
-      for (const dependency of expected) {
-        const observed = hashTree(dependency.path, deadline);
-        expect(observed.files, dependency.path).toBe(dependency.files);
-        expect(observed.sha256, dependency.path).toMatch(/^[a-f0-9]{64}$/);
+      const workspaceRoots = ["node_modules", "apps/web/node_modules", "packages/env/node_modules"];
+      for (const workspaceRoot of workspaceRoots) {
+        const path = resolve(repositoryRoot, workspaceRoot);
+        const observed = hashTree(path, deadline);
+        expect(observed.files, path).toBeGreaterThan(0);
+        expect(observed.sha256, path).toMatch(/^[a-f0-9]{64}$/);
+        if (envAuthority.kind === "ready") {
+          const pin = envAuthority.authority.pins.dependencyRoots.find((dependency) => resolve(dependency.path) === path);
+          if (!pin) throw new Error(`Root authority omits required dependency root: ${path}.`);
+          expect(observed, path).toEqual({ sha256: pin.sha256, files: pin.files });
+        }
       }
       expect(Date.now() - started).toBeLessThan(22_000);
     } finally {
