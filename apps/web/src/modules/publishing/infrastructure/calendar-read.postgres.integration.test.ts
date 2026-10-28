@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { execFileSync } from "node:child_process";
 import { lstat, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { Socket } from "node:net";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres, { type Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -113,6 +115,7 @@ const FORBIDDEN_ENV = [
 ];
 const CHILD_ENV_KEYS = ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL"] as const;
 const fixtureState = vi.hoisted(() => ({ clerkUserId: null as string | null, sessionId: null as string | null }));
+const requireFromFixture = createRequire(import.meta.url);
 vi.mock("@clerk/nextjs/server", () => ({
   auth: async () => ({ userId: fixtureState.clerkUserId, sessionId: fixtureState.sessionId }),
   currentUser: async () => null,
@@ -173,8 +176,17 @@ type OriginalTask = {
   deadline: number;
   state: "pending" | "fulfilled" | "rejected";
   error?: unknown;
+  requestContext?: RequestTaskContext;
+  expectedFailure?: { response: Response; requestId: string; error: unknown };
   original: Promise<unknown>;
   acknowledged: Promise<void>;
+};
+
+type RequestTaskContext = {
+  request: Request;
+  transactionErrors: unknown[];
+  response?: Response;
+  body?: any;
 };
 
 type TrackedClient = {
@@ -223,6 +235,7 @@ let activeGroupDeadline = 0;
 let originalTaskSequence = 0;
 let originalTasks: OriginalTask[] = [];
 let trackedClients: TrackedClient[] = [];
+const requestTaskContext = new AsyncLocalStorage<RequestTaskContext>();
 let ownedRaceBackends = new Map<number, BackendIdentity>();
 let blockerApplicationName: string | undefined;
 let blockerTransactionOpen = false;
@@ -474,6 +487,7 @@ function registerOriginalTask<T>(label: string, promiseLike: PromiseLike<T> | Pr
     deadline,
     get state() { return state; },
     get error() { return capturedError; },
+    requestContext: requestTaskContext.getStore(),
     original: original as Promise<unknown>,
     acknowledged,
   };
@@ -489,6 +503,19 @@ function registerOriginalTask<T>(label: string, promiseLike: PromiseLike<T> | Pr
   });
 }
 
+const observedQueryPromises = new WeakMap<object, Promise<unknown>>();
+
+function observeDispatchedQuery(queryTarget: object, rawThen: Function, label: string): Promise<unknown> {
+  const existing = observedQueryPromises.get(queryTarget);
+  if (existing) return existing;
+  const original = new Promise<unknown>((resolveOriginal, rejectOriginal) => {
+    Reflect.apply(rawThen, queryTarget, [resolveOriginal, rejectOriginal]);
+  });
+  observedQueryPromises.set(queryTarget, original);
+  void registerOriginalTask(label, original).catch(() => undefined);
+  return original;
+}
+
 function trackLazyQuery<T extends PromiseLike<unknown>>(query: T, label: string): T {
   const target = query as object;
   let proxy: object;
@@ -499,10 +526,8 @@ function trackLazyQuery<T extends PromiseLike<unknown>>(query: T, label: string)
       if (property === "then") {
         return (onFulfilled?: (value: unknown) => unknown, onRejected?: (error: unknown) => unknown) => {
           assertCurrentTaskBudget();
-          const original = new Promise<unknown>((resolveOriginal, rejectOriginal) => {
-            Reflect.apply(value, queryTarget, [resolveOriginal, rejectOriginal]);
-          });
-          return registerOriginalTask(`${label}.then`, original).then(onFulfilled, onRejected);
+          const original = observeDispatchedQuery(queryTarget, value, `${label}.original`);
+          return registerOriginalTask(`${label}.then`, original.then(onFulfilled, onRejected));
         };
       }
       return (...args: unknown[]) => {
@@ -513,7 +538,34 @@ function trackLazyQuery<T extends PromiseLike<unknown>>(query: T, label: string)
         } catch (error) {
           return registerOriginalTask(`${label}.${String(property)}`, Promise.reject(error));
         }
-        if (result === queryTarget) return proxy;
+        if (["execute", "forEach", "handle", "cancel", "catch", "finally", "readable", "writable"].includes(String(property))) {
+          observeDispatchedQuery(queryTarget, Reflect.get(queryTarget, "then", queryTarget) as Function, `${label}.original`);
+        }
+        if (result === queryTarget) {
+          return proxy;
+        }
+        if (property === "cursor" && result && typeof result === "object") {
+          return new Proxy(result, {
+            get(iteratorTarget, iteratorProperty, iteratorReceiver) {
+              const iteratorMethod = Reflect.get(iteratorTarget, iteratorProperty, iteratorReceiver) as unknown;
+              if (iteratorProperty !== Symbol.asyncIterator || typeof iteratorMethod !== "function") return iteratorMethod;
+              return (...iteratorArgs: unknown[]) => {
+                const iterator = Reflect.apply(iteratorMethod, iteratorTarget, iteratorArgs) as object;
+                return new Proxy(iterator, {
+                  get(nextTarget, nextProperty, nextReceiver) {
+                    const next = Reflect.get(nextTarget, nextProperty, nextReceiver) as unknown;
+                    if (nextProperty !== "next" || typeof next !== "function") return next;
+                    return (...nextArgs: unknown[]) => {
+                      const nextResult = Reflect.apply(next, nextTarget, nextArgs);
+                      observeDispatchedQuery(queryTarget, Reflect.get(queryTarget, "then", queryTarget) as Function, `${label}.original`);
+                      return nextResult;
+                    };
+                  },
+                });
+              };
+            },
+          });
+        }
         if (property === "then" || property === "catch" || property === "finally") {
           return registerOriginalTask(`${label}.${String(property)}`, Promise.resolve(result) as Promise<unknown>);
         }
@@ -525,6 +577,23 @@ function trackLazyQuery<T extends PromiseLike<unknown>>(query: T, label: string)
     },
   });
   return proxy as T;
+}
+
+function wrapTransactionSqlClient<T extends (...args: any[]) => any>(transactionClient: T, label: string): T {
+  return new Proxy(transactionClient, {
+    apply(target, thisArg, args) {
+      assertCurrentTaskBudget();
+      return trackLazyQuery(Reflect.apply(target, thisArg, args) as PromiseLike<unknown>, `${label}:tagged`);
+    },
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver) as unknown;
+      if (typeof value !== "function" || property !== "unsafe") return value;
+      return (...args: unknown[]) => {
+        assertCurrentTaskBudget();
+        return trackLazyQuery(Reflect.apply(value, target, args) as PromiseLike<unknown>, `${label}:unsafe`);
+      };
+    },
+  });
 }
 
 function applicationName(label: string): string {
@@ -545,7 +614,22 @@ function installSqlTaskHooks(sqlClient: Sql, label: string): TrackedClient {
       ...descriptor,
       value: function (...args: unknown[]) {
         assertCurrentTaskBudget();
-        const result = Reflect.apply(original, sqlClient, args);
+        // postgres.js begin rejects only after its transaction scope awaits ROLLBACK;
+        // the original begin promise is therefore the acknowledgement for that rollback.
+        const callArgs = name === "begin"
+          ? args.map((arg) => typeof arg === "function"
+            ? async (transactionClient: unknown) => {
+                const context = requestTaskContext.getStore();
+                try {
+                  return await Reflect.apply(arg, undefined, [wrapTransactionSqlClient(transactionClient as (...args: any[]) => any, `${label}:transaction`)]);
+                } catch (error) {
+                  context?.transactionErrors.push(error);
+                  throw error;
+                }
+              }
+            : arg)
+          : args;
+        const result = Reflect.apply(original, sqlClient, callArgs);
         if (name === "unsafe") return trackLazyQuery(result as PromiseLike<unknown>, `${label}:unsafe`);
         return registerOriginalTask(`${label}:${name}`, Promise.resolve(result) as Promise<unknown>);
       },
@@ -705,11 +789,53 @@ function makeRequest(workspaceId = OWNER_WORKSPACE, query = `from=${encodeURICom
 async function getCalendar(workspaceId?: string, query?: string): Promise<{ response: Response; body: any }> {
   assertCurrentTaskBudget();
   if (!app) throw new Error("Calendar application modules are not loaded.");
-  const response = await registerOriginalTask(`calendar GET ${workspaceId ?? OWNER_WORKSPACE}`, app.GET(makeRequest(workspaceId, query)));
+  const request = makeRequest(workspaceId, query);
+  const requestContext: RequestTaskContext = { request, transactionErrors: [] };
+  const response = await requestTaskContext.run(requestContext, () => registerOriginalTask(`calendar GET ${workspaceId ?? OWNER_WORKSPACE}`, app!.GET(request)));
   assertCurrentTaskBudget();
   let body: any;
   try { body = await registerOriginalTask(`calendar JSON ${workspaceId ?? OWNER_WORKSPACE}`, response.json()); } catch { throw new Error("Calendar GET returned invalid JSON."); }
+  requestContext.response = response;
+  requestContext.body = body;
   return { response, body };
+}
+
+function expectExpectedTransactionApiError(result: { response: Response; body: any }, status: number, code: string): void {
+  expect(result.response.status).toBe(status);
+  expect(result.body.error?.code).toBe(code);
+  const requestId = result.body.error?.requestId;
+  expect(typeof requestId).toBe("string");
+  expect(result.response.headers.get("x-request-id")).toBe(requestId);
+  const matchingTasks = originalTasks.filter((task) => {
+    if (task.state !== "rejected" || task.requestContext?.response !== result.response) return false;
+    if (!task.requestContext.transactionErrors.includes(task.error)) return false;
+    const error = task.error as { code?: unknown; status?: unknown; message?: unknown } | undefined;
+    return task.label.endsWith(":begin") && error?.code === code && error.status === status && error.message === result.body.error?.message;
+  });
+  if (matchingTasks.length !== 1) throw new Error(`HOLD: API error ${code}/${status} did not map to one exact request transaction failure.`);
+  matchingTasks[0]!.expectedFailure = { response: result.response, requestId, error: matchingTasks[0]!.error };
+}
+
+function isExpectedTransactionRejection(task: OriginalTask): boolean {
+  if (task.state !== "rejected") return false;
+  const expected = task.expectedFailure;
+  const context = task.requestContext;
+  if (!expected || !context || expected.response !== context.response || !context.body) return false;
+  const apiError = context.body.error as { requestId?: unknown; code?: unknown; message?: unknown } | undefined;
+  const originalError = task.error as { code?: unknown; status?: unknown; message?: unknown } | undefined;
+  return expected.error === task.error && expected.requestId === apiError?.requestId &&
+    expected.requestId === expected.response.headers.get("x-request-id") &&
+    context.transactionErrors.includes(task.error) && task.label.endsWith(":begin") &&
+    originalError?.code === apiError?.code && originalError?.message === apiError?.message &&
+    originalError?.status === expected.response.status;
+}
+
+async function loadInstalledPostgresQueryClass(): Promise<new (...args: any[]) => any> {
+  const postgresEntry = requireFromFixture.resolve("postgres");
+  const moduleUrl = pathToFileURL(join(dirname(postgresEntry), "query.js")).href;
+  const module = await import(moduleUrl) as { Query: new (...args: any[]) => any };
+  if (typeof module.Query !== "function") throw new Error("Installed postgres.js Query constructor is unavailable.");
+  return module.Query;
 }
 
 async function seedIdentity(): Promise<void> {
@@ -869,7 +995,7 @@ async function teardownNative(): Promise<void> {
       finally { if (drainTimerState.timer !== undefined) clearTimeout(drainTimerState.timer); }
     }
     const pending = originalTasks.filter((task) => task.state === "pending");
-    const rejected = originalTasks.filter((task) => task.state === "rejected");
+    const rejected = originalTasks.filter((task) => task.state === "rejected" && !isExpectedTransactionRejection(task));
     if (pending.length || rejected.length) errors.push(new Error(`HOLD: original PostgreSQL work was not fully acknowledged (pending=${pending.map((task) => task.label).join(",")}; rejected=${rejected.map((task) => task.label).join(",")}).`));
   } finally {
     try { restoreDbBinding(); } catch (error) { errors.push(error); }
@@ -1235,7 +1361,7 @@ describe("native Publishing current-snapshot calendar GET", () => {
       expect(second.body.data.nextCursor).toBeNull();
     }
     const year9999Local10000 = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent("9999-12-31T11:59:59.000000Z")}&to=${encodeURIComponent("9999-12-31T12:00:01.000000Z")}&timezone=Pacific/Kiritimati`);
-    expect(year9999Local10000.body.data.items.find((item: any) => item.placementId === extremeIds[2])).toMatchObject({ scheduledAt: "9999-12-31T12:00:00.000001Z", displayDate: "10000-01-01", displayTime: "02:00:00.000001", displayOffset: "+14:00" });
+    expect(year9999Local10000.body.data.items.find((item: any) => item.placementId === extremeIds[2])).toMatchObject({ scheduledAt: "9999-12-31T12:00:00.000001Z", displayDate: "+010000-01-01", displayTime: "02:00:00.000001", displayOffset: "+14:00" });
     await expectValidation(`from=${encodeURIComponent("0000-12-31T23:59:59.000000Z")}&to=${encodeURIComponent("0001-01-01T00:00:01.000000Z")}&timezone=UTC`);
     await expectValidation(`from=${encodeURIComponent("+010000-01-01T00:00:00Z")}&to=${encodeURIComponent("+010000-01-01T00:00:01Z")}&timezone=UTC`);
     await assertNoWriteAgainst(rangeBeforeRead);
@@ -1325,7 +1451,7 @@ describe("native Publishing current-snapshot calendar GET", () => {
     expect(memberPage.response.status).toBe(200);
     actorSession(CLERK_OUTSIDER);
     const outsider = await getCalendar();
-    expect(outsider.response.status).toBe(404);
+    expectExpectedTransactionApiError(outsider, 404, "NOT_FOUND");
     actorSession(null);
     const unauthenticated = await getCalendar();
     expect(unauthenticated.response.status).toBe(401);
@@ -1333,7 +1459,8 @@ describe("native Publishing current-snapshot calendar GET", () => {
     const tenantBRequest = await getCalendar(TENANT_B_WORKSPACE);
     expect(tenantBRequest.body.data.items.map((item: any) => item.placementId)).toEqual(["40000000-0000-4000-8000-000000000052"]);
     const missingWorkspace = await getCalendar("00000000-0000-4000-8000-000000000099");
-    expect(missingWorkspace.response.status).toBe(404);
+    expectExpectedTransactionApiError(missingWorkspace, 404, "NOT_FOUND");
+    actorSession(CLERK_OWNER);
     const emptyPage = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent("2026-11-01T00:00:00Z")}&to=${encodeURIComponent("2026-11-02T00:00:00Z")}&timezone=UTC`);
     expect(emptyPage.response.status).toBe(200);
     expect(emptyPage.body.data.items).toEqual([]);
@@ -1384,23 +1511,26 @@ describe("native Publishing current-snapshot calendar GET", () => {
     void removalPromise.catch(() => undefined);
     const removerApplicationName = applicationName("main");
     const observedRemovalBlock = await waitForObservedBlocker({ queryFragment: "identity_memberships", blockerPid, expectedApplicationName: removerApplicationName, start: revocationStart });
+    expect(observedRemovalBlock.blockers).toContain(blockerPid);
     expect(observedRemovalBlock.query).toMatch(/^\s*delete\s+from\s+"?identity_memberships"?/i);
     const removerIdentity = await backendIdentity(observedRemovalBlock.pid);
     assertSameBackendIdentity(observedRemovalBlock, removerIdentity, "member-removal waiter");
     actorSession(CLERK_MEMBER);
     const calendarSelectsBeforeWait = calendarSelectCount;
     let memberGetSettled = false;
-    let memberResponse: Response | undefined;
     let memberGetError: unknown;
-    const memberGetPromise = registerOriginalTask("actual member calendar GET", app!.GET(makeRequest(OWNER_WORKSPACE, `from=${encodeURIComponent(DAY_FROM)}&to=${encodeURIComponent(DAY_TO)}&timezone=UTC&limit=1&cursor=${encodeURIComponent(priorCursor)}`)))
-      .then((response) => { memberResponse = response; memberGetSettled = true; return response; })
+    const memberRequest = makeRequest(OWNER_WORKSPACE, `from=${encodeURIComponent(DAY_FROM)}&to=${encodeURIComponent(DAY_TO)}&timezone=UTC&limit=1&cursor=${encodeURIComponent(priorCursor)}`);
+    const memberRequestContext: RequestTaskContext = { request: memberRequest, transactionErrors: [] };
+    const memberGetPromise = requestTaskContext.run(memberRequestContext, () => registerOriginalTask("actual member calendar GET", app!.GET(memberRequest)))
+      .then((response) => { memberRequestContext.response = response; memberGetSettled = true; return response; })
       .catch((error: unknown) => { memberGetError = error; memberGetSettled = true; throw error; });
     void memberGetPromise.catch(() => undefined);
     let getBlockObserved = false;
     try {
-      const observedWorkspaceBlock = await waitForObservedBlocker({ queryFragment: "identity_workspaces", blockerPid: blockerPid, expectedApplicationName: removerApplicationName, start: revocationStart });
+      const observedWorkspaceBlock = await waitForObservedBlocker({ queryFragment: "identity_workspaces", blockerPid: observedRemovalBlock.pid, expectedApplicationName: removerApplicationName, start: revocationStart });
       getBlockObserved = true;
       expect(observedWorkspaceBlock.pid).not.toBe(observedRemovalBlock.pid);
+      expect(observedWorkspaceBlock.blockers).toContain(observedRemovalBlock.pid);
       const liveGetWaiter = await backendIdentity(observedWorkspaceBlock.pid);
       assertSameBackendIdentity(observedWorkspaceBlock, liveGetWaiter, "member calendar GET waiter");
       const liveRemovalWaiter = await backendIdentity(observedRemovalBlock.pid);
@@ -1417,6 +1547,8 @@ describe("native Publishing current-snapshot calendar GET", () => {
     expect(removalError).toBeUndefined();
     expect(removalValue?.removed).toBe(true);
     expect(racedMember.status).toBe(404);
+    memberRequestContext.body = await registerOriginalTask("raced member calendar error JSON", racedMember.clone().json());
+    expectExpectedTransactionApiError({ response: racedMember, body: memberRequestContext.body }, 404, "NOT_FOUND");
     expect(memberGetSettled).toBe(true);
     expect(memberGetError).toBeUndefined();
     expect(calendarSelectCount).toBe(calendarSelectsBeforeWait);
@@ -1427,7 +1559,7 @@ describe("native Publishing current-snapshot calendar GET", () => {
     await assertOnlyActualMemberRemoval(preRemovalSnapshot, postRemovalSnapshot);
     actorSession(CLERK_MEMBER);
     const revoked = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent(DAY_FROM)}&to=${encodeURIComponent(DAY_TO)}&timezone=UTC&limit=1&cursor=${encodeURIComponent(priorCursor)}`);
-    expect(revoked.response.status).toBe(404);
+    expectExpectedTransactionApiError(revoked, 404, "NOT_FOUND");
     actorSession(CLERK_OWNER);
     await assertNoWriteAgainst(postRemovalSnapshot);
     actorSession(CLERK_OWNER);
@@ -1503,6 +1635,83 @@ describe("portable publishing calendar native authority controls", () => {
     ];
     for (const args of adversaries) expect(() => Reflect.apply(guarded, {}, args)).toThrow(/[Ss]ocket/);
     expect(connectCalls).toBe(4);
+  });
+
+  it("tracks self-returning dispatch and late acknowledgement on the installed postgres.js Query", async () => {
+    const Query = await loadInstalledPostgresQueryClass();
+    const saved = { tasks: originalTasks, sequence: originalTaskSequence, deadline: workDeadline, wall: workWallDeadline, group: activeGroupDeadline, cleanup: cleanupStarted };
+    originalTasks = [];
+    originalTaskSequence = 0;
+    cleanupStarted = false;
+    workDeadline = performance.now() + 2_000;
+    workWallDeadline = Date.now() + 2_000;
+    activeGroupDeadline = workDeadline;
+    try {
+      let dispatched: any;
+      const retained = trackLazyQuery(new Query(["select 1"], [], (query: any) => { dispatched = query; }, () => {}, {}), "portable:installed-query");
+      expect((retained as any).raw()).toBe(retained);
+      expect(originalTasks).toHaveLength(0);
+      expect((retained as any).execute()).toBe(retained);
+      await new Promise<void>((resolvePromise) => setImmediate(resolvePromise));
+      const originalTask = originalTasks.find((task) => task.label.endsWith(".original"));
+      expect(originalTask?.state).toBe("pending");
+      dispatched.resolve([{ value: 1 }]);
+      await retained;
+      await Promise.all(originalTasks.map((task) => task.acknowledged));
+      expect(originalTask?.state).toBe("fulfilled");
+
+      activeGroupDeadline = performance.now() + 20;
+      let lateDispatched: any;
+      const late = trackLazyQuery(new Query(["select 2"], [], (query: any) => { lateDispatched = query; }, () => {}, {}), "portable:late-query");
+      expect((late as any).execute()).toBe(late);
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 30));
+      const lateOriginal = originalTasks.find((task) => task.label.startsWith("portable:late-query") && task.label.endsWith(".original"));
+      expect(lateOriginal?.state).toBe("pending");
+      lateDispatched.resolve([{ value: 2 }]);
+      await lateOriginal?.acknowledged;
+      expect(lateOriginal?.state).toBe("fulfilled");
+    } finally {
+      originalTasks = saved.tasks;
+      originalTaskSequence = saved.sequence;
+      workDeadline = saved.deadline;
+      workWallDeadline = saved.wall;
+      activeGroupDeadline = saved.group;
+      cleanupStarted = saved.cleanup;
+    }
+  });
+
+  it("classifies only a transaction error tied to its exact asserted API response", async () => {
+    const saved = { tasks: originalTasks, sequence: originalTaskSequence, deadline: workDeadline, wall: workWallDeadline, group: activeGroupDeadline, cleanup: cleanupStarted };
+    originalTasks = [];
+    originalTaskSequence = 0;
+    cleanupStarted = false;
+    workDeadline = performance.now() + 2_000;
+    workWallDeadline = Date.now() + 2_000;
+    activeGroupDeadline = workDeadline;
+    try {
+      const context: RequestTaskContext = { request: makeRequest(), transactionErrors: [] };
+      const error = Object.assign(new Error("Resource not found"), { code: "NOT_FOUND", status: 404 });
+      context.transactionErrors.push(error);
+      const transactionTask = requestTaskContext.run(context, () => registerOriginalTask("portable:begin", Promise.reject(error)));
+      await expect(transactionTask).rejects.toBe(error);
+      await Promise.resolve();
+      const response = Response.json({ error: { code: "NOT_FOUND", message: error.message, requestId: "portable-request" } }, { status: 404, headers: { "x-request-id": "portable-request" } });
+      context.response = response;
+      context.body = await response.clone().json();
+      expectExpectedTransactionApiError({ response, body: context.body }, 404, "NOT_FOUND");
+      const exactTask = originalTasks[0]!;
+      expect(isExpectedTransactionRejection(exactTask)).toBe(true);
+      const replacedResponse = Response.json(context.body, { status: 404, headers: { "x-request-id": "portable-request" } });
+      expect(isExpectedTransactionRejection({ ...exactTask, expectedFailure: { ...exactTask.expectedFailure!, response: replacedResponse } })).toBe(false);
+      expect(isExpectedTransactionRejection({ ...exactTask, error: new Error(error.message) })).toBe(false);
+    } finally {
+      originalTasks = saved.tasks;
+      originalTaskSequence = saved.sequence;
+      workDeadline = saved.deadline;
+      workWallDeadline = saved.wall;
+      activeGroupDeadline = saved.group;
+      cleanupStarted = saved.cleanup;
+    }
   });
 
   it("keeps the optional installed-tree benchmark explicit and offline-only", () => {
