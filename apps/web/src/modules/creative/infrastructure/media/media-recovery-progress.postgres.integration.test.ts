@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import postgres from "postgres";
+import { sql as drizzleSql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as dbSchema from "@/lib/db/schema";
@@ -114,6 +115,8 @@ let fixtureControlsCreated = false;
 let restoreNetworkGuards: (() => void) | undefined;
 let suiteDeadlineMonotonic = 0;
 let caseDeadlineMonotonic = 0;
+let setupDeadlineMonotonic = 0;
+let ordinaryDispatchClosed = false;
 let currentCaseName = "";
 let currentCaseAuthority: Readonly<{ name: string; deadlineMonotonic: number }> | undefined;
 let holdReason: string | undefined;
@@ -166,12 +169,14 @@ function nativeCaseTimeout(maximumMs = 50_000) {
 function latchHold(reason: string) { holdReason ??= reason; }
 
 function assertWorkActive(label: string, sql?: string) {
+  if (ordinaryDispatchClosed) throw new Error(`Creative C2 HOLD (cleanup has permanently closed ordinary work); refused ${label}.`);
   if (holdReason) throw new Error(`Creative C2 HOLD (${holdReason}); refused ${label}.`);
   const grant = authority ?? earlyAuthority;
   if (!grant) throw new Error(`Creative C2 HOLD (root authority unavailable); refused ${label}.`);
   const caseDeadline = currentCaseAuthority?.deadlineMonotonic ?? caseDeadlineMonotonic;
   if (Date.now() >= Date.parse(grant.window.workUntil) || performance.now() >= suiteDeadlineMonotonic
-    || (caseDeadline > 0 && performance.now() >= caseDeadline)) {
+    || (caseDeadline > 0 && performance.now() >= caseDeadline)
+    || (setupDeadlineMonotonic > 0 && currentCaseName === "" && performance.now() >= setupDeadlineMonotonic)) {
     latchHold(`work/case deadline reached before ${label}`);
     throw new Error(`Creative C2 HOLD (deadline); refused ${label}.`);
   }
@@ -209,6 +214,25 @@ async function waitWithinDeadline<T>(original: PromiseLike<T>, deadlineMonotonic
       timer = setTimeout(() => reject(new Error(`Creative C2 HOLD: ${label} did not acknowledge before deadline.`)), milliseconds);
     })]);
   } finally { if (timer) clearTimeout(timer); }
+}
+
+function makeBoundedSetupController() {
+  return async <T>(run: () => Promise<T>, deadlineMonotonic: number, label: string, onHold: (reason: string) => void = latchHold): Promise<T> => {
+    const original = Promise.resolve().then(run);
+    const registered = trackPromise(original, `setup:${label}`, `setup:${label}`);
+    try { return await waitWithinDeadline(registered, deadlineMonotonic, label); }
+    catch (error) {
+      onHold(`setup ${label} failed or exceeded its root allowance: ${String(error)}`);
+      throw error;
+    }
+  };
+}
+
+async function awaitSetupChild<T>(label: string, start: () => PromiseLike<T>): Promise<T> {
+  assertWorkActive(`start setup child ${label}`);
+  const original = start();
+  const registered = trackPromise(original, `setup-child:${label}`, "setup-child");
+  return waitWithinDeadline(registered, setupDeadlineMonotonic, `setup child ${label}`);
 }
 
 type CleanupControllerResult = {
@@ -278,7 +302,7 @@ function trackLazyQuery(original: unknown, label: string, appName: string, sql?:
   if (!original || (typeof original !== "object" && typeof original !== "function")) return original;
   let guarded: object;
   const dispatch = (method: Function, receiver: object, property: PropertyKey, args: unknown[]) => {
-    const startsExecution = ["then", "catch", "finally", "execute", "forEach", "cancel"].includes(String(property));
+    const startsExecution = ["then", "catch", "finally", "execute", "handle", "forEach", "cancel"].includes(String(property));
     if (startsExecution) assertDispatch(`${label}.${String(property)}`, sql);
     if (["cursor", "readable", "writable"].includes(String(property)))
       throw new Error(`Creative C2 native guard refuses unsupported ${String(property)} query surface before dispatch.`);
@@ -286,7 +310,7 @@ function trackLazyQuery(original: unknown, label: string, appName: string, sql?:
     try { result = Reflect.apply(method, receiver, args); }
     catch (error) { operationHistory.push({ label: `${label}.${String(property)}`, appName, sql, settled: "rejected", error: String(error) }); throw error; }
     if (result === receiver || result === target) {
-      if (property === "execute" || property === "forEach") trackPromise(target as PromiseLike<unknown>, `${label}.${String(property)}`, appName, sql);
+      if (property === "execute" || property === "handle" || property === "forEach") trackPromise(target as PromiseLike<unknown>, `${label}.${String(property)}`, appName, sql);
       return guarded;
     }
     if (result && typeof result === "object" && typeof (result as { then?: unknown }).then === "function")
@@ -299,7 +323,7 @@ function trackLazyQuery(original: unknown, label: string, appName: string, sql?:
   guarded = new Proxy(target, {
     get(target, property, receiver) {
       const value = Reflect.get(target, property, target);
-      if (typeof value === "function" && ["then", "catch", "finally", "execute", "values", "raw", "simple", "describe", "cursor", "forEach", "cancel", "readable", "writable"].includes(String(property)))
+      if (typeof value === "function" && ["then", "catch", "finally", "execute", "handle", "values", "raw", "simple", "describe", "cursor", "forEach", "cancel", "readable", "writable"].includes(String(property)))
         return (...args: unknown[]) => dispatch(value, target, property, args);
       return value;
     },
@@ -397,6 +421,7 @@ function backendIdentityFromRow(identity: Record<string, unknown>): OwnedBackend
 }
 
 async function captureOwnedBackend(sqlClient: ReturnType<typeof postgres>, identity: Record<string, unknown>) {
+  assertWorkActive("register owned postgres backend identity");
   const record = ownedClients.find((entry) => entry.client === sqlClient);
   if (!record) throw new Error("Cannot register a backend for an unowned postgres client.");
   const backend = backendIdentityFromRow(identity);
@@ -1067,6 +1092,17 @@ it("preserves actual postgres Query and Drizzle builder laziness while enforcing
   expect(() => guardedRetained.then(() => undefined)).toThrow(/HOLD retained dispatch/);
   expect(executions).toBe(1);
 
+  let handleCalls = 0;
+  const guardedHandle = trackLazyQuery(new Query(strings, [], () => { handleCalls++; }, () => {}),
+    "portable.retained-handle", "portable-query", "SELECT handle", () => { if (hold) throw new Error("HOLD Query.handle"); }) as Promise<unknown> & { handle(): Promise<void> };
+  expect(() => guardedHandle.handle()).toThrow(/HOLD Query.handle/);
+  expect(handleCalls).toBe(0);
+  hold = false;
+  const handlePromise = guardedHandle.handle();
+  expect([...activeOperations.values()].some((operation) => operation.label === "portable.retained-handle.handle" && operation.original === handlePromise)).toBe(true);
+  await handlePromise;
+  expect(handleCalls).toBe(1);
+
   let expired = false;
   const pgRaw = trackLazyQuery(new Query(strings, [], () => { executions++; }, () => {}), "portable.pgraw", "portable-query",
     "SELECT pg_raw", () => { if (expired) throw new Error("HOLD expired retained PgRaw"); }) as Promise<unknown> & { raw(): unknown };
@@ -1092,9 +1128,47 @@ it("preserves actual postgres Query and Drizzle builder laziness while enforcing
       "SELECT from creative_media", () => { if (builderHold) throw new Error("HOLD Drizzle dispatch"); }) as { then: (...args: unknown[]) => unknown };
     builderHold = true;
     expect(() => builder.then(() => undefined)).toThrow(/HOLD Drizzle dispatch/);
+
+    let rawExecutions = 0;
+    const installedPgRaw = db.execute(drizzleSql.raw("SELECT portable_drizzle_pgraw")) as unknown as {
+      execute: () => Promise<unknown>;
+      then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise<unknown>;
+    };
+    expect(installedPgRaw.constructor.name).toBe("PgRaw");
+    installedPgRaw.execute = async () => { rawExecutions++; return { rows: [{ value: 13 }] }; };
+    let rawExpired = true;
+    const guardedPgRaw = trackLazyQuery(installedPgRaw, "portable.installed-pgraw", "portable-drizzle", "SELECT portable_drizzle_pgraw",
+      () => { if (rawExpired) throw new Error("HOLD expired installed Drizzle PgRaw"); }) as typeof installedPgRaw;
+    expect(() => guardedPgRaw.then(() => undefined)).toThrow(/HOLD expired installed Drizzle PgRaw/);
+    expect(rawExecutions).toBe(0);
+    rawExpired = false;
+    await guardedPgRaw;
+    expect(rawExecutions).toBe(1);
   } finally {
     await sqlClient.end({ timeout: 1 });
   }
+});
+
+it("bounds and registers the original setup task so delayed setup cannot resume ordinary dispatch", async () => {
+  const runBoundedSetup = makeBoundedSetupController();
+  let releaseSetup!: () => void;
+  let didHold = false;
+  let ddlStarts = 0;
+  const gate = new Promise<void>((resolve) => { releaseSetup = resolve; });
+  const bounded = runBoundedSetup(async () => {
+    await gate;
+    if (didHold) throw new Error("ordinary setup dispatch remained closed");
+    ddlStarts++;
+  }, performance.now() + 8, "portable delayed setup", (reason) => { didHold = true; expect(reason).toMatch(/setup portable delayed setup/); });
+  await expect(bounded).rejects.toThrow(/did not acknowledge before deadline/);
+  expect(didHold).toBe(true);
+  expect([...activeOperations.values()].some((operation) => operation.label === "setup:portable delayed setup")).toBe(true);
+  releaseSetup();
+  const settleDeadline = performance.now() + 100;
+  while (performance.now() < settleDeadline && [...activeOperations.values()].some((operation) => operation.label === "setup:portable delayed setup"))
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  expect(ddlStarts).toBe(0);
+  expect([...activeOperations.values()].some((operation) => operation.label === "setup:portable delayed setup")).toBe(false);
 });
 
 it("registers owned postgres unsafe methods before first use and routes private cleanup through that registry", () => {
@@ -1309,13 +1383,19 @@ if (nativeRequested && !nativeEnabled) {
 
 nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
   beforeAll(async () => {
+    const setupDeadline = Math.min(performance.now() + 24_000,
+      performance.now() + Math.max(0, earlyAuthority ? Date.parse(earlyAuthority.window.workUntil) - Date.now() : 0));
+    setupDeadlineMonotonic = setupDeadline;
+    await makeBoundedSetupController()(async () => {
     authority = earlyAuthority;
     if (!authority) throw new Error("Native Creative C2 authority was not parsed before fixture setup.");
-    await canonicalPreflight();
-    const sourceFixture = await readFile(FIXTURE_PATH);
-    expect(sha256(sourceFixture)).toBe(authority.source.fixtureSha256);
-    restoreNetworkGuards = installNativeSocketGuards();
     suiteDeadlineMonotonic = performance.now() + Math.min(authority.window.maximumSuiteMs, Date.parse(authority.window.workUntil) - Date.now());
+    await awaitSetupChild("canonical pin read", () => canonicalPreflight());
+    const sourceFixture = await awaitSetupChild("fixture source read", () => readFile(FIXTURE_PATH));
+    expect(sha256(sourceFixture)).toBe(authority.source.fixtureSha256);
+    assertWorkActive("install native socket guard");
+    restoreNetworkGuards = installNativeSocketGuards();
+    assertWorkActive("open main postgres client");
     client = ownPostgres(rawUrl!, `creative-c2-main-${randomUUID()}`, {
       max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {},
       connection: { statement_timeout: 10_000, lock_timeout: 3_000 },
@@ -1343,13 +1423,15 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
       (SELECT count(*)::int FROM pg_extension WHERE extname <> 'plpgsql') AS extra_extensions,
       (SELECT count(*)::int FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()) AS other_sessions`);
     expect(inventory).toEqual({ relations: 0, extra_schemas: 0, public_functions: 0, public_triggers: 0, extra_extensions: 0, other_sessions: 0 });
-    cleanupClient = await openOwnedClient("cleanup-control", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} });
+    cleanupClient = await awaitSetupChild("cleanup control backend acquisition", () => openOwnedClient("cleanup-control", { max: 1, connect_timeout: 5, idle_timeout: 2, onnotice: () => {} }));
     for (const [name] of Object.entries(CANONICAL)) {
-      const migration = await readFile(new URL(name, `file://${MIGRATION_ROOT}/`), "utf8");
+      const migration = await awaitSetupChild(`canonical migration ${name} read`, () => readFile(new URL(name, `file://${MIGRATION_ROOT}/`), "utf8"));
       await requireClient().unsafe(migration, [], { prepare: false });
     }
+    assertWorkActive("install AppDb harness bindings");
     appDb = drizzle(requireClient(), { schema: dbSchema });
     dbHarness.database = appDb;
+    assertWorkActive("install synthetic service capability environment");
     process.env.INTERNAL_JOB_TOKEN = `creative-c2-synthetic-${randomUUID()}-${randomUUID()}`;
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
     const accessDb = appDb as unknown as AppDb;
@@ -1357,12 +1439,16 @@ nativeSuite("Creative C2 native recovery progress and claim acceptance", () => {
     expect(capability.purpose).toBe("creative.jobs.run");
     // Keep the actual generated AppDb transaction bridge active for access.claim/effects.
     void accessDb;
+    assertWorkActive("construct native repository bindings");
     const bindings = makeBindings();
     recovery = bindings.recovery;
     uploads = bindings.uploads;
+    }, setupDeadline, "beforeAll", (reason) => { latchHold(reason); ordinaryDispatchClosed = true; });
+    setupDeadlineMonotonic = 0;
   }, 25_000);
 
   afterAll(async () => {
+    ordinaryDispatchClosed = true;
     const errors: unknown[] = [];
     try {
     if (!authority) throw new Error("Creative C2 HOLD: cleanup lacks root authority.");
