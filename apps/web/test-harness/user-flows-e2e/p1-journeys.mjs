@@ -168,6 +168,16 @@ function safeFailure(error, page, responses) {
   };
 }
 
+function safeErrorMessage(error) {
+  return String(error?.message ?? "Setup failed")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[url]")
+    .replace(/\b(cookie|token|secret|authorization|password)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+    .replace(/[\r\n\t\x00-\x1f\x7f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
 function classifyApiFailures(failures, expectedApiFailures = []) {
   for (const failure of failures) {
     const expected = expectedApiFailures.some((entry) =>
@@ -223,7 +233,7 @@ function originalClose(target) {
 }
 
 async function boundedClose(target, timeoutMs) {
-  if (!target) return { attempted: false, acknowledged: false };
+  if (!target) return { attempted: false, acknowledged: true };
   if (!closePromises.has(target) && typeof target.isClosed === "function" && target.isClosed())
     return { attempted: false, acknowledged: true };
   const pending = originalClose(target);
@@ -284,18 +294,47 @@ async function reloadAndFind(page, text) {
   await page.getByText(text, { exact: true }).waitFor({ state: "visible" });
 }
 
-async function runFlow({ browser, subject, name, workspaceId, action, report }) {
+async function runFlow({ browser, subject = "owner", name, workspaceId, action, report }) {
   const flowStartedAt = Date.now();
   const item = record(name, subject);
   item.workspaceId = workspaceId;
-  const context = await browser.newContext({
-    acceptDownloads: false,
-    serviceWorkers: "block",
-    reducedMotion: "reduce",
-  });
-  await context.addCookies([{ name: "sl_user_flows_subject", value: subject, url: BASE_URL, sameSite: "Lax" }]);
-  await installLocalOnlyRouting(context);
-  const page = await context.newPage();
+  let context;
+  let page;
+  let setupStage = "subject_validation";
+  try {
+    assert.ok(["owner", "member", "outsider"].includes(subject), "Journey subject is not an allowed harness identity");
+    setupStage = "context_create";
+    context = await browser.newContext({
+      acceptDownloads: false,
+      serviceWorkers: "block",
+      reducedMotion: "reduce",
+    });
+    setupStage = "subject_cookie";
+    await context.addCookies([{ name: "sl_user_flows_subject", value: subject, url: BASE_URL, sameSite: "Lax" }]);
+    setupStage = "local_network_policy";
+    await installLocalOnlyRouting(context);
+    setupStage = "page_create";
+    page = await context.newPage();
+  } catch (error) {
+    item.status = "failed";
+    item.reason = "journey_setup_failed";
+    item.setupFailure = {
+      stage: setupStage,
+      errorType: error?.name === "AssertionError" ? "InvalidHarnessIdentity" : (error?.name === "Error" ? "SetupError" : "SetupFailure"),
+      message: safeErrorMessage(error),
+    };
+    item.endedAt = new Date().toISOString();
+    item.cleanup = {
+      pageClose: await boundedClose(page, Math.min(1_000, RUN_TIMEOUT_MS - (Date.now() - startedAt))),
+      contextClose: await boundedClose(context, Math.min(1_000, RUN_TIMEOUT_MS - (Date.now() - startedAt))),
+    };
+    if (!item.cleanup.pageClose.acknowledged || !item.cleanup.contextClose.acknowledged) {
+      item.status = "hold";
+      item.reason = "journey_setup_cleanup_unacknowledged";
+    }
+    report.flows.push(item);
+    return item;
+  }
   const responses = [];
   const writes = [];
   const writeRequests = new Map();
