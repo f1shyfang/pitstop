@@ -55,6 +55,10 @@ function retainOriginal(label, promise) {
   return task;
 }
 
+function armResponse(page, label, predicate, timeout = 12_000) {
+  return retainOriginal(`response:${label}`, page.waitForResponse(predicate, { timeout })).promise;
+}
+
 function hold(reason, evidence = {}) {
   haltAfterBoundedTimeout = true;
   artifacts.holds.push({ reason, ...evidence });
@@ -298,8 +302,12 @@ async function flow(name, run) {
 
 async function createWorkspaceThroughUi(page, name) {
   const createPath = "/api/identity/workspaces";
-  const createAck = page.waitForResponse((response) => safePath(response.url()) === createPath && response.request().method() === "POST", { timeout: 15_000 });
-  const selectionAck = page.waitForResponse((response) => safePath(response.url()) === "/api/identity/me/preferences" && response.request().method() === "PATCH", { timeout: 15_000 });
+  const priorIdentity = await apiGet(page, "/api/identity/me");
+  const hadSelectedWorkspace = typeof priorIdentity.selectedWorkspaceId === "string";
+  const createAck = armResponse(page, `workspace-create:${name}`, (response) => safePath(response.url()) === createPath && response.request().method() === "POST", 15_000);
+  const selectionAck = hadSelectedWorkspace
+    ? armResponse(page, `workspace-select-after-create:${name}`, (response) => safePath(response.url()) === "/api/identity/me/preferences" && response.request().method() === "PATCH", 15_000)
+    : null;
   await page.getByRole("button", { name: "New workspace" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill(name);
   await page.getByRole("button", { name: "Create workspace" }).click();
@@ -308,13 +316,17 @@ async function createWorkspaceThroughUi(page, name) {
   const createdPayload = await createdResponse.json();
   const createdWorkspace = createdPayload?.data?.workspace;
   check(createdWorkspace?.id && createdWorkspace.name === name, "Workspace creation response did not confirm the requested workspace.");
-  const selectedResponse = await selectionAck;
-  check(selectedResponse.status() >= 200 && selectedResponse.status() < 300, "Workspace creation did not complete its selected-workspace preference update.");
+  if (selectionAck) {
+    const selectedResponse = await selectionAck;
+    check(selectedResponse.status() >= 200 && selectedResponse.status() < 300, "Workspace creation did not complete its selected-workspace preference update.");
+  }
   await page.locator(".toast").filter({ hasText: "Workspace created." }).waitFor({ state: "visible", timeout: 10_000 });
   await page.getByText(name, { exact: true }).first().waitFor({ state: "visible", timeout: 12_000 });
   const list = await apiGet(page, "/api/identity/workspaces?limit=100");
   const found = (list.items ?? []).find((item) => item.name === name);
   check(found?.id === createdWorkspace.id, `Created workspace ${name} was absent or inconsistent in GET /api/identity/workspaces.`);
+  const selected = await apiGet(page, "/api/identity/me");
+  check(selected.selectedWorkspaceId === createdWorkspace.id, "Workspace creation did not leave the created workspace selected in Identity.");
   artifacts.workspaces.push({ id: found.id, name, role: found.role });
   return found;
 }
@@ -344,7 +356,7 @@ async function identityFlow(browser) {
     const renamed = `${firstName} renamed`;
     await page.getByRole("textbox", { name: "Workspace name" }).fill(renamed);
     const renamePath = `/api/identity/workspaces/${encodeURIComponent(first.id)}`;
-    const renameAck = page.waitForResponse((response) => safePath(response.url()) === safePath(renamePath) && response.request().method() === "PATCH", { timeout: 12_000 });
+    const renameAck = armResponse(page, "workspace-rename", (response) => safePath(response.url()) === safePath(renamePath) && response.request().method() === "PATCH");
     await page.getByRole("button", { name: "Save name" }).click();
     const renameResponse = await renameAck;
     check(renameResponse.status() >= 200 && renameResponse.status() < 300, "Workspace rename PATCH did not succeed.");
@@ -357,7 +369,7 @@ async function identityFlow(browser) {
     await verifyWorkspaceSelected(page, second.id);
     await page.goto(`${ORIGIN}/settings/language`, { waitUntil: "domcontentloaded" });
     const prefsPath = `/api/identity/workspaces/${encodeURIComponent(second.id)}/preferences`;
-    const preferencesAck = page.waitForResponse((response) => safePath(response.url()) === safePath(prefsPath) && response.request().method() === "PATCH", { timeout: 12_000 });
+    const preferencesAck = armResponse(page, "workspace-language", (response) => safePath(response.url()) === safePath(prefsPath) && response.request().method() === "PATCH");
     await page.getByLabel("Language").selectOption("French");
     const preferencesResponse = await preferencesAck;
     check(preferencesResponse.status() >= 200 && preferencesResponse.status() < 300, "Workspace language PATCH did not succeed.");
@@ -375,7 +387,7 @@ async function identityFlow(browser) {
     await page.goto(`${ORIGIN}/settings/members`, { waitUntil: "domcontentloaded" });
     const inviteEmail = EXPECTED_EMAIL("member");
     const invitationCollectionPath = `/api/identity/workspaces/${encodeURIComponent(second.id)}/invitations`;
-    const inviteAck = page.waitForResponse((response) => safePath(response.url()) === safePath(invitationCollectionPath) && response.request().method() === "POST", { timeout: 12_000 });
+    const inviteAck = armResponse(page, "member-invitation-create", (response) => safePath(response.url()) === safePath(invitationCollectionPath) && response.request().method() === "POST");
     await page.getByRole("textbox", { name: "Invite email" }).fill(inviteEmail);
     await page.getByRole("button", { name: "Send invitation" }).click();
     const inviteResponse = await inviteAck;
@@ -387,7 +399,7 @@ async function identityFlow(browser) {
     check(invitation?.id, "UI-created invitation was not visible in the actual invitation API.");
     artifacts.invitations.push({ id: invitation.id, workspaceId: second.id, email: inviteEmail, status: invitation.status, deliveryStatus: invitation.deliveryStatus });
     const revokeEmail = `revoked-${Date.now()}@slowlane-e2e.invalid`;
-    const revokeInviteAck = page.waitForResponse((response) => safePath(response.url()) === safePath(invitationCollectionPath) && response.request().method() === "POST", { timeout: 12_000 });
+    const revokeInviteAck = armResponse(page, "revocation-test-invitation-create", (response) => safePath(response.url()) === safePath(invitationCollectionPath) && response.request().method() === "POST");
     await page.getByRole("textbox", { name: "Invite email" }).fill(revokeEmail);
     await page.getByRole("button", { name: "Send invitation" }).click();
     const revokeInviteResponse = await revokeInviteAck;
@@ -399,7 +411,7 @@ async function identityFlow(browser) {
     check(revokeInvitation?.id, "Second UI-created invitation was not visible before revocation.");
     artifacts.invitations.push({ id: revokeInvitation.id, workspaceId: second.id, email: revokeEmail, status: revokeInvitation.status });
     const revokePath = `${invitationCollectionPath}/${encodeURIComponent(revokeInvitation.id)}/revoke`;
-    const revokeAck = page.waitForResponse((response) => safePath(response.url()) === safePath(revokePath) && response.request().method() === "POST", { timeout: 12_000 });
+    const revokeAck = armResponse(page, "invitation-revoke", (response) => safePath(response.url()) === safePath(revokePath) && response.request().method() === "POST");
     await page.locator(".info-row").filter({ hasText: revokeEmail }).getByRole("button", { name: "Revoke" }).click();
     const revokeResponse = await revokeAck;
     check(revokeResponse.status() >= 200 && revokeResponse.status() < 300, "Invitation revoke POST did not succeed.");
@@ -415,7 +427,7 @@ async function identityFlow(browser) {
       "Selected workspace preference did not survive reload.");
 
     await page.goto(`${ORIGIN}/settings/workspaces`, { waitUntil: "domcontentloaded" });
-    const selectAck = page.waitForResponse((response) => safePath(response.url()) === "/api/identity/me/preferences" && response.request().method() === "PATCH", { timeout: 12_000 });
+    const selectAck = armResponse(page, "primary-workspace-select", (response) => safePath(response.url()) === "/api/identity/me/preferences" && response.request().method() === "PATCH");
     await page.locator(".info-row").filter({ hasText: renamed }).getByRole("button", { name: "Switch", exact: true }).click();
     const selectedResponse = await selectAck;
     check(selectedResponse.status() >= 200 && selectedResponse.status() < 300, "Primary workspace selection PATCH did not succeed.");
@@ -465,7 +477,7 @@ async function brandFlow(browser, workspace) {
     const brandProfilePath = `/api/brand/${encodeURIComponent(workspace.id)}/profile`;
     await page.getByRole("button", { name: /^Name/ }).click();
     await page.getByRole("textbox", { name: "Name" }).fill(brandName);
-    const brandNameAck = page.waitForResponse((response) => safePath(response.url()) === safePath(brandProfilePath) && response.request().method() === "PATCH", { timeout: 12_000 });
+    const brandNameAck = armResponse(page, "brand-name-profile-patch", (response) => safePath(response.url()) === safePath(brandProfilePath) && response.request().method() === "PATCH");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const brandNameResponse = await brandNameAck;
     check(brandNameResponse.status() >= 200 && brandNameResponse.status() < 300, "Brand name PATCH did not succeed.");
@@ -485,18 +497,18 @@ async function brandFlow(browser, workspace) {
     await page.getByRole("button", { name: /^What you do/ }).click();
     const currentValue = `P0 current profile ${Date.now()}`;
     await page.getByRole("textbox", { name: "What you do" }).fill(currentValue);
-    const currentProfileAck = page.waitForResponse((response) => safePath(response.url()) === safePath(brandProfilePath) && response.request().method() === "PATCH", { timeout: 12_000 });
+    const currentProfileAck = armResponse(page, "brand-profile-current-patch", (response) => safePath(response.url()) === safePath(brandProfilePath) && response.request().method() === "PATCH");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const currentProfileResponse = await currentProfileAck;
     check(currentProfileResponse.status() >= 200 && currentProfileResponse.status() < 300, "Current Brand profile PATCH did not succeed.");
     await page.locator(".toast").filter({ hasText: "Brand details saved." }).waitFor({ state: "visible", timeout: 8_000 });
     await page.getByRole("button", { name: new RegExp(`^What you do\\s+${currentValue}`) }).waitFor({ state: "visible", timeout: 8_000 });
-    const staleProfileAck = staleContext.page.waitForResponse((response) => safePath(response.url()) === safePath(brandProfilePath) && response.request().method() === "PATCH", { timeout: 12_000 });
+    const staleProfileAck = armResponse(staleContext.page, "brand-profile-stale-patch", (response) => safePath(response.url()) === safePath(brandProfilePath) && response.request().method() === "PATCH");
     await staleContext.page.getByRole("button", { name: "Save", exact: true }).click();
     const staleProfileResponse = await staleProfileAck;
     check(staleProfileResponse.status() === 409, "Stale Brand profile PATCH did not return a revision conflict.");
     await staleContext.page.getByRole("button", { name: "Reload current version" }).waitFor({ state: "visible", timeout: 8_000 });
-    const rebaseReadAck = staleContext.page.waitForResponse((response) => safePath(response.url()) === safePath(brandProfilePath) && response.request().method() === "GET", { timeout: 12_000 });
+    const rebaseReadAck = armResponse(staleContext.page, "brand-profile-rebase-read", (response) => safePath(response.url()) === safePath(brandProfilePath) && response.request().method() === "GET");
     await staleContext.page.getByRole("button", { name: "Reload current version" }).click();
     const rebaseReadResponse = await rebaseReadAck;
     check(rebaseReadResponse.status() >= 200 && rebaseReadResponse.status() < 300, "Brand rebase GET did not succeed.");
@@ -506,7 +518,7 @@ async function brandFlow(browser, workspace) {
     const ruleText = `P0 factual rule ${Date.now()}`;
     await page.getByLabel("Add a do rule").fill(ruleText);
     const rulesPath = `/api/brand/${encodeURIComponent(workspace.id)}/rules`;
-    const addRuleAck = page.waitForResponse((response) => safePath(response.url()) === safePath(rulesPath) && response.request().method() === "POST", { timeout: 12_000 });
+    const addRuleAck = armResponse(page, "brand-rule-create", (response) => safePath(response.url()) === safePath(rulesPath) && response.request().method() === "POST");
     await page.getByLabel("Add a do rule").press("Enter");
     const addRuleResponse = await addRuleAck;
     check(addRuleResponse.status() >= 200 && addRuleResponse.status() < 300, "Brand rule POST did not succeed.");
@@ -515,9 +527,8 @@ async function brandFlow(browser, workspace) {
     const rule = (profile.rules ?? []).find((item) => item.text === ruleText);
     check(rule?.id, "Brand rule was not persisted by the API.");
     const ruleDeletePath = `/api/brand/${encodeURIComponent(workspace.id)}/rules/${encodeURIComponent(rule.id)}`;
-    const ruleDeleteResponse = page.waitForResponse((response) =>
+    const ruleDeleteResponse = armResponse(page, "brand-rule-delete", (response) =>
       safePath(response.url()) === safePath(ruleDeletePath) && response.request().method() === "DELETE",
-      { timeout: 12_000 },
     );
     await page.getByRole("button", { name: `Remove Do: ${ruleText}` }).click();
     const deletedRuleResponse = await ruleDeleteResponse;
@@ -533,7 +544,7 @@ async function brandFlow(browser, workspace) {
     await page.getByRole("textbox", { name: "Product name" }).fill(productName);
     await page.getByRole("textbox", { name: "Description" }).fill("Persisted E2E product; no photo or provider action.");
     const productsPath = `/api/brand/${encodeURIComponent(workspace.id)}/products`;
-    const productCreateAck = page.waitForResponse((response) => safePath(response.url()) === safePath(productsPath) && response.request().method() === "POST", { timeout: 12_000 });
+    const productCreateAck = armResponse(page, "brand-kept-product-create", (response) => safePath(response.url()) === safePath(productsPath) && response.request().method() === "POST");
     await page.getByRole("button", { name: "Save product" }).click();
     const productCreateResponse = await productCreateAck;
     check(productCreateResponse.status() >= 200 && productCreateResponse.status() < 300, "Kept Brand product POST did not succeed.");
@@ -548,7 +559,7 @@ async function brandFlow(browser, workspace) {
     await page.getByRole("button", { name: "Add product" }).click();
     const archivedProductName = `P0 archive ${Date.now()}`;
     await page.getByRole("textbox", { name: "Product name" }).fill(archivedProductName);
-    const archiveProductCreateAck = page.waitForResponse((response) => safePath(response.url()) === safePath(productsPath) && response.request().method() === "POST", { timeout: 12_000 });
+    const archiveProductCreateAck = armResponse(page, "brand-archive-test-product-create", (response) => safePath(response.url()) === safePath(productsPath) && response.request().method() === "POST");
     await page.getByRole("button", { name: "Save product" }).click();
     const archiveProductCreateResponse = await archiveProductCreateAck;
     check(archiveProductCreateResponse.status() >= 200 && archiveProductCreateResponse.status() < 300, "Archive-test product POST did not succeed.");
@@ -559,7 +570,7 @@ async function brandFlow(browser, workspace) {
     const archiveProduct = (archiveProductList ?? []).find((item) => item.name === archivedProductName);
     check(archiveProduct?.id, "Second product was not created before archive check.");
     const archivePath = `${productsPath}/${encodeURIComponent(archiveProduct.id)}`;
-    const archiveAck = page.waitForResponse((response) => safePath(response.url()) === safePath(archivePath) && response.request().method() === "DELETE", { timeout: 12_000 });
+    const archiveAck = armResponse(page, "brand-archive-test-product-delete", (response) => safePath(response.url()) === safePath(archivePath) && response.request().method() === "DELETE");
     await page.locator(".info-row").filter({ hasText: archivedProductName }).getByRole("button", { name: "Remove" }).click();
     const archiveResponse = await archiveAck;
     check(archiveResponse.status() >= 200 && archiveResponse.status() < 300, "Archive-test product DELETE did not succeed.");
@@ -599,11 +610,11 @@ async function creativeFlow(browser, workspace) {
     const scriptBox = page.getByLabel(/Script or prompt|Prompt/);
     await scriptBox.fill("Local draft text for offline Creative acceptance. No generation request.");
     const creativeCollectionPath = `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/creatives`;
-    const creativeCreateAck = page.waitForResponse((response) => safePath(response.url()) === safePath(creativeCollectionPath) && response.request().method() === "POST", { timeout: 15_000 });
-    const variantCreateAck = page.waitForResponse((response) => {
+    const creativeCreateAck = armResponse(page, "creative-draft-create", (response) => safePath(response.url()) === safePath(creativeCollectionPath) && response.request().method() === "POST", 15_000);
+    const variantCreateAck = armResponse(page, "creative-draft-variant-create", (response) => {
       const path = safePath(response.url());
       return path.startsWith(`${creativeCollectionPath}/`) && path.endsWith("/variants") && response.request().method() === "POST";
-    }, { timeout: 15_000 });
+    }, 15_000);
     await page.getByRole("button", { name: "Save draft" }).click();
     const creativeResponse = await creativeCreateAck;
     const variantResponse = await variantCreateAck;
@@ -628,9 +639,8 @@ async function creativeFlow(browser, workspace) {
     const revisionText = `Revised offline script ${Date.now()}`;
     await page.getByRole("textbox", { name: "New script revision" }).fill(revisionText);
     const scriptCollectionPath = `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/creatives/${encodeURIComponent(creative.id)}/scripts`;
-    const scriptPostResponse = page.waitForResponse((response) =>
+    const scriptPostResponse = armResponse(page, "creative-script-revision-create", (response) =>
       safePath(response.url()) === safePath(scriptCollectionPath) && response.request().method() === "POST",
-      { timeout: 12_000 },
     );
     await page.getByRole("button", { name: "Save new revision" }).click();
     const scriptResponse = await scriptPostResponse;
@@ -656,7 +666,7 @@ async function creativeFlow(browser, workspace) {
     await form.getByLabel("Gender").selectOption("Woman");
     await form.getByLabel("Additional details").fill("Offline profile only; no training or generated base image.");
     const personaPath = `/api/workspaces/${encodeURIComponent(workspace.id)}/creative/personas`;
-    const personaCreateAck = page.waitForResponse((response) => safePath(response.url()) === safePath(personaPath) && response.request().method() === "POST", { timeout: 12_000 });
+    const personaCreateAck = armResponse(page, "creative-persona-create", (response) => safePath(response.url()) === safePath(personaPath) && response.request().method() === "POST");
     await form.getByRole("button", { name: "Save persona" }).click();
     const personaCreateResponse = await personaCreateAck;
     check(personaCreateResponse.status() === 201, "Persona creation POST did not return 201.");
