@@ -11,7 +11,7 @@ const CHROMIUM = "/usr/bin/chromium";
 const FLOW_TIMEOUT_MS = 45_000;
 const RUN_TIMEOUT_MS = 8 * 60_000;
 const CALL_TIMEOUT_MS = 7_000;
-const FLOW_SCOPES = new Set(["all", "planning", "intelligence", "advertising", "publishing", "performance", "provisioning"]);
+const FLOW_SCOPES = new Set(["all", "planning", "campaign", "goals", "intelligence", "advertising", "publishing", "performance", "provisioning"]);
 const runId = randomUUID();
 const suffix = runId.replaceAll("-", "").slice(0, 10);
 const startedAt = Date.now();
@@ -143,6 +143,12 @@ function workspaceScoped(endpoint, workspaceId) {
   const url = new URL(endpoint, ORIGIN);
   url.searchParams.set("workspaceId", workspaceId);
   return `${url.pathname}${url.search}`;
+}
+
+function scopeIncludes(requestedScope, journeyScope) {
+  if (requestedScope === "all") return true;
+  if (requestedScope === "planning") return ["planning", "campaign", "goals"].includes(journeyScope);
+  return requestedScope === journeyScope;
 }
 
 function arrayFrom(value, field) {
@@ -491,24 +497,43 @@ async function runFlow({ browser, subject = "owner", name, workspaceId, action, 
   return item;
 }
 
-async function planObjectiveAndPreferences(browser, workspaceId, report) {
+async function planningGoal(browser, workspaceId, report) {
   return runFlow({
-    browser, workspaceId, report, name: "Planning objective and saved post preferences",
+    browser, workspaceId, report, name: "Planning workspace goal save and readback",
     action: async ({ page, context, item }) => {
-      item.minimumUiWrites = 2;
+      item.minimumUiWrites = 1;
       await page.goto(`${BASE_URL}/strategy`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Strategy");
+      const priorGoal = await getData(context, workspaceScoped("/api/planning/objective", workspaceId));
       await page.getByRole("button", { name: "Change", exact: true }).click();
       const goal = `P1 browser journey ${suffix}: find and serve customers`;
       await page.getByRole("textbox", { name: "Goal", exact: true }).fill(goal);
+      const goalPath = "/api/planning/objective";
+      const saveGoalResponsePromise = prearmResponse(page, (response) =>
+        response.request().method() === "PATCH" && new URL(response.url()).pathname === goalPath,
+      { timeout: CALL_TIMEOUT_MS });
       await page.getByRole("button", { name: "Save goal", exact: true }).click();
-      await page.getByRole("status").filter({ hasText: "Goal saved" }).waitFor({ state: "visible" });
-      let savedGoal = await getData(context, workspaceScoped("/api/planning/objective", workspaceId));
+      const saveGoalResponse = await responseFrom(saveGoalResponsePromise);
+      assert.equal(saveGoalResponse.status(), 200, `Goal save returned ${saveGoalResponse.status()}`);
+      const goalRequest = await saveGoalResponse.request().postDataJSON();
+      assert.equal(goalRequest.text, goal);
+      assert.equal(goalRequest.expectedVersion, priorGoal?.version ?? null, "Goal save did not use the latest readback version");
+      const goalEnvelope = await saveGoalResponse.json();
+      assert.equal(goalEnvelope?.data?.text, goal, "Goal save response did not acknowledge the saved text");
+      let savedGoal = await getData(context, workspaceScoped(goalPath, workspaceId));
       assert.equal(savedGoal.text, goal);
       item.rowFamilies.push("planning_objectives");
       if (savedGoal.id) item.ids.push({ family: "planning_objectives", id: asId(savedGoal.id, "objective") });
       await reloadAndFind(page, goal);
+    },
+  });
+}
 
+async function planningPreferences(browser, workspaceId, report) {
+  return runFlow({
+    browser, workspaceId, report, name: "Planning saved post preferences",
+    action: async ({ page, context, item }) => {
+      item.minimumUiWrites = 1;
       await page.goto(`${BASE_URL}/settings/post-choices`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Post choices");
       const before = await getData(context, workspaceScoped("/api/planning/preferences", workspaceId));
@@ -573,22 +598,42 @@ async function planningCampaign(browser, workspaceId, report) {
         .filter((row) => row.active);
       const selectedAudience = activeAudiences.find((row) => row.label === audienceLabel) ?? activeAudiences[0];
       if (!selectedAudience) throw new CapabilityUnavailable("no_active_audience_available");
-      const selectedAudienceIndex = activeAudiences.findIndex((row) => row.id === selectedAudience.id);
-      const audiencePlanButtons = page.getByRole("button", { name: "Plan for this audience", exact: true });
-      await audiencePlanButtons.nth(selectedAudienceIndex).click();
+      const audienceRow = page.locator(".info-row").filter({ hasText: selectedAudience.label });
+      const startCampaignResponsePromise = prearmResponse(page, (response) =>
+        response.request().method() === "POST" && new URL(response.url()).pathname === "/api/planning/campaigns",
+      { timeout: CALL_TIMEOUT_MS });
+      await audienceRow.getByRole("button", { name: "Plan for this audience", exact: true }).click();
+      const startCampaignResponse = await responseFrom(startCampaignResponsePromise);
+      assert.equal(startCampaignResponse.status(), 200, `Campaign start returned ${startCampaignResponse.status()}`);
+      const startCampaignBody = await startCampaignResponse.request().postDataJSON();
+      assert.equal(startCampaignBody.audienceId, selectedAudience.id, "Campaign start did not use the selected audience ID");
+      const startedCampaignEnvelope = await startCampaignResponse.json();
+      const startedCampaignId = asId(startedCampaignEnvelope?.data?.id, "started campaign");
       await page.getByRole("heading", { name: "Choose an audience and five distinct angles", exact: true }).waitFor({ state: "visible" });
+      assert.equal(new URL(page.url()).pathname.split("/").filter(Boolean).at(-1), startedCampaignId, "Campaign planner route did not match the create response ID");
       await page.getByLabel("Audience", { exact: true }).selectOption({ label: selectedAudience.label });
       const angleNames = [];
       for (let index = 1; index <= 5; index += 1) {
         const angleName = `P1 angle ${index} ${suffix}`;
         angleNames.push(angleName);
         await page.getByLabel("Angle name", { exact: true }).fill(angleName);
-        await page.getByLabel("What it says", { exact: true }).fill(`A source-backed message angle for ${angleName}.`);
+        const angleDescription = `A source-backed message angle for ${angleName}.`;
+        await page.getByLabel("What it says", { exact: true }).fill(angleDescription);
+        const angleResponsePromise = prearmResponse(page, (response) =>
+          response.request().method() === "POST" && new URL(response.url()).pathname === "/api/planning/angles",
+        { timeout: CALL_TIMEOUT_MS });
         await page.getByRole("button", { name: "Add angle", exact: true }).click();
+        const angleResponse = await responseFrom(angleResponsePromise);
+        assert.equal(angleResponse.status(), 200, `Angle create returned ${angleResponse.status()}`);
+        const angleRequest = await angleResponse.request().postDataJSON();
+        assert.deepEqual(angleRequest, { audienceId: selectedAudience.id, name: angleName, description: angleDescription });
+        const angleEnvelope = await angleResponse.json();
+        const angleResponseId = asId(angleEnvelope?.data?.id, "created angle");
         await page.getByText(angleName, { exact: true }).waitFor({ state: "visible" });
         const currentAngleData = await getData(context, workspaceScoped(`/api/planning/angles?audienceId=${encodeURIComponent(selectedAudience.id)}`, workspaceId));
         const savedAngle = arrayFrom(currentAngleData, "items").find((row) => row.name === angleName);
         assert.ok(savedAngle, `Angle ${angleName} was not present in the server readback`);
+        assert.equal(savedAngle.id, angleResponseId, `Angle ${angleName} readback did not match the create response ID`);
         item.rowFamilies.push("planning_angles");
         item.ids.push({ family: "planning_angles", id: asId(savedAngle.id, "angle") });
       // The ID is retained below after every angle has been independently read back.
@@ -604,19 +649,34 @@ async function planningCampaign(browser, workspaceId, report) {
       for (const name of angleNames) {
         await page.locator("label.checkbox-row").filter({ hasText: name }).locator("input[type=checkbox]").check();
       }
-      await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+      const campaignPath = `/api/planning/campaigns/${encodeURIComponent(startedCampaignId)}`;
+      const saveCampaignStep = async (nextStep, buttonName) => {
+        const saveResponsePromise = prearmResponse(page, (response) =>
+          response.request().method() === "PATCH" && new URL(response.url()).pathname === campaignPath,
+        { timeout: CALL_TIMEOUT_MS });
+        await page.getByRole("button", { name: buttonName, exact: true }).click();
+        const saveResponse = await responseFrom(saveResponsePromise);
+        assert.equal(saveResponse.status(), 200, `Campaign save returned ${saveResponse.status()}`);
+        const saveRequest = await saveResponse.request().postDataJSON();
+        assert.equal(saveRequest.currentStep, nextStep, `Campaign save did not target step ${nextStep}`);
+        assert.equal(saveRequest.audienceId, selectedAudience.id, "Campaign save did not retain the selected audience");
+        const saveEnvelope = await saveResponse.json();
+        assert.equal(saveEnvelope?.data?.currentStep, nextStep, `Campaign response did not confirm step ${nextStep}`);
+        const savedStep = await getData(context, workspaceScoped(campaignPath, workspaceId));
+        assert.equal(savedStep.currentStep, nextStep, `Campaign readback did not confirm step ${nextStep}`);
+      };
+      await saveCampaignStep(2, "Save and continue");
       await page.getByRole("heading", { name: "Where should this campaign run?", exact: true }).waitFor({ state: "visible" });
       await page.getByRole("button", { name: "organic", exact: true }).click();
-      await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+      await saveCampaignStep(3, "Save and continue");
       await page.getByRole("heading", { name: "Choose real connected accounts", exact: true }).waitFor({ state: "visible" });
-      await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+      await saveCampaignStep(4, "Save and continue");
       await page.getByRole("heading", { name: "Choose format and pace", exact: true }).waitFor({ state: "visible" });
       await page.getByRole("button", { name: "mix", exact: true }).click();
       await page.getByRole("button", { name: "daily", exact: true }).click();
-      await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+      await saveCampaignStep(5, "Save and continue");
       await page.getByRole("heading", { name: "Review your draft", exact: true }).waitFor({ state: "visible" });
-      await page.getByRole("button", { name: "Save draft", exact: true }).click();
-      await page.getByRole("status").filter({ hasText: "Draft saved" }).waitFor({ state: "visible" });
+      await saveCampaignStep(5, "Save draft");
       const campaignId = new URL(page.url()).pathname.split("/").filter(Boolean).at(-1);
       asId(campaignId, "campaign route");
       const campaigns = arrayFrom(await getData(context, workspaceScoped("/api/planning/campaigns", workspaceId)), "items");
@@ -643,22 +703,34 @@ async function intelligenceCompetitor(browser, workspaceId, report) {
       item.minimumUiWrites = 1;
       await page.goto(`${BASE_URL}/radar`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Radar");
-      const competitorHeader = page.locator(".split-heading").filter({ hasText: "Competitors" });
+      const competitorHeading = page.getByRole("heading", { name: /^Competitors(?:\s+\d+)?$/ });
+      const competitorHeader = competitorHeading.locator("xpath=..");
       await competitorHeader.getByRole("button", { name: "Add", exact: true }).click();
       await page.getByRole("dialog", { name: "Add a competitor", exact: true }).waitFor({ state: "visible" });
       const name = `P1 competitor ${suffix}`;
       await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-      await page.getByRole("textbox", { name: "Website", exact: true }).fill("p1.example.test");
+      const website = "p1.example.test";
+      await page.getByRole("textbox", { name: "Website", exact: true }).fill(website);
+      const competitorSaveResponsePromise = prearmResponse(page, (response) =>
+        response.request().method() === "POST" && new URL(response.url()).pathname === `/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}/competitors`,
+      { timeout: CALL_TIMEOUT_MS });
       await page.getByRole("button", { name: "Add competitor", exact: true }).click();
-      await page.getByRole("status").filter({ hasText: "Competitor added" }).waitFor({ state: "visible" });
+      const competitorResponse = await responseFrom(competitorSaveResponsePromise);
+      assert.equal(competitorResponse.status(), 200, `Competitor create returned ${competitorResponse.status()}`);
+      assert.deepEqual(await competitorResponse.request().postDataJSON(), { name, website, metaPageId: null });
+      const competitorEnvelope = await competitorResponse.json();
+      const competitorResponseId = asId(competitorEnvelope?.data?.id, "created competitor");
       const rows = arrayFrom(await getData(context, `/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}/competitors`), "items");
       const row = rows.find((candidate) => candidate.name === name);
       assert.ok(row, "Competitor was not present in server readback");
+      assert.equal(row.id, competitorResponseId, "Competitor readback did not match the create response ID");
       item.rowFamilies.push("intelligence_competitors");
       item.ids.push({ family: "intelligence_competitors", id: asId(row.id, "competitor") });
       await page.reload({ waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Radar");
-      await page.getByRole("button", { name: new RegExp(name) }).waitFor({ state: "visible" });
+      await page.locator("button.competitor-row").filter({ has: page.getByText(name, { exact: true }) }).waitFor({ state: "visible" });
+      const reloadedRows = arrayFrom(await getData(context, `/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}/competitors`), "items");
+      assert.ok(reloadedRows.some((candidate) => candidate.id === row.id && candidate.name === name), "Competitor was not present in the server readback after UI reload");
     },
   });
 }
@@ -679,9 +751,13 @@ async function advertisingOfflineDraft(browser, workspaceId, report) {
       await page.getByRole("button", { name: "Create offline draft", exact: true }).click();
       const createResponse = await responseFrom(createResponsePromise);
       assert.equal(createResponse.status(), 200, `Offline campaign create returned ${createResponse.status()}`);
+      assert.deepEqual(await createResponse.request().postDataJSON(), { name: campaignName });
+      const createEnvelope = await createResponse.json();
+      const createdCampaignId = asId(createEnvelope?.data?.id, "created advertising campaign");
       const campaignRows = arrayFrom(await getData(context, `/api/advertising/${encodeURIComponent(workspaceId)}/campaigns`), "items");
       const campaign = campaignRows.find((row) => row.name === campaignName);
       assert.ok(campaign, "Offline campaign was not present in server readback");
+      assert.equal(campaign.id, createdCampaignId, "Campaign readback did not match the create response ID");
       await page.getByRole("listitem").filter({ hasText: campaignName }).waitFor({ state: "visible" });
       item.rowFamilies.push("advertising_campaigns");
       item.ids.push({ family: "advertising_campaigns", id: asId(campaign.id, "advertising campaign") });
@@ -696,23 +772,43 @@ async function advertisingOfflineDraft(browser, workspaceId, report) {
       await openCampaign();
       const editedName = `${campaignName} edited`;
       await page.getByLabel("Campaign name", { exact: true }).fill(editedName);
-      await page.getByRole("button", { name: "Save name", exact: true }).click();
-      await page.getByRole("status").filter({ hasText: "Campaign draft saved" }).waitFor({ state: "visible" });
       const detailPath = `/api/advertising/${encodeURIComponent(workspaceId)}/campaigns/${encodeURIComponent(campaign.id)}`;
+      const saveNameResponsePromise = prearmResponse(page, (response) =>
+        response.request().method() === "PUT" && new URL(response.url()).pathname === detailPath,
+      { timeout: CALL_TIMEOUT_MS });
+      await page.getByRole("button", { name: "Save name", exact: true }).click();
+      const saveNameResponse = await responseFrom(saveNameResponsePromise);
+      assert.equal(saveNameResponse.status(), 200, `Campaign name save returned ${saveNameResponse.status()}`);
+      const saveNameBody = await saveNameResponse.request().postDataJSON();
+      assert.equal(saveNameBody.campaign?.name, editedName);
       let detail = await getData(context, detailPath);
       assert.equal(detail.name, editedName);
       await openCampaign();
+      assert.equal(await page.getByLabel("Campaign name", { exact: true }).inputValue(), editedName, "Campaign name did not survive reload");
 
-      await page.getByLabel("New ad set", { exact: true }).fill(`P1 ad set ${suffix}`);
+      const adSetName = `P1 ad set ${suffix}`;
+      await page.getByLabel("New ad set", { exact: true }).fill(adSetName);
       await page.getByLabel("Country code", { exact: true }).fill("US");
+      const adSetPath = `${detailPath}/ad-sets`;
+      const addAdSetResponsePromise = prearmResponse(page, (response) =>
+        response.request().method() === "POST" && new URL(response.url()).pathname === adSetPath,
+      { timeout: CALL_TIMEOUT_MS });
       await page.getByRole("button", { name: "Add ad set", exact: true }).click();
-      await page.getByRole("status").filter({ hasText: "Ad set saved to the offline draft" }).waitFor({ state: "visible" });
+      const addAdSetResponse = await responseFrom(addAdSetResponsePromise);
+      assert.equal(addAdSetResponse.status(), 200, `Ad set create returned ${addAdSetResponse.status()}`);
+      const addAdSetBody = await addAdSetResponse.request().postDataJSON();
+      assert.equal(addAdSetBody.adSet?.name, adSetName);
+      assert.deepEqual(addAdSetBody.adSet?.targeting?.geo_locations?.countries, ["US"]);
+      const addAdSetEnvelope = await addAdSetResponse.json();
+      const createdAdSetId = asId(addAdSetEnvelope?.data?.id, "created ad set");
       detail = await getData(context, detailPath);
-      const adSet = detail.adSets.find((row) => row.name === `P1 ad set ${suffix}`);
+      const adSet = detail.adSets.find((row) => row.name === adSetName);
       assert.ok(adSet, "Ad set was not present in server readback");
+      assert.equal(adSet.id, createdAdSetId, "Ad set readback did not match the create response ID");
       item.rowFamilies.push("advertising_ad_sets");
       item.ids.push({ family: "advertising_ad_sets", id: asId(adSet.id, "ad set") });
       await openCampaign();
+      await page.getByRole("heading", { name: new RegExp(`^${adSetName}`) }).waitFor({ state: "visible" });
 
       await page.getByLabel("Budget amount", { exact: true }).fill("-1");
       item.expectedApiFailures = [...(item.expectedApiFailures ?? []), {
@@ -749,21 +845,43 @@ async function advertisingOfflineDraft(browser, workspaceId, report) {
         const asset = images[0];
         await page.getByLabel("New ad", { exact: true }).fill(`P1 ad ${suffix}`);
         await page.getByLabel("Ready image", { exact: true }).selectOption(asset.id);
+        const adSetSelect = page.getByLabel("Ad set", { exact: true });
+        await adSetSelect.selectOption(adSet.id);
+        const selectedAdSetId = await adSetSelect.inputValue();
+        const adPath = `${detailPath}/ad-sets/${encodeURIComponent(selectedAdSetId)}/ads`;
+        const addAdResponsePromise = prearmResponse(page, (response) =>
+          response.request().method() === "POST" && new URL(response.url()).pathname === adPath,
+          { timeout: CALL_TIMEOUT_MS });
         await page.getByRole("button", { name: "Save ad draft", exact: true }).click();
-        await page.getByRole("status").filter({ hasText: "Ad and ready image saved" }).waitFor({ state: "visible" });
+        const addAdResponse = await responseFrom(addAdResponsePromise);
+        assert.equal(addAdResponse.status(), 200, `Ad draft create returned ${addAdResponse.status()}`);
+        const addAdBody = await addAdResponse.request().postDataJSON();
+        assert.equal(addAdBody.ad?.name, `P1 ad ${suffix}`);
+        assert.equal(addAdBody.ad?.creativeReference, asset.id);
+        const addAdEnvelope = await addAdResponse.json();
+        const createdAdId = asId(addAdEnvelope?.data?.id, "created ad draft");
         detail = await getData(context, detailPath);
         const ad = detail.adSets.flatMap((set) => set.ads).find((row) => row.name === `P1 ad ${suffix}`);
         assert.ok(ad, "Ad draft was not present in server readback");
+        assert.equal(ad.id, createdAdId, "Ad readback did not match the create response ID");
         item.rowFamilies.push("advertising_ads");
         item.ids.push({ family: "advertising_ads", id: asId(ad.id, "ad draft") });
         await openCampaign();
+        const adArchivePath = `${detailPath}/ad-sets/${encodeURIComponent(adSet.id)}/ads/${encodeURIComponent(ad.id)}`;
+        const archiveAdBody = { expectedRevision: detail.revision };
+        const archiveAdResponsePromise = prearmResponse(page, (response) =>
+          response.request().method() === "DELETE" && new URL(response.url()).pathname === adArchivePath,
+        { timeout: CALL_TIMEOUT_MS });
         page.once("dialog", (dialog) => void dialog.accept());
         await page.locator("li").filter({ hasText: `P1 ad ${suffix}` }).getByRole("button", { name: "Archive", exact: true }).click();
-        await page.getByRole("status").filter({ hasText: "ad archived" }).waitFor({ state: "visible" });
+        const archiveAdResponse = await responseFrom(archiveAdResponsePromise);
+        assert.equal(archiveAdResponse.status(), 200, `Ad archive returned ${archiveAdResponse.status()}`);
+        assert.deepEqual(await archiveAdResponse.request().postDataJSON(), archiveAdBody);
         detail = await getData(context, detailPath);
         const archivedAd = detail.adSets.flatMap((set) => set.ads).find((row) => row.id === ad.id);
         assert.ok(archivedAd?.archivedAt, "Archived ad state was not present in server readback");
         await openCampaign();
+        await page.locator("li").filter({ hasText: `P1 ad ${suffix} · archived` }).waitFor({ state: "visible" });
       } else {
         item.notes.push("ad draft creation unsupported: no ready Creative image was available; provider activation remains disabled");
         item.capabilities = [{ name: "ad draft create", status: "unsupported", reason: imagesResponse.status === 503 ? "creative_assets_unavailable" : "no_ready_creative_image" }];
@@ -772,10 +890,18 @@ async function advertisingOfflineDraft(browser, workspaceId, report) {
 
       page.once("dialog", (dialog) => void dialog.accept());
       const setSection = page.getByRole("heading", { name: new RegExp(`P1 ad set ${suffix}`) });
+      const archiveSetPath = `${detailPath}/ad-sets/${encodeURIComponent(adSet.id)}`;
+      const archiveSetResponsePromise = prearmResponse(page, (response) =>
+        response.request().method() === "DELETE" && new URL(response.url()).pathname === archiveSetPath,
+      { timeout: CALL_TIMEOUT_MS });
       await setSection.locator("xpath=following-sibling::button[1]").click();
-      await page.getByRole("status").filter({ hasText: "ad set archived" }).waitFor({ state: "visible" });
+      const archiveSetResponse = await responseFrom(archiveSetResponsePromise);
+      assert.equal(archiveSetResponse.status(), 200, `Ad set archive returned ${archiveSetResponse.status()}`);
+      assert.deepEqual(await archiveSetResponse.request().postDataJSON(), { expectedRevision: detail.revision });
       detail = await getData(context, detailPath);
       assert.ok(detail.adSets.find((row) => row.id === adSet.id)?.archivedAt, "Archived ad set state was not persisted");
+      await openCampaign();
+      await page.getByRole("heading", { name: new RegExp(`${adSetName}.*archived`) }).waitFor({ state: "visible" });
       await page.reload({ waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Integrations");
       await waitForHeading(page, "Paid advertising");
@@ -836,6 +962,9 @@ async function performanceReadFilters(browser, workspaceId, report) {
       item.expectedApiFailures = deniedPaths.map((path) => ({
         method: "GET", path, status: 402, errorCode: "FORBIDDEN", errorMessage: entitlementMessage,
       }));
+      const browserAnalyticsResponsePromise = prearmResponse(page, (response) =>
+        response.request().method() === "GET" && new URL(response.url()).pathname === `${performanceBase}/analytics`,
+      { timeout: CALL_TIMEOUT_MS });
       await page.goto(`${BASE_URL}/analytics`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: "Observed performance", exact: true }).waitFor({ state: "visible" });
       const defaultRangeTo = new Date();
@@ -845,12 +974,17 @@ async function performanceReadFilters(browser, workspaceId, report) {
       defaultRangeFrom.setUTCDate(defaultRangeFrom.getUTCDate() - 28);
       const defaultQuery = new URLSearchParams({ from: defaultRangeFrom.toISOString(), to: defaultRangeTo.toISOString() });
       const defaultSummary = await api(context, `${performanceBase}/analytics?${defaultQuery}`);
+      const browserAnalyticsResponse = await responseFrom(browserAnalyticsResponsePromise);
+      assert.equal(browserAnalyticsResponse.status(), defaultSummary.status, "Dashboard analytics response disagreed with the same-workspace readback");
       if (defaultSummary.status === 402 && defaultSummary.errorCode === "FORBIDDEN" && defaultSummary.errorMessage === entitlementMessage) {
-        await page.getByRole("status").filter({ hasText: entitlementMessage }).waitFor({ state: "visible", timeout: CALL_TIMEOUT_MS });
+        assert.equal(browserAnalyticsResponse.status(), 402, "Dashboard did not surface the actual billing denial response");
+        const browserEnvelope = await browserAnalyticsResponse.json();
+        assert.equal(browserEnvelope?.error?.code, "FORBIDDEN");
+        assert.equal(browserEnvelope?.error?.message, entitlementMessage);
         item.terminalStatus = "blocked";
-        item.reason = "analytics_entitlement_denied";
+        item.reason = "billing_entitlement_denied";
         item.capabilities = [{ name: "performance analytics", status: "blocked", reason: "billing_entitlement_denied" }];
-        item.notes.push("Source returned the exact 402/FORBIDDEN eligible-plan denial; no analytics data was reported as read successfully.");
+        item.notes.push("Dashboard and same-workspace reads returned the exact 402/FORBIDDEN eligible-plan denial; no analytics data was reported as read successfully.");
         return;
       }
       assert.equal(defaultSummary.status, 200, `Default analytics read returned ${defaultSummary.status}`);
@@ -973,9 +1107,10 @@ async function main() {
     ],
   };
   const journeyDefinitions = [
-    { scope: "planning", name: "Planning objective and saved post preferences", run: (browser, workspaceId, report) => planObjectiveAndPreferences(browser, workspaceId, report) },
+    { scope: "goals", name: "Planning workspace goal save and readback", run: (browser, workspaceId, report) => planningGoal(browser, workspaceId, report) },
+    { scope: "planning", name: "Planning saved post preferences", run: (browser, workspaceId, report) => planningPreferences(browser, workspaceId, report) },
     { scope: "planning", name: "Planning audience create and server readback", run: (browser, workspaceId, report) => planningAudience(browser, workspaceId, report) },
-    { scope: "planning", name: "Planning manual campaign and angle draft", run: (browser, workspaceId, report) => planningCampaign(browser, workspaceId, report) },
+    { scope: "campaign", name: "Planning manual campaign and angle draft", run: (browser, workspaceId, report) => planningCampaign(browser, workspaceId, report) },
     { scope: "intelligence", name: "Intelligence Radar competitor create and readback", run: (browser, workspaceId, report) => intelligenceCompetitor(browser, workspaceId, report) },
     { scope: "advertising", name: "Advertising offline campaign, ad set, budget validation, and ad draft capability", run: (browser, workspaceId, report) => advertisingOfflineDraft(browser, workspaceId, report) },
     { scope: "publishing", name: "Publishing platform request, connections, and draft reads", run: (browser, workspaceId, report) => publishingRequestAndReads(browser, workspaceId, report) },
@@ -1023,8 +1158,8 @@ async function main() {
       report.identity = { status: "blocked", reason: "owner_identity_not_ready" };
       report.flows.push(...journeyDefinitions.map((journey) => ({
         ...record(journey.name),
-        status: requestedScope === "all" || journey.scope === requestedScope ? "blocked" : "not_run",
-        reason: requestedScope === "all" || journey.scope === requestedScope ? "owner_identity_not_ready" : "scope_filter_excluded",
+        status: scopeIncludes(requestedScope, journey.scope) ? "blocked" : "not_run",
+        reason: scopeIncludes(requestedScope, journey.scope) ? "owner_identity_not_ready" : "scope_filter_excluded",
       })));
     } else {
       const actor = me.data?.actor;
@@ -1059,7 +1194,7 @@ async function main() {
             report.flows.push({ ...record("all user journeys"), status: "blocked", reason: "active_workspace_is_not_owner" });
           } else {
             for (const journey of journeyDefinitions) {
-              if (requestedScope !== "all" && journey.scope !== requestedScope) {
+              if (!scopeIncludes(requestedScope, journey.scope)) {
                 report.flows.push({ ...record(journey.name), status: "not_run", reason: "scope_filter_excluded", workspaceId });
                 continue;
               }
