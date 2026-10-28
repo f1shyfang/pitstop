@@ -240,6 +240,10 @@ export function resetBrandCompositionForTests(): void {
 }
 
 export function getBrandComposition(): BrandComposition {
+  // The shared audit registry is module-local while this composition survives
+  // hot reloads on globalThis. Re-register against the current module instance
+  // even when the production composition itself is already cached.
+  registerBrandAuditActions();
   const installed = (globalThis as BrandGlobal)[runtimeKey];
   if (installed) return installed;
   try {
