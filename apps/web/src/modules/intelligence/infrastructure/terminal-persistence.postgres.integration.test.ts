@@ -4362,6 +4362,7 @@ nativeSuite(
               currentConfigRevision: () => f.configRevision,
               results: [
                 {
+                  target: { id: f.competitorId, version: 1 },
                   result: providerResult({ externalId: `rollback-${f.jobId}` }),
                 },
               ],
