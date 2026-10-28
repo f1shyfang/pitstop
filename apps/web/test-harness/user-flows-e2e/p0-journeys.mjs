@@ -8,6 +8,9 @@ const requirePlaywright = createRequire("/opt/codex/cua_node/lib/node_modules/pl
 const { chromium } = requirePlaywright("playwright");
 const ORIGIN = "http://127.0.0.1:3210";
 const OUTPUT_DIR = process.env.SLOWLANE_USER_FLOWS_OUTPUT_DIR;
+const RESUME_SCOPE = process.env.SLOWLANE_USER_FLOWS_SCOPE ?? "all";
+const RESUME_WORKSPACE_ID = process.env.SLOWLANE_USER_FLOWS_RESUME_WORKSPACE_ID;
+const RESUME_SCOPES = new Set(["all", "brand", "creative", "outsider", "independent"]);
 const WHOLE_RUN_MS = 8 * 60_000;
 const CLEANUP_RESERVE_MS = 20_000;
 const SETTLE_RESERVE_MS = 5_000;
@@ -40,6 +43,7 @@ const artifacts = {
   blockedExternalRequests: 0,
   shutdown: [],
   holds: [],
+  resume: null,
 };
 
 class FlowBlocked extends Error {}
@@ -153,6 +157,11 @@ function assertRuntime() {
   const output = resolve(OUTPUT_DIR);
   if (output === process.cwd() || output.startsWith(`${process.cwd()}/`))
     throw new Error("The private E2E report directory must be outside the repository.");
+  if (!RESUME_SCOPES.has(RESUME_SCOPE)) throw new Error("SLOWLANE_USER_FLOWS_SCOPE must be all, brand, creative, outsider, or independent.");
+  if (RESUME_SCOPE !== "all" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(RESUME_WORKSPACE_ID ?? ""))
+    throw new Error("Resume scopes require SLOWLANE_USER_FLOWS_RESUME_WORKSPACE_ID as a UUID.");
+  if (RESUME_SCOPE === "all" && RESUME_WORKSPACE_ID)
+    throw new Error("SLOWLANE_USER_FLOWS_RESUME_WORKSPACE_ID requires a non-all scope.");
 }
 
 function apiPath(workspaceId, suffix) {
@@ -177,6 +186,22 @@ async function apiGet(page, path) {
 
 function check(condition, message) {
   if (!condition) throw new FlowFailure(message);
+}
+
+function safeErrorMessage(error) {
+  const name = error instanceof Error && /^[A-Za-z][A-Za-z0-9]*$/.test(error.name) ? error.name : "Error";
+  const raw = error instanceof Error ? error.message : String(error ?? "Unexpected failure.");
+  const sanitized = raw
+    .replace(/https?:\/\/[^\s"'<>]+/giu, "<url>")
+    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/gu, "<email>")
+    .replace(/\bBearer\s+[^\s,;]+/giu, "Bearer <redacted>")
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/gu, "<token>")
+    .replace(/\b(authorization|access[_-]?token|refresh[_-]?token|invite[_-]?token|secret|cookie)\b\s*[:=]\s*["']?[^,;\s"']+/giu, "$1=<redacted>")
+    .replace(/[\u0000-\u001f\u007f]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, 600);
+  return `${name}: ${sanitized || "No diagnostic message was supplied."}`;
 }
 
 async function expectStatus(page, path, expected) {
@@ -288,7 +313,7 @@ async function flow(name, run) {
   } catch (error) {
     const deadlineHold = error instanceof FlowBlocked && /Flow exceeded|deadline/.test(error.message);
     record.status = deadlineHold || haltAfterBoundedTimeout ? "hold" : error instanceof FlowBlocked ? "blocked" : "failed";
-    record.reason = error instanceof FlowBlocked ? error.message : error instanceof FlowFailure ? error.message : `Unexpected ${error?.name || "error"}; details withheld.`;
+    record.reason = safeErrorMessage(error);
     if (deadlineHold)
       haltAfterBoundedTimeout = true;
     if (deadlineHold)
@@ -517,9 +542,10 @@ async function brandFlow(browser, workspace) {
     await staleContext.page.getByRole("button", { name: "Save", exact: true }).click();
     const staleProfileResponse = await staleProfileAck;
     check(staleProfileResponse.status() === 409, "Stale Brand profile PATCH did not return a revision conflict.");
-    await staleContext.page.getByRole("button", { name: "Reload current version" }).waitFor({ state: "visible", timeout: 8_000 });
+    const rebaseDialog = staleContext.page.getByRole("dialog");
+    await rebaseDialog.getByRole("button", { name: "Reload current version" }).waitFor({ state: "visible", timeout: 8_000 });
     const rebaseReadAck = armResponse(staleContext.page, "brand-profile-rebase-read", (response) => safePath(response.url()) === safePath(brandProfilePath) && response.request().method() === "GET");
-    await staleContext.page.getByRole("button", { name: "Reload current version" }).click();
+    await rebaseDialog.getByRole("button", { name: "Reload current version" }).click();
     const rebaseReadResponse = await rebaseReadAck;
     check(rebaseReadResponse.status() >= 200 && rebaseReadResponse.status() < 300, "Brand rebase GET did not succeed.");
     const rebased = await apiGet(staleContext.page, `/api/brand/${encodeURIComponent(workspace.id)}/profile`);
@@ -591,12 +617,14 @@ async function brandFlow(browser, workspace) {
     check(!(afterArchiveList ?? []).some((item) => item.id === archiveProduct.id), "Product removal did not archive it from the active product API.");
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByText(productName, { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
-    const isolatedWorkspace = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.isolationId)}/profile`);
-    check(!isolatedWorkspace.products?.some((item) => item.id === product.id), "Brand product leaked across workspace scope.");
+    if (workspace.isolationId) {
+      const isolatedWorkspace = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.isolationId)}/profile`);
+      check(!isolatedWorkspace.products?.some((item) => item.id === product.id), "Brand product leaked across workspace scope.");
+    }
     const finalProfile = await apiGet(page, `/api/brand/${encodeURIComponent(workspace.id)}/profile`);
     check(finalProfile.products?.some((item) => item.id === product.id && !item.archivedAt), "Kept P1 product is not active after reload.");
     const current = records.findLast((item) => item.name === "Brand profile, rules, products and revision conflicts");
-    if (current) current.evidence = { primaryWorkspaceId: workspace.id, isolationWorkspaceId: workspace.isolationId, productId: product.id, profileRevision: finalProfile.revision, productPreservedForP1: true, beforeName };
+    if (current) current.evidence = { primaryWorkspaceId: workspace.id, isolationWorkspaceId: workspace.isolationId ?? null, productId: product.id, profileRevision: finalProfile.revision, productPreservedForP1: true, beforeName };
   } finally {
     if (staleContext) await closeContext(staleContext.context);
     await closeContext(context);
@@ -712,6 +740,49 @@ async function outsiderFlow(browser, workspace) {
   } finally { await closeContext(context); }
 }
 
+async function resumeOwnerWorkspace(browser, workspaceId) {
+  const { context, page } = await newSubjectPage(browser, "owner");
+  try {
+    await ready(page, "owner");
+    const workspaces = await apiGet(page, "/api/identity/workspaces?limit=100");
+    const workspace = (workspaces.items ?? []).find((item) => item.id === workspaceId);
+    check(workspace?.id && workspace.role === "owner", "Resume workspace is not present as an owner workspace for the authenticated actor.");
+    const detail = await apiGet(page, `/api/identity/workspaces/${encodeURIComponent(workspaceId)}`);
+    check(detail.workspace?.id === workspaceId && detail.workspace.name === workspace.name, "Resume workspace detail did not match the actual workspace list.");
+    const beforeSelection = await apiGet(page, "/api/identity/me");
+    if (beforeSelection.selectedWorkspaceId !== workspaceId) {
+      const selectAck = armResponse(page, "resume-workspace-select", (response) => safePath(response.url()) === "/api/identity/me/preferences" && response.request().method() === "PATCH");
+      await page.locator(".info-row").filter({ hasText: workspace.name }).getByRole("button", { name: "Switch", exact: true }).click();
+      const selectResponse = await selectAck;
+      check(selectResponse.status() >= 200 && selectResponse.status() < 300, "Resume workspace selection PATCH did not succeed.");
+      await page.locator(".toast").filter({ hasText: `Switched to ${workspace.name}.` }).waitFor({ state: "visible", timeout: 8_000 });
+    }
+    await verifyWorkspaceSelected(page, workspaceId);
+    artifacts.workspaces.push({ id: workspace.id, name: workspace.name, role: workspace.role });
+    return { id: workspace.id, name: workspace.name, role: workspace.role };
+  } finally { await closeContext(context); }
+}
+
+async function runResumeJourneys(browser, scope, workspace) {
+  const runAllIndependent = scope === "independent";
+  if (scope === "brand" || runAllIndependent) {
+    const result = await flow("Brand profile, rules, products and revision conflicts", async (record) => {
+      await brandFlow(browser, { id: workspace.id, isolationId: null });
+      record.evidence = records.findLast((item) => item.name === "Brand profile, rules, products and revision conflicts")?.evidence ?? {};
+      record.note = "Resume scope reuses the root-validated owner workspace; cross-workspace isolation is not asserted in this single-workspace resume flow.";
+    });
+    if (result.status === "failed") artifacts.results.push({ name: "P1 brand product prerequisite", status: "blocked", reason: "No active P0 product was confirmed for the selected workspace." });
+  }
+  if (!haltAfterBoundedTimeout && (scope === "creative" || runAllIndependent)) {
+    await flow("Creative offline draft, script revision, persona and library persistence", async (record) => {
+      await creativeFlow(browser, workspace);
+      record.evidence = records.findLast((item) => item.name === "Creative offline draft, script revision, persona and library persistence")?.evidence ?? {};
+    });
+  }
+  if (!haltAfterBoundedTimeout && (scope === "outsider" || runAllIndependent))
+    await flow("Outsider workspace isolation", async () => outsiderFlow(browser, workspace));
+}
+
 async function writeReport() {
   const output = resolve(OUTPUT_DIR);
   mkdirSync(output, { recursive: true, mode: 0o700 });
@@ -730,6 +801,16 @@ async function main() {
   let primaryWorkspace;
   let isolationWorkspace;
   try {
+    if (RESUME_SCOPE !== "all") {
+      artifacts.resume = { scope: RESUME_SCOPE, workspaceId: RESUME_WORKSPACE_ID, identityBootstrap: "not rerun; preserve the original report separately" };
+      records.push({ name: "Identity bootstrap", status: "skipped", reason: "Resume scope runs only selected post-Identity journeys; it does not rerun or replace the original Identity receipt." });
+      const resumeResult = await flow("Resume existing owner workspace", async (record) => {
+        primaryWorkspace = await resumeOwnerWorkspace(browser, RESUME_WORKSPACE_ID);
+        record.evidence = { workspaceId: primaryWorkspace.id, role: primaryWorkspace.role, selectedWorkspaceId: primaryWorkspace.id };
+      });
+      if (!haltAfterBoundedTimeout && resumeResult.status === "passed" && primaryWorkspace)
+        await runResumeJourneys(browser, RESUME_SCOPE, primaryWorkspace);
+    } else {
     await anonymousControls(browser);
     const identityResult = haltAfterBoundedTimeout ? { status: "blocked" } : await flow("Identity bootstrap, workspace selection, preferences and invitation revoke", async (record) => {
       await identityFlow(browser);
@@ -770,6 +851,7 @@ async function main() {
       if (records.some((item) => item.name === "Member role and invitation acceptance" && item.status === "blocked"))
         records.push({ name: "active member owner-only 403", status: "blocked", reason: "No invitation token was made available through the public UI; no membership is seeded or bypassed." });
     }
+    }
   } finally {
     await Promise.all([...activeContexts].map((context) => closeContext(context)));
     await boundedShutdown("browser", () => browser.close(), BROWSER_CLOSE_MS);
@@ -780,7 +862,7 @@ async function main() {
 }
 
 main().catch(async (error) => {
-  const safe = error instanceof Error ? `${error.name}: ${error.message}`.replace(/https?:\/\/\S+/g, "<url>").replace(/[\w.+-]+@[\w.-]+/g, "<email>") : "Unexpected runner failure.";
+  const safe = safeErrorMessage(error);
   records.push({ name: "runner", status: haltAfterBoundedTimeout ? "hold" : error instanceof FlowBlocked ? "blocked" : "failed", reason: safe });
   await settleOriginalsBeforeReport();
   try { await writeReport(); } catch { process.stderr.write("P0 runner failed before a private report could be written.\n"); }
