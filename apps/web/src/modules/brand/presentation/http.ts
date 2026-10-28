@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BrandError } from "../domain/errors";
+import { BrandError, isBrandError } from "../domain/errors";
 import { appendBrandUserAudit, brandAuditAction } from "./audit";
 import {
   type AuthorizedBrandRequest,
@@ -118,7 +118,7 @@ export async function runBrandRoute<T>(
                 },
               );
         } catch (error) {
-          if (error instanceof BrandError) {
+          if (isBrandError(error)) {
             const code =
               error.code === "validation"
                 ? "VALIDATION_ERROR"
@@ -142,15 +142,14 @@ export async function runBrandRoute<T>(
     return handler(request);
   } catch (error) {
     const requestId = crypto.randomUUID();
-    const status = error instanceof BrandError ? error.status : 503;
+    const brandError = isBrandError(error) ? error : undefined;
+    const status = brandError?.status ?? 503;
     const code =
-      error instanceof BrandError && error.code === "validation"
+      brandError?.code === "validation"
         ? "VALIDATION_ERROR"
         : "PROVIDER_UNAVAILABLE";
     const message =
-      error instanceof BrandError
-        ? error.message
-        : "Brand backend composition is unavailable.";
+      brandError?.message ?? "Brand backend composition is unavailable.";
     return Response.json(
       { error: { code, message, requestId } },
       { status, headers: PRIVATE_HEADERS },
