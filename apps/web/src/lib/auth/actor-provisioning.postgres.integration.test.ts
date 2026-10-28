@@ -492,33 +492,6 @@ const pure = describe("actor provisioning fixture authority guards", () => {
     }
   });
 
-  it("hashes the complete installed resolution graph within the unchanged 22-second preflight", () => {
-    const previousPreflight = preflightDeadline;
-    const previousRootDeadline = rootWorkDeadline;
-    const started = Date.now();
-    const deadline = started + 22_000;
-    preflightDeadline = deadline;
-    rootWorkDeadline = deadline;
-    try {
-      const repositoryRoot = execFileSync("git", ["-C", dirname(fixturePath), "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-      const workspaceRoots = ["node_modules", "apps/web/node_modules", "packages/env/node_modules"];
-      for (const workspaceRoot of workspaceRoots) {
-        const path = resolve(repositoryRoot, workspaceRoot);
-        const observed = hashTree(path, deadline);
-        expect(observed.files, path).toBeGreaterThan(0);
-        expect(observed.sha256, path).toMatch(/^[a-f0-9]{64}$/);
-        if (envAuthority.kind === "ready") {
-          const pin = envAuthority.authority.pins.dependencyRoots.find((dependency) => resolve(dependency.path) === path);
-          if (!pin) throw new Error(`Root authority omits required dependency root: ${path}.`);
-          expect(observed, path).toEqual({ sha256: pin.sha256, files: pin.files });
-        }
-      }
-      expect(Date.now() - started).toBeLessThan(22_000);
-    } finally {
-      preflightDeadline = previousPreflight;
-      rootWorkDeadline = previousRootDeadline;
-    }
-  }, 22_000);
 
   it("preserves symlink target bytes and first-visited directory paths in the tree digest", () => {
     const root = mkdtempSync(join(tmpdir(), "identity-actor-tree-digest-"));
@@ -622,6 +595,63 @@ const pure = describe("actor provisioning fixture authority guards", () => {
       await rawClient.end({ timeout: 1 });
     }
   });
+
+  it("runs the complete pin-verification path within the unchanged 22-second preflight", async () => {
+    const previousPreflight = preflightDeadline;
+    const previousRootDeadline = rootWorkDeadline;
+    const repositoryRoot = execFileSync("git", ["-C", dirname(fixturePath), "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+    let authority: NativeAuthority;
+    if (envAuthority.kind === "ready") {
+      authority = envAuthority.authority;
+    } else {
+      const dependencyRoots = ["node_modules", "apps/web/node_modules", "packages/env/node_modules"].map((relative) => {
+        const path = resolve(repositoryRoot, relative);
+        return { path, ...hashTree(path, Date.now() + 22_000) };
+      });
+      const nodePath = realpathSync(process.execPath);
+      const pnpmPath = "/workspace/slowlane-toolchain/node_modules/pnpm/pnpm";
+      const pnpmManifest = JSON.parse(readFileSync(pnpmPackageManifestPath(pnpmPath), "utf8")) as { version: string };
+      authority = {
+        version: 1,
+        reviewHead: execFileSync("git", ["-C", repositoryRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
+        fixtureSha256: fixtureSha256(readFileSync(fixturePath)),
+        issuedAt: new Date().toISOString(), workDeadline: new Date(Date.now() + 120_000).toISOString(),
+        cleanupDeadline: new Date(Date.now() + 140_000).toISOString(), expiresAt: new Date(Date.now() + 180_000).toISOString(),
+        conditionalSuccessTeardown: false,
+        pins: {
+          repositorySha256: trackedRepositoryHash(repositoryRoot),
+          dependencyRoots,
+          tools: {
+            node: { path: process.execPath, realPath: nodePath, sha256: fixtureSha256(readFileSync(nodePath)), version: process.version },
+            pnpm: { path: pnpmPath, realPath: realpathSync(pnpmPath), sha256: fixtureSha256(readFileSync(pnpmPath)), version: pnpmManifest.version },
+          },
+        },
+        identity: {
+          dbname: TARGET_DATABASE, positiveOid: 1, serverCIDRraw: "172.17.0.2/32", serverPort: 5432,
+          serverVersion: "PostgreSQL 18.0", postmaster: "offline-control", currentUser: "slowlane_test",
+          sessionUser: "slowlane_test", owner: "slowlane_test", migrationSha256: CANONICAL_MIGRATION_SHA256,
+        },
+      };
+    }
+    const stageDurations: Record<string, number> = {};
+    const previousProfile = pinVerificationProfile;
+    pinVerificationProfile = (stage, milliseconds) => { stageDurations[stage] = milliseconds; };
+    const started = Date.now();
+    const deadline = started + 22_000;
+    preflightDeadline = deadline;
+    rootWorkDeadline = deadline;
+    try {
+      await verifyCompletePins(authority);
+      console.info("identity full preflight stage milliseconds", JSON.stringify(stageDurations), Date.now() - started);
+      expect(Date.now() - started).toBeLessThan(22_000);
+      expect(stageDurations).toMatchObject({ checkout: expect.any(Number), repository: expect.any(Number), dependencies: expect.any(Number), tools: expect.any(Number) });
+      expect(Object.values(stageDurations).reduce((sum, elapsed) => sum + elapsed, 0)).toBeLessThan(22_000);
+    } finally {
+      preflightDeadline = previousPreflight;
+      rootWorkDeadline = previousRootDeadline;
+      pinVerificationProfile = previousProfile;
+    }
+  }, 60_000);
 
   it("latches one cleanup deadline and respects root cleanup and expiry bounds", () => {
     const first = selectNativeCleanupDeadline(undefined, 1000, 25_000, 30_000);
@@ -744,19 +774,21 @@ function hashTree(root: string, deadline = preflightDeadline): { sha256: string;
   }
   function walk(current: string, relative: string): void {
     checkDeadline();
-    const resolved = boundedSync(() => realpathSync(current));
     const info = boundedSync(() => lstatSync(current));
+    const resolved = info.isSymbolicLink() || info.isDirectory()
+      ? boundedSync(() => realpathSync(current))
+      : current;
+    let targetInfo = info;
     if (info.isSymbolicLink()) {
       const target = boundedSync(() => readlinkSync(current));
       record(relative, fixtureSha256(Buffer.from(`symlink\0${target}`)));
-      const targetInfo = boundedSync(() => statSync(resolved));
+      targetInfo = boundedSync(() => statSync(resolved));
       if (targetInfo.isFile()) {
         record(`${relative}/@target`, readFileDigest(resolved, targetInfo.size));
         return;
       }
       if (!targetInfo.isDirectory()) throw new Error("Dependency symlink target is not a file or directory.");
     }
-    const targetInfo = boundedSync(() => statSync(resolved));
     if (targetInfo.isDirectory()) {
       walkDirectory(current, relative, resolved);
       return;
@@ -782,36 +814,46 @@ function hashTree(root: string, deadline = preflightDeadline): { sha256: string;
   return { sha256: hash.digest("hex"), files: entries.length };
 }
 
-async function trackedRepositoryHash(repositoryRoot: string): Promise<string> {
+function trackedRepositoryHash(repositoryRoot: string): string {
   const tracked = execFileSync("git", ["-C", repositoryRoot, "ls-files", "-z"], { encoding: "buffer" })
     .toString("utf8").split("\0").filter(Boolean).sort();
   const hash = createHash("sha256");
   for (const relative of tracked) {
     if (Date.now() >= preflightDeadline) throw new Error("HOLD: tracked source closure scan exceeded the bounded preflight.");
-    const bytes = await readFile(join(repositoryRoot, relative));
+    const bytes = readFileSync(join(repositoryRoot, relative));
+    if (Date.now() >= preflightDeadline) throw new Error("HOLD: tracked source closure scan exceeded the bounded preflight.");
     hash.update(`${relative}\0${fixtureSha256(bytes)}\n`);
   }
   return hash.digest("hex");
 }
 
+let pinVerificationProfile: ((stage: string, milliseconds: number) => void) | undefined;
 async function verifyCompletePins(authority: NativeAuthority): Promise<string> {
+  const profileStage = (name: string, start: number) => pinVerificationProfile?.(name, Date.now() - start);
+  const checkoutStarted = Date.now();
   const repositoryRoot = execFileSync("git", ["-C", dirname(fixturePath), "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   const head = execFileSync("git", ["-C", repositoryRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   if (head !== authority.reviewHead) throw new Error("Checkout HEAD does not match root-reviewed source authority.");
   if (fixtureSha256(await readFile(fixturePath)) !== authority.fixtureSha256)
     throw new Error("Actor fixture bytes do not match root-reviewed source authority.");
-  if (await trackedRepositoryHash(repositoryRoot) !== authority.pins.repositorySha256)
+  profileStage("checkout", checkoutStarted);
+  const repositoryStarted = Date.now();
+  if (trackedRepositoryHash(repositoryRoot) !== authority.pins.repositorySha256)
     throw new Error("Tracked source closure does not match root authority.");
+  profileStage("repository", repositoryStarted);
   const dependencyPaths = new Set(authority.pins.dependencyRoots.map((dependency) => resolve(dependency.path)));
   for (const workspaceRoot of ["node_modules", "apps/web/node_modules", "packages/env/node_modules"]) {
     if (!dependencyPaths.has(resolve(repositoryRoot, workspaceRoot)))
       throw new Error("Root dependency pins omit a workspace resolution tree.");
   }
+  const dependenciesStarted = Date.now();
   for (const dependency of authority.pins.dependencyRoots) {
     const observed = hashTree(dependency.path);
     if (observed.sha256 !== dependency.sha256 || observed.files !== dependency.files)
       throw new Error("Installed dependency closure does not match root authority.");
   }
+  profileStage("dependencies", dependenciesStarted);
+  const toolsStarted = Date.now();
   const nodeTool = authority.pins.tools.node;
   const actualNodePath = await realpath(process.execPath);
   if (
@@ -830,6 +872,7 @@ async function verifyCompletePins(authority: NativeAuthority): Promise<string> {
     pnpmPackage.version !== pnpmTool.version ||
     fixtureSha256(await readFile(actualPnpmPath)) !== pnpmTool.sha256
   ) throw new Error("pnpm executable does not match root tool authority.");
+  profileStage("tools", toolsStarted);
   return repositoryRoot;
 }
 
