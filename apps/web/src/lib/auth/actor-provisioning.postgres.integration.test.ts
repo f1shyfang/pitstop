@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppDb } from "@/lib/db";
 import { IdentityError } from "@/lib/api/errors";
 import { requireActor, provisionActor } from "@/lib/auth/actor";
@@ -99,6 +99,7 @@ type TrackedProvision = {
   settled: boolean;
   acknowledgement: Promise<void>;
 };
+type BoundedNativeWork = { promise: Promise<unknown>; settled: boolean };
 
 const DB_ENV = "SLOWLANE_TEST_IDENTITY_ACTOR_PROVISIONING_DATABASE_URL";
 const AUTHORITY_ENV = "SLOWLANE_TEST_IDENTITY_ACTOR_PROVISIONING_ROOT_AUTHORITY";
@@ -122,10 +123,84 @@ const fixturePath = fileURLToPath(import.meta.url);
 const fixtureSha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 let preflightDeadline = Number.POSITIVE_INFINITY;
 let rootWorkDeadline = Number.POSITIVE_INFINITY;
+let nativeWorkDeadline = Number.POSITIVE_INFINITY;
+const outstandingNativeWork = new Set<BoundedNativeWork>();
+let abortNativeWork: (() => Promise<unknown>) | undefined;
 
 function ensurePreflight(): void {
   if (Date.now() >= preflightDeadline || Date.now() >= rootWorkDeadline)
     throw new Error("HOLD: source or target preflight exceeded its 22-second bound.");
+}
+
+function assertBefore(deadline: number, label: string): void {
+  if (Date.now() >= deadline) throw new Error(`HOLD: ${label} exceeded its absolute deadline.`);
+}
+
+function boundedNativePromise<T>(original: Promise<T>, label: string): Promise<T> {
+  assertBefore(nativeWorkDeadline, label);
+  const tracked: BoundedNativeWork = { promise: original, settled: false };
+  outstandingNativeWork.add(tracked);
+  void original.then(
+    () => { tracked.settled = true; outstandingNativeWork.delete(tracked); },
+    () => { tracked.settled = true; outstandingNativeWork.delete(tracked); },
+  );
+  const remaining = Math.max(1, nativeWorkDeadline - Date.now());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      void abortNativeWork?.();
+      reject(new Error(`HOLD: ${label} reached the absolute native work deadline.`));
+    }, remaining);
+  });
+  return Promise.race([original, deadline]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function boundedSqlClient<T extends (...args: any[]) => any>(client: T, label: string): T {
+  const wrapResult = (result: unknown, operation: string): unknown => {
+    if (!result || (typeof result !== "object" && typeof result !== "function")) return result;
+    return new Proxy(result as object, {
+      get(target, key, receiver) {
+        const value = Reflect.get(target, key, receiver);
+        if (key === "then" && typeof value === "function") {
+          return (resolveValue: (value: unknown) => unknown, rejectValue: (reason: unknown) => unknown) => {
+            assertBefore(nativeWorkDeadline, `${label} ${operation} dispatch`);
+            const original = new Promise<unknown>((resolvePromise, rejectPromise) => {
+              Reflect.apply(value, target, [resolvePromise, rejectPromise]);
+            });
+            return boundedNativePromise(original, `${label} ${operation}`).then(resolveValue, rejectValue);
+          };
+        }
+        if (typeof value === "function") {
+          return (...args: unknown[]) => wrapResult(Reflect.apply(value, target, args), `${operation}.${String(key)}`);
+        }
+        return value;
+      },
+    });
+  };
+  return new Proxy(client, {
+    apply(target, thisArg, args) {
+      assertBefore(nativeWorkDeadline, `${label} query dispatch`);
+      return wrapResult(Reflect.apply(target, thisArg, args), "query");
+    },
+    get(target, key, receiver) {
+      const value = Reflect.get(target, key, receiver);
+      if (key === "end" && typeof value === "function") return value.bind(target);
+      if (typeof value === "function") {
+        return (...args: unknown[]) => {
+          assertBefore(nativeWorkDeadline, `${label} ${String(key)} dispatch`);
+          const callArgs = key === "begin"
+            ? args.map((arg) => typeof arg === "function"
+              ? (transactionClient: unknown) => Reflect.apply(arg, undefined, [boundedSqlClient(transactionClient as T, `${label} transaction`)])
+              : arg)
+            : args;
+          return wrapResult(Reflect.apply(value, target, callArgs), String(key));
+        };
+      }
+      return value;
+    },
+  }) as T;
 }
 
 function authorityFrom(url: string | undefined, raw: string | undefined):
@@ -147,7 +222,17 @@ const envAuthority = authorityFrom(process.env[DB_ENV], process.env[AUTHORITY_EN
 if (envAuthority.kind === "invalid") throw new Error(envAuthority.reason);
 
 function runAs<T>(db: AppDb, session: Session, profile: ClerkProfile | null, task: () => Promise<T>): Promise<T> {
-  return invocation.run({ db, session, profile }, task);
+  assertBefore(nativeWorkDeadline, "identity application invocation dispatch");
+  return boundedNativePromise(invocation.run({ db, session, profile }, task), "identity application invocation");
+}
+
+function withinDeadline<T>(promise: Promise<T>, deadline: number, label: string): Promise<T> {
+  const remaining = Math.max(1, deadline - Date.now());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`HOLD: ${label} exceeded its absolute deadline.`)), remaining);
+  });
+  return Promise.race([promise, expired]).finally(() => { if (timer) clearTimeout(timer); });
 }
 
 function profile(
@@ -266,7 +351,92 @@ const pure = describe("actor provisioning fixture authority guards", () => {
     expect(authorityFrom(undefined, "{} ")).toMatchObject({ kind: "invalid" });
     expect(authorityFrom("postgres://test", "{" )).toMatchObject({ kind: "invalid" });
   });
+
+  it("keeps client endpoint and attested PostgreSQL server address as separate authority fields", () => {
+    const clientEndpoint = parseTargetUrl(`postgres://slowlane_test@127.0.0.1:55432/${TARGET_DATABASE}`);
+    expect(clientEndpoint.hostname).toBe("127.0.0.1");
+    expect(() => assertServerIdentity("172.17.0.2/32", 5432, { serverCIDRraw: "172.17.0.3/32", serverPort: 5432 })).toThrow();
+    expect(() => assertServerIdentity("172.17.0.2/32", 5432, { serverCIDRraw: "172.17.0.2/32", serverPort: 55432 })).toThrow();
+    expect(() => assertServerIdentity("172.17.0.2/32", 5432, { serverCIDRraw: "172.17.0.2/32", serverPort: 5432 })).not.toThrow();
+  });
+
+  it("finds pnpm's bundle manifest at the package root for both pinned layouts", () => {
+    expect(pnpmPackageManifestPath("/workspace/slowlane-toolchain/node_modules/pnpm/bin/pnpm.cjs"))
+      .toBe("/workspace/slowlane-toolchain/node_modules/pnpm/package.json");
+    expect(pnpmPackageManifestPath("/workspace/slowlane-toolchain/node_modules/pnpm/pnpm"))
+      .toBe("/workspace/slowlane-toolchain/node_modules/pnpm/package.json");
+  });
+
+  it("restores APP_ORIGIN only after a captured descriptor was changed", () => {
+    const prior = { configurable: true, enumerable: false, writable: true, value: "http://existing.test" };
+    expect(originRestorePlan(undefined, false)).toEqual({ action: "none" });
+    expect(originRestorePlan(prior, false)).toEqual({ action: "none" });
+    expect(originRestorePlan(prior, true)).toEqual({ action: "restore", descriptor: prior });
+  });
+
+  it("detects any changed field or identity claim in complete legacy row images", () => {
+    const before = [{ id: LEGACY_ONE, email: "legacy-contact@example.test", created_at: "old", updated_at: "old" }];
+    expect(legacyRowsUnchanged(before, [{ ...before[0], clerk_user_id: null }])).toBe(true);
+    expect(legacyRowsUnchanged(before, [{ ...before[0], clerk_user_id: "claimed" }])).toBe(false);
+    expect(legacyRowsUnchanged(before, [{ ...before[0], email: "changed@example.test" }])).toBe(false);
+    expect(legacyRowsUnchanged(before, [])).toBe(false);
+  });
+
+  it("blocks lazy query dispatch after the absolute deadline and bounds unresolved cleanup work", async () => {
+    const priorDeadline = nativeWorkDeadline;
+    let dispatched = false;
+    try {
+      const client = boundedSqlClient(() => ({
+        then(resolve: (value: string) => void) {
+          dispatched = true;
+          resolve("dispatched");
+        },
+      }), "offline control");
+      const lazyQuery = client();
+      nativeWorkDeadline = Date.now() - 1;
+      await expect(Promise.resolve(lazyQuery)).rejects.toThrow(/absolute deadline/);
+      expect(dispatched).toBe(false);
+      await expect(withinDeadline(new Promise<never>(() => {}), Date.now() + 5, "offline drain"))
+        .rejects.toThrow(/absolute deadline/);
+    } finally {
+      nativeWorkDeadline = priorDeadline;
+    }
+  });
 });
+
+function assertServerIdentity(
+  observedAddress: string,
+  observedPort: number,
+  expected: Pick<NativeAuthority["identity"], "serverCIDRraw" | "serverPort">,
+): void {
+  if (observedAddress !== expected.serverCIDRraw || observedPort !== expected.serverPort)
+    throw new Error("Live PostgreSQL server address differs from root authority.");
+}
+
+function pnpmPackageManifestPath(executablePath: string): string {
+  const normalized = executablePath.replaceAll("\\", "/");
+  const packageRoot = normalized.endsWith("/bin/pnpm.cjs") ? dirname(dirname(normalized)) : dirname(normalized);
+  return join(packageRoot, "package.json");
+}
+
+function originRestorePlan(descriptor: PropertyDescriptor | undefined, changed: boolean):
+  | { action: "none" }
+  | { action: "restore"; descriptor: PropertyDescriptor } {
+  return changed && descriptor ? { action: "restore", descriptor } : { action: "none" };
+}
+
+function legacyRowsUnchanged(
+  before: Array<Record<string, unknown>>,
+  after: Array<Record<string, unknown> & { clerk_user_id?: string | null }>,
+): boolean {
+  if (before.length !== after.length) return false;
+  return before.every((row, index) => {
+    const observed = after[index];
+    return observed?.clerk_user_id === null &&
+      Object.keys(row).every((key) => observed[key] === row[key]) &&
+      Object.keys(observed).filter((key) => key !== "clerk_user_id").length === Object.keys(row).length;
+  });
+}
 
 type NetworkGuards = { restore(): void };
 function installLocalOnlyNetworkGuards(): NetworkGuards {
@@ -388,7 +558,7 @@ async function verifyCompletePins(authority: NativeAuthority): Promise<string> {
   const pnpmTool = authority.pins.tools.pnpm;
   const actualPnpmPath = await realpath(pnpmTool.path);
   const pnpmPackage = JSON.parse(
-    await readFile(join(dirname(actualPnpmPath), "package.json"), "utf8"),
+    await readFile(pnpmPackageManifestPath(actualPnpmPath), "utf8"),
   ) as { name?: string; version?: string };
   if (
     actualPnpmPath !== pnpmTool.realPath ||
@@ -411,7 +581,11 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
     let dbTwo: AppDb;
     let guards: NetworkGuards | undefined;
     let originDescriptor: PropertyDescriptor | undefined;
+    let originDescriptorCaptured = false;
+    let originChanged = false;
     let suiteDeadline = Number.POSITIVE_INFINITY;
+    let nativeSuiteAborted = false;
+    let abortAcknowledgement: Promise<PromiseSettledResult<void>[]> | undefined;
     let legacyBefore: Array<Record<string, unknown>> = [];
     let legacyBaseline: Array<Record<string, unknown>> = [];
     let ownedClientOne: OwnedBackend | undefined;
@@ -479,6 +653,7 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
       assertAuthorityShape(authority);
       rootWorkDeadline = Math.min(Date.now() + 120_000, Date.parse(authority.workDeadline));
       suiteDeadline = rootWorkDeadline;
+      nativeWorkDeadline = Math.min(preflightDeadline, suiteDeadline);
       connectionString = envAuthority.url;
       parseTargetUrl(connectionString);
       if (Date.now() >= Date.parse(authority.workDeadline)) throw new Error("Root work deadline already expired.");
@@ -491,22 +666,22 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
       }
       await verifyCompletePins(authority);
       ensurePreflight();
-      const target = parseTargetUrl(connectionString);
-      if (target.hostname !== authority.identity.serverCIDRraw)
-        throw new Error("URL address and raw server authority disagree.");
+      parseTargetUrl(connectionString);
       originDescriptor = Object.getOwnPropertyDescriptor(process.env, "APP_ORIGIN");
+      originDescriptorCaptured = true;
+      originChanged = true;
       Object.defineProperty(process.env, "APP_ORIGIN", {
         configurable: true, enumerable: true, writable: true, value: APP_ORIGIN,
       });
       guards = installLocalOnlyNetworkGuards();
-      admin = postgres(connectionString, {
+      admin = boundedSqlClient(postgres(connectionString, {
         max: 1, prepare: false, ssl: false, connect_timeout: 5, idle_timeout: 5,
         connection: { application_name: "identity_actor_fixture_observer", statement_timeout: 15_000, lock_timeout: 10_000 },
-      });
+      }), "identity observer");
       const identity = await admin`
         select current_database() as dbname,
           (select oid::bigint from pg_database where datname=current_database()) as oid,
-          inet_server_addr()::text as server_address,
+          inet_server_addr()::cidr::text as server_address,
           inet_server_port() as server_port,
           current_setting('server_version_num') as server_version_num,
           pg_postmaster_start_time()::text as postmaster,
@@ -516,11 +691,10 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
       `;
       ensurePreflight();
       const actual = identity[0];
+      assertServerIdentity(actual.server_address, Number(actual.server_port), authority.identity);
       if (
         actual.dbname !== authority.identity.dbname ||
         Number(actual.oid) !== authority.identity.positiveOid ||
-        actual.server_address !== authority.identity.serverCIDRraw ||
-        Number(actual.server_port) !== authority.identity.serverPort ||
         actual.server_version_num !== authority.identity.serverVersion ||
         actual.postmaster !== authority.identity.postmaster ||
         actual.current_user !== authority.identity.currentUser ||
@@ -557,7 +731,7 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
             await admin`insert into users (id,email,created_at,updated_at) values
               (${LEGACY_TWO},'legacy-contact@example.test','2021-02-03T04:05:06Z','2021-02-03T04:05:06Z')`;
             ensurePreflight();
-            legacyBaseline = await admin`select id,email,created_at,updated_at from users where id in (${LEGACY_ONE},${LEGACY_TWO}) order by id`;
+            legacyBaseline = await admin`select * from users where id in (${LEGACY_ONE},${LEGACY_TWO}) order by id`;
             ensurePreflight();
           }
         }
@@ -567,11 +741,11 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
         max: 1, prepare: false, ssl: false, connect_timeout: 5, idle_timeout: 5,
         connection: { application_name: "identity_actor_fixture_client", statement_timeout: 15_000, lock_timeout: 10_000 },
       } as const;
-      clientOne = postgres(connectionString, options);
-      clientTwo = postgres(connectionString, {
+      clientOne = boundedSqlClient(postgres(connectionString, options), "identity client one");
+      clientTwo = boundedSqlClient(postgres(connectionString, {
         ...options,
         connection: { ...options.connection, application_name: "identity_actor_fixture_client_two" },
-      });
+      }), "identity client two");
       dbOne = drizzle(clientOne, { schema });
       dbTwo = drizzle(clientTwo, { schema });
       ownedClientOne = await readOwnedBackend(clientOne, "identity_actor_fixture_client");
@@ -582,13 +756,14 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
       const preservedAcrossMigration = await admin`select id,email,created_at,updated_at from users where id=${LEGACY_ONE}`;
       ensurePreflight();
       expect(preservedAcrossMigration).toEqual(legacyBefore);
-      const preserved = await admin`select id,email,created_at,updated_at from users where id in (${LEGACY_ONE},${LEGACY_TWO}) order by id`;
+      const preserved = await admin`select * from users where id in (${LEGACY_ONE},${LEGACY_TWO}) order by id`;
       ensurePreflight();
       expect(preserved).toEqual(legacyBaseline);
       const noClaims = await admin`select id,clerk_user_id from users where id in (${LEGACY_ONE},${LEGACY_TWO}) order by id`;
       ensurePreflight();
       expect(noClaims).toEqual([{ id: LEGACY_ONE, clerk_user_id: null }, { id: LEGACY_TWO, clerk_user_id: null }]);
       if (Date.now() >= suiteDeadline) throw new Error("Fixture setup exceeded the absolute work deadline.");
+      nativeWorkDeadline = suiteDeadline;
     }
 
     async function runMigration(sqlText: string): Promise<void> {
@@ -644,33 +819,57 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
     }
 
     beforeAll(preflight, 25_000);
+    beforeEach(() => {
+      if (nativeSuiteAborted) throw new Error("HOLD: prior native work exceeded its deadline; fixture suite is stopped.");
+      nativeWorkDeadline = Math.min(suiteDeadline, Date.now() + 24_000);
+    });
+    afterEach(() => {
+      nativeWorkDeadline = suiteDeadline;
+    });
 
     afterAll(async () => {
       const cleanupDeadline = envAuthority.kind === "ready"
         ? Math.min(Date.parse(envAuthority.authority.cleanupDeadline), Date.now() + 20_000)
         : Date.now() + 20_000;
+      nativeWorkDeadline = cleanupDeadline;
       try {
         const clients = [clientOne, clientTwo, admin].filter(
           (client): client is ReturnType<typeof postgres> => client !== undefined,
         );
-        const acknowledgements = await Promise.allSettled(
-          clients.map((client) => client.end({ timeout: 5 })),
-        );
-        if (Date.now() > cleanupDeadline || acknowledgements.some((result) => result.status === "rejected"))
+        const closing = abortAcknowledgement ?? Promise.allSettled(clients.map((client) => client.end({ timeout: 5 })));
+        const acknowledgements = await withinDeadline(closing, cleanupDeadline, "connection shutdown");
+        const originalWork = Promise.allSettled([...outstandingNativeWork].map(({ promise }) => promise));
+        const drained = await withinDeadline(originalWork, cleanupDeadline, "original query and application promises drain");
+        if (Date.now() >= cleanupDeadline || acknowledgements.some((result) => result.status === "rejected") ||
+          drained.some((result) => result.status === "rejected"))
           throw new Error("Identity fixture connection cleanup did not finish within its shared bound.");
       } finally {
         guards?.restore();
-        if (originDescriptor) Object.defineProperty(process.env, "APP_ORIGIN", originDescriptor);
-        else Reflect.deleteProperty(process.env, "APP_ORIGIN");
+        if (originDescriptorCaptured && originChanged) {
+          const restore = originRestorePlan(originDescriptor, true);
+          if (restore.action === "restore") Object.defineProperty(process.env, "APP_ORIGIN", restore.descriptor);
+          else Reflect.deleteProperty(process.env, "APP_ORIGIN");
+        }
       }
       // The fresh target is retained for the independent root receipt; no broad teardown runs here.
     }, 20_000);
+
+    abortNativeWork = async () => {
+      nativeSuiteAborted = true;
+      if (abortAcknowledgement) return abortAcknowledgement;
+      const clients = [clientOne, clientTwo, admin].filter(
+        (client): client is ReturnType<typeof postgres> => client !== undefined,
+      );
+      const shutdown = Promise.allSettled(clients.map((client) => client.end({ timeout: 5 })));
+      abortAcknowledgement = withinDeadline(shutdown, Math.min(Date.now() + 20_000, Date.parse(authority.cleanupDeadline)), "deadline-triggered owned connection shutdown");
+      return abortAcknowledgement;
+    };
 
     it("provisions the actual subject, resolves it by subject, and bootstraps without inventing a workspace", async () => {
       await ensureBudget();
       const session = validSession(SUBJECT_A);
       const effectsBeforeProvisioning = await effectCounts();
-      const primary = { id: "email_primary_a", emailAddress: "Owner@Example.Test", verification: { status: "verified" } };
+      const primary = { id: "email_primary_a", emailAddress: "Legacy-Contact@Example.Test", verification: { status: "verified" } };
       const actor = await runAs(dbOne, session, profile(SUBJECT_A, [primary], primary.id), () => provisionActor());
       const replay = await runAs(dbOne, session, profile(SUBJECT_A, [primary], primary.id), () => provisionActor());
       const resolved = await runAs(dbOne, session, null, () => requireActor());
@@ -679,7 +878,7 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
       expect(resolved).toMatchObject({ userId: actor.userId, clerkUserId: SUBJECT_A, sessionId: session.sessionId });
       expect(await effectCounts()).toEqual(effectsBeforeProvisioning);
       expect(await getAdmin()`select id,clerk_user_id,email from users where clerk_user_id=${SUBJECT_A}`)
-        .toEqual([{ id: actor.userId, clerk_user_id: SUBJECT_A, email: "owner@example.test" }]);
+        .toEqual([{ id: actor.userId, clerk_user_id: SUBJECT_A, email: "legacy-contact@example.test" }]);
       expect(await getAdmin()`select id from identity_workspaces`).toHaveLength(0);
       expect(await getAdmin()`select id from identity_memberships`).toHaveLength(0);
 
@@ -717,7 +916,7 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
         const [row] = await getAdmin()`select email from users where clerk_user_id=${subject}`;
         expect(row.email).toBeNull();
       }
-      const shared = "SAME@example.test";
+      const shared = "LEGACY-CONTACT@example.test";
       const sharedProfile = (subject: string) => profile(subject, [
         { id: `${subject}_mail`, emailAddress: shared, verification: { status: "verified" } },
       ], `${subject}_mail`);
@@ -725,7 +924,11 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
       const actorB = await runAs(dbTwo, validSession(SUBJECT_B), sharedProfile(SUBJECT_B), () => provisionActor());
       expect(actorA.userId).not.toBe(actorB.userId);
       expect(await getAdmin()`select clerk_user_id,email from users where clerk_user_id in (${SUBJECT_A},${SUBJECT_B}) order by clerk_user_id`)
-        .toEqual([{ clerk_user_id: SUBJECT_A, email: "same@example.test" }, { clerk_user_id: SUBJECT_B, email: "same@example.test" }]);
+        .toEqual([{ clerk_user_id: SUBJECT_A, email: "legacy-contact@example.test" }, { clerk_user_id: SUBJECT_B, email: "legacy-contact@example.test" }]);
+      const collisionRows = await getAdmin()`select id,email,clerk_user_id from users where email='legacy-contact@example.test' order by id`;
+      expect(collisionRows).toHaveLength(3);
+      expect(new Set(collisionRows.map(({ id }) => id)).size).toBe(3);
+      expect(new Set(collisionRows.map(({ clerk_user_id }) => clerk_user_id).filter(Boolean))).toEqual(new Set([SUBJECT_A, SUBJECT_B]));
       const retainedWorkspace = "60000000-0000-4000-8000-000000000001";
       await getAdmin().begin(async (tx) => {
         await tx`insert into identity_workspaces (id,name,owner_user_id) values (${retainedWorkspace},'Fixture retained workspace',${actorA.userId})`;
@@ -741,9 +944,8 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
         .toEqual([{ email: "changed@example.test", display_name: "Ada Lovelace", image_url: "https://images.example.test/ada.png" }]);
       expect(await getAdmin()`select w.id,m.user_id from identity_workspaces w join identity_memberships m on m.workspace_id=w.id where w.id=${retainedWorkspace}`)
         .toEqual(referencesBeforeResync);
-      const legacy = await getAdmin()`select id,email,clerk_user_id,created_at,updated_at from users where id in (${LEGACY_ONE},${LEGACY_TWO}) order by id`;
-      expect(legacy.map(({ id, email, clerk_user_id, created_at, updated_at }) => ({ id, email, clerk_user_id, created_at, updated_at })))
-        .toEqual(legacyBaseline.map(({ id, email, created_at, updated_at }) => ({ id, email, clerk_user_id: null, created_at, updated_at })));
+      const legacy = await getAdmin()`select * from users where id in (${LEGACY_ONE},${LEGACY_TWO}) order by id`;
+      expect(legacyRowsUnchanged(legacyBaseline, legacy)).toBe(true);
     }, 25_000);
 
     it("rejects missing or mismatched Clerk identity before changing any application rows", async () => {
@@ -886,6 +1088,8 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
           .toEqual([{ id: results[0].userId, clerk_user_id: subject }]);
         gateSucceeded = true;
       } finally {
+        const gateCleanupDeadline = Math.min(Date.parse(authority.cleanupDeadline), Date.now() + 20_000);
+        nativeWorkDeadline = gateCleanupDeadline;
         let releaseFailure: unknown;
         if (gateAcquired && !released) {
           try {
@@ -894,14 +1098,14 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
             releaseFailure = error;
           }
         }
-        const cancellations = await Promise.allSettled([
+        const cancellations = await withinDeadline(Promise.allSettled([
           firstProvision && !firstProvision.settled ? cancelOwnedProvision(firstOwned) : Promise.resolve(false),
           secondProvision && !secondProvision.settled ? cancelOwnedProvision(secondOwned) : Promise.resolve(false),
-        ]);
-        await Promise.all([
+        ]), gateCleanupDeadline, "owned PostgreSQL query cancellation");
+        await withinDeadline(Promise.all([
           firstProvision?.acknowledgement ?? Promise.resolve(),
           secondProvision?.acknowledgement ?? Promise.resolve(),
-        ]);
+        ]), gateCleanupDeadline, "original provisioning promise acknowledgement");
         workAcknowledged = (!firstProvision || firstProvision.settled) && (!secondProvision || secondProvision.settled);
         if (!workAcknowledged) throw new Error("Owned provisioning query did not acknowledge completion.");
         if (releaseFailure) throw new Error("Owned advisory gate release failed; fixture state is preserved.");
