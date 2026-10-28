@@ -122,6 +122,7 @@ export const WHOLEFILE_BUDGET_CAPS = Object.freeze({
 });
 const WHOLEFILE_CLEANUP_DISCARD_RESERVE_MS = 4_000;
 const WHOLEFILE_CLEANUP_TERMINAL_RESERVE_MS = 1_000;
+const WHOLEFILE_CLIENT_END_ACK_RESERVE_MS = 100;
 
 export const WHOLEFILE_UNIT_COUNT = 63 as const;
 export const WHOLEFILE_UNIT_INVENTORY_SHA256 =
@@ -2134,6 +2135,63 @@ function wallExpiry(grant: WholefileGrant): number {
   return Date.parse(grant.cleanupExpiresAt);
 }
 
+type WholefileTransactionOutcome = "known-idle" | "open" | "uncertain";
+const WHOLEFILE_DISCARD_PROOF_BRAND = Symbol("wholefile-discard-proof");
+type WholefileControllerDiscardProof = {
+  readonly [WHOLEFILE_DISCARD_PROOF_BRAND]: true;
+  controllerBusy: boolean;
+  controllerCurrent: boolean;
+  transactionOutcome: WholefileTransactionOutcome;
+  boundaryOutcomeUncertain: boolean;
+  initialPidPinned: boolean;
+};
+type WholefileDiscardProofEvidence = {
+  controllerBusy: boolean;
+  controllerCurrent: boolean;
+  transactionOutcome: WholefileTransactionOutcome;
+  boundaryOutcomeUncertain: boolean;
+  initialPidPinned: boolean;
+  adapterCurrentAtDiscard: boolean;
+  safeToRelease: boolean;
+};
+type WholefileLifecycleEvidence = {
+  events: Array<Record<string, unknown>>;
+  cleanupDeadlineAt: number | null;
+  discardDeadlineAt: number | null;
+  discardProof: WholefileDiscardProofEvidence | null;
+  reservedReleaseAttempted: boolean;
+  reservedReleaseAcknowledged: boolean;
+  reservedReleaseLateAcknowledgedAt: number | null;
+  reservedReleaseError: { name: string; message: string } | null;
+  clientEndAttempted: boolean;
+  clientEndAcknowledged: boolean;
+  clientEndLateAcknowledgedAt: number | null;
+  clientEndError: { name: string; message: string } | null;
+  clientEndTimeoutSeconds: number | null;
+  adapterCurrentAtDiscard: boolean | null;
+  discardError: { name: string; message: string } | null;
+};
+type WholefileReservedSessionLifecycle = Omit<
+  WholefileLifecycleEvidence,
+  "discardError"
+>;
+
+function errorSummary(error: unknown): { name: string; message: string } {
+  return {
+    name: error instanceof Error ? error.name : "UnknownError",
+    message: error instanceof Error ? error.message.slice(0, 256) : "non-Error failure",
+  };
+}
+
+function wholefileErrorTree(error: unknown, depth = 0): Record<string, unknown> | null {
+  if (!(error instanceof Error) || depth > 3) return error === null ? null : errorSummary(error);
+  const result: Record<string, unknown> = errorSummary(error);
+  if (error instanceof AggregateError)
+    result.errors = [...error.errors].slice(0, 4).map((inner) => wholefileErrorTree(inner, depth + 1));
+  if (error.cause !== undefined) result.cause = wholefileErrorTree(error.cause, depth + 1);
+  return result;
+}
+
 class WholefileController {
   readonly events: Array<Record<string, unknown>> = [];
   initialPid: number | null = null;
@@ -2150,9 +2208,13 @@ class WholefileController {
     | "rollback-uncertain"
     | "rolled-back"
     | "discarded" = "idle";
+  private transactionOutcome: WholefileTransactionOutcome = "known-idle";
+  private boundaryOutcomeUncertain = false;
   private cleanupDeadlineAt: number | null = null;
+  private discardProof: WholefileControllerDiscardProof | null = null;
   discardAcknowledged = false;
   discardErrorName: string | null = null;
+  discardErrorMessage: string | null = null;
   beginAcknowledged = false;
   beginAcknowledgements = 0;
   rollbackAcknowledged = false;
@@ -2192,6 +2254,41 @@ class WholefileController {
   }
   get stateName(): string {
     return this.state;
+  }
+  get lifecycleEvidence(): WholefileLifecycleEvidence {
+    const session = this.session as CanonicalSession & {
+      wholefileLifecycle?: WholefileReservedSessionLifecycle;
+    };
+    const adapter = session.wholefileLifecycle;
+    const proof = this.discardProof;
+    return {
+      events: adapter?.events ?? [],
+      cleanupDeadlineAt: this.cleanupDeadlineAt,
+      discardDeadlineAt: this.discardDeadlineAt,
+      discardProof: adapter?.discardProof ?? (proof ? {
+        controllerBusy: proof.controllerBusy,
+        controllerCurrent: proof.controllerCurrent,
+        transactionOutcome: proof.transactionOutcome,
+        boundaryOutcomeUncertain: proof.boundaryOutcomeUncertain,
+        initialPidPinned: proof.initialPidPinned,
+        adapterCurrentAtDiscard: adapter?.adapterCurrentAtDiscard ?? true,
+        safeToRelease: false,
+      } : null),
+      reservedReleaseAttempted: adapter?.reservedReleaseAttempted ?? false,
+      reservedReleaseAcknowledged: adapter?.reservedReleaseAcknowledged ?? false,
+      reservedReleaseLateAcknowledgedAt: adapter?.reservedReleaseLateAcknowledgedAt ?? null,
+      reservedReleaseError: adapter?.reservedReleaseError ?? null,
+      clientEndAttempted: adapter?.clientEndAttempted ?? false,
+      clientEndAcknowledged: adapter?.clientEndAcknowledged ?? false,
+      clientEndLateAcknowledgedAt: adapter?.clientEndLateAcknowledgedAt ?? null,
+      clientEndError: adapter?.clientEndError ?? null,
+      clientEndTimeoutSeconds: adapter?.clientEndTimeoutSeconds ?? null,
+      adapterCurrentAtDiscard: adapter?.adapterCurrentAtDiscard ?? null,
+      discardError: this.discardErrorName ? {
+        name: this.discardErrorName,
+        message: this.discardErrorMessage ?? "discard failed",
+      } : null,
+    };
   }
   private remaining(deadlineAt: number, cap: number, label: string): number {
     const remaining = Math.min(cap, Math.floor(deadlineAt - this.clock()));
@@ -2410,10 +2507,15 @@ class WholefileController {
   async begin(deadlineAt = this.workDeadlineAt): Promise<void> {
     if (this.state !== "idle")
       fail("BEGIN is not valid in the current phase state");
+    this.boundaryOutcomeUncertain = true;
+    this.transactionOutcome = "uncertain";
+    this.events.push({ event: "begin-boundary-attempted", at: this.clock() });
     await this.query("BEGIN", [], { phase: "work", deadlineAt });
     this.beginAcknowledged = true;
     this.beginAcknowledgements += 1;
     this.state = "transaction";
+    this.transactionOutcome = "open";
+    this.boundaryOutcomeUncertain = false;
     this.events.push({ event: "begin-acknowledged", at: this.clock() });
     await this.assertPid("work", deadlineAt);
   }
@@ -2426,6 +2528,9 @@ class WholefileController {
     await this.assertPid("work", deadlineAt);
     if (this.clock() >= deadlineAt)
       fail("construction file deadline expired before COMMIT dispatch");
+    this.boundaryOutcomeUncertain = true;
+    this.transactionOutcome = "uncertain";
+    this.events.push({ event: "commit-boundary-attempted", at: this.clock() });
     try {
       await this.query("COMMIT", [], { phase: "work", deadlineAt });
     } catch (error) {
@@ -2444,6 +2549,9 @@ class WholefileController {
     if (this.clock() >= deadlineAt)
       fail("construction file deadline expired after COMMIT PID verification");
     this.state = "idle";
+    this.transactionOutcome = "known-idle";
+    this.boundaryOutcomeUncertain = false;
+    this.events.push({ event: "commit-boundary-idle-verified", at: this.clock() });
   }
   async rollback(): Promise<void> {
     if (this.state !== "transaction")
@@ -2454,6 +2562,8 @@ class WholefileController {
       );
     this.rollbackAttempted = true;
     const deadlineAt = this.startCleanupWindow();
+    this.boundaryOutcomeUncertain = true;
+    this.transactionOutcome = "uncertain";
     this.events.push({ event: "rollback-attempted", at: this.clock() });
     try {
       await this.query("ROLLBACK", [], { phase: "cleanup" });
@@ -2471,6 +2581,9 @@ class WholefileController {
     await this.assertPid("cleanup");
     if (this.clock() > deadlineAt)
       fail("rollback exceeded its shared cleanup deadline");
+    this.transactionOutcome = "known-idle";
+    this.boundaryOutcomeUncertain = false;
+    this.events.push({ event: "rollback-boundary-idle-verified", at: this.clock() });
   }
   async discard(
     deadlineAt = this.startCleanupWindow(),
@@ -2495,14 +2608,25 @@ class WholefileController {
       fail("shared cleanup deadline expired before session disposal");
     this.discarded = true;
     this.discardDeadlineAt = effectiveDeadlineAt;
+    this.discardProof = {
+      [WHOLEFILE_DISCARD_PROOF_BRAND]: true,
+      controllerBusy: this.busy,
+      controllerCurrent: this.current !== null,
+      transactionOutcome: this.transactionOutcome,
+      boundaryOutcomeUncertain: this.boundaryOutcomeUncertain,
+      initialPidPinned: this.initialPid !== null,
+    };
     this.events.push({ event: "discard-attempted", at: this.clock() });
     try {
       const deadlineAware = this.session as CanonicalSession & {
-        discardBy?: (absoluteDeadlineAt: number) => Promise<void>;
+        discardBy?: (
+          absoluteDeadlineAt: number,
+          proof?: WholefileControllerDiscardProof,
+        ) => Promise<void>;
       };
       this.discardPromise = Promise.resolve(
         deadlineAware.discardBy
-          ? deadlineAware.discardBy(effectiveDeadlineAt)
+          ? deadlineAware.discardBy(effectiveDeadlineAt, this.discardProof)
           : this.session.discard(),
       );
     } catch (error) {
@@ -2542,8 +2666,10 @@ class WholefileController {
       this.state = "discarded";
       this.events.push({ event: "discard-acknowledged", at: this.clock() });
     } catch (error) {
-      this.discardErrorName =
-        error instanceof Error ? error.name : "UnknownError";
+      const summary = errorSummary(error);
+      this.discardErrorName = summary.name;
+      this.discardErrorMessage = summary.message;
+      this.events.push({ event: "discard-acknowledgement-failed", ...summary, at: this.clock() });
       void this.discardPromise.catch(() => undefined);
       throw error;
     } finally {
@@ -3345,23 +3471,71 @@ async function acquireWholefileReservedSession(input: {
   );
   void observedReserve.catch(() => undefined);
   let endPromise: Promise<void> | null = null;
-  const endOnce = (deadlineAt?: number): Promise<void> => {
+  const lifecycle: WholefileReservedSessionLifecycle = {
+    cleanupDeadlineAt: null,
+    discardDeadlineAt: null,
+    discardProof: null,
+    reservedReleaseAttempted: false,
+    reservedReleaseAcknowledged: false,
+    reservedReleaseLateAcknowledgedAt: null,
+    reservedReleaseError: null,
+    clientEndAttempted: false,
+    clientEndAcknowledged: false,
+    clientEndLateAcknowledgedAt: null,
+    clientEndError: null,
+    clientEndTimeoutSeconds: null,
+    adapterCurrentAtDiscard: null,
+    events: [],
+  };
+  const lifecycleEvent = (name: string, extra: Record<string, unknown> = {}) => {
+    lifecycle.events.push({ event: name, at: input.clock(), ...extra });
+  };
+  const endOnce = (
+    deadlineAt?: number,
+    forceClose: boolean = false,
+  ): Promise<void> => {
     if (endPromise) return endPromise;
     const closeDeadlineAt = deadlineAt ?? input.cleanupDeadlineAt;
+    lifecycle.cleanupDeadlineAt = closeDeadlineAt;
     try {
       const remaining = boundedIoRemaining(
         closeDeadlineAt,
         input.clock,
         "postgres client shutdown",
       );
+      const timeoutMs = forceClose
+        ? 0
+        : Math.max(1, remaining - WHOLEFILE_CLIENT_END_ACK_RESERVE_MS);
+      lifecycle.clientEndAttempted = true;
+      lifecycle.clientEndTimeoutSeconds = timeoutMs / 1_000;
+      lifecycleEvent("client-end-attempted", {
+        timeoutSeconds: lifecycle.clientEndTimeoutSeconds,
+      });
       endPromise = Promise.resolve(
         // postgres-js accepts seconds and multiplies by 1000 internally.
-        root.end({ timeout: remaining / 1_000 }),
+        root.end({ timeout: lifecycle.clientEndTimeoutSeconds }),
       );
     } catch (error) {
+      lifecycle.clientEndError = errorSummary(error);
+      lifecycleEvent("client-end-dispatch-failed", lifecycle.clientEndError);
       endPromise = Promise.reject(error);
     }
     void endPromise.catch(() => undefined);
+    void endPromise.then(
+      () => {
+        if (input.clock() < closeDeadlineAt) {
+          lifecycle.clientEndAcknowledged = true;
+          lifecycleEvent("client-end-acknowledged");
+        } else {
+          lifecycle.clientEndLateAcknowledgedAt = input.clock();
+          lifecycleEvent("client-end-late-acknowledged");
+        }
+      },
+      (error) => {
+        lifecycle.clientEndError = errorSummary(error);
+        lifecycleEvent("client-end-rejected", lifecycle.clientEndError);
+      },
+    );
     return endPromise;
   };
   let reserved: Awaited<ReturnType<typeof root.reserve>>;
@@ -3429,7 +3603,52 @@ async function acquireWholefileReservedSession(input: {
   let closed = false;
   let discardPromise: Promise<void> | null = null;
   let current: CancelableQuery | null = null;
-  const closeOnce = (deadlineAt = input.cleanupDeadlineAt): Promise<void> => {
+  let reservedReleasePromise: Promise<void> | null = null;
+  const releaseOnce = (deadlineAt: number): Promise<void> => {
+    if (reservedReleasePromise) return reservedReleasePromise;
+    lifecycle.reservedReleaseAttempted = true;
+    lifecycleEvent("reserved-handle-release-attempted");
+    try {
+      reservedReleasePromise = Promise.resolve(reserved.release());
+    } catch (error) {
+      lifecycle.reservedReleaseError = errorSummary(error);
+      lifecycleEvent("reserved-handle-release-rejected", lifecycle.reservedReleaseError);
+      reservedReleasePromise = Promise.reject(error);
+    }
+    void reservedReleasePromise.catch(() => undefined);
+    void reservedReleasePromise.then(
+      () => {
+        if (input.clock() < deadlineAt) {
+          lifecycle.reservedReleaseAcknowledged = true;
+          lifecycleEvent("reserved-handle-release-acknowledged");
+        } else {
+          lifecycle.reservedReleaseLateAcknowledgedAt = input.clock();
+          lifecycleEvent("reserved-handle-release-late-acknowledged");
+        }
+      },
+      (error) => {
+        lifecycle.reservedReleaseError = errorSummary(error);
+        lifecycleEvent("reserved-handle-release-rejected", lifecycle.reservedReleaseError);
+      },
+    );
+    return reservedReleasePromise;
+  };
+  const canReleaseReservedHandle = (
+    proof: WholefileControllerDiscardProof | undefined,
+  ): boolean => Boolean(
+    proof &&
+      proof[WHOLEFILE_DISCARD_PROOF_BRAND] === true &&
+      !proof.controllerBusy &&
+      !proof.controllerCurrent &&
+      proof.initialPidPinned &&
+      proof.transactionOutcome === "known-idle" &&
+      !proof.boundaryOutcomeUncertain &&
+      current === null,
+  );
+  const closeOnce = (
+    deadlineAt = input.cleanupDeadlineAt,
+    proof?: WholefileControllerDiscardProof,
+  ): Promise<void> => {
     if (discardPromise) return discardPromise;
     if (closed) {
       discardPromise = Promise.reject(
@@ -3439,7 +3658,36 @@ async function acquireWholefileReservedSession(input: {
       return discardPromise;
     }
     closed = true;
-    discardPromise = endOnce(deadlineAt);
+    lifecycle.cleanupDeadlineAt = deadlineAt;
+    lifecycle.discardDeadlineAt = deadlineAt;
+    lifecycle.adapterCurrentAtDiscard = current !== null;
+    const safeToRelease = canReleaseReservedHandle(proof);
+    lifecycle.discardProof = proof ? {
+      controllerBusy: proof.controllerBusy,
+      controllerCurrent: proof.controllerCurrent,
+      transactionOutcome: proof.transactionOutcome,
+      boundaryOutcomeUncertain: proof.boundaryOutcomeUncertain,
+      initialPidPinned: proof.initialPidPinned,
+      adapterCurrentAtDiscard: current !== null,
+      safeToRelease,
+    } : null;
+    lifecycleEvent("reserved-session-discard-boundary", {
+      safeToRelease,
+      adapterCurrent: lifecycle.adapterCurrentAtDiscard,
+    });
+    const pending: Promise<void>[] = [];
+    if (safeToRelease) pending.push(releaseOnce(deadlineAt));
+    // Begin the original client shutdown even if release throws, rejects, or stalls.
+    pending.push(endOnce(deadlineAt, !safeToRelease));
+    const settled = Promise.allSettled(pending).then((results) => {
+      const errors = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+      if (errors.length)
+        throw new AggregateError(errors, "reserved handle release or original client shutdown failed");
+      if (input.clock() >= deadlineAt)
+        throw new Error("original reserved-session cleanup acknowledgement arrived after the shared deadline");
+    });
+    void settled.catch(() => undefined);
+    discardPromise = settled;
     return discardPromise;
   };
   return {
@@ -3462,20 +3710,24 @@ async function acquireWholefileReservedSession(input: {
         if (discardPromise) await discardPromise;
         return;
       }
-      closed = true;
-      await reserved.release();
+      await closeOnce();
     },
     async discard() {
       await closeOnce();
     },
-    async discardBy(absoluteDeadlineAt: number) {
-      await closeOnce(absoluteDeadlineAt);
+    async discardBy(absoluteDeadlineAt: number, proof?: WholefileControllerDiscardProof) {
+      await closeOnce(absoluteDeadlineAt, proof);
     },
     cancelCurrent() {
       current?.cancel?.();
     },
+    wholefileLifecycle: lifecycle,
   } as CanonicalSession & {
-    discardBy: (absoluteDeadlineAt: number) => Promise<void>;
+    discardBy: (
+      absoluteDeadlineAt: number,
+      proof?: WholefileControllerDiscardProof,
+    ) => Promise<void>;
+    wholefileLifecycle: WholefileReservedSessionLifecycle;
   };
 }
 
@@ -3704,6 +3956,194 @@ export async function runWholefileAcquisitionPureControl(
       acquisitionFailure instanceof Error
         ? acquisitionFailure.name
         : "UnknownError",
+  };
+}
+
+export async function runWholefileReservedLifecyclePureControl(
+  control:
+    | "fresh-idle"
+    | "timely-commit"
+    | "timely-rollback"
+    | "begin-rejected"
+    | "begin-lost-ack"
+    | "open-transaction"
+    | "rollback-rejected"
+    | "commit-uncertain"
+    | "pending-query"
+    | "release-throws"
+    | "release-stalls"
+    | "end-rejected"
+    | "end-late"
+    | "retry-after-late-end"
+    | "partly-consumed-cleanup",
+): Promise<Record<string, unknown>> {
+  const start = performance.now();
+  const cleanupMs =
+    control === "timely-rollback" || control === "rollback-rejected"
+      ? 6_500
+      : control === "begin-lost-ack" || control === "pending-query"
+        ? 3_900
+      : control === "partly-consumed-cleanup"
+        ? 1_600
+        : 1_500;
+  const wallStart = Date.now();
+  const cleanupExpiresAt = new Date(wallStart + cleanupMs).toISOString();
+  const cleanupDeadlineAt = start + cleanupMs;
+  const workDeadlineAt = start + 2_000;
+  const events: string[] = [];
+  let reservedCalls = 0;
+  let releaseCalls = 0;
+  let endCalls = 0;
+  let reservedHeld = true;
+  let resolveEndAfterRelease: (() => void) | null = null;
+  let endTimeoutSeconds: number | null = null;
+  const pendingQuery = (): CancelableQuery => {
+    const operation = new Promise<Array<Record<string, unknown>>>(() => undefined) as CancelableQuery;
+    operation.cancel = () => { events.push("query-cancel-requested"); };
+    return operation;
+  };
+  const reservedHandle = {
+    unsafe(sql: string): CancelableQuery {
+      events.push(`sql:${sql}`);
+      if (sql === "BEGIN" && control === "begin-rejected")
+        return Promise.reject(new Error("synthetic lost BEGIN acknowledgement")) as CancelableQuery;
+      if (sql === "BEGIN" && control === "begin-lost-ack") return pendingQuery();
+      if (sql === "COMMIT" && control === "commit-uncertain")
+        return Promise.reject(new Error("synthetic lost COMMIT acknowledgement")) as CancelableQuery;
+      if (sql === "ROLLBACK" && control === "rollback-rejected")
+        return Promise.reject(new Error("synthetic lost ROLLBACK acknowledgement")) as CancelableQuery;
+      if (sql === "SELECT synthetic_pending" && control === "pending-query") return pendingQuery();
+      const rows = sql.includes("pg_backend_pid") ? [{ pid: 77123 }] : [];
+      return Promise.resolve(rows) as CancelableQuery;
+    },
+    release(): Promise<void> | void {
+      releaseCalls += 1;
+      events.push("reserved-release-attempted");
+      if (control === "release-throws") throw new Error("synthetic reserved release failure");
+      reservedHeld = false;
+      events.push("reserved-release-acknowledged");
+      resolveEndAfterRelease?.();
+      if (control === "release-stalls") return new Promise<void>(() => undefined);
+    },
+  };
+  const factory: PostgresJsFactory = (_url, options) => {
+    if (options.max !== 1) fail("lifecycle pure control changed the single reserved client cap");
+    return {
+      async reserve() {
+        reservedCalls += 1;
+        return reservedHandle;
+      },
+      end(options) {
+        endCalls += 1;
+        endTimeoutSeconds = options?.timeout ?? null;
+        events.push("client-end-attempted");
+        if (control === "end-rejected") return Promise.reject(new Error("synthetic client end failure"));
+        if (control === "end-late" || control === "retry-after-late-end")
+          return new Promise<void>((resolve) => setTimeout(() => {
+            events.push("client-end-late-settlement");
+            resolve();
+          }, 750));
+        if (!reservedHeld) {
+          events.push("client-end-acknowledged");
+          return Promise.resolve();
+        }
+        return new Promise<void>((resolve) => {
+          resolveEndAfterRelease = () => {
+            events.push("client-end-acknowledged-after-release");
+            resolve();
+          };
+          const forcedCloseMs = Math.min(20, Math.max(1, (options?.timeout ?? 0.02) * 1_000));
+          setTimeout(() => {
+            if (!reservedHeld) return;
+            events.push("client-end-forced-close");
+            resolve();
+          }, forcedCloseMs);
+        });
+      },
+    };
+  };
+  const target = WHOLEFILE_TARGETS[0];
+  if (!target) fail("lifecycle pure control target is missing");
+  const session = await acquireWholefileReservedSession({
+    connectionString: `postgres://slowlane_test@127.0.0.1:55432/${target.databaseName}`,
+    target: {
+      role: WHOLEFILE_TARGET_PROFILE.role,
+      databaseName: target.databaseName,
+      host: `${WHOLEFILE_TARGET_PROFILE.clientHost}:${WHOLEFILE_TARGET_PROFILE.clientPort}`,
+    },
+    connectDeadlineAt: start + 1_000,
+    cleanupDeadlineAt,
+    clock: () => performance.now(),
+    verifiedPackageVersion: PINNED_POSTGRES_JS_VERSION,
+    factory,
+  });
+  const grant = {
+    phase: "prefix-construction",
+    budgets: { cleanupMs, statementMs: 30, captureMs: 30 },
+    expiresAt: new Date(wallStart + 10_000).toISOString(),
+    cleanupExpiresAt,
+  } as unknown as WholefileGrant;
+  const controller = new WholefileController(
+    session,
+    grant,
+    () => performance.now(),
+    () => Date.now(),
+    workDeadlineAt,
+  );
+  let operationError: unknown = null;
+  try {
+    await controller.pinPid();
+    if (control === "timely-commit" || control === "open-transaction" || control === "commit-uncertain")
+      await controller.begin();
+    if (control === "timely-commit") await controller.commitConstruction();
+    if (control === "commit-uncertain") {
+      try { await controller.commitConstruction(); } catch (error) { operationError = error; }
+    }
+    if (control === "timely-rollback" || control === "rollback-rejected")
+      await controller.begin();
+    if (control === "timely-rollback") await controller.rollback();
+    if (control === "rollback-rejected") {
+      try { await controller.rollback(); } catch (error) { operationError = error; }
+    }
+    if (control === "begin-rejected" || control === "begin-lost-ack") {
+      try { await controller.begin(); } catch (error) { operationError = error; }
+      await Promise.resolve();
+    }
+    if (control === "pending-query") {
+      try { await controller.query("SELECT synthetic_pending", [], { phase: "work", deadlineAt: workDeadlineAt }); }
+      catch (error) { operationError = error; }
+    }
+    if (control === "partly-consumed-cleanup") {
+      controller.startCleanupWindow();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  } catch (error) {
+    operationError = error;
+  }
+  let discardError: unknown = null;
+  try { await controller.discard(); } catch (error) { discardError = error; }
+  const firstLifecycle = controller.lifecycleEvidence;
+  if (control === "end-late") await new Promise((resolve) => setTimeout(resolve, 300));
+  let retryRejected = false;
+  if (control === "retry-after-late-end") {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    try { await controller.discard(); } catch { retryRejected = true; }
+  }
+  return {
+    control,
+    reservedCalls,
+    releaseCalls,
+    endCalls,
+    endTimeoutSeconds,
+    events,
+    operationError: wholefileErrorTree(operationError),
+    discardError: wholefileErrorTree(discardError),
+    retryRejected,
+    stateName: controller.stateName,
+    hasPendingOperation: controller.hasPendingOperation,
+    discardAcknowledged: controller.discardAcknowledged,
+    firstLifecycle,
+    finalLifecycle: controller.lifecycleEvidence,
   };
 }
 
@@ -4653,6 +5093,7 @@ async function runWholefilePhase(
       rootRatified: false,
       independentRootReview: "required-after-fixture-session-close",
       transactionEvents: controller.events,
+      sessionLifecycle: controller.lifecycleEvidence,
       guardedTargetConnectCalls: egressGuard.targetConnectCalls(),
       guardedSocketAttempts: egressGuard.socketAttempts(),
       guardedFetchAttempts: egressGuard.fetchAttempts(),
@@ -4662,6 +5103,7 @@ async function runWholefilePhase(
         terminalFailure instanceof Error
           ? terminalFailure.message.slice(0, 256)
           : null,
+      terminalErrorDetails: wholefileErrorTree(terminalFailure),
       artifacts: artifacts.map((artifact) => ({ ...artifact })),
     };
     await persistWholefileTerminalAndIndex({
