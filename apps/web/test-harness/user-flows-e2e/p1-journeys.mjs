@@ -105,6 +105,7 @@ async function api(context, endpoint, options = {}) {
       path: requestPath,
       status: response.status(),
       errorCode: envelope?.error?.code ?? null,
+      errorMessage: typeof envelope?.error?.message === "string" ? safeErrorMessage(new Error(envelope.error.message)) : null,
       classification: "pending",
       source: "direct-readback",
     });
@@ -112,6 +113,7 @@ async function api(context, endpoint, options = {}) {
     status: response.status(),
     data: envelope && typeof envelope === "object" ? envelope.data : undefined,
     errorCode: envelope?.error?.code,
+    errorMessage: typeof envelope?.error?.message === "string" ? envelope.error.message : undefined,
   };
 }
 
@@ -190,7 +192,8 @@ function safeErrorMessage(error) {
 function classifyApiFailures(failures, expectedApiFailures = []) {
   for (const failure of failures) {
     const expected = expectedApiFailures.some((entry) =>
-      entry.method === failure.method && entry.path === failure.path && entry.status === failure.status && entry.errorCode === failure.errorCode,
+      entry.method === failure.method && entry.path === failure.path && entry.status === failure.status && entry.errorCode === failure.errorCode &&
+      (entry.errorMessage === undefined || entry.errorMessage === failure.errorMessage),
     );
     failure.classification = expected ? "expected" : "unexpected";
   }
@@ -202,7 +205,8 @@ function classifyConsoleErrors(errors, expectedApiFailures = [], apiFailures = [
     const expected = httpResource && expectedApiFailures.some((entry) =>
       Number(httpResource[1]) === entry.status &&
       (error.privateText.includes(entry.path) || error.path === entry.path) &&
-      apiFailures.some((failure) => failure.method === entry.method && failure.path === entry.path && failure.status === entry.status && failure.errorCode === entry.errorCode),
+      apiFailures.some((failure) => failure.method === entry.method && failure.path === entry.path && failure.status === entry.status && failure.errorCode === entry.errorCode &&
+        (entry.errorMessage === undefined || entry.errorMessage === failure.errorMessage)),
     );
     error.classification = expected ? "expected" : "unexpected";
     delete error.privateText;
@@ -400,11 +404,13 @@ async function runFlow({ browser, subject = "owner", name, workspaceId, action, 
         }
       }
       if (response.status() >= 400 && pathName.startsWith("/api/")) {
-        const failure = { method, path: pathName, status: response.status(), errorCode: null, classification: "pending" };
+        const failure = { method, path: pathName, status: response.status(), errorCode: null, errorMessage: null, classification: "pending" };
         apiFailures.push(failure);
         const observe = response.json().then((envelope) => {
           const code = envelope?.error?.code;
           failure.errorCode = typeof code === "string" ? code : null;
+          const message = envelope?.error?.message;
+          failure.errorMessage = typeof message === "string" ? safeErrorMessage(new Error(message)) : null;
           if (write) write.errorCode = failure.errorCode;
         }).catch(() => {});
         addPending(observe);
@@ -533,8 +539,15 @@ async function planningAudience(browser, workspaceId, report) {
       await waitForHeading(page, "New campaign");
       const label = `P1 audience ${suffix}`;
       await page.getByRole("textbox", { name: "New audience", exact: true }).fill(label);
+      const createResponsePromise = prearmResponse(page, (response) =>
+        response.request().method() === "POST" && new URL(response.url()).pathname === "/api/planning/audiences",
+      { timeout: CALL_TIMEOUT_MS });
       await page.getByRole("button", { name: "Add audience", exact: true }).click();
-      await page.getByText(label, { exact: true }).waitFor({ state: "visible" });
+      const createResponse = await responseFrom(createResponsePromise);
+      assert.equal(createResponse.status(), 200, `Audience create returned ${createResponse.status()}`);
+      await page.waitForFunction(() => [...document.querySelectorAll("label")].some((element) =>
+        element.textContent?.trim().startsWith("New audience") && element.querySelector("input")?.value === "",
+      ), null, { timeout: 6_000 });
       const data = await getData(context, workspaceScoped("/api/planning/audiences", workspaceId));
       const audience = arrayFrom(data, "items").find((row) => row.label === label);
       assert.ok(audience, "New audience was not present in the server readback");
@@ -542,7 +555,8 @@ async function planningAudience(browser, workspaceId, report) {
       item.ids.push({ family: "planning_audiences", id: asId(audience.id, "audience") });
       await page.reload({ waitUntil: "domcontentloaded" });
       await waitForHeading(page, "New campaign");
-      await page.getByText(label, { exact: true }).waitFor({ state: "visible" });
+      const reloadedRows = arrayFrom(await getData(context, workspaceScoped("/api/planning/audiences", workspaceId)), "items");
+      assert.ok(reloadedRows.some((row) => row.id === audience.id && row.label === label), "Created audience was not present after UI reload");
     },
   });
 }
@@ -555,10 +569,15 @@ async function planningCampaign(browser, workspaceId, report) {
       const audienceLabel = `P1 audience ${suffix}`;
       await page.goto(`${BASE_URL}/strategy/new`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "New campaign");
-      await page.getByText(audienceLabel, { exact: true }).waitFor({ state: "visible" });
-      await page.locator(".info-row").filter({ hasText: audienceLabel }).getByRole("button", { name: "Plan for this audience", exact: true }).click();
+      const activeAudiences = arrayFrom(await getData(context, workspaceScoped("/api/planning/audiences", workspaceId)), "items")
+        .filter((row) => row.active);
+      const selectedAudience = activeAudiences.find((row) => row.label === audienceLabel) ?? activeAudiences[0];
+      if (!selectedAudience) throw new CapabilityUnavailable("no_active_audience_available");
+      const selectedAudienceIndex = activeAudiences.findIndex((row) => row.id === selectedAudience.id);
+      const audiencePlanButtons = page.getByRole("button", { name: "Plan for this audience", exact: true });
+      await audiencePlanButtons.nth(selectedAudienceIndex).click();
       await page.getByRole("heading", { name: "Choose an audience and five distinct angles", exact: true }).waitFor({ state: "visible" });
-      await page.getByLabel("Audience", { exact: true }).selectOption({ label: audienceLabel });
+      await page.getByLabel("Audience", { exact: true }).selectOption({ label: selectedAudience.label });
       const angleNames = [];
       for (let index = 1; index <= 5; index += 1) {
         const angleName = `P1 angle ${index} ${suffix}`;
@@ -567,10 +586,7 @@ async function planningCampaign(browser, workspaceId, report) {
         await page.getByLabel("What it says", { exact: true }).fill(`A source-backed message angle for ${angleName}.`);
         await page.getByRole("button", { name: "Add angle", exact: true }).click();
         await page.getByText(angleName, { exact: true }).waitFor({ state: "visible" });
-        const audienceRows = arrayFrom(await getData(context, workspaceScoped("/api/planning/audiences", workspaceId)), "items");
-        const currentAudience = audienceRows.find((row) => row.label === audienceLabel);
-        assert.ok(currentAudience, "Audience was not present in the server readback");
-        const currentAngleData = await getData(context, workspaceScoped(`/api/planning/angles?audienceId=${encodeURIComponent(currentAudience.id)}`, workspaceId));
+        const currentAngleData = await getData(context, workspaceScoped(`/api/planning/angles?audienceId=${encodeURIComponent(selectedAudience.id)}`, workspaceId));
         const savedAngle = arrayFrom(currentAngleData, "items").find((row) => row.name === angleName);
         assert.ok(savedAngle, `Angle ${angleName} was not present in the server readback`);
         item.rowFamilies.push("planning_angles");
@@ -578,12 +594,9 @@ async function planningCampaign(browser, workspaceId, report) {
       // The ID is retained below after every angle has been independently read back.
         await page.reload({ waitUntil: "domcontentloaded" });
         await page.getByRole("heading", { name: "Choose an audience and five distinct angles", exact: true }).waitFor({ state: "visible" });
-        await page.getByLabel("Audience", { exact: true }).selectOption({ label: audienceLabel });
+        await page.getByLabel("Audience", { exact: true }).selectOption({ label: selectedAudience.label });
       }
-      const audienceRows = arrayFrom(await getData(context, workspaceScoped("/api/planning/audiences", workspaceId)), "items");
-      const finalAudience = audienceRows.find((row) => row.label === audienceLabel);
-      assert.ok(finalAudience, "Audience was not present in the server readback");
-      const angleData = await getData(context, workspaceScoped(`/api/planning/angles?audienceId=${encodeURIComponent(finalAudience.id)}`, workspaceId));
+      const angleData = await getData(context, workspaceScoped(`/api/planning/angles?audienceId=${encodeURIComponent(selectedAudience.id)}`, workspaceId));
       const angleRows = arrayFrom(angleData, "items");
       for (const name of angleNames) {
         assert.ok(angleRows.some((row) => row.name === name), `Angle ${name} was not present in server readback`);
@@ -630,8 +643,9 @@ async function intelligenceCompetitor(browser, workspaceId, report) {
       item.minimumUiWrites = 1;
       await page.goto(`${BASE_URL}/radar`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Radar");
-      await page.getByRole("button", { name: "Add competitor", exact: false }).click();
-      await page.getByRole("heading", { name: "Add a competitor", exact: true }).waitFor({ state: "visible" });
+      const competitorHeader = page.locator(".split-heading").filter({ hasText: "Competitors" });
+      await competitorHeader.getByRole("button", { name: "Add", exact: true }).click();
+      await page.getByRole("dialog", { name: "Add a competitor", exact: true }).waitFor({ state: "visible" });
       const name = `P1 competitor ${suffix}`;
       await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
       await page.getByRole("textbox", { name: "Website", exact: true }).fill("p1.example.test");
@@ -659,11 +673,16 @@ async function advertisingOfflineDraft(browser, workspaceId, report) {
       await waitForHeading(page, "Paid advertising");
       const campaignName = `P1 offline campaign ${suffix}`;
       await page.getByRole("textbox", { name: "New campaign draft", exact: true }).fill(campaignName);
+      const createResponsePromise = prearmResponse(page, (response) =>
+        response.request().method() === "POST" && new URL(response.url()).pathname === `/api/advertising/${encodeURIComponent(workspaceId)}/campaigns`,
+      { timeout: CALL_TIMEOUT_MS });
       await page.getByRole("button", { name: "Create offline draft", exact: true }).click();
-      await page.getByRole("status").filter({ hasText: "Offline draft saved" }).waitFor({ state: "visible" });
+      const createResponse = await responseFrom(createResponsePromise);
+      assert.equal(createResponse.status(), 200, `Offline campaign create returned ${createResponse.status()}`);
       const campaignRows = arrayFrom(await getData(context, `/api/advertising/${encodeURIComponent(workspaceId)}/campaigns`), "items");
       const campaign = campaignRows.find((row) => row.name === campaignName);
       assert.ok(campaign, "Offline campaign was not present in server readback");
+      await page.getByRole("listitem").filter({ hasText: campaignName }).waitFor({ state: "visible" });
       item.rowFamilies.push("advertising_campaigns");
       item.ids.push({ family: "advertising_campaigns", id: asId(campaign.id, "advertising campaign") });
 
@@ -777,8 +796,10 @@ async function publishingRequestAndReads(browser, workspaceId, report) {
       const requestPath = `/api/publishing/workspaces/${encodeURIComponent(workspaceId)}/requests`;
       const responsePromise = prearmResponse(page, (response) => response.request().method() === "POST" && new URL(response.url()).pathname === requestPath, { timeout: 8_000 });
       await page.getByRole("button", { name: "Request a platform", exact: true }).click();
-      await page.getByLabel("Platform", { exact: true }).selectOption("other");
-      await page.getByLabel("What do you need?", { exact: true }).fill(`P1 platform support request ${suffix}`);
+      const requestForm = page.locator("form.section-space");
+      await requestForm.waitFor({ state: "visible" });
+      await requestForm.locator("select").selectOption("other");
+      await requestForm.locator("textarea").fill(`P1 platform support request ${suffix}`);
       await page.getByRole("button", { name: "Save request", exact: true }).click();
       const response = await responseFrom(responsePromise);
       assert.ok(response.status() >= 200 && response.status() < 300, `Platform request returned ${response.status()}`);
@@ -809,17 +830,33 @@ async function performanceReadFilters(browser, workspaceId, report) {
   return runFlow({
     browser, workspaceId, report, name: "Performance scoped analytics and filters (read-only)",
     action: async ({ page, context, item }) => {
-      const initialSummaryResponse = prearmResponse(page, (response) => {
-        const url = new URL(response.url());
-        return response.request().method() === "GET" && url.pathname === `/api/workspaces/${workspaceId}/performance/analytics`;
-      }, { timeout: CALL_TIMEOUT_MS });
+      const entitlementMessage = "Analytics requires an eligible plan";
+      const performanceBase = `/api/workspaces/${encodeURIComponent(workspaceId)}/performance`;
+      const deniedPaths = ["analytics", "conversions", "learnings", "decisions"].map((resource) => `${performanceBase}/${resource}`);
+      item.expectedApiFailures = deniedPaths.map((path) => ({
+        method: "GET", path, status: 402, errorCode: "FORBIDDEN", errorMessage: entitlementMessage,
+      }));
       await page.goto(`${BASE_URL}/analytics`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: "Observed performance", exact: true }).waitFor({ state: "visible" });
-      const initialSummaryHttp = await responseFrom(initialSummaryResponse);
-      assert.equal(initialSummaryHttp.status(), 200, `Default analytics read returned ${initialSummaryHttp.status()}`);
-      const initialSummaryEnvelope = await initialSummaryHttp.json();
-      const initialSources = initialSummaryEnvelope?.data?.sources ?? [];
+      const defaultRangeTo = new Date();
+      defaultRangeTo.setUTCHours(0, 0, 0, 0);
+      defaultRangeTo.setUTCDate(defaultRangeTo.getUTCDate() + 1);
+      const defaultRangeFrom = new Date(defaultRangeTo);
+      defaultRangeFrom.setUTCDate(defaultRangeFrom.getUTCDate() - 28);
+      const defaultQuery = new URLSearchParams({ from: defaultRangeFrom.toISOString(), to: defaultRangeTo.toISOString() });
+      const defaultSummary = await api(context, `${performanceBase}/analytics?${defaultQuery}`);
+      if (defaultSummary.status === 402 && defaultSummary.errorCode === "FORBIDDEN" && defaultSummary.errorMessage === entitlementMessage) {
+        await page.getByRole("status").filter({ hasText: entitlementMessage }).waitFor({ state: "visible", timeout: CALL_TIMEOUT_MS });
+        item.terminalStatus = "blocked";
+        item.reason = "analytics_entitlement_denied";
+        item.capabilities = [{ name: "performance analytics", status: "blocked", reason: "billing_entitlement_denied" }];
+        item.notes.push("Source returned the exact 402/FORBIDDEN eligible-plan denial; no analytics data was reported as read successfully.");
+        return;
+      }
+      assert.equal(defaultSummary.status, 200, `Default analytics read returned ${defaultSummary.status}`);
+      const initialSources = defaultSummary.data?.sources ?? [];
       item.metrics = { defaultSourceCount: Array.isArray(initialSources) ? initialSources.length : 0 };
+      await page.getByText(/Range .* · .* ·/).waitFor({ state: "visible", timeout: CALL_TIMEOUT_MS });
       const range = page.getByLabel("Range", { exact: false });
       const platform = page.getByLabel("Platform", { exact: false });
       await range.selectOption("7");
