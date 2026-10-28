@@ -672,21 +672,28 @@ function hasOnlyOwnDataProperties(
   });
 }
 
-function isApprovedNativeSocketConnectArguments(args: readonly unknown[]): boolean {
+function canonicalNativeSocketConnectArguments(
+  args: readonly unknown[],
+): unknown[] | null {
   if (args.length === 1 && args[0] !== null && typeof args[0] === "object") {
     const options = args[0];
-    if (!hasOnlyOwnDataProperties(options, ["host", "port"])) return false;
+    if (!hasOnlyOwnDataProperties(options, ["host", "port"])) return null;
     const host = Object.getOwnPropertyDescriptor(options, "host")?.value;
     const port = Object.getOwnPropertyDescriptor(options, "port")?.value;
-    return host === "127.0.0.1" && port === 55432;
+    return host === "127.0.0.1" && port === 55432
+      ? [{ host: "127.0.0.1", port: 55432 }]
+      : null;
   }
-  if (args.length < 2 || args.length > 3) return false;
+  if (args.length < 2 || args.length > 3) return null;
   const [port, host, callback] = args;
-  return (
+  const valid =
     port === 55432 &&
     host === "127.0.0.1" &&
-    (args.length === 2 || typeof callback === "function")
-  );
+    (args.length === 2 || typeof callback === "function");
+  if (!valid) return null;
+  return args.length === 3
+    ? [55432, "127.0.0.1", callback]
+    : [55432, "127.0.0.1"];
 }
 
 function installNativeSocketAndFetchGuards(): () => void {
@@ -699,9 +706,10 @@ function installNativeSocketAndFetchGuards(): () => void {
   const originalConnect = socketDescriptor.value as (...args: unknown[]) => Socket;
   const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
   const guardedConnect = function (this: Socket, ...args: unknown[]) {
-    if (!isApprovedNativeSocketConnectArguments(args))
+    const canonicalArgs = canonicalNativeSocketConnectArguments(args);
+    if (!canonicalArgs)
       throw new Error("Native socket guard rejected a non-target connection.");
-    return Reflect.apply(originalConnect, this, args) as Socket;
+    return Reflect.apply(originalConnect, this, canonicalArgs) as Socket;
   };
   const restore = () => {
     Object.defineProperty(Socket.prototype, "connect", socketDescriptor);
@@ -921,8 +929,15 @@ describe("Planning native target guard controls", () => {
         expect(
           guardedConnect.call(fakeSocket, 55432, "127.0.0.1", callback),
         ).toBe(fakeSocket);
-        expect(originalCalls).toEqual([[options], [55432, "127.0.0.1", callback]]);
-        expect(originalCalls[0]?.[0]).toBe(options);
+        expect(originalCalls).toEqual([
+          [{ host: "127.0.0.1", port: 55432 }],
+          [55432, "127.0.0.1", callback],
+        ]);
+        expect(originalCalls[0]?.[0]).not.toBe(options);
+        expect(Reflect.ownKeys(originalCalls[0]?.[0] as object)).toEqual([
+          "host",
+          "port",
+        ]);
 
         let getterReads = 0;
         const getterOptions = Object.defineProperties({}, {
