@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { lstat, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { Socket } from "node:net";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -13,7 +13,7 @@ import * as schema from "@/lib/db/schema";
 const PLAN_SHA256 = "c874bb665fb04d01aba5fb0fe880af57e02f89c1a5aa6dc21cedb5a8bf6ae56d";
 const TARGET_URL = "postgres://slowlane_test@127.0.0.1:55432/slowlane_test_publishing_calendar_20261028";
 const DATABASE_NAME = "slowlane_test_publishing_calendar_20261028";
-const REPO_ROOT = fileURLToPath(new URL("../../../../../../..", import.meta.url));
+const REPO_ROOT = moduleRootFromFile(fileURLToPath(import.meta.url));
 const PLAN_PATH = "docs/slowlane/recovery/publishing-calendar-native-acceptance-plan-cloud-2026-10-28.md";
 const FIXTURE_PATH = "apps/web/src/modules/publishing/infrastructure/calendar-read.postgres.integration.test.ts";
 const NODE_PATH = "/workspace/slowlane-toolchain/node_modules/.bin/node";
@@ -166,6 +166,39 @@ type AppModules = {
   removeMemberWithDb: (db: unknown, actor: unknown, workspaceId: string, target: string) => Promise<{ removed: boolean }>;
 };
 
+type OriginalTask = {
+  id: number;
+  label: string;
+  startedAt: number;
+  deadline: number;
+  state: "pending" | "fulfilled" | "rejected";
+  error?: unknown;
+  original: Promise<unknown>;
+  acknowledged: Promise<void>;
+};
+
+type TrackedClient = {
+  label: string;
+  applicationName: string;
+  sql: Sql;
+  originalDescriptors: Map<string, PropertyDescriptor | undefined>;
+  originalEnd?: Promise<unknown>;
+};
+
+type BackendIdentity = {
+  pid: number;
+  databaseOid: string;
+  database: string;
+  role: string;
+  applicationName: string;
+  backendStart: string;
+  query: string;
+  state: string;
+  waitEventType: string | null;
+  waitEvent: string | null;
+  blockers: number[];
+};
+
 const ABSOLUTE_WORK_MS = 300_000;
 const GROUP_WORK_MS = 60_000;
 const SHARED_CLEANUP_MS = 20_000;
@@ -186,10 +219,17 @@ let connectCount = 0;
 let fetchCount = 0;
 let calendarTimestampObservations: Array<{ parameterTypes: number[]; values: string[] }> = [];
 let calendarSelectCount = 0;
+let activeGroupDeadline = 0;
+let originalTaskSequence = 0;
+let originalTasks: OriginalTask[] = [];
+let trackedClients: TrackedClient[] = [];
+let ownedRaceBackends = new Map<number, BackendIdentity>();
+let blockerApplicationName: string | undefined;
+let blockerTransactionOpen = false;
+let blockerRollback: (() => Promise<void>) | undefined;
 let savedDbDescriptors: Map<string, PropertyDescriptor | undefined> | undefined;
 let savedSocketDescriptor: PropertyDescriptor | undefined;
 let savedFetchDescriptor: PropertyDescriptor | undefined;
-let cleanups: Array<() => Promise<void>> = [];
 
 function ownDataRecord(value: unknown, keys: readonly string[], label: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`${label} must be an object.`);
@@ -204,6 +244,12 @@ function ownDataRecord(value: unknown, keys: readonly string[], label: string): 
     }
   }
   return value as Record<string, unknown>;
+}
+
+function moduleRootFromFile(moduleFile: string): string {
+  let root = dirname(moduleFile);
+  for (let level = 0; level < 6; level += 1) root = dirname(root);
+  return root;
 }
 
 function strictJson(text: string, label: string): unknown {
@@ -250,13 +296,34 @@ function authorityFromEnvironment(env: Record<string, string | undefined>): { mo
   if (!Array.isArray(referents.roots) || JSON.stringify(referents.roots) !== JSON.stringify(installedRoots()) || !/^[0-9a-f]{64}$/.test(String(referents.sha256))) throw new Error("Installed referent pins are invalid.");
   const target = ownDataRecord(root.target, ["database", "oid", "role", "owner", "serverVersionNum", "serverAddressRaw", "serverPort", "postmasterStartedAt", "sessionUser", "currentUser", "schema", "otherSessions", "applicationRelations"], "Root target identity");
   if (target.database !== DATABASE_NAME || !/^[1-9][0-9]*$/.test(String(target.oid)) || target.role !== "slowlane_test" || target.owner !== "slowlane_test" || target.serverVersionNum !== 180006 || typeof target.serverAddressRaw !== "string" || !target.serverAddressRaw.includes("/") || target.serverPort !== 5432 || target.schema !== "public" || target.otherSessions !== 0 || target.applicationRelations !== 0) throw new Error("Pinned native target identity is invalid.");
-  if (!/^d{4}-dd-ddTdd:dd:dd(?:.d+)?Z$/.test(String(target.postmasterStartedAt)) || target.sessionUser !== "slowlane_test" || target.currentUser !== "slowlane_test") throw new Error("Pinned target session/server identity is invalid.");
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(String(target.postmasterStartedAt)) || target.sessionUser !== "slowlane_test" || target.currentUser !== "slowlane_test") throw new Error("Pinned target session/server identity is invalid.");
   return { mode: "native", url, value: parsed as Authority };
 }
 
-function connectTargetArgs(args: readonly unknown[]): unknown[] {
-  if (args.length !== 2 || !Number.isSafeInteger(args[0]) || args[0] !== 55432 || args[1] !== "127.0.0.1") throw new Error("PostgreSQL attempted an unsupported socket route.");
-  return [55432, "127.0.0.1"];
+function canonicalSocketConnectArgs(args: readonly unknown[]): unknown[] {
+  if (typeof args[0] === "number") {
+    if ((args.length !== 2 && args.length !== 3) || !Number.isSafeInteger(args[0]) || args[0] !== 55432 || args[1] !== "127.0.0.1" || (args.length === 3 && typeof args[2] !== "function")) throw new Error("PostgreSQL attempted an unsupported positional socket route.");
+    return args.length === 3 ? [55432, "127.0.0.1", args[2]] : [55432, "127.0.0.1"];
+  }
+  if ((args.length !== 1 && args.length !== 2) || (args.length === 2 && typeof args[1] !== "function")) throw new Error("PostgreSQL attempted an unsupported object socket overload.");
+  const options = ownDataRecord(args[0], ["port", "host"], "SocketConnectOpts");
+  if (options.port !== 55432 || options.host !== "127.0.0.1") throw new Error("PostgreSQL attempted an unsupported object socket route.");
+  const literalOptions = Object.freeze({ port: 55432, host: "127.0.0.1" });
+  return args.length === 2 ? [literalOptions, args[1]] : [literalOptions];
+}
+
+function socketConnectGuard(original: (...args: unknown[]) => unknown, onConnect: () => void): (...args: unknown[]) => unknown {
+  return function (this: Socket, ...args: unknown[]) {
+    const canonicalArgs = canonicalSocketConnectArgs(args);
+    onConnect();
+    return Reflect.apply(original, this, canonicalArgs);
+  };
+}
+
+function comparePostgresUuid(left: string, right: string): number {
+  const leftValue = BigInt(`0x${left.replaceAll("-", "")}`);
+  const rightValue = BigInt(`0x${right.replaceAll("-", "")}`);
+  return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
 }
 
 function installedRoots(): string[] {
@@ -365,6 +432,12 @@ async function verifySourceAndToolPins(value: Authority): Promise<void> {
 
 function assertWorkBudget(): void {
   if (performance.now() >= workDeadline || Date.now() >= workWallDeadline) throw new Error("Publishing calendar native work deadline expired.");
+  if (activeGroupDeadline > 0 && performance.now() >= activeGroupDeadline) throw new Error("Publishing calendar matrix group deadline expired.");
+}
+
+function assertCurrentTaskBudget(): void {
+  if (cleanupStarted) assertCleanupBudget();
+  else assertWorkBudget();
 }
 
 function assertGroupBudget(start: number): void {
@@ -374,7 +447,125 @@ function assertGroupBudget(start: number): void {
 
 function startGroup(): number {
   assertWorkBudget();
-  return performance.now();
+  const started = performance.now();
+  activeGroupDeadline = started + GROUP_WORK_MS;
+  return started;
+}
+
+function currentTaskDeadline(): number {
+  if (cleanupStarted) return cleanupDeadline;
+  return Math.min(workDeadline, activeGroupDeadline > 0 ? activeGroupDeadline : Number.POSITIVE_INFINITY);
+}
+
+function registerOriginalTask<T>(label: string, promiseLike: PromiseLike<T> | Promise<T>, deadline = currentTaskDeadline()): Promise<T> {
+  const startedAt = performance.now();
+  const id = ++originalTaskSequence;
+  let state: OriginalTask["state"] = "pending";
+  let capturedError: unknown;
+  const original = Promise.resolve(promiseLike);
+  const acknowledged = original.then(
+    () => { state = "fulfilled"; },
+    (error: unknown) => { state = "rejected"; capturedError = error; },
+  );
+  const record: OriginalTask = {
+    id,
+    label,
+    startedAt,
+    deadline,
+    get state() { return state; },
+    get error() { return capturedError; },
+    original: original as Promise<unknown>,
+    acknowledged,
+  };
+  originalTasks.push(record);
+  const remaining = deadline - performance.now();
+  if (remaining <= 0) return Promise.reject(new Error(`Original task ${label} missed its absolute deadline before acknowledgement.`));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadlinePromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`Original task ${label} exceeded its absolute deadline.`)), remaining);
+  });
+  return Promise.race([original, deadlinePromise]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
+
+function trackLazyQuery<T extends PromiseLike<unknown>>(query: T, label: string): T {
+  const target = query as object;
+  let proxy: object;
+  proxy = new Proxy(target, {
+    get(queryTarget, property) {
+      const value = Reflect.get(queryTarget, property, queryTarget) as unknown;
+      if (typeof value !== "function") return value;
+      if (property === "then") {
+        return (onFulfilled?: (value: unknown) => unknown, onRejected?: (error: unknown) => unknown) => {
+          assertCurrentTaskBudget();
+          const original = new Promise<unknown>((resolveOriginal, rejectOriginal) => {
+            Reflect.apply(value, queryTarget, [resolveOriginal, rejectOriginal]);
+          });
+          return registerOriginalTask(`${label}.then`, original).then(onFulfilled, onRejected);
+        };
+      }
+      return (...args: unknown[]) => {
+        assertCurrentTaskBudget();
+        let result: unknown;
+        try {
+          result = Reflect.apply(value, queryTarget, args);
+        } catch (error) {
+          return registerOriginalTask(`${label}.${String(property)}`, Promise.reject(error));
+        }
+        if (result === queryTarget) return proxy;
+        if (property === "then" || property === "catch" || property === "finally") {
+          return registerOriginalTask(`${label}.${String(property)}`, Promise.resolve(result) as Promise<unknown>);
+        }
+        if (result && (typeof result === "object" || typeof result === "function") && typeof (result as { then?: unknown }).then === "function") {
+          return registerOriginalTask(`${label}.${String(property)}`, result as PromiseLike<unknown>);
+        }
+        return result;
+      };
+    },
+  });
+  return proxy as T;
+}
+
+function applicationName(label: string): string {
+  const runPart = (authority?.runId ?? "offline-calendar-control").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 32);
+  return `slowlane-calendar-${runPart}-${label}`.slice(0, 63);
+}
+
+function installSqlTaskHooks(sqlClient: Sql, label: string): TrackedClient {
+  const methodNames = ["unsafe", "begin", "end"] as const;
+  const descriptors = new Map<string, PropertyDescriptor | undefined>();
+  const tracked: TrackedClient = { label, applicationName: applicationName(label), sql: sqlClient, originalDescriptors: descriptors };
+  for (const name of methodNames) {
+    const descriptor = Object.getOwnPropertyDescriptor(sqlClient, name);
+    if (!descriptor || !("value" in descriptor) || typeof descriptor.value !== "function" || !descriptor.configurable) throw new Error(`PostgreSQL client ${name} descriptor is not safely wrappable.`);
+    descriptors.set(name, descriptor);
+    const original = descriptor.value as (...args: unknown[]) => unknown;
+    Object.defineProperty(sqlClient, name, {
+      ...descriptor,
+      value: function (...args: unknown[]) {
+        assertCurrentTaskBudget();
+        const result = Reflect.apply(original, sqlClient, args);
+        if (name === "unsafe") return trackLazyQuery(result as PromiseLike<unknown>, `${label}:unsafe`);
+        return registerOriginalTask(`${label}:${name}`, Promise.resolve(result) as Promise<unknown>);
+      },
+    });
+  }
+  trackedClients.push(tracked);
+  return tracked;
+}
+
+function restoreSqlTaskHooks(): void {
+  const errors: unknown[] = [];
+  for (const tracked of trackedClients) {
+    for (const [name, descriptor] of tracked.originalDescriptors) {
+      try {
+        if (descriptor) Object.defineProperty(tracked.sql, name, descriptor);
+        else Reflect.deleteProperty(tracked.sql, name);
+      } catch (error) { errors.push(error); }
+    }
+  }
+  if (errors.length) throw new AggregateError(errors, "Failed to restore every PostgreSQL client method descriptor.");
 }
 
 function setCleanupDeadline(): void {
@@ -392,9 +583,9 @@ function dbGlobal(): Record<string, unknown> {
   return globalThis as typeof globalThis & Record<string, unknown>;
 }
 
-function installAppDbBinding(database: ReturnType<typeof drizzle<typeof schema>>, sqlClient: Sql): void {
+function bindAppDb(database: ReturnType<typeof drizzle<typeof schema>>, sqlClient: Sql, saveOriginal: boolean): void {
   const globals = dbGlobal();
-  savedDbDescriptors = new Map(["__slowlaneDb", "__slowlanePostgres"].map((key) => [key, Object.getOwnPropertyDescriptor(globals, key)]));
+  if (saveOriginal && !savedDbDescriptors) savedDbDescriptors = new Map(["__slowlaneDb", "__slowlanePostgres"].map((key) => [key, Object.getOwnPropertyDescriptor(globals, key)]));
   for (const key of ["__slowlaneDb", "__slowlanePostgres"]) {
     const descriptor = Object.getOwnPropertyDescriptor(globals, key);
     if (descriptor && !descriptor.configurable) throw new Error(`Cannot safely bind existing global database descriptor ${key}.`);
@@ -403,14 +594,22 @@ function installAppDbBinding(database: ReturnType<typeof drizzle<typeof schema>>
   Object.defineProperty(globals, "__slowlanePostgres", { configurable: true, enumerable: true, writable: true, value: sqlClient });
 }
 
+function installAppDbBinding(database: ReturnType<typeof drizzle<typeof schema>>, sqlClient: Sql): void {
+  bindAppDb(database, sqlClient, true);
+}
+
 function restoreDbBinding(): void {
   if (!savedDbDescriptors) return;
   const globals = dbGlobal();
+  const errors: unknown[] = [];
   for (const [key, descriptor] of savedDbDescriptors) {
-    if (descriptor) Object.defineProperty(globals, key, descriptor);
-    else Reflect.deleteProperty(globals, key);
+    try {
+      if (descriptor) Object.defineProperty(globals, key, descriptor);
+      else Reflect.deleteProperty(globals, key);
+    } catch (error) { errors.push(error); }
   }
   savedDbDescriptors = undefined;
+  if (errors.length) throw new AggregateError(errors, "Failed to restore every application database descriptor.");
 }
 
 async function installNetworkGuards(): Promise<void> {
@@ -420,11 +619,7 @@ async function installNetworkGuards(): Promise<void> {
   const originalConnect = savedSocketDescriptor.value as (...args: unknown[]) => unknown;
   Object.defineProperty(Socket.prototype, "connect", {
     ...savedSocketDescriptor,
-    value: function (this: Socket, ...args: unknown[]) {
-      connectCount += 1;
-      const safeArgs = connectTargetArgs(args);
-      return Reflect.apply(originalConnect, this, safeArgs);
-    },
+    value: socketConnectGuard(originalConnect, () => { connectCount += 1; }),
   });
   Object.defineProperty(globalThis, "fetch", {
     configurable: true,
@@ -435,11 +630,72 @@ async function installNetworkGuards(): Promise<void> {
 }
 
 function restoreNetworkGuards(): void {
-  if (savedSocketDescriptor) Object.defineProperty(Socket.prototype, "connect", savedSocketDescriptor);
-  if (savedFetchDescriptor) Object.defineProperty(globalThis, "fetch", savedFetchDescriptor);
-  else Reflect.deleteProperty(globalThis, "fetch");
+  const errors: unknown[] = [];
+  try {
+    if (savedSocketDescriptor) Object.defineProperty(Socket.prototype, "connect", savedSocketDescriptor);
+  } catch (error) { errors.push(error); }
+  try {
+    if (savedFetchDescriptor) Object.defineProperty(globalThis, "fetch", savedFetchDescriptor);
+    else Reflect.deleteProperty(globalThis, "fetch");
+  } catch (error) { errors.push(error); }
   savedSocketDescriptor = undefined;
   savedFetchDescriptor = undefined;
+  if (errors.length) throw new AggregateError(errors, "Failed to restore every network guard descriptor.");
+}
+
+function createTrackedClient(url: string, label: string, timeZone: string): Sql {
+  const name = applicationName(label);
+  const sqlClient = postgres(url, {
+    max: 5,
+    prepare: false,
+    fetch_types: false,
+    connect_timeout: CONNECT_TIMEOUT_SECONDS,
+    idle_timeout: 10,
+    connection: { statement_timeout: STATEMENT_TIMEOUT_MS, lock_timeout: LOCK_TIMEOUT_MS, timezone: timeZone, application_name: name },
+    debug: (_connection, query, parameters, types) => {
+      assertCurrentTaskBudget();
+      if (query.includes("publishing_placement_snapshots") && query.includes("scheduled_at")) {
+        if (/^\s*select\b/i.test(query)) calendarSelectCount += 1;
+        const values = parameters.filter((item): item is string => typeof item === "string" && /^\d{4}-\d\d-\d\dT.*Z$/.test(item));
+        calendarTimestampObservations.push({ parameterTypes: types.slice(), values });
+      }
+    },
+  });
+  installSqlTaskHooks(sqlClient, label);
+  return sqlClient;
+}
+
+async function importActualAppModules(database: ReturnType<typeof drizzle<typeof schema>>): Promise<AppModules> {
+  vi.resetModules();
+  const [route, auth, identity, actualDb] = await registerOriginalTask("actual application module imports", Promise.all([
+    import("@/app/api/publishing/workspaces/[workspaceId]/calendar/route"),
+    import("@/lib/auth/actor"),
+    import("@/modules/identity/application/workspaces"),
+    import("@/lib/db"),
+  ]));
+  if (actualDb.getDb() !== database) throw new Error("Actual getDb() did not return the currently bound real PostgreSQL AppDb.");
+  return { GET: route.GET, requireActor: auth.requireActor, removeMemberWithDb: identity.removeMemberWithDb as AppModules["removeMemberWithDb"] };
+}
+
+async function getWithSessionTimeZone(timeZone: string, workspaceId: string, query: string): Promise<{ sessionTimeZone: string; response: Response; body: any }> {
+  if (!sqlUrl || !client || !appDb) throw new Error("Native database binding is unavailable.");
+  const primaryClient = client;
+  const primaryDb = appDb;
+  const zonedClient = createTrackedClient(sqlUrl, "sydney", timeZone);
+  const zonedDb = drizzle(zonedClient, { schema });
+  try {
+    bindAppDb(zonedDb, zonedClient, false);
+    app = await importActualAppModules(zonedDb);
+    const timezoneRows = await zonedClient.unsafe<{ timezone: string }[]>("SELECT current_setting('TimeZone') AS timezone");
+    const sessionTimeZone = timezoneRows[0]?.timezone;
+    if (!sessionTimeZone) throw new Error("The timezone fixture session did not report TimeZone.");
+    const result = await getCalendar(workspaceId, query);
+    return { sessionTimeZone, ...result };
+  } finally {
+    bindAppDb(primaryDb, primaryClient, false);
+    vi.resetModules();
+    app = await importActualAppModules(primaryDb);
+  }
 }
 
 function makeRequest(workspaceId = OWNER_WORKSPACE, query = `from=${encodeURIComponent(DAY_FROM)}&to=${encodeURIComponent(DAY_TO)}&timezone=UTC&limit=50`): Request {
@@ -447,12 +703,12 @@ function makeRequest(workspaceId = OWNER_WORKSPACE, query = `from=${encodeURICom
 }
 
 async function getCalendar(workspaceId?: string, query?: string): Promise<{ response: Response; body: any }> {
-  assertWorkBudget();
+  assertCurrentTaskBudget();
   if (!app) throw new Error("Calendar application modules are not loaded.");
-  const response = await app.GET(makeRequest(workspaceId, query));
-  assertWorkBudget();
+  const response = await registerOriginalTask(`calendar GET ${workspaceId ?? OWNER_WORKSPACE}`, app.GET(makeRequest(workspaceId, query)));
+  assertCurrentTaskBudget();
   let body: any;
-  try { body = await response.json(); } catch { throw new Error("Calendar GET returned invalid JSON."); }
+  try { body = await registerOriginalTask(`calendar JSON ${workspaceId ?? OWNER_WORKSPACE}`, response.json()); } catch { throw new Error("Calendar GET returned invalid JSON."); }
   return { response, body };
 }
 
@@ -470,7 +726,7 @@ async function seedIdentity(): Promise<void> {
       ('${TENANT_B_WORKSPACE}','Calendar B','${TENANT_B_OWNER_ID}')`);
     await tx.unsafe(`INSERT INTO identity_memberships(workspace_id,user_id) VALUES
       ('${OWNER_WORKSPACE}','${OWNER_ID}'),('${OWNER_WORKSPACE}','${MEMBER_ID}'),
-      ('${OWNER_WORKSPACE}','${OUTSIDER_ID}'),('${TENANT_B_WORKSPACE}','${TENANT_B_OWNER_ID}')`);
+      ('${TENANT_B_WORKSPACE}','${TENANT_B_OWNER_ID}')`);
   });
   await client!.unsafe(`INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name)
     VALUES ('${ACCOUNT_A}','${OWNER_WORKSPACE}','instagram','calendar-account-a','Calendar A'),
@@ -532,27 +788,18 @@ async function setupNative(value: Authority, url: string): Promise<void> {
   workWallDeadline = Math.min(Date.parse(value.workExpiresAt), windowStart + ABSOLUTE_WORK_MS);
   workDeadline = performance.now() + Math.max(0, workWallDeadline - Date.now());
   cleanupStarted = false;
-  cleanups = [];
+  originalTasks = [];
+  originalTaskSequence = 0;
+  trackedClients = [];
+  ownedRaceBackends = new Map();
+  activeGroupDeadline = 0;
+  blockerApplicationName = undefined;
+  blockerTransactionOpen = false;
+  blockerRollback = undefined;
   await verifySourceAndToolPins(value);
   assertWorkBudget();
   await installNetworkGuards();
-  client = postgres(url, {
-    max: 5,
-    prepare: false,
-    fetch_types: false,
-    connect_timeout: CONNECT_TIMEOUT_SECONDS,
-    idle_timeout: 10,
-    connection: { statement_timeout: STATEMENT_TIMEOUT_MS, lock_timeout: LOCK_TIMEOUT_MS, timezone: "UTC" },
-    debug: (_connection, query, parameters, types) => {
-      assertWorkBudget();
-      if (query.includes("publishing_placement_snapshots") && query.includes("scheduled_at")) {
-        if (/^\s*select\b/i.test(query)) calendarSelectCount += 1;
-        const values = parameters.filter((item): item is string => typeof item === "string" && /^\d{4}-\d\d-\d\dT.*Z$/.test(item));
-        calendarTimestampObservations.push({ parameterTypes: types.slice(), values });
-      }
-    },
-  });
-  cleanups.push(async () => { setCleanupDeadline(); assertCleanupBudget(); await client!.end({ timeout: Math.max(0.001, (cleanupDeadline - performance.now()) / 1000) }); assertCleanupBudget(); });
+  client = createTrackedClient(url, "main", "UTC");
   appDb = drizzle(client, { schema });
   installAppDbBinding(appDb, client);
   const preflight = await client.unsafe<{ database: string; oid: string; role: string; owner: string; version: number; address: string | null; port: number; started: string; sessionUser: string; currentUser: string; schema: string | null; otherSessions: number; applicationRelations: number }[]>(`SELECT current_database() AS database, d.oid::text AS oid, current_user AS role,
@@ -573,34 +820,67 @@ async function setupNative(value: Authority, url: string): Promise<void> {
     await client.unsafe(contents);
   }
   await seedIdentity();
-  vi.resetModules();
-  const route = await import("@/app/api/publishing/workspaces/[workspaceId]/calendar/route");
-  const auth = await import("@/lib/auth/actor");
-  const identity = await import("@/modules/identity/application/workspaces");
-  app = { GET: route.GET, requireActor: auth.requireActor, removeMemberWithDb: identity.removeMemberWithDb as AppModules["removeMemberWithDb"] };
-  const actualDb = await import("@/lib/db");
-  if (actualDb.getDb() !== appDb) throw new Error("Actual getDb() did not return the externally bound PostgreSQL AppDb.");
+  app = await importActualAppModules(appDb);
 }
 
 async function teardownNative(): Promise<void> {
   fixtureState.clerkUserId = null;
   fixtureState.sessionId = null;
   setCleanupDeadline();
-  let cleanupError: unknown;
+  const errors: unknown[] = [];
   try {
-    for (const cleanup of [...cleanups].reverse()) {
-      if (performance.now() >= cleanupDeadline) break;
-      try { await cleanup(); } catch (error) { cleanupError ??= error; }
+    const blockerRelease = blockerTransactionOpen && blockerRollback
+      ? blockerRollback().catch((error: unknown) => { errors.push(error); })
+      : Promise.resolve();
+    const initiallyPending = originalTasks.filter((task) => task.state === "pending");
+    const cancellations = (initiallyPending.length ? [...ownedRaceBackends.values()] : []).map(async (expected) => {
+      const actual = await backendIdentity(expected.pid);
+      assertSameBackendIdentity(expected, actual, `owned cleanup backend ${expected.pid}`);
+      await cancelExactOwnedQuery(expected);
+    });
+    // Invoke every close before awaiting any of them, under the one shared cleanup budget.
+    const closes = trackedClients.map((tracked) => {
+      if (tracked.originalEnd) return tracked.originalEnd;
+      try {
+        const promise = (tracked.sql.end as (options?: { timeout?: number }) => Promise<unknown>)(
+          { timeout: Math.max(0.001, (cleanupDeadline - performance.now()) / 1000) },
+        );
+        tracked.originalEnd = Promise.resolve(promise);
+        return tracked.originalEnd;
+      } catch (error) {
+        errors.push(error);
+        return Promise.reject(error);
+      }
+    });
+    const closeTimerState: { timer?: ReturnType<typeof setTimeout> } = {};
+    const closeTimer = new Promise<never>((_resolve, reject) => { closeTimerState.timer = setTimeout(() => reject(new Error("Shared PostgreSQL cleanup deadline expired while closing clients.")), Math.max(0, cleanupDeadline - performance.now())); });
+    try {
+      const settled = await Promise.race([Promise.allSettled([...closes, ...cancellations, blockerRelease]), closeTimer]);
+      for (const result of settled) if (result.status === "rejected") errors.push(result.reason);
+    } catch (error) { errors.push(error); }
+    finally { if (closeTimerState.timer !== undefined) clearTimeout(closeTimerState.timer); }
+
+    const unsettled = originalTasks.filter((task) => task.state === "pending");
+    if (unsettled.length > 0) {
+      const drainTimerState: { timer?: ReturnType<typeof setTimeout> } = {};
+      const drainTimer = new Promise<never>((_resolve, reject) => { drainTimerState.timer = setTimeout(() => reject(new Error("Shared PostgreSQL cleanup deadline expired while draining original tasks.")), Math.max(0, cleanupDeadline - performance.now())); });
+      try { await Promise.race([Promise.allSettled(unsettled.map((task) => task.acknowledged)), drainTimer]); }
+      catch (error) { errors.push(error); }
+      finally { if (drainTimerState.timer !== undefined) clearTimeout(drainTimerState.timer); }
     }
+    const pending = originalTasks.filter((task) => task.state === "pending");
+    const rejected = originalTasks.filter((task) => task.state === "rejected");
+    if (pending.length || rejected.length) errors.push(new Error(`HOLD: original PostgreSQL work was not fully acknowledged (pending=${pending.map((task) => task.label).join(",")}; rejected=${rejected.map((task) => task.label).join(",")}).`));
   } finally {
-    restoreDbBinding();
-    restoreNetworkGuards();
+    try { restoreDbBinding(); } catch (error) { errors.push(error); }
+    try { restoreNetworkGuards(); } catch (error) { errors.push(error); }
+    try { restoreSqlTaskHooks(); } catch (error) { errors.push(error); }
     client = undefined;
     appDb = undefined;
     app = undefined;
     vi.resetModules();
   }
-  if (cleanupError) throw cleanupError;
+  if (errors.length) throw new AggregateError(errors, "HOLD: native fixture cleanup did not complete with full acknowledgement.");
 }
 
 function makeCursor(payload: Record<string, unknown>): string {
@@ -633,32 +913,55 @@ async function expectValidation(query: string, workspaceId = OWNER_WORKSPACE): P
 async function waitForObservedBlocker(input: {
   queryFragment: string;
   blockerPid: number;
+  expectedApplicationName: string;
   start: number;
-}): Promise<{ pid: number; backendStart: string; query: string; blockers: number[] }> {
-  const deadline = Math.min(performance.now() + MAX_SQL_BARRIERS_MS, workDeadline);
+}): Promise<BackendIdentity> {
+  const deadline = Math.min(performance.now() + MAX_SQL_BARRIERS_MS, currentTaskDeadline());
   while (performance.now() < deadline) {
     assertGroupBudget(input.start);
-  const rows = await client!.unsafe<{ pid: number; backendStart: string; query: string; blockers: number[] }[]>(`SELECT a.pid,
+    const rows = await client!.unsafe<BackendIdentity[]>(`SELECT a.pid, a.datid::text AS "databaseOid", a.datname AS database,
+        a.usename AS role, a.application_name AS "applicationName",
         to_char(a.backend_start AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "backendStart",
-        a.query, pg_blocking_pids(a.pid) AS blockers
+        a.query, a.state, a.wait_event_type AS "waitEventType", a.wait_event AS "waitEvent", pg_blocking_pids(a.pid) AS blockers
       FROM pg_stat_activity a
-      WHERE a.datname=current_database() AND a.pid<>pg_backend_pid()
+      WHERE a.datid=$2::oid AND a.datname=$3 AND a.usename=$4 AND a.application_name=$5 AND a.pid<>pg_backend_pid()
         AND a.state='active' AND a.wait_event_type='Lock'
         AND a.query ILIKE $1
-      ORDER BY a.backend_start`, [`%${input.queryFragment}%`]);
+      ORDER BY a.backend_start`, [`%${input.queryFragment}%`, authority!.target.oid, DATABASE_NAME, "slowlane_test", input.expectedApplicationName]);
     const blocked = rows.find((row) => row.blockers.includes(input.blockerPid));
-    if (blocked) return blocked;
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 20));
+    if (blocked) {
+      ownedRaceBackends.set(blocked.pid, blocked);
+      return blocked;
+    }
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, Math.min(20, deadline - performance.now())));
   }
   throw new Error(`PostgreSQL did not expose the expected lock wait on ${input.queryFragment}.`);
 }
 
-async function backendIdentity(pid: number): Promise<{ pid: number; backendStart: string }> {
-  const rows = await client!.unsafe<{ pid: number; backendStart: string }[]>(`SELECT pid,
+async function backendIdentity(pid: number): Promise<BackendIdentity> {
+  const rows = await client!.unsafe<BackendIdentity[]>(`SELECT pid, datid::text AS "databaseOid", datname AS database,
+      usename AS role, application_name AS "applicationName",
       to_char(backend_start AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "backendStart"
-    FROM pg_stat_activity WHERE pid=$1 AND datname=current_database()`, [pid]);
+      ,query,state,wait_event_type AS "waitEventType",wait_event AS "waitEvent",pg_blocking_pids(pid) AS blockers
+    FROM pg_stat_activity WHERE pid=$1 AND datid=$2::oid AND datname=$3 AND usename=$4`, [pid, authority!.target.oid, DATABASE_NAME, "slowlane_test"]);
   if (!rows[0]) throw new Error(`Owned PostgreSQL backend ${pid} is absent.`);
   return rows[0];
+}
+
+function assertSameBackendIdentity(expected: BackendIdentity, actual: BackendIdentity, label: string): void {
+  expect(actual, `${label} backend identity/query changed`).toEqual(expected);
+}
+
+async function cancelExactOwnedQuery(expected: BackendIdentity): Promise<boolean> {
+  assertCleanupBudget();
+  const rows = await client!.unsafe<{ cancelled: boolean }[]>(`SELECT pg_cancel_backend(a.pid) AS cancelled
+    FROM pg_stat_activity a
+    WHERE a.pid=$1 AND a.datid=$2::oid AND a.datname=$3 AND a.usename=$4 AND a.application_name=$5
+      AND a.backend_start=$6::timestamptz AND a.state='active' AND a.query=$7`, [
+    expected.pid, expected.databaseOid, expected.database, expected.role, expected.applicationName,
+    expected.backendStart, expected.query,
+  ]);
+  return rows[0]?.cancelled === true;
 }
 
 async function assertNoWriteAgainst(before: Record<string, string>): Promise<void> {
@@ -713,12 +1016,62 @@ async function assertOnlyCurrentRevisionChange(
   }
 }
 
-function workloadMode(): { mode: "skip" } | { mode: "native"; url: string; authority: Authority } {
-  const selected = authorityFromEnvironment(process.env);
-  const bench = process.env[OFFLINE_BENCHMARK_ENV];
+function workloadMode(env: Record<string, string | undefined> = process.env): { mode: "skip" } | { mode: "native"; url: string; authority: Authority } {
+  const selected = authorityFromEnvironment(env);
+  const bench = env[OFFLINE_BENCHMARK_ENV];
   if (bench !== undefined && bench !== OFFLINE_BENCHMARK_VALUE) throw new Error(`${OFFLINE_BENCHMARK_ENV} is malformed.`);
   if (selected.mode === "skip") return { mode: "skip" };
   return { mode: "native", url: selected.url, authority: selected.value };
+}
+
+function validAuthorityForControl(): Authority {
+  const issuedAt = new Date(Date.now() - 5_000);
+  const workExpiresAt = new Date(issuedAt.getTime() + 240_000);
+  const cleanupExpiresAt = new Date(workExpiresAt.getTime() + SHARED_CLEANUP_MS);
+  return {
+    version: 1,
+    purpose: "slowlane-publishing-calendar-native-acceptance",
+    runId: "offline-control-run-0001",
+    issuedAt: issuedAt.toISOString(),
+    workExpiresAt: workExpiresAt.toISOString(),
+    cleanupExpiresAt: cleanupExpiresAt.toISOString(),
+    source: {
+      head: "1".repeat(40),
+      tree: "2".repeat(40),
+      planSha256: PLAN_SHA256,
+      fixtureSha256: "3".repeat(64),
+      files: Object.fromEntries(SOURCE_CLOSURE.map((path) => [path, "4".repeat(64)])),
+      canonicalSql: Object.fromEntries(CANONICAL_SQL.map((path) => [path, "5".repeat(64)])),
+      inheritedMetadataInputs: Object.fromEntries(INHERITED_METADATA_INPUT_NAMES.map((name) => [
+        name,
+        "5".repeat(64),
+      ])),
+    },
+    tools: {
+      node: { path: NODE_PATH, version: "v24.22.1", sha256: "7".repeat(64) },
+      pnpm: { path: PNPM_PATH, version: "12.14.0", sha256: "8".repeat(64) },
+      postgresJs: { version: "3.4.9" },
+      drizzleOrm: { version: "0.44.7" },
+      temporalPolyfill: { version: "0.5.1" },
+      intlProfileSha256: "9".repeat(64),
+      referents: { roots: installedRoots(), sha256: "a".repeat(64) },
+    },
+    target: {
+      database: DATABASE_NAME,
+      oid: "123456",
+      role: "slowlane_test",
+      owner: "slowlane_test",
+      serverVersionNum: 180006,
+      serverAddressRaw: "172.17.0.2/32",
+      serverPort: 5432,
+      postmasterStartedAt: "2026-10-28T10:00:00.000000Z",
+      sessionUser: "slowlane_test",
+      currentUser: "slowlane_test",
+      schema: "public",
+      otherSessions: 0,
+      applicationRelations: 0,
+    },
+  };
 }
 
 const selectedMode = workloadMode();
@@ -735,15 +1088,19 @@ describe("native Publishing current-snapshot calendar GET", () => {
     if (selectedMode.mode !== "native") return;
     const start = startGroup();
     const ids = await seedBoundaryRows();
+    const plannedDraftId = "40000000-0000-4000-8000-000000000007";
+    await seedPlacement({ id: plannedDraftId, state: "draft", snapshots: [{ revision: 1, at: "2026-10-01T00:30:00.000001Z" }] });
     const boundaryBeforeRead = await readIdentityAndDomainSnapshot();
     actorSession(CLERK_OWNER);
     const boundary = await getCalendar();
     expect(boundary.response.status).toBe(200);
-    expect(boundary.body.data.items.map((item: any) => item.placementId)).toEqual(ids.slice(1, 4).sort((left, right) => left.localeCompare(right)));
+    expect(boundary.body.data.items.map((item: any) => item.placementId)).toEqual(ids.slice(1, 4));
     expect(boundary.body.data.items.map((item: any) => item.scheduledAt)).toEqual([
       "2026-10-01T00:00:00.000000Z", "2026-10-01T00:00:00.000001Z", "2026-10-01T23:59:59.999999Z",
     ]);
     expect(boundary.body.data.coverage).toEqual({ dateBasis: "current_snapshot_scheduled_at", plannedDrafts: "unavailable" });
+    expect(boundary.body.data.items.some((item: any) => item.state === "draft")).toBe(false);
+    expect(boundary.body.data.items.some((item: any) => item.placementId === plannedDraftId)).toBe(false);
     expect(calendarTimestampObservations.some((entry) => entry.values.includes(DAY_FROM) && entry.values.includes(DAY_TO))).toBe(true);
     await assertNoWriteAgainst(boundaryBeforeRead);
     assertGroupBudget(start);
@@ -770,10 +1127,20 @@ describe("native Publishing current-snapshot calendar GET", () => {
     assertGroupBudget(microStart);
 
     const pagingStart = startGroup();
-    const tiedIds = ["40000000-0000-4000-8000-000000000021", "40000001-0000-0000-0000-000000000003", "ffffffff-ffff-ffff-ffff-ffffffffffff"];
+    const tiedIds = ["40000000-0000-4000-8000-000000000021", "40000001-0000-0000-0000-000000000103", "ffffffff-ffff-ffff-ffff-fffffffffffe"];
     for (const id of tiedIds) await seedPlacement({ id, snapshots: [{ revision: 1, at: "2026-10-01T14:00:00.000001Z" }] });
     const pagingBeforeRead = await readIdentityAndDomainSnapshot();
-    const all = [...tiedIds].sort((a, b) => a.localeCompare(b));
+    const expectedTuples = [
+      { scheduledAt: "2026-10-01T00:00:00.000000Z", placementId: ids[1]! },
+      { scheduledAt: "2026-10-01T00:00:00.000001Z", placementId: ids[2]! },
+      { scheduledAt: "2026-10-01T12:00:00.000001Z", placementId: microId },
+      { scheduledAt: "2026-10-01T12:00:00.000002Z", placementId: microNextId },
+      { scheduledAt: "2026-10-01T14:00:00.000001Z", placementId: tiedIds[0]! },
+      { scheduledAt: "2026-10-01T14:00:00.000001Z", placementId: tiedIds[1]! },
+      { scheduledAt: "2026-10-01T14:00:00.000001Z", placementId: tiedIds[2]! },
+      { scheduledAt: "2026-10-01T23:59:59.999999Z", placementId: ids[3]! },
+    ].sort((left, right) => left.scheduledAt.localeCompare(right.scheduledAt) || comparePostgresUuid(left.placementId, right.placementId));
+    const expectedPageIds = expectedTuples.map((tuple) => tuple.placementId);
     const pages: string[] = [];
     let cursor: string | null = null;
     do {
@@ -788,11 +1155,23 @@ describe("native Publishing current-snapshot calendar GET", () => {
       cursor = page.body.data.nextCursor;
       assertGroupBudget(pagingStart);
     } while (cursor);
-    expect(pages).toEqual([...ids.slice(1, 4), microId, microNextId, ...all].sort((a, b) => {
-      const leftAt = ids.indexOf(a) >= 1 && ids.indexOf(a) <= 3 ? ["2026-10-01T00:00:00.000000Z", "2026-10-01T00:00:00.000001Z", "2026-10-01T23:59:59.999999Z"][ids.indexOf(a) - 1]! : a === microId ? "2026-10-01T12:00:00.000001Z" : a === microNextId ? "2026-10-01T12:00:00.000002Z" : "2026-10-01T14:00:00.000001Z";
-      const rightAt = ids.indexOf(b) >= 1 && ids.indexOf(b) <= 3 ? ["2026-10-01T00:00:00.000000Z", "2026-10-01T00:00:00.000001Z", "2026-10-01T23:59:59.999999Z"][ids.indexOf(b) - 1]! : b === microId ? "2026-10-01T12:00:00.000001Z" : b === microNextId ? "2026-10-01T12:00:00.000002Z" : "2026-10-01T14:00:00.000001Z";
-      return leftAt.localeCompare(rightAt) || a.localeCompare(b);
-    }));
+    expect(pages).toEqual(expectedPageIds);
+    const limitTwoPages: string[] = [];
+    cursor = null;
+    do {
+      const query = `from=${encodeURIComponent(DAY_FROM)}&to=${encodeURIComponent(DAY_TO)}&timezone=UTC&limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+      const page = await getCalendar(OWNER_WORKSPACE, query);
+      expect(page.response.status).toBe(200);
+      const returned = page.body.data.items as Array<{ placementId: string; scheduledAt: string }>;
+      limitTwoPages.push(...returned.map((item) => item.placementId));
+      if (page.body.data.nextCursor) {
+        const decoded = JSON.parse(Buffer.from(page.body.data.nextCursor, "base64url").toString("utf8"));
+        expect(decoded).toMatchObject({ placementId: returned.at(-1)?.placementId, scheduledAt: returned.at(-1)?.scheduledAt });
+      }
+      cursor = page.body.data.nextCursor;
+      assertGroupBudget(pagingStart);
+    } while (cursor);
+    expect(limitTwoPages).toEqual(expectedPageIds);
     await assertNoWriteAgainst(pagingBeforeRead);
 
     const validationStart = startGroup();
@@ -831,15 +1210,32 @@ describe("native Publishing current-snapshot calendar GET", () => {
     assertGroupBudget(validationStart);
 
     const rangeStart = startGroup();
-    const extremeIds = ["40000000-0000-4000-8000-000000000031", "40000000-0000-4000-8000-000000000032"];
+    const extremeIds = ["40000000-0000-4000-8000-000000000031", "40000000-0000-4000-8000-000000000032", "40000000-0000-4000-8000-000000000033", "40000000-0000-4000-8000-000000000034"];
     await seedPlacement({ id: extremeIds[0]!, snapshots: [{ revision: 1, at: "0001-01-01T00:00:00.000001Z" }] });
-    await seedPlacement({ id: extremeIds[1]!, snapshots: [{ revision: 1, at: "9999-12-31T12:00:00.000001Z" }] });
+    await seedPlacement({ id: extremeIds[1]!, snapshots: [{ revision: 1, at: "0001-01-01T00:00:00.000002Z" }] });
+    await seedPlacement({ id: extremeIds[2]!, snapshots: [{ revision: 1, at: "9999-12-31T12:00:00.000001Z" }] });
+    await seedPlacement({ id: extremeIds[3]!, snapshots: [{ revision: 1, at: "9999-12-31T12:00:00.000002Z" }] });
     const rangeBeforeRead = await readIdentityAndDomainSnapshot();
     for (const [from, to] of [["0001-01-01T00:00:00.000000Z", "0001-01-01T00:00:00.000002Z"], ["9999-12-31T12:00:00.000000Z", "9999-12-31T12:00:00.000002Z"]]) {
       const edge = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&timezone=UTC`);
       expect(edge.response.status).toBe(200);
       expect(edge.body.data.items.map((item: any) => item.scheduledAt)).toContain(from.replace("000000Z", "000001Z"));
     }
+    for (const [from, to, firstId, secondId, expectedTime] of [
+      ["0001-01-01T00:00:00.000000Z", "0001-01-01T00:00:00.000003Z", extremeIds[0]!, extremeIds[1]!, "0001-01-01T00:00:00.000001Z"],
+      ["9999-12-31T12:00:00.000000Z", "9999-12-31T12:00:00.000003Z", extremeIds[2]!, extremeIds[3]!, "9999-12-31T12:00:00.000001Z"],
+    ]) {
+      const first = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&timezone=UTC&limit=1`);
+      expect(first.response.status).toBe(200);
+      expect(first.body.data.items[0]).toMatchObject({ placementId: firstId, scheduledAt: expectedTime });
+      expect(first.body.data.nextCursor).toBeTruthy();
+      const second = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&timezone=UTC&limit=1&cursor=${encodeURIComponent(first.body.data.nextCursor)}`);
+      expect(second.response.status).toBe(200);
+      expect(second.body.data.items[0]).toMatchObject({ placementId: secondId, scheduledAt: expectedTime.replace("000001Z", "000002Z") });
+      expect(second.body.data.nextCursor).toBeNull();
+    }
+    const year9999Local10000 = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent("9999-12-31T11:59:59.000000Z")}&to=${encodeURIComponent("9999-12-31T12:00:01.000000Z")}&timezone=Pacific/Kiritimati`);
+    expect(year9999Local10000.body.data.items.find((item: any) => item.placementId === extremeIds[2])).toMatchObject({ scheduledAt: "9999-12-31T12:00:00.000001Z", displayDate: "10000-01-01", displayTime: "02:00:00.000001", displayOffset: "+14:00" });
     await expectValidation(`from=${encodeURIComponent("0000-12-31T23:59:59.000000Z")}&to=${encodeURIComponent("0001-01-01T00:00:01.000000Z")}&timezone=UTC`);
     await expectValidation(`from=${encodeURIComponent("+010000-01-01T00:00:00Z")}&to=${encodeURIComponent("+010000-01-01T00:00:01Z")}&timezone=UTC`);
     await assertNoWriteAgainst(rangeBeforeRead);
@@ -862,15 +1258,26 @@ describe("native Publishing current-snapshot calendar GET", () => {
     const foldQuery = `from=${encodeURIComponent("2026-04-04T13:00:00Z")}&to=${encodeURIComponent("2026-04-05T14:00:00Z")}&timezone=Australia/Sydney`;
     const fold = await getCalendar(OWNER_WORKSPACE, foldQuery);
     expect(fold.response.status).toBe(200);
+    expect(fold.body.data.coverage).toEqual({ dateBasis: "current_snapshot_scheduled_at", plannedDrafts: "unavailable" });
     expect(fold.body.data.items.filter((item: any) => dstIds.slice(0, 2).includes(item.placementId)).map((item: any) => [item.displayTime, item.displayOffset])).toEqual([["02:30:00.000001", "+11:00"], ["02:30:00.000001", "+10:00"]]);
-    const sameRangeUtc = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent("2026-04-04T13:00:00Z")}&to=${encodeURIComponent("2026-04-05T14:00:00Z")}&timezone=UTC`);
+    expect(fold.body.data.items.find((item: any) => item.placementId === dstIds[0])).toMatchObject({ scheduledAt: dstRows[0]![0], sourceTimeZone: "Australia/Sydney", chosenOffset: "+11:00" });
+    expect(fold.body.data.items.find((item: any) => item.placementId === dstIds[1])).toMatchObject({ scheduledAt: dstRows[1]![0], sourceTimeZone: "Australia/Sydney", chosenOffset: "+10:00" });
+    const sameRangeQuery = `from=${encodeURIComponent("2026-04-04T13:00:00Z")}&to=${encodeURIComponent("2026-04-05T14:00:00Z")}&timezone=UTC`;
+    const sameRangeUtc = await getCalendar(OWNER_WORKSPACE, sameRangeQuery);
     expect(sameRangeUtc.body.data.items.map((item: any) => [item.placementId, item.scheduledAt])).toEqual(fold.body.data.items.map((item: any) => [item.placementId, item.scheduledAt]));
+    const sydneySession = await getWithSessionTimeZone("Australia/Sydney", OWNER_WORKSPACE, sameRangeQuery);
+    expect(sydneySession.sessionTimeZone).toBe("Australia/Sydney");
+    expect(sydneySession.response.status).toBe(200);
+    expect(sydneySession.body.data.items).toEqual(sameRangeUtc.body.data.items);
     const sydneySpring = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent("2026-10-03T14:00:00Z")}&to=${encodeURIComponent("2026-10-04T13:00:00Z")}&timezone=Australia/Sydney`);
     expect(sydneySpring.body.data.items.filter((item: any) => dstIds.slice(2, 4).includes(item.placementId)).map((item: any) => item.scheduledAt)).toEqual(dstRows.slice(2, 4).map(([at]) => at));
     const lordHowe = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent("2026-10-03T14:00:00Z")}&to=${encodeURIComponent("2026-10-04T13:00:00Z")}&timezone=Australia/Lord_Howe`);
     expect(lordHowe.body.data.items.filter((item: any) => dstIds.slice(2, 4).includes(item.placementId)).map((item: any) => [item.displayTime, item.displayOffset])).toEqual([["01:30:00.000001", "+10:30"], ["02:30:00.000001", "+11:00"]]);
+    expect(lordHowe.body.data.items.find((item: any) => item.placementId === dstIds[2])).toMatchObject({ scheduledAt: dstRows[2]![0], sourceTimeZone: "Australia/Lord_Howe", chosenOffset: "+10:30" });
+    expect(lordHowe.body.data.items.find((item: any) => item.placementId === dstIds[3])).toMatchObject({ scheduledAt: dstRows[3]![0], sourceTimeZone: "Australia/Lord_Howe", chosenOffset: "+11:00" });
     const rollover = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent("2026-12-31T00:00:00Z")}&to=${encodeURIComponent("2027-01-01T00:00:00Z")}&timezone=Pacific/Kiritimati`);
     expect(rollover.body.data.items.find((item: any) => item.placementId === dstIds[4])).toMatchObject({ displayDate: "2027-01-01", displayTime: "13:30:00.000001", displayOffset: "+14:00" });
+    expect(rollover.body.data.items.find((item: any) => item.placementId === dstIds[4])).toMatchObject({ scheduledAt: dstRows[4]![0], sourceTimeZone: "Pacific/Kiritimati", chosenOffset: "+14:00" });
     await assertNoWriteAgainst(dstBeforeRead);
     assertGroupBudget(dstStart);
 
@@ -883,13 +1290,25 @@ describe("native Publishing current-snapshot calendar GET", () => {
     const historicalOnlyId = "40000000-0000-4000-8000-000000000053";
     const unsnapshottedDraftId = "40000000-0000-4000-8000-000000000054";
     const preservedStateId = "40000000-0000-4000-8000-000000000055";
+    const historicalInsideCurrentOutsideId = "40000000-0000-4000-8000-000000000056";
+    const historicalOutsideCurrentInsideId = "40000000-0000-4000-8000-000000000057";
     await seedPlacement({ id: historicalOnlyId, currentRevision: 2, snapshots: [{ revision: 1, at: "2026-10-01T10:30:00.000001Z" }] });
     await seedPlacement({ id: unsnapshottedDraftId, state: "draft", snapshots: [] });
     await seedPlacement({ id: preservedStateId, state: "blocked", reason: "credentials_missing", snapshots: [{ revision: 1, at: "2026-10-01T11:00:00.000001Z" }] });
+    await seedPlacement({ id: historicalInsideCurrentOutsideId, currentRevision: 2, snapshots: [
+      { revision: 1, at: "2026-10-01T13:00:00.000001Z" },
+      { revision: 2, at: DAY_TO },
+    ] });
+    await seedPlacement({ id: historicalOutsideCurrentInsideId, currentRevision: 2, snapshots: [
+      { revision: 1, at: "2026-09-30T23:59:59.999999Z" },
+      { revision: 2, at: "2026-10-01T13:00:00.000002Z" },
+    ] });
     const revisionTwoBeforeRead = await readIdentityAndDomainSnapshot();
     const current = await getCalendar();
     expect(current.body.data.items.filter((item: any) => item.placementId === revisionId).map((item: any) => item.scheduledAt)).toEqual(["2026-10-01T09:00:00.000001Z"]);
     expect(current.body.data.items.some((item: any) => [historicalOnlyId, unsnapshottedDraftId].includes(item.placementId))).toBe(false);
+    expect(current.body.data.items.some((item: any) => item.placementId === historicalInsideCurrentOutsideId)).toBe(false);
+    expect(current.body.data.items.filter((item: any) => item.placementId === historicalOutsideCurrentInsideId).map((item: any) => item.scheduledAt)).toEqual(["2026-10-01T13:00:00.000002Z"]);
     expect(current.body.data.items.find((item: any) => item.placementId === preservedStateId)).toMatchObject({ state: "blocked", reason: "credentials_missing" });
     await assertNoWriteAgainst(revisionTwoBeforeRead);
     await client!.unsafe("UPDATE publishing_placements SET current_revision=1 WHERE id=$1", [revisionId]);
@@ -910,7 +1329,7 @@ describe("native Publishing current-snapshot calendar GET", () => {
     actorSession(null);
     const unauthenticated = await getCalendar();
     expect(unauthenticated.response.status).toBe(401);
-    actorSession(CLERK_OWNER);
+    actorSession(CLERK_TENANT_B);
     const tenantBRequest = await getCalendar(TENANT_B_WORKSPACE);
     expect(tenantBRequest.body.data.items.map((item: any) => item.placementId)).toEqual(["40000000-0000-4000-8000-000000000052"]);
     const missingWorkspace = await getCalendar("00000000-0000-4000-8000-000000000099");
@@ -931,16 +1350,22 @@ describe("native Publishing current-snapshot calendar GET", () => {
 
     const revocationStart = startGroup();
     actorSession(CLERK_OWNER);
-    const ownerActor = await app!.requireActor();
+    const ownerActor = await registerOriginalTask("actual owner actor lookup", app!.requireActor());
     expect(ownerActor.userId).toBe(OWNER_ID);
     const firstPage = await getCalendar(OWNER_WORKSPACE, `from=${encodeURIComponent(DAY_FROM)}&to=${encodeURIComponent(DAY_TO)}&timezone=UTC&limit=1`);
     expect(firstPage.response.status).toBe(200);
     const priorCursor = scopeCursor(firstPage.body.data.items[0].placementId, firstPage.body.data.items[0].scheduledAt);
     const preRemovalSnapshot = await readIdentityAndDomainSnapshot();
-    const blocker = postgres(sqlUrl!, { max: 1, prepare: false, fetch_types: false, connect_timeout: CONNECT_TIMEOUT_SECONDS, idle_timeout: 10, connection: { statement_timeout: STATEMENT_TIMEOUT_MS, lock_timeout: LOCK_TIMEOUT_MS, timezone: "UTC" } });
-    cleanups.push(async () => { setCleanupDeadline(); assertCleanupBudget(); await blocker.end({ timeout: Math.max(0.001, (cleanupDeadline - performance.now()) / 1000) }); assertCleanupBudget(); });
+    const blocker = createTrackedClient(sqlUrl!, "membership-blocker", "UTC");
+    blockerApplicationName = applicationName("membership-blocker");
     assertWorkBudget();
     await blocker.unsafe("BEGIN");
+    blockerTransactionOpen = true;
+    blockerRollback = async () => {
+      if (!blockerTransactionOpen) return;
+      await blocker.unsafe("ROLLBACK");
+      blockerTransactionOpen = false;
+    };
     assertWorkBudget();
     const blockerPidRows = await blocker.unsafe<{ pid: number }[]>("SELECT pg_backend_pid() AS pid");
     const blockerPid = blockerPidRows[0]?.pid;
@@ -948,36 +1373,42 @@ describe("native Publishing current-snapshot calendar GET", () => {
     assertWorkBudget();
     await blocker.unsafe("SELECT id FROM identity_memberships WHERE workspace_id=$1 AND user_id=$2 FOR UPDATE", [OWNER_WORKSPACE, MEMBER_ID]);
     const blockerIdentity = await backendIdentity(blockerPid);
+    if (blockerIdentity.applicationName !== blockerApplicationName || !/FOR UPDATE/i.test(blockerIdentity.query)) throw new Error("Membership lock holder identity did not match the owned blocker session.");
     actorSession(CLERK_MEMBER);
     let removalSettled = false;
     let removalValue: { removed: boolean } | undefined;
     let removalError: unknown;
-    const removalPromise = app!.removeMemberWithDb(appDb, ownerActor, OWNER_WORKSPACE, MEMBER_ID)
+    const removalPromise = registerOriginalTask("actual identity member removal", app!.removeMemberWithDb(appDb, ownerActor, OWNER_WORKSPACE, MEMBER_ID))
       .then((value) => { removalValue = value; removalSettled = true; return value; })
       .catch((error: unknown) => { removalError = error; removalSettled = true; throw error; });
     void removalPromise.catch(() => undefined);
-    const observedRemovalBlock = await waitForObservedBlocker({ queryFragment: "identity_memberships", blockerPid, start: revocationStart });
+    const removerApplicationName = applicationName("main");
+    const observedRemovalBlock = await waitForObservedBlocker({ queryFragment: "identity_memberships", blockerPid, expectedApplicationName: removerApplicationName, start: revocationStart });
     expect(observedRemovalBlock.query).toMatch(/^\s*delete\s+from\s+"?identity_memberships"?/i);
     const removerIdentity = await backendIdentity(observedRemovalBlock.pid);
-    expect(removerIdentity.backendStart).toBe(observedRemovalBlock.backendStart);
+    assertSameBackendIdentity(observedRemovalBlock, removerIdentity, "member-removal waiter");
     actorSession(CLERK_MEMBER);
     const calendarSelectsBeforeWait = calendarSelectCount;
     let memberGetSettled = false;
     let memberResponse: Response | undefined;
     let memberGetError: unknown;
-    const memberGetPromise = app!.GET(makeRequest(OWNER_WORKSPACE, `from=${encodeURIComponent(DAY_FROM)}&to=${encodeURIComponent(DAY_TO)}&timezone=UTC&limit=1&cursor=${encodeURIComponent(priorCursor)}`))
+    const memberGetPromise = registerOriginalTask("actual member calendar GET", app!.GET(makeRequest(OWNER_WORKSPACE, `from=${encodeURIComponent(DAY_FROM)}&to=${encodeURIComponent(DAY_TO)}&timezone=UTC&limit=1&cursor=${encodeURIComponent(priorCursor)}`)))
       .then((response) => { memberResponse = response; memberGetSettled = true; return response; })
       .catch((error: unknown) => { memberGetError = error; memberGetSettled = true; throw error; });
     void memberGetPromise.catch(() => undefined);
     let getBlockObserved = false;
     try {
-      const observedWorkspaceBlock = await waitForObservedBlocker({ queryFragment: "identity_workspaces", blockerPid: observedRemovalBlock.pid, start: revocationStart });
+      const observedWorkspaceBlock = await waitForObservedBlocker({ queryFragment: "identity_workspaces", blockerPid: blockerPid, expectedApplicationName: removerApplicationName, start: revocationStart });
       getBlockObserved = true;
       expect(observedWorkspaceBlock.pid).not.toBe(observedRemovalBlock.pid);
-      expect((await backendIdentity(observedWorkspaceBlock.pid)).backendStart).toBe(observedWorkspaceBlock.backendStart);
+      const liveGetWaiter = await backendIdentity(observedWorkspaceBlock.pid);
+      assertSameBackendIdentity(observedWorkspaceBlock, liveGetWaiter, "member calendar GET waiter");
+      const liveRemovalWaiter = await backendIdentity(observedRemovalBlock.pid);
+      assertSameBackendIdentity(observedRemovalBlock, liveRemovalWaiter, "member-removal waiter during GET wait");
+      assertSameBackendIdentity(blockerIdentity, await backendIdentity(blockerPid), "membership blocker during lock race");
       expect(calendarSelectCount).toBe(calendarSelectsBeforeWait);
     } finally {
-      await blocker.unsafe("ROLLBACK");
+      await blockerRollback();
     }
     expect(getBlockObserved).toBe(true);
     await removalPromise;
@@ -1002,7 +1433,12 @@ describe("native Publishing current-snapshot calendar GET", () => {
     actorSession(CLERK_OWNER);
     expect((await getCalendar()).response.status).toBe(200);
     await assertNoWriteAgainst(postRemovalSnapshot);
-    expect(await backendIdentity(blockerPid)).toEqual(blockerIdentity);
+    const releasedBlocker = await backendIdentity(blockerPid);
+    expect(releasedBlocker).toMatchObject({
+      pid: blockerIdentity.pid, databaseOid: blockerIdentity.databaseOid, database: blockerIdentity.database,
+      role: blockerIdentity.role, applicationName: blockerIdentity.applicationName, backendStart: blockerIdentity.backendStart,
+    });
+    expect(releasedBlocker.query).toMatch(/ROLLBACK/i);
     assertGroupBudget(revocationStart);
     expect(fetchCount).toBe(0);
     expect(connectCount).toBeGreaterThan(0);
@@ -1015,22 +1451,58 @@ describe("portable publishing calendar native authority controls", () => {
   it("rejects partial native authority and malformed host-only opt-in before I/O", () => {
     expect(() => authorityFromEnvironment({ [NATIVE_DATABASE_ENV]: TARGET_URL })).toThrow(/partial/);
     expect(() => authorityFromEnvironment({ [NATIVE_AUTHORITY_ENV]: "{}" })).toThrow(/partial/);
-    expect(() => workloadMode()).not.toThrow();
+    expect(workloadMode({}).mode).toBe("skip");
     expect(() => authorityFromEnvironment({ [NATIVE_DATABASE_ENV]: "postgres://localhost/anything", [NATIVE_AUTHORITY_ENV]: "{}" })).toThrow(/literal target/);
   });
 
-  it("accepts only postgres-js's pinned positional TCP overload and rebuilds the target tuple", () => {
-    expect(connectTargetArgs([55432, "127.0.0.1"])).toEqual([55432, "127.0.0.1"]);
-    for (const args of [[5432, "127.0.0.1"], [55432, "localhost"], [55432, "127.0.0.1", () => undefined], ["127.0.0.1"], [{ port: 55432, host: "127.0.0.1" }]]) {
-      expect(() => connectTargetArgs(args)).toThrow(/unsupported socket route/);
-    }
+  it("round-trips a complete strict native grant and resolves the actual module root", () => {
+    const expectedRoot = resolve(process.cwd(), "../..");
+    expect(REPO_ROOT).toBe(expectedRoot);
+    expect(moduleRootFromFile(fileURLToPath(import.meta.url))).toBe(expectedRoot);
+    const tempRoot = resolve(tmpdir(), "calendar-module-root-control");
+    const nestedModule = join(tempRoot, "apps/web/src/modules/publishing/infrastructure/fixture.test.ts");
+    expect(moduleRootFromFile(nestedModule)).toBe(tempRoot);
+
+    const grant = validAuthorityForControl();
+    const encoded = JSON.stringify(grant);
+    const parsed = authorityFromEnvironment({ [NATIVE_DATABASE_ENV]: TARGET_URL, [NATIVE_AUTHORITY_ENV]: encoded });
+    expect(parsed.mode).toBe("native");
+    if (parsed.mode !== "native") throw new Error("Complete grant unexpectedly skipped.");
+    expect(parsed.url).toBe(TARGET_URL);
+    expect(parsed.value).toEqual(grant);
+    expect(workloadMode({ [NATIVE_DATABASE_ENV]: TARGET_URL, [NATIVE_AUTHORITY_ENV]: encoded }).mode).toBe("native");
+  });
+
+  it("exercises the installed Socket guard's exact positional and own-data object overloads", () => {
+    const forwarded: unknown[][] = [];
+    let connectCalls = 0;
+    const guarded = socketConnectGuard(function (...args: unknown[]) { forwarded.push(args); return "forwarded"; }, () => { connectCalls += 1; });
+    const callback = () => undefined;
+    expect(Reflect.apply(guarded, {}, [55432, "127.0.0.1"])).toBe("forwarded");
+    expect(Reflect.apply(guarded, {}, [55432, "127.0.0.1", callback])).toBe("forwarded");
+    expect(forwarded[0]).toEqual([55432, "127.0.0.1"]);
+    expect(forwarded[1]).toEqual([55432, "127.0.0.1", callback]);
+    const originalOptions = { port: 55432, host: "127.0.0.1" };
+    Reflect.apply(guarded, {}, [originalOptions]);
+    Reflect.apply(guarded, {}, [{ host: "127.0.0.1", port: 55432 }, callback]);
+    expect(forwarded[2]?.[0]).toEqual({ port: 55432, host: "127.0.0.1" });
+    expect(forwarded[2]?.[0]).not.toBe(originalOptions);
+    expect(Object.isFrozen(forwarded[2]?.[0])).toBe(true);
+    expect(forwarded[3]?.[1]).toBe(callback);
+    expect(connectCalls).toBe(4);
+
     const inherited = Object.create({ host: "127.0.0.1" }) as Record<string, unknown>;
     inherited.port = 55432;
-    expect(() => ownDataRecord(inherited, ["host", "port"], "socket descriptor")).toThrow();
-    const getter = Object.defineProperty({}, "host", { enumerable: true, get: () => "127.0.0.1" });
-    expect(() => ownDataRecord(getter, ["host"], "socket descriptor")).toThrow();
-    expect(() => ownDataRecord({ port: 55432, host: "127.0.0.1", route: "other" }, ["host", "port"], "socket descriptor")).toThrow();
-    expect(() => ownDataRecord({ host: "127.0.0.1", port: 55432, [Symbol("route")]: true }, ["host", "port"], "socket descriptor")).toThrow();
+    const getter = Object.defineProperty({ port: 55432 }, "host", { enumerable: true, get: () => "127.0.0.1" });
+    const hidden = Object.defineProperty({ port: 55432, host: "127.0.0.1" }, "family", { enumerable: false, value: 4 });
+    const symbol = { port: 55432, host: "127.0.0.1", [Symbol("route")]: true };
+    const adversaries: unknown[][] = [
+      [5432, "127.0.0.1"], [55432, "localhost"], [55432, "127.0.0.1", 9], [55432, "127.0.0.1", callback, "extra"],
+      ["127.0.0.1"], [{ port: 55432, host: "127.0.0.1", localAddress: "127.0.0.1" }], [inherited], [getter], [hidden], [symbol],
+      [Object.assign(Object.create(null), { port: 55432, host: "127.0.0.1" }), callback, "extra"],
+    ];
+    for (const args of adversaries) expect(() => Reflect.apply(guarded, {}, args)).toThrow(/[Ss]ocket/);
+    expect(connectCalls).toBe(4);
   });
 
   it("keeps the optional installed-tree benchmark explicit and offline-only", () => {
@@ -1061,5 +1533,3 @@ describe("portable publishing calendar native authority controls", () => {
     expect(digest).toMatch(/^[0-9a-f]{64}$/);
   }, 120_000);
 });
-
-void cleanups;
