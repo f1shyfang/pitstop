@@ -109,6 +109,33 @@ function scriptTextFromBody(body: unknown): string {
   return typeof text === "string" ? text : "";
 }
 
+export function synchronizeStudioScriptDraft(
+  current: { variantId: string | null; dirty: boolean },
+  selectedVariant:
+    | { id: string; script?: { body: unknown } | null }
+    | undefined,
+): {
+  draft: { variantId: string | null; dirty: boolean };
+  scriptText?: string;
+  variantChanged: boolean;
+} {
+  const variantId = selectedVariant?.id ?? null;
+  const variantChanged = current.variantId !== variantId;
+  if (variantChanged) {
+    return {
+      draft: { variantId, dirty: false },
+      scriptText: scriptTextFromBody(selectedVariant?.script?.body),
+      variantChanged: true,
+    };
+  }
+  if (current.dirty) return { draft: current, variantChanged: false };
+  return {
+    draft: current,
+    scriptText: scriptTextFromBody(selectedVariant?.script?.body),
+    variantChanged: false,
+  };
+}
+
 export function Studio({
   path,
   notify,
@@ -320,6 +347,7 @@ function StudioWorkspace({
       )}
       {selected && (
         <PostDetail
+          key={selected.id}
           post={selected}
           onClose={() => setSelected(null)}
           api={api}
@@ -866,6 +894,11 @@ function PostDetail({
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [error, setError] = useState("");
   const [jobError, setJobError] = useState("");
+  const scriptDraft = useRef<{ variantId: string | null; dirty: boolean }>({
+    variantId: null,
+    dirty: false,
+  });
+  const expectedCreativeVersion = useRef<number | null>(null);
   const selectedVariant = variants.find(
     (variant) => variant.id === selectedVariantId,
   );
@@ -887,6 +920,9 @@ function PostDetail({
         ? variantResponse.variants
         : [];
       setCreative(detail.creative);
+      if (expectedCreativeVersion.current === null) {
+        expectedCreativeVersion.current = detail.creative.version;
+      }
       setVariants(nextVariants);
       setSelectedVariantId((current) =>
         nextVariants.some((variant) => variant.id === current)
@@ -905,7 +941,13 @@ function PostDetail({
   }, [loadDetails]);
 
   useEffect(() => {
-    setScript(scriptTextFromBody(selectedVariant?.script?.body));
+    const nextDraft = synchronizeStudioScriptDraft(
+      scriptDraft.current,
+      selectedVariant,
+    );
+    scriptDraft.current = nextDraft.draft;
+    if (nextDraft.variantChanged) setEditingScript(false);
+    if (nextDraft.scriptText !== undefined) setScript(nextDraft.scriptText);
     setCaption(selectedVariant?.annotation?.caption ?? "");
     setFeedback(selectedVariant?.annotation?.feedback ?? "");
     setJob(null);
@@ -966,12 +1008,16 @@ function PostDetail({
         {
           method: "POST",
           body: JSON.stringify({
-            expectedCreativeVersion: creative.version,
+            expectedCreativeVersion:
+              expectedCreativeVersion.current ?? creative.version,
             body: script.trim(),
             language: selectedVariant?.script?.language ?? "en",
           }),
         },
       );
+      expectedCreativeVersion.current =
+        (expectedCreativeVersion.current ?? creative.version) + 1;
+      scriptDraft.current.dirty = false;
       notify("Script revision saved to this workspace.");
       setEditingScript(false);
       await loadDetails();
@@ -1174,7 +1220,10 @@ function PostDetail({
                   rows={5}
                   maxLength={10_000}
                   value={script}
-                  onChange={(event) => setScript(event.target.value)}
+                  onChange={(event) => {
+                    scriptDraft.current.dirty = true;
+                    setScript(event.target.value);
+                  }}
                   placeholder="Write a new script. This creates a new draft revision and keeps the prior one."
                 />
               </label>
