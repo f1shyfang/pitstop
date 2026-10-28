@@ -2895,6 +2895,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const { serviceCapabilityForCli, withServiceWorkspaceMutation } =
         await import("@/lib/jobs/service");
         let pauseWriterCommit = false;
+        let signalWriterTransactionStarted: (() => void) | undefined;
         let signalWriterStaged: (() => void) | undefined;
         let writerCommitGate: Promise<void> | undefined;
         let stagedWriterPid = 0;
@@ -2918,6 +2919,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 stagedWriterBackendStart = String(
                   identities[0]?.backend_start ?? "",
                 );
+                signalWriterTransactionStarted?.();
                 const result = await run(tx as never);
                 if (pauseWriterCommit) {
                   await inspectWriterBeforeCommit?.(tx);
@@ -3950,10 +3952,15 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               releaseClaimCommit = resolve;
             });
             barrierReleases.add(releaseClaimCommit);
+            let signalClaimTransactionStarted!: () => void;
+            const claimTransactionStarted = new Promise<void>((resolve) => {
+              signalClaimTransactionStarted = resolve;
+            });
             stagedWriterPid = 0;
             stagedWriterBackendStart = "";
             let claimObserved = false;
             pauseWriterCommit = true;
+            signalWriterTransactionStarted = signalClaimTransactionStarted;
             signalWriterStaged = undefined;
             writerCommitGate = claimCommitGate;
             inspectWriterBeforeCommit = async (tx) => {
@@ -3979,9 +3986,9 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               );
             ownedTasks.push(claimPromise);
             await awaitSignalOrTaskFailure(
-              claimReady,
+              claimTransactionStarted,
               claimPromise,
-              "R2 claim business mutation before commit",
+              "R2 actual claim transaction readiness",
             );
             await observeExactLockWait({
               workerPid: stagedWriterPid,
@@ -4021,6 +4028,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               expect(await snapshotRaceCandidate(candidate, outboxId)).toEqual(
                 beforeB,
               );
+              await awaitSignalOrTaskFailure(
+                claimReady,
+                claimPromise,
+                "R2 claim business mutation before commit",
+              );
               expect(claimObserved).toBe(true);
               releaseClaimCommit();
               const claimedResult = await awaitWork(
@@ -4052,6 +4064,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               pauseWriterCommit = false;
               writerCommitGate = undefined;
               inspectWriterBeforeCommit = undefined;
+              signalWriterTransactionStarted = undefined;
               signalWriterStaged = undefined;
               barrierReleases.delete(releaseUnit);
               barrierReleases.delete(releaseClaimCommit);
@@ -4159,10 +4172,15 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               releaseWriterCommit = resolve;
             });
             barrierReleases.add(releaseWriterCommit);
+            let signalTransactionStarted!: () => void;
+            const writerTransactionStarted = new Promise<void>((resolve) => {
+              signalTransactionStarted = resolve;
+            });
             pauseWriterCommit = true;
             pauseR3WriterCommit = true;
             writerCommitGate = writerGate;
             signalWriterStaged = signalWriterCommit;
+            signalWriterTransactionStarted = signalTransactionStarted;
             inspectWriterBeforeCommit = (tx) =>
               assertSupplierBranchInsideTransaction(tx, candidate, profile);
             const writer = recordClaimedSupplierOutcome(
@@ -4176,14 +4194,11 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             );
             ownedTasks.push(writer);
             try {
-              const writerSignal = await Promise.race([
-                writerReady.then(() => "staged" as const),
-                writer.then((result) => {
-                  if ("error" in result) throw result.error;
-                  throw new Error("R3 writer committed before its gated stage");
-                }),
-              ]);
-              expect(writerSignal).toBe("staged");
+              await awaitSignalOrTaskFailure(
+                writerTransactionStarted,
+                writer,
+                "R3 result-writer transaction readiness",
+              );
               await observeExactLockWait({
                 workerPid: stagedWriterPid,
                 workerStart: stagedWriterBackendStart,
@@ -4247,6 +4262,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 writerCommitGate = undefined;
                 inspectWriterBeforeCommit = undefined;
                 signalWriterStaged = undefined;
+                signalWriterTransactionStarted = undefined;
               }
               await awaitWork(holder, "R3 operation-lock holder settlement");
             }
@@ -5360,16 +5376,18 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (error: unknown) => ({ error }),
           );
         let c1bVerifierPid: number | undefined;
+        let c1bVerifierBlockers: number[] = [];
           const c1bVerifierDeadline = workPollDeadline(3_000);
           while (performance.now() < c1bVerifierDeadline) {
-          const [activity] = await observerDb<{ pid: number }[]>`
-            select pid from pg_stat_activity where application_name=${appName}
+          const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
+            select pid,pg_blocking_pids(pid) as blockers from pg_stat_activity where application_name=${appName}
               and wait_event_type='Lock' and query ilike '%provisioning_units%'
             order by query_start desc limit 1
           `;
           if (activity) {
             await assertRegisteredSession(activity.pid);
             c1bVerifierPid = activity.pid;
+            c1bVerifierBlockers = activity.blockers;
             break;
           }
           await new Promise((resolve) => setTimeout(resolve, 10));
@@ -5396,7 +5414,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             if (activity) await assertRegisteredSession(activity.pid);
             if (activity?.blockers.includes(c1bVerifierPid ?? -1)) {
               await assertRegisteredSession(c1bVerifierPid ?? -1);
-              expect(activity.blockers).toContain(c1bUnitHolderPid);
+              expect(c1bVerifierBlockers).toContain(c1bUnitHolderPid);
               await assertRegisteredSession(c1bUnitHolderPid);
               c1bPaymentWait = true;
               break;
@@ -5929,7 +5947,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
                 if (activity) await assertRegisteredSession(activity.pid);
                 if (
                   activity?.blockers.includes(verifierUnitWaiter?.pid ?? -1) &&
-                  activity.blockers.includes(verifierUnitHolderPid)
+                  verifierUnitWaiter?.blockers.includes(verifierUnitHolderPid)
                 ) {
                 await assertRegisteredSession(verifierUnitWaiter?.pid ?? -1);
                 await assertRegisteredSession(verifierUnitHolderPid);
@@ -6120,16 +6138,18 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (error: unknown) => ({ error }),
           );
         let refundVerifierPid: number | undefined;
+        let refundVerifierBlockers: number[] = [];
           const refundVerifierDeadline = workPollDeadline(3_000);
           while (performance.now() < refundVerifierDeadline) {
-          const [activity] = await observerDb<{ pid: number }[]>`
-            select pid from pg_stat_activity where application_name=${appName}
+          const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
+            select pid,pg_blocking_pids(pid) as blockers from pg_stat_activity where application_name=${appName}
               and wait_event_type='Lock' and query ilike '%provisioning_units%'
             order by query_start desc limit 1
           `;
           if (activity) {
             await assertRegisteredSession(activity.pid);
             refundVerifierPid = activity.pid;
+            refundVerifierBlockers = activity.blockers;
             break;
           }
           await new Promise((resolve) => setTimeout(resolve, 10));
@@ -6161,7 +6181,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             if (activity) await assertRegisteredSession(activity.pid);
             if (
               activity?.blockers.includes(refundVerifierPid ?? -1) &&
-              activity.blockers.includes(refundVerifierUnitPid)
+              refundVerifierBlockers.includes(refundVerifierUnitPid)
             ) {
               await assertRegisteredSession(refundVerifierPid ?? -1);
               await assertRegisteredSession(refundVerifierUnitPid);
@@ -6531,16 +6551,18 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             (error: unknown) => ({ error }),
           );
         let cancelBVerifierPid: number | undefined;
+        let cancelBVerifierBlockers: number[] = [];
           const cancelBVerifierDeadline = workPollDeadline(3_000);
           while (performance.now() < cancelBVerifierDeadline) {
-          const [activity] = await observerDb<{ pid: number }[]>`
-            select pid from pg_stat_activity where application_name=${appName}
+          const [activity] = await observerDb<{ pid: number; blockers: number[] }[]>`
+            select pid,pg_blocking_pids(pid) as blockers from pg_stat_activity where application_name=${appName}
               and wait_event_type='Lock' and query ilike '%provisioning_orders%'
             order by query_start desc limit 1
           `;
           if (activity) {
             await assertRegisteredSession(activity.pid);
             cancelBVerifierPid = activity.pid;
+            cancelBVerifierBlockers = activity.blockers;
             break;
           }
           await new Promise((resolve) => setTimeout(resolve, 10));
@@ -6569,7 +6591,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             if (activity) await assertRegisteredSession(activity.pid);
             if (
               activity?.blockers.includes(cancelBVerifierPid ?? -1) &&
-              activity.blockers.includes(cancelOrderHolderPid)
+              cancelBVerifierBlockers.includes(cancelOrderHolderPid)
             ) {
               await assertRegisteredSession(cancelBVerifierPid ?? -1);
               await assertRegisteredSession(cancelOrderHolderPid);
