@@ -657,6 +657,38 @@ async function verifyNativeSourcePinManifest(): Promise<{
   };
 }
 
+function hasOnlyOwnDataProperties(
+  value: object,
+  allowed: readonly string[],
+): boolean {
+  if (Object.getPrototypeOf(value) !== Object.prototype) return false;
+  const ownKeys = Reflect.ownKeys(value);
+  if (ownKeys.some((key) => typeof key !== "string" || !allowed.includes(key)))
+    return false;
+  return ownKeys.every((key) => {
+    if (typeof key !== "string") return false;
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return descriptor !== undefined && descriptor.enumerable && "value" in descriptor;
+  });
+}
+
+function isApprovedNativeSocketConnectArguments(args: readonly unknown[]): boolean {
+  if (args.length === 1 && args[0] !== null && typeof args[0] === "object") {
+    const options = args[0];
+    if (!hasOnlyOwnDataProperties(options, ["host", "port"])) return false;
+    const host = Object.getOwnPropertyDescriptor(options, "host")?.value;
+    const port = Object.getOwnPropertyDescriptor(options, "port")?.value;
+    return host === "127.0.0.1" && port === 55432;
+  }
+  if (args.length < 2 || args.length > 3) return false;
+  const [port, host, callback] = args;
+  return (
+    port === 55432 &&
+    host === "127.0.0.1" &&
+    (args.length === 2 || typeof callback === "function")
+  );
+}
+
 function installNativeSocketAndFetchGuards(): () => void {
   const socketDescriptor = Object.getOwnPropertyDescriptor(
     Socket.prototype,
@@ -667,18 +699,7 @@ function installNativeSocketAndFetchGuards(): () => void {
   const originalConnect = socketDescriptor.value as (...args: unknown[]) => Socket;
   const originalFetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
   const guardedConnect = function (this: Socket, ...args: unknown[]) {
-    const first = args[0];
-    const options =
-      first !== null && typeof first === "object"
-        ? (first as { host?: unknown; port?: unknown; path?: unknown })
-        : null;
-    const host = options
-      ? options.host
-      : typeof args[1] === "string"
-        ? args[1]
-        : undefined;
-    const port = options ? options.port : first;
-    if (host !== "127.0.0.1" || port !== 55432 || options?.path)
+    if (!isApprovedNativeSocketConnectArguments(args))
       throw new Error("Native socket guard rejected a non-target connection.");
     return Reflect.apply(originalConnect, this, args) as Socket;
   };
@@ -865,6 +886,101 @@ describe("Planning native target guard controls", () => {
     ).toEqual(socketDescriptor);
     expect(Object.getOwnPropertyDescriptor(globalThis, "fetch")).toEqual(
       fetchDescriptor,
+    );
+  });
+
+  it("strictly validates the actual guarded connect overload before forwarding", () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      Socket.prototype,
+      "connect",
+    );
+    if (!originalDescriptor || typeof originalDescriptor.value !== "function")
+      throw new Error("Socket.connect descriptor is unavailable in the control.");
+    const originalCalls: unknown[][] = [];
+    const controlledOriginal = function (this: Socket, ...args: unknown[]) {
+      originalCalls.push(args);
+      return this;
+    };
+    const restoreOriginal = () =>
+      Object.defineProperty(Socket.prototype, "connect", originalDescriptor);
+    try {
+      Object.defineProperty(Socket.prototype, "connect", {
+        ...originalDescriptor,
+        value: controlledOriginal,
+      });
+      const restoreGuards = installNativeSocketAndFetchGuards();
+      try {
+        const guardedConnect = Socket.prototype.connect as (
+          this: Socket,
+          ...args: unknown[]
+        ) => Socket;
+        const fakeSocket = {} as Socket;
+        const options = { host: "127.0.0.1", port: 55432 };
+        expect(guardedConnect.call(fakeSocket, options)).toBe(fakeSocket);
+        const callback = () => undefined;
+        expect(
+          guardedConnect.call(fakeSocket, 55432, "127.0.0.1", callback),
+        ).toBe(fakeSocket);
+        expect(originalCalls).toEqual([[options], [55432, "127.0.0.1", callback]]);
+        expect(originalCalls[0]?.[0]).toBe(options);
+
+        let getterReads = 0;
+        const getterOptions = Object.defineProperties({}, {
+          host: {
+            get: () => {
+              getterReads += 1;
+              return "127.0.0.1";
+            },
+          },
+          port: { value: 55432, enumerable: true },
+        });
+        const hiddenEndpointOptions = Object.defineProperties({}, {
+          host: { value: "127.0.0.1" },
+          port: { value: 55432, enumerable: true },
+        });
+        const inheritedOptions = Object.create({ host: "127.0.0.1" }) as object;
+        Object.defineProperty(inheritedOptions, "port", {
+          value: 55432,
+          enumerable: true,
+        });
+        const hiddenRoutingOptions = { host: "127.0.0.1", port: 55432 };
+        Object.defineProperty(hiddenRoutingOptions, "path", {
+          value: "/tmp/other.sock",
+        });
+        const extraOptions = {
+          host: "127.0.0.1",
+          port: 55432,
+          lookup: () => undefined,
+        };
+        const symbolOptions = { host: "127.0.0.1", port: 55432 };
+        Object.defineProperty(symbolOptions, Symbol("route"), { value: "other" });
+        const nullPrototypeOptions = Object.assign(Object.create(null), {
+          host: "127.0.0.1",
+          port: 55432,
+        }) as object;
+        for (const invalid of [
+          getterOptions,
+          hiddenEndpointOptions,
+          inheritedOptions,
+          hiddenRoutingOptions,
+          extraOptions,
+          symbolOptions,
+          nullPrototypeOptions,
+        ]) {
+          expect(() => guardedConnect.call(fakeSocket, invalid)).toThrow(
+            "Native socket guard rejected a non-target connection.",
+          );
+        }
+        expect(getterReads).toBe(0);
+        expect(originalCalls).toHaveLength(2);
+      } finally {
+        restoreGuards();
+      }
+    } finally {
+      restoreOriginal();
+    }
+    expect(Object.getOwnPropertyDescriptor(Socket.prototype, "connect")).toEqual(
+      originalDescriptor,
     );
   });
 });
