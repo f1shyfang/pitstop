@@ -56,7 +56,7 @@ type StudioVariant = {
     id: string;
     revision: number;
     language: string;
-    body: string;
+    body: Record<string, unknown>;
   } | null;
   annotation: {
     revisionId: string;
@@ -101,6 +101,13 @@ type StudioMediaSet = {
   version: number;
   members: { mediaId: string; mediaVersion: number; position: number }[];
 };
+
+function scriptTextFromBody(body: unknown): string {
+  if (typeof body === "string") return body;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return "";
+  const text = (body as Record<string, unknown>).text;
+  return typeof text === "string" ? text : "";
+}
 
 export function Studio({
   path,
@@ -898,7 +905,7 @@ function PostDetail({
   }, [loadDetails]);
 
   useEffect(() => {
-    setScript(selectedVariant?.script?.body ?? "");
+    setScript(scriptTextFromBody(selectedVariant?.script?.body));
     setCaption(selectedVariant?.annotation?.caption ?? "");
     setFeedback(selectedVariant?.annotation?.feedback ?? "");
     setJob(null);
