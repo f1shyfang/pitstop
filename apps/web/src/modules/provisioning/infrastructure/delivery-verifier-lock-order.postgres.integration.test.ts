@@ -11,6 +11,7 @@ import postgres from "postgres";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AppDb, AppTx } from "@/lib/db";
+import { StripeAdapter } from "@/modules/billing/infrastructure/stripe-adapter";
 import type { verifyProvisioningDeliveryOnAppTx } from "@/modules/provisioning/adapters/billing-purchase-payment";
 import type { ProvisioningJob } from "@/modules/provisioning/application/runner";
 
@@ -351,6 +352,40 @@ function guardLazyResult<T>(
 }
 
 describe("billing delivery native authority guard", () => {
+  it("uses PaymentIntent IDs accepted by the real Stripe adapter", async () => {
+    const requests: string[] = [];
+    const adapter = new StripeAdapter(
+      {
+        secretKey: "sk_test_fixture_only",
+        webhookSecret: "whsec_fixture_only",
+        returnBaseUrl: "https://app.example.test",
+        priceIds: { starter_monthly: "price_approved_fixture" },
+      },
+      async (url) => {
+        requests.push(url);
+        return Response.json({
+          id: "pi_testfixture",
+          status: "requires_capture",
+        });
+      },
+    );
+
+    await expect(
+      adapter.retrievePaymentIntent("pi_testfixture"),
+    ).resolves.toMatchObject({
+      id: "pi_testfixture",
+      status: "requires_capture",
+    });
+    await expect(
+      adapter.retrievePaymentIntent("pi_test_fixture"),
+    ).rejects.toThrow("Invalid Stripe payment intent id");
+    await adapter.retrieveCheckout("cs_test_fixture");
+    expect(requests).toEqual([
+      "https://api.stripe.com/v1/payment_intents/pi_testfixture?expand[]=latest_charge&expand[]=latest_charge.refunds",
+      "https://api.stripe.com/v1/checkout/sessions/cs_test_fixture",
+    ]);
+  });
+
   it("resolves a required npm package that collides with a Node builtin", async () => {
     const tr46ManifestPath = fileURLToPath(
       new URL(
@@ -1877,7 +1912,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       const paymentId = paymentOperationId;
         const providerSuffix = paymentId.replaceAll("-", "");
       const sessionId = `cs_test_${providerSuffix}`;
-      const intentId = `pi_test_${providerSuffix}`;
+      const intentId = `pi_test${providerSuffix}`;
       const paymentIntentBySession = new Map([[sessionId, intentId]]);
       const paymentIdByIntent = new Map([[intentId, paymentId]]);
       const supplierEvidenceByPayment = new Map([[paymentId, eventId]]);
@@ -5525,7 +5560,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               amount_received: providerState === "succeeded" ? 1200 : 0,
               currency: "usd",
               latest_charge: {
-                id: "ch_delivery_verifier",
+                id: "ch_deliveryverifier",
                 amount: 1200,
                 amount_refunded: providerRefundedMinor,
                 currency: "usd",
@@ -5948,7 +5983,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             "",
           );
         const c1bProviderSession = `cs_test_${c1bProviderSuffix}`;
-        const c1bProviderIntent = `pi_test_${c1bProviderSuffix}`;
+        const c1bProviderIntent = `pi_test${c1bProviderSuffix}`;
         paymentIntentBySession.set(c1bProviderSession, c1bProviderIntent);
         paymentIdByIntent.set(c1bProviderIntent, c1bFirstCandidate.paymentId);
         supplierEvidenceByPayment.set(
@@ -6143,7 +6178,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           const successfulC1aSuffix =
             successfulC1aCandidate.paymentId.replaceAll("-", "");
         const successfulC1aSession = `cs_test_${successfulC1aSuffix}`;
-        const successfulC1aIntent = `pi_test_${successfulC1aSuffix}`;
+        const successfulC1aIntent = `pi_test${successfulC1aSuffix}`;
         paymentIntentBySession.set(successfulC1aSession, successfulC1aIntent);
         paymentIdByIntent.set(
           successfulC1aIntent,
@@ -6969,7 +7004,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         const registerProviderPayment = (operationId: string) => {
             const suffix = operationId.replaceAll("-", "");
           const session = `cs_test_${suffix}`;
-          const intent = `pi_test_${suffix}`;
+          const intent = `pi_test${suffix}`;
           paymentIntentBySession.set(session, intent);
           paymentIdByIntent.set(intent, operationId);
           return { session, intent };
@@ -7200,7 +7235,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         expect(cancelPostCount - cancelFirstPostOffset).toBe(1);
         expect(cancelPostCount).toBe(2);
         expect(cancelBFirstProvider.session).toMatch(/^cs_test_/);
-        expect(cancelFirstProvider.intent).toMatch(/^pi_test_/);
+        expect(cancelFirstProvider.intent).toMatch(/^pi_test/);
       } finally {
         globalThis.fetch = originalFetch;
       }
