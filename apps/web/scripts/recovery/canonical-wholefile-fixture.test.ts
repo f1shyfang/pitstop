@@ -14,6 +14,7 @@ import {
   runWholefileAcquisitionPureControl,
   runWholefileArtifactPureControl,
   runWholefileControllerPureControl,
+  runWholefileP2CensusPureControl,
   runWholefileSnapshotPureControl,
   validateWholefileGrant,
   verifyWholefileInputs,
@@ -500,6 +501,18 @@ describe("whole-file bounded fixture controls", () => {
       "original-ledger-present",
     ] as const)
       expect(runWholefileSnapshotPureControl(control).hold).toBe(true);
+  });
+
+  it("maps the cached P2 schema/name column rows to the ordinary-table census", () => {
+    expect(runWholefileP2CensusPureControl("cached-shape-match")).toMatchObject({
+      hold: false,
+      syntheticTestOnly: true,
+    });
+    for (const control of ["missing-table", "extra-table", "duplicate-column"] as const)
+      expect(runWholefileP2CensusPureControl(control)).toMatchObject({
+        hold: true,
+        syntheticTestOnly: true,
+      });
   });
 
   it("cross-links the persisted terminal bytes from the write-once artifact index", async () => {
