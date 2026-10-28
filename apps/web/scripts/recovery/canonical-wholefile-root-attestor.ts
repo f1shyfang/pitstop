@@ -1423,9 +1423,14 @@ function runBoundedArtifactChild(
   const rawRemaining = budget ? budget.deadlineAt - budget.clock() : 10_000;
   if (rawRemaining <= 0) fail(`${label} deadline expired before child dispatch`);
   const remaining = Math.max(1, Math.floor(rawRemaining));
+  const childEnvironment = Object.fromEntries(
+    ["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL"]
+      .flatMap((key) => process.env[key] === undefined ? [] : [[key, process.env[key]!]]),
+  );
   const result = spawnSync(process.execPath, ["-e", script], {
     input: request,
     encoding: "utf8",
+    env: childEnvironment,
     stdio: ["pipe", "pipe", "pipe"],
     timeout: remaining,
     killSignal: "SIGKILL",
