@@ -9,11 +9,13 @@ import {
 import { datasetConfiguration } from "@repo/env/datasets";
 import { env } from "@repo/env/server";
 
-let instance: DatasetService | undefined;
-export function datasetService(useDirectConnection = false) {
-  if (instance) return instance;
+const instances = new Map<string, DatasetService>();
+export function datasetService(
+  useDirectConnection = false,
+  options: { cleanupOnly?: boolean } = {},
+) {
   const config = datasetConfiguration();
-  if (config.enabled !== "true")
+  if (config.enabled !== "true" && !options.cleanupOnly)
     throw new DatasetError(
       "DATASETS_DISABLED",
       503,
@@ -25,6 +27,9 @@ export function datasetService(useDirectConnection = false) {
       503,
       "Configure the private dataset bucket.",
     );
+  const key = `${useDirectConnection}:${Boolean(options.cleanupOnly)}`;
+  const cached = instances.get(key);
+  if (cached) return cached;
   const storage =
     config.storage === "s3"
       ? s3Store({
@@ -46,6 +51,7 @@ export function datasetService(useDirectConnection = false) {
     embed: unavailable,
   };
   if (
+    !options.cleanupOnly &&
     config.visionModel &&
     config.classificationModel &&
     config.embeddingModel
@@ -60,7 +66,7 @@ export function datasetService(useDirectConnection = false) {
       enabled: Boolean(config.gatewayKey || config.oidcToken),
     });
   }
-  instance = new DatasetService(
+  const instance = new DatasetService(
     connect(
       useDirectConnection
         ? (env.DATABASE_URL_UNPOOLED ?? env.DATABASE_URL)
@@ -69,7 +75,8 @@ export function datasetService(useDirectConnection = false) {
     storage,
     ai,
     config.embeddingModel ?? "",
-    config.maxAiCalls,
+    options.cleanupOnly ? 0 : config.maxAiCalls,
   );
+  instances.set(key, instance);
   return instance;
 }

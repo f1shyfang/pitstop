@@ -2,9 +2,10 @@ import { setTimeout as pause } from "node:timers/promises";
 import { DatasetWorker, mediaTools } from "@repo/datasets-infrastructure";
 import { datasetService } from "../src/lib/dataset-composition";
 
-const service = datasetService(true);
+const cleanupOnly = process.argv.includes("--cleanup-only");
+const service = datasetService(true, { cleanupOnly });
 const worker = new DatasetWorker(service, mediaTools(service.storage), {
-  cleanupOnly: process.argv.includes("--cleanup-only"),
+  cleanupOnly,
 });
 let stopping = false;
 process.on("SIGTERM", () => {

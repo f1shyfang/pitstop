@@ -61,6 +61,7 @@ export async function enqueue(
   recordingId: string | null,
   generation: number,
   payload: Row = {},
+  options: { retryFailed?: boolean } = {},
 ) {
   const rows = await db.query(
     `INSERT INTO dataset_jobs(workspace_id,subject_id,stage,recording_id,generation,manifest,payload) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT(workspace_id,subject_id,stage,generation,manifest) DO UPDATE SET subject_id=excluded.subject_id RETURNING id,status`,
@@ -74,6 +75,13 @@ export async function enqueue(
       JSON.stringify(payload),
     ],
   );
+  if (options.retryFailed && rows[0].status === "failed") {
+    const retried = await db.query(
+      "UPDATE dataset_jobs SET status='pending',attempt=0,available_at=now(),lease_token=NULL,lease_expires_at=NULL,result=NULL,error=NULL WHERE id=$1 AND status='failed' RETURNING id,status",
+      [rows[0].id],
+    );
+    if (retried.length) return retried[0];
+  }
   return rows[0];
 }
 export async function bump(db: Database, workspaceId: string) {
@@ -593,6 +601,7 @@ export class DatasetService {
           null,
           1,
           { postId: id, revisionId: data.expectedRevision },
+          { retryFailed: true },
         );
       return { id, state };
     });

@@ -617,12 +617,16 @@ export class DatasetWorker {
         [job.workspace_id],
       );
       await this.guard(db, job);
-      const affected = recording
-        ? await db.query(
-            "SELECT DISTINCT post_id AS id FROM dataset_evidence WHERE recording_id=$1",
-            [row.id],
-          )
-        : [{ id: row.id }];
+      // Evidence moves to the canonical post on merge. Retained aliases may
+      // form a chain, so erase their revisions with the canonical dependency.
+      const affected = await db.query(
+        `WITH RECURSIVE affected(id) AS (
+          SELECT id FROM dataset_posts WHERE workspace_id=$1 AND ${recording ? "id IN (SELECT post_id FROM dataset_evidence WHERE recording_id=$2)" : "id=$2"}
+          UNION
+          SELECT p.id FROM dataset_posts p JOIN affected a ON p.canonical_id=a.id WHERE p.workspace_id=$1
+        ) SELECT id FROM affected`,
+        [job.workspace_id, row.id],
+      );
       if (recording)
         await db.query("DELETE FROM dataset_evidence WHERE recording_id=$1", [
           row.id,

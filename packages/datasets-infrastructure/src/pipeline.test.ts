@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
-import type { Observation, Patterns } from "@repo/datasets";
+import { DatasetError, type Observation, type Patterns } from "@repo/datasets";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database, Row } from "./db";
 import { eligibleSql } from "./db";
-import { updateMembership } from "./operations";
+import { resolveDuplicate, updateMembership } from "./operations";
 import { DatasetService, enqueue } from "./service";
 import { localStore, parseRange } from "./storage";
 import { DatasetWorker } from "./worker";
@@ -63,6 +63,7 @@ describe("persisted dataset pipeline", () => {
     other = randomUUID(),
     user = "user_admin";
   let recordingId: string, postId: string, revisionId: string;
+  const mergedAliases: string[] = [];
   beforeAll(async () => {
     pg = new PGlite({ extensions: { vector } });
     await pg.waitReady;
@@ -289,6 +290,79 @@ describe("persisted dataset pipeline", () => {
       }),
     ).toMatchObject({ items: [] });
   });
+  it("retries failed embeddings on restoration without duplicating active or successful work", async () => {
+    const patched = await s.patch(user, postId, {
+      expectedRevision: revisionId,
+      observed,
+      patterns,
+    });
+    revisionId = patched.revisionId;
+    const review = {
+      expectedRevision: revisionId,
+      action: "approve",
+      reason: "Checked evidence.",
+    };
+    await s.review(user, postId, review);
+    const embed = s.ai.embed;
+    s.ai.embed = async () => {
+      throw new DatasetError("AI_NOT_CONFIGURED", 503, "Missing credentials.");
+    };
+    try {
+      expect(await w.tick()).toBe(true);
+    } finally {
+      s.ai.embed = embed;
+    }
+    const [failed] = await db.query(
+      "SELECT id,status,attempt,error FROM dataset_jobs WHERE subject_id=$1 AND stage='embed'",
+      [revisionId],
+    );
+    expect(failed).toMatchObject({
+      status: "failed",
+      attempt: 1,
+      error: { code: "AI_NOT_CONFIGURED" },
+    });
+    await s.review(user, postId, { ...review, action: "restore" });
+    const [pending] = await db.query(
+      "SELECT id,status,attempt,error,lease_token,lease_expires_at FROM dataset_jobs WHERE id=$1",
+      [failed.id],
+    );
+    expect(pending).toEqual({
+      id: failed.id,
+      status: "pending",
+      attempt: 0,
+      error: null,
+      lease_token: null,
+      lease_expires_at: null,
+    });
+    const activeJob = await w.claim();
+    expect(activeJob?.id).toBe(failed.id);
+    await s.review(user, postId, review);
+    expect(
+      await db.query(
+        "SELECT status,attempt,lease_token FROM dataset_jobs WHERE id=$1",
+        [failed.id],
+      ),
+    ).toEqual([
+      { status: "processing", attempt: 1, lease_token: activeJob?.lease_token },
+    ]);
+    await w.execute(activeJob as never, new AbortController().signal);
+    await s.review(user, postId, review);
+    expect(
+      await db.query(
+        "SELECT id,status,attempt FROM dataset_jobs WHERE subject_id=$1 AND stage='embed'",
+        [revisionId],
+      ),
+    ).toEqual([{ id: failed.id, status: "succeeded", attempt: 1 }]);
+    expect(
+      (
+        await s.search(user, {
+          workspaceId: workspace,
+          query: "leadership",
+          mode: "semantic",
+        })
+      ).items,
+    ).toHaveLength(1);
+  });
   it("exports approved records with provenance and revokes stale downloads after edits", async () => {
     const out = await s.createExport(
       user,
@@ -380,12 +454,89 @@ describe("persisted dataset pipeline", () => {
       job?.id,
     ]);
   });
-  it("immediately blocks evidence and dataset access on deletion, then erases content", async () => {
+  it("blocks source access and erases content across merged alias chains", async () => {
+    for (let i = 0; i < 2; i++) {
+      const alias = randomUUID(),
+        revision = randomUUID();
+      mergedAliases.push(alias);
+      await db.query(
+        "INSERT INTO dataset_posts(id,workspace_id) VALUES($1,$2)",
+        [alias, workspace],
+      );
+      await db.query(
+        "INSERT INTO dataset_revisions(id,workspace_id,post_id,observed,patterns,created_by) VALUES($1,$2,$3,$4::jsonb,$5::jsonb,$6)",
+        [
+          revision,
+          workspace,
+          alias,
+          JSON.stringify(observed),
+          JSON.stringify(patterns),
+          user,
+        ],
+      );
+      await db.query(
+        "UPDATE dataset_posts SET current_revision_id=$2 WHERE id=$1",
+        [alias, revision],
+      );
+      await db.query(
+        "INSERT INTO dataset_evidence(workspace_id,post_id,recording_id,generation,occurrence_key,frames,metrics) SELECT workspace_id,$1,recording_id,generation,$2,frames,metrics FROM dataset_evidence WHERE post_id=$3 LIMIT 1",
+        [alias, `alias-${i}`, postId],
+      );
+    }
+    for (const [alias, target] of [
+      [mergedAliases[0], mergedAliases[1]],
+      [mergedAliases[1], postId],
+    ]) {
+      const candidate = randomUUID();
+      await db.query(
+        "INSERT INTO dataset_duplicates(id,workspace_id,left_id,right_id,reason) VALUES($1,$2,$3,$4,'Same post')",
+        [candidate, workspace, alias, target],
+      );
+      const left = await s.post(alias),
+        right = await s.post(target);
+      await resolveDuplicate(s, user, candidate, {
+        decision: "merge",
+        canonicalPostId: target,
+        expectedLeftRevision: left.current_revision_id,
+        expectedRightRevision: right.current_revision_id,
+        reason: "Compared source evidence.",
+      });
+    }
+    expect(
+      await db.query(
+        "SELECT id FROM dataset_evidence WHERE post_id=ANY($1::uuid[])",
+        [mergedAliases],
+      ),
+    ).toEqual([]);
+    expect(
+      await db.query(
+        "SELECT id FROM dataset_revisions WHERE post_id=ANY($1::uuid[])",
+        [mergedAliases],
+      ),
+    ).toHaveLength(2);
     await s.remove(user, "recordings", recordingId);
     await expect(
       s.stream(user, "evidence", recordingId, null),
     ).rejects.toMatchObject({ status: 404 });
-    expect(await w.tick()).toBe(true);
+    const cleanup = new DatasetWorker(s, w.media, { cleanupOnly: true });
+    expect(await cleanup.tick()).toBe(true);
+    for (const alias of mergedAliases) {
+      await expect(s.postDetail(user, alias)).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+    }
+    expect(
+      await db.query(
+        "SELECT id FROM dataset_revisions WHERE post_id=ANY($1::uuid[])",
+        [mergedAliases],
+      ),
+    ).toEqual([]);
+    expect(
+      await db.query(
+        "SELECT id FROM dataset_posts WHERE id=ANY($1::uuid[]) AND deleted_at IS NULL",
+        [mergedAliases],
+      ),
+    ).toEqual([]);
     expect(
       await db.query("SELECT * FROM dataset_revisions WHERE post_id=$1", [
         postId,
