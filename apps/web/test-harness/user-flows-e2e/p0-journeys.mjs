@@ -861,10 +861,10 @@ async function creativeScriptFlow(browser, workspace, record, draft) {
     check(scriptResponse.status() === 201, "Creative script revision POST did not return 201.");
     const scriptResult = await scriptResponse.json();
     const savedScript = scriptResult?.data?.script;
-    check(typeof savedScript?.id === "string" && savedScript.body?.text === revisionText, "Creative script POST response did not contain the saved revision.");
+    check(typeof savedScript?.id === "string" && savedScript.body === revisionText, "Creative script POST response did not contain the saved revision.");
     markJourneyStep(record, page, "creative.script.readback", "before");
     const savedScriptReadback = await apiGet(page, `${scriptCollectionPath}/${encodeURIComponent(savedScript.id)}`);
-    check(savedScriptReadback.script?.id === savedScript.id && savedScriptReadback.script.body?.text === revisionText && savedScriptReadback.script.revision === savedScript.revision,
+    check(savedScriptReadback.script?.id === savedScript.id && savedScriptReadback.script.body === revisionText && savedScriptReadback.script.revision === savedScript.revision,
       "Creative script revision did not persist through its exact-script GET.");
     const afterScriptCreative = await apiGet(page, creativePath);
     check(afterScriptCreative.creative?.version === details.creative.version + 1,
