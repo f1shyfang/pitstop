@@ -11,7 +11,11 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "dataset:worker": "tsx --env-file-if-exists=.env scripts/dataset-worker.ts",
+    "dataset:bootstrap": "tsx --env-file-if-exists=.env scripts/dataset-bootstrap.ts",
+    "dataset:evaluate": "tsx scripts/dataset-evaluate.ts",
+    "dataset:media-smoke": "tsx scripts/dataset-media-smoke.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.19",
@@ -22,13 +26,16 @@
     "postgres": "^3.4.7",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "zod": "^4.1.12"
+    "zod": "^4.1.12",
+    "@repo/datasets": "workspace:*",
+    "@repo/datasets-infrastructure": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
     "drizzle-kit": "^0.31.5",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^4.0.4"
   }

@@ -2,7 +2,10 @@ import { env } from "@repo/env/server";
 import { defineConfig } from "drizzle-kit";
 
 export default defineConfig({
-  schema: "./src/modules/users/infrastructure/schema.ts",
+  schema: [
+    "./src/modules/users/infrastructure/schema.ts",
+    "../../packages/datasets-infrastructure/src/schema.ts",
+  ],
   out: "./drizzle",
   dialect: "postgresql",
   dbCredentials: {

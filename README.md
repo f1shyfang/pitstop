@@ -50,3 +50,7 @@ Open `/home` (or `/`) after starting the web app. The replica includes Home and 
 The UI reproduces the observed `harbourhack` workspace with 610 credits and an ended plan. Brand edits, captions, preferences, and other supported local edits use browser storage. The workspace fixture is independent of your signed-in Fastlane account. AI generation, social publication, billing, invitations, and account-security actions require live integrations; the interface identifies those boundaries rather than executing them.
 
 Captured media origins are recorded in `apps/web/public/media/PROVENANCE.json`. The app's product and visual-system records are `apps/web/PRODUCT.md` and `apps/web/DESIGN.md`.
+
+## Social post datasets
+
+The internal `/datasets` workspace adds recording ingestion, asynchronous extraction with the Vercel AI SDK, evidence-backed review, hybrid retrieval and dataset export. It is disabled by default and requires trusted workspace provisioning, private storage and a separate media worker. See [setup, verification and production prerequisites](docs/dataset-pipeline-operations.md).
