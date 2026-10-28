@@ -1836,6 +1836,27 @@ describe.skipIf(!nativeAuthorizationPresent)(
             runtime.database,
             runtime.authorize,
           );
+          const workerCandidates =
+            await runtime.database.listCandidatesByClass?.("expired_execution", 1);
+          const workerCandidate = workerCandidates?.[0];
+          if (
+            !workerCandidate ||
+            workerCandidates.length !== 1 ||
+            workerCandidate.requestId !== fixture.requestId ||
+            workerCandidate.workspaceId !== fixture.workspaceId ||
+            workerCandidate.initiatorId !== fixture.initiatorId ||
+            workerCandidate.candidateClass !== "expired_execution" ||
+            workerCandidate.state !== "running" ||
+            workerCandidate.attempt !== 1 ||
+            workerCandidate.leaseToken !== fixture.leaseToken ||
+            !Date.parse(String(workerCandidate.leaseExpiresAt)) ||
+            Date.parse(String(workerCandidate.leaseExpiresAt)) > Date.now() ||
+            !Date.parse(String(workerCandidate.nextAttemptAt)) ||
+            Date.parse(String(workerCandidate.nextAttemptAt)) > Date.now()
+          )
+            throw new Error(
+              `Native worker candidate preflight failed: ${JSON.stringify(workerCandidates)}.`,
+            );
           membershipRemoval = registerOwned(removeMemberWithDb(
             applicationDb,
             {
@@ -1864,12 +1885,27 @@ describe.skipIf(!nativeAuthorizationPresent)(
             throw new Error("Native Identity removal lock wait was not observed.");
           ownedWaiters.set(removalWaiter.pid, removalWaiter);
 
+          let workerOutcome:
+            | { kind: "fulfilled"; result: Awaited<ReturnType<typeof runRelayBatch>> }
+            | { kind: "rejected"; message: string }
+            | null = null;
           worker = registerOwned(runRelayBatch({
             store,
             billing: runtime.billing,
             gateway: runtime.gateway,
             maxJobs: 1,
           }));
+          void worker.then(
+            (result) => {
+              workerOutcome = { kind: "fulfilled", result };
+            },
+            (error: unknown) => {
+              workerOutcome = {
+                kind: "rejected",
+                message: error instanceof Error ? error.message : String(error),
+              };
+            },
+          );
           void worker.catch(() => undefined);
 
           const workerWaitDeadline = Math.min(
@@ -1886,10 +1922,49 @@ describe.skipIf(!nativeAuthorizationPresent)(
               removalWaiter.pid,
             );
             if (workerWaiter) break;
+            if (workerOutcome)
+              throw new Error(
+                `Native worker settled before its workspace lock wait: ${JSON.stringify({ candidate: workerCandidate, outcome: workerOutcome })}.`,
+              );
             await new Promise((resolve) => setTimeout(resolve, 25));
           }
-          if (!workerWaiter)
-            throw new Error("Native worker workspace lock wait was not observed.");
+          if (!workerWaiter) {
+            let workerActivity: {
+              pid: number;
+              backend_start: string;
+              datid: string;
+              datname: string;
+              usename: string;
+              state: string;
+              wait_event_type: string | null;
+              wait_event: string | null;
+              query: string;
+              blockers: number[];
+            }[] = [];
+            if (Date.now() < nativeWorkDeadline)
+              workerActivity = await observerClient<{
+                pid: number;
+                backend_start: string;
+                datid: string;
+                datname: string;
+                usename: string;
+                state: string;
+                wait_event_type: string | null;
+                wait_event: string | null;
+                query: string;
+                blockers: number[];
+              }[]>`
+                SELECT pid,backend_start::text,datid::text,datname,usename,state,
+                       wait_event_type,wait_event,query,pg_blocking_pids(pid) AS blockers
+                  FROM pg_stat_activity
+                 WHERE application_name=${applicationName}
+                   AND datid=${blockerIdentity.datid}::oid
+                   AND usename='slowlane_test'
+                 ORDER BY pid`;
+            throw new Error(
+              `Native worker workspace lock wait was not observed; candidate=${JSON.stringify(workerCandidate)}; outcome=${JSON.stringify(workerOutcome)}; ownedActivity=${JSON.stringify(workerActivity)}.`,
+            );
+          }
           ownedWaiters.set(workerWaiter.pid, workerWaiter);
           releaseBlocker();
           releaseWorkspaceLock = undefined;
