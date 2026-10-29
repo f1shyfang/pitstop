@@ -11,7 +11,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IdentityWorkspaces } from "./settings";
 
-const workspaceContext = vi.hoisted(() => ({ current: vi.fn() }));
+const workspaceContext = vi.hoisted(() => ({
+  current: vi.fn(),
+  signOut: vi.fn(),
+  userProfile: vi.fn(),
+}));
 
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => workspaceContext.current(),
@@ -19,8 +23,8 @@ vi.mock("@/components/providers/workspace-provider", () => ({
 
 vi.mock("@clerk/nextjs", () => ({
   SignInButton: () => null,
-  UserProfile: () => null,
-  useClerk: () => ({ signOut: vi.fn() }),
+  UserProfile: (...args: unknown[]) => workspaceContext.userProfile(...args),
+  useClerk: () => ({ signOut: workspaceContext.signOut }),
 }));
 
 vi.mock("@/components/fastlane/ui", async () => {
@@ -58,7 +62,11 @@ vi.mock("@/components/fastlane/ui", async () => {
 });
 
 type WorkspaceContext = {
-  actor: { id: string } | null;
+  actor: {
+    id: string;
+    displayName?: string | null;
+    email?: string | null;
+  } | null;
   generation: number;
   selectedWorkspace: {
     id: string;
@@ -159,8 +167,54 @@ function getRenameButton() {
 }
 
 beforeEach(() => {
+  workspaceContext.signOut.mockReset();
+  workspaceContext.userProfile.mockReset();
   activeWorkspace = makeWorkspace();
   workspaceContext.current.mockImplementation(() => activeWorkspace);
+});
+
+describe("IdentityAccount essential controls", () => {
+  it("shows the actor and calls Clerk sign-out after clearing local identity", async () => {
+    const { IdentityAccount } = await import("./settings");
+    const order: string[] = [];
+    activeWorkspace.actor = {
+      id: "actor-a",
+      displayName: "Test Person",
+      email: "person@example.test",
+    };
+    activeWorkspace.clear.mockImplementation(() => order.push("clear"));
+    workspaceContext.signOut.mockImplementation(async () =>
+      order.push("signOut"),
+    );
+
+    render(<IdentityAccount />);
+
+    expect(
+      screen.getByText("Test Person · person@example.test"),
+    ).not.toBeNull();
+    expect(screen.getByText("Signed-in account")).not.toBeNull();
+    expect(workspaceContext.userProfile).not.toHaveBeenCalled();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Sign out" })),
+    );
+
+    expect(order).toEqual(["clear", "signOut"]);
+  });
+
+  it("refreshes identity and reports a rejected Clerk sign-out", async () => {
+    const { IdentityAccount } = await import("./settings");
+    activeWorkspace.clear.mockImplementation(() => undefined);
+    activeWorkspace.refresh.mockResolvedValue(undefined);
+    workspaceContext.signOut.mockRejectedValue(new Error("Sign-out failed."));
+
+    render(<IdentityAccount />);
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Sign out" })),
+    );
+
+    expect(activeWorkspace.refresh).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alert").textContent).toBe("Sign-out failed.");
+  });
 });
 
 afterEach(() => {

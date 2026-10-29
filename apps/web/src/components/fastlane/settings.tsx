@@ -1,17 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import { PaidAdvertisingSettings } from "@/modules/advertising/presentation/paid-advertising-settings";
-import { ApiEntitlementPanel } from "@/modules/billing/client/ApiEntitlement";
-import { BillingSettings } from "@/modules/billing/client/BillingSettings";
 import {
   IdentityAccount,
-  IdentityActivity,
   IdentityLanguage,
-  IdentityMembers,
   IdentityNotifications,
-  IdentityProfilePreferences,
   IdentityWorkspaces,
 } from "@/modules/identity/client/settings";
 import {
@@ -88,16 +82,12 @@ export function Settings(props: Props) {
             </InfoRow>
           </section>
         </>
-      ) : slug === "billing" ? (
-        <Billing />
+      ) : ["billing", "api", "members", "activity"].includes(slug) ? (
+        <DeferredSettings slug={slug} />
       ) : slug === "account" ? (
-        <Account notify={notify} />
+        <Account />
       ) : slug === "workspaces" ? (
         <Workspaces notify={notify} />
-      ) : slug === "members" ? (
-        <Members notify={notify} />
-      ) : slug === "activity" ? (
-        <Activity />
       ) : slug === "post-choices" ? (
         <PostChoices />
       ) : slug === "agent" ? (
@@ -110,8 +100,6 @@ export function Settings(props: Props) {
         <Language />
       ) : slug === "integrations" ? (
         <Integrations path={path} notify={notify} />
-      ) : slug === "api" ? (
-        <Api />
       ) : slug === "warmed-accounts" ? (
         <Warmed />
       ) : null}
@@ -564,44 +552,34 @@ function Agent() {
     </section>
   );
 }
-function Account({ notify: _notify }: { notify: (s: string) => void }) {
+function Account() {
   return (
     <>
       <IdentityAccount />
-      <IdentityProfilePreferences />
-      <section className="surface section-space">
-        <h2 className="label">Privacy</h2>
-        <InfoRow
-          title="Ad attribution"
-          description="Unavailable. Ad attribution controls are not connected yet."
-        >
-          <span>Unavailable</span>
-        </InfoRow>
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Classic app</h2>
-        <p>The classic app is unavailable from this release.</p>
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Your account</h2>
-        <InfoRow
-          title="Delete your account"
-          description="Account deletion is unavailable in this release."
-        >
-          <span>Unavailable</span>
-        </InfoRow>
-      </section>
+      <DeferredSettings slug="account-administration" />
     </>
   );
 }
 function Workspaces({ notify }: { notify: (s: string) => void }) {
   return <IdentityWorkspaces notify={notify} />;
 }
-function Members({ notify }: { notify: (s: string) => void }) {
-  return <IdentityMembers notify={notify} />;
-}
-function Activity() {
-  return <IdentityActivity />;
+function DeferredSettings({ slug }: { slug: string }) {
+  const label =
+    slug === "members"
+      ? "Workspace members"
+      : slug === "activity"
+        ? "Workspace activity"
+        : slug === "account-administration"
+          ? "Account administration"
+          : slug === "api"
+            ? "API access"
+            : "Billing";
+  return (
+    <section className="surface section-space">
+      <h2 className="label">{label}</h2>
+      <p>This feature is unavailable during the pilot.</p>
+    </section>
+  );
 }
 
 function Integrations({
@@ -629,13 +607,6 @@ function Integrations({
     </>
   );
 }
-function Api() {
-  return <ApiEntitlementPanel />;
-}
 function Warmed() {
   return <WarmedPanel />;
-}
-function Billing() {
-  const { request } = useWorkspaceApi();
-  return <BillingSettings request={request} />;
 }
