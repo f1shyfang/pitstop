@@ -9,6 +9,7 @@ import type { MediaRecoveryAction } from "../../application/media-recovery";
 import type { RecoverableMediaUpload } from "../../application/media-service";
 import { appendCreativeAudit } from "../audit";
 import { creativeSqlStatement } from "../drizzle-sql-bridge";
+import { mediaDeleteBindingSha256 } from "./media-quota-evidence";
 
 function fragments(query: string, values: readonly unknown[]) {
   return creativeSqlStatement(query, values);
@@ -87,18 +88,48 @@ export function createAppMediaRecoverySql(options: MediaRecoverySqlOptions = {})
       throw new Error("Media recovery binding changed.");
     }
   };
-  async function check(tx: AppTx, input: MediaRecoveryScope & { action: MediaRecoveryAction }) {
-    if (!actions.has(input.action) || !Number.isSafeInteger(input.fence) || input.fence < 1) throw new Error("Media recovery action is invalid.");
+  async function lockWorkspace(tx: AppTx, workspaceId: string, serviceCapability: ServiceCapability) {
+    const [workspace] = driverRows<{ id: string }>(
+      await tx.execute(drizzleSql`SELECT id FROM identity_workspaces WHERE id = ${workspaceId} FOR UPDATE`),
+    );
+    assertServiceCapability(serviceCapability, "creative.jobs.run");
+    if (!workspace) throw new Error("Media recovery workspace is unavailable.");
+  }
+
+  async function lockMedia(tx: AppTx, input: MediaRecoveryScope, serviceCapability: ServiceCapability) {
     const bound = bind(tx, { workspaceId: input.workspaceId, actorId: input.actorId });
+    // Lock by immutable identity only. A lease predicate in this statement could be
+    // evaluated before PostgreSQL waits on a concurrent writer to this row.
+    const [locked] = await bound.unsafe<Record<string, unknown>>(
+      `SELECT id FROM creative_media WHERE workspace_id=$1 AND id=$2 AND created_by=$3 FOR UPDATE`,
+      [input.workspaceId, input.uploadId, input.actorId],
+    );
+    assertServiceCapability(serviceCapability, "creative.jobs.run");
+    if (!locked) throw new Error("Media recovery upload is unavailable.");
+    return bound;
+  }
+
+  async function readLiveMedia(tx: AppTx, input: MediaRecoveryScope, expectedLeaseUntil?: Date | string) {
+    const bound = bind(tx, { workspaceId: input.workspaceId, actorId: input.actorId });
+    // This separate statement evaluates the volatile database clock only after lock waits.
     const [row] = await bound.unsafe<Record<string, unknown>>(
       `SELECT workspace_id,created_by,id,object_key,reservation_id,context,status,upload_state,quota_state,multipart_state,multipart_upload_id,storage_version,byte_size,mime,checksum_sha256,width,height,duration_ms,recovery_lease_token,recovery_lease_until,recovery_fence
          FROM creative_media WHERE workspace_id=$1 AND id=$2 AND created_by=$3
-           AND recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>now()
-         FOR UPDATE`,
-      [input.workspaceId, input.uploadId, input.actorId, input.leaseToken, input.fence],
+           AND recovery_lease_token=$4 AND recovery_fence=$5
+           AND ($6::timestamptz IS NULL OR recovery_lease_until=$6::timestamptz)
+           AND recovery_lease_until>clock_timestamp()`,
+      [input.workspaceId, input.uploadId, input.actorId, input.leaseToken, input.fence, expectedLeaseUntil ?? null],
     );
     if (!row) throw new Error("Media recovery lease is stale.");
     validateBinding(row, input);
+    return { bound, row };
+  }
+
+  async function check(tx: AppTx, input: MediaRecoveryScope & { action: MediaRecoveryAction }, serviceCapability: ServiceCapability) {
+    if (!actions.has(input.action) || !Number.isSafeInteger(input.fence) || input.fence < 1) throw new Error("Media recovery action is invalid.");
+    const bound = await lockMedia(tx, input, serviceCapability);
+    assertServiceCapability(serviceCapability, "creative.jobs.run");
+    const { row } = await readLiveMedia(tx, input);
     const [membership] = await bound.unsafe<{ user_id: string }>(
       `SELECT user_id FROM identity_memberships WHERE workspace_id=$1 AND user_id=$2 LIMIT 1`,
       [input.workspaceId, input.actorId],
@@ -123,20 +154,36 @@ export function createAppMediaRecoverySql(options: MediaRecoverySqlOptions = {})
     return { bound, row, member };
   }
 
+  async function finalLeaseFence(tx: AppTx, input: MediaRecoveryScope, expectedLeaseUntil: Date | string, serviceCapability: ServiceCapability) {
+    assertServiceCapability(serviceCapability, "creative.jobs.run");
+    const { row } = await readLiveMedia(tx, input, expectedLeaseUntil);
+    validateBinding(row, input);
+  }
+
   return {
     authorize() { return capability(); },
 
     async claim(input) {
       const serviceCapability = capability();
+      const isUuid = (value: unknown) => typeof value === "string"
+        && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+      if (!(input.leaseUntil instanceof Date) || !Number.isFinite(input.leaseUntil.getTime())
+        || !isUuid(input.workspaceId) || !isUuid(input.uploadId) || !isUuid(input.actorId) || !isUuid(input.leaseToken)) return null;
       return db.transaction(async (tx) => {
         assertServiceCapability(serviceCapability, "creative.jobs.run");
-        const workspace = driverRows<{ id: string }>(
+        const [workspace] = driverRows<{ id: string }>(
           await tx.execute(drizzleSql`SELECT id FROM identity_workspaces WHERE id = ${input.workspaceId} FOR UPDATE`),
-        )[0];
+        );
+        assertServiceCapability(serviceCapability, "creative.jobs.run");
         if (!workspace) return null;
         const bound = bind(tx, { workspaceId: input.workspaceId, actorId: input.actorId });
         const expected = expectedKey(input.workspaceId, input.uploadId);
+        const [locked] = await bound.unsafe<{ id: string }>(
+          `SELECT id FROM creative_media WHERE workspace_id=$1 AND id=$2 AND created_by=$3 FOR UPDATE`,
+          [input.workspaceId, input.uploadId, input.actorId],
+        );
         assertServiceCapability(serviceCapability, "creative.jobs.run");
+        if (!locked) return null;
         const [row] = await bound.unsafe<{ recovery_fence: number }>(
           `UPDATE creative_media SET recovery_lease_token=$4, recovery_lease_until=$5, recovery_fence=recovery_fence+1, updated_at=clock_timestamp()
             WHERE workspace_id=$1 AND id=$2 AND created_by=$3 AND object_key=$6
@@ -159,20 +206,22 @@ export function createAppMediaRecoverySql(options: MediaRecoverySqlOptions = {})
     },
 
     async authorizeEffect(input) {
-      capability();
+      const serviceCapability = capability();
       return db.transaction(async (tx) => {
-        await tx.execute(drizzleSql`SELECT id FROM identity_workspaces WHERE id = ${input.workspaceId} FOR UPDATE`);
-        return (await check(tx, input)).member;
+        await lockWorkspace(tx, input.workspaceId, serviceCapability);
+        return (await check(tx, input, serviceCapability)).member;
       });
     },
 
     async withEffect(input, run) {
-      capability();
+      const serviceCapability = capability();
       return db.transaction(async (tx) => {
-        await tx.execute(drizzleSql`SELECT id FROM identity_workspaces WHERE id = ${input.workspaceId} FOR UPDATE`);
-        const { bound, row, member } = await check(tx, input);
+        await lockWorkspace(tx, input.workspaceId, serviceCapability);
+        const { bound, row, member } = await check(tx, input, serviceCapability);
+        assertServiceCapability(serviceCapability, "creative.jobs.run");
         const result = await run(tx, bound, row, member);
         if (input.action === "finish_cleanup") await bound.audit?.({ action: "media.upload.reject", targetType: "media", targetId: input.uploadId });
+        await finalLeaseFence(tx, input, row.recovery_lease_until as Date | string, serviceCapability);
         return result;
       });
     },
@@ -180,19 +229,33 @@ export function createAppMediaRecoverySql(options: MediaRecoverySqlOptions = {})
     async reconcileDeleted(input, actualBytes, providerRequestId, reconcile) {
       const serviceCapability = capability();
       await db.transaction(async (tx) => {
-        await tx.execute(drizzleSql`SELECT id FROM identity_workspaces WHERE id = ${input.workspaceId} FOR UPDATE`);
-        const { bound, row } = await check(tx, { ...input, action: "reconcile_deleted" });
+        await lockWorkspace(tx, input.workspaceId, serviceCapability);
+        const { bound, row } = await check(tx, { ...input, action: "reconcile_deleted" }, serviceCapability);
         const [effect] = await bound.unsafe<Record<string, unknown>>(
-          `SELECT id,actor_id,reservation_key,provider_request_id,object_key,object_version,command_binding_sha256,outcome
+          `SELECT id FROM creative_media_effects
+            WHERE workspace_id=$1 AND media_id=$2 AND effect_kind='delete' FOR UPDATE`,
+          [input.workspaceId, input.uploadId],
+        );
+        assertServiceCapability(serviceCapability, "creative.jobs.run");
+        if (!effect) throw new Error("Confirmed media deletion receipt is unavailable.");
+        const [liveEffect] = await bound.unsafe<Record<string, unknown>>(
+          `SELECT id,actor_id,reservation_key,provider_request_id,object_key,object_version,multipart_upload_id,command_binding_sha256,outcome,recovery_lease_token,recovery_lease_until,recovery_fence
              FROM creative_media_effects
             WHERE workspace_id=$1 AND media_id=$2 AND effect_kind='delete'
-              AND recovery_lease_token=$3 AND recovery_fence=$4 AND recovery_lease_until>now()
-            FOR UPDATE`,
-          [input.workspaceId, input.uploadId, input.leaseToken, input.fence],
+              AND recovery_lease_token=$3 AND recovery_fence=$4 AND recovery_lease_until>clock_timestamp()
+              AND recovery_lease_until=$5::timestamptz`,
+          [input.workspaceId, input.uploadId, input.leaseToken, input.fence, row.recovery_lease_until],
         );
-        if (!effect || effect.outcome !== "deleted" || effect.provider_request_id !== providerRequestId
-          || effect.reservation_key !== input.reservationKey || effect.object_key !== input.objectKey
-          || effect.object_version !== row.storage_version) throw new Error("Confirmed media deletion receipt is unavailable.");
+        const expectedCommandBinding = mediaDeleteBindingSha256({
+          workspaceId: input.workspaceId, uploadId: input.uploadId, actorId: input.actorId,
+          reservationKey: input.reservationKey, objectKey: input.objectKey,
+          objectVersion: String(row.storage_version), multipartUploadId: input.multipartUploadId,
+        });
+        if (!liveEffect || liveEffect.outcome !== "deleted" || liveEffect.provider_request_id !== providerRequestId
+          || liveEffect.actor_id !== input.actorId || liveEffect.reservation_key !== input.reservationKey || liveEffect.object_key !== input.objectKey
+          || liveEffect.object_version !== row.storage_version || (liveEffect.multipart_upload_id ?? undefined) !== input.multipartUploadId
+          || liveEffect.command_binding_sha256 !== expectedCommandBinding) throw new Error("Confirmed media deletion receipt is unavailable.");
+        assertServiceCapability(serviceCapability, "creative.jobs.run");
         const facts: VerifiedUploadFacts = {
           operationId: String(effect.id),
           workspaceId: input.workspaceId,
@@ -210,6 +273,21 @@ export function createAppMediaRecoverySql(options: MediaRecoverySqlOptions = {})
           actualBytes,
         };
         await reconcile(tx as unknown as BillingTransaction, facts);
+        await finalLeaseFence(tx, input, row.recovery_lease_until as Date | string, serviceCapability);
+        assertServiceCapability(serviceCapability, "creative.jobs.run");
+        const [finalEffect] = await bound.unsafe<Record<string, unknown>>(
+          `SELECT id,actor_id,reservation_key,provider_request_id,object_key,object_version,multipart_upload_id,command_binding_sha256,outcome
+             FROM creative_media_effects
+            WHERE workspace_id=$1 AND media_id=$2 AND effect_kind='delete'
+              AND recovery_lease_token=$3 AND recovery_fence=$4 AND recovery_lease_until>clock_timestamp()
+              AND recovery_lease_until=$12::timestamptz
+              AND provider_request_id=$5 AND outcome='deleted'
+              AND actor_id=$6 AND reservation_key=$7 AND object_key=$8 AND object_version=$9
+              AND multipart_upload_id IS NOT DISTINCT FROM $10::text AND command_binding_sha256=$11`,
+          [input.workspaceId, input.uploadId, input.leaseToken, input.fence, providerRequestId, input.actorId, input.reservationKey, input.objectKey,
+            row.storage_version, input.multipartUploadId ?? null, expectedCommandBinding, row.recovery_lease_until],
+        );
+        if (!finalEffect) throw new Error("Confirmed media deletion receipt lease is stale.");
       });
     },
   };
