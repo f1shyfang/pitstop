@@ -730,7 +730,10 @@ export async function runPilotOpeningScanInTransaction(
           throw new PilotOpeningScanError("ambiguous_backing");
         const requestedProvenance =
           observation.classification === "unresolved"
-            ? unavailableOpeningBacking("reconciliation_required")
+            ? unavailableOpeningBacking(
+                "reconciliation_required",
+                observation.domainReceiptId,
+              )
             : precutoverOpeningBacking(observation);
         const backing = issuePilotOpeningBackingInTransaction(
           tx,
@@ -1061,7 +1064,10 @@ function meterForStage(stage: PilotOpeningSourceKind): PilotCapacityMeter {
   return meter;
 }
 
-function unavailableOpeningBacking(reason: PilotOpeningReason) {
+function unavailableOpeningBacking(
+  reason: PilotOpeningReason,
+  domainReceiptId: PilotIntelligenceReceiptLocator | null = null,
+) {
   return Object.freeze({
     protocol: "mvp-opening-backing-v1" as const,
     kind: "unavailable" as const,
@@ -1078,7 +1084,7 @@ function unavailableOpeningBacking(reason: PilotOpeningReason) {
     effectOperationId: null,
     effectAuditId: null,
     requestBindingId: null,
-    domainReceiptId: null,
+    domainReceiptId,
     domainOperationId: null,
     domainAuditId: null,
     resourceVersion: null,
