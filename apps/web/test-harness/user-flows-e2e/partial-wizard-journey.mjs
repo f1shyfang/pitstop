@@ -206,7 +206,7 @@ async function installBrowserGuards(targetContext) {
       return;
     }
     const method = request.method().toUpperCase();
-    if (["POST", "PATCH", "PUT", "DELETE"].includes(method) && url.pathname.startsWith("/api/")) {
+    if (["POST", "PATCH", "PUT", "DELETE"].includes(method)) {
       let body;
       try { body = request.postDataJSON(); } catch { body = null; }
       const headers = request.headers();
