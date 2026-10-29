@@ -506,6 +506,7 @@ DECLARE
   actual_held bigint;
   opening_used bigint;
   opening_held bigint;
+  is_initial_placeholder_transition boolean := false;
 BEGIN
   IF NEW.grant_id IS DISTINCT FROM OLD.grant_id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.meter IS DISTINCT FROM OLD.meter OR NEW.meter_kind IS DISTINCT FROM OLD.meter_kind OR NEW.meter_limit IS DISTINCT FROM OLD.meter_limit OR NEW.creation_transaction_id IS DISTINCT FROM OLD.creation_transaction_id OR NEW.version<>OLD.version+1 OR NEW.updated_at<OLD.updated_at THEN
     RAISE EXCEPTION 'pilot usage identity or compare-and-swap version changed' USING ERRCODE='40001';
@@ -548,7 +549,7 @@ BEGIN
        NEW.unavailable_reason IS DISTINCT FROM snapshot_row.reason THEN
       RAISE EXCEPTION 'initial pilot placeholder must exactly match its same-transaction immutable snapshot' USING ERRCODE='23514';
     END IF;
-    RETURN NEW;
+    is_initial_placeholder_transition := true;
   END IF;
 
   IF NEW.opening_header_id IS DISTINCT FROM OLD.opening_header_id THEN
@@ -560,7 +561,7 @@ BEGIN
     END IF;
   END IF;
 
-  IF NEW.totals_state='verified' AND (
+  IF NEW.totals_state='verified' AND NOT is_initial_placeholder_transition AND (
     OLD.totals_state IS DISTINCT FROM 'verified' OR
     snapshot_row.totals_state IS DISTINCT FROM 'verified'
   ) AND NEW.opening_header_id IS NOT DISTINCT FROM OLD.opening_header_id THEN
@@ -608,7 +609,7 @@ BEGIN
       IF snapshot_row.known_used_lower_bound<opening_used OR snapshot_row.known_held_lower_bound<opening_held OR
          NEW.known_used_lower_bound IS DISTINCT FROM snapshot_row.known_used_lower_bound-opening_used+actual_used OR
          NEW.known_held_lower_bound IS DISTINCT FROM snapshot_row.known_held_lower_bound-opening_held+actual_held OR
-         NEW.unavailable_reason IS DISTINCT FROM OLD.unavailable_reason THEN
+         (NOT is_initial_placeholder_transition AND NEW.unavailable_reason IS DISTINCT FROM OLD.unavailable_reason) THEN
         RAISE EXCEPTION 'unavailable pilot projection does not match persisted opening entries and current allocation effects' USING ERRCODE='23514';
       END IF;
     END IF;
