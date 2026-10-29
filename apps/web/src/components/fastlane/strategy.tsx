@@ -50,6 +50,8 @@ export function Strategy({
   const planningFetch = usePlanningFetch();
   const { generation, isCurrent } = usePlanningWorkspace();
   const generationRef = useRef(generation);
+  const loadSequenceRef = useRef(0);
+  const audienceWriteEpochRef = useRef(0);
   const router = useRouter();
   const [goal, setGoal] = useState("");
   const [goalVersion, setGoalVersion] = useState<number | null>(null);
@@ -65,6 +67,8 @@ export function Strategy({
   const [newAudience, setNewAudience] = useState("");
   const load = useCallback(async () => {
     const requestGeneration = generation;
+    const requestSequence = ++loadSequenceRef.current;
+    const audienceWriteEpochAtStart = audienceWriteEpochRef.current;
     setLoading(true);
     setGoalReady(false);
     setAudienceLoadError("");
@@ -77,15 +81,21 @@ export function Strategy({
       planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
       planningFetch<{ items: Campaign[] }>("/api/planning/campaigns"),
     ]);
-    if (!isCurrent(requestGeneration)) return;
+    if (
+      !isCurrent(requestGeneration) ||
+      requestSequence !== loadSequenceRef.current
+    )
+      return;
     if (objective.status === "fulfilled") {
       setGoal(objective.value?.text ?? "");
       setGoalVersion(objective.value?.version ?? null);
       setGoalReady(true);
     } else setGoalLoadError("Workspace goal could not load.");
-    if (audiencePage.status === "fulfilled")
-      setAudiencesList(audiencePage.value.items);
-    else setAudienceLoadError("Audiences are unavailable right now.");
+    if (audienceWriteEpochAtStart === audienceWriteEpochRef.current) {
+      if (audiencePage.status === "fulfilled")
+        setAudiencesList(audiencePage.value.items);
+      else setAudienceLoadError("Audiences are unavailable right now.");
+    }
     if (campaignPage.status === "fulfilled")
       setCampaigns(campaignPage.value.items);
     else setCampaignLoadError("Campaign drafts could not load.");
@@ -106,6 +116,41 @@ export function Strategy({
   useEffect(() => {
     if (path === "/strategy" || path === "/strategy/new") void load();
   }, [path, load]);
+  useEffect(
+    () => () => {
+      loadSequenceRef.current += 1;
+    },
+    [],
+  );
+
+  const addAudience = async () => {
+    if (loading) return;
+    const requestGeneration = generation;
+    try {
+      const audience = await planningFetch<Audience>(
+        "/api/planning/audiences",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey() },
+          body: JSON.stringify({ label: newAudience }),
+        },
+      );
+      if (!isCurrent(requestGeneration)) return;
+      audienceWriteEpochRef.current += 1;
+      setAudienceLoadError("");
+      setAudiencesList((current) =>
+        current.some((item) => item.id === audience.id)
+          ? current
+          : [...current, audience],
+      );
+      setNewAudience("");
+    } catch (cause) {
+      if (!isCurrent(requestGeneration)) return;
+      notify(
+        cause instanceof Error ? cause.message : "Audience could not be added.",
+      );
+    }
+  };
 
   const startCampaign = async (audienceId?: string) => {
     try {
@@ -167,38 +212,24 @@ export function Strategy({
               ))
           )}
           <form
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
               event.preventDefault();
-              try {
-                const audience = await planningFetch<Audience>(
-                  "/api/planning/audiences",
-                  {
-                    method: "POST",
-                    headers: { "Idempotency-Key": idempotencyKey() },
-                    body: JSON.stringify({ label: newAudience }),
-                  },
-                );
-                setAudiencesList([...audiencesList, audience]);
-                setNewAudience("");
-              } catch (cause) {
-                notify(
-                  cause instanceof Error
-                    ? cause.message
-                    : "Audience could not be added.",
-                );
-              }
+              void addAudience();
             }}
           >
             <label>
               New audience
               <input
                 value={newAudience}
+                disabled={loading}
                 onChange={(event) => setNewAudience(event.target.value)}
                 required
                 maxLength={120}
               />
             </label>
-            <Button type="submit">Add audience</Button>
+            <Button type="submit" disabled={loading}>
+              Add audience
+            </Button>
           </form>
         </section>
       </>
@@ -379,38 +410,24 @@ export function Strategy({
             </div>
           ))}
           <form
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
               event.preventDefault();
-              try {
-                const audience = await planningFetch<Audience>(
-                  "/api/planning/audiences",
-                  {
-                    method: "POST",
-                    headers: { "Idempotency-Key": idempotencyKey() },
-                    body: JSON.stringify({ label: newAudience }),
-                  },
-                );
-                setAudiencesList([...audiencesList, audience]);
-                setNewAudience("");
-              } catch (cause) {
-                notify(
-                  cause instanceof Error
-                    ? cause.message
-                    : "Audience could not be added.",
-                );
-              }
+              void addAudience();
             }}
           >
             <label>
               New audience
               <input
                 value={newAudience}
+                disabled={loading}
                 onChange={(event) => setNewAudience(event.target.value)}
                 required
                 maxLength={120}
               />
             </label>
-            <Button type="submit">Add audience</Button>
+            <Button type="submit" disabled={loading}>
+              Add audience
+            </Button>
           </form>
         </Modal>
       )}
