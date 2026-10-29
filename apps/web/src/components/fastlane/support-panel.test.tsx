@@ -222,7 +222,7 @@ describe("Support panel", () => {
       });
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "Draft could not be saved",
+      "Feedback draft changes could not be saved",
     );
     expect(
       (screen.getByLabelText("Feedback draft") as HTMLTextAreaElement).value,
@@ -230,6 +230,45 @@ describe("Support panel", () => {
     expect(localStorage.getItem(keyA)).toBe(original);
     expect(notify).not.toHaveBeenCalled();
     view.unmount();
+    writeSpy.mockRestore();
+  });
+
+  it("shows removal storage failures after the editor is closed and allows retry", async () => {
+    const original = envelope([
+      draft("opaque-existing-draft-id", "Existing saved draft"),
+    ]);
+    localStorage.setItem(keyA, original);
+    const notify = vi.fn();
+    render(<SupportPanel notify={notify} />);
+    expect(await screen.findByText("Existing saved draft")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Feedback draft")).toBeNull();
+
+    const originalSetItem = Storage.prototype.setItem;
+    const writeSpy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementationOnce(() => {
+        throw new DOMException("Storage full", "QuotaExceededError");
+      })
+      .mockImplementation((key, value) =>
+        originalSetItem.call(localStorage, key, value),
+      );
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove draft" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Feedback draft changes could not be saved",
+    );
+    expect(screen.getByText("Existing saved draft")).toBeTruthy();
+    expect(localStorage.getItem(keyA)).toBe(original);
+    expect(notify).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove draft" }));
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem(keyA) ?? "{}").drafts).toEqual([]),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Existing saved draft")).toBeNull();
+    expect(notify).not.toHaveBeenCalled();
     writeSpy.mockRestore();
   });
 

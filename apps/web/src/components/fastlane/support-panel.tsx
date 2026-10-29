@@ -304,7 +304,7 @@ function DraftEditor({
     } catch {
       if (isCurrentScope())
         setSaveError(
-          "Draft could not be saved on this device. Free storage space and try again.",
+          "Feedback draft changes could not be saved on this device. Free storage space and try again.",
         );
       return false;
     }
@@ -477,6 +477,11 @@ function DraftEditor({
               You have 20 drafts. Edit or remove one to save another.
             </p>
           )}
+          {saveError && (
+            <p role="alert" className="inline-notice">
+              {saveError}
+            </p>
+          )}
           {editorOpen && (
             <form onSubmit={save} className="section-space">
               <Pills
@@ -507,7 +512,6 @@ function DraftEditor({
               <p id="feedback-draft-limit" className="muted">
                 {text.trim().length}/{TEXT_LIMIT} characters
               </p>
-              {saveError && <p role="alert">{saveError}</p>}
               <div className="inline">
                 <Button
                   type="submit"
