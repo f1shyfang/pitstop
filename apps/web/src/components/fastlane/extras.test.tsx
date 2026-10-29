@@ -45,6 +45,12 @@ vi.mock("@/modules/intelligence/presentation/client", async () => {
 vi.mock("./brand", () => ({
   Competitors: () => <p>Competitor editor</p>,
 }));
+vi.mock("./support-panel", () => ({
+  SupportPanel: () => <p>Support panel boundary</p>,
+}));
+vi.mock("@/modules/performance/client/AnalyticsDashboard", () => ({
+  AnalyticsDashboard: () => <p>Analytics content</p>,
+}));
 
 afterEach(() => {
   cleanup();
@@ -137,5 +143,23 @@ describe("Radar research audience entrypoint", () => {
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("delegates only /support and does not read or write support drafts on other pages", () => {
+    const getSpy = vi.spyOn(Storage.prototype, "getItem");
+    const setSpy = vi.spyOn(Storage.prototype, "setItem");
+    const view = render(<Extras path="/radar" notify={vi.fn()} />);
+    expect(screen.queryByText("Support panel boundary")).toBeNull();
+    view.rerender(<Extras path="/analytics" notify={vi.fn()} />);
+    expect(screen.queryByText("Support panel boundary")).toBeNull();
+    view.rerender(<Extras path="/refer" notify={vi.fn()} />);
+    expect(screen.queryByText("Support panel boundary")).toBeNull();
+    expect(getSpy).not.toHaveBeenCalled();
+    expect(setSpy).not.toHaveBeenCalled();
+
+    view.rerender(<Extras path="/support" notify={vi.fn()} />);
+    expect(screen.getByText("Support panel boundary")).toBeTruthy();
+    expect(getSpy).not.toHaveBeenCalled();
+    expect(setSpy).not.toHaveBeenCalled();
   });
 });

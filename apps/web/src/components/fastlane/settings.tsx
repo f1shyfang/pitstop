@@ -1,6 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useWorkspace,
+  type WorkspaceState,
+} from "@/components/providers/workspace-provider";
 import { PaidAdvertisingSettings } from "@/modules/advertising/presentation/paid-advertising-settings";
 import {
   IdentityAccount,
@@ -19,6 +23,44 @@ import { InfoRow, ThemeSwitch } from "./app";
 import { settingsGroups } from "./data";
 import { Button, Icon, Modal, PageHeader, Pills, Toggle } from "./ui";
 
+const tourSteps = [
+  {
+    title: "Home",
+    description: "See your workspace overview and recent chats.",
+    href: "/home",
+  },
+  {
+    title: "Strategy",
+    description: "Plan campaigns and review briefs in this workspace.",
+    href: "/strategy",
+  },
+  {
+    title: "Studio",
+    description: "Explore creative tools and their current availability.",
+    href: "/studio",
+  },
+  {
+    title: "Radar",
+    description: "Review public competitor observations and research.",
+    href: "/radar",
+  },
+  {
+    title: "Brand",
+    description: "Review the brand context available in this workspace.",
+    href: "/brand",
+  },
+] as const;
+
+function tourScopeKey(state: WorkspaceState, path: string): string {
+  return JSON.stringify([
+    state.status,
+    state.actor?.id ?? null,
+    state.selectedWorkspace?.id ?? null,
+    state.generation,
+    path,
+  ]);
+}
+
 type Props = {
   path: string;
   dark: boolean;
@@ -27,6 +69,8 @@ type Props = {
 };
 export function Settings(props: Props) {
   const { path, dark, setDark, notify } = props;
+  const workspace = useWorkspace();
+  const activeTourScope = tourScopeKey(workspace.current(), path);
   const slug = path.split("/")[2] || "";
   const canonicalSlug =
     slug === "warmed" || slug === "warmed-accounts" ? "account-setup" : slug;
@@ -36,6 +80,24 @@ export function Settings(props: Props) {
       .find((i) => i[2] === canonicalSlug)?.[0] || "Settings";
   const [modal, setModal] = useState("");
   const [tour, setTour] = useState(0);
+  const [capturedTourScope, setCapturedTourScope] = useState("");
+  const tourOpen = modal === "tour" && capturedTourScope === activeTourScope;
+  useEffect(() => {
+    if (modal === "tour" && !tourOpen) setModal("");
+  }, [modal, tourOpen]);
+  const openTour = () => {
+    const current = workspace.current();
+    if (
+      current.status !== "ready" ||
+      !current.actor ||
+      !current.selectedWorkspace ||
+      tourScopeKey(current, path) !== activeTourScope
+    )
+      return;
+    setTour(0);
+    setCapturedTourScope(activeTourScope);
+    setModal("tour");
+  };
   return (
     <div
       className={`settings-page ${slug === "billing" ? "billing-page" : ""}`}
@@ -71,16 +133,9 @@ export function Settings(props: Props) {
           <section className="surface section-space">
             <InfoRow
               title="Tour of Slowlane"
-              description="A one-minute look at Home, Strategy, Studio, Radar and Brand, led by Relay."
+              description="A short, static guide to five workspace sections."
             >
-              <Button
-                onClick={() => {
-                  setTour(0);
-                  setModal("tour");
-                }}
-              >
-                Replay the tour
-              </Button>
+              <Button onClick={openTour}>Replay the tour</Button>
             </InfoRow>
           </section>
         </>
@@ -105,29 +160,15 @@ export function Settings(props: Props) {
       ) : canonicalSlug === "account-setup" ? (
         <AccountSetup notify={notify} />
       ) : null}
-      {modal === "tour" && (
+      {tourOpen && (
         <Modal
           title={`Tour of Slowlane · ${tour + 1} of 5`}
           onClose={() => setModal("")}
         >
-          <h2>{["Home", "Strategy", "Studio", "Radar", "Brand"][tour]}</h2>
-          <p>
-            {
-              [
-                "The one thing that needs you, your pace, and what Relay is doing.",
-                "Plan campaigns for your audience and see what’s coming up in your calendar.",
-                "Pick a format, make a post, and find every piece in your Library.",
-                "See the Meta ads your competitors are running.",
-                "The facts, products and voice Relay uses before making anything.",
-              ][tour]
-            }
-          </p>
+          <h2>{tourSteps[tour].title}</h2>
+          <p>{tourSteps[tour].description}</p>
           <div className="modal-actions">
-            <Button
-              href={["/home", "/strategy", "/studio", "/radar", "/brand"][tour]}
-            >
-              Open page
-            </Button>
+            <Button href={tourSteps[tour].href}>Open page</Button>
             <Button
               className="dark"
               onClick={() => (tour < 4 ? setTour(tour + 1) : setModal(""))}

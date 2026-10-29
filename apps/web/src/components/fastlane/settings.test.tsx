@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settingsGroups } from "./data";
@@ -15,6 +15,24 @@ const boundaries = vi.hoisted(() => ({
   apiEntitlement: vi.fn(),
   existingAccountSetup: vi.fn(),
   paidAdvertising: vi.fn(),
+  workspace: {
+    status: "ready",
+    actor: { id: "actor-1" },
+    selectedWorkspace: { id: "workspace-1" },
+    generation: 1,
+  },
+  authoritative: null as null | {
+    status: string;
+    actor: { id: string } | null;
+    selectedWorkspace: { id: string } | null;
+    generation: number;
+  },
+}));
+
+const workspaceCurrent = () => boundaries.authoritative ?? boundaries.workspace;
+
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => ({ ...boundaries.workspace, current: workspaceCurrent }),
 }));
 
 vi.mock("next/link", () => ({
@@ -57,25 +75,24 @@ vi.mock("@/modules/provisioning/client/existing-account-setup", () => ({
   },
 }));
 vi.mock("./app", () => ({
-  InfoRow: ({ children }: { children: React.ReactNode }) =>
-    React.createElement("div", null, children),
+  InfoRow: ({
+    title,
+    description,
+    children,
+  }: {
+    title: string;
+    description: string;
+    children: React.ReactNode;
+  }) => React.createElement("div", null, title, description, children),
   ThemeSwitch: () => null,
 }));
-vi.mock("./ui", () => ({
-  Button: ({ children, href }: { children: React.ReactNode; href?: string }) =>
-    href
-      ? React.createElement("a", { href }, children)
-      : React.createElement("button", { type: "button" }, children),
-  Icon: () => null,
-  Modal: () => null,
-  PageHeader: ({ title }: { title: string }) =>
-    React.createElement("h1", null, title),
-  Pills: () => null,
-  Toggle: () => null,
-}));
-
 afterEach(() => {
   cleanup();
+  boundaries.workspace.status = "ready";
+  boundaries.workspace.actor = { id: "actor-1" };
+  boundaries.workspace.selectedWorkspace = { id: "workspace-1" };
+  boundaries.workspace.generation = 1;
+  boundaries.authoritative = null;
   vi.clearAllMocks();
 });
 
@@ -182,5 +199,115 @@ describe("MVP settings deferrals", () => {
     );
     expect(boundaries.paidAdvertising).toHaveBeenCalledTimes(1);
     expect(boundaries.existingAccountSetup).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a static five-step tour with real navigation links and modal keyboard behavior", () => {
+    render(
+      <Settings
+        path="/settings"
+        dark={false}
+        setDark={vi.fn()}
+        notify={vi.fn()}
+      />,
+    );
+    expect(document.body.textContent).toContain(
+      "A short, static guide to five workspace sections.",
+    );
+    expect(screen.queryByText(/led by Relay/i)).toBeNull();
+    const replay = screen.getByRole("button", { name: "Replay the tour" });
+    replay.focus();
+    fireEvent.click(replay);
+    expect(
+      screen.getByRole("dialog", { name: "Tour of Slowlane · 1 of 5" }),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Close" }),
+    );
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Next" }),
+    );
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(replay);
+
+    fireEvent.click(replay);
+    expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
+    const expected = [
+      ["Strategy", "/strategy"],
+      ["Studio", "/studio"],
+      ["Radar", "/radar"],
+      ["Brand", "/brand"],
+    ];
+    for (const [title, href] of expected) {
+      const next = screen.getByRole("button", { name: "Next" });
+      fireEvent.click(next);
+      expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+      expect(
+        screen.getByRole("link", { name: "Open page" }).getAttribute("href"),
+      ).toBe(href);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(replay);
+    expect(
+      screen.getByRole("dialog", { name: "Tour of Slowlane · 1 of 5" }),
+    ).toBeTruthy();
+    for (let step = 0; step < 4; step++)
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(replay);
+    expect(
+      screen.getByRole("dialog", { name: "Tour of Slowlane · 1 of 5" }),
+    ).toBeTruthy();
+  });
+
+  it("hides and closes the tour immediately when path or authoritative workspace scope changes", () => {
+    const view = render(
+      <Settings
+        path="/settings"
+        dark={false}
+        setDark={vi.fn()}
+        notify={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Replay the tour" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    view.rerender(
+      <Settings
+        path="/settings/account"
+        dark={false}
+        setDark={vi.fn()}
+        notify={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    view.rerender(
+      <Settings
+        path="/settings"
+        dark={false}
+        setDark={vi.fn()}
+        notify={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Replay the tour" }));
+    boundaries.authoritative = {
+      status: "ready",
+      actor: { id: "actor-2" },
+      selectedWorkspace: { id: "workspace-2" },
+      generation: 2,
+    };
+    view.rerender(
+      <Settings
+        path="/settings"
+        dark={false}
+        setDark={vi.fn()}
+        notify={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
