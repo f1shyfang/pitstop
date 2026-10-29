@@ -1,0 +1,404 @@
+// @vitest-environment jsdom
+
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import * as React from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ExistingAccountSetup } from "./existing-account-setup";
+
+type WorkspaceFixture = {
+  status: string;
+  actor: { id: string } | null;
+  selectedWorkspace: { id: string } | null;
+  generation: number;
+  refresh: () => void;
+  current: () => WorkspaceFixture;
+};
+
+const fixture = vi.hoisted(() => {
+  let authoritative: WorkspaceFixture;
+  const ready: WorkspaceFixture = {
+    status: "ready",
+    actor: { id: "actor-1" },
+    selectedWorkspace: { id: "workspace-1" },
+    generation: 1,
+    refresh: vi.fn(),
+    current: () => authoritative,
+  };
+  authoritative = ready;
+  return {
+    renderState: ready,
+    setAuthoritative: (value: WorkspaceFixture) => {
+      authoritative = value;
+    },
+    requests: [] as Array<{ path: string; options?: RequestInit }>,
+    request: vi.fn(
+      async (_path: string, _options?: RequestInit): Promise<unknown> => [],
+    ),
+    boundaryRequest: vi.fn(async (path: string, options?: RequestInit) => {
+      fixture.requests.push({ path, options });
+      return fixture.request(path, options);
+    }),
+  };
+});
+
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => fixture.renderState,
+}));
+vi.mock("@/lib/client/api-fetch", () => ({
+  useWorkspaceApi: () => ({ request: fixture.boundaryRequest }),
+}));
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement>) =>
+    React.createElement("a", { href, ...props }, children),
+}));
+
+function state(
+  actorId = "actor-1",
+  workspaceId = "workspace-1",
+  generation = 1,
+): WorkspaceFixture {
+  return {
+    status: "ready",
+    actor: { id: actorId },
+    selectedWorkspace: { id: workspaceId },
+    generation,
+    refresh: vi.fn(),
+    current: () => fixture.renderState,
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+afterEach(() => {
+  cleanup();
+  const fresh = state();
+  fixture.renderState = fresh;
+  fixture.setAuthoritative(fresh);
+  fixture.requests = [];
+  fixture.request.mockReset().mockResolvedValue([]);
+  fixture.boundaryRequest.mockClear();
+  window.history.replaceState({}, "", "/settings/account-setup");
+  vi.clearAllMocks();
+});
+
+describe("existing-account setup and real ConnectionsClient boundary", () => {
+  it.each([
+    ["loading", null, null],
+    ["signed_out", null, null],
+    ["error", null, null],
+    ["ready", { id: "actor-1" }, null],
+  ])(
+    "does not request Publishing while scope is %s",
+    async (status, actor, selectedWorkspace) => {
+      fixture.renderState = {
+        ...state(),
+        status,
+        actor,
+        selectedWorkspace,
+      };
+      fixture.setAuthoritative(fixture.renderState);
+      render(<ExistingAccountSetup notify={vi.fn()} />);
+      expect(fixture.requests).toHaveLength(0);
+      if (status === "loading") expect(screen.getByRole("status")).toBeTruthy();
+      if (status === "signed_out")
+        expect(screen.getByRole("link", { name: "Sign in" })).toBeTruthy();
+      if (status === "error") expect(screen.getByRole("alert")).toBeTruthy();
+      if (status === "ready")
+        expect(
+          screen.getByRole("link", { name: "Open workspaces" }),
+        ).toBeTruthy();
+    },
+  );
+
+  it("keeps the notification callback stable across same-scope parent rerenders", async () => {
+    const notify1 = vi.fn();
+    const notify2 = vi.fn();
+    fixture.request.mockImplementation(async (path: string) => {
+      if (path.includes("/connections/"))
+        throw new Error("provider setup unavailable");
+      return [];
+    });
+    const view = render(<ExistingAccountSetup notify={notify1} />);
+    await screen.findByText(
+      "No social accounts connected to this workspace yet.",
+    );
+    expect(
+      fixture.requests.filter(({ path }) => path.endsWith("/accounts")),
+    ).toHaveLength(1);
+
+    view.rerender(<ExistingAccountSetup notify={notify2} />);
+    expect(
+      fixture.requests.filter(({ path }) => path.endsWith("/accounts")),
+    ).toHaveLength(1);
+    fireEvent.click(screen.getAllByRole("button", { name: "Connect" })[0]);
+    await waitFor(() =>
+      expect(notify2).toHaveBeenCalledWith(
+        expect.stringContaining("workspace access"),
+      ),
+    );
+    expect(notify1).not.toHaveBeenCalled();
+    expect(
+      fixture.requests.some(({ path }) =>
+        /provisioning|supplier|offers|orders|checkout|billing/i.test(path),
+      ),
+    ).toBe(false);
+  });
+
+  it("shows failed account reads and retries through the Publishing boundary", async () => {
+    fixture.request
+      .mockRejectedValueOnce(new Error("Publishing access denied"))
+      .mockResolvedValueOnce([]);
+    render(<ExistingAccountSetup notify={vi.fn()} />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText(
+      "No social accounts connected to this workspace yet.",
+    );
+    expect(
+      fixture.requests.filter(({ path }) => path.endsWith("/accounts")),
+    ).toHaveLength(2);
+  });
+
+  it.each([
+    ["actor", "actor-2", "workspace-1", 1],
+    ["workspace", "actor-1", "workspace-2", 1],
+    ["generation", "actor-1", "workspace-1", 2],
+  ])(
+    "remounts the Publishing client when %s changes",
+    async (_name, actor, workspace, generation) => {
+      const view = render(<ExistingAccountSetup notify={vi.fn()} />);
+      await screen.findByText(
+        "No social accounts connected to this workspace yet.",
+      );
+      const next = state(String(actor), String(workspace), Number(generation));
+      fixture.renderState = next;
+      fixture.setAuthoritative(next);
+      view.rerender(<ExistingAccountSetup notify={vi.fn()} />);
+      await waitFor(() =>
+        expect(
+          fixture.requests.filter(({ path }) => path.endsWith("/accounts")),
+        ).toHaveLength(2),
+      );
+      expect(screen.queryByText(/Old account data/)).toBeNull();
+    },
+  );
+
+  it("unmounts the Publishing client when the current actor signs out", async () => {
+    const view = render(<ExistingAccountSetup notify={vi.fn()} />);
+    await screen.findByText(
+      "No social accounts connected to this workspace yet.",
+    );
+    const signedOut: WorkspaceFixture = {
+      ...state(),
+      status: "signed_out",
+      actor: null,
+      selectedWorkspace: null,
+      generation: 2,
+      current: () => fixture.renderState,
+    };
+    fixture.renderState = signedOut;
+    fixture.setAuthoritative(signedOut);
+    view.rerender(<ExistingAccountSetup notify={vi.fn()} />);
+    expect(screen.getByRole("link", { name: "Sign in" })).toBeTruthy();
+    expect(
+      fixture.requests.filter(({ path }) => path.endsWith("/accounts")),
+    ).toHaveLength(1);
+  });
+
+  it("uses actual Publishing reads, provider start, returned readiness and disconnect routes", async () => {
+    fixture.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/accounts"))
+        return [
+          {
+            id: "account-1",
+            provider: "tiktok",
+            displayName: "Studio TikTok",
+            handle: "@studio",
+            status: "reconnect_required",
+            grantedScopes: [],
+            capabilities: [
+              {
+                mode: "direct",
+                available: false,
+                reason: "reconnect_required",
+              },
+            ],
+          },
+        ];
+      if (path.includes("/connections/tiktok"))
+        throw new Error("provider setup unavailable");
+      return [];
+    });
+    const view = render(<ExistingAccountSetup notify={vi.fn()} />);
+    await screen.findByText(/Studio TikTok · reconnect_required/);
+    expect(screen.getByText(/reconnect required/)).toBeTruthy();
+    expect(fixture.requests.map(({ path }) => path)).toContain(
+      "/api/publishing/workspaces/:workspaceId/accounts",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Add account" }));
+    await waitFor(() =>
+      expect(
+        fixture.requests.some(
+          ({ path, options }) =>
+            path.endsWith("/connections/tiktok") && options?.method === "POST",
+        ),
+      ).toBe(true),
+    );
+
+    view.unmount();
+    fixture.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/accounts"))
+        return [
+          {
+            id: "account-1",
+            provider: "tiktok",
+            displayName: "Studio TikTok",
+            handle: "@studio",
+            status: "connected",
+            grantedScopes: [],
+            capabilities: [],
+          },
+        ];
+      return [];
+    });
+    render(<ExistingAccountSetup notify={vi.fn()} />);
+    await screen.findByText(/Studio TikTok · connected/);
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await waitFor(() =>
+      expect(
+        fixture.requests.some(
+          ({ path, options }) =>
+            path.endsWith("/accounts/account-1/connection") &&
+            options?.method === "DELETE",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("loads OAuth choices and posts only the selected provider subject", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/account-setup?publishingFlow=flow-1",
+    );
+    fixture.request.mockImplementation(async (path: string) => {
+      if (path.includes("/oauth/"))
+        return {
+          flowId: "flow-1",
+          provider: "tiktok",
+          expiresAt: "2026-11-01T00:00:00.000Z",
+          candidates: [
+            {
+              providerSubject: "subject-1",
+              displayName: "Owned account",
+              handle: "@owned",
+              capabilities: {},
+            },
+            {
+              providerSubject: "subject-2",
+              displayName: "Other account",
+              handle: null,
+              capabilities: {},
+            },
+          ],
+        };
+      return [];
+    });
+    render(<ExistingAccountSetup notify={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Choose an account" });
+    fireEvent.click(screen.getByLabelText(/Other account/));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Connect selected account" }),
+    );
+    await waitFor(() =>
+      expect(
+        fixture.requests.some(
+          ({ path, options }) =>
+            path.endsWith("/flow-1/select") && options?.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const selection = fixture.requests.find(({ path }) =>
+      path.endsWith("/flow-1/select"),
+    );
+    expect(JSON.parse(String(selection?.options?.body))).toEqual({
+      providerSubject: "subject-2",
+    });
+    expect(
+      fixture.requests.some(({ path }) =>
+        /provisioning|supplier|offers|orders|checkout|billing/i.test(path),
+      ),
+    ).toBe(false);
+  });
+
+  it("drops old account rows and fences delayed old-scope errors", async () => {
+    const oldConnect = deferred<{ authorizationUrl: string }>();
+    let listCalls = 0;
+    fixture.request.mockImplementation(
+      (path: string, _options?: RequestInit) => {
+        if (path.endsWith("/connections/tiktok")) return oldConnect.promise;
+        if (path.endsWith("/accounts")) {
+          listCalls++;
+          return Promise.resolve(
+            listCalls === 1
+              ? [
+                  {
+                    id: "old-account",
+                    provider: "tiktok",
+                    displayName: "Old account data",
+                    handle: null,
+                    status: "connected",
+                    grantedScopes: [],
+                    capabilities: [],
+                  },
+                ]
+              : [],
+          );
+        }
+        return Promise.resolve([]);
+      },
+    );
+    const oldNotify = vi.fn();
+    const view = render(<ExistingAccountSetup notify={oldNotify} />);
+    await screen.findByText(/Old account data/);
+    fireEvent.click(screen.getByRole("button", { name: "Add account" }));
+
+    const next = state("actor-2", "workspace-2", 2);
+    fixture.renderState = next;
+    fixture.setAuthoritative(next);
+    view.rerender(<ExistingAccountSetup notify={vi.fn()} />);
+    await waitFor(() =>
+      expect(
+        fixture.requests.filter(({ path }) => path.endsWith("/accounts")),
+      ).toHaveLength(2),
+    );
+
+    oldConnect.reject(new Error("old workspace denied"));
+    await waitFor(() =>
+      expect(screen.queryByText(/Old account data/)).toBeNull(),
+    );
+    expect(oldNotify).not.toHaveBeenCalled();
+    expect(
+      fixture.requests.some(({ path }) => path.includes("old-account")),
+    ).toBe(false);
+  });
+});

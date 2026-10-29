@@ -1,8 +1,11 @@
 "use client";
 import { useState } from "react";
 import { useWorkspace as useIdentityWorkspace } from "@/components/providers/workspace-provider";
-import { AudienceClient, RadarClient } from "@/modules/intelligence/presentation/client";
 import { useWorkspace } from "@/modules/creative/client/workspace-client";
+import {
+  AudienceClient,
+  RadarClient,
+} from "@/modules/intelligence/presentation/client";
 import { AnalyticsDashboard } from "@/modules/performance/client/AnalyticsDashboard";
 import { Competitors } from "./brand";
 import { Button, Empty, Icon, Modal, PageHeader, Pills, useStored } from "./ui";
@@ -32,7 +35,8 @@ export function Extras({
     identity.selectedWorkspace?.role ?? null,
   ]);
   const canManageAudiences =
-    workspace.status === "ready" && identity.selectedWorkspace?.role === "owner";
+    workspace.status === "ready" &&
+    identity.selectedWorkspace?.role === "owner";
   if (path === "/radar")
     return (
       <>
@@ -86,15 +90,9 @@ export function Extras({
       <div className="narrow-page">
         <PageHeader title="Refer" />
         <section className="surface">
-          <h2>Referral program unavailable</h2>
+          <h2>Referrals are deferred during the pilot</h2>
           <p>
-            Referral attribution and commission totals are shown only after an
-            approved referral provider and verified billing authority are
-            connected.
-          </p>
-          <p className="muted">
-            No referral link, customer count, payout, or commission balance is
-            available for this workspace.
+            Referral links, payments, and commissions are not part of the pilot.
           </p>
         </section>
       </div>

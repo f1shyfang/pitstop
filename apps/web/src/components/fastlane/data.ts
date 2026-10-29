@@ -348,9 +348,9 @@ export const settingsGroups = [
     title: "Connections",
     items: [
       [
-        "Warmed accounts",
-        "TikTok and Instagram accounts we warm up for you.",
-        "warmed-accounts",
+        "Account setup",
+        "Connect social accounts you already own.",
+        "account-setup",
       ],
       [
         "Integrations",
