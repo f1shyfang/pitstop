@@ -28,10 +28,10 @@ vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => context.workspace,
 }));
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => context.auth }));
-const campaignId = "campaign-a";
+const campaignId = "44444444-4444-4444-8444-444444444444";
 const oldAccount = {
-  id: "account-old",
-  connectionId: "connection-old",
+  id: "55555555-5555-4555-8555-555555555555",
+  connectionId: "66666666-6666-4666-8666-666666666666",
   name: "Old account",
   currency: "USD",
   timezone: "UTC",
@@ -40,8 +40,8 @@ const oldAccount = {
   verifiedAt: "2026-01-01T00:00:00.000Z",
 };
 const newAccount = {
-  id: "account-new",
-  connectionId: "connection-new",
+  id: "77777777-7777-4777-8777-777777777777",
+  connectionId: "88888888-8888-4888-8888-888888888888",
   name: "New account",
   currency: "EUR",
   timezone: "Europe/Paris",
@@ -90,9 +90,28 @@ function envelope(data: unknown) {
     headers: { "content-type": "application/json" },
   });
 }
+function apiError(
+  code: string,
+  message: string,
+  status: number,
+  fields?: Record<string, string>,
+) {
+  return new Response(
+    JSON.stringify({
+      error: {
+        code,
+        message,
+        requestId: "test-error",
+        ...(fields ? { fields } : {}),
+      },
+    }),
+    { status, headers: { "content-type": "application/json" } },
+  );
+}
 function page(items: unknown[]) {
   return { items, nextCursor: null, configuration: "configured" };
 }
+let failureMode: "none" | "validation" | "unresolved" = "none";
 function installFetch() {
   context.fetch.mockImplementation(
     async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -121,7 +140,7 @@ function installFetch() {
             ? [oldAccount, newAccount]
             : [
                 {
-                  id: "connection-old",
+                  id: "66666666-6666-4666-8666-666666666666",
                   state: "disconnected",
                   revision: 1,
                   verifiedAt: null,
@@ -130,7 +149,7 @@ function installFetch() {
                   accountCount: 1,
                 },
                 {
-                  id: "connection-new",
+                  id: "88888888-8888-4888-8888-888888888888",
                   state: "connected",
                   revision: 2,
                   verifiedAt: "2026-10-01T00:00:00Z",
@@ -144,11 +163,29 @@ function installFetch() {
         url.pathname.endsWith(`/campaigns/${campaignId}`) &&
         init.method === "PUT"
       ) {
+        if (failureMode === "validation")
+          return apiError(
+            "VALIDATION_ERROR",
+            "Account currency requires explicit budget acknowledgement.",
+            417,
+            { acknowledgeBudgetClear: "Confirmation is required." },
+          );
+        if (failureMode === "unresolved")
+          return apiError("INTERNAL_ERROR", "Update result unavailable.", 500);
         const body = JSON.parse(String(init.body));
         accountId = body.campaign.accountId;
         revision++;
         data = { ...campaign(), revision };
-      } else if (url.pathname.endsWith(`/campaigns/${campaignId}`))
+      } else if (
+        url.pathname.endsWith(`/campaigns/${campaignId}`) &&
+        failureMode === "unresolved"
+      )
+        return apiError(
+          "INTERNAL_ERROR",
+          "Campaign detail reload failed.",
+          500,
+        );
+      else if (url.pathname.endsWith(`/campaigns/${campaignId}`))
         data = campaign();
       return envelope(data);
     },
@@ -159,10 +196,14 @@ function installFetch() {
 beforeEach(() => {
   accountId = oldAccount.id;
   revision = 6;
+  failureMode = "none";
   context.workspace = {
-    actor: { id: "actor-a" },
+    actor: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
     generation: 1,
-    selectedWorkspace: { id: "workspace-a", role: "owner" },
+    selectedWorkspace: {
+      id: "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+      role: "owner",
+    },
     status: "ready",
     current() {
       return context.workspace;
@@ -185,6 +226,9 @@ describe("PaidAdvertisingSettings account attachment", () => {
     const campaignSelect = await screen.findByLabelText("Open campaign draft");
     fireEvent.change(campaignSelect, { target: { value: campaignId } });
     const accountSelect = await screen.findByLabelText("Saved Meta account");
+    expect(
+      await screen.findByText(/Revision 6 · ad account attached/),
+    ).toBeTruthy();
     await waitFor(() =>
       expect(
         (accountSelect as HTMLSelectElement).options.length,
@@ -219,5 +263,102 @@ describe("PaidAdvertisingSettings account attachment", () => {
     await waitFor(() =>
       expect(screen.getByText(/Attached account: New account/)).toBeTruthy(),
     );
+  });
+
+  it("preserves the selected account after the real shared validation error envelope", async () => {
+    failureMode = "validation";
+    installFetch();
+    render(<PaidAdvertisingSettings />);
+    fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
+      target: { value: campaignId },
+    });
+    const accountSelect = await screen.findByLabelText("Saved Meta account");
+    await waitFor(() =>
+      expect(
+        (accountSelect as HTMLSelectElement).options.length,
+      ).toBeGreaterThan(2),
+    );
+    fireEvent.change(accountSelect, { target: { value: newAccount.id } });
+    fireEvent.click(
+      screen.getByLabelText(
+        /I understand this account or currency change clears the saved budget/,
+      ),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save account attachment" }),
+    );
+    expect(
+      await screen.findByText(
+        /Account currency requires explicit budget acknowledgement/,
+      ),
+    ).toBeTruthy();
+    expect(
+      (screen.getByLabelText("Saved Meta account") as HTMLSelectElement).value,
+    ).toBe(newAccount.id);
+    expect(
+      context.fetch.mock.calls.some(
+        ([url, init]) =>
+          String(url).endsWith(`/campaigns/${campaignId}`) &&
+          init?.method === "PUT" &&
+          init?.body &&
+          JSON.parse(String(init.body)).expectedRevision === 6,
+      ),
+    ).toBe(true);
+  });
+
+  it("blocks a second save until authoritative detail reload succeeds after an uncertain result", async () => {
+    failureMode = "none";
+    installFetch();
+    render(<PaidAdvertisingSettings />);
+    fireEvent.change(await screen.findByLabelText("Open campaign draft"), {
+      target: { value: campaignId },
+    });
+    const accountSelect = await screen.findByLabelText("Saved Meta account");
+    await waitFor(() =>
+      expect(
+        (accountSelect as HTMLSelectElement).options.length,
+      ).toBeGreaterThan(2),
+    );
+    expect(
+      await screen.findByText(/Revision 6 · ad account attached/),
+    ).toBeTruthy();
+    failureMode = "unresolved";
+    fireEvent.change(accountSelect, { target: { value: newAccount.id } });
+    fireEvent.click(
+      screen.getByLabelText(
+        /I understand this account or currency change clears the saved budget/,
+      ),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save account attachment" }),
+    );
+    expect(
+      await screen.findByText(
+        /another save is blocked until you reload campaign details/,
+      ),
+    ).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Save account attachment",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    failureMode = "none";
+    const reloadButton = screen.getByRole("button", {
+      name: "Reload campaign details",
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(reloadButton.disabled).toBe(false));
+    fireEvent.click(reloadButton);
+    await waitFor(() =>
+      expect(screen.getByText(/Current campaign state reloaded/)).toBeTruthy(),
+    );
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Save account attachment",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
   });
 });
