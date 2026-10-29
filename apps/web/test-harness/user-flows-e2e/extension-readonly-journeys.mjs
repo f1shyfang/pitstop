@@ -114,15 +114,15 @@ function loadGrant() {
 }
 function record(name, evidence = {}) { cases.push({ name, status: "pass", ...evidence }); }
 
-async function request(context, method, route, workspaceId, body) {
+async function request(context, method, route, workspaceId, requestBody) {
   bounded();
   const url = fixedUrl(route);
   if (workspaceId) url.searchParams.set("workspaceId", workspaceId);
   const headers = { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin", Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (requestBody !== undefined) headers["Content-Type"] = "application/json";
   const response = await context.request.fetch(url.toString(), {
     method, headers,
-    ...(body === undefined ? {} : { data: body }),
+    ...(requestBody === undefined ? {} : { data: requestBody }),
     timeout: REQUEST_MS, maxRedirects: 0, failOnStatusCode: false,
   });
   bounded();
