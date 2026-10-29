@@ -691,6 +691,7 @@ async function run() {
   await settleBootstrap(bootstrapChecks);
   const finalPairs = await classifyReadCancellations(requestInternals);
   check(cursorRequests().length === 1, "Final drained browser evidence must contain exactly one cursor GET across Load more and refresh.");
+  check(browserDiagnostics.apiFailures.length === 0 && browserDiagnostics.pageErrors.length === 0 && browserDiagnostics.consoleErrors.length === 0 && browserDiagnostics.externalRequests.length === 0 && browserDiagnostics.forbiddenWrites.length === 0, "Final drained refresh evidence includes an API failure, page error, console error, external request, or forbidden write.");
   const finalCancelledIds = new Set(finalPairs.map((pair) => pair.cancelledRequestId));
   check(initialPairs.every((pair) => finalCancelledIds.has(pair.cancelledRequestId)), "An initial-load cancellation pair disappeared from final readback.");
   check(afterCampaign.status === 200 && afterCampaign.data.version === 2 && afterCampaign.data.currentStep === 5 && afterCampaign.data.objectiveText === patchBody.objectiveText && canonical(afterCampaign.data.angleIds) === canonical(selectedOlderIds), "Read-only refresh changed persisted Review draft state or ordered IDs.");
