@@ -18,12 +18,14 @@ const FIXTURE_REPOSITORY = path.resolve(path.dirname(SCRIPT), "../../../..");
 const REQUEST_TIMEOUT = 10_000;
 const WORK_MS = 90_000;
 const CLEANUP_MS = 20_000;
+const CONTROLLER_MS = WORK_MS + CLEANUP_MS;
 const runId = randomUUID();
 const cases = [];
 let browser;
 let context;
 let started;
 let deadline;
+let controllerDeadline;
 let grant;
 let holdLatched = false;
 let audiencePutAttempts = 0;
@@ -40,13 +42,13 @@ function fail(code, message) {
 }
 
 function check(condition, code, message) {
-  if (performance.now() >= deadline - CLEANUP_MS) fail("WORK_DEADLINE", "The bounded work window expired.");
+  if (performance.now() >= deadline) fail("WORK_DEADLINE", "The bounded work window expired.");
   if (!condition) fail(code, message);
 }
 
 function boundedTimeout(maximum = REQUEST_TIMEOUT) {
   check(true, "WORK_DEADLINE", "The bounded work window expired.");
-  return Math.max(1, Math.min(maximum, Math.floor(deadline - CLEANUP_MS - performance.now())));
+  return Math.max(1, Math.min(maximum, Math.floor(deadline - performance.now())));
 }
 
 function sourceGit(repository, args) {
@@ -54,7 +56,7 @@ function sourceGit(repository, args) {
     cwd: repository,
     env: { PATH: "/usr/local/bin:/usr/bin:/bin", LANG: "C", LC_ALL: "C" },
     encoding: "utf8",
-    timeout: 8_000,
+    timeout: Math.max(1, Math.min(8_000, Math.floor(deadline - performance.now()))),
     maxBuffer: 1_000_000,
   });
   if (result.error || result.status !== 0) fail("SOURCE_PIN", "A source pin could not be verified.");
@@ -125,9 +127,11 @@ function record(name, evidence = {}) {
 }
 
 async function run() {
-  validateAuthority();
   started = Date.now();
-  deadline = performance.now() + WORK_MS;
+  const monotonicStart = performance.now();
+  deadline = monotonicStart + WORK_MS;
+  controllerDeadline = monotonicStart + CONTROLLER_MS;
+  validateAuthority();
   const { chromium } = createRequire(PLAYWRIGHT_PACKAGE)("playwright");
   browser = await chromium.launch({
     headless: true,
@@ -292,11 +296,10 @@ async function run() {
 
 async function close() {
   const result = {};
-  const cleanupDeadline = performance.now() + CLEANUP_MS;
   for (const [name, resource] of [["browserContext", context], ["browser", browser]]) {
     try {
       if (resource) {
-        const remaining = Math.max(1, Math.floor(cleanupDeadline - performance.now()));
+        const remaining = Math.max(1, Math.floor(controllerDeadline - performance.now()));
         let timer;
         const closed = await Promise.race([
           resource.close().then(() => true),
@@ -314,6 +317,7 @@ async function close() {
 
 function writeResult(result) {
   if (!grant?.outputDirectory) return;
+  if (performance.now() >= controllerDeadline) fail("CONTROLLER_DEADLINE", "The 110-second controller deadline expired before evidence could be written.");
   const dir = privateDirectory(grant.outputDirectory);
   const file = path.join(dir, `research-audiences-journey-${runId}.json`);
   const fd = fs.openSync(file, "wx", 0o600);
@@ -329,7 +333,7 @@ if (process.argv.includes("--check")) {
     failure = { code: error?.code ?? "FIXTURE_FAILURE", message: String(error?.message ?? "Journey failed.").replace(/https?:\/\/[^\s"'<>]+/gi, "[url]").replace(/\b(cookie|token|secret|authorization|password)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]").replace(/[\r\n\t\x00-\x1f\x7f]/g, " ").slice(0, 200) };
   }
   const cleanup = await close();
-  result = { ...(result ?? {}), schema: "slowlane-research-audiences-journey/v1", runId, fixtureCommit: grant?.fixtureCommit ?? null, fixtureSha256: grant?.fixtureSha256 ?? null, appCommit: grant?.appCommit ?? null, applicationHarnessCommit: grant?.applicationHarnessCommit ?? null, cases, failure, cleanup, status: holdLatched || Object.values(cleanup).some((item) => !item.acknowledged) ? "hold" : failure ? "failed" : "pass" };
+  result = { ...(result ?? {}), schema: "slowlane-research-audiences-journey/v1", runId, fixtureCommit: grant?.fixtureCommit ?? null, fixtureSha256: grant?.fixtureSha256 ?? null, appCommit: grant?.appCommit ?? null, applicationHarnessCommit: grant?.applicationHarnessCommit ?? null, timing: { workBudgetMs: WORK_MS, cleanupBudgetMs: CLEANUP_MS, controllerBudgetMs: CONTROLLER_MS }, cases, failure, cleanup, status: holdLatched || Object.values(cleanup).some((item) => !item.acknowledged) ? "hold" : failure ? "failed" : "pass" };
   try { writeResult(result); } catch { result.status = "failed"; }
   process.stdout.write(`${JSON.stringify({ status: result.status, caseCount: cases.length, elapsedMs: Date.now() - (started ?? Date.now()) })}\n`);
   if (result.status !== "pass") process.exitCode = 1;
