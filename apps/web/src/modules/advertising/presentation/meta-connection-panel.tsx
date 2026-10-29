@@ -158,9 +158,11 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
   const [connectionCursor, setConnectionCursor] = useState<string | null>(null);
   const [accountCursor, setAccountCursor] = useState<string | null>(null);
   const [candidateCursor, setCandidateCursor] = useState<string | null>(null);
+  const accountQueryGeneration = useRef(0);
   const [accountFilterState, setAccountFilterState] = useState({
     scope: "",
     connectionId: "",
+    revision: 0,
   });
   const accountFilter =
     accountFilterState.scope === scopeKey
@@ -173,6 +175,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
   const [selectedCandidate, setSelectedCandidate] = useState("");
+  const lastAccountFilterRead = useRef(0);
   const owner = scope.role === "owner" && scope.ready;
   const canRead = scope.ready && Boolean(scope.actor && scope.workspace);
   const safeOnAccountsChange = useRef(onAccountsChange);
@@ -208,18 +211,29 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
       if (!mounted.current || currentScope.current !== key || !canRead) return;
       invalidateReads();
       const seq = readSequence.current;
+      const queryGeneration = accountQueryGeneration.current;
+      const valid = () =>
+        isCurrent(key, seq) &&
+        (!(resource === "all" || resource === "accounts") ||
+          queryGeneration === accountQueryGeneration.current);
       const controller = new AbortController();
       readControllers.current.add(controller);
       setStatus("loading");
       setNotice("");
       if (!append) {
-        setConnections([]);
-        setAccounts([]);
-        setCandidates([]);
-        setConnectionCursor(null);
-        setAccountCursor(null);
-        setCandidateCursor(null);
-        publishAccounts([], key);
+        if (resource === "all" || resource === "connections") {
+          setConnections([]);
+          setConnectionCursor(null);
+        }
+        if (resource === "all" || resource === "accounts") {
+          setAccounts([]);
+          setAccountCursor(null);
+          publishAccounts([], key);
+        }
+        if (resource === "all" || resource === "pending") {
+          setCandidates([]);
+          setCandidateCursor(null);
+        }
       }
       const pageUrl = (
         kind: string,
@@ -261,7 +275,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
             ),
           );
         const results = await Promise.all(jobs);
-        if (!isCurrent(key, seq)) return;
+        if (!valid()) return;
         let index = 0;
         if (resource === "all" || resource === "connections") {
           const page = results[index++] as Page<Connection>;
@@ -314,14 +328,17 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
         setStatus("ready");
       } catch (error) {
         if (
-          !isCurrent(key, seq) ||
+          !valid() ||
           (error instanceof DOMException && error.name === "AbortError")
         )
           return;
-        setConnections([]);
-        setAccounts([]);
-        setCandidates([]);
-        publishAccounts([], key);
+        if (resource === "all" || resource === "connections")
+          setConnections([]);
+        if (resource === "all" || resource === "accounts") {
+          setAccounts([]);
+          publishAccounts([], key);
+        }
+        if (resource === "all" || resource === "pending") setCandidates([]);
         setLoadedScope(key);
         setStatus(
           error instanceof ApiError && error.code === "PROVIDER_UNAVAILABLE"
@@ -377,20 +394,37 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
     setBusy("");
     setSelectedCandidate("");
     safeOnAccountsChange.current([], scopeKey);
-    setAccountFilterState({ scope: scopeKey, connectionId: "" });
+    setAccountFilterState((old) => ({
+      scope: scopeKey,
+      connectionId: "",
+      revision: old.revision,
+    }));
   }, [scopeKey, canRead, invalidateReads, invalidateMutations]);
-  // The active filter intentionally triggers reads without subscribing to the full scoped filter object.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: accountFilter is the request key.
   useEffect(() => {
     if (!canRead || !mounted.current || currentScope.current !== scopeKey)
       return;
+    void loadRef.current();
+  }, [scopeKey, canRead]);
+  useEffect(() => {
     if (
-      accountFilterState.scope === scopeKey &&
-      accountFilterState.connectionId !== accountFilter
+      accountFilterState.revision === 0 ||
+      accountFilterState.revision === lastAccountFilterRead.current
     )
       return;
-    void loadRef.current();
-  }, [scopeKey, accountFilter, canRead]);
+    lastAccountFilterRead.current = accountFilterState.revision;
+    if (
+      canRead &&
+      mounted.current &&
+      currentScope.current === scopeKey &&
+      accountFilterState.scope === scopeKey
+    )
+      void loadRef.current(false, "accounts");
+  }, [
+    accountFilterState.revision,
+    accountFilterState.scope,
+    scopeKey,
+    canRead,
+  ]);
   useEffect(() => {
     if (!owner) {
       setCandidates([]);
@@ -449,6 +483,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
     if (!owner || !mounted.current || currentScope.current !== scopeKey) return;
     invalidateReads();
     invalidateMutations();
+    accountQueryGeneration.current++;
     const key = scopeKey;
     const seq = ++mutationSequence.current;
     const controller = new AbortController();
@@ -469,7 +504,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
         (error instanceof DOMException && error.name === "AbortError")
       )
         return;
-      await load();
+      await loadRef.current();
       if (!valid()) return;
       setNotice(
         safeMessage(
@@ -550,7 +585,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
       setNotice(
         "The account choice was submitted. Reloading saved connections and accounts…",
       );
-      await load();
+      await loadRef.current();
       if (!valid()) return;
     });
   };
@@ -569,7 +604,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
         signal,
       });
       if (!valid()) return;
-      await load();
+      await loadRef.current();
       if (!valid()) return;
     });
   };
@@ -694,20 +729,19 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
               <select
                 id="meta-account-connection-filter"
                 value={accountFilter}
+                disabled={Boolean(busy)}
                 onChange={(event) => {
+                  if (mutationControllers.current.size > 0) return;
+                  accountQueryGeneration.current++;
                   invalidateReads();
-                  setLoadedScope("");
                   setStatus("loading");
-                  setConnections([]);
                   setAccounts([]);
                   publishAccounts([], scopeKey);
-                  setCandidates([]);
-                  setConnectionCursor(null);
                   setAccountCursor(null);
-                  setCandidateCursor(null);
                   setAccountFilterState({
                     scope: scopeKey,
                     connectionId: event.target.value,
+                    revision: accountFilterState.revision + 1,
                   });
                 }}
               >

@@ -48,6 +48,15 @@ const connection: Connection = {
   reason: null,
   accountCount: 1,
 };
+const secondConnection: Connection = {
+  ...connection,
+  id: "99999999-9999-4999-8999-999999999999",
+  state: "not_connected",
+  revision: 2,
+  verifiedAt: null,
+  readiness: "not_connected",
+  accountCount: 0,
+};
 const account = {
   id: "22222222-2222-4222-8222-222222222222",
   connectionId: "11111111-1111-4111-8111-111111111111",
@@ -123,7 +132,7 @@ function installFetch(
 ) {
   testState.fetch.mockImplementation(
     async (input: RequestInfo | URL, init: RequestInit = {}) => {
-      const result = overrides(
+      const result = await overrides(
         new URL(String(input), window.location.origin),
         init,
       );
@@ -276,7 +285,9 @@ describe("MetaConnectionPanel", () => {
     installFetch();
     const confirmation = vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<MetaConnectionPanel onAccountsChange={notify} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Disconnect" }))[0]!,
+    );
     expect(confirmation).toHaveBeenCalledWith(
       expect.stringContaining("does not revoke Meta permissions"),
     );
@@ -407,6 +418,232 @@ describe("MetaConnectionPanel", () => {
     });
     expect(screen.queryByText(/Prior session private account/)).toBeNull();
     expect(screen.getByText(/Current session account/)).toBeTruthy();
+  });
+
+  it("retains loaded connection pages when the account filter reloads only accounts", async () => {
+    installFetch((url) => {
+      if (url.pathname.endsWith("/pending")) return page([candidate]);
+      if (url.searchParams.get("kind") === "connections")
+        return url.searchParams.has("cursor")
+          ? { ...page([connection, secondConnection]), nextCursor: null }
+          : { ...page([connection]), nextCursor: "connections-page-2" };
+      if (url.searchParams.get("kind") === "accounts") return page([account]);
+      return {};
+    });
+    render(<MetaConnectionPanel onAccountsChange={notify} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Load more connections" }),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Reconnect" }).length).toBe(
+        2,
+      ),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Load more connections" }),
+    ).toBeNull();
+    fireEvent.change(
+      screen.getByLabelText("Filter saved accounts by connection"),
+      { target: { value: secondConnection.id } },
+    );
+    await waitFor(() =>
+      expect(
+        testState.fetch.mock.calls.some(
+          ([input]) =>
+            String(input).includes("kind=accounts") &&
+            String(input).includes(`connectionId=${secondConnection.id}`),
+        ),
+      ).toBe(true),
+    );
+    expect(screen.getAllByRole("button", { name: "Reconnect" }).length).toBe(2);
+    expect(
+      screen.getByLabelText("Filter saved accounts by connection"),
+    ).toHaveProperty("value", secondConnection.id);
+    expect(screen.getByText(/Pending account · CAD · UTC/)).toBeTruthy();
+  });
+
+  it("keeps the chosen account query authoritative through successful mutation refresh", async () => {
+    let resolveDelete: ((value: Response) => void) | undefined;
+    let rejectDelete: ((error: Error) => void) | undefined;
+    installFetch((url) => {
+      if (url.pathname.endsWith(`/meta/${connection.id}`))
+        return new Promise<Response>((resolve, reject) => {
+          resolveDelete = resolve;
+          rejectDelete = reject;
+        });
+      if (url.pathname.endsWith("/pending")) return page([candidate]);
+      if (url.searchParams.get("kind") === "connections")
+        return page([connection, secondConnection]);
+      if (url.searchParams.get("kind") === "accounts") return page([account]);
+      return {};
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<MetaConnectionPanel onAccountsChange={notify} />);
+    const filter = (await screen.findByLabelText(
+      "Filter saved accounts by connection",
+    )) as HTMLSelectElement;
+    fireEvent.change(filter, { target: { value: secondConnection.id } });
+    await waitFor(() =>
+      expect(
+        testState.fetch.mock.calls.filter(
+          ([input]) =>
+            String(input).includes("kind=accounts") &&
+            String(input).includes(`connectionId=${secondConnection.id}`),
+        ).length,
+      ).toBeGreaterThan(0),
+    );
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Disconnect" }))[0]!,
+    );
+    await waitFor(() => expect(resolveDelete).toBeTypeOf("function"));
+    expect(filter.disabled).toBe(true);
+    await act(async () => resolveDelete?.(response({})));
+    await waitFor(() =>
+      expect(
+        testState.fetch.mock.calls.filter(
+          ([input]) =>
+            String(input).includes("kind=accounts") &&
+            String(input).includes(`connectionId=${secondConnection.id}`),
+        ).length,
+      ).toBeGreaterThan(1),
+    );
+    expect(filter.value).toBe(secondConnection.id);
+    expect(screen.getByText(/Pending account · CAD · UTC/)).toBeTruthy();
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Disconnect" }))[0]!,
+    );
+    await waitFor(() => expect(rejectDelete).toBeTypeOf("function"));
+    expect(filter.disabled).toBe(true);
+    const filteredLoadsBeforeRejection = testState.fetch.mock.calls.filter(
+      ([input]) =>
+        String(input).includes("kind=accounts") &&
+        String(input).includes(`connectionId=${secondConnection.id}`),
+    ).length;
+    await act(async () =>
+      rejectDelete?.(new Error("filtered mutation failed")),
+    );
+    expect(
+      await screen.findByText(/Meta connection could not be updated/),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        testState.fetch.mock.calls.filter(
+          ([input]) =>
+            String(input).includes("kind=accounts") &&
+            String(input).includes(`connectionId=${secondConnection.id}`),
+        ).length,
+      ).toBeGreaterThan(filteredLoadsBeforeRejection),
+    );
+    expect(filter.value).toBe(secondConnection.id);
+  });
+
+  it("prevents filter changes during a mutation and ignores a late rejected mutation after session change", async () => {
+    let rejectDelete: ((error: Error) => void) | undefined;
+    installFetch((url, init) => {
+      if (url.pathname.endsWith(`/meta/${connection.id}`))
+        return new Promise<Response>((_resolve, reject) => {
+          rejectDelete = reject;
+          expect(init.signal?.aborted).toBe(false);
+        });
+      if (url.pathname.endsWith("/pending")) return page([candidate]);
+      if (url.searchParams.get("kind") === "connections")
+        return page([connection]);
+      if (url.searchParams.get("kind") === "accounts") return page([account]);
+      return {};
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const view = render(<MetaConnectionPanel onAccountsChange={notify} />);
+    const filter = await screen.findByLabelText(
+      "Filter saved accounts by connection",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(rejectDelete).toBeTypeOf("function"));
+    expect((filter as HTMLSelectElement).disabled).toBe(true);
+    testState.auth = {
+      isLoaded: true,
+      isSignedIn: true,
+      sessionId: "session-b",
+    };
+    view.rerender(<MetaConnectionPanel onAccountsChange={notify} />);
+    await waitFor(() =>
+      expect(testState.fetch.mock.calls.length).toBeGreaterThan(3),
+    );
+    rejectDelete?.(new Error("late stale delete failure"));
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Reconnect" }).length).toBe(
+        1,
+      ),
+    );
+    expect(screen.queryByText(/late stale delete failure/)).toBeNull();
+  });
+
+  it("drops a delayed OAuth start response after its session is replaced", async () => {
+    let resolveStart: ((value: Response) => void) | undefined;
+    installFetch((url) => {
+      if (url.pathname.endsWith("/start"))
+        return new Promise<Response>((resolve) => {
+          resolveStart = resolve;
+        });
+      if (url.pathname.endsWith("/pending")) return page([]);
+      if (url.searchParams.get("kind") === "connections")
+        return page([connection]);
+      if (url.searchParams.get("kind") === "accounts") return page([account]);
+      return {};
+    });
+    const view = render(<MetaConnectionPanel onAccountsChange={notify} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Connect Meta account" }),
+    );
+    await waitFor(() => expect(resolveStart).toBeTypeOf("function"));
+    testState.auth = {
+      isLoaded: true,
+      isSignedIn: true,
+      sessionId: "session-b",
+    };
+    view.rerender(<MetaConnectionPanel onAccountsChange={notify} />);
+    await act(async () => {
+      resolveStart?.(
+        response({
+          redirectUrl:
+            "https://www.facebook.com/v26.0/dialog/oauth?client_id=123&redirect_uri=https%3A%2F%2Fexample.test%2Fcallback&response_type=code&scope=ads_read&state=opaque",
+          expiresAt: "2026-10-31T00:00:00.000Z",
+        }),
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Reconnect" }).length).toBe(
+        1,
+      ),
+    );
+    expect(window.location.pathname).toBe("/settings/integrations/ad-account");
+    expect(screen.queryByText(/cannot be opened safely/)).toBeNull();
+  });
+
+  it("aborts and ignores a late rejected mutation after unmount", async () => {
+    let rejectDelete: ((error: Error) => void) | undefined;
+    const mutationSignals: AbortSignal[] = [];
+    installFetch((url, init) => {
+      if (url.pathname.endsWith(`/meta/${connection.id}`))
+        return new Promise<Response>((_resolve, reject) => {
+          if (init.signal) mutationSignals.push(init.signal);
+          rejectDelete = reject;
+        });
+      if (url.pathname.endsWith("/pending")) return page([candidate]);
+      if (url.searchParams.get("kind") === "connections")
+        return page([connection]);
+      if (url.searchParams.get("kind") === "accounts") return page([account]);
+      return {};
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const view = render(<MetaConnectionPanel onAccountsChange={notify} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(rejectDelete).toBeTypeOf("function"));
+    const notificationsBeforeUnmount = notify.mock.calls.length;
+    view.unmount();
+    expect(mutationSignals[0]?.aborted).toBe(true);
+    rejectDelete?.(new Error("late unmounted mutation rejection"));
+    await act(async () => Promise.resolve());
+    expect(notify).toHaveBeenCalledTimes(notificationsBeforeUnmount);
   });
 
   it("treats callback query hints as prompts to reload, then removes them without accepting foreign workspace context", async () => {

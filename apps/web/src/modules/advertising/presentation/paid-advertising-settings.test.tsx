@@ -29,6 +29,7 @@ vi.mock("@/components/providers/workspace-provider", () => ({
 }));
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => context.auth }));
 const campaignId = "44444444-4444-4444-8444-444444444444";
+const secondCampaignId = "aaaaaaaa-4444-4444-8444-444444444444";
 const oldAccount = {
   id: "55555555-5555-4555-8555-555555555555",
   connectionId: "66666666-6666-4666-8666-666666666666",
@@ -51,15 +52,15 @@ const newAccount = {
 };
 let accountId = oldAccount.id;
 let revision = 6;
-const campaign = () => ({
-  id: campaignId,
-  name: "Draft",
+const campaign = (id = campaignId) => ({
+  id,
+  name: id === campaignId ? "Draft" : "Draft B",
   objective: null,
   lifecycle: "draft",
   revision,
   accountId,
-  amountMinor: "2500",
-  currency: "USD",
+  amountMinor: id === campaignId ? "2500" : null,
+  currency: id === campaignId ? "USD" : null,
   activationState: "unavailable",
   adSets: [],
   startsAt: null,
@@ -130,6 +131,17 @@ function installFetch() {
             objective: null,
             activationState: "unavailable",
           },
+          {
+            id: secondCampaignId,
+            name: "Draft B",
+            lifecycle: "draft",
+            revision: 3,
+            accountId: oldAccount.id,
+            amountMinor: null,
+            currency: null,
+            objective: null,
+            activationState: "unavailable",
+          },
         ];
       else if (url.pathname.endsWith("/creative-assets")) data = [];
       else if (url.pathname.endsWith("/connections/meta/pending"))
@@ -160,7 +172,8 @@ function installFetch() {
               ],
         );
       else if (
-        url.pathname.endsWith(`/campaigns/${campaignId}`) &&
+        (url.pathname.endsWith(`/campaigns/${campaignId}`) ||
+          url.pathname.endsWith(`/campaigns/${secondCampaignId}`)) &&
         init.method === "PUT"
       ) {
         if (failureMode === "validation")
@@ -175,7 +188,14 @@ function installFetch() {
         const body = JSON.parse(String(init.body));
         accountId = body.campaign.accountId;
         revision++;
-        data = { ...campaign(), revision };
+        data = {
+          ...campaign(
+            url.pathname.endsWith(secondCampaignId)
+              ? secondCampaignId
+              : campaignId,
+          ),
+          revision,
+        };
       } else if (
         url.pathname.endsWith(`/campaigns/${campaignId}`) &&
         failureMode === "unresolved"
@@ -185,8 +205,15 @@ function installFetch() {
           "Campaign detail reload failed.",
           500,
         );
-      else if (url.pathname.endsWith(`/campaigns/${campaignId}`))
-        data = campaign();
+      else if (
+        url.pathname.endsWith(`/campaigns/${campaignId}`) ||
+        url.pathname.endsWith(`/campaigns/${secondCampaignId}`)
+      )
+        data = campaign(
+          url.pathname.endsWith(secondCampaignId)
+            ? secondCampaignId
+            : campaignId,
+        );
       return envelope(data);
     },
   );
@@ -344,7 +371,34 @@ describe("PaidAdvertisingSettings account attachment", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
+    const campaignSelect = screen.getByLabelText(
+      "Open campaign draft",
+    ) as HTMLSelectElement;
+    fireEvent.change(campaignSelect, { target: { value: secondCampaignId } });
+    await waitFor(() =>
+      expect(
+        (screen.getByLabelText("Campaign name") as HTMLInputElement).value,
+      ).toBe("Draft B"),
+    );
+    expect(
+      screen.queryByText(
+        /another save is blocked until you reload campaign details/,
+      ),
+    ).toBeNull();
+    const secondAccountSelect = screen.getByLabelText(
+      "Saved Meta account",
+    ) as HTMLSelectElement;
+    fireEvent.change(secondAccountSelect, { target: { value: newAccount.id } });
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Save account attachment",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
     failureMode = "none";
+    fireEvent.change(campaignSelect, { target: { value: campaignId } });
+    expect(await screen.findByRole("alert")).toBeTruthy();
     const reloadButton = screen.getByRole("button", {
       name: "Reload campaign details",
     }) as HTMLButtonElement;
