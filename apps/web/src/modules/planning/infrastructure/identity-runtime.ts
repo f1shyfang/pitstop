@@ -365,12 +365,89 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           }
           if (path === "campaigns" && command.method === "POST") {
             assertFields(body, ["audienceId"]);
-            if (body.audienceId)
-              throw new PlanningError(
-                "DEPENDENCY_UNAVAILABLE",
-                "Intelligence audience validation is not bound yet.",
-                503,
+            if (body.audienceId !== undefined && body.audienceId !== null) {
+              const audienceId = requireUuid(body.audienceId, "audienceId");
+              const key = requireKey(command.idempotencyKey);
+              const operation = "campaign.create";
+              const inputHash = planningInputHash({ audienceId });
+              const claimed = await claimPlanningMutation(
+                connection,
+                workspaceId,
+                actor.userId,
+                operation,
+                key,
+                inputHash,
               );
+              if (!claimed) {
+                const replay = await replayPlanningMutation(
+                  connection,
+                  workspaceId,
+                  actor.userId,
+                  operation,
+                  key,
+                  inputHash,
+                );
+                return { data: replay };
+              }
+
+              const txExecutor = tx as unknown as AppTxExecutor;
+              let selectedAudience: Awaited<
+                ReturnType<typeof intelligence.getAudience>
+              >["item"];
+              try {
+                await intelligence.lockWorkspace(workspaceId, txExecutor);
+                selectedAudience = (
+                  await intelligence.getAudience(
+                    txExecutor,
+                    workspaceId,
+                    audienceId,
+                  )
+                ).item;
+              } catch (error) {
+                if (
+                  error instanceof IntelligenceError &&
+                  error.code === "not_found"
+                )
+                  throw mapIntelligenceError(error);
+                throw error;
+              }
+
+              const started = await repo.createRecommendationDraft({
+                workspaceId,
+                actorId: actor.userId,
+                objectiveText: null,
+                objectiveVersion: null,
+                audienceId: selectedAudience.id,
+                audienceSnapshot: {
+                  label: selectedAudience.name,
+                  version: selectedAudience.version,
+                },
+                angleIds: [],
+              });
+              const result = await repo.getCampaign(workspaceId, started.id);
+              if (!result)
+                throw new Error("RECOMMENDATION_CAMPAIGN_READBACK_FAILED");
+              const dto = campaignDto(result);
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "campaign.created",
+                "campaign",
+                started.id,
+                {},
+              );
+              await storePlanningMutationResult(
+                connection,
+                workspaceId,
+                actor.userId,
+                operation,
+                key,
+                inputHash,
+                dto,
+              );
+              return { data: dto };
+            }
             const result = await repo.createCampaign({
               workspaceId,
               actorId: actor.userId,
