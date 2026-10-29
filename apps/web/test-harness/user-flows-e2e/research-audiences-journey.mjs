@@ -226,14 +226,21 @@ async function run() {
   await page.getByLabel("New audience").fill(label, { timeout: boundedTimeout() });
   await dialog.getByRole("button", { name: "Add" }).click({ timeout: boundedTimeout() });
   await dialog.getByRole("textbox", { name: "Audience name" }).last().waitFor({ state: "visible", timeout: boundedTimeout() });
-  const putSettled = page.waitForResponse((response) => response.request().method() === "PUT" && new URL(response.url()).pathname === endpoint, { timeout: boundedTimeout() });
-  await done.click({ timeout: boundedTimeout() });
+  const putSettled = page.waitForResponse((response) => response.request().method() === "PUT" && new URL(response.url()).pathname === endpoint, { timeout: boundedTimeout() })
+    .then((response) => ({ response }), (error) => ({ error }));
   let putResponse;
   try {
-    putResponse = await putSettled;
-  } catch {
-    holdLatched = true;
-    fail("REQUEST_UNCERTAIN", "The audience PUT did not settle within its bounded transport window.");
+    await done.click({ timeout: boundedTimeout() });
+    const settled = await putSettled;
+    if (settled.error) {
+      holdLatched = audiencePutAttempts > 0;
+      fail(holdLatched ? "REQUEST_UNCERTAIN" : "AUDIENCE_PUT", "The audience PUT did not settle within its bounded transport window.");
+    }
+    putResponse = settled.response;
+  } catch (error) {
+    if (audiencePutAttempts > 0) holdLatched = true;
+    if (error?.code) throw error;
+    fail(holdLatched ? "REQUEST_UNCERTAIN" : "AUDIENCE_PUT", "The Done action did not settle within its bounded transport window.");
   }
   check(putResponse.status() === 200, "AUDIENCE_PUT", "The audience PUT did not return success.");
   check(audiencePutAttempts === 1 && businessWrites.length === 1 && successfulAudienceResponses.length === 1, "WRITE_CAP", "The UI did not make exactly one successful audience-set PUT.");
