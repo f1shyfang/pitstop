@@ -220,7 +220,8 @@ async function run() {
   const browserAudienceRead = page.waitForResponse(
     (response) => response.request().method() === "GET" && new URL(response.url()).pathname === endpoint,
     { timeout: boundedTimeout() },
-  ).then(async (response) => ({ response, envelope: await response.json() }), (error) => ({ error }));
+  ).then(async (response) => ({ response, envelope: await response.json() }))
+    .catch((error) => ({ error }));
   await page.getByRole("button", { name: "Research audiences" }).click({ timeout: boundedTimeout() });
   const dialog = page.getByRole("dialog", { name: "Research audiences" });
   await dialog.waitFor({ state: "visible", timeout: boundedTimeout() });
