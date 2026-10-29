@@ -99,6 +99,8 @@ const supportPaths = [
   "apps/web/scripts/recovery/mvp-pilot-test-bootstrap.ts",
   "apps/web/scripts/recovery/mvp-pilot-test-catalog.ts",
   "apps/web/scripts/recovery/mvp-pilot-test-bootstrap.test.ts",
+  "apps/web/scripts/recovery/mvp-pilot-test-native-guard.ts",
+  "apps/web/scripts/recovery/mvp-pilot-test-native-guard.test.ts",
   "apps/web/scripts/recovery/vitest.mvp-pilot-native.config.ts",
   "apps/web/src/modules/billing/infrastructure/pilot-schema.sql",
   "apps/web/src/modules/billing/infrastructure/pilot-schema.ts",
@@ -673,6 +675,33 @@ export type FixtureGrant = {
   target: FixtureTarget;
   sourceManifest: SourceManifest;
 };
+
+export type NativePurpose = "mvp-pilot-native-b1" | "mvp-pilot-native-b2";
+export type DeepReadonly<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly (infer U)[]
+    ? readonly DeepReadonly<U>[]
+    : T extends object
+      ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
+      : T;
+
+declare const verifiedNativeContextBrand: unique symbol;
+export type VerifiedNativeContext = { readonly [verifiedNativeContextBrand]: true };
+export type NativeFacts = Readonly<{
+  purpose: NativePurpose;
+  runId: string;
+  canonicalRoot: string;
+  grant: DeepReadonly<FixtureGrant>;
+  acceptedPredecessor: DeepReadonly<Record<string, unknown>>;
+}>;
+
+type NativeContextEntry = {
+  facts: NativeFacts;
+  issuedAt: number;
+  expiresAt: number;
+  cleanupExpiresAt: number;
+};
+const verifiedNativeContexts = new WeakMap<object, NativeContextEntry>();
 
 export const BOOTSTRAP_BUDGETS = Object.freeze({
   totalMs: 600_000,
@@ -1867,7 +1896,7 @@ export function assertTargetConnectionOptions(
 export async function verifySourceFiles(
   root: string,
   manifest: SourceManifest,
-): Promise<{ acceptedScope: string; currentCatalogCapture: Record<string, unknown[]> }> {
+): Promise<{ acceptedScope: string; currentCatalogCapture: Record<string, unknown[]>; acceptedPredecessor: Record<string, unknown> }> {
   const canonicalRoot = await realpath(root);
   const authority = manifest.authority;
   const source = recordAt(authority, "source", "source manifest");
@@ -1896,6 +1925,7 @@ export async function verifySourceFiles(
     "apps/web/scripts/recovery/mvp-pilot-test-authority.ts",
     "apps/web/scripts/recovery/mvp-pilot-test-bootstrap.ts",
     "apps/web/scripts/recovery/mvp-pilot-test-bootstrap.test.ts",
+    "apps/web/scripts/recovery/mvp-pilot-test-native-guard.test.ts",
     "apps/web/scripts/recovery/vitest.mvp-pilot-native.config.ts",
     "apps/web/src/modules/billing/infrastructure/pilot.postgres.integration.test.ts",
   ];
@@ -2307,7 +2337,7 @@ async function readPinnedPrivateBytes(
 async function verifyPredecessorFiles(
   root: string,
   authority: Record<string, unknown>,
-): Promise<{ acceptedScope: string; currentCatalogCapture: Record<string, unknown[]> }> {
+): Promise<{ acceptedScope: string; currentCatalogCapture: Record<string, unknown[]>; acceptedPredecessor: Record<string, unknown> }> {
   const source = recordAt(authority, "source", "grant source");
   const target = recordAt(authority, "target", "grant target");
   const host = recordAt(authority, "host", "grant host");
@@ -2409,7 +2439,7 @@ async function validateRootAcceptanceBundle(
   grantSourceValue: Record<string, unknown>,
   grantTargetValue: Record<string, unknown>,
   grantHost: Record<string, unknown>,
-): Promise<{ acceptedScope: string; currentCatalogCapture: Record<string, unknown[]> }> {
+): Promise<{ acceptedScope: string; currentCatalogCapture: Record<string, unknown[]>; acceptedPredecessor: Record<string, unknown> }> {
   exactKeys(bundle, ["version", "kind", "acceptedScope", "forPurpose", "predecessor", "currentCapture", "currentSource", "compatibility", "decision"], "Root acceptance bundle");
   if (bundle.version !== 1 || bundle.kind !== "mvp-pilot-root-predecessor-acceptance" || bundle.decision === undefined)
     throw new AuthorityError("Root acceptance bundle kind/version is invalid");
@@ -2486,7 +2516,7 @@ async function validateRootAcceptanceBundle(
   if (bundleGrantPin.bytes !== bundleBytes.byteLength || bundleGrantPin.sha256 !== sha256(bundleBytes))
     throw new AuthorityError("Root acceptance bundle raw bytes differ from the grant pin");
   const verified = await validateAcceptanceEvidence(root, authority, bundle, prior, currentCapture, previousSource, currentSource, grantTarget, bundleBytes);
-  return { acceptedScope: String(bundle.acceptedScope), currentCatalogCapture: verified.currentCatalogCapture };
+  return { acceptedScope: String(bundle.acceptedScope), currentCatalogCapture: verified.currentCatalogCapture, acceptedPredecessor: bundle };
 }
 
 function validateCatalogBinding(value: unknown, label: string): Record<string, unknown> {
@@ -3380,7 +3410,7 @@ export function assertExactTargetIdentity(
   }
 }
 
-export function assertNativeOperation(
+function assertNativeOperation(
   grant: FixtureGrant,
   operationId: string,
   sourcePath: string,
@@ -3406,7 +3436,7 @@ export function assertNativeOperation(
     );
 }
 
-export function assertNativeSemanticProbe(
+function assertNativeSemanticProbe(
   grant: FixtureGrant,
   probeId: string,
   sql: string,
@@ -3532,17 +3562,38 @@ export function installFixtureDatabaseUrl(
   };
 }
 
-export async function loadNativeAuthority(
-  expectedPurpose: "mvp-pilot-native-b1" | "mvp-pilot-native-b2",
-  options: { root?: string; env?: NodeJS.ProcessEnv; now?: number } = {},
-): Promise<FixtureGrant> {
-  const env = options.env ?? process.env;
+function deepFreeze<T>(value: T): DeepReadonly<T> {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    for (const child of Object.values(value as Record<string, unknown>))
+      deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value as DeepReadonly<T>;
+}
+
+function nativeContextEntry(ctx: VerifiedNativeContext): NativeContextEntry {
+  if (!ctx || (typeof ctx !== "object" && typeof ctx !== "function"))
+    throw new AuthorityError("native context is not a verified opaque authority");
+  const entry = verifiedNativeContexts.get(ctx as object);
+  if (!entry) throw new AuthorityError("native context was not created by the Root authority loader");
+  return entry;
+}
+
+export async function loadNativeContext(
+  purpose: NativePurpose,
+  options: Readonly<Record<string, never>> = {},
+): Promise<VerifiedNativeContext> {
+  if (!options || typeof options !== "object" || Array.isArray(options) || Object.keys(options).length !== 0)
+    throw new AuthorityError("native authority loader accepts no caller overrides");
+  const env = process.env;
+  if (env.DATABASE_URL !== undefined || env.DATABASE_URL_UNPOOLED !== undefined)
+    throw new AuthorityError("inherited database URLs are forbidden before native authority loading");
   const grantPath = env.MVP_PILOT_TEST_GRANT_FILE;
   if (!grantPath)
     throw new AuthorityError(
       "native test is unrun: Root authority grant path is absent",
     );
-  const root = await realpath(options.root ?? resolve(process.cwd(), "../.."));
+  const root = await realpath(resolve(process.cwd(), "../.."));
   const absolute = isAbsolute(grantPath)
     ? resolve(grantPath)
     : resolve(root, grantPath);
@@ -3587,11 +3638,11 @@ export async function loadNativeAuthority(
   await verifyPrivateArtifactFile(root, absolute, rawGrantBytes);
   const grant = parseGrant(
     JSON.parse(rawGrantBytes.toString("utf8")),
-    options.now ?? Date.now(),
+    Date.now(),
   );
-  if (grant.purpose !== expectedPurpose)
+  if (grant.purpose !== purpose)
     throw new AuthorityError(
-      `native test requires ${expectedPurpose} authority`,
+      `native test requires ${purpose} authority`,
     );
   assertInvocationReceiptGrant(invocationReceipt, grant);
   const artifacts = recordAt(grant.authority, "artifacts", "artifact policy");
@@ -3632,6 +3683,94 @@ export async function loadNativeAuthority(
     ["merge-base", "--is-ancestor", SOURCE_BASE_COMMIT, grant.sourceCommit],
     { cwd: root, timeout: 5_000 },
   );
-  await verifySourceFiles(root, grant.sourceManifest);
-  return grant;
+  const sourceState = await verifySourceFiles(root, grant.sourceManifest);
+  const expectedScope = purpose === "mvp-pilot-native-b1" ? "structural-ratified" : "b1-ratified";
+  if (sourceState.acceptedScope !== expectedScope)
+    throw new AuthorityError("accepted predecessor scope differs from the requested native purpose");
+  const facts: NativeFacts = deepFreeze({
+    purpose,
+    runId: grant.runId,
+    canonicalRoot: root,
+    grant,
+    acceptedPredecessor: sourceState.acceptedPredecessor,
+  }) as NativeFacts;
+  const token = Object.freeze(Object.create(null)) as VerifiedNativeContext;
+  verifiedNativeContexts.set(token as object, {
+    facts,
+    issuedAt: Date.parse(grant.issuedAt),
+    expiresAt: Date.parse(grant.expiresAt),
+    cleanupExpiresAt: Date.parse(grant.cleanupExpiresAt),
+  });
+  return token;
+}
+
+export async function assertVerifiedNativeContext(
+  ctx: VerifiedNativeContext,
+  checkpoint: "install" | "before-case" | "terminal",
+): Promise<Readonly<NativeFacts>> {
+  if (!(checkpoint === "install" || checkpoint === "before-case" || checkpoint === "terminal"))
+    throw new AuthorityError("native verification checkpoint is unknown");
+  const { facts } = nativeContextEntry(ctx);
+  const authority = validateRatifiedGrantShape(facts.grant.authority);
+  if (authority.purpose !== facts.purpose || authority.runId !== facts.runId ||
+    stableJson(authority) !== stableJson(facts.grant.authority) ||
+    facts.acceptedPredecessor.decision === undefined ||
+    recordAt(facts.acceptedPredecessor, "decision", "accepted predecessor decision").accepted !== true)
+    throw new AuthorityError("opaque native context metadata no longer matches its immutable Root acceptance");
+  return facts;
+}
+
+export function assertNativeScope(
+  ctx: VerifiedNativeContext,
+  kind: "application" | "probe" | "observer",
+  id: string,
+  sourcePath: string,
+  sql?: string,
+): void {
+  const { facts } = nativeContextEntry(ctx);
+  const normalized = normalizePinPath(sourcePath);
+  if (!(kind === "application" || kind === "probe" || kind === "observer"))
+    throw new AuthorityError("native scope kind is not approved");
+  if (!id || !normalized) throw new AuthorityError("native scope identity is empty");
+  if (kind === "application") {
+    if (sql !== undefined) throw new AuthorityError("application scope does not accept arbitrary SQL");
+    assertNativeOperation(facts.grant as FixtureGrant, id, normalized);
+    return;
+  }
+  if (kind === "probe") {
+    if (facts.purpose !== "mvp-pilot-native-b1" || typeof sql !== "string")
+      throw new AuthorityError("semantic probes require native B1 and exact SQL bytes");
+    const scope = recordAt(facts.grant.authority, "sqlScope", "SQL scope");
+    const probes = scope.semanticProbes as Array<Record<string, unknown>>;
+    const probe = probes.find((entry) => entry.id === id);
+    if (!probe || normalizePinPath(probe.sourcePath) !== normalized)
+      throw new AuthorityError("semantic probe source is outside the exact Root-approved scope");
+    assertNativeSemanticProbe(facts.grant as FixtureGrant, id, sql);
+    return;
+  }
+  if (typeof sql !== "string" || !sql.length || /;\s*\S/.test(sql))
+    throw new AuthorityError("observer/control scope permits only one exact pinned SQL command");
+  const phase = facts.purpose === "mvp-pilot-native-b1" ? "native-b1" : "native-b2";
+  const scope = recordAt(facts.grant.authority, "sqlScope", "SQL scope");
+  const commands = scope.commands as Array<Record<string, unknown>>;
+  const command = commands.find((entry) => entry.id === id);
+  if (!command || normalizePinPath(command.sourcePath) !== normalized ||
+    command.sqlSha256 !== sha256(sql) || !Array.isArray(command.allowedPhases) ||
+    !command.allowedPhases.includes(phase))
+    throw new AuthorityError("observer/control SQL is outside the exact Root-approved phase/source/hash scope");
+}
+
+export function assertNativeContextLive(
+  ctx: VerifiedNativeContext,
+  mode: "work" | "cleanup",
+  wallNow: number,
+): void {
+  const entry = nativeContextEntry(ctx);
+  if (!Number.isFinite(wallNow) || wallNow < 0)
+    throw new AuthorityError("native context wall clock is invalid");
+  if (!(mode === "work" || mode === "cleanup"))
+    throw new AuthorityError("native context deadline mode is unknown");
+  const bound = mode === "work" ? entry.expiresAt : entry.cleanupExpiresAt;
+  if (wallNow < entry.issuedAt || wallNow >= bound)
+    throw new AuthorityError(`native authority ${mode} window is not live`);
 }
