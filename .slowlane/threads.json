@@ -1,0 +1,62 @@
+[
+  {
+    "slug": "identity",
+    "label": "Identity, Workspaces & Access",
+    "threadId": "01a17029-c75c-7cc3-99e0-02e3e7072253",
+    "hostId": "local"
+  },
+  {
+    "slug": "brand",
+    "label": "Brand & Product Knowledge",
+    "threadId": "01a17029-cd7a-7783-815e-acc507cfa134",
+    "hostId": "local"
+  },
+  {
+    "slug": "intelligence",
+    "label": "Market & Audience Intelligence",
+    "threadId": "01a17029-d185-78e2-b1c7-6aa790415488",
+    "hostId": "local"
+  },
+  {
+    "slug": "planning",
+    "label": "Campaign Strategy & Planning",
+    "threadId": "01a17029-d71d-7232-9e5f-e37d6eea23d2",
+    "hostId": "local"
+  },
+  {
+    "slug": "creative",
+    "label": "Creative Production",
+    "threadId": "01a17029-dec6-7bb0-aa0d-00482e6189ae",
+    "hostId": "local"
+  },
+  {
+    "slug": "publishing",
+    "label": "Organic Publishing & Distribution",
+    "threadId": "01a17029-e660-7213-97f0-44555f93e1c6",
+    "hostId": "local"
+  },
+  {
+    "slug": "advertising",
+    "label": "Paid Advertising",
+    "threadId": "01a17029-f55a-7210-b31e-6bf21a391388",
+    "hostId": "local"
+  },
+  {
+    "slug": "performance",
+    "label": "Performance & Optimisation",
+    "threadId": "01a17029-ff42-76f1-8c84-211870613710",
+    "hostId": "local"
+  },
+  {
+    "slug": "billing",
+    "label": "Billing, Credits & Entitlements",
+    "threadId": "01a1702a-0caf-72a0-b994-5b0cdb47becd",
+    "hostId": "local"
+  },
+  {
+    "slug": "provisioning",
+    "label": "Social Account Provisioning",
+    "threadId": "01a1702a-192c-7453-89a3-2bcd0a0d749a",
+    "hostId": "local"
+  }
+]

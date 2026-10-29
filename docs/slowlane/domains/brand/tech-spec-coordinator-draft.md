@@ -1,0 +1,75 @@
+# Brand technical specification
+
+Status: preserved coordinator draft input, not a Sol-authored specification. Superseded PRD requires fresh independent review; specification authorship/review gates have not passed; implementation forbidden before root GO and finalized shared contracts.
+
+## Shape and ownership
+
+Keep modular monolith: domain types/invariants, application commands/queries and ports, Drizzle infrastructure, presentation validators/handlers in apps/web/src/modules/brand/. Thin Next.js Node route adapters under apps/web/src/app/api/brand/. Current users module provides layering precedent, not sufficient authorization. Import Identity server-only DB, actor, membership, authorization, error and authenticated-client contracts once finalized; never duplicate Clerk resolution. UI integration needs explicit root assignment for components/fastlane/brand.tsx, data.ts and app.tsx. Competitors remain Intelligence-owned.
+
+All names below are proposed contract shapes, not claims that shared APIs exist. Brand core can follow Identity; media/audio acceptance requires later Creative integration. Website extraction remains separately unavailable until real adapter configuration. Billing is not used for manual Brand edits. Any future paid extraction requires a separately agreed billing reservation contract before enabling it.
+
+## Persistence and migration 0003
+
+Use Drizzle/Postgres with UUID IDs, timestamptz UTC audit columns, created_by/updated_by actor IDs where applicable and workspace_id FK to Identity. Identity decides actual workspace/actor ID types; reconcile before migration generation. Every child has composite (workspace_id, parent_id) FK so an ID alone cannot cross tenants. No global unique product names. Index child lookups by (workspace_id, parent_id), lists by (workspace_id, archived_at, created_at, id).
+
+| Table | Payload and constraints |
+|---|---|
+| brand_profiles | One row per workspace (unique workspace_id), revision bigint initially 1, fields bounded JSON object with fixed keys, website nullable, selling_mode products/service, service_description, pronunciation_text, pronunciation_confirmed_at/by, pronunciation_audio_asset_id nullable. No fixtures. |
+| brand_rules | workspace/profile FK, UUID, kind do/dont, text and normalized_text, position; unique(profile,kind,normalized_text), unique(profile,kind,position). |
+| brand_offers | workspace/profile FK, exact text, last_day nullable DATE, revision, status active/cleared, timestamps. At most one active per profile via partial unique index; expire computed, not a scheduled mutation. Retain cleared rows for provenance. |
+| brand_products | workspace/profile FK, name, description, price_display, revision, archived_at nullable. |
+| brand_media_links | workspace/profile FK, optional product_id same workspace/profile, asset_id opaque Creative ID, usage enum logo/product/photo/footage/past_ad/demo/pronunciation, position, revision. Unique logical association (profile,asset,usage,product) using separate partial uniqueness for nullable product. Product usage requires product_id; other usage forbids it. Single pronunciation link per profile. |
+| brand_refresh_jobs | workspace/profile FK, URL snapshot, base_revision, status, adapter name/version, bounded suggestions/source evidence, error_code, attempts, lease_expires_at, revision and timestamps. |
+| brand_command_receipts | workspace/actor/key, request hash, route/operation, result status and bounded response/reference, timestamps; unique(workspace,actor,key). Retain 24h; no external URLs/tokens in logs. |
+
+Profile row is aggregate lock for mutations. Lock it before checking rule/product caps, writing links or creating products, and increment revision once per committed knowledge change. Bootstrap profile with insert-on-conflict then lock. Mutations require expected aggregate revision; return 409 on stale revision, including current revision but no unintended overwrites. Refresh-job state has separate revision and does not invalidate knowledge edits until suggestions accepted. Immutable downstream snapshots are constructed at transaction-consistent read time, not inferred from mutable rows.
+
+Generate only reserved 0003 through Identity's serialized migration integration convention. Existing drizzle.config.ts references users schema only; Brand requests Identity add schema discovery and merge journal metadata. Do not edit shared config/journal independently and do not apply any migration to existing Neon production. No schema migration is part of this planning deliverable.
+
+## Authorization and API proposal
+
+Shared resolver validates Clerk session and current membership for every route and application call; workspace selector is only an input to verify. Propose members may read; editors/admins may mutate; exact roles await Identity. Job callbacks/workers require scoped internal identity and workspace, not a client actor ID. Query every row with workspace_id and ID together; unauthorized resource identifiers return shared non-disclosing 404 after membership verification. Origin/CSRF policy, request IDs, safe error serialization and cache headers follow Identity; private responses no-store. Reject unknown JSON keys and oversize payloads before work.
+
+Prefix /api/brand, workspace selected by finalized Identity convention (not an invented header contract):
+
+| Method and suffix | Input -> result |
+|---|---|
+| GET /profile | Empty workspace returns explicit empty profile/view, revision 0; read does not seed fixture data. |
+| PATCH /profile | expectedRevision + partial allowlisted fields, website, sellingMode/serviceDescription -> aggregate revision. First mutation creates empty profile atomically. |
+| POST /rules; DELETE /rules/:id | expectedRevision, kind/text for add -> rule/current revision; remove -> revision. |
+| PUT /offer; DELETE /offer | expectedRevision, text, optional lastDay -> offer/revision; clear -> revision. |
+| PUT /pronunciation; POST /pronunciation/confirm | expectedRevision, text and optional ready audio reference / exact current revision -> confirmation/revision. |
+| GET /products; POST /products; DELETE /products/:id | Cursor+limit / expectedRevision,name,description,priceDisplay,ready asset IDs / expectedRevision -> active products or archived/revision. |
+| GET /media; POST /media; PATCH /media/:id; DELETE /media/:id | Cursor+limit / expectedRevision,assetId,usage,productId / expectedRevision and ordered IDs or classification / expectedRevision -> associations/revision. Reorder only complete list within target collection. |
+| POST /refresh; GET /refresh/:id | expectedRevision, persisted website only -> 202 job or unavailable error; get -> actual persisted state/evidence. |
+| POST /refresh/:id/apply; POST /refresh/:id/dismiss | expectedRevision, jobRevision, selected allowlisted suggestion IDs -> profile/revision or dismissed job. |
+
+Bound list limit 1..50 default 24; opaque cursor binds workspace, filter and (created_at,id). For mutations use required Idempotency-Key UUID and canonical payload hash including operation, workspace and expectedRevision. All authorization rechecked on replay. Reserve receipt and execute mutation in one DB transaction; concurrent key locks replay same committed result, different payload returns 409. Failed transaction rolls receipt back. Post-retention replay has no guarantee; expectedRevision and domain uniqueness still prevent unintended repeats. Deletes/clear return success with unchanged revision when already absent and caller's revision matches. Shared envelope proposed success {data,revision?}, failure {error:{code,message,details?,requestId}} pending Identity; use 401/403/404/409/422/413/503 consistently with its contract. Never expose database/provider internals.
+
+## Validation and lifecycle
+
+Total JSON body <=64 KiB; individual text field <=4,000 characters, brand/product name <=200, country <=100, rule <=500, offer <=2,000, service description <=8,000, price display <=200, URL <=2,048, pronunciation <=500. Field keys map explicitly to the UI labels; Website is separate canonical property. Allow empty optional fields and trimmed nonempty required names/rules/text. Do not interpret price as money or permit HTML execution; escape all output. Max ten rules of each kind and 24 active products, enforced under profile lock. No product edit UI exists today; do not invent a new editor requirement.
+
+Promotion: absent -> active on save; active -> replaced (clear old + insert new atomically), or cleared; active -> effectively expired when server date exceeds last_day in workspace IANA timezone. Last day inclusive, no-date offer active until clear. Require Identity timezone; UTC fallback must be explicit in UI until configured. Past date is allowed and immediately expired. Context query excludes expired/cleared offers.
+
+Pronunciation unconfirmed -> confirmed by explicit Yes at current revision; text change, audio attach/replace/detach or asset becoming unavailable makes effective status unconfirmed. Confirm records text/audio fingerprint; voice consumers recheck fingerprint and ready asset. Typed text can be confirmed without audio. Selected file remains upload pending; never mark it stored before Creative ready confirmation.
+
+Product active -> archived on remove; no restore UI initially. Mode changes do not delete data; context exposes selected mode and active products only for products mode. Link attached -> detached, or effectively unavailable if Creative denies readiness/access. No byte deletion in Brand. Context chooses first ready ordered image as main; if none, explicit missing image, no phantom asset. Classification remains manual unless configured classification evidence exists. Asset revocation makes previews unavailable; historical snapshots preserve IDs/text/provenance but do not promise deleted media remains downloadable.
+
+## Media and extraction ports
+
+Creative contract request: authorizeReadyAssets(workspace, IDs, usage) returns typed media metadata including MIME, measured bytes/duration, availability and version; signed private preview and real upload session/complete/probe lifecycle; deletion/revocation query/event and retention semantics. Asset association commits must avoid readiness-check/commit races through shared transaction-safe asset validation or agreed lease/version contract. Until this exists, media writes return dependency unavailable, core manual text remains usable. No data URLs stored in Postgres. Demo requires measured <=100 MiB and <=30s MP4/MOV; other images/video/audio use Creative's finalized allowlist/limits and decoder verification, not browser accept alone. Creative owns quarantine/scanning and private bytes. Brand checks product/profile association permission too.
+
+Extraction adapter owner needs root assignment; proposed Brand application port owns orchestration, shared hardened outbound fetch/extraction implementation can be assigned elsewhere. Missing adapter/config -> 503 PROVIDER_UNAVAILABLE before creating any job. Configured jobs: queued -> running via leased worker claim -> succeeded (suggestions only) or failed; bounded 2 attempts for transient failures, 60s lease, stale worker fenced by claim token and job revision, terminal result immutable. Stale lease returns to queued once, then fails at attempt cap. Dispatcher must be real durable polling/outbox worker, not an unawaited route promise; without authorized runner return unavailable. POST receipt creates job transactionally; duplicate refresh with same key returns same job. No extraction after workspace deletion/revoked initiating permission; worker revalidates before outbound call and completion. Cancellation on revocation yields failed with access_revoked.
+
+Outbound safety: HTTP(S) public destinations only, no credentials, localhost, private/link-local/metadata/multicast/reserved ranges IPv4 or IPv6; resolve/validate all addresses and pin permitted destination per request; recheck each redirect and DNS resolution (max 3 redirects), forbid unsafe ports other than 80/443, HTTPS downgrade, cross-scheme and local file schemes. Bound 15s fetch/30s total, <=2 MiB decoded text/HTML, no scripts/browser execution or downloads, no cookies/auth forwarding. Extracted text is untrusted data, never tool instructions; restrict output keys/types and sizes, source URL/fetch timestamp and adapter version recorded. If hardened fetch unavailable, adapter unavailable. No fabricated logo, facts, reviews, statistics, dates or provider success. Suggestions pending -> applied(selected fields only at current expectedRevision matching base_revision) or dismissed. If knowledge changed since refresh base, reject apply 409 and require refresh; never overwrite edited knowledge implicitly.
+
+## Consumer and verification contracts
+
+Propose readBrandContext(actor,workspace) -> versioned immutable payload containing aggregate revision, observedAt, timezone, fields with source user/extraction and verification label user_provided/unverified, ordered rules, effective current offer, selling mode/products and ready asset references. Creative/Planning retain this snapshot with generated brief/content, rather than dereferencing latest profile for historical output. No automatic rewriting of existing content on knowledge change. Exact DTO and source-provenance representation await root; accepted extraction provenance must survive into profile field metadata, including source URL/job ID/time, while user edits replace provenance with user source.
+
+Test after GO using isolated verified PostgreSQL/Neon test branch only: schema FK and unique violations, transactional receipt concurrency, two-workspace ID tampering on every endpoint/reference, nonmember and reader-write denials, cap races, revision conflict, offer timezone/date boundaries, archived-context exclusion, no fixtures, refresh adapter absent/error/retry/fenced completion/apply conflict, unsafe URL/redirect/DNS cases, asset unready/foreign/revoked cases. UI tests verify refresh/reload, Cancel, error draft retention, workspace switch and stale response disposal, product upload association and rule operations. Integration provider success tests require a real configured non-production endpoint; deterministic adapter fakes test failure logic but are never reported as live integration success. Read installed Next.js 16 guides before implementation per AGENTS; no dependencies installed or code written in planning.
+
+## GO prerequisites
+
+Identity shared contracts and migration convention finalized; root assigns frontend/shared files and extraction runner/adapter; Creative asset contract and deferred integration gate accepted; snapshot DTO and timezone decision approved; isolated cloud database verified. Requested implementation model GPT-6 Luna high corresponds to available routing `gpt-6-luna` with high reasoning; the earlier model-absence claim was incorrect. Do not launch implementation before coordinator GO. Review routing gpt-6.1-sol medium is available. No production migrations, deployment, purchases, generation claims or publishing.

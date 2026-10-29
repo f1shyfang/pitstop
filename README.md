@@ -63,3 +63,23 @@ Send from Home, Studio, or a new chat. Replies stream in place, Stop cancels a r
 
 
 Apply the chat-history schema with `pnpm db:migrate` before running this version. Every deployment must use the same PostgreSQL database and Clerk instance for cross-device history. The chat API saves submitted messages before generation and saves assistant replies on the server, including partial replies when a stream is cancelled. Version checks reject simultaneous or stale device updates rather than overwriting conversations; abandoned generation locks expire after two minutes. Database failures are shown in the UI. Browser storage is only used to import older chat history, never as the source of truth for new messages.
+
+### Reconciled recovery migrations and native tests
+
+The migration journal preserves main's six applied migrations, then applies
+`0006_recovery_domains.sql` for Brand, Intelligence, Planning, Creative, Publishing,
+Advertising, Performance, Billing and Provisioning. The older domain SQL files
+remain as immutable historical test fixtures; only journal entries are deployed.
+The schema generator includes every domain and the combined snapshot.
+
+`pnpm test` runs embedded migration tests for both fresh databases and upgrades
+from main, including preserving existing chat history. CI also sets
+`TEST_DATABASE_URL_UNPOOLED` to its isolated `test_fastlane` PostgreSQL database.
+The historical Billing native suites require separate explicit variables:
+`BILLING_CAPTURE_TEST_DATABASE_URL`, `BILLING_CAPTURE_TERMINAL_TEST_DATABASE_URL`,
+and `BILLING_SUMMARY_TEST_DATABASE_URL`. Their original database identity and
+port guards still apply; they are not enabled by the generic CI database URL.
+Other historical native fixture authority requirements remain in their tests.
+
+Relay chats retain `/home/:id`; workspace planning conversations use
+`/home/planning/:id` so both histories remain accessible.

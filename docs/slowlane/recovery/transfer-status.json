@@ -1,0 +1,121 @@
+{
+  "program": "Slowlane backend",
+  "status": "TRANSFER_FREEZE",
+  "observed_utc": "2026-10-26T07:54:25Z",
+  "old_master_thread": "01a17028-7fdb-7310-b907-fdad2bc9a3e9",
+  "all_original_chats_idle": true,
+  "original_chats": [
+    {
+      "domain": "identity",
+      "threadId": "01a1702f-ecf8-7705-907b-a9f8f43c0092",
+      "status": {
+        "type": "idle"
+      },
+      "turnStatus": "completed",
+      "error": null,
+      "final": "Frozen. No active child writer and no new work launched.\n\nLast pushed owned checkpoint: **`c302c961427fec38ff9d6ec7c6bf8ffb72294ab7`** on `MichaelF/slowlane-identity` (docs-only recovery handoff).\n\nUnpublished owned draft remains recoverable as GitHub tree **`dc38a64df3118c837ed0a25e9484532ae28e547c`**: independent review **HOLD**, tests unrun. No local owned edits were made after reconnection. Awaiting new master ownership/GO."
+    },
+    {
+      "domain": "brand",
+      "threadId": "01a17030-1f0f-72ce-a22a-be089ebd3090",
+      "status": {
+        "type": "idle"
+      },
+      "turnStatus": "completed",
+      "error": null,
+      "final": "Frozen. No active child writer; no new owned changes made since the last push. Original inaccessible checkout changes remain unverified.\n\nLast pushed owned checkpoint: `91e1190b8a2fba9f8f786edbe67cf6d5ba767f54` on `MichaelF/slowlane-brand` (docs-only recovery handoff). Runtime code: `6ef23b1ccb7881a88ee68d87336e3164ec075e59`.\n\nNo further work until the new master grants ownership/GO."
+    },
+    {
+      "domain": "intelligence",
+      "threadId": "01a17030-233e-74af-89dc-879f134ec096",
+      "status": {
+        "type": "idle"
+      },
+      "turnStatus": "completed",
+      "error": null,
+      "final": "- No active child writer; no new unpublished checkout changes.\n- Historical correction drafts remain memory-only, unpublished and unreviewed.\n- Last pushed owned checkpoint: `1c5eedbfc4bd168bfda6b36ff95016f73e025d9a` — recovery handoff. Runtime draft `e40543c6afbaea16a631cfb6bae289fcd521f485` remains review-blocked.\n\nFrozen pending explicit ownership/GO from the new master."
+    },
+    {
+      "domain": "planning",
+      "threadId": "01a17030-2b4a-75cd-8847-8ca8e6e2d095",
+      "status": {
+        "type": "idle"
+      },
+      "turnStatus": "completed",
+      "error": null,
+      "final": "Frozen. No child writer has been started or resumed.\n\nLast verified owned checkpoint: `MichaelF/slowlane-planning` at `fc38df12f8e94416da28f250dd8c30e0ff82cdc0` (recovery handoff); reviewed runtime source is `4beeec16f079be8192dae406afc4a1ef4df40449`.\n\nUnpublished work remains: unreviewed candidate `3989895b29d1c60671043e10067339bb0923aa13`, conversation-only drafts, and inaccessible local `44a0d4c`. No fresh checkout verification or push performed. Awaiting new master ownership/GO."
+    },
+    {
+      "domain": "creative",
+      "threadId": "01a17030-32ce-7380-8291-493179f4b08d",
+      "status": {
+        "type": "idle"
+      },
+      "turnStatus": "completed",
+      "error": null,
+      "final": "Frozen. No active child writer; no new owned changes since the handoff.\n\nLast pushed owned checkpoint: `MichaelF/slowlane-creative` at `02b8757b0320bf94a5392846c8d8b42bd92e85c5` (docs-only handoff).\n\nUnreviewed, branch-unpublished staging remains recorded: `4c0b22e5b365d23e86daed5266c71c680d9f8f48` and `0bba9fb9972d93a5ade01c2c9325bde00237b7e4`. Original checkout state remains unverified.\n\nHolding for NEW master ownership/GO."
+    },
+    {
+      "domain": "publishing",
+      "threadId": "01a17030-3593-73be-a4ab-a5a54c4b9094",
+      "status": {
+        "type": "idle"
+      },
+      "turnStatus": "completed",
+      "error": null,
+      "final": "Frozen. No active child writer; no new worktree, draft, or source changes created. The verified checkout was clean.\n\nLast pushed owned checkpoint: `3cd5073bcad1fe4e25d7fab51ee43378b038eb89` on `MichaelF/slowlane-publishing` — docs-only recovery handoff. No later owned push occurred. Awaiting new master ownership/GO."
+    },
+    {
+      "domain": "advertising",
+      "threadId": "01a17030-3e23-70ac-a142-925d962540a5",
+      "status": {
+        "type": "idle"
+      },
+      "turnStatus": "completed",
+      "error": null,
+      "final": "Transfer freeze acknowledged.\n\n- No active child writer; no work started since the clean access check.\n- No unpublished owned file changes known. Earlier in-memory drafts remain unpublished and untested.\n- Last pushed owned checkpoint: `d899240c1e76461ba96641498ed2fc594751c7dc` — docs-only handoff.\n- Runtime source: `4c91818fa4bb030c57a3ec597519f3af18354cdb` — pending independent review/testing.\n\nAll chats, branches and worktrees preserved. Holding for NEW master ownership/GO."
+    },
+    {
+      "domain": "performance",
+      "threadId": "01a17030-3fe7-7630-aefe-5691a7d120b6",
+      "status": {
+        "type": "idle"
+      },
+      "turnStatus": "completed",
+      "error": null,
+      "final": "Frozen.\n\n- No active child writer.\n- No unpublished owned changes from this package; original checkout was last verified clean.\n- Last pushed checkpoint: `527efe4a1f90cace6b2309726c13b7dfd2ac25ea` on `MichaelF/performance-resume-20261026` — independently reviewed plan only; no implementation.\n- All existing branches/worktrees preserved. Holding for the new master’s explicit GO."
+    },
+    {
+      "domain": "billing",
+      "threadId": "01a17030-4740-756e-b4d9-7930dc206087",
+      "status": {
+        "type": "idle"
+      },
+      "turnStatus": "completed",
+      "error": null,
+      "final": "- **Child writers:** none active at the last check; none started since.\n- **Unpublished work:** no new owned changes. Discovered checkout was clean. Historical `ba69a40`/`6fbd008` remain unrecovered and were never claimed pushed.\n- **Last pushed owned checkpoint:** `ba8540272340c9b7872eacc66c751f4402b31765` on `MichaelF/slowlane-billing` — recovery documentation only; implementation acceptance remains open.\n\nTransfer freeze observed. No further probes or work until the new master grants GO."
+    },
+    {
+      "domain": "provisioning",
+      "threadId": "01a17030-4c42-74c8-9d49-4e9dcce720af",
+      "status": {
+        "type": "idle"
+      },
+      "turnStatus": "completed",
+      "error": null,
+      "final": "Transfer freeze acknowledged. No active child writer; no unpublished owned changes are known. Local filesystem remains unverifiable.\n\nLast verified pushed checkpoint: `7c6a424373318162f60be3fa30676ef501e99b85` (docs-only recovery handoff); code pin: `88d69c72397bb16b3489787bfaa89b42f48cc795`.\n\nNo probes or further work. Awaiting new master ownership/GO."
+    }
+  ],
+  "successor_request": {
+    "clientThreadId": "local-chatgpt:a328f3c3-f764-4eb1-ad42-f7d7a1f96890",
+    "server_thread_id": null,
+    "execution_verified": false,
+    "scope": "access only; no implementation GO; pending request not discoverable in thread listing"
+  },
+  "local_writer_checkpoint": {
+    "branch": "MichaelF/slowlane-metadata-recovery-20261026",
+    "commit": "aedd35a49fa60504a95c69b43190c42dfbadb149",
+    "status": "stopped; UNREVIEWED DRAFT; no child writer"
+  },
+  "goal_pause": "Requested explicitly; old master pauses only after final publication verification."
+}

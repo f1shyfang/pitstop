@@ -1,0 +1,76 @@
+{
+  "scope": "bounded reviewed user-flow fixes; no whole-domain acceptance",
+  "applicationSource": "803ce568f8d6674f99e38268a109e60825ed4d79",
+  "sourceReviews": {
+    "brand": "97deaea8584237a09c95a7398f960f092cf02fe1 PASS",
+    "creative": "65f365dbf2b03efb227e65343ee8cc866cb10180 PASS; test-only 2206084dcf18bdcb74f20618fed464d324c72e0a PASS",
+    "planning": "a8c21a1c35d9c9167f9993aed6a6b848dd36a4b3 PASS",
+    "reviewer": "GPT-6.1 Sol medium; implementation GPT-6 Luna high"
+  },
+  "focusedTests": {
+    "source": "52ef09f2631e6b6e3f585393a3dc7bad76b8684d",
+    "passed": 12,
+    "filesPassed": 7,
+    "failures": 0,
+    "laterChange": "reviewed pure branded-ID type casts in test fixture only"
+  },
+  "finalProductionChecks": [
+    {
+      "label": "typegen",
+      "sourceHead": "803ce568f8d6674f99e38268a109e60825ed4d79",
+      "exitCode": 0,
+      "elapsedMs": 898,
+      "log": "/workspace/slowlane-private-user-flows-20261029/continuation-final-checks/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "803ce568f8d6674f99e38268a109e60825ed4d79",
+      "exitCode": 0,
+      "elapsedMs": 7575,
+      "log": "/workspace/slowlane-private-user-flows-20261029/continuation-final-checks/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "build",
+      "sourceHead": "803ce568f8d6674f99e38268a109e60825ed4d79",
+      "exitCode": 0,
+      "elapsedMs": 23078,
+      "log": "/workspace/slowlane-private-user-flows-20261029/continuation-final-checks/build.log",
+      "sha256": "9311fc4499a4d65b5ba74b679398d3b7d420ffe3e9a78fab1c9931f36cf4f219"
+    }
+  ],
+  "memberJourney": {
+    "status": "PASS bounded local synthetic-Clerk journey",
+    "freshAcceptanceReport": "/workspace/slowlane-private-user-flows-e2e-20261029/member-root4/",
+    "finalAuthorizationAndRemovalReport": "/workspace/slowlane-private-user-flows-e2e-20261029/member-root5/member-flow-1793229038435-0645d760-23da-491d-a162-b3a53ae0f9ff.json",
+    "acceptanceOnFinalRun": "already_accepted replay of earlier actual UI acceptance",
+    "proof": "member denied owner rename; version unchanged; owner removed exact member through UI; removed member read404; browser closed; independent retained DB proof"
+  },
+  "privateArtifactHashes": [
+    {
+      "path": "/workspace/slowlane-private-user-flows-e2e-20261029/member-root5/member-flow-1793229038435-0645d760-23da-491d-a162-b3a53ae0f9ff.json",
+      "sha256": "7897ee81ee990492e4a4b36c2a646af739f4d26cabf17244f71cef80025e0fd0"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root4/member-independent-db-proof.json",
+      "sha256": "52fdbbcc656762379b9fe287fccbf4f90773be4410127a6ee45b0b6f21aec685"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/continuation-checks/focused.log",
+      "sha256": "edf97424a0cb0a866dd8a93384588c3fb21615cbf10dcf054d6ad46fe8e33f8f"
+    }
+  ],
+  "exclusions": {
+    "billingAcceptance": false,
+    "liveAuthAcceptance": false
+  },
+  "remainingUserFlowAcceptance": "pending broader browser run; prior failures/holds preserved",
+  "database": {
+    "oid": "506874",
+    "name": "slowlane_test_user_flows_20261029",
+    "role": "slowlane_test",
+    "postmasterAfterOwnedContainerRestart": "2026-10-28 23:02:18.473202+00"
+  },
+  "noDatabaseDropped": true
+}

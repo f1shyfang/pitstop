@@ -1,0 +1,302 @@
+{
+  "source": "5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98",
+  "harnessCommit": "ab6ffa51b9960de98124d1fa72997f611d85edb6",
+  "purpose": "diagnostic catalog controls only",
+  "command": [
+    "pnpm",
+    "exec",
+    "tsx",
+    "scripts/recovery/cli.ts",
+    "catalog-controls",
+    "--grant-file",
+    "/tmp/slowlane-metadata-grant-20261026.json"
+  ],
+  "prefix": "catalog-controls-before-canonical-replay",
+  "canonicalManifestSha256": "ad8d0a7eb0b6edb2b31eaee9693a7add48c5ed8987ead456e4e530b2c01ef8f6",
+  "connectionTarget": {
+    "host": "127.0.0.1",
+    "port": 55432,
+    "role": "slowlane_test"
+  },
+  "database": {
+    "name": "slowlane_metadata_prefix_20261026",
+    "oid": "50821",
+    "currentUser": "slowlane_test",
+    "owner": "slowlane_test"
+  },
+  "serverVersion": "18.6 (Debian 18.6-1.pgdg12+2)",
+  "driver": "postgres",
+  "drizzleKit": "0.31.11",
+  "drizzleOrm": "0.44.7",
+  "controlSchema": "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e",
+  "fixtureSha256": "ab9eecc36c5f38a75874e574741c3859eca61cf0b8efa4902f9fc161d67e1b3b",
+  "assertions": [
+    "deterministic repeated catalog capture",
+    "qualified table identities",
+    "ordered ordinary columns, type, default, and nullability",
+    "ordered enum values",
+    "ordered composite FKs, actions, validation, and deferred flags",
+    "p/u/x index ownership and single FK target index row",
+    "mixed index ordering, NULL flags, and included columns",
+    "expression index and partial predicate",
+    "built-in GiST exclusion constraint ownership",
+    "serial and identity sequence ownership",
+    "PG18 NOT NULL pg_constraint rows observed: 3",
+    "exact three-object migrator infrastructure passes and projects away",
+    "wrong sequence ownership rejected",
+    "extra reserved object rejected"
+  ],
+  "expected": {
+    "tables": [
+      "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.target",
+      "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.source_a",
+      "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.source_b",
+      "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.sequence_control",
+      "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.exclusion_control"
+    ],
+    "orderedEnum": [
+      "queued",
+      "running",
+      "done"
+    ],
+    "targetColumns": [
+      {
+        "name": "tenant_id",
+        "notNull": true
+      },
+      {
+        "name": "code",
+        "notNull": true
+      },
+      {
+        "name": "external_code",
+        "notNull": true
+      },
+      {
+        "name": "payload",
+        "notNull": false,
+        "defaultContains": "seed"
+      },
+      {
+        "name": "status",
+        "notNull": true,
+        "typeContains": "control_status",
+        "defaultContains": "queued"
+      }
+    ],
+    "incomingFkCount": 2,
+    "deferredFk": {
+      "columns": [
+        "tenant_id",
+        "target_code"
+      ],
+      "target": "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.target",
+      "targetColumns": [
+        "tenant_id",
+        "external_code"
+      ],
+      "deferrable": true,
+      "initiallyDeferred": true,
+      "updateAction": "c"
+    },
+    "uniqueIndexOwner": "target_tenant_external_code_uq",
+    "primaryIndexOwner": "target_pk",
+    "mixedIndex": {
+      "key": [
+        {
+          "column": "tenant_id",
+          "descending": false,
+          "nullsFirst": true
+        },
+        {
+          "column": "code",
+          "descending": true,
+          "nullsFirst": false
+        }
+      ],
+      "includedColumns": [
+        "payload"
+      ]
+    },
+    "expressionIndex": {
+      "expressionContains": "lower",
+      "predicateContains": "IS NOT NULL"
+    },
+    "exclusionIndex": {
+      "method": "gist",
+      "ownedByConstraint": "exclusion_range_control"
+    },
+    "sequenceOwnership": {
+      "serial": [
+        "sequence_control",
+        "serial_id"
+      ],
+      "identity": [
+        "sequence_control",
+        "identity_id"
+      ]
+    },
+    "notNullCatalogRows": "record observed PG18 representation; no count acceptance predicate"
+  },
+  "observed": {
+    "tables": [
+      "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.exclusion_control",
+      "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.sequence_control",
+      "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.source_a",
+      "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.source_b",
+      "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.target"
+    ],
+    "orderedEnum": [
+      "queued",
+      "running",
+      "done"
+    ],
+    "targetColumns": [
+      {
+        "name": "tenant_id",
+        "type": "integer",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "code",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "external_code",
+        "type": "text",
+        "notNull": true,
+        "default": null
+      },
+      {
+        "name": "payload",
+        "type": "text",
+        "notNull": false,
+        "default": "'seed'::text"
+      },
+      {
+        "name": "status",
+        "type": "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.control_status",
+        "notNull": true,
+        "default": "'queued'::metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.control_status"
+      }
+    ],
+    "incomingFks": [
+      {
+        "name": "source_a_target_fk",
+        "columns": [
+          "tenant_id",
+          "target_code"
+        ],
+        "target": "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.target",
+        "targetColumns": [
+          "tenant_id",
+          "external_code"
+        ],
+        "validated": true,
+        "deferrable": true,
+        "initiallyDeferred": true,
+        "updateAction": "c",
+        "deleteAction": "a"
+      },
+      {
+        "name": "source_b_target_fk",
+        "columns": [
+          "tenant_id",
+          "target_code"
+        ],
+        "target": "metadata_control_daeaf9a4cc9444ab8f20f2f35cbc279e.target",
+        "targetColumns": [
+          "tenant_id",
+          "external_code"
+        ],
+        "validated": true,
+        "deferrable": false,
+        "initiallyDeferred": false,
+        "updateAction": "a",
+        "deleteAction": "c"
+      }
+    ],
+    "uniqueIndexOwners": [
+      {
+        "name": "target_tenant_external_code_uq",
+        "ownedByConstraint": "target_tenant_external_code_uq"
+      }
+    ],
+    "primaryIndexOwners": [
+      {
+        "name": "target_pk",
+        "ownedByConstraint": "target_pk"
+      }
+    ],
+    "mixedIndex": {
+      "keyElements": [
+        {
+          "column": "tenant_id",
+          "position": 1,
+          "descending": false,
+          "expression": "tenant_id",
+          "nulls_first": true
+        },
+        {
+          "column": "code",
+          "position": 2,
+          "descending": true,
+          "expression": "code",
+          "nulls_first": false
+        }
+      ],
+      "includedColumns": [
+        {
+          "column": "payload",
+          "position": 3,
+          "expression": "payload"
+        }
+      ]
+    },
+    "expressionIndex": {
+      "expressions": "lower(code)",
+      "predicate": "(payload IS NOT NULL)"
+    },
+    "exclusionIndex": {
+      "method": "gist",
+      "ownedByConstraint": "exclusion_range_control"
+    },
+    "sequences": [
+      {
+        "name": "sequence_control_serial_id_seq",
+        "ownedTable": "sequence_control",
+        "ownedColumn": "serial_id"
+      },
+      {
+        "name": "sequence_control_identity_id_seq",
+        "ownedTable": "sequence_control",
+        "ownedColumn": "identity_id"
+      }
+    ],
+    "notNullCatalogRows": 3
+  },
+  "observedNotNullConstraintRows": 3,
+  "catalogHashes": {
+    "empty": "88620044e1bb67757c46fd7e0ce440263abdb11a8267e79b3598d35fd374b715",
+    "fixture": "5f79da853e8a5bb19a038060e1b9301faaf640ae41c9b25f4a0bc7fe3578b530",
+    "exactInfrastructure": "82b25646f32bc1665df1eae9b08745889d99d49c036b885ff89bd3bbe473e118",
+    "afterRollback": "88620044e1bb67757c46fd7e0ce440263abdb11a8267e79b3598d35fd374b715"
+  },
+  "baselineBeforeSha256": "78452507c0c4c4742ed1198b90f51b90a4b83b02fb6ed4c7c026018e171c71d5",
+  "baselineAfterSha256": "78452507c0c4c4742ed1198b90f51b90a4b83b02fb6ed4c7c026018e171c71d5",
+  "baselineRestored": true,
+  "rollbackAttempted": true,
+  "rollbackSucceeded": true,
+  "baselineFailure": null,
+  "controlFailure": null,
+  "teardownFailure": null,
+  "extensionsInstalled": false,
+  "canonicalSqlExecuted": false,
+  "note": "Actual SQL catalog diagnostics are not metadata parity or admission evidence.",
+  "status": "passed-diagnostic-controls",
+  "originalReceiptSha256": "faf73048dba519ca2d7fc2fd1070d881719d2570ff7c3b6d525d8b83b4d723a9",
+  "admission": "Diagnostic controls only; root reviewed rollback/baseline evidence. No metadata, registered, or integration admission."
+}

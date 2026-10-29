@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AuditInput } from "@/lib/audit";
-import { appendAudit, registerAuditActions } from "@/lib/audit";
+import {
+  appendAudit,
+  appendAuditReturningId,
+  registerAuditActions,
+} from "@/lib/audit";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 
 const base = {
@@ -13,10 +17,13 @@ const base = {
   metadata: { outcome: "created" },
 } satisfies AuditInput;
 
+const receiptId = "50000000-0000-4000-8000-000000000001";
+
 function transactionSpy() {
-  const values = vi.fn().mockResolvedValue(undefined);
+  const returning = vi.fn().mockResolvedValue([{ id: receiptId }]);
+  const values = vi.fn(() => ({ returning }));
   const insert = vi.fn(() => ({ values }));
-  return { tx: { insert } as never, insert, values };
+  return { tx: { insert } as never, insert, values, returning };
 }
 
 describe("server audit registry", () => {
@@ -51,6 +58,25 @@ describe("server audit registry", () => {
       }),
     ).rejects.toThrow("Invalid audit event");
     expect(insert).toHaveBeenCalledOnce();
+  });
+
+  it("returns the database receipt while retaining the void compatibility API", async () => {
+    const { tx, insert, values, returning } = transactionSpy();
+    await expect(appendAuditReturningId(tx, base)).resolves.toBe(receiptId);
+    await expect(appendAudit(tx, base)).resolves.toBeUndefined();
+    expect(insert).toHaveBeenCalledTimes(2);
+    expect(values).toHaveBeenCalledTimes(2);
+    expect(returning).toHaveBeenCalledTimes(2);
+
+    await expect(
+      appendAuditReturningId(tx, {
+        ...base,
+        action: "identity.workspace.unknown",
+      }),
+    ).rejects.toThrow("Invalid audit event");
+    expect(insert).toHaveBeenCalledTimes(2);
+    expect(values).toHaveBeenCalledTimes(2);
+    expect(returning).toHaveBeenCalledTimes(2);
   });
 
   it("lets domain modules register typed, prefix-scoped, constrained action definitions", async () => {

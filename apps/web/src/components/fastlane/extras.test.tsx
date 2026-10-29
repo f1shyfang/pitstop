@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Extras } from "./extras";
+
+const fixture = vi.hoisted(() => ({
+  workspace: {
+    status: "ready",
+    actor: { id: "actor-1" },
+    selectedWorkspace: { id: "workspace-1", role: "owner" },
+    generation: 1,
+  },
+}));
+
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => fixture.workspace,
+}));
+vi.mock("@/modules/creative/client/workspace-client", () => ({
+  useWorkspace: () => ({
+    status: fixture.workspace.status,
+    actorId: fixture.workspace.actor?.id,
+    id: fixture.workspace.selectedWorkspace?.id,
+    generation: fixture.workspace.generation,
+  }),
+}));
+vi.mock("@/modules/intelligence/presentation/client", async () => {
+  const { useState } = await import("react");
+  return {
+    AudienceClient: () => {
+      const [draft, setDraft] = useState("Initial audience draft");
+      return (
+        <label>
+          Audience editor
+          <input
+            aria-label="Audience draft"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        </label>
+      );
+    },
+    RadarClient: () => <p>Radar content</p>,
+  };
+});
+vi.mock("./brand", () => ({
+  Competitors: () => <p>Competitor editor</p>,
+}));
+
+afterEach(() => {
+  cleanup();
+  fixture.workspace = {
+    status: "ready",
+    actor: { id: "actor-1" },
+    selectedWorkspace: { id: "workspace-1", role: "owner" },
+    generation: 1,
+  };
+});
+
+describe("Radar research audience entrypoint", () => {
+  it("opens and closes its own drawer while preserving competitor controls", () => {
+    render(<Extras path="/radar" notify={vi.fn()} />);
+
+    expect(
+      screen.getByRole("button", { name: "Your competitors" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Add competitor/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Research audiences" }));
+    expect(
+      screen.getByRole("dialog", { name: "Research audiences" }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Audience draft")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Research audiences" }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Your competitors" }));
+    expect(
+      screen.getByRole("dialog", { name: "Your competitors" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Competitor editor")).toBeTruthy();
+  });
+
+  it("shows the drawer only to a ready owner and drops drafts when its scope changes", () => {
+    fixture.workspace.selectedWorkspace.role = "member";
+    const { rerender } = render(<Extras path="/radar" notify={vi.fn()} />);
+    expect(
+      screen.queryByRole("button", { name: "Research audiences" }),
+    ).toBeNull();
+
+    fixture.workspace.selectedWorkspace.role = "owner";
+    rerender(<Extras path="/radar" notify={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Research audiences" }));
+    fireEvent.change(screen.getByLabelText("Audience draft"), {
+      target: { value: "Private draft" },
+    });
+
+    fixture.workspace.selectedWorkspace.role = "member";
+    rerender(<Extras path="/radar" notify={vi.fn()} />);
+    expect(
+      screen.queryByRole("dialog", { name: "Research audiences" }),
+    ).toBeNull();
+
+    fixture.workspace.selectedWorkspace.role = "owner";
+    fixture.workspace.generation++;
+    rerender(<Extras path="/radar" notify={vi.fn()} />);
+    expect(
+      screen.queryByRole("dialog", { name: "Research audiences" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Research audiences" }));
+    expect(screen.getByLabelText("Audience draft").getAttribute("value")).toBe(
+      "Initial audience draft",
+    );
+  });
+
+  it("hides the owner entrypoint while workspace status is loading", () => {
+    fixture.workspace.status = "loading";
+    render(<Extras path="/radar" notify={vi.fn()} />);
+    expect(
+      screen.queryByRole("button", { name: "Research audiences" }),
+    ).toBeNull();
+  });
+});

@@ -28,8 +28,7 @@ export function assertServiceCapability(
   purpose: JobPurpose,
 ): void {
   if (
-    !capability ||
-    capability[capabilityTag] !== true ||
+    capability?.[capabilityTag] !== true ||
     capability.purpose !== purpose ||
     !enabled(purpose)
   )
@@ -83,6 +82,44 @@ export type ServiceWorkspaceContext = Readonly<{
   role: Role;
   service: ServiceCapability;
 }>;
+export async function requireServiceWorkspaceInTransaction(
+  tx: AppTx,
+  capability: ServiceCapability,
+  job: { workspaceId: string; initiatorUserId: string },
+  required: "member" | "owner",
+): Promise<ServiceWorkspaceContext> {
+  assertServiceCapability(capability, capability.purpose);
+  await tx.execute(
+    sql`select id from identity_workspaces where id = ${job.workspaceId} for update`,
+  );
+  const [workspace] = await tx
+    .select({ ownerUserId: identityWorkspaces.ownerUserId })
+    .from(identityWorkspaces)
+    .where(eq(identityWorkspaces.id, job.workspaceId))
+    .limit(1);
+  const [membership] = await tx
+    .select({ userId: identityMemberships.userId })
+    .from(identityMemberships)
+    .where(
+      and(
+        eq(identityMemberships.workspaceId, job.workspaceId),
+        eq(identityMemberships.userId, job.initiatorUserId),
+      ),
+    )
+    .limit(1);
+  if (!workspace || !membership)
+    throw new IdentityError("NOT_FOUND", "Resource not found.");
+  const role: Role =
+    workspace.ownerUserId === job.initiatorUserId ? "owner" : "member";
+  if (required === "owner" && role !== "owner")
+    throw new IdentityError("FORBIDDEN", "Workspace owner access required.");
+  return {
+    workspaceId: job.workspaceId as WorkspaceId,
+    initiatorUserId: job.initiatorUserId as UserId,
+    role,
+    service: capability,
+  };
+}
 export function withServiceWorkspaceMutation<T>(
   capability: ServiceCapability,
   job: { workspaceId: string; initiatorUserId: string },
@@ -90,38 +127,12 @@ export function withServiceWorkspaceMutation<T>(
   run: (tx: AppTx, ctx: ServiceWorkspaceContext) => Promise<T>,
 ): Promise<T> {
   assertServiceCapability(capability, capability.purpose);
-  return getDb().transaction(async (tx) => {
-    await tx.execute(
-      sql`select id from identity_workspaces where id = ${job.workspaceId} for update`,
-    );
-    const [workspace] = await tx
-      .select({ ownerUserId: identityWorkspaces.ownerUserId })
-      .from(identityWorkspaces)
-      .where(eq(identityWorkspaces.id, job.workspaceId))
-      .limit(1);
-    const [membership] = await tx
-      .select({ userId: identityMemberships.userId })
-      .from(identityMemberships)
-      .where(
-        and(
-          eq(identityMemberships.workspaceId, job.workspaceId),
-          eq(identityMemberships.userId, job.initiatorUserId),
-        ),
-      )
-      .limit(1);
-    if (!workspace || !membership)
-      throw new IdentityError("NOT_FOUND", "Resource not found.");
-    const role: Role =
-      workspace.ownerUserId === job.initiatorUserId ? "owner" : "member";
-    if (required === "owner" && role !== "owner")
-      throw new IdentityError("FORBIDDEN", "Workspace owner access required.");
-    return run(tx, {
-      workspaceId: job.workspaceId as WorkspaceId,
-      initiatorUserId: job.initiatorUserId as UserId,
-      role,
-      service: capability,
-    });
-  });
+  return getDb().transaction(async (tx) =>
+    run(
+      tx,
+      await requireServiceWorkspaceInTransaction(tx, capability, job, required),
+    ),
+  );
 }
 
 export function tryWithServiceWorkspaceMutation<T>(
@@ -140,32 +151,9 @@ export function tryWithServiceWorkspaceMutation<T>(
       .for("update", { skipLocked: true })
       .limit(1);
     if (!locked) return undefined;
-    const [workspace] = await tx
-      .select({ ownerUserId: identityWorkspaces.ownerUserId })
-      .from(identityWorkspaces)
-      .where(eq(identityWorkspaces.id, job.workspaceId))
-      .limit(1);
-    const [membership] = await tx
-      .select({ userId: identityMemberships.userId })
-      .from(identityMemberships)
-      .where(
-        and(
-          eq(identityMemberships.workspaceId, job.workspaceId),
-          eq(identityMemberships.userId, job.initiatorUserId),
-        ),
-      )
-      .limit(1);
-    if (!workspace || !membership)
-      throw new IdentityError("NOT_FOUND", "Resource not found.");
-    const role: Role =
-      workspace.ownerUserId === job.initiatorUserId ? "owner" : "member";
-    if (required === "owner" && role !== "owner")
-      throw new IdentityError("FORBIDDEN", "Workspace owner access required.");
-    return run(tx, {
-      workspaceId: job.workspaceId as WorkspaceId,
-      initiatorUserId: job.initiatorUserId as UserId,
-      role,
-      service: capability,
-    });
+    return run(
+      tx,
+      await requireServiceWorkspaceInTransaction(tx, capability, job, required),
+    );
   });
 }

@@ -1,0 +1,63 @@
+{
+  "sourceHead": "5d0349be297412a75bb983f32a9d7c5547f9ddc6",
+  "results": [
+    {
+      "label": "combined",
+      "sourceHead": "5d0349be297412a75bb983f32a9d7c5547f9ddc6",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "elapsedMs": 508667,
+      "log": "/workspace/slowlane-cloud-combined-round13-20261028.log",
+      "logSha256": "81b150e699fdae3596116da23f0a1647702145a10fcc97f1fb8dd3a520aec770"
+    },
+    {
+      "label": "typegen",
+      "sourceHead": "5d0349be297412a75bb983f32a9d7c5547f9ddc6",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "elapsedMs": 973,
+      "log": "/workspace/slowlane-cloud-typegen-round13-20261028.log",
+      "logSha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "5d0349be297412a75bb983f32a9d7c5547f9ddc6",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "elapsedMs": 11638,
+      "log": "/workspace/slowlane-cloud-typecheck-round13-20261028.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "build",
+      "sourceHead": "5d0349be297412a75bb983f32a9d7c5547f9ddc6",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "elapsedMs": 19305,
+      "log": "/workspace/slowlane-cloud-build-round13-20261028.log",
+      "logSha256": "2744afbf48e9b85ac088c9f0022c1917d4f09c514a55f66d5c055b67c2e01c7e"
+    }
+  ],
+  "status": "root-verified-combined-integration",
+  "wholeDomainAccepted": false,
+  "passedTests": 913,
+  "skippedTests": 188,
+  "passedFiles": 158,
+  "skippedFiles": 24,
+  "vitestDurationMs": 508140,
+  "skipsAcceptedAsPasses": false,
+  "clerkRetested": false,
+  "metadataIntegrated": false,
+  "independentReview": {
+    "decision": "RECEIPT PASS",
+    "agent": "/root/independent_review_round12",
+    "sourceHead": "5d0349be297412a75bb983f32a9d7c5547f9ddc6",
+    "rawLogHashesAndProcessCrosslinksVerified": true,
+    "skipsRemainUnaccepted": true,
+    "noReruns": true
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "status": "accepted-bounded-workspace-rename-feature",
+  "sourceCommit": "1a605523e1a26767b6e1a7bbf9b388750cfea991",
+  "sourceReview": {
+    "agent": "/root/independent_review_round12",
+    "decision": "SOURCE PASS"
+  },
+  "receiptReview": {
+    "agent": "/root/independent_review_round12",
+    "decision": "RECEIPT PASS"
+  },
+  "productionSha256": "b12c4490420d1c5fe1c4bd171fcdc58bd21896893b7d7487490f41f01c70daef",
+  "regressionSha256": "362e267d2bcdbc34ed9f331fcb81e0949e1484a8e658f44dad9cf1db946507ee",
+  "focusedRegressionPassed": 3,
+  "typegenExit": 0,
+  "typecheckExit": 0,
+  "browser": {
+    "applicationHarnessCommit": "785da701ddf11d53d68cd0a371480fda709870d7",
+    "runnerCommit": "31b80a512aced9ace76059deb0667b5a2b408dee",
+    "rawReportSha256": "b0da6c85c3039505574247bbfb219afe601ef93d7b64ac22956fa4ab13da558e",
+    "actualNextUiApiPostgres": true,
+    "externalClerkSimulated": true,
+    "typedValueMatchesPatchAndStoredName": true,
+    "patchVersion": 1,
+    "storedVersion": 2,
+    "reloadAndSelectionObserved": true
+  },
+  "database": {
+    "oid": "506874",
+    "database": "slowlane_test_user_flows_20261029",
+    "role": "slowlane_test"
+  },
+  "independentDbProofSha256": "41404723085cd85ec39e9b6d0d55051f3180748d7fc11b14341fe8b5093b9854",
+  "wholeP0ExitCode": 1,
+  "wholeP0Accepted": false,
+  "wholeDomainAccepted": false,
+  "billingAcceptance": false,
+  "liveAuthAcceptance": false,
+  "limits": [
+    "Brand/Creative/outsider cases in that P0 run failed and remain separate",
+    "Member acceptance/403 remained blocked in the original P0 run",
+    "Creative media lease-expiry defect remains paused/unaccepted"
+  ]
+}

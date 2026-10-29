@@ -1,0 +1,105 @@
+{
+  "scope": "bounded-local-candidate00-whole-original-file-rollback-observation",
+  "positiveOid": 455387,
+  "fixtureCommit": "93cf8efb3c1892a53b012af33fe82cd9511b8ce2",
+  "attestorCommit": "de36219757537fedc7895122bea8d4dd3f540aae",
+  "independentReviewer": "/root/metadata_runtime_prefix_review",
+  "rootDecision": "ratified-bounded-observation-only",
+  "phases": [
+    {
+      "runId": "candidate00-fresh-root2-20261028",
+      "sourceCommit": "de36219757537fedc7895122bea8d4dd3f540aae",
+      "indexSha256": "d429bece67f95f8a0a315d5f6d6633270f42e85e88aa6e1085aec2c47b61486a",
+      "terminalSha256": "021bf837dcf950c0d4bde2612991e8fcdd4146e64e1d8feaf11486c8ba652667",
+      "grantSha256": "996dfa71515c8ae6364743be483e2de086d23d6fb9e95dda2095f372c04b59fc",
+      "processMs": 3931,
+      "processReceiptSha256": "7f5fd144a8004eeedc2dab2d4032b9d85419fde74db3da3942a4b94abecf69eb",
+      "rawLogSha256": "daa2cea33cee00bc3e17b7feeac253f43de17cd1c21d29c76934f61d6fdfc078",
+      "revoked": true,
+      "independentReceiptVerdict": "PASS"
+    },
+    {
+      "runId": "candidate00-construction-root2-20261028",
+      "sourceCommit": "93cf8efb3c1892a53b012af33fe82cd9511b8ce2",
+      "indexSha256": "0e12807b813167d78b8ebb55afbf29a6eefb47b77f1918090590eb54daf2c1b7",
+      "terminalSha256": "676d90009029fcfe895b372d447c3316781e3ecb3b343230781fe00bba967e1a",
+      "grantSha256": "f6aa4032f0e3518d2da7bf19b02d7b8800f7ea6a3b6a6eec2373f5e5cddee558",
+      "processMs": 2372,
+      "processReceiptSha256": "3ae0961dad8bbbe04e19f88ff6d44536b16bd8627102d649062ab5f6ed5be238",
+      "rawLogSha256": "9db5f46fb83e7a1bac22552f498468e61f5e38661f583dfe0bcaa9baf5d345b0",
+      "revoked": true,
+      "independentReceiptVerdict": "PASS"
+    },
+    {
+      "runId": "candidate00-constructed-root2-20261028",
+      "sourceCommit": "de36219757537fedc7895122bea8d4dd3f540aae",
+      "indexSha256": "a2d799c1a80e34e36a762a48a4740f8e6ef8a3d33818bfd754e25d57e93545cc",
+      "terminalSha256": "28d771d23fc4f60112e1a392e1dc51774afa4e2f43a34cb7b386b822c352d395",
+      "grantSha256": "aed36a129dd7f3b345d1664a417c2513df140172c5a5c709959325b511e9c488",
+      "processMs": 1204,
+      "processReceiptSha256": "997e1e4bc819a5fa1a3eeba049eac4043c10ccfdcc71028c9b950c703bfd5cd4",
+      "rawLogSha256": "4bbe40328db32ca8ea50de6b1b2e96cff3e2a583e5d03b8438391fcdaee1d514",
+      "revoked": true,
+      "independentReceiptVerdict": "PASS"
+    },
+    {
+      "runId": "candidate00-trial-root2-20261028",
+      "sourceCommit": "93cf8efb3c1892a53b012af33fe82cd9511b8ce2",
+      "indexSha256": "e9fe26664fb75e1e3588f0e8168460a54f3c706456ae6ff8da035c23abdd06b4",
+      "terminalSha256": "4abbc50b636aa5d3bafc54f0f78662551f9f5c01387b8de37c2ba85f85e325c0",
+      "grantSha256": "e72758bab3b9c197023392770dadf2c407ff1feb16fa257640a0f3e18056195a",
+      "processMs": 9485,
+      "processReceiptSha256": "5635670b13948862c64ea81f4419908a639e3ad4b2ba68a919e2887702934392",
+      "rawLogSha256": "239092832736ad3f2fc8c14aee83924372a7a14f2006169f63023bc69ebb478e",
+      "revoked": true,
+      "independentReceiptVerdict": "PASS"
+    },
+    {
+      "runId": "candidate00-postrollback-root2-20261028",
+      "sourceCommit": "de36219757537fedc7895122bea8d4dd3f540aae",
+      "indexSha256": "4567320f8731f2f25633a0bd2d825967e7688393c1132122f27f61c45d45e74c",
+      "terminalSha256": "6dc1c5752eb54328bd1913030396750b03c15534e4fa635d32533b85367815df",
+      "grantSha256": "9489fe2f54c729c7ec1ab2d92c1b1a25cce4c002b8e0dbbf05c8c5ec05f05bad",
+      "processMs": 1996,
+      "processReceiptSha256": "08d168d2f3485b1f62837e125440ba73bf8f1ca3ae027aaf263cc19df0d0bc96",
+      "rawLogSha256": "c701181607b2fdbef3a294904e8329a92854778f68258be4c013f4f3fb593020",
+      "revoked": true,
+      "independentReceiptVerdict": "PASS"
+    }
+  ],
+  "canonical": {
+    "ordinal": 0,
+    "filename": "0000_create_users.sql",
+    "bytes": 284,
+    "sha256": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
+    "originalFullFileDispatches": 1,
+    "settlements": 1,
+    "beginAcknowledged": true,
+    "commitAcknowledgements": 0,
+    "rollbackAcknowledged": true,
+    "originalReleaseAndShutdownAcknowledged": true
+  },
+  "independentRestoration": {
+    "allEightHashesEqual": true,
+    "samePositiveOid": true,
+    "tables": 0,
+    "rows": 0,
+    "sequences": 0,
+    "reservedLedgersAbsent": true,
+    "otherSessions": 0
+  },
+  "preservation": {
+    "priorFailedOid": 421230,
+    "priorFailedTargetRetained": true,
+    "currentTargetRetained": true,
+    "rawNonAdmissionFlagsUnchanged": true
+  },
+  "metadataAdmission": false,
+  "applicationIntegration": false,
+  "remainingTargets": 14,
+  "limits": [
+    "Only full0000 rollback behavior observed; no broad Stage C acceptance",
+    "No installer, adoption, extension preparation or production configuration",
+    "Original failed target and all private artifacts retained"
+  ]
+}

@@ -1,0 +1,691 @@
+{
+  "schema": "slowlane-cloud-user-flow-extension-acceptance/v1",
+  "window": {
+    "startUtc": "2026-10-29T04:51:58Z",
+    "deadlineUtc": "2026-10-29T05:51:58Z",
+    "clientTimezone": "Australia/Sydney",
+    "nativeAndFeatureCutoffUtc": "2026-10-29T05:25:00Z",
+    "ownedServerStoppedUtc": "2026-10-29T05:23:41Z"
+  },
+  "priorCheckpoint": "46e777ed3dfe9c118ff1bf9a00ca29e5451e2067",
+  "finalProductionSource": "b84b8c2b37a0f16f0fd2d49ce5f566c68804192e",
+  "nativeProductionSource": "b2a12cbfded7f7d2fff3f112f4a73bb54c7acf69",
+  "nativeApplicationHarness": "2ea8bf7f4d5d0131a326bc197f1c1f25ce3bdd48",
+  "nativeSourceLimit": "Native journeys ran on b2a12cb with exact src/package bytes in harness2ea8bf7. Final b84b8c2 adds the independently reviewed Radar competitor fence; that delta has focused/full-suite/types/build evidence, not a fresh final-source native browser run.",
+  "implementationModels": {
+    "planningAndIndependentReviews": "GPT-6.1 Sol medium",
+    "implementation": "GPT-6 Luna high",
+    "substitutions": false,
+    "ownership": "Separate isolated MichaelF branches; no overlapping source ownership; Root owns integration and acceptance."
+  },
+  "sourceReviews": {
+    "publishingAccountProjection": {
+      "commit": "f11655b3d5b8349fc6d4c01c2ee74e47a935e7de",
+      "status": "SOURCE PASS"
+    },
+    "planningAccountRead": {
+      "commit": "cc1996aed34768f4144b7ce57e307259b06f6165",
+      "status": "SOURCE PASS"
+    },
+    "researchAudienceEntry": {
+      "commit": "065e31a235390023c0b561a22ef3693ba38ad5ed",
+      "status": "SOURCE PASS"
+    },
+    "radarCompetitorFence": {
+      "commit": "6e1364d97d2c6f55b1721c00deacd0189c80f244",
+      "status": "SOURCE PASS"
+    }
+  },
+  "checks": {
+    "initialFocusedFailure": {
+      "passed": 18,
+      "failed": 1,
+      "reason": "Existing embedded PostgreSQL repository test exceeded its unchanged 5s timeout during parallel files; first controller also named the bound-route path incorrectly, so that file was not selected."
+    },
+    "serialFocusedRetry": {
+      "passed": 25,
+      "files": 6,
+      "exitCode": 0,
+      "sourceCommit": "b2a12cbfded7f7d2fff3f112f4a73bb54c7acf69"
+    },
+    "firstCombined": {
+      "passed": 949,
+      "failed": 1,
+      "skipped": 188,
+      "filesPassed": 168,
+      "filesFailed": 1,
+      "filesSkipped": 24,
+      "reason": "Actor-provisioning authority guard could not lstat the new checkout packages/env/node_modules. Existing dependency link was missing; no product assertion failed."
+    },
+    "environmentRepair": {
+      "change": "Ignored symlink to the existing canonical packages/env/node_modules; no install or source change.",
+      "focusedPassed": 12,
+      "focusedSkipped": 6,
+      "exitCode": 0
+    },
+    "secondDefaultCombined": {
+      "passed": 945,
+      "failed": 5,
+      "skipped": 188,
+      "reason": "Four existing Creative PGlite media fixture tests exceeded their unchanged default5000ms wall timeout; a later runner-config failure is consistent with their asynchronous finally environment restoration. Source unchanged; this failed run is retained."
+    },
+    "defaultMediaFocusedRetry": {
+      "passed": 10,
+      "failed": 0,
+      "exitCode": 0,
+      "testWallTimeoutMs": 5000
+    },
+    "combinedRetry": {
+      "exitCode": 0,
+      "status": "pass",
+      "summaryLine": "950 passed | 188 skipped (1138)",
+      "sourceCommit": "b84b8c2b37a0f16f0fd2d49ce5f566c68804192e",
+      "elapsedMs": 386268,
+      "logSha256": "cea9f7bc3f4dae5d3d26123e2138e399bdc38c595d18a7f02526cda2f1f1843e",
+      "testWallTimeoutMs": 15000,
+      "fileParallelism": false,
+      "passed": 950,
+      "skipped": 188,
+      "failed": 0
+    },
+    "combinedRetryConfiguration": {
+      "testWallTimeoutMs": 15000,
+      "fileParallelism": false,
+      "businessAssertionsLeaseGrantPreflightAndControllerDeadlinesChanged": false,
+      "independentVerificationPlan": "PASS - Sol medium; fresh PGlite/schema setup is included in these wall limits."
+    },
+    "defaultFiveSecondFullSuiteStability": "Not established; timing flake remains open. A final15s run must not be called a default5s pass.",
+    "finalTypesAndBuild": [
+      {
+        "label": "typegen",
+        "sourceHead": "b84b8c2b37a0f16f0fd2d49ce5f566c68804192e",
+        "exitCode": 0,
+        "elapsedMs": 724,
+        "log": "/workspace/slowlane-private-user-flows-20261029/root14/final-types-build/typegen.log",
+        "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+      },
+      {
+        "label": "typecheck",
+        "sourceHead": "b84b8c2b37a0f16f0fd2d49ce5f566c68804192e",
+        "exitCode": 0,
+        "elapsedMs": 4555,
+        "log": "/workspace/slowlane-private-user-flows-20261029/root14/final-types-build/typecheck.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "build",
+        "sourceHead": "b84b8c2b37a0f16f0fd2d49ce5f566c68804192e",
+        "exitCode": 0,
+        "elapsedMs": 9605,
+        "log": "/workspace/slowlane-private-user-flows-20261029/root14/final-types-build/build.log",
+        "sha256": "076e46ee95114baa88de29d0d9c87868b6b7f181ffe0eccff00930a06c1aa630"
+      }
+    ],
+    "combinedEnvironment": "Explicit whitelist of basic process variables only, with NEXT_TELEMETRY_DISABLED; DATABASE_URL, TEST_DATABASE_URL, hosted database configuration and provider credentials absent. Native opt-in tests remain skipped.",
+    "skipsAreNotPasses": true
+  },
+  "organicAccountDiscovery": {
+    "status": "pass",
+    "fixtureCommit": "fd4b913444b1e3a100ced93c17a1e5d404bfd4b8",
+    "report": "/workspace/slowlane-private-user-flows-20261029/root14/accounts5/extension-readonly-journeys-e6aea795-cb0e-4190-9276-269324e8fb88.json",
+    "scope": "Real owner/default factory/AppTx/PostgreSQL discovery of the actual empty account list plus Organic pill read. Not account selection or later-step saving.",
+    "ownedWorkspaceAccountCounts": [0, 0],
+    "negativeCases": [
+      "outsider404 NOT_FOUND",
+      "paid503 PROVIDER_UNAVAILABLE",
+      "missingKind422 VALIDATION_ERROR",
+      "invalidKind422 VALIDATION_ERROR"
+    ],
+    "rawCancelledReads": 3,
+    "qualifiedOneToOnePairs": 3,
+    "unexpectedApiFailures": 0,
+    "pageErrors": 0,
+    "externalRequests": 0,
+    "businessWrites": 0,
+    "snapshotFamilies": {
+      "accounts": 0,
+      "vault": 0,
+      "campaigns": 11,
+      "angleJoins": 11,
+      "accountJoins": 0,
+      "receipts": 86,
+      "audit": 155
+    },
+    "beforeSha256": "23838a637e0e844464ad71a6f7560c03657fb0af561cf19b7bccba798f230934",
+    "afterSha256": "23838a637e0e844464ad71a6f7560c03657fb0af561cf19b7bccba798f230934",
+    "milestoneFormat": "Four recorded milestones; the Organic pill milestone has numeric HTTP status200, while the other three have literal pass. Overall result is pass.",
+    "artifactReview": "PASS - independent Sol medium"
+  },
+  "researchAudiences": {
+    "entrySourceStatus": "SOURCE PASS",
+    "writeJourney": {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root14/research2/research-audiences-journey-ed6bf0bd-21b3-448e-9fa1-5ada829321eb.json",
+      "status": "failed",
+      "fixtureCommit": "ba21f484044f3cd488c9b8452eeeae2629bddd8e",
+      "passedRecordedMilestones": 4,
+      "failure": {
+        "code": "BROWSER_RUNTIME",
+        "message": "The browser made a blocked request or raised a page error."
+      },
+      "interpretation": "One preserving PUT, server readback and reopen milestones passed; the overall original journey remains FAILED at its unqualified browser-runtime signal. Missing diagnostic arrays prevent retroactive cancellation classification."
+    },
+    "independentDurableProof": {
+      "status": "PASS-one-appended-audience-preserving-prior-rows-one-receipt-one-audit",
+      "previousSetVersion": 20,
+      "currentSetVersion": 21,
+      "preservedPriorRows": 14,
+      "preservedPriorActiveRows": 11,
+      "preservedPriorArchivedRows": 3,
+      "newAudienceId": "5aab3834-bcc8-44ab-a392-8d25d3a75ade",
+      "newAudiences": 1,
+      "newCommittedReplacementReceipts": 1,
+      "newAuditAction": "intelligence.audience.replaced",
+      "newAudits": 1,
+      "campaignUnchanged": true
+    },
+    "readOnlyRecovery": {
+      "status": "pass",
+      "report": "/workspace/slowlane-private-user-flows-20261029/root14/research-readonly2/research-audiences-readonly-0a2b0d91-1aa8-40c2-910e-322d179106c9.json",
+      "fixtureCommit": "d59f3a30625fa642731189b20e6c830aad2dd92e",
+      "snapshotSha256": "8a20f3765e0b8742e859fc1e84dbc681fa576b46c5f5646f88617c6ec97cc64a",
+      "setVersion": 21,
+      "activeCount": 12,
+      "rawCancelledReads": 9,
+      "qualifiedOneToOnePairs": 9,
+      "unmatchedRequestFailures": 0,
+      "pageErrors": 0,
+      "blockedRequests": 0,
+      "apiResponses": 19,
+      "non200ApiResponses": 0,
+      "bootstrapStatuses": [200, 200],
+      "audienceWrites": 0,
+      "observersDrained": true,
+      "artifactReview": "PASS - independent Sol medium"
+    },
+    "storageRelationship": "Planning and Research audiences are separate UI entrypoints over the same Intelligence-owned audience storage."
+  },
+  "cancellationQualification": "Only frozen endpoint/query/page-epoch/error keys may pair to unique later-started browser GETs in the same phase/scope that complete200 with finished-null. All raw failures/pairs remain recorded. No Strict Mode, generation or cancellation-cause conclusion is asserted; all unmatched failures remain blocking.",
+  "historicalFailures": {
+    "accounts1": "Root preload rejected missing explicit local opt-in environment before fixture code; retained.",
+    "accounts2": "Direct bootstrap lacked required JSON body and returned415 before acceptance baseline; retained.",
+    "accounts3": "Account API cases passed but browser runtime failed; diagnostics were not retained in that version.",
+    "accounts4": "Failed with three recorded cancelled startup GETs; retained unchanged.",
+    "research1": "Prewrite UI baseline check failed; retained.",
+    "research2": "Overall failed after durable business substeps; retained unchanged, no repeated write.",
+    "researchReadOnly1": "Failed on nine recorded cancelled GETs; retained unchanged."
+  },
+  "reactReview": "Scoped checklist PASS: unconditional hooks, current owner/scope render fence and keyed remount, labelled existing dialog, latest-read success/error/loading fences with cleanup, guarded mutation handlers, removed event listener on cleanup, no new dependencies or provider behavior.",
+  "cleanup": {
+    "status": "owned-server-stopped-port-free-database-retained",
+    "identity": {
+      "oid": "506874",
+      "current_user": "slowlane_test",
+      "session_user": "slowlane_test",
+      "postmaster": "2026-10-28 23:02:18.473202+00"
+    },
+    "server": {
+      "pid": 39923,
+      "exitCode": 0,
+      "signal": null,
+      "elapsedMs": 1312136,
+      "logSha256": "1e7d7c29e422ed83a23dd1c9757d70bb27067cea56f8e1c6c656903a43f456a8",
+      "at": "2026-10-29T05:23:41.936Z"
+    },
+    "sessions": [],
+    "portObservation": {
+      "command": ["ss", "-H", "-ltnp", "sport = :3210"],
+      "exitCode": 0,
+      "stdout": "",
+      "portFree": true
+    },
+    "noDatabaseDropped": true,
+    "at": "2026-10-29T05:24:47.505Z"
+  },
+  "preservation": {
+    "originalChatsBranchesTagsWorktreesAndDatabasesRetained": true,
+    "previousMasterPaused": true,
+    "oldWritersResumed": false,
+    "identitySuccessor": "Original pending access-only request remains unresolved and was not replaced.",
+    "metadataRecoveryDraft": "Kept separate and unaccepted.",
+    "schemaOrMigrationChanges": false,
+    "hostedProductionDatabaseUsed": false,
+    "localPrivateKeysPublished": false
+  },
+  "excludedAcceptance": ["Billing", "live Clerk authentication"],
+  "openGates": [
+    "Clean single-run Research audience write journey; original research2 overall FAILED remains unqualified",
+    "Default5-second full-suite timing stability; final verification uses15s Vitest test-wall timeout",
+    "Nonempty account PATCH and account selection; paid owner binding; later campaign steps/review/approval",
+    "Provider OAuth, research/generation/publication/purchase acceptance",
+    "Older-angle pagination UI (reviewed plan only; no implementation GO)",
+    "Creative C2 lock/lease race and metadata schema admission",
+    "Whole-PRD domain conformance and acceptance for all ten domains"
+  ],
+  "deferredPlan": {
+    "commit": "8de0cc9561648138847226c801376af5f722a7f5",
+    "status": "PLAN PASS; implementation PAUSED",
+    "path": "docs/slowlane/recovery/planning-angle-pagination-ui-plan-cloud-20261029.md"
+  },
+  "allUserFacingFlowsAccepted": false,
+  "wholeDomainAcceptance": {
+    "Identity": false,
+    "Brand": false,
+    "Intelligence": false,
+    "Planning": false,
+    "Creative": false,
+    "Publishing": false,
+    "Advertising": false,
+    "Performance": false,
+    "Billing": false,
+    "Provisioning": false
+  },
+  "finalArtifactReview": "PASS - independent Sol medium artifact review of all81 hashes and independent Sol medium document-consistency review",
+  "finalPublication": "Root reports the final remotely verified master commit separately; this receipt does not attest its own containing commit.",
+  "artifacts": [
+    {
+      "label": "target-preflight.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/target-preflight.json",
+      "sha256": "e6a8658890c178210cb6f3ff9eeabdd9f4a9a71607b4be9284e61daf4dd5e00d"
+    },
+    {
+      "label": "server-attestation.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/server-attestation.json",
+      "sha256": "22999e531f0d4f4239adf622cf6348ca162d6e1dcfae914ac85296d352555046"
+    },
+    {
+      "label": "server-process-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/server-process-result.json",
+      "sha256": "57c104d95b7911ae7de3520e9dbf0cfe14bde09cc7f08f5fd9b3052e9240b934"
+    },
+    {
+      "label": "final-cleanup.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-cleanup.json",
+      "sha256": "75c5939c855572176e8058dda2d976e4cccbe7d27dca4caba65dd0a171195f32"
+    },
+    {
+      "label": "research-audiences-before.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research-audiences-before.json",
+      "sha256": "8aa891ca4928976a4752acf1a01e33d4f1697d86fb16fe0e8a35bcc34cba0ca5"
+    },
+    {
+      "label": "research-audiences-expected.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research-audiences-expected.json",
+      "sha256": "8a20f3765e0b8742e859fc1e84dbc681fa576b46c5f5646f88617c6ec97cc64a"
+    },
+    {
+      "label": "independent-research-audiences-db-proof.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/independent-research-audiences-db-proof.json",
+      "sha256": "e69f2372303d9e7f1281f1a17126e2d4d29f1780933fb464fda7819d50156b48"
+    },
+    {
+      "label": "final-independent-research-audiences-db-proof.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-independent-research-audiences-db-proof.json",
+      "sha256": "c3c95ccd8517c320c4124e6d3d31db4bba99d8ab5f07e0167e383511b1f4c838"
+    },
+    {
+      "label": "generated-next-env.patch",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/generated-next-env.patch",
+      "sha256": "0f8c63b49a35b36ee4f8d8989bae74bfd7ad3bff8d89692e4cc7e04820904873"
+    },
+    {
+      "label": "next-root14.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/next-root14.log",
+      "sha256": "1e7d7c29e422ed83a23dd1c9757d70bb27067cea56f8e1c6c656903a43f456a8"
+    },
+    {
+      "label": "accounts1/root-process-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts1/root-process-result.json",
+      "sha256": "27e17071cf05dfe65b7c2d9fdb324115034a04ffc8586a20da69118c803c1a61"
+    },
+    {
+      "label": "accounts1/root-process.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts1/root-process.log",
+      "sha256": "a4f0b7743257002c49fd4ff4785c0c1b613da8d27587ae19bfac372bce7c4bf2"
+    },
+    {
+      "label": "accounts2/root-process-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts2/root-process-result.json",
+      "sha256": "e6202939de8c66804b8a09a10bde1eb79fd2eaf581411d11f04acb356c12987c"
+    },
+    {
+      "label": "accounts2/root-process.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts2/root-process.log",
+      "sha256": "a08ddf17cac6d62cea58baade29cd8d044563bf45af5ee5c952f41441e715b4f"
+    },
+    {
+      "label": "accounts2/report",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts2/extension-readonly-journeys-ec791432-2e47-4590-9c85-b797f676aec9.json",
+      "sha256": "000e9f30d4623aef3a0b5921f839499d82a230bef1d5c5062296eedc57762f0c"
+    },
+    {
+      "label": "accounts3/root-process-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts3/root-process-result.json",
+      "sha256": "b03154d6aaf48eee8eb8a52d9b05b4996cbb69ba9e839b39a97bc7e9276bc05d"
+    },
+    {
+      "label": "accounts3/root-process.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts3/root-process.log",
+      "sha256": "27b55f869616161d61878c943c161936015a161c0f2fc54c4d27f1496b090582"
+    },
+    {
+      "label": "accounts3/report",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts3/extension-readonly-journeys-169cbbbf-80fe-4ed4-88d7-7c20b5087481.json",
+      "sha256": "fbc7d82e0c7fa4dc52e81cc2954623ee6180412567d07bb3a5d0c8d984be2e78"
+    },
+    {
+      "label": "accounts4/root-process-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts4/root-process-result.json",
+      "sha256": "82cc1e0ddd03d75febd0829bfa9a745a6d76d98582ef2577298fdd438bbac832"
+    },
+    {
+      "label": "accounts4/root-process.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts4/root-process.log",
+      "sha256": "2b63e01a8904979353618adf39be160758b43771c26fffc2d25e3e83ce606a22"
+    },
+    {
+      "label": "accounts4/report",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts4/extension-readonly-journeys-cbf6df9c-9451-49fb-b977-04121cc5b942.json",
+      "sha256": "6f7473fbd3e67c647175c2953be9f5a708fcf777ef08137d1846b21b639a1744"
+    },
+    {
+      "label": "accounts5/root-process-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts5/root-process-result.json",
+      "sha256": "a50e759b9ec9a542780021f1434feb5b4fd5f5b18ffca6fe5e3d659f369b149a"
+    },
+    {
+      "label": "accounts5/root-process.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts5/root-process.log",
+      "sha256": "dfb362e12c5a12d78c74026f2b523084bc001378ac24067a8a2a7f440c869afd"
+    },
+    {
+      "label": "accounts5/report",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/accounts5/extension-readonly-journeys-e6aea795-cb0e-4190-9276-269324e8fb88.json",
+      "sha256": "21eddfcf8503b4783671ea270df84f964b5126af8fb199c5a2f696922bf8301f"
+    },
+    {
+      "label": "research1/root-process-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research1/root-process-result.json",
+      "sha256": "60ab88866268b668bd60caf307e7e2fec90f4d08c237a195379798cf6cede930"
+    },
+    {
+      "label": "research1/root-process.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research1/root-process.log",
+      "sha256": "6d6ef76820ff18ac986912d2bc73ddda5c172fd0f2245230d7f6f1987d10047d"
+    },
+    {
+      "label": "research1/report",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research1/research-audiences-journey-137993e4-3ab2-4899-bd28-3954facbbf80.json",
+      "sha256": "f584b931aa3140bdda1da05f107b71eee24b5f0376f2f3e0de6d60b2cd0bcba8"
+    },
+    {
+      "label": "research2/root-process-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research2/root-process-result.json",
+      "sha256": "64b50ac8efd6a7ab1562c0b7bc6f8c821289b0532e6a5307ea8bcd95335722d7"
+    },
+    {
+      "label": "research2/root-process.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research2/root-process.log",
+      "sha256": "89736172a3b88b7acacbe30bb8214b4b5cb7b3c09cb2ad4cbde3fe9c665a388c"
+    },
+    {
+      "label": "research2/report",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research2/research-audiences-journey-ed6bf0bd-21b3-448e-9fa1-5ada829321eb.json",
+      "sha256": "3fecf77de83c7c65febf3116befc3deb0707a4371e0d2bc256dcff7e1056b423"
+    },
+    {
+      "label": "research-readonly1/root-process-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research-readonly1/root-process-result.json",
+      "sha256": "e4bec978aabff1cbb0fd7e7674589e09b492e309ee6510fc00ce5672765c1c9d"
+    },
+    {
+      "label": "research-readonly1/root-process.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research-readonly1/root-process.log",
+      "sha256": "c7da4bbf3b6588793f3db6071c9fb4732d45e4df127abde4481c21ed6056fc1b"
+    },
+    {
+      "label": "research-readonly1/report",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research-readonly1/research-audiences-readonly-1113b99f-e3db-40a8-a3bf-8f2e03565e62.json",
+      "sha256": "27bd8d291eef02a99321c9f88fd657fed8381a76b672c5c08e3c2b1fb6d43619"
+    },
+    {
+      "label": "research-readonly2/root-process-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research-readonly2/root-process-result.json",
+      "sha256": "8aba60235bc7ea06ac1e5b87ddf294dde37f5800cb1414f7af506e79043539c9"
+    },
+    {
+      "label": "research-readonly2/root-process.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research-readonly2/root-process.log",
+      "sha256": "bc26c9be757621c1b34bc03d963dcea6711f1615b4d5cacf2c7435f020a58ab1"
+    },
+    {
+      "label": "research-readonly2/report",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/research-readonly2/research-audiences-readonly-0a2b0d91-1aa8-40c2-910e-322d179106c9.json",
+      "sha256": "a09da9a152cd581ee7353134efdc49c665c90c7639218646346ceeffdcff9e1d"
+    },
+    {
+      "label": "initial-integration-checks/focused-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks/focused-result.json",
+      "sha256": "02e6f3f7404ede736a955ba10a0230e042f77bb514ab764c1135957d9eb24adf"
+    },
+    {
+      "label": "initial-integration-checks/focused.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks/focused.log",
+      "sha256": "902ee042056124aead750c0ec0b4fefe95e5dc3e3cc0dc8011188cf259662ed5"
+    },
+    {
+      "label": "initial-integration-checks/results.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks/results.json",
+      "sha256": "8efc56f4e3a90e6bb0d8a3dbe68038b480448da48bebcafeb7dc53829138555b"
+    },
+    {
+      "label": "initial-integration-checks-serial/build-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks-serial/build-result.json",
+      "sha256": "6a36070d5b1005dd4d25630cc6fc3ceada243643c14238a089ca8b0121bc978d"
+    },
+    {
+      "label": "initial-integration-checks-serial/build.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks-serial/build.log",
+      "sha256": "38d9f1bd6ae950d71551d35edb280e8976620407f722035311894ea8890800e4"
+    },
+    {
+      "label": "initial-integration-checks-serial/focused-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks-serial/focused-result.json",
+      "sha256": "e5bba6cf1752b3dcfbe314c9f9dc5cc6e380f4d73dc5155bb2c7c22349cf905c"
+    },
+    {
+      "label": "initial-integration-checks-serial/focused.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks-serial/focused.log",
+      "sha256": "4b5b2618fe33a2c16c5371c43402150c73bd83435abc8407327669d2d301001e"
+    },
+    {
+      "label": "initial-integration-checks-serial/results.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks-serial/results.json",
+      "sha256": "38eca8e47bc40fbf15df34bc6870807f75754c76bd6939f0f61c9b0232458c37"
+    },
+    {
+      "label": "initial-integration-checks-serial/typecheck-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks-serial/typecheck-result.json",
+      "sha256": "bfee37905a24f759af1d3abca673539ca5fe65dfbce413b36ea5a62631dc051f"
+    },
+    {
+      "label": "initial-integration-checks-serial/typecheck.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks-serial/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "initial-integration-checks-serial/typegen-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks-serial/typegen-result.json",
+      "sha256": "352961f2831471969327f78545f5c18979ff9b84e63ffa5c9316b9e4b8d737ae"
+    },
+    {
+      "label": "initial-integration-checks-serial/typegen.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/initial-integration-checks-serial/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "final-combined-checks/combined-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-combined-checks/combined-result.json",
+      "sha256": "f61fbc90e1888bcf981d6f4c6d375d611c0ec6b859a62b15fd4ef1c8f7bfb997"
+    },
+    {
+      "label": "final-combined-checks/combined.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-combined-checks/combined.log",
+      "sha256": "bf1f40f115d1c4f462b232d56a0cd223d85e3f92dad8f233cc706b26923e6763"
+    },
+    {
+      "label": "final-combined-checks/results.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-combined-checks/results.json",
+      "sha256": "229364ca9e58e6194071c992478257382f54a8796f0ac222038038ab083d4683"
+    },
+    {
+      "label": "final-environment-repair-check/actor-fixture-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-environment-repair-check/actor-fixture-result.json",
+      "sha256": "ee24fbe56ff568872744de7bae0806fccc057308e5f65b014ebb18c77701438d"
+    },
+    {
+      "label": "final-environment-repair-check/actor-fixture.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-environment-repair-check/actor-fixture.log",
+      "sha256": "53e6990494e3b17aa9c593c68c8b429231bee9f31c3587ad424a49dd7f1d1a98"
+    },
+    {
+      "label": "final-environment-repair-check/results.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-environment-repair-check/results.json",
+      "sha256": "5d812a9928d012871b5e49bde6a4e372318096961e5e70d1b1c9593687236511"
+    },
+    {
+      "label": "final-types-build/build-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-types-build/build-result.json",
+      "sha256": "1092053c72e33c3bd1d613c484986a180de1166346097434022d3d6b7547651a"
+    },
+    {
+      "label": "final-types-build/build.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-types-build/build.log",
+      "sha256": "076e46ee95114baa88de29d0d9c87868b6b7f181ffe0eccff00930a06c1aa630"
+    },
+    {
+      "label": "final-types-build/results.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-types-build/results.json",
+      "sha256": "63f2bca569748273567264843ff18f04b18bcf8ae52fa2b69b476091a4b70cd4"
+    },
+    {
+      "label": "final-types-build/typecheck-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-types-build/typecheck-result.json",
+      "sha256": "5da9b7327f30e78abcff23025b09b66b46f1cdf406b6ccaabba2925a7e439ddc"
+    },
+    {
+      "label": "final-types-build/typecheck.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-types-build/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "final-types-build/typegen-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-types-build/typegen-result.json",
+      "sha256": "da4ab88897cee5a05354b3f1db5c1680d906f2413501a7046bc840200c5be8c9"
+    },
+    {
+      "label": "final-types-build/typegen.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-types-build/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "final-combined-retry1/combined-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-combined-retry1/combined-result.json",
+      "sha256": "cf76178665b4c28f8f527eadbe452189f30446ff7d29d072ba95033890f90a9e"
+    },
+    {
+      "label": "final-combined-retry1/combined.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-combined-retry1/combined.log",
+      "sha256": "40696ab15e1dcbf567e940091eb212bea93221eb7b67ac1487d6505491d05e9d"
+    },
+    {
+      "label": "final-combined-retry1/results.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-combined-retry1/results.json",
+      "sha256": "6151ef7e2bac0e9167804b8ab99e114f2dc9b7e1b6f6b4d0f628680b2a0b51a7"
+    },
+    {
+      "label": "final-combined-retry2-15s/combined-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-combined-retry2-15s/combined-result.json",
+      "sha256": "c5a53ec4e5729c7010a7c705891dd97a5d24028a91d48fc56b205a2d56a4f59d"
+    },
+    {
+      "label": "final-combined-retry2-15s/combined.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-combined-retry2-15s/combined.log",
+      "sha256": "cea9f7bc3f4dae5d3d26123e2138e399bdc38c595d18a7f02526cda2f1f1843e"
+    },
+    {
+      "label": "final-combined-retry2-15s/results.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-combined-retry2-15s/results.json",
+      "sha256": "d03a399c170032995d16dcdbc366ec12f00f18a16d60ff5b5813d0852454299d"
+    },
+    {
+      "label": "final-media-focused-retry/media-fixture-result.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-media-focused-retry/media-fixture-result.json",
+      "sha256": "c5c046d82bc99c03c998b0e07d5c738a160c2bdb8d481104799174f70156c0de"
+    },
+    {
+      "label": "final-media-focused-retry/media-fixture.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-media-focused-retry/media-fixture.log",
+      "sha256": "fccd9a9745b66ca2b1bf2cdbf30888dfbe969b6968ea59087cd8021b586cf895"
+    },
+    {
+      "label": "final-media-focused-retry/results.json",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/final-media-focused-retry/results.json",
+      "sha256": "6b5d8d35a3388b0e555abe5b90bd024f125e0c3cd375a7dc91548fdaad5ca07f"
+    },
+    {
+      "label": "author-tests/radar-read-fence-vitest.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/author-tests/radar-read-fence-vitest.log",
+      "sha256": "4bb2468a96fb98832fea49289c2a7935c0739e25d45614a86a135a8622021174"
+    },
+    {
+      "label": "author-tests/research-audiences-vitest.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/author-tests/research-audiences-vitest.log",
+      "sha256": "c3ffc17402b7a604ab06885d60ae3d5fec62055bc2eca89633c0c7e86e3f7648"
+    },
+    {
+      "label": "author-tests/slowlane-publishing-account-options-routes.log",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root14/author-tests/slowlane-publishing-account-options-routes.log",
+      "sha256": "9cf361764a3feec8829a785d2d08bfdd2fb93bb06445673466e2f61ad9984f27"
+    },
+    {
+      "label": "root-controller/slowlane-run-account-options-root14-v5-20261029.py",
+      "path": "/workspace/slowlane-run-account-options-root14-v5-20261029.py",
+      "sha256": "1156232d4cf43fbd9f22de3aa04221053361e9a63d7bea68d7b20d4a2f7acc1f"
+    },
+    {
+      "label": "root-controller/slowlane-run-research-audiences-root14-v2-20261029.py",
+      "path": "/workspace/slowlane-run-research-audiences-root14-v2-20261029.py",
+      "sha256": "154f67c81e7cbef0e78baf235b702ac79fa347e8fd4b7e633b95ba1ca62ac37e"
+    },
+    {
+      "label": "root-controller/slowlane-run-research-audiences-readonly-root14-v2-20261029.py",
+      "path": "/workspace/slowlane-run-research-audiences-readonly-root14-v2-20261029.py",
+      "sha256": "0596f59700a1afae147b22e4d88b4bbf8f15a2853e1ffad7a11962bc827b2c79"
+    },
+    {
+      "label": "root-controller/slowlane-extension-final-combined-retry1-20261029.py",
+      "path": "/workspace/slowlane-extension-final-combined-retry1-20261029.py",
+      "sha256": "ccecf927e7d16906df563adb3d2e2363836da8e5724a24a34b57240f9b139f84"
+    },
+    {
+      "label": "root-controller/slowlane-extension-final-combined-retry2-15s-20261029.py",
+      "path": "/workspace/slowlane-extension-final-combined-retry2-15s-20261029.py",
+      "sha256": "ea29e53f8385f5c00f04602abca092a259ee70249a00ae8c853048e63e468449"
+    },
+    {
+      "label": "root-controller/slowlane-extension-final-types-build-20261029.py",
+      "path": "/workspace/slowlane-extension-final-types-build-20261029.py",
+      "sha256": "fd7a867e2a8b87edfdf8998a7c66a2b50f348b4c68c8fc94f877422706dfa5dd"
+    },
+    {
+      "label": "root-controller/slowlane-root14-final-cleanup-20261029.cjs",
+      "path": "/workspace/slowlane-root14-final-cleanup-20261029.cjs",
+      "sha256": "7269ff4712ae9ce25762f25613dacbb8316363d87f6291684330dbc507651757"
+    },
+    {
+      "label": "root-controller/slowlane-research-audiences-final-proof-root14-20261029.cjs",
+      "path": "/workspace/slowlane-research-audiences-final-proof-root14-20261029.cjs",
+      "sha256": "9808b766d8cf5a819a691c28aea90af661c2bb7dfca9669bbcc18f9b335ce05c"
+    }
+  ]
+}

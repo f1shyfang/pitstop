@@ -43,6 +43,13 @@
       "when": 1793284010713,
       "tag": "0005_chat_history",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793284010729,
+      "tag": "0006_recovery_domains",
+      "breakpoints": true
     }
   ]
 }

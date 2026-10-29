@@ -1,0 +1,66 @@
+{
+  "evidenceVersion": 1,
+  "reporterCommit": "bbb8620cc4c519ab3eff063f441af7eca614caba",
+  "reportPath": "/workspace/slowlane-metadata-corrections/apps/web/scripts/recovery/.work/parity-report-yBqt9y/parity-report.json",
+  "reportSha256": "6d7235507f8b341da7f4bd08e817aeeb443f145adb6eb72eb64b692f712e0a7c",
+  "evidenceValidity": "VALID",
+  "parityVerdict": "FAIL",
+  "independentReview": "PASS as diagnostic evidence only; strict historical-parity admission FAIL",
+  "verifiedInputHashes": 151,
+  "rootPureTests": {
+    "passed": 44,
+    "failed": 0,
+    "files": 3
+  },
+  "prefixes": [
+    {
+      "prefix": 0,
+      "verdict": "INCOMPLETE",
+      "matches": 39,
+      "differences": 0,
+      "coverageGaps": 4,
+      "snapshotKind": "inherited"
+    },
+    {
+      "prefix": 0,
+      "verdict": "INCOMPLETE",
+      "matches": 39,
+      "differences": 0,
+      "coverageGaps": 4,
+      "snapshotKind": "fresh-pull"
+    },
+    {
+      "prefix": 1,
+      "verdict": "FAIL",
+      "matches": 38,
+      "differences": 1,
+      "coverageGaps": 4,
+      "snapshotKind": "inherited"
+    },
+    {
+      "prefix": 1,
+      "verdict": "FAIL",
+      "matches": 38,
+      "differences": 1,
+      "coverageGaps": 4,
+      "snapshotKind": "fresh-pull"
+    },
+    {
+      "prefix": 2,
+      "verdict": "FAIL",
+      "matches": 873,
+      "differences": 66,
+      "coverageGaps": 66,
+      "snapshotKind": "inherited"
+    },
+    {
+      "prefix": 2,
+      "verdict": "FAIL",
+      "matches": 945,
+      "differences": 58,
+      "coverageGaps": 67,
+      "snapshotKind": "fresh-pull"
+    }
+  ],
+  "admission": "No baseline policy, generation, registered execution, or production adoption authorized."
+}

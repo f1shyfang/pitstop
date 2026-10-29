@@ -1,18 +1,19 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import { Composer, UploadArea } from "./app";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  type Format,
-  formats,
-  initialPosts,
-  type Post,
-  studioTabs,
-} from "./data";
+  type CreativeMediaRecord,
+  uploadCreativeMedia,
+  useWorkspace,
+  useWorkspaceApi,
+  workspaceScopeKey,
+} from "@/modules/creative/client/workspace-client";
+import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
+import { UploadArea } from "./app";
+import { type Format, formats, studioTabs } from "./data";
 import {
   Button,
-  DotText,
   Empty,
   Icon,
   Modal,
@@ -20,8 +21,128 @@ import {
   Pills,
   ReferenceImage,
   Tabs,
-  useStored,
 } from "./ui";
+
+type StudioCreative = {
+  id: string;
+  title: string;
+  formatKey: string;
+  modeKey: string;
+  version: number;
+  createdAt: string;
+  updatedAt?: string;
+  archivedAt?: string | null;
+  latestJob?: {
+    id: string;
+    executionState: string;
+    settlementState: string;
+    hasVerifiedOutput: boolean;
+  } | null;
+};
+
+type CreativeListFilters = { kind: string; search: string };
+
+type StudioVariant = {
+  id: string;
+  creativeId: string;
+  parentVariantId: string | null;
+  lifecycle: string;
+  draftInput: Record<string, unknown>;
+  submittedInput: Record<string, unknown> | null;
+  inputHash: string | null;
+  version: number;
+  createdAt: string;
+  script: {
+    id: string;
+    revision: number;
+    language: string;
+    body: Record<string, unknown>;
+  } | null;
+  annotation: {
+    revisionId: string;
+    revision: number;
+    caption: string;
+    feedback: "good" | "not_for_us" | null;
+    headVersion: number;
+  } | null;
+  job: { id: string; executionState: string; settlementState: string } | null;
+};
+
+type StudioGeneratedJob = {
+  id: string;
+  operation: string;
+  executionState: string;
+  settlementState: string;
+  outputs: {
+    url: string;
+    mime: string;
+    byteSize: number;
+    checksumSha256: string;
+    width?: number | null;
+    height?: number | null;
+    durationMs?: number | null;
+    expiresInSeconds: number;
+  }[];
+};
+
+type CreativeCapability = {
+  formatKey: string;
+  modeKey: string;
+  available: boolean;
+  reason?: string;
+  models?: { id: string; label: string; operation: "image" | "video" }[];
+  options?: string[];
+};
+
+type StudioMediaSet = {
+  id: string;
+  name: string;
+  mediaType: "image" | "video";
+  version: number;
+  members: { mediaId: string; mediaVersion: number; position: number }[];
+};
+
+function scriptTextFromBody(body: unknown): string {
+  if (typeof body === "string") return body;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return "";
+  const text = (body as Record<string, unknown>).text;
+  return typeof text === "string" ? text : "";
+}
+
+export function synchronizeStudioScriptDraft(
+  current: {
+    variantId: string | null;
+    dirty: boolean;
+    expectedCreativeVersion: number | null;
+  },
+  selectedVariant:
+    | { id: string; script?: { body: unknown } | null }
+    | undefined,
+): {
+  draft: {
+    variantId: string | null;
+    dirty: boolean;
+    expectedCreativeVersion: number | null;
+  };
+  scriptText?: string;
+  variantChanged: boolean;
+} {
+  const variantId = selectedVariant?.id ?? null;
+  const variantChanged = current.variantId !== variantId;
+  if (variantChanged) {
+    return {
+      draft: { variantId, dirty: false, expectedCreativeVersion: null },
+      scriptText: scriptTextFromBody(selectedVariant?.script?.body),
+      variantChanged: true,
+    };
+  }
+  if (current.dirty) return { draft: current, variantChanged: false };
+  return {
+    draft: current,
+    scriptText: scriptTextFromBody(selectedVariant?.script?.body),
+    variantChanged: false,
+  };
+}
 
 export function Studio({
   path,
@@ -30,14 +151,101 @@ export function Studio({
   path: string;
   notify: (s: string) => void;
 }) {
-  const [posts, setPosts] = useStored("posts", initialPosts);
-  const [selected, setSelected] = useState<Post | null>(null);
+  const api = useWorkspaceApi();
+  const workspace = useWorkspace();
+  const scopeKey = workspaceScopeKey(workspace);
+  return (
+    <StudioWorkspace
+      key={scopeKey}
+      path={path}
+      notify={notify}
+      api={api}
+      workspace={workspace}
+    />
+  );
+}
+
+function StudioWorkspace({
+  path,
+  notify,
+  api,
+  workspace,
+}: {
+  path: string;
+  notify: (s: string) => void;
+  api: ReturnType<typeof useWorkspaceApi>;
+  workspace: ReturnType<typeof useWorkspace>;
+}) {
+  const [creatives, setCreatives] = useState<StudioCreative[]>([]);
+  const [listLoading, setListLoading] = useState(true);
+  const [listError, setListError] = useState("");
+  const [selected, setSelected] = useState<StudioCreative | null>(null);
+  const [listFilters, setListFilters] = useState<CreativeListFilters>({
+    kind: "",
+    search: "",
+  });
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const listRequest = useRef(0);
+  const handleListQueryChange = useCallback((filters: CreativeListFilters) => {
+    setListFilters((current) =>
+      current.kind === filters.kind && current.search === filters.search
+        ? current
+        : filters,
+    );
+  }, []);
+  const loadCreatives = useCallback(
+    async (
+      options: {
+        cursor?: string | null;
+        append?: boolean;
+        filters?: CreativeListFilters;
+      } = {},
+    ) => {
+      const requestId = ++listRequest.current;
+      const filters = options.filters ?? listFilters;
+      setListLoading(true);
+      try {
+        const query = new URLSearchParams({ limit: "24" });
+        if (options.cursor) query.set("cursor", options.cursor);
+        if (filters.kind) query.set("kind", filters.kind);
+        if (filters.search.trim()) query.set("search", filters.search.trim());
+        const result = await api.request<{
+          creatives: StudioCreative[];
+          nextCursor?: string | null;
+        }>(
+          `/api/workspaces/:workspaceId/creative/creatives?${query.toString()}`,
+        );
+        if (requestId !== listRequest.current || api.isCurrent?.() === false)
+          return;
+        const page = Array.isArray(result.creatives) ? result.creatives : [];
+        setCreatives((current) =>
+          options.append ? [...current, ...page] : page,
+        );
+        setNextCursor(result.nextCursor ?? null);
+        setListError("");
+      } catch (error) {
+        if (requestId !== listRequest.current || api.isCurrent?.() === false)
+          return;
+        if (!options.append) setCreatives([]);
+        setListError(apiMessage(error));
+      } finally {
+        if (requestId === listRequest.current && api.isCurrent?.() !== false) {
+          setListLoading(false);
+        }
+      }
+    },
+    [api, listFilters],
+  );
+  useEffect(() => {
+    void loadCreatives();
+  }, [loadCreatives]);
   if (path.startsWith("/studio/create/"))
     return (
       <Builder
         key={path}
         slug={path.split("/").pop() || "slideshow"}
         notify={notify}
+        onSaved={() => void loadCreatives()}
       />
     );
   if (path === "/studio/influencers") return <Influencers notify={notify} />;
@@ -46,32 +254,49 @@ export function Studio({
       <PageHeader title="Studio">
         {path === "/studio" && (
           <span className="muted">
-            harbourhack · EdTech / courses / tutoring / coaching · 610 credits
+            {workspace.status === "ready" && workspace.name
+              ? workspace.name
+              : "Workspace data is resolved by your signed-in session."}
           </span>
         )}
       </PageHeader>
       <Tabs items={studioTabs} current={path} />
       {path === "/studio/library" ? (
-        <Library posts={posts} onSelect={setSelected} />
+        <Library
+          creatives={creatives}
+          loading={listLoading}
+          error={listError}
+          onSelect={setSelected}
+          onRefresh={loadCreatives}
+          nextCursor={nextCursor}
+          onQueryChange={handleListQueryChange}
+          onLoadMore={() => {
+            if (nextCursor)
+              void loadCreatives({ cursor: nextCursor, append: true });
+          }}
+        />
       ) : path === "/studio/create" ? (
         <Catalog />
       ) : (
         <>
           <section className="studio-hero">
-            <h2>What should Relay make for harbourhack?</h2>
+            <h2>Start a workspace creative</h2>
             <p>
-              Tell him, or pick an ad, a format or a trending post below. He
-              shows the price before anything is made.
+              Create a saved draft with your own script, prompt and verified
+              workspace media. A configured provider and server quote are
+              required before generation is available.
             </p>
             <div className="studio-composer">
-              <Composer large />
+              <Link className="button dark" href="/studio/create">
+                Browse configured formats
+              </Link>
             </div>
           </section>
           <nav className="shelf-links">
             {[
-              ["Competitor ads", "remix", "studio-competitor-ads", "0"],
-              ["Formats", "grid", "studio-formats", "46"],
-              ["Trending", "trend", "studio-trending", "60"],
+              ["Competitor ads", "remix", "studio-competitor-ads", ""],
+              ["Formats", "grid", "studio-formats", ""],
+              ["Trending", "trend", "studio-trending", ""],
               ["Your latest", "clock", "studio-latest", ""],
             ].map(([text, icon, id, count]) => (
               <a href={`#${id}`} className="button pill" key={id}>
@@ -83,23 +308,14 @@ export function Studio({
           <section className="studio-section" id="studio-competitor-ads">
             <h2>Remix a competitor ad</h2>
             <p>Ads your competitors are running</p>
-            <div className="surface competitor-inline">
-              <strong>Watch another competitor</strong>
-              <Button href="/brand/competitors">
-                <Icon name="plus" size={16} /> Add a competitor
-              </Button>
-              <span className="muted">4 of 12</span>
-              <Button href="/brand/competitors">All 4 competitors ›</Button>
-            </div>
             <div className="surface quiet-empty">
-              No competitor ads on file yet. On your trial Relay reads each
-              competitor&apos;s Meta ads once. A plan checks them every week.
+              Competitor ads appear here when the Intelligence source is
+              connected. No competitor evidence is available in this workspace
+              yet.
             </div>
           </section>
           <section className="studio-section" id="studio-formats">
-            <h2>
-              Content formats <span className="tag">46</span>
-            </h2>
+            <h2>Content formats</h2>
             <p>Every format you can make. Pick one to start it.</p>
             <Catalog overview />
           </section>
@@ -112,25 +328,38 @@ export function Studio({
               </div>
               <Button href="/studio/library">Library ›</Button>
             </div>
-            <PostGrid posts={posts.slice(0, 6)} onSelect={setSelected} />
+            {listError ? (
+              <Empty
+                title="Workspace drafts are unavailable"
+                description={listError}
+              >
+                <Button onClick={() => void loadCreatives()}>Try again</Button>
+              </Empty>
+            ) : listLoading ? (
+              <div className="surface" role="status">
+                Loading workspace drafts…
+              </div>
+            ) : creatives.length ? (
+              <PostGrid
+                creatives={creatives.slice(0, 6)}
+                onSelect={setSelected}
+              />
+            ) : (
+              <Empty
+                title="No saved drafts yet"
+                description="Drafts you save in Studio will appear here. No sample posts are loaded into this workspace."
+              />
+            )}
           </section>
         </>
       )}
       {selected && (
         <PostDetail
+          key={selected.id}
           post={selected}
           onClose={() => setSelected(null)}
-          onSave={(p) => {
-            setPosts((prev) =>
-              prev.map((item) => (item.id === p.id ? p : item)),
-            );
-            setSelected(p);
-          }}
-          onDelete={() => {
-            setPosts((prev) => prev.filter((p) => p.id !== selected.id));
-            setSelected(null);
-            notify("Post removed from local library");
-          }}
+          api={api}
+          onSaved={() => void loadCreatives()}
           notify={notify}
         />
       )}
@@ -138,12 +367,38 @@ export function Studio({
   );
 }
 function Catalog({ overview = false }: { overview?: boolean }) {
-  const [filter, setFilter] = useState("All 46");
+  const api = useWorkspaceApi();
+  const [filter, setFilter] = useState("All formats");
   const [search, setSearch] = useState("");
+  const [capabilities, setCapabilities] = useState<CreativeCapability[]>([]);
+  const [capabilityError, setCapabilityError] = useState("");
+  const [capabilityLoading, setCapabilityLoading] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    api
+      .request<CreativeCapability[]>(
+        "/api/workspaces/:workspaceId/creative/capabilities",
+      )
+      .then((result) => {
+        if (!alive) return;
+        setCapabilities(Array.isArray(result) ? result : []);
+        setCapabilityError("");
+      })
+      .catch((error) => {
+        if (!alive) return;
+        setCapabilities([]);
+        setCapabilityError(apiMessage(error));
+      })
+      .finally(() => {
+        if (alive) setCapabilityLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [api]);
   const list = formats.filter(
     (f) =>
-      (filter !== "Needs something 7" || f.needs) &&
-      (filter !== "Ready for harbourhack 39" || !f.needs) &&
+      (filter !== "Needs something" || f.needs) &&
       `${f.name} ${f.description}`.toLowerCase().includes(search.toLowerCase()),
   );
   return (
@@ -151,7 +406,7 @@ function Catalog({ overview = false }: { overview?: boolean }) {
       {!overview && (
         <div className="filter-bar">
           <Pills
-            items={["All 46", "Ready for harbourhack 39", "Needs something 7"]}
+            items={["All formats", "Needs something"]}
             value={filter}
             onChange={setFilter}
           />
@@ -165,10 +420,21 @@ function Catalog({ overview = false }: { overview?: boolean }) {
           />
         </div>
       )}
-      <p className="muted small">
-        Generated video estimates assume a 15-second post; the cost follows the
-        video&apos;s length.
-      </p>
+      {capabilityError ? (
+        <div className="inline-notice" role="status">
+          Format availability and provider pricing are unavailable.{" "}
+          {capabilityError}
+        </div>
+      ) : capabilityLoading ? (
+        <p className="muted small" role="status">
+          Checking configured format availability…
+        </p>
+      ) : (
+        <p className="muted small">
+          Availability reflects formats configured for this workspace. A server
+          quote is required before any generation.
+        </p>
+      )}
       {(overview ? ["All"] : [...new Set(formats.map((f) => f.group))]).map(
         (group) => {
           const items = list.filter(
@@ -183,7 +449,13 @@ function Catalog({ overview = false }: { overview?: boolean }) {
               )}
               <div className="format-grid">
                 {items.map((f) => (
-                  <FormatCard format={f} key={f.slug} />
+                  <FormatCard
+                    format={f}
+                    key={f.slug}
+                    capability={findCapability(capabilities, f)}
+                    capabilityLoading={capabilityLoading}
+                    unavailable={Boolean(capabilityError)}
+                  />
                 ))}
               </div>
             </section>
@@ -199,7 +471,17 @@ function Catalog({ overview = false }: { overview?: boolean }) {
     </>
   );
 }
-function FormatCard({ format: f }: { format: Format }) {
+function FormatCard({
+  format: f,
+  capability,
+  capabilityLoading,
+  unavailable,
+}: {
+  format: Format;
+  capability?: CreativeCapability;
+  capabilityLoading: boolean;
+  unavailable: boolean;
+}) {
   return (
     <Link className="format-card" href={`/studio/create/${f.slug}`}>
       <ReferenceImage kind="formats" index={f.preview} />
@@ -207,9 +489,13 @@ function FormatCard({ format: f }: { format: Format }) {
         <h3>{f.name}</h3>
         <p>{f.description}</p>
         <span className="credit-stamp">
-          {f.credits >= 240 ? "About " : f.credits <= 2 ? "From " : ""}
-          {f.credits} credits{" "}
-          {f.slug === "character-swap" ? "a second" : "a post"}
+          {capabilityLoading
+            ? "Checking availability…"
+            : unavailable
+              ? "Availability unavailable"
+              : capability?.available
+                ? "Configured · quote required"
+                : capability?.reason || "Unavailable for this workspace"}
         </span>
         {f.needs && <small>Needs {f.needs}</small>}
       </div>
@@ -217,31 +503,145 @@ function FormatCard({ format: f }: { format: Format }) {
   );
 }
 function Library({
-  posts,
+  creatives,
+  loading,
+  error,
   onSelect,
+  onRefresh,
+  nextCursor,
+  onQueryChange,
+  onLoadMore,
 }: {
-  posts: Post[];
-  onSelect: (p: Post) => void;
+  creatives: StudioCreative[];
+  loading: boolean;
+  error: string;
+  onSelect: (creative: StudioCreative) => void;
+  onRefresh: () => void;
+  nextCursor: string | null;
+  onQueryChange: (filters: CreativeListFilters) => void;
+  onLoadMore: () => void;
 }) {
+  const api = useWorkspaceApi();
+  const workspace = useWorkspace();
   const [format, setFormat] = useState("All formats");
-  const [status, setStatus] = useState("All");
   const [search, setSearch] = useState("");
-  const [show, setShow] = useState(24);
-  const [setModal, setSetModal] = useState("");
-  const [sets, setSets] = useStored("sets", [
-    "Entrepreneur / Hustle",
-    "Friendship / Community",
-    "Coding / Developer",
-    "Study / Productivity",
-    "Artificial Intelligence (AI)",
-    "Low Exposure Aesthetics",
-  ]);
-  const filtered = posts.filter(
-    (p) =>
-      (format === "All formats" || p.format === format) &&
-      (status === "All" || p.status === status) &&
-      `${p.title} ${p.caption}`.toLowerCase().includes(search.toLowerCase()),
-  );
+  const [media, setMedia] = useState<CreativeMediaRecord[]>([]);
+  const [mediaError, setMediaError] = useState("");
+  const [mediaLoading, setMediaLoading] = useState(true);
+  const [mediaMessage, setMediaMessage] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [sets, setSets] = useState<StudioMediaSet[]>([]);
+  const [setError, setSetError] = useState("");
+  const [setModal, setSetModal] = useState(false);
+  const [setSaving, setSetSaving] = useState(false);
+  const [preview, setPreview] = useState<Record<string, string>>({});
+  const [previewError, setPreviewError] = useState("");
+  const [setType, setSetType] = useState<"image" | "video">("image");
+  const loadMedia = useCallback(async () => {
+    setMediaLoading(true);
+    try {
+      const result = await api.request<{ media: CreativeMediaRecord[] }>(
+        "/api/workspaces/:workspaceId/creative/media?limit=100",
+      );
+      setMedia(Array.isArray(result.media) ? result.media : []);
+      setMediaError("");
+    } catch (requestError) {
+      setMedia([]);
+      setMediaError(apiMessage(requestError));
+    } finally {
+      setMediaLoading(false);
+    }
+  }, [api]);
+  const loadSets = useCallback(async () => {
+    try {
+      const result = await api.request<{ sets: StudioMediaSet[] }>(
+        "/api/workspaces/:workspaceId/creative/sets?limit=100",
+      );
+      setSets(Array.isArray(result.sets) ? result.sets : []);
+      setSetError("");
+    } catch (requestError) {
+      setSets([]);
+      setSetError(apiMessage(requestError));
+    }
+  }, [api]);
+  useEffect(() => {
+    void loadMedia();
+    void loadSets();
+  }, [loadMedia, loadSets]);
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      onQueryChange({
+        kind: format === "All formats" ? "" : format.toLowerCase(),
+        search,
+      });
+    }, 250);
+    return () => clearTimeout(timeout);
+  }, [format, search, onQueryChange]);
+  const readyMedia = media.filter((item) => item.status === "ready");
+  const onUpload = async (files: File[]) => {
+    setMediaMessage("");
+    setUploading(true);
+    for (const file of files) {
+      try {
+        await uploadCreativeMedia(api, file, "library");
+      } catch (uploadError) {
+        setMediaMessage(apiMessage(uploadError));
+        break;
+      }
+    }
+    setUploading(false);
+    await loadMedia();
+  };
+  const loadPreview = async (item: CreativeMediaRecord) => {
+    setPreviewError("");
+    const workspaceId = workspace.id;
+    if (!workspaceId || workspace.status !== "ready") {
+      setPreviewError("Select a workspace before previewing media.");
+      return;
+    }
+    // The same-origin route rechecks the current workspace and exact ready
+    // media version, then redirects to a short-lived private object URL.
+    setPreview((current) => ({
+      ...current,
+      [item.id]: `/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(item.id)}/preview?version=${encodeURIComponent(String(item.version))}`,
+    }));
+  };
+  const createSet = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const mediaIds = readyMedia
+      .filter(
+        (item) =>
+          item.mediaType === setType && form.get(`media-${item.id}`) === "on",
+      )
+      .map((item) => item.id);
+    setSetSaving(true);
+    try {
+      await api.request("/api/workspaces/:workspaceId/creative/sets", {
+        method: "POST",
+        body: JSON.stringify({
+          name: String(form.get("name") || ""),
+          mediaType: setType,
+          members: readyMedia
+            .filter(
+              (item) =>
+                item.mediaType === setType && mediaIds.includes(item.id),
+            )
+            .map((item, position) => ({
+              mediaId: item.id,
+              mediaVersion: item.version,
+              position,
+            })),
+        }),
+      });
+      setSetModal(false);
+      await loadSets();
+    } catch (requestError) {
+      setSetError(apiMessage(requestError));
+    } finally {
+      setSetSaving(false);
+    }
+  };
   return (
     <>
       <div className="filter-bar">
@@ -250,93 +650,187 @@ function Library({
           value={format}
           onChange={setFormat}
         />
-        <Pills
-          items={["All", "Ready", "Scheduled", "Posted", "Building", "Failed"]}
-          value={status}
-          onChange={setStatus}
-        />
       </div>
       <input
         className="library-search"
         type="search"
         aria-label="Search the Library"
-        placeholder="Search titles, copy and captions"
+        placeholder="Search saved drafts"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      {filtered.length ? (
-        <PostGrid posts={filtered.slice(0, show)} onSelect={onSelect} />
+      {error ? (
+        <Empty title="Workspace drafts are unavailable" description={error}>
+          <Button onClick={onRefresh}>Try again</Button>
+        </Empty>
+      ) : loading ? (
+        <div className="surface" role="status">
+          Loading workspace drafts…
+        </div>
+      ) : creatives.length ? (
+        <PostGrid creatives={creatives} onSelect={onSelect} />
       ) : (
         <Empty
-          title="No posts found"
-          description="Try another format, status or search."
+          title="No saved drafts"
+          description="Saved Creative drafts will appear here. No demo posts are copied into this workspace."
         />
       )}
-      {filtered.length > show && (
-        <Button onClick={() => setShow(show + 24)}>Show more</Button>
+      {nextCursor && (
+        <Button onClick={onLoadMore} disabled={loading}>
+          {loading ? "Loading…" : "Show more"}
+        </Button>
       )}
       <section className="studio-section">
-        <h2 className="label">Media</h2>
-        <p>0 MB of 500 MB storage used on the free tier</p>
-        <UploadArea label="Upload" />
+        <div className="split-heading">
+          <div>
+            <h2 className="label">Media</h2>
+            <p>Only verified workspace files can be selected for a draft.</p>
+          </div>
+          <Button
+            onClick={() => void loadMedia()}
+            disabled={mediaLoading || uploading}
+          >
+            Refresh
+          </Button>
+        </div>
+        <UploadArea
+          label={uploading ? "Uploading and verifying…" : "Upload"}
+          onFiles={onUpload}
+        />
+        {mediaMessage && (
+          <div className="inline-notice" role="alert">
+            {mediaMessage}
+          </div>
+        )}
+        {mediaError ? (
+          <Empty title="Media is unavailable" description={mediaError} />
+        ) : mediaLoading ? (
+          <p className="muted" role="status">
+            Loading verified media…
+          </p>
+        ) : readyMedia.length ? (
+          <div className="post-grid">
+            {readyMedia.map((item) => (
+              <div className="post-card" key={item.id}>
+                {preview[item.id] ? (
+                  item.mediaType === "image" ? (
+                    <Image
+                      src={preview[item.id]}
+                      alt={`Workspace media ${item.id}`}
+                      width={600}
+                      height={600}
+                      unoptimized
+                    />
+                  ) : (
+                    <WorkspaceVideo
+                      src={preview[item.id]}
+                      label={`Workspace video ${item.id}`}
+                    />
+                  )
+                ) : (
+                  <div className="reference-image extracted-media">
+                    Verified {item.mediaType}
+                  </div>
+                )}
+                <span className="post-title">Media {item.id}</span>
+                <small>
+                  {item.mimeType} · {item.bytes.toLocaleString()} bytes
+                </small>
+                <Button onClick={() => void loadPreview(item)}>Preview</Button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            title="No verified media"
+            description="Uploaded files appear after server-side verification."
+          />
+        )}
+        {previewError && (
+          <div className="inline-notice" role="alert">
+            {previewError}
+          </div>
+        )}
       </section>
       <section className="studio-section">
         <div className="split-heading">
           <div>
             <h2 className="label">Sets</h2>
-            <p>
-              Bundles of your media that a slideshow or video build can draw
-              from.
-            </p>
+            <p>Ordered groups of verified media for supported formats.</p>
           </div>
-          <div className="inline">
-            <Button onClick={() => setSetModal("New slideshow set")}>
-              New slideshow set
-            </Button>
-            <Button onClick={() => setSetModal("New video set")}>
-              New video set
-            </Button>
-            <Button onClick={() => setSetModal("Add curated sets")}>
-              Add curated sets
-            </Button>
-          </div>
+          <Button
+            onClick={() => setSetModal(true)}
+            disabled={!readyMedia.length}
+          >
+            New set
+          </Button>
         </div>
-        <div className="list-surface">
-          {sets.map((name, i) => (
-            <div className="info-row" key={name}>
-              <div>
-                <strong>{name}</strong>
-                <p>Slideshow · curated</p>
+        {setError ? (
+          <Empty title="Media sets are unavailable" description={setError} />
+        ) : sets.length ? (
+          <div className="list-surface">
+            {sets.map((set) => (
+              <div className="info-row" key={set.id}>
+                <div>
+                  <strong>{set.name}</strong>
+                  <p>
+                    {set.mediaType} · {set.members.length} verified items ·
+                    version {set.version}
+                  </p>
+                </div>
               </div>
-              <Button onClick={() => setSets(sets.filter((_, n) => n !== i))}>
-                Delete
-              </Button>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            title="No media sets"
+            description="Create a set from verified files to select it in a supported builder."
+          />
+        )}
       </section>
       <section className="studio-section">
         <h2 className="label">Inspiration</h2>
-        <p>Top posts in EdTech / courses / tutoring / coaching lately.</p>
-        <Button href="/settings/billing">Upgrade to see every top post</Button>
+        <Empty
+          title="Inspiration is unavailable"
+          description="No authorized Intelligence sources are connected to this workspace."
+        />
       </section>
       {setModal && (
-        <Modal title={setModal} onClose={() => setSetModal("")}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const data = new FormData(e.currentTarget);
-              setSets([...sets, String(data.get("name"))]);
-              setSetModal("");
-            }}
-          >
+        <Modal title="New media set" onClose={() => setSetModal(false)}>
+          <form onSubmit={(event) => void createSet(event)}>
             <label>
               Set name
-              <input name="name" required placeholder="Give your set a name" />
+              <input
+                name="name"
+                required
+                maxLength={200}
+                placeholder="Give your set a name"
+              />
             </label>
-            <UploadArea />
-            <Button type="submit" className="dark">
-              Create set
+            <label>
+              Media type
+              <select
+                value={setType}
+                onChange={(event) =>
+                  setSetType(event.target.value as "image" | "video")
+                }
+              >
+                <option value="image">Images</option>
+                <option value="video">Videos</option>
+              </select>
+            </label>
+            <div className="list-surface">
+              {readyMedia
+                .filter((item) => item.mediaType === setType)
+                .map((item) => (
+                  <label className="info-row" key={item.id}>
+                    <input type="checkbox" name={`media-${item.id}`} />
+                    <span>Media {item.id}</span>
+                  </label>
+                ))}
+            </div>
+            <Button type="submit" className="dark" disabled={setSaving}>
+              {setSaving ? "Saving…" : "Create set"}
             </Button>
           </form>
         </Modal>
@@ -345,29 +839,34 @@ function Library({
   );
 }
 function PostGrid({
-  posts,
+  creatives,
   onSelect,
 }: {
-  posts: Post[];
-  onSelect: (p: Post) => void;
+  creatives: StudioCreative[];
+  onSelect: (creative: StudioCreative) => void;
 }) {
   return (
     <div className="post-grid">
-      {posts.map((p) => (
+      {creatives.map((creative) => (
         <button
           className="post-card"
-          key={p.id}
+          key={creative.id}
           type="button"
-          onClick={() => onSelect(p)}
+          onClick={() => onSelect(creative)}
         >
-          <ReferenceImage index={p.id} />
+          <div className="reference-image extracted-media">
+            {creative.latestJob?.hasVerifiedOutput
+              ? "Verified output available"
+              : creative.latestJob
+                ? `${creative.latestJob.executionState} · ${creative.latestJob.settlementState}`
+                : "No generation job yet"}
+          </div>
           <span className="post-title">
-            {p.format} · {p.title}
+            {formatForKey(creative.formatKey)} · {creative.title}
           </span>
           <small>
-            {p.status === "Ready"
-              ? "Not scheduled yet"
-              : `${p.status} · TikTok · 16 Sep, 1:04 AM`}
+            Saved · updated{" "}
+            {formatDate(creative.updatedAt ?? creative.createdAt)}
           </small>
         </button>
       ))}
@@ -377,106 +876,454 @@ function PostGrid({
 function PostDetail({
   post,
   onClose,
-  onSave,
-  onDelete,
+  api,
+  onSaved,
   notify,
 }: {
-  post: Post;
+  post: StudioCreative;
   onClose: () => void;
-  onSave: (p: Post) => void;
-  onDelete: () => void;
+  api: ReturnType<typeof useWorkspaceApi>;
+  onSaved: () => void;
   notify: (s: string) => void;
 }) {
-  const [caption, setCaption] = useState(post.caption);
-  const [mode, setMode] = useState("");
-  const [feedback, setFeedback] = useState("");
+  const [creative, setCreative] = useState(post);
+  const [variants, setVariants] = useState<StudioVariant[]>([]);
+  const [selectedVariantId, setSelectedVariantId] = useState("");
+  const [job, setJob] = useState<StudioGeneratedJob | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [jobLoading, setJobLoading] = useState(false);
+  const [script, setScript] = useState("");
+  const [caption, setCaption] = useState("");
+  const [feedback, setFeedback] = useState<"good" | "not_for_us" | "">("");
+  const [editingScript, setEditingScript] = useState(false);
+  const [savingScript, setSavingScript] = useState(false);
+  const [savingAnnotation, setSavingAnnotation] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [error, setError] = useState("");
+  const [jobError, setJobError] = useState("");
+  const scriptDraft = useRef<{
+    variantId: string | null;
+    dirty: boolean;
+    expectedCreativeVersion: number | null;
+  }>({ variantId: null, dirty: false, expectedCreativeVersion: null });
+  const selectedVariant = variants.find(
+    (variant) => variant.id === selectedVariantId,
+  );
+
+  const loadDetails = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [detail, variantResponse] = await Promise.all([
+        api.request<{ creative: StudioCreative }>(
+          `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(post.id)}`,
+        ),
+        api.request<{ variants: StudioVariant[] }>(
+          `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(post.id)}/variants`,
+        ),
+      ]);
+      if (api.isCurrent?.() === false) return;
+      const nextVariants = Array.isArray(variantResponse.variants)
+        ? variantResponse.variants
+        : [];
+      setCreative(detail.creative);
+      setVariants(nextVariants);
+      setSelectedVariantId((current) =>
+        nextVariants.some((variant) => variant.id === current)
+          ? current
+          : (nextVariants[0]?.id ?? ""),
+      );
+    } catch (loadError) {
+      if (api.isCurrent?.() !== false) setError(apiMessage(loadError));
+    } finally {
+      if (api.isCurrent?.() !== false) setLoading(false);
+    }
+  }, [api, post.id]);
+
+  useEffect(() => {
+    void loadDetails();
+  }, [loadDetails]);
+
+  useEffect(() => {
+    const nextDraft = synchronizeStudioScriptDraft(
+      scriptDraft.current,
+      selectedVariant,
+    );
+    scriptDraft.current = nextDraft.draft;
+    if (nextDraft.variantChanged) setEditingScript(false);
+    if (nextDraft.scriptText !== undefined) setScript(nextDraft.scriptText);
+    setCaption(selectedVariant?.annotation?.caption ?? "");
+    setFeedback(selectedVariant?.annotation?.feedback ?? "");
+    setJob(null);
+    setJobError("");
+  }, [selectedVariant]);
+
+  const readJob = useCallback(
+    async (jobId: string) => {
+      setJobLoading(true);
+      setJobError("");
+      try {
+        const result = await api.request<{ job: StudioGeneratedJob }>(
+          `/api/workspaces/:workspaceId/creative/jobs/${encodeURIComponent(jobId)}`,
+        );
+        if (api.isCurrent?.() !== false) setJob(result.job);
+        return result.job;
+      } catch (readError) {
+        if (api.isCurrent?.() !== false) setJobError(apiMessage(readError));
+        return null;
+      } finally {
+        if (api.isCurrent?.() !== false) setJobLoading(false);
+      }
+    },
+    [api],
+  );
+
+  useEffect(() => {
+    const jobId = selectedVariant?.job?.id;
+    if (!jobId) {
+      setJob(null);
+      return;
+    }
+    let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      const next = await readJob(jobId);
+      if (!current || !next || api.isCurrent?.() === false) return;
+      const terminal =
+        (next.executionState === "output_verified" &&
+          next.settlementState === "captured") ||
+        next.executionState === "failed_definitive" ||
+        next.executionState === "cancelled_confirmed";
+      if (!terminal) timer = setTimeout(() => void poll(), 2500);
+    };
+    void poll();
+    return () => {
+      current = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [api, readJob, selectedVariant?.job?.id]);
+
+  const saveRevision = async () => {
+    setSavingScript(true);
+    setError("");
+    try {
+      await api.request(
+        `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}/scripts`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            expectedCreativeVersion:
+              scriptDraft.current.expectedCreativeVersion ?? creative.version,
+            body: script.trim(),
+            language: selectedVariant?.script?.language ?? "en",
+          }),
+        },
+      );
+      scriptDraft.current = {
+        variantId: selectedVariant?.id ?? null,
+        dirty: false,
+        expectedCreativeVersion: null,
+      };
+      notify("Script revision saved to this workspace.");
+      setEditingScript(false);
+      await loadDetails();
+      onSaved();
+    } catch (saveError) {
+      setError(apiMessage(saveError));
+    } finally {
+      setSavingScript(false);
+    }
+  };
+
+  const saveAnnotation = async () => {
+    if (!selectedVariant?.annotation) return;
+    setSavingAnnotation(true);
+    setError("");
+    try {
+      const result = await api.request<{
+        annotation: NonNullable<StudioVariant["annotation"]> & {
+          createdAt?: string;
+        };
+      }>(
+        `/api/workspaces/:workspaceId/creative/variants/${encodeURIComponent(selectedVariant.id)}/annotations`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            expectedVersion: selectedVariant.annotation.headVersion,
+            caption: caption.trim(),
+            feedback: feedback || null,
+          }),
+        },
+      );
+      setVariants((current) =>
+        current.map((variant) =>
+          variant.id === selectedVariant.id
+            ? { ...variant, annotation: result.annotation }
+            : variant,
+        ),
+      );
+      notify("Caption and feedback revision saved.");
+    } catch (saveError) {
+      setError(apiMessage(saveError));
+    } finally {
+      setSavingAnnotation(false);
+    }
+  };
+
+  const archive = async () => {
+    setArchiving(true);
+    setError("");
+    try {
+      await api.request(
+        `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}`,
+        {
+          method: "DELETE",
+          body: JSON.stringify({ expectedVersion: creative.version }),
+        },
+      );
+      notify("Creative archived.");
+      onSaved();
+      onClose();
+    } catch (archiveError) {
+      setError(apiMessage(archiveError));
+      setConfirmArchive(false);
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  const outputs = job?.outputs ?? [];
   return (
-    <Modal title={`${post.format} · ${post.title}`} onClose={onClose} wide>
+    <Modal
+      title={`${formatForKey(creative.formatKey)} · ${creative.title}`}
+      onClose={onClose}
+      wide
+    >
       <div className="post-detail">
-        <div className="post-preview">
-          <ReferenceImage index={post.id} />
-          <Button onClick={() => setMode("preview")}>
-            <Icon name="play" size={15} /> Preview
-          </Button>
-        </div>
+        {loading ? (
+          <div className="post-preview" role="status">
+            Loading saved creative…
+          </div>
+        ) : error ? (
+          <div className="post-preview">
+            <Empty title="Creative details are unavailable" description={error}>
+              <Button onClick={() => void loadDetails()}>Try again</Button>
+            </Empty>
+          </div>
+        ) : (
+          <div className="post-preview">
+            {outputs.length ? (
+              outputs.map((output, index) => (
+                <div
+                  className="generated-output"
+                  key={`${output.checksumSha256}-${output.mime}-${output.byteSize}`}
+                >
+                  {output.mime.startsWith("image/") ? (
+                    <Image
+                      src={output.url}
+                      alt={`Generated output ${index + 1}`}
+                      width={output.width ?? 720}
+                      height={output.height ?? 720}
+                      unoptimized
+                    />
+                  ) : output.mime.startsWith("video/") ? (
+                    <WorkspaceVideo
+                      src={output.url}
+                      label={`Generated video ${index + 1}`}
+                    />
+                  ) : (
+                    <p className="muted">Verified output · {output.mime}</p>
+                  )}
+                  <a
+                    className="button"
+                    href={output.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    download
+                  >
+                    Download output
+                  </a>
+                  <small className="muted">
+                    Private access expires in about{" "}
+                    {Math.max(1, Math.ceil(output.expiresInSeconds / 60))}{" "}
+                    minutes.
+                  </small>
+                </div>
+              ))
+            ) : (
+              <div className="reference-image extracted-media">
+                {selectedVariant?.job
+                  ? jobLoading
+                    ? "Checking generation result…"
+                    : `No verified output · ${job?.executionState ?? selectedVariant.job.executionState}`
+                  : "No generation job recorded for this variant"}
+              </div>
+            )}
+            {jobError && (
+              <div className="inline-notice" role="alert">
+                {jobError}
+              </div>
+            )}
+            {selectedVariant?.job && (
+              <Button
+                onClick={() =>
+                  selectedVariant?.job && void readJob(selectedVariant.job.id)
+                }
+                disabled={jobLoading}
+              >
+                Refresh result access
+              </Button>
+            )}
+          </div>
+        )}
         <div className="post-controls">
           <p className="muted">
-            {post.status === "Ready" ? "Not scheduled yet" : post.status}
+            {loading
+              ? "Loading saved state…"
+              : `Version ${creative.version} · ${selectedVariant?.lifecycle ?? "No variant yet"}`}
           </p>
-          <div className="inline wrap">
-            <Button onClick={() => setMode("schedule")}>Schedule post</Button>
-            <Button onClick={() => setMode("edit")}>Edit</Button>
-            <Button href="/home/new">Make changes</Button>
-            <Button onClick={() => setMode("download")}>Download</Button>
-            <Button onClick={() => setMode("delete")}>Delete</Button>
-          </div>
-          <label>
-            Caption
-            <textarea
-              rows={5}
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-            />
-          </label>
-          {caption !== post.caption && (
-            <Button
-              className="dark"
-              onClick={() => {
-                onSave({ ...post, caption });
-                notify("Caption saved locally");
-              }}
-            >
-              Save caption
-            </Button>
-          )}
-          <p className="label">Feedback</p>
-          <Pills
-            items={["Good", "Not for us"]}
-            value={feedback}
-            onChange={setFeedback}
-          />
-          <p className="label">Posts</p>
-          <p>
-            {post.status === "Ready"
-              ? "Not scheduled anywhere yet."
-              : `${post.status} · TikTok @harbourhack`}
-          </p>
-          {mode === "preview" && (
-            <div className="inline-notice">
-              This is the captured post preview. The original video is stored in
-              the source app.
-            </div>
-          )}
-          {mode === "download" && (
-            <div className="inline-notice">
-              <p>
-                The original video is stored in the source app. You can export
-                this post&apos;s caption from the replica.
-              </p>
-              <Button
-                onClick={() => {
-                  const a = document.createElement("a");
-                  const url = URL.createObjectURL(
-                    new Blob([caption], { type: "text/plain" }),
-                  );
-                  a.href = url;
-                  a.download = "slowlane-caption.txt";
-                  a.click();
-                  URL.revokeObjectURL(url);
-                  setMode("");
-                }}
+          {variants.length > 0 && (
+            <label>
+              Saved variant
+              <select
+                value={selectedVariantId}
+                onChange={(event) => setSelectedVariantId(event.target.value)}
               >
-                Download caption
+                {variants.map((variant, index) => (
+                  <option key={variant.id} value={variant.id}>
+                    Variant {variants.length - index} ·{" "}
+                    {formatDate(variant.createdAt)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="inline wrap">
+            <Button
+              disabled
+              title="Publishing account and placement controls are unavailable in this workspace"
+            >
+              Schedule post
+            </Button>
+            <Button
+              onClick={() => {
+                if (editingScript) {
+                  scriptDraft.current = {
+                    variantId: selectedVariant?.id ?? null,
+                    dirty: false,
+                    expectedCreativeVersion: null,
+                  };
+                  setScript(scriptTextFromBody(selectedVariant?.script?.body));
+                  setEditingScript(false);
+                  return;
+                }
+                scriptDraft.current = {
+                  variantId: selectedVariant?.id ?? null,
+                  dirty: false,
+                  expectedCreativeVersion: creative.version,
+                };
+                setScript(scriptTextFromBody(selectedVariant?.script?.body));
+                setEditingScript(true);
+              }}
+              disabled={loading}
+            >
+              New script revision
+            </Button>
+            <Button
+              onClick={() => setConfirmArchive(true)}
+              disabled={loading || archiving}
+            >
+              Archive
+            </Button>
+          </div>
+          {editingScript && (
+            <div className="form-panel">
+              <label>
+                New script revision
+                <textarea
+                  rows={5}
+                  maxLength={10_000}
+                  value={script}
+                  onChange={(event) => {
+                    scriptDraft.current.dirty = true;
+                    setScript(event.target.value);
+                  }}
+                  placeholder="Write a new script. This creates a new draft revision and keeps the prior one."
+                />
+              </label>
+              <Button
+                className="dark"
+                disabled={savingScript || script.trim().length < 1}
+                onClick={() => void saveRevision()}
+              >
+                {savingScript ? "Saving…" : "Save new revision"}
               </Button>
             </div>
           )}
-          {mode === "delete" && (
-            <div className="inline-notice">
-              <p>Remove this post from your local library?</p>
-              <Button onClick={onDelete} className="danger">
-                Delete post
-              </Button>{" "}
-              <Button onClick={() => setMode("")}>Cancel</Button>
+          {selectedVariant?.annotation && (
+            <div className="form-panel">
+              <label>
+                Caption
+                <textarea
+                  rows={4}
+                  maxLength={5000}
+                  value={caption}
+                  onChange={(event) => setCaption(event.target.value)}
+                />
+              </label>
+              <label>
+                Feedback
+                <select
+                  value={feedback}
+                  onChange={(event) =>
+                    setFeedback(
+                      event.target.value as "good" | "not_for_us" | "",
+                    )
+                  }
+                >
+                  <option value="">No feedback</option>
+                  <option value="good">Good</option>
+                  <option value="not_for_us">Not for us</option>
+                </select>
+              </label>
+              <Button
+                className="dark"
+                onClick={() => void saveAnnotation()}
+                disabled={savingAnnotation || caption.length > 5000}
+              >
+                {savingAnnotation
+                  ? "Saving…"
+                  : `Save caption and feedback · revision ${selectedVariant.annotation.revision}`}
+              </Button>
+            </div>
+          )}
+          {error && (
+            <div className="inline-notice" role="alert">
+              {error}
+            </div>
+          )}
+          {confirmArchive && (
+            <div className="form-panel">
+              <p>
+                Archive “{creative.title}”? Retained or active media may prevent
+                this action.
+              </p>
+              <div className="inline wrap">
+                <Button
+                  className="dark"
+                  onClick={() => void archive()}
+                  disabled={archiving}
+                >
+                  {archiving ? "Archiving…" : "Confirm archive"}
+                </Button>
+                <Button
+                  onClick={() => setConfirmArchive(false)}
+                  disabled={archiving}
+                >
+                  Keep creative
+                </Button>
+              </div>
             </div>
           )}
         </div>
@@ -485,488 +1332,392 @@ function PostDetail({
   );
 }
 function Trending() {
-  const [tab, setTab] = useState("Trending posts");
   return (
     <section className="studio-section" id="studio-trending">
-      <Pills
-        items={["Trending posts", "Template trends"]}
-        value={tab}
-        onChange={setTab}
-      />
       <div className="split-heading">
         <div>
-          <h2>
-            {tab === "Trending posts"
-              ? "Remix trending posts"
-              : "Template trends"}{" "}
-            <span className="tag">60</span>
-          </h2>
-          <p>Top organic posts in your niche this week</p>
+          <h2>Creative inspiration</h2>
+          <p>Authorized sources from Intelligence will appear here.</p>
         </div>
-        <Button href="/settings/billing">All 60 ›</Button>
-      </div>
-      <div className="post-grid">
-        {initialPosts.slice(0, 6).map((p, i) => (
-          <Link
-            className="post-card"
-            href="/studio/create/slideshow"
-            key={p.id}
-          >
-            <ReferenceImage index={i} />
-            <span className="post-title">
-              {
-                [
-                  "Hit follow and tell me: Which AI skill would you want taught for free?",
-                  "Struggling to study for long periods of time?",
-                  "Day 11 of OpenAI's 28 days",
-                  "#study #examseason #studywithme #school",
-                  "Everybody’s installing the same Claude skills",
-                  "working harder and smarter",
-                ][i]
-              }
-            </span>
-            <small>
-              {["12.1K", "11.7K", "10K", "929.9K", "628.4K", "100K"][i]} views
-            </small>
-            <span className="button">Remix · 965 credits</span>
-          </Link>
-        ))}
       </div>
       <Empty
-        title="Inspiration comes with a paid plan"
-        description="You can see the first row. Upgrade to browse all 60 trending posts in your niche, and remix any of them."
-      >
-        <Button href="/settings/billing" className="dark">
-          See plans
-        </Button>
-      </Empty>
+        title="No authorized inspiration sources"
+        description="Trending counts and remix options will appear only after Intelligence supplies a current source with provenance and permission."
+      />
     </section>
   );
 }
 function Builder({
   slug,
   notify,
+  onSaved,
 }: {
   slug: string;
   notify: (s: string) => void;
+  onSaved: () => void;
 }) {
-  const f = formats.find((f) => f.slug.split("?")[0] === slug) || formats[0];
-  const [start, setStart] = useState("Remix a trending one");
-  const [mention, setMention] = useState("Yes");
-  const [tab, setTab] = useState("Trending");
-  const [text, setText] = useState("");
-  const [slide, setSlide] = useState(0);
-  const [picker, setPicker] = useState(false);
-  const query = useSearchParams();
-  const queryTab = query.get("tab");
-  const [aiTab, setAiTab] = useState(
-    queryTab === "videos" ? "Videos" : "Images",
-  );
-  useEffect(() => {
-    setAiTab(queryTab === "videos" ? "Videos" : "Images");
-  }, [queryTab]);
-  const [ratio, setRatio] = useState("9:16");
-  const slideshow = slug === "slideshow";
-  const ai = slug === "ai";
-  return (
-    <>
-      <div className="builder-top">
-        <Button href="/studio/create">‹ Studio</Button>
-        <span>
-          <DotText text="610" height={15} /> credits left{" "}
-          <Button href="/settings/billing">Buy credits</Button>
-        </span>
-      </div>
-      <PageHeader
-        title={ai ? "AI Studio" : f.name}
-        description={`${f.description}.`}
-      />
-      {ai && (
-        <Pills items={["Images", "Videos"]} value={aiTab} onChange={setAiTab} />
-      )}
-      <div className="builder-layout">
-        <div className="builder-form">
-          {slideshow && (
-            <section className="form-panel">
-              <h3 className="label">Start from</h3>
-              <Pills
-                items={["A blank slideshow", "Remix a trending one"]}
-                value={start}
-                onChange={setStart}
-              />
-              <p>
-                Remix keeps the structure of a slideshow that is already doing
-                well and rewrites its words for harbourhack over pictures from
-                your sets. It makes no new pictures, so it costs the same as
-                saving a slideshow.
-              </p>
-            </section>
-          )}
-          {slideshow && start === "Remix a trending one" && (
-            <section className="form-panel">
-              <h3 className="label">Trending slideshow to remix</h3>
-              <p>Weird manager rules that made my team the top performers</p>
-              <small>10.1K likes · 223.1K views · 5 slides</small>
-              <Button onClick={() => setPicker(true)}>Change</Button>
-            </section>
-          )}
-          {f.needs || slug === "custom" ? (
-            <section className="form-panel">
-              <h3 className="label">
-                {f.needs ? `Choose ${f.needs}` : "Your media"}
-              </h3>
-              <UploadArea />
-            </section>
-          ) : null}
-          {!slideshow && (
-            <section className="form-panel">
-              <label>
-                {ai ? "Prompt" : "What should this post say?"}
-                <textarea
-                  rows={5}
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder={
-                    ai
-                      ? "Describe the image you want to make"
-                      : "Write your script or describe your idea"
-                  }
-                />
-              </label>
-              {ai && (
-                <>
-                  <label>
-                    Model
-                    <select defaultValue="Flux">
-                      <option>Flux</option>
-                      <option>GPT Image</option>
-                      <option>Seedream</option>
-                    </select>
-                  </label>
-                  <p className="control-label">Aspect ratio</p>
-                  <Pills
-                    items={["9:16", "1:1", "16:9"]}
-                    value={ratio}
-                    onChange={setRatio}
-                  />
-                  <UploadArea label="Add a reference" accept="image/*" />
-                </>
-              )}
-            </section>
-          )}
-          <section className="form-panel">
-            <h3 className="label">Mention harbourhack</h3>
-            <Pills
-              items={["Yes", "No"]}
-              value={mention}
-              onChange={setMention}
-            />
-            <p>
-              Yes works harbourhack into the {slideshow ? "slides" : "post"}. No
-              keeps it as pure value content.
-            </p>
-          </section>
-          {slideshow ? (
-            <section className="form-panel">
-              <label>
-                Steer it <small>(optional)</small>
-                <textarea
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  rows={4}
-                  placeholder="What should this slideshow be about?"
-                />
-              </label>
-            </section>
-          ) : (
-            <section className="form-panel">
-              <label>
-                Language
-                <select>
-                  <option>English</option>
-                  <option>Spanish</option>
-                  <option>French</option>
-                  <option>German</option>
-                </select>
-              </label>
-              <label>
-                Duration
-                <select>
-                  <option>15 seconds</option>
-                  <option>30 seconds</option>
-                  <option>60 seconds</option>
-                </select>
-              </label>
-              <label>
-                Caption style
-                <select>
-                  <option>Classic</option>
-                  <option>Outline</option>
-                  <option>Yellow Pop</option>
-                  <option>Off</option>
-                </select>
-              </label>
-            </section>
-          )}
-          <section className="form-panel">
-            <p>Charged when you save or schedule</p>
-            <h2>{f.credits} credits</h2>
-            <p>610 credits now, {610 - f.credits} after this one</p>
-            <Button disabled className="dark">
-              Generate{" "}
-              {slideshow ? "slideshow" : ai ? aiTab.toLowerCase() : "video"}
-            </Button>
-          </section>
-        </div>
-        <section className="builder-preview form-panel">
-          <div className="split-heading">
-            <Pills
-              items={["Trending", "Your result"]}
-              value={tab}
-              onChange={setTab}
-            />
-            <small>Your result appears here after you generate</small>
-          </div>
-          {tab === "Your result" ? (
-            <Empty
-              title="Your result"
-              description="Generate a post to see your result here."
-            />
-          ) : (
-            <>
-              <div className="trending-preview">
-                <div className="slide-preview">
-                  <ReferenceImage
-                    kind={slideshow ? "slideshow" : "formats"}
-                    index={f.preview}
-                  />
-                  <span className="remixing-tag">Remixing this</span>
-                  {slide > 0 && (
-                    <div className="slide-overlay">
-                      <strong>
-                        {
-                          [
-                            "",
-                            "Give your team room to try",
-                            "Focus on the work that matters",
-                            "Build something worth sharing",
-                            "Make your next move count",
-                          ][slide]
-                        }
-                      </strong>
-                    </div>
-                  )}
-                  <div className="slide-controls">
-                    <Button onClick={() => setSlide((slide + 4) % 5)}>‹</Button>
-                    <span>{slide + 1} / 5</span>
-                    <Button onClick={() => setSlide((slide + 1) % 5)}>›</Button>
-                  </div>
-                </div>
-                <div>
-                  <h2>A trending post</h2>
-                  <div className="inline wrap">
-                    <span className="tag">B2B App</span>
-                    <span className="tag">B2B SaaS/Platform</span>
-                    <span className="tag">B2C App</span>
-                  </div>
-                  <dl>
-                    <dt>Likes</dt>
-                    <dd>10.1K</dd>
-                    <dt>Views</dt>
-                    <dd>223.1K</dd>
-                    <dt>Slides</dt>
-                    <dd>5</dd>
-                  </dl>
-                </div>
-              </div>
-              <h3 className="label">More trending</h3>
-              <div className="trending-mini">
-                {[0, 1, 2, 3].map((i) => (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSlide(i);
-                      notify("Trending preview selected");
-                    }}
-                    key={i}
-                  >
-                    <ReferenceImage index={i} />
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-      </div>
-      {picker && (
-        <Modal
-          title="Trending slideshows"
-          wide
-          onClose={() => setPicker(false)}
-        >
-          <div className="trending-mini">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <button
-                type="button"
-                key={i}
-                onClick={() => {
-                  setSlide(i);
-                  setPicker(false);
-                }}
-              >
-                <ReferenceImage index={i} />
-                <span>Select this post</span>
-              </button>
-            ))}
-          </div>
-        </Modal>
-      )}
-    </>
-  );
+  return <StudioBuilder slug={slug} notify={notify} onSaved={onSaved} />;
 }
 function Influencers({ notify }: { notify: (s: string) => void }) {
+  const api = useWorkspaceApi();
+  const [personas, setPersonas] = useState<StudioPersona[]>([]);
+  const [trainingReason, setTrainingReason] = useState(
+    "Training integration is unavailable.",
+  );
+  const [trainingAvailable, setTrainingAvailable] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
-  const [more, setMore] = useState(false);
-  const [source, setSource] = useState("Generate base image");
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [source, setSource] = useState("Upload your own");
   const [age, setAge] = useState(25);
   const [name, setName] = useState("");
   const [gender, setGender] = useState("");
-  const [step, setStep] = useState(1);
+  const [details, setDetails] = useState("");
+  const [baseMedia, setBaseMedia] = useState<CreativeMediaRecord | null>(null);
+  const [baseMediaList, setBaseMediaList] = useState<CreativeMediaRecord[]>([]);
+  const [formError, setFormError] = useState("");
+
+  const loadPersonas = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await api.request<{
+        personas: StudioPersona[];
+        training?: { available: boolean; reason?: string };
+      }>("/api/workspaces/:workspaceId/creative/personas?limit=100");
+      setPersonas(Array.isArray(result.personas) ? result.personas : []);
+      setTrainingAvailable(result.training?.available === true);
+      setTrainingReason(
+        result.training?.reason ||
+          "Persona training is not configured for this workspace.",
+      );
+      setError("");
+    } catch (requestError) {
+      setPersonas([]);
+      setError(apiMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }, [api]);
+
+  const loadBaseMedia = useCallback(async () => {
+    try {
+      const result = await api.request<{ media: CreativeMediaRecord[] }>(
+        "/api/workspaces/:workspaceId/creative/media?context=persona_base&limit=100",
+      );
+      setBaseMediaList(
+        (result.media ?? []).filter(
+          (item) => item.mediaType === "image" && item.status === "ready",
+        ),
+      );
+    } catch {
+      setBaseMediaList([]);
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void loadPersonas();
+    void loadBaseMedia();
+  }, [loadPersonas, loadBaseMedia]);
+
+  const onBaseUpload = async (files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    setUploading(true);
+    setFormError("");
+    try {
+      const media = await uploadCreativeMedia(api, file, "persona_base");
+      if (media.mediaType !== "image")
+        throw new Error("A persona base must be an image.");
+      setBaseMedia(media);
+      await loadBaseMedia();
+    } catch (uploadError) {
+      setFormError(apiMessage(uploadError));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const savePersona = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setFormError("");
+    try {
+      const result = await api.request<{ persona: StudioPersona }>(
+        "/api/workspaces/:workspaceId/creative/personas",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            name: name.trim(),
+            attributes: {
+              gender,
+              age,
+              source: source === "Upload your own" ? "upload" : "gallery",
+              details: details.trim(),
+            },
+          }),
+        },
+      );
+      if (baseMedia) {
+        await api.request<{ persona: StudioPersona }>(
+          `/api/workspaces/:workspaceId/creative/personas/${encodeURIComponent(result.persona.id)}/base-review`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              expectedVersion: result.persona.version,
+              mediaId: baseMedia.id,
+              mediaVersion: baseMedia.version,
+            }),
+          },
+        );
+      }
+      setOpen(false);
+      setName("");
+      setGender("");
+      setDetails("");
+      setBaseMedia(null);
+      await loadPersonas();
+      notify(
+        "Persona profile saved. Training remains unavailable until its data and provider integration are configured.",
+      );
+    } catch (saveError) {
+      setFormError(apiMessage(saveError));
+      await loadPersonas();
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <>
       <div className="builder-top">
         <Button href="/studio">‹ Studio</Button>
-        <span>
-          <DotText text="610" height={15} /> credits left{" "}
-          <Button href="/settings/billing">Buy credits</Button>
-        </span>
+        <span className="muted">Personas are workspace records.</span>
       </div>
       <PageHeader
         title="Influencers"
-        description="People who front your posts with the same face every time."
+        description="Create reusable persona profiles and attach verified base images."
       >
-        <Button className="dark" onClick={() => setOpen(true)}>
+        <Button
+          className="dark"
+          onClick={() => {
+            setOpen(true);
+            setFormError("");
+          }}
+        >
+          {" "}
           <Icon name="plus" /> New influencer
         </Button>
       </PageHeader>
       <div className="inline-notice split-heading">
         <Icon name="info" />
         <p>
-          Influencers keeps the same person across your posts. Train a character
-          once, then make images and videos of them.
-          {more &&
-            " Give your influencer a name, choose their traits, and use the same person in every new post."}
+          {trainingAvailable
+            ? "Training is configured, but no dataset submission flow is connected in this interface."
+            : trainingReason}{" "}
+          Profiles and verified base-image review can still be saved.
         </p>
-        <Button onClick={() => setMore(!more)}>
-          Show {more ? "less" : "more"}
-        </Button>
       </div>
-      <Empty
-        title="Make your first influencer"
-        description="Pick a few traits and Relay trains a person who keeps the same face in every image and video you make of them."
-      >
-        <Button className="dark" onClick={() => setOpen(true)}>
-          <Icon name="plus" /> New influencer
-        </Button>
-      </Empty>
-      {open && (
-        <Modal
-          title={`New influencer (${step}/4)`}
-          drawer
-          onClose={() => setOpen(false)}
+      {error ? (
+        <Empty title="Personas are unavailable" description={error}>
+          <Button onClick={() => void loadPersonas()}>Try again</Button>
+        </Empty>
+      ) : loading ? (
+        <div className="surface" role="status">
+          Loading workspace personas…
+        </div>
+      ) : personas.length ? (
+        <div className="list-surface">
+          {personas.map((persona) => (
+            <div className="info-row" key={persona.id}>
+              <div>
+                <strong>{persona.name}</strong>
+                <p>
+                  {persona.attributes.gender} · age {persona.attributes.age} ·
+                  version {persona.version}
+                </p>
+                {persona.attributes.details && (
+                  <p>{persona.attributes.details}</p>
+                )}
+                <small>
+                  {persona.baseMediaId
+                    ? `Base image · ${persona.baseMediaId}`
+                    : "No reviewed base image"}
+                </small>
+              </div>
+              <span className="tag">Training action unavailable</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Empty
+          title="No saved personas"
+          description="Create a workspace persona profile. Training and generated base images are disabled until those integrations are configured."
         >
-          <div className="steps">
-            {[1, 2, 3, 4].map((i) => (
-              <span className={step === i ? "current" : ""} key={i}>
-                {i}
-              </span>
-            ))}
-            <span className="tag">610 credits</span>
-          </div>
-          <Pills
-            items={[
-              "Generate base image",
-              "Upload your own",
-              "Pick from gallery",
-            ]}
-            value={source}
-            onChange={setSource}
-          />
-          <p>
-            Describe your character. We&apos;ll generate a base image as soon as
-            you continue <span className="tag">4 credits</span>, then creating
-            the influencer takes 984 credits.
-          </p>
-          <div className="form-grid">
+          <Button className="dark" onClick={() => setOpen(true)}>
+            <Icon name="plus" /> New influencer
+          </Button>
+        </Empty>
+      )}
+      {open && (
+        <Modal title="New influencer" drawer onClose={() => setOpen(false)}>
+          <form onSubmit={(event) => void savePersona(event)}>
+            <p>
+              Save a persona profile and optionally attach an uploaded, verified
+              base image. No training job or generated image will be created.
+            </p>
+            <div className="form-grid">
+              <label>
+                Name
+                <input
+                  required
+                  maxLength={120}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </label>
+              <label>
+                Gender
+                <select
+                  required
+                  value={gender}
+                  onChange={(event) => setGender(event.target.value)}
+                >
+                  <option value="">Select…</option>
+                  <option>Woman</option>
+                  <option>Man</option>
+                  <option>Non-binary</option>
+                </select>
+              </label>
+              <label>
+                Age · {age}
+                <input
+                  type="range"
+                  min="18"
+                  max="60"
+                  value={age}
+                  onChange={(event) => setAge(Number(event.target.value))}
+                />
+              </label>
+              <label>
+                Base image source
+                <select
+                  value={source}
+                  onChange={(event) => {
+                    setSource(event.target.value);
+                    setBaseMedia(null);
+                  }}
+                >
+                  <option>Upload your own</option>
+                  <option>Pick from gallery</option>
+                  <option disabled>Generate base image · unavailable</option>
+                </select>
+              </label>
+            </div>
+            {source === "Upload your own" ? (
+              <UploadArea
+                label={
+                  uploading ? "Uploading and verifying…" : "Upload base image"
+                }
+                accept="image/jpeg,image/png,image/webp"
+                onFiles={onBaseUpload}
+              />
+            ) : (
+              <div className="list-surface">
+                {baseMediaList.length ? (
+                  baseMediaList.map((item) => (
+                    <label className="info-row" key={item.id}>
+                      <input
+                        type="radio"
+                        name="persona-base"
+                        checked={baseMedia?.id === item.id}
+                        onChange={() => setBaseMedia(item)}
+                      />
+                      <span>
+                        Verified image · {item.mimeType} · version{" "}
+                        {item.version}
+                      </span>
+                    </label>
+                  ))
+                ) : (
+                  <p>
+                    No verified persona base images are available in this
+                    workspace.
+                  </p>
+                )}
+              </div>
+            )}
             <label>
-              Name
-              <input value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <label>
-              Gender
-              <select
-                value={gender}
-                onChange={(e) => setGender(e.target.value)}
-              >
-                <option value="">Select…</option>
-                <option>Woman</option>
-                <option>Man</option>
-                <option>Non-binary</option>
-              </select>
-            </label>
-            <label>
-              Age · {age}
-              <input
-                type="range"
-                min="18"
-                max="60"
-                value={age}
-                onChange={(e) => setAge(Number(e.target.value))}
+              Additional details
+              <textarea
+                rows={4}
+                maxLength={2000}
+                value={details}
+                onChange={(event) => setDetails(event.target.value)}
+                placeholder="Optional appearance or character details"
               />
             </label>
-            <label>
-              Ethnicity
-              <input />
-            </label>
-          </div>
-          {source === "Upload your own" && <UploadArea accept="image/*" />}
-          {source === "Pick from gallery" && (
-            <div className="trending-mini">
-              {[0, 1, 2].map((i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => notify("Reference selected")}
-                >
-                  <ReferenceImage index={i} />
-                </button>
-              ))}
+            {formError && (
+              <div className="inline-notice" role="alert">
+                {formError}
+              </div>
+            )}
+            <div className="modal-actions">
+              <Button onClick={() => setOpen(false)}>Cancel</Button>
+              <Button
+                type="submit"
+                className="dark"
+                disabled={saving || uploading || !name.trim() || !gender}
+              >
+                {saving ? "Saving…" : "Save persona"}
+              </Button>
             </div>
-          )}
-          <label>
-            Additional details (optional)
-            <textarea
-              rows={4}
-              placeholder="e.g. freckles, athletic build, curly red hair"
-            />
-          </label>
-          <div className="modal-actions">
-            <Button onClick={() => setOpen(false)}>Cancel</Button>
-            <Button
-              className="dark"
-              disabled={!name || !gender}
-              onClick={() => {
-                setStep(2);
-                notify(
-                  "A restored plan is required to generate the base image",
-                );
-              }}
-            >
-              Next
-            </Button>
-          </div>
+          </form>
         </Modal>
       )}
     </>
   );
+}
+
+type StudioPersona = {
+  id: string;
+  name: string;
+  version: number;
+  baseMediaId?: string | null;
+  attributes: {
+    gender?: string;
+    age?: number;
+    details?: string;
+    source?: string;
+  };
+};
+
+function apiMessage(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "Creative API request failed.";
+}
+
+function formatForKey(key: string) {
+  const format = formats.find((item) => item.slug === key);
+  return format?.name ?? key;
+}
+
+function findCapability(capabilities: CreativeCapability[], format: Format) {
+  return capabilities.find(
+    (capability) => capability.formatKey === format.slug,
+  );
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf())
+    ? "date unavailable"
+    : date.toLocaleString();
+}
+
+function WorkspaceVideo({ src, label }: { src: string; label: string }) {
+  // biome-ignore lint/a11y/useMediaCaption: The workspace media API has no transcript or caption resource.
+  return <video src={src} controls aria-label={label} />;
 }

@@ -1,0 +1,1587 @@
+import { createHmac, randomUUID } from "node:crypto";
+import { type SQL, sql } from "drizzle-orm";
+import type {
+  CompetitorDto,
+  CompetitorInput,
+  IntelligenceTransaction,
+} from "../application/commands";
+import type {
+  Receipt,
+  ReceiptKey,
+  ReceiptStore,
+} from "../application/idempotency";
+import type {
+  ResearchInputSnapshot,
+  ResearchType,
+} from "../application/research";
+import { IntelligenceError, normalizeWebsite } from "../domain/errors";
+import type { ProviderResult } from "./providers/shared";
+
+/** Structural subset implemented by Identity's AppTx (Postgres.js/Drizzle). */
+export type AppTxExecutor = {
+  execute<T = unknown>(query: SQL): Promise<{ rows?: T[] } | T[]>;
+};
+async function rows<T>(tx: AppTxExecutor, query: SQL): Promise<T[]> {
+  const result = await tx.execute<T>(query);
+  return Array.isArray(result) ? result : (result.rows ?? []);
+}
+
+export class IntelligenceRepository
+  implements IntelligenceTransaction, ReceiptStore<AppTxExecutor>
+{
+  constructor(
+    private readonly sharedTransaction: <T>(
+      workspaceId: string,
+      run: (tx: AppTxExecutor) => Promise<T>,
+    ) => Promise<T>,
+  ) {}
+
+  async withWorkspaceFence<T>(
+    workspaceId: string,
+    fn: (tx: AppTxExecutor) => Promise<T>,
+  ) {
+    return this.sharedTransaction(workspaceId, async (tx) => {
+      await this.lockWorkspace(workspaceId, tx);
+      return fn(tx);
+    });
+  }
+
+  async lockWorkspace(workspaceId: string, tx?: AppTxExecutor): Promise<void> {
+    if (!tx) throw new Error("transaction_required");
+    await tx.execute(
+      sql`INSERT INTO intelligence_workspace_state(workspace_id) VALUES (${workspaceId}::uuid) ON CONFLICT DO NOTHING`,
+    );
+    await tx.execute(
+      sql`SELECT workspace_id FROM intelligence_workspace_state WHERE workspace_id=${workspaceId}::uuid FOR UPDATE`,
+    );
+  }
+
+  async listCompetitors(
+    workspaceId: string,
+    tx?: AppTxExecutor,
+  ): Promise<CompetitorDto[]> {
+    if (!tx) throw new Error("transaction_required");
+    const found = await rows<{
+      id: string;
+      name: string;
+      normalized_website: string | null;
+      description: string;
+      version: number;
+      archived_at: Date | null;
+      meta_page_id: string | null;
+    }>(
+      tx,
+      sql`SELECT id,name,normalized_website,description,version,archived_at,meta_page_id FROM intelligence_competitors WHERE workspace_id=${workspaceId}::uuid AND archived_at IS NULL ORDER BY created_at,id`,
+    );
+    return found.map((r) => ({
+      id: r.id,
+      name: r.name,
+      website: r.normalized_website,
+      description: r.description,
+      metaPageId: r.meta_page_id,
+      version: r.version,
+      archivedAt: r.archived_at?.toISOString() ?? null,
+    }));
+  }
+
+  async getCompetitor(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    id: string,
+  ): Promise<CompetitorDto> {
+    const [r] = await rows<{
+      id: string;
+      name: string;
+      normalized_website: string | null;
+      description: string;
+      version: number;
+      archived_at: Date | null;
+      meta_page_id: string | null;
+    }>(
+      tx,
+      sql`SELECT id,name,normalized_website,description,version,archived_at,meta_page_id FROM intelligence_competitors WHERE workspace_id=${workspaceId}::uuid AND id=${id}::uuid`,
+    );
+    if (!r || r.archived_at) throw new IntelligenceError("not_found");
+    return {
+      id: r.id,
+      name: r.name,
+      website: r.normalized_website,
+      description: r.description,
+      metaPageId: r.meta_page_id,
+      version: r.version,
+      archivedAt: null,
+    };
+  }
+
+  async insertCompetitor(
+    workspaceId: string,
+    row: CompetitorDto,
+    tx?: AppTxExecutor,
+  ): Promise<void> {
+    if (!tx) throw new Error("transaction_required");
+    await tx.execute(
+      sql`INSERT INTO intelligence_competitors(workspace_id,id,name,normalized_website,description,meta_page_id,version) VALUES (${workspaceId}::uuid,${row.id}::uuid,${row.name},${row.website},${row.description},${row.metaPageId ?? null},${row.version})`,
+    );
+  }
+
+  async createCompetitor(
+    workspaceId: string,
+    create: (tx: AppTxExecutor) => Promise<CompetitorDto>,
+  ) {
+    return this.withWorkspaceFence(workspaceId, create);
+  }
+
+  async patchCompetitor(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    id: string,
+    expectedVersion: number,
+    patch: Partial<CompetitorInput>,
+  ): Promise<CompetitorDto & { cancelledResearchJobIds: string[] }> {
+    await this.lockWorkspace(workspaceId, tx);
+    const [current] = await rows<{
+      id: string;
+      name: string;
+      normalized_website: string | null;
+      description: string;
+      version: number;
+      meta_page_id: string | null;
+    }>(
+      tx,
+      sql`SELECT id,name,normalized_website,description,version,meta_page_id FROM intelligence_competitors WHERE workspace_id=${workspaceId}::uuid AND id=${id}::uuid AND archived_at IS NULL FOR UPDATE`,
+    );
+    if (!current) throw new IntelligenceError("not_found");
+    if (current.version !== expectedVersion)
+      throw new IntelligenceError("conflict", "version_conflict");
+    const name = patch.name?.normalize("NFKC").trim() ?? current.name;
+    const website =
+      patch.website === undefined ? current.normalized_website : patch.website;
+    const description = patch.description?.trim() ?? current.description;
+    const metaPageId =
+      patch.metaPageId === undefined
+        ? current.meta_page_id
+        : patch.metaPageId?.trim() || null;
+    if (!name || name.length > 160 || description.length > 4000)
+      throw new IntelligenceError("validation", "invalid_competitor");
+    if (metaPageId && !/^\d{1,32}$/u.test(metaPageId))
+      throw new IntelligenceError("validation", "invalid_meta_page_id");
+    if (website) {
+      const [duplicate] = await rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM intelligence_competitors WHERE workspace_id=${workspaceId}::uuid AND normalized_website=${website} AND archived_at IS NULL AND id<>${id}::uuid LIMIT 1`,
+      );
+      if (duplicate)
+        throw new IntelligenceError("conflict", "duplicate_website");
+    }
+    const [saved] = await rows<{
+      id: string;
+      name: string;
+      normalized_website: string | null;
+      description: string;
+      version: number;
+      meta_page_id: string | null;
+    }>(
+      tx,
+      sql`UPDATE intelligence_competitors SET name=${name},normalized_website=${website},description=${description},meta_page_id=${metaPageId},version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${id}::uuid AND version=${expectedVersion} RETURNING id,name,normalized_website,description,meta_page_id,version`,
+    );
+    if (!saved) throw new IntelligenceError("conflict", "version_conflict");
+    const cancelledResearchJobIds = await this.cancelResearchJobsForCompetitor(
+      tx,
+      workspaceId,
+      id,
+    );
+    return {
+      id: saved.id,
+      name: saved.name,
+      website: saved.normalized_website,
+      description: saved.description,
+      metaPageId: saved.meta_page_id,
+      version: saved.version,
+      archivedAt: null,
+      cancelledResearchJobIds,
+    };
+  }
+
+  async archiveCompetitor(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    id: string,
+    expectedVersion: number,
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [saved] = await rows<{ id: string; version: number }>(
+      tx,
+      sql`UPDATE intelligence_competitors SET archived_at=now(),version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${id}::uuid AND version=${expectedVersion} AND archived_at IS NULL RETURNING id,version`,
+    );
+    if (!saved) throw new IntelligenceError("conflict", "version_conflict");
+    const cancelledResearchJobIds = await this.cancelResearchJobsForCompetitor(
+      tx,
+      workspaceId,
+      id,
+    );
+    return {
+      id: saved.id,
+      version: saved.version,
+      archived: true,
+      cancelledResearchJobIds,
+    };
+  }
+
+  private async cancelResearchJobsForCompetitor(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    competitorId: string,
+  ) {
+    const cancelled = await rows<{ id: string }>(
+      tx,
+      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now(),lease_until=NULL,fencing_token=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE workspace_id=${workspaceId}::uuid AND state IN ('queued','running') AND input_refs @> ${JSON.stringify([{ id: competitorId }])}::jsonb RETURNING id`,
+    );
+    return cancelled.map((row) => row.id);
+  }
+
+  async listAudiences(tx: AppTxExecutor, workspaceId: string) {
+    const [state] = await rows<{ audience_set_version: number }>(
+      tx,
+      sql`SELECT audience_set_version FROM intelligence_workspace_state WHERE workspace_id=${workspaceId}::uuid`,
+    );
+    const items = await rows<{
+      id: string;
+      name: string;
+      description: string;
+      position: number;
+      version: number;
+    }>(
+      tx,
+      sql`SELECT id,name,description,position,version FROM intelligence_audiences WHERE workspace_id=${workspaceId}::uuid AND archived_at IS NULL ORDER BY position,id`,
+    );
+    return { setVersion: state?.audience_set_version ?? 1, items };
+  }
+
+  async getAudience(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    audienceId: string,
+  ) {
+    const snapshot = await this.listAudiences(tx, workspaceId);
+    const item = snapshot.items.find((row) => row.id === audienceId);
+    if (!item) throw new IntelligenceError("not_found", "audience_not_found");
+    return { setVersion: snapshot.setVersion, item };
+  }
+
+  /** Atomic ordered replacement, including case-insensitive rename swaps and archives. */
+  async replaceAudiences(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    expectedSetVersion: number,
+    rowsInput: Array<{
+      id?: string;
+      clientRowKey?: string;
+      name: string;
+      description?: string;
+    }>,
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    if (rowsInput.length > 50)
+      throw new IntelligenceError("validation", "audience_limit_exceeded");
+    const canonical = rowsInput.map((row) => ({
+      ...row,
+      name: row.name.normalize("NFKC").trim(),
+      normalizedName: row.name.normalize("NFKC").trim().toLowerCase(),
+    }));
+    if (
+      canonical.some(
+        (r) =>
+          !r.name || r.name.length > 160 || (r.description?.length ?? 0) > 4000,
+      )
+    )
+      throw new IntelligenceError("validation", "invalid_audience");
+    if (
+      new Set(canonical.map((r) => r.normalizedName)).size !== canonical.length
+    )
+      throw new IntelligenceError("conflict", "duplicate_audience_name");
+    const [state] = await rows<{ audience_set_version: number }>(
+      tx,
+      sql`SELECT audience_set_version FROM intelligence_workspace_state WHERE workspace_id=${workspaceId}::uuid FOR UPDATE`,
+    );
+    const currentVersion = state?.audience_set_version ?? 1;
+    if (currentVersion !== expectedSetVersion)
+      throw new IntelligenceError("conflict", "audience_set_conflict");
+    const current = await rows<{
+      id: string;
+      name: string;
+      normalized_name: string;
+      description: string;
+      position: number;
+      version: number;
+    }>(
+      tx,
+      sql`SELECT id,name,normalized_name,description,position,version FROM intelligence_audiences WHERE workspace_id=${workspaceId}::uuid AND archived_at IS NULL ORDER BY position,id FOR UPDATE`,
+    );
+    const byId = new Map(current.map((r) => [r.id, r]));
+    if (canonical.some((r) => r.id && !byId.has(r.id)))
+      throw new IntelligenceError("not_found", "audience_not_found");
+    // Temporarily archive all active names under this fence so swaps remain unique-safe.
+    await tx.execute(
+      sql`UPDATE intelligence_audiences SET archived_at=now() WHERE workspace_id=${workspaceId}::uuid AND archived_at IS NULL`,
+    );
+    const result: Array<{
+      id: string;
+      name: string;
+      description: string;
+      position: number;
+      version: number;
+    }> = [];
+    for (const [position, row] of canonical.entries()) {
+      const prior = row.id ? byId.get(row.id) : undefined;
+      if (prior) {
+        const changed =
+          prior.name !== row.name ||
+          prior.description !== (row.description ?? prior.description) ||
+          prior.position !== position;
+        const version = prior.version + (changed ? 1 : 0);
+        await tx.execute(
+          sql`UPDATE intelligence_audiences SET name=${row.name},normalized_name=${row.normalizedName},description=${row.description ?? prior.description},position=${position},version=${version},updated_at=now(),archived_at=NULL WHERE workspace_id=${workspaceId}::uuid AND id=${prior.id}::uuid`,
+        );
+        result.push({
+          id: prior.id,
+          name: row.name,
+          description: row.description ?? prior.description,
+          position,
+          version,
+        });
+      } else {
+        const [created] = await rows<{ id: string; version: number }>(
+          tx,
+          sql`INSERT INTO intelligence_audiences(workspace_id,name,normalized_name,description,position,archived_at) VALUES (${workspaceId}::uuid,${row.name},${row.normalizedName},${row.description ?? ""},${position},NULL) RETURNING id,version`,
+        );
+        result.push({
+          id: created.id,
+          name: row.name,
+          description: row.description ?? "",
+          position,
+          version: created.version,
+        });
+      }
+    }
+    const [updated] = await rows<{ audience_set_version: number }>(
+      tx,
+      sql`UPDATE intelligence_workspace_state SET audience_set_version=audience_set_version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid RETURNING audience_set_version`,
+    );
+    return { setVersion: updated.audience_set_version, items: result };
+  }
+
+  async listEvidence(tx: AppTxExecutor, workspaceId: string) {
+    return rows<Record<string, unknown>>(
+      tx,
+      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.redacted_at IS NULL ORDER BY r.captured_at DESC,e.id LIMIT 100`,
+    );
+  }
+
+  async getEvidence(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    evidenceId: string,
+  ) {
+    const [row] = await rows<Record<string, unknown>>(
+      tx,
+      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${evidenceId}::uuid AND e.redacted_at IS NULL`,
+    );
+    if (!row) throw new IntelligenceError("not_found");
+    return { ...row, verified: row.origin === "provider" };
+  }
+
+  async createManualEvidence(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    input: {
+      excerpt: string;
+      referenceUrl?: string | null;
+      observedAt?: string | null;
+    },
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const excerpt = input.excerpt.trim();
+    if (!excerpt || excerpt.length > 10_000)
+      throw new IntelligenceError("validation", "invalid_evidence_excerpt");
+    const referenceUrl = normalizeWebsite(input.referenceUrl);
+    const observedAt = input.observedAt ? new Date(input.observedAt) : null;
+    if (
+      observedAt &&
+      (!Number.isFinite(observedAt.getTime()) ||
+        observedAt.getTime() > Date.now() + 5 * 60_000)
+    )
+      throw new IntelligenceError("validation", "invalid_observed_at");
+    const [evidence] = await rows<{ id: string }>(
+      tx,
+      sql`INSERT INTO intelligence_evidence(workspace_id,kind,origin) VALUES (${workspaceId}::uuid,'manual_customer','manual') RETURNING id`,
+    );
+    await tx.execute(
+      sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,observed_at,origin) VALUES (${workspaceId}::uuid,${evidence.id}::uuid,1,${excerpt},${referenceUrl},${observedAt?.toISOString() ?? null},'manual')`,
+    );
+    return {
+      id: evidence.id,
+      kind: "manual_customer",
+      origin: "manual",
+      revision: 1,
+      version: 1,
+      excerpt,
+      referenceUrl,
+      observedAt: observedAt?.toISOString() ?? null,
+      verified: false,
+    };
+  }
+
+  async correctManualEvidence(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    evidenceId: string,
+    expectedVersion: number,
+    input: {
+      excerpt: string;
+      referenceUrl?: string | null;
+      observedAt?: string | null;
+    },
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [head] = await rows<{
+      id: string;
+      origin: string;
+      current_revision: number;
+      version: number;
+      redacted_at: Date | null;
+    }>(
+      tx,
+      sql`SELECT id,origin,current_revision,version,redacted_at FROM intelligence_evidence WHERE workspace_id=${workspaceId}::uuid AND id=${evidenceId}::uuid FOR UPDATE`,
+    );
+    if (!head || head.redacted_at) throw new IntelligenceError("not_found");
+    if (head.origin !== "manual")
+      throw new IntelligenceError(
+        "conflict",
+        "provider_evidence_is_append_only",
+      );
+    if (head.version !== expectedVersion)
+      throw new IntelligenceError("conflict", "version_conflict");
+    const excerpt = input.excerpt.trim();
+    if (!excerpt || excerpt.length > 10_000)
+      throw new IntelligenceError("validation", "invalid_evidence_excerpt");
+    const referenceUrl = normalizeWebsite(input.referenceUrl);
+    const observedAt = input.observedAt ? new Date(input.observedAt) : null;
+    if (
+      observedAt &&
+      (!Number.isFinite(observedAt.getTime()) ||
+        observedAt.getTime() > Date.now() + 5 * 60_000)
+    )
+      throw new IntelligenceError("validation", "invalid_observed_at");
+    const nextRevision = head.current_revision + 1;
+    const nextVersion = head.version + 1;
+    await tx.execute(
+      sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,observed_at,origin) VALUES (${workspaceId}::uuid,${evidenceId}::uuid,${nextRevision},${excerpt},${referenceUrl},${observedAt?.toISOString() ?? null},'manual')`,
+    );
+    await tx.execute(
+      sql`UPDATE intelligence_evidence SET current_revision=${nextRevision},version=${nextVersion} WHERE workspace_id=${workspaceId}::uuid AND id=${evidenceId}::uuid`,
+    );
+    await tx.execute(
+      sql`UPDATE intelligence_insights SET status='stale',version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND status='accepted' AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid AND revision<>${nextRevision})`,
+    );
+    const [state] = await rows<{ generation: number }>(
+      tx,
+      sql`UPDATE intelligence_workspace_state SET generation=generation+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid RETURNING generation`,
+    );
+    await tx.execute(
+      sql`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_type,evidence_id,destination) VALUES (${workspaceId}::uuid,${state.generation},'corrected',${evidenceId}::uuid,'planning')`,
+    );
+    return {
+      id: evidenceId,
+      revision: nextRevision,
+      version: nextVersion,
+      excerpt,
+      referenceUrl,
+      observedAt: observedAt?.toISOString() ?? null,
+      origin: "manual",
+      verified: false,
+    };
+  }
+
+  async createManualInsight(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    input: {
+      kind: "customer" | "trend";
+      title: string;
+      body: string;
+      sources: Array<{ evidenceId: string; revision: number }>;
+    },
+  ): Promise<Record<string, unknown>> {
+    await this.lockWorkspace(workspaceId, tx);
+    const title = input.title.trim();
+    const body = input.body.trim();
+    if (
+      !title ||
+      title.length > 200 ||
+      !body ||
+      body.length > 10_000 ||
+      input.sources.length < 1 ||
+      input.sources.length > 100
+    )
+      throw new IntelligenceError("validation", "invalid_insight");
+    const refs = [...input.sources].sort((a, b) =>
+      a.evidenceId.localeCompare(b.evidenceId),
+    );
+    if (new Set(refs.map((r) => r.evidenceId)).size !== refs.length)
+      throw new IntelligenceError("validation", "duplicate_insight_source");
+    for (const ref of refs) {
+      const [current] = await rows<{
+        current_revision: number;
+        redacted_at: Date | null;
+      }>(
+        tx,
+        sql`SELECT current_revision,redacted_at FROM intelligence_evidence WHERE workspace_id=${workspaceId}::uuid AND id=${ref.evidenceId}::uuid FOR SHARE`,
+      );
+      if (
+        !current ||
+        current.redacted_at ||
+        current.current_revision !== ref.revision
+      )
+        throw new IntelligenceError("conflict", "source_revision_changed");
+    }
+    const [insight] = await rows<{ id: string }>(
+      tx,
+      sql`INSERT INTO intelligence_insights(workspace_id,kind,title,body,derivation,status) VALUES (${workspaceId}::uuid,${input.kind},${title},${body},'manual','draft') RETURNING id`,
+    );
+    for (const ref of refs)
+      await tx.execute(
+        sql`INSERT INTO intelligence_insight_sources(workspace_id,insight_id,evidence_id,revision) VALUES (${workspaceId}::uuid,${insight.id}::uuid,${ref.evidenceId}::uuid,${ref.revision})`,
+      );
+    return {
+      id: insight.id,
+      kind: input.kind,
+      title,
+      body,
+      derivation: "manual",
+      status: "draft",
+      version: 1,
+      sources: refs,
+    };
+  }
+
+  async acceptInsight(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    insightId: string,
+    expectedVersion: number,
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [row] = await rows<{ version: number; status: string }>(
+      tx,
+      sql`SELECT version,status FROM intelligence_insights WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid FOR UPDATE`,
+    );
+    if (!row) throw new IntelligenceError("not_found");
+    if (row.version !== expectedVersion)
+      throw new IntelligenceError("conflict", "version_conflict");
+    if (!["draft", "stale"].includes(row.status))
+      throw new IntelligenceError("conflict", "insight_not_acceptable");
+    const [invalid] = await rows<{ evidence_id: string }>(
+      tx,
+      sql`SELECT s.evidence_id FROM intelligence_insight_sources s JOIN intelligence_evidence e ON e.workspace_id=s.workspace_id AND e.id=s.evidence_id WHERE s.workspace_id=${workspaceId}::uuid AND s.insight_id=${insightId}::uuid AND (e.redacted_at IS NOT NULL OR e.current_revision<>s.revision) LIMIT 1`,
+    );
+    const [count] = await rows<{ n: number }>(
+      tx,
+      sql`SELECT count(*)::int AS n FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND insight_id=${insightId}::uuid`,
+    );
+    if (invalid || count.n < 1)
+      throw new IntelligenceError("conflict", "insight_sources_not_current");
+    const [saved] = await rows<{ version: number }>(
+      tx,
+      sql`UPDATE intelligence_insights SET status='accepted',version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid RETURNING version`,
+    );
+    return { id: insightId, status: "accepted", version: saved.version };
+  }
+
+  async updateManualInsight(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    insightId: string,
+    expectedVersion: number,
+    input: {
+      title: string;
+      body: string;
+      sources: Array<{ evidenceId: string; revision: number }>;
+    },
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [row] = await rows<{
+      version: number;
+      derivation: string;
+      status: string;
+    }>(
+      tx,
+      sql`SELECT version,derivation,status FROM intelligence_insights WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid FOR UPDATE`,
+    );
+    if (!row) throw new IntelligenceError("not_found");
+    if (row.version !== expectedVersion)
+      throw new IntelligenceError("conflict", "version_conflict");
+    if (
+      row.derivation !== "manual" ||
+      ["redacted", "archived"].includes(row.status)
+    )
+      throw new IntelligenceError("conflict", "insight_not_editable");
+    const title = input.title.trim(),
+      body = input.body.trim();
+    if (
+      !title ||
+      title.length > 200 ||
+      !body ||
+      body.length > 10_000 ||
+      input.sources.length < 1 ||
+      input.sources.length > 100
+    )
+      throw new IntelligenceError("validation", "invalid_insight");
+    for (const ref of input.sources) {
+      const [current] = await rows<{
+        current_revision: number;
+        redacted_at: Date | null;
+      }>(
+        tx,
+        sql`SELECT current_revision,redacted_at FROM intelligence_evidence WHERE workspace_id=${workspaceId}::uuid AND id=${ref.evidenceId}::uuid FOR SHARE`,
+      );
+      if (
+        !current ||
+        current.redacted_at ||
+        current.current_revision !== ref.revision
+      )
+        throw new IntelligenceError("conflict", "source_revision_changed");
+    }
+    const nextVersion = expectedVersion + 1;
+    await tx.execute(
+      sql`UPDATE intelligence_insights SET title=${title},body=${body},status='draft',version=${nextVersion},updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid`,
+    );
+    await tx.execute(
+      sql`DELETE FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND insight_id=${insightId}::uuid`,
+    );
+    for (const ref of input.sources)
+      await tx.execute(
+        sql`INSERT INTO intelligence_insight_sources(workspace_id,insight_id,evidence_id,revision) VALUES (${workspaceId}::uuid,${insightId}::uuid,${ref.evidenceId}::uuid,${ref.revision})`,
+      );
+    return {
+      id: insightId,
+      title,
+      body,
+      status: "draft",
+      version: nextVersion,
+      sources: input.sources,
+    };
+  }
+
+  async archiveInsight(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    insightId: string,
+    expectedVersion: number,
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [row] = await rows<{ version: number }>(
+      tx,
+      sql`UPDATE intelligence_insights SET status='archived',version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid AND version=${expectedVersion} AND status<>'redacted' RETURNING version`,
+    );
+    if (!row) throw new IntelligenceError("conflict", "version_conflict");
+    return { id: insightId, version: row.version, archived: true };
+  }
+
+  async listInsights(tx: AppTxExecutor, workspaceId: string) {
+    return rows<Record<string, unknown>>(
+      tx,
+      sql`SELECT id,kind,title,body,derivation,status,version,created_at,updated_at FROM intelligence_insights WHERE workspace_id=${workspaceId}::uuid AND status NOT IN ('redacted','archived') ORDER BY created_at DESC,id LIMIT 100`,
+    );
+  }
+
+  async researchCompetitorInputs(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    ids: string[],
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const found = await rows<{
+      id: string;
+      version: number;
+      meta_page_id: string | null;
+    }>(
+      tx,
+      sql`SELECT id,version,meta_page_id FROM intelligence_competitors WHERE workspace_id=${workspaceId}::uuid AND archived_at IS NULL AND id=ANY(ARRAY[${sql.join(
+        ids.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )}]::uuid[]) ORDER BY id FOR UPDATE`,
+    );
+    if (found.length !== ids.length) throw new IntelligenceError("not_found");
+    if (found.some((row) => !row.meta_page_id))
+      throw new IntelligenceError("unavailable", "meta_page_mapping_missing");
+    return found;
+  }
+
+  async activeResearchJob(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    type: ResearchType,
+    scopeHash: string,
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [job] = await rows<{
+      id: string;
+      state: string;
+      provider: string;
+      input_refs: Array<{ id?: string; version?: number }>;
+      generation: number;
+      config_revision: string;
+      expired: boolean;
+    }>(
+      tx,
+      sql`SELECT id,state,provider,input_refs,generation,config_revision,((state='queued' AND queued_at<=now()-interval '5 minutes') OR (state='running' AND lease_until<=now())) AS expired FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND type=${type} AND scope_hash=${scopeHash} AND state IN ('queued','running') FOR UPDATE`,
+    );
+    if (job?.expired) {
+      await this.reconcileExpiredResearchJob(tx, workspaceId, job.id);
+      return null;
+    }
+    return job ?? null;
+  }
+
+  async reusableActiveResearchJob(
+    tx: AppTxExecutor,
+    input: {
+      workspaceId: string;
+      type: ResearchType;
+      scopeHash: string;
+      snapshots: ResearchInputSnapshot[];
+      generation: number;
+      configRevision: string;
+      query?: string;
+    },
+  ) {
+    const existing = await this.activeResearchJob(
+      tx,
+      input.workspaceId,
+      input.type,
+      input.scopeHash,
+    );
+    if (!existing) return null;
+    const expected = input.snapshots
+      .map(({ id, version }) => ({ id, version }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const actual = existing.input_refs
+      .filter((item) => item.id && item.version)
+      .map((item) => ({
+        id: item.id as string,
+        version: item.version as number,
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const actualQuery = existing.input_refs.find(
+      (item) => "query" in item,
+    )?.query;
+    return existing.generation === input.generation &&
+      existing.config_revision === input.configRevision &&
+      JSON.stringify(actual) === JSON.stringify(expected) &&
+      actualQuery === input.query?.trim()
+      ? existing
+      : null;
+  }
+
+  async queueResearchJob(
+    tx: AppTxExecutor,
+    input: {
+      id: string;
+      workspaceId: string;
+      requestedBy: string;
+      type: ResearchType;
+      provider: string;
+      configRevision: string;
+      scopeHash: string;
+      snapshots: ResearchInputSnapshot[];
+      generation: number;
+      reservationId: string;
+      query?: string;
+    },
+  ) {
+    await this.lockWorkspace(input.workspaceId, tx);
+    const existing = await this.activeResearchJob(
+      tx,
+      input.workspaceId,
+      input.type,
+      input.scopeHash,
+    );
+    if (existing) {
+      const existingSnapshots = existing.input_refs
+        .filter((item) => item.id && item.version)
+        .map((item) => ({
+          id: item.id as string,
+          version: item.version as number,
+        }))
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const inputSnapshots = input.snapshots
+        .map(({ id, version }) => ({ id, version }))
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const same =
+        existing.generation === input.generation &&
+        existing.config_revision === input.configRevision &&
+        JSON.stringify(existingSnapshots) === JSON.stringify(inputSnapshots) &&
+        existing.input_refs.find((item) => "query" in item)?.query ===
+          input.query?.trim();
+      if (same)
+        return { id: existing.id, state: existing.state, deduplicated: true };
+      await tx.execute(
+        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now(),lease_until=NULL,fencing_token=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE workspace_id=${input.workspaceId}::uuid AND id=${existing.id}::uuid AND state IN ('queued','running')`,
+      );
+    }
+    const refs = input.query
+      ? [...input.snapshots, { query: input.query.trim() }]
+      : input.snapshots;
+    await tx.execute(
+      sql`INSERT INTO intelligence_research_jobs(workspace_id,id,requested_by,type,scope_hash,input_refs,provider,config_revision,state,generation,billing_state,billing_reference) VALUES (${input.workspaceId}::uuid,${input.id}::uuid,${input.requestedBy}::uuid,${input.type},${input.scopeHash},${JSON.stringify(refs)}::jsonb,${input.provider},${input.configRevision},'queued',${input.generation},'reserved',${input.reservationId})`,
+    );
+    const sorted = [...input.snapshots].sort((a, b) =>
+      a.id.localeCompare(b.id),
+    );
+    for (const [position, snapshot] of sorted.entries()) {
+      const targetType =
+        input.type === "competitor_ads" ? "competitor" : "source";
+      if (targetType === "competitor")
+        await tx.execute(
+          sql`INSERT INTO intelligence_research_job_inputs(workspace_id,job_id,position,target_type,competitor_id,target_version) VALUES (${input.workspaceId}::uuid,${input.id}::uuid,${position},'competitor',${snapshot.id}::uuid,${snapshot.version})`,
+        );
+    }
+    return { id: input.id, state: "queued", deduplicated: false };
+  }
+
+  async researchStatus(tx: AppTxExecutor, workspaceId: string, jobId: string) {
+    const [job] = await rows<Record<string, unknown>>(
+      tx,
+      sql`SELECT id,type,state,provider,queued_at,started_at,finished_at,safe_reason,provider_request_id,billing_state FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid`,
+    );
+    if (!job) throw new IntelligenceError("not_found");
+    return job;
+  }
+
+  async currentGeneration(tx: AppTxExecutor, workspaceId: string) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [row] = await rows<{ generation: number }>(
+      tx,
+      sql`SELECT generation FROM intelligence_workspace_state WHERE workspace_id=${workspaceId}::uuid`,
+    );
+    return row?.generation ?? 1;
+  }
+
+  async listResearchJobs(tx: AppTxExecutor, workspaceId: string) {
+    return rows<Record<string, unknown>>(
+      tx,
+      sql`SELECT id,type,state,provider,queued_at,started_at,finished_at,safe_reason,billing_state FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid ORDER BY queued_at DESC,id DESC LIMIT 50`,
+    );
+  }
+
+  async runnableResearchJobs(tx: AppTxExecutor, limit: number) {
+    return rows<{
+      workspace_id: string;
+      id: string;
+      requested_by: string;
+      type: ResearchType;
+    }>(
+      tx,
+      sql`SELECT workspace_id,id,requested_by,type FROM intelligence_research_jobs WHERE state='queued' AND queued_at>now()-interval '5 minutes' ORDER BY queued_at,id LIMIT ${limit}`,
+    );
+  }
+
+  async pendingInvalidationCount(tx: AppTxExecutor, limit: number) {
+    const [row] = await rows<{ count: number }>(
+      tx,
+      sql`SELECT count(*)::int AS count FROM (SELECT id FROM intelligence_invalidation_outbox WHERE acknowledged_at IS NULL ORDER BY created_at,id LIMIT ${limit}) pending`,
+    );
+    return row?.count ?? 0;
+  }
+
+  async pendingInvalidations(tx: AppTxExecutor, limit: number) {
+    return rows<{
+      id: string;
+      workspace_id: string;
+      owner_user_id: string;
+      generation: number;
+      event_type: "corrected" | "redacted";
+      evidence_id: string | null;
+      insight_id: string | null;
+      destination: string;
+    }>(
+      tx,
+      sql`SELECT o.id,o.workspace_id,w.owner_user_id,o.generation,o.event_type,o.evidence_id,o.insight_id,o.destination FROM intelligence_invalidation_outbox o JOIN identity_workspaces w ON w.id=o.workspace_id WHERE o.acknowledged_at IS NULL ORDER BY o.created_at,o.id LIMIT ${limit}`,
+    );
+  }
+
+  async acknowledgeInvalidation(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    eventId: string,
+    receipt: { receiptId: string; appliedGeneration: number },
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [row] = await rows<{ id: string }>(
+      tx,
+      sql`UPDATE intelligence_invalidation_outbox SET acknowledged_at=now(),consumer_receipt_id=${receipt.receiptId},consumer_generation=${receipt.appliedGeneration},attempts=attempts+1,safe_error=NULL WHERE workspace_id=${workspaceId}::uuid AND id=${eventId}::uuid AND acknowledged_at IS NULL AND generation<=${receipt.appliedGeneration} RETURNING id`,
+    );
+    return Boolean(row);
+  }
+
+  async expiredResearchJobs(tx: AppTxExecutor, limit: number) {
+    return rows<{
+      workspace_id: string;
+      id: string;
+      requested_by: string;
+      provider: string;
+      type: string;
+      billing_reference: string | null;
+      attempt: number;
+      fencing_token: string | null;
+      state: string;
+    }>(
+      tx,
+      sql`SELECT workspace_id,id,requested_by,provider,type,billing_reference,attempt,fencing_token,state FROM intelligence_research_jobs WHERE (state='queued' AND queued_at<=now()-interval '5 minutes') OR (state='running' AND lease_until<=clock_timestamp()) ORDER BY queued_at,id LIMIT ${limit}`,
+    );
+  }
+
+  async lockResearchTerminalExecution(
+    tx: AppTxExecutor,
+    input: { workspaceId: string; jobId: string },
+  ) {
+    const [workspace] = await rows<{ owner_user_id: string }>(
+      tx,
+      sql`SELECT owner_user_id FROM identity_workspaces WHERE id=${input.workspaceId}::uuid FOR UPDATE`,
+    );
+    if (!workspace) return null;
+    await this.lockWorkspace(input.workspaceId, tx);
+    const [job] = await rows<{
+      id: string;
+      workspace_id: string;
+      requested_by: string;
+      provider: string;
+      type: string;
+      billing_reference: string | null;
+      attempt: number;
+      fencing_token: string | null;
+      lease_until: Date | null;
+      state: string;
+      config_revision: string;
+    }>(
+      tx,
+      sql`SELECT id,workspace_id,requested_by,provider,type,billing_reference,attempt,fencing_token,lease_until,state,config_revision FROM intelligence_research_jobs WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid FOR UPDATE`,
+    );
+    return job ? { ...job, owner_user_id: workspace.owner_user_id } : null;
+  }
+
+  async cancelRevokedResearchExecution(
+    tx: AppTxExecutor,
+    input: {
+      workspaceId: string;
+      jobId: string;
+      requestedBy: string;
+      provider: string;
+      type: string;
+      reservationId: string;
+      attempt: number;
+      fencingToken: string;
+      beforeWrite: () => void;
+    },
+  ) {
+    input.beforeWrite();
+    const [row] = await rows<{ id: string }>(
+      tx,
+      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='initiator_revoked',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown' WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND requested_by=${input.requestedBy}::uuid AND provider=${input.provider} AND type=${input.type} AND billing_reference=${input.reservationId} AND attempt=${input.attempt} AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
+    );
+    return Boolean(row);
+  }
+
+  async failClaimedResearchExecution(
+    tx: AppTxExecutor,
+    input: {
+      workspaceId: string;
+      jobId: string;
+      requestedBy: string;
+      provider: string;
+      type: string;
+      reservationId: string;
+      attempt: number;
+      fencingToken: string;
+      reason: string;
+      beforeWrite: () => void;
+    },
+  ) {
+    input.beforeWrite();
+    const [row] = await rows<{ id: string }>(
+      tx,
+      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown',safe_reason=${input.reason.slice(0, 64)} WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND requested_by=${input.requestedBy}::uuid AND provider=${input.provider} AND type=${input.type} AND billing_reference=${input.reservationId} AND attempt=${input.attempt} AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
+    );
+    return Boolean(row);
+  }
+
+  async expireClaimedResearchExecution(
+    tx: AppTxExecutor,
+    input: {
+      workspaceId: string;
+      jobId: string;
+      requestedBy: string;
+      provider: string;
+      type: string;
+      reservationId: string;
+      attempt: number;
+      fencingToken: string;
+      beforeWrite: () => void;
+    },
+  ) {
+    input.beforeWrite();
+    const [row] = await rows<{ id: string }>(
+      tx,
+      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown',safe_reason='interrupted' WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND requested_by=${input.requestedBy}::uuid AND provider=${input.provider} AND type=${input.type} AND billing_reference=${input.reservationId} AND attempt=${input.attempt} AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until<=clock_timestamp() RETURNING id`,
+    );
+    return Boolean(row);
+  }
+
+  async reconcileExpiredResearchJob(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    jobId: string,
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [row] = await rows<{ id: string; state: string }>(
+      tx,
+      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=now(),fencing_token=NULL,lease_until=NULL,billing_state=CASE WHEN billing_state IN ('reserved','unknown') THEN 'unknown' ELSE billing_state END,safe_reason=CASE WHEN state='queued' THEN 'queue_expired' ELSE 'interrupted' END WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND ((state='queued' AND queued_at<=now()-interval '5 minutes') OR (state='running' AND lease_until<=now())) RETURNING id,state`,
+    );
+    return Boolean(row);
+  }
+
+  async claimResearchJob(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    jobId: string,
+    currentConfigRevision?: string,
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [job] = await rows<{
+      id: string;
+      requested_by: string;
+      type: string;
+      provider: string;
+      input_refs: Array<{ id?: string; version?: number; query?: string }>;
+      generation: number;
+      config_revision: string;
+      state: string;
+      billing_reference: string | null;
+    }>(
+      tx,
+      sql`SELECT id,requested_by,type,provider,input_refs,generation,config_revision,state,billing_reference FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid FOR UPDATE`,
+    );
+    if (job?.state !== "queued" || !job?.billing_reference) return null;
+    if (
+      currentConfigRevision !== undefined &&
+      job.config_revision !== currentConfigRevision
+    ) {
+      await tx.execute(
+        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='config_changed',finished_at=now(),fencing_token=NULL,lease_until=NULL WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued'`,
+      );
+      return null;
+    }
+    const [state] = await rows<{ generation: number }>(
+      tx,
+      sql`SELECT generation FROM intelligence_workspace_state WHERE workspace_id=${workspaceId}::uuid`,
+    );
+    if (job.generation !== state?.generation) {
+      await tx.execute(
+        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_invalidated',finished_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued'`,
+      );
+      return null;
+    }
+    const snapshots = job.input_refs.filter(
+      (item) => item.id && item.version,
+    ) as Array<{ id: string; version: number }>;
+    let competitors: Array<{
+      id: string;
+      version: number;
+      meta_page_id: string | null;
+    }> = [];
+    if (job.type === "competitor_ads") {
+      competitors = await this.researchCompetitorInputs(
+        tx,
+        workspaceId,
+        snapshots.map((row) => row.id),
+      );
+      if (
+        competitors.some(
+          (row) =>
+            snapshots.find((snapshot) => snapshot.id === row.id)?.version !==
+            row.version,
+        )
+      ) {
+        await tx.execute(
+          sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued'`,
+        );
+        return null;
+      }
+    }
+    const token = randomUUID();
+    const [claimed] = await rows<{ fencing_token: string; attempt: number }>(
+      tx,
+      sql`UPDATE intelligence_research_jobs SET state='running',attempt=1,fencing_token=${token}::uuid,lease_until=clock_timestamp()+interval '90 seconds',started_at=clock_timestamp() WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued' AND billing_state='reserved' RETURNING fencing_token,attempt`,
+    );
+    if (!claimed) return null;
+    return {
+      ...job,
+      reservationId: job.billing_reference,
+      fencingToken: claimed.fencing_token,
+      attempt: claimed.attempt,
+      snapshots,
+      competitors,
+      query: job.input_refs.find((row) => row.query)?.query,
+    };
+  }
+
+  async finishResearchJob(
+    tx: AppTxExecutor,
+    input: {
+      workspaceId: string;
+      jobId: string;
+      type: string;
+      fencingToken: string;
+      results: Array<{
+        result: ProviderResult;
+        target?: {
+          id: string;
+          version: number;
+        };
+      }>;
+      digestSecret: string;
+      billingState?: "settled" | "unknown";
+      currentConfigRevision?: string;
+      requestedBy?: string;
+      provider?: string;
+      reservationId?: string;
+      attempt?: number;
+      beforeWrite?: () => void;
+    },
+  ) {
+    await this.lockWorkspace(input.workspaceId, tx);
+    const [job] = await rows<{
+      id: string;
+      generation: number;
+      state: string;
+      input_refs: Array<{ id?: string; version?: number; query?: string }>;
+      config_revision: string;
+    }>(
+      tx,
+      sql`SELECT id,generation,state,input_refs,config_revision FROM intelligence_research_jobs WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() FOR UPDATE`,
+    );
+    const [state] = await rows<{ generation: number }>(
+      tx,
+      sql`SELECT generation FROM intelligence_workspace_state WHERE workspace_id=${input.workspaceId}::uuid`,
+    );
+    if (!job) return { committed: false, inserted: 0 };
+    let validTargets = true;
+    if (input.type === "competitor_ads") {
+      const snapshots = job.input_refs.filter(
+        (ref) => ref.id && ref.version,
+      ) as Array<{ id: string; version: number }>;
+      const active = await rows<{ id: string; version: number }>(
+        tx,
+        sql`SELECT id,version FROM intelligence_competitors WHERE workspace_id=${input.workspaceId}::uuid AND archived_at IS NULL AND id=ANY(ARRAY[${sql.join(
+          snapshots.map((ref) => sql`${ref.id}::uuid`),
+          sql`, `,
+        )}]::uuid[]) ORDER BY id`,
+      );
+      const expected = [...snapshots].sort((a, b) => a.id.localeCompare(b.id));
+      validTargets =
+        active.length === expected.length &&
+        active.every(
+          (target, index) =>
+            target.id === expected[index]?.id &&
+            target.version === expected[index]?.version,
+        );
+    }
+    const validConfig =
+      input.currentConfigRevision === undefined ||
+      job.config_revision === input.currentConfigRevision;
+    if (job.generation !== state?.generation || !validTargets || !validConfig) {
+      input.beforeWrite?.();
+      const [cancelled] = await rows<{ id: string }>(
+        tx,
+        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason=${!validConfig ? "config_changed" : "inputs_changed"},finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown' WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
+      );
+      if (!cancelled) return { committed: false, inserted: 0 };
+      return { committed: false, inserted: 0, cancelled: true };
+    }
+    const candidates = input.results.flatMap((entry) =>
+      entry.result.observations.map((item) => ({ ...entry, item })),
+    );
+    const truncated = candidates.length > 100;
+    const bounded = candidates.slice(0, 100);
+    const partial =
+      truncated ||
+      input.results.some((entry) => entry.result.outcome === "partial");
+    const requestId =
+      input.results
+        .map((entry) => entry.result.requestId)
+        .filter(Boolean)
+        .join(",")
+        .slice(0, 256) || null;
+    input.beforeWrite?.();
+    const [batch] = await rows<{ id: string }>(
+      tx,
+      sql`INSERT INTO intelligence_research_batches(workspace_id,job_id,outcome,returned_count,inserted_count,incomplete_reason) VALUES (${input.workspaceId}::uuid,${input.jobId}::uuid,${partial ? "partial" : "succeeded"},${bounded.length},0,${partial ? (truncated ? "observation_limit" : "provider_partial") : null}) RETURNING id`,
+    );
+    let inserted = 0;
+    let observations = 0;
+    const associatedEvidenceIds = new Set<string>();
+    for (const entry of bounded) {
+      const item = entry.item;
+      const target = entry.target ?? { id: input.jobId, version: 1 };
+      const excerpt = item.excerpt.slice(0, 10_000);
+      const identityDigest = item.externalId
+        ? null
+        : createHmac("sha256", input.digestSecret)
+            .update(item.url)
+            .digest("hex");
+      const evidenceKind =
+        input.type === "competitor_ads"
+          ? "competitor_ad"
+          : input.type === "customer_sources"
+            ? "manual_customer"
+            : "trend_source";
+      const [created] = await rows<{ id: string; current_revision: number }>(
+        tx,
+        sql`INSERT INTO intelligence_evidence(workspace_id,kind,origin,provider,provider_version,external_id,identity_digest) VALUES (${input.workspaceId}::uuid,${evidenceKind},'provider',${entry.result.provider},${entry.result.version},${item.externalId ?? null},${identityDigest}) ON CONFLICT DO NOTHING RETURNING id,current_revision`,
+      );
+      let evidence = created;
+      const isNew = Boolean(created);
+      let revision = 1;
+      if (!evidence) {
+        const [prior] = await rows<{
+          id: string;
+          current_revision: number;
+          redacted_at: Date | null;
+        }>(
+          tx,
+          item.externalId
+            ? sql`SELECT id,current_revision,redacted_at FROM intelligence_evidence WHERE workspace_id=${input.workspaceId}::uuid AND provider=${entry.result.provider} AND provider_version=${entry.result.version} AND external_id=${item.externalId}`
+            : sql`SELECT id,current_revision,redacted_at FROM intelligence_evidence WHERE workspace_id=${input.workspaceId}::uuid AND provider=${entry.result.provider} AND provider_version=${entry.result.version} AND identity_digest=${identityDigest}`,
+        );
+        if (!prior || prior.redacted_at) continue;
+        evidence = prior;
+        revision = prior.current_revision;
+      }
+      const metadata = item.sourceMetadata
+        ? JSON.stringify(item.sourceMetadata)
+        : null;
+      const observedAt =
+        item.observedAt &&
+        Number.isFinite(new Date(item.observedAt).getTime()) &&
+        new Date(item.observedAt).getTime() <= Date.now() + 5 * 60_000
+          ? new Date(item.observedAt).toISOString()
+          : null;
+      if (isNew) {
+        await tx.execute(
+          sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,payload,reference_url,observed_at,origin,provider,provider_version,external_id,dedupe_digest) VALUES (${input.workspaceId}::uuid,${evidence.id}::uuid,1,${excerpt},${metadata}::jsonb,${item.url},${observedAt},'provider',${entry.result.provider},${entry.result.version},${item.externalId ?? null},${identityDigest})`,
+        );
+        inserted++;
+      } else {
+        const [previous] = await rows<{
+          excerpt: string | null;
+          reference_url: string | null;
+          observed_at: Date | null;
+          payload: unknown;
+        }>(
+          tx,
+          sql`SELECT excerpt,reference_url,observed_at,payload FROM intelligence_evidence_revisions WHERE workspace_id=${input.workspaceId}::uuid AND evidence_id=${evidence.id}::uuid AND revision=${evidence.current_revision}`,
+        );
+        const previousPayload = previous?.payload
+          ? JSON.stringify(previous.payload)
+          : null;
+        const changed =
+          Boolean(previous) &&
+          (previous.excerpt !== excerpt ||
+            previous.reference_url !== item.url ||
+            (previous.observed_at?.toISOString() ?? null) !== observedAt ||
+            previousPayload !== metadata);
+        if (changed) {
+          revision = evidence.current_revision + 1;
+          await tx.execute(
+            sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,payload,reference_url,observed_at,origin,provider,provider_version,external_id,dedupe_digest) VALUES (${input.workspaceId}::uuid,${evidence.id}::uuid,${revision},${excerpt},${metadata}::jsonb,${item.url},${observedAt},'provider',${entry.result.provider},${entry.result.version},${item.externalId ?? null},${identityDigest})`,
+          );
+          await tx.execute(
+            sql`UPDATE intelligence_evidence SET current_revision=${revision},version=version+1 WHERE workspace_id=${input.workspaceId}::uuid AND id=${evidence.id}::uuid`,
+          );
+          await tx.execute(
+            sql`UPDATE intelligence_insights SET status='stale',version=version+1,updated_at=now() WHERE workspace_id=${input.workspaceId}::uuid AND status='accepted' AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${input.workspaceId}::uuid AND evidence_id=${evidence.id}::uuid AND revision<>${revision})`,
+          );
+          const [generation] = await rows<{ generation: number }>(
+            tx,
+            sql`UPDATE intelligence_workspace_state SET generation=generation+1,updated_at=now() WHERE workspace_id=${input.workspaceId}::uuid RETURNING generation`,
+          );
+          await tx.execute(
+            sql`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_type,evidence_id,destination) VALUES (${input.workspaceId}::uuid,${generation.generation},'corrected',${evidence.id}::uuid,'planning')`,
+          );
+        }
+      }
+      const isCompetitor = input.type === "competitor_ads";
+      const targetType = isCompetitor ? "competitor" : "source";
+      await tx.execute(
+        sql`INSERT INTO intelligence_batch_observations(workspace_id,batch_id,evidence_id,revision,target_type,target_id,competitor_id,target_version) VALUES (${input.workspaceId}::uuid,${batch.id}::uuid,${evidence.id}::uuid,${revision},${targetType},${target.id}::uuid,${isCompetitor ? target.id : null}::uuid,${target.version}) ON CONFLICT DO NOTHING`,
+      );
+      associatedEvidenceIds.add(evidence.id);
+      observations++;
+    }
+    if (associatedEvidenceIds.size)
+      await associateResearchReceiptSources(
+        tx,
+        input.workspaceId,
+        input.jobId,
+        [...associatedEvidenceIds],
+      );
+    await tx.execute(
+      sql`UPDATE intelligence_research_batches SET inserted_count=${inserted} WHERE workspace_id=${input.workspaceId}::uuid AND id=${batch.id}::uuid`,
+    );
+    const finishedState: "partial" | "succeeded" = partial
+      ? "partial"
+      : "succeeded";
+    input.beforeWrite?.();
+    const [finished] = await rows<{ id: string }>(
+      tx,
+      sql`UPDATE intelligence_research_jobs SET state=${finishedState},finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state=${input.billingState ?? "unknown"},provider_request_id=${requestId},safe_reason=${partial ? (truncated ? "observation_limit" : "provider_partial") : null} WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
+    );
+    if (!finished) throw new Error("research_terminal_fence_lost");
+    return { committed: true, inserted, observations, outcome: finishedState };
+  }
+
+  async failResearchJob(
+    tx: AppTxExecutor,
+    input: {
+      workspaceId: string;
+      jobId: string;
+      fencingToken: string;
+      reason: string;
+      billingState?: "settled" | "released" | "unknown";
+      requestedBy?: string;
+      provider?: string;
+      reservationId?: string;
+      attempt?: number;
+      beforeWrite?: () => void;
+    },
+  ) {
+    await this.lockWorkspace(input.workspaceId, tx);
+    input.beforeWrite?.();
+    const [row] = await rows<{ id: string }>(
+      tx,
+      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state=${input.billingState ?? "unknown"},safe_reason=${input.reason.slice(0, 64)} WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
+    );
+    return Boolean(row);
+  }
+
+  async cancelResearchJob(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    jobId: string,
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [job] = await rows<{ id: string; state: string }>(
+      tx,
+      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='user_cancelled',finished_at=now(),fencing_token=NULL,lease_until=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state IN ('queued','running') RETURNING id,state`,
+    );
+    if (job) return { id: job.id, state: job.state };
+    return this.researchStatus(tx, workspaceId, jobId);
+  }
+
+  async radarSnapshot(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    metaAvailable: boolean,
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [workspaceState] = await rows<{ generation: number }>(
+      tx,
+      sql`SELECT generation FROM intelligence_workspace_state WHERE workspace_id=${workspaceId}::uuid`,
+    );
+    const generation = workspaceState?.generation ?? 1;
+    const competitors = await this.listCompetitors(workspaceId, tx);
+    if (!competitors.length)
+      return {
+        generation,
+        status: "no_competitors",
+        activeCompetitorCount: 0,
+        newestRefresh: null,
+        lastSuccessfulAt: null,
+        observations: [],
+      };
+    const [newest] = await rows<{
+      id: string;
+      state: string;
+      safe_reason: string | null;
+      finished_at: Date | null;
+      queued_at: Date;
+    }>(
+      tx,
+      sql`SELECT id,state,safe_reason,finished_at,queued_at FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND type='competitor_ads' ORDER BY queued_at DESC,id DESC LIMIT 1`,
+    );
+    const [lastBatch] = await rows<{
+      id: string;
+      outcome: string;
+      received_at: Date;
+      returned_count: number;
+      incomplete_reason: string | null;
+    }>(
+      tx,
+      sql`SELECT b.id,b.outcome,b.received_at,b.returned_count,b.incomplete_reason FROM intelligence_research_batches b JOIN intelligence_research_jobs j ON j.workspace_id=b.workspace_id AND j.id=b.job_id WHERE b.workspace_id=${workspaceId}::uuid AND j.type='competitor_ads' ORDER BY b.received_at DESC,b.id DESC LIMIT 1`,
+    );
+    let observations: Array<Record<string, unknown>> = [];
+    if (lastBatch)
+      observations = await rows<Record<string, unknown>>(
+        tx,
+        sql`SELECT bo.evidence_id AS id,e.kind,r.revision AS captured_revision,e.current_revision AS current_revision,r.excerpt,r.reference_url,r.observed_at,r.captured_at,r.payload AS source_metadata,bo.target_id AS competitor_id,bo.target_version,c.version AS current_target_version,(bo.target_version<>c.version OR r.revision<>e.current_revision) AS stale FROM intelligence_batch_observations bo JOIN intelligence_evidence e ON e.workspace_id=bo.workspace_id AND e.id=bo.evidence_id JOIN intelligence_evidence_revisions r ON r.workspace_id=bo.workspace_id AND r.evidence_id=bo.evidence_id AND r.revision=bo.revision JOIN intelligence_competitors c ON c.workspace_id=bo.workspace_id AND c.id=bo.target_id WHERE bo.workspace_id=${workspaceId}::uuid AND bo.batch_id=${lastBatch.id}::uuid AND e.redacted_at IS NULL AND c.archived_at IS NULL ORDER BY bo.captured_at DESC,bo.evidence_id LIMIT 100`,
+      );
+    let status: string;
+    if (newest?.state === "queued") status = "queued";
+    else if (newest?.state === "running") status = "running";
+    else if (newest?.state === "failed" || newest?.state === "cancelled")
+      status = lastBatch ? "failed_previous_results" : "failed";
+    else if (lastBatch?.outcome === "partial") status = "partial";
+    else if (lastBatch && lastBatch.returned_count === 0)
+      status = "zero_results";
+    else if (lastBatch) status = "observations";
+    else
+      status = metaAvailable ? "never_researched" : "configuration_unavailable";
+    if (newest && status === "failed_previous_results")
+      observations = observations.map((row) => ({ ...row, stale: true }));
+    return {
+      generation,
+      status,
+      activeCompetitorCount: competitors.length,
+      newestRefresh: newest
+        ? {
+            id: newest.id,
+            state: newest.state,
+            reason: newest.safe_reason,
+            finishedAt: timestampIso(newest.finished_at),
+          }
+        : null,
+      lastSuccessfulAt: lastBatch ? timestampIso(lastBatch.received_at) : null,
+      observations,
+    };
+  }
+
+  async getInsight(tx: AppTxExecutor, workspaceId: string, insightId: string) {
+    const [insight] = await rows<Record<string, unknown>>(
+      tx,
+      sql`SELECT id,kind,title,body,derivation,status,version,created_at,updated_at FROM intelligence_insights WHERE workspace_id=${workspaceId}::uuid AND id=${insightId}::uuid AND status<>'redacted'`,
+    );
+    if (!insight) throw new IntelligenceError("not_found");
+    const sources = await rows<{ evidence_id: string; revision: number }>(
+      tx,
+      sql`SELECT evidence_id,revision FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND insight_id=${insightId}::uuid ORDER BY evidence_id`,
+    );
+    return { ...insight, sources };
+  }
+
+  async lockReceiptScope(tx: AppTxExecutor, key: ReceiptKey) {
+    await this.lockWorkspace(key.workspaceId, tx);
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${key.actorId}:${key.operation}:${key.key}`},0))`,
+    );
+  }
+  async findReceipt(
+    tx: AppTxExecutor,
+    key: ReceiptKey,
+    now: Date,
+  ): Promise<Receipt | null> {
+    const [r] = await rows<{
+      input_digest: string | null;
+      state: "committed" | "scrubbed";
+      result: Record<string, unknown> | null;
+      expires_at: Date;
+    }>(
+      tx,
+      sql`SELECT input_digest,state,result,expires_at FROM intelligence_mutation_receipts WHERE workspace_id=${key.workspaceId}::uuid AND actor_id=${key.actorId}::uuid AND operation=${key.operation} AND key=${key.key} AND expires_at>${now.toISOString()} FOR UPDATE`,
+    );
+    return r
+      ? {
+          ...key,
+          digest: r.input_digest,
+          state: r.state,
+          result: r.result,
+          expiresAt: r.expires_at,
+        }
+      : null;
+  }
+  async saveReceipt(tx: AppTxExecutor, receipt: Receipt) {
+    await tx.execute(
+      sql`DELETE FROM intelligence_receipt_sources WHERE workspace_id=${receipt.workspaceId}::uuid AND actor_id=${receipt.actorId}::uuid AND operation=${receipt.operation} AND key=${receipt.key}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO intelligence_mutation_receipts(workspace_id,actor_id,operation,key,input_digest,state,result,expires_at) VALUES (${receipt.workspaceId}::uuid,${receipt.actorId}::uuid,${receipt.operation},${receipt.key},${receipt.digest},${receipt.state},${receipt.result ? JSON.stringify(receipt.result) : null}::jsonb,${receipt.expiresAt.toISOString()}) ON CONFLICT (workspace_id,actor_id,operation,key) DO UPDATE SET input_digest=EXCLUDED.input_digest,state=EXCLUDED.state,result=EXCLUDED.result,expires_at=EXCLUDED.expires_at WHERE intelligence_mutation_receipts.expires_at<=now()`,
+    );
+  }
+  async saveReceiptSources(
+    tx: AppTxExecutor,
+    key: ReceiptKey,
+    evidenceIds: string[],
+  ) {
+    for (const evidenceId of [...new Set(evidenceIds)])
+      await tx.execute(
+        sql`INSERT INTO intelligence_receipt_sources(workspace_id,actor_id,operation,key,evidence_id) VALUES (${key.workspaceId}::uuid,${key.actorId}::uuid,${key.operation},${key.key},${evidenceId}::uuid) ON CONFLICT DO NOTHING`,
+      );
+  }
+  async scrubEvidence(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    evidenceId: string,
+  ) {
+    await this.lockWorkspace(workspaceId, tx);
+    const [head] = await rows<{ id: string }>(
+      tx,
+      sql`SELECT id FROM intelligence_evidence WHERE workspace_id=${workspaceId}::uuid AND id=${evidenceId}::uuid FOR UPDATE`,
+    );
+    if (!head) throw new IntelligenceError("not_found");
+    await tx.execute(
+      sql`UPDATE intelligence_evidence_revisions SET excerpt=NULL,payload=NULL,reference_url=NULL,external_id=NULL,dedupe_digest=NULL WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid`,
+    );
+    await tx.execute(
+      sql`UPDATE intelligence_evidence SET redacted_at=COALESCE(redacted_at,now()),provider=NULL,provider_version=NULL,external_id=NULL,identity_digest=NULL,version=version+1 WHERE workspace_id=${workspaceId}::uuid AND id=${evidenceId}::uuid`,
+    );
+    await tx.execute(
+      sql`UPDATE intelligence_insights SET title='Redacted',body='',status='redacted',provider_metadata=NULL,version=version+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid AND id IN (SELECT insight_id FROM intelligence_insight_sources WHERE workspace_id=${workspaceId}::uuid AND evidence_id=${evidenceId}::uuid)`,
+    );
+    await tx.execute(
+      sql`UPDATE intelligence_mutation_receipts r SET input_digest=NULL,state='scrubbed',result=NULL FROM intelligence_receipt_sources s WHERE s.workspace_id=r.workspace_id AND s.actor_id=r.actor_id AND s.operation=r.operation AND s.key=r.key AND s.evidence_id=${evidenceId}::uuid AND r.workspace_id=${workspaceId}::uuid`,
+    );
+    const [state] = await rows<{ generation: number }>(
+      tx,
+      sql`UPDATE intelligence_workspace_state SET generation=generation+1,updated_at=now() WHERE workspace_id=${workspaceId}::uuid RETURNING generation`,
+    );
+    await tx.execute(
+      sql`INSERT INTO intelligence_invalidation_outbox(workspace_id,generation,event_type,evidence_id,destination) VALUES (${workspaceId}::uuid,${state.generation},'redacted',${evidenceId}::uuid,'planning')`,
+    );
+    await tx.execute(
+      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='source_redacted',finished_at=now() WHERE workspace_id=${workspaceId}::uuid AND state IN ('queued','running') AND input_refs @> ${JSON.stringify([{ id: evidenceId }])}::jsonb`,
+    );
+  }
+
+  async raw(tx: AppTxExecutor, query: SQL) {
+    return rows<Record<string, unknown>>(tx, query);
+  }
+}
+
+async function associateResearchReceiptSources(
+  tx: AppTxExecutor,
+  workspaceId: string,
+  jobId: string,
+  evidenceIds: string[],
+) {
+  for (const evidenceId of evidenceIds)
+    await tx.execute(
+      sql`INSERT INTO intelligence_receipt_sources(workspace_id,actor_id,operation,key,evidence_id) SELECT r.workspace_id,r.actor_id,r.operation,r.key,${evidenceId}::uuid FROM intelligence_mutation_receipts r WHERE r.workspace_id=${workspaceId}::uuid AND r.operation='research.create' AND r.state='committed' AND r.result->>'id'=${jobId} ON CONFLICT DO NOTHING`,
+    );
+}
+
+function timestampIso(value: Date | string | null) {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+export const intelligenceSql = { sql };

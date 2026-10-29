@@ -1,0 +1,75 @@
+{
+  "status": "accepted-bounded-Next-request-adapter-fix",
+  "sourceCommit": "def75cf4ffa55c3807898cacd2757d8ad283013f",
+  "sourceReview": {
+    "agent": "/root/independent_review_round12",
+    "decision": "SOURCE PASS"
+  },
+  "receiptReview": {
+    "agent": "/root/independent_review_round12",
+    "decision": "RECEIPT PASS"
+  },
+  "productionSha256": "2ace90862a2bed32761edc2eeeffe9da25a6db39e9bd050066000101022a70c1",
+  "regressionSha256": "9ddaf0a71b495eb296b5588a5d16090befc3aa8d490e63e3dd285ec75bbb134d",
+  "focusedRegressionPassed": 5,
+  "typegenExit": 0,
+  "typecheckExit": 0,
+  "proxyRegression": "native Request with Next-equivalent private-slot proxy, not imported NextRequest",
+  "actualNextEndpointEvidence": {
+    "sourceFixCommit": "def75cf4ffa55c3807898cacd2757d8ad283013f",
+    "applicationHarnessCommit": "c460be9e2238b22d80791c142594fa64ab4c2b70",
+    "databaseOid": "506874",
+    "simulatedClerk": true,
+    "status": "HOLD",
+    "results": [
+      {
+        "endpoint": "summary",
+        "status": 402,
+        "hasData": false,
+        "errorCode": "FORBIDDEN",
+        "requestId": "ce96cefb-c23a-44c4-9b09-d5f6eb2eb455",
+        "elapsedMs": 2811
+      },
+      {
+        "endpoint": "analytics",
+        "status": 402,
+        "hasData": false,
+        "errorCode": "FORBIDDEN",
+        "requestId": "583a4a93-c9f1-45be-b32f-bd7432fb3202",
+        "elapsedMs": 880
+      },
+      {
+        "endpoint": "conversions",
+        "status": 402,
+        "hasData": false,
+        "errorCode": "FORBIDDEN",
+        "requestId": "99333518-c4ae-4ee7-bf45-f535c2175fcc",
+        "elapsedMs": 545
+      },
+      {
+        "endpoint": "learnings",
+        "status": 402,
+        "hasData": false,
+        "errorCode": "FORBIDDEN",
+        "requestId": "befcd751-9f01-4f10-abca-be963aeb2f76",
+        "elapsedMs": 449
+      },
+      {
+        "endpoint": "decisions",
+        "status": 402,
+        "hasData": false,
+        "errorCode": "FORBIDDEN",
+        "requestId": "780f759b-06d5-4833-848b-440bcc881ffc",
+        "elapsedMs": 485
+      }
+    ]
+  },
+  "rawEndpointReceiptSha256": "43af0a9d306df4c8096e5e775dd6d2e868415c133f9ce2e35d8005f28b5dd42c",
+  "originalEndpointHoldPreserved": true,
+  "before": "five endpoints returned 500/private-slot exception",
+  "after": "five endpoints reach genuine entitlement policy and return 402 FORBIDDEN JSON envelopes",
+  "analyticsDataAcceptance": "BLOCKED by excluded Billing entitlement gate; no fabricated subscription/allocation",
+  "wholeDomainAccepted": false,
+  "billingAcceptance": false,
+  "liveAuthAcceptance": false
+}

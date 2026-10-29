@@ -1,0 +1,61 @@
+# Creative technical specification independent review
+
+Decision: accepted for implementation planning after the revision below. Implementation remains unauthorized until coordinator GO and finalized prerequisite contracts.
+
+## Fresh routing and evidence
+
+Fresh independent reviewer `sol_review`: assigned GPT-6.1 Sol, medium reasoning. Author: separate fresh GPT-6.1 Sol medium planner. This records assigned routing, not independent serving-backend inspection. This specification review followed acceptance of the rewritten PRD and reviewed the freshly reauthored specification; the earlier coordinator draft was not treated as approved.
+
+Source HEAD: `bc2f4426d7b55172766a30c00f1feadcfa938357`. Evidence: accepted PRD/review, program and domain brief, actual Studio/Composer/UploadArea/catalog source, `apps/web/AGENTS.md`, web package scripts, composition root, users schema and Drizzle configuration. Source inspection only; no runtime, browser, database, provider or migration execution is claimed.
+
+## Findings and disposition
+
+| Finding | Requested change | Independently rechecked disposition |
+|---|---|---|
+| P2-1: Mutable annotation caption/version could invalidate an exact caption revision already referenced by Publishing/Advertising. | Store immutable revisions or consumer snapshots, define workspace-safe exact lookup, and make PATCH preserve prior references. | Resolved. Planner added append-only `creative_annotation_revisions`, composite workspace/variant/revision constraints, CAS `creative_annotation_heads`, transactional full-snapshot PATCH and initial head creation, exact lookup without latest-head substitution, retention of referenced revisions, and consumer/regression requirements. Checked the changed specification directly after planner notification. |
+
+No remaining blocking specification findings identified. Acceptance does not assert these proposed contracts already exist.
+
+## Reviewed critical semantics
+
+- Crash/settlement: consumed quote and reserve task commit together; stable Billing/provider keys, unknown-outcome lookup, provider submit intent, fenced leases and durable reconciliation prevent blind redispatch. Verified output and capture task commit together; pending settlement withholds Ready; capture/release exclusivity remains a Billing gate.
+- Isolation and concurrency: composite workspace references, every-query workspace scope, current actor authorization, nested-reference checks, optimistic versions and dispatch revalidation are specified. External revocation validity and dependency-safe archival require race-safe cross-domain contracts, not preflight checks alone.
+- Media: exact inclusive binary limits, image/video context restrictions, byte/container/decode verification, immutable private objects, quota adjustment/reconciliation, deletion-confirmed cleanup, safe bounded provider fetching and current-authority access issuance are specified. Signed bearer-link TTL limitations are explicit.
+- Product integration: actual fixture/localStorage/preview-only selection and unfinished persona source gaps are acknowledged. Real selectors, immutable input snapshots, staged persona approvals, supported control validation, fresh pricing copy and durable reload/workspace behavior remain required work.
+
+## Enablement and verification gates
+
+Root must finalize Identity/migration contracts, Billing policy and atomic settlement guarantees, cross-domain version/revocation and retention protocols, provider/storage/probe/worker runtime, shared frontend ownership and isolated test infrastructure. Relevant capabilities remain unavailable until prerequisites exist. Implementation must prove DB constraints, route/nested-reference isolation, immutable annotation lookup after edits, crash and cancellation races, quota cleanup and actual UI persistence. Test doubles do not establish live generation/training acceptance. This review permits authoring the implementation plan only.
+
+## Targeted root-freeze addendum
+
+Same assigned independent GPT-6.1 Sol MEDIUM reviewer rechecked the subsequent coordinator-freeze amendment: accepted, no new blocking findings. Creative is sole job creator/scheduler/dispatcher; Billing reserves/settles and Planning delegates. The service-authenticated internal runner reads stored work only, rejects member credentials/caller-selected provider-workspace payloads, limits invocation to 20 tasks/30 seconds with call deadlines, and retains lease/idempotency recovery. No service-auth adapter means unavailable. Root's later conditional GO now permits private implementation and grants all `studio.tsx` plus only Brand `MediaUpload`; Planning owns `app.tsx` Composer/UploadArea. These later explicit instructions supersede earlier wait/ownership assumptions; real runtime/integration and unassigned-file gates remain. Source baseline provenance is not misrepresented as containing the later freeze. No runtime verification or implementation performed in this targeted check.
+
+## Targeted shared-contract alignment addendum
+
+Same assigned independent GPT-6.1 Sol MEDIUM reviewer independently fetched and checked root's remote integration target at `docs/slowlane/shared-contracts.md`, `MichaelF/slowlane-backend`, blob `d3b147d6bb8af1629c0f3beca75027b51b073622`. Spec/plan exact server/client import paths and named contracts match; see the plan-review addendum for enumeration. Accepted with no new blocking findings: atomic current-membership reads, workspace-first mutation/runner locks, supplied transactions, trusted scoped service purpose and persisted initiator rechecks, post-commit effects, and generation-bound stale-client rejection are explicit. Private-port implementation remains active; runtime exports remain unconfirmed. No implementation/runtime evidence claimed.
+## Targeted Brand pronunciation/demo addendum
+
+Same assigned independent GPT-6.1 Sol MEDIUM reviewer rechecked the root audio/demo amendment across PRD, specification and plan. Independently inspected baseline `brand.tsx` at `bc2f4426d7b55172766a30c00f1feadcfa938357`: pronunciation accepts `audio/*`; demo promises MP4/MOV, Max 100MB/30s. Accepted with no new blocking findings. Root explicitly sets inclusive binary limits: `pronunciation_audio` 10 MiB/60s; `demo_video` 100 MiB/30s; generic video stays 50 MiB. Interim working UI copy is not accepted as the target.
+
+Required consistency covers context/schema/service/S3/probe/capabilities and explicit supported audio container/codec allowlist, actual audio-only stream and positive measured duration. Brand attaches exact authorized immutable ready audio ID/version through Creative's server port in its supplied workspace transaction; foreign/stale/not-ready/wrong-context references cannot attach. Private playback and referenced-media retention remain required. Malformed/spoofed/unsupported/video-stream audio, exact/over size-duration boundaries and attachment isolation are explicit evidence gates. Brand pronunciation UI remains outside Creative's MediaUpload assignment. This targeted planning acceptance does not establish concrete adapter/probe correctness or runtime evidence; ongoing authorized implementation continues.
+## Mandatory direct-multipart protocol review
+
+Same independent reviewer, assigned GPT-6.1 Sol MEDIUM. Targeted protocol accepted after P2-MPU-1 correction; no remaining blocking protocol finding. This is document/protocol acceptance only, not acceptance of evolving implementation, deployed S3/CORS/presigner behavior, or other newly added Brand/training amendments.
+
+Inspected active `media-handlers.ts` and `media-service.ts`: legacy binary relay/guard paths remain in the evolving draft and are explicitly superseded, not accepted evidence. Independently checked official [Vercel payload limits](https://vercel.com/docs/functions/limitations), [AWS multipart limits](https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html), [UploadPart](https://docs.aws.amazon.com/AmazonS3/latest/API/API_UploadPart.html), [ListParts](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListParts.html), [Complete](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CompleteMultipartUpload.html), [Abort](https://docs.aws.amazon.com/AmazonS3/latest/API/API_AbortMultipartUpload.html), and [multipart overview](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html).
+
+The replacement preserves 100 MiB demos through direct browser-to-S3 8 MiB parts (13 maximum), with app control JSON capped at 16 KiB; nonfinal parts exceed S3's 5 MiB minimum. Intended opaque ETags/checksums are durable and frozen by CAS; independent ListParts validates geometry/content claims and server-only Complete uses that frozen manifest. Replayed UploadPart may overwrite a number, so completion cannot substitute newly observed ETags. HTTP200 embedded errors, uncertain Complete/late success, exact-key HEAD/version pinning and private probe remain explicit. Abort is not assumed to stop inflight parts: repeated Abort/ListParts and exact-version deletion confirmation precede one quota release.
+
+P2-MPU-1 (resolved after independent re-read): initial draft did not explicitly prevent empty multipart discovery racing a late Create from authorizing recreate/quota release. Revised spec step 1 and plan correction fence `init_unknown`, retain original attempt/deadline/quota, forbid recreate/release on one empty result, repeatedly discover/abort all late IDs, and require original-call resolution or an approved safe terminal policy. Regression explicitly covers timeout before UploadId, empty discovery, then late Create success. Local deadlines/fencing alone do not prove remote termination. Until terminal safety is established, remain pending/reserved.
+
+Concrete code review must still verify signed browser length/checksum enforcement, bounded signing responses, durable intent/recovery implementation, side-effect fencing, orphan cleanup and all listed replay/crash tests. Missing real configuration/evidence remains an integration blocker, without stopping authorized private implementation.
+## Targeted Brand association and single-base training review
+
+Same assigned independent GPT-6.1 Sol MEDIUM reviewer. Accepted spec/plan amendments with no new blocking planning findings. Independently fetched Brand request at commit `8603a44`, confirming blob `4917b0b34f7fd45e832ace68613a434f0cb60bfc`, and read the actual training-adapter archive-input contract. No implementation or provider execution performed.
+
+Brand alignment checked: all four `BrandReadyAssociationPort` methods use the supplied actual `AppTx`; workspace/profile locks precede deterministic asset locks held through caller commit; revocation/replacement conflicts on those rows. Authoritative ready/version/measured usage validation, input-order exact descriptor cardinality, configured integer limits 1–50, classification bypass rejection and exact-version private inspection/preview match the requested contract. Production exports/composition and concurrent revoke/commit evidence remain required; test adapters do not establish integration.
+
+Training acceptance is strictly conditional: one exact reviewed private base becomes a deterministic bounded one-entry ZIP, with no added dataset UI or invented images. A configured trainer must explicitly accept count 1 (`minImages<=1` plus applicable maximum/format policy); missing or incompatible policy disables training before quote/reserve. Explicit `persona_training` binds reviewed base/trainer/archive versions and its separate approval/job/settlement; it is not generic video. Bounded private artifact write/replay, provider fetch lifetime, immutable usable trained-version verification, reference-aware cleanup and unknown/late outcomes are required. No model, price, credential availability or output-quality claim is accepted by this review.
+
+Root's revoked-initiator reconciliation helper is explicitly unresolved. Ordinary denied membership cannot be bypassed; affected cleanup/settlement retains pending artifacts/reservations until scoped root authority exists. Prior multipart P2-MPU-1 remains resolved as recorded above. Separate implementation review must verify all these protocols and tests; ongoing authorized private work continues.

@@ -1,0 +1,59 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const auditHarness = vi.hoisted(() => ({ registrations: 0 }));
+
+vi.mock("@/lib/api/route", () => ({ guardMutation: vi.fn() }));
+vi.mock("@/lib/auth/actor", () => ({ requireActor: vi.fn() }));
+vi.mock("@/lib/auth/workspace", () => ({ withWorkspaceMutation: vi.fn() }));
+vi.mock("@/lib/audit", () => {
+  const registeredActions = new Set<string>();
+  return {
+    registerAuditActions(domain: string, definitions: Record<string, unknown>) {
+      auditHarness.registrations++;
+      for (const suffix of Object.keys(definitions))
+        registeredActions.add(`${domain}.${suffix}`);
+    },
+    async appendAudit(_tx: unknown, event: { action: string }) {
+      if (!registeredActions.has(event.action))
+        throw new Error("unknown_audit_action");
+    },
+  };
+});
+
+describe("Intelligence audit action registration", () => {
+  afterEach(() => {
+    vi.resetModules();
+    auditHarness.registrations = 0;
+  });
+
+  it("re-registers actions after a module reload resets Identity's local registry", async () => {
+    const globalState = globalThis as typeof globalThis & {
+      __intelligenceAuditActionsRegistered?: boolean;
+    };
+    const priorFlag = globalState.__intelligenceAuditActionsRegistered;
+    globalState.__intelligenceAuditActionsRegistered = true;
+    try {
+      vi.resetModules();
+      await import("./runtime");
+      expect(auditHarness.registrations).toBe(1);
+
+      vi.resetModules();
+      const { getIntelligenceRuntime } = await import("./runtime");
+      expect(auditHarness.registrations).toBe(2);
+      const runtime = getIntelligenceRuntime();
+      if (!runtime) throw new Error("runtime_unavailable");
+      await runtime.appendAudit({} as never, {
+        workspaceId: "10000000-0000-4000-8000-000000000001",
+        actorUserId: "10000000-0000-4000-8000-000000000002",
+        action: "competitor.created",
+        targetType: "competitor",
+        targetId: "10000000-0000-4000-8000-000000000003",
+        outcome: "created",
+      });
+    } finally {
+      if (priorFlag === undefined)
+        delete globalState.__intelligenceAuditActionsRegistered;
+      else globalState.__intelligenceAuditActionsRegistered = priorFlag;
+    }
+  });
+});

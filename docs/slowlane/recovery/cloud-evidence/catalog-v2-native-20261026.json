@@ -1,0 +1,95 @@
+{
+  "format": "slowlane.catalog-v2-native-fixture-receipt.v1",
+  "runId": "v2fixture-20261026-175926-root5",
+  "fixtureSourceCommit": "714096ce604cead515df68f392733a3efe33282c",
+  "collectorCommit": "4a6c5f6d690f967f17295c635b9b20a250b76150",
+  "startedAt": "2026-10-26T17:59:27.798Z",
+  "completedAt": "2026-10-26T17:59:31.332Z",
+  "driver": "postgres@3.4.9",
+  "node": "v24.22.1",
+  "pnpm": "pnpm@12.14.0",
+  "phases": {
+    "executed": [
+      "preflight",
+      "connect",
+      "setup",
+      "controls",
+      "complete",
+      "cleanup"
+    ],
+    "final": "cleanup"
+  },
+  "budgets": {
+    "connectMs": 10000,
+    "lockMs": 3000,
+    "statementMs": 15000,
+    "setupMs": 90000,
+    "controlMs": 90000,
+    "invocationMs": 240000,
+    "cleanupMs": 20000
+  },
+  "artifactFailures": [],
+  "captureSha256": {
+    "postCanonicalSetup": "24c17501f7987bce8788d693fd833ba07926f9697cadf3332d57cf24b4414f66",
+    "canonicalBaseline": "24c17501f7987bce8788d693fd833ba07926f9697cadf3332d57cf24b4414f66",
+    "controls": "297304d0cc7b2d4babf4d9bbc71beffcc355f1160d657a80065afacfa2776f25",
+    "alteredRoutineAttributes": "b1126b8e9cbab1fddc0a11b2e84e2a82f29cbfedb0e3b8b172033783dff7b010",
+    "alteredTriggerMode": "ed568ff36706f0eee3f0fe229c023b18ab571afb1f0dcbd4b0643cdf45e8cb8e",
+    "alteredTriggerTargetWhenColumns": "0766affb73fbef066c4a4e861e8dbcb7622845beb3a34f9c7090e2453f14639e",
+    "restoredBaseline": "24c17501f7987bce8788d693fd833ba07926f9697cadf3332d57cf24b4414f66"
+  },
+  "controlAssertions": [
+    "qualified same-name overload identities",
+    "raw body and execution-property controls",
+    "qualified trigger target, event, enabled mode, and WHEN",
+    "qualified extension membership versus user lookalike"
+  ],
+  "controlAssertionsArePureHelperChecks": true,
+  "nativeAssertions": [
+    "actual pg_depend extension membership equals independent PostgreSQL query",
+    "pgcrypto and plpgsql identities, versions and schemas match root attestation",
+    "all captured extension pg_proc members resolve into captured routines",
+    "real pgcrypto digest(bytea,text) membership matches independent routine identity",
+    "raw tgqual exactly matches an independent catalog query; names and WHEN references are validated in pg_get_triggerdef",
+    "ordered column-scoped UPDATE trigger metadata matches actual catalog rows",
+    "raw routine body replacement, execution attributes and default argument overloads are captured",
+    "quoted schema and routine names with overload argument order and modes are captured",
+    "user digest lookalike remains outside real extension membership",
+    "ALTER FUNCTION changes to security, volatility, strictness and search_path are observed",
+    "trigger enabled mode mutation is observed",
+    "replacement target, independently verified raw tgqual, deparsed OLD/NEW references and changed UPDATE OF column are observed"
+  ],
+  "derivedAssertions": [
+    "missing pgcrypto routine membership:rejected",
+    "omitted extension membership section:rejected",
+    "wrong extension member schema:rejected",
+    "wrong extension version:rejected",
+    "unresolved dependency class and object handle:rejected",
+    "duplicate extension membership handle:rejected",
+    "wrong trigger routine join:rejected",
+    "contradictory trigger event flags:rejected",
+    "missing routine definition:rejected"
+  ],
+  "setupCompleted": true,
+  "cleanupStatus": "rollback-and-restoration-confirmed",
+  "terminal": false,
+  "nativeFixtureOnly": true,
+  "noAdmission": true,
+  "noGeneration": true,
+  "noRegisteredExecution": true,
+  "noAdoption": true,
+  "outcome": "PASS",
+  "database": {
+    "host": "127.0.0.1",
+    "port": 55432,
+    "database": "slowlane_metadata_catalog_v2_native_20261026",
+    "expectedOid": "337779",
+    "role": "slowlane_test",
+    "serverVersionNum": 180006,
+    "pgcryptoVersion": "1.4",
+    "plpgsqlVersion": "1.0"
+  },
+  "rawReceiptSha256": "92eaaedacece136a1f351685f0182803bb951044627afd46773801cb5072bfee",
+  "independentReceiptReview": "PASS: metadata_runtime_prefix_review, GPT-6.1 Sol medium",
+  "scope": "Full-prefix12 collector fixture/controls only. Empty/prefix references, installer infrastructure, admissibility, generation and adoption remain HOLD."
+}

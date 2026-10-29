@@ -1,0 +1,286 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { StrictMode, useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useWorkspaceApi } from "./api-fetch";
+
+const workspaceContext = vi.hoisted(() => ({ current: vi.fn() }));
+
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => workspaceContext.current(),
+}));
+
+type WorkspaceContext = {
+  actor: { id: string } | null;
+  generation: number;
+  selectedWorkspace: { id: string } | null;
+  status: "loading" | "ready" | "signed_out" | "error";
+  current: () => WorkspaceContext;
+  clear: ReturnType<typeof vi.fn>;
+  refresh: ReturnType<typeof vi.fn>;
+};
+
+type PendingFetch = {
+  signal: AbortSignal | null;
+  resolve(response: Response): void;
+  reject(error: unknown): void;
+};
+
+type Request = ReturnType<typeof useWorkspaceApi>["request"];
+
+let activeWorkspace: WorkspaceContext;
+
+function makeWorkspace(
+  overrides: Partial<WorkspaceContext> = {},
+): WorkspaceContext {
+  return {
+    actor: { id: "actor-a" },
+    generation: 1,
+    selectedWorkspace: { id: "workspace-a" },
+    status: "ready",
+    current: () => activeWorkspace,
+    clear: vi.fn(),
+    refresh: vi.fn(),
+    ...overrides,
+  };
+}
+
+function jsonResponse(data: unknown, status = 200) {
+  const body =
+    status >= 400
+      ? {
+          error: {
+            code: status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN",
+            message: "Request failed.",
+          },
+        }
+      : { data };
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function mockFetch({ respectAbort = true } = {}) {
+  const pending: PendingFetch[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          const signal = init?.signal ?? null;
+          let settled = false;
+          const finish = (callback: () => void) => {
+            if (settled) return;
+            settled = true;
+            callback();
+          };
+          pending.push({
+            signal,
+            resolve: (response) => finish(() => resolve(response)),
+            reject: (error) => finish(() => reject(error)),
+          });
+          if (respectAbort && signal) {
+            const abort = () =>
+              finish(() =>
+                reject(
+                  signal.reason ?? new DOMException("Aborted", "AbortError"),
+                ),
+              );
+            if (signal.aborted) abort();
+            else signal.addEventListener("abort", abort, { once: true });
+          }
+        }),
+    ),
+  );
+  return pending;
+}
+
+function Child({
+  request,
+  onResult,
+  onError,
+  init,
+}: {
+  request: Request;
+  onResult: (value: unknown) => void;
+  onError: (error: unknown) => void;
+  init?: RequestInit;
+}) {
+  useEffect(() => {
+    void request("/api/workspaces/:workspaceId/items", init).then(
+      onResult,
+      onError,
+    );
+  }, [init, onError, onResult, request]);
+  return null;
+}
+
+function Parent(props: {
+  onResult: (value: unknown) => void;
+  onError: (error: unknown) => void;
+  init?: RequestInit;
+}) {
+  const { request } = useWorkspaceApi();
+  return <Child {...props} request={request} />;
+}
+
+beforeEach(() => {
+  activeWorkspace = makeWorkspace();
+  workspaceContext.current.mockImplementation(() => activeWorkspace);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("workspace API request lifecycle", () => {
+  it("keeps a child passive-effect request alive on the parent's initial mount", async () => {
+    const pending = mockFetch();
+    const onResult = vi.fn();
+    const onError = vi.fn();
+
+    render(<Parent onResult={onResult} onError={onError} />);
+
+    expect(pending).toHaveLength(1);
+    expect(pending[0].signal?.aborted).toBe(false);
+    await act(async () => pending[0].resolve(jsonResponse("initial result")));
+    await waitFor(() =>
+      expect(onResult).toHaveBeenCalledWith("initial result"),
+    );
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["actor", { actor: { id: "actor-b" } }],
+    ["workspace", { selectedWorkspace: { id: "workspace-b" } }],
+    ["generation", { generation: 2 }],
+  ] as const)(
+    "aborts old requests and preserves new requests after the %s changes",
+    async (_label, change) => {
+      const pending = mockFetch();
+      const onResult = vi.fn();
+      const onError = vi.fn();
+      const view = render(<Parent onResult={onResult} onError={onError} />);
+      expect(pending).toHaveLength(1);
+      const oldSignal = pending[0].signal;
+
+      activeWorkspace = makeWorkspace(change);
+      view.rerender(<Parent onResult={onResult} onError={onError} />);
+
+      await waitFor(() => expect(pending).toHaveLength(2));
+      expect(oldSignal?.aborted).toBe(true);
+      expect(pending[1].signal?.aborted).toBe(false);
+      await act(async () => pending[1].resolve(jsonResponse("new result")));
+      await waitFor(() => expect(onResult).toHaveBeenCalledWith("new result"));
+    },
+  );
+
+  it("aborts old requests when readiness changes and does not start a replacement request", async () => {
+    const pending = mockFetch();
+    const onError = vi.fn();
+    const view = render(<Parent onResult={vi.fn()} onError={onError} />);
+    const oldSignal = pending[0].signal;
+
+    activeWorkspace = makeWorkspace({ status: "loading", generation: 2 });
+    view.rerender(<Parent onResult={vi.fn()} onError={onError} />);
+
+    expect(oldSignal?.aborted).toBe(true);
+    await waitFor(() =>
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({ code: "UNAUTHENTICATED" }),
+      ),
+    );
+    expect(pending).toHaveLength(1);
+  });
+
+  it.each([200, 401, 403])(
+    "does not expose or apply an old HTTP %i result to a new identity",
+    async (status) => {
+      const pending = mockFetch({ respectAbort: false });
+      const onResult = vi.fn();
+      const onError = vi.fn();
+      const oldIdentity = activeWorkspace;
+      const view = render(<Parent onResult={onResult} onError={onError} />);
+      expect(pending).toHaveLength(1);
+
+      activeWorkspace = makeWorkspace({
+        actor: { id: "actor-b" },
+        generation: 2,
+        selectedWorkspace: { id: "workspace-b" },
+      });
+      view.rerender(<Parent onResult={onResult} onError={onError} />);
+      await waitFor(() => expect(pending).toHaveLength(2));
+
+      await act(async () => pending[0].resolve(jsonResponse(null, status)));
+      await waitFor(() =>
+        expect(onError).toHaveBeenCalledWith(
+          expect.objectContaining({ name: "AbortError" }),
+        ),
+      );
+      expect(activeWorkspace.clear).not.toHaveBeenCalled();
+      expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+      expect(oldIdentity.clear).not.toHaveBeenCalled();
+      expect(oldIdentity.refresh).not.toHaveBeenCalled();
+      await act(async () =>
+        pending[1].resolve(jsonResponse("new identity result")),
+      );
+      await waitFor(() =>
+        expect(onResult).toHaveBeenCalledWith("new identity result"),
+      );
+    },
+  );
+
+  it("aborts active requests on unmount", () => {
+    const pending = mockFetch();
+    const view = render(<Parent onResult={vi.fn()} onError={vi.fn()} />);
+
+    view.unmount();
+
+    expect(pending[0].signal?.aborted).toBe(true);
+  });
+
+  it("forwards an external AbortSignal", async () => {
+    const pending = mockFetch();
+    const controller = new AbortController();
+    const onError = vi.fn();
+    render(
+      <Parent
+        onResult={vi.fn()}
+        onError={onError}
+        init={{ signal: controller.signal }}
+      />,
+    );
+
+    expect(pending[0].signal?.aborted).toBe(false);
+    controller.abort(new DOMException("Caller cancelled", "AbortError"));
+
+    expect(pending[0].signal?.aborted).toBe(true);
+    await waitFor(() =>
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "AbortError",
+          message: "Caller cancelled",
+        }),
+      ),
+    );
+  });
+
+  it("keeps the Strict Mode replay request alive and lets it complete", async () => {
+    const pending = mockFetch();
+    const onResult = vi.fn();
+    render(
+      <StrictMode>
+        <Parent onResult={onResult} onError={vi.fn()} />
+      </StrictMode>,
+    );
+
+    expect(pending).toHaveLength(2);
+    expect(pending[0].signal?.aborted).toBe(true);
+    expect(pending[1].signal?.aborted).toBe(false);
+    await act(async () => pending[1].resolve(jsonResponse("strict result")));
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith("strict result"));
+  });
+});
