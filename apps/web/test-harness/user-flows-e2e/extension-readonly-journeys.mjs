@@ -114,12 +114,15 @@ function loadGrant() {
 }
 function record(name, evidence = {}) { cases.push({ name, status: "pass", ...evidence }); }
 
-async function request(context, method, route, workspaceId) {
+async function request(context, method, route, workspaceId, body) {
   bounded();
   const url = fixedUrl(route);
   if (workspaceId) url.searchParams.set("workspaceId", workspaceId);
+  const headers = { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin", Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await context.request.fetch(url.toString(), {
-    method, headers: { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin", Accept: "application/json" },
+    method, headers,
+    ...(body === undefined ? {} : { data: body }),
     timeout: REQUEST_MS, maxRedirects: 0, failOnStatusCode: false,
   });
   bounded();
@@ -210,7 +213,7 @@ async function run() {
   await outsiderContext.addCookies([{ name: "sl_user_flows_subject", value: "outsider", url: ORIGIN, sameSite: "Lax" }]);
 
   // Initialize permitted identity bootstrap before the read-only baselines.
-  const init = await request(ownerContext, "POST", "/api/identity/bootstrap");
+  const init = await request(ownerContext, "POST", "/api/identity/bootstrap", undefined, {});
   check(init.status === 200, "Owner identity initialization failed.");
   const me = await request(ownerContext, "GET", "/api/identity/me");
   check(me.status === 200 && me.data?.actor?.id === ACTOR_ID && me.data?.selectedWorkspaceId === MAIN_WORKSPACE_ID, "Running app identity does not match the reviewed owner and primary workspace.");
