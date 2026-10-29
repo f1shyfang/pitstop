@@ -50,6 +50,7 @@ const bootstrapStatuses = [];
 const nativeNegativeProofs = [];
 const requestFailureEvidence = [];
 const mutationKeys = new Set();
+const nativePermits = [];
 
 function fail(code, message) { const error = new Error(message); error.code = code; throw error; }
 function sha256(value) { return createHash("sha256").update(value).digest("hex"); }
@@ -74,17 +75,17 @@ function validateAuthority() {
   const raw = fs.readFileSync(grantPath, "utf8");
   let parsed;
   try { parsed = JSON.parse(raw); } catch { fail("AUTHORITY", "The private grant is invalid JSON."); }
-  const required = ["schema", "fixtureCommit", "fixtureSha256", "applicationHarnessCommit", "productionCommit", "outputDir", "expiresAt", "expectedCompetitorSnapshotPath", "expectedCompetitorSnapshotSha256", "newCompetitorName", "newCompetitorWebsite"];
+  const required = ["schema", "fixtureCommit", "fixtureSha256", "applicationHarnessCommit", "productionCommit", "outputDir", "expiresAt", "expectedCompetitorSnapshotPath", "expectedCompetitorSnapshotSha256", "ownerActorId", "outsiderActorId", "newCompetitorName", "newCompetitorWebsite", "editedName"];
   if (!parsed || Object.keys(parsed).sort().join("\0") !== required.sort().join("\0")) fail("AUTHORITY", "The grant has an unexpected contract shape.");
   const { outputDir, fixtureCommit, fixtureSha256, applicationHarnessCommit, productionCommit, expiresAt } = parsed;
-  if (parsed.schema !== "slowlane-competitor-lifecycle-authority/v1" || !path.isAbsolute(outputDir) || !/^[a-f0-9]{40}$/i.test(fixtureCommit ?? "") || !/^[a-f0-9]{64}$/i.test(fixtureSha256 ?? "") || !/^[a-f0-9]{40}$/i.test(applicationHarnessCommit ?? "") || !/^[a-f0-9]{40}$/i.test(productionCommit ?? "") || !path.isAbsolute(parsed.expectedCompetitorSnapshotPath) || !/^[a-f0-9]{64}$/i.test(parsed.expectedCompetitorSnapshotSha256 ?? "") || typeof parsed.newCompetitorName !== "string" || !parsed.newCompetitorName.trim() || parsed.newCompetitorName.length > 160 || typeof parsed.newCompetitorWebsite !== "string" || !/^https:\/\/[a-z0-9.-]+\.invalid\/?$/i.test(parsed.newCompetitorWebsite) || !Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now() || Date.parse(expiresAt) > Date.now() + 60 * 60_000) fail("AUTHORITY", "The grant fields, pins, or lifetime are invalid.");
+  if (parsed.schema !== "slowlane-competitor-lifecycle-authority/v1" || !path.isAbsolute(outputDir) || !/^[a-f0-9]{40}$/i.test(fixtureCommit ?? "") || !/^[a-f0-9]{64}$/i.test(fixtureSha256 ?? "") || !/^[a-f0-9]{40}$/i.test(applicationHarnessCommit ?? "") || !/^[a-f0-9]{40}$/i.test(productionCommit ?? "") || !path.isAbsolute(parsed.expectedCompetitorSnapshotPath) || !/^[a-f0-9]{64}$/i.test(parsed.expectedCompetitorSnapshotSha256 ?? "") || !/^[0-9a-f-]{36}$/i.test(parsed.ownerActorId ?? "") || !/^[0-9a-f-]{36}$/i.test(parsed.outsiderActorId ?? "") || parsed.ownerActorId === parsed.outsiderActorId || typeof parsed.newCompetitorName !== "string" || !parsed.newCompetitorName.trim() || parsed.newCompetitorName.length > 160 || typeof parsed.editedName !== "string" || !parsed.editedName.trim() || parsed.editedName.length > 160 || parsed.editedName === parsed.newCompetitorName || typeof parsed.newCompetitorWebsite !== "string" || !/^https:\/\/[a-z0-9.-]+\.invalid\/?$/i.test(parsed.newCompetitorWebsite) || !Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now() || Date.parse(expiresAt) > Date.now() + 60 * 60_000) fail("AUTHORITY", "The grant fields, pins, or lifetime are invalid.");
   privateDirectory(outputDir);
   const snapshotInfo = fs.lstatSync(parsed.expectedCompetitorSnapshotPath);
   if (!snapshotInfo.isFile() || snapshotInfo.isSymbolicLink() || snapshotInfo.uid !== process.getuid() || (snapshotInfo.mode & 0o777) !== 0o600) fail("SNAPSHOT", "The expected competitor snapshot must be a user-owned mode-0600 file.");
   const snapshotRaw = fs.readFileSync(parsed.expectedCompetitorSnapshotPath, "utf8");
   if (sha256(snapshotRaw) !== parsed.expectedCompetitorSnapshotSha256) fail("SNAPSHOT", "The expected competitor snapshot hash differs from the grant.");
   try { expectedSnapshot = JSON.parse(snapshotRaw); } catch { fail("SNAPSHOT", "The expected competitor snapshot is invalid JSON."); }
-  if (!Array.isArray(expectedSnapshot?.items) || expectedSnapshot.items.some((row) => !/^[0-9a-f-]{36}$/i.test(row?.id ?? "") || typeof row.name !== "string" || !(row.website === null || typeof row.website === "string") || typeof row.description !== "string" || !(row.metaPageId === null || typeof row.metaPageId === "string") || !Number.isSafeInteger(row.version)) || new Set(expectedSnapshot.items.map((row) => row.id)).size !== expectedSnapshot.items.length || expectedSnapshot.items.some((row) => row.name === parsed.newCompetitorName || row.website === parsed.newCompetitorWebsite)) fail("SNAPSHOT", "The expected active competitor snapshot or unique append values are invalid.");
+  if (!Array.isArray(expectedSnapshot?.items) || expectedSnapshot.items.some((row) => !/^[0-9a-f-]{36}$/i.test(row?.id ?? "") || typeof row.name !== "string" || !(row.website === null || typeof row.website === "string") || typeof row.description !== "string" || !(row.metaPageId === null || typeof row.metaPageId === "string") || !Number.isSafeInteger(row.version)) || new Set(expectedSnapshot.items.map((row) => row.id)).size !== expectedSnapshot.items.length || expectedSnapshot.items.some((row) => row.name === parsed.newCompetitorName || row.name === parsed.editedName || row.website === parsed.newCompetitorWebsite)) fail("SNAPSHOT", "The expected active competitor snapshot or unique append values are invalid.");
   if (sourceGit(FIXTURE_REPOSITORY, ["rev-parse", "HEAD"]) !== fixtureCommit || sourceGit(FIXTURE_REPOSITORY, ["status", "--porcelain", "--untracked-files=all"]) !== "" || sha256(fs.readFileSync(SCRIPT)) !== fixtureSha256) fail("FIXTURE_SOURCE", "Fixture source differs from its pinned clean commit.");
   if (sourceGit(APP_HARNESS_REPOSITORY, ["rev-parse", "HEAD"]) !== applicationHarnessCommit || sourceGit(APP_REPOSITORY, ["rev-parse", "HEAD"]) !== productionCommit) fail("APP_SOURCE", "Running app or harness source differs from its pinned commit.");
   const consumed = path.join(outputDir, `.competitor-lifecycle-grant-${sha256(raw)}.consumed`);
@@ -94,15 +95,32 @@ function validateAuthority() {
 function assertUrl(value) { const url = new URL(value, ORIGIN); if (url.origin !== ORIGIN || !url.pathname.startsWith("/api/") || url.username || url.password) fail("ORIGIN", "A request escaped the fixed loopback API origin."); return url; }
 async function native(contextValue, method, route, body, key) {
   const url = assertUrl(route);
-  if (!["GET", "PATCH"].includes(method) && method !== "POST" && method !== "DELETE") fail("NATIVE_METHOD", "Unexpected native method.");
+  let permit = null;
+  if (method === "GET") {
+    if (body !== undefined || key !== undefined) fail("NATIVE_METHOD", "Native reads must be bodyless GET requests.");
+  } else {
+    permit = nativePermits.find((candidate) => candidate.context === contextValue && candidate.method === method && candidate.path === url.pathname && candidate.query === url.search && candidate.phase === phase && JSON.stringify(candidate.body) === JSON.stringify(body) && candidate.key === key);
+    if (method !== "PATCH" || url.search !== "" || !permit || permit.attempts !== 0 || !key || mutationKeys.has(key)) {
+      holdLatched = Boolean(permit?.attempts || nativePermits.some((candidate) => candidate.context === contextValue && candidate.method === method && candidate.path === url.pathname));
+      fail("NATIVE_WRITE_FENCE", "Native writes are limited to the two exact registered denial probes.");
+    }
+    permit.attempts++;
+    mutationKeys.add(key);
+  }
   const timeout = boundedTimeout(); const correlation = `n${++requestIndex}`; const requestEpoch = epoch; const requestPhase = phase; const startedMs = performance.now() - monotonicStart;
   let response;
   try { response = await contextValue.request.fetch(url.toString(), { method, headers: { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin", Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(key ? { "Idempotency-Key": key } : {}) }, ...(body === undefined ? {} : { data: body }), timeout, maxRedirects: 0, failOnStatusCode: false }); }
-  catch (error) { nativeFailures.push({ source: "native", correlation, requestSequence: requestIndex, epoch: requestEpoch, phase: requestPhase, startedMs, method, path: url.pathname, query: url.search, error: safeText(error?.message) }); throw error; }
+  catch (error) { if (permit) holdLatched = true; nativeFailures.push({ source: "native", correlation, requestSequence: requestIndex, epoch: requestEpoch, phase: requestPhase, startedMs, method, path: url.pathname, query: url.search, error: safeText(error?.message) }); throw error; }
   let envelope; let parseError = null; try { envelope = await response.json(); } catch (error) { parseError = safeText(error?.message); }
   const record = { source: "native", correlation, requestSequence: requestIndex, epoch: requestEpoch, phase: requestPhase, startedMs, method, path: url.pathname, query: url.search, status: response.status(), finished: parseError, finishedMs: performance.now() - monotonicStart, code: envelope?.error?.code ?? null };
   apiResponses.push(record);
+  if (permit && (parseError !== null || response.status() !== permit.expectedStatus || record.code !== permit.expectedCode)) holdLatched = true;
   return { status: response.status(), data: envelope?.data, code: envelope?.error?.code, record };
+}
+function permitNativePatch(contextValue, route, body, requestPhase, expectedStatus, expectedCode) {
+  const key = newKey();
+  nativePermits.push({ context: contextValue, method: "PATCH", path: route, query: "", body, phase: requestPhase, key, expectedStatus, expectedCode, attempts: 0 });
+  return key;
 }
 function record(name, evidence = {}) { cases.push({ name, status: "pass", ...evidence }); }
 function dto(value) { return { id: value.id, name: value.name, website: value.website, description: value.description, metaPageId: value.metaPageId, version: value.version }; }
@@ -188,7 +206,7 @@ async function run() {
   await context.addCookies([{ name: "sl_user_flows_subject", value: "owner", url: ORIGIN, sameSite: "Lax" }]);
   const me = await native(context, "GET", "/api/identity/me");
   const workspaces = await native(context, "GET", "/api/identity/workspaces?limit=100");
-  check(me.status === 200 && workspaces.status === 200 && me.data?.actor?.id && workspaces.data?.items?.some((w) => w.id === WORKSPACE_ID && w.role === "owner"), "IDENTITY", "Owner identity/workspace verification failed.");
+  check(me.status === 200 && workspaces.status === 200 && me.data?.actor?.id === grant.ownerActorId && me.data?.selectedWorkspaceId === WORKSPACE_ID && workspaces.data?.items?.some((w) => w.id === WORKSPACE_ID && w.role === "owner"), "IDENTITY", "Owner identity/workspace verification failed.");
   const ownerActorId = me.data.actor.id;
   endpoint = `/api/intelligence/workspaces/${WORKSPACE_ID}/competitors`;
   const baselineResponse = await native(context, "GET", endpoint);
@@ -199,10 +217,10 @@ async function run() {
   check(!originals.some((r) => r.name === name || r.website === normalizedWebsite || r.website === rawWebsite), "UNIQUE", "Granted competitor values already exist.");
   record("verified owner and exact original active set", { ownerActorId, workspaceId: WORKSPACE_ID, originalCount: originals.length });
 
-  const outsiderContext = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
+  outsiderContext = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
   await outsiderContext.addCookies([{ name: "sl_user_flows_subject", value: "outsider", url: ORIGIN, sameSite: "Lax" }]);
   const outsiderMe = await native(outsiderContext, "GET", "/api/identity/me");
-  check(outsiderMe.status === 200 && outsiderMe.data?.actor?.id && outsiderMe.data.actor.id !== ownerActorId, "OUTSIDER_IDENTITY", "Actual outsider identity could not be verified.");
+  check(outsiderMe.status === 200 && outsiderMe.data?.actor?.id === grant.outsiderActorId && outsiderMe.data.actor.id !== ownerActorId, "OUTSIDER_IDENTITY", "Actual outsider identity could not be verified.");
   const outsiderActorId = outsiderMe.data.actor.id;
   const page = await context.newPage();
   const uiOps = [
@@ -229,9 +247,14 @@ async function run() {
   uiOps[0].body = createBody;
   epoch = 2; phase = "competitor-create";
   const createSettled = waitWrite(page, "POST", endpoint);
-  await addDialog.getByRole("button", { name: "Add competitor" }).click({ timeout: boundedTimeout() });
-  const createResult = await createSettled; if (createResult.error) { holdLatched = uiOps[0].attempts > 0; fail("CREATE_UNCERTAIN", "UI create request did not settle."); }
-  check(createResult.response.status() === 201, "CREATE", "UI competitor create did not return 201.");
+  const createListRead = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === endpoint, { timeout: boundedTimeout() }).then(async (r) => ({ r, body: await r.json() })).catch((error) => ({ error }));
+  let createResult;
+  try {
+    await addDialog.getByRole("button", { name: "Add competitor" }).click({ timeout: boundedTimeout() });
+    createResult = await createSettled;
+  } catch (error) { if (uiOps[0].attempts > 0) holdLatched = true; throw error; }
+  if (createResult.error) { holdLatched = uiOps[0].attempts > 0; fail("CREATE_UNCERTAIN", "UI create request did not settle."); }
+  if (createResult.response.status() !== 201) { holdLatched = true; fail("CREATE", "UI competitor create did not return 201."); }
   const created = createResult.envelope?.data;
   check(created?.id && created.version === 1 && created.name === name && created.website === normalizedWebsite && created.description === "" && created.metaPageId === null, "CREATE_DTO", "Create response did not match the expected v1 competitor.");
   check(uiOps[0].attempts === 1 && writes.filter((x) => x.operation.name === "create").length === 1, "WRITE_CAP", "Expected exactly one UI create attempt.");
@@ -240,20 +263,20 @@ async function run() {
   check(created.id && !originals.some((r) => r.id === created.id), "CREATE_ID", "Created competitor ID was not unique.");
   record("UI create appends one v1 competitor and preserves originals", { competitorId: created.id, website: created.website, version: created.version });
 
-  await dialog.getByRole("button", { name: "Close" }).click({ timeout: boundedTimeout() });
   epoch = 3; phase = "competitor-edit";
-  const editPath = `${endpoint}/${created.id}`; uiOps[1].path = editPath; uiOps[1].body = { name: grant.newCompetitorName + " Edited", website: normalizedWebsite, metaPageId: null, expectedVersion: 1 };
-  const reopenRead = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === endpoint, { timeout: boundedTimeout() }).then(async (r) => ({ r, body: await r.json() })).catch((error) => ({ error }));
-  await page.getByRole("button", { name: "Your competitors" }).click({ timeout: boundedTimeout() });
-  dialog = page.getByRole("dialog", { name: "Your competitors" }); await dialog.waitFor({ state: "visible", timeout: boundedTimeout() });
-  const reopened = await reopenRead; if (reopened.error) fail("BROWSER_READ", "Competitor drawer reopen read failed."); assertRows(reopened.body?.data, current, "edit reopen readback"); await uiRows(dialog, current, "edit reopen drawer");
-  await dialog.getByRole("button", { name: name }).click({ timeout: boundedTimeout() });
+  await addDialog.waitFor({ state: "hidden", timeout: boundedTimeout() });
+  const createdList = await createListRead; if (createdList.error) fail("BROWSER_READ", "Post-create collection reload failed.");
+  check(createdList.r.status() === 200, "BROWSER_READ", "Post-create collection reload was not successful."); assertRows(createdList.body?.data, current, "post-create collection GET"); await uiRows(dialog, current, "post-create competitor drawer");
+  const editPath = `${endpoint}/${created.id}`; uiOps[1].path = editPath; uiOps[1].body = { name: grant.editedName, website: normalizedWebsite, metaPageId: null, expectedVersion: 1 };
+  await dialog.locator("button.competitor-row").filter({ hasText: name }).click({ timeout: boundedTimeout() });
   const editDialog = page.getByRole("dialog", { name: "Competitor" }); await editDialog.waitFor({ state: "visible", timeout: boundedTimeout() });
   await editDialog.getByLabel("Name").fill(uiOps[1].body.name, { timeout: boundedTimeout() });
   const editSettled = waitWrite(page, "PATCH", editPath);
-  await editDialog.getByRole("button", { name: "Save" }).click({ timeout: boundedTimeout() });
-  const editResult = await editSettled; if (editResult.error) { holdLatched = uiOps[1].attempts > 0; fail("EDIT_UNCERTAIN", "UI edit request did not settle."); }
-  check(editResult.response.status() === 200, "EDIT", "UI competitor edit did not return 200.");
+  let editResult;
+  try { await editDialog.getByRole("button", { name: "Save" }).click({ timeout: boundedTimeout() }); editResult = await editSettled; }
+  catch (error) { if (uiOps[1].attempts > 0) holdLatched = true; throw error; }
+  if (editResult.error) { holdLatched = uiOps[1].attempts > 0; fail("EDIT_UNCERTAIN", "UI edit request did not settle."); }
+  if (editResult.response.status() !== 200) { holdLatched = true; fail("EDIT", "UI competitor edit did not return 200."); }
   const edited = editResult.envelope?.data;
   check(edited?.id === created.id && edited.version === 2 && edited.name === uiOps[1].body.name && edited.website === normalizedWebsite && edited.description === "" && edited.metaPageId === null, "EDIT_DTO", "Edit response did not match expected v2 competitor.");
   check(uiOps[1].attempts === 1, "WRITE_CAP", "Expected exactly one UI edit attempt.");
@@ -261,14 +284,16 @@ async function run() {
   record("UI edit updates only the appended competitor to v2", { competitorId: edited.id, version: edited.version });
 
   epoch = 3; phase = "competitor-stale-denial";
-  const stale = await native(context, "PATCH", editPath, { name: `${name.slice(0, 145)} Stale`, expectedVersion: 1 }, newKey());
+  const staleBody = { name: `${name.slice(0, 145)} Stale`, expectedVersion: 1 };
+  const stale = await native(context, "PATCH", editPath, staleBody, permitNativePatch(context, editPath, staleBody, phase, 409, "CONFLICT"));
   check(stale.status === 409 && stale.code === "CONFLICT", "STALE_DENIAL", "Stale owner update was not rejected with 409 CONFLICT.");
   nativeNegativeProofs.push({ kind: "stale-owner", correlation: stale.record.correlation, requestSequence: stale.record.requestSequence, status: stale.status, code: stale.code });
   assertRows((await native(context, "GET", endpoint)).data, current, "post-stale owner readback");
   record("stale owner edit is rejected without changing the row", { status: stale.status, code: stale.code });
 
   epoch = 3; phase = "competitor-outsider-denial";
-  const outside = await native(outsiderContext, "PATCH", editPath, { name: `${name.slice(0, 142)} Outsider`, expectedVersion: 2 }, newKey());
+  const outsideBody = { name: `${name.slice(0, 142)} Outsider`, expectedVersion: 2 };
+  const outside = await native(outsiderContext, "PATCH", editPath, outsideBody, permitNativePatch(outsiderContext, editPath, outsideBody, phase, 404, "NOT_FOUND"));
   check(outside.status === 404 && outside.code === "NOT_FOUND", "OUTSIDER_DENIAL", "Actual outsider update was not rejected with 404 NOT_FOUND.");
   nativeNegativeProofs.push({ kind: "outsider", actorId: outsiderActorId, correlation: outside.record.correlation, requestSequence: outside.record.requestSequence, status: outside.status, code: outside.code });
   assertRows((await native(context, "GET", endpoint)).data, current, "post-outsider owner readback");
@@ -288,9 +313,11 @@ async function run() {
   await dialog.getByRole("button", { name: name + " Edited" }).click({ timeout: boundedTimeout() });
   const archiveDialog = page.getByRole("dialog", { name: "Competitor" }); await archiveDialog.waitFor({ state: "visible", timeout: boundedTimeout() });
   epoch = 6; phase = "competitor-archive";
-  await archiveDialog.getByRole("button", { name: "Remove" }).click({ timeout: boundedTimeout() });
-  const archiveResult = await archiveSettled; if (archiveResult.error) { holdLatched = uiOps[2].attempts > 0; fail("ARCHIVE_UNCERTAIN", "UI archive request did not settle."); }
-  check(archiveResult.response.status() === 200, "ARCHIVE", "UI competitor archive did not return 200.");
+  let archiveResult;
+  try { await archiveDialog.getByRole("button", { name: "Remove" }).click({ timeout: boundedTimeout() }); archiveResult = await archiveSettled; }
+  catch (error) { if (uiOps[2].attempts > 0) holdLatched = true; throw error; }
+  if (archiveResult.error) { holdLatched = uiOps[2].attempts > 0; fail("ARCHIVE_UNCERTAIN", "UI archive request did not settle."); }
+  if (archiveResult.response.status() !== 200) { holdLatched = true; fail("ARCHIVE", "UI competitor archive did not return 200."); }
   check(archiveResult.envelope?.data?.id === created.id && archiveResult.envelope.data.version === 3 && archiveResult.envelope.data.archived === true, "ARCHIVE_DTO", "Archive response did not match expected v3 archived result.");
   check(uiOps[2].attempts === 1, "WRITE_CAP", "Expected exactly one UI archive attempt.");
   current = originals; await assertNativeSnapshot(context, "after archive", current);
