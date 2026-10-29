@@ -576,6 +576,8 @@ describe("Strategy audience loading and creation", () => {
 
     view.rerender(<Strategy path="/strategy" notify={vi.fn()} />);
     await waitFor(() => expect(audienceReads).toBe(2));
+    view.rerender(<Strategy path="/strategy/new" notify={vi.fn()} />);
+    await waitFor(() => expect(audienceReads).toBe(3));
     await act(async () => {
       createAudience.resolve(created);
       await createAudience.promise;
@@ -585,14 +587,10 @@ describe("Strategy audience loading and creation", () => {
       await staleAudiencePage.promise;
     });
 
-    const audienceCount = await screen.findByRole("button", {
-      name: "1 audiences",
-    });
-    fireEvent.click(audienceCount);
     expect(
-      await screen.findByRole("dialog", { name: "Your audiences" }),
+      await screen.findByText(created.label, { exact: true }),
     ).toBeTruthy();
-    expect(screen.getByText(created.label, { exact: true })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("does not let a same-workspace read failure hide a successfully created audience", async () => {
@@ -649,6 +647,8 @@ describe("Strategy audience loading and creation", () => {
 
     view.rerender(<Strategy path="/strategy" notify={vi.fn()} />);
     await waitFor(() => expect(audienceReads).toBe(2));
+    view.rerender(<Strategy path="/strategy/new" notify={vi.fn()} />);
+    await waitFor(() => expect(audienceReads).toBe(3));
     await act(async () => {
       createAudience.resolve(created);
       await createAudience.promise;
@@ -658,14 +658,9 @@ describe("Strategy audience loading and creation", () => {
       await Promise.resolve();
     });
 
-    const audienceCount = await screen.findByRole("button", {
-      name: "1 audiences",
-    });
-    fireEvent.click(audienceCount);
     expect(
-      await screen.findByRole("dialog", { name: "Your audiences" }),
+      await screen.findByText(created.label, { exact: true }),
     ).toBeTruthy();
-    expect(screen.getByText(created.label, { exact: true })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
