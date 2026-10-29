@@ -219,8 +219,8 @@ async function attestDatabase() {
 async function snapshot(campaignId) {
   bounded();
   const [angles, campaigns, angleJoins, accountJoins, briefs, receipts, recommendationReceipts, audit] = await Promise.all([
-    sql`select id::text,workspace_id::text,audience_id::text,name,description,normalized_name,provenance,request_id::text,created_by::text,created_at::text,updated_at::text,archived_at::text from planning_angles where workspace_id=${WORKSPACE_ID}::uuid order by id`,
-    sql`select id::text,workspace_id::text,version,state,current_step,audience_id::text,objective_text,objective_version,audience_snapshot,channel,format,pace,spoken_captions,review_brief_id::text,archived_at::text from planning_campaigns where workspace_id=${WORKSPACE_ID}::uuid order by id`,
+    sql`select id::text,workspace_id::text,audience_id::text,name,description,normalized_name,provenance,version,request_id::text,created_by::text,created_at::text,updated_at::text,archived_at::text from planning_angles where workspace_id=${WORKSPACE_ID}::uuid order by id`,
+    sql`select id::text,workspace_id::text,version,state,current_step,audience_id::text,objective_text,objective_version,audience_snapshot,channel,format,pace,spoken_captions,review_brief_id::text,created_by::text,created_at::text,updated_at::text,archived_at::text from planning_campaigns where workspace_id=${WORKSPACE_ID}::uuid order by id`,
     sql`select workspace_id::text,campaign_id::text,angle_id::text,position from planning_campaign_angles where workspace_id=${WORKSPACE_ID}::uuid order by campaign_id,position,angle_id`,
     sql`select workspace_id::text,campaign_id::text,kind,account_id::text,source_version from planning_campaign_accounts where workspace_id=${WORKSPACE_ID}::uuid order by campaign_id,kind,account_id`,
     sql`select id::text,workspace_id::text,campaign_id::text,revision,source_campaign_version,schema_version,md5(snapshot::text) as snapshot_hash,created_by::text,created_at::text from planning_briefs where workspace_id=${WORKSPACE_ID}::uuid order by campaign_id,revision,id`,
