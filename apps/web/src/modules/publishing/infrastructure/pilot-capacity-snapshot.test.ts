@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
@@ -43,8 +44,9 @@ async function readMigration(name: string) {
 }
 
 async function database() {
-  const client = new PGlite();
+  const client = new PGlite({ extensions: { pgcrypto } });
   databases.push(client);
+  await client.exec("CREATE EXTENSION IF NOT EXISTS pgcrypto");
   for (const name of [
     "0000_create_users.sql",
     "0001_sudden_salo.sql",

@@ -318,7 +318,7 @@ function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
   return observation({
     sourceKind: "creative_media",
     sourceId: row.id,
-    source,
+    sourceRowJson: row.source_row_json,
     sourceVersion: String(row.version),
     resourceId: row.id,
     classification: "unresolved",

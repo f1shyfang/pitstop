@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
@@ -46,8 +47,9 @@ async function readMigration(name: string) {
 }
 
 async function database() {
-  const client = new PGlite();
+  const client = new PGlite({ extensions: { pgcrypto } });
   databases.push(client);
+  await client.exec("CREATE EXTENSION IF NOT EXISTS pgcrypto");
   for (const name of [
     "0000_create_users.sql",
     "0001_sudden_salo.sql",
@@ -200,6 +202,25 @@ describe("Creative storage opening capacity snapshot", () => {
     });
     const outputReservationId = randomUUID();
     const outputReservationKey = `creative:output:${outputJobId}`;
+    const outputObjectKey = `creative/private/${workspaceId}/objects/${outputMediaId}`;
+    const outputManifest = {
+      jobId: outputJobId,
+      objects: [
+        {
+          assetId: outputMediaId,
+          reservationId: outputReservationId,
+          sourceJobId: outputJobId,
+          objectKey: outputObjectKey,
+          objectVersion: "object-v1",
+          mime: "image/png",
+          byteSize: 50,
+          checksumSha256: "e".repeat(64),
+          width: null,
+          height: null,
+          durationMs: null,
+        },
+      ],
+    };
     await client.query(
       `INSERT INTO billing_media_quota_reservations(id,workspace_id,actor_id,upload_id,reservation_key,account_id,requested_bytes,actual_bytes,state)
        VALUES($1,$2,$3,$4,$5,$6,50,50,'committed')`,
@@ -222,7 +243,7 @@ describe("Creative storage opening capacity snapshot", () => {
       `INSERT INTO creative_jobs(id,workspace_id,actor_id,quote_id,operation,input_snapshot,input_hash,idempotency_key,request_hash,
          provider_client_ref,execution_state,settlement_state,output_quota_reservation_id,output_quota_key,output_quota_bytes,output_quota_state,result_manifest)
        VALUES($1,$2,$3,$4,'image','{}'::jsonb,repeat('c',64),'storage-test-idem','storage-test-request','creative:storage-test',
-         'output_verified','captured',$5,$6,50,'committed','{}'::jsonb)`,
+         'output_verified','captured',$5,$6,50,'committed',$7::jsonb)`,
       [
         outputJobId,
         workspaceId,
@@ -230,6 +251,7 @@ describe("Creative storage opening capacity snapshot", () => {
         quoteId,
         outputReservationId,
         outputReservationKey,
+        JSON.stringify(outputManifest),
       ],
     );
     await client.query(
@@ -253,7 +275,7 @@ describe("Creative storage opening capacity snapshot", () => {
       `INSERT INTO creative_jobs(id,workspace_id,actor_id,quote_id,operation,input_snapshot,input_hash,idempotency_key,request_hash,
          provider_client_ref,execution_state,settlement_state,output_quota_reservation_id,output_quota_key,output_quota_bytes,output_quota_state,result_manifest)
        VALUES($1,$2,$3,$4,'image','{"prompt":"private-job-prompt"}'::jsonb,repeat('1',64),'storage-held-idem','storage-held-request','creative:storage-held',
-         'queued','pending',$5,$6,50,'commit_pending','{"private":"private-manifest-marker"}'::jsonb)`,
+         'materializing','reserved',$5,$6,50,'reserved',NULL)`,
       [
         heldJobId,
         workspaceId,
@@ -263,7 +285,6 @@ describe("Creative storage opening capacity snapshot", () => {
         `creative:output:${heldJobId}`,
       ],
     );
-    const outputObjectKey = `creative/private/${workspaceId}/objects/${outputMediaId}`;
     await client.query(
       `INSERT INTO creative_media(id,workspace_id,created_by,object_key,storage_version,source_job_id,reservation_id,context,declared_bytes,byte_size,mime,checksum_sha256,status,upload_state,quota_state,expires_at)
        VALUES($1,$2,$3,$4,'object-v1',$5,$6,'generated_output',50,50,'image/png',repeat('e',64),'ready','complete','committed',now()+interval '1 day')`,
@@ -383,10 +404,15 @@ describe("Creative storage opening capacity snapshot", () => {
     expect(entries.rows[4].source_fingerprint).toBe(
       fingerprintRow(heldJobRow.rows[0].source_row_json),
     );
-    expect(JSON.stringify(entries.rows[4])).not.toContain("private-job-prompt");
-    expect(JSON.stringify(entries.rows[4])).not.toContain(
-      "private-manifest-marker",
+    const outputJobRow = await client.query<{ source_row_json: string }>(
+      "SELECT to_jsonb(j)::text AS source_row_json FROM creative_jobs j WHERE j.id=$1",
+      [outputJobId],
     );
+    expect(entries.rows[3].source_fingerprint).toBe(
+      fingerprintRow(outputJobRow.rows[0].source_row_json),
+    );
+    expect(JSON.stringify(entries.rows[4])).not.toContain("private-job-prompt");
+    expect(JSON.stringify(entries.rows[3])).not.toContain(outputObjectKey);
     expect(
       (
         await client.query(
