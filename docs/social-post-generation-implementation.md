@@ -9,7 +9,10 @@ Authority: [PRD](https://github.com/f1shyfang/fastlane-proj/issues/16),
 
 ## Selected base and scope
 
-Selected base: `main` at `8b2f446cebab427fd0c94c3a338e7c9c48a4c558`.
+Initial inspected base: `main` at
+`8b2f446cebab427fd0c94c3a338e7c9c48a4c558`. The implementation was rebased onto
+`4990598ebc43ab801340ceb4edf367eb2e28b4f1` after its unrelated Relay UI cleanup
+landed; that update does not supply the missing owner foundations.
 Main contains the merged dataset foundation and `users`, but no integrated
 Identity, Brand, Creative runner or Billing modules. Historical owner branches
 were fetched and inspected, not merged. Existing Clerk authentication and the
