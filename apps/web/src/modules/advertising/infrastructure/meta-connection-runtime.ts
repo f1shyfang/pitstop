@@ -21,8 +21,18 @@ function configuration() {
   return { config, keyring, cursorSecret: sessionSecret };
 }
 
+export type MetaOAuthEnvironment = Readonly<{
+  META_ADS_APP_ID?: string;
+  META_ADS_APP_SECRET?: string;
+  META_ADS_API_VERSION?: string;
+  META_ADS_OAUTH_REDIRECT_URI?: string;
+  META_ADS_OAUTH_REDIRECT_KEY?: string;
+  META_ADS_OAUTH_SESSION_BINDING_SECRET?: string;
+  META_ADS_CONFIDENTIAL_FLOW_APPROVED?: string;
+}>;
+
 export function metaOAuthConfigFromEnvironment(
-  env: NodeJS.ProcessEnv,
+  env: MetaOAuthEnvironment,
   keyringReady: boolean,
 ) {
   return {
