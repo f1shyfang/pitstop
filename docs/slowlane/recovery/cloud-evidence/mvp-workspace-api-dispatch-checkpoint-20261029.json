@@ -1,0 +1,98 @@
+{
+  "schema": "slowlane-workspace-api-dispatch-checkpoint/v1",
+  "recordedAtUTC": "2026-10-29T20:20:34.652536+00:00",
+  "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_PASS_SESSION_PROVIDER_AND_REAL_ACCEPTANCE_OPEN",
+  "authorSource": "a61bfbd9d32f8155d23c6a8d547c60bf920d332d",
+  "integratedSource": "bbba5622218e58436c648d5096a8d7cdd2e28b70",
+  "authorRemoteVerified": true,
+  "planningAndSourceReview": {
+    "status": "PASS",
+    "model": "GPT-6.1 Sol medium",
+    "scope": "Root-ratified Phase A only: two shared API source/test files; broader four-path provider repair was not allocated."
+  },
+  "implementationModel": "GPT-6 Luna high",
+  "behavior": [
+    "Authoritative ready/actor/workspace/generation checks before dispatch and after success/error",
+    "Stale retained POST callbacks and already-aborted signals produce zero fetches",
+    "Late stale errors cannot clear or refresh replacement context; old cleanup preserves new request registration",
+    "Existing child passive effects, caller cancellation and StrictMode behavior preserved"
+  ],
+  "rootChecks": [
+    {
+      "label": "focused",
+      "sourceHead": "a61bfbd9d32f8155d23c6a8d547c60bf920d332d",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/vitest/vitest.mjs",
+        "run",
+        "--no-file-parallelism",
+        "--maxWorkers=1",
+        "--testTimeout=15000",
+        "src/lib/client/api-fetch.test.tsx",
+        "src/modules/creative/presentation/custom-source-draft.test.tsx",
+        "src/modules/creative/presentation/custom-source-preview.test.tsx",
+        "src/components/fastlane/studio.test.tsx",
+        "src/modules/creative/client/workspace-client.test.ts",
+        "src/modules/creative/client/workspace-client.hook.test.tsx",
+        "src/modules/creative/domain/format-input.test.ts"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 11156,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/api-dispatch-a61-checks/focused.log",
+      "sha256": "108f615f543c64b873e084b74902e6261a339645254368904f24f4bc709f27db"
+    },
+    {
+      "label": "typegen",
+      "sourceHead": "a61bfbd9d32f8155d23c6a8d547c60bf920d332d",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "typegen"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 717,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/api-dispatch-a61-checks/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "a61bfbd9d32f8155d23c6a8d547c60bf920d332d",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/typescript/bin/tsc",
+        "--noEmit"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 36215,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/api-dispatch-a61-checks/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "focusedPassed": 84,
+  "focusedFiles": 7,
+  "apiSpecificPassed": 23,
+  "canonicalBuild": [
+    {
+      "label": "build",
+      "sourceHead": "bbba5622218e58436c648d5096a8d7cdd2e28b70",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "build"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 10761,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/api-dispatch-integrated-build/build.log",
+      "sha256": "054caaa02790f4770fc0706a6423ca1a7b740edc04f6c7ff129ad62ffb5cb99a"
+    }
+  ],
+  "qualification": "Main integration differs from author source only in previously reviewed checkpoint documentation. No WorkspaceProvider change: same-user Clerk session replacement remains OPEN. Source/portable verification does not prove real browser or persisted backend/provider acceptance. No runtime grant, schema, native authority, production DB, provider call, deployment, purchase or spend.",
+  "remainingGates": [
+    "WorkspaceProvider actual Clerk session epochs and bootstrap/selection freshness",
+    "Actual first-owner pilot factory, fixed owner bridge and default runtime quota composition",
+    "Native fixture profiles/cases, real source/legacy projection and cancellation evidence",
+    "Real browser/storage/provider and persisted-state acceptance for all included journeys"
+  ],
+  "pilotRuntimeReady": false,
+  "mvpComplete": false
+}

@@ -69,3 +69,7 @@ Plain `apiFetch` remains the unscoped primitive for bootstrap and separately sco
 ## Time and next decision
 
 Estimated implementation and focused portable checks: **30–45 minutes**, plus independent source review. A complete sub30-minute package is not credible with the real-provider deferred lifecycle cases. Root must reassess duration/scope before allocating implementation, respecting the current feature's completion and the user's30-minute reassessment requirement. This plan is a reviewable next-step proposal only; it is not implementation GO or an acceptance checkpoint.
+
+## Root reassessment and bounded Phase A
+
+After the Custom feature completed its essential local checks, Root allocated only `lib/client/api-fetch.ts` and its existing test file as a separately reviewed 8–10-minute Phase A. GPT-6.1 Sol medium approved this subset against `4bc462d`; GPT-6 Luna high implemented `a61bfbd`, and independent source review passed. The source is integrated at `bbba562` with 84 combined portable checks, type generation, TypeScript and canonical build PASS. The [exact checkpoint](cloud-evidence/mvp-workspace-api-dispatch-checkpoint-20261029.json) qualifies the proof. The two WorkspaceProvider paths remain unallocated; actual session identity/epoch and bootstrap/selection work is still OPEN. This does not authorize or establish completion of the original full package or any real journey.

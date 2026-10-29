@@ -1,8 +1,8 @@
 {
   "schema": "slowlane-mvp-journey-manifest/v1",
-  "recordedAtUTC": "2026-10-29T20:13:17.506673+00:00",
+  "recordedAtUTC": "2026-10-29T20:20:34.652536+00:00",
   "baseline": "7016c7f77472c9b830c508999ad3f687921386ea",
-  "currentReviewedSource": "4bc462deae851a30bf4945e362cc51cd8af13057",
+  "currentReviewedSource": "bbba5622218e58436c648d5096a8d7cdd2e28b70",
   "objective": "Every included MVP journey works end to end; a published checkpoint does not complete the goal.",
   "expiredDeadlinesApply": false,
   "scopeAuthority": {
@@ -176,6 +176,20 @@
       "realBrowserStorageAcceptance": "OPEN",
       "qualification": "Ready-source draft save/reopen/preview and caption-feedback revisions only; default fresh upload quota and downstream uploaded-source provenance remain OPEN. All Creative families and included journeys remain OPEN.",
       "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-creative-custom-source-checkpoint-20261029.json"
+    },
+    "workspaceApiDispatch": {
+      "source": "a61bfbd9d32f8155d23c6a8d547c60bf920d332d",
+      "integratedAt": "bbba5622218e58436c648d5096a8d7cdd2e28b70",
+      "sourceReview": "PASS",
+      "focusedPassed": 84,
+      "focusedFiles": 7,
+      "apiSpecificPassed": 23,
+      "typegen": "PASS",
+      "typecheck": "PASS",
+      "build": "PASS",
+      "sameUserClerkSessionProviderRepair": "OPEN",
+      "realJourneyAcceptance": "OPEN",
+      "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-workspace-api-dispatch-checkpoint-20261029.json"
     }
   },
   "regressionEvidence": {
