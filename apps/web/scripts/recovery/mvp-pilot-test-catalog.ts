@@ -4,7 +4,11 @@ export type ReadQuery = (
   text: string,
   values?: readonly unknown[],
 ) => PromiseLike<unknown[]> & { cancel?: () => void | Promise<void> };
-export type Deadline = { expiresAt: number; now?: () => number };
+export type Deadline = {
+  expiresAt: number;
+  now?: () => number;
+  assertWindow?: () => void;
+};
 
 const readOnly = (sql: string) => {
   if (!/^\s*SELECT\b/i.test(sql) || /;\s*\S/.test(sql)) {
@@ -411,14 +415,15 @@ function jsonSafe(value: unknown): unknown {
 export async function captureCatalog(
   query: ReadQuery,
   deadline: Deadline,
-  bounded: <T>(
-    operation: PromiseLike<T> & { cancel?: () => void | Promise<void> },
+  bounded: (
+    operation: PromiseLike<unknown[]> & { cancel?: () => void | Promise<void> },
     maxMs: number,
     label: string,
-  ) => Promise<T>,
+  ) => Promise<unknown[]>,
 ): Promise<Record<string, unknown[]>> {
   const capture: Record<string, unknown[]> = {};
   for (const [category, sql] of Object.entries(CATALOG_QUERIES)) {
+    deadline.assertWindow?.();
     const remaining = deadline.expiresAt - (deadline.now?.() ?? Date.now());
     if (remaining <= 0)
       throw new Error(`catalog deadline exhausted before ${category}`);
@@ -428,6 +433,7 @@ export async function captureCatalog(
       `catalog:${category}`,
     );
     capture[category] = jsonSafe(rows) as unknown[];
+    deadline.assertWindow?.();
   }
   return capture;
 }
@@ -444,6 +450,9 @@ export function validateFreshBaseline(
   const tables = capture.application_tables?.[0] as
     | { table_count?: number }
     | undefined;
+  const applicationTableCount = tables?.table_count;
+  if (typeof applicationTableCount !== "number" || !Number.isSafeInteger(applicationTableCount) || applicationTableCount < 0)
+    throw new Error("application table count is missing or invalid in the catalog capture");
   const extensions = capture.extensions ?? [];
   const unexpectedExtensions = extensions.filter((entry) => {
     const name = (entry as { name?: unknown }).name;
@@ -506,7 +515,7 @@ export function validateFreshBaseline(
       "unexpected application routine, trigger, view, or sequence exists in the fresh baseline",
     );
   }
-  return { schemas, extensions, applicationTableCount: tables.table_count };
+  return { schemas, extensions, applicationTableCount };
 }
 
 export function validateLiveRoleReview(

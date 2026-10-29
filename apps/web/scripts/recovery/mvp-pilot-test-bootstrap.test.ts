@@ -24,9 +24,12 @@ import {
   validateFreshBaseline,
 } from "./mvp-pilot-test-catalog";
 
-const grant = {
+const grant: Pick<FixtureGrant, "target"> = {
   target: {
-    ...TARGET,
+    host: TARGET.host,
+    port: TARGET.port,
+    database: TARGET.database,
+    role: TARGET.role,
     owner: TARGET.role,
     expectedOid: "70001",
     currentUser: TARGET.role,
@@ -46,7 +49,7 @@ const grant = {
     plpgsqlOwner: TARGET.role,
     plpgsqlSchema: "pg_catalog",
   },
-} as FixtureGrant;
+};
 
 describe("fresh MVP pilot bootstrap guards", () => {
   it("keeps one absolute deadline and fails before work after it expires", () => {
@@ -243,11 +246,13 @@ describe("fresh MVP pilot bootstrap guards", () => {
         schema: "pg_catalog",
       }).applicationTableCount,
     ).toBe(0);
+    const existingExtension = empty.extensions?.[0];
+    if (!existingExtension) throw new Error("baseline fixture lacks its plpgsql extension row");
     expect(() =>
       validateFreshBaseline(
         {
           ...empty,
-          extensions: [{ ...empty.extensions[0], owner: "wrong_owner" }],
+          extensions: [{ ...existingExtension, owner: "wrong_owner" }],
         },
         { version: "1.0", owner: "slowlane_test", schema: "pg_catalog" },
       ),

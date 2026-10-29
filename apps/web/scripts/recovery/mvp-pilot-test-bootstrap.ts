@@ -82,6 +82,7 @@ export class BootstrapHoldError extends Error {
 }
 
 export class DeadlineExceededError extends Error {
+  cancelAcknowledged?: boolean;
   constructor(
     readonly stage: string,
     readonly outcome: CancelledOperation["operationOutcome"],
@@ -202,9 +203,9 @@ export async function awaitWithCancellation<T>(
     }),
   ]);
   if (timer) clearTimeout(timer);
-  const drainResult = drain.kind === "cleanup-timeout" ? undefined : drain;
-  const outcome = !drainResult?.done ? "still-pending" : drainResult.value.kind;
-  if (drainResult?.done && drainResult.value.kind === "rejected")
+  const drainResult = "kind" in drain ? undefined : drain;
+  const outcome = !drainResult || !drainResult.done ? "still-pending" : drainResult.value.kind;
+  if (drainResult && drainResult.done && drainResult.value.kind === "rejected")
     lateError = drainResult.value.error;
   const error = new DeadlineExceededError(
     stage,
@@ -513,12 +514,13 @@ async function verifyRuntime(root: string, grant: FixtureGrant) {
   const toolset = source.tools as Record<string, unknown>;
   const node = toolset.node as Record<string, unknown>;
   const pnpm = toolset.pnpm as Record<string, unknown>;
-  const postgres =
-    grant.authority.host &&
-    ((grant.authority.host as Record<string, unknown>).postgres as Record<
-      string,
-      unknown
-    >);
+  const host = grant.authority.host;
+  if (!host || typeof host !== "object" || Array.isArray(host))
+    throw new BootstrapHoldError("Root host provenance is absent");
+  const postgresValue = (host as Record<string, unknown>).postgres;
+  if (!postgresValue || typeof postgresValue !== "object" || Array.isArray(postgresValue))
+    throw new BootstrapHoldError("Root PostgreSQL provenance is absent");
+  const postgres = postgresValue as Record<string, unknown>;
   if (
     process.version.slice(1) !== node.version ||
     hashBuffer(await readFile(process.execPath)) !== node.sha256 ||
@@ -582,12 +584,13 @@ function connectionOptions(
   applicationName: string,
   env: NodeJS.ProcessEnv,
 ) {
-  const connections =
-    grant.authority.runner &&
-    ((grant.authority.runner as Record<string, unknown>).connections as Record<
-      string,
-      unknown
-    >);
+  const runner = grant.authority.runner;
+  if (!runner || typeof runner !== "object" || Array.isArray(runner))
+    throw new BootstrapHoldError("Root runner profile is absent");
+  const connectionsValue = (runner as Record<string, unknown>).connections;
+  if (!connectionsValue || typeof connectionsValue !== "object" || Array.isArray(connectionsValue))
+    throw new BootstrapHoldError("Root runner connection profile is absent");
+  const connections = connectionsValue as Record<string, unknown>;
   const prefix = String(connections.applicationNamePrefix);
   const allowedApplicationNames = [`${prefix}:mutator`, `${prefix}:observer`];
   if (
@@ -905,7 +908,7 @@ async function checkTargetAndBaseline(
     },
     async (operation, maxMs, stage) =>
       bounded(
-        operation as OperationHandle<unknown[]>,
+        operation,
         {
           expiresAt: Math.min(deadline.expiresAt, deadline.now() + maxMs),
           now: deadline.now,
@@ -914,7 +917,7 @@ async function checkTargetAndBaseline(
         },
         stage,
         maxMs,
-      ) as Promise<unknown[]>,
+      ),
   );
   if (stableJson(baseline) !== stableJson(acceptedCatalogCapture))
     throw new BootstrapHoldError(
@@ -1200,7 +1203,7 @@ export async function runBootstrap(options: BootstrapOptions) {
         },
         async (operation, maxMs, stage) =>
           bounded(
-            operation as OperationHandle<unknown[]>,
+            operation,
             {
               expiresAt: Math.min(deadline.expiresAt, now() + maxMs),
               now,
@@ -1209,7 +1212,7 @@ export async function runBootstrap(options: BootstrapOptions) {
             },
             stage,
             maxMs,
-          ) as Promise<unknown[]>,
+          ),
       );
       receipt.transactionCatalogAcknowledged = true;
       await assertOwnedSessionSet(
@@ -1275,7 +1278,7 @@ export async function runBootstrap(options: BootstrapOptions) {
         },
         async (operation, maxMs, stage) =>
           bounded(
-            operation as OperationHandle<unknown[]>,
+            operation,
             {
               expiresAt: Math.min(deadline.expiresAt, now() + maxMs),
               now,
@@ -1284,7 +1287,7 @@ export async function runBootstrap(options: BootstrapOptions) {
             },
             stage,
             maxMs,
-          ) as Promise<unknown[]>,
+          ),
       );
       finalCatalog = prefixCapture;
       receipt.independentPrefixCaptureAcknowledged = true;
