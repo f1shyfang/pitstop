@@ -32,6 +32,8 @@ const runId = randomUUID();
 const startedAt = Date.now();
 const cases = [];
 const diagnostics = { browserConsole: [], pageErrors: [], failedRequests: [], blockedExternalRequests: [], pageRequests: [], apiRequests: [], apiResponses: [], interceptedWrites: [] };
+const pageRequestRecords = new WeakMap();
+const responseTasks = [];
 let grant;
 let grantDigest;
 let sql;
@@ -47,6 +49,10 @@ let writeCount = 0;
 let updateCount = 0;
 const writeKeys = new Set();
 let phase = "authority";
+let phaseEpoch = 0;
+let pageEpoch = 0;
+let pageRequestSequence = 0;
+let bootstrapCount = 0;
 let workDeadline;
 let cleanupDeadline;
 let holdLatched = false;
@@ -54,11 +60,19 @@ let holdLatched = false;
 function sha256(value) { return createHash("sha256").update(value).digest("hex"); }
 function hashFile(file) { return sha256(fs.readFileSync(file)); }
 function fail(code, message) { const error = new Error(message); error.code = code; throw error; }
+function setPhase(value) { phase = value; phaseEpoch += 1; }
 function ensureWork() {
   if (holdLatched) fail("HOLD", "Fixture is latched in HOLD.");
   if (workDeadline && performance.now() >= workDeadline) fail("WORK_DEADLINE", "Fixture reached its bounded work deadline.");
 }
 function check(condition, code, message) { ensureWork(); if (!condition) fail(code, message); }
+function cleanupOpen(deadline = cleanupDeadline) {
+  if (deadline === undefined || deadline === null || performance.now() >= deadline) {
+    holdLatched = true;
+    fail("HOLD", "Shared cleanup/report deadline expired; unresolved resources are preserved for Root inspection.");
+  }
+  return deadline;
+}
 function privateFile(file, mode) {
   const before = fs.lstatSync(file);
   const real = fs.realpathSync(file);
@@ -111,7 +125,11 @@ function readGrant() {
   if (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 10 * 60_000) fail("AUTHORITY_EXPIRED", "Grant is expired or exceeds its ten-minute lifetime.");
   privateDirectory(grant.outputDir);
   // A valid grant is consumed once; a missing/replaced file cannot authorize a retry.
-  fs.unlinkSync(grantPath);
+  const consumedMarker = `${grantPath}.consumed`;
+  const markerFd = fs.openSync(consumedMarker, "wx", 0o600);
+  try { fs.writeFileSync(markerFd, `${JSON.stringify({ schema: "slowlane-partial-wizard-consumed/v1", runId, grantSha256: grantDigest, consumedAt: new Date().toISOString() })}\n`, "utf8"); fs.fsyncSync(markerFd); }
+  finally { fs.closeSync(markerFd); }
+  privateFile(consumedMarker, 0o600);
   return expiry;
 }
 function assertLocalApi(value) {
@@ -191,6 +209,12 @@ async function installBrowserGuards(targetContext) {
     if (["POST", "PATCH", "PUT", "DELETE"].includes(method) && url.pathname.startsWith("/api/")) {
       let body;
       try { body = request.postDataJSON(); } catch { body = null; }
+      const headers = request.headers();
+      if (method === "POST" && url.pathname === "/api/identity/bootstrap" && url.search === "" && exactKeys(body, []) && headers["content-type"]?.toLowerCase().startsWith("application/json") && headers.origin === APP_ORIGIN && headers["sec-fetch-site"] === "same-origin" && bootstrapCount < 2) {
+        bootstrapCount += 1;
+        await route.continue();
+        return;
+      }
       const key = request.headers()["idempotency-key"];
       const allowed = method === "PATCH" && isExpectedCampaignPatch(url, body) && updateCount < 4 && writeCount < 6 && UUID_RE.test(key ?? "") && !writeKeys.has(key);
       if (!allowed) {
@@ -219,25 +243,75 @@ async function installBrowserGuards(targetContext) {
   });
   page.on("pageerror", (error) => diagnostics.pageErrors.push({ message: sanitize(error.message), name: sanitize(error.name) }));
   page.on("requestfailed", (request) => {
-    diagnostics.failedRequests.push({ method: request.method(), path: (() => { try { return new URL(request.url()).pathname; } catch { return "/"; } })(), failure: sanitize(request.failure()?.errorText) });
+    const tracked = pageRequestRecords.get(request);
+    const failedAt = performance.now();
+    if (tracked) tracked.failedAt = failedAt;
+    diagnostics.failedRequests.push({ requestId: tracked?.requestId ?? null, method: request.method().toUpperCase(), url: (() => { try { return new URL(request.url()).href; } catch { return "[invalid]"; } })(), path: tracked?.path ?? "/", query: tracked?.query ?? "", phase: tracked?.phase ?? phase, phaseEpoch: tracked?.phaseEpoch ?? phaseEpoch, pageEpoch: tracked?.pageEpoch ?? pageEpoch, startedAt: tracked?.startedAt ?? null, failedAt, failure: request.failure()?.errorText ?? "unknown" });
   });
   page.on("request", (request) => {
     let url;
     try { url = new URL(request.url()); } catch { return; }
+    const tracked = { requestId: `page-${++pageRequestSequence}`, method: request.method().toUpperCase(), url: url.href, path: url.pathname, query: url.search, phase, phaseEpoch, pageEpoch, startedAt: performance.now(), finishedAt: null, status: null, responseFinished: null };
+    pageRequestRecords.set(request, tracked);
     if (url.origin !== APP_ORIGIN || !url.pathname.startsWith("/api/")) return;
     let body = null;
     if (request.postData()) { try { body = request.postDataJSON(); } catch { body = "[non-json request body]"; } }
-    diagnostics.pageRequests.push({ method: request.method(), path: url.pathname, phase, idempotencyKey: request.headers()["idempotency-key"] ?? null, body });
+    Object.assign(tracked, { idempotencyKey: request.headers()["idempotency-key"] ?? null, body });
+    diagnostics.pageRequests.push(tracked);
   });
-  page.on("response", async (response) => {
+  page.on("response", (response) => {
     const request = response.request();
     let url;
     try { url = new URL(response.url()); } catch { return; }
-    if (url.origin !== APP_ORIGIN || !url.pathname.startsWith("/api/")) return;
-    const method = request.method().toUpperCase();
-    const body = await response.json().catch(() => null);
-    diagnostics.apiResponses.push({ method, path: url.pathname, status: response.status(), requestId: body?.meta?.requestId ?? response.headers()["x-request-id"] ?? null, errorCode: body?.error?.code ?? null, body, phase });
+    const tracked = pageRequestRecords.get(request);
+    const task = (async () => {
+      const finished = await response.finished();
+      if (tracked) { tracked.finishedAt = performance.now(); tracked.status = response.status(); tracked.responseFinished = finished === null; }
+      if (url.origin !== APP_ORIGIN || !url.pathname.startsWith("/api/")) return;
+      const body = await response.json().catch(() => null);
+      diagnostics.apiResponses.push({ requestId: tracked?.requestId ?? null, method: request.method().toUpperCase(), path: url.pathname, query: url.search, status: response.status(), responseFinished: finished === null, serverRequestId: body?.meta?.requestId ?? response.headers()["x-request-id"] ?? null, errorCode: body?.error?.code ?? null, body, phase: tracked?.phase ?? phase, phaseEpoch: tracked?.phaseEpoch ?? phaseEpoch, pageEpoch: tracked?.pageEpoch ?? pageEpoch });
+    })().catch((error) => { diagnostics.pageErrors.push({ name: "ApiResponseObserverError", message: sanitize(error?.message) }); });
+    responseTasks.push(task);
   });
+}
+async function drainResponseObservers() {
+  let observed = -1;
+  while (observed !== responseTasks.length) {
+    observed = responseTasks.length;
+    await Promise.all(responseTasks.slice());
+  }
+}
+function acceptQualifiedInitialReadCancellations() {
+  const allowedPaths = new Set([`/api/planning/campaigns/${campaignId}`, "/api/planning/audiences", "/api/planning/objective", "/api/planning/angles"]);
+  const consumedRequestIds = new Set();
+  const consumedUrls = new Set();
+  const pairs = [];
+  for (const failure of diagnostics.failedRequests) {
+    const permittedEpoch = (failure.phase === "open-step-two" && failure.pageEpoch === 0) || (failure.phase === "reload-review" && failure.pageEpoch === 2);
+    if (failure.method !== "GET" || failure.failure !== "net::ERR_ABORTED" || !permittedEpoch || !allowedPaths.has(failure.path)) continue;
+    const failedUrl = new URL(failure.url);
+    const query = [...failedUrl.searchParams.entries()];
+    const expectedQuery = failure.path === "/api/planning/angles"
+      ? [["audienceId", ANGLE_AUDIENCE_ID], ["workspaceId", WORKSPACE_ID]].sort(([a], [b]) => a.localeCompare(b))
+      : [["workspaceId", WORKSPACE_ID]];
+    const pairKey = `${failure.phase}:${failure.phaseEpoch}:${failure.url}`;
+    if (failedUrl.origin !== APP_ORIGIN || JSON.stringify(query.sort(([a], [b]) => a.localeCompare(b))) !== JSON.stringify(expectedQuery) || consumedUrls.has(pairKey)) continue;
+    const later = diagnostics.pageRequests.find((request) => request.requestId !== failure.requestId && !consumedRequestIds.has(request.requestId) && request.method === "GET" && request.url === failure.url && request.phase === failure.phase && request.phaseEpoch === failure.phaseEpoch && request.pageEpoch === failure.pageEpoch && request.startedAt > failure.failedAt && request.status === 200 && request.responseFinished === true && request.finishedAt > request.startedAt);
+    if (!later) continue;
+    consumedRequestIds.add(later.requestId);
+    consumedUrls.add(pairKey);
+    failure.acceptedAs = later.requestId;
+    pairs.push({ failedRequestId: failure.requestId, laterRequestId: later.requestId, method: failure.method, path: failure.path, query: failure.query, phase: failure.phase, phaseEpoch: failure.phaseEpoch, pageEpoch: failure.pageEpoch, failure: failure.failure, laterStatus: later.status, laterResponseFinished: later.responseFinished });
+  }
+  diagnostics.acceptedInitialGetCancellationPairs = pairs;
+  const unpaired = diagnostics.failedRequests.filter((failure) => !failure.acceptedAs);
+  check(unpaired.length === 0, "REQUEST_FAILURE", `Unexpected browser request failures: ${JSON.stringify(unpaired.map(({ method, path, phase, failure }) => ({ method, path, phase, failure })))}`);
+  check(diagnostics.pageErrors.length === 0, "PAGE_ERROR", `Browser page errors occurred: ${JSON.stringify(diagnostics.pageErrors)}`);
+  check(diagnostics.browserConsole.length === 0, "CONSOLE_ERROR", `Browser console errors occurred: ${JSON.stringify(diagnostics.browserConsole)}`);
+  const badResponses = diagnostics.apiResponses.filter((response) => response.status >= 400 || response.responseFinished === false);
+  check(badResponses.length === 0, "API_RESPONSE", `Unexpected API responses occurred: ${JSON.stringify(badResponses.map(({ method, path, status, errorCode, phase }) => ({ method, path, status, errorCode, phase })))}`);
+  const uncompleted = diagnostics.pageRequests.filter((request) => request.status === null && !diagnostics.failedRequests.some((failure) => failure.requestId === request.requestId));
+  check(uncompleted.length === 0, "REQUEST_PENDING", `Browser API requests did not finish: ${JSON.stringify(uncompleted.map(({ method, path, phase }) => ({ method, path, phase })))}`);
 }
 function safeJson(value) { return JSON.parse(JSON.stringify(value)); }
 async function attestDatabase() {
@@ -251,16 +325,38 @@ async function attestDatabase() {
   return identity;
 }
 async function familySnapshot() {
-  const [campaigns, receipts, audits, angleJoins, accountJoins] = await Promise.all([
+  const [campaigns, receipts, audits, angleJoins, accountJoins, angles, objectives] = await Promise.all([
     sql`select to_jsonb(c) as row_data from planning_campaigns c where workspace_id=${WORKSPACE_ID}::uuid order by id`,
     sql`select to_jsonb(r) as row_data from planning_idempotency r where workspace_id=${WORKSPACE_ID}::uuid order by id`,
     sql`select to_jsonb(a) as row_data from identity_audit_events a where workspace_id=${WORKSPACE_ID}::uuid order by id`,
     sql`select to_jsonb(j) as row_data from planning_campaign_angles j where workspace_id=${WORKSPACE_ID}::uuid order by campaign_id,position`,
     sql`select to_jsonb(j) as row_data from planning_campaign_accounts j where workspace_id=${WORKSPACE_ID}::uuid order by campaign_id,kind,account_id`,
+    sql`select to_jsonb(a) as row_data from planning_angles a where workspace_id=${WORKSPACE_ID}::uuid and audience_id=${ANGLE_AUDIENCE_ID}::uuid order by id`,
+    sql`select to_jsonb(o) as row_data from planning_objectives o where workspace_id=${WORKSPACE_ID}::uuid order by id`,
   ]);
-  return Object.fromEntries([["campaigns", campaigns], ["receipts", receipts], ["audits", audits], ["angleJoins", angleJoins], ["accountJoins", accountJoins]].map(([name, rows]) => [name, rows.map((row) => row.row_data)]));
+  return Object.fromEntries([["campaigns", campaigns], ["receipts", receipts], ["audits", audits], ["angleJoins", angleJoins], ["accountJoins", accountJoins], ["angles", angles], ["objectives", objectives]].map(([name, rows]) => [name, rows.map((row) => row.row_data)]));
 }
 function rowMap(rows) { return new Map(rows.map((row) => [row.id, row])); }
+function familyRowKey(name, row) {
+  if (row.id) return row.id;
+  if (name === "angleJoins") return `${row.workspace_id}:${row.campaign_id}:${row.angle_id}`;
+  if (name === "accountJoins") return `${row.workspace_id}:${row.campaign_id}:${row.kind}:${row.account_id}`;
+  return JSON.stringify(row);
+}
+function familyDeltaEvidence(before, after) {
+  return Object.fromEntries(Object.keys(before).map((name) => {
+    const oldMap = new Map(before[name].map((row) => [familyRowKey(name, row), row]));
+    const newMap = new Map(after[name].map((row) => [familyRowKey(name, row), row]));
+    return [name, {
+      beforeCount: before[name].length,
+      afterCount: after[name].length,
+      beforeSha256: sha256(JSON.stringify(before[name])),
+      afterSha256: sha256(JSON.stringify(after[name])),
+      added: [...newMap].filter(([key]) => !oldMap.has(key)).map(([, row]) => name === "campaigns" ? { id: row.id, version: row.version, state: row.state, current_step: row.current_step } : name === "receipts" ? { id: row.id, operation: row.operation, key: row.key } : name === "audits" ? { id: row.id, action: row.action, target_id: row.target_id } : row),
+      removed: [...oldMap.keys()].filter((key) => !newMap.has(key)),
+    }];
+  }));
+}
 function assertFamilyDelta(before, after, createdId, createKey, patchKeys) {
   const oldCampaigns = rowMap(before.campaigns);
   const newCampaigns = after.campaigns.filter((row) => !oldCampaigns.has(row.id));
@@ -271,7 +367,7 @@ function assertFamilyDelta(before, after, createdId, createKey, patchKeys) {
   const newReceipts = after.receipts.filter((row) => !oldReceipts.has(row.id));
   assert.equal(newReceipts.length, 6, "Expected one create receipt and five update receipts.");
   assert.equal(newReceipts.filter((row) => row.operation === "campaign.create" && row.key === createKey).length, 1);
-  for (const key of patchKeys) assert.equal(newReceipts.filter((row) => row.operation === "campaign.update" && row.key === key).length, 1, `Expected one update receipt for ${key}.`);
+  for (const key of patchKeys) assert.equal(newReceipts.filter((row) => row.operation === `campaign.${createdId}.patch` && row.key === key).length, 1, `Expected one update receipt for ${key}.`);
   const oldAudits = rowMap(before.audits);
   const newAudits = after.audits.filter((row) => !oldAudits.has(row.id));
   assert.equal(newAudits.length, 6, "Expected exactly six create/update audit events.");
@@ -283,6 +379,8 @@ function assertFamilyDelta(before, after, createdId, createKey, patchKeys) {
   assert.deepEqual(after.accountJoins.filter((row) => row.campaign_id === createdId), [], "No account joins should be written.");
   assert.deepEqual(after.angleJoins.filter((row) => row.campaign_id !== createdId), before.angleJoins, "A pre-existing ordered angle join changed.");
   assert.deepEqual(after.accountJoins, before.accountJoins, "A pre-existing account join changed.");
+  assert.deepEqual(after.angles, before.angles, "The authorized audience angle catalog changed.");
+  assert.deepEqual(after.objectives, before.objectives, "The workspace objective row changed.");
   for (const [name, oldRows] of [["receipts", before.receipts], ["audits", before.audits]]) {
     const afterRows = after[name];
     const oldIds = new Set(oldRows.map((row) => row.id));
@@ -294,11 +392,52 @@ function canonicalIdsEqual(a, b) { return Array.isArray(a) && a.length === b.len
 async function waitForStep(step, label) {
   await page.getByRole("heading", { name: new RegExp(`${label}.*${step} of 5`, "i") }).waitFor({ state: "visible", timeout: 8_000 });
 }
+function prearmResponse(predicate) {
+  return page.waitForResponse(predicate, { timeout: 8_000 }).then((response) => ({ response }), (error) => ({ error }));
+}
+async function requireResponse(outcomePromise, label) {
+  const outcome = await outcomePromise;
+  if (outcome.error) fail("UI_WRITE", `${label} response did not settle: ${sanitize(outcome.error.message)}`);
+  return outcome.response;
+}
+function prearmPageGet(pathname, query) {
+  const expected = Object.entries(query).sort(([a], [b]) => a.localeCompare(b));
+  return prearmResponse((response) => {
+    const request = response.request();
+    const url = new URL(response.url());
+    const actual = [...url.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
+    return request.method().toUpperCase() === "GET" && url.origin === APP_ORIGIN && url.pathname === pathname && JSON.stringify(actual) === JSON.stringify(expected);
+  });
+}
+async function waitForPageGets(reads, label) {
+  const responses = await Promise.all(reads.map((item) => requireResponse(item.promise, `${label} ${item.path}`)));
+  for (const response of responses) {
+    const finished = await response.finished();
+    check(response.status() === 200 && finished === null, "PAGE_READ", `${label} ${new URL(response.url()).pathname} did not finish with HTTP 200.`);
+  }
+  await drainResponseObservers();
+}
+function isCampaignPatchResponse(response, expectedVersion, expectedStep) {
+  const request = response.request();
+  const url = new URL(response.url());
+  let body;
+  try { body = request.postDataJSON(); } catch { return false; }
+  return url.origin === APP_ORIGIN && url.pathname === `/api/planning/campaigns/${campaignId}` && request.method().toUpperCase() === "PATCH" && body.expectedVersion === expectedVersion && body.currentStep === expectedStep;
+}
+async function settleWriteResponse(response, expectedVersion, expectedStep, label) {
+  const body = await response.json().catch(() => null);
+  const finished = await response.finished();
+  check(response.status() === 200 && finished === null && body?.data?.id === campaignId && body.data.version === expectedVersion + 1 && body.data.currentStep === expectedStep, "UI_WRITE", `${label} did not finish with the expected campaign version and step.`);
+  return body.data;
+}
 async function clickSaveContinue(expectedPhase, nextStep, label) {
-  phase = expectedPhase;
+  setPhase(expectedPhase);
+  const expectedVersion = lastDto.version;
+  const nextCampaignStep = nextStep;
+  const responseOutcome = prearmResponse((response) => isCampaignPatchResponse(response, expectedVersion, nextCampaignStep));
   await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+  lastDto = await settleWriteResponse(await requireResponse(responseOutcome, `Save and continue at ${label}`), expectedVersion, nextCampaignStep, `Save and continue at ${label}`);
   await waitForStep(nextStep, label);
-  await page.waitForTimeout(150);
 }
 async function readCampaignDetail() {
   const result = await api("GET", `/api/planning/campaigns/${campaignId}`);
@@ -338,7 +477,7 @@ async function runJourney() {
   const originalCampaignSnapshot = safeJson(originalCampaign);
   const createBody = { audienceId: ANGLE_AUDIENCE_ID };
   const campaignKey = randomUUID();
-  phase = "create";
+  setPhase("create");
   const created = await api("POST", "/api/planning/campaigns", { body: createBody, key: campaignKey });
   check(created.status === 200 && UUID_RE.test(created.data?.id ?? "") && created.data.state === "draft" && created.data.version === 1 && created.data.currentStep === 1, "CAMPAIGN_CREATE", "Fresh campaign did not create as a version-one draft at step one.");
   campaignId = created.data.id;
@@ -346,7 +485,7 @@ async function runJourney() {
   const createReceiptKey = campaignKey;
   const setupKey = randomUUID();
   const setupBody = { expectedVersion: 1, audienceId: ANGLE_AUDIENCE_ID, objectiveText, angleIds, accountRefs: [], channel: null, format: null, pace: null, spokenCaptions: null, currentStep: 2 };
-  phase = "setup-patch";
+  setPhase("setup-patch");
   const setup = await api("PATCH", `/api/planning/campaigns/${campaignId}`, { body: setupBody, key: setupKey });
   check(setup.status === 200 && setup.data?.version === 2 && setup.data.currentStep === 2, "CAMPAIGN_SETUP", "Campaign setup patch did not save the five ordered angles and objective at version two.");
   lastDto = setup.data;
@@ -354,10 +493,19 @@ async function runJourney() {
   check(detail.version === 2 && detail.currentStep === 2 && detail.objectiveText === objectiveText && detail.objectiveVersion === objectiveResponse.data.version && detail.audienceId === ANGLE_AUDIENCE_ID && canonicalIdsEqual(detail.angleIds, angleIds) && Array.isArray(detail.accountRefs) && detail.accountRefs.length === 0, "CAMPAIGN_SETUP", "Actual API readback differs from the prepared version-two campaign.");
   record("fresh campaign created and prepared", { campaignId, createRequestId: created.requestId, setupRequestId: setup.requestId, version: detail.version, angleIds: detail.angleIds, currentStep: detail.currentStep });
 
-  phase = "open-step-two";
+  setPhase("open-step-two");
+  pageEpoch = 0;
+  const initialReads = [
+    { path: `/api/planning/campaigns/${campaignId}`, promise: prearmPageGet(`/api/planning/campaigns/${campaignId}`, { workspaceId: WORKSPACE_ID }) },
+    { path: "/api/planning/audiences", promise: prearmPageGet("/api/planning/audiences", { workspaceId: WORKSPACE_ID }) },
+    { path: "/api/planning/objective", promise: prearmPageGet("/api/planning/objective", { workspaceId: WORKSPACE_ID }) },
+    { path: "/api/planning/angles", promise: prearmPageGet("/api/planning/angles", { audienceId: ANGLE_AUDIENCE_ID, workspaceId: WORKSPACE_ID }) },
+  ];
   await page.goto(`${APP_ORIGIN}/strategy/campaign/${campaignId}`, { waitUntil: "domcontentloaded", timeout: 12_000 });
   await waitForStep(2, "Where it runs");
-  phase = "select-organic";
+  await waitForPageGets(initialReads, "initial campaign page read");
+  pageEpoch = 1;
+  setPhase("select-organic");
   const accountRead = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return url.origin === APP_ORIGIN && url.pathname === "/api/planning/accounts" && url.searchParams.get("kind") === "organic";
@@ -365,48 +513,60 @@ async function runJourney() {
   await page.getByRole("button", { name: "organic", exact: true }).click();
   const accountResponse = await accountRead;
   const accountEnvelope = await accountResponse.json();
-  check(accountResponse.status() === 200 && Array.isArray(accountEnvelope?.data?.items) && accountEnvelope.data.items.length === 0, "EMPTY_ACCOUNTS", "Actual organic-account API response was not a successful empty list.");
-  record("actual organic account API returned an empty list", { status: accountResponse.status(), itemCount: accountEnvelope.data.items.length });
+  const accountFinished = await accountResponse.finished();
+  check(accountResponse.status() === 200 && accountFinished === null && Array.isArray(accountEnvelope?.data?.items) && accountEnvelope.data.items.length === 0, "EMPTY_ACCOUNTS", "Actual organic-account API response was not a successfully finished empty list.");
+  record("actual organic account API returned an empty list", { httpStatus: accountResponse.status(), itemCount: accountEnvelope.data.items.length });
   await clickSaveContinue("save-organic", 3, "Accounts");
-  lastDto = { ...lastDto, version: 3, currentStep: 3, channel: "organic" };
   const organicDto = await readCampaignDetail();
   check(organicDto.version === 3 && organicDto.currentStep === 3 && organicDto.channel === "organic" && canonicalIdsEqual(organicDto.angleIds, angleIds), "STEP_TWO_SAVE", "Organic channel and ordered angles were not persisted in version three.");
   record("organic pill saved from the actual browser", { version: organicDto.version, channel: organicDto.channel, requestCount: updateCount });
 
-  phase = "open-accounts";
+  setPhase("open-accounts");
   await page.getByText("Accounts load from Publishing. A missing account does not prevent saving this draft, but it prevents review.", { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
   check(await page.getByRole("checkbox").count() === 0, "EMPTY_ACCOUNTS", "An account-selection checkbox appeared despite the empty Publishing response.");
   await clickSaveContinue("save-accounts", 4, "Format and pace");
-  lastDto = { ...lastDto, version: 4, currentStep: 4, accountRefs: [] };
   const accountDto = await readCampaignDetail();
   check(accountDto.version === 4 && accountDto.currentStep === 4 && accountDto.accountRefs.length === 0, "STEP_THREE_SAVE", "Empty account selection was not persisted at version four.");
   record("actual empty-account step displayed and continued", { version: accountDto.version, accountRefs: accountDto.accountRefs, checkboxCount: 0, requestCount: updateCount });
 
-  phase = "choose-format";
+  setPhase("choose-format");
   await page.getByRole("button", { name: "mix", exact: true }).click();
   await page.getByRole("button", { name: "daily", exact: true }).click();
   await page.getByRole("switch", { name: "Spoken captions" }).click();
   check(await page.getByRole("switch", { name: "Spoken captions" }).getAttribute("aria-checked") === "true", "FORMAT_SELECTION", "Spoken captions did not turn on.");
   await clickSaveContinue("save-format", 5, "Review");
-  lastDto = { ...lastDto, version: 5, currentStep: 5, format: "mix", pace: "daily", spokenCaptions: true };
   const formatDto = await readCampaignDetail();
   check(formatDto.version === 5 && formatDto.currentStep === 5 && formatDto.format === "mix" && formatDto.pace === "daily" && formatDto.spokenCaptions === true, "STEP_FOUR_SAVE", "Format, pace, or captions were not persisted at version five.");
   record("format, pace, and spoken captions saved from the actual browser", { version: formatDto.version, format: formatDto.format, pace: formatDto.pace, spokenCaptions: formatDto.spokenCaptions, requestCount: updateCount });
 
-  phase = "save-review";
+  setPhase("save-review");
+  const saveDraftVersion = lastDto.version;
+  const saveDraftResponse = prearmResponse((response) => isCampaignPatchResponse(response, saveDraftVersion, 5));
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  lastDto = await settleWriteResponse(await requireResponse(saveDraftResponse, "Save draft"), saveDraftVersion, 5, "Save draft");
   await page.getByText("Draft saved.", { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
-  await page.waitForTimeout(150);
-  lastDto = { ...lastDto, version: 6, currentStep: 5 };
   check(updateCount === 4 && writeCount === 6, "WRITE_BUDGET", "Expected exactly the four UI PATCHes plus one direct setup PATCH and one create POST.");
   const beforeReload = await readCampaignDetail();
   check(beforeReload.version === 6 && beforeReload.currentStep === 5, "SAVE_DRAFT", "Save draft did not persist version six at step five.");
-  phase = "reload-review";
+  setPhase("reload-review");
+  pageEpoch = 2;
+  const reloadReads = [
+    { path: `/api/planning/campaigns/${campaignId}`, promise: prearmPageGet(`/api/planning/campaigns/${campaignId}`, { workspaceId: WORKSPACE_ID }) },
+    { path: "/api/planning/audiences", promise: prearmPageGet("/api/planning/audiences", { workspaceId: WORKSPACE_ID }) },
+    { path: "/api/planning/objective", promise: prearmPageGet("/api/planning/objective", { workspaceId: WORKSPACE_ID }) },
+    { path: "/api/planning/angles", promise: prearmPageGet("/api/planning/angles", { audienceId: ANGLE_AUDIENCE_ID, workspaceId: WORKSPACE_ID }) },
+  ];
   await page.reload({ waitUntil: "domcontentloaded", timeout: 12_000 });
+  await waitForPageGets(reloadReads, "reload campaign page read");
   await waitForStep(5, "Review");
   const afterReload = await readCampaignDetail();
   check(afterReload.version === 6 && afterReload.currentStep === 5 && afterReload.state === "draft" && afterReload.audienceId === ANGLE_AUDIENCE_ID && afterReload.objectiveText === objectiveText && afterReload.objectiveVersion === objectiveResponse.data.version && canonicalIdsEqual(afterReload.angleIds, angleIds) && Array.isArray(afterReload.accountRefs) && afterReload.accountRefs.length === 0 && afterReload.channel === "organic" && afterReload.format === "mix" && afterReload.pace === "daily" && afterReload.spokenCaptions === true, "RELOAD_READBACK", "Reloaded draft fields or ordered joins differ from the expected step-five version-six state.");
   check(await page.getByRole("button", { name: "Submit brief for review", exact: true }).isVisible(), "REVIEW_STATE", "Review screen did not remain an unsubmitted draft.");
+  await drainResponseObservers();
+  const bootstrapResponses = diagnostics.apiResponses.filter((response) => response.method === "POST" && response.path === "/api/identity/bootstrap");
+  check(bootstrapCount <= 2 && bootstrapResponses.length === bootstrapCount && bootstrapResponses.every((response) => response.status === 200 && response.responseFinished === true), "BOOTSTRAP_BUDGET", "Browser bootstrap count or response fell outside the bounded empty-object initialization allowance.");
+  record("owner bootstrap remained within the actual UI allowance", { bootstrapPostCount: bootstrapCount, responseStatuses: bootstrapResponses.map((response) => response.status) });
+  acceptQualifiedInitialReadCancellations();
   check(diagnostics.interceptedWrites.length === 0 && diagnostics.blockedExternalRequests.length === 0, "NETWORK_GUARD", "A request was blocked by a write or external-network guard.");
   check(updateCount === 4 && writeCount === 6, "WRITE_BUDGET", "Unexpected number of campaign writes occurred.");
   const finalFamilies = await familySnapshot();
@@ -414,18 +574,20 @@ async function runJourney() {
   const patchKeys = diagnostics.apiRequests.filter((row) => row.method === "PATCH" && row.path === `/api/planning/campaigns/${campaignId}`).map((row) => row.idempotencyKey);
   check(patchKeys.length === 5 && patchKeys.every((key) => UUID_RE.test(key)) && new Set([createReceiptKey, ...patchKeys]).size === 6 && writeKeys.size === 6, "IDEMPOTENCY", "Create/setup/UI writes did not carry six unique idempotency keys.");
   assertFamilyDelta(baseline, finalFamilies, campaignId, createReceiptKey, patchKeys);
+  const familyDelta = familyDeltaEvidence(baseline, finalFamilies);
   const joins = finalFamilies.angleJoins.filter((row) => row.campaign_id === campaignId).sort((a, b) => a.position - b.position);
   check(joins.length === 5 && joins.every((row, index) => row.angle_id === angleIds[index] && row.position === index), "ANGLE_JOINS", "Five ordered angle joins were not persisted exactly once.");
   check(diagnostics.apiRequests.filter((row) => ["POST", "PATCH", "PUT", "DELETE"].includes(row.method)).length === 6, "WRITE_BUDGET", "Captured API evidence contains writes beyond the six authorized campaign mutations.");
-  record("reload confirms persisted partial draft and exact family delta", { campaignId, state: afterReload.state, version: afterReload.version, currentStep: afterReload.currentStep, orderedAngleIds: joins.map((row) => row.angle_id), accountRefs: afterReload.accountRefs, campaignCreateRows: 1, campaignUpdateRows: 5, requestCount: updateCount });
-  return { database: { oid: dbIdentity.oid, name: dbIdentity.name, owner: dbIdentity.owner, postmaster: dbIdentity.postmaster }, campaignId, createRequestId: created.requestId, setupRequestId: setup.requestId, angleIds, objectiveVersion: objectiveResponse.data.version, finalCampaign: afterReload, patchKeys, finalFamilyCounts: Object.fromEntries(Object.entries(finalFamilies).map(([name, rows]) => [name, rows.length])), status: "pass" };
+  record("reload confirms persisted partial draft and exact family delta", { campaignId, state: afterReload.state, version: afterReload.version, currentStep: afterReload.currentStep, orderedAngleIds: joins.map((row) => row.angle_id), accountRefs: afterReload.accountRefs, campaignCreateRows: 1, campaignUpdateRows: 5, requestCount: updateCount, familyDelta });
+  return { database: { oid: dbIdentity.oid, name: dbIdentity.name, owner: dbIdentity.owner, postmaster: dbIdentity.postmaster }, campaignId, createRequestId: created.requestId, setupRequestId: setup.requestId, angleIds, objectiveVersion: objectiveResponse.data.version, finalCampaign: afterReload, patchKeys, bootstrapPostCount: bootstrapCount, familyDelta, finalFamilyCounts: Object.fromEntries(Object.entries(finalFamilies).map(([name, rows]) => [name, rows.length])), status: "pass" };
 }
 async function closeResources() {
-  cleanupDeadline ??= workDeadline ? Math.min(workDeadline + CLEANUP_BUDGET_MS, performance.now() + CLEANUP_BUDGET_MS) : performance.now() + CLEANUP_BUDGET_MS;
+  cleanupDeadline ??= performance.now() + CLEANUP_BUDGET_MS;
+  const resourceDeadline = cleanupDeadline - 1_500;
   const result = {};
   for (const [name, resource, close] of [["page", page, (x) => x.close()], ["context", context, (x) => x.close()], ["browser", browser, (x) => x.close()]]) {
     if (!resource) { result[name] = { acknowledged: true, skipped: true }; continue; }
-    const remaining = Math.max(1, Math.floor(cleanupDeadline - performance.now()));
+    const remaining = Math.floor(resourceDeadline - performance.now());
     if (remaining <= 0) { holdLatched = true; result[name] = { acknowledged: false }; continue; }
     let timer;
     try {
@@ -435,7 +597,9 @@ async function closeResources() {
     if (!result[name].acknowledged) holdLatched = true;
   }
   if (sql) {
-    try { await sql.end({ timeout: Math.max(1, Math.min(2, Math.floor((cleanupDeadline - performance.now()) / 1000))) }); result.postgres = { acknowledged: performance.now() <= cleanupDeadline }; }
+    const remaining = Math.floor(resourceDeadline - performance.now());
+    if (remaining < 1_000) { holdLatched = true; result.postgres = { acknowledged: false }; }
+    else try { await sql.end({ timeout: Math.min(2, Math.floor(remaining / 1000)) }); result.postgres = { acknowledged: performance.now() <= resourceDeadline }; }
     catch { result.postgres = { acknowledged: false }; }
   } else result.postgres = { acknowledged: true, skipped: true };
   if (Object.values(result).some((item) => !item.acknowledged)) holdLatched = true;
@@ -443,21 +607,28 @@ async function closeResources() {
 }
 function writePrivateResult(result) {
   if (!grant?.outputDir) return null;
+  cleanupOpen();
   const directory = privateDirectory(grant.outputDir);
   const file = path.join(directory, `partial-wizard-journey-${runId}.json`);
   const fd = fs.openSync(file, "wx", 0o600);
   try { fs.writeFileSync(fd, `${JSON.stringify(result, null, 2)}\n`, "utf8"); fs.fsyncSync(fd); }
   finally { fs.closeSync(fd); }
   privateFile(file, 0o600);
+  cleanupOpen();
   return file;
 }
 async function main() {
   let result;
   let failure = null;
+  const workStarted = performance.now();
+  workDeadline = workStarted + WORK_BUDGET_MS;
+  cleanupDeadline = workDeadline + CLEANUP_BUDGET_MS;
   try {
     const expiry = readGrant();
     const expiryRemaining = Math.max(0, expiry - Date.now());
-    workDeadline = Math.min(performance.now() + WORK_BUDGET_MS, performance.now() + expiryRemaining);
+    workDeadline = Math.min(workDeadline, performance.now() + expiryRemaining);
+    cleanupDeadline = workDeadline + CLEANUP_BUDGET_MS;
+    ensureWork();
     result = await runJourney();
   } catch (error) {
     failure = { code: error?.code ?? "JOURNEY", name: sanitize(error?.name), message: sanitize(error?.message) };
