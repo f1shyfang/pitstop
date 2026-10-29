@@ -2588,10 +2588,15 @@ async function hashTrackedSourceBytes(root: string, source: Record<string, unkno
 }
 
 async function hashTrackedFile(root: string, source: Record<string, unknown>, path: string): Promise<string> {
-  const pin = (source.files as Array<Record<string, unknown>>).find((entry) => normalizePinPath(entry.path) === path);
-  if (!pin) throw new AuthorityError(`source manifest lacks required tracked input ${path}`);
-  await verifyFilePin(root, pin, true);
-  return sha256(await readFile(resolve(root, path)));
+  const tracked = (await pinnedGitOutput(root, source, ["ls-files", "--error-unmatch", "--", path]))
+    .toString("utf8").trim();
+  if (tracked !== path)
+    throw new AuthorityError(`required input is not the exact tracked file ${path}`);
+  const absolute = resolve(root, path);
+  const info = await lstat(absolute);
+  if (!info.isFile() || info.isSymbolicLink())
+    throw new AuthorityError(`required tracked input is not a regular file ${path}`);
+  return sha256(await readFile(absolute));
 }
 
 async function hashPackageManifestSet(root: string, source: Record<string, unknown>): Promise<string> {
