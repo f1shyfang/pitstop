@@ -28,8 +28,8 @@ const campaignReviewService = createCampaignReviewService<AppTx>({
 });
 
 import {
-  canonicalJson,
   PlanningError,
+  canonicalJson,
   requireUuid,
   validateAngleDescription,
   validateAngleName,
@@ -737,8 +737,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 "currentStep must be between 1 and 5.",
                 422,
               );
-            const legacyAudiencePatch =
-              audienceId === undefined || audienceId === null;
+            const legacyAudiencePatch = audienceId === undefined || audienceId === null;
             const objective =
               objectiveText === undefined || !legacyAudiencePatch
                 ? null
@@ -770,11 +769,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 : { expectedVersion, patch: requestPatch },
               resolveAudience: async (id) => {
                 const item = await resolveActiveAudience(id);
-                return {
-                  id: item.id.toLowerCase(),
-                  name: item.name,
-                  version: item.version,
-                };
+                return { id: item.id.toLowerCase(), name: item.name, version: item.version };
               },
               resolveObjectiveVersion: legacyAudiencePatch
                 ? undefined
@@ -1610,11 +1605,12 @@ function encodeCursor(
     JSON.stringify({
       workspaceId,
       kind,
-      createdAt: kind.startsWith("angles:")
-        ? createdAt instanceof Date
-          ? createdAt.toISOString()
-          : createdAt
-        : new Date(createdAt).toISOString(),
+      createdAt:
+        kind.startsWith("angles:")
+          ? createdAt instanceof Date
+            ? createdAt.toISOString()
+            : createdAt
+          : new Date(createdAt).toISOString(),
       id,
       expiresAt: Date.now() + ttlMs,
     }),
