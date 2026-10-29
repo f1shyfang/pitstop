@@ -42,25 +42,32 @@ export const billingPilotGrants = pgTable(
   "billing_pilot_grants",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    workspaceId: uuid("workspace_id")
-      .notNull()
-      .references(() => identityWorkspaces.id, { onDelete: "restrict" }),
-    policyVersion: varchar("policy_version", { length: 80 })
-      .notNull()
-      .references(() => billingPilotPolicies.policyVersion, {
-        onDelete: "restrict",
-      }),
+    workspaceId: uuid("workspace_id").notNull(),
+    policyVersion: varchar("policy_version", { length: 80 }).notNull(),
     policyHash: varchar("policy_hash", { length: 64 }).notNull(),
     state: varchar("state", { length: 16 }).notNull().default("active"),
     source: varchar("source", { length: 32 }).notNull(),
     sourceOperationId: uuid("source_operation_id").notNull(),
-    issuedBy: uuid("issued_by")
-      .notNull()
-      .references(() => users.id, { onDelete: "restrict" }),
+    issuedBy: uuid("issued_by").notNull(),
     createdAt: createdAt(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (t) => [
+    foreignKey({
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+      name: "billing_pilot_grants_workspace_id_fkey",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.policyVersion],
+      foreignColumns: [billingPilotPolicies.policyVersion],
+      name: "billing_pilot_grants_policy_version_fkey",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.issuedBy],
+      foreignColumns: [users.id],
+      name: "billing_pilot_grants_issued_by_fkey",
+    }).onDelete("restrict"),
     unique("billing_pilot_grants_workspace_unique").on(t.workspaceId),
     unique("billing_pilot_grants_id_workspace_unique").on(t.id, t.workspaceId),
     unique("billing_pilot_grants_id_workspace_issuer_unique").on(
@@ -82,14 +89,8 @@ export const billingPilotGrants = pgTable(
 export const billingPilotActorSlots = pgTable(
   "billing_pilot_actor_slots",
   {
-    actorId: uuid("actor_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "restrict" }),
-    policyVersion: varchar("policy_version", { length: 80 })
-      .notNull()
-      .references(() => billingPilotPolicies.policyVersion, {
-        onDelete: "restrict",
-      }),
+    actorId: uuid("actor_id").notNull(),
+    policyVersion: varchar("policy_version", { length: 80 }).notNull(),
     slotOrdinal: smallint("slot_ordinal").notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     grantId: uuid("grant_id").notNull(),
@@ -97,6 +98,16 @@ export const billingPilotActorSlots = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    foreignKey({
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+      name: "billing_pilot_actor_slots_actor_id_fkey",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.policyVersion],
+      foreignColumns: [billingPilotPolicies.policyVersion],
+      name: "billing_pilot_actor_slots_policy_version_fkey",
+    }).onDelete("restrict"),
     primaryKey({
       name: "billing_pilot_actor_slots_pk",
       columns: [t.actorId, t.policyVersion, t.slotOrdinal],

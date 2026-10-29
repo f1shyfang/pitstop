@@ -8,6 +8,7 @@ import {
   type WorkspaceContext,
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import { assertServiceCapability } from "@/lib/jobs/service";
 import { identityOperations } from "@/modules/identity/infrastructure/schema";
 import {
   assertPilotEnrollmentLock,
@@ -22,13 +23,16 @@ import type {
   PilotReservationCommand,
   PilotReservationReceipt,
   PilotSettlementReceipt,
+  PilotVerifiedSettlementLine,
   PilotWorkspaceGrantSource,
 } from "../application/pilot-ports";
 import {
   admitPilotHold,
   applyPilotSettlementToUsage,
   derivePilotReservationState,
+  PilotAccountingError,
   type PilotSettlementRevision,
+  type PilotSettlementUsageApplyResult,
   validateCanonicalPilotIntent,
   validatePilotProducerReservationLines,
 } from "../domain/pilot-accounting";
@@ -40,6 +44,7 @@ import {
   PILOT_POLICY_HASH,
   PILOT_POLICY_VERSION,
   type PilotMeter,
+  type PilotProducer,
 } from "../domain/pilot-policy";
 import {
   billingPilotActorSlots,
@@ -508,6 +513,39 @@ export async function reservePilotActionInTransaction(
   };
 }
 
+/** Convert the verifier's flat port result into the exact revision shape used by Package A. */
+export function applyVerifiedPilotSettlementLine(
+  previous: PilotSettlementRevision | null,
+  proof: PilotVerifiedSettlementLine,
+  usage: Readonly<{ limit: unknown; used: unknown; held: unknown }>,
+  meterKind: (typeof PILOT_POLICY.meters)[PilotMeter]["kind"],
+  grantState: PilotGrantState,
+): PilotSettlementUsageApplyResult {
+  const next: PilotSettlementRevision = {
+    producerVersion: proof.producerVersion,
+    evidenceRevision: proof.evidenceRevision,
+    resultHash: proof.resultHash,
+    line: {
+      meter: proof.meter,
+      originallyHeld: proof.originallyHeld,
+      approvedGrowth: proof.approvedGrowth,
+      committed: proof.committed,
+      released: proof.released,
+      stillHeld: proof.stillHeld,
+      resourceId: proof.resourceId,
+      evidenceId: proof.evidenceId,
+    },
+  };
+  const result = applyPilotSettlementToUsage(previous, next, usage, meterKind);
+  if (
+    grantState === "revoked" &&
+    result.kind === "advanced" &&
+    result.delta.growth !== "0"
+  )
+    throw new PilotAccountingError("revoked_growth_forbidden");
+  return result;
+}
+
 /** Apply a cumulative producer result only after its registered verifier reloads facts in tx. */
 export async function settlePilotActionInTransaction(
   tx: AppTx,
@@ -545,6 +583,12 @@ export async function settlePilotActionInTransaction(
       "PILOT_POLICY_MISMATCH",
       "Pilot reservation policy differs from this server.",
     );
+  await lockPilotSettlementWorkspaceInTransaction(
+    tx,
+    capability,
+    candidate.producer,
+    candidate.workspaceId,
+  );
 
   const [grant] = await tx
     .select({
@@ -682,11 +726,12 @@ export async function settlePilotActionInTransaction(
       throw conflict("Producer proof does not match its held reservation.");
     const previous =
       saved.producerVersion === BigInt(0) ? null : lineRevision(saved);
-    const result = applyPilotSettlementToUsage(
+    const result = applyVerifiedPilotSettlementLine(
       previous,
       proof,
       usage,
       PILOT_POLICY.meters[proof.meter].kind,
+      grant.state as PilotGrantState,
     );
     if (result.kind === "replay") replayCount++;
     else applied.push({ proof, usage: result.usage });
@@ -700,12 +745,6 @@ export async function settlePilotActionInTransaction(
   }
   if (replayCount !== 0)
     throw conflict("Producer proof contains mixed replay and new revisions.");
-  if (
-    grant.state !== "active" &&
-    verified.lines.some((line) => line.approvedGrowth !== "0")
-  )
-    throw conflict("Revoked pilot grants cannot approve capacity growth.");
-
   const familyState = derivePilotReservationState(
     verified.lines.map((line) => ({
       meter: line.meter,
@@ -833,6 +872,25 @@ function lineRevision(
       evidenceId: line.evidenceId,
     },
   };
+}
+
+/** Service authorization and the tenant lock precede grant, meter, producer, and pilot locks. */
+export async function lockPilotSettlementWorkspaceInTransaction(
+  tx: AppTx,
+  capability: import("@/lib/jobs/service").ServiceCapability,
+  producer: PilotProducer,
+  workspaceId: string,
+): Promise<void> {
+  assertServiceCapability(capability, `${producer}.jobs.run`);
+  const locked = rows<{ id: string }>(
+    await tx.execute(sql`
+      SELECT id FROM identity_workspaces
+      WHERE id = ${workspaceId}
+      FOR UPDATE
+    `),
+  );
+  if (locked.length !== 1)
+    throw conflict("Pilot settlement workspace was not found.");
 }
 
 export function unboundVerifier(operation: string): never {
