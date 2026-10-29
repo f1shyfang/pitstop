@@ -13,6 +13,8 @@ const boundaries = vi.hoisted(() => ({
   accountPreferences: vi.fn(),
   billing: vi.fn(),
   apiEntitlement: vi.fn(),
+  existingAccountSetup: vi.fn(),
+  paidAdvertising: vi.fn(),
 }));
 
 vi.mock("next/link", () => ({
@@ -41,18 +43,18 @@ vi.mock("@/modules/billing/client/ApiEntitlement", () => ({
   ApiEntitlementPanel: boundaries.apiEntitlement,
 }));
 vi.mock("@/modules/advertising/presentation/paid-advertising-settings", () => ({
-  PaidAdvertisingSettings: () => null,
+  PaidAdvertisingSettings: boundaries.paidAdvertising,
 }));
 vi.mock("@/modules/planning/client/api", () => ({
   idempotencyKey: vi.fn(),
   usePlanningFetch: vi.fn(),
   usePlanningWorkspace: vi.fn(),
 }));
-vi.mock("@/modules/provisioning/client/warmed-panel", () => ({
-  WarmedPanel: () => null,
-}));
-vi.mock("@/modules/publishing/client/connections-client", () => ({
-  ConnectionsClient: () => null,
+vi.mock("@/modules/provisioning/client/existing-account-setup", () => ({
+  ExistingAccountSetup: () => {
+    boundaries.existingAccountSetup();
+    return React.createElement("div", null, "existing account setup");
+  },
 }));
 vi.mock("./app", () => ({
   InfoRow: ({ children }: { children: React.ReactNode }) =>
@@ -60,8 +62,10 @@ vi.mock("./app", () => ({
   ThemeSwitch: () => null,
 }));
 vi.mock("./ui", () => ({
-  Button: ({ children }: { children: React.ReactNode }) =>
-    React.createElement("button", { type: "button" }, children),
+  Button: ({ children, href }: { children: React.ReactNode; href?: string }) =>
+    href
+      ? React.createElement("a", { href }, children)
+      : React.createElement("button", { type: "button" }, children),
   Icon: () => null,
   Modal: () => null,
   PageHeader: ({ title }: { title: string }) =>
@@ -124,5 +128,59 @@ describe("MVP settings deferrals", () => {
     expect(screen.getByText("safe account")).not.toBeNull();
     expect(screen.getByText("Account administration")).not.toBeNull();
     expect(boundaries.accountPreferences).not.toHaveBeenCalled();
+  });
+
+  it("routes the canonical and legacy account setup bookmarks to one consumer", () => {
+    expect(
+      settingsGroups.flatMap((group) => group.items).map((item) => item[2]),
+    ).toContain("account-setup");
+    for (const slug of ["account-setup", "warmed-accounts", "warmed"]) {
+      boundaries.existingAccountSetup.mockClear();
+      const view = render(
+        <Settings
+          path={`/settings/${slug}`}
+          dark={false}
+          setDark={vi.fn()}
+          notify={vi.fn()}
+        />,
+      );
+      expect(
+        screen.getByRole("heading", { name: "Account setup" }),
+      ).not.toBeNull();
+      expect(screen.getByText("existing account setup")).not.toBeNull();
+      expect(boundaries.existingAccountSetup).toHaveBeenCalledTimes(1);
+      view.unmount();
+    }
+    expect(boundaries.workspaceApi).not.toHaveBeenCalled();
+  });
+
+  it("keeps integrations on the canonical social setup and preserves ad settings", () => {
+    render(
+      <Settings
+        path="/settings/integrations"
+        dark={false}
+        setDark={vi.fn()}
+        notify={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("existing account setup")).not.toBeNull();
+    expect(
+      screen
+        .getByRole("link", { name: "Open ad account settings ›" })
+        .getAttribute("href"),
+    ).toBe("/settings/integrations/ad-account");
+    expect(boundaries.existingAccountSetup).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    render(
+      <Settings
+        path="/settings/integrations/ad-account"
+        dark={false}
+        setDark={vi.fn()}
+        notify={vi.fn()}
+      />,
+    );
+    expect(boundaries.paidAdvertising).toHaveBeenCalledTimes(1);
+    expect(boundaries.existingAccountSetup).toHaveBeenCalledTimes(1);
   });
 });

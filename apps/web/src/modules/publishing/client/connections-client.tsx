@@ -88,7 +88,7 @@ export function ConnectionsClient({
       window.location.assign(result.authorizationUrl);
     } catch {
       notify(
-        `${provider} connection is not available. Check provider setup and workspace plan.`,
+        `${provider} connection is not available. Check provider setup and workspace access.`,
       );
       setConnectingProvider(null);
     }

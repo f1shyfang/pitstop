@@ -15,11 +15,6 @@ import {
   useWorkspace,
   type WorkspaceState,
 } from "@/components/providers/workspace-provider";
-import { useWorkspaceApi } from "@/lib/client/api-fetch";
-import {
-  BillingCreditBalance,
-  BillingSidebarLink,
-} from "@/modules/billing/client/BillingSettings";
 import { HomeSummary } from "@/modules/performance/client/HomeSummary";
 import {
   idempotencyKey,
@@ -31,7 +26,7 @@ import { Extras } from "./extras";
 import { Settings } from "./settings";
 import { Strategy } from "./strategy";
 import { Studio } from "./studio";
-import { Button, Icon, Logo, Modal, Notice, PageHeader, useStored } from "./ui";
+import { Button, Icon, Logo, Modal, PageHeader, useStored } from "./ui";
 
 const toastScope = (state: WorkspaceState) =>
   JSON.stringify([
@@ -42,7 +37,6 @@ const toastScope = (state: WorkspaceState) =>
   ]);
 
 export default function Slowlane() {
-  const { request } = useWorkspaceApi();
   const path = usePathname();
   const clerk = useClerk();
   const identity = useWorkspace();
@@ -221,7 +215,6 @@ export default function Slowlane() {
                   • <span className="matrix">1</span>
                 </span>
               )}
-              {label === "Analytics" && <span className="tag">Growth</span>}
             </Link>
           ))}
         </nav>
@@ -287,10 +280,8 @@ export default function Slowlane() {
             Brand
           </Link>
           <div className="sidebar-shortcuts">
-            <Button href="/refer">Refer and earn</Button>
             <Button href="/support">Support</Button>
           </div>
-          <BillingSidebarLink request={request} />
           <button
             className="button account-menu"
             type="button"
@@ -305,12 +296,8 @@ export default function Slowlane() {
               <strong>{actorName}</strong>
               <small>{identity.actor?.email ?? ""}</small>
               <small>{workspace}</small>
-              <BillingCreditBalance request={request} />
-              <small>
-                Workspace billing
-                <br />
-                not connected
-              </small>
+              <small>FREE pilot</small>
+              <small>Usage is not available here yet.</small>
             </span>
             <Icon name={menu === "account" ? "down" : "up"} size={15} />
           </button>
@@ -353,14 +340,14 @@ export default function Slowlane() {
           />
         ) : identity.status === "ready" && identity.actor ? (
           <section className="surface section-space">
-            <h1>Create or join a workspace</h1>
+            <h1>Choose a workspace</h1>
             <p>
-              Your account is ready. Create your first workspace or accept an
-              invitation before opening workspace content.
+              Your account is ready. Create a workspace or select one available
+              to your account before opening workspace content.
             </p>
             <div className="modal-actions">
               <Button href="/settings/workspaces">Create a workspace</Button>
-              <Button href="/settings/account">Account and security</Button>
+              <Button href="/settings/account">Account</Button>
             </div>
           </section>
         ) : identity.status === "loading" ? (
@@ -617,7 +604,6 @@ function Home({
         )}
       </section>
       <div className="home-composer">
-        <Notice />
         <Composer />
       </div>
     </>
@@ -1160,7 +1146,6 @@ function Thread({ threadId }: { threadId: string | null }) {
         )}
       </div>
       <div className="home-composer">
-        <Notice />
         <Composer threadId={threadId} onAccepted={load} />
       </div>
       {renameOpen && (

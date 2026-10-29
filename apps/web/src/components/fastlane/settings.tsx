@@ -13,8 +13,7 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
-import { WarmedPanel } from "@/modules/provisioning/client/warmed-panel";
-import { ConnectionsClient } from "@/modules/publishing/client/connections-client";
+import { ExistingAccountSetup } from "@/modules/provisioning/client/existing-account-setup";
 import { InfoRow, ThemeSwitch } from "./app";
 
 import { settingsGroups } from "./data";
@@ -29,9 +28,12 @@ type Props = {
 export function Settings(props: Props) {
   const { path, dark, setDark, notify } = props;
   const slug = path.split("/")[2] || "";
+  const canonicalSlug =
+    slug === "warmed" || slug === "warmed-accounts" ? "account-setup" : slug;
   const title =
-    settingsGroups.flatMap((g) => g.items).find((i) => i[2] === slug)?.[0] ||
-    "Settings";
+    settingsGroups
+      .flatMap((g) => g.items)
+      .find((i) => i[2] === canonicalSlug)?.[0] || "Settings";
   const [modal, setModal] = useState("");
   const [tour, setTour] = useState(0);
   return (
@@ -100,8 +102,8 @@ export function Settings(props: Props) {
         <Language />
       ) : slug === "integrations" ? (
         <Integrations path={path} notify={notify} />
-      ) : slug === "warmed-accounts" ? (
-        <Warmed />
+      ) : canonicalSlug === "account-setup" ? (
+        <AccountSetup notify={notify} />
       ) : null}
       {modal === "tour" && (
         <Modal
@@ -592,7 +594,7 @@ function Integrations({
   if (path.endsWith("ad-account")) return <PaidAdvertisingSettings />;
   return (
     <>
-      <ConnectionsClient notify={notify} />
+      <ExistingAccountSetup notify={notify} />
       <section className="surface section-space">
         <h2 className="label">Ads</h2>
         <InfoRow
@@ -600,13 +602,13 @@ function Integrations({
           description="Relay runs paid posts from it"
         >
           <Button href="/settings/integrations/ad-account">
-            On paid plans ›
+            Open ad account settings ›
           </Button>
         </InfoRow>
       </section>
     </>
   );
 }
-function Warmed() {
-  return <WarmedPanel />;
+function AccountSetup({ notify }: { notify: (s: string) => void }) {
+  return <ExistingAccountSetup notify={notify} />;
 }
