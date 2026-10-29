@@ -37,7 +37,7 @@ export function mergeCalendarItems(
   const latest = new Map<string, PublishingCalendarItem>();
   for (const item of [...current, ...incoming]) {
     const prior = latest.get(item.placementId);
-    if (!prior || item.revision > prior.revision)
+    if (!prior || item.revision >= prior.revision)
       latest.set(item.placementId, item);
   }
   return [...latest.values()].sort((a, b) => {

@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   PublishingCalendarItem,
@@ -54,15 +55,32 @@ function item(
     ...overrides,
   };
 }
+function utcItem(
+  overrides: Partial<PublishingCalendarItem> = {},
+): PublishingCalendarItem {
+  return item({
+    sourceTimeZone: "UTC",
+    chosenOffset: "+00:00",
+    scheduledAt: "2026-03-08T07:30:00.000000Z",
+    displayDate: "2026-03-08",
+    displayTime: "07:30:00",
+    displayOffset: "+00:00",
+    ...overrides,
+  });
+}
 function page(
   items: PublishingCalendarItem[],
   nextCursor: string | null = null,
+  displayTimeZone = "UTC",
+  from = "2026-03-01T00:00:00Z",
+  to = "2026-04-01T00:00:00Z",
+  workspaceId = "workspace-a",
 ): PublishingCalendarPage {
   return {
-    workspaceId: "workspace-a",
-    from: "2026-03-01T05:00:00Z",
-    to: "2026-04-01T04:00:00Z",
-    displayTimeZone: "America/New_York",
+    workspaceId,
+    from,
+    to,
+    displayTimeZone,
     coverage: {
       dateBasis: "current_snapshot_scheduled_at",
       plannedDrafts: "unavailable",
@@ -70,6 +88,21 @@ function page(
     items,
     nextCursor,
   };
+}
+function pageForRequest(
+  path: string,
+  items: PublishingCalendarItem[] = [],
+  nextCursor: string | null = null,
+): PublishingCalendarPage {
+  const query = new URL(`https://local${path}`).searchParams;
+  return page(
+    items,
+    nextCursor,
+    query.get("timezone") ?? "UTC",
+    query.get("from") ?? "2026-03-01T00:00:00Z",
+    query.get("to") ?? "2026-04-01T00:00:00Z",
+    mock.workspace.selectedWorkspace?.id ?? "workspace-a",
+  );
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -116,8 +149,24 @@ describe("calendar model", () => {
       calendarToday("Pacific/Kiritimati", new Date("2026-01-01T12:30:00Z")),
     ).toBe("2026-01-02");
     const old = item({ revision: 1 });
-    const newer = item({ revision: 2, state: "outcome_unknown" });
-    expect(mergeCalendarItems([old], [newer])).toEqual([newer]);
+    const current = item({
+      revision: 4,
+      state: "processing",
+      reason: "sending",
+    });
+    const laterObservation = item({
+      revision: 4,
+      state: "published",
+      reason: "sent",
+    });
+    const stale = item({ revision: 2, state: "scheduled" });
+    expect(mergeCalendarItems([old], [laterObservation])).toEqual([
+      laterObservation,
+    ]);
+    expect(mergeCalendarItems([current], [stale, laterObservation])).toEqual([
+      laterObservation,
+    ]);
+    expect(mergeCalendarItems([current], [stale])).toEqual([current]);
   });
 });
 
@@ -139,45 +188,72 @@ describe("Publishing calendar client", () => {
   });
 
   it("queries the calendar endpoint, groups by server date, and shows each server time and offset", async () => {
-    mock.request.mockResolvedValue(
-      page([
-        item({
-          placementId: "10000000-0000-4000-8000-000000000001",
-          state: "scheduled",
-        }),
-        item({
-          placementId: "10000000-0000-4000-8000-000000000002",
-          revision: 2,
-          state: "processing",
-          scheduledAt: "2026-03-09T01:00:00.000000Z",
-          displayDate: "2026-03-08",
-          displayTime: "21:00:00",
-          displayOffset: "-04:00",
-        }),
-        item({
-          placementId: "10000000-0000-4000-8000-000000000003",
-          state: "outcome_unknown",
-          displayDate: "2026-03-10",
-        }),
-        item({
-          placementId: "10000000-0000-4000-8000-000000000004",
-          state: "awaiting_user_action",
-          displayDate: "2026-03-11",
-        }),
-        item({
-          placementId: "10000000-0000-4000-8000-000000000005",
-          state: "failed",
-          displayDate: "2026-03-12",
-        }),
-      ]),
-    );
+    const rows = [
+      item({
+        placementId: "10000000-0000-4000-8000-000000000001",
+        state: "scheduled",
+      }),
+      item({
+        placementId: "10000000-0000-4000-8000-000000000002",
+        revision: 2,
+        state: "processing",
+        scheduledAt: "2026-03-09T01:00:00.000000Z",
+        displayDate: "2026-03-08",
+        displayTime: "21:00:00",
+        displayOffset: "-04:00",
+      }),
+      item({
+        placementId: "10000000-0000-4000-8000-000000000003",
+        state: "outcome_unknown",
+        scheduledAt: "2026-03-10T14:00:00.000000Z",
+        displayTime: "10:00:00",
+        displayDate: "2026-03-10",
+      }),
+      item({
+        placementId: "10000000-0000-4000-8000-000000000004",
+        state: "awaiting_user_action",
+        scheduledAt: "2026-03-11T14:00:00.000000Z",
+        displayTime: "10:00:00",
+        displayDate: "2026-03-11",
+      }),
+      item({
+        placementId: "10000000-0000-4000-8000-000000000005",
+        state: "failed",
+        scheduledAt: "2026-03-12T14:00:00.000000Z",
+        displayTime: "10:00:00",
+        displayDate: "2026-03-12",
+      }),
+    ];
+    mock.request.mockImplementation((path: string) => {
+      const params = new URL(`https://local${path}`).searchParams;
+      return Promise.resolve(
+        params.get("timezone") === "America/New_York"
+          ? page(
+              rows,
+              null,
+              "America/New_York",
+              "2026-03-01T05:00:00Z",
+              "2026-04-01T04:00:00Z",
+            )
+          : page([]),
+      );
+    });
     render(<CalendarClient />);
     await screen.findByText(/Planned drafts are unavailable/);
+    fireEvent.change(screen.getByLabelText("Display timezone"), {
+      target: { value: "America/New_York" },
+    });
+    await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(2));
+    await screen.findByText("2 placements");
     expect(mock.request.mock.calls[0]?.[0]).toContain(
       "/api/publishing/workspaces/:workspaceId/calendar?",
     );
-    expect(mock.request.mock.calls[0]?.[0]).toContain("timezone=");
     expect(mock.request.mock.calls[0]?.[0]).not.toContain("/drafts");
+    const params = new URL(`https://local${mock.request.mock.calls[1]?.[0]}`)
+      .searchParams;
+    expect(params.get("timezone")).toBe("America/New_York");
+    expect(params.get("from")).toBe("2026-03-01T05:00:00Z");
+    expect(params.get("to")).toBe("2026-04-01T04:00:00Z");
     expect(screen.getByText(/Planned drafts are unavailable/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
     expect(await screen.findByText("03:30:00 -04:00 · scheduled")).toBeTruthy();
@@ -193,12 +269,13 @@ describe("Publishing calendar client", () => {
   });
 
   it("loads a second page manually with the same scope and opaque cursor", async () => {
-    mock.request.mockResolvedValueOnce(page([item()], "opaque-token===z"));
+    mock.request.mockResolvedValueOnce(page([utcItem()], "opaque-token===z"));
     mock.request.mockResolvedValueOnce(
       page([
-        item({
+        utcItem({
           placementId: "10000000-0000-4000-8000-000000000002",
           displayDate: "2026-03-09",
+          scheduledAt: "2026-03-09T07:30:00.000000Z",
         }),
       ]),
     );
@@ -218,18 +295,85 @@ describe("Publishing calendar client", () => {
       expect(second.searchParams.get(key)).toBe(first.searchParams.get(key));
   });
 
+  it("does not claim an empty month before all cursor pages are exhausted", async () => {
+    mock.request.mockResolvedValueOnce(page([], "still-more"));
+    mock.request.mockResolvedValueOnce(page([]));
+    render(<CalendarClient />);
+    await screen.findByText("Load more placements");
+    expect(screen.queryByText(/Nothing scheduled/)).toBeNull();
+    fireEvent.click(screen.getByText("Load more placements"));
+    await screen.findByText(/Nothing scheduled in/);
+  });
+
+  it("moves Today and the highlight in the display timezone across the UTC month boundary", async () => {
+    vi.setSystemTime(new Date("2026-02-01T00:30:00Z"));
+    mock.request.mockImplementation((path: string) =>
+      Promise.resolve(pageForRequest(path)),
+    );
+    render(<CalendarClient />);
+    fireEvent.change(screen.getByLabelText("Display timezone"), {
+      target: { value: "America/Los_Angeles" },
+    });
+    await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByText("Today"));
+    expect(screen.getByRole("heading", { name: "January 2026" })).toBeTruthy();
+    const highlightedToday = screen.getByRole("button", {
+      name: "2026-01-31, Today",
+    });
+    expect(highlightedToday.className).toContain("today");
+    expect(
+      screen.queryByRole("button", { name: "2026-02-01, Today" }),
+    ).toBeNull();
+  });
+
+  it("keeps the newest same-revision placement state across pages", async () => {
+    const placementId = "10000000-0000-4000-8000-000000000001";
+    mock.request.mockResolvedValueOnce(
+      page(
+        [
+          utcItem({
+            placementId,
+            revision: 4,
+            state: "processing",
+            reason: "sending",
+          }),
+        ],
+        "same-revision-page",
+      ),
+    );
+    mock.request.mockResolvedValueOnce(
+      page([
+        utcItem({
+          placementId,
+          revision: 4,
+          state: "published",
+          reason: "sent",
+        }),
+      ]),
+    );
+    render(<CalendarClient />);
+    fireEvent.click(await screen.findByText("Load more placements"));
+    await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
+    await screen.findByText(/published · sent/);
+    expect(screen.queryByText(/processing · sending/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /2026-03-08/ }).textContent,
+    ).toContain("1 placement");
+  });
+
   it("retries the same failed page and preserves loaded rows", async () => {
-    mock.request.mockResolvedValueOnce(page([item()], "page-two"));
+    mock.request.mockResolvedValueOnce(page([utcItem()], "page-two"));
     mock.request.mockRejectedValueOnce(new Error("network"));
     mock.request.mockResolvedValueOnce(
-      page([item({ placementId: "10000000-0000-4000-8000-000000000002" })]),
+      page([utcItem({ placementId: "10000000-0000-4000-8000-000000000002" })]),
     );
     render(<CalendarClient />);
     fireEvent.click(await screen.findByText("Load more placements"));
     fireEvent.click(await screen.findByText("Retry"));
     await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(3));
     fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
-    expect(screen.getAllByText("03:30:00 -04:00 · scheduled")).toHaveLength(2);
+    expect(screen.getAllByText("07:30:00 +00:00 · scheduled")).toHaveLength(2);
     expect(
       new URL(
         `https://local${mock.request.mock.calls[1][0].replace(":workspaceId", "workspace-a")}`,
@@ -269,13 +413,15 @@ describe("Publishing calendar client", () => {
     const { rerender } = render(<CalendarClient />);
     await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(1));
     mock.workspace = { ...mock.workspace, generation: 2 };
-    mock.request.mockResolvedValue(page([item({ reason: "new scope" })]));
+    mock.request.mockImplementation((path: string) =>
+      Promise.resolve(pageForRequest(path, [utcItem({ reason: "new scope" })])),
+    );
     rerender(<CalendarClient />);
     await screen.findByRole("button", { name: /2026-03-08/ });
     fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
     await screen.findByText(/new scope/);
     await act(async () =>
-      pending.resolve(page([item({ reason: "stale success" })])),
+      pending.resolve(page([utcItem({ reason: "stale success" })])),
     );
     expect(screen.queryByText(/stale success/)).toBeNull();
   });
@@ -285,6 +431,9 @@ describe("Publishing calendar client", () => {
     async (dimension) => {
       const pending = deferred<PublishingCalendarPage>();
       mock.request.mockReturnValueOnce(pending.promise);
+      mock.request.mockImplementation((path: string) =>
+        Promise.resolve(pageForRequest(path)),
+      );
       const { rerender } = render(<CalendarClient />);
       await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(1));
       if (dimension === "actor")
@@ -320,6 +469,116 @@ describe("Publishing calendar client", () => {
       expect(screen.queryByRole("alert")).toBeNull();
     },
   );
+
+  it.each([
+    "actor",
+    "workspace",
+    "generation",
+    "status",
+    "month",
+    "timezone",
+  ] as const)(
+    "aborts and ignores delayed success after %s changes",
+    async (dimension) => {
+      const pending = deferred<PublishingCalendarPage>();
+      mock.request.mockReturnValueOnce(pending.promise);
+      mock.request.mockImplementation((path: string) =>
+        Promise.resolve(pageForRequest(path)),
+      );
+      const { container, rerender } = render(<CalendarClient />);
+      await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(1));
+      const obsoleteSignal = mock.request.mock.calls[0]?.[1]
+        ?.signal as AbortSignal;
+      if (dimension === "actor")
+        mock.workspace = {
+          ...mock.workspace,
+          actor: { id: "actor-b" },
+          generation: 2,
+        };
+      if (dimension === "workspace")
+        mock.workspace = {
+          ...mock.workspace,
+          selectedWorkspace: { id: "workspace-b" },
+          generation: 2,
+        };
+      if (dimension === "generation")
+        mock.workspace = { ...mock.workspace, generation: 2 };
+      if (dimension === "status")
+        mock.workspace = {
+          ...mock.workspace,
+          status: "loading",
+          generation: 2,
+        };
+      if (dimension === "month")
+        fireEvent.click(screen.getByTitle("Next month"));
+      if (dimension === "timezone")
+        fireEvent.change(screen.getByLabelText("Display timezone"), {
+          target: { value: "Asia/Tokyo" },
+        });
+      if (["actor", "workspace", "generation", "status"].includes(dimension))
+        rerender(<CalendarClient />);
+      expect(obsoleteSignal.aborted).toBe(true);
+      if (dimension !== "status") {
+        await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(2));
+      }
+      await act(async () =>
+        pending.resolve(page([utcItem({ reason: "stale success" })])),
+      );
+      expect(container.querySelectorAll("small")).toHaveLength(0);
+    },
+  );
+
+  it("hides verified old rows synchronously and fences a pending page on a scope change", async () => {
+    const stalePage = deferred<PublishingCalendarPage>();
+    mock.request.mockResolvedValueOnce(
+      page([utcItem({ reason: "verified old row" })], "next"),
+    );
+    mock.request.mockReturnValueOnce(stalePage.promise);
+    const { rerender } = render(<CalendarClient />);
+    fireEvent.click(await screen.findByText("Load more placements"));
+    const oldSignal = mock.request.mock.calls[1]?.[1]?.signal as AbortSignal;
+    fireEvent.click(screen.getByRole("button", { name: /2026-03-08/ }));
+    await screen.findByText(/verified old row/);
+    mock.workspace = { ...mock.workspace, generation: 2 };
+    mock.request.mockImplementation((path: string) =>
+      Promise.resolve(pageForRequest(path)),
+    );
+    rerender(<CalendarClient />);
+    expect(oldSignal.aborted).toBe(true);
+    expect(screen.queryByText(/verified old row/)).toBeNull();
+    await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(3));
+    await act(async () =>
+      stalePage.resolve(page([utcItem({ reason: "obsolete page" })])),
+    );
+    expect(screen.queryByText(/obsolete page/)).toBeNull();
+  });
+
+  it("uses request ordinals to ignore obsolete same-scope setup attempts", async () => {
+    const obsolete = deferred<PublishingCalendarPage>();
+    const current = deferred<PublishingCalendarPage>();
+    mock.request
+      .mockReturnValueOnce(obsolete.promise)
+      .mockReturnValueOnce(current.promise);
+    render(
+      <StrictMode>
+        <CalendarClient />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(mock.request).toHaveBeenCalledTimes(2));
+    const obsoleteSignal = mock.request.mock.calls[0]?.[1]
+      ?.signal as AbortSignal;
+    expect(obsoleteSignal.aborted).toBe(true);
+    await act(async () =>
+      current.resolve(page([utcItem({ reason: "current attempt" })])),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /2026-03-08/ }));
+    await screen.findByText(/current attempt/);
+    await act(async () =>
+      obsolete.resolve(page([utcItem({ reason: "obsolete attempt" })])),
+    );
+    expect(screen.queryByText(/obsolete attempt/)).toBeNull();
+    expect(screen.getByText(/current attempt/)).toBeTruthy();
+  });
 
   it("does not issue duplicate requests while one page is in flight", async () => {
     const pending = deferred<PublishingCalendarPage>();
