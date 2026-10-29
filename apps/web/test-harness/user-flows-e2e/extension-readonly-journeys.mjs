@@ -34,11 +34,13 @@ const cases = [];
 const requests = [];
 const failures = [];
 const browserDiagnostics = {
+  browserRequests: [],
   pageErrors: [],
   requestFailures: [],
   externalRequests: [],
   apiFailures: [],
   forbiddenWrites: [],
+  matchedCancellations: [],
 };
 let grant;
 let grantSha256;
@@ -139,6 +141,38 @@ function safeRequestFailureCode(request) {
   const match = /(?:net::)?(ERR_[A-Z_]+)/i.exec(raw);
   return match ? match[1].toUpperCase() : "REQUEST_FAILED";
 }
+function canonicalActualQuery(url) {
+  const entries = [...url.searchParams.entries()].sort(([leftKey, leftValue], [rightKey, rightValue]) =>
+    leftKey.localeCompare(rightKey) || leftValue.localeCompare(rightValue));
+  return new URLSearchParams(entries).toString();
+}
+function safeQueryEvidence(url) {
+  const entries = [...url.searchParams.entries()].map(([key, value]) => [
+    key,
+    key === "workspaceId" && value === MAIN_WORKSPACE_ID ? value
+      : key === "kind" && ["organic", "paid", "both"].includes(value) ? value
+        : key === "limit" && /^\d{1,3}$/.test(value) ? value
+          : "[redacted]",
+  ]);
+  entries.sort(([leftKey, leftValue], [rightKey, rightValue]) => leftKey.localeCompare(rightKey) || leftValue.localeCompare(rightValue));
+  return new URLSearchParams(entries).toString();
+}
+function readCancellationKey(event, actualQuery) {
+  const allowedPaths = new Set([
+    `/api/planning/campaigns/${CAMPAIGN_ID}`,
+    "/api/planning/audiences",
+    "/api/planning/objective",
+  ]);
+  if (event.pageEpoch !== 1 || event.method !== "GET" || !allowedPaths.has(event.path)) return null;
+  const parameters = new URLSearchParams(actualQuery);
+  if ([...parameters.entries()].length !== 1 || parameters.get("workspaceId") !== MAIN_WORKSPACE_ID) return null;
+  return `${event.path}?workspaceId=${MAIN_WORKSPACE_ID}`;
+}
+function safeTransportErrorCode(error) {
+  const raw = String(error?.message ?? error ?? "");
+  const match = /(?:net::)?(ERR_[A-Z_]+)/i.exec(raw);
+  return match ? match[1].toUpperCase() : "TRANSPORT_FAILED";
+}
 
 async function request(context, method, route, workspaceId, requestBody) {
   bounded();
@@ -218,6 +252,72 @@ async function settleBootstrapResponses(checks) {
   }
   return outcome.items;
 }
+async function awaitWork(promise) {
+  const remaining = workDeadline - performance.now();
+  if (remaining <= 0) { hold = true; throw new Error("WORK_DEADLINE"); }
+  let timer;
+  const outcome = await Promise.race([
+    Promise.resolve(promise).then((value) => ({ settled: true, value })),
+    new Promise((resolve) => { timer = setTimeout(() => resolve({ settled: false }), remaining); }),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (!outcome.settled) { hold = true; throw new Error("WORK_DEADLINE"); }
+  bounded();
+  return outcome.value;
+}
+async function settleTrackedBrowserRequests(internals) {
+  for (;;) {
+    const sequence = browserDiagnostics.browserRequests.length;
+    const pending = [...internals.values()].map((item) => item.settled);
+    await awaitWork(Promise.all(pending));
+    await awaitWork(new Promise((resolve) => setTimeout(resolve, 0)));
+    if (browserDiagnostics.browserRequests.length === sequence) return;
+  }
+}
+async function classifyBrowserCancellations(internals) {
+  await settleTrackedBrowserRequests(internals);
+  const aborted = browserDiagnostics.requestFailures.filter((item) => item.errorCode === "ERR_ABORTED");
+  const cancelledKeys = new Set();
+  const matchedFailureIds = new Set();
+  const usedReplacementIds = new Set();
+  const pairs = [];
+  browserDiagnostics.matchedCancellations = pairs;
+  for (const failure of aborted) {
+    const failedRequest = browserDiagnostics.browserRequests.find((item) => item.requestId === failure.requestId);
+    const failedInternals = internals.get(failure.requestId);
+    const key = failedRequest && failedInternals ? readCancellationKey(failedRequest, failedInternals.actualQuery) : null;
+    check(key !== null, "ERR_ABORTED request fell outside the exact reviewed cancellation boundary.");
+    check(!cancelledKeys.has(key), "More than one ERR_ABORTED occurred for a reviewed cancellation key.");
+    cancelledKeys.add(key);
+    const replacements = browserDiagnostics.browserRequests.filter((candidate) => {
+      if (candidate.sequence <= failedRequest.sequence || candidate.pageEpoch !== 1 || candidate.method !== "GET") return false;
+      const candidateInternals = internals.get(candidate.requestId);
+      return candidateInternals && readCancellationKey(candidate, candidateInternals.actualQuery) === key;
+    });
+    check(replacements.length === 1, "Each reviewed ERR_ABORTED must have exactly one later same-page GET replacement.");
+    const replacement = replacements[0];
+    check(!usedReplacementIds.has(replacement.requestId), "A browser replacement request cannot be reused for two cancellations.");
+    usedReplacementIds.add(replacement.requestId);
+    check(replacement.status === 200 && replacement.responseFinished === true, "The matching replacement GET must return 200 and finish its response transport.");
+    matchedFailureIds.add(failure.requestId);
+    pairs.push({
+      cancelledRequestId: failedRequest.requestId,
+      cancelledSequence: failedRequest.sequence,
+      replacementRequestId: replacement.requestId,
+      replacementSequence: replacement.sequence,
+      pageEpoch: failedRequest.pageEpoch,
+      method: failedRequest.method,
+      path: failedRequest.path,
+      canonicalQuery: failedRequest.canonicalQuery,
+      cancelledErrorCode: failure.errorCode,
+      replacementStatus: replacement.status,
+      replacementResponseFinished: replacement.responseFinished,
+    });
+    browserDiagnostics.matchedCancellations = [...pairs];
+  }
+  check(browserDiagnostics.requestFailures.every((item) => matchedFailureIds.has(item.requestId)), "An unpaired browser request failure occurred.");
+  return pairs;
+}
 
 async function run() {
   workDeadline = fixtureStarted + WORK_MS;
@@ -253,6 +353,10 @@ async function run() {
   const bootstrapChecks = [];
   const page = await ownerContext.newPage();
   bounded();
+  const browserRequestInternals = new Map();
+  const browserRequestEventByRequest = new WeakMap();
+  let browserRequestSequence = 0;
+  let pageEpoch = 0;
   await ownerContext.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     const method = route.request().method().toUpperCase();
@@ -265,16 +369,55 @@ async function run() {
     await route.continue();
   });
   page.on("pageerror", (error) => browserDiagnostics.pageErrors.push(safePageError(error)));
-  page.on("requestfailed", (request) => {
-    const url = new URL(request.url());
+  function registerRequestFailure(request, errorCode) {
+    const event = browserRequestEventByRequest.get(request);
+    const internals = event && browserRequestInternals.get(event.requestId);
+    if (!event || !internals || internals.failureRecorded) return;
+    internals.failureRecorded = true;
+    event.failureCode = errorCode;
     browserDiagnostics.requestFailures.push({
-      method: request.method().toUpperCase(),
-      path: url.origin === ORIGIN ? url.pathname : "[redacted-path]",
-      errorCode: safeRequestFailureCode(request),
+      requestId: event.requestId,
+      sequence: event.sequence,
+      pageEpoch: event.pageEpoch,
+      method: event.method,
+      path: event.path,
+      canonicalQuery: event.canonicalQuery,
+      errorCode,
     });
+    internals.resolveSettled();
+  }
+  page.on("requestfailed", (request) => {
+    registerRequestFailure(request, safeRequestFailureCode(request));
   });
   page.on("request", (request) => {
     const url = new URL(request.url());
+    if (request.isNavigationRequest()) {
+      try { if (request.frame() === page.mainFrame()) pageEpoch += 1; } catch { /* a detached navigation is still recorded in its current epoch */ }
+    }
+    const sequence = ++browserRequestSequence;
+    const requestId = `page-request-${String(sequence).padStart(4, "0")}`;
+    const sameOrigin = url.origin === ORIGIN;
+    const event = {
+      requestId,
+      sequence,
+      pageEpoch,
+      method: request.method().toUpperCase(),
+      path: sameOrigin ? url.pathname : "[redacted-path]",
+      canonicalQuery: sameOrigin ? safeQueryEvidence(url) : "[redacted-query]",
+      status: null,
+      responseFinished: null,
+    };
+    let resolveSettled;
+    const settled = new Promise((resolve) => { resolveSettled = resolve; });
+    browserDiagnostics.browserRequests.push(event);
+    browserRequestEventByRequest.set(request, event);
+    browserRequestInternals.set(requestId, {
+      actualQuery: sameOrigin ? canonicalActualQuery(url) : "",
+      settled,
+      resolveSettled,
+      failureRecorded: false,
+      finishPromise: null,
+    });
     if (url.origin === ORIGIN && request.method().toUpperCase() === "POST" && url.pathname === "/api/identity/bootstrap") {
       bootstrapChecks.push(request.response().then((response) => ({ status: response?.status() ?? null })).catch(() => ({ status: null })));
     }
@@ -284,7 +427,30 @@ async function run() {
   });
   page.on("response", (response) => {
     const url = new URL(response.url());
-    if (url.origin === ORIGIN && response.status() >= 400) browserDiagnostics.apiFailures.push({ method: response.request().method().toUpperCase(), path: url.pathname, status: response.status() });
+    const requestEvent = browserRequestEventByRequest.get(response.request());
+    const requestInternals = requestEvent && browserRequestInternals.get(requestEvent.requestId);
+    if (requestEvent && requestInternals) {
+      requestEvent.status = response.status();
+      requestInternals.finishPromise = response.finished().then((error) => {
+        requestEvent.responseFinished = error === null;
+        if (error) registerRequestFailure(response.request(), safeTransportErrorCode(error));
+        else requestInternals.resolveSettled();
+        return error;
+      }).catch((error) => {
+        requestEvent.responseFinished = false;
+        registerRequestFailure(response.request(), safeTransportErrorCode(error));
+        return error;
+      });
+    }
+    if (url.origin === ORIGIN && response.status() >= 400) browserDiagnostics.apiFailures.push({
+      requestId: requestEvent?.requestId ?? null,
+      sequence: requestEvent?.sequence ?? null,
+      pageEpoch: requestEvent?.pageEpoch ?? null,
+      method: response.request().method().toUpperCase(),
+      path: url.pathname,
+      canonicalQuery: requestEvent?.canonicalQuery ?? safeQueryEvidence(url),
+      status: response.status(),
+    });
   });
 
   const primaryOrganic = await request(ownerContext, "GET", "/api/planning/accounts?kind=organic", MAIN_WORKSPACE_ID);
@@ -329,9 +495,15 @@ async function run() {
   check(browserDiagnostics.apiFailures.length === 0, "Unexpected API error occurred during the browser journey.");
   check(canonical(organicEnvelope.data.items) === canonical(primaryOrganic.data.items), "The Organic pill browser projection differs from the owner API projection.");
   await settleBootstrapResponses(bootstrapChecks);
-  check(browserDiagnostics.pageErrors.length === 0 && browserDiagnostics.requestFailures.length === 0 && browserDiagnostics.externalRequests.length === 0, "Browser emitted a page error, failed request, or external request.");
+  await settleTrackedBrowserRequests(browserRequestInternals);
+  const cancellationPairs = await classifyBrowserCancellations(browserRequestInternals);
+  check(browserDiagnostics.pageErrors.length === 0 && browserDiagnostics.externalRequests.length === 0, "Browser emitted a page error or external request.");
   const after = await snapshot();
   await settleBootstrapResponses(bootstrapChecks);
+  await settleTrackedBrowserRequests(browserRequestInternals);
+  const finalCancellationPairs = await classifyBrowserCancellations(browserRequestInternals);
+  check(canonical(finalCancellationPairs) === canonical(cancellationPairs), "Browser cancellation pairs changed after the final metadata snapshot.");
+  check(browserDiagnostics.pageErrors.length === 0 && browserDiagnostics.externalRequests.length === 0 && browserDiagnostics.apiFailures.length === 0 && browserDiagnostics.forbiddenWrites.length === 0, "A browser page error, external request, API failure, or forbidden write was observed.");
   bounded();
   check(before.sha256 === after.sha256, "Read-only journey changed account/vault, campaign, joins, receipts, or audit metadata.");
   record("step-two Organic pill opens read-only account list", { status: organicResponse.status(), itemCount: organicEnvelope.data.items.length, pressed: true, businessWrites: 0 });
@@ -393,11 +565,14 @@ async function main() {
   const browserDiagnosticsReport = {
     ...browserDiagnostics,
     counts: {
+      browserRequests: browserDiagnostics.browserRequests.length,
       pageErrors: browserDiagnostics.pageErrors.length,
       requestFailures: browserDiagnostics.requestFailures.length,
+      rawCancelledRequests: browserDiagnostics.requestFailures.filter((item) => item.errorCode === "ERR_ABORTED").length,
       externalRequests: browserDiagnostics.externalRequests.length,
       apiFailures: browserDiagnostics.apiFailures.length,
       forbiddenWrites: browserDiagnostics.forbiddenWrites.length,
+      matchedCancellations: browserDiagnostics.matchedCancellations.length,
     },
   };
   const result = { schema: "slowlane-extension-acceptance-result/v1", runId, grantSha256, fixtureCommit: grant?.fixtureCommit ?? null, fixtureSha256: grant?.fixtureSha256 ?? null, applicationHarnessCommit: grant?.applicationHarnessCommit ?? null, productionCommit: grant?.productionCommit ?? null, workspaceId: MAIN_WORKSPACE_ID, otherOwnedWorkspaceId: OTHER_OWNED_WORKSPACE_ID, actorId: ACTOR_ID, campaignId: CAMPAIGN_ID, startedAt: started, finishedAt: new Date().toISOString(), status, cases, requests, failures, browserDiagnostics: browserDiagnosticsReport, evidence, cleanup: cleanupResult, error };
