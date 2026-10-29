@@ -4,6 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { Brand } from "./brand";
+import { ChatThread, Composer, RecentChats } from "./chat";
+
+export { Composer } from "./chat";
+
 import { Extras } from "./extras";
 import { Settings } from "./settings";
 import { Strategy } from "./strategy";
@@ -14,7 +18,6 @@ import {
   Icon,
   Logo,
   Modal,
-  PageHeader,
   ReferenceImage,
   useStored,
 } from "./ui";
@@ -149,7 +152,8 @@ export default function Slowlane() {
           </span>
         </Link>
         <div className="recent">
-          <span className="label">Today</span>
+          <span className="label">Recent chats</span>
+          <RecentChats workspace={workspace} />
           <Link href="/home/welcome">
             <span>
               {chatTitle.length > 16
@@ -240,7 +244,11 @@ export default function Slowlane() {
         {home ? (
           <Home workspace={workspace} dark={dark} setDark={setDark} />
         ) : thread ? (
-          <Thread welcome={path !== "/home/new"} />
+          <ChatThread
+            id={path.split("/")[2]}
+            workspace={workspace}
+            welcome={path === "/home/welcome" ? <WelcomeThread /> : undefined}
+          />
         ) : path.startsWith("/studio") ? (
           <Studio path={path} notify={notify} />
         ) : path.startsWith("/brand") ? (
@@ -415,7 +423,7 @@ function Home({
         </section>
       </div>
       <div className="home-composer">
-        <Composer />
+        <Composer workspace={workspace} />
       </div>
     </>
   );
@@ -515,153 +523,36 @@ function PaceDial() {
     </svg>
   );
 }
-export function Composer({ large = false }: { large?: boolean }) {
-  const [tool, setTool] = useState(large ? "Image" : "");
-  const [message, setMessage] = useState("");
-  const [attachment, setAttachment] = useState("");
-  return (
-    <div className={`composer ${large ? "large" : ""}`}>
-      <div className="message-input">
-        {tool && large && (
-          <span className="tool-chip">
-            • {tool}
-            <button
-              aria-label={`Remove ${tool} tool`}
-              type="button"
-              onClick={() => setTool("")}
-            >
-              ×
-            </button>
-          </span>
-        )}
-        <textarea
-          aria-label="Message Relay"
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          rows={large ? 3 : 1}
-          placeholder={
-            large
-              ? `Describe the ${tool.toLowerCase() || "post"}. Relay prices it for you to approve.`
-              : "Ask Relay for an ad, a campaign, or anything about Slowlane"
-          }
-        />
-        {!large && (
-          <button
-            type="button"
-            className="icon-button"
-            disabled
-            aria-label="Send"
-          >
-            <Icon name="send" />
-          </button>
-        )}
-      </div>
-      {attachment && (
-        <div className="attachment">
-          {attachment}
-          <button type="button" onClick={() => setAttachment("")}>
-            ×
-          </button>
-        </div>
-      )}
-      <div className="composer-tools">
-        {!large && (
-          <label
-            className="button attach-button"
-            title="Attach photos or videos"
-          >
-            <Icon name="clip" size={17} />
-            <input
-              type="file"
-              accept="image/*,video/*"
-              hidden
-              onChange={(e) => setAttachment(e.target.files?.[0]?.name || "")}
-            />
-          </label>
-        )}
-        {["Image", "Video", "Script", "Campaign"].map((name) => (
-          <button
-            className={`button pill ${tool === name ? "tool-selected" : ""}`}
-            type="button"
-            key={name}
-            aria-pressed={tool === name}
-            onClick={() => setTool(tool === name ? "" : name)}
-          >
-            <i />
-            {name}
-          </button>
-        ))}
-        {large ? (
-          <button disabled className="send-label" type="button">
-            Send
-          </button>
-        ) : (
-          <span className="keyboard-hint">
-            <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new
-            line
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-function Thread({ welcome }: { welcome: boolean }) {
+function WelcomeThread() {
   return (
     <>
-      <PageHeader
-        title={welcome ? "Welcome to the new Slowlane" : "New chat"}
-      />
-      <div className="thread-body">
-        {welcome ? (
-          <>
-            <span className="senna-message-label">
-              <Logo /> Relay
-            </span>
-            <h2>Hi Michael, I&apos;m Relay.</h2>
-            <p>
-              Welcome to the new Slowlane. We moved your workspace over. Below
-              is what you can see here, and what is still in classic.
-            </p>
-            <div className="thread-links">
-              {[
-                [
-                  "Home",
-                  "The one thing that needs you, your pace, and what I’m doing.",
-                  "/home",
-                ],
-                [
-                  "Strategy",
-                  "Plan campaigns, choose your audience, and review your calendar.",
-                  "/strategy",
-                ],
-                [
-                  "Studio",
-                  "Make a post, explore formats, and find your content.",
-                  "/studio",
-                ],
-                ["Radar", "See what your competitors are running.", "/radar"],
-                ["Brand", "Everything I know about your business.", "/brand"],
-              ].map(([label, text, href]) => (
-                <Link key={href} href={href}>
-                  <strong>{label}</strong>
-                  <p>{text}</p>
-                  <Icon name="chevron" />
-                </Link>
-              ))}
-            </div>
-            <p>Your content, settings and connected accounts are still here.</p>
-          </>
-        ) : (
-          <div className="chat-welcome">
-            <Logo />
-            <h2>What should we work on?</h2>
-            <p>Ask Relay for an ad, a campaign, or anything about Slowlane.</p>
-          </div>
-        )}
+      <span className="senna-message-label">
+        <Logo /> Relay
+      </span>
+      <h2>Hi Michael, I&apos;m Relay.</h2>
+      <p>
+        Welcome to Slowlane. Plan campaigns in Strategy, draft content in
+        Studio, and keep your business details in Brand.
+      </p>
+      <div className="thread-links">
+        {[
+          ["Home", "Your pace and what needs your attention.", "/home"],
+          [
+            "Strategy",
+            "Plan campaigns, audiences, and your calendar.",
+            "/strategy",
+          ],
+          ["Studio", "Explore formats and draft your next post.", "/studio"],
+          ["Brand", "Your business details and brand preferences.", "/brand"],
+        ].map(([label, text, href]) => (
+          <Link key={href} href={href}>
+            <strong>{label}</strong>
+            <p>{text}</p>
+            <Icon name="chevron" />
+          </Link>
+        ))}
       </div>
-      <div className="home-composer">
-        <Composer />
-      </div>
+      <p>Send a message below to start a conversation with Relay.</p>
     </>
   );
 }

@@ -31,6 +31,7 @@ describe("Identity integration upgrade on PGlite (supplemental)", () => {
       );
       await pg.exec(await read("0003_identity_foundation.sql"));
       await pg.exec(await read("0004_identity_dataset_bridge.sql"));
+      await pg.exec(await read("0005_chat_history.sql"));
       expect(
         (
           await pg.query(

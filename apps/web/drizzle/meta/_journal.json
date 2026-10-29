@@ -36,6 +36,13 @@
       "when": 1793276938989,
       "tag": "0004_identity_dataset_bridge",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793284010713,
+      "tag": "0005_chat_history",
+      "breakpoints": true
     }
   ]
 }
