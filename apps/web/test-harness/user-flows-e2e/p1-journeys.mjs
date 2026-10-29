@@ -11,7 +11,7 @@ const CHROMIUM = "/usr/bin/chromium";
 const FLOW_TIMEOUT_MS = 45_000;
 const RUN_TIMEOUT_MS = 8 * 60_000;
 const CALL_TIMEOUT_MS = 7_000;
-const FLOW_SCOPES = new Set(["all", "planning", "campaign", "campaign-start", "goals", "preferences", "audiences", "intelligence", "advertising", "publishing", "performance", "provisioning"]);
+const FLOW_SCOPES = new Set(["all", "planning", "campaign", "campaign-start", "campaign-angles", "goals", "preferences", "audiences", "intelligence", "advertising", "publishing", "performance", "provisioning"]);
 const runId = randomUUID();
 const suffix = runId.replaceAll("-", "").slice(0, 10);
 const startedAt = Date.now();
@@ -146,10 +146,9 @@ function workspaceScoped(endpoint, workspaceId) {
 }
 
 function scopeIncludes(requestedScope, journeyScope) {
-  // Keep the existing `all` and `planning` runs unchanged. Campaign start is
-  // an explicitly selected acceptance slice so it cannot add a second write
-  // to a broad P1 run.
-  if (journeyScope === "campaign-start") return requestedScope === "campaign-start";
+  // Keep the existing `all` and `planning` runs unchanged. These campaign
+  // acceptance slices run only when their exact closed scope is selected.
+  if (["campaign-start", "campaign-angles"].includes(journeyScope)) return requestedScope === journeyScope;
   if (requestedScope === "all") return true;
   if (requestedScope === "planning") return ["goals", "preferences", "audiences", "campaign"].includes(journeyScope);
   return requestedScope === journeyScope;
@@ -833,6 +832,166 @@ async function planningCampaignStart(browser, workspaceId, report) {
   });
 }
 
+async function planningCampaignAnglesFirstStep(browser, workspaceId, report) {
+  return runFlow({
+    browser, workspaceId, report, name: "Planning manual angles and first campaign step",
+    action: async ({ page, context, item }) => {
+      item.minimumUiWrites = 7;
+      const expectedAudienceId = process.env.USER_FLOWS_E2E_CAMPAIGN_ANGLES_AUDIENCE_ID;
+      assert.match(expectedAudienceId ?? "", /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+        "Campaign-angles scope requires Root's exact active audience ID.");
+      const writes = [];
+      const identityBootstrapStatuses = [];
+      page.on("request", (request) => {
+        const url = new URL(request.url());
+        if (url.origin === ORIGIN && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method().toUpperCase()))
+          writes.push({ method: request.method().toUpperCase(), path: url.pathname });
+      });
+      page.on("response", (response) => {
+        const url = new URL(response.url());
+        if (url.origin === ORIGIN && response.request().method().toUpperCase() === "POST" && url.pathname === "/api/identity/bootstrap")
+          identityBootstrapStatuses.push(response.status());
+      });
+
+      await page.goto(`${BASE_URL}/strategy/new`, { waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "New campaign");
+      const audiences = arrayFrom(await getData(context, workspaceScoped("/api/planning/audiences", workspaceId)), "items");
+      const selectedAudience = audiences.find((row) => row.id === expectedAudienceId && row.active === true);
+      assert.ok(selectedAudience, "Root-selected audience is not active in the owner workspace.");
+      const exactAudienceLabel = page.locator("strong").getByText(selectedAudience.label, { exact: true });
+      await exactAudienceLabel.waitFor({ state: "visible" });
+      assert.equal(await exactAudienceLabel.count(), 1, "The exact selected audience label must be uniquely visible.");
+      const audienceRow = page.locator(".info-row").filter({ has: exactAudienceLabel });
+      await audienceRow.waitFor({ state: "visible" });
+      assert.equal(await audienceRow.count(), 1, "The selected audience must belong to exactly one visible row.");
+
+      const createResponsePromise = prearmResponse(page, (response) =>
+        response.request().method() === "POST" && new URL(response.url()).pathname === "/api/planning/campaigns",
+      { timeout: CALL_TIMEOUT_MS });
+      await audienceRow.getByRole("button", { name: "Plan for this audience", exact: true }).click();
+      const createResponse = await responseFrom(createResponsePromise);
+      assert.equal(createResponse.status(), 200, `Campaign start returned ${createResponse.status()}`);
+      assert.deepEqual(await createResponse.request().postDataJSON(), { audienceId: selectedAudience.id });
+      const createEnvelope = await createResponse.json();
+      const campaignId = asId(createEnvelope?.data?.id, "started campaign");
+      assert.equal(createEnvelope.data.audienceId, selectedAudience.id);
+      assert.equal(createEnvelope.data.state, "draft");
+      assert.equal(createEnvelope.data.currentStep, 1);
+      await page.getByRole("heading", { name: "Choose an audience and five distinct angles", exact: true }).waitFor({ state: "visible" });
+      assert.equal(new URL(page.url()).pathname, `/strategy/campaign/${campaignId}`);
+
+      const anglesPath = `/api/planning/angles?audienceId=${encodeURIComponent(selectedAudience.id)}`;
+      const names = Array.from({ length: 5 }, (_, index) => `Native UI angle ${index + 1} ${suffix}`);
+      const descriptions = names.map((name) => `A concrete manual message angle for ${name}.`);
+      const angleIds = [];
+      for (let index = 0; index < names.length; index += 1) {
+        const angleName = names[index];
+        const description = descriptions[index];
+        await page.getByLabel("Angle name", { exact: true }).fill(angleName);
+        await page.getByLabel("What it says", { exact: true }).fill(description);
+        const angleResponsePromise = prearmResponse(page, (response) =>
+          response.request().method() === "POST" && new URL(response.url()).pathname === "/api/planning/angles",
+        { timeout: CALL_TIMEOUT_MS });
+        await page.getByRole("button", { name: "Add angle", exact: true }).click();
+        const angleResponse = await responseFrom(angleResponsePromise);
+        assert.equal(angleResponse.status(), 200, `Manual angle create returned ${angleResponse.status()}`);
+        assert.deepEqual(await angleResponse.request().postDataJSON(), { audienceId: selectedAudience.id, name: angleName, description });
+        const angleEnvelope = await angleResponse.json();
+        const angleId = asId(angleEnvelope?.data?.id, `manual angle ${index + 1}`);
+        angleIds.push(angleId);
+        const exactAngleName = page.locator("label.checkbox-row strong").getByText(angleName, { exact: true });
+        await exactAngleName.waitFor({ state: "visible" });
+        const angleRow = page.locator("label.checkbox-row").filter({ has: exactAngleName });
+        await angleRow.waitFor({ state: "visible" });
+        assert.equal(await angleRow.locator('input[type="checkbox"]').isChecked(), true,
+          `New manual angle ${index + 1} was not automatically selected in the UI.`);
+      }
+
+      const angleData = await getData(context, workspaceScoped(anglesPath, workspaceId));
+      const angleRows = arrayFrom(angleData, "items");
+      const uiAngles = names.map((name, index) => {
+        const angle = angleRows.find((row) => row.id === angleIds[index]);
+        assert.ok(angle, `Fresh angle ${index + 1} was absent from the audience angle GET.`);
+        assert.equal(angle.name, name);
+        assert.equal(angle.description, descriptions[index]);
+        assert.equal(angle.audienceId, selectedAudience.id);
+        assert.equal(angle.provenance, "manual");
+        assert.equal(angle.active, true);
+        return angle;
+      });
+      const visibleAngleRows = page.locator("label.checkbox-row");
+      assert.ok(await visibleAngleRows.count() >= 5, "The five fresh manual angle rows were not visible in the current UI page.");
+
+      const campaignPath = `/api/planning/campaigns/${encodeURIComponent(campaignId)}`;
+      const beforeSave = await getData(context, workspaceScoped(campaignPath, workspaceId));
+      const workspaceGoal = await getData(context, workspaceScoped("/api/planning/objective", workspaceId));
+      assert.equal(beforeSave.version, 1);
+      const patchBody = {
+        expectedVersion: beforeSave.version,
+        audienceId: selectedAudience.id,
+        objectiveText: beforeSave.objectiveText ?? workspaceGoal?.text ?? null,
+        angleIds,
+        accountRefs: [],
+        channel: beforeSave.channel,
+        format: beforeSave.format,
+        pace: beforeSave.pace,
+        spokenCaptions: beforeSave.spokenCaptions,
+        currentStep: 2,
+      };
+      const patchResponsePromise = prearmResponse(page, (response) =>
+        response.request().method() === "PATCH" && new URL(response.url()).pathname === campaignPath,
+      { timeout: CALL_TIMEOUT_MS });
+      await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+      const patchResponse = await responseFrom(patchResponsePromise);
+      assert.equal(patchResponse.status(), 200, `Campaign step-1 save returned ${patchResponse.status()}`);
+      assert.deepEqual(await patchResponse.request().postDataJSON(), patchBody);
+      const patchEnvelope = await patchResponse.json();
+      assert.equal(patchEnvelope?.data?.id, campaignId);
+      assert.equal(patchEnvelope?.data?.version, 2);
+      assert.equal(patchEnvelope?.data?.currentStep, 2);
+      assert.deepEqual(patchEnvelope?.data?.angleIds, angleIds);
+      assert.equal(patchEnvelope?.data?.audienceId, selectedAudience.id);
+      await page.getByRole("heading", { name: "Where should this campaign run?", exact: true }).waitFor({ state: "visible" });
+      const saved = await getData(context, workspaceScoped(campaignPath, workspaceId));
+      const assertSavedStep = (campaign) => {
+        assert.equal(campaign.id, campaignId);
+        assert.equal(campaign.state, "draft");
+        assert.equal(campaign.version, 2);
+        assert.equal(campaign.currentStep, 2);
+        assert.equal(campaign.audienceId, selectedAudience.id);
+        assert.deepEqual(campaign.audienceSnapshot, { label: selectedAudience.label, version: selectedAudience.version });
+        assert.deepEqual(campaign.angleIds, angleIds);
+      };
+      assertSavedStep(saved);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "Where should this campaign run?", exact: true }).waitFor({ state: "visible" });
+      assert.equal(new URL(page.url()).pathname, `/strategy/campaign/${campaignId}`);
+      assertSavedStep(await getData(context, workspaceScoped(campaignPath, workspaceId)));
+
+      const allowedWrites = [
+        { method: "POST", path: "/api/planning/campaigns" },
+        ...names.map(() => ({ method: "POST", path: "/api/planning/angles" })),
+        { method: "PATCH", path: campaignPath },
+      ];
+      const businessWrites = writes.filter((write) => write.path !== "/api/identity/bootstrap");
+      assert.deepEqual(businessWrites, allowedWrites, "First-step UI performed an unexpected campaign or angle write.");
+      const bootstrapWrites = writes.filter((write) => write.method === "POST" && write.path === "/api/identity/bootstrap");
+      assert.ok(bootstrapWrites.length <= 1, "First-step UI performed more than one identity bootstrap.");
+      assert.equal(identityBootstrapStatuses.length, bootstrapWrites.length, "Observed identity bootstrap request/response counts differ.");
+      assert.ok(identityBootstrapStatuses.every((status) => status === 200), "The allowed identity bootstrap did not return 200.");
+      assert.deepEqual(writes.filter((write) => write.path === "/api/identity/bootstrap" && write.method !== "POST"), [], "Identity bootstrap used an unexpected method.");
+
+      item.rowFamilies.push("planning_campaigns", "planning_angles", "planning_campaign_angles");
+      item.ids.push({ family: "planning_campaigns", id: campaignId }, ...uiAngles.map((angle) => ({ family: "planning_angles", id: angle.id })));
+      item.capabilities = [
+        { name: "manual angle create and list", status: "pass", angleCount: uiAngles.length },
+        { name: "save and reload first campaign step", status: "pass", campaignId, currentStep: 2, selectedAngleCount: angleIds.length },
+      ];
+      item.notes.push(`The first campaign step saved five fresh manual angles and reloaded at Where should this campaign run?. One identity bootstrap POST returned ${identityBootstrapStatuses.length ? identityBootstrapStatuses[0] : "none"}. Older angle pages are not exposed in the current wizard; the API pagination remains a native fixture assertion. Account, provider, review and later-step actions were not activated.`);
+    },
+  });
+}
+
 async function intelligenceCompetitor(browser, workspaceId, report) {
   return runFlow({
     browser, workspaceId, report, name: "Intelligence Radar competitor create and readback",
@@ -1279,6 +1438,7 @@ async function main() {
     { scope: "audiences", name: "Planning audience create and server readback", run: (browser, workspaceId, report) => planningAudience(browser, workspaceId, report) },
     { scope: "campaign", name: "Planning manual campaign and angle draft", run: (browser, workspaceId, report) => planningCampaign(browser, workspaceId, report) },
     { scope: "campaign-start", name: "Planning campaign start from an existing active audience", run: (browser, workspaceId, report) => planningCampaignStart(browser, workspaceId, report) },
+    { scope: "campaign-angles", name: "Planning manual angles and first campaign step", run: (browser, workspaceId, report) => planningCampaignAnglesFirstStep(browser, workspaceId, report) },
     { scope: "intelligence", name: "Intelligence Radar competitor create and readback", run: (browser, workspaceId, report) => intelligenceCompetitor(browser, workspaceId, report) },
     { scope: "advertising", name: "Advertising offline campaign, ad set, budget validation, and ad draft capability", run: (browser, workspaceId, report) => advertisingOfflineDraft(browser, workspaceId, report) },
     { scope: "publishing", name: "Publishing platform request, connections, and draft reads", run: (browser, workspaceId, report) => publishingRequestAndReads(browser, workspaceId, report) },
@@ -1286,7 +1446,7 @@ async function main() {
     { scope: "provisioning", name: "Provisioning orders, accounts, and provider availability (read-only)", run: (browser, workspaceId, report) => provisioningReadOnly(browser, workspaceId, report) },
   ];
   const selectedJourneyDefinitions = journeyDefinitions.filter((journey) =>
-    journey.scope !== "campaign-start" || requestedScope === "campaign-start",
+    !["campaign-start", "campaign-angles"].includes(journey.scope) || requestedScope === journey.scope,
   );
   if (!FLOW_SCOPES.has(requestedScope)) {
     report.status = "failed";
