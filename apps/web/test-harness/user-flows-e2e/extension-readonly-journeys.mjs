@@ -172,6 +172,23 @@ function exactAccountEnvelope(value) {
   check(value.available === true, "Organic accounts must be explicitly available.");
   exactAccountProjection(value.items);
 }
+async function settleBootstrapResponses(checks) {
+  const remaining = workDeadline - performance.now();
+  if (remaining <= 0) { hold = true; throw new Error("BOOTSTRAP_UNSETTLED"); }
+  let timer;
+  const all = Promise.all(checks).then((items) => ({ settled: true, items }));
+  const outcome = await Promise.race([
+    all,
+    new Promise((resolve) => { timer = setTimeout(() => resolve({ settled: false }), remaining); }),
+  ]);
+  bounded();
+  if (timer) clearTimeout(timer);
+  if (!outcome.settled || outcome.items.some((item) => item.status !== 200)) {
+    hold = true;
+    throw new Error("BOOTSTRAP_UNSETTLED");
+  }
+  return outcome.items;
+}
 
 async function run() {
   workDeadline = fixtureStarted + WORK_MS;
@@ -179,12 +196,14 @@ async function run() {
   workDeadline = Math.min(workDeadline, fixtureStarted + expiresAt - Date.now() - CLEANUP_MS);
   bounded();
   await attestDatabase();
+  bounded();
   const { chromium } = createRequire(PLAYWRIGHT_PACKAGE)("playwright");
   browser = await chromium.launch({
     executablePath: "/usr/bin/chromium", headless: true, timeout: 12_000,
     env: Object.fromEntries(["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL"].filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]])),
     args: ["--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
   });
+  bounded();
   ownerContext = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
   outsiderContext = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
   await ownerContext.addCookies([{ name: "sl_user_flows_subject", value: "owner", url: ORIGIN, sameSite: "Lax" }]);
@@ -209,6 +228,7 @@ async function run() {
   const browserWrites = [];
   const bootstrapChecks = [];
   const page = await ownerContext.newPage();
+  bounded();
   await ownerContext.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     const method = route.request().method().toUpperCase();
@@ -220,8 +240,11 @@ async function run() {
     }
     await route.continue();
   });
-  page.on("pageerror", (error) => pageErrors.push(String(error.message).slice(0, 180)));
-  page.on("requestfailed", (request) => requestErrors.push({ url: request.url(), error: request.failure()?.errorText }));
+  page.on("pageerror", () => pageErrors.push("pageerror"));
+  page.on("requestfailed", (request) => {
+    const url = new URL(request.url());
+    requestErrors.push({ method: request.method(), path: url.origin === ORIGIN ? url.pathname : "[external]" });
+  });
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (url.origin === ORIGIN && request.method().toUpperCase() === "POST" && url.pathname === "/api/identity/bootstrap") {
@@ -277,10 +300,11 @@ async function run() {
   check(browserWrites.length === 0 && requests.every((item) => !item.forbiddenBusinessWrite), "The UI attempted a business write.");
   check(browserFailures.length === 0, "Unexpected API error occurred during the browser journey.");
   check(canonical(organicEnvelope.data.items) === canonical(primaryOrganic.data.items), "The Organic pill browser projection differs from the owner API projection.");
-  check((await Promise.all(bootstrapChecks)).every((item) => item.status === 200), "A browser identity bootstrap request failed or did not settle successfully.");
+  await settleBootstrapResponses(bootstrapChecks);
   check(pageErrors.length === 0 && requestErrors.length === 0 && externalRequests.length === 0, "Browser emitted a page error, failed request, or external request.");
   const after = await snapshot();
-  check((await Promise.all(bootstrapChecks)).every((item) => item.status === 200), "A browser identity bootstrap request did not settle before finalization.");
+  await settleBootstrapResponses(bootstrapChecks);
+  bounded();
   check(before.sha256 === after.sha256, "Read-only journey changed account/vault, campaign, joins, receipts, or audit metadata.");
   record("step-two Organic pill opens read-only account list", { status: organicResponse.status(), itemCount: organicEnvelope.data.items.length, pressed: true, businessWrites: 0 });
   record("before/after metadata snapshot equality", { sha256: before.sha256, counts: before.counts });
@@ -343,7 +367,8 @@ async function main() {
     const report = writeReport(result);
     process.stdout.write(`${JSON.stringify({ report, status, caseCount: cases.length })}\n`);
   } catch (cause) {
-    process.stderr.write(`Could not write private extension acceptance evidence: ${String(cause?.message ?? "unknown error").slice(0, 160)}\n`);
+    hold = true;
+    process.stdout.write(`${JSON.stringify({ report: null, status: "hold", reason: "shared_cleanup_deadline_or_report_uncertain" })}\n`);
     process.exitCode = 1;
     return;
   }
