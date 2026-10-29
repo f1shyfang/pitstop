@@ -242,6 +242,8 @@ describe("pilot capacity backing SQL", () => {
         operation: "competitor.create",
         key: receiptKey,
       });
+      // Test-owned source facts exercise the 25f unresolved-component contract; the reader still
+      // obtains and fingerprints every observed row inside the same transaction.
       await client.exec(`
         INSERT INTO intelligence_competitors(workspace_id,id,name,version)
           VALUES ('${ids.workspace}','${competitorId}','Actual grant source',1);
@@ -294,7 +296,7 @@ describe("pilot capacity backing SQL", () => {
                   classification: "unresolved" as const,
                   quantity: null,
                   knownUsedLowerBound: "2",
-                  knownHeldLowerBound: "0",
+                  knownHeldLowerBound: "1",
                   domainReceiptId: null,
                   }
               : {
@@ -380,8 +382,9 @@ describe("pilot capacity backing SQL", () => {
         (SELECT max(creation_transaction_id)::text FROM billing_pilot_usage WHERE workspace_id='${ids.workspace}' AND meter_kind='capacity')
       ] AS ids`);
       expect(new Set(stamps.rows[0].ids).size).toBe(1);
-      const written = await client.query<{ totals_state: string; known_used_lower_bound: string; resource_version: string | null; domain_receipt_id: string | null; backing_hash: string }>(`
-        SELECT u.totals_state, u.known_used_lower_bound::text, e.backing_provenance->>'resource_version' AS resource_version,
+      const written = await client.query<{ totals_state: string; known_used_lower_bound: string; known_held_lower_bound: string; resource_version: string | null; domain_receipt_id: string | null; backing_hash: string }>(`
+        SELECT u.totals_state, u.known_used_lower_bound::text, u.known_held_lower_bound::text,
+               e.backing_provenance->>'resource_version' AS resource_version,
                e.backing_provenance->>'domain_receipt_id' AS domain_receipt_id, e.backing_hash
         FROM billing_pilot_usage u JOIN billing_pilot_opening_entries e
           ON e.grant_id=u.grant_id AND e.meter=u.meter
@@ -390,28 +393,37 @@ describe("pilot capacity backing SQL", () => {
       expect(written.rows).toEqual([{
         totals_state: "unavailable",
         known_used_lower_bound: "3",
+        known_held_lower_bound: "1",
         resource_version: "1",
         domain_receipt_id: receiptLocator,
         backing_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
       }]);
-      const unresolved = await client.query<{ classification: string; known_used_lower_bound: string; backing_state: string | null; backing_quantity: string | null }>(`
-        SELECT classification, known_used_lower_bound::text,
+      const unresolved = await client.query<{ classification: string; known_used_lower_bound: string; known_held_lower_bound: string; backing_kind: string; backing_reason: string; backing_state: string | null; backing_quantity: string | null; allocation_count: string }>(`
+        SELECT classification, known_used_lower_bound::text, known_held_lower_bound::text,
+               backing_provenance->>'kind' AS backing_kind, backing_provenance->>'reason' AS backing_reason,
                backing_provenance->>'backing_state' AS backing_state,
-               backing_provenance->>'backing_quantity' AS backing_quantity
+               backing_provenance->>'backing_quantity' AS backing_quantity,
+               (SELECT count(*)::text FROM billing_pilot_resource_allocations a WHERE a.workspace_id='${ids.workspace}' AND a.meter='intelligence.competitors' AND a.resource_id='${unresolvedCompetitorId}') AS allocation_count
         FROM billing_pilot_opening_entries WHERE workspace_id='${ids.workspace}' AND meter='intelligence.competitors' AND source_id='${unresolvedCompetitorId}'
       `);
       expect(unresolved.rows).toEqual([{
         classification: "unresolved",
         known_used_lower_bound: "2",
-        backing_state: "used",
-        backing_quantity: "2",
+        known_held_lower_bound: "1",
+        backing_kind: "unavailable",
+        backing_reason: "reconciliation_required",
+        backing_state: null,
+        backing_quantity: null,
+        allocation_count: "0",
       }]);
-      const unproven = await client.query<{ known_used_lower_bound: string; backing_kind: string; resource_id: string | null }>(`
-        SELECT known_used_lower_bound::text, backing_provenance->>'kind' AS backing_kind, resource_id::text
+      const unproven = await client.query<{ known_used_lower_bound: string; known_held_lower_bound: string; backing_kind: string; resource_id: string | null }>(`
+        SELECT known_used_lower_bound::text, known_held_lower_bound::text,
+               backing_provenance->>'kind' AS backing_kind, resource_id::text
         FROM billing_pilot_opening_entries WHERE workspace_id='${ids.workspace}' AND meter='intelligence.competitors' AND source_id='${unprovenCompetitorId}'
       `);
       expect(unproven.rows).toEqual([{
         known_used_lower_bound: "0",
+        known_held_lower_bound: "0",
         backing_kind: "unavailable",
         resource_id: null,
       }]);
@@ -697,7 +709,7 @@ describe("pilot capacity backing SQL", () => {
         sourceId: p.media, sourceFingerprint: fingerprint, sourceVersion: "source-v1",
         resourceKind: "creative_media", resourceId: p.media, classification: "unresolved", quantity: null,
         knownUsed: "0", knownHeld: "0",
-        provenance: mkProv(),
+        provenance: mkProv({ kind: "unavailable", reason: "reconciliation_required" }),
       };
       await embedded.exec(`
         INSERT INTO users VALUES (${q(p.actor)});
