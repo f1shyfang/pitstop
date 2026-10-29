@@ -346,7 +346,7 @@ async function campaignPatchProof(workspaceId, actorId, campaignId, key, body) {
   const [campaigns, receipts, audits] = await Promise.all([
     sql`select to_jsonb(c) as row_data from planning_campaigns c where workspace_id=${workspaceId} and id=${campaignId}`,
     sql`select to_jsonb(r) as row_data from planning_idempotency r where workspace_id=${workspaceId} and actor_id=${actorId} and operation=${`campaign.${campaignId}.patch`} and key=${key}`,
-    sql`select to_jsonb(a) as row_data from identity_audit_events a join planning_campaigns c on c.workspace_id=a.workspace_id and c.id=a.target_id join planning_idempotency r on r.workspace_id=c.workspace_id and r.actor_id=${actorId} and r.operation=${`campaign.${campaignId}.patch`} and r.key=${key} where a.workspace_id=${workspaceId} and a.action='planning.campaign.updated' and a.target_type='campaign' and a.target_id=${campaignId} and a.created_at=c.updated_at and r.created_at=c.updated_at`,
+    sql`select to_jsonb(a) as row_data from identity_audit_events a join planning_campaigns c on c.workspace_id=a.workspace_id and c.id::text=a.target_id join planning_idempotency r on r.workspace_id=c.workspace_id and r.actor_id=${actorId} and r.operation=${`campaign.${campaignId}.patch`} and r.key=${key} where a.workspace_id=${workspaceId} and a.action='planning.campaign.updated' and a.target_type='campaign' and a.target_id=${campaignId} and a.created_at=c.updated_at and r.created_at=c.updated_at`,
   ]);
   check(campaigns.length === 1 && receipts.length === 1 && audits.length === 1, "CAMPAIGN_PATCH_PROOF", "Accepted campaign patch does not have one matching campaign, receipt, and same-transaction audit row.");
   const campaign = campaigns[0].row_data;
