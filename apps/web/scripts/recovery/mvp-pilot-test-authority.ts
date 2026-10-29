@@ -246,6 +246,7 @@ const RATIFIED_SHAPE_V2: unknown = {
     ],
     importClosure: {
       entrypoints: ["<Root-reviewed finite source/config/test/loader entries>"],
+      edges: [],
       members: [
         {
           path: "<absolute or root-relative path as specified>",
