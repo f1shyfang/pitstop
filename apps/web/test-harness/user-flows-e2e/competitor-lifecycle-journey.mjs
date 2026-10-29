@@ -269,7 +269,7 @@ async function run() {
   epoch = 3; phase = "competitor-edit";
   const editPath = `${endpoint}/${created.id}`; uiOps[1].path = editPath; uiOps[1].body = { name: grant.editedName, website: normalizedWebsite, metaPageId: null, expectedVersion: 1 };
   await dialog.locator("button.competitor-row").filter({ hasText: name }).click({ timeout: boundedTimeout() });
-  const editDialog = page.getByRole("dialog", { name: "Competitor" }); await editDialog.waitFor({ state: "visible", timeout: boundedTimeout() });
+  const editDialog = page.getByRole("dialog", { name: "Competitor", exact: true }); await editDialog.waitFor({ state: "visible", timeout: boundedTimeout() });
   await editDialog.getByLabel("Name").fill(uiOps[1].body.name, { timeout: boundedTimeout() });
   const editSettled = waitWrite(page, "PATCH", editPath);
   let editResult;
@@ -310,7 +310,7 @@ async function run() {
 
   const archivedVersion = 2; uiOps[2].path = editPath; uiOps[2].body = { expectedVersion: archivedVersion };
   await dialog.locator("button.competitor-row").filter({ hasText: edited.name }).click({ timeout: boundedTimeout() });
-  const archiveDialog = page.getByRole("dialog", { name: "Competitor" }); await archiveDialog.waitFor({ state: "visible", timeout: boundedTimeout() });
+  const archiveDialog = page.getByRole("dialog", { name: "Competitor", exact: true }); await archiveDialog.waitFor({ state: "visible", timeout: boundedTimeout() });
   epoch = 6; phase = "competitor-archive";
   const archiveSettled = waitWrite(page, "DELETE", editPath);
   let archiveResult;
