@@ -7,6 +7,7 @@ import {
   fixtureDatabaseUrl,
   hashSourceManifest,
   TARGET,
+  syntheticAuthorityShapeForTest,
   validateRatifiedGrantShape,
 } from "./mvp-pilot-test-authority";
 import {
@@ -64,6 +65,19 @@ describe("fresh MVP pilot bootstrap guards", () => {
   it("rejects legacy grants and unknown or missing recursive v2 fields", () => {
     expect(() => validateRatifiedGrantShape({ version: 1 })).toThrow(/unknown or missing fields/);
     expect(() => validateRatifiedGrantShape({ version: 2, purpose: "mvp-pilot-test-bootstrap", unexpected: true })).toThrow(/unknown or missing fields/);
+  });
+
+  it("accepts synthetic recursive v2 shapes for all purposes and rejects typed leaf contradictions", () => {
+    for (const purpose of ["mvp-pilot-test-bootstrap", "mvp-pilot-native-b1", "mvp-pilot-native-b2"] as const) {
+      const synthetic = syntheticAuthorityShapeForTest(purpose);
+      expect(() => validateRatifiedGrantShape(synthetic), purpose).not.toThrow();
+    }
+    const image = syntheticAuthorityShapeForTest("mvp-pilot-test-bootstrap");
+    (image.host as Record<string, Record<string, unknown>>).container.imageDigest = "sha256:bad";
+    expect(() => validateRatifiedGrantShape(image)).toThrow(/image digest/);
+    const byteCount = syntheticAuthorityShapeForTest("mvp-pilot-test-bootstrap");
+    (((byteCount.source as Record<string, Record<string, unknown>>).importClosure as Record<string, unknown[]>).links[0] as Record<string, unknown>).bytes = "4";
+    expect(() => validateRatifiedGrantShape(byteCount)).toThrow(/byte count/);
   });
 
   it("hashes canonical source fields without self-reference while preserving array order", () => {

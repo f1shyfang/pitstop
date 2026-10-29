@@ -27,6 +27,7 @@ import {
   captureCatalog,
   extensionDefinitionManifestSha256,
   extensionMembersReceiptSha256,
+  validateLiveRoleReview,
   validateFreshBaseline,
 } from "./mvp-pilot-test-catalog";
 
@@ -88,6 +89,16 @@ export class DeadlineExceededError extends Error {
     super(`deadline exceeded during ${stage}; original operation ${outcome}`);
     this.name = "DeadlineExceededError";
   }
+}
+
+function findDeadlineError(value: unknown, seen = new Set<unknown>()): DeadlineExceededError | undefined {
+  if (!value || (typeof value !== "object" && typeof value !== "function") || seen.has(value)) return undefined;
+  seen.add(value);
+  if (value instanceof DeadlineExceededError) return value;
+  const record = value as Record<string, unknown>;
+  return findDeadlineError(record.cause, seen) ??
+    findDeadlineError(record.originalFailure, seen) ??
+    findDeadlineError(record.rollbackFailure, seen);
 }
 
 export function remainingMs(
@@ -232,20 +243,44 @@ async function awaitUntil<T>(
   deadline: number,
   now: () => number,
   stage: string,
+  beginCleanup?: (at: number) => number,
 ): Promise<T> {
+  const original = Promise.resolve(operation).then(
+    (value) => ({ kind: "resolved" as const, value }),
+    (error: unknown) => ({ kind: "rejected" as const, error }),
+  );
+  const drainUntilCleanup = async (): Promise<never> => {
+    const cleanupDeadline = beginCleanup?.(now()) ?? now();
+    const cleanupLeft = Math.max(0, cleanupDeadline - now());
+    let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
+    const drained = await Promise.race([
+      original.then((outcome) => ({ done: true as const, outcome })),
+      new Promise<{ done: false }>((resolveTimeout) => {
+        cleanupTimer = setTimeout(() => resolveTimeout({ done: false }), cleanupLeft);
+      }),
+    ]);
+    if (cleanupTimer) clearTimeout(cleanupTimer);
+    const outcome = drained.done ? drained.outcome.kind : "still-pending";
+    const lateError = drained.done && drained.outcome.kind === "rejected" ? drained.outcome.error : undefined;
+    const error = new DeadlineExceededError(stage, outcome, lateError) as DeadlineExceededError & { cancelAcknowledged: boolean };
+    error.cancelAcknowledged = false;
+    throw error;
+  };
   const left = deadline - now();
-  if (left <= 0) throw new BootstrapHoldError(`${stage} deadline expired`);
+  if (left <= 0) return drainUntilCleanup();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const result = await Promise.race([
-    Promise.resolve(operation).then((value) => ({ ok: true as const, value })),
+    original.then((outcome) => ({ ok: true as const, outcome })),
     new Promise<{ ok: false }>((resolveTimeout) => {
       timer = setTimeout(() => resolveTimeout({ ok: false }), left);
     }),
   ]);
   if (timer) clearTimeout(timer);
-  if (!result.ok)
-    throw new BootstrapHoldError(`${stage} acknowledgement deadline expired`);
-  return result.value;
+  if (result.ok) {
+    if (result.outcome.kind === "rejected") throw result.outcome.error;
+    return result.outcome.value;
+  }
+  return drainUntilCleanup();
 }
 
 function stableJson(value: unknown): string {
@@ -337,17 +372,15 @@ function authorizeBootstrapSql(
       `SQL is outside the finite bootstrap command manifest (${owner})`,
     );
   const sourcePath = String(command.sourcePath);
+  const expectedSourcePath = Object.values(CATALOG_QUERIES).includes(sql)
+    ? "apps/web/scripts/recovery/mvp-pilot-test-catalog.ts"
+    : "apps/web/scripts/recovery/mvp-pilot-test-bootstrap.ts";
+  if (sourcePath !== expectedSourcePath)
+    throw new BootstrapHoldError("fixed SQL command source path differs from its pinned collector");
   if (owner === "observer") {
-    const id = String(command.id).toLowerCase();
     if (
       !/^\s*SELECT\b/i.test(sql) ||
-      !["identity", "session", "pid", "catalog", "extension"].some((part) =>
-        id.includes(part),
-      ) ||
-      ![
-        "apps/web/scripts/recovery/mvp-pilot-test-bootstrap.ts",
-        "apps/web/scripts/recovery/mvp-pilot-test-catalog.ts",
-      ].includes(sourcePath)
+      sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK"
     )
       throw new BootstrapHoldError(
         "observer is restricted to pinned identity/session/catalog SELECT commands",
@@ -403,15 +436,6 @@ function assertBootstrapSqlCoverage(grant: FixtureGrant) {
       "Root additive DDL authority differs from the exact source bytes",
     );
   const commands = scope.commands as Array<Record<string, unknown>>;
-  const allowedHashes = new Set(
-    commands
-      .filter(
-        (command) =>
-          Array.isArray(command.allowedPhases) &&
-          command.allowedPhases.includes("bootstrap"),
-      )
-      .map((command) => command.sqlSha256),
-  );
   const required = [
     "BEGIN",
     "COMMIT",
@@ -423,17 +447,22 @@ function assertBootstrapSqlCoverage(grant: FixtureGrant) {
     FINAL_EXTENSIONS_SQL,
     ...Object.values(CATALOG_QUERIES),
   ];
+  const expectedHashes = new Set(required.map(sha256));
+  const bootstrapCommands = commands.filter(
+    (command) => Array.isArray(command.allowedPhases) && command.allowedPhases.includes("bootstrap"),
+  );
+  const allowedHashes = new Set(bootstrapCommands.map((command) => command.sqlSha256));
+  if (allowedHashes.size !== bootstrapCommands.length ||
+    allowedHashes.size !== expectedHashes.size ||
+    [...expectedHashes].some((hash) => !allowedHashes.has(hash)))
+    throw new BootstrapHoldError("Root SQL command manifest includes omissions, duplicates, or extras");
   for (const sql of required) {
     if (!allowedHashes.has(sha256(sql)))
       throw new BootstrapHoldError(
         "Root SQL command manifest omits a fixed bootstrap/control/catalog query",
       );
   }
-  for (const command of commands.filter(
-    (entry) =>
-      Array.isArray(entry.allowedPhases) &&
-      entry.allowedPhases.includes("bootstrap"),
-  )) {
+  for (const command of bootstrapCommands) {
     const path = String(command.sourcePath);
     if (!grant.sourceManifest.files.some((pin) => pin.path === path))
       throw new BootstrapHoldError(
@@ -555,6 +584,7 @@ function connectionOptions(
     throw new BootstrapHoldError(
       "application-name prefix is not the fixed purpose/run identity",
     );
+  const observer = applicationName.endsWith(":observer");
   const options = {
     host: TARGET.host,
     port: TARGET.port,
@@ -569,6 +599,7 @@ function connectionOptions(
       lock_timeout: BOOTSTRAP_BUDGETS.lockMs,
       statement_timeout: BOOTSTRAP_BUDGETS.statementMs,
       application_name: applicationName,
+      ...(observer ? { default_transaction_read_only: "on" } : {}),
     },
   };
   if (
@@ -619,6 +650,7 @@ async function ensureNoSymlinkPath(
         ),
         deadline.now,
         "artifact-lstat",
+        deadline.beginCleanup,
       );
       if (info.isSymbolicLink())
         throw new BootstrapHoldError(
@@ -634,6 +666,7 @@ async function ensureNoSymlinkPath(
         ),
         deadline.now,
         "artifact-mkdir",
+        deadline.beginCleanup,
       );
     }
   }
@@ -646,26 +679,36 @@ async function writeImmutable(
   content: string,
   deadline: Deadline,
 ) {
-  remainingMs(deadline.expiresAt, deadline.now(), BOOTSTRAP_BUDGETS.artifactMs);
+  const artifactDeadline: Deadline = {
+    expiresAt: Math.min(
+      deadline.expiresAt,
+      deadline.now() + BOOTSTRAP_BUDGETS.artifactMs,
+    ),
+    now: deadline.now,
+    beginCleanup: deadline.beginCleanup,
+  };
+  remainingMs(artifactDeadline.expiresAt, artifactDeadline.now());
   if (!/^[a-z0-9][a-z0-9.-]{0,79}$/.test(name))
     throw new BootstrapHoldError("unsafe artifact name");
-  await assertArtifactPath(root, runId, false, deadline);
+  await assertArtifactPath(root, runId, false, artifactDeadline);
   const dir = resolve(root, OUTPUT_ROOT, runId);
-  await ensureNoSymlinkPath(root, OUTPUT_ROOT, deadline);
-  await ensureNoSymlinkPath(root, `${OUTPUT_ROOT}/${runId}`, deadline);
+  await ensureNoSymlinkPath(root, OUTPUT_ROOT, artifactDeadline);
+  await ensureNoSymlinkPath(root, `${OUTPUT_ROOT}/${runId}`, artifactDeadline);
   const path = resolve(dir, name);
   const bytes = Buffer.from(content, "utf8");
   await awaitUntil(
     writeFile(path, bytes, { flag: "wx", mode: 0o600 }),
-    Math.min(deadline.expiresAt, deadline.now() + BOOTSTRAP_BUDGETS.artifactMs),
-    deadline.now,
+    artifactDeadline.expiresAt,
+    artifactDeadline.now,
     `artifact:${name}`,
+    artifactDeadline.beginCleanup,
   );
   const persisted = await awaitUntil(
     readFile(path),
-    Math.min(deadline.expiresAt, deadline.now() + BOOTSTRAP_BUDGETS.artifactMs),
-    deadline.now,
+    artifactDeadline.expiresAt,
+    artifactDeadline.now,
     `artifact-readback:${name}`,
+    artifactDeadline.beginCleanup,
   );
   if (!persisted.equals(bytes) || sha256(persisted) !== sha256(bytes))
     throw new BootstrapHoldError(
@@ -707,6 +750,7 @@ async function assertArtifactPath(
       : Date.now() + BOOTSTRAP_BUDGETS.artifactMs,
     deadline?.now ?? Date.now,
     "artifact-ignore-check",
+    deadline?.beginCleanup,
   );
   if (!ignored)
     throw new BootstrapHoldError(
@@ -725,6 +769,7 @@ async function assertArtifactPath(
         : Date.now() + BOOTSTRAP_BUDGETS.artifactMs,
       deadline?.now ?? Date.now,
       "artifact-existing-run-check",
+      deadline?.beginCleanup,
     );
     throw new BootstrapHoldError(
       "run-specific output directory already exists; no reuse or resume is allowed",
@@ -742,6 +787,7 @@ async function assertArtifactPath(
     Math.min(deadline.expiresAt, deadline.now() + BOOTSTRAP_BUDGETS.artifactMs),
     deadline.now,
     "artifact-exclusive-run-create",
+    deadline.beginCleanup,
   );
 }
 
@@ -841,6 +887,10 @@ async function checkTargetAndBaseline(
     grant.target.extensionsBefore,
     "baseline",
   );
+  validateLiveRoleReview(
+    baseline,
+    (grant.authority.host as Record<string, unknown>).roleReview as Record<string, unknown>,
+  );
   return {
     identity: rows[0],
     baseline: validateFreshBaseline(baseline, {
@@ -868,8 +918,8 @@ export type BootstrapOptions = {
 
 /** Constructs a fresh TEST fixture only; it never creates, repairs, or resumes a target. */
 export async function runBootstrap(options: BootstrapOptions) {
-  const now = options.now ?? Date.now;
-  const grant = parseGrant(options.grantInput, now());
+  const now = options.now ?? (() => performance.now());
+  const grant = parseGrant(options.grantInput, Date.now());
   if (grant.purpose !== "mvp-pilot-test-bootstrap")
     throw new BootstrapHoldError("grant purpose does not authorize bootstrap");
   if (!options.grantPath)
@@ -916,17 +966,19 @@ export async function runBootstrap(options: BootstrapOptions) {
   dispatches.push(await readPinnedText(options.root, ADDITIVE_DDL, pilotHash));
 
   const startedAt = now();
+  const grantWorkRemaining = Math.max(0, Date.parse(grant.expiresAt) - Date.now());
   const workDeadline = Math.min(
     startedAt + BOOTSTRAP_BUDGETS.totalMs,
-    Date.parse(grant.expiresAt),
+    startedAt + grantWorkRemaining,
   );
-  let cleanupDeadline = Date.parse(grant.cleanupExpiresAt);
+  let cleanupDeadline = startedAt + Math.max(0, Date.parse(grant.cleanupExpiresAt) - Date.now());
   let cleanupStarted = false;
   const beginCleanup = (at: number) => {
     if (!cleanupStarted) {
       cleanupStarted = true;
+      const grantCleanupRemaining = Math.max(0, Date.parse(grant.cleanupExpiresAt) - Date.now());
       cleanupDeadline = Math.min(
-        Date.parse(grant.cleanupExpiresAt),
+        at + grantCleanupRemaining,
         at + BOOTSTRAP_BUDGETS.cleanupMs,
       );
     }
@@ -1254,7 +1306,7 @@ export async function runBootstrap(options: BootstrapOptions) {
         } catch (rollbackError) {
           failure = new BootstrapHoldError(
             "original transaction rollback was not acknowledged",
-            rollbackError,
+            { originalFailure: failure, rollbackFailure: rollbackError },
           );
         }
       } else {
@@ -1283,6 +1335,7 @@ export async function runBootstrap(options: BootstrapOptions) {
             cleanupDeadline,
             now,
             `${key}-close`,
+            beginCleanup,
           );
           closeAcks[key] = true;
         }
@@ -1319,31 +1372,27 @@ export async function runBootstrap(options: BootstrapOptions) {
           oid: grant.target.expectedOid,
         },
         cause: error.message,
-        operationOutcome:
-          error.cause instanceof DeadlineExceededError
-            ? error.cause.outcome
-            : undefined,
+        operationOutcome: findDeadlineError(error)?.outcome,
         cancelAcknowledged:
-          error.cause instanceof DeadlineExceededError
+          findDeadlineError(error)
             ? Boolean(
                 (
-                  error.cause as DeadlineExceededError & {
+                  findDeadlineError(error) as DeadlineExceededError & {
                     cancelAcknowledged?: boolean;
                   }
                 ).cancelAcknowledged,
               )
             : undefined,
         lateError:
-          error.cause instanceof DeadlineExceededError &&
-          error.cause.lateError !== undefined
-            ? String(error.cause.lateError)
+          findDeadlineError(error)?.lateError !== undefined
+            ? String(findDeadlineError(error)?.lateError)
             : undefined,
         activeDispatch: activeReceipt,
         transactionOpen,
         closeAcknowledgements: closeAcks,
         artifacts: outputIndex,
       };
-      const holdDeadline: Deadline = { expiresAt: cleanupDeadline, now };
+      const holdDeadline: Deadline = { expiresAt: cleanupDeadline, now, beginCleanup };
       const index = await writeImmutable(
         options.root,
         runId,
@@ -1388,8 +1437,9 @@ export async function runBootstrap(options: BootstrapOptions) {
     artifacts: outputIndex,
   };
   const successDeadline: Deadline = {
-    expiresAt: Date.parse(grant.cleanupExpiresAt),
+    expiresAt: cleanupDeadline,
     now,
+    beginCleanup,
   };
   await writeImmutable(
     options.root,

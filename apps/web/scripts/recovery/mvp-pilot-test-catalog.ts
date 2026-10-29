@@ -222,6 +222,54 @@ export const CATALOG_QUERIES = Object.freeze({
     UNION ALL SELECT 'subscription', subname FROM pg_subscription
     UNION ALL SELECT 'large_object', oid::text FROM pg_largeobject_metadata
     ORDER BY kind, name`),
+  role_attributes: readOnly(`
+    SELECT r.rolname AS role, r.oid::text AS oid,
+           r.rolsuper AS superuser, r.rolinherit AS inherit,
+           r.rolcreaterole AS create_role, r.rolcreatedb AS create_database,
+           r.rolcanlogin AS can_login, r.rolreplication AS replication,
+           r.rolbypassrls AS bypass_rls
+      FROM pg_roles r WHERE r.rolname = current_user`),
+  role_memberships: readOnly(`
+    SELECT parent.rolname AS role, m.admin_option AS admin_option,
+           m.inherit_option AS inherit_option, m.set_option AS set_option
+      FROM pg_auth_members m JOIN pg_roles member ON member.oid = m.member
+      JOIN pg_roles parent ON parent.oid = m.roleid
+     WHERE member.rolname = current_user
+     ORDER BY parent.rolname`),
+  role_settings: readOnly(`
+    SELECT setting FROM (
+      WITH current_db AS (SELECT oid FROM pg_database WHERE datname = current_database()),
+      settings AS (
+        SELECT config.setting,
+               CASE WHEN s.setrole = r.oid AND s.setdatabase = current_db.oid THEN 0
+                    WHEN s.setrole = r.oid THEN 1
+                    WHEN s.setdatabase = current_db.oid THEN 2 ELSE 3 END AS priority
+          FROM pg_db_role_setting s LEFT JOIN pg_roles r ON r.oid = s.setrole
+          CROSS JOIN LATERAL unnest(s.setconfig) AS config(setting)
+          CROSS JOIN current_db
+         WHERE (r.rolname = current_user OR s.setrole = 0)
+           AND s.setdatabase IN (0, current_db.oid)
+      ), effective AS (
+        SELECT DISTINCT ON (split_part(setting, '=', 1)) setting
+          FROM settings ORDER BY split_part(setting, '=', 1), priority
+      )
+      SELECT setting FROM effective
+    ) role_settings ORDER BY setting`),
+  role_privileges: readOnly(`
+    SELECT 'database'::text AS object_kind, current_database() AS object_name,
+           ARRAY_REMOVE(ARRAY[
+             CASE WHEN has_database_privilege(current_user, current_database(), 'CONNECT') THEN 'CONNECT' END,
+             CASE WHEN has_database_privilege(current_user, current_database(), 'CREATE') THEN 'CREATE' END,
+             CASE WHEN has_database_privilege(current_user, current_database(), 'TEMPORARY') THEN 'TEMPORARY' END
+           ], NULL)::text[] AS privileges
+    UNION ALL
+    SELECT 'schema', n.nspname,
+           ARRAY_REMOVE(ARRAY[
+             CASE WHEN has_schema_privilege(current_user, n.oid, 'USAGE') THEN 'USAGE' END,
+             CASE WHEN has_schema_privilege(current_user, n.oid, 'CREATE') THEN 'CREATE' END
+           ], NULL)::text[]
+      FROM pg_namespace n WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+     ORDER BY object_kind, object_name`),
   extensions: readOnly(`
     SELECT e.extname AS name, e.extversion AS version, n.nspname AS schema,
            pg_get_userbyid(e.extowner) AS owner
@@ -275,16 +323,9 @@ export const CATALOG_QUERIES = Object.freeze({
 
 export const CATALOG_CATEGORIES = Object.freeze(Object.keys(CATALOG_QUERIES));
 
-const EXTENSION_MEMBER_CATALOGS = new Set([
-  "pg_class", "pg_proc", "pg_type", "pg_cast", "pg_constraint",
-  "pg_operator", "pg_opclass", "pg_opfamily", "pg_amop", "pg_amproc",
-  "pg_language", "pg_namespace", "pg_rewrite", "pg_trigger", "pg_ts_config",
-  "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_collation", "pg_conversion",
-  "pg_default_acl", "pg_transform", "pg_policy", "pg_statistic_ext",
-  "pg_am", "pg_enum", "pg_range", "pg_sequence", "pg_foreign_data_wrapper",
-  "pg_foreign_server", "pg_publication", "pg_publication_namespace",
-  "pg_publication_rel", "pg_partitioned_table", "pg_parameter_acl",
-]);
+// These are the only classes with fixed semantic projections below. Other
+// extension member classes stop the run until their collector is reviewed.
+const EXTENSION_MEMBER_CATALOGS = new Set(["pg_proc", "pg_language"]);
 
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
@@ -466,4 +507,42 @@ export function validateFreshBaseline(
     );
   }
   return { schemas, extensions, applicationTableCount: tables.table_count };
+}
+
+export function validateLiveRoleReview(
+  capture: Record<string, unknown[]>,
+  expected: Record<string, unknown>,
+): void {
+  const attrs = expected.attributes as Record<string, unknown>;
+  const actualRows = capture.role_attributes ?? [];
+  if (actualRows.length !== 1)
+    throw new Error("live role query did not return exactly the current login role");
+  const actual = actualRows[0] as Record<string, unknown>;
+  const role = String(expected.role);
+  const pairs: Array<[string, string]> = [
+    ["superuser", "superuser"], ["inherit", "inherit"], ["createRole", "create_role"],
+    ["createDatabase", "create_database"], ["canLogin", "can_login"],
+    ["replication", "replication"], ["bypassRls", "bypass_rls"],
+  ];
+  if (actual.role !== role || String(actual.oid) !== String(expected.oid) || pairs.some(([expectedKey, actualKey]) => attrs[expectedKey] !== actual[actualKey]))
+    throw new Error("live role attributes differ from the Root-reviewed least-privilege profile");
+  const memberships = (capture.role_memberships ?? []) as Array<Record<string, unknown>>;
+  const expectedMemberships = (expected.memberships ?? []) as Array<Record<string, unknown>>;
+  if (stableJson(memberships) !== stableJson(expectedMemberships))
+    throw new Error("live role memberships differ from the Root-reviewed profile");
+  const settings = (capture.role_settings ?? []).map((row) => String((row as { setting?: unknown }).setting));
+  if (stableJson(settings) !== stableJson(expected.settings))
+    throw new Error("live role/database settings differ from the Root-reviewed profile");
+  const actualPrivileges = (capture.role_privileges ?? []) as Array<Record<string, unknown>>;
+  const database = actualPrivileges.find((row) => row.object_kind === "database");
+  const expectedDatabase = expected.databasePrivileges as string[];
+  if (!database || stableJson(database.privileges) !== stableJson(expectedDatabase))
+    throw new Error("live database privileges differ from the Root-reviewed profile");
+  const actualSchemas = actualPrivileges
+    .filter((row) => row.object_kind === "schema")
+    .map((row) => ({ schema: row.object_name, privileges: row.privileges }))
+    .sort((a, b) => compareText(String(a.schema), String(b.schema)));
+  const expectedSchemas = expected.schemaPrivileges as Array<Record<string, unknown>>;
+  if (stableJson(actualSchemas) !== stableJson(expectedSchemas))
+    throw new Error("live schema privileges differ from the Root-reviewed profile");
 }
