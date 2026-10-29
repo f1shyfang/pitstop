@@ -871,7 +871,9 @@ async function creativeScriptFlow(browser, workspace, record, draft) {
       "Script append did not advance the Creative version exactly once.");
     markJourneyStep(record, page, "creative.script.readback", "after");
     await page.getByText(/Version \d+ ·/).waitFor({ state: "visible", timeout: 8_000 });
-    await page.getByRole("button", { name: /Close/ }).first().click();
+    const scriptDialog = page.getByRole("dialog");
+    await scriptDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await scriptDialog.waitFor({ state: "hidden", timeout: 8_000 });
     record.evidence = {
       workspaceId: workspace.id,
       creativeId,
