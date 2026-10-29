@@ -40,7 +40,7 @@ const planSha256 =
   "0dfd710e939194ef07767f8431f0eb9e9ed3a35ae75913322a66b4b5e10294f0";
 const nodePath = "/workspace/slowlane-toolchain/node_modules/.bin/node";
 const pnpmPath = "/workspace/slowlane-toolchain/node_modules/pnpm/pnpm";
-const databaseName = "slowlane_test_mvp_creative_c2_r5_20261029";
+const databaseName = "slowlane_test_mvp_creative_c2_r6_20261029";
 const expectedUrl = `postgres://slowlane_test@127.0.0.1:55432/${databaseName}`;
 const purpose = "slowlane-creative-m2a-native-acceptance";
 const auditFaultFunction = "creative_m2a_reject_cleanup_audit_fn";
@@ -1657,46 +1657,87 @@ async function waitForObservedLockWait(
   blocker: BlockerIdentity,
   expectedApplicationName: string,
   targetPid?: number,
+  intermediate?: LockWaitObservation,
 ) {
   const observer = observerClient;
   if (!observer) throw new Error("Native observer is unavailable.");
   const row = await waitFor(
     async () => {
-      const rows = await observer.unsafe<
-        Array<{
-          pid: number;
-          backend_start: string;
-          datid: number;
-          datname: string;
-          usename: string;
-          application_name: string;
-          query: string;
-          query_start: string;
-          wait_event_type: string;
-          wait_event: string | null;
-          blockers: number[];
-        }>
-      >(
-        `SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name,query,query_start::text AS query_start,wait_event_type,wait_event,pg_blocking_pids(pid) AS blockers
-         FROM pg_stat_activity WHERE datname=$1 AND wait_event_type='Lock' AND application_name=$2
-           AND ($3::int IS NULL OR pid=$3) ORDER BY query_start DESC LIMIT 1`,
-        [databaseName, expectedApplicationName, targetPid ?? null],
+      const rows = await observer.unsafe<LockWaitObservation[]>(
+        `SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name,state,query,query_start::text AS query_start,wait_event_type,wait_event,pg_blocking_pids(pid) AS blockers
+         FROM pg_stat_activity WHERE datname=$1 AND (
+           (application_name=$2 AND state='active' AND wait_event_type='Lock' AND ($3::int IS NULL OR pid=$3))
+           OR (pid=$4::int AND backend_start=($5::text)::timestamptz)
+           OR (pid=$6::int AND backend_start=($7::text)::timestamptz)
+         )`,
+        [
+          databaseName,
+          expectedApplicationName,
+          targetPid ?? null,
+          intermediate?.pid ?? null,
+          intermediate?.backend_start ?? null,
+          blocker.pid,
+          blocker.backendStart,
+        ],
       );
-      return rows[0];
+      const waiter = rows.find(
+        (candidate) =>
+          candidate.application_name === expectedApplicationName &&
+          candidate.state === "active" &&
+          candidate.wait_event_type === "Lock" &&
+          (targetPid === undefined || Number(candidate.pid) === targetPid),
+      );
+      const root = rows.find(
+        (candidate) =>
+          Number(candidate.pid) === blocker.pid &&
+          candidate.backend_start === blocker.backendStart,
+      );
+      if (
+        !waiter ||
+        !root ||
+        !isRegisteredLockWaitIdentity(waiter) ||
+        !isRegisteredLockWaitIdentity(root)
+      )
+        return undefined;
+      const rootIsDirectBlocker = waiter.blockers
+        .map(Number)
+        .includes(blocker.pid);
+      if (rootIsDirectBlocker) return waiter;
+      if (!intermediate) return undefined;
+      const queuedRemoval = rows.find(
+        (candidate) =>
+          Number(candidate.pid) === Number(intermediate.pid) &&
+          candidate.backend_start === intermediate.backend_start &&
+          Number(candidate.datid) === Number(intermediate.datid) &&
+          candidate.datname === intermediate.datname &&
+          candidate.usename === intermediate.usename &&
+          candidate.application_name === intermediate.application_name,
+      );
+      if (
+        !queuedRemoval ||
+        queuedRemoval.state !== "active" ||
+        queuedRemoval.wait_event_type !== "Lock" ||
+        queuedRemoval.application_name !== appName ||
+        !queuedRemoval.query.toLowerCase().includes("identity_workspaces") ||
+        !queuedRemoval.query.toLowerCase().includes("for update") ||
+        !queuedRemoval.blockers.map(Number).includes(blocker.pid) ||
+        !isRegisteredLockWaitIdentity(queuedRemoval) ||
+        !waiter.blockers.map(Number).includes(Number(queuedRemoval.pid))
+      )
+        return undefined;
+      return waiter;
     },
-    (value) =>
-      Boolean(
-        value &&
-          value.wait_event_type === "Lock" &&
-          value.blockers.map(Number).includes(blocker.pid),
-      ),
+    Boolean,
     8_000,
   );
   expect(Number(row.datid)).toBe(Number(requireAuthority().target.oid));
   expect(row.datname).toBe(databaseName);
   expect(row.usename).toBe("slowlane_test");
   expect(row.application_name).toBe(expectedApplicationName);
-  expect(row.blockers.map(Number)).toContain(blocker.pid);
+  const directRootBlocker = row.blockers.map(Number).includes(blocker.pid);
+  const nextBlockerPid = directRootBlocker ? blocker.pid : intermediate?.pid;
+  expect(nextBlockerPid).toBeDefined();
+  expect(row.blockers.map(Number)).toContain(Number(nextBlockerPid));
   const [holder] = await observer.unsafe<
     Array<{
       pid: number;
@@ -1727,13 +1768,19 @@ async function waitForLockBeforeSettlement<T>(
   pending: PromiseLike<T>,
   expectedApplicationName: string,
   targetPid?: number,
+  intermediate?: LockWaitObservation,
 ) {
   const settlement = Promise.resolve(pending).then(
     (value) => ({ status: "fulfilled" as const, value }),
     (error: unknown) => ({ status: "rejected" as const, error }),
   );
   return Promise.race([
-    waitForObservedLockWait(blocker, expectedApplicationName, targetPid),
+    waitForObservedLockWait(
+      blocker,
+      expectedApplicationName,
+      targetPid,
+      intermediate,
+    ),
     settlement.then((result) => {
       const details =
         result.status === "fulfilled"
@@ -1789,6 +1836,35 @@ async function waitForAuditInsertSleep(leaseUntil: Date) {
 }
 
 type BlockerIdentity = { pid: number; backendStart: string };
+
+type LockWaitObservation = {
+  pid: number;
+  backend_start: string;
+  datid: number;
+  datname: string;
+  usename: string;
+  application_name: string;
+  state: string;
+  query: string;
+  query_start: string;
+  wait_event_type: string;
+  wait_event: string | null;
+  blockers: number[];
+};
+
+function isRegisteredLockWaitIdentity(row: LockWaitObservation) {
+  return ownedClients.some(({ backends }) =>
+    backends.some(
+      (identity) =>
+        identity.pid === Number(row.pid) &&
+        identity.backendStart === row.backend_start &&
+        identity.datid === Number(row.datid) &&
+        identity.database === row.datname &&
+        identity.role === row.usename &&
+        identity.applicationName === row.application_name,
+    ),
+  );
+}
 
 async function holdRowUntilReleased(
   query: string,
@@ -3262,6 +3338,8 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
             blocker,
             effectPending!,
             secondAppName,
+            undefined,
+            removalWaiter,
           );
           expect(effectWaiter.application_name).toBe(secondAppName);
           expect(effectWaiter.query.toLowerCase()).toContain(
