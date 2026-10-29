@@ -220,6 +220,7 @@ export type Deadline = {
   expiresAt: number;
   now: () => number;
   beginCleanup?: (at: number) => number;
+  assertWindow?: () => void;
 };
 
 async function bounded<T>(
@@ -228,6 +229,7 @@ async function bounded<T>(
   stage: string,
   capMs: number,
 ): Promise<T> {
+  deadline.assertWindow?.();
   return awaitWithCancellation(
     operation,
     remainingMs(deadline.expiresAt, deadline.now(), capMs),
@@ -244,12 +246,13 @@ async function awaitUntil<T>(
   now: () => number,
   stage: string,
   beginCleanup?: (at: number) => number,
+  assertWindow?: () => void,
 ): Promise<T> {
   const original = Promise.resolve(operation).then(
     (value) => ({ kind: "resolved" as const, value }),
     (error: unknown) => ({ kind: "rejected" as const, error }),
   );
-  const drainUntilCleanup = async (): Promise<never> => {
+  const drainUntilCleanup = async (gateError?: unknown): Promise<never> => {
     const cleanupDeadline = beginCleanup?.(now()) ?? now();
     const cleanupLeft = Math.max(0, cleanupDeadline - now());
     let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
@@ -261,11 +264,18 @@ async function awaitUntil<T>(
     ]);
     if (cleanupTimer) clearTimeout(cleanupTimer);
     const outcome = drained.done ? drained.outcome.kind : "still-pending";
-    const lateError = drained.done && drained.outcome.kind === "rejected" ? drained.outcome.error : undefined;
+    const lateError = drained.done && drained.outcome.kind === "rejected"
+      ? drained.outcome.error
+      : gateError;
     const error = new DeadlineExceededError(stage, outcome, lateError) as DeadlineExceededError & { cancelAcknowledged: boolean };
     error.cancelAcknowledged = false;
     throw error;
   };
+  try {
+    assertWindow?.();
+  } catch (error) {
+    return drainUntilCleanup(error);
+  }
   const left = deadline - now();
   if (left <= 0) return drainUntilCleanup();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -278,6 +288,7 @@ async function awaitUntil<T>(
   if (timer) clearTimeout(timer);
   if (result.ok) {
     if (result.outcome.kind === "rejected") throw result.outcome.error;
+    assertWindow?.();
     return result.outcome.value;
   }
   return drainUntilCleanup();
@@ -343,7 +354,9 @@ function authorizeBootstrapSql(
   owner: "mutator" | "observer",
   sql: string,
   values: readonly unknown[] = [],
+  assertWindow?: () => void,
 ) {
+  assertWindow?.();
   if (grant.purpose !== "mvp-pilot-test-bootstrap")
     throw new BootstrapHoldError(
       "native authority cannot dispatch bootstrap SQL",
@@ -392,10 +405,11 @@ function guardedClient(
   client: SqlClient,
   grant: FixtureGrant,
   owner: "mutator" | "observer",
+  assertWindow?: () => void,
 ): SqlClient {
   return {
     unsafe(text, values = []) {
-      authorizeBootstrapSql(grant, owner, text, values);
+      authorizeBootstrapSql(grant, owner, text, values, assertWindow);
       return client.unsafe(text, values);
     },
     end(options) {
@@ -642,6 +656,7 @@ async function ensureNoSymlinkPath(
     if (!part) continue;
     cursor = resolve(cursor, part);
     try {
+      deadline.assertWindow?.();
       const info = await awaitUntil(
         lstat(cursor),
         Math.min(
@@ -651,6 +666,7 @@ async function ensureNoSymlinkPath(
         deadline.now,
         "artifact-lstat",
         deadline.beginCleanup,
+        deadline.assertWindow,
       );
       if (info.isSymbolicLink())
         throw new BootstrapHoldError(
@@ -658,6 +674,7 @@ async function ensureNoSymlinkPath(
         );
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      deadline.assertWindow?.();
       await awaitUntil(
         mkdir(cursor, { mode: 0o700 }),
         Math.min(
@@ -667,6 +684,7 @@ async function ensureNoSymlinkPath(
         deadline.now,
         "artifact-mkdir",
         deadline.beginCleanup,
+        deadline.assertWindow,
       );
     }
   }
@@ -679,6 +697,7 @@ async function writeImmutable(
   content: string,
   deadline: Deadline,
 ) {
+  deadline.assertWindow?.();
   const artifactDeadline: Deadline = {
     expiresAt: Math.min(
       deadline.expiresAt,
@@ -686,6 +705,7 @@ async function writeImmutable(
     ),
     now: deadline.now,
     beginCleanup: deadline.beginCleanup,
+    assertWindow: deadline.assertWindow,
   };
   remainingMs(artifactDeadline.expiresAt, artifactDeadline.now());
   if (!/^[a-z0-9][a-z0-9.-]{0,79}$/.test(name))
@@ -696,19 +716,23 @@ async function writeImmutable(
   await ensureNoSymlinkPath(root, `${OUTPUT_ROOT}/${runId}`, artifactDeadline);
   const path = resolve(dir, name);
   const bytes = Buffer.from(content, "utf8");
+  artifactDeadline.assertWindow?.();
   await awaitUntil(
     writeFile(path, bytes, { flag: "wx", mode: 0o600 }),
     artifactDeadline.expiresAt,
     artifactDeadline.now,
     `artifact:${name}`,
     artifactDeadline.beginCleanup,
+    artifactDeadline.assertWindow,
   );
+  artifactDeadline.assertWindow?.();
   const persisted = await awaitUntil(
     readFile(path),
     artifactDeadline.expiresAt,
     artifactDeadline.now,
     `artifact-readback:${name}`,
     artifactDeadline.beginCleanup,
+    artifactDeadline.assertWindow,
   );
   if (!persisted.equals(bytes) || sha256(persisted) !== sha256(bytes))
     throw new BootstrapHoldError(
@@ -732,6 +756,7 @@ async function assertArtifactPath(
   requireAbsent = false,
   deadline?: Deadline,
 ) {
+  deadline?.assertWindow?.();
   const ignoreOperation = execFileAsync(
     "git",
     ["check-ignore", "-q", `${OUTPUT_ROOT}/${runId}/receipt.json`],
@@ -751,6 +776,7 @@ async function assertArtifactPath(
     deadline?.now ?? Date.now,
     "artifact-ignore-check",
     deadline?.beginCleanup,
+    deadline?.assertWindow,
   );
   if (!ignored)
     throw new BootstrapHoldError(
@@ -759,6 +785,7 @@ async function assertArtifactPath(
   if (!requireAbsent) return;
   const runDir = resolve(root, OUTPUT_ROOT, runId);
   try {
+    deadline?.assertWindow?.();
     await awaitUntil(
       lstat(runDir),
       deadline
@@ -770,6 +797,7 @@ async function assertArtifactPath(
       deadline?.now ?? Date.now,
       "artifact-existing-run-check",
       deadline?.beginCleanup,
+      deadline?.assertWindow,
     );
     throw new BootstrapHoldError(
       "run-specific output directory already exists; no reuse or resume is allowed",
@@ -782,12 +810,14 @@ async function assertArtifactPath(
       "exclusive output creation requires a bounded deadline",
     );
   await ensureNoSymlinkPath(root, OUTPUT_ROOT, deadline);
+  deadline.assertWindow?.();
   await awaitUntil(
     mkdir(runDir, { mode: 0o700 }),
     Math.min(deadline.expiresAt, deadline.now() + BOOTSTRAP_BUDGETS.artifactMs),
     deadline.now,
     "artifact-exclusive-run-create",
     deadline.beginCleanup,
+    deadline.assertWindow,
   );
 }
 
@@ -870,6 +900,7 @@ async function checkTargetAndBaseline(
         deadline.now() + BOOTSTRAP_BUDGETS.captureMs,
       ),
       now: deadline.now,
+      assertWindow: deadline.assertWindow,
     },
     async (operation, maxMs, stage) =>
       bounded(
@@ -878,6 +909,7 @@ async function checkTargetAndBaseline(
           expiresAt: Math.min(deadline.expiresAt, deadline.now() + maxMs),
           now: deadline.now,
           beginCleanup: deadline.beginCleanup,
+          assertWindow: deadline.assertWindow,
         },
         stage,
         maxMs,
@@ -991,7 +1023,13 @@ export async function runBootstrap(options: BootstrapOptions) {
     }
     return cleanupDeadline;
   };
-  const deadline: Deadline = { expiresAt: workDeadline, now, beginCleanup };
+  const assertWindow = () => {
+    const wallExpiry = Date.parse(cleanupStarted ? grant.cleanupExpiresAt : grant.expiresAt);
+    const monotonicExpiry = cleanupStarted ? cleanupDeadline : workDeadline;
+    if (!Number.isFinite(wallExpiry) || Date.now() >= wallExpiry || now() >= monotonicExpiry)
+      throw new DeadlineExceededError(cleanupStarted ? "shared-cleanup-budget" : "shared-work-budget", "still-pending");
+  };
+  const deadline: Deadline = { expiresAt: workDeadline, now, beginCleanup, assertWindow };
   const connect =
     options.connect ??
     ((config) => postgres(config as never) as unknown as SqlClient);
@@ -1050,6 +1088,7 @@ export async function runBootstrap(options: BootstrapOptions) {
       ),
       grant,
       "mutator",
+      assertWindow,
     );
     observer = guardedClient(
       connect(
@@ -1061,6 +1100,7 @@ export async function runBootstrap(options: BootstrapOptions) {
       ),
       grant,
       "observer",
+      assertWindow,
     );
     const identity = await checkTargetAndBaseline(
       observer,
@@ -1153,6 +1193,7 @@ export async function runBootstrap(options: BootstrapOptions) {
             now() + BOOTSTRAP_BUDGETS.captureMs,
           ),
           now,
+          assertWindow,
         },
         async (operation, maxMs, stage) =>
           bounded(
@@ -1161,6 +1202,7 @@ export async function runBootstrap(options: BootstrapOptions) {
               expiresAt: Math.min(deadline.expiresAt, now() + maxMs),
               now,
               beginCleanup,
+              assertWindow,
             },
             stage,
             maxMs,
@@ -1226,6 +1268,7 @@ export async function runBootstrap(options: BootstrapOptions) {
             now() + BOOTSTRAP_BUDGETS.captureMs,
           ),
           now,
+          assertWindow,
         },
         async (operation, maxMs, stage) =>
           bounded(
@@ -1234,6 +1277,7 @@ export async function runBootstrap(options: BootstrapOptions) {
               expiresAt: Math.min(deadline.expiresAt, now() + maxMs),
               now,
               beginCleanup,
+              assertWindow,
             },
             stage,
             maxMs,
@@ -1304,8 +1348,8 @@ export async function runBootstrap(options: BootstrapOptions) {
     if (failure && transactionOpen && bootstrap) {
       const cleanupLeft = cleanupDeadline - now();
       if (cleanupLeft > 0) {
-        const rollback = bootstrap.unsafe("ROLLBACK", []);
         try {
+          const rollback = bootstrap.unsafe("ROLLBACK", []);
           await awaitWithCancellation(
             rollback,
             cleanupLeft,
@@ -1314,6 +1358,7 @@ export async function runBootstrap(options: BootstrapOptions) {
             now,
             () => cleanupDeadline,
           );
+          assertWindow();
           transactionOpen = false;
         } catch (rollbackError) {
           failure = new BootstrapHoldError(
@@ -1340,6 +1385,7 @@ export async function runBootstrap(options: BootstrapOptions) {
             "shared cleanup deadline expired before connection close",
           );
         } else {
+          assertWindow();
           await awaitUntil(
             client.end({
               timeout: Math.max(1, Math.ceil(cleanupLeft / 1_000)),
@@ -1348,6 +1394,7 @@ export async function runBootstrap(options: BootstrapOptions) {
             now,
             `${key}-close`,
             beginCleanup,
+            assertWindow,
           );
           closeAcks[key] = true;
         }
@@ -1404,7 +1451,7 @@ export async function runBootstrap(options: BootstrapOptions) {
         closeAcknowledgements: closeAcks,
         artifacts: outputIndex,
       };
-      const holdDeadline: Deadline = { expiresAt: cleanupDeadline, now, beginCleanup };
+      const holdDeadline: Deadline = { expiresAt: cleanupDeadline, now, beginCleanup, assertWindow };
       const index = await writeImmutable(
         options.root,
         runId,
@@ -1452,6 +1499,7 @@ export async function runBootstrap(options: BootstrapOptions) {
     expiresAt: cleanupDeadline,
     now,
     beginCleanup,
+    assertWindow,
   };
   await writeImmutable(
     options.root,

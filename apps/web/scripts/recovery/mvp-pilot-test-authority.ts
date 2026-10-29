@@ -904,6 +904,11 @@ function shapeLeaf(value: unknown, marker: string, path: string): void {
       throw new AuthorityError(`${path} must be a canonical ordinal from 0 through 12`);
     return;
   }
+  if (field === "sqlScope.savepointRoster[].ordinals[]") {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || Object.is(value, -0))
+      throw new AuthorityError(`${path} must be a source-derived nonnegative savepoint ordinal`);
+    return;
+  }
   if (["target.observed.serverVersionNum", "target.observed.serverPort", "runner.connections.poolMax", "runner.connections.observerMax", "runner.connections.totalSessionMax", "budgets.workMs", "budgets.connectMs", "budgets.lockMs", "budgets.statementMs", "budgets.captureMs", "budgets.artifactMs", "budgets.assertionMs", "budgets.contentionMs", "budgets.progressMs", "budgets.cleanupMs", "runner.worker.poolId", "runner.worker.workerId"].includes(field)) {
     if (value === null && ["budgets.assertionMs", "budgets.contentionMs", "runner.worker.poolId", "runner.worker.workerId"].includes(field)) return;
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0)
@@ -942,11 +947,6 @@ function shapeLeaf(value: unknown, marker: string, path: string): void {
   if (field === "sqlScope.tableDispositions.tables[].operations[].verbs[]") {
     if (!(value === "insert" || value === "update" || value === "delete"))
       throw new AuthorityError(`${path} has an unsupported table mutation verb`);
-    return;
-  }
-  if (field === "sqlScope.savepointRoster[].ordinals[]") {
-    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-      throw new AuthorityError(`${path} must be a source-derived nonnegative savepoint ordinal`);
     return;
   }
   if (field.endsWith("Sha256") || field.endsWith("sha256") || field.endsWith("manifestSha256") || field.endsWith("Digest"))
@@ -1050,13 +1050,15 @@ function validateShape(value: unknown, shape: unknown, path = "$"): void {
     }
     const sortedKey = sortedIdentityKey(key);
     if (sortedKey) {
-      const identities = value.map((item) => {
-        if (typeof item === "string") return item;
-        const record = asRecord(item, `${path} item`);
-        return sortedKey
-          .map((part) => String(record[part] ?? ""))
-          .join("\u0000");
-      });
+      const identities = key === "sqlScope.savepointRoster.ordinals"
+        ? (value as number[]).map(String)
+        : value.map((item) => {
+            if (typeof item === "string") return item;
+            const record = asRecord(item, `${path} item`);
+            return sortedKey
+              .map((part) => String(record[part] ?? ""))
+              .join("\u0000");
+          });
       const ordered = key === "sqlScope.canonicalFiles"
         ? (value as Array<Record<string, unknown>>).map((item) => item.ordinal as number)
         : key === "sqlScope.savepointRoster.ordinals"
@@ -3377,20 +3379,21 @@ async function validateAcceptanceEvidence(
   } else {
     validateFreshBaselineTerminal(root, terminal, priorRun, previousSource, target, prior, priorIndex.files);
   }
-  const priorImageBytes = indexedArtifact(root, priorImageRef, priorIndex.files, "predecessor complete data image");
-  const currentImageBytes = indexedArtifact(root, current.completeDataImages, currentIndex.files, "current complete data image");
+  const priorImageBytes = await readAcceptanceRef(root, priorImageRef, priorRun);
+  const currentImageBytes = await readAcceptanceRef(root, current.completeDataImages, currentRun);
   const priorImage = validateCompleteDataImages(parseJsonRecord(priorImageBytes, "predecessor complete data image"), "predecessor complete data image", priorRun, previousSource, target, priorCatalog, priorCatalogCapture);
   const currentImage = validateCompleteDataImages(parseJsonRecord(currentImageBytes, "current complete data image"), "current complete data image", currentRun, currentSource, target, currentCatalog, currentCatalogCapture);
   validateTableDispositionsAgainstImages(authority, scope, priorImage, currentImage);
-  const priorPidBytes = indexedArtifact(root, priorPidRef, priorIndex.files, "predecessor idle PID inventory");
-  const currentPidBytes = indexedArtifact(root, current.idlePidInventory, currentIndex.files, "current idle PID inventory");
+  const priorPidBytes = await readAcceptanceRef(root, priorPidRef, priorRun);
+  const currentPidBytes = await readAcceptanceRef(root, current.idlePidInventory, currentRun);
   const priorPid = validateIdlePidFile(parseJsonRecord(priorPidBytes, "predecessor idle PID inventory"), "predecessor idle PID inventory", priorRun, previousSource, target);
   const currentPid = validateIdlePidFile(parseJsonRecord(currentPidBytes, "current idle PID inventory"), "current idle PID inventory", currentRun, currentSource, target);
   if (stableJson(priorCatalogCapture) !== stableJson(currentCatalogCapture) || stableJson(priorImage.tables) !== stableJson(currentImage.tables))
     throw new AuthorityError("current catalog/data image differs from the Root-accepted predecessor state");
   const captureRef = validateRef(current.collectorSource, "current collector source ref");
   await readAcceptanceRef(root, captureRef, currentRun);
-  for (const review of [recordAt(recordAt(bundle, "decision", "decision"), "independentStructuralReview", "structural review"), recordAt(recordAt(bundle, "decision", "decision"), "independentBehaviorReview", "behavior review")])
+  const decision = recordAt(bundle, "decision", "decision");
+  for (const review of [decision.independentStructuralReview, decision.independentBehaviorReview])
     if (review !== null) await readAcceptanceRef(root, review);
   if (scope === "fresh-empty" && (priorImage.tables as unknown[]).length !== 0)
     throw new AuthorityError("fresh-empty predecessor data image contains application tables");
@@ -3490,13 +3493,19 @@ function validateNativeTerminal(
     throw new AuthorityError("native terminal source/target identity differs");
   const counts = recordAt(terminal, "actualCaseCounts", "native case counts");
   exactKeys(counts, ["passed", "failed", "skipped", "unrun"], "native case counts");
-  if (!Number.isSafeInteger(counts.passed) || Number(counts.failed) !== 0 || Number(counts.unrun) !== 0 || Number(counts.skipped) !== 0)
+  const countValues = [counts.passed, counts.failed, counts.skipped, counts.unrun];
+  if (countValues.some((count) => typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) ||
+    counts.failed !== 0 || counts.unrun !== 0 || counts.skipped !== 0)
     throw new AuthorityError("native B1 case result counts contain failure, skip, or unrun cases");
-  if (!Array.isArray(terminal.requiredCaseIds) || !terminal.requiredCaseIds.length || new Set(terminal.requiredCaseIds).size !== terminal.requiredCaseIds.length)
+  if (!Array.isArray(terminal.requiredCaseIds) || !terminal.requiredCaseIds.length ||
+    terminal.requiredCaseIds.some((id) => typeof id !== "string" || id.length === 0) ||
+    new Set(terminal.requiredCaseIds).size !== terminal.requiredCaseIds.length)
     throw new AuthorityError("native B1 required case IDs are empty or duplicated");
   const requiredIds = terminal.requiredCaseIds as string[];
   if (requiredIds.some((id, index) => index > 0 && requiredIds[index - 1] >= id))
     throw new AuthorityError("native B1 required case IDs are not lexically sorted");
+  if (counts.passed !== requiredIds.length)
+    throw new AuthorityError("native B1 passed count differs from the exact required case roster");
   validateRef(terminal.caseResults, "native case results");
   if (terminal.semanticCoverage === null) throw new AuthorityError("native B1 terminal lacks semantic coverage");
   validateRef(terminal.semanticCoverage, "native semantic coverage");
@@ -3509,7 +3518,12 @@ function validateNativeTerminal(
   const cases = JSON.parse(caseBytes.toString("utf8")) as unknown;
   if (!Array.isArray(cases) || cases.length !== terminal.requiredCaseIds.length)
     throw new AuthorityError("native case result list does not cover every required case exactly once");
-  const ids = cases.map((item) => String((item as Record<string, unknown>).id));
+  const ids = cases.map((item) => {
+    const id = asRecord(item, "native case result").id;
+    if (typeof id !== "string" || id.length === 0)
+      throw new AuthorityError("native case result ID must be a nonempty string");
+    return id;
+  });
   if (stableJson(ids.slice().sort()) !== stableJson((terminal.requiredCaseIds as string[]).slice().sort()))
     throw new AuthorityError("native case result IDs differ from the Root-required case set");
   for (const item of cases) {

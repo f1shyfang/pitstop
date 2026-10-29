@@ -265,8 +265,8 @@ export const CATALOG_QUERIES = Object.freeze({
     UNION ALL
     SELECT 'schema', n.nspname,
            ARRAY_REMOVE(ARRAY[
-             CASE WHEN has_schema_privilege(current_user, n.oid, 'USAGE') THEN 'USAGE' END,
-             CASE WHEN has_schema_privilege(current_user, n.oid, 'CREATE') THEN 'CREATE' END
+             CASE WHEN has_schema_privilege(current_user, n.oid, 'CREATE') THEN 'CREATE' END,
+             CASE WHEN has_schema_privilege(current_user, n.oid, 'USAGE') THEN 'USAGE' END
            ], NULL)::text[]
       FROM pg_namespace n WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
      ORDER BY object_kind, object_name`),
