@@ -404,7 +404,8 @@ function writeReport(result) {
     holdLatched = true;
     if (created) {
       try {
-        write({ ...result, status: "hold", failure: { code: "REPORT_UNCERTAIN", message: String(error?.message ?? "The report write did not settle safely.").replace(/[\r\n\t\x00-\x1f\x7f]/g, " ").slice(0, 160) } }, "w");
+        const reportFailure = { code: "REPORT_UNCERTAIN", message: String(error?.message ?? "The report write did not settle safely.").replace(/[\r\n\t\x00-\x1f\x7f]/g, " ").slice(0, 160) };
+        write({ ...result, status: "hold", failure: result.failure ?? reportFailure, reportFailure }, "w");
         return { path: reportPath, acknowledged: true, status: "hold" };
       } catch { /* Keep this run-owned path for Root inspection. */ }
     }
