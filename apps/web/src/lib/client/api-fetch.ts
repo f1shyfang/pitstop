@@ -141,7 +141,8 @@ export function useWorkspaceApi() {
 }
 
 function abortError(reason?: unknown): DOMException {
-  if (reason instanceof DOMException && reason.name === "AbortError") return reason;
+  if (reason instanceof DOMException && reason.name === "AbortError")
+    return reason;
   if (reason instanceof Error && reason.name === "AbortError")
     return new DOMException(reason.message, "AbortError");
   return new DOMException("Workspace context changed.", "AbortError");

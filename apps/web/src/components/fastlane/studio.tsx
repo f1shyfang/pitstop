@@ -1,8 +1,8 @@
 "use client";
+import { useAuth } from "@clerk/nextjs";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAuth } from "@clerk/nextjs";
 import {
   type CreativeMediaRecord,
   uploadCreativeMedia,
@@ -10,8 +10,8 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
-import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
+import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
 import { UploadArea } from "./app";
 import { type Format, formats, studioTabs } from "./data";
 import {
@@ -909,16 +909,37 @@ function PostDetail({
   const selectedVariant = variants.find(
     (variant) => variant.id === selectedVariantId,
   );
-  const detailOwner = JSON.stringify([post.id, auth.sessionId ?? "", Boolean(auth.isLoaded && auth.isSignedIn)]);
-  const annotationRevisionOwner = JSON.stringify([detailOwner, selectedVariant?.id ?? "", selectedVariant?.annotation?.revisionId ?? "", selectedVariant?.annotation?.headVersion ?? 0]);
-  const currentDetailOwner = useRef(detailOwner); currentDetailOwner.current = detailOwner;
-  const currentSelectedVariantId = useRef(selectedVariantId); currentSelectedVariantId.current = selectedVariantId;
+  const detailOwner = JSON.stringify([
+    post.id,
+    auth.sessionId ?? "",
+    Boolean(auth.isLoaded && auth.isSignedIn),
+  ]);
+  const annotationRevisionOwner = JSON.stringify([
+    detailOwner,
+    selectedVariant?.id ?? "",
+    selectedVariant?.annotation?.revisionId ?? "",
+    selectedVariant?.annotation?.headVersion ?? 0,
+  ]);
+  const currentDetailOwner = useRef(detailOwner);
+  currentDetailOwner.current = detailOwner;
+  const currentSelectedVariantId = useRef(selectedVariantId);
+  currentSelectedVariantId.current = selectedVariantId;
   const detailSequence = useRef(0);
   const [loadedDetailOwner, setLoadedDetailOwner] = useState("");
-  const detailSessionReady = auth.isLoaded && auth.isSignedIn === true && Boolean(auth.sessionId) && api.isCurrent?.() !== false;
+  const detailSessionReady =
+    auth.isLoaded &&
+    auth.isSignedIn === true &&
+    Boolean(auth.sessionId) &&
+    api.isCurrent?.() !== false;
   const detailReady = loadedDetailOwner === detailOwner && detailSessionReady;
-  const currentDetailSession = useRef({ owner: detailOwner, ready: detailSessionReady });
-  currentDetailSession.current = { owner: detailOwner, ready: detailSessionReady };
+  const currentDetailSession = useRef({
+    owner: detailOwner,
+    ready: detailSessionReady,
+  });
+  currentDetailSession.current = {
+    owner: detailOwner,
+    ready: detailSessionReady,
+  };
   const annotationSequence = useRef(0);
   const annotationController = useRef<AbortController | null>(null);
   const scriptSequence = useRef(0);
@@ -928,54 +949,90 @@ function PostDetail({
   const [annotationDraftOwner, setAnnotationDraftOwner] = useState("");
   const currentAnnotationDraftOwner = useRef(annotationDraftOwner);
   currentAnnotationDraftOwner.current = annotationDraftOwner;
-  const currentAnnotationOwner = useRef({ variantId: selectedVariantId, sessionId: auth.sessionId, headId: "", headVersion: 0 });
-  currentAnnotationOwner.current = { variantId: selectedVariantId, sessionId: auth.sessionId, headId: selectedVariant?.annotation?.revisionId ?? "", headVersion: selectedVariant?.annotation?.headVersion ?? 0 };
+  const currentAnnotationOwner = useRef({
+    variantId: selectedVariantId,
+    sessionId: auth.sessionId,
+    headId: "",
+    headVersion: 0,
+  });
+  currentAnnotationOwner.current = {
+    variantId: selectedVariantId,
+    sessionId: auth.sessionId,
+    headId: selectedVariant?.annotation?.revisionId ?? "",
+    headVersion: selectedVariant?.annotation?.headVersion ?? 0,
+  };
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; annotationSequence.current++; scriptSequence.current++; archiveSequence.current++; detailSequence.current++; annotationController.current?.abort(); scriptController.current?.abort(); archiveController.current?.abort(); }; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      annotationSequence.current++;
+      scriptSequence.current++;
+      archiveSequence.current++;
+      detailSequence.current++;
+      annotationController.current?.abort();
+      scriptController.current?.abort();
+      archiveController.current?.abort();
+    };
+  }, []);
   const [jobError, setJobError] = useState("");
   const scriptDraft = useRef<{
     variantId: string | null;
     dirty: boolean;
     expectedCreativeVersion: number | null;
   }>({ variantId: null, dirty: false, expectedCreativeVersion: null });
-  const loadDetails = useCallback(async (signal?: AbortSignal) => {
-    const owner = detailOwner;
-    const requestId = ++detailSequence.current;
-    const current = () => mounted.current && detailSequence.current === requestId && currentDetailOwner.current === owner && auth.isLoaded === true && auth.isSignedIn === true && Boolean(auth.sessionId) && api.isCurrent?.() !== false;
-    setLoading(true);
-    setError("");
-    setErrorOwner(owner);
-    setErrorVariantOwner("");
-    try {
-      if (!current()) return;
-      const [detail, variantResponse] = await Promise.all([
-        api.request<{ creative: StudioCreative }>(
-          `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(post.id)}`,
-          { signal },
-        ),
-        api.request<{ variants: StudioVariant[] }>(
-          `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(post.id)}/variants`,
-          { signal },
-        ),
-      ]);
-      if (!current()) return;
-      const nextVariants = Array.isArray(variantResponse.variants)
-        ? variantResponse.variants
-        : [];
-      setCreative(detail.creative);
-      setVariants(nextVariants);
-      setSelectedVariantId((current) =>
-        nextVariants.some((variant) => variant.id === current)
-          ? current
-          : (nextVariants[0]?.id ?? ""),
-      );
-      setLoadedDetailOwner(owner);
-    } catch (loadError) {
-      if (current()) { setError(apiMessage(loadError)); setErrorOwner(owner); setErrorVariantOwner(""); }
-    } finally {
-      if (current()) setLoading(false);
-    }
-  }, [api, post.id, detailOwner, auth.isLoaded, auth.isSignedIn, auth.sessionId]);
+  const loadDetails = useCallback(
+    async (signal?: AbortSignal) => {
+      const owner = detailOwner;
+      const requestId = ++detailSequence.current;
+      const current = () =>
+        mounted.current &&
+        detailSequence.current === requestId &&
+        currentDetailOwner.current === owner &&
+        auth.isLoaded === true &&
+        auth.isSignedIn === true &&
+        Boolean(auth.sessionId) &&
+        api.isCurrent?.() !== false;
+      setLoading(true);
+      setError("");
+      setErrorOwner(owner);
+      setErrorVariantOwner("");
+      try {
+        if (!current()) return;
+        const [detail, variantResponse] = await Promise.all([
+          api.request<{ creative: StudioCreative }>(
+            `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(post.id)}`,
+            { signal },
+          ),
+          api.request<{ variants: StudioVariant[] }>(
+            `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(post.id)}/variants`,
+            { signal },
+          ),
+        ]);
+        if (!current()) return;
+        const nextVariants = Array.isArray(variantResponse.variants)
+          ? variantResponse.variants
+          : [];
+        setCreative(detail.creative);
+        setVariants(nextVariants);
+        setSelectedVariantId((current) =>
+          nextVariants.some((variant) => variant.id === current)
+            ? current
+            : (nextVariants[0]?.id ?? ""),
+        );
+        setLoadedDetailOwner(owner);
+      } catch (loadError) {
+        if (current()) {
+          setError(apiMessage(loadError));
+          setErrorOwner(owner);
+          setErrorVariantOwner("");
+        }
+      } finally {
+        if (current()) setLoading(false);
+      }
+    },
+    [api, post.id, detailOwner, auth.isLoaded, auth.isSignedIn, auth.sessionId],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1061,7 +1118,13 @@ function PostDetail({
     const controller = new AbortController();
     scriptController.current?.abort();
     scriptController.current = controller;
-    const valid = () => mounted.current && scriptSequence.current === operationId && currentDetailOwner.current === owner && currentSelectedVariantId.current === variantId && detailReady && api.isCurrent?.() !== false;
+    const valid = () =>
+      mounted.current &&
+      scriptSequence.current === operationId &&
+      currentDetailOwner.current === owner &&
+      currentSelectedVariantId.current === variantId &&
+      detailReady &&
+      api.isCurrent?.() !== false;
     if (!valid()) return;
     setSavingScript(true);
     setError("");
@@ -1093,9 +1156,14 @@ function PostDetail({
       if (!valid()) return;
       onSaved();
     } catch (saveError) {
-      if (valid()) { setError(apiMessage(saveError)); setErrorOwner(owner); setErrorVariantOwner(""); }
+      if (valid()) {
+        setError(apiMessage(saveError));
+        setErrorOwner(owner);
+        setErrorVariantOwner("");
+      }
     } finally {
-      if (scriptController.current === controller) scriptController.current = null;
+      if (scriptController.current === controller)
+        scriptController.current = null;
       if (valid()) setSavingScript(false);
     }
   };
@@ -1111,8 +1179,23 @@ function PostDetail({
     const controller = new AbortController();
     annotationController.current?.abort();
     annotationController.current = controller;
-    const valid = () => mounted.current && annotationSequence.current === sequence && currentDetailSession.current.owner === owner && currentDetailSession.current.ready && currentAnnotationDraftOwner.current === draftOwner && api.isCurrent?.() !== false && currentAnnotationOwner.current.sessionId === sessionId && currentAnnotationOwner.current.variantId === variantId && currentAnnotationOwner.current.headId === head.revisionId && currentAnnotationOwner.current.headVersion === head.headVersion;
-    if (!valid()) { controller.abort(); if (annotationController.current === controller) annotationController.current = null; return; }
+    const valid = () =>
+      mounted.current &&
+      annotationSequence.current === sequence &&
+      currentDetailSession.current.owner === owner &&
+      currentDetailSession.current.ready &&
+      currentAnnotationDraftOwner.current === draftOwner &&
+      api.isCurrent?.() !== false &&
+      currentAnnotationOwner.current.sessionId === sessionId &&
+      currentAnnotationOwner.current.variantId === variantId &&
+      currentAnnotationOwner.current.headId === head.revisionId &&
+      currentAnnotationOwner.current.headVersion === head.headVersion;
+    if (!valid()) {
+      controller.abort();
+      if (annotationController.current === controller)
+        annotationController.current = null;
+      return;
+    }
     setSavingAnnotation(true);
     setError("");
     setErrorOwner(detailOwner);
@@ -1144,9 +1227,14 @@ function PostDetail({
       );
       notify("Caption and feedback revision saved.");
     } catch (saveError) {
-      if (valid()) { setError(apiMessage(saveError)); setErrorOwner(detailOwner); setErrorVariantOwner(annotationRevisionOwner); }
+      if (valid()) {
+        setError(apiMessage(saveError));
+        setErrorOwner(detailOwner);
+        setErrorVariantOwner(annotationRevisionOwner);
+      }
     } finally {
-      if (annotationController.current === controller) annotationController.current = null;
+      if (annotationController.current === controller)
+        annotationController.current = null;
       if (valid()) setSavingAnnotation(false);
     }
   };
@@ -1160,7 +1248,14 @@ function PostDetail({
     const controller = new AbortController();
     archiveController.current?.abort();
     archiveController.current = controller;
-    const valid = () => mounted.current && archiveSequence.current === operationId && currentDetailOwner.current === owner && currentSelectedVariantId.current === variantId && creative.id === creativeId && detailReady && api.isCurrent?.() !== false;
+    const valid = () =>
+      mounted.current &&
+      archiveSequence.current === operationId &&
+      currentDetailOwner.current === owner &&
+      currentSelectedVariantId.current === variantId &&
+      creative.id === creativeId &&
+      detailReady &&
+      api.isCurrent?.() !== false;
     if (!valid()) return;
     setArchiving(true);
     setError("");
@@ -1180,9 +1275,15 @@ function PostDetail({
       onSaved();
       onClose();
     } catch (archiveError) {
-      if (valid()) { setError(apiMessage(archiveError)); setErrorOwner(owner); setErrorVariantOwner(""); setConfirmArchive(false); }
+      if (valid()) {
+        setError(apiMessage(archiveError));
+        setErrorOwner(owner);
+        setErrorVariantOwner("");
+        setConfirmArchive(false);
+      }
     } finally {
-      if (archiveController.current === controller) archiveController.current = null;
+      if (archiveController.current === controller)
+        archiveController.current = null;
       if (valid()) setArchiving(false);
     }
   };
@@ -1199,18 +1300,29 @@ function PostDetail({
           <div className="post-preview" role="status">
             Loading saved creative…
           </div>
-        ) : error && errorOwner === detailOwner && (!errorVariantOwner || errorVariantOwner === annotationRevisionOwner) ? (
+        ) : error &&
+          errorOwner === detailOwner &&
+          (!errorVariantOwner ||
+            errorVariantOwner === annotationRevisionOwner) ? (
           <div className="post-preview">
             <Empty title="Creative details are unavailable" description={error}>
               <Button onClick={() => void loadDetails()}>Try again</Button>
             </Empty>
           </div>
         ) : loading || loadedDetailOwner !== detailOwner ? (
-          <div className="post-preview" role="status">Loading saved creative…</div>
+          <div className="post-preview" role="status">
+            Loading saved creative…
+          </div>
         ) : (
           <div className="post-preview">
             {creative.formatKey === "custom" && selectedVariant ? (
-              <CustomSourcePreview api={api} input={selectedVariant.draftInput} creativeId={creative.id} variantId={selectedVariant.id} expectedMode={creative.modeKey} />
+              <CustomSourcePreview
+                api={api}
+                input={selectedVariant.draftInput}
+                creativeId={creative.id}
+                variantId={selectedVariant.id}
+                expectedMode={creative.modeKey}
+              />
             ) : outputs.length ? (
               outputs.map((output, index) => (
                 <div
@@ -1276,158 +1388,186 @@ function PostDetail({
           </div>
         )}
         <div className="post-controls">
-          {!detailReady ? error && errorOwner === detailOwner && (!errorVariantOwner || errorVariantOwner === annotationRevisionOwner) ? <Empty title="Creative details are unavailable" description={error}><Button onClick={() => void loadDetails()}>Try again</Button></Empty> : <div role="status">Loading saved state…</div> : <>
-          <p className="muted">
-            {loading
-              ? "Loading saved state…"
-              : `Version ${creative.version} · ${selectedVariant?.lifecycle ?? "No variant yet"}`}
-          </p>
-          {variants.length > 0 && (
-            <label>
-              Saved variant
-              <select
-                value={selectedVariantId}
-                onChange={(event) => setSelectedVariantId(event.target.value)}
+          {!detailReady ? (
+            error &&
+            errorOwner === detailOwner &&
+            (!errorVariantOwner ||
+              errorVariantOwner === annotationRevisionOwner) ? (
+              <Empty
+                title="Creative details are unavailable"
+                description={error}
               >
-                {variants.map((variant, index) => (
-                  <option key={variant.id} value={variant.id}>
-                    Variant {variants.length - index} ·{" "}
-                    {formatDate(variant.createdAt)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="inline wrap">
-            <Button
-              disabled
-              title="Publishing account and placement controls are unavailable in this workspace"
-            >
-              Schedule post
-            </Button>
-            <Button
-              onClick={() => {
-                if (editingScript) {
-                  scriptDraft.current = {
-                    variantId: selectedVariant?.id ?? null,
-                    dirty: false,
-                    expectedCreativeVersion: null,
-                  };
-                  setScript(scriptTextFromBody(selectedVariant?.script?.body));
-                  setEditingScript(false);
-                  return;
-                }
-                scriptDraft.current = {
-                  variantId: selectedVariant?.id ?? null,
-                  dirty: false,
-                  expectedCreativeVersion: creative.version,
-                };
-                setScript(scriptTextFromBody(selectedVariant?.script?.body));
-                setEditingScript(true);
-              }}
-              disabled={loading}
-            >
-              New script revision
-            </Button>
-            <Button
-              onClick={() => setConfirmArchive(true)}
-              disabled={loading || archiving}
-            >
-              Archive
-            </Button>
-          </div>
-          {editingScript && (
-            <div className="form-panel">
-              <label>
-                New script revision
-                <textarea
-                  rows={5}
-                  maxLength={10_000}
-                  value={script}
-                  onChange={(event) => {
-                    scriptDraft.current.dirty = true;
-                    setScript(event.target.value);
-                  }}
-                  placeholder="Write a new script. This creates a new draft revision and keeps the prior one."
-                />
-              </label>
-              <Button
-                className="dark"
-                disabled={savingScript || script.trim().length < 1}
-                onClick={() => void saveRevision()}
-              >
-                {savingScript ? "Saving…" : "Save new revision"}
-              </Button>
-            </div>
-          )}
-          {detailReady && annotationDraftOwner === annotationRevisionOwner && selectedVariant?.annotation && (
-            <div className="form-panel">
-              <label>
-                Caption
-                <textarea
-                  rows={4}
-                  maxLength={5000}
-                  value={caption}
-                  disabled={savingAnnotation}
-                  onChange={(event) => setCaption(event.target.value)}
-                />
-              </label>
-              <label>
-                Feedback
-                <select
-                  value={feedback}
-                  disabled={savingAnnotation}
-                  onChange={(event) =>
-                    setFeedback(
-                      event.target.value as "good" | "not_for_us" | "",
-                    )
-                  }
-                >
-                  <option value="">No feedback</option>
-                  <option value="good">Good</option>
-                  <option value="not_for_us">Not for us</option>
-                </select>
-              </label>
-              <Button
-                className="dark"
-                onClick={() => void saveAnnotation()}
-                disabled={savingAnnotation || caption.length > 5000}
-              >
-                {savingAnnotation
-                  ? "Saving…"
-                  : `Save caption and feedback · revision ${selectedVariant.annotation.revision}`}
-              </Button>
-            </div>
-          )}
-          {error && errorOwner === detailOwner && (!errorVariantOwner || errorVariantOwner === annotationRevisionOwner) && annotationDraftOwner === annotationRevisionOwner && (
-            <div className="inline-notice" role="alert">
-              {error}
-            </div>
-          )}
-          {confirmArchive && (
-            <div className="form-panel">
-              <p>
-                Archive “{creative.title}”? Retained or active media may prevent
-                this action.
+                <Button onClick={() => void loadDetails()}>Try again</Button>
+              </Empty>
+            ) : (
+              <div role="status">Loading saved state…</div>
+            )
+          ) : (
+            <>
+              <p className="muted">
+                {loading
+                  ? "Loading saved state…"
+                  : `Version ${creative.version} · ${selectedVariant?.lifecycle ?? "No variant yet"}`}
               </p>
+              {variants.length > 0 && (
+                <label>
+                  Saved variant
+                  <select
+                    value={selectedVariantId}
+                    onChange={(event) =>
+                      setSelectedVariantId(event.target.value)
+                    }
+                  >
+                    {variants.map((variant, index) => (
+                      <option key={variant.id} value={variant.id}>
+                        Variant {variants.length - index} ·{" "}
+                        {formatDate(variant.createdAt)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div className="inline wrap">
                 <Button
-                  className="dark"
-                  onClick={() => void archive()}
-                  disabled={archiving}
+                  disabled
+                  title="Publishing account and placement controls are unavailable in this workspace"
                 >
-                  {archiving ? "Archiving…" : "Confirm archive"}
+                  Schedule post
                 </Button>
                 <Button
-                  onClick={() => setConfirmArchive(false)}
-                  disabled={archiving}
+                  onClick={() => {
+                    if (editingScript) {
+                      scriptDraft.current = {
+                        variantId: selectedVariant?.id ?? null,
+                        dirty: false,
+                        expectedCreativeVersion: null,
+                      };
+                      setScript(
+                        scriptTextFromBody(selectedVariant?.script?.body),
+                      );
+                      setEditingScript(false);
+                      return;
+                    }
+                    scriptDraft.current = {
+                      variantId: selectedVariant?.id ?? null,
+                      dirty: false,
+                      expectedCreativeVersion: creative.version,
+                    };
+                    setScript(
+                      scriptTextFromBody(selectedVariant?.script?.body),
+                    );
+                    setEditingScript(true);
+                  }}
+                  disabled={loading}
                 >
-                  Keep creative
+                  New script revision
+                </Button>
+                <Button
+                  onClick={() => setConfirmArchive(true)}
+                  disabled={loading || archiving}
+                >
+                  Archive
                 </Button>
               </div>
-            </div>
+              {editingScript && (
+                <div className="form-panel">
+                  <label>
+                    New script revision
+                    <textarea
+                      rows={5}
+                      maxLength={10_000}
+                      value={script}
+                      onChange={(event) => {
+                        scriptDraft.current.dirty = true;
+                        setScript(event.target.value);
+                      }}
+                      placeholder="Write a new script. This creates a new draft revision and keeps the prior one."
+                    />
+                  </label>
+                  <Button
+                    className="dark"
+                    disabled={savingScript || script.trim().length < 1}
+                    onClick={() => void saveRevision()}
+                  >
+                    {savingScript ? "Saving…" : "Save new revision"}
+                  </Button>
+                </div>
+              )}
+              {detailReady &&
+                annotationDraftOwner === annotationRevisionOwner &&
+                selectedVariant?.annotation && (
+                  <div className="form-panel">
+                    <label>
+                      Caption
+                      <textarea
+                        rows={4}
+                        maxLength={5000}
+                        value={caption}
+                        disabled={savingAnnotation}
+                        onChange={(event) => setCaption(event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Feedback
+                      <select
+                        value={feedback}
+                        disabled={savingAnnotation}
+                        onChange={(event) =>
+                          setFeedback(
+                            event.target.value as "good" | "not_for_us" | "",
+                          )
+                        }
+                      >
+                        <option value="">No feedback</option>
+                        <option value="good">Good</option>
+                        <option value="not_for_us">Not for us</option>
+                      </select>
+                    </label>
+                    <Button
+                      className="dark"
+                      onClick={() => void saveAnnotation()}
+                      disabled={savingAnnotation || caption.length > 5000}
+                    >
+                      {savingAnnotation
+                        ? "Saving…"
+                        : `Save caption and feedback · revision ${selectedVariant.annotation.revision}`}
+                    </Button>
+                  </div>
+                )}
+              {error &&
+                errorOwner === detailOwner &&
+                (!errorVariantOwner ||
+                  errorVariantOwner === annotationRevisionOwner) &&
+                annotationDraftOwner === annotationRevisionOwner && (
+                  <div className="inline-notice" role="alert">
+                    {error}
+                  </div>
+                )}
+              {confirmArchive && (
+                <div className="form-panel">
+                  <p>
+                    Archive “{creative.title}”? Retained or active media may
+                    prevent this action.
+                  </p>
+                  <div className="inline wrap">
+                    <Button
+                      className="dark"
+                      onClick={() => void archive()}
+                      disabled={archiving}
+                    >
+                      {archiving ? "Archiving…" : "Confirm archive"}
+                    </Button>
+                    <Button
+                      onClick={() => setConfirmArchive(false)}
+                      disabled={archiving}
+                    >
+                      Keep creative
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
-          </>}
         </div>
       </div>
     </Modal>

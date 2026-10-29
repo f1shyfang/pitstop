@@ -1,9 +1,9 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAuth } from "@clerk/nextjs";
 import { UploadArea } from "@/components/fastlane/app";
 import { type Format, formats } from "@/components/fastlane/data";
 import { Button, Empty, PageHeader, Pills } from "@/components/fastlane/ui";
@@ -83,11 +83,13 @@ function mergeMediaPages(
   incoming: CreativeMediaRecord[],
   preserveExactVersions = false,
 ) {
-  const key = (item: CreativeMediaRecord) => preserveExactVersions ? `${item.id}:${item.version}` : item.id;
+  const key = (item: CreativeMediaRecord) =>
+    preserveExactVersions ? `${item.id}:${item.version}` : item.id;
   const byExactVersion = new Map(current.map((item) => [key(item), item]));
   for (const item of incoming) {
     const existing = byExactVersion.get(key(item));
-    if (!existing || preserveExactVersions || item.version > existing.version) byExactVersion.set(key(item), item);
+    if (!existing || preserveExactVersions || item.version > existing.version)
+      byExactVersion.set(key(item), item);
   }
   return [...byExactVersion.values()];
 }
@@ -222,7 +224,11 @@ function StudioBuilderForm({
   const ownerKey = JSON.stringify([identityKey, draftIdentity]);
   const currentOwner = useRef(ownerKey);
   currentOwner.current = ownerKey;
-  const customQueryKey = JSON.stringify([identityKey, customKind, customSearch]);
+  const customQueryKey = JSON.stringify([
+    identityKey,
+    customKind,
+    customSearch,
+  ]);
   const currentCustomQuery = useRef(customQueryKey);
   currentCustomQuery.current = customQueryKey;
 
@@ -323,9 +329,10 @@ function StudioBuilderForm({
           api.isCurrent?.() === false
         )
           return;
-        const rows = slug === "custom"
-          ? mergeMediaPages([], mediaResult.media ?? [], true)
-          : mediaResult.media ?? [];
+        const rows =
+          slug === "custom"
+            ? mergeMediaPages([], mediaResult.media ?? [], true)
+            : (mediaResult.media ?? []);
         setMedia(rows);
         setMediaIdentity(slug === "custom" ? capturedQuery : capturedIdentity);
         setMediaNextCursor(mediaResult.nextCursor ?? null);
@@ -359,47 +366,56 @@ function StudioBuilderForm({
       setCapability(null);
       setCapabilityError("");
       setCapabilityLoading(false);
-    } else api
-      .request<{ capabilities: Capability[] }>(
-        "/api/workspaces/:workspaceId/creative/capabilities",
-      )
-      .then((result) => {
-        if (
-          !alive ||
-          currentIdentity.current !== capturedIdentity ||
-          api.isCurrent?.() === false
+    } else
+      api
+        .request<{ capabilities: Capability[] }>(
+          "/api/workspaces/:workspaceId/creative/capabilities",
         )
-          return;
-        setCapability(
-          result.capabilities?.find(
-            (entry) => entry.formatKey === slug && entry.modeKey === modeKey,
-          ) ?? null,
-        );
-        setCapabilityError("");
-      })
-      .catch((error) => {
-        if (
-          alive &&
-          currentIdentity.current === capturedIdentity &&
-          api.isCurrent?.() !== false
-        ) {
-          setCapability(null);
-          setCapabilityError(apiMessage(error));
-        }
-      })
-      .finally(() => {
-        if (
-          alive &&
-          currentIdentity.current === capturedIdentity &&
-          api.isCurrent?.() !== false
-        )
-          setCapabilityLoading(false);
-      });
+        .then((result) => {
+          if (
+            !alive ||
+            currentIdentity.current !== capturedIdentity ||
+            api.isCurrent?.() === false
+          )
+            return;
+          setCapability(
+            result.capabilities?.find(
+              (entry) => entry.formatKey === slug && entry.modeKey === modeKey,
+            ) ?? null,
+          );
+          setCapabilityError("");
+        })
+        .catch((error) => {
+          if (
+            alive &&
+            currentIdentity.current === capturedIdentity &&
+            api.isCurrent?.() !== false
+          ) {
+            setCapability(null);
+            setCapabilityError(apiMessage(error));
+          }
+        })
+        .finally(() => {
+          if (
+            alive &&
+            currentIdentity.current === capturedIdentity &&
+            api.isCurrent?.() !== false
+          )
+            setCapabilityLoading(false);
+        });
     return () => {
       alive = false;
       mediaController.abort();
     };
-  }, [api, sessionBoundApi, slug, modeKey, identityKey, customQueryKey, customSearch, customKind]);
+  }, [
+    api,
+    sessionBoundApi,
+    slug,
+    modeKey,
+    identityKey,
+    customQueryKey,
+    customSearch,
+  ]);
 
   useEffect(() => {
     if (slug !== "custom") return;
@@ -412,6 +428,7 @@ function StudioBuilderForm({
     setMediaNextCursor(null);
     setMediaPageLoading(false);
     setMediaPageError("");
+    mediaPageErrorOwner.current = customQueryKey;
   }, [slug, customQueryKey]);
 
   useEffect(() => {
@@ -462,21 +479,37 @@ function StudioBuilderForm({
     () =>
       media.filter(
         (item) =>
-          mediaIdentity === (slug === "custom" ? customQueryKey : identityKey) &&
+          mediaIdentity ===
+            (slug === "custom" ? customQueryKey : identityKey) &&
           item.status === "ready" &&
           (slug === "custom"
             ? item.mediaType === customKind
             : requiredMediaType
-            ? item.mediaType === requiredMediaType
-            : modeKey.startsWith("ai:") || slug === "slideshow"
-              ? item.mediaType === "image"
-              : true),
+              ? item.mediaType === requiredMediaType
+              : modeKey.startsWith("ai:") || slug === "slideshow"
+                ? item.mediaType === "image"
+                : true),
       ),
-    [media, mediaIdentity, identityKey, customQueryKey, customKind, modeKey, requiredMediaType, slug],
+    [
+      media,
+      mediaIdentity,
+      identityKey,
+      customQueryKey,
+      customKind,
+      modeKey,
+      requiredMediaType,
+      slug,
+    ],
   );
   const loadMoreCustomMedia = async () => {
     const cursor = mediaNextCursor;
-    if (slug !== "custom" || !cursor || mediaPageLoading || pageController.current) return;
+    if (
+      slug !== "custom" ||
+      !cursor ||
+      mediaPageLoading ||
+      pageController.current
+    )
+      return;
     const capturedQuery = customQueryKey;
     const capturedIdentity = identityKey;
     const pageId = ++pageSequence.current;
@@ -489,7 +522,9 @@ function StudioBuilderForm({
       sessionBoundApi.isCurrent?.() === true;
     if (!valid()) return;
     if (seenMediaCursors.current.has(cursor)) {
-      setMediaPageError("The media list returned a repeated cursor. Load more is stopped.");
+      setMediaPageError(
+        "The media list returned a repeated cursor. Load more is stopped.",
+      );
       setMediaNextCursor(null);
       return;
     }
@@ -519,13 +554,18 @@ function StudioBuilderForm({
         nextCursor === cursor ||
         (nextCursor !== null && seenMediaCursors.current.has(nextCursor))
       ) {
-        setMediaPageError("The media list returned a repeated cursor. Load more is stopped.");
+        setMediaPageError(
+          "The media list returned a repeated cursor. Load more is stopped.",
+        );
         setMediaNextCursor(null);
       } else {
         setMediaNextCursor(nextCursor);
       }
     } catch (error) {
-      if (valid() && !(error instanceof DOMException && error.name === "AbortError"))
+      if (
+        valid() &&
+        !(error instanceof DOMException && error.name === "AbortError")
+      )
         setMediaPageError(apiMessage(error));
     } finally {
       if (valid()) setMediaPageLoading(false);
@@ -578,17 +618,18 @@ function StudioBuilderForm({
               format.needs?.toLowerCase().includes("app")
             ? "product_image"
             : "custom";
-  const mediaAccept = slug === "custom"
-    ? customKind === "image"
-      ? "image/jpeg,image/png,image/webp"
-      : "video/mp4,video/quicktime,.mov"
-    : modeKey.startsWith("ai:")
-    ? "image/jpeg,image/png,image/webp"
-    : requiredMediaType === "video"
-      ? "video/mp4,video/quicktime,.mov"
-      : requiredMediaType === "image"
+  const mediaAccept =
+    slug === "custom"
+      ? customKind === "image"
         ? "image/jpeg,image/png,image/webp"
-        : "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov";
+        : "video/mp4,video/quicktime,.mov"
+      : modeKey.startsWith("ai:")
+        ? "image/jpeg,image/png,image/webp"
+        : requiredMediaType === "video"
+          ? "video/mp4,video/quicktime,.mov"
+          : requiredMediaType === "image"
+            ? "image/jpeg,image/png,image/webp"
+            : "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov";
   const options = {
     ...(supportsOption("aspectRatio") && modeKey.startsWith("ai:")
       ? { aspectRatio: ratio }
@@ -659,7 +700,9 @@ function StudioBuilderForm({
     if (slug !== "custom") return;
     if (draftController.current) return;
     if (savedCreative && savedCreative.modeKey !== customKind) {
-      setDraftError("This saved draft is locked to its original media type. Start a new draft to switch image or video.");
+      setDraftError(
+        "This saved draft is locked to its original media type. Start a new draft to switch image or video.",
+      );
       return;
     }
     const selected = customSource;
@@ -673,7 +716,9 @@ function StudioBuilderForm({
         )
       : undefined;
     if (!selected || selected.mediaType !== customKind || !sourceRecord) {
-      setDraftError(`Select a ready ${customKind} source before saving this draft.`);
+      setDraftError(
+        `Select a ready ${customKind} source before saving this draft.`,
+      );
       return;
     }
     const capturedOwner = ownerKey;
@@ -696,29 +741,32 @@ function StudioBuilderForm({
       let creative = savedCreative;
       if (!creative) {
         if (!valid()) return;
-        const result = await sessionBoundApi.request<{ creative: CreativeDraft }>(
-          "/api/workspaces/:workspaceId/creative/creatives",
-          {
-            ...requestOptions,
-            method: "POST",
-            body: JSON.stringify({
-              title: title.trim(),
-              formatKey: "custom",
-              modeKey: customKind,
-              origin: { source: "studio" },
-            }),
-          },
-        );
+        const result = await sessionBoundApi.request<{
+          creative: CreativeDraft;
+        }>("/api/workspaces/:workspaceId/creative/creatives", {
+          ...requestOptions,
+          method: "POST",
+          body: JSON.stringify({
+            title: title.trim(),
+            formatKey: "custom",
+            modeKey: customKind,
+            origin: { source: "studio" },
+          }),
+        });
         if (!valid()) return;
         creative = result.creative;
         if (creative.modeKey !== customKind) {
-          setDraftError("The saved creative mode did not match the selected source type. Start a new draft before continuing.");
+          setDraftError(
+            "The saved creative mode did not match the selected source type. Start a new draft before continuing.",
+          );
           return;
         }
         setSavedCreative(creative);
       } else if (creative.title !== title.trim()) {
         if (!valid()) return;
-        const result = await sessionBoundApi.request<{ creative: CreativeDraft }>(
+        const result = await sessionBoundApi.request<{
+          creative: CreativeDraft;
+        }>(
           `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}`,
           {
             ...requestOptions,
@@ -732,13 +780,17 @@ function StudioBuilderForm({
         if (!valid()) return;
         creative = result.creative;
         if (creative.modeKey !== customKind) {
-          setDraftError("The saved creative mode changed. Start a new draft before continuing.");
+          setDraftError(
+            "The saved creative mode changed. Start a new draft before continuing.",
+          );
           return;
         }
         setSavedCreative(creative);
       }
       if (!valid()) return;
-      const variantResult = await sessionBoundApi.request<{ variant: VariantDraft }>(
+      const variantResult = await sessionBoundApi.request<{
+        variant: VariantDraft;
+      }>(
         `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}/variants`,
         {
           ...requestOptions,
@@ -747,7 +799,12 @@ function StudioBuilderForm({
             input: {
               formatKey: "custom",
               modeKey: customKind,
-              media: [{ assetId: capturedSource.assetId, version: capturedSource.version }],
+              media: [
+                {
+                  assetId: capturedSource.assetId,
+                  version: capturedSource.version,
+                },
+              ],
               notes: customNotes.trim() || null,
             },
           }),
@@ -755,12 +812,15 @@ function StudioBuilderForm({
       );
       if (!valid()) return;
       setSavedVariant(variantResult.variant);
-      notify("Custom source draft saved to the active workspace. It is not a generated or published result.");
+      notify(
+        "Custom source draft saved to the active workspace. It is not a generated or published result.",
+      );
       onSaved();
     } catch (error) {
       if (valid()) setDraftError(apiMessage(error));
     } finally {
-      if (draftController.current === controller) draftController.current = null;
+      if (draftController.current === controller)
+        draftController.current = null;
       if (valid()) setSavingDraft(false);
     }
   };
@@ -953,10 +1013,14 @@ function StudioBuilderForm({
         );
         if (!isOwnerCurrent(capturedOwner, uploadSequence)) return;
         invalidateQuote();
-        setMedia((current) => mergeMediaPages(current, [item], slug === "custom"));
+        setMedia((current) =>
+          mergeMediaPages(current, [item], slug === "custom"),
+        );
         if (slug === "custom") {
           if (item.mediaType !== customKind) {
-            setMediaError(`Choose a ${customKind} file for this Custom source draft.`);
+            setMediaError(
+              `Choose a ${customKind} file for this Custom source draft.`,
+            );
             continue;
           }
           setMediaIdentity(customQueryKey);
@@ -1009,156 +1073,251 @@ function StudioBuilderForm({
       <div className="builder-layout">
         <div className="builder-form">
           <section className="form-panel">
-            <label>Draft title<input value={title} maxLength={200} onChange={(event) => { if (slug === "custom") { operationSequence.current++; draftController.current?.abort(); draftController.current = null; setSavingDraft(false); setDraftError(""); inputRevision.current++; } setTitle(event.target.value); }} /></label>
+            <label>
+              Draft title
+              <input
+                value={title}
+                maxLength={200}
+                onChange={(event) => {
+                  if (slug === "custom") {
+                    operationSequence.current++;
+                    draftController.current?.abort();
+                    draftController.current = null;
+                    setSavingDraft(false);
+                    setDraftError("");
+                    inputRevision.current++;
+                  }
+                  setTitle(event.target.value);
+                }}
+              />
+            </label>
             {slug === "custom" ? (
               <>
                 <p className="control-label">Source type</p>
-                <Pills items={["image", "video"]} value={customKind} onChange={(value) => changeCustomKind(value as "image" | "video")} />
-                {savedCreative && savedCreative.modeKey !== customKind && <div className="inline-notice" role="alert">This saved draft is locked to {savedCreative.modeKey}. Choose Start new draft to switch source type.</div>}
-                {savedCreative && <Button onClick={startNewCustomDraft}>Start new draft</Button>}
-                <label>Optional notes<textarea rows={3} maxLength={2000} value={customNotes} onChange={(event) => { operationSequence.current++; draftController.current?.abort(); draftController.current = null; setSavingDraft(false); setDraftError(""); setCustomNotes(event.target.value); inputRevision.current++; }} /></label>
-              </>
-            ) : <>
-            <label>
-              {modeKey.startsWith("ai:") ? "Prompt" : "Script or prompt"}
-              <textarea
-                rows={5}
-                maxLength={10_000}
-                value={prompt}
-                onChange={(event) => {
-                  setPrompt(event.target.value);
-                  invalidateQuote();
-                }}
-                placeholder={
-                  modeKey.startsWith("ai:")
-                    ? "Describe the image or video you want"
-                    : "Write your script or describe your idea"
-                }
-              />
-            </label>
-            {supportsOption("aspectRatio") && modeKey.startsWith("ai:") && (
-              <>
-                <p className="control-label">Aspect ratio</p>
                 <Pills
-                  items={["9:16", "1:1", "16:9"]}
-                  value={ratio}
-                  onChange={(value) => {
-                    setRatio(value);
-                    invalidateQuote();
-                  }}
+                  items={["image", "video"]}
+                  value={customKind}
+                  onChange={(value) =>
+                    changeCustomKind(value as "image" | "video")
+                  }
                 />
+                {savedCreative && savedCreative.modeKey !== customKind && (
+                  <div className="inline-notice" role="alert">
+                    This saved draft is locked to {savedCreative.modeKey}.
+                    Choose Start new draft to switch source type.
+                  </div>
+                )}
+                {savedCreative && (
+                  <Button onClick={startNewCustomDraft}>Start new draft</Button>
+                )}
+                <label>
+                  Optional notes
+                  <textarea
+                    rows={3}
+                    maxLength={2000}
+                    value={customNotes}
+                    onChange={(event) => {
+                      operationSequence.current++;
+                      draftController.current?.abort();
+                      draftController.current = null;
+                      setSavingDraft(false);
+                      setDraftError("");
+                      setCustomNotes(event.target.value);
+                      inputRevision.current++;
+                    }}
+                  />
+                </label>
               </>
-            )}
-            {supportsOption("language") && (
-              <label>
-                Language
-                <select
-                  value={language}
-                  onChange={(event) => {
-                    setLanguage(event.target.value);
-                    invalidateQuote();
-                  }}
-                >
-                  <option value="en">English</option>
-                  <option value="es">Spanish</option>
-                  <option value="fr">French</option>
-                  <option value="de">German</option>
-                </select>
-              </label>
-            )}
-            {supportsOption("durationSeconds") && modeKey !== "slideshow" && (
-              <label>
-                Duration
-                <select
-                  value={duration}
-                  onChange={(event) => {
-                    setDuration(event.target.value);
-                    invalidateQuote();
-                  }}
-                >
-                  <option value="15">15 seconds</option>
-                  <option value="30">30 seconds</option>
-                  <option value="60">60 seconds</option>
-                </select>
-              </label>
-            )}
-            {supportsOption("captionStyle") && (
-              <label>
-                Caption style
-                <select
-                  value={captionStyle}
-                  onChange={(event) => {
-                    setCaptionStyle(event.target.value);
-                    invalidateQuote();
-                  }}
-                >
-                  <option>Classic</option>
-                  <option>Outline</option>
-                  <option>Yellow Pop</option>
-                  <option>Off</option>
-                </select>
-              </label>
-            )}
-            {supportsOption("mentionBrand") && (
+            ) : (
               <>
-                <p className="control-label">Mention brand</p>
-                <Pills
-                  items={["Yes", "No"]}
-                  value={mentionBrand}
-                  onChange={(value) => {
-                    setMentionBrand(value);
-                    invalidateQuote();
-                  }}
-                />
+                <label>
+                  {modeKey.startsWith("ai:") ? "Prompt" : "Script or prompt"}
+                  <textarea
+                    rows={5}
+                    maxLength={10_000}
+                    value={prompt}
+                    onChange={(event) => {
+                      setPrompt(event.target.value);
+                      invalidateQuote();
+                    }}
+                    placeholder={
+                      modeKey.startsWith("ai:")
+                        ? "Describe the image or video you want"
+                        : "Write your script or describe your idea"
+                    }
+                  />
+                </label>
+                {supportsOption("aspectRatio") && modeKey.startsWith("ai:") && (
+                  <>
+                    <p className="control-label">Aspect ratio</p>
+                    <Pills
+                      items={["9:16", "1:1", "16:9"]}
+                      value={ratio}
+                      onChange={(value) => {
+                        setRatio(value);
+                        invalidateQuote();
+                      }}
+                    />
+                  </>
+                )}
+                {supportsOption("language") && (
+                  <label>
+                    Language
+                    <select
+                      value={language}
+                      onChange={(event) => {
+                        setLanguage(event.target.value);
+                        invalidateQuote();
+                      }}
+                    >
+                      <option value="en">English</option>
+                      <option value="es">Spanish</option>
+                      <option value="fr">French</option>
+                      <option value="de">German</option>
+                    </select>
+                  </label>
+                )}
+                {supportsOption("durationSeconds") &&
+                  modeKey !== "slideshow" && (
+                    <label>
+                      Duration
+                      <select
+                        value={duration}
+                        onChange={(event) => {
+                          setDuration(event.target.value);
+                          invalidateQuote();
+                        }}
+                      >
+                        <option value="15">15 seconds</option>
+                        <option value="30">30 seconds</option>
+                        <option value="60">60 seconds</option>
+                      </select>
+                    </label>
+                  )}
+                {supportsOption("captionStyle") && (
+                  <label>
+                    Caption style
+                    <select
+                      value={captionStyle}
+                      onChange={(event) => {
+                        setCaptionStyle(event.target.value);
+                        invalidateQuote();
+                      }}
+                    >
+                      <option>Classic</option>
+                      <option>Outline</option>
+                      <option>Yellow Pop</option>
+                      <option>Off</option>
+                    </select>
+                  </label>
+                )}
+                {supportsOption("mentionBrand") && (
+                  <>
+                    <p className="control-label">Mention brand</p>
+                    <Pills
+                      items={["Yes", "No"]}
+                      value={mentionBrand}
+                      onChange={(value) => {
+                        setMentionBrand(value);
+                        invalidateQuote();
+                      }}
+                    />
+                  </>
+                )}
+                {!capabilityLoading && !capability?.options?.length && (
+                  <p className="muted small">
+                    No generation options are configured for this format.
+                  </p>
+                )}
               </>
             )}
-            {!capabilityLoading && !capability?.options?.length && (
-              <p className="muted small">
-                No generation options are configured for this format.
-              </p>
-            )}
-            </>}
           </section>
           <section className="form-panel">
-            <h3 className="label">{slug === "custom" ? "Choose a source" : "Verified media"}</h3>
-            <p>{slug === "custom" ? "Select one ready image or video from this workspace. The saved draft keeps that exact source reference." : "Select actual workspace media. Unsupported or unverified files are not generation inputs."}</p>
+            <h3 className="label">
+              {slug === "custom" ? "Choose a source" : "Verified media"}
+            </h3>
+            <p>
+              {slug === "custom"
+                ? "Select one ready image or video from this workspace. The saved draft keeps that exact source reference."
+                : "Select actual workspace media. Unsupported or unverified files are not generation inputs."}
+            </p>
             <UploadArea
               label={uploading ? "Uploading and verifying…" : "Upload media"}
               accept={mediaAccept}
               onFiles={onUpload}
             />
-            {slug === "custom" && <label>Find in workspace media<input type="search" value={customSearch} onChange={(event) => changeCustomSearch(event.target.value)} /></label>}
-            {(slug !== "custom" || mediaIdentity === customQueryKey) && mediaError && (
-              <div className="inline-notice" role="alert">
-                {mediaError}
-              </div>
+            {slug === "custom" && (
+              <label>
+                Find in workspace media
+                <input
+                  type="search"
+                  value={customSearch}
+                  onChange={(event) => changeCustomSearch(event.target.value)}
+                />
+              </label>
             )}
-            {mediaLoading || (slug === "custom" && mediaIdentity !== customQueryKey) ? (
+            {(slug !== "custom" || mediaIdentity === customQueryKey) &&
+              mediaError && (
+                <div className="inline-notice" role="alert">
+                  {mediaError}
+                </div>
+              )}
+            {mediaLoading ||
+            (slug === "custom" && mediaIdentity !== customQueryKey) ? (
               <p role="status">Loading verified media…</p>
-            ) : (slug !== "custom" || mediaIdentity === customQueryKey) && mediaError ? null : savedMedia.length ? (
+            ) : (slug !== "custom" || mediaIdentity === customQueryKey) &&
+              mediaError ? null : savedMedia.length ? (
               <div className="list-surface">
                 {savedMedia.map((item) => (
                   <div className="info-row" key={`${item.id}:${item.version}`}>
-                    {slug === "custom" ? <input type="radio" aria-label={`Select ${item.mediaType} source version ${item.version}`} name="custom-source" checked={customSource?.assetId === item.id && customSource.version === item.version} onChange={() => { operationSequence.current++; draftController.current?.abort(); draftController.current = null; setSavingDraft(false); setDraftError(""); setCustomSource({ assetId: item.id, version: item.version, mediaType: item.mediaType as "image" | "video" }); inputRevision.current++; }} /> : <input
-                      type="checkbox"
-                      checked={selectedMedia.includes(item.id)}
-                      onChange={(event) => {
-                        invalidateQuote();
-                        setSelectedMedia((current) =>
-                          event.target.checked
-                            ? [...new Set([...current, item.id])]
-                            : current.filter((id) => id !== item.id),
-                        );
-                      }}
-                    />}
+                    {slug === "custom" ? (
+                      <input
+                        type="radio"
+                        aria-label={`Select ${item.mediaType} source version ${item.version}`}
+                        name="custom-source"
+                        checked={
+                          customSource?.assetId === item.id &&
+                          customSource.version === item.version
+                        }
+                        onChange={() => {
+                          operationSequence.current++;
+                          draftController.current?.abort();
+                          draftController.current = null;
+                          setSavingDraft(false);
+                          setDraftError("");
+                          setCustomSource({
+                            assetId: item.id,
+                            version: item.version,
+                            mediaType: item.mediaType as "image" | "video",
+                          });
+                          inputRevision.current++;
+                        }}
+                      />
+                    ) : (
+                      <input
+                        type="checkbox"
+                        checked={selectedMedia.includes(item.id)}
+                        onChange={(event) => {
+                          invalidateQuote();
+                          setSelectedMedia((current) =>
+                            event.target.checked
+                              ? [...new Set([...current, item.id])]
+                              : current.filter((id) => id !== item.id),
+                          );
+                        }}
+                      />
+                    )}
                     <span>
                       {item.mediaType} · {item.mimeType} ·{" "}
                       {item.bytes.toLocaleString()} bytes
                     </span>
-                    {slug !== "custom" && <Button onClick={() => void showPreview(item)}>
-                      Preview
-                    </Button>}
-                    {slug !== "custom" && previewUrls[item.id] &&
+                    {slug !== "custom" && (
+                      <Button onClick={() => void showPreview(item)}>
+                        Preview
+                      </Button>
+                    )}
+                    {slug !== "custom" &&
+                      previewUrls[item.id] &&
                       (item.mediaType === "image" ? (
                         <Image
                           src={previewUrls[item.id]}
@@ -1175,12 +1334,38 @@ function StudioBuilderForm({
               </div>
             ) : (
               <Empty
-                title={slug === "custom" ? "No ready workspace sources" : "No verified media"}
-                description={slug === "custom" ? "Select a ready image or video from the active workspace to save a source draft." : "Upload or select verified workspace media before using it in a quote."}
+                title={
+                  slug === "custom"
+                    ? "No ready workspace sources"
+                    : "No verified media"
+                }
+                description={
+                  slug === "custom"
+                    ? "Select a ready image or video from the active workspace to save a source draft."
+                    : "Upload or select verified workspace media before using it in a quote."
+                }
               />
             )}
-            {slug === "custom" && mediaIdentity === customQueryKey && mediaNextCursor && <Button onClick={() => void loadMoreCustomMedia()} disabled={mediaPageLoading}>{mediaPageLoading ? "Loading more…" : "Load more"}</Button>}
-            {slug === "custom" && mediaPageErrorOwner.current === customQueryKey && mediaPageError && <div className="inline-notice" role="alert">{mediaPageError}<Button onClick={() => void loadMoreCustomMedia()}>Retry page</Button></div>}
+            {slug === "custom" &&
+              mediaIdentity === customQueryKey &&
+              mediaNextCursor && (
+                <Button
+                  onClick={() => void loadMoreCustomMedia()}
+                  disabled={mediaPageLoading}
+                >
+                  {mediaPageLoading ? "Loading more…" : "Load more"}
+                </Button>
+              )}
+            {slug === "custom" &&
+              mediaPageErrorOwner.current === customQueryKey &&
+              mediaPageError && (
+                <div className="inline-notice" role="alert">
+                  {mediaPageError}
+                  <Button onClick={() => void loadMoreCustomMedia()}>
+                    Retry page
+                  </Button>
+                </div>
+              )}
             {supportedSets.length > 0 && (
               <>
                 <h3 className="label">Saved sets</h3>
@@ -1210,85 +1395,118 @@ function StudioBuilderForm({
             )}
           </section>
           <section className="form-panel">
-            <h3 className="label">{slug === "custom" ? "Save source draft" : "Save and generate"}</h3>
+            <h3 className="label">
+              {slug === "custom" ? "Save source draft" : "Save and generate"}
+            </h3>
             {slug === "custom" ? (
               <>
-                <p>This saves the selected ready source as a draft. It does not generate or publish media.</p>
-                <Button className="dark" disabled={savingDraft || !title.trim() || !customSource || Boolean(savedCreative && savedCreative.modeKey !== customKind)} onClick={() => void saveCustomDraft()}>{savingDraft ? "Saving draft…" : savedVariant ? "Save a new draft revision" : "Save draft"}</Button>
-                {savedCreative && <p className="muted">Saved draft {savedCreative.id} · {savedCreative.modeKey}</p>}
-                {draftError && <div className="inline-notice" role="alert">{draftError}</div>}
-              </>
-            ) : <>
-            <p>
-              Saving a draft does not create a charge. Generation requires a
-              current server quote and your explicit approval.
-            </p>
-            <Button
-              className="dark"
-              disabled={savingDraft || !title.trim()}
-              onClick={() => void saveDraft()}
-            >
-              {savingDraft
-                ? "Saving draft…"
-                : savedVariant
-                  ? "Save a new draft revision"
-                  : "Save draft"}
-            </Button>
-            {savedCreative && (
-              <p className="muted">
-                Saved draft {savedCreative.id} · version {savedCreative.version}
-              </p>
-            )}
-            {draftError && (
-              <div className="inline-notice" role="alert">
-                {draftError}
-              </div>
-            )}
-            <Button
-              disabled={
-                !savedVariantMatchesCapability ||
-                !modeAvailable ||
-                quoting ||
-                (requiresMedia && !hasRequiredMedia)
-              }
-              onClick={() => void getQuote()}
-            >
-              {quoting ? "Requesting quote…" : "Get current quote"}
-            </Button>
-            {capabilityError ? (
-              <div className="inline-notice">
-                Generation availability is unavailable. {capabilityError}
-              </div>
-            ) : (
-              !modeAvailable && (
-                <div className="inline-notice">
-                  {capability?.reason ||
-                    "No configured provider model is available for this format and mode."}
-                </div>
-              )
-            )}
-            {quote && (
-              <div className="surface">
-                <strong>Server quote</strong>
-                <p>{priceLabel || "Price unavailable"}</p>
-                <p>Expires {formatDate(quote.expiresAt)}</p>
+                <p>
+                  This saves the selected ready source as a draft. It does not
+                  generate or publish media.
+                </p>
                 <Button
                   className="dark"
-                  disabled={!priceLabel || approving}
-                  onClick={() => void approveAndGenerate()}
+                  disabled={
+                    savingDraft ||
+                    !title.trim() ||
+                    !customSource ||
+                    Boolean(
+                      savedCreative && savedCreative.modeKey !== customKind,
+                    )
+                  }
+                  onClick={() => void saveCustomDraft()}
                 >
-                  {approving
-                    ? "Submitting…"
-                    : `Approve and generate · ${priceLabel || "price unavailable"}`}
+                  {savingDraft
+                    ? "Saving draft…"
+                    : savedVariant
+                      ? "Save a new draft revision"
+                      : "Save draft"}
                 </Button>
-              </div>
+                {savedCreative && (
+                  <p className="muted">
+                    Saved draft {savedCreative.id} · {savedCreative.modeKey}
+                  </p>
+                )}
+                {draftError && (
+                  <div className="inline-notice" role="alert">
+                    {draftError}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <p>
+                  Saving a draft does not create a charge. Generation requires a
+                  current server quote and your explicit approval.
+                </p>
+                <Button
+                  className="dark"
+                  disabled={savingDraft || !title.trim()}
+                  onClick={() => void saveDraft()}
+                >
+                  {savingDraft
+                    ? "Saving draft…"
+                    : savedVariant
+                      ? "Save a new draft revision"
+                      : "Save draft"}
+                </Button>
+                {savedCreative && (
+                  <p className="muted">
+                    Saved draft {savedCreative.id} · version{" "}
+                    {savedCreative.version}
+                  </p>
+                )}
+                {draftError && (
+                  <div className="inline-notice" role="alert">
+                    {draftError}
+                  </div>
+                )}
+                <Button
+                  disabled={
+                    !savedVariantMatchesCapability ||
+                    !modeAvailable ||
+                    quoting ||
+                    (requiresMedia && !hasRequiredMedia)
+                  }
+                  onClick={() => void getQuote()}
+                >
+                  {quoting ? "Requesting quote…" : "Get current quote"}
+                </Button>
+                {capabilityError ? (
+                  <div className="inline-notice">
+                    Generation availability is unavailable. {capabilityError}
+                  </div>
+                ) : (
+                  !modeAvailable && (
+                    <div className="inline-notice">
+                      {capability?.reason ||
+                        "No configured provider model is available for this format and mode."}
+                    </div>
+                  )
+                )}
+                {quote && (
+                  <div className="surface">
+                    <strong>Server quote</strong>
+                    <p>{priceLabel || "Price unavailable"}</p>
+                    <p>Expires {formatDate(quote.expiresAt)}</p>
+                    <Button
+                      className="dark"
+                      disabled={!priceLabel || approving}
+                      onClick={() => void approveAndGenerate()}
+                    >
+                      {approving
+                        ? "Submitting…"
+                        : `Approve and generate · ${priceLabel || "price unavailable"}`}
+                    </Button>
+                  </div>
+                )}
+                {quoteError && (
+                  <div className="inline-notice" role="alert">
+                    {quoteError}
+                  </div>
+                )}
+              </>
             )}
-            {quoteError && (
-              <div className="inline-notice" role="alert">
-                {quoteError}
-              </div>
-            )}
-            </>}
           </section>
         </div>
         <section className="builder-preview form-panel">
@@ -1352,7 +1570,11 @@ function StudioBuilderForm({
           ) : (
             <Empty
               title="No generation job"
-              description={slug === "custom" ? "This is a saved source draft. No generation job or generated output was created." : "Save your inputs, request a quote, and approve its current price to create a job."}
+              description={
+                slug === "custom"
+                  ? "This is a saved source draft. No generation job or generated output was created."
+                  : "Save your inputs, request a quote, and approve its current price to create a job."
+              }
             />
           )}
         </section>

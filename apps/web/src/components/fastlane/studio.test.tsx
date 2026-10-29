@@ -29,7 +29,11 @@ const { request, identityWorkspace, authState } = vi.hoisted(() => {
     request: vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>(),
     snapshot: undefined as never,
   };
-  const authState = { sessionId: "session-test", isLoaded: true, isSignedIn: true };
+  const authState = {
+    sessionId: "session-test",
+    isLoaded: true,
+    isSignedIn: true,
+  };
   state.snapshot = {
     status: "ready",
     actor: { id: "actor-1" },
@@ -62,7 +66,13 @@ vi.mock("@/modules/creative/presentation/studio-builder", () => ({
 vi.mock("./app", () => ({ UploadArea: () => null }));
 
 vi.mock("next/image", () => ({
-  default: ({ unoptimized: _unoptimized, ...props }: ComponentProps<"img"> & { unoptimized?: boolean }) => <img {...props} />,
+  default: ({
+    unoptimized: _unoptimized,
+    ...props
+  }: ComponentProps<"img"> & { unoptimized?: boolean }) => (
+    // biome-ignore lint/performance/noImgElement: Test adapter for the mocked next/image component.
+    <img {...props} alt={props.alt ?? ""} />
+  ),
 }));
 
 vi.mock("next/link", () => ({
@@ -108,9 +118,21 @@ vi.mock("./ui", () => ({
     </div>
   ),
   Icon: () => null,
-  Modal: ({ title, children, onClose }: { title: string; children: ReactNode; onClose?: () => void }) => (
+  Modal: ({
+    title,
+    children,
+    onClose,
+  }: {
+    title: string;
+    children: ReactNode;
+    onClose?: () => void;
+  }) => (
     <div role="dialog" aria-label={title}>
-      {onClose && <button type="button" onClick={onClose}>Close detail</button>}
+      {onClose && (
+        <button type="button" onClick={onClose}>
+          Close detail
+        </button>
+      )}
       {children}
     </div>
   ),
@@ -310,21 +332,44 @@ describe("Studio script revision editor", () => {
 });
 
 describe("reopened Custom source drafts", () => {
-  afterEach(() => { cleanup(); authState.sessionId = "session-test"; authState.isLoaded = true; authState.isSignedIn = true; });
-  const custom = { ...creative, formatKey: "custom", modeKey: "image", title: "Custom source" };
-  const annotation = (revision: number, caption: string, feedback: "good" | "not_for_us" | null = null) => ({
+  afterEach(() => {
+    cleanup();
+    authState.sessionId = "session-test";
+    authState.isLoaded = true;
+    authState.isSignedIn = true;
+  });
+  const custom = {
+    ...creative,
+    formatKey: "custom",
+    modeKey: "image",
+    title: "Custom source",
+  };
+  const annotation = (
+    revision: number,
+    caption: string,
+    feedback: "good" | "not_for_us" | null = null,
+  ) => ({
     revisionId: `annotation-${revision}`,
     revision,
     caption,
     feedback,
     headVersion: revision,
   });
-  const variant = (id: string, caption: string, revision = 1, feedback: "good" | "not_for_us" | null = null) => ({
+  const variant = (
+    id: string,
+    caption: string,
+    revision = 1,
+    feedback: "good" | "not_for_us" | null = null,
+  ) => ({
     id,
     creativeId: custom.id,
     parentVariantId: null,
     lifecycle: "draft",
-    draftInput: { formatKey: "custom", modeKey: "image", media: [{ assetId: "media-exact", version: 4 }] },
+    draftInput: {
+      formatKey: "custom",
+      modeKey: "image",
+      media: [{ assetId: "media-exact", version: 4 }],
+    },
     submittedInput: null,
     inputHash: null,
     version: 1,
@@ -333,26 +378,69 @@ describe("reopened Custom source drafts", () => {
     annotation: annotation(revision, caption, feedback),
     job: null,
   });
-  function setup(resolveAnnotation?: (path: string, init?: RequestInit) => Promise<unknown>, variants = [variant("variant-custom", "Saved caption")]) {
+  function setup(
+    resolveAnnotation?: (path: string, init?: RequestInit) => Promise<unknown>,
+    variants = [variant("variant-custom", "Saved caption")],
+  ) {
     let currentRevision = 1;
     let currentCaption = "Saved caption";
     let currentFeedback: "good" | "not_for_us" | null = null;
     request.mockReset();
-    identityWorkspace.snapshot = { ...identityWorkspace.snapshot, status: "ready", actor: { id: "actor-1" }, selectedWorkspace: { id: "workspace-1", name: "Workspace" }, generation: 1 };
+    identityWorkspace.snapshot = {
+      ...identityWorkspace.snapshot,
+      status: "ready",
+      actor: { id: "actor-1" },
+      selectedWorkspace: { id: "workspace-1", name: "Workspace" },
+      generation: 1,
+    };
     request.mockImplementation((path: string, init?: RequestInit) => {
-      if (path.includes("/creative/creatives?") && !init?.method) return Promise.resolve({ creatives: [custom], nextCursor: null });
-      if (path.endsWith(`/creative/creatives/${custom.id}`)) return Promise.resolve({ creative: custom });
-      if (path.endsWith(`/creative/creatives/${custom.id}/variants`)) return Promise.resolve({ variants: variants.map((item) => item.id === "variant-custom" ? variant(item.id, currentCaption, currentRevision, currentFeedback) : item) });
-      if (path.includes("/creative/media?") && !path.includes("/media/media-exact/")) return Promise.resolve({ media: [], nextCursor: null });
-      if (path.includes("/creative/sets?")) return Promise.resolve({ sets: [] });
-      if (path.includes("/creative/media/media-exact/access?version=4")) return Promise.resolve({ url: `https://private.example/read-${currentRevision}` });
-      if (path.includes("/creative/variants/") && path.endsWith("/annotations") && init?.method === "PATCH") {
+      if (path.includes("/creative/creatives?") && !init?.method)
+        return Promise.resolve({ creatives: [custom], nextCursor: null });
+      if (path.endsWith(`/creative/creatives/${custom.id}`))
+        return Promise.resolve({ creative: custom });
+      if (path.endsWith(`/creative/creatives/${custom.id}/variants`))
+        return Promise.resolve({
+          variants: variants.map((item) =>
+            item.id === "variant-custom"
+              ? variant(
+                  item.id,
+                  currentCaption,
+                  currentRevision,
+                  currentFeedback,
+                )
+              : item,
+          ),
+        });
+      if (
+        path.includes("/creative/media?") &&
+        !path.includes("/media/media-exact/")
+      )
+        return Promise.resolve({ media: [], nextCursor: null });
+      if (path.includes("/creative/sets?"))
+        return Promise.resolve({ sets: [] });
+      if (path.includes("/creative/media/media-exact/access?version=4"))
+        return Promise.resolve({
+          url: `https://private.example/read-${currentRevision}`,
+        });
+      if (
+        path.includes("/creative/variants/") &&
+        path.endsWith("/annotations") &&
+        init?.method === "PATCH"
+      ) {
         if (resolveAnnotation) return resolveAnnotation(path, init);
-        const body = JSON.parse(String(init.body)) as { caption: string; feedback: "good" | "not_for_us" | null };
+        const body = JSON.parse(String(init.body)) as {
+          caption: string;
+          feedback: "good" | "not_for_us" | null;
+        };
         currentRevision++;
         currentCaption = body.caption;
         currentFeedback = body.feedback;
-        return Promise.resolve({ annotation: { ...annotation(currentRevision, currentCaption, currentFeedback), createdAt: "2026-10-29T00:00:00.000Z" } });
+        return Promise.resolve({
+          annotation: {
+            ...annotation(currentRevision, currentCaption, currentFeedback),
+            createdAt: "2026-10-29T00:00:00.000Z",
+          },
+        });
       }
       throw new Error(`Unexpected Custom Studio request: ${path}`);
     });
@@ -362,77 +450,210 @@ describe("reopened Custom source drafts", () => {
     setup();
     const notify = vi.fn();
     const view = render(<Studio path="/studio/library" notify={notify} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Custom source/ }));
-    expect((await screen.findByRole("img", { name: "Saved Custom source" })).getAttribute("src")).toBe("https://private.example/read-1");
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Custom source/ }),
+    );
+    expect(
+      (
+        await screen.findByRole("img", { name: "Saved Custom source" })
+      ).getAttribute("src"),
+    ).toBe("https://private.example/read-1");
     const caption = screen.getByRole("textbox", { name: "Caption" });
     fireEvent.change(caption, { target: { value: "Updated caption" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Feedback" }), { target: { value: "good" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save caption and feedback/ }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith("Caption and feedback revision saved."));
+    fireEvent.change(screen.getByRole("combobox", { name: "Feedback" }), {
+      target: { value: "good" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Save caption and feedback/ }),
+    );
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        "Caption and feedback revision saved.",
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Close detail" }));
     fireEvent.click(screen.getByRole("button", { name: /Custom source/ }));
-    expect((await screen.findByRole("img", { name: "Saved Custom source" })).getAttribute("src")).toBe("https://private.example/read-2");
-    expect(screen.getByRole("textbox", { name: "Caption" })).toHaveProperty("value", "Updated caption");
-    expect(screen.getByRole("combobox", { name: "Feedback" })).toHaveProperty("value", "good");
-    expect(request.mock.calls.filter(([path]) => String(path).includes("/creative/media/media-exact/access?version=4"))).toHaveLength(2);
+    expect(
+      (
+        await screen.findByRole("img", { name: "Saved Custom source" })
+      ).getAttribute("src"),
+    ).toBe("https://private.example/read-2");
+    expect(screen.getByRole("textbox", { name: "Caption" })).toHaveProperty(
+      "value",
+      "Updated caption",
+    );
+    expect(screen.getByRole("combobox", { name: "Feedback" })).toHaveProperty(
+      "value",
+      "good",
+    );
+    expect(
+      request.mock.calls.filter(([path]) =>
+        String(path).includes("/creative/media/media-exact/access?version=4"),
+      ),
+    ).toHaveLength(2);
   });
 
   it("suppresses a deferred annotation completion after the same-user Clerk session changes", async () => {
     let resolve!: (value: unknown) => void;
-    const pending = new Promise<unknown>((done) => { resolve = done; });
+    const pending = new Promise<unknown>((done) => {
+      resolve = done;
+    });
     setup(() => pending);
     const notify = vi.fn();
     const view = render(<Studio path="/studio/library" notify={notify} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Custom source/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Custom source/ }),
+    );
     await screen.findByRole("textbox", { name: "Caption" });
-    fireEvent.change(screen.getByRole("textbox", { name: "Caption" }), { target: { value: "Pending caption" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save caption and feedback/ }));
-    await waitFor(() => expect(request.mock.calls.some(([path, init]) => String(path).endsWith("/creative/variants/variant-custom/annotations") && (init as RequestInit)?.method === "PATCH")).toBe(true));
+    fireEvent.change(screen.getByRole("textbox", { name: "Caption" }), {
+      target: { value: "Pending caption" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Save caption and feedback/ }),
+    );
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([path, init]) =>
+            String(path).endsWith(
+              "/creative/variants/variant-custom/annotations",
+            ) && (init as RequestInit)?.method === "PATCH",
+        ),
+      ).toBe(true),
+    );
     authState.sessionId = "session-replaced";
     view.rerender(<Studio path="/studio/library" notify={notify} />);
-    await waitFor(() => expect(request.mock.calls.filter(([path]) => String(path).endsWith(`/creative/creatives/${custom.id}`)).length).toBeGreaterThan(1));
-    await act(async () => { resolve({ annotation: { ...annotation(2, "Pending caption"), createdAt: "2026-10-29T00:00:00.000Z" } }); });
-    expect(notify).not.toHaveBeenCalledWith("Caption and feedback revision saved.");
-    expect(await screen.findByRole("textbox", { name: "Caption" })).toHaveProperty("value", "Saved caption");
+    await waitFor(() =>
+      expect(
+        request.mock.calls.filter(([path]) =>
+          String(path).endsWith(`/creative/creatives/${custom.id}`),
+        ).length,
+      ).toBeGreaterThan(1),
+    );
+    await act(async () => {
+      resolve({
+        annotation: {
+          ...annotation(2, "Pending caption"),
+          createdAt: "2026-10-29T00:00:00.000Z",
+        },
+      });
+    });
+    expect(notify).not.toHaveBeenCalledWith(
+      "Caption and feedback revision saved.",
+    );
+    expect(
+      await screen.findByRole("textbox", { name: "Caption" }),
+    ).toHaveProperty("value", "Saved caption");
   });
 
   it.each([
     ["Clerk loading", { isLoaded: false, isSignedIn: true }],
     ["Clerk signed out", { isLoaded: true, isSignedIn: false }],
-  ] as const)("suppresses a pending annotation while the retained session is %s", async (_state, authUpdate) => {
-    let resolve!: (value: unknown) => void;
-    const pending = new Promise<unknown>((done) => { resolve = done; });
-    setup(() => pending);
-    const notify = vi.fn();
-    const view = render(<Studio path="/studio/library" notify={notify} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Custom source/ }));
-    await screen.findByRole("textbox", { name: "Caption" });
-    fireEvent.change(screen.getByRole("textbox", { name: "Caption" }), { target: { value: "Pending caption" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save caption and feedback/ }));
-    await waitFor(() => expect(request.mock.calls.some(([path, init]) => String(path).endsWith("/creative/variants/variant-custom/annotations") && (init as RequestInit)?.method === "PATCH")).toBe(true));
-    Object.assign(authState, authUpdate);
-    view.rerender(<Studio path="/studio/library" notify={notify} />);
-    await act(async () => { resolve({ annotation: { ...annotation(2, "Pending caption"), createdAt: "2026-10-29T00:00:00.000Z" } }); });
-    expect(notify).not.toHaveBeenCalledWith("Caption and feedback revision saved.");
-    expect(screen.queryByRole("textbox", { name: "Caption" })).toBeNull();
-  });
+  ] as const)(
+    "suppresses a pending annotation while the retained session is %s",
+    async (_state, authUpdate) => {
+      let resolve!: (value: unknown) => void;
+      const pending = new Promise<unknown>((done) => {
+        resolve = done;
+      });
+      setup(() => pending);
+      const notify = vi.fn();
+      const view = render(<Studio path="/studio/library" notify={notify} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: /Custom source/ }),
+      );
+      await screen.findByRole("textbox", { name: "Caption" });
+      fireEvent.change(screen.getByRole("textbox", { name: "Caption" }), {
+        target: { value: "Pending caption" },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: /Save caption and feedback/ }),
+      );
+      await waitFor(() =>
+        expect(
+          request.mock.calls.some(
+            ([path, init]) =>
+              String(path).endsWith(
+                "/creative/variants/variant-custom/annotations",
+              ) && (init as RequestInit)?.method === "PATCH",
+          ),
+        ).toBe(true),
+      );
+      Object.assign(authState, authUpdate);
+      view.rerender(<Studio path="/studio/library" notify={notify} />);
+      await act(async () => {
+        resolve({
+          annotation: {
+            ...annotation(2, "Pending caption"),
+            createdAt: "2026-10-29T00:00:00.000Z",
+          },
+        });
+      });
+      expect(notify).not.toHaveBeenCalledWith(
+        "Caption and feedback revision saved.",
+      );
+      expect(screen.queryByRole("textbox", { name: "Caption" })).toBeNull();
+    },
+  );
 
   it("suppresses a deferred annotation rejection after changing variants", async () => {
     let reject!: (error: Error) => void;
-    const pending = new Promise<unknown>((_resolve, fail) => { reject = fail; });
-    setup(() => pending, [variant("variant-one", "First variant"), variant("variant-two", "Second variant")]);
+    const pending = new Promise<unknown>((_resolve, fail) => {
+      reject = fail;
+    });
+    setup(
+      () => pending,
+      [
+        variant("variant-one", "First variant"),
+        variant("variant-two", "Second variant"),
+      ],
+    );
     const notify = vi.fn();
     render(<Studio path="/studio/library" notify={notify} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Custom source/ }));
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Caption" })).toHaveProperty("value", "First variant"));
-    fireEvent.change(screen.getByRole("textbox", { name: "Caption" }), { target: { value: "Late old variant caption" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save caption and feedback/ }));
-    await waitFor(() => expect(request.mock.calls.some(([path, init]) => String(path).endsWith("/creative/variants/variant-one/annotations") && (init as RequestInit)?.method === "PATCH")).toBe(true));
-    fireEvent.change(screen.getByLabelText("Saved variant"), { target: { value: "variant-two" } });
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Caption" })).toHaveProperty("value", "Second variant"));
-    await act(async () => { reject(new Error("Stale variant annotation failure")); });
-    expect(notify).not.toHaveBeenCalledWith("Caption and feedback revision saved.");
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Custom source/ }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Caption" })).toHaveProperty(
+        "value",
+        "First variant",
+      ),
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Caption" }), {
+      target: { value: "Late old variant caption" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Save caption and feedback/ }),
+    );
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([path, init]) =>
+            String(path).endsWith(
+              "/creative/variants/variant-one/annotations",
+            ) && (init as RequestInit)?.method === "PATCH",
+        ),
+      ).toBe(true),
+    );
+    fireEvent.change(screen.getByLabelText("Saved variant"), {
+      target: { value: "variant-two" },
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Caption" })).toHaveProperty(
+        "value",
+        "Second variant",
+      ),
+    );
+    await act(async () => {
+      reject(new Error("Stale variant annotation failure"));
+    });
+    expect(notify).not.toHaveBeenCalledWith(
+      "Caption and feedback revision saved.",
+    );
     expect(screen.queryByText("Stale variant annotation failure")).toBeNull();
-    expect(screen.getByRole("textbox", { name: "Caption" })).toHaveProperty("value", "Second variant");
+    expect(screen.getByRole("textbox", { name: "Caption" })).toHaveProperty(
+      "value",
+      "Second variant",
+    );
   });
 });
