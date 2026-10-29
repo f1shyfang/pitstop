@@ -1,6 +1,6 @@
 {
   "schema": "slowlane-mvp-journey-manifest/v1",
-  "recordedAtUTC": "2026-10-29T19:18:44.004292+00:00",
+  "recordedAtUTC": "2026-10-29T19:51:11.147018+00:00",
   "baseline": "7016c7f77472c9b830c508999ad3f687921386ea",
   "currentReviewedSource": "be487357558eff69ca06b36bc7151e72f5016b0e",
   "objective": "Every included MVP journey works end to end; a published checkpoint does not complete the goal.",
@@ -77,11 +77,13 @@
       "preservesHistoricalMetadataLane": true
     },
     "pilotB1Implementation": {
-      "status": "SOURCE_BLOCKED",
+      "source": "88bd16271ad9c386f4223b05296ce254643a9b9a",
+      "status": "BOUNDED_SOURCE_PASS",
       "acceptance": "OPEN",
-      "qualification": "Latest independent review retains the initializer verified-projection bypass and nonisolated negative tests. Real grant/Identity-scope and full-DDL PGlite checks are bounded embedded evidence. No integration, actual-owner factory, native proof or activation.",
-      "source": "17e43a103bdf355b4ec51122be6bbab658311ecf",
-      "latestUnreviewedCorrection": "IN_PROGRESS_NOT_PINNED"
+      "focusedPortablePassed": 7,
+      "targetedProductTypes": "PASS",
+      "integrated": false,
+      "qualification": "Actual grant and whole-DDL embedded checks pass with test-owned source assertions. Unresolved provenance stays unavailable. Actual first-owner factory, default registry/runtime, native proof and activation remain absent."
     },
     "supportImplementation": {
       "source": "7833055d81d187fa6262f43436a190cdfb1b54ea",
@@ -96,17 +98,18 @@
       "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-support-source-checkpoint-20261029.json"
     },
     "pilotTestSupport": {
-      "source": "f5a48188da838b8128c8eb382838e816bce15a96",
-      "status": "SOURCE_HOLD",
-      "qualification": "Bounded input/output contract replaces exhaustive tracing. Composed review retained observer/savepoint/lease-owner producer-consumer gaps; latest focused corrections await recomposition/review. Native fixture profiles/rosters are explicitly null and denied before SQL. No target or grant issued.",
-      "latestReviewedSource": "2ecf0f213e8841b1aeec85ce5c0484c32ff83e55",
-      "latestCandidate": "f2a086d38e6c61122cd0027ab37a37226af8cdaf"
+      "source": "4e70c7ee3730f4c53b4d7cec05ff836964ca03d1",
+      "status": "BOUNDED_SOURCE_PASS",
+      "portablePassed": 22,
+      "strictSevenFileTypes": "PASS",
+      "integrated": false,
+      "qualification": "Reviewed bounded input/output, observer, savepoint and lease-owner contracts. Native fixture profiles and case rosters remain explicitly null; no target or grant issued."
     },
     "pilotCollectors": {
       "countSource": "f831db854697ee425620e6cff4ff6e485f5e4527",
-      "storageConnectionsSource": "6dc89b8085093b6e575928029f18f06959275ab0",
-      "sourceReview": "COUNTS_PASS_STORAGE_COMPOSED_REVIEW_OPEN",
-      "qualification": "Count tests use real enrollment/permit/scanner with synthetic AppTx responses and stop before persistence. Production storage/connection collectors are checked against canonical migrations and whole pilot DDL; core initialization/projection/alias gates remain separately reviewed. Shared-writer fence/native proof and default registration remain OPEN.",
+      "storageConnectionsSource": "c8dff0a0427d04e2139dafc89ce172a746d592d6",
+      "sourceReview": "COUNTS_PASS_STORAGE_BLOCKED",
+      "qualification": "Count checks retain bounded PASS. Storage composition retains matched legacy deletion backing defect; correction in progress. Six portable checks passed and one 201-account test exceeded its unchanged timeout. No collector integration, shared-writer native proof or default registration.",
       "countSourceReview": "PASS",
       "countPortablePassed": 18,
       "countTargetedTypes": "PASS",
@@ -114,8 +117,9 @@
     },
     "nativeGuard": {
       "source": "35428e3969614616982c69d2fca65e1db72faab3",
-      "sourceReview": "PENDING_FOCUSED_COMPOSED_REVIEW",
-      "qualification": "Original callback tracking, finite disposition and incomplete capture protections are present. Structured savepoint release evidence and B0 consumer ownership corrections await final composition. Native authority remains denied by unbound fixture profiles."
+      "sourceReview": "BOUNDED_COMPOSED_PASS",
+      "qualification": "Bounded source review and portable checks pass; unbound native fixture profiles continue to deny authority before SQL. No native execution acceptance.",
+      "composedSource": "4e70c7ee3730f4c53b4d7cec05ff836964ca03d1"
     },
     "advertisingCredentialFacade": {
       "source": "08763b3f5ae8e819c257f0e457f1e8a5bf3e9b1e",
