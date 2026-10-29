@@ -190,7 +190,7 @@ async function inspectDrawer(endpoint, label, open) {
   return dialog;
 }
 
-function installDiagnostics(endpoint) {
+async function installDiagnostics(endpoint) {
   page.on("request", (request) => {
     const correlation = `r${++requestIndex}`;
     requestMeta.set(request, { correlation, epoch, method: request.method(), path: new URL(request.url()).pathname });
@@ -209,7 +209,7 @@ function installDiagnostics(endpoint) {
       if (url.pathname === "/api/identity/bootstrap" && request.method() === "POST") bootstrapStatuses.push(response.status());
     }
   });
-  page.route("**/*", async (route) => {
+  await page.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method().toUpperCase();
@@ -257,7 +257,7 @@ async function run() {
   assertSnapshot(current.data, "Direct audience read");
 
   page = await context.newPage();
-  installDiagnostics(endpoint);
+  await installDiagnostics(endpoint);
   await page.goto(`${ORIGIN}/radar`, { waitUntil: "domcontentloaded", timeout: timeout() });
   await page.getByRole("button", { name: "Research audiences" }).waitFor({ state: "visible", timeout: timeout() });
   let dialog = await inspectDrawer(endpoint, "Initial drawer read", () => page.getByRole("button", { name: "Research audiences" }).click({ timeout: timeout() }));
@@ -314,7 +314,8 @@ if (process.argv.includes("--check")) {
     failure = { code: error?.code ?? "FIXTURE_FAILURE", message: String(error?.message ?? "Read-only recovery probe failed.").replace(/https?:\/\/[^\s"'<>]+/gi, "[url]").replace(/\b(cookie|token|secret|authorization|password)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]").replace(/[\r\n\t\x00-\x1f\x7f]/g, " ").slice(0, 200) };
   }
   const cleanup = await close();
-  result = { ...(result ?? {}), schema: "slowlane-research-audiences-readonly-result/v1", runId, fixtureCommit: grant?.fixtureCommit ?? null, fixtureSha256: grant?.fixtureSha256 ?? null, applicationHarnessCommit: grant?.applicationHarnessCommit ?? null, productionCommit: grant?.productionCommit ?? null, snapshotSha256: grant?.expectedSnapshotSha256 ?? null, expectedSetVersion: grant?.expectedSetVersion ?? null, expectedNewAudienceId: grant?.expectedNewAudienceId ?? null, timing: { workBudgetMs: WORK_MS, cleanupBudgetMs: CLEANUP_MS, controllerBudgetMs: CONTROLLER_MS }, apiResponses, requestFailures, pageErrors, blockedRequests, failure, cleanup, status: failure || Object.values(cleanup).some((item) => !item.acknowledged) ? "failed" : "pass" };
+  const diagnosticFailure = requestFailures.length > 0 || pageErrors.length > 0 || blockedRequests.length > 0 || apiResponses.some((response) => response.status < 200 || response.status >= 300);
+  result = { ...(result ?? {}), schema: "slowlane-research-audiences-readonly-result/v1", runId, fixtureCommit: grant?.fixtureCommit ?? null, fixtureSha256: grant?.fixtureSha256 ?? null, applicationHarnessCommit: grant?.applicationHarnessCommit ?? null, productionCommit: grant?.productionCommit ?? null, snapshotSha256: grant?.expectedSnapshotSha256 ?? null, expectedSetVersion: grant?.expectedSetVersion ?? null, expectedNewAudienceId: grant?.expectedNewAudienceId ?? null, timing: { workBudgetMs: WORK_MS, cleanupBudgetMs: CLEANUP_MS, controllerBudgetMs: CONTROLLER_MS }, apiResponses, requestFailures, pageErrors, blockedRequests, failure, cleanup, status: failure || diagnosticFailure || Object.values(cleanup).some((item) => !item.acknowledged) ? "failed" : "pass" };
   try { writeResult(result); } catch { result.status = "failed"; }
   process.stdout.write(`${JSON.stringify({ status: result.status, failure: result.failure?.code ?? null, requests: result.apiResponses.length, failedRequests: result.requestFailures.length })}\n`);
   if (result.status !== "pass") process.exitCode = 1;
