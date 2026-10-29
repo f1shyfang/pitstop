@@ -3,23 +3,31 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   lstatSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
+  rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { builtinModules, createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sql as drizzleSql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Actor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import { removeMemberWithDb } from "@/modules/identity/application/workspaces";
+import { userId } from "@/modules/identity/domain/ids";
 import { createAppMediaRecoverySql } from "./app-media-recovery-sql";
 import { mediaDeleteBindingSha256 } from "./media-quota-evidence";
+import { createPostgresMediaUploadRepository } from "./postgres-media-repository";
 
 vi.mock("server-only", () => ({}));
 
@@ -162,21 +170,46 @@ function gitOutput(args: string[]) {
   return value;
 }
 
-function hashTrackedGitTree() {
+function hashTrackedSourceBytes() {
   const output = execFileSync(
     "git",
-    ["ls-tree", "-rz", "--full-tree", "HEAD"],
-    { cwd: repoRoot, timeout: 1_500, maxBuffer: 64 * 1024 * 1024 },
+    ["ls-tree", "-rz", "-l", "--full-tree", "HEAD"],
+    {
+      cwd: repoRoot,
+      timeout: 1_500,
+      maxBuffer: 64 * 1024 * 1024,
+    },
   );
   assertPreflightWithin22Seconds();
   const hasher = createHash("sha256");
   for (const record of output.toString("utf8").split("\0").filter(Boolean)) {
     const tab = record.indexOf("\t");
-    hasher.update(`${record.slice(0, tab)}\0${record.slice(tab + 1)}\n`);
+    const metadata = record.slice(0, tab).split(" ");
+    const mode = metadata[0];
+    const path = record.slice(tab + 1);
+    if (!mode || !path || mode === "160000")
+      throw new Error(`Unsupported tracked source entry: ${record}`);
+    const absolute = join(repoRoot, path);
+    hasher.update(`${mode}\0${path}\0`);
+    const stat = lstatSync(absolute);
+    if (mode === "120000") {
+      if (!stat.isSymbolicLink())
+        throw new Error(`Tracked source symlink changed type: ${path}`);
+      const linkText = readlinkSync(absolute);
+      const referent = realpathSync(absolute);
+      hasher.update(
+        `L\0${linkText}\0R\0${referent}\0${hashReferentTree(absolute)}\n`,
+      );
+    } else {
+      if (!stat.isFile())
+        throw new Error(`Tracked source file changed type: ${path}`);
+      hasher.update(
+        `${stat.mode & 0o777}\0${sha256(readFileSync(absolute))}\n`,
+      );
+    }
+    assertPreflightWithin22Seconds();
   }
-  const digest = hasher.digest("hex");
-  assertPreflightWithin22Seconds();
-  return digest;
+  return hasher.digest("hex");
 }
 
 function hashPackageManifestSet() {
@@ -341,6 +374,35 @@ function assertResolvedRootPins(
   }
 }
 
+function assertSourceBytesPin(actual: string, expected: string) {
+  if (!/^[a-f0-9]{64}$/.test(expected) || actual !== expected)
+    throw new Error(
+      "Creative C2 M2a loaded source bytes differ from the independent pin.",
+    );
+}
+
+function assertCheckoutClean(status: string) {
+  if (status !== "")
+    throw new Error(
+      "Creative C2 M2a source checkout is dirty; native dispatch refused.",
+    );
+}
+
+function assertDependencyReferentPins(
+  entries: Array<{ path: string; sha256: string }>,
+) {
+  if (!entries.length)
+    throw new Error(
+      "Creative C2 M2a resolved dependency referent closure is empty.",
+    );
+  for (const dependency of entries) {
+    if (hashReferentTree(dependency.path) !== dependency.sha256)
+      throw new Error(
+        `Creative C2 M2a dependency referent differs from the independent pin: ${dependency.path}`,
+      );
+  }
+}
+
 function loadAuthority(): NativeAuthority {
   if (!nativeEnabled || rawUrl !== expectedUrl)
     throw new Error(
@@ -431,11 +493,19 @@ function loadAuthority(): NativeAuthority {
     !Number.isFinite(Date.parse(grant.window.issuedAt)) ||
     Date.parse(grant.window.issuedAt) > Date.now() ||
     !Number.isFinite(Date.parse(grant.window.workUntil)) ||
-    Date.parse(grant.window.workUntil) >
-      Date.parse(grant.window.cleanupUntil) ||
     !Number.isFinite(Date.parse(grant.window.cleanupUntil)) ||
     !Number.isFinite(Date.parse(grant.window.expiresAt)) ||
     Date.now() >= Date.parse(grant.window.workUntil) ||
+    Date.parse(grant.window.cleanupUntil) <
+      Date.parse(grant.window.workUntil) ||
+    Date.parse(grant.window.expiresAt) <
+      Date.parse(grant.window.cleanupUntil) ||
+    Date.parse(grant.window.workUntil) - Date.parse(grant.window.issuedAt) >
+      180_000 ||
+    Date.parse(grant.window.cleanupUntil) - Date.parse(grant.window.workUntil) >
+      20_000 ||
+    Date.parse(grant.window.expiresAt) - Date.parse(grant.window.issuedAt) >
+      300_000 ||
     Date.now() >= Date.parse(grant.window.expiresAt) ||
     grant.window.maximumSuiteMs !== 180_000 ||
     grant.window.maximumCaseMs !== 30_000 ||
@@ -486,18 +556,17 @@ function loadAuthority(): NativeAuthority {
   }
   const head = gitOutput(["rev-parse", "HEAD"]);
   const tree = gitOutput(["rev-parse", "HEAD^{tree}"]);
-  if (
-    head !== grant.source.head ||
-    tree !== grant.source.tree ||
-    gitOutput(["status", "--porcelain", "--untracked-files=all"]) !== ""
-  )
+  if (head !== grant.source.head || tree !== grant.source.tree)
     throw new Error(
-      "Creative C2 M2a source commit/tree differs from the independent grant or checkout is dirty.",
+      "Creative C2 M2a source commit/tree differs from the independent grant.",
     );
-  if (hashTrackedGitTree() !== grant.source.loadedSourceSha256)
-    throw new Error(
-      "Creative C2 M2a tracked source tree differs from the independent pin.",
-    );
+  assertCheckoutClean(
+    gitOutput(["status", "--porcelain", "--untracked-files=all"]),
+  );
+  assertSourceBytesPin(
+    hashTrackedSourceBytes(),
+    grant.source.loadedSourceSha256,
+  );
   if (
     sha256(readFileSync(resolve(repoRoot, "pnpm-lock.yaml"))) !==
       grant.source.lockSha256 ||
@@ -509,12 +578,7 @@ function loadAuthority(): NativeAuthority {
   }
   const resolvedRoots = discoverResolvedDependencyRoots();
   assertResolvedRootPins(resolvedRoots, grant.source.resolvedDependencyRoots);
-  for (const dependency of grant.source.resolvedDependencyRoots) {
-    if (hashReferentTree(dependency.path) !== dependency.sha256)
-      throw new Error(
-        `Creative C2 M2a dependency referent differs from the independent pin: ${dependency.path}`,
-      );
-  }
+  assertDependencyReferentPins(grant.source.resolvedDependencyRoots);
   assertPreflightWithin22Seconds();
   if (
     sha256(readFileSync(planPath)) !== grant.source.planSha256 ||
@@ -579,14 +643,38 @@ const nativeDescribe = nativeEnabled ? describe : describe.skip;
 const originalJobToken = process.env.INTERNAL_JOB_TOKEN;
 const originalJobScopes = process.env.INTERNAL_JOB_SCOPES;
 const appName = `${purpose}-app`;
+const secondAppName = `${purpose}-app-2`;
 const blockerName = `${purpose}-blocker`;
 const observerName = `${purpose}-observer`;
+const cleanupQueryAuthority = Symbol(
+  "private-creative-m2a-cleanup-query-authority",
+);
+type TrackedOperation = {
+  label: string;
+  applicationName: string;
+  sql?: string;
+  original: PromiseLike<unknown> | object;
+};
+const activeOperations = new Map<number, TrackedOperation>();
+let operationId = 0;
+let holdReason: string | undefined;
+let suiteDeadlineMonotonic = 0;
+let caseDeadlineMonotonic = 0;
+let cleanupDeadlineMonotonic = 0;
+let setupDeadlineMonotonic = 0;
+let currentCaseName = "";
+const releaseGates = new Set<() => void>();
+const originalMethods = new WeakMap<
+  object,
+  Record<string, (...args: unknown[]) => unknown>
+>();
 let appClient: ReturnType<typeof postgres> | undefined;
 let secondAppClient: ReturnType<typeof postgres> | undefined;
 let blockerClient: ReturnType<typeof postgres> | undefined;
 let observerClient: ReturnType<typeof postgres> | undefined;
 let recovery: ReturnType<typeof createAppMediaRecoverySql> | undefined;
 let secondRecovery: ReturnType<typeof createAppMediaRecoverySql> | undefined;
+let appDatabase: AppDb | undefined;
 let workspaceId = "";
 let actorId = "";
 let otherWorkspaceId = "";
@@ -594,14 +682,454 @@ let otherActorId = "";
 let baselineMediaId = "";
 let auditFaultTargetId: string | undefined;
 const suiteStartedAt = performance.now();
+let socketOpenAttempts = 0;
+
+function latchHold(reason: string) {
+  holdReason ??= reason;
+}
+
+function assertWorkActive(label: string, sql?: string) {
+  const grant = requireAuthority();
+  if (holdReason)
+    throw new Error(`Creative C2 HOLD (${holdReason}); refused ${label}.`);
+  if (
+    Date.now() >= Date.parse(grant.window.workUntil) ||
+    Date.now() >= Date.parse(grant.window.expiresAt) ||
+    performance.now() >= suiteDeadlineMonotonic ||
+    (setupDeadlineMonotonic > 0 &&
+      !currentCaseName &&
+      performance.now() >= setupDeadlineMonotonic) ||
+    (caseDeadlineMonotonic > 0 && performance.now() >= caseDeadlineMonotonic)
+  ) {
+    latchHold(
+      `work/case/expiry deadline reached before ${label}${sql ? `: ${sql}` : ""}`,
+    );
+    throw new Error(`Creative C2 HOLD (deadline); refused ${label}.`);
+  }
+}
+
+async function waitWithinDeadline<T>(
+  original: PromiseLike<T>,
+  deadlineMonotonic: number,
+  label: string,
+): Promise<T> {
+  const remaining = deadlineMonotonic - performance.now();
+  if (!Number.isFinite(remaining) || remaining <= 0)
+    throw new Error(
+      `Creative C2 HOLD: ${label} has no remaining authority window.`,
+    );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve(original),
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `Creative C2 HOLD: ${label} did not acknowledge before its deadline.`,
+              ),
+            ),
+          remaining,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function nativeCase(
+  name: string,
+  run: () => Promise<void>,
+  requestedTimeout = authority?.window.maximumCaseMs ?? 30_000,
+) {
+  const configuredTimeout = Math.min(
+    requestedTimeout,
+    authority?.window.maximumCaseMs ?? 30_000,
+  );
+  it(
+    name,
+    async () => {
+      if (holdReason)
+        throw new Error(
+          `Creative C2 HOLD: later case refused after ${holdReason}.`,
+        );
+      currentCaseName = name;
+      const startingOperationId = operationId;
+      caseDeadlineMonotonic = Math.min(
+        suiteDeadlineMonotonic,
+        performance.now() + configuredTimeout - 500,
+      );
+      const original = Promise.resolve().then(run);
+      let originalSettled = false;
+      void original.then(
+        () => {
+          originalSettled = true;
+        },
+        () => {
+          originalSettled = true;
+        },
+      );
+      trackPromise(original, `case:${name}`, `case:${name}`);
+      try {
+        assertWorkActive(`start case ${name}`);
+        await waitWithinDeadline(
+          original,
+          caseDeadlineMonotonic,
+          `case ${name}`,
+        );
+        assertWorkActive(`finish case ${name}`);
+        const pending = [...activeOperations].filter(
+          ([id]) => id > startingOperationId,
+        );
+        if (pending.length)
+          throw new Error(
+            `Creative C2 HOLD: case left original operations unacknowledged: ${pending.map(([, op]) => `${op.applicationName}:${op.label}:${op.sql ?? ""}`).join("; ")}`,
+          );
+      } catch (error) {
+        latchHold(`case ${name} failed: ${String(error)}`);
+        throw error;
+      } finally {
+        for (const release of releaseGates) release();
+        releaseGates.clear();
+        if (!originalSettled)
+          latchHold(`case ${name} original task remains unsettled`);
+        currentCaseName = "";
+        caseDeadlineMonotonic = 0;
+      }
+    },
+    configuredTimeout,
+  );
+}
+
+function assertCleanupActive(label: string) {
+  const grant = authority;
+  if (
+    !grant ||
+    Date.now() >= Date.parse(grant.window.cleanupUntil) ||
+    Date.now() >= Date.parse(grant.window.expiresAt) ||
+    !cleanupDeadlineMonotonic ||
+    performance.now() >= cleanupDeadlineMonotonic
+  ) {
+    latchHold(`cleanup deadline reached before ${label}`);
+    throw new Error(`Creative C2 HOLD (cleanup deadline); refused ${label}.`);
+  }
+}
+
+function trackPromise<T extends PromiseLike<unknown> | object>(
+  original: T,
+  label: string,
+  applicationName: string,
+  sql?: string,
+): T {
+  if (!original || typeof (original as { then?: unknown }).then !== "function")
+    return original;
+  const id = ++operationId;
+  activeOperations.set(id, { label, applicationName, sql, original });
+  void Promise.resolve(original).then(
+    () => activeOperations.delete(id),
+    () => activeOperations.delete(id),
+  );
+  return original;
+}
+
+function trackLazyQuery(
+  original: unknown,
+  label: string,
+  applicationName: string,
+  sql?: string,
+  assertDispatch = assertWorkActive,
+): unknown {
+  if (
+    !original ||
+    (typeof original !== "object" && typeof original !== "function")
+  )
+    return original;
+  const target = original as object;
+  let guarded: object;
+  const dispatch = (
+    method: Function,
+    property: PropertyKey,
+    args: unknown[],
+  ) => {
+    const methodName = String(property);
+    if (
+      ["then", "catch", "finally", "execute", "forEach", "cancel"].includes(
+        methodName,
+      )
+    )
+      assertDispatch(`${label}.${methodName}`, sql);
+    if (["handle", "cursor", "readable", "writable"].includes(methodName))
+      throw new Error(
+        `Creative C2 native guard refuses unsupported ${methodName} query surface before dispatch.`,
+      );
+    const result = Reflect.apply(method, target, args);
+    if (result === target) {
+      if (methodName === "execute" || methodName === "forEach")
+        trackPromise(
+          target as PromiseLike<unknown>,
+          `${label}.${methodName}`,
+          applicationName,
+          sql,
+        );
+      return guarded;
+    }
+    if (
+      result &&
+      typeof result === "object" &&
+      typeof (result as { then?: unknown }).then === "function"
+    )
+      return trackPromise(
+        result as PromiseLike<unknown>,
+        `${label}.${methodName}`,
+        applicationName,
+        sql,
+      );
+    return result;
+  };
+  guarded = new Proxy(target, {
+    get(_target, property) {
+      const value = Reflect.get(target, property, target);
+      if (
+        typeof value === "function" &&
+        [
+          "then",
+          "catch",
+          "finally",
+          "execute",
+          "handle",
+          "values",
+          "raw",
+          "simple",
+          "describe",
+          "cursor",
+          "forEach",
+          "cancel",
+          "readable",
+          "writable",
+        ].includes(String(property))
+      )
+        return (...args: unknown[]) => dispatch(value, property, args);
+      return value;
+    },
+  });
+  return guarded;
+}
+
+function guardTransaction<T extends object>(
+  transaction: T,
+  applicationName: string,
+): T {
+  return new Proxy(transaction, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver);
+      if (
+        typeof value !== "function" ||
+        !["unsafe", "file", "begin", "savepoint", "prepare"].includes(
+          String(property),
+        )
+      )
+        return value;
+      return (...args: unknown[]) => {
+        const statement = typeof args[0] === "string" ? args[0] : undefined;
+        assertWorkActive(
+          `${applicationName}.transaction.${String(property)}`,
+          statement,
+        );
+        const result = Reflect.apply(value, target, args);
+        if (property === "unsafe" || property === "file")
+          return trackLazyQuery(
+            result,
+            `${applicationName}.transaction.${String(property)}`,
+            applicationName,
+            statement,
+          );
+        return trackPromise(
+          result as PromiseLike<unknown>,
+          `${applicationName}.transaction.${String(property)}`,
+          applicationName,
+          statement,
+        );
+      };
+    },
+    apply(target, thisArg, args) {
+      const statement = typeof args[0] === "string" ? args[0] : undefined;
+      assertWorkActive(`${applicationName}.transaction.query`, statement);
+      return trackLazyQuery(
+        Reflect.apply(target as Function, thisArg, args),
+        `${applicationName}.transaction.query`,
+        applicationName,
+        statement,
+      );
+    },
+  });
+}
+
+function guardClient(
+  client: ReturnType<typeof postgres>,
+  applicationName: string,
+) {
+  const originals: Record<string, (...args: unknown[]) => unknown> = {};
+  for (const methodName of [
+    "unsafe",
+    "begin",
+    "end",
+    "file",
+    "listen",
+    "notify",
+    "reserve",
+    "subscribe",
+    "largeObject",
+  ] as const) {
+    const descriptor = Object.getOwnPropertyDescriptor(client, methodName);
+    if (
+      !descriptor ||
+      typeof descriptor.value !== "function" ||
+      !descriptor.configurable
+    )
+      throw new Error(
+        `Native client method descriptor is not guardable: ${methodName}`,
+      );
+    const original = descriptor.value as (...args: unknown[]) => unknown;
+    originals[methodName] = original;
+    Object.defineProperty(client, methodName, {
+      ...descriptor,
+      value: (...args: unknown[]) => {
+        const statement = typeof args[0] === "string" ? args[0] : undefined;
+        if (methodName === "end") assertCleanupActive(`${applicationName}.end`);
+        else assertWorkActive(`${applicationName}.${methodName}`, statement);
+        if (methodName === "unsafe" || methodName === "file")
+          return trackLazyQuery(
+            Reflect.apply(original, client, args),
+            `${applicationName}.${methodName}`,
+            applicationName,
+            statement,
+          );
+        if (methodName === "begin") {
+          const callbackIndex = args.findLastIndex(
+            (arg) => typeof arg === "function",
+          );
+          const forwarded = [...args];
+          if (callbackIndex >= 0) {
+            const callback = forwarded[callbackIndex] as (
+              ...callbackArgs: unknown[]
+            ) => unknown;
+            forwarded[callbackIndex] = function (...callbackArgs: unknown[]) {
+              assertWorkActive(`${applicationName}.begin.callback`);
+              const guarded = callbackArgs.map((arg) =>
+                arg && (typeof arg === "object" || typeof arg === "function")
+                  ? guardTransaction(arg as object, applicationName)
+                  : arg,
+              );
+              const result = Reflect.apply(callback, this, guarded);
+              if (
+                result &&
+                typeof (result as { then?: unknown }).then === "function"
+              ) {
+                const beforeCommit = Promise.resolve(result).then((value) => {
+                  assertWorkActive(`${applicationName}.begin.commit`);
+                  return value;
+                });
+                return trackPromise(
+                  beforeCommit,
+                  `${applicationName}.begin.callback`,
+                  applicationName,
+                );
+              }
+              assertWorkActive(`${applicationName}.begin.commit`);
+              return result;
+            };
+          }
+          return trackPromise(
+            Reflect.apply(original, client, forwarded) as PromiseLike<unknown>,
+            `${applicationName}.begin`,
+            applicationName,
+            statement,
+          );
+        }
+        return trackPromise(
+          Reflect.apply(original, client, args) as PromiseLike<unknown>,
+          `${applicationName}.${methodName}`,
+          applicationName,
+          statement,
+        );
+      },
+    });
+  }
+  const guarded = new Proxy(client, {
+    apply(target, thisArg, args) {
+      const statement = typeof args[0] === "string" ? args[0] : undefined;
+      assertWorkActive(`${applicationName}.call`, statement);
+      return trackLazyQuery(
+        Reflect.apply(target, target, args),
+        `${applicationName}.call`,
+        applicationName,
+        statement,
+      );
+    },
+  }) as typeof client;
+  originalMethods.set(guarded, originals);
+  return guarded;
+}
+
+function openGuardedClient(
+  url: string,
+  options: NonNullable<Parameters<typeof postgres>[1]>,
+  applicationName: string,
+) {
+  assertWorkActive(`open ${applicationName}`);
+  socketOpenAttempts += 1;
+  const client = postgres(url, {
+    ...options,
+    connection: {
+      ...(options?.connection ?? {}),
+      application_name: applicationName,
+    },
+  });
+  return guardClient(client, applicationName);
+}
+
+function cleanupUnsafe(
+  client: ReturnType<typeof postgres>,
+  token: symbol,
+  statement: string,
+  values: unknown[] = [],
+) {
+  if (token !== cleanupQueryAuthority)
+    throw new Error("Private cleanup authority token is invalid.");
+  assertCleanupActive("dispatch authorized cleanup query");
+  const originals = originalMethods.get(client);
+  if (!originals?.unsafe)
+    throw new Error("Cleanup query refused an unregistered client.");
+  const query = Reflect.apply(originals.unsafe, client, [statement, values]);
+  return trackLazyQuery(
+    query,
+    "cleanup.query",
+    observerName,
+    statement,
+    assertCleanupActive,
+  ) as PromiseLike<Array<Record<string, unknown>>>;
+}
 
 function requireAuthority() {
   if (!authority) throw new Error("Root authority is absent.");
   if (
     Date.now() >= Date.parse(authority.window.workUntil) ||
-    performance.now() - suiteStartedAt >= authority.window.maximumSuiteMs
+    Date.now() >= Date.parse(authority.window.expiresAt) ||
+    Date.now() >= Date.parse(authority.window.cleanupUntil) ||
+    performance.now() - suiteStartedAt >= authority.window.maximumSuiteMs ||
+    (suiteDeadlineMonotonic > 0 &&
+      performance.now() >= suiteDeadlineMonotonic) ||
+    (setupDeadlineMonotonic > 0 &&
+      !currentCaseName &&
+      performance.now() >= setupDeadlineMonotonic) ||
+    (caseDeadlineMonotonic > 0 && performance.now() >= caseDeadlineMonotonic)
   ) {
-    throw new Error("Creative C2 M2a native work allowance expired.");
+    latchHold("Root work, case, suite, or expiry deadline has elapsed");
+    throw new Error(
+      "Creative C2 M2a native work allowance expired; dispatch held.",
+    );
   }
   return authority;
 }
@@ -659,22 +1187,24 @@ async function verifyTargetIdentity(
   cleanup = false,
 ) {
   const grant = cleanup ? requireCleanupAuthority() : requireAuthority();
-  const [identity] = await client.unsafe<
-    Array<{
-      database_name: string;
-      database_oid: number;
-      database_owner: string;
-      current_user: string;
-      session_user: string;
-      server_addr: string;
-      server_port: number;
-      server_version_num: number;
-      postmaster_start: string;
-    }>
-  >(`SELECT current_database() AS database_name,(SELECT oid FROM pg_database WHERE datname=current_database()) AS database_oid,
+  const query = `SELECT current_database() AS database_name,(SELECT oid FROM pg_database WHERE datname=current_database()) AS database_oid,
     (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) AS database_owner,current_user,session_user,
     inet_server_addr()::text AS server_addr,inet_server_port() AS server_port,current_setting('server_version_num')::int AS server_version_num,
-    pg_postmaster_start_time()::text AS postmaster_start`);
+    pg_postmaster_start_time()::text AS postmaster_start`;
+  const identityRows = cleanup
+    ? await cleanupUnsafe(client, cleanupQueryAuthority, query)
+    : await client.unsafe(query);
+  const [identity] = identityRows as Array<{
+    database_name: string;
+    database_oid: number;
+    database_owner: string;
+    current_user: string;
+    session_user: string;
+    server_addr: string;
+    server_port: number;
+    server_version_num: number;
+    postmaster_start: string;
+  }>;
   expect(identity).toMatchObject({
     database_name: grant.target.database,
     database_owner: grant.target.owner,
@@ -686,6 +1216,163 @@ async function verifyTargetIdentity(
     postmaster_start: grant.target.postmasterStart,
   });
   expect(Number(identity!.database_oid)).toBe(Number(grant.target.oid));
+}
+
+async function cleanupBegin(
+  client: ReturnType<typeof postgres>,
+  run: (tx: {
+    unsafe<T extends Record<string, unknown>>(
+      query: string,
+      values?: readonly unknown[],
+    ): Promise<T[]>;
+  }) => Promise<void>,
+) {
+  assertCleanupActive("dispatch exact private cleanup transaction");
+  const begin = originalMethods.get(client)?.begin;
+  if (!begin)
+    throw new Error(
+      "Cleanup transaction refused an unregistered postgres client.",
+    );
+  const original = Reflect.apply(begin, client, [
+    async (tx: Record<string, unknown>) => {
+      assertCleanupActive("enter exact private cleanup transaction");
+      const unsafe = tx.unsafe;
+      if (typeof unsafe !== "function")
+        throw new Error("Cleanup transaction query port is unavailable.");
+      const wrapped = {
+        async unsafe<T extends Record<string, unknown>>(
+          query: string,
+          values: readonly unknown[] = [],
+        ) {
+          assertCleanupActive("dispatch exact private cleanup statement");
+          const result = Reflect.apply(unsafe, tx, [query, [...values]]);
+          return (await trackLazyQuery(
+            result,
+            "cleanup.transaction.unsafe",
+            observerName,
+            query,
+            assertCleanupActive,
+          )) as T[];
+        },
+      };
+      const result = await run(wrapped);
+      assertCleanupActive("commit exact private cleanup transaction");
+      return result;
+    },
+  ]);
+  await waitWithinDeadline(
+    trackPromise(
+      original as PromiseLike<unknown>,
+      "cleanup.transaction",
+      "cleanup",
+    ),
+    cleanupDeadlineMonotonic,
+    "cleanup transaction acknowledgement",
+  );
+}
+
+async function waitForOriginalOperationsToDrain() {
+  while (activeOperations.size > 0) {
+    assertCleanupActive("wait for original operation acknowledgements");
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 20));
+  }
+}
+
+async function cleanupQuery<T extends Record<string, unknown>>(
+  statement: string,
+  values: unknown[] = [],
+) {
+  const observer = observerClient;
+  if (!observer)
+    throw new Error("Root cleanup observer client is unavailable.");
+  return (await cleanupUnsafe(
+    observer,
+    cleanupQueryAuthority,
+    statement,
+    values,
+  )) as T[];
+}
+
+async function cancelExactOwnedWorkIfNeeded() {
+  if (activeOperations.size === 0) return;
+  const sessions = await cleanupQuery<{
+    pid: number;
+    backend_start: string;
+    datid: number;
+    datname: string;
+    usename: string;
+    application_name: string;
+    state: string;
+  }>(
+    `SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name,state
+     FROM pg_stat_activity WHERE datname=$1 AND application_name=ANY($2::text[]) ORDER BY pid`,
+    [databaseName, [appName, secondAppName, blockerName, observerName]],
+  );
+  const pendingNames = new Set(
+    [...activeOperations.values()].map(
+      (operation) => operation.applicationName,
+    ),
+  );
+  const ownedActive = sessions.filter(
+    (row) => row.state === "active" && pendingNames.has(row.application_name),
+  );
+  for (const row of ownedActive) {
+    if (
+      Number(row.datid) !== Number(requireCleanupAuthority().target.oid) ||
+      row.datname !== databaseName ||
+      row.usename !== "slowlane_test"
+    )
+      throw new Error(
+        "Cleanup cancellation refused a backend outside the exact owned Root target.",
+      );
+  }
+  if (ownedActive.length) {
+    const cancelled = await cleanupQuery<{ cancelled: boolean }>(
+      `SELECT pg_cancel_backend(a.pid) AS cancelled
+      FROM pg_stat_activity a JOIN unnest($1::int[],$2::timestamptz[],$3::text[]) AS owned(pid,backend_start,application_name)
+        ON a.pid=owned.pid AND a.backend_start=owned.backend_start AND a.application_name=owned.application_name
+      WHERE a.datid=$4::oid AND a.datname=$5 AND a.usename=$6 AND a.state='active'`,
+      [
+        ownedActive.map((row) => Number(row.pid)),
+        ownedActive.map((row) => row.backend_start),
+        ownedActive.map((row) => row.application_name),
+        Number(requireCleanupAuthority().target.oid),
+        databaseName,
+        "slowlane_test",
+      ],
+    );
+    if (cancelled.some((row) => !row.cancelled))
+      latchHold(
+        "an owned backend did not acknowledge the scoped PostgreSQL cancel signal",
+      );
+  }
+  await waitForOriginalOperationsToDrain();
+}
+
+async function closeOwnedClients() {
+  const clients = [
+    observerClient,
+    blockerClient,
+    secondAppClient,
+    appClient,
+  ].filter((client): client is ReturnType<typeof postgres> => Boolean(client));
+  for (const client of clients) {
+    assertCleanupActive("dispatch owned postgres close");
+    const end = originalMethods.get(client)?.end;
+    if (!end)
+      throw new Error("Cleanup close refused an unregistered postgres client.");
+    const original = Reflect.apply(end, client, [{ timeout: 5 }]);
+    await waitWithinDeadline(
+      trackPromise(
+        original as PromiseLike<unknown>,
+        "cleanup.client.end",
+        "cleanup",
+      ),
+      cleanupDeadlineMonotonic,
+      "owned postgres close acknowledgement",
+    );
+  }
+  await waitForOriginalOperationsToDrain();
 }
 
 async function createAuditFaultControl(targetId: string) {
@@ -709,7 +1396,7 @@ async function createAuditFaultControl(targetId: string) {
     );
   await client.begin(async (tx) => {
     await tx.unsafe(`CREATE FUNCTION public.${auditFaultFunction}() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN RAISE EXCEPTION 'controlled Creative C2 audit fault'; END $$`);
+      BEGIN PERFORM pg_sleep(2.0); RAISE EXCEPTION 'controlled Creative C2 audit fault'; END $$`);
     await tx.unsafe(`CREATE TRIGGER ${auditFaultTrigger} BEFORE INSERT ON public.identity_audit_events
       FOR EACH ROW WHEN (NEW.action='creative.media.upload.reject' AND NEW.target_id='${targetId}')
       EXECUTE FUNCTION public.${auditFaultFunction}()`);
@@ -839,6 +1526,45 @@ async function waitForObservedLockWait(
   return row;
 }
 
+async function waitForAuditInsertSleep(leaseUntil: Date) {
+  const observer = observerClient;
+  if (!observer) throw new Error("Native observer is unavailable.");
+  const row = await waitFor(
+    async () => {
+      const rows = await observer.unsafe<
+        Array<{
+          pid: number;
+          backend_start: string;
+          datid: number;
+          datname: string;
+          usename: string;
+          application_name: string;
+          query: string;
+          query_start: string;
+          wait_event_type: string;
+          wait_event: string | null;
+        }>
+      >(
+        `SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name,query,query_start::text AS query_start,wait_event_type,wait_event
+        FROM pg_stat_activity WHERE datname=$1 AND application_name=$2 AND state='active'
+          AND query ILIKE '%identity_audit_events%' AND query_start<$3::timestamptz
+          AND wait_event_type='Timeout' AND wait_event='PgSleep' ORDER BY query_start DESC LIMIT 1`,
+        [databaseName, appName, leaseUntil],
+      );
+      return rows[0];
+    },
+    Boolean,
+    5_000,
+  );
+  expect(Number(row.datid)).toBe(Number(requireAuthority().target.oid));
+  expect(row.datname).toBe(databaseName);
+  expect(row.usename).toBe("slowlane_test");
+  expect(row.application_name).toBe(appName);
+  expect(row.query.toLowerCase()).toContain("identity_audit_events");
+  expect(Date.parse(row.query_start)).toBeLessThan(leaseUntil.getTime());
+  return row;
+}
+
 type BlockerIdentity = { pid: number; backendStart: string };
 
 async function holdRowUntilReleased(
@@ -855,6 +1581,7 @@ async function holdRowUntilReleased(
   const gate = new Promise<void>((resolvePromise) => {
     release = resolvePromise;
   });
+  releaseGates.add(release);
   const original = blockerClient.begin(async (tx) => {
     const [identity] = await tx.unsafe<
       { pid: number; backend_start: string }[]
@@ -881,6 +1608,7 @@ async function holdRowUntilReleased(
     await run(blocker, release);
   } finally {
     release();
+    releaseGates.delete(release);
     await active;
   }
 }
@@ -1101,199 +1829,279 @@ async function insertDeleteReceipt(
   );
 }
 
+async function finishCleanupThroughBoundUploadRepository(
+  tx: {
+    unsafe<T extends Record<string, unknown>>(
+      query: string,
+      values?: readonly unknown[],
+    ): Promise<T[]>;
+  },
+  id: string,
+  token: string,
+  fence: number,
+  leaseUntil: Date,
+) {
+  const uploads = createPostgresMediaUploadRepository(tx);
+  await uploads.finishCleanup({
+    workspaceId,
+    uploadId: id,
+    state: "released",
+    lease: { token, fence, leaseUntil },
+  });
+  const [staged] = await tx.unsafe<{
+    status: string;
+    upload_state: string;
+    multipart_state: string;
+    quota_state: string;
+  }>(
+    "SELECT status,upload_state,multipart_state,quota_state FROM creative_media WHERE workspace_id=$1 AND id=$2",
+    [workspaceId, id],
+  );
+  if (
+    !staged ||
+    staged.status !== "rejected" ||
+    staged.upload_state !== "complete" ||
+    staged.multipart_state !== "aborted" ||
+    staged.quota_state !== "released"
+  )
+    throw new Error(
+      "Bound upload repository did not stage the expected finishCleanup transition in its supplied AppTx.",
+    );
+  const [live] = await tx.unsafe<{ live: boolean }>(
+    "SELECT clock_timestamp()<$1::timestamptz AS live",
+    [leaseUntil],
+  );
+  if (!live?.live)
+    throw new Error(
+      "Bound upload finishCleanup mutation was not observed before lease expiry.",
+    );
+}
+
 nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
   beforeAll(
     async () => {
+      if (!authority) throw new Error("Root authority is absent.");
+      suiteDeadlineMonotonic = Math.min(
+        performance.now() + authority.window.maximumSuiteMs,
+        performance.now() + Date.parse(authority.window.workUntil) - Date.now(),
+      );
+      setupDeadlineMonotonic = Math.min(
+        suiteDeadlineMonotonic,
+        performance.now() + 25_000,
+      );
       const grant = requireAuthority();
-      process.env.INTERNAL_JOB_TOKEN =
-        "creative-m2a-native-synthetic-token-only";
-      process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
-      appClient = postgres(expectedUrl, {
-        max: 5,
-        prepare: false,
-        connect_timeout: 5,
-        idle_timeout: 10,
-        connection: {
-          application_name: appName,
-          lock_timeout: 12_000,
-          statement_timeout: 15_000,
-        },
-      });
-      const [identity] = await appClient.unsafe<
-        Array<{
-          database_name: string;
-          database_oid: number;
-          database_owner: string;
-          current_user: string;
-          session_user: string;
-          server_addr: string;
-          server_port: number;
-          server_version_num: number;
-          postmaster_start: string;
-          pid: number;
-          other_sessions: number;
-        }>
-      >(
-        `SELECT current_database() AS database_name,(SELECT oid FROM pg_database WHERE datname=current_database()) AS database_oid,
+      try {
+        process.env.INTERNAL_JOB_TOKEN =
+          "creative-m2a-native-synthetic-token-only";
+        process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
+        appClient = openGuardedClient(
+          expectedUrl,
+          {
+            max: 5,
+            prepare: false,
+            connect_timeout: 5,
+            idle_timeout: 10,
+            connection: {
+              application_name: appName,
+              lock_timeout: 12_000,
+              statement_timeout: 15_000,
+            },
+          },
+          appName,
+        );
+        const [identity] = await appClient.unsafe<
+          Array<{
+            database_name: string;
+            database_oid: number;
+            database_owner: string;
+            current_user: string;
+            session_user: string;
+            server_addr: string;
+            server_port: number;
+            server_version_num: number;
+            postmaster_start: string;
+            pid: number;
+            other_sessions: number;
+          }>
+        >(
+          `SELECT current_database() AS database_name,(SELECT oid FROM pg_database WHERE datname=current_database()) AS database_oid,
           (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) AS database_owner,
           current_user,session_user,inet_server_addr()::text AS server_addr,inet_server_port() AS server_port,
           current_setting('server_version_num')::int AS server_version_num,pg_postmaster_start_time()::text AS postmaster_start,
           pg_backend_pid() AS pid,(SELECT count(*)::int FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()) AS other_sessions`,
-      );
-      expect(identity).toMatchObject({
-        database_name: grant.target.database,
-        database_owner: grant.target.owner,
-        current_user: grant.target.currentUser,
-        session_user: grant.target.sessionUser,
-        server_addr: grant.target.serverAddress,
-        server_port: grant.target.serverPort,
-        server_version_num: grant.target.serverVersionNum,
-        postmaster_start: grant.target.postmasterStart,
-        other_sessions: 0,
-      });
-      expect(Number(identity!.database_oid)).toBe(Number(grant.target.oid));
-      const [profile] = await appClient.unsafe<
-        Array<{ relations: number; routines: number; triggers: number }>
-      >(
-        `SELECT (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')) AS relations,
+        );
+        expect(identity).toMatchObject({
+          database_name: grant.target.database,
+          database_owner: grant.target.owner,
+          current_user: grant.target.currentUser,
+          session_user: grant.target.sessionUser,
+          server_addr: grant.target.serverAddress,
+          server_port: grant.target.serverPort,
+          server_version_num: grant.target.serverVersionNum,
+          postmaster_start: grant.target.postmasterStart,
+          other_sessions: 0,
+        });
+        expect(Number(identity!.database_oid)).toBe(Number(grant.target.oid));
+        const [profile] = await appClient.unsafe<
+          Array<{ relations: number; routines: number; triggers: number }>
+        >(
+          `SELECT (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')) AS relations,
               (SELECT count(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public') AS routines,
               (SELECT count(*)::int FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) AS triggers`,
-      );
-      expect(profile).toEqual({ relations: 0, routines: 0, triggers: 0 });
-      for (const name of Object.keys(canonicalHashes) as Array<
-        keyof typeof canonicalHashes
-      >) {
-        await appClient.unsafe(
-          readFileSync(resolve(webRoot, "drizzle", name), "utf8"),
         );
-      }
-      secondAppClient = postgres(expectedUrl, {
-        max: 2,
-        prepare: false,
-        connect_timeout: 5,
-        idle_timeout: 10,
-        connection: {
-          application_name: `${purpose}-app-2`,
-          lock_timeout: 12_000,
-          statement_timeout: 15_000,
-        },
-      });
-      blockerClient = postgres(expectedUrl, {
-        max: 1,
-        prepare: false,
-        connect_timeout: 5,
-        idle_timeout: 10,
-        connection: {
-          application_name: blockerName,
-          lock_timeout: 12_000,
-          statement_timeout: 15_000,
-        },
-      });
-      observerClient = postgres(expectedUrl, {
-        max: 1,
-        prepare: false,
-        connect_timeout: 5,
-        idle_timeout: 10,
-        connection: {
-          application_name: observerName,
-          lock_timeout: 3_000,
-          statement_timeout: 5_000,
-        },
-      });
-      const db = drizzle(appClient, { schema }) as unknown as AppDb;
-      const db2 = drizzle(secondAppClient, { schema }) as unknown as AppDb;
-      recovery = createAppMediaRecoverySql({ database: db });
-      secondRecovery = createAppMediaRecoverySql({ database: db2 });
-      workspaceId = randomUUID();
-      actorId = randomUUID();
-      otherWorkspaceId = randomUUID();
-      otherActorId = randomUUID();
-      await appClient.begin(async (tx) => {
-        await tx.unsafe("INSERT INTO users(id,email) VALUES ($1,$2)", [
-          actorId,
-          `${actorId}@creative-m2a.example.test`,
-        ]);
-        await tx.unsafe(
-          "INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES ($1,'M2a lease tests',$2)",
-          [workspaceId, actorId],
+        expect(profile).toEqual({ relations: 0, routines: 0, triggers: 0 });
+        for (const name of Object.keys(canonicalHashes) as Array<
+          keyof typeof canonicalHashes
+        >) {
+          await appClient.unsafe(
+            readFileSync(resolve(webRoot, "drizzle", name), "utf8"),
+          );
+        }
+        secondAppClient = openGuardedClient(
+          expectedUrl,
+          {
+            max: 2,
+            prepare: false,
+            connect_timeout: 5,
+            idle_timeout: 10,
+            connection: {
+              application_name: secondAppName,
+              lock_timeout: 12_000,
+              statement_timeout: 15_000,
+            },
+          },
+          secondAppName,
         );
-        await tx.unsafe(
-          "INSERT INTO identity_memberships(workspace_id,user_id) VALUES ($1,$2)",
-          [workspaceId, actorId],
+        blockerClient = openGuardedClient(
+          expectedUrl,
+          {
+            max: 1,
+            prepare: false,
+            connect_timeout: 5,
+            idle_timeout: 10,
+            connection: {
+              application_name: blockerName,
+              lock_timeout: 12_000,
+              statement_timeout: 15_000,
+            },
+          },
+          blockerName,
         );
-        await tx.unsafe("INSERT INTO users(id,email) VALUES ($1,$2)", [
-          otherActorId,
-          `${otherActorId}@creative-m2a.example.test`,
-        ]);
-        await tx.unsafe(
-          "INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES ($1,'Unrelated M2a workspace',$2)",
-          [otherWorkspaceId, otherActorId],
+        observerClient = openGuardedClient(
+          expectedUrl,
+          {
+            max: 1,
+            prepare: false,
+            connect_timeout: 5,
+            idle_timeout: 10,
+            connection: {
+              application_name: observerName,
+              lock_timeout: 3_000,
+              statement_timeout: 5_000,
+            },
+          },
+          observerName,
         );
-        await tx.unsafe(
-          "INSERT INTO identity_memberships(workspace_id,user_id) VALUES ($1,$2)",
-          [otherWorkspaceId, otherActorId],
-        );
-      });
-      baselineMediaId = randomUUID();
-      const unrelatedMediaId = randomUUID();
-      await createMedia(baselineMediaId, {
-        status: "validating",
-        uploadState: "multipart_completing",
-        multipartState: "complete_pending",
-        multipartUploadId: "baseline-multipart",
-      });
-      await createMedia(unrelatedMediaId, {
-        workspaceId: otherWorkspaceId,
-        actorId: otherActorId,
-      });
-      const baselineSetId = randomUUID();
-      await appClient.begin(async (tx) => {
-        await tx.unsafe(
-          "INSERT INTO creative_media_effects(workspace_id,media_id,actor_id,effect_kind,reservation_key,object_key,command_binding_sha256,outcome) VALUES ($1,$2,$3,'release',$4,$5,$6,'unknown')",
-          [
-            workspaceId,
-            baselineMediaId,
+        const db = drizzle(appClient, { schema }) as unknown as AppDb;
+        appDatabase = db;
+        const db2 = drizzle(secondAppClient, { schema }) as unknown as AppDb;
+        recovery = createAppMediaRecoverySql({ database: db });
+        secondRecovery = createAppMediaRecoverySql({ database: db2 });
+        workspaceId = randomUUID();
+        actorId = randomUUID();
+        otherWorkspaceId = randomUUID();
+        otherActorId = randomUUID();
+        await appClient.begin(async (tx) => {
+          await tx.unsafe("INSERT INTO users(id,email) VALUES ($1,$2)", [
             actorId,
-            `creative:upload:${baselineMediaId}`,
-            `creative/private/${workspaceId}/uploads/${baselineMediaId}`,
-            "a".repeat(64),
-          ],
-        );
-        await tx.unsafe(
-          "INSERT INTO identity_audit_events(workspace_id,actor_user_id,actor_kind,action,target_type,target_id,metadata) VALUES ($1,$2,'system','creative.m2a.fixture.baseline','media',$3,'{}'::jsonb)",
-          [workspaceId, actorId, baselineMediaId],
-        );
-        await tx.unsafe(
-          "INSERT INTO creative_sets(id,workspace_id,created_by,name,media_type) VALUES ($1,$2,$3,'M2a preservation set','image')",
-          [baselineSetId, workspaceId, actorId],
-        );
-        await tx.unsafe(
-          "INSERT INTO creative_set_members(workspace_id,set_id,media_id,media_version,position) VALUES ($1,$2,$3,1,0)",
-          [workspaceId, baselineSetId, baselineMediaId],
-        );
-        await tx.unsafe(
-          "INSERT INTO creative_personas(workspace_id,created_by,name,base_media_id,base_media_version) VALUES ($1,$2,'M2a preservation persona',$3,1)",
-          [workspaceId, actorId, baselineMediaId],
-        );
-        await tx.unsafe(
-          "INSERT INTO creative_personas(workspace_id,created_by,name,base_media_id,base_media_version) VALUES ($1,$2,'Unrelated preservation persona',$3,1)",
-          [otherWorkspaceId, otherActorId, unrelatedMediaId],
-        );
-      });
-      const nonempty = await familySnapshot();
-      expect(nonempty).toMatchObject({
-        media: expect.any(Array),
-        effects: expect.any(Array),
-        workspaces: expect.any(Array),
-        memberships: expect.any(Array),
-        audits: expect.any(Array),
-        sets: expect.any(Array),
-        members: expect.any(Array),
-        personas: expect.any(Array),
-        users: expect.any(Array),
-      });
-      for (const family of Object.values(nonempty))
-        expect(family.length).toBeGreaterThan(0);
+            `${actorId}@creative-m2a.example.test`,
+          ]);
+          await tx.unsafe(
+            "INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES ($1,'M2a lease tests',$2)",
+            [workspaceId, actorId],
+          );
+          await tx.unsafe(
+            "INSERT INTO identity_memberships(workspace_id,user_id) VALUES ($1,$2)",
+            [workspaceId, actorId],
+          );
+          await tx.unsafe("INSERT INTO users(id,email) VALUES ($1,$2)", [
+            otherActorId,
+            `${otherActorId}@creative-m2a.example.test`,
+          ]);
+          await tx.unsafe(
+            "INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES ($1,'Unrelated M2a workspace',$2)",
+            [otherWorkspaceId, otherActorId],
+          );
+          await tx.unsafe(
+            "INSERT INTO identity_memberships(workspace_id,user_id) VALUES ($1,$2)",
+            [otherWorkspaceId, otherActorId],
+          );
+        });
+        baselineMediaId = randomUUID();
+        const unrelatedMediaId = randomUUID();
+        await createMedia(baselineMediaId, {
+          status: "validating",
+          uploadState: "multipart_completing",
+          multipartState: "complete_pending",
+          multipartUploadId: "baseline-multipart",
+        });
+        await createMedia(unrelatedMediaId, {
+          workspaceId: otherWorkspaceId,
+          actorId: otherActorId,
+        });
+        const baselineSetId = randomUUID();
+        await appClient.begin(async (tx) => {
+          await tx.unsafe(
+            "INSERT INTO creative_media_effects(workspace_id,media_id,actor_id,effect_kind,reservation_key,object_key,command_binding_sha256,outcome) VALUES ($1,$2,$3,'release',$4,$5,$6,'unknown')",
+            [
+              workspaceId,
+              baselineMediaId,
+              actorId,
+              `creative:upload:${baselineMediaId}`,
+              `creative/private/${workspaceId}/uploads/${baselineMediaId}`,
+              "a".repeat(64),
+            ],
+          );
+          await tx.unsafe(
+            "INSERT INTO identity_audit_events(workspace_id,actor_user_id,actor_kind,action,target_type,target_id,metadata) VALUES ($1,$2,'system','creative.m2a.fixture.baseline','media',$3,'{}'::jsonb)",
+            [workspaceId, actorId, baselineMediaId],
+          );
+          await tx.unsafe(
+            "INSERT INTO creative_sets(id,workspace_id,created_by,name,media_type) VALUES ($1,$2,$3,'M2a preservation set','image')",
+            [baselineSetId, workspaceId, actorId],
+          );
+          await tx.unsafe(
+            "INSERT INTO creative_set_members(workspace_id,set_id,media_id,media_version,position) VALUES ($1,$2,$3,1,0)",
+            [workspaceId, baselineSetId, baselineMediaId],
+          );
+          await tx.unsafe(
+            "INSERT INTO creative_personas(workspace_id,created_by,name,base_media_id,base_media_version) VALUES ($1,$2,'M2a preservation persona',$3,1)",
+            [workspaceId, actorId, baselineMediaId],
+          );
+          await tx.unsafe(
+            "INSERT INTO creative_personas(workspace_id,created_by,name,base_media_id,base_media_version) VALUES ($1,$2,'Unrelated preservation persona',$3,1)",
+            [otherWorkspaceId, otherActorId, unrelatedMediaId],
+          );
+        });
+        const nonempty = await familySnapshot();
+        expect(nonempty).toMatchObject({
+          media: expect.any(Array),
+          effects: expect.any(Array),
+          workspaces: expect.any(Array),
+          memberships: expect.any(Array),
+          audits: expect.any(Array),
+          sets: expect.any(Array),
+          members: expect.any(Array),
+          personas: expect.any(Array),
+          users: expect.any(Array),
+        });
+        for (const family of Object.values(nonempty))
+          expect(family.length).toBeGreaterThan(0);
+        setupDeadlineMonotonic = 0;
+      } catch (error) {
+        latchHold(`native setup failed: ${String(error)}`);
+        throw error;
+      }
     },
     Math.min(25_000, authority?.window.maximumSuiteMs ?? 25_000),
   );
@@ -1301,9 +2109,53 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
   afterAll(async () => {
     const cleanupStarted = performance.now();
     let cleanupFailure: unknown;
+    if (authority) {
+      cleanupDeadlineMonotonic = Math.min(
+        cleanupStarted + authority.window.maximumCleanupMs,
+        cleanupStarted + Date.parse(authority.window.cleanupUntil) - Date.now(),
+        cleanupStarted + Date.parse(authority.window.expiresAt) - Date.now(),
+      );
+    }
     try {
       const cleanupGrant = requireCleanupAuthority();
-      if (appClient) await verifyTargetIdentity(appClient, true);
+      if (observerClient) await verifyTargetIdentity(observerClient, true);
+      await cancelExactOwnedWorkIfNeeded();
+      if (activeOperations.size)
+        throw new Error(
+          "Creative C2 HOLD: original native work did not acknowledge before cleanup continued.",
+        );
+      if (observerClient) {
+        const sessions = await cleanupQuery<{
+          pid: number;
+          backend_start: string;
+          datid: number;
+          datname: string;
+          usename: string;
+          application_name: string;
+        }>(
+          "SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name FROM pg_stat_activity WHERE datname=$1 ORDER BY pid",
+          [databaseName],
+        );
+        const ownedNames = new Set([
+          appName,
+          secondAppName,
+          blockerName,
+          observerName,
+        ]);
+        for (const session of sessions) {
+          if (
+            Number(session.datid) !== Number(cleanupGrant.target.oid) ||
+            session.datname !== databaseName ||
+            session.usename !== "slowlane_test" ||
+            !ownedNames.has(session.application_name) ||
+            !Number.isInteger(Number(session.pid)) ||
+            !session.backend_start
+          )
+            throw new Error(
+              "Creative C2 HOLD: cleanup observed an unowned or identity-mismatched backend.",
+            );
+        }
+      }
       if (appClient && auditFaultTargetId) {
         if (
           !cleanupGrant.cleanup.allowFixtureControlRemoval ||
@@ -1313,14 +2165,18 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
             "Root authority does not permit bounded removal of the fixed audit fault controls.",
           );
         }
-        await verifyTargetIdentity(appClient, true);
-        const [control] = await appClient.unsafe<
-          {
-            trigger_exists: boolean;
-            function_exists: boolean;
-            definition: string | null;
-          }[]
-        >(
+        if (holdReason)
+          throw new Error(
+            `Creative C2 HOLD: fixture controls retained after ${holdReason}.`,
+          );
+        if (!observerClient)
+          throw new Error("Cleanup observer is unavailable.");
+        await verifyTargetIdentity(observerClient, true);
+        const [control] = await cleanupQuery<{
+          trigger_exists: boolean;
+          function_exists: boolean;
+          definition: string | null;
+        }>(
           `SELECT EXISTS(SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
              WHERE n.nspname='public' AND c.relname='identity_audit_events' AND t.tgname=$1 AND NOT t.tgisinternal) AS trigger_exists,
             EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=$2) AS function_exists,
@@ -1338,15 +2194,16 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
             "Exact fixed audit fault controls do not match the retained fixture identity.",
           );
         expect(control.definition).toContain(auditFaultTargetId);
-        await appClient.begin(async (tx) => {
+        await cleanupBegin(appClient, async (tx) => {
           await tx.unsafe(
             `DROP TRIGGER ${auditFaultTrigger} ON public.identity_audit_events`,
           );
           await tx.unsafe(`DROP FUNCTION public.${auditFaultFunction}()`);
         });
-        const [removed] = await appClient.unsafe<
-          { trigger_exists: boolean; function_exists: boolean }[]
-        >(
+        const [removed] = await cleanupQuery<{
+          trigger_exists: boolean;
+          function_exists: boolean;
+        }>(
           `SELECT EXISTS(SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
              WHERE n.nspname='public' AND c.relname='identity_audit_events' AND t.tgname=$1 AND NOT t.tgisinternal) AS trigger_exists,
             EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=$2) AS function_exists`,
@@ -1366,15 +2223,10 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         );
     } catch (error) {
       cleanupFailure = error;
+      latchHold(`cleanup verification/cancellation failed: ${String(error)}`);
     }
-    const closes = [
-      observerClient?.end({ timeout: 5 }),
-      blockerClient?.end({ timeout: 5 }),
-      secondAppClient?.end({ timeout: 5 }),
-      appClient?.end({ timeout: 5 }),
-    ].filter((promise): promise is Promise<void> => promise !== undefined);
     try {
-      await Promise.all(closes);
+      await closeOwnedClients();
       if (
         authority &&
         performance.now() - cleanupStarted > authority.window.maximumCleanupMs
@@ -1384,17 +2236,15 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         );
     } catch (error) {
       cleanupFailure ??= error;
-    } finally {
-      if (originalJobToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
-      else process.env.INTERNAL_JOB_TOKEN = originalJobToken;
-      if (originalJobScopes === undefined)
-        delete process.env.INTERNAL_JOB_SCOPES;
-      else process.env.INTERNAL_JOB_SCOPES = originalJobScopes;
     }
+    if (originalJobToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+    else process.env.INTERNAL_JOB_TOKEN = originalJobToken;
+    if (originalJobScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+    else process.env.INTERNAL_JOB_SCOPES = originalJobScopes;
     if (cleanupFailure) throw cleanupFailure;
   });
 
-  it(
+  nativeCase(
     "denies an unchanged media-row claim after the observed lock wait crosses database time",
     async () => {
       requireAuthority();
@@ -1443,7 +2293,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
 
-  it(
+  nativeCase(
     "rechecks an expired request after its Workspace lock wait",
     async () => {
       requireAuthority();
@@ -1487,7 +2337,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
 
-  it(
+  nativeCase(
     "keeps a live claim positive and serializes two independently competing sessions",
     async () => {
       requireAuthority();
@@ -1533,7 +2383,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
 
-  it(
+  nativeCase(
     "rejects an effect check after its unchanged media-row wait crosses the live lease",
     async () => {
       requireAuthority();
@@ -1583,7 +2433,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
 
-  it(
+  nativeCase(
     "rejects delete reconciliation after its exact receipt-row wait crosses the live lease",
     async () => {
       requireAuthority();
@@ -1680,7 +2530,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
 
-  it(
+  nativeCase(
     "reasserts disabled job capability after a claim media-lock wait",
     async () => {
       requireAuthority();
@@ -1717,14 +2567,14 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
 
-  it(
+  nativeCase(
     "reasserts disabled job capability after an effect media-lock wait",
     async () => {
       requireAuthority();
       const { access, app } = requireRecovery();
       const id = await createMedia();
       const token = randomUUID();
-      const until = await databaseTimePlus(app, 30_000);
+      const until = await databaseTimePlus(app, 1_200);
       const fence = await access.claim({
         workspaceId,
         uploadId: id,
@@ -1765,7 +2615,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
 
-  it(
+  nativeCase(
     "rolls back a staged withEffect mutation and cleanup audit after the final live fence expires",
     async () => {
       requireAuthority();
@@ -1792,11 +2642,14 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
           { ...scope(id, token, fence!), action: "finish_cleanup" },
           async (_appTx, tx) => {
             callbackCalled = true;
-            await tx.unsafe(
-              "UPDATE creative_media SET upload_state='staging' WHERE workspace_id=$1 AND id=$2",
-              [workspaceId, id],
+            await finishCleanupThroughBoundUploadRepository(
+              tx,
+              id,
+              token,
+              fence!,
+              until,
             );
-            await app.unsafe("SELECT pg_sleep(1.4)");
+            await tx.unsafe("SELECT pg_sleep(1.4)");
             return "staged";
           },
         ),
@@ -1807,7 +2660,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
 
-  it(
+  nativeCase(
     "commits a live withEffect mutation and its real cleanup audit",
     async () => {
       requireAuthority();
@@ -1830,29 +2683,42 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
       const result = await access.withEffect(
         { ...scope(id, token, fence!), action: "finish_cleanup" },
         async (_appTx, tx) => {
-          await tx.unsafe(
-            "UPDATE creative_media SET upload_state='staging' WHERE workspace_id=$1 AND id=$2",
-            [workspaceId, id],
+          await finishCleanupThroughBoundUploadRepository(
+            tx,
+            id,
+            token,
+            fence!,
+            until,
           );
           return "persisted";
         },
       );
       expect(result).toBe("persisted");
-      const [media] = await app.unsafe<{ upload_state: string }[]>(
-        "SELECT upload_state FROM creative_media WHERE workspace_id=$1 AND id=$2",
+      const [media] = await app.unsafe<
+        {
+          status: string;
+          upload_state: string;
+          multipart_state: string;
+          quota_state: string;
+        }[]
+      >(
+        "SELECT status,upload_state,multipart_state,quota_state FROM creative_media WHERE workspace_id=$1 AND id=$2",
         [workspaceId, id],
       );
       const [audit] = await app.unsafe<{ count: number }[]>(
         "SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2 AND action='creative.media.upload.reject'",
         [workspaceId, id],
       );
-      expect(media!.upload_state).toBe("staging");
+      expect(media!.status).toBe("rejected");
+      expect(media!.upload_state).toBe("complete");
+      expect(media!.multipart_state).toBe("aborted");
+      expect(media!.quota_state).toBe("released");
       expect(Number(audit!.count)).toBe(1);
     },
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
 
-  it(
+  nativeCase(
     "rolls back a staged cleanup mutation when the exact audit fault control rejects its audit",
     async () => {
       requireAuthority();
@@ -1865,7 +2731,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
       auditFaultTargetId = id;
       await createAuditFaultControl(id);
       const token = randomUUID();
-      const until = await databaseTimePlus(app, 30_000);
+      const until = await databaseTimePlus(app, 1_200);
       const fence = await access.claim({
         workspaceId,
         uploadId: id,
@@ -1876,25 +2742,40 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
       expect(fence).not.toBeNull();
       const before = await familySnapshot();
       let callbackCalled = false;
-      await expect(
-        access.withEffect(
-          { ...scope(id, token, fence!), action: "finish_cleanup" },
-          async (_appTx, tx) => {
-            callbackCalled = true;
-            await tx.unsafe(
-              "UPDATE creative_media SET upload_state='staging' WHERE workspace_id=$1 AND id=$2",
-              [workspaceId, id],
-            );
-          },
-        ),
-      ).rejects.toThrow("controlled Creative C2 audit fault");
+      const pending = access.withEffect(
+        { ...scope(id, token, fence!), action: "finish_cleanup" },
+        async (_appTx, tx) => {
+          callbackCalled = true;
+          await finishCleanupThroughBoundUploadRepository(
+            tx,
+            id,
+            token,
+            fence!,
+            until,
+          );
+        },
+      );
+      void pending.catch(() => undefined);
+      try {
+        const auditWait = await waitForAuditInsertSleep(until);
+        expect(auditWait.application_name).toBe(appName);
+        await waitForDbTime(app, until);
+        await expect(pending).rejects.toThrow(
+          "controlled Creative C2 audit fault",
+        );
+      } finally {
+        await pending.then(
+          () => undefined,
+          () => undefined,
+        );
+      }
       expect(callbackCalled).toBe(true);
       expect(await familySnapshot()).toEqual(before);
     },
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
 
-  it(
+  nativeCase(
     "rolls back reconcileDeleted callback mutations after its final fence expires and commits a live control",
     async () => {
       requireAuthority();
@@ -1972,7 +2853,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
 
-  it(
+  nativeCase(
     "allows revoked creator cleanup but denies revoked creator completion",
     async () => {
       requireAuthority();
@@ -2005,23 +2886,67 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         leaseUntil: until,
       });
       expect(fence).not.toBeNull();
-      await app.unsafe(
-        "DELETE FROM identity_memberships WHERE workspace_id=$1 AND user_id=$2",
-        [workspaceId, revokedActor],
-      );
-      const before = await familySnapshot();
       const revokedScope = scope(id, token, fence!, {
         actorId: revokedActor,
         multipartUploadId: multipart,
       });
+      if (!appDatabase || !secondRecovery)
+        throw new Error(
+          "Native Identity/app recovery adapters are unavailable.",
+        );
+      const ownerActor = {
+        userId: userId(actorId),
+        clerkUserId: `creative-m2a-owner-${actorId}`,
+        sessionId: `creative-m2a-session-${actorId}`,
+      } as Actor;
+      await lockWorkspaceUntilReleased(async (blocker, release) => {
+        const removal = removeMemberWithDb(
+          appDatabase!,
+          ownerActor,
+          workspaceId,
+          revokedActor,
+        );
+        void removal.catch(() => undefined);
+        let effectPending: Promise<boolean> | undefined;
+        try {
+          const removalWaiter = await waitForObservedLockWait(blocker);
+          expect(removalWaiter.application_name).toBe(appName);
+          expect(removalWaiter.query.toLowerCase()).toContain(
+            "identity_workspaces",
+          );
+          expect(removalWaiter.query.toLowerCase()).toContain("for update");
+          effectPending = secondRecovery!.authorizeEffect({
+            ...revokedScope,
+            action: "reconcile_complete",
+          });
+          void effectPending.catch(() => undefined);
+          const effectWaiter = await waitForObservedLockWait(blocker);
+          expect(effectWaiter.application_name).toBe(secondAppName);
+          expect(effectWaiter.query.toLowerCase()).toContain(
+            "identity_workspaces",
+          );
+          expect(effectWaiter.query.toLowerCase()).toContain("for update");
+          release();
+          await expect(removal).resolves.toMatchObject({ removed: true });
+          await expect(effectPending).rejects.toThrow("not permitted");
+        } finally {
+          release();
+          await removal.then(
+            () => undefined,
+            () => undefined,
+          );
+          await effectPending?.then(
+            () => undefined,
+            () => undefined,
+          );
+        }
+      });
+      const before = await familySnapshot();
       await expect(
-        access.authorizeEffect({
+        secondRecovery.authorizeEffect({
           ...revokedScope,
-          action: "reconcile_complete",
+          action: "cleanup_storage",
         }),
-      ).rejects.toThrow("not permitted");
-      await expect(
-        access.authorizeEffect({ ...revokedScope, action: "cleanup_storage" }),
       ).resolves.toBe(false);
       expect(await familySnapshot()).toEqual(before);
     },
@@ -2034,3 +2959,53 @@ if (nativeRequested && !nativeEnabled) {
     "Creative C2 M2a native execution requires both dedicated URL and Root authority; refusing partial native configuration.",
   );
 }
+
+const offlineGuardDescribe = nativeRequested ? describe.skip : describe;
+offlineGuardDescribe(
+  "Creative C2 native guard offline negative controls",
+  () => {
+    it("refuses dirty source before any postgres socket is opened", () => {
+      const socketsBefore = socketOpenAttempts;
+      expect(() =>
+        assertCheckoutClean(" M apps/web/src/modules/creative/example.ts"),
+      ).toThrow(/dirty/);
+      expect(() =>
+        openGuardedClient(expectedUrl, { max: 1 }, "creative-m2a-offline"),
+      ).toThrow(/Root authority is absent/);
+      expect(socketOpenAttempts).toBe(socketsBefore);
+    });
+
+    it("refuses an unexpected resolved dependency closure before any postgres socket is opened", () => {
+      const socketsBefore = socketOpenAttempts;
+      expect(() =>
+        assertResolvedRootPins(
+          ["/actual/dependency"],
+          [{ path: "/different/dependency", sha256: "0".repeat(64) }],
+        ),
+      ).toThrow(/coverage is incomplete/);
+      expect(() =>
+        assertSourceBytesPin("1".repeat(64), "2".repeat(64)),
+      ).toThrow(/loaded source bytes differ/);
+      expect(socketOpenAttempts).toBe(socketsBefore);
+    });
+
+    it("refuses a changed external dependency referent before any postgres socket is opened", () => {
+      const socketsBefore = socketOpenAttempts;
+      const root = mkdtempSync(join(tmpdir(), "creative-c2-m2a-pin-test-"));
+      try {
+        writeFileSync(
+          join(root, "package.json"),
+          '{"name":"offline-pin-test"}\n',
+        );
+        expect(() =>
+          assertDependencyReferentPins([
+            { path: root, sha256: "0".repeat(64) },
+          ]),
+        ).toThrow(/referent differs/);
+        expect(socketOpenAttempts).toBe(socketsBefore);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  },
+);
