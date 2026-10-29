@@ -703,34 +703,56 @@ async function intelligenceCompetitor(browser, workspaceId, report) {
       item.minimumUiWrites = 1;
       await page.goto(`${BASE_URL}/radar`, { waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Radar");
-      const competitorHeading = page.getByRole("heading", { name: /^Competitors(?:\s+\d+)?$/ });
+      await page.getByRole("button", { name: "Add competitor", exact: true }).click();
+      const competitorsDrawer = page.getByRole("dialog", { name: "Your competitors", exact: true });
+      await competitorsDrawer.waitFor({ state: "visible" });
+      const competitorHeading = competitorsDrawer.getByRole("heading", { name: /^Competitors(?:\s+\d+)?$/ });
       const competitorHeader = competitorHeading.locator("xpath=..");
       await competitorHeader.getByRole("button", { name: "Add", exact: true }).click();
-      await page.getByRole("dialog", { name: "Add a competitor", exact: true }).waitFor({ state: "visible" });
+      const addCompetitorDialog = page.getByRole("dialog", { name: "Add a competitor", exact: true });
+      await addCompetitorDialog.waitFor({ state: "visible" });
       const name = `P1 competitor ${suffix}`;
-      await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+      await addCompetitorDialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
       const website = "p1.example.test";
-      await page.getByRole("textbox", { name: "Website", exact: true }).fill(website);
+      await addCompetitorDialog.getByRole("textbox", { name: "Website", exact: true }).fill(website);
       const competitorSaveResponsePromise = prearmResponse(page, (response) =>
         response.request().method() === "POST" && new URL(response.url()).pathname === `/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}/competitors`,
       { timeout: CALL_TIMEOUT_MS });
-      await page.getByRole("button", { name: "Add competitor", exact: true }).click();
+      await addCompetitorDialog.getByRole("button", { name: "Add competitor", exact: true }).click();
       const competitorResponse = await responseFrom(competitorSaveResponsePromise);
       assert.equal(competitorResponse.status(), 200, `Competitor create returned ${competitorResponse.status()}`);
       assert.deepEqual(await competitorResponse.request().postDataJSON(), { name, website, metaPageId: null });
       const competitorEnvelope = await competitorResponse.json();
       const competitorResponseId = asId(competitorEnvelope?.data?.id, "created competitor");
+      assert.equal(competitorEnvelope.data.name, name, "Competitor create response name did not match the submitted name");
+      assert.equal(competitorEnvelope.data.website, website, "Competitor create response website did not match the submitted website");
       const rows = arrayFrom(await getData(context, `/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}/competitors`), "items");
       const row = rows.find((candidate) => candidate.name === name);
       assert.ok(row, "Competitor was not present in server readback");
       assert.equal(row.id, competitorResponseId, "Competitor readback did not match the create response ID");
+      assert.equal(row.name, name, "Competitor readback name did not match the submitted name");
+      assert.equal(row.website, website, "Competitor readback website did not match the submitted website");
       item.rowFamilies.push("intelligence_competitors");
       item.ids.push({ family: "intelligence_competitors", id: asId(row.id, "competitor") });
+      await addCompetitorDialog.waitFor({ state: "hidden" });
+      const createdCompetitorRow = competitorsDrawer.locator("button.competitor-row")
+        .filter({ has: page.getByText(name, { exact: true }) });
+      await createdCompetitorRow.waitFor({ state: "visible" });
       await page.reload({ waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Radar");
-      await page.locator("button.competitor-row").filter({ has: page.getByText(name, { exact: true }) }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: "Your competitors", exact: true }).click();
+      const reloadedCompetitorsDrawer = page.getByRole("dialog", { name: "Your competitors", exact: true });
+      await reloadedCompetitorsDrawer.waitFor({ state: "visible" });
+      const reloadedCompetitorRow = reloadedCompetitorsDrawer.locator("button.competitor-row")
+        .filter({ has: page.getByText(name, { exact: true }) });
+      await reloadedCompetitorRow.waitFor({ state: "visible" });
       const reloadedRows = arrayFrom(await getData(context, `/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}/competitors`), "items");
-      assert.ok(reloadedRows.some((candidate) => candidate.id === row.id && candidate.name === name), "Competitor was not present in the server readback after UI reload");
+      const reloadedRow = reloadedRows.find((candidate) => candidate.id === row.id);
+      assert.ok(reloadedRow, "Competitor was not present in the server readback after UI reload");
+      assert.equal(reloadedRow.name, name, "Competitor name did not survive UI reload");
+      assert.equal(reloadedRow.website, website, "Competitor website did not survive UI reload");
+      await reloadedCompetitorsDrawer.getByRole("button", { name: "Close", exact: true }).click();
+      await reloadedCompetitorsDrawer.waitFor({ state: "hidden" });
     },
   });
 }
