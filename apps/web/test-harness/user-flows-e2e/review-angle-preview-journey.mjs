@@ -369,7 +369,7 @@ async function classifyReadCancellations(internals) {
     const replacements = browserDiagnostics.requests.filter((candidate) => {
       if (candidate.sequence <= event.sequence || candidate.phase !== event.phase || candidate.pageEpoch !== event.pageEpoch || candidate.method !== "GET") return false;
       const candidateInternal = internals.get(candidate.requestId);
-      return candidateInternal && readCancellationKey(candidate, candidateInternal.actualQuery) === key;
+      return candidateInternal && readCancellationKey(candidate, candidateInternal.actualQuery) === endpointKey;
     });
     check(replacements.length === 1, "Each initial-load cancellation must have one later same-page, same-scope GET replacement.");
     const replacement = replacements[0];
@@ -506,7 +506,7 @@ async function run() {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
       if (method === "POST" && url.pathname === "/api/identity/bootstrap") {
         pageBootstrapRouteCount += 1;
-        const headers = route.request().headers();
+        const headers = await waitWork(route.request().allHeaders());
         let body = null;
         try { body = JSON.parse(route.request().postData() ?? ""); } catch { /* rejected below */ }
         let mainFrame = false;
