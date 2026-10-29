@@ -26,6 +26,7 @@ const nativeFailures = [];
 const pageErrors = [];
 const blockedRequests = [];
 const requestMeta = new Map();
+const activeApiReads = new Map();
 const responseObservers = [];
 let browser;
 let context;
@@ -160,14 +161,38 @@ function cancellationPairs() {
   return { pairs, unmatched };
 }
 async function installDiagnostics(page, endpointValue, uiOperations) {
-  page.on("request", (request) => { const url = new URL(request.url()); const correlation = `r${++requestIndex}`; requestMeta.set(request, { source: "browser", correlation, requestSequence: requestIndex, epoch, phase, startedMs: performance.now() - monotonicStart, method: request.method(), path: url.pathname, query: url.search }); });
-  page.on("requestfailed", (request) => { const url = new URL(request.url()); const meta = requestMeta.get(request) ?? { source: "browser", correlation: "unknown", requestSequence: null, epoch, phase, startedMs: null, method: request.method(), path: url.pathname, query: url.search }; const error = safeText(request.failure()?.errorText); requestFailures.push({ ...meta, status: null, error, failedAtMs: performance.now() - monotonicStart }); });
+  page.on("request", (request) => {
+    const url = new URL(request.url()); const correlation = `r${++requestIndex}`;
+    const meta = { source: "browser", correlation, requestSequence: requestIndex, epoch, phase, startedMs: performance.now() - monotonicStart, method: request.method(), path: url.pathname, query: url.search };
+    requestMeta.set(request, meta);
+    if (meta.method === "GET" && meta.path.startsWith("/api/")) {
+      let resolveDone;
+      const state = { meta, status: null, done: new Promise((resolve) => { resolveDone = resolve; }), resolveDone };
+      state.resolveDone = resolveDone;
+      activeApiReads.set(request, state);
+    }
+  });
+  page.on("requestfailed", (request) => {
+    const url = new URL(request.url()); const meta = requestMeta.get(request) ?? { source: "browser", correlation: "unknown", requestSequence: null, epoch, phase, startedMs: null, method: request.method(), path: url.pathname, query: url.search };
+    const error = safeText(request.failure()?.errorText);
+    requestFailures.push({ ...meta, status: null, error, failedAtMs: performance.now() - monotonicStart });
+    const state = activeApiReads.get(request);
+    if (state) { state.failed = error; activeApiReads.delete(request); state.resolveDone(); }
+  });
   page.on("pageerror", (error) => pageErrors.push({ epoch, phase, message: safeText(error?.message) }));
   page.on("response", (response) => {
     const url = new URL(response.url()); if (!url.pathname.startsWith("/api/")) return;
     const request = response.request(); const meta = requestMeta.get(request) ?? { source: "browser", correlation: "unknown", requestSequence: null, epoch, phase, startedMs: null, method: request.method(), path: url.pathname, query: url.search };
+    const state = activeApiReads.get(request);
     const item = { ...meta, status: response.status(), finished: "pending", finishedMs: null }; apiResponses.push(item);
-    responseObservers.push(response.finished().then((error) => { item.finished = error === null ? null : safeText(error); item.finishedMs = performance.now() - monotonicStart; }, (error) => { item.finished = safeText(error); item.finishedMs = performance.now() - monotonicStart; }));
+    if (state) state.status = response.status();
+    responseObservers.push(response.finished().then((error) => {
+      item.finished = error === null ? null : safeText(error); item.finishedMs = performance.now() - monotonicStart;
+      if (state) { state.finished = item.finished; activeApiReads.delete(request); state.resolveDone(); }
+    }, (error) => {
+      item.finished = safeText(error); item.finishedMs = performance.now() - monotonicStart;
+      if (state) { state.failed = item.finished; activeApiReads.delete(request); state.resolveDone(); }
+    }));
     if (url.pathname === "/api/identity/bootstrap" && request.method() === "POST") bootstrapStatuses.push(response.status());
   });
   await page.route("**/*", async (route) => {
@@ -196,6 +221,41 @@ async function assertNativeSnapshot(ctx, label, expected) {
   check(got.status === 200 && Array.isArray(got.data), "READBACK", `${label} collection read failed.`);
   assertRows(got.data, expected, label);
   return got.data;
+}
+async function waitForPostMutationApiReads(startSequence, requiredPaths, label) {
+  const apiRoot = `/api/intelligence/workspaces/${WORKSPACE_ID}/`;
+  const required = new Set(requiredPaths.map((name) => `${apiRoot}${name}`));
+  const matching = (item) => item.source === "browser" && item.phase === phase && item.requestSequence > startSequence && item.method === "GET" && item.path.startsWith(apiRoot);
+  while (true) {
+    check(true, "WORK_DEADLINE", `The bounded work window expired while waiting for ${label}.`);
+    const failures = requestFailures.filter(matching);
+    if (failures.length) fail("POST_MUTATION_READ", `${label} included a failed browser API read.`);
+    const responses = apiResponses.filter(matching);
+    for (const response of responses) {
+      if (response.status !== 200) fail("POST_MUTATION_READ", `${label} included a non-200 browser API read.`);
+      if (response.finished !== "pending" && response.finished !== null) fail("POST_MUTATION_READ", `${label} included an incomplete browser API response.`);
+    }
+    const completedPaths = new Set(responses.filter((response) => response.status === 200 && response.finished === null).map((response) => response.path));
+    const missingPaths = [...required].filter((pathValue) => !completedPaths.has(pathValue));
+    const active = [...activeApiReads.values()].filter((state) => matching(state.meta));
+    if (missingPaths.length === 0 && active.length === 0) {
+      return { startSequence, endSequence: requestIndex, completedPaths: [...completedPaths].sort(), responseCount: responses.length };
+    }
+    if (active.length) {
+      let timer;
+      const settled = await Promise.race([
+        Promise.all(active.map((state) => state.done)).then(() => true),
+        new Promise((resolve) => { timer = setTimeout(() => resolve(false), boundedTimeout()); }),
+      ]);
+      clearTimeout(timer);
+      if (!settled) fail("POST_MUTATION_READ", `${label} did not settle within the work budget.`);
+      continue;
+    }
+    await page.waitForRequest((request) => {
+      const meta = requestMeta.get(request);
+      return meta?.source === "browser" && meta.phase === phase && meta.requestSequence > startSequence && request.method() === "GET" && missingPaths.includes(new URL(request.url()).pathname);
+    }, { timeout: boundedTimeout() }).catch(() => fail("POST_MUTATION_READ", `${label} did not issue every required API read.`));
+  }
 }
 async function run() {
   started = Date.now(); monotonicStart = performance.now(); deadline = monotonicStart + WORK_MS; controllerDeadline = monotonicStart + CONTROLLER_MS;
@@ -312,6 +372,7 @@ async function run() {
   await dialog.locator("button.competitor-row").filter({ hasText: edited.name }).click({ timeout: boundedTimeout() });
   const archiveDialog = page.getByRole("dialog", { name: "Competitor", exact: true }); await archiveDialog.waitFor({ state: "visible", timeout: boundedTimeout() });
   epoch = 6; phase = "competitor-archive";
+  const archiveReadBaseline = requestIndex;
   const archiveSettled = waitWrite(page, "DELETE", editPath);
   let archiveResult;
   try { await archiveDialog.getByRole("button", { name: "Remove" }).click({ timeout: boundedTimeout() }); archiveResult = await archiveSettled; }
@@ -321,6 +382,9 @@ async function run() {
   check(archiveResult.envelope?.data?.id === created.id && archiveResult.envelope.data.version === 3 && archiveResult.envelope.data.archived === true, "ARCHIVE_DTO", "Archive response did not match expected v3 archived result.");
   check(uiOps[2].attempts === 1, "WRITE_CAP", "Expected exactly one UI archive attempt.");
   current = originals; await assertNativeSnapshot(context, "after archive", current);
+  await archiveDialog.waitFor({ state: "hidden", timeout: boundedTimeout() });
+  const settledArchiveReads = await waitForPostMutationApiReads(archiveReadBaseline, ["radar", "competitors", "capabilities"], "post-archive Radar refresh");
+  record("post-archive API refreshes finish before page reload", settledArchiveReads);
   record("UI remove archives the new row and leaves original active set", { competitorId: created.id, version: 3, archived: true });
 
   epoch = 7; phase = "radar-archived-reload";
