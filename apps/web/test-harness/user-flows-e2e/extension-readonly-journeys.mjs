@@ -33,6 +33,13 @@ const fixtureStarted = performance.now();
 const cases = [];
 const requests = [];
 const failures = [];
+const browserDiagnostics = {
+  pageErrors: [],
+  requestFailures: [],
+  externalRequests: [],
+  apiFailures: [],
+  forbiddenWrites: [],
+};
 let grant;
 let grantSha256;
 let sql;
@@ -113,6 +120,25 @@ function loadGrant() {
   return expires;
 }
 function record(name, evidence = {}) { cases.push({ name, status: "pass", ...evidence }); }
+function safePageError(error) {
+  const rawName = typeof error?.name === "string" ? error.name : "Error";
+  const name = /^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(rawName) ? rawName : "Error";
+  const text = String(error?.message ?? "")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[url]")
+    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]")
+    .replace(/\b(cookie|token|secret|authorization|password|credential|key)\b\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27,}\b/gi, "[id]")
+    .replace(/["'`][^"'`\r\n]{1,160}["'`]/g, "[value]")
+    .replace(/[\r\n\t\x00-\x1f\x7f]/g, " ")
+    .replace(/\s+/g, " ")
+    .slice(0, 200);
+  return { name, text };
+}
+function safeRequestFailureCode(request) {
+  const raw = String(request.failure()?.errorText ?? "");
+  const match = /(?:net::)?(ERR_[A-Z_]+)/i.exec(raw);
+  return match ? match[1].toUpperCase() : "REQUEST_FAILED";
+}
 
 async function request(context, method, route, workspaceId, requestBody) {
   bounded();
@@ -224,29 +250,28 @@ async function run() {
   const campaignRows = await sql`select id::text,version,state,current_step,audience_id::text,channel from planning_campaigns where workspace_id=${MAIN_WORKSPACE_ID}::uuid and id=${CAMPAIGN_ID}::uuid`;
   check(campaignRows.length === 1 && campaignRows[0].version === 2 && campaignRows[0].state === "draft" && campaignRows[0].current_step === 2 && campaignRows[0].channel === null, "Retained campaign is not at the reviewed draft step-2 state.");
 
-  const requestErrors = [];
-  const pageErrors = [];
-  const externalRequests = [];
-  const browserFailures = [];
-  const browserWrites = [];
   const bootstrapChecks = [];
   const page = await ownerContext.newPage();
   bounded();
   await ownerContext.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     const method = route.request().method().toUpperCase();
-    if (url.origin !== ORIGIN) { externalRequests.push(url.origin); await route.abort(); return; }
+    if (url.origin !== ORIGIN) { browserDiagnostics.externalRequests.push({ origin: "[redacted-origin]", path: "[redacted-path]" }); await route.abort(); return; }
     if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && !(method === "POST" && url.pathname === "/api/identity/bootstrap")) {
-      browserWrites.push({ method, path: url.pathname });
+      browserDiagnostics.forbiddenWrites.push({ method, path: url.pathname });
       await route.abort("blockedbyclient");
       return;
     }
     await route.continue();
   });
-  page.on("pageerror", () => pageErrors.push("pageerror"));
+  page.on("pageerror", (error) => browserDiagnostics.pageErrors.push(safePageError(error)));
   page.on("requestfailed", (request) => {
     const url = new URL(request.url());
-    requestErrors.push({ method: request.method(), path: url.origin === ORIGIN ? url.pathname : "[external]" });
+    browserDiagnostics.requestFailures.push({
+      method: request.method().toUpperCase(),
+      path: url.origin === ORIGIN ? url.pathname : "[redacted-path]",
+      errorCode: safeRequestFailureCode(request),
+    });
   });
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -259,7 +284,7 @@ async function run() {
   });
   page.on("response", (response) => {
     const url = new URL(response.url());
-    if (url.origin === ORIGIN && response.status() >= 400) browserFailures.push({ method: response.request().method(), path: url.pathname, status: response.status() });
+    if (url.origin === ORIGIN && response.status() >= 400) browserDiagnostics.apiFailures.push({ method: response.request().method().toUpperCase(), path: url.pathname, status: response.status() });
   });
 
   const primaryOrganic = await request(ownerContext, "GET", "/api/planning/accounts?kind=organic", MAIN_WORKSPACE_ID);
@@ -300,18 +325,18 @@ async function run() {
   check(await organicButton.getAttribute("aria-pressed") === "true", "Organic channel control did not become pressed.");
   check(await page.getByRole("button", { name: "Save and continue", exact: true }).count() === 1, "Expected step-two continue control is absent.");
   check((await page.getByRole("button", { name: "Save and continue", exact: true }).isEnabled()) === true, "Continue control is unexpectedly disabled.");
-  check(browserWrites.length === 0 && requests.every((item) => !item.forbiddenBusinessWrite), "The UI attempted a business write.");
-  check(browserFailures.length === 0, "Unexpected API error occurred during the browser journey.");
+  check(browserDiagnostics.forbiddenWrites.length === 0 && requests.every((item) => !item.forbiddenBusinessWrite), "The UI attempted a business write.");
+  check(browserDiagnostics.apiFailures.length === 0, "Unexpected API error occurred during the browser journey.");
   check(canonical(organicEnvelope.data.items) === canonical(primaryOrganic.data.items), "The Organic pill browser projection differs from the owner API projection.");
   await settleBootstrapResponses(bootstrapChecks);
-  check(pageErrors.length === 0 && requestErrors.length === 0 && externalRequests.length === 0, "Browser emitted a page error, failed request, or external request.");
+  check(browserDiagnostics.pageErrors.length === 0 && browserDiagnostics.requestFailures.length === 0 && browserDiagnostics.externalRequests.length === 0, "Browser emitted a page error, failed request, or external request.");
   const after = await snapshot();
   await settleBootstrapResponses(bootstrapChecks);
   bounded();
   check(before.sha256 === after.sha256, "Read-only journey changed account/vault, campaign, joins, receipts, or audit metadata.");
   record("step-two Organic pill opens read-only account list", { status: organicResponse.status(), itemCount: organicEnvelope.data.items.length, pressed: true, businessWrites: 0 });
   record("before/after metadata snapshot equality", { sha256: before.sha256, counts: before.counts });
-  return { before, after, pageErrors, requestErrors, externalRequests };
+  return { before, after };
 }
 
 async function cleanup() {
@@ -365,7 +390,17 @@ async function main() {
   const cleanupResult = await cleanup();
   if (performance.now() >= cleanupDeadline) hold = true;
   const status = hold || Object.values(cleanupResult).some((ok) => !ok) ? "hold" : error ? "failed" : "pass";
-  const result = { schema: "slowlane-extension-acceptance-result/v1", runId, grantSha256, fixtureCommit: grant?.fixtureCommit ?? null, fixtureSha256: grant?.fixtureSha256 ?? null, applicationHarnessCommit: grant?.applicationHarnessCommit ?? null, productionCommit: grant?.productionCommit ?? null, workspaceId: MAIN_WORKSPACE_ID, otherOwnedWorkspaceId: OTHER_OWNED_WORKSPACE_ID, actorId: ACTOR_ID, campaignId: CAMPAIGN_ID, startedAt: started, finishedAt: new Date().toISOString(), status, cases, requests, failures, evidence, cleanup: cleanupResult, error };
+  const browserDiagnosticsReport = {
+    ...browserDiagnostics,
+    counts: {
+      pageErrors: browserDiagnostics.pageErrors.length,
+      requestFailures: browserDiagnostics.requestFailures.length,
+      externalRequests: browserDiagnostics.externalRequests.length,
+      apiFailures: browserDiagnostics.apiFailures.length,
+      forbiddenWrites: browserDiagnostics.forbiddenWrites.length,
+    },
+  };
+  const result = { schema: "slowlane-extension-acceptance-result/v1", runId, grantSha256, fixtureCommit: grant?.fixtureCommit ?? null, fixtureSha256: grant?.fixtureSha256 ?? null, applicationHarnessCommit: grant?.applicationHarnessCommit ?? null, productionCommit: grant?.productionCommit ?? null, workspaceId: MAIN_WORKSPACE_ID, otherOwnedWorkspaceId: OTHER_OWNED_WORKSPACE_ID, actorId: ACTOR_ID, campaignId: CAMPAIGN_ID, startedAt: started, finishedAt: new Date().toISOString(), status, cases, requests, failures, browserDiagnostics: browserDiagnosticsReport, evidence, cleanup: cleanupResult, error };
   try {
     const report = writeReport(result);
     process.stdout.write(`${JSON.stringify({ report, status, caseCount: cases.length })}\n`);
