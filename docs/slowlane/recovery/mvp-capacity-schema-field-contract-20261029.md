@@ -64,6 +64,8 @@ Fields: `allocation_id uuid`, `generation bigint`, `workspace_id uuid`, `grant_i
 
 Backing XOR CHECK: opening_capacity requires header/ordinal nonnull and reservationNULL; pilot_reservation requires reservationNOTNULL and both opening fieldsNULL. Unique `(opening_header_id,meter,opening_entry_ordinal)` for nonnull opening backings and unique `(reservation_id,meter)` for nonnull new backings prevent source reuse. Insertion guard verifies opening entry actual logical resource/state/quantity and header policy/cutover or actual reservation line's producer/resource/meter/quantity; no fabricated legacy reservation. Opening used/held generation may initialize from actual baseline, opening released/noncounted entries do not create fresh usable capacity. Normal new generation initializes held and matches real reservation.
 
+`birth_operation_id` has an exact backing-derived equality rule, not another generated UUID: pilot_reservation backing requires equality to that actual reservation row's `operation_id`; opening_capacity requires equality to that actual `opening_headers.id`. The latter identifies a **local opening-capture operation**, whose existing actual header audit ID and metadata.opening_id prove the same header identity; it is never a historical resource-create/provider operation. Insertion trigger reloads and enforces this equality plus tenant/grant/resource/quantity bindings. First opening generation initializes `state` to the exact opening entry's used/held classification, `current_effect_id=NULL`, `row_version=1`; that immutable opening entry/header/audit is its initial proof. Later state transition requires a new actual matching capacity effect. First new reservation generation initializes held/current_effectNULL/row_version1 and binds the actual reservation operation. No source may invent a historical effect or reservation to fill these fields.
+
 Origin/backing/quantity identity is immutable. A verified measured byte growth, if later bound, must use a separately reviewed allocation-growth effect that accounts actual approved growth; **first count-capacity binding fixes quantity1 and forbids growth**. Current state/effect/row_version is a guarded projection of immutable effects. Permit held→used/released, used→released, or exact replay only; released never reopens. Current effect FK `(current_effect_id,allocation_id,generation,workspace_id,grant_id,meter)`→effect tuple below is DEFERRABLE. A state change requires an already inserted exact matching effect and row_version+1; no UPDATE/DELETE/TRUNCATE erases provenance. A restore creates generation+1, never rewrites an old generation.
 
 ### 6. `billing_pilot_capacity_effects` / `billingPilotCapacityEffects`
@@ -113,6 +115,71 @@ type PilotOwnerCapacityCommand = {
 Lifetime totals are always verified and opening pointersNULL; capacity follows complete/unavailable semantics above. Source runtime computes mutationBindingReady from the **actually registered complete path binding**, not persisted user data, active grant alone or snapshot presence. Only Intelligence first; `remaining=max(0,limit-used-held)` and overLimit apply only verified totals. No removed top-level used/held convenience property may turn unavailable into0; all actual summary callers/tests must adapt in their allocated source regions. `PilotDecision`/`PilotReadSummary` keep existing policy/provisioning discriminants. Generation values serialize as validated decimal strings; resource versions use the actual positive bounded domain number.
 
 `PilotOwnerCapacityProof` freezes the previous9f OwnerCapacityProof fields plus actual `allocationId,lifecycleGeneration,grantId,reservationId|null,openingManifestId|null,openingEntryOrdinal|null,backing`. It includes actual audit ID, domain request digest/key/operation, current+previous resource versions, fixed units"1", lifecycle effect and canonical result hash. Opening backing requires manifest+entry and no reservation; new backing requires actual reservation and no opening entry. `PilotOwnerCapacityVerifier.verifyCurrentResourceInTransaction(tx,currentContext,command)` returns this proof after actual locked row queries. `PilotOwnerCapacityRegistry` is a partial closed map keyed by existing `PilotOwnerCapacityMeter`; missing means unavailable, never fallback. This owner registry is separate from unchanged worker `PilotProducerEvidenceRegistry`.
+
+**Numeric type precedence:** `PilotOwnerCapacityProof.lifecycleGeneration` is a validated positive canonical decimal **string**, overriding9f's earlier `number` prototype. The same string representation applies to generation/sequence fields in allocation/read/collector contracts and commands. Actual domain resource versions remain bounded positive numbers as specified above; no lossy Number conversion of database bigint generations is allowed.
+
+### Exact read-only opening collector exports
+
+The following types live in the already allocated `modules/billing/application/pilot-ports.ts`; no additional schema/source/helper path is introduced by this clarification. They are the frozen export contract for the five new read-only adapter files in9f. All quantities/sequence fields are canonical decimal strings bounded as above; SHA256/UUID/time encodings are strictly validated. Every collector result is inventory-only. Registry composition separately computes mutationBindingReady from actual full mutation bindings; collectors cannot supply or elevate it.
+
+```ts
+type PilotOpeningCollectorId = "intelligence.competitors.v1" | "planning.campaigns.v1"
+  | "advertising.campaigns.v1" | "publishing.connections.v1" | "creative.storage.v1";
+type PilotOpeningSourceKind = "intelligence_competitor" | "planning_campaign"
+  | "advertising_campaign" | "publishing_account" | "publishing_oauth_flow"
+  | "creative_media" | "creative_media_effect" | "creative_job";
+type PilotOpeningResource = { kind:PilotCapacityResourceKind; id:string };
+type PilotOpeningEntryBase = {
+  ordinal:number; sourceKind:PilotOpeningSourceKind; sourceId:string;
+  sourceFingerprint:string; sourceVersion:string; backingHash:string;
+};
+type PilotOpeningEntry = PilotOpeningEntryBase & (
+  | { classification:"used"|"held"|"released"; resource:PilotOpeningResource;
+      quantity:string; knownLowerBound:string }
+  | { classification:"unresolved"; resource:PilotOpeningResource|null;
+      quantity:null; knownLowerBound:string }
+);
+// Symbol brand is module-private, issued only after actual workspace/grant/meter locks.
+type PilotOpeningScanPermit = Readonly<{
+  /* private opaque brand, bound to this exact AppTx object and scanRunId */
+  protocol:"mvp-opening-v1"; scanRunId:string; workspaceId:string; grantId:string;
+  headerId:string; headerSequence:string; cutoverAt:string; policyHash:string;
+  collectorId:PilotOpeningCollectorId; collectorSourceHash:string;
+  meter:PilotCapacityMeter; pageSize:200; maximumEntries:10000;
+}>;
+type PilotOpeningCursor = string & { readonly __openingCursor:unique symbol };
+type PilotOpeningCursorState = Readonly<{
+  protocol:"mvp-opening-cursor-v1"; scanRunId:string; workspaceId:string;
+  grantId:string; headerId:string; meter:PilotCapacityMeter;
+  collectorId:PilotOpeningCollectorId; collectorSourceHash:string;
+  sourceStage:PilotOpeningSourceKind; lastSourceId:string; emitted:number;
+}>;
+type PilotOpeningPage = Readonly<{
+  entries:readonly PilotOpeningEntry[]; nextCursor:PilotOpeningCursor|null;
+}>;
+type PilotOpeningMeterResult = Readonly<{
+  protocol:"mvp-opening-v1"; inventoryOnly:true;
+  scanRunId:string; headerId:string; workspaceId:string; grantId:string;
+  meter:PilotCapacityMeter; collectorId:PilotOpeningCollectorId;
+  collectorSourceHash:string; cutoverAt:string;
+  totals:PilotTotals; entries:readonly PilotOpeningEntry[];
+  entryCount:number; entryHash:string; sourceSummaryHash:string;
+}>;
+interface PilotOpeningCollector {
+  readonly id:PilotOpeningCollectorId; readonly meter:PilotCapacityMeter;
+  readPageInTransaction(tx:AppTx, permit:PilotOpeningScanPermit,
+    cursor:PilotOpeningCursor|null):Promise<PilotOpeningPage>;
+  collectInTransaction(tx:AppTx, permit:PilotOpeningScanPermit)
+    :Promise<PilotOpeningMeterResult>;
+}
+type PilotOpeningCollectorRegistry = Readonly<Record<PilotCapacityMeter,PilotOpeningCollector>>;
+```
+
+Each collector's ID/meter/source-stage tuple is closed by the registry: competitor→Intelligence source; Planning/Advertising→respective campaign source; Publishing→account then OAuth-flow sources; Creative→media then media-effect then job sources. Page order is source-stage ordinal then **actual UUID source_id**, so no timestamp precision is discarded. A source with multiple relevant facts emits one source entry binding its complete reviewed state; collector deduplicates logical allocation quantities across sources before the final sums. `ordinal` is the continuous0-based position in that full stage/UUID stream and may not restart per page. Full `entries` are the concatenation of returned pages, with exact count/hash and strict source/resource tuple validation; return at most10,000 entries and200 per page, never a silent partial verified total. Discovering the10,001st entry returns unavailable/inventory_limit_exceeded with actual confirmed lowerbounds and a truthful finite entry prefix, not complete totals.
+
+Cursor is an internal opaque scope-bound encoding of the exact cursor state, never a browser API cursor or authority token. The existing B1 runtime/repository owns a module-private per-scan seal/registry bound to the exact AppTx/permit; adapters use its validated cursor helper within their own file or existing producer-owned file, no new general framework path. Reject changed scan/tenant/grant/header/meter/collector hash/stage, unknown fields, invalid UUID/offset and a cursor outside the same live permit/transaction. A cursor does not survive transaction closure or permit reuse. No external secret/configuration, unsigned caller-supplied resume token or cross-transaction scanner resume is added. Source author must prove the seal/permit implementation under the existing allowlist; if an extra file is necessary, return a narrow amendment before editing it.
+
+`collectInTransaction` starts at null, reads its own pages sequentially within the common remaining deadline, validates every returned page/source fingerprint/quantity and assembles/hashes the exact bounded result. It performs actual read-only SQL and no network, resource/quota/audit write, provider credential load or readiness mutation. All actual source facts come from those scoped locked-epoch reads; neither method accepts an input count/quantity/result hash to bless. The central opening writer independently revalidates result scope/policy/collector hash, canonical entryHash/sourceSummaryHash and source-stage coverage before persisting immutable header/snapshot/entries and updating usage. A changed source epoch, missing stage, timeout, partial scan or unknown backing yields unavailable, with used/heldNULL and only confirmed lowerbounds. Passing snapshots cannot make a mutation registry ready or authorize external dispatch.
 
 For create, an internal server-only `prepareOwnerCapacityInTransaction(tx,current,{domainOperation,requestKey,canonicalIntent})` performs permanent request lookup before UUID generation/reserve and returns a replay/conflict or module-issued same-AppTx prepared handle. The handle binds generated resource/allocation/generation/operation/reservation IDs; it is not an HTTP request DTO or user-selected units. `commitPilotOwnerCapacityInTransaction` / `releasePilotOwnerCapacityInTransaction` take the new command and resolve actual backing; they can release opening allocations without a fake reservationId. The actual domain owner writes resource/audit/receipt first, then invokes the registered read-only proof verifier before quota/effect commit in the same AppTx. Typed registry returns no success until that actual binding exists. No worker service token is invented for synchronous owner commands.
 
