@@ -366,7 +366,10 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           if (path === "campaigns" && command.method === "POST") {
             assertFields(body, ["audienceId"]);
             if (body.audienceId !== undefined && body.audienceId !== null) {
-              const audienceId = requireUuid(body.audienceId, "audienceId");
+              const audienceId = requireUuid(
+                body.audienceId,
+                "audienceId",
+              ).toLowerCase();
               const key = requireKey(command.idempotencyKey);
               const operation = "campaign.create";
               const inputHash = planningInputHash({ audienceId });
