@@ -4,6 +4,8 @@ import { defineConfig } from "drizzle-kit";
 export default defineConfig({
   schema: [
     "./src/modules/users/infrastructure/schema.ts",
+    "./src/modules/identity/infrastructure/schema.ts",
+    "./src/modules/identity/infrastructure/dataset-bindings-schema.ts",
     "../../packages/datasets-infrastructure/src/schema.ts",
   ],
   out: "./drizzle",

@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server.ts",
-    "./datasets": "./src/datasets.ts"
+    "./datasets": "./src/datasets.ts",
+    "./server-env": "./src/server-env.ts"
   },
   "scripts": {
     "lint": "biome check .",

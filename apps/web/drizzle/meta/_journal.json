@@ -22,6 +22,20 @@
       "when": 1793024658686,
       "tag": "0002_wakeful_mongu",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793276720492,
+      "tag": "0003_identity_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793276938989,
+      "tag": "0004_identity_dataset_bridge",
+      "breakpoints": true
     }
   ]
 }
