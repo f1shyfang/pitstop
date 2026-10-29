@@ -263,7 +263,7 @@ describe("Creative storage opening capacity snapshot", () => {
     );
     await client.query(
       `INSERT INTO billing_media_quota_reservations(id,workspace_id,actor_id,upload_id,reservation_key,account_id,requested_bytes,state)
-       VALUES($1,$2,$3,$4,$5,$6,50,'reserved')`,
+       VALUES($1,$2,$3,$4,$5,$6,50,'held')`,
       [
         heldReservationId,
         workspaceId,
