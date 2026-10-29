@@ -4,11 +4,9 @@ import { and, eq } from "drizzle-orm";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppTx } from "@/lib/db";
 import type { KeyringPort } from "../application/ports";
-import {
-  CredentialVaultError,
-  createCredentialVault,
-} from "./credential-vault";
+import { createCredentialVault } from "./credential-vault";
 import { publishingCredentialVault } from "./schema";
+import { CredentialVaultError } from "./secrets";
 
 const PROVIDER = "meta";
 const PURPOSE = "advertising" as const;
