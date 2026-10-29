@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { describe, expect, it } from "vitest";
 import {
   applyPilotBaselineTransition,
@@ -191,160 +193,525 @@ describe("verified pilot capacity baseline transitions", () => {
 });
 
 describe("pilot capacity backing SQL", () => {
-  it("persists opening allocations, over-limit totals, and unavailable lower bounds from the production DDL", async () => {
+  it("runs opening, allocation, effect, receipt, and usage guards from the production DDL", async () => {
     const source = await readFile(
       new URL("../infrastructure/pilot-schema.sql", import.meta.url),
       "utf8",
     );
-    const embedded = new PGlite();
+    const embedded = new PGlite({ extensions: { pgcrypto } });
     try {
+      await embedded.exec("CREATE EXTENSION pgcrypto;");
       await embedded.exec(`
-        CREATE TABLE identity_workspaces (id uuid PRIMARY KEY);
-        CREATE TABLE users (id uuid PRIMARY KEY);
-        CREATE TABLE identity_audit_events (id uuid PRIMARY KEY);
-        CREATE TABLE billing_pilot_reservations (
-          id uuid PRIMARY KEY, workspace_id uuid NOT NULL, grant_id uuid NOT NULL,
-          UNIQUE (id, workspace_id, grant_id)
+        CREATE TABLE identity_workspaces (
+          id uuid PRIMARY KEY, owner_user_id uuid NOT NULL, created_at timestamptz NOT NULL
         );
-        CREATE TABLE billing_pilot_reservation_lines (
-          reservation_id uuid NOT NULL, workspace_id uuid NOT NULL, meter varchar(80) NOT NULL,
-          UNIQUE (reservation_id, workspace_id, meter)
+        CREATE TABLE identity_memberships (
+          workspace_id uuid NOT NULL, user_id uuid NOT NULL, UNIQUE (workspace_id, user_id)
+        );
+        CREATE TABLE users (id uuid PRIMARY KEY);
+        CREATE TABLE identity_audit_events (
+          id uuid PRIMARY KEY, workspace_id uuid NOT NULL, actor_user_id uuid NOT NULL,
+          action varchar(128) NOT NULL, target_type varchar(64) NOT NULL,
+          target_id varchar(128) NOT NULL, metadata jsonb NOT NULL
+        );
+        CREATE TABLE intelligence_competitors (
+          workspace_id uuid NOT NULL, id uuid NOT NULL, version integer NOT NULL,
+          archived_at timestamptz, PRIMARY KEY (workspace_id, id)
+        );
+        CREATE TABLE intelligence_mutation_receipts (
+          workspace_id uuid NOT NULL, actor_id uuid NOT NULL, operation varchar(64) NOT NULL,
+          key varchar(128) NOT NULL, input_digest varchar(128), state varchar(16) NOT NULL,
+          result jsonb, expires_at timestamptz NOT NULL,
+          PRIMARY KEY (workspace_id, actor_id, operation, key)
         );
       `);
-
-      for (const name of [
-        "billing_pilot_policies",
-        "billing_pilot_grants",
-        "billing_pilot_usage",
-        "billing_pilot_opening_headers",
-        "billing_pilot_opening_meter_snapshots",
-        "billing_pilot_opening_entries",
-        "billing_pilot_resource_allocations",
-        "billing_pilot_allocation_generations",
-      ]) {
-        const statement = source.match(
-          new RegExp(`CREATE TABLE ${name} \\([\\s\\S]*?\\n\\);`),
-        )?.[0];
-        if (!statement) throw new Error(`Missing production DDL for ${name}`);
-        await embedded.exec(statement);
+      for (const [index, statement] of splitSqlStatements(source).entries()) {
+        try {
+          await embedded.exec(statement);
+        } catch (error) {
+          throw new Error(`Production DDL statement ${index + 1} (${statement.slice(0, 90)}): ${String(error)}`);
+        }
       }
-      const usageSnapshotFk = source.match(
-        /ALTER TABLE billing_pilot_usage ADD CONSTRAINT billing_pilot_usage_opening_snapshot_fk[\s\S]*?ON DELETE RESTRICT\s+DEFERRABLE INITIALLY DEFERRED;/,
-      )?.[0];
-      if (!usageSnapshotFk) throw new Error("Missing production usage snapshot FK");
-      await embedded.exec(usageSnapshotFk);
 
-      const workspace = "30000000-0000-4000-8000-000000000001";
-      const actor = "30000000-0000-4000-8000-000000000002";
-      const grant = "30000000-0000-4000-8000-000000000003";
-      const operation = "30000000-0000-4000-8000-000000000004";
-      const audit = "30000000-0000-4000-8000-000000000005";
-      const header = "30000000-0000-4000-8000-000000000006";
-      const competitor = "30000000-0000-4000-8000-000000000007";
-      const allocation = "30000000-0000-4000-8000-000000000008";
+      const p = {
+        workspace1: "30000000-0000-4000-8000-000000000001",
+        workspace2: "30000000-0000-4000-8000-000000000002",
+        actor: "30000000-0000-4000-8000-000000000003",
+        grant1: "30000000-0000-4000-8000-000000000004",
+        grant2: "30000000-0000-4000-8000-000000000005",
+        operation1: "30000000-0000-4000-8000-000000000006",
+        operation2: "30000000-0000-4000-8000-000000000007",
+        header1: "30000000-0000-4000-8000-000000000008",
+        header2: "30000000-0000-4000-8000-000000000009",
+        header3: "30000000-0000-4000-8000-000000000010",
+        audit1: "30000000-0000-4000-8000-000000000011",
+        audit2: "30000000-0000-4000-8000-000000000012",
+        audit3: "30000000-0000-4000-8000-000000000013",
+        audit4: "30000000-0000-4000-8000-000000000023",
+        competitor: "30000000-0000-4000-8000-000000000014",
+        unknownCompetitor: "30000000-0000-4000-8000-000000000015",
+        media: "30000000-0000-4000-8000-000000000016",
+        allocation: "30000000-0000-4000-8000-000000000017",
+        effect: "30000000-0000-4000-8000-000000000018",
+        requestBinding: "30000000-0000-4000-8000-000000000019",
+        reservationGood: "30000000-0000-4000-8000-000000000024",
+        reservationBad: "30000000-0000-4000-8000-000000000025",
+        reservationOperationGood: "30000000-0000-4000-8000-000000000026",
+        reservationOperationBad: "30000000-0000-4000-8000-000000000027",
+        allocationGood: "30000000-0000-4000-8000-000000000028",
+        allocationBad: "30000000-0000-4000-8000-000000000029",
+        invalidHeader: "30000000-0000-4000-8000-000000000031",
+      };
       const policyHash = "a".repeat(64);
-      const entryHash = "b".repeat(64);
-      const sourceHash = "c".repeat(64);
-      const fingerprint = "d".repeat(64);
+      const fingerprint = "b".repeat(64);
+      const digest = "c".repeat(64);
+      const intentHash = "d".repeat(64);
+      const cutover = "2026-10-29T00:00:00.000Z";
+      const meters = [
+        "advertising.campaigns",
+        "intelligence.competitors",
+        "planning.campaigns",
+        "publishing.connections",
+        "storage.bytes",
+      ] as const;
+      const stageKinds: Record<(typeof meters)[number], string[]> = {
+        "intelligence.competitors": ["intelligence_competitor"],
+        "planning.campaigns": ["planning_campaign"],
+        "advertising.campaigns": ["advertising_campaign"],
+        "publishing.connections": ["publishing_account", "publishing_oauth_flow"],
+        "storage.bytes": ["creative_media", "creative_media_effect", "creative_job"],
+      };
+      const mkProv = (values: Partial<Record<string, string | null>> = {}) => ({
+        protocol: "mvp-opening-backing-v1",
+        kind: values.kind ?? "precutover_inventory",
+        reason: values.reason ?? null,
+        allocation_id: values.allocation_id ?? null,
+        generation: values.generation ?? null,
+        reservation_id: values.reservation_id ?? null,
+        reservation_operation_id: values.reservation_operation_id ?? null,
+        reservation_line_version: values.reservation_line_version ?? null,
+        opening_header_id: values.opening_header_id ?? null,
+        opening_entry_ordinal: values.opening_entry_ordinal ?? null,
+        opening_audit_id: values.opening_audit_id ?? null,
+        current_effect_id: values.current_effect_id ?? null,
+        effect_operation_id: values.effect_operation_id ?? null,
+        effect_audit_id: values.effect_audit_id ?? null,
+        request_binding_id: values.request_binding_id ?? null,
+        domain_receipt_id: values.domain_receipt_id ?? null,
+        domain_operation_id: values.domain_operation_id ?? null,
+        domain_audit_id: values.domain_audit_id ?? null,
+        resource_version: values.resource_version ?? null,
+        backing_state: values.backing_state ?? null,
+        backing_quantity: values.backing_quantity ?? null,
+      });
+      type Entry = {
+        meter: (typeof meters)[number];
+        ordinal: number;
+        sourceKind: string;
+        sourceId: string;
+        sourceFingerprint: string;
+        sourceVersion: string;
+        resourceKind: string | null;
+        resourceId: string | null;
+        classification: "used" | "held" | "released" | "unresolved";
+        quantity: string | null;
+        knownUsed: string;
+        knownHeld: string;
+        provenance: ReturnType<typeof mkProv>;
+      };
+      const f = (value: string | null) => value === null
+        ? "N;"
+        : `S${Buffer.byteLength(value, "utf8")}:${value};`;
+      const hash = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+      const backingHash = (header: string, workspace: string, grant: string, entry: Entry) => {
+        const fields: Array<string | null> = [
+          "mvp-opening-entry-backing-v1", header, workspace, grant, entry.meter, String(entry.ordinal),
+          entry.sourceKind, entry.sourceId, entry.sourceFingerprint, entry.sourceVersion,
+          entry.resourceKind, entry.resourceId, entry.classification, entry.quantity,
+          String(Number(entry.knownUsed) + Number(entry.knownHeld)), entry.knownUsed, entry.knownHeld,
+          ...Object.values(entry.provenance),
+        ];
+        return hash(fields.map(f).join(""));
+      };
+      const sourceSummaryHash = (entries: Entry[]) => hash(entries.map((entry) =>
+        `${Buffer.byteLength(entry.sourceKind)}:${entry.sourceKind}${Buffer.byteLength(entry.sourceId)}:${entry.sourceId}${Buffer.byteLength(entry.sourceFingerprint)}:${entry.sourceFingerprint}${Buffer.byteLength(entry.sourceVersion)}:${entry.sourceVersion}`,
+      ).join("\n"));
+      const entryManifestHash = (entries: Entry[]) => hash(entries.map((entry) =>
+        `${entry.ordinal}:${backingHashByEntry.get(entry)}`,
+      ).join("\n"));
+      const backingHashByEntry = new WeakMap<Entry, string>();
+      const q = (value: string | null) => value === null ? "NULL" : `'${value.replaceAll("'", "''")}'`;
+
+      const makeStageManifest = (entries: Entry[], incompleteMeters: string[]) => Object.fromEntries(
+        meters.map((meter) => [meter, stageKinds[meter].map((sourceKind) => {
+          const rows = entries.filter((entry) => entry.meter === meter && entry.sourceKind === sourceKind);
+          return {
+            sourceKind,
+            entryCount: rows.length,
+            firstSourceId: rows[0]?.sourceId ?? null,
+            lastSourceId: rows.at(-1)?.sourceId ?? null,
+            exhausted: !incompleteMeters.includes(meter),
+          };
+        })]),
+      );
+
+      const installHeader = async (input: {
+        workspace: string;
+        grant: string;
+        header: string;
+        audit: string;
+        sequence: number;
+        predecessor: string | null;
+        entries: Entry[];
+        totals: Record<(typeof meters)[number], { state: "verified" | "unavailable"; used: string | null; held: string | null; knownUsed: string; knownHeld: string; reason: string | null }>;
+        incompleteMeters: string[];
+      }) => {
+        const snapshots = meters.map((meter) => {
+          const rows = input.entries.filter((entry) => entry.meter === meter);
+          for (const entry of rows) backingHashByEntry.set(entry, backingHash(input.header, input.workspace, input.grant, entry));
+          const totals = input.totals[meter];
+          return {
+            meter,
+            ...totals,
+            entry_count: rows.length,
+            entry_hash: entryManifestHash(rows),
+            source_summary_hash: sourceSummaryHash(rows),
+            rows,
+          };
+        });
+        const inventoryImage = snapshots.map((snapshot) =>
+          `${snapshot.meter}:${snapshot.state}:${snapshot.used ?? "~"}:${snapshot.held ?? "~"}:${snapshot.knownUsed}:${snapshot.knownHeld}:${snapshot.reason ?? "~"}:${snapshot.entry_count}:${snapshot.entry_hash}:${snapshot.source_summary_hash}`,
+        ).join("\n");
+        const inventoryHash = hash(inventoryImage);
+        const stageManifests = makeStageManifest(input.entries, input.incompleteMeters);
+        const provenance = JSON.stringify({ protocol: "mvp-opening-v1", collectors: [], stage_manifests: stageManifests });
+        const seq = String(input.sequence);
+        await embedded.exec(`
+          INSERT INTO identity_audit_events VALUES
+            (${q(input.audit)}, ${q(input.workspace)}, ${q(p.actor)}, 'billing.pilot.opening_recorded',
+             'pilot_grant', ${q(input.grant)}, ${q(JSON.stringify({ opening_id: input.header, sequence: seq }))}::jsonb);
+          INSERT INTO billing_pilot_opening_headers
+            (id, grant_id, workspace_id, policy_version, policy_hash, sequence, predecessor_id,
+             cutover_at, captured_at, issuer_actor_id, source_kind, collector_version,
+             collector_source_hash, inventory_hash, provenance, audit_id)
+            VALUES (${q(input.header)}, ${q(input.grant)}, ${q(input.workspace)}, 'pilot-v1', ${q(policyHash)},
+              ${input.sequence}, ${q(input.predecessor)}, ${q(cutover)},
+              ${q(input.sequence === 1 ? cutover : "2026-10-29T00:00:02.000Z")}, ${q(p.actor)},
+              '${input.sequence === 1 ? "initial_enrollment" : "reconciliation"}', 'collector-v1',
+              ${q(fingerprint)}, ${q(inventoryHash)}, ${q(provenance)}::jsonb, ${q(input.audit)});
+        `);
+        for (const snapshot of snapshots) {
+          await embedded.exec(`
+            INSERT INTO billing_pilot_opening_meter_snapshots
+              (header_id, workspace_id, grant_id, header_sequence, meter, totals_state, used, held,
+               known_used_lower_bound, known_held_lower_bound, reason, entry_count, entry_hash,
+               collector_version, source_summary_hash)
+            VALUES (${q(input.header)}, ${q(input.workspace)}, ${q(input.grant)}, ${input.sequence},
+              ${q(snapshot.meter)}, ${q(snapshot.state)}, ${q(snapshot.used)}, ${q(snapshot.held)},
+              ${snapshot.knownUsed}, ${snapshot.knownHeld}, ${q(snapshot.reason)}, ${snapshot.entry_count},
+              ${q(snapshot.entry_hash)}, 'collector-v1', ${q(snapshot.source_summary_hash)});
+          `);
+        }
+        for (const entry of input.entries) {
+          try { await embedded.exec(`
+            INSERT INTO billing_pilot_opening_entries
+              (header_id, workspace_id, grant_id, meter, entry_ordinal, source_kind, source_id,
+               source_fingerprint, resource_kind, resource_id, classification, quantity,
+               known_lower_bound, known_used_lower_bound, known_held_lower_bound,
+               backing_provenance, source_version, backing_hash)
+            VALUES (${q(input.header)}, ${q(input.workspace)}, ${q(input.grant)}, ${q(entry.meter)},
+              ${entry.ordinal}, ${q(entry.sourceKind)}, ${q(entry.sourceId)}, ${q(entry.sourceFingerprint)},
+              ${q(entry.resourceKind)}, ${q(entry.resourceId)}, ${q(entry.classification)}, ${q(entry.quantity)},
+              ${Number(entry.knownUsed) + Number(entry.knownHeld)}, ${entry.knownUsed}, ${entry.knownHeld},
+              ${q(JSON.stringify(entry.provenance))}::jsonb, ${q(entry.sourceVersion)},
+              ${q(backingHashByEntry.get(entry) ?? "")});
+          `); } catch (error) { throw new Error(`entry ${entry.sourceId} backing ${JSON.stringify(entry.provenance)}: ${String(error)}`); }
+        }
+      };
+
+      const receiptKey = "competitor:create;key-001";
+      const encodeReceipt = (workspace: string, actor: string, operation: string, key: string) =>
+        `imr1;${[workspace, actor, operation, key].map((value) => `S${Buffer.byteLength(value)}:${value};`).join("")}`;
+      const competitorReceipt = encodeReceipt(p.workspace1, p.actor, "competitor.create", receiptKey);
+      const entry1: Entry = {
+        meter: "intelligence.competitors", ordinal: 0, sourceKind: "intelligence_competitor",
+        sourceId: p.competitor, sourceFingerprint: fingerprint, sourceVersion: "1",
+        resourceKind: "competitor", resourceId: p.competitor, classification: "used",
+        quantity: "1", knownUsed: "1", knownHeld: "0",
+        provenance: mkProv({ domain_receipt_id: competitorReceipt, resource_version: "1", backing_state: "used", backing_quantity: "1" }),
+      };
+      const entry2: Entry = {
+        meter: "intelligence.competitors", ordinal: 1, sourceKind: "intelligence_competitor",
+        sourceId: p.unknownCompetitor, sourceFingerprint: fingerprint, sourceVersion: "unknown",
+        resourceKind: null, resourceId: null, classification: "unresolved", quantity: null,
+        knownUsed: "0", knownHeld: "0",
+        provenance: mkProv({ kind: "unavailable", reason: "missing_measurement" }),
+      };
+      const mediaEntry: Entry = {
+        meter: "storage.bytes", ordinal: 0, sourceKind: "creative_media",
+        sourceId: p.media, sourceFingerprint: fingerprint, sourceVersion: "source-v1",
+        resourceKind: "creative_media", resourceId: p.media, classification: "unresolved", quantity: null,
+        knownUsed: "0", knownHeld: "0",
+        provenance: mkProv(),
+      };
+      await embedded.exec(`
+        INSERT INTO users VALUES (${q(p.actor)});
+        INSERT INTO identity_workspaces VALUES (${q(p.workspace1)}, ${q(p.actor)}, ${q(cutover)});
+        INSERT INTO identity_workspaces VALUES (${q(p.workspace2)}, ${q(p.actor)}, ${q(cutover)});
+        INSERT INTO identity_memberships VALUES (${q(p.workspace1)}, ${q(p.actor)}), (${q(p.workspace2)}, ${q(p.actor)});
+        INSERT INTO billing_pilot_policies (policy_version, policy_hash, policy_document)
+          VALUES ('pilot-v1', ${q(policyHash)}, '{"name":"pilot-v1"}'::jsonb);
+        INSERT INTO billing_pilot_grants
+          (id, workspace_id, policy_version, policy_hash, source, source_operation_id, issued_by, created_at)
+          VALUES (${q(p.grant1)}, ${q(p.workspace1)}, 'pilot-v1', ${q(policyHash)}, 'owner_enrollment', ${q(p.operation1)}, ${q(p.actor)}, ${q(cutover)}),
+                 (${q(p.grant2)}, ${q(p.workspace2)}, 'pilot-v1', ${q(policyHash)}, 'owner_enrollment', ${q(p.operation2)}, ${q(p.actor)}, ${q(cutover)});
+        INSERT INTO intelligence_competitors VALUES (${q(p.workspace1)}, ${q(p.competitor)}, 1, NULL);
+        INSERT INTO intelligence_mutation_receipts
+          VALUES (${q(p.workspace1)}, ${q(p.actor)}, 'competitor.create', ${q(receiptKey)}, ${q(digest)},
+            'committed', ${q(JSON.stringify({ id: p.competitor, version: 1, outcome: "created" }))}::jsonb,
+            '2026-10-30T00:00:00Z');
+      `);
+
+      const emptyVerified = { state: "verified" as const, used: "0", held: "0", knownUsed: "0", knownHeld: "0", reason: null };
+      const firstTotals = {
+        "advertising.campaigns": emptyVerified,
+        "intelligence.competitors": { state: "unavailable" as const, used: null, held: null, knownUsed: "1", knownHeld: "0", reason: "missing_measurement" },
+        "planning.campaigns": emptyVerified,
+        "publishing.connections": emptyVerified,
+        "storage.bytes": { state: "unavailable" as const, used: null, held: null, knownUsed: "0", knownHeld: "0", reason: "missing_measurement" },
+      };
+      await embedded.exec("BEGIN");
+      await installHeader({ workspace: p.workspace1, grant: p.grant1, header: p.header1, audit: p.audit1, sequence: 1, predecessor: null, entries: [entry1, entry2, mediaEntry], totals: firstTotals, incompleteMeters: [] });
+      await embedded.exec("COMMIT");
+      const usageRows = meters.map((meter) => {
+        const t = firstTotals[meter];
+        return `(${q(p.grant1)}, ${q(p.workspace1)}, ${q(meter)}, 'capacity', ${meter === "storage.bytes" ? 1073741824 : meter === "publishing.connections" ? 5 : 10}, ${q(t.used)}, ${q(t.held)}, ${q(t.state)}, ${t.knownUsed}, ${t.knownHeld}, ${q(t.reason)}, ${q(p.header1)}, 1)`;
+      });
+      await embedded.exec(`INSERT INTO billing_pilot_usage
+        (grant_id, workspace_id, meter, meter_kind, meter_limit, used, held, totals_state,
+         known_used_lower_bound, known_held_lower_bound, unavailable_reason, opening_header_id, opening_meter_sequence)
+        VALUES ${usageRows.join(",")};`);
 
       await embedded.exec(`
-        INSERT INTO identity_workspaces VALUES ('${workspace}');
-        INSERT INTO users VALUES ('${actor}');
-        INSERT INTO identity_audit_events VALUES ('${audit}');
-        INSERT INTO billing_pilot_policies (policy_version, policy_hash, policy_document)
-          VALUES ('pilot-v1', '${policyHash}', '{}');
-        INSERT INTO billing_pilot_grants
-          (id, workspace_id, policy_version, policy_hash, source, source_operation_id, issued_by)
-          VALUES ('${grant}', '${workspace}', 'pilot-v1', '${policyHash}', 'owner_enrollment', '${operation}', '${actor}');
-        INSERT INTO billing_pilot_opening_headers
-          (id, grant_id, workspace_id, policy_version, policy_hash, sequence, cutover_at, captured_at,
-           issuer_actor_id, source_kind, collector_version, collector_source_hash, inventory_hash, provenance, audit_id)
-          VALUES ('${header}', '${grant}', '${workspace}', 'pilot-v1', '${policyHash}', 1,
-                  '2026-10-29T00:00:00Z', '2026-10-29T00:00:01Z', '${actor}', 'initial_enrollment',
-                  'collector-v1', '${sourceHash}', '${entryHash}', '{}', '${audit}');
-        INSERT INTO billing_pilot_opening_meter_snapshots
-          (header_id, workspace_id, grant_id, header_sequence, meter, totals_state, used, held,
-           known_used_lower_bound, known_held_lower_bound, reason, entry_count, entry_hash, collector_version, source_summary_hash)
-          VALUES
-          ('${header}', '${workspace}', '${grant}', 1, 'intelligence.competitors', 'verified', 12, 0, 12, 0, NULL, 1, '${entryHash}', 'collector-v1', '${sourceHash}'),
-          ('${header}', '${workspace}', '${grant}', 1, 'storage.bytes', 'unavailable', NULL, NULL, 8, 2, 'missing_measurement', 1, '${entryHash}', 'collector-v1', '${sourceHash}');
-        INSERT INTO billing_pilot_opening_entries
-          (header_id, workspace_id, grant_id, meter, entry_ordinal, source_kind, source_id,
-           source_fingerprint, resource_kind, resource_id, classification, quantity, known_lower_bound,
-           known_used_lower_bound, known_held_lower_bound, backing_provenance, source_version, backing_hash)
-          VALUES
-          ('${header}', '${workspace}', '${grant}', 'intelligence.competitors', 0, 'intelligence_competitor', '${competitor}',
-           '${fingerprint}', 'competitor', '${competitor}', 'used', 12, 12, 12, 0,
-           '{"protocol":"mvp-opening-backing-v1","kind":"precutover_inventory"}', '1', '${entryHash}'),
-          ('${header}', '${workspace}', '${grant}', 'storage.bytes', 0, 'creative_media', '${operation}',
-           '${fingerprint}', NULL, NULL, 'unresolved', NULL, 10, 8, 2,
-           '{"protocol":"mvp-opening-backing-v1","kind":"unavailable","reason":"missing_measurement"}', '1', '${sourceHash}');
-        INSERT INTO billing_pilot_usage
-          (grant_id, workspace_id, meter, meter_kind, meter_limit, used, held, totals_state,
-           known_used_lower_bound, known_held_lower_bound, unavailable_reason, opening_header_id, opening_meter_sequence)
-          VALUES
-          ('${grant}', '${workspace}', 'intelligence.competitors', 'capacity', 10, 12, 0, 'verified', 12, 0, NULL, '${header}', 1),
-          ('${grant}', '${workspace}', 'storage.bytes', 'capacity', 1073741824, NULL, NULL, 'unavailable', 8, 2, 'missing_measurement', '${header}', 1);
         INSERT INTO billing_pilot_resource_allocations
           (id, workspace_id, grant_id, meter, producer, resource_kind, resource_id, current_generation, row_version)
-          VALUES ('${allocation}', '${workspace}', '${grant}', 'intelligence.competitors', 'intelligence', 'competitor', '${competitor}', 1, 1);
+          VALUES (${q(p.allocation)}, ${q(p.workspace1)}, ${q(p.grant1)}, 'intelligence.competitors',
+            'intelligence', 'competitor', ${q(p.competitor)}, 1, 1);
         INSERT INTO billing_pilot_allocation_generations
           (allocation_id, generation, workspace_id, grant_id, meter, backing, opening_header_id,
            opening_entry_ordinal, reservation_id, birth_operation_id, state, quantity, current_effect_id, row_version)
-          VALUES ('${allocation}', 1, '${workspace}', '${grant}', 'intelligence.competitors', 'opening_capacity',
-                  '${header}', 0, NULL, '${operation}', 'used', 12, NULL, 1);
+          VALUES (${q(p.allocation)}, 1, ${q(p.workspace1)}, ${q(p.grant1)}, 'intelligence.competitors',
+            'opening_capacity', ${q(p.header1)}, 0, NULL, ${q(p.header1)}, 'used', 1, NULL, 1);
       `);
 
-      const totals = await embedded.query<{
-        meter: string;
-        totals_state: string;
-        used: number | null;
-        held: number | null;
-        known_used_lower_bound: number;
-        known_held_lower_bound: number;
-      }>(`
-        SELECT meter, totals_state, used, held, known_used_lower_bound, known_held_lower_bound
-        FROM billing_pilot_usage ORDER BY meter
+      const malformed = { ...entry1, ordinal: 2, sourceId: "30000000-0000-4000-8000-000000000020", provenance: mkProv({ domain_receipt_id: `${competitorReceipt}tail`, resource_version: "1", backing_state: "used", backing_quantity: "1" }) };
+      const malformedHash = backingHash(p.header1, p.workspace1, p.grant1, malformed);
+      await expect(embedded.exec(`INSERT INTO billing_pilot_opening_entries
+        (header_id, workspace_id, grant_id, meter, entry_ordinal, source_kind, source_id, source_fingerprint,
+         resource_kind, resource_id, classification, quantity, known_lower_bound, known_used_lower_bound,
+         known_held_lower_bound, backing_provenance, source_version, backing_hash)
+        VALUES (${q(p.header1)}, ${q(p.workspace1)}, ${q(p.grant1)}, ${q(malformed.meter)}, 2,
+          ${q(malformed.sourceKind)}, ${q(malformed.sourceId)}, ${q(malformed.sourceFingerprint)},
+          'competitor', ${q(p.competitor)}, 'used', 1, 1, 1, 0, ${q(JSON.stringify(malformed.provenance))}::jsonb,
+          '1', ${q(malformedHash)});`)).rejects.toThrow();
+      await expect(embedded.exec(`INSERT INTO billing_pilot_opening_entries
+        (header_id, workspace_id, grant_id, meter, entry_ordinal, source_kind, source_id, source_fingerprint,
+         resource_kind, resource_id, classification, quantity, known_lower_bound, known_used_lower_bound,
+         known_held_lower_bound, backing_provenance, source_version, backing_hash)
+        VALUES (${q(p.header1)}, ${q(p.workspace1)}, ${q(p.grant1)}, 'intelligence.competitors', 2,
+          'intelligence_competitor', '30000000-0000-4000-8000-000000000021', ${q(fingerprint)},
+          NULL, ${q(p.competitor)}, 'unresolved', NULL, 1, 1, 0,
+          ${q(JSON.stringify(mkProv({ kind: "unavailable", reason: "missing_measurement" })))}::jsonb, '1', ${q(fingerprint)});`)).rejects.toThrow();
+      await expect(embedded.exec(`INSERT INTO billing_pilot_opening_entries
+        (header_id, workspace_id, grant_id, meter, entry_ordinal, source_kind, source_id, source_fingerprint,
+         resource_kind, resource_id, classification, quantity, known_lower_bound, known_used_lower_bound,
+         known_held_lower_bound, backing_provenance, source_version, backing_hash)
+        VALUES (${q(p.header1)}, ${q(p.workspace1)}, ${q(p.grant1)}, 'storage.bytes', 1,
+          'creative_media', '30000000-0000-4000-8000-000000000032', ${q(fingerprint)},
+          'creative_media', '30000000-0000-4000-8000-000000000032', 'unresolved', NULL, 1, 1, 0,
+          ${q(JSON.stringify(mkProv({ kind: "precutover_inventory", backing_state: "used", backing_quantity: "1" })))}::jsonb, '1', ${q(fingerprint)});`)).rejects.toThrow(/unresolved lower bounds require one proven source resource component/);
+      const duplicateResource: Entry = { ...entry1, ordinal: 2, sourceId: p.competitor };
+      const duplicateHash = backingHash(p.header1, p.workspace1, p.grant1, duplicateResource);
+      await expect(embedded.exec(`INSERT INTO billing_pilot_opening_entries
+        (header_id, workspace_id, grant_id, meter, entry_ordinal, source_kind, source_id, source_fingerprint,
+         resource_kind, resource_id, classification, quantity, known_lower_bound, known_used_lower_bound,
+         known_held_lower_bound, backing_provenance, source_version, backing_hash)
+        VALUES (${q(p.header1)}, ${q(p.workspace1)}, ${q(p.grant1)}, ${q(duplicateResource.meter)}, 2,
+          ${q(duplicateResource.sourceKind)}, ${q(duplicateResource.sourceId)}, ${q(duplicateResource.sourceFingerprint)},
+          'competitor', ${q(p.competitor)}, 'used', 1, 1, 1, 0,
+          ${q(JSON.stringify(duplicateResource.provenance))}::jsonb, '1', ${q(duplicateHash)});`)).rejects.toThrow(/duplicates confirmed logical occupancy/);
+
+      await embedded.exec(`
+        CREATE TEMP TABLE request_fixture AS SELECT
+          ${q(p.workspace1)}::uuid AS workspace_id, ${q(p.grant1)}::uuid AS grant_id,
+          ${q(p.actor)}::uuid AS actor_id, ${q(p.allocation)}::uuid AS allocation_id,
+          ${q(p.competitor)}::uuid AS resource_id, ${q(p.effect)}::uuid AS effect_id,
+          ${q(p.requestBinding)}::uuid AS binding_id, ${q(p.operation1)}::uuid AS operation_id,
+          ${q(digest)}::text AS request_digest, ${q(intentHash)}::text AS intent_hash,
+          ${q("competitor-archive-key-0001")}::text AS request_key, ${q(p.audit2)}::uuid AS audit_id;
+        UPDATE intelligence_competitors SET version=2, archived_at='2026-10-29T00:00:03Z'
+          WHERE workspace_id=${q(p.workspace1)} AND id=${q(p.competitor)};
+        INSERT INTO intelligence_mutation_receipts
+          VALUES (${q(p.workspace1)}, ${q(p.actor)}, 'competitor.archive', 'competitor-archive-key-0001',
+            ${q(digest)}, 'committed', ${q(JSON.stringify({ id: p.competitor, version: 2, outcome: "archived" }))}::jsonb,
+            '2026-10-30T00:00:00Z');
+        INSERT INTO identity_audit_events VALUES (${q(p.audit2)}, ${q(p.workspace1)}, ${q(p.actor)},
+          'intelligence.competitor.archived', 'competitor', ${q(p.competitor)}, '{}');
+        INSERT INTO billing_pilot_capacity_effects
+          (id, workspace_id, grant_id, allocation_id, generation, meter, producer, operation_id, actor_id,
+           domain_operation, request_key, request_digest, intent_hash, effect, previous_resource_version,
+           current_resource_version, before_state, after_state, units, audit_id, evidence_revision, result_hash)
+        SELECT effect_id, workspace_id, grant_id, allocation_id, 1, 'intelligence.competitors', 'intelligence',
+          operation_id, actor_id, 'intelligence.competitor.archive', request_key, request_digest, intent_hash,
+          'archive', 1, 2, 'used', 'released', 1, audit_id, 'archive-v1',
+          encode(digest(jsonb_build_object(
+            'workspaceId',workspace_id,'grantId',grant_id,'allocationId',allocation_id,'generation',1::bigint,
+            'meter','intelligence.competitors','producer','intelligence','resourceKind','competitor','resourceId',resource_id,
+            'backing','opening_capacity','openingHeaderId',${q(p.header1)}::uuid,'openingEntryOrdinal',0::integer,
+            'reservationId',NULL::uuid,'operationId',operation_id,'actorId',actor_id,
+            'domainOperation','intelligence.competitor.archive','requestKey',request_key,'requestDigest',request_digest,
+            'intentHash',intent_hash,'effect','archive','previousResourceVersion',1::bigint,'currentResourceVersion',2::bigint,
+            'beforeState','used','afterState','released','units',1::bigint,'auditId',audit_id,'evidenceRevision','archive-v1'
+          )::text,'sha256'),'hex')
+        FROM request_fixture;
+        INSERT INTO billing_pilot_capacity_request_bindings
+          (id, workspace_id, actor_id, domain_operation, request_key, request_digest, state, grant_id,
+           allocation_id, generation, resource_id, operation_id, effect_id, audit_id)
+        SELECT binding_id, workspace_id, actor_id, 'intelligence.competitor.archive', request_key,
+          request_digest, 'committed', grant_id, allocation_id, 1, resource_id, operation_id, effect_id, audit_id
+        FROM request_fixture;
+        UPDATE billing_pilot_allocation_generations SET state='released', current_effect_id=${q(p.effect)}, row_version=2
+        WHERE allocation_id=${q(p.allocation)} AND generation=1;
       `);
-      expect(totals.rows).toEqual([
-        {
-          meter: "intelligence.competitors",
-          totals_state: "verified",
-          used: 12,
-          held: 0,
-          known_used_lower_bound: 12,
-          known_held_lower_bound: 0,
-        },
-        {
-          meter: "storage.bytes",
-          totals_state: "unavailable",
-          used: null,
-          held: null,
-          known_used_lower_bound: 8,
-          known_held_lower_bound: 2,
-        },
-      ]);
-      const backing = await embedded.query<{ backing: string; quantity: number }>(`
-        SELECT generation.backing, generation.quantity
-        FROM billing_pilot_allocation_generations AS generation
-        JOIN billing_pilot_opening_entries AS entry
-          ON entry.header_id = generation.opening_header_id
-         AND entry.entry_ordinal = generation.opening_entry_ordinal
-         AND entry.meter = generation.meter
-        WHERE generation.allocation_id = '${allocation}'
+      await embedded.exec("BEGIN");
+      await embedded.exec(`UPDATE billing_pilot_usage SET known_used_lower_bound=0, version=2, updated_at='2026-10-30T00:00:04Z'
+        WHERE grant_id=${q(p.grant1)} AND meter='intelligence.competitors';`);
+      await embedded.exec("COMMIT");
+      const cleaned = await embedded.query<{ totals_state: string; used: number | null; known_used_lower_bound: number }>(
+        `SELECT totals_state, used, known_used_lower_bound FROM billing_pilot_usage WHERE grant_id=${q(p.grant1)} AND meter='intelligence.competitors'`,
+      );
+      expect(cleaned.rows).toEqual([{ totals_state: "unavailable", used: null, known_used_lower_bound: 0 }]);
+
+      const secondInitialTotals = {
+        "advertising.campaigns": emptyVerified,
+        "intelligence.competitors": emptyVerified,
+        "planning.campaigns": emptyVerified,
+        "publishing.connections": emptyVerified,
+        "storage.bytes": { state: "unavailable" as const, used: null, held: null, knownUsed: "0", knownHeld: "0", reason: "missing_source_binding" },
+      };
+      await embedded.exec("BEGIN");
+      await installHeader({ workspace: p.workspace2, grant: p.grant2, header: p.header2, audit: p.audit3, sequence: 1, predecessor: null, entries: [], totals: secondInitialTotals, incompleteMeters: ["storage.bytes"] });
+      await embedded.exec("COMMIT");
+      for (const meter of meters) {
+        const t = secondInitialTotals[meter];
+        await embedded.exec(`INSERT INTO billing_pilot_usage
+          (grant_id, workspace_id, meter, meter_kind, meter_limit, used, held, totals_state,
+           known_used_lower_bound, known_held_lower_bound, unavailable_reason, opening_header_id, opening_meter_sequence)
+          VALUES (${q(p.grant2)}, ${q(p.workspace2)}, ${q(meter)}, 'capacity',
+            ${meter === "storage.bytes" ? 1073741824 : meter === "publishing.connections" ? 5 : 10},
+            ${q(t.used)}, ${q(t.held)}, ${q(t.state)}, ${t.knownUsed}, ${t.knownHeld}, ${q(t.reason)}, ${q(p.header2)}, 1);`);
+      }
+      await expect(embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
+        known_used_lower_bound=0, known_held_lower_bound=0, unavailable_reason=NULL, version=2,
+        updated_at='2026-10-30T00:00:04Z'
+        WHERE grant_id=${q(p.grant2)} AND meter='storage.bytes';`)).rejects.toThrow();
+
+      const successorTotals = Object.fromEntries(meters.map((meter) => [meter, emptyVerified])) as typeof secondInitialTotals;
+      await embedded.exec("BEGIN");
+      await installHeader({ workspace: p.workspace2, grant: p.grant2, header: p.header3, audit: p.audit4, sequence: 2, predecessor: p.header2, entries: [], totals: successorTotals, incompleteMeters: [] });
+      await embedded.exec("COMMIT");
+      await embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
+        known_used_lower_bound=0, known_held_lower_bound=0, unavailable_reason=NULL,
+        opening_header_id=${q(p.header3)}, opening_meter_sequence=2, version=2,
+        updated_at='2026-10-30T00:00:05Z'
+        WHERE grant_id=${q(p.grant2)} AND meter='storage.bytes';`);
+      const evidenceHash = hash("settlement-evidence");
+      await embedded.exec(`
+        INSERT INTO billing_pilot_reservations
+          (id, grant_id, workspace_id, producer, operation_id, job_or_resource_id,
+           idempotency_key, intent_json, intent_hash, policy_hash)
+        VALUES
+          (${q(p.reservationGood)}, ${q(p.grant2)}, ${q(p.workspace2)}, 'creative', ${q(p.reservationOperationGood)}, ${q(p.media)},
+           'reservation-good', '{}', ${q(intentHash)}, ${q(policyHash)}),
+          (${q(p.reservationBad)}, ${q(p.grant2)}, ${q(p.workspace2)}, 'creative', ${q(p.reservationOperationBad)}, ${q(p.media)},
+           'reservation-bad', '{}', ${q(intentHash)}, ${q(policyHash)});
+        INSERT INTO billing_pilot_reservation_lines
+          (reservation_id, workspace_id, meter, requested, held)
+        VALUES (${q(p.reservationGood)}, ${q(p.workspace2)}, 'storage.bytes', 1, 1);
+        INSERT INTO billing_pilot_resource_allocations
+          (id, workspace_id, grant_id, meter, producer, resource_kind, resource_id, current_generation, row_version)
+        VALUES (${q(p.allocationGood)}, ${q(p.workspace2)}, ${q(p.grant2)}, 'storage.bytes', 'creative', 'creative_media', ${q(p.media)}, 1, 1);
+        INSERT INTO billing_pilot_allocation_generations
+          (allocation_id, generation, workspace_id, grant_id, meter, backing, reservation_id,
+           birth_operation_id, state, quantity, current_effect_id, row_version)
+        VALUES (${q(p.allocationGood)}, 1, ${q(p.workspace2)}, ${q(p.grant2)}, 'storage.bytes', 'pilot_reservation',
+          ${q(p.reservationGood)}, ${q(p.reservationOperationGood)}, 'held', 1, NULL, 1);
+        INSERT INTO billing_pilot_settlement_evidence
+          (reservation_id, workspace_id, evidence_version, producer, producer_operation_id,
+           evidence_revision, result_hash, outcome)
+        VALUES (${q(p.reservationBad)}, ${q(p.workspace2)}, 1, 'creative', ${q(p.reservationOperationBad)},
+          'released-before-generation', ${q(evidenceHash)}, 'release');
+        INSERT INTO billing_pilot_reservation_lines
+          (reservation_id, workspace_id, meter, requested, held, released, producer_version,
+           evidence_revision, result_hash, evidence_id, resource_id)
+        VALUES (${q(p.reservationBad)}, ${q(p.workspace2)}, 'storage.bytes', 1, 0, 1, 1,
+          'released-before-generation', ${q(evidenceHash)}, 'evidence-1', ${q(p.media)});
       `);
-      expect(backing.rows).toEqual([{ backing: "opening_capacity", quantity: 12 }]);
-      await expect(
-        embedded.query(`
-          INSERT INTO billing_pilot_usage
-            (grant_id, workspace_id, meter, meter_kind, meter_limit, used, held, totals_state,
-             known_used_lower_bound, known_held_lower_bound, unavailable_reason, opening_header_id, opening_meter_sequence)
-          VALUES ('${grant}', '${workspace}', 'publishing.connections', 'capacity', 5,
-                  0, 0, 'unavailable', 8, 2, 'missing_measurement', '${header}', 1)
-        `),
-      ).rejects.toThrow();
+      await embedded.exec("BEGIN");
+      await embedded.exec(`INSERT INTO billing_pilot_resource_allocations
+        (id, workspace_id, grant_id, meter, producer, resource_kind, resource_id, current_generation, row_version)
+        VALUES (${q(p.allocationBad)}, ${q(p.workspace2)}, ${q(p.grant2)}, 'storage.bytes', 'creative', 'creative_media', '30000000-0000-4000-8000-000000000030', 1, 1);`);
+      await expect(embedded.exec(`INSERT INTO billing_pilot_allocation_generations
+        (allocation_id, generation, workspace_id, grant_id, meter, backing, reservation_id,
+         birth_operation_id, state, quantity, current_effect_id, row_version)
+        VALUES (${q(p.allocationBad)}, 1, ${q(p.workspace2)}, ${q(p.grant2)}, 'storage.bytes', 'pilot_reservation',
+          ${q(p.reservationBad)}, ${q(p.reservationOperationBad)}, 'held', 1, NULL, 1);`)).rejects.toThrow(/reservation allocation birth proof mismatch/);
+      await embedded.exec("ROLLBACK");
+
+      await expect(embedded.exec(`INSERT INTO billing_pilot_opening_meter_snapshots
+        (header_id, workspace_id, grant_id, header_sequence, meter, totals_state, used, held,
+         known_used_lower_bound, known_held_lower_bound, reason, entry_count, entry_hash, collector_version, source_summary_hash)
+        VALUES (${q(p.invalidHeader)}, ${q(p.workspace2)}, ${q(p.grant2)}, 2, 'publishing.connections',
+          'unavailable', NULL, NULL, 9000000000000000, 1, 'missing_measurement', 0, ${q(hash(""))},
+          'collector-v1', ${q(hash(""))});`)).rejects.toThrow();
+      await expect(embedded.exec(`INSERT INTO billing_pilot_usage
+        (grant_id, workspace_id, meter, meter_kind, meter_limit, used, held, totals_state,
+         known_used_lower_bound, known_held_lower_bound, unavailable_reason, opening_header_id, opening_meter_sequence)
+        VALUES (${q(p.grant2)}, ${q(p.workspace2)}, 'publishing.connections', 'capacity', 5,
+          NULL, NULL, 'unavailable', 9000000000000000, 1, 'missing_measurement', ${q(p.header3)}, 2);`)).rejects.toThrow();
     } finally {
       await embedded.close();
     }
-  });
+  }, 30_000);
 });
+
+function splitSqlStatements(source: string): string[] {
+  const statements: string[] = [];
+  let start = 0;
+  let inString = false;
+  let inDollarBody = false;
+  for (let index = 0; index < source.length; index++) {
+    const character = source[index];
+    if (!inDollarBody && character === "'") {
+      if (inString && source[index + 1] === "'") {
+        index++;
+        continue;
+      }
+      inString = !inString;
+      continue;
+    }
+    if (!inString && source.startsWith("$$", index)) {
+      inDollarBody = !inDollarBody;
+      index++;
+      continue;
+    }
+    if (!inString && !inDollarBody && character === ";") {
+      const statement = source.slice(start, index + 1).trim();
+      if (statement) statements.push(statement);
+      start = index + 1;
+    }
+  }
+  const tail = source.slice(start).trim();
+  if (tail) statements.push(tail);
+  return statements;
+}
