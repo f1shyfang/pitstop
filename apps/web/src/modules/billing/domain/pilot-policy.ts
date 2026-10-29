@@ -14,7 +14,6 @@ export const PILOT_METERS = [
   "publishing.posts",
   "planning.campaigns",
   "advertising.campaigns",
-  "provisioning.accounts",
 ] as const;
 
 export type PilotMeter = (typeof PILOT_METERS)[number];
@@ -23,8 +22,7 @@ export type PilotProducer =
   | "intelligence"
   | "planning"
   | "publishing"
-  | "advertising"
-  | "provisioning";
+  | "advertising";
 
 export const PILOT_POLICY = deepFreeze({
   version: PILOT_POLICY_VERSION,
@@ -40,7 +38,6 @@ export const PILOT_POLICY = deepFreeze({
     "publishing.posts": { limit: "50", kind: "lifetime" },
     "planning.campaigns": { limit: "10", kind: "capacity" },
     "advertising.campaigns": { limit: "10", kind: "capacity" },
-    "provisioning.accounts": { limit: "1", kind: "lifetime" },
   },
   producerMeters: {
     creative: ["creative.static", "creative.video", "storage.bytes"],
@@ -48,7 +45,6 @@ export const PILOT_POLICY = deepFreeze({
     planning: ["planning.relay", "planning.campaigns"],
     publishing: ["publishing.connections", "publishing.posts"],
     advertising: ["advertising.campaigns"],
-    provisioning: ["provisioning.accounts"],
   },
   ownerCapacityMeters: [
     "planning.campaigns",
@@ -92,7 +88,13 @@ export const PILOT_POLICY = deepFreeze({
     uncertainSubmission: "lookup_or_idempotent_reconcile_no_blind_retry",
   },
   creative: { outputsPerOperation: 1 },
-  provisioning: { state: "sponsorship_not_configured" },
+  provisioning: {
+    supplierPurchase: {
+      state: "deferred",
+      reason: "supplier_purchasing_deferred",
+    },
+    existingAccountSetupMeter: "publishing.connections",
+  },
 } as const);
 
 export type PilotPolicy = typeof PILOT_POLICY;
@@ -118,12 +120,19 @@ export function isPilotMeter(value: unknown): value is PilotMeter {
   );
 }
 
+export function isPilotProducer(value: unknown): value is PilotProducer {
+  return (
+    typeof value === "string" && Object.hasOwn(PILOT_PRODUCER_METERS, value)
+  );
+}
+
 export function producerOwnsPilotMeter(
-  producer: PilotProducer,
-  meter: PilotMeter,
+  producer: unknown,
+  meter: unknown,
 ): boolean {
   return (
-    Object.hasOwn(PILOT_PRODUCER_METERS, producer) &&
+    isPilotProducer(producer) &&
+    isPilotMeter(meter) &&
     PILOT_PRODUCER_METERS[producer].includes(meter)
   );
 }

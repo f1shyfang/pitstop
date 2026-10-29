@@ -1,5 +1,7 @@
 import {
+  isPilotProducer,
   PILOT_POLICY,
+  PILOT_PRODUCER_METERS,
   type PilotMeter,
   type PilotMeterKind,
 } from "./pilot-policy";
@@ -108,6 +110,19 @@ export function validatePilotReservationLines(
       throw new PilotAccountingError("request_exceeds_meter_limit");
     return { meter, units: units.toString(10) };
   });
+}
+
+/** Resolve producer authority from the fixed registry before validating untrusted payloads. */
+export function validatePilotProducerReservationLines(
+  producer: unknown,
+  lines: unknown,
+): ReadonlyArray<{ meter: PilotMeter; units: string }> {
+  if (!isPilotProducer(producer))
+    throw new PilotAccountingError("unknown_producer");
+  return validatePilotReservationLines(
+    PILOT_PRODUCER_METERS[producer],
+    Array.isArray(lines) ? lines : [],
+  );
 }
 
 function isExactLineShape(

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalJson,
   isPilotMeter,
+  isPilotProducer,
   PILOT_METERS,
   PILOT_OWNER_CAPACITY_METERS,
   PILOT_POLICY,
@@ -27,11 +28,17 @@ describe("mvp-free-pilot-v1 policy identity", () => {
       "publishing.posts": { limit: "50", kind: "lifetime" },
       "planning.campaigns": { limit: "10", kind: "capacity" },
       "advertising.campaigns": { limit: "10", kind: "capacity" },
-      "provisioning.accounts": { limit: "1", kind: "lifetime" },
     });
-    expect(PILOT_POLICY.provisioning.state).toBe("sponsorship_not_configured");
-    expect(PILOT_POLICY_HASH).toBe(
-      "be51fa7bf9cd6de32c1cb13a34bcaba2efc075a99597c8d04b0fbc6b65c2945a",
+    expect(PILOT_POLICY.provisioning).toEqual({
+      supplierPurchase: {
+        state: "deferred",
+        reason: "supplier_purchasing_deferred",
+      },
+      existingAccountSetupMeter: "publishing.connections",
+    });
+    expect(PILOT_METERS).not.toContain("provisioning.accounts");
+    expect(Object.hasOwn(PILOT_POLICY.meters, "provisioning.accounts")).toBe(
+      false,
     );
     expect(PILOT_POLICY.research.competitorAds.pagesPerCompetitor).toBe(1);
     expect(PILOT_POLICY.research.sourceSearch).toMatchObject({
@@ -44,6 +51,9 @@ describe("mvp-free-pilot-v1 policy identity", () => {
     );
     expect(PILOT_POLICY.research.uncertainSubmission).toBe(
       "lookup_or_idempotent_reconcile_no_blind_retry",
+    );
+    expect(PILOT_POLICY_HASH).toBe(
+      "e6e3b34d5e062370ae7cd1ffa6c7d5102c8ba07a92166f9816097c3a169f7430",
     );
   });
 
@@ -77,6 +87,7 @@ describe("mvp-free-pilot-v1 policy identity", () => {
       "advertising.campaigns",
       "intelligence.competitors",
     ]);
+    expect(Object.hasOwn(PILOT_PRODUCER_METERS, "provisioning")).toBe(false);
     expect(
       producerOwnsPilotMeter("intelligence", "intelligence.competitors"),
     ).toBe(true);
@@ -85,6 +96,11 @@ describe("mvp-free-pilot-v1 policy identity", () => {
     );
     expect(isPilotMeter("intelligence.competitors")).toBe(true);
     expect(isPilotMeter("intelligence.unknown")).toBe(false);
+    expect(isPilotMeter("provisioning.accounts")).toBe(false);
+    expect(isPilotProducer("provisioning")).toBe(false);
+    expect(
+      producerOwnsPilotMeter("provisioning", "publishing.connections"),
+    ).toBe(false);
     expect(isPilotMeter(null)).toBe(false);
   });
 });

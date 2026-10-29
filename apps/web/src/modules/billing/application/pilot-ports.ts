@@ -17,7 +17,14 @@ export type PilotReservationState =
   | "partial"
   | "captured"
   | "released";
-export type PilotProvisioningState = "sponsorship_not_configured";
+export type PilotSupplierPurchaseCapability = Readonly<{
+  state: "deferred";
+  reason: "supplier_purchasing_deferred";
+}>;
+export type PilotProvisioningSummary = Readonly<{
+  supplierPurchase: PilotSupplierPurchaseCapability;
+  existingAccountSetupMeter: "publishing.connections";
+}>;
 export type { PilotOwnerCapacityMeter };
 
 export type PilotMeterSnapshot = Readonly<{
@@ -33,7 +40,7 @@ export type PilotDecision = Readonly<{
   policyHash: string;
   state: PilotGrantState;
   meters: Readonly<Record<PilotMeter, PilotMeterSnapshot>>;
-  provisioning: Readonly<{ state: PilotProvisioningState }>;
+  provisioning: PilotProvisioningSummary;
 }>;
 
 /** Permanent v1 tombstone: transfer, revoke, delete, or account changes never free a slot. */
@@ -99,7 +106,7 @@ export type PilotReadSummary = Readonly<{
   policyHash: string;
   state: PilotGrantState;
   meters: Readonly<Record<PilotMeter, PilotMeterSnapshot>>;
-  provisioning: Readonly<{ state: PilotProvisioningState }>;
+  provisioning: PilotProvisioningSummary;
 }>;
 
 /**
@@ -129,7 +136,8 @@ export interface PilotPorts {
 
   /**
    * Revalidates current membership/grant and the closed producer map under the supplied tx.
-   * Provisioning accounts stay denied while sponsorship is sponsorship_not_configured.
+   * Existing-account setup reached from Provisioning delegates to Publishing's shared
+   * publishing.connections allocation; this producer registry has no Provisioning producer.
    */
   reservePilotActionInTransaction(
     tx: AppTx,
@@ -147,7 +155,10 @@ export interface PilotPorts {
     command: PilotEvidenceSettlementCommand,
   ): Promise<PilotSettlementReceipt>;
 
-  /** Current-owner OAuth completion uses Publishing's persisted result/audit/CAS proof. */
+  /**
+   * Current-owner OAuth completion uses Publishing's persisted result/audit/CAS proof.
+   * Provisioning entry points share the same Publishing connection identity and capacity.
+   */
   settlePilotOwnerConnectionInTransaction(
     tx: AppTx,
     owner: WorkspaceContext,

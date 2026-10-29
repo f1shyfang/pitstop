@@ -15,6 +15,7 @@ import {
   parsePilotUnits,
   releasePilotCapacityUsage,
   validateCanonicalPilotIntent,
+  validatePilotProducerReservationLines,
   validatePilotReservationLines,
 } from "./pilot-accounting";
 import { PILOT_POLICY, PILOT_PRODUCER_METERS } from "./pilot-policy";
@@ -159,6 +160,41 @@ describe("pilot unit and intent boundaries", () => {
           { meter: "creative.static", units: "1", policyHash: "caller-choice" },
         ]),
       "invalid_lines",
+    );
+  });
+
+  it("keeps existing-account setup on Publishing's five shared slots and rejects Provisioning quota attempts", () => {
+    const publishingMeters = PILOT_PRODUCER_METERS.publishing;
+    expect(
+      validatePilotReservationLines(publishingMeters, [
+        { meter: "publishing.connections", units: "5" },
+      ]),
+    ).toEqual([{ meter: "publishing.connections", units: "5" }]);
+    expect(admitPilotHold("5", "0", "0", "5")).toEqual({
+      held: "5",
+      remaining: "0",
+    });
+    expectCode(() => admitPilotHold("5", "0", "0", "6"), "admission_denied");
+    expectCode(
+      () =>
+        validatePilotProducerReservationLines("publishing", [
+          { meter: "publishing.connections", units: "6" },
+        ]),
+      "request_exceeds_meter_limit",
+    );
+    expectCode(
+      () =>
+        validatePilotProducerReservationLines("publishing", [
+          { meter: "provisioning.accounts", units: "1" },
+        ]),
+      "foreign_or_unknown_meter",
+    );
+    expectCode(
+      () =>
+        validatePilotProducerReservationLines("provisioning", [
+          { meter: "publishing.connections", units: "1" },
+        ]),
+      "unknown_producer",
     );
   });
 
