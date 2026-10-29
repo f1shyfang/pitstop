@@ -1,11 +1,9 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import type { Stats } from "node:fs";
-import { lstat, readFile, readlink, realpath } from "node:fs/promises";
-import { isBuiltin } from "node:module";
+import { lstat, readFile, readlink, readdir, realpath, stat } from "node:fs/promises";
+import { builtinModules, createRequire } from "node:module";
 import { isIP } from "node:net";
-import { isAbsolute, relative, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { CATALOG_CATEGORIES, validateFreshBaseline } from "./mvp-pilot-test-catalog";
 
@@ -229,6 +227,14 @@ const RATIFIED_SHAPE_V2: unknown = {
     gitTree: "<exact40hex>",
     manifestSha256: "<canonical manifest64hex>",
     schemaManifestSha256: "<canonical SQL/additive model pin submanifest64hex>",
+    inputInventory: {
+      version: 1,
+      trackedSourceSha256: "<C2 tracked input64hex>",
+      lockSha256: "<exact tracked lockfile64hex>",
+      packageManifestSetSha256: "<sorted tracked package manifest set64hex>",
+      resolvedDependencyRootsSha256: "<sorted package/.bin referent roots64hex>",
+      sha256: "<canonical input inventory64hex>",
+    },
     files: [
       {
         path: "<absolute or root-relative path as specified>",
@@ -259,17 +265,15 @@ const RATIFIED_SHAPE_V2: unknown = {
           sha256: "<SHA256 of exact target text>",
         },
       ],
-      edges: [
-        {
-          importer: "<member path>",
-          specifier: "<literal imported specifier>",
-          resolved: "<member path or node:builtin>",
-          kind: "<esm|cjs|json|declared-dynamic>",
-        },
-      ],
     },
     dependencyClosure: {
       roots: ["<three absolute workspace node_modules roots>"],
+      resolvedRoots: [
+        {
+          path: "<absolute package referent or exact .bin entry>",
+          sha256: "<C2 referent-tree64hex>",
+        },
+      ],
       members: [
         {
           path: "<absolute or root-relative path as specified>",
@@ -295,6 +299,7 @@ const RATIFIED_SHAPE_V2: unknown = {
           version: "<actual version>",
           manifestPath: "<pinned member path>",
           manifestSha256: "<64hex>",
+          referentTreeSha256: "<exact full package referent-tree64hex>",
           entrypoints: ["<actual resolved pinned entries>"],
         },
       ],
@@ -311,6 +316,13 @@ const RATIFIED_SHAPE_V2: unknown = {
         path: "<actual reviewed tool entry; NOT executed by fixture>",
         realPath: "<actual>",
         version: "<actual>",
+        bytes: "<integer>",
+        sha256: "<64hex>",
+      },
+      git: {
+        path: "<absolute exact git executable>",
+        realPath: "<Root-observed absolute realpath>",
+        version: "<actual exact git version>",
         bytes: "<integer>",
         sha256: "<64hex>",
       },
@@ -979,11 +991,11 @@ const arrayCaps: Record<string, number> = {
   "source.importClosure.entrypoints": 64,
   "source.importClosure.members": 256,
   "source.importClosure.links": 256,
-  "source.importClosure.edges": 2048,
   "source.dependencyClosure.roots": 3,
   "source.dependencyClosure.members": 4096,
   "source.dependencyClosure.links": 1024,
   "source.dependencyClosure.packageManifests": 256,
+  "source.dependencyClosure.resolvedRoots": 4096,
   "source.tools.loaders": 32,
   "host.postgres.sharedLibraries": 256,
   "host.postgres.extensionFiles": 2,
@@ -1106,13 +1118,13 @@ function sortedIdentityKey(path: string): string[] | undefined {
       "source.importClosure.links",
       "source.dependencyClosure.members",
       "source.dependencyClosure.links",
+      "source.dependencyClosure.resolvedRoots",
       "source.tools.loaders",
       "host.postgres.sharedLibraries",
     ].includes(path)
   )
     return ["path"];
-  if (path === "source.importClosure.edges") return ["importer", "specifier"];
-  if (path === "source.dependencyClosure.packageManifests") return ["name"];
+  if (path === "source.dependencyClosure.packageManifests") return ["name", "manifestPath"];
   if (
     path === "host.postgres.extensionFiles" ||
     path === "target.extensionsBefore" ||
@@ -2007,6 +2019,7 @@ export function parseGrant(input: unknown, now = Date.now()): FixtureGrant {
       "Root authority time window is expired or inconsistent",
     );
   const source = recordAt(authority, "source", "grant source");
+  validateInputInventoryShape(source);
   const sourceCommit = stringAt(source, "commit");
   if (!/^[a-f0-9]{40}$/.test(sourceCommit))
     throw new AuthorityError("source commit is invalid");
@@ -2250,6 +2263,40 @@ export async function assertRunnerExecution(
   }
 }
 
+function validateInputInventoryShape(source: Record<string, unknown>): void {
+  const inventory = recordAt(source, "inputInventory", "source input inventory");
+  exactKeys(inventory, [
+    "version",
+    "trackedSourceSha256",
+    "lockSha256",
+    "packageManifestSetSha256",
+    "resolvedDependencyRootsSha256",
+    "sha256",
+  ], "source input inventory");
+  if (inventory.version !== 1 || inputInventoryDigest(source) !== inventory.sha256)
+    throw new AuthorityError("canonical source input inventory digest/version differs");
+  for (const key of ["trackedSourceSha256", "lockSha256", "packageManifestSetSha256", "resolvedDependencyRootsSha256", "sha256"])
+    validDigest(inventory[key], `source input inventory ${key}`);
+  const dependency = recordAt(source, "dependencyClosure", "source dependency closure");
+  const resolvedRoots = dependency.resolvedRoots as Array<Record<string, unknown>>;
+  if (inventory.resolvedDependencyRootsSha256 !== sha256(stableJson(resolvedRoots)))
+    throw new AuthorityError("input inventory digest differs from the exact resolved dependency roots");
+  const lock = (source.files as Array<Record<string, unknown>>).find((pin) => normalizePinPath(pin.path) === "pnpm-lock.yaml");
+  if (!lock || inventory.lockSha256 !== lock.sha256)
+    throw new AuthorityError("input inventory lock hash differs from its exact tracked source pin");
+}
+
+function inputInventoryDigest(source: Record<string, unknown>): string {
+  const inventory = recordAt(source, "inputInventory", "source input inventory");
+  const dependency = recordAt(source, "dependencyClosure", "source dependency closure");
+  const { sha256: _sha256, ...fields } = inventory;
+  return sha256(stableJson({
+    ...fields,
+    resolvedRoots: dependency.resolvedRoots,
+    tools: source.tools,
+  }));
+}
+
 function environmentPasswordMode(authority: Record<string, unknown>): string {
   return String(
     recordAt(
@@ -2324,6 +2371,8 @@ export async function verifySourceFiles(
   const source = recordAt(authority, "source", "source manifest");
   const host = recordAt(authority, "host", "host provenance");
   const predecessor = recordAt(authority, "predecessor", "predecessor");
+  await verifyToolPins(canonicalRoot, source, host);
+  await verifyTrackedSourceInventory(canonicalRoot, source);
   const sourcePins = source.files as Array<Record<string, unknown>>;
   if (authority.purpose === "mvp-pilot-native-b2")
     for (const path of b2Paths)
@@ -2331,6 +2380,7 @@ export async function verifySourceFiles(
         throw new AuthorityError(`B2 source closure omits its allocated identity file: ${path}`);
   const closure = recordAt(source, "importClosure", "source import closure");
   const closureMembers = closure.members as Array<Record<string, unknown>>;
+  const sourcePaths = new Set(sourcePins.map((pin) => normalizePinPath(pin.path)));
   for (const pin of sourcePins) {
     normalizePinPath(pin.path);
     await verifyFilePin(canonicalRoot, pin, true);
@@ -2358,9 +2408,9 @@ export async function verifySourceFiles(
     entrypoints.length === 0 ||
     requiredEntryPoints.some((path) => !entrypoints.includes(path)) ||
     declaredMembers.size === 0 ||
-    (closure.edges as unknown[]).length === 0
+    [...declaredMembers].some((path) => !sourcePaths.has(path))
   )
-    throw new AuthorityError("source import closure is empty or omits a required execution entrypoint");
+    throw new AuthorityError("source input inventory contains edges, unpinned members, or omits a required execution entrypoint");
   if (entrypoints.some((path) => !declaredMembers.has(path)))
     throw new AuthorityError(
       "source import entrypoint is absent from the pinned closure",
@@ -2418,16 +2468,7 @@ export async function verifySourceFiles(
     dependencyRoots,
   );
   await verifyPackageManifestPins(dependency);
-  await verifyDependencyImportClosure(canonicalRoot, dependency, dependencyMemberPaths);
-  await verifySourceImportClosure(
-    canonicalRoot,
-    declaredMembers,
-    closureMembers,
-    closure.edges as Array<Record<string, unknown>>,
-    dependencyMemberPaths,
-    entrypoints,
-  );
-  await verifyToolPins(canonicalRoot, source, host);
+  await verifyDependencyInputInventory(canonicalRoot, source, dependency, dependencyRoots, dependencyMemberPaths);
   await verifyHostPins(canonicalRoot, host);
   await verifyRootAttestation(
     canonicalRoot,
@@ -2437,6 +2478,331 @@ export async function verifySourceFiles(
     stringAt(authority, "issuedAt"),
   );
   return verifyPredecessorFiles(canonicalRoot, authority);
+}
+
+async function pinnedGitOutput(
+  root: string,
+  source: Record<string, unknown>,
+  args: string[],
+): Promise<Buffer> {
+  const tools = recordAt(source, "tools", "source tools");
+  const git = recordAt(tools, "git", "pinned Git executable");
+  const executable = stringAt(git, "path");
+  if (!isAbsolute(executable))
+    throw new AuthorityError("pinned Git executable path must be absolute");
+  const actualExecutable = await realpath(executable);
+  if (actualExecutable !== git.realPath)
+    throw new AuthorityError("pinned Git executable realpath changed");
+  const result = await execFileAsync(executable, [
+    "--no-pager",
+    "-c", "core.fsmonitor=false",
+    "-c", "core.hooksPath=/dev/null",
+    "-c", "core.untrackedCache=false",
+    ...args,
+  ], {
+    cwd: root,
+    env: {
+      PATH: dirname(executable),
+      HOME: process.env.HOME,
+      LANG: process.env.LANG,
+      LC_ALL: process.env.LC_ALL,
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_OPTIONAL_LOCKS: "0",
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_PAGER: "cat",
+    },
+    encoding: null,
+    timeout: 5_000,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return Buffer.from(result.stdout as Buffer);
+}
+
+async function verifyTrackedSourceInventory(
+  root: string,
+  source: Record<string, unknown>,
+): Promise<void> {
+  const input = recordAt(source, "inputInventory", "source input inventory");
+  const head = (await pinnedGitOutput(root, source, ["rev-parse", "HEAD"])).toString("utf8").trim();
+  const tree = (await pinnedGitOutput(root, source, ["rev-parse", "HEAD^{tree}"])).toString("utf8").trim();
+  if (head !== source.commit || tree !== source.gitTree)
+    throw new AuthorityError("checked-out Git commit/tree differs from the Root-pinned source identity");
+  const status = (await pinnedGitOutput(root, source, ["status", "--porcelain=v1", "--untracked-files=all"])).toString("utf8");
+  if (status.length !== 0)
+    throw new AuthorityError("source checkout has tracked changes or untracked inputs");
+  const ignored = (await pinnedGitOutput(root, source, ["status", "--short", "--ignored=matching", "--untracked-files=all"])).toString("utf8");
+  const allowedIgnored = new Set(["node_modules", "apps/web/node_modules", ".work", ".work/mvp-pilot-test"]);
+  for (const line of ignored.split("\n").filter(Boolean)) {
+    if (!line.startsWith("!! ")) continue;
+    const ignoredPath = line.slice(3).replace(/\/$/, "");
+    if (!allowedIgnored.has(ignoredPath))
+      throw new AuthorityError(`ignored input is outside the finite dependency/private-output roots: ${ignoredPath}`);
+  }
+  const actualTrackedHash = await hashTrackedSourceBytes(root, source);
+  if (actualTrackedHash !== input.trackedSourceSha256)
+    throw new AuthorityError("complete tracked source bytes differ from the Root input inventory");
+  const actualLockHash = await hashTrackedFile(root, source, "pnpm-lock.yaml");
+  if (actualLockHash !== input.lockSha256)
+    throw new AuthorityError("tracked pnpm lockfile differs from the Root input inventory");
+  const packageManifestSetSha256 = await hashPackageManifestSet(root, source);
+  if (packageManifestSetSha256 !== input.packageManifestSetSha256)
+    throw new AuthorityError("tracked package manifest set differs from the Root input inventory");
+}
+
+async function hashTrackedSourceBytes(root: string, source: Record<string, unknown>): Promise<string> {
+  const listing = await pinnedGitOutput(root, source, ["ls-tree", "-rz", "-l", "--full-tree", "HEAD"]);
+  const hasher = createHash("sha256");
+  const records = listing.toString("utf8").split("\0").filter(Boolean);
+  if (!records.length) throw new AuthorityError("Git tracked source tree is empty");
+  const seen = new Set<string>();
+  for (const record of records) {
+    const tab = record.indexOf("\t");
+    if (tab < 0) throw new AuthorityError("Git tracked source entry is malformed");
+    const [mode, type, objectId] = record.slice(0, tab).split(" ");
+    const filePath = record.slice(tab + 1);
+    if (!mode || type !== "blob" || !objectId || !filePath || mode === "160000" || seen.has(filePath))
+      throw new AuthorityError(`unsupported or duplicate Git tracked source entry: ${filePath}`);
+    seen.add(filePath);
+    const absolute = resolve(root, filePath);
+    const info = await lstat(absolute);
+    hasher.update(`${mode}\0${filePath}\0`);
+    if (mode === "120000") {
+      if (!info.isSymbolicLink()) throw new AuthorityError(`tracked source symlink changed type: ${filePath}`);
+      const linkText = await readlink(absolute);
+      const referent = await realpath(absolute);
+      if (!pathInside(root, referent)) throw new AuthorityError(`tracked source symlink escapes the approved checkout: ${filePath}`);
+      hasher.update(`L\0${linkText}\0R\0${referent}\0${await hashReferentTree(absolute)}\n`);
+    } else {
+      if (!info.isFile() || info.isSymbolicLink())
+        throw new AuthorityError(`tracked source file changed type: ${filePath}`);
+      const actualMode = info.mode & 0o777;
+      if ((mode === "100755") !== Boolean(actualMode & 0o111))
+        throw new AuthorityError(`tracked source executable mode changed: ${filePath}`);
+      const bytes = await readFile(absolute);
+      hasher.update(`${actualMode}\0${sha256(bytes)}\n`);
+    }
+  }
+  return hasher.digest("hex");
+}
+
+async function hashTrackedFile(root: string, source: Record<string, unknown>, path: string): Promise<string> {
+  const pin = (source.files as Array<Record<string, unknown>>).find((entry) => normalizePinPath(entry.path) === path);
+  if (!pin) throw new AuthorityError(`source manifest lacks required tracked input ${path}`);
+  await verifyFilePin(root, pin, true);
+  return sha256(await readFile(resolve(root, path)));
+}
+
+async function hashPackageManifestSet(root: string, source: Record<string, unknown>): Promise<string> {
+  const output = await pinnedGitOutput(root, source, ["ls-files", "-z", "--", "package.json", "**/package.json"]);
+  const paths = output.toString("utf8").split("\0").filter(Boolean).sort();
+  if (!paths.length) throw new AuthorityError("tracked package manifest set is empty");
+  const hasher = createHash("sha256");
+  for (const path of paths) {
+    const bytes = await readFile(resolve(root, path));
+    hasher.update(`${path}\0${sha256(bytes)}\n`);
+  }
+  return hasher.digest("hex");
+}
+
+function pathInside(root: string, path: string): boolean {
+  const rel = relative(root, path);
+  return Boolean(rel) && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+async function hashReferentTree(rootPath: string): Promise<string> {
+  const hasher = createHash("sha256");
+  const visitedDirectories = new Set<string>();
+  const visitDirectory = async (path: string, relativePath: string): Promise<void> => {
+    const real = await realpath(path);
+    if (visitedDirectories.has(real)) {
+      hasher.update(`DUP\0${relativePath}\0${real}\n`);
+      return;
+    }
+    visitedDirectories.add(real);
+    hasher.update(`D\0${relativePath}\0${real}\n`);
+    const names = (await readdir(path)).sort();
+    for (const name of names) await visit(join(path, name), `${relativePath}/${name}`);
+  };
+  const visit = async (path: string, relativePath: string): Promise<void> => {
+    const info = await lstat(path);
+    if (info.isSymbolicLink()) {
+      const targetText = await readlink(path);
+      hasher.update(`L\0${relativePath}\0${targetText}\n`);
+      const target = await realpath(path);
+      hasher.update(`R\0${relativePath}\0${target}\n`);
+      const targetInfo = await stat(target);
+      if (targetInfo.isDirectory()) await visitDirectory(target, `${relativePath}/@referent`);
+      else if (targetInfo.isFile()) hasher.update(await readFile(target));
+      else throw new AuthorityError(`unsupported symlink referent object: ${path}`);
+      return;
+    }
+    if (info.isDirectory()) return visitDirectory(path, relativePath);
+    if (!info.isFile()) throw new AuthorityError(`unsupported dependency input object: ${path}`);
+    hasher.update(`F\0${relativePath}\0${info.mode & 0o777}\0${info.size}\n`);
+    hasher.update(await readFile(path));
+  };
+  await visit(rootPath, ".");
+  return hasher.digest("hex");
+}
+
+type DiscoveredPackage = {
+  name: string;
+  version: string;
+  manifestPath: string;
+  packageRoot: string;
+  manifestSha256: string;
+};
+
+async function readPackageManifest(manifestPath: string): Promise<Record<string, unknown>> {
+  const bytes = await readFile(manifestPath);
+  let manifest: unknown;
+  try { manifest = JSON.parse(bytes.toString("utf8")); }
+  catch { throw new AuthorityError(`installed package manifest is invalid JSON: ${manifestPath}`); }
+  return { ...asRecord(manifest, `installed package manifest ${manifestPath}`), __sha256: sha256(bytes) };
+}
+
+async function installedPackageRoot(from: ReturnType<typeof createRequire>, name: string): Promise<string> {
+  for (const searchPath of from.resolve.paths(name) ?? []) {
+    const manifestPath = join(searchPath, ...name.split("/"), "package.json");
+    try {
+      const manifest = await readPackageManifest(manifestPath);
+      if (manifest.name === name) return realpath(dirname(manifestPath));
+    } catch {
+      // Packages without an installed manifest at this resolution root are not candidates.
+    }
+  }
+  throw new AuthorityError(`required installed package cannot resolve from its pinned manifest: ${name}`);
+}
+
+async function discoverInstalledPackages(root: string): Promise<DiscoveredPackage[]> {
+  const queue = [
+    { manifestPath: resolve(root, "package.json"), includeDev: true },
+    { manifestPath: resolve(root, "apps/web/package.json"), includeDev: true },
+  ];
+  const visited = new Set<string>();
+  const found = new Map<string, DiscoveredPackage>();
+  while (queue.length) {
+    const current = queue.shift()!;
+    const currentPath = await realpath(current.manifestPath);
+    if (visited.has(currentPath)) continue;
+    visited.add(currentPath);
+    const manifest = await readPackageManifest(currentPath);
+    const required = {
+      ...(manifest.dependencies as Record<string, string> | undefined),
+      ...(current.includeDev ? manifest.devDependencies as Record<string, string> | undefined : {}),
+      ...(manifest.peerDependencies as Record<string, string> | undefined),
+    };
+    const optional = {
+      ...(manifest.optionalDependencies as Record<string, string> | undefined),
+      ...Object.fromEntries(Object.entries((manifest.peerDependenciesMeta as Record<string, { optional?: boolean }> | undefined) ?? {})
+        .filter(([, metadata]) => metadata.optional)
+        .map(([name]) => [name, "optional-peer"])),
+    };
+    const packageNames = [...new Set([...Object.keys(required), ...Object.keys(optional)])].sort();
+    const from = createRequire(currentPath);
+    for (const name of packageNames) {
+      if (builtinModules.includes(name) || builtinModules.includes(`node:${name}`))
+        continue;
+      let packageRoot: string;
+      try {
+        packageRoot = await installedPackageRoot(from, name);
+      } catch (error) {
+        if (Object.hasOwn(optional, name)) continue;
+        throw error;
+      }
+      const childManifestPath = await realpath(join(packageRoot, "package.json"));
+      const child = await readPackageManifest(childManifestPath);
+      if (child.name !== name || typeof child.version !== "string" || !child.version)
+        throw new AuthorityError(`installed package identity differs: ${name}`);
+      const pin: DiscoveredPackage = {
+        name,
+        version: child.version,
+        manifestPath: childManifestPath,
+        packageRoot,
+        manifestSha256: String(child.__sha256),
+      };
+      found.set(`${name}\u0000${childManifestPath}`, pin);
+      if (!visited.has(childManifestPath)) queue.push({ manifestPath: childManifestPath, includeDev: false });
+    }
+  }
+  return [...found.values()].sort((left, right) => {
+    const leftKey = `${left.name}\u0000${left.manifestPath}`;
+    const rightKey = `${right.name}\u0000${right.manifestPath}`;
+    return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
+  });
+}
+
+async function discoverResolvedDependencyRoots(
+  root: string,
+  packageRoots?: DiscoveredPackage[],
+): Promise<Array<{ path: string; sha256: string }>> {
+  const packages = packageRoots ?? await discoverInstalledPackages(root);
+  const paths = new Set(packages.map((item) => item.packageRoot));
+  for (const binDirectory of [
+    resolve(root, "node_modules/.bin"),
+    resolve(root, "apps/web/node_modules/.bin"),
+  ]) {
+    try {
+      const info = await stat(binDirectory);
+      if (!info.isDirectory()) throw new AuthorityError(`dependency .bin root is not a directory: ${binDirectory}`);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    for (const entry of await readdir(binDirectory)) paths.add(join(binDirectory, entry));
+  }
+  const roots = [...paths].sort();
+  return Promise.all(roots.map(async (path) => ({ path, sha256: await hashReferentTree(path) })));
+}
+
+async function verifyDependencyInputInventory(
+  root: string,
+  source: Record<string, unknown>,
+  dependency: Record<string, unknown>,
+  dependencyRoots: string[],
+  dependencyMemberPaths: Set<string>,
+): Promise<void> {
+  const actualPackages = await discoverInstalledPackages(root);
+  const suppliedPackages = dependency.packageManifests as Array<Record<string, unknown>>;
+  if (suppliedPackages.length !== actualPackages.length)
+    throw new AuthorityError("installed package manifest inventory is incomplete or has extras");
+  const actualRoots = await discoverResolvedDependencyRoots(root, actualPackages);
+  const suppliedRoots = dependency.resolvedRoots as Array<Record<string, unknown>>;
+  if (stableJson(suppliedRoots) !== stableJson(actualRoots))
+    throw new AuthorityError("resolved package/.bin referent inventory differs from the exact complete membership");
+  const actualRootHashes = new Map(actualRoots.map((entry) => [entry.path, entry.sha256]));
+  for (const [index, actual] of actualPackages.entries()) {
+    const supplied = suppliedPackages[index];
+    const suppliedManifest = stringAt(supplied, "manifestPath");
+    if (!isAbsolute(suppliedManifest))
+      throw new AuthorityError("installed package manifest path must be the exact absolute observed path");
+    const resolvedManifest = await realpath(isAbsolute(suppliedManifest) ? suppliedManifest : resolve(root, suppliedManifest));
+    if (supplied.name !== actual.name || supplied.version !== actual.version || resolvedManifest !== actual.manifestPath ||
+      supplied.manifestSha256 !== actual.manifestSha256 || supplied.referentTreeSha256 !== undefined &&
+      supplied.referentTreeSha256 !== actualRootHashes.get(actual.packageRoot))
+      throw new AuthorityError(`installed package inventory differs from the exact resolved package tree: ${actual.name}`);
+    if (supplied.referentTreeSha256 === undefined)
+      throw new AuthorityError(`installed package lacks a complete referent-tree digest: ${actual.name}`);
+    const packageRel = relative(actual.packageRoot, resolvedManifest);
+    if (packageRel !== "package.json")
+      throw new AuthorityError(`installed package manifest is not at its exact package root: ${actual.name}`);
+  }
+  for (const manifest of suppliedPackages) {
+    const manifestPath = stringAt(manifest, "manifestPath");
+    const resolved = await realpath(isAbsolute(manifestPath) ? manifestPath : resolve(root, manifestPath));
+    if (!dependencyMemberPaths.has(resolved))
+      throw new AuthorityError("installed package manifest lacks its explicit source-byte pin");
+  }
+  const inventory = recordAt(source, "inputInventory", "source input inventory");
+  if (inventory.resolvedDependencyRootsSha256 !== sha256(stableJson(actualRoots)))
+    throw new AuthorityError("resolved package/.bin referent digest differs from the input inventory");
+  const dependencyRootRealPaths = dependencyRoots.map((item) => resolve(item));
+  for (const item of actualRoots) {
+    const actualPath = await realpath(item.path);
+    if (!dependencyRootRealPaths.some((base) => pathInside(base, actualPath)))
+      throw new AuthorityError(`resolved dependency root escapes the three approved confinement roots: ${item.path}`);
+  }
 }
 
 async function verifyLegacyFinancialTableDeclarations(
@@ -2589,72 +2955,8 @@ async function verifyPackageManifestPins(
       );
 }
 
-async function verifyDependencyImportClosure(
-  root: string,
-  dependency: Record<string, unknown>,
-  pinnedRealPaths: Set<string>,
-): Promise<void> {
-  const members = dependency.members as Array<Record<string, unknown>>;
-  const byReal = new Map(members.map((pin) => [String(pin.realPath), pin]));
-  const queue: string[] = [];
-  for (const pkg of dependency.packageManifests as Array<Record<string, unknown>>) {
-    queue.push(stringAt(pkg, "manifestPath"));
-    for (const entry of pkg.entrypoints as string[]) queue.push(entry);
-  }
-  const visited = new Set<string>();
-  const importPatterns = [
-    /\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"']+)["']/g,
-    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
-    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
-    /\bnew\s+URL\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*,\s*import\.meta\.url\s*\)/g,
-  ];
-  while (queue.length) {
-    const declaredPath = queue.shift()!;
-    const absolute = isAbsolute(declaredPath) ? resolve(declaredPath) : resolve(root, declaredPath);
-    const real = await realpath(absolute);
-    if (!pinnedRealPaths.has(real))
-      throw new AuthorityError(`dependency entrypoint is not byte-pinned: ${declaredPath}`);
-    if (visited.has(real)) continue;
-    visited.add(real);
-    const pin = byReal.get(real);
-    if (!pin) throw new AuthorityError(`dependency realpath lacks its exact byte pin: ${real}`);
-    if (!/\.(?:[cm]?js|json)$/.test(real)) continue;
-    if (real.endsWith(".json")) continue;
-    const contentBytes = await readFile(real);
-    if (contentBytes.byteLength !== pin.bytes || sha256(contentBytes) !== pin.sha256)
-      throw new AuthorityError(`dependency member bytes changed after pin verification: ${real}`);
-    const content = contentBytes.toString("utf8");
-    const specs = new Set<string>();
-    for (const pattern of importPatterns)
-      for (const match of content.matchAll(pattern)) specs.add(match[1]);
-    for (const match of content.matchAll(/\b(?:import|require)\s*\(([^)]*)\)/g))
-      if (!/^\s*["'][^"']+["']\s*$/.test(match[1]))
-        throw new AuthorityError(`dependency has a nonliteral runtime import that cannot be finitely pinned: ${real}`);
-    for (const match of content.matchAll(/\bnew\s+URL\s*\(([^,]+),\s*import\.meta\.url\s*\)/g))
-      if (!/^\s*["']\.{1,2}\/[^"']+["']\s*$/.test(match[1]))
-        throw new AuthorityError(`dependency has a nonliteral import.meta URL that cannot be finitely pinned: ${real}`);
-    for (const specifier of specs) {
-      if (isBuiltin(specifier)) continue;
-      let resolved: string;
-      try {
-        resolved = fileURLToPath(import.meta.resolve(specifier, pathToFileURL(real).href));
-      } catch {
-        throw new AuthorityError(`dependency import cannot be resolved to pinned bytes: ${real} -> ${specifier}`);
-      }
-      const resolvedReal = await realpath(resolved);
-      if (!pinnedRealPaths.has(resolvedReal))
-        throw new AuthorityError(`transitive dependency import is absent from the byte closure: ${real} -> ${specifier}`);
-      queue.push(resolvedReal);
-    }
-  }
-  const omitted = members
-    .map((pin) => String(pin.realPath))
-    .filter((path) => !visited.has(path));
-  if (omitted.length)
-    throw new AuthorityError(`dependency byte closure contains untraversed members (${omitted.length})`);
-}
 
-async function verifyToolPins(
+export async function verifyToolPins(
   root: string,
   source: Record<string, unknown>,
   host: Record<string, unknown>,
@@ -2669,7 +2971,8 @@ async function verifyToolPins(
     node.realPath !== expectedNode
   )
     throw new AuthorityError("absolute pinned Node tool path differs");
-  for (const pin of [node, recordAt(tools, "pnpm", "pnpm tool")]) {
+  const git = recordAt(tools, "git", "Git tool");
+  for (const pin of [node, recordAt(tools, "pnpm", "pnpm tool"), git]) {
     const resolved = await realpath(stringAt(pin, "path"));
     if (resolved !== pin.realPath)
       throw new AuthorityError("pinned tool realpath differs");
@@ -2677,6 +2980,11 @@ async function verifyToolPins(
     if (bytes.byteLength !== pin.bytes || sha256(bytes) !== pin.sha256)
       throw new AuthorityError("pinned tool bytes differ");
   }
+  const gitVersion = (await pinnedGitOutput(root, source, ["--version"]))
+    .toString("utf8")
+    .trim();
+  if (gitVersion !== git.version)
+    throw new AuthorityError("pinned Git executable version differs");
   for (const pin of tools.loaders as Array<Record<string, unknown>>)
     await verifyFilePin(root, pin, false);
   const expectedProcess = await realpath(process.execPath);
@@ -2727,7 +3035,7 @@ async function verifyRootAttestation(
     "rootAttestation",
     "Root host attestation",
   );
-  const bytes = await readPinnedPrivateBytes(root, attestation);
+  const bytes = await readPinnedPrivateBytes(root, attestation, undefined, source);
   let value: Record<string, unknown>;
   try { value = JSON.parse(bytes.toString("utf8")) as Record<string, unknown>; }
   catch { throw new AuthorityError("Root host attestation is not valid JSON"); }
@@ -2761,6 +3069,7 @@ async function readPinnedPrivateBytes(
   root: string,
   pin: Record<string, unknown>,
   expectedRunId?: string,
+  source?: Record<string, unknown>,
 ): Promise<Buffer> {
   const value = stringAt(pin, "path");
   const absolute = isAbsolute(value) ? resolve(value) : resolve(root, value);
@@ -2783,7 +3092,8 @@ async function readPinnedPrivateBytes(
     if (component.isSymbolicLink() || !component.isDirectory() || (component.mode & 0o077) !== 0)
       throw new AuthorityError("private pinned file parents must be private and symlink-free");
   }
-  const ignored = await execFileAsync("git", ["check-ignore", "-q", rel], { cwd: root, timeout: 5_000 }).then(() => true, () => false);
+  if (!source) throw new AuthorityError("private artifact ignore verification lacks the exact pinned source tools");
+  const ignored = await pinnedGitOutput(root, source, ["check-ignore", "-q", rel]).then(() => true, () => false);
   if (!ignored) throw new AuthorityError("private pinned file is not Git-ignored");
   return bytes;
 }
@@ -2797,7 +3107,7 @@ async function verifyPredecessorFiles(
   const host = recordAt(authority, "host", "grant host");
   const predecessorPin = recordAt(authority, "predecessor", "grant predecessor");
   const bundlePin = recordAt(predecessorPin, "rootDecision", "Root acceptance bundle pin");
-  const bundleBytes = await readPinnedPrivateBytes(root, bundlePin, stringAt(predecessorPin, "runId"));
+  const bundleBytes = await readPinnedPrivateBytes(root, bundlePin, stringAt(predecessorPin, "runId"), source);
   const bundle = parseJsonRecord(bundleBytes, "Root predecessor acceptance bundle");
   return validateRootAcceptanceBundle(root, authority, bundle, bundleBytes, bundlePin, source, target, host);
 }
@@ -2957,10 +3267,11 @@ async function validateRootAcceptanceBundle(
     if (compatibility.sourceChangeApproved !== true || compatibility.reviewReceipt === null)
       throw new AuthorityError("changed source lacks its independent compatibility review");
     const reviewRef = validateRef(compatibility.reviewReceipt, "source compatibility review");
-    const reviewBytes = await readAcceptanceRef(root, reviewRef);
+    const reviewBytes = await readAcceptanceRef(root, reviewRef, undefined, recordAt(authority, "source", "grant source"));
     await validateCompatibilityReview(
       root,
       parseJsonRecord(reviewBytes, "source compatibility review"),
+      recordAt(authority, "source", "grant source"),
       previousSource,
       currentSource,
       grantTarget,
@@ -3162,9 +3473,10 @@ async function readAcceptanceRef(
   root: string,
   value: unknown,
   runId?: string,
+  source?: Record<string, unknown>,
 ): Promise<Buffer> {
   const ref = validateRef(value, "acceptance evidence ref");
-  return readPinnedPrivateBytes(root, ref, runId);
+  return readPinnedPrivateBytes(root, ref, runId, source);
 }
 
 async function readArtifactIndex(
@@ -3172,9 +3484,10 @@ async function readArtifactIndex(
   binding: Record<string, unknown>,
   runId: string,
   label: string,
+  source: Record<string, unknown>,
 ): Promise<{ index: Record<string, unknown>; files: Map<string, Buffer> }> {
   const ref = validateRef(binding.index, `${label} index ref`);
-  const bytes = await readAcceptanceRef(root, ref, runId);
+  const bytes = await readAcceptanceRef(root, ref, runId, source);
   const index = parseJsonRecord(bytes, `${label} artifact index`);
   exactKeys(index, ["runId", "files"], `${label} artifact index`);
   if (index.runId !== runId || !Array.isArray(index.files))
@@ -3188,7 +3501,7 @@ async function readArtifactIndex(
     const normalized = relative(root, isAbsolute(path) ? resolve(path) : resolve(root, path)).split(sep).join("/");
     if (!normalized.startsWith(`.work/mvp-pilot-test/${runId}/`) || files.has(normalized))
       throw new AuthorityError(`${label} artifact index has an outside or duplicate path`);
-    const fileBytes = await readPinnedPrivateBytes(root, entry, runId);
+    const fileBytes = await readPinnedPrivateBytes(root, entry, runId, source);
     files.set(normalized, fileBytes);
   }
   if (files.has(indexPath)) throw new AuthorityError(`${label} artifact index must not index itself`);
@@ -3305,6 +3618,7 @@ async function validateAcceptanceEvidence(
   target: Record<string, unknown>,
   bundleBytes: Buffer,
 ): Promise<{ currentCatalogCapture: Record<string, unknown[]> }> {
+  const sourceToolsBinding = recordAt(authority, "source", "grant source");
   const grantPredecessor = recordAt(authority, "predecessor", "grant predecessor");
   const grantPins = ["receipt", "catalogIndex", "dataImages", "pidInventory", "rootDecision"] as const;
   for (const name of grantPins) {
@@ -3318,8 +3632,8 @@ async function validateAcceptanceEvidence(
   const currentCatalog = validateCatalogBinding(current.catalog, "current catalog binding");
   const priorIndexRef = validateRef(priorCatalog.index, "predecessor catalog index");
   const currentIndexRef = validateRef(currentCatalog.index, "current catalog index");
-  const priorIndex = await readArtifactIndex(root, priorCatalog, priorRun, "predecessor");
-  const currentIndex = await readArtifactIndex(root, currentCatalog, currentRun, "current capture");
+  const priorIndex = await readArtifactIndex(root, priorCatalog, priorRun, "predecessor", sourceToolsBinding);
+  const currentIndex = await readArtifactIndex(root, currentCatalog, currentRun, "current capture", sourceToolsBinding);
   const priorCatalogBytes = indexedArtifact(root, priorCatalog.finalIndependentCapture, priorIndex.files, "predecessor final independent catalog capture");
   const currentCatalogBytes = indexedArtifact(root, currentCatalog.finalIndependentCapture, currentIndex.files, "current final independent catalog capture");
   const priorCatalogCapture = validateCatalogCapture(parseJsonRecord(priorCatalogBytes, "predecessor catalog capture"), "predecessor catalog capture");
@@ -3337,7 +3651,7 @@ async function validateAcceptanceEvidence(
   const scope = String(bundle.acceptedScope);
   const terminalBytes = scope === "structural-ratified"
     ? indexedArtifact(root, prior.terminalReceipt, priorIndex.files, "predecessor bootstrap receipt")
-    : await readAcceptanceRef(root, prior.terminalReceipt, priorRun);
+    : await readAcceptanceRef(root, prior.terminalReceipt, priorRun, sourceToolsBinding);
   const terminal = parseJsonRecord(terminalBytes, "predecessor terminal receipt");
   if (scope !== "structural-ratified") {
     const terminalPath = relative(
@@ -3352,7 +3666,7 @@ async function validateAcceptanceEvidence(
   const ack = validateAcknowledgements(prior.acknowledgements, "predecessor acknowledgements", scope, target);
   const evidenceBytes = scope === "structural-ratified"
     ? indexedArtifact(root, ack.evidence, priorIndex.files, "bootstrap acknowledgement evidence")
-    : await readAcceptanceRef(root, ack.evidence, priorRun);
+    : await readAcceptanceRef(root, ack.evidence, priorRun, sourceToolsBinding);
   if (scope === "structural-ratified") {
     const receipt = terminal;
     exactKeys(receipt, ["version", "status", "purpose", "planSha256", "sourceCommit", "runId", "target", "canonicalDispatchCount", "additivePilotDispatchCount", "extensions", "noJournalOrMigrationMarkerCreated", "connectionOwnership", "closeAcknowledgements", "elapsedMs", "artifacts"], "bootstrap terminal receipt");
@@ -3423,22 +3737,22 @@ async function validateAcceptanceEvidence(
       "fresh baseline predecessor",
     );
   }
-  const priorImageBytes = await readAcceptanceRef(root, priorImageRef, priorRun);
-  const currentImageBytes = await readAcceptanceRef(root, current.completeDataImages, currentRun);
+  const priorImageBytes = await readAcceptanceRef(root, priorImageRef, priorRun, sourceToolsBinding);
+  const currentImageBytes = await readAcceptanceRef(root, current.completeDataImages, currentRun, sourceToolsBinding);
   const priorImage = validateCompleteDataImages(parseJsonRecord(priorImageBytes, "predecessor complete data image"), "predecessor complete data image", priorRun, previousSource, target, priorCatalog, priorCatalogCapture);
   const currentImage = validateCompleteDataImages(parseJsonRecord(currentImageBytes, "current complete data image"), "current complete data image", currentRun, currentSource, target, currentCatalog, currentCatalogCapture);
   validateTableDispositionsAgainstImages(authority, scope, priorImage, currentImage);
-  const priorPidBytes = await readAcceptanceRef(root, priorPidRef, priorRun);
-  const currentPidBytes = await readAcceptanceRef(root, current.idlePidInventory, currentRun);
+  const priorPidBytes = await readAcceptanceRef(root, priorPidRef, priorRun, sourceToolsBinding);
+  const currentPidBytes = await readAcceptanceRef(root, current.idlePidInventory, currentRun, sourceToolsBinding);
   const priorPid = validateIdlePidFile(parseJsonRecord(priorPidBytes, "predecessor idle PID inventory"), "predecessor idle PID inventory", priorRun, previousSource, target);
   const currentPid = validateIdlePidFile(parseJsonRecord(currentPidBytes, "current idle PID inventory"), "current idle PID inventory", currentRun, currentSource, target);
   if (stableJson(priorCatalogCapture) !== stableJson(currentCatalogCapture) || stableJson(priorImage.tables) !== stableJson(currentImage.tables))
     throw new AuthorityError("current catalog/data image differs from the Root-accepted predecessor state");
   const captureRef = validateRef(current.collectorSource, "current collector source ref");
-  await readAcceptanceRef(root, captureRef, currentRun);
+  await readAcceptanceRef(root, captureRef, currentRun, sourceToolsBinding);
   const decision = recordAt(bundle, "decision", "decision");
   for (const review of [decision.independentStructuralReview, decision.independentBehaviorReview])
-    if (review !== null) await readAcceptanceRef(root, review);
+    if (review !== null) await readAcceptanceRef(root, review, undefined, sourceToolsBinding);
   if (scope === "fresh-empty" && (priorImage.tables as unknown[]).length !== 0)
     throw new AuthorityError("fresh-empty predecessor data image contains application tables");
   if (scope === "fresh-empty") {
@@ -3489,6 +3803,7 @@ function validateTableDispositionsAgainstImages(
 async function validateCompatibilityReview(
   root: string,
   review: Record<string, unknown>,
+  sourceToolsBinding: Record<string, unknown>,
   oldSource: Record<string, unknown>,
   newSource: Record<string, unknown>,
   target: Record<string, unknown>,
@@ -3513,7 +3828,7 @@ async function validateCompatibilityReview(
   const keys = review.evidence.map((item, index) => stableJson(validateRef(item, `compatibility evidence ${index}`)));
   if (new Set(keys).size !== keys.length) throw new AuthorityError("source compatibility review evidence refs are duplicated");
   for (const [index, item] of review.evidence.entries())
-    await readAcceptanceRef(root, item);
+    await readAcceptanceRef(root, item, undefined, sourceToolsBinding);
 }
 
 function sourcePinsForAuthority(authority: Record<string, unknown>): Map<string, Record<string, unknown>> {
@@ -3615,6 +3930,7 @@ async function verifyPrivatePin(
   root: string,
   pin: Record<string, unknown>,
   expectedRunId?: string,
+  source?: Record<string, unknown>,
 ): Promise<string> {
   const value = stringAt(pin, "path");
   const absolute = isAbsolute(value) ? resolve(value) : resolve(root, value);
@@ -3652,7 +3968,8 @@ async function verifyPrivatePin(
     if (component.isSymbolicLink() || !component.isDirectory() || (component.mode & 0o077) !== 0)
       throw new AuthorityError("private artifact parent directories must be private and symlink-free");
   }
-  const ignored = await execFileAsync("git", ["check-ignore", "-q", rel], { cwd: root, timeout: 5_000 }).then(() => true, () => false);
+  if (!source) throw new AuthorityError("private artifact verification lacks the exact pinned source tools");
+  const ignored = await pinnedGitOutput(root, source, ["check-ignore", "-q", rel]).then(() => true, () => false);
   if (!ignored) throw new AuthorityError("private authority/predecessor artifact is not Git-ignored");
   return absolute;
 }
@@ -3661,6 +3978,7 @@ export async function verifyPrivateArtifactFile(
   root: string,
   path: string,
   bytes: Uint8Array,
+  source: Record<string, unknown>,
 ): Promise<string> {
   const canonicalRoot = await realpath(root);
   const absolute = isAbsolute(path) ? resolve(path) : resolve(canonicalRoot, path);
@@ -3669,7 +3987,7 @@ export async function verifyPrivateArtifactFile(
     path: absolute,
     bytes: bytes.byteLength,
     sha256: digest,
-  });
+  }, undefined, source);
   if (!Buffer.from(await readFile(verified)).equals(Buffer.from(bytes)))
     throw new AuthorityError("private artifact bytes changed during verification");
   return verified;
@@ -3679,10 +3997,11 @@ export async function readInvocationReceipt(
   root: string,
   grantPath: string,
   grantBytes: Uint8Array,
+  source: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   const receiptPath = `${resolve(grantPath)}.invocation.json`;
   const receiptBytes = await readFile(receiptPath);
-  await verifyPrivateArtifactFile(root, receiptPath, receiptBytes);
+  await verifyPrivateArtifactFile(root, receiptPath, receiptBytes, source);
   const receipt = JSON.parse(receiptBytes.toString("utf8")) as unknown;
   if (!receipt || typeof receipt !== "object" || Array.isArray(receipt))
     throw new AuthorityError("invocation receipt must be an object");
@@ -3725,211 +4044,6 @@ export function assertInvocationReceiptGrant(
     throw new AuthorityError("invocation receipt does not bind this grant's exact source and runner phase");
 }
 
-async function verifySourceImportClosure(
-  root: string,
-  included: Set<string>,
-  memberPins: Array<Record<string, unknown>>,
-  edges: Array<Record<string, unknown>>,
-  dependencyMembers: Set<string>,
-  entrypoints: string[],
-): Promise<void> {
-  const pinsByPath = new Map(memberPins.map((pin) => [normalizePinPath(pin.path), pin]));
-  const candidates = [
-    "",
-    ".ts",
-    ".tsx",
-    ".mts",
-    ".cts",
-    ".js",
-    ".mjs",
-    ".json",
-    "/index.ts",
-    "/index.tsx",
-    "/index.js",
-  ];
-  const resolveLocal = async (
-    importer: string,
-    specifier: string,
-  ): Promise<string | undefined> => {
-    let base: string | undefined;
-    if (specifier.startsWith("./") || specifier.startsWith("../"))
-      base = resolve(root, importer, "..", specifier);
-    else if (specifier.startsWith("@/"))
-      base = resolve(root, "apps/web/src", specifier.slice(2));
-    else if (specifier === "@repo/env" || specifier.startsWith("@repo/env/")) {
-      base = resolve(
-        root,
-        "packages/env/src",
-        specifier === "@repo/env"
-          ? "index"
-          : specifier.slice("@repo/env/".length),
-      );
-    } else return undefined;
-    for (const suffix of candidates) {
-      const candidate = `${base}${suffix}`;
-      let info: Stats;
-      try {
-        info = await lstat(candidate);
-      } catch {
-        // The next explicit source extension may resolve this import.
-        continue;
-      }
-      if (!info.isFile() || info.isSymbolicLink()) continue;
-      const resolved = await realpath(candidate);
-      const realRel = relative(root, resolved);
-      if (!realRel || realRel.startsWith(`..${sep}`) || isAbsolute(realRel))
-        throw new AuthorityError(
-          `resolved source import escapes repository: ${specifier}`,
-        );
-      return relative(root, candidate).split(sep).join("/");
-    }
-    return undefined;
-  };
-  const declared = new Map<string, Record<string, unknown>>();
-  for (const edge of edges) {
-    const key = `${normalizePinPath(edge.importer)}\u0000${String(edge.specifier)}`;
-    if (declared.has(key))
-      throw new AuthorityError("source import edge is duplicated");
-    declared.set(key, edge);
-  }
-  const discovered = new Set<string>();
-  const localGraph = new Map<string, Set<string>>();
-  for (const importer of included) {
-    if (!/\.(?:[cm]?tsx?|[cm]?js)$/.test(importer)) continue;
-    const importerPin = pinsByPath.get(importer);
-    const textBytes = await readFile(resolve(root, importer));
-    if (!importerPin || textBytes.byteLength !== importerPin.bytes || sha256(textBytes) !== importerPin.sha256)
-      throw new AuthorityError(`source importer bytes changed or lack a pinned import-edge identity: ${importer}`);
-    const text = textBytes.toString("utf8");
-    const specs = new Map<string, "esm" | "cjs" | "declared-dynamic">();
-    const patterns = [
-      /\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"']+)["']/g,
-      /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
-      /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
-      /\bnew\s+URL\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*,\s*import\.meta\.url\s*\)/g,
-    ];
-    for (const pattern of patterns)
-      for (const match of text.matchAll(pattern)) {
-        const kind =
-          pattern === patterns[1]
-            ? "declared-dynamic"
-            : pattern === patterns[2]
-              ? "cjs"
-              : pattern === patterns[3]
-                ? "declared-dynamic"
-                : "esm";
-        specs.set(match[1], kind);
-      }
-    for (const match of text.matchAll(/\bimport\s*\(([^)]*)\)/g)) {
-      if (!/^\s*["'][^"']+["']\s*$/.test(match[1]))
-        throw new AuthorityError(
-          `non-literal dynamic import prevents a finite closure: ${importer}`,
-        );
-    }
-    for (const match of text.matchAll(/\brequire\s*\(([^)]*)\)/g)) {
-      if (!/^\s*["'][^"']+["']\s*$/.test(match[1]))
-        throw new AuthorityError(
-          `non-literal CommonJS require prevents a finite closure: ${importer}`,
-        );
-    }
-    for (const match of text.matchAll(/\bnew\s+URL\s*\(([^,]+),\s*import\.meta\.url\s*\)/g))
-      if (!/^\s*["']\.{1,2}\/[^"']+["']\s*$/.test(match[1]))
-        throw new AuthorityError(`nonliteral import.meta URL prevents a finite closure: ${importer}`);
-    for (const [specifier, importKind] of specs) {
-      const local = await resolveLocal(importer, specifier);
-      if (
-        !local &&
-        (specifier.startsWith("./") ||
-          specifier.startsWith("../") ||
-          specifier.startsWith("@/") ||
-          specifier === "@repo/env" ||
-          specifier.startsWith("@repo/env/"))
-      )
-        throw new AuthorityError(
-          `unresolved local source import ${specifier} from ${importer}`,
-        );
-      if (local && !included.has(local))
-        throw new AuthorityError(
-          `source import closure omits ${local} imported by ${importer}`,
-        );
-      if (local) {
-        const targets = localGraph.get(importer) ?? new Set<string>();
-        targets.add(local);
-        localGraph.set(importer, targets);
-      }
-      const edgeKey = `${importer}\u0000${specifier}`;
-      const edge = declared.get(edgeKey);
-      if (!edge)
-        throw new AuthorityError(
-          `source import edge is absent from the Root manifest: ${importer} -> ${specifier}`,
-        );
-      const expectedKind =
-        local && specifier.endsWith(".json") ? "json" : importKind;
-      if (edge.kind !== expectedKind)
-        throw new AuthorityError(
-          `source import kind differs for ${importer} -> ${specifier}`,
-        );
-      if (isBuiltin(specifier)) {
-        const builtinPath = specifier.startsWith("node:")
-          ? specifier
-          : `node:${specifier}`;
-        if (edge.resolved !== builtinPath)
-          throw new AuthorityError(
-            `builtin import resolution differs: ${specifier}`,
-          );
-      } else {
-        let resolvedPath: string;
-        try {
-          resolvedPath = local
-            ? resolve(root, local)
-            : fileURLToPath(
-                import.meta.resolve(
-                  specifier,
-                  pathToFileURL(resolve(root, importer)).href,
-                ),
-              );
-        } catch {
-          throw new AuthorityError(`source import cannot be resolved to pinned bytes: ${importer} -> ${specifier}`);
-        }
-        const resolvedReal = await realpath(resolvedPath);
-        const edgeResolved = String(edge.resolved);
-        if (edgeResolved.startsWith("node:"))
-          throw new AuthorityError(
-            "file import was attested as a Node builtin",
-          );
-        const declaredPath = isAbsolute(edgeResolved)
-          ? edgeResolved
-          : resolve(root, edgeResolved);
-        if ((await realpath(declaredPath)) !== resolvedReal)
-          throw new AuthorityError(
-            `source import resolves to another byte member: ${importer} -> ${specifier}`,
-          );
-        if (!local && !dependencyMembers.has(resolvedReal))
-          throw new AuthorityError(`source import resolves outside the dependency byte closure: ${importer} -> ${specifier}`);
-      }
-      discovered.add(edgeKey);
-    }
-  }
-  if (
-    discovered.size !== declared.size ||
-    [...declared.keys()].some((key) => !discovered.has(key))
-  )
-    throw new AuthorityError(
-      "Root import edge set contains omissions or undeclared extras",
-    );
-  const reachable = new Set<string>();
-  const pending = entrypoints.map(normalizePinPath);
-  if (pending.some((entrypoint) => !included.has(entrypoint)))
-    throw new AuthorityError("source entrypoint is absent from the pinned closure");
-  while (pending.length) {
-    const current = pending.pop()!;
-    if (reachable.has(current)) continue;
-    reachable.add(current);
-    pending.push(...(localGraph.get(current) ?? []));
-  }
-  if (reachable.size !== included.size || [...included].some((member) => !reachable.has(member)))
-    throw new AuthorityError("source byte closure includes members unreachable from every declared entrypoint");
-}
 
 export function assertExactTargetIdentity(
   row: Record<string, unknown>,
@@ -4163,28 +4277,21 @@ export async function loadNativeContext(
       "native grant path resolves outside the ignored authority directory",
     );
   }
-  const ignored = await execFileAsync(
-    "git",
-    ["check-ignore", "-q", ".work/mvp-pilot-test/authority/fixture.json"],
-    { cwd: root, timeout: 5_000 },
-  ).then(
-    () => true,
-    () => false,
-  );
-  if (!ignored)
-    throw new AuthorityError(
-      "native authority directory is not ignored by Git",
-    );
   const info = await lstat(absolute);
   if (!info.isFile() || info.isSymbolicLink() || (info.mode & 0o077) !== 0)
     throw new AuthorityError("native grant must be a private regular file");
   const rawGrantBytes = await readFile(absolute);
-  const invocationReceipt = await readInvocationReceipt(root, absolute, rawGrantBytes);
-  await verifyPrivateArtifactFile(root, absolute, rawGrantBytes);
   const grant = parseGrant(
     JSON.parse(rawGrantBytes.toString("utf8")),
     Date.now(),
   );
+  const source = recordAt(grant.authority, "source", "source manifest");
+  await verifyToolPins(root, source, recordAt(grant.authority, "host", "host provenance"));
+  const ignored = await pinnedGitOutput(root, source, ["check-ignore", "-q", ".work/mvp-pilot-test/authority/fixture.json"])
+    .then(() => true, () => false);
+  if (!ignored) throw new AuthorityError("native authority directory is not ignored by pinned Git");
+  const invocationReceipt = await readInvocationReceipt(root, absolute, rawGrantBytes, source);
+  await verifyPrivateArtifactFile(root, absolute, rawGrantBytes, source);
   if (grant.purpose !== purpose)
     throw new AuthorityError(
       `native test requires ${purpose} authority`,
@@ -4200,21 +4307,9 @@ export async function loadNativeContext(
       "grant file path differs from the separately pinned authority location",
     );
   await assertRunnerExecution(grant, env);
-  const { stdout: commit } = await execFileAsync("git", ["rev-parse", "HEAD"], {
-    cwd: root,
-    timeout: 5_000,
-  });
-  const { stdout: tree } = await execFileAsync(
-    "git",
-    ["rev-parse", "HEAD^{tree}"],
-    { cwd: root, timeout: 5_000 },
-  );
-  const { stdout: status } = await execFileAsync(
-    "git",
-    ["status", "--porcelain", "--untracked-files=all"],
-    { cwd: root, timeout: 5_000 },
-  );
-  const source = recordAt(grant.authority, "source", "source manifest");
+  const commit = (await pinnedGitOutput(root, source, ["rev-parse", "HEAD"])).toString("utf8");
+  const tree = (await pinnedGitOutput(root, source, ["rev-parse", "HEAD^{tree}"])).toString("utf8");
+  const status = (await pinnedGitOutput(root, source, ["status", "--porcelain", "--untracked-files=all"])).toString("utf8");
   if (
     commit.trim() !== grant.sourceCommit ||
     tree.trim() !== source.gitTree ||
@@ -4223,11 +4318,7 @@ export async function loadNativeContext(
     throw new AuthorityError(
       "native source commit or loaded tree differs from the grant",
     );
-  await execFileAsync(
-    "git",
-    ["merge-base", "--is-ancestor", SOURCE_BASE_COMMIT, grant.sourceCommit],
-    { cwd: root, timeout: 5_000 },
-  );
+  await pinnedGitOutput(root, source, ["merge-base", "--is-ancestor", SOURCE_BASE_COMMIT, grant.sourceCommit]);
   const sourceState = await verifySourceFiles(root, grant.sourceManifest);
   const expectedScope = purpose === "mvp-pilot-native-b1" ? "structural-ratified" : "b1-ratified";
   if (sourceState.acceptedScope !== expectedScope)

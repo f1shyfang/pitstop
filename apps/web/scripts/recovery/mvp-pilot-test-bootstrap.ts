@@ -21,6 +21,7 @@ import {
   TARGET,
   verifySourceFiles,
   verifyPrivateArtifactFile,
+  verifyToolPins,
 } from "./mvp-pilot-test-authority";
 import {
   CATALOG_QUERIES,
@@ -971,8 +972,10 @@ export async function runBootstrap(options: BootstrapOptions) {
   if (!grantFileInfo.isFile() || grantFileInfo.isSymbolicLink() || (grantFileInfo.mode & 0o077) !== 0)
     throw new BootstrapHoldError("Root grant file must be a mode-0600 regular file");
   const grantBytes = await readFile(grantPath);
-  const invocationReceipt = await readInvocationReceipt(options.root, grantPath, grantBytes);
-  await verifyPrivateArtifactFile(options.root, grantPath, grantBytes);
+  const sourceToolsBinding = grant.authority.source as Record<string, unknown>;
+  await verifyToolPins(options.root, sourceToolsBinding, grant.authority.host as Record<string, unknown>);
+  const invocationReceipt = await readInvocationReceipt(options.root, grantPath, grantBytes, sourceToolsBinding);
+  await verifyPrivateArtifactFile(options.root, grantPath, grantBytes, sourceToolsBinding);
   const persistedGrant = JSON.parse(grantBytes.toString("utf8")) as unknown;
   if (stableJson(persistedGrant) !== stableJson(grant.authority))
     throw new BootstrapHoldError("caller grant input does not match the immutable Root grant file");

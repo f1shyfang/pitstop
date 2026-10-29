@@ -5,6 +5,9 @@ const webRoot = resolve(import.meta.dirname, "../..");
 
 export default defineConfig({
   root: webRoot,
+  // Keep Vitest/Vite transform and result caches inside the private ignored
+  // pilot run tree, where the source inventory explicitly accounts for them.
+  cacheDir: resolve(webRoot, "../.work/mvp-pilot-test/vite-cache"),
   resolve: {
     alias: {
       "@": resolve(webRoot, "src"),
