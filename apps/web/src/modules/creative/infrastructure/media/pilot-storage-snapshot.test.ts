@@ -195,7 +195,7 @@ afterEach(async () => {
 });
 
 describe("Creative storage opening capacity snapshot", () => {
-  it("counts retained archived bytes, reports unknown deletion as unavailable, and deduplicates a generated job with its media", async () => {
+  it("keeps legacy generated media and job reservation provenance unresolved while retaining measured bytes once", async () => {
     const { client, orm } = await database();
     await seedOwner(client);
     await client.query(

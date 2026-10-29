@@ -277,13 +277,6 @@ function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
     /^\d+$/.test(row.byte_size) &&
     row.upload_state === "complete";
   const bytes = measured ? BigInt(row.byte_size ?? "0") : ZERO_BYTES;
-  const jobBindingMatches =
-    row.source_job_id === null ||
-    (row.source_job_output_state === "committed" &&
-      row.source_job_output_reservation_id === row.reservation_id &&
-      row.source_job_output_bytes === row.byte_size &&
-      row.source_job_output_media_count === "1" &&
-      row.source_job_matching_media_count === "1");
   const retainedStatus = ["ready", "archived", "rejected"].includes(row.status);
 
   if (
@@ -291,7 +284,7 @@ function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
     bytes > ZERO_BYTES &&
     retainedStatus &&
     row.delete_effect_id === null &&
-    jobBindingMatches
+    row.source_job_id === null
   )
     return observation({
       sourceKind: "creative_media",
@@ -305,15 +298,9 @@ function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
       knownHeldLowerBound: "0",
     });
 
-  const originalReservationStillHeld =
-    row.source_job_id === null &&
-    row.reservation_id !== null &&
-    row.delete_effect_id === null &&
-    ["reserved", "commit_pending", "release_pending"].includes(
-      row.quota_state,
-    ) &&
-    /^\d+$/.test(row.declared_bytes) &&
-    BigInt(row.declared_bytes) > ZERO_BYTES;
+  // A persisted legacy quota state is not an authoritative billing hold.
+  // Preserve measured bytes below as a lower bound, but do not count the
+  // original reservation without independently proven billing evidence.
   return observation({
     sourceKind: "creative_media",
     sourceId: row.id,
@@ -322,10 +309,14 @@ function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
     resourceId: row.id,
     classification: "unresolved",
     quantity: null,
-    knownUsedLowerBound: "0",
-    knownHeldLowerBound: originalReservationStillHeld
-      ? row.declared_bytes
-      : "0",
+    knownUsedLowerBound:
+      measured &&
+      bytes > ZERO_BYTES &&
+      retainedStatus &&
+      row.delete_effect_id === null
+        ? bytes.toString()
+        : "0",
+    knownHeldLowerBound: "0",
   });
 }
 
@@ -378,32 +369,9 @@ function effectObservation(row: EffectRow): PilotOpeningSourceObservation {
 }
 
 function jobObservation(row: JobRow): PilotOpeningSourceObservation {
-  const outputBytes = row.output_quota_bytes;
-  const exactMaterialization =
-    row.output_quota_state === "committed" &&
-    row.output_quota_reservation_id !== null &&
-    outputBytes !== null &&
-    /^\d+$/.test(outputBytes) &&
-    BigInt(outputBytes) > ZERO_BYTES &&
-    row.output_media_count === "1" &&
-    row.matching_media_count === "1" &&
-    row.output_media_id !== null;
-  if (exactMaterialization)
-    return observation({
-      sourceKind: "creative_job",
-      sourceId: row.id,
-      sourceRowJson: row.source_row_json,
-      sourceVersion: String(row.version),
-      resourceId: row.output_media_id,
-      classification: "released",
-      quantity: outputBytes,
-      knownUsedLowerBound: "0",
-      knownHeldLowerBound: "0",
-    });
-
-  // A quota hold without a proven media UUID is not additive opening capacity.
-  // The job may be duplicated by an output row that is not yet visible here.
-  const knownHeld = "0";
+  // Job reservation/materialization metadata is legacy provenance, not proof
+  // of a current hold or historical release. Media rows carry independently
+  // measured physical bytes and are counted once in their own source stage.
   return observation({
     sourceKind: "creative_job",
     sourceId: row.id,
@@ -413,7 +381,7 @@ function jobObservation(row: JobRow): PilotOpeningSourceObservation {
     classification: "unresolved",
     quantity: null,
     knownUsedLowerBound: "0",
-    knownHeldLowerBound: knownHeld,
+    knownHeldLowerBound: "0",
   });
 }
 

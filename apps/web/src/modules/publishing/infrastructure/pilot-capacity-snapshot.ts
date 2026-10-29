@@ -210,46 +210,9 @@ function accountObservation(row: AccountRow): PilotOpeningSourceObservation {
 }
 
 function flowObservation(row: FlowRow): PilotOpeningSourceObservation {
-  const attachedAccountIsActive =
-    row.account_id === row.reservation_key &&
-    row.account_provider === row.provider &&
-    row.account_credential_id !== null &&
-    row.account_credential_vault_id === row.account_credential_id &&
-    row.account_credential_provider === row.provider &&
-    row.account_credential_purpose === "publishing" &&
-    row.account_credential_subject_ref === row.reservation_key &&
-    (row.account_status === "connected" ||
-      row.account_status === "reconnect_required");
-  const activeFlow = [
-    "pending",
-    "exchanging",
-    "exchange_unknown",
-    "selecting",
-    "attention",
-  ].includes(row.status);
-
-  if (row.status === "complete" && attachedAccountIsActive)
-    return observation({
-      sourceKind: "publishing_oauth_flow",
-      sourceId: row.id,
-      sourceRowJson: row.source_row_json,
-      resourceId: row.reservation_key,
-      classification: "released",
-      quantity: "1",
-      knownUsedLowerBound: "0",
-      knownHeldLowerBound: "0",
-    });
-  if (activeFlow && row.account_id === null)
-    return observation({
-      sourceKind: "publishing_oauth_flow",
-      sourceId: row.id,
-      sourceRowJson: row.source_row_json,
-      resourceId: row.reservation_key,
-      classification: "held",
-      quantity: "1",
-      knownUsedLowerBound: "0",
-      knownHeldLowerBound: "1",
-    });
+  // Flow status and reservation_key alone do not prove either a historical
+  // reservation release or a currently held billing allocation. An attached
+  // account is independently measured by the account source stage.
   return observation({
     sourceKind: "publishing_oauth_flow",
     sourceId: row.id,

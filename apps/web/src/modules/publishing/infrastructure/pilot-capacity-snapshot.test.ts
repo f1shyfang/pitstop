@@ -144,7 +144,7 @@ afterEach(async () => {
 });
 
 describe("Publishing opening capacity snapshot", () => {
-  it("scans more than one page, deduplicates a completed flow with its account, and retains the pending hold", async () => {
+  it("scans more than one page and leaves completed and pending OAuth reservation evidence unresolved", async () => {
     const { client, orm } = await database();
     await seedOwner(client);
     await client.query(
@@ -156,26 +156,24 @@ describe("Publishing opening capacity snapshot", () => {
        VALUES($1,$2,'tiktok','publishing',$3,'test-key',decode(repeat('a',58),'hex'))`,
       [accountCredentialId, workspaceId, accountId],
     );
-    for (let index = 1; index <= 201; index += 1) {
-      const id = `10000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
-      await client.query(
-        "INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status,credential_id) VALUES($1,$2,'tiktok',$3,'Studio','connected',$4)",
-        [
-          id,
-          workspaceId,
-          `subject-${index}`,
-          index === 1 ? accountCredentialId : null,
-        ],
-      );
-      await client.query(
-        "INSERT INTO billing_resource_allocations(domain,resource_id,workspace_id,meter,state,units) VALUES('publishing',$1,$2,'social_connections','live',1)",
-        [id, workspaceId],
-      );
-    }
+    await client.query(
+      `INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status,credential_id)
+       SELECT ('10000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,$1,'tiktok','subject-' || n,'Studio','connected',
+         CASE WHEN n=1 THEN $2::uuid ELSE NULL END
+       FROM generate_series(1,201) n`,
+      [workspaceId, accountCredentialId],
+    );
+    await client.query(
+      `INSERT INTO billing_resource_allocations(domain,resource_id,workspace_id,meter,state,units)
+       SELECT 'publishing',id,workspace_id,'social_connections','live',1 FROM publishing_accounts WHERE workspace_id=$1`,
+      [workspaceId],
+    );
     await client.query(
       "INSERT INTO publishing_connections_oauth(id,workspace_id,actor_user_id,provider,state_hash,status,reservation_key,expires_at) VALUES($1,$2,$3,'tiktok',$4,'complete',$5,now()+interval '1 hour')",
       [completedFlowId, workspaceId, actorId, randomUUID(), accountId],
     );
+    // This seeded private billing allocation is intentionally not queried by
+    // the collector; OAuth reservation_key/status alone cannot prove a hold.
     await client.query(
       "INSERT INTO billing_resource_allocations(domain,resource_id,workspace_id,meter,state,units) VALUES('publishing',$1,$2,'social_connections','pending',1)",
       [pendingConnectionId, workspaceId],
@@ -205,7 +203,7 @@ describe("Publishing opening capacity snapshot", () => {
       used: null,
       held: null,
       knownUsedLowerBound: "201",
-      knownHeldLowerBound: "1",
+      knownHeldLowerBound: "0",
       reason: "reconciliation_required",
     });
     const persisted = await client.query<{
@@ -239,7 +237,7 @@ describe("Publishing opening capacity snapshot", () => {
       classification: "unresolved",
       quantity: null,
       known_used_lower_bound: "0",
-      known_held_lower_bound: "1",
+      known_held_lower_bound: "0",
     });
     const pendingFlowRow = await client.query<{ source_row_json: string }>(
       "SELECT to_jsonb(f)::text AS source_row_json FROM publishing_connections_oauth f WHERE f.id=$1",
