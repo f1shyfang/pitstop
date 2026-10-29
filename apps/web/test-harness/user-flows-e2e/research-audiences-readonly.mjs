@@ -25,6 +25,7 @@ const requestFailures = [];
 const pageErrors = [];
 const blockedRequests = [];
 const requestMeta = new Map();
+const observerPromises = [];
 let browser;
 let context;
 let page;
@@ -34,6 +35,8 @@ let workDeadline;
 let controllerDeadline;
 let epoch = 0;
 let requestIndex = 0;
+let phase = "preflight";
+let monotonicStart;
 let bootstrapAttempts = 0;
 let bootstrapStatuses = [];
 
@@ -136,6 +139,7 @@ async function api(route) {
   if (!url.pathname.startsWith("/api/")) fail("ORIGIN", "Only local API reads are permitted by the native probe.");
   const correlation = `native-${++requestIndex}`;
   const requestEpoch = epoch;
+  const startedMs = performance.now() - monotonicStart;
   const response = await context.request.get(url.toString(), {
     headers: { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin", Accept: "application/json" },
     timeout: timeout(),
@@ -145,13 +149,67 @@ async function api(route) {
   const status = response.status();
   let envelope = null;
   try { envelope = await response.json(); } catch { /* retain status evidence */ }
-  apiResponses.push({ correlation, epoch: requestEpoch, method: "GET", path: url.pathname, status });
+  apiResponses.push({ source: "native", correlation, epoch: requestEpoch, phase, requestSequence: requestIndex, startedMs, query: url.search, method: "GET", path: url.pathname, status, finished: null });
   return { status, data: envelope?.data, code: envelope?.error?.code };
 }
 
 function assertSnapshot(data, label) {
   check(data?.setVersion === grant.expectedSetVersion, "SNAPSHOT_MISMATCH", `${label} returned an unexpected set version.`);
   assert.deepEqual(snapshotView(data), snapshotView(grant.snapshot), `${label} differs from the Root-pinned complete set.`);
+}
+
+function cancellationPairs() {
+  const routes = new Map([
+    [0, ["radar", "competitors", "capabilities"]],
+    [1, ["audiences"]],
+    [3, ["audiences", "radar", "competitors", "capabilities"]],
+    [5, ["audiences"]],
+  ]);
+  const allowed = new Set();
+  for (const [requestEpoch, names] of routes) {
+    for (const name of names) allowed.add(`${requestEpoch}\0/api/intelligence/workspaces/${WORKSPACE_ID}/${name}\0`);
+  }
+  const seen = new Set();
+  const usedResponses = new Set();
+  const pairs = [];
+  const unmatched = [];
+  for (const failure of requestFailures) {
+    const key = `${failure.epoch}\0${failure.path}\0${failure.query}`;
+    if (failure.source !== "browser" || failure.method !== "GET" || failure.query !== "" || failure.error !== "net::ERR_ABORTED" || !allowed.has(key) || seen.has(key)) {
+      unmatched.push({ failure, reason: seen.has(key) ? "duplicate eligible cancellation" : "ineligible request failure" });
+      continue;
+    }
+    seen.add(key);
+    const candidates = apiResponses.filter((response) =>
+      response.source === "browser" &&
+      response.method === "GET" &&
+      response.epoch === failure.epoch &&
+      response.path === failure.path &&
+      response.query === failure.query &&
+      response.requestSequence > failure.requestSequence &&
+      response.status === 200 &&
+      response.finished === null,
+    );
+    if (candidates.length !== 1 || usedResponses.has(candidates[0]?.correlation)) {
+      unmatched.push({ failure, reason: candidates.length === 0 ? "no successful later browser read" : "replacement read is ambiguous or reused", candidateCorrelations: candidates.map((item) => item.correlation) });
+      continue;
+    }
+    const replacement = candidates[0];
+    usedResponses.add(replacement.correlation);
+    pairs.push({ failureCorrelation: failure.correlation, replacementCorrelation: replacement.correlation, epoch: failure.epoch, phase: failure.phase, replacementPhase: replacement.phase, path: failure.path, query: failure.query, failureSequence: failure.requestSequence, replacementSequence: replacement.requestSequence, failureStartedMs: failure.startedMs, failureAtMs: failure.failedAtMs, replacementStartedMs: replacement.startedMs, failureError: failure.error, responseStatus: replacement.status, responseFinished: replacement.finished, responseFinishedMs: replacement.finishedMs });
+  }
+  return { pairs, unmatched };
+}
+
+async function drainResponseObservers() {
+  const remaining = Math.max(1, Math.floor(controllerDeadline - performance.now()));
+  let timer;
+  const drained = await Promise.race([
+    Promise.allSettled(observerPromises).then(() => true),
+    new Promise((resolve) => { timer = setTimeout(() => resolve(false), remaining); }),
+  ]);
+  clearTimeout(timer);
+  return drained;
 }
 
 async function browserAudienceSnapshot(endpoint, label) {
@@ -179,6 +237,7 @@ async function assertDrawerValues(dialog, label) {
 
 async function inspectDrawer(endpoint, label, open) {
   epoch++;
+  phase = label;
   const audienceRead = browserAudienceSnapshot(endpoint, label)
     .then((data) => ({ data }), (error) => ({ error }));
   await open();
@@ -193,19 +252,31 @@ async function inspectDrawer(endpoint, label, open) {
 async function installDiagnostics(endpoint) {
   page.on("request", (request) => {
     const correlation = `r${++requestIndex}`;
-    requestMeta.set(request, { correlation, epoch, method: request.method(), path: new URL(request.url()).pathname });
+    const url = new URL(request.url());
+    requestMeta.set(request, { source: "browser", correlation, requestSequence: requestIndex, epoch, phase, startedMs: performance.now() - monotonicStart, method: request.method(), path: url.pathname, query: url.search });
   });
   page.on("requestfailed", (request) => {
-    const meta = requestMeta.get(request) ?? { correlation: "unknown", epoch, method: request.method(), path: new URL(request.url()).pathname };
-    requestFailures.push({ ...meta, error: safeText(request.failure()?.errorText) });
+    const url = new URL(request.url());
+    const meta = requestMeta.get(request) ?? { source: "browser", correlation: "unknown", requestSequence: null, epoch, phase, startedMs: null, method: request.method(), path: url.pathname, query: url.search };
+    const error = safeText(request.failure()?.errorText);
+    requestFailures.push({ ...meta, status: null, error, finished: error, failedAtMs: performance.now() - monotonicStart, failurePhase: phase, failureEpoch: epoch });
   });
   page.on("pageerror", (error) => pageErrors.push({ epoch, message: safeText(error?.message ?? "page error") }));
   page.on("response", (response) => {
     const url = new URL(response.url());
     const request = response.request();
-    const meta = requestMeta.get(request) ?? { correlation: "unknown", epoch, method: request.method(), path: url.pathname };
+    const meta = requestMeta.get(request) ?? { source: "browser", correlation: "unknown", requestSequence: null, epoch, phase, startedMs: null, method: request.method(), path: url.pathname, query: url.search };
     if (url.pathname.startsWith("/api/")) {
-      apiResponses.push({ ...meta, status: response.status() });
+      const record = { ...meta, status: response.status(), finished: "pending", finishedMs: null };
+      apiResponses.push(record);
+      const observer = response.finished().then((error) => {
+        record.finished = error === null ? null : safeText(error);
+        record.finishedMs = performance.now() - monotonicStart;
+      }, (error) => {
+        record.finished = safeText(error);
+        record.finishedMs = performance.now() - monotonicStart;
+      });
+      observerPromises.push(observer);
       if (url.pathname === "/api/identity/bootstrap" && request.method() === "POST") bootstrapStatuses.push(response.status());
     }
   });
@@ -232,7 +303,7 @@ async function installDiagnostics(endpoint) {
 
 async function run() {
   startedAt = Date.now();
-  const monotonicStart = performance.now();
+  monotonicStart = performance.now();
   workDeadline = monotonicStart + WORK_MS;
   controllerDeadline = monotonicStart + CONTROLLER_MS;
   validateGrant();
@@ -258,12 +329,15 @@ async function run() {
 
   page = await context.newPage();
   await installDiagnostics(endpoint);
+  phase = "radar-initial";
   await page.goto(`${ORIGIN}/radar`, { waitUntil: "domcontentloaded", timeout: timeout() });
   await page.getByRole("button", { name: "Research audiences" }).waitFor({ state: "visible", timeout: timeout() });
   let dialog = await inspectDrawer(endpoint, "Initial drawer read", () => page.getByRole("button", { name: "Research audiences" }).click({ timeout: timeout() }));
   await dialog.getByRole("button", { name: "Close" }).click({ timeout: timeout() });
   epoch++;
+  phase = "between-initial-and-reopen";
   dialog = await inspectDrawer(endpoint, "Reopened drawer read", () => page.getByRole("button", { name: "Research audiences" }).click({ timeout: timeout() }));
+  phase = "radar-reload";
   await page.reload({ waitUntil: "domcontentloaded", timeout: timeout() });
   await page.getByRole("button", { name: "Research audiences" }).waitFor({ state: "visible", timeout: timeout() });
   epoch++;
@@ -273,7 +347,6 @@ async function run() {
   assertSnapshot(final.data, "Final direct audience read");
   check(bootstrapAttempts <= 2 && bootstrapStatuses.length === bootstrapAttempts && bootstrapStatuses.every((status) => status === 200), "IDENTITY_BOOTSTRAP", "Identity bootstrap count/status exceeded the approved read-only boundary.");
   check(blockedRequests.length === 0, "BLOCKED_REQUEST", "The browser attempted a blocked request.");
-  check(requestFailures.length === 0, "REQUEST_FAILURE", "The browser had one or more failed requests, including intentional aborts.");
   check(pageErrors.length === 0, "PAGE_ERROR", "The browser raised a page error.");
   check(apiResponses.every((response) => response.status >= 200 && response.status < 300), "API_STATUS", "The browser received a non-2xx API response.");
   return { status: "pass", elapsedMs: Date.now() - startedAt, apiResponses, requestFailures, pageErrors, blockedRequests, bootstrapAttempts };
@@ -314,8 +387,10 @@ if (process.argv.includes("--check")) {
     failure = { code: error?.code ?? "FIXTURE_FAILURE", message: String(error?.message ?? "Read-only recovery probe failed.").replace(/https?:\/\/[^\s"'<>]+/gi, "[url]").replace(/\b(cookie|token|secret|authorization|password)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]").replace(/[\r\n\t\x00-\x1f\x7f]/g, " ").slice(0, 200) };
   }
   const cleanup = await close();
-  const diagnosticFailure = requestFailures.length > 0 || pageErrors.length > 0 || blockedRequests.length > 0 || apiResponses.some((response) => response.status < 200 || response.status >= 300);
-  result = { ...(result ?? {}), schema: "slowlane-research-audiences-readonly-result/v1", runId, fixtureCommit: grant?.fixtureCommit ?? null, fixtureSha256: grant?.fixtureSha256 ?? null, applicationHarnessCommit: grant?.applicationHarnessCommit ?? null, productionCommit: grant?.productionCommit ?? null, snapshotSha256: grant?.expectedSnapshotSha256 ?? null, expectedSetVersion: grant?.expectedSetVersion ?? null, expectedNewAudienceId: grant?.expectedNewAudienceId ?? null, timing: { workBudgetMs: WORK_MS, cleanupBudgetMs: CLEANUP_MS, controllerBudgetMs: CONTROLLER_MS }, apiResponses, requestFailures, pageErrors, blockedRequests, failure, cleanup, status: failure || diagnosticFailure || Object.values(cleanup).some((item) => !item.acknowledged) ? "failed" : "pass" };
+  const observersDrained = await drainResponseObservers();
+  const cancellationClassification = cancellationPairs();
+  const diagnosticFailure = cancellationClassification.unmatched.length > 0 || !observersDrained || pageErrors.length > 0 || blockedRequests.length > 0 || apiResponses.some((response) => response.status < 200 || response.status >= 300 || response.finished !== null);
+  result = { ...(result ?? {}), schema: "slowlane-research-audiences-readonly-result/v1", runId, fixtureCommit: grant?.fixtureCommit ?? null, fixtureSha256: grant?.fixtureSha256 ?? null, applicationHarnessCommit: grant?.applicationHarnessCommit ?? null, productionCommit: grant?.productionCommit ?? null, snapshotSha256: grant?.expectedSnapshotSha256 ?? null, expectedSetVersion: grant?.expectedSetVersion ?? null, expectedNewAudienceId: grant?.expectedNewAudienceId ?? null, timing: { workBudgetMs: WORK_MS, cleanupBudgetMs: CLEANUP_MS, controllerBudgetMs: CONTROLLER_MS }, observersDrained, apiResponses, requestFailures, cancelledReadPairs: cancellationClassification.pairs, unmatchedRequestFailures: cancellationClassification.unmatched, pageErrors, blockedRequests, bootstrapAttempts, bootstrapStatuses, failure, cleanup, status: failure || diagnosticFailure || Object.values(cleanup).some((item) => !item.acknowledged) ? "failed" : "pass" };
   try { writeResult(result); } catch { result.status = "failed"; }
   process.stdout.write(`${JSON.stringify({ status: result.status, failure: result.failure?.code ?? null, requests: result.apiResponses.length, failedRequests: result.requestFailures.length })}\n`);
   if (result.status !== "pass") process.exitCode = 1;
