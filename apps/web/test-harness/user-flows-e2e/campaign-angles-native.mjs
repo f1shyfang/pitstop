@@ -698,6 +698,15 @@ async function runAcceptance() {
   const replayPatchProof = await campaignPatchProof(grant.workspaceId, grant.actorId, replayCampaignId, replayPatchKey, replayPatchBody);
   recordCase("bound campaign patch has canonical receipt hash and one same-transaction audit", "pass", { campaignId: replayCampaignId, version: replayCampaignSaved.version, requestDigest: replayPatchProof.digest, auditId: replayPatchProof.audit.id, receiptId: replayPatchProof.receipt.id });
   const renamedReplayAudience = await renameAudience(grant.workspaceId, replayAudience, `Renamed angle audience ${suffix}`);
+  const renamedFreshBody = { ...replayPatchBody, expectedVersion: replayCampaignSaved.version };
+  delete renamedFreshBody.angleIds;
+  const renamedFreshKey = randomUUID();
+  const renamedFreshSave = await request("PATCH", replayCampaignPath, { workspaceId: grant.workspaceId, key: renamedFreshKey, body: renamedFreshBody });
+  expectResponse("fresh same-audience omitted-angle save after rename", renamedFreshSave, 200);
+  const renamedFreshDetail = await readApi(replayCampaignPath, grant.workspaceId);
+  check(renamedFreshDetail.audienceSnapshot?.label === replayAudience.label && renamedFreshDetail.audienceSnapshot?.version === replayAudience.version && renamedFreshDetail.angleIds.length === 1 && renamedFreshDetail.angleIds[0] === archivedReplayCreate.data.id, "CAMPAIGN_RENAME_SNAPSHOT", "Fresh same-audience save after rename replaced the original audience snapshot or angle join.");
+  const renamedFreshProof = await campaignPatchProof(grant.workspaceId, grant.actorId, replayCampaignId, renamedFreshKey, renamedFreshBody);
+  recordCase("fresh same-audience omitted-angle save after rename preserves original snapshot and joins", "pass", { campaignId: replayCampaignId, version: renamedFreshDetail.version, requestDigest: renamedFreshProof.digest });
   const beforeRenameReplay = await primaryFamilies(grant.workspaceId);
   const afterRenameReplay = await createManualAngle(grant.workspaceId, replayAudience.id, archivedReplayName, "Original immutable angle receipt.", archivedReplayKey);
   expectResponse("angle idempotency replay after audience rename", afterRenameReplay, 200);
@@ -719,7 +728,7 @@ async function runAcceptance() {
   expectResponse("campaign patch request-only replay after audience archive", patchAfterArchive, 200);
   assert.deepEqual(patchAfterArchive.data, replayPatchResponse.data, "Campaign patch replay after audience archive changed the original response.");
   compareFamilies("campaign patch replay after archive leaves full families unchanged", beforePatchArchiveReplay, await primaryFamilies(grant.workspaceId));
-  const freshKeyAfterArchive = await request("PATCH", replayCampaignPath, { workspaceId: grant.workspaceId, key: randomUUID(), body: { ...replayPatchBody, expectedVersion: replayCampaignSaved.version } });
+  const freshKeyAfterArchive = await request("PATCH", replayCampaignPath, { workspaceId: grant.workspaceId, key: randomUUID(), body: { ...replayPatchBody, expectedVersion: renamedFreshDetail.version } });
   expectResponse("fresh campaign patch key cannot resolve archived audience", freshKeyAfterArchive, 404, "NOT_FOUND");
   compareFamilies("fresh-key archived audience denial leaves full families unchanged", beforePatchArchiveReplay, await primaryFamilies(grant.workspaceId));
   const archivedReplayProof = await angleProof(grant.workspaceId, grant.actorId, archivedReplayCreate.data.id, archivedReplayKey);
@@ -752,6 +761,10 @@ async function runAcceptance() {
   const initial = await readApi(campaignPath, grant.workspaceId);
   const objectiveBefore = await readApi("/api/planning/objective", grant.workspaceId);
   const patch = (current, ids, step) => ({ expectedVersion: current.version, audienceId: audienceA.id, objectiveText: current.objectiveText ?? objectiveBefore?.text ?? null, angleIds: ids, accountRefs: [], channel: current.channel, format: current.format, pace: current.pace, spokenCaptions: current.spokenCaptions, currentStep: step });
+  const beforeOutsiderPatch = await primaryFamilies(grant.workspaceId);
+  const outsiderPatch = await request("PATCH", campaignPath, { workspaceId: grant.workspaceId, subject: "outsider", key: randomUUID(), body: patch(initial, [], 1) });
+  expectResponse("outsider campaign PATCH mutation denied", outsiderPatch, 404, "NOT_FOUND");
+  compareFamilies("outsider campaign PATCH denial leaves complete planning families unchanged", beforeOutsiderPatch, await primaryFamilies(grant.workspaceId));
   const partialKey = randomUUID();
   const partialBody = patch(initial, angleIds.slice(0, 4), 1);
   const savePartial = await request("PATCH", campaignPath, { workspaceId: grant.workspaceId, key: partialKey, body: partialBody });
@@ -776,7 +789,9 @@ async function runAcceptance() {
     [...angleIds.slice(0, 4), createdAngles[6].id],
     [...angleIds.slice(0, 4), createdAngles[25].id],
     [angleIds[0], angleIds[0], ...angleIds.slice(1, 4)],
+    [angleIds[0], angleIds[0].toUpperCase(), angleIds[1], angleIds[2], angleIds[3]],
     [...angleIds.slice(0, 4), crossAudience.data.id],
+    [...angleIds.slice(0, 4), foreignAngle.data.id],
   ]) {
     const before = await primaryFamilies(grant.workspaceId);
     const rejected = await request("PATCH", campaignPath, { workspaceId: grant.workspaceId, key: randomUUID(), body: patch(savePartial.data, invalidIds, 2) });
