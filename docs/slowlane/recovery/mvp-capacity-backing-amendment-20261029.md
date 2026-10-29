@@ -52,7 +52,7 @@ A release subtracts only that allocation's proven remaining contribution to the 
 | `effect_operation_id` | actual existing effect operation UUID or NULL |
 | `effect_audit_id` | actual existing effect audit UUID or NULL |
 | `request_binding_id` | actual permanent request-binding UUID or NULL |
-| `domain_receipt_id` | actual local domain receipt UUID or NULL |
+| `domain_receipt_id` | canonical actual Intelligence composite receipt locator from section 2a, or NULL; **not a UUID** |
 | `domain_operation_id` | actual local domain operation UUID or NULL |
 | `domain_audit_id` | actual domain audit UUID or NULL |
 | `resource_version` | actual domain version as a positive bounded canonical decimal string, or NULL if that source has no actual numeric version |
@@ -65,11 +65,36 @@ All UUID strings are lowercase standard hyphenated UUIDs. Counters use `0` or no
 
 This discriminant does not attest legacy Billing resource allocations, media quota reservations, deletion records or terminal-audit backing that cannot be represented and independently verified by this finite schema. When an actual source depends on such unsupported legacy backing, retain its actual source/resource identity and emit `unresolved` with `unavailable` backing and the existing reason `reconciliation_required` (or a more specific existing reason supported by the facts). Do not relabel it `precutover_inventory` or `pilot_allocation`, invent pilot rows, omit the observation, or claim verified totals. Only separately proven current used/held components may be retained; otherwise both are zero. A genuinely independent pre-cutover domain inventory row may still use `precutover_inventory` without a financial-authority claim. Mapping the unsupported legacy records requires a separate reviewed amendment. This bounded source package leaves the whole-MVP legacy inventory/acceptance gate **OPEN**; it does not defer or satisfy that gate by declaring unavailable data complete.
 
-`opening_allocation` requires actual allocation/generation and prior opening header/entry/audit, NULL reservation fields, and the actual generation state/quantity. `pilot_allocation` requires actual allocation/generation/reservation/operation/line-version, NULL opening fields, and the actual generation state/quantity. Existing current effect fields are all present together or all NULL; a present effect requires its actual matching request binding. Domain receipt/operation/audit fields are all present together when that binding has an actual domain receipt. These facts must refer to the same tenant, grant, resource, generation, backing and operation. A founding opening generation legitimately has no historical domain-create effect. Its actual opening audit proves an opening-capture operation only.
+`opening_allocation` requires actual allocation/generation and prior opening header/entry/audit, NULL reservation fields, and the actual generation state/quantity. `pilot_allocation` requires actual allocation/generation/reservation/operation/line-version, NULL opening fields, and the actual generation state/quantity. Existing current effect fields are all present together or all NULL; a present effect requires its actual matching request binding. Domain receipt, operation and audit fields are independently nullable according to the actual schema: an Intelligence receipt locator does not imply a receipt operation UUID or audit UUID, because its actual row has neither column. `domain_operation_id` stays NULL for this receipt; a separate actual domain audit may be included only with independently verified linkage, never by copying the receipt/resource ID or selecting the newest audit. These facts must refer to the same tenant, grant, resource, generation, backing and operation wherever present. A founding opening generation legitimately has no historical domain-create effect. Its actual opening audit proves an opening-capture operation only.
 
 `unavailable` requires an existing closed reason. It may retain only independently confirmed facts; every unknown field is NULL. It never claims a verified backing merely because some IDs are present. The separately persisted entry components still require positive-state proof and deduplication. Null fields cannot be treated as wildcard matches during verification.
 
 B1 independently reloads actual private Billing and Identity facts, and validates exact audit workspace, actor, action, target and required metadata with null-safe equality. Source-owned read adapters load their own actual row/receipt facts. Neither supplied provenance nor a matching digest authorizes itself. For persisted backing kinds, SQL independently reloads the existing referenced backing/audit rows and validates the field equality required above. The original current opening header/audit is **not** included as its own backing proof: including it would create a circular inventory/audit dependency. A prior opening audit or existing domain/effect audit is included only where it actually backs the observed allocation.
+
+### 2a. Actual Intelligence composite receipt identity
+
+Actual source inspection: `modules/intelligence/infrastructure/schema.ts` defines `intelligence_mutation_receipts` with primary key `(workspace_id,actor_id,operation,key)`, nullable `input_digest`, state, result, expires_at and created_at. It has **no id, operation UUID, audit ID or receipt-version column**. Existing `presentation/handlers.ts` writes receipt operations `competitor.create` and `competitor.archive`; these are distinct from Billing domain operations `intelligence.competitor.create` and `intelligence.competitor.archive`. Map those two pairs exactly and reject another operation on the first binding. Registered audit actions are respectively `intelligence.competitor.created` and `intelligence.competitor.archived` (domain calls use the registered unprefixed suffix). Do not add domain SQL/schema or synthesize a receipt UUID.
+
+Freeze the descriptive reference type and canonical locator helpers in the existing allocated ports/helper regions:
+
+```ts
+type PilotIntelligenceReceiptReference = Readonly<{
+  workspaceId:string; actorId:string;
+  operation:"competitor.create"|"competitor.archive";
+  key:string;
+}>;
+type PilotIntelligenceReceiptLocator = string & {
+  readonly __pilotIntelligenceReceiptLocator:unique symbol;
+};
+encodePilotIntelligenceReceiptReference(
+  reference:PilotIntelligenceReceiptReference):PilotIntelligenceReceiptLocator;
+decodePilotIntelligenceReceiptReference(
+  locator:string):PilotIntelligenceReceiptReference;
+```
+
+The helper's validated string brand is an encoding convenience, not authority or an issued accounting proof. The locator is exact ASCII bytes `imr1;` followed by `F(workspaceId)`, `F(actorId)`, `F(operation)`, `F(key)` in that order, using section 3's existing nonnull UTF-8 length framing with no newline or trailing bytes beyond the final `F` terminator. Both UUIDs are canonical lowercase36-byte strings. Operation is exactly one of the two literals. Key is the actual receipt key:16..128 printable ASCII bytes `21..7e`, unchanged, including any punctuation. Maximum locator length is244 bytes. Decode reads lengths in bytes, requires exactly four nonnull fields, validates every value, consumes the entire string and requires byte-identical re-encoding. SQL and TypeScript use this same parse/validation/re-encoding rule; neither casts this locator to UUID nor parses punctuation by splitting the key. `domain_receipt_id` is still one string field in section 3's backing hash sequence: encode its complete canonical locator string with the outer `F` exactly once, preserving the existing hash framing/column order. No additional receipt field or SQL column is added.
+
+For this bounded amendment, non-NULL `domainReceiptId`/`domain_receipt_id` means only this Intelligence locator, and only for `intelligence_competitor`. The other seven source kinds use NULL until a separate reviewed actual receipt representation is registered; they may still provide proven own-source inventory without pretending to have a receipt. Source-owned receipt reload queries all four actual PK columns from the decoded tuple under the same AppTx/workspace fence, with workspace/actor/operation/key exactly equal to the prepared request/current context. It verifies committed state, actual nonnull registered input digest and actual result `{id,version,outcome}`: create has outcome `created`, target competitor ID and actual resulting version; archive has outcome `archived`, target competitor ID and actual expectedVersion+1. Result versions are actual positive bounded numbers, **not a receipt version**. Validate against the locked actual resource/version and preparation, not merely a result supplied by the caller. Scrubbed/expired/missing receipt handling remains fail-closed under the permanent request contract; the locator itself neither retains an expired receipt nor authorizes key recycling. Intelligence contributes only its actual own row/version/state and this actual receipt identity; B1 independently verifies the private request/backing/effect and exact actual audit through its existing sealed boundary.
 
 ## 3. Exact hash bytes shared by SQL and TypeScript
 
@@ -110,7 +135,7 @@ type PilotOpeningBackingProbe = Readonly<{
   sourceKind: PilotOpeningSourceKind;
   sourceId: string;
   resource: PilotOpeningResource | null;
-  domainReceiptId: string | null;
+  domainReceiptId: PilotIntelligenceReceiptLocator | null;
 }>;
 // Brand is private to B1; fields are deeply immutable after independent validation.
 type PilotOpeningBacking = Readonly<{
@@ -135,7 +160,7 @@ interface PilotOpeningBackingReader {
 | publishing.connections / publishing.connections.v1 | publishing_account, publishing_oauth_flow | publishing_connection |
 | storage.bytes / creative.storage.v1 | creative_media, creative_media_effect, creative_job | creative_media |
 
-Unknown logical resource is NULL and cannot become an allocation by this lookup. Source IDs and optional receipt IDs are actual local source-owned row UUIDs. B1 calls only the corresponding statically registered read-only domain source reader, reloading that actual source/receipt identity in the same transaction, then independently resolves private backing. There is no caller-supplied SQL, table name, callback, arbitrary meter or mutable registry. A source reader's descriptive result is not an accounting proof. Missing or ambiguous binding returns `unavailable`; it never falls back to guessed quantity or readiness. Complete pre-cutover source inventory can be recognized without inventing pilot history.
+Unknown logical resource is NULL and cannot become an allocation by this lookup. Source IDs remain actual local source-owned row UUIDs; optional Intelligence receipt identity is the actual composite locator from section 2a and is not a source UUID. B1 calls only the corresponding statically registered read-only domain source reader, reloading that actual source/receipt identity in the same transaction, then independently resolves private backing. There is no caller-supplied SQL, table name, callback, arbitrary meter or mutable registry. A source reader's descriptive result is not an accounting proof. Missing or ambiguous binding returns `unavailable`; it never falls back to guessed quantity or readiness. Complete pre-cutover source inventory can be recognized without inventing pilot history.
 
 The B1-issued result is sealed to the exact active permit, transaction object, probe and locked epoch; copying its structure does not reproduce the seal. Only the central opening writer consumes it as backing evidence. On issuance B1 records, in its private live-scan registry, the exact permit/scanRunId/transaction/epoch, source stage and source UUID, canonical resource/receipt probe, and complete independently validated provenance. A second lookup for the same source must match that exact probe and record or fail; it cannot overwrite prior evidence. Before accepting each emitted entry, the central runner/writer looks up this private record by the exact live permit, source stage and source UUID; compares the entry's source/resource identity and **every** provenance key/value with the issuance record; and checks its actual source classification/quantity/component evidence and deduplication independently. Missing issuance, changed resource/receipt, changed provenance, duplicate consumption or a record from another permit denies that entry/scan. Every emitted entry, including unresolved/unavailable observations, requires its corresponding issuance record. B1 consumes it at most once for the final immutable entry; normal writer retries may reread the same accepted internal copy without consuming it twice. No token is added to persisted entry fields, and copied provenance alone is not accepted as a seal. Invalidation on scan completion/failure removes the private records after final validation/persistence has finished.
 
@@ -219,7 +244,7 @@ type PilotIntelligenceCapacityEvidence = Readonly<{
   resourceId:string;
   currentResourceVersion:number;
   active:boolean;
-  domainReceiptId:string;
+  domainReceiptId:PilotIntelligenceReceiptLocator;
 }>;
 type PilotSealedOwnerCapacityProof = Readonly<{
   /* distinct private B1 brand; validated complete proof kept in B1 */
