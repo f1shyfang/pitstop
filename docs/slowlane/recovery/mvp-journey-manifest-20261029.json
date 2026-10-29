@@ -1,8 +1,8 @@
 {
   "schema": "slowlane-mvp-journey-manifest/v1",
-  "recordedAtUTC": "2026-10-29T19:51:11.147018+00:00",
+  "recordedAtUTC": "2026-10-29T20:13:17.506673+00:00",
   "baseline": "7016c7f77472c9b830c508999ad3f687921386ea",
-  "currentReviewedSource": "be487357558eff69ca06b36bc7151e72f5016b0e",
+  "currentReviewedSource": "4bc462deae851a30bf4945e362cc51cd8af13057",
   "objective": "Every included MVP journey works end to end; a published checkpoint does not complete the goal.",
   "expiredDeadlinesApply": false,
   "scopeAuthority": {
@@ -162,6 +162,20 @@
       "nativeTODO": 7,
       "typeBuild": "PASS",
       "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-advertising-meta-ui-checkpoint-20261029.json"
+    },
+    "creativeCustomSourceDraft": {
+      "source": "c6a69a01bf775939be70f2906aad9eb7805733c2",
+      "tests": "e6ed5cac43ca8f23d504a4770ecdd7bd4df31247",
+      "integratedAt": "4bc462deae851a30bf4945e362cc51cd8af13057",
+      "sourceReview": "PASS",
+      "focusedPassed": 61,
+      "focusedFiles": 6,
+      "typegen": "PASS",
+      "typecheck": "PASS",
+      "build": "PASS",
+      "realBrowserStorageAcceptance": "OPEN",
+      "qualification": "Ready-source draft save/reopen/preview and caption-feedback revisions only; default fresh upload quota and downstream uploaded-source provenance remain OPEN. All Creative families and included journeys remain OPEN.",
+      "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-creative-custom-source-checkpoint-20261029.json"
     }
   },
   "regressionEvidence": {
