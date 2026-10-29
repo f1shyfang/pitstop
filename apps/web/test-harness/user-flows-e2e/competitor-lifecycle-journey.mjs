@@ -332,6 +332,7 @@ async function run() {
   const archivedReload = await archivedRead; if (archivedReload.error) fail("BROWSER_READ", "Archived page reload read failed."); assertRows(archivedReload.body?.data, originals, "archived reload GET"); await uiRows(dialog, originals, "archived reload drawer");
   assertRows((await native(context, "GET", endpoint)).data, originals, "final active collection");
   check(uiOps.every((op) => op.attempts === 1) && writes.length === 3, "WRITE_CAP", "The flow did not make exactly three allowed UI mutations.");
+  check(nativePermits.length === 2 && nativePermits.every((permit) => permit.attempts === 1) && mutationKeys.size === 5, "NATIVE_WRITE_CAP", "The flow did not make exactly two unique registered denial probes.");
   check(bootstrapAttempts <= 3 && bootstrapStatuses.length === bootstrapAttempts && bootstrapStatuses.every((s) => s === 200), "BOOTSTRAP", "Unexpected identity bootstrap count/status.");
   check(unexpectedRequests.length === 0 && pageErrors.length === 0, "BROWSER_RUNTIME", "Blocked requests or page errors were observed.");
   record("archive persists across reload and original active set is intact", { activeCount: originals.length, successfulUiWrites: writes.length });
