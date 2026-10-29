@@ -21,7 +21,7 @@ describe("Planning accounts HTTP adapter", () => {
             label: "Organic account",
             connected: true,
             usable: true,
-            version: 2,
+            version: "test-source-v2",
           },
         ],
       },
@@ -42,7 +42,14 @@ describe("Planning accounts HTTP adapter", () => {
     expect(await response.json()).toMatchObject({
       data: {
         available: true,
-        items: [{ id: "account-1", label: "Organic account", usable: true }],
+        items: [
+          {
+            id: "account-1",
+            label: "Organic account",
+            usable: true,
+            version: "test-source-v2",
+          },
+        ],
       },
     });
     expect(dispatch).toHaveBeenCalledWith(
