@@ -712,16 +712,16 @@ export async function runPilotOpeningScanInTransaction(
         });
         if (observedUsed + observedHeld > BigInt("9000000000000000"))
           throw new PilotOpeningScanError("inventory_limit_exceeded");
-        const unresolvedBackingProven =
+        const unresolvedComponentsProven =
           observation.classification === "unresolved" &&
           observation.resource !== null &&
-          ((observedUsed > BigInt("0")) !== (observedHeld > BigInt("0")));
+          observedUsed + observedHeld > BigInt("0");
         const sourceUsed =
-          observation.classification === "unresolved" && !unresolvedBackingProven
+          observation.classification === "unresolved" && !unresolvedComponentsProven
             ? BigInt("0")
             : observedUsed;
         const sourceHeld =
-          observation.classification === "unresolved" && !unresolvedBackingProven
+          observation.classification === "unresolved" && !unresolvedComponentsProven
             ? BigInt("0")
             : observedHeld;
         const sourceQuantity =
@@ -754,11 +754,7 @@ export async function runPilotOpeningScanInTransaction(
           throw new PilotOpeningScanError("ambiguous_backing");
         const requestedProvenance =
           observation.classification === "unresolved"
-            ? sourceTotal === BigInt("0") ||
-              !observation.resource ||
-              (sourceUsed > BigInt("0") && sourceHeld > BigInt("0"))
-              ? unavailableOpeningBacking("reconciliation_required")
-              : precutoverOpeningBacking(observation)
+            ? unavailableOpeningBacking("reconciliation_required")
             : precutoverOpeningBacking(observation);
         const backing = issuePilotOpeningBackingInTransaction(
           tx,
@@ -1138,11 +1134,7 @@ function precutoverOpeningBacking(
 ): PilotOpeningEntry["backingProvenance"] {
   if (!observation.resource)
     throw new PilotOpeningScanError("ambiguous_backing");
-  if (
-    observation.classification === "unresolved" &&
-    ((observation.knownUsedLowerBound !== "0") ===
-      (observation.knownHeldLowerBound !== "0"))
-  )
+  if (observation.classification === "unresolved")
     throw new PilotOpeningScanError("ambiguous_backing");
   return Object.freeze({
     protocol: "mvp-opening-backing-v1",
@@ -1168,22 +1160,8 @@ function precutoverOpeningBacking(
       observation.sourceKind === "intelligence_competitor"
         ? observation.sourceVersion
         : null,
-    backingState:
-      observation.classification === "unresolved"
-        ? observation.knownUsedLowerBound !== "0"
-          ? "used"
-          : observation.knownHeldLowerBound !== "0"
-            ? "held"
-            : null
-        : observation.classification,
-    backingQuantity:
-      observation.classification === "unresolved"
-        ? observation.knownUsedLowerBound !== "0"
-          ? observation.knownUsedLowerBound
-          : observation.knownHeldLowerBound !== "0"
-            ? observation.knownHeldLowerBound
-            : null
-        : observation.quantity,
+    backingState: observation.classification,
+    backingQuantity: observation.quantity,
   });
 }
 
@@ -1349,6 +1327,8 @@ function validateOpeningMeterResult(
     if (entry.backingProvenance.kind === "unavailable") {
       if (
         entry.backingProvenance.reason === null ||
+        (lowerBound > BigInt("0") &&
+          entry.backingProvenance.reason !== "reconciliation_required") ||
         entry.backingProvenance.backingState !== null ||
         entry.backingProvenance.backingQuantity !== null ||
         entry.backingProvenance.allocationId !== null ||
@@ -1358,8 +1338,8 @@ function validateOpeningMeterResult(
         entry.backingProvenance.requestBindingId !== null ||
         entry.classification !== "unresolved" ||
         entry.quantity !== null ||
-        knownUsedEntry !== BigInt("0") ||
-        knownHeldEntry !== BigInt("0")
+        (lowerBound > BigInt("0") &&
+          !isOpeningResource(entry.resource, permit.meter))
       )
         throw new PilotOpeningScanError("ambiguous_backing");
     } else if (
@@ -1431,12 +1411,11 @@ function validateOpeningMeterResult(
     } else {
       if (
         entry.quantity !== null ||
+        entry.backingProvenance.kind !== "unavailable" ||
         (entry.resource !== null &&
           !isOpeningResource(entry.resource, permit.meter)) ||
         (lowerBound > BigInt("0") &&
-          (!isOpeningResource(entry.resource, permit.meter) ||
-            (knownUsedEntry > BigInt("0") && knownHeldEntry > BigInt("0")) ||
-            entry.backingProvenance.kind !== "precutover_inventory"))
+          !isOpeningResource(entry.resource, permit.meter))
       )
         throw new PilotOpeningScanError("ambiguous_backing");
       known += lowerBound;

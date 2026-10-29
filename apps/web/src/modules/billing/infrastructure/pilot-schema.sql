@@ -1050,7 +1050,17 @@ BEGIN
        NEW.backing_provenance->>'reason' NOT IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline') OR
        EXISTS (SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE j.key NOT IN ('protocol','kind','reason','domain_receipt_id') AND j.value <> 'null'::jsonb) OR
        NEW.classification IS DISTINCT FROM 'unresolved' OR NEW.quantity IS NOT NULL OR
-       NEW.known_used_lower_bound<>0 OR NEW.known_held_lower_bound<>0 OR
+       ((NEW.known_used_lower_bound>0 OR NEW.known_held_lower_bound>0) AND (
+         NEW.resource_kind IS NULL OR NEW.resource_id IS NULL OR
+         NEW.backing_provenance->>'reason' IS DISTINCT FROM 'reconciliation_required' OR
+         NOT (
+           (NEW.meter='intelligence.competitors' AND NEW.source_kind='intelligence_competitor' AND NEW.resource_kind='competitor') OR
+           (NEW.meter='planning.campaigns' AND NEW.source_kind='planning_campaign' AND NEW.resource_kind='planning_campaign') OR
+           (NEW.meter='advertising.campaigns' AND NEW.source_kind='advertising_campaign' AND NEW.resource_kind='advertising_campaign') OR
+           (NEW.meter='publishing.connections' AND NEW.source_kind IN ('publishing_account','publishing_oauth_flow') AND NEW.resource_kind='publishing_connection') OR
+           (NEW.meter='storage.bytes' AND NEW.source_kind IN ('creative_media','creative_media_effect','creative_job') AND NEW.resource_kind='creative_media')
+         )
+       )) OR
        NEW.backing_provenance->>'backing_state' IS NOT NULL OR NEW.backing_provenance->>'backing_quantity' IS NOT NULL OR
        (NEW.backing_provenance->>'domain_receipt_id' IS NOT NULL) THEN
       RAISE EXCEPTION 'unavailable opening backing contains unsupported claims' USING ERRCODE='23514';
@@ -1070,7 +1080,7 @@ BEGIN
          WHEN NEW.classification='unresolved' THEN NULL
          ELSE NEW.quantity::text
        END) OR
-       NEW.classification NOT IN ('used','held','released','unresolved') OR
+       NEW.classification NOT IN ('used','held','released') OR
        EXISTS (SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE j.key NOT IN ('protocol','kind','reason','domain_receipt_id','resource_version','backing_state','backing_quantity') AND j.value <> 'null'::jsonb) OR
        (NEW.backing_provenance->>'domain_receipt_id' IS NOT NULL AND (NEW.meter<>'intelligence.competitors' OR NEW.source_kind<>'intelligence_competitor')) THEN
       RAISE EXCEPTION 'precutover inventory backing does not match its observed source row' USING ERRCODE='23514';
@@ -1088,10 +1098,10 @@ BEGIN
   END IF;
   IF NEW.classification='unresolved' AND (NEW.known_used_lower_bound>0 OR NEW.known_held_lower_bound>0) AND (
     NEW.resource_kind IS NULL OR NEW.resource_id IS NULL OR
-    NEW.backing_provenance->>'kind' IS DISTINCT FROM 'precutover_inventory' OR
-    (NEW.known_used_lower_bound>0 AND NEW.known_held_lower_bound>0)
+    NEW.backing_provenance->>'kind' IS DISTINCT FROM 'unavailable' OR
+    NEW.backing_provenance->>'reason' IS DISTINCT FROM 'reconciliation_required'
   ) THEN
-    RAISE EXCEPTION 'unresolved lower bounds require one proven source resource component' USING ERRCODE='23514';
+    RAISE EXCEPTION 'unresolved lower bounds require unavailable backing and a scoped source resource' USING ERRCODE='23514';
   END IF;
   IF NEW.backing_provenance->>'domain_receipt_id' IS NOT NULL THEN
     SELECT * INTO receipt_ref
