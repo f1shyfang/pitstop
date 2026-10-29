@@ -1121,10 +1121,7 @@ function StudioBuilderForm({
           </section>
           <section className="form-panel">
             <h3 className="label">{slug === "custom" ? "Choose a source" : "Verified media"}</h3>
-            <p>
-              Select actual workspace media. Unsupported or unverified files are
-              not generation inputs.
-            </p>
+            <p>{slug === "custom" ? "Select one ready image or video from this workspace. The saved draft keeps that exact source reference." : "Select actual workspace media. Unsupported or unverified files are not generation inputs."}</p>
             <UploadArea
               label={uploading ? "Uploading and verifying…" : "Upload media"}
               accept={mediaAccept}
@@ -1178,8 +1175,8 @@ function StudioBuilderForm({
               </div>
             ) : (
               <Empty
-                title="No verified media"
-                description="Upload or select verified workspace media before using it in a quote."
+                title={slug === "custom" ? "No ready workspace sources" : "No verified media"}
+                description={slug === "custom" ? "Select a ready image or video from the active workspace to save a source draft." : "Upload or select verified workspace media before using it in a quote."}
               />
             )}
             {slug === "custom" && mediaIdentity === customQueryKey && mediaNextCursor && <Button onClick={() => void loadMoreCustomMedia()} disabled={mediaPageLoading}>{mediaPageLoading ? "Loading more…" : "Load more"}</Button>}
