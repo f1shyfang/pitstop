@@ -19,16 +19,17 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.19",
+    "@repo/datasets": "workspace:*",
+    "@repo/datasets-infrastructure": "workspace:*",
     "@repo/env": "workspace:*",
     "@t3-oss/env-nextjs": "^0.13.10",
+    "ai": "^7.0.153",
     "drizzle-orm": "^0.44.7",
     "next": "^16.0.1",
     "postgres": "^3.4.7",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "zod": "^4.1.12",
-    "@repo/datasets": "workspace:*",
-    "@repo/datasets-infrastructure": "workspace:*"
+    "zod": "^4.1.12"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",
