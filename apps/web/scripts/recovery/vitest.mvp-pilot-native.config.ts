@@ -49,7 +49,8 @@ async function prepareRunCache(): Promise<string> {
 
   const outputRoot = resolve(root, ".work/mvp-pilot-test");
   const cacheRoot = resolve(outputRoot, "cache");
-  process.umask(0o077);
+  const previousUmask = process.umask();
+  process.umask(previousUmask | 0o077);
   try {
     await privateDirectory(cacheRoot);
   } catch (error) {
