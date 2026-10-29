@@ -1730,6 +1730,12 @@ async function waitForObservedLockWait(
     Boolean,
     8_000,
   );
+  if (!row) {
+    latchHold("expected lock wait disappeared before identity verification");
+    throw new Error(
+      "Creative C2 HOLD: bounded lock observation returned no current row.",
+    );
+  }
   expect(Number(row.datid)).toBe(Number(requireAuthority().target.oid));
   expect(row.datname).toBe(databaseName);
   expect(row.usename).toBe("slowlane_test");
