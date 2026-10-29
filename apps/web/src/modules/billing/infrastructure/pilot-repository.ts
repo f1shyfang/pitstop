@@ -6,6 +6,7 @@ import {
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import { and, eq, sql } from "drizzle-orm";
 import { conflict, IdentityError } from "@/lib/api/errors";
 import { appendAuditReturningId, registerAuditActions } from "@/lib/audit";
@@ -24,6 +25,8 @@ import type {
   PilotCapacityMeter,
   PilotDecision,
   PilotGrantState,
+  PilotIntelligenceReceiptLocator,
+  PilotIntelligenceReceiptReference,
   PilotOpeningCollector,
   PilotOpeningCollectorRegistry,
   PilotOpeningCursor,
@@ -32,6 +35,9 @@ import type {
   PilotOpeningMeterResult,
   PilotOpeningReason,
   PilotOpeningScanPermit,
+  PilotOpeningSourceKind,
+  PilotOpeningSourcePage,
+  PilotOpeningStageManifest,
   PilotOwnerCapacityRegistry,
   PilotProducerEvidenceCommand,
   PilotProducerEvidenceRegistry,
@@ -176,13 +182,128 @@ export class PilotOpeningScanError extends Error {
   }
 }
 
+export function encodePilotIntelligenceReceiptReference(
+  reference: PilotIntelligenceReceiptReference,
+): PilotIntelligenceReceiptLocator {
+  validateIntelligenceReceiptReference(reference);
+  const fields = [
+    reference.workspaceId,
+    reference.actorId,
+    reference.operation,
+    reference.key,
+  ];
+  const encoded = `imr1;${fields.map(encodeOpeningField).join("")}`;
+  if (Buffer.byteLength(encoded, "ascii") > 244)
+    throw new PilotOpeningScanError("ambiguous_backing");
+  return encoded as PilotIntelligenceReceiptLocator;
+}
+
+export function decodePilotIntelligenceReceiptReference(
+  locator: string,
+): PilotIntelligenceReceiptReference {
+  if (
+    typeof locator !== "string" ||
+    Buffer.byteLength(locator, "utf8") > 244 ||
+    [...Buffer.from(locator, "utf8")].some((byte) => byte > 0x7f) ||
+    !locator.startsWith("imr1;")
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+  const bytes = Buffer.from(locator, "ascii");
+  let offset = 5;
+  const fields: string[] = [];
+  for (let index = 0; index < 4; index++) {
+    if (bytes[offset] !== 0x53)
+      throw new PilotOpeningScanError("ambiguous_backing");
+    offset++;
+    const lengthStart = offset;
+    while (bytes[offset] >= 0x30 && bytes[offset] <= 0x39) offset++;
+    if (bytes[offset] !== 0x3a || offset === lengthStart)
+      throw new PilotOpeningScanError("ambiguous_backing");
+    const lengthText = bytes.subarray(lengthStart, offset).toString("ascii");
+    if (!/^(0|[1-9][0-9]*)$/.test(lengthText))
+      throw new PilotOpeningScanError("ambiguous_backing");
+    const length = Number(lengthText);
+    offset++;
+    const end = offset + length;
+    if (
+      !Number.isSafeInteger(length) ||
+      end >= bytes.length ||
+      bytes[end] !== 0x3b
+    )
+      throw new PilotOpeningScanError("ambiguous_backing");
+    const fieldBytes = bytes.subarray(offset, end);
+    if ([...fieldBytes].some((byte) => byte > 0x7f))
+      throw new PilotOpeningScanError("ambiguous_backing");
+    fields.push(fieldBytes.toString("ascii"));
+    offset = end + 1;
+  }
+  if (offset !== bytes.length)
+    throw new PilotOpeningScanError("ambiguous_backing");
+  const reference: PilotIntelligenceReceiptReference = {
+    workspaceId: fields[0],
+    actorId: fields[1],
+    operation: fields[2] as PilotIntelligenceReceiptReference["operation"],
+    key: fields[3],
+  };
+  validateIntelligenceReceiptReference(reference);
+  if (encodePilotIntelligenceReceiptReference(reference) !== locator)
+    throw new PilotOpeningScanError("ambiguous_backing");
+  return Object.freeze(reference);
+}
+
+function encodeOpeningField(value: string): string {
+  const bytes = Buffer.from(value, "utf8");
+  return `S${bytes.length}:${bytes.toString("utf8")};`;
+}
+
+function validateIntelligenceReceiptReference(
+  reference: PilotIntelligenceReceiptReference,
+): void {
+  if (
+    !reference ||
+    typeof reference !== "object" ||
+    !isCanonicalUuid(reference.workspaceId) ||
+    !isCanonicalUuid(reference.actorId) ||
+    (reference.operation !== "competitor.create" &&
+      reference.operation !== "competitor.archive") ||
+    typeof reference.key !== "string" ||
+    !/^[\x21-\x7e]{16,128}$/.test(reference.key)
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+}
+
+function isCanonicalUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+    value,
+  );
+}
+
 type OpeningPermitBinding = {
   tx: AppTx;
   secret: string;
   active: boolean;
+  deadline: number;
   permit: PilotOpeningScanPermit;
 };
 const openingPermitBindings = new WeakMap<object, OpeningPermitBinding>();
+const openingCompletionBindings = new WeakMap<
+  object,
+  { tx: AppTx; permit: PilotOpeningScanPermit; resultHash: string }
+>();
+const openingBackingBindings = new WeakMap<
+  object,
+  {
+    tx: AppTx;
+    permit: PilotOpeningScanPermit;
+    probeJson: string;
+    consumed: boolean;
+  }
+>();
+const openingIssuedBackings = new WeakMap<
+  object,
+  Map<string, import("../application/pilot-ports").PilotOpeningBacking>
+>();
+const openingScanDeadlines = new WeakMap<object, number>();
 const collectorForMeter: Readonly<Record<PilotCapacityMeter, string>> = {
   "intelligence.competitors": "intelligence.competitors.v1",
   "planning.campaigns": "planning.campaigns.v1",
@@ -354,12 +475,14 @@ function validateOpeningCursorState(
     state.collectorId !== permit.collectorId ||
     state.collectorSourceHash !== permit.collectorSourceHash ||
     !stages.includes(state.sourceStage) ||
-    !isUuid(state.lastSourceId) ||
+    (state.lastSourceId !== null && !isUuid(state.lastSourceId)) ||
     !Number.isSafeInteger(state.emitted) ||
-    state.emitted < 1 ||
+    state.emitted < 0 ||
     state.emitted > permit.maximumEntries
   )
     throw new TypeError("cursor escaped its permit scope");
+  if ((state.emitted === 0) !== (state.lastSourceId === null))
+    throw new TypeError("cursor has invalid first-page state");
 }
 
 function sameStringSet(actual: string[], expected: string[]): boolean {
@@ -406,6 +529,9 @@ function issueOpeningScanPermit(input: {
     tx: input.tx,
     secret: randomBytes(32).toString("hex"),
     active: true,
+    deadline:
+      openingScanDeadlines.get(input.tx as object) ??
+      performance.now() + 10_000,
     permit,
   });
   return permit;
@@ -429,6 +555,8 @@ async function collectOpeningMeter(
     !isSha256(input.collector.sourceHash)
   )
     throw new PilotOpeningScanError("missing_source_binding");
+  if (!openingScanDeadlines.has(tx as object))
+    openingScanDeadlines.set(tx as object, performance.now() + 10_000);
   const permit = issueOpeningScanPermit({ tx, ...input });
   const binding = openingPermitBindings.get(permit);
   try {
@@ -439,11 +567,495 @@ async function collectOpeningMeter(
     });
     const result = await input.collector.collectInTransaction(tx, permit);
     validateOpeningMeterResult(result, permit);
-    return freezeDeep(structuredClone(result));
+    return result;
   } finally {
     if (binding) binding.active = false;
+    openingIssuedBackings.delete(permit);
     openingPermitBindings.delete(permit);
   }
+}
+
+function assertPilotOpeningCompletion(
+  tx: AppTx,
+  result: PilotOpeningMeterResult,
+): void {
+  const completion = openingCompletionBindings.get(result.scanCompletion);
+  if (
+    !completion ||
+    completion.tx !== tx ||
+    completion.permit.headerId !== result.headerId ||
+    completion.permit.scanRunId !== result.scanRunId ||
+    completion.permit.workspaceId !== result.workspaceId ||
+    completion.permit.grantId !== result.grantId ||
+    completion.permit.meter !== result.meter ||
+    completion.resultHash !== openingScanResultHash(result)
+  )
+    throw new PilotOpeningScanError("missing_measurement");
+}
+
+/** B1 owns stage progression, cursors and completion seals; collectors only read bounded source pages. */
+export async function runPilotOpeningScanInTransaction(
+  tx: AppTx,
+  permit: PilotOpeningScanPermit,
+  collector: PilotOpeningCollector,
+): Promise<PilotOpeningMeterResult> {
+  assertPilotOpeningScanPermit(tx, permit, {
+    collectorId: collector.id,
+    meter: collector.meter,
+    collectorSourceHash: collector.sourceHash,
+  });
+  const binding = openingPermitBindings.get(permit);
+  if (!binding) throw new PilotOpeningScanError("missing_source_binding");
+  const stages = collectorStages[
+    collector.id
+  ] as readonly PilotOpeningSourceKind[];
+  const manifest: PilotOpeningStageManifest[] = stages.map((sourceKind) => ({
+    sourceKind,
+    entryCount: 0,
+    firstSourceId: null,
+    lastSourceId: null,
+    exhausted: false,
+  }));
+  const rows: PilotOpeningMeterResult["entries"][number][] = [];
+  let knownUsedTotal = 0n;
+  let knownHeldTotal = 0n;
+  const countedResources = new Set<string>();
+  const [timeoutRow] = await tx.select({
+    statementTimeout: sql<string>`current_setting('statement_timeout')`,
+  });
+  const baseStatementTimeout = timeoutRow?.statementTimeout;
+  if (typeof baseStatementTimeout !== "string")
+    throw new PilotOpeningScanError("missing_measurement");
+  const existingTimeoutMs = parsePostgresTimeoutMs(baseStatementTimeout);
+  let reason: PilotOpeningReason | null = null;
+  for (const [stageIndex, stage] of stages.entries()) {
+    let afterSourceId: string | null = null;
+    let priorId: string | null = null;
+    while (true) {
+      const remaining = binding.deadline - performance.now();
+      if (remaining <= 0) {
+        reason = "missing_measurement";
+        break;
+      }
+      const sourceTimeoutMs = Math.max(
+        1,
+        Math.min(
+          Math.floor(remaining),
+          existingTimeoutMs === null
+            ? Number.MAX_SAFE_INTEGER
+            : existingTimeoutMs,
+        ),
+      );
+      await tx.execute(
+        sql`SELECT set_config('statement_timeout', ${`${sourceTimeoutMs}ms`}, true)`,
+      );
+      const rawPage = await collector.readPageInTransaction(
+        tx,
+        permit,
+        stage,
+        afterSourceId,
+        200,
+      );
+      await tx.execute(
+        sql`SELECT set_config('statement_timeout', ${baseStatementTimeout}, true)`,
+      );
+      if (performance.now() > binding.deadline) {
+        reason = "missing_measurement";
+        break;
+      }
+      const page = freezeDeep(structuredClone(rawPage));
+      validateOpeningSourcePage(page, permit, stage, afterSourceId);
+      const manifestRow = manifest[stageIndex];
+      for (const observation of page.entries) {
+        if (rows.length >= permit.maximumEntries) {
+          reason = "inventory_limit_exceeded";
+          break;
+        }
+        if (priorId !== null && observation.sourceId <= priorId)
+          throw new PilotOpeningScanError("ambiguous_backing");
+        if (manifestRow.firstSourceId === null)
+          manifestRow.firstSourceId = observation.sourceId;
+        manifestRow.lastSourceId = observation.sourceId;
+        manifestRow.entryCount++;
+        priorId = observation.sourceId;
+        const probe = freezeDeep(
+          structuredClone({
+            sourceKind: observation.sourceKind,
+            sourceId: observation.sourceId,
+            resource: observation.resource,
+            domainReceiptId: observation.domainReceiptId,
+          }),
+        );
+        const backing = readPilotOpeningBackingInTransaction(tx, permit, probe);
+        const provenance = consumePilotOpeningBacking(
+          tx,
+          permit,
+          backing,
+          probe,
+        );
+        const sourceUsed = parsePilotUnits(observation.knownUsedLowerBound, {
+          allowZero: true,
+          maximum: BigInt("9000000000000000"),
+        });
+        const sourceHeld = parsePilotUnits(observation.knownHeldLowerBound, {
+          allowZero: true,
+          maximum: BigInt("9000000000000000"),
+        });
+        const sourceQuantity =
+          observation.quantity === null
+            ? null
+            : parsePilotUnits(observation.quantity, {
+                maximum: BigInt("9000000000000000"),
+              });
+        const sourceTotal = sourceUsed + sourceHeld;
+        if (sourceTotal > BigInt("9000000000000000"))
+          throw new PilotOpeningScanError("inventory_limit_exceeded");
+        if (
+          (observation.classification === "used" &&
+            (sourceQuantity === null ||
+              sourceQuantity !== sourceUsed ||
+              sourceHeld !== 0n ||
+              observation.resource === null)) ||
+          (observation.classification === "held" &&
+            (sourceQuantity === null ||
+              sourceQuantity !== sourceHeld ||
+              sourceUsed !== 0n ||
+              observation.resource === null)) ||
+          (observation.classification === "released" &&
+            (sourceQuantity === null ||
+              sourceUsed !== 0n ||
+              sourceHeld !== 0n)) ||
+          (observation.classification === "unresolved" &&
+            sourceQuantity !== null)
+        )
+          throw new PilotOpeningScanError("ambiguous_backing");
+        if (sourceTotal > 0n) {
+          if (!observation.resource)
+            throw new PilotOpeningScanError("ambiguous_backing");
+          const logicalResource = `${observation.resource.kind}:${observation.resource.id}`;
+          if (countedResources.has(logicalResource))
+            throw new PilotOpeningScanError("ambiguous_backing");
+          countedResources.add(logicalResource);
+        }
+        knownUsedTotal += sourceUsed;
+        knownHeldTotal += sourceHeld;
+        if (knownUsedTotal + knownHeldTotal > BigInt("9000000000000000"))
+          throw new PilotOpeningScanError("inventory_limit_exceeded");
+        const entry = {
+          ordinal: rows.length,
+          sourceKind: observation.sourceKind,
+          sourceId: observation.sourceId,
+          sourceFingerprint: observation.sourceFingerprint,
+          sourceVersion: observation.sourceVersion,
+          backingHash: "",
+          classification: "unresolved" as const,
+          resource: observation.resource,
+          quantity: null,
+          knownLowerBound: sourceTotal.toString(),
+          knownUsedLowerBound: sourceUsed.toString(),
+          knownHeldLowerBound: sourceHeld.toString(),
+          backingProvenance: provenance,
+        };
+        entry.backingHash = openingBackingHash(entry, permit);
+        rows.push(entry);
+      }
+      if (!reason && performance.now() > binding.deadline)
+        reason = "missing_measurement";
+      if (reason) break;
+      if (page.sourceExhausted) {
+        manifestRow.exhausted = true;
+        break;
+      }
+      if (page.entries.length === 0)
+        throw new PilotOpeningScanError("missing_measurement");
+      afterSourceId = page.entries[page.entries.length - 1].sourceId;
+    }
+    if (reason) break;
+  }
+  const entries = rows;
+  const entryHash = openingEntryHash(entries);
+  const sourceSummaryHash = openingSourceSummaryHash(entries);
+  const completion = Object.freeze(
+    {},
+  ) as PilotOpeningMeterResult["scanCompletion"];
+  const result = freezeDeep({
+    protocol: "mvp-opening-v1",
+    inventoryOnly: true,
+    scanRunId: permit.scanRunId,
+    headerId: permit.headerId,
+    workspaceId: permit.workspaceId,
+    grantId: permit.grantId,
+    meter: permit.meter,
+    collectorId: collector.id,
+    collectorSourceHash: collector.sourceHash,
+    cutoverAt: permit.cutoverAt,
+    totals: {
+      state: "unavailable",
+      used: null,
+      held: null,
+      knownUsedLowerBound: knownUsedTotal.toString(),
+      knownHeldLowerBound: knownHeldTotal.toString(),
+      reason:
+        reason ??
+        (manifest.every((item) => item.exhausted)
+          ? "reconciliation_required"
+          : "missing_measurement"),
+    },
+    entries,
+    entryCount: entries.length,
+    entryHash,
+    sourceSummaryHash,
+    stageManifest: manifest,
+    scanCompletion: completion,
+  });
+  openingCompletionBindings.set(completion, {
+    tx,
+    permit,
+    resultHash: openingScanResultHash(result),
+  });
+  return result;
+}
+
+function openingScanResultHash(result: PilotOpeningMeterResult): string {
+  return createHash("sha256")
+    .update(canonicalJson(result), "utf8")
+    .digest("hex");
+}
+
+function parsePostgresTimeoutMs(value: string): number | null {
+  const match = /^(0|[1-9][0-9]*)(ms|s|min)?$/.exec(value.trim());
+  if (!match) throw new PilotOpeningScanError("missing_measurement");
+  const amount = Number(match[1]);
+  if (!Number.isSafeInteger(amount))
+    throw new PilotOpeningScanError("missing_measurement");
+  if (amount === 0) return null;
+  const multiplier = match[2] === "min" ? 60_000 : match[2] === "s" ? 1000 : 1;
+  const milliseconds = amount * multiplier;
+  if (!Number.isSafeInteger(milliseconds))
+    throw new PilotOpeningScanError("missing_measurement");
+  return milliseconds;
+}
+
+/** B1-only issuer. Unsupported legacy sources remain explicitly unavailable. */
+export function readPilotOpeningBackingInTransaction(
+  tx: AppTx,
+  permit: PilotOpeningScanPermit,
+  probe: import("../application/pilot-ports").PilotOpeningBackingProbe,
+): import("../application/pilot-ports").PilotOpeningBacking {
+  assertPilotOpeningScanPermit(tx, permit, {
+    collectorId: permit.collectorId,
+    meter: permit.meter,
+    collectorSourceHash: permit.collectorSourceHash,
+  });
+  validateOpeningBackingProbe(probe, permit);
+  const clonedProbe = freezeDeep(structuredClone(probe));
+  let issuedBySource = openingIssuedBackings.get(permit);
+  if (!issuedBySource) {
+    issuedBySource = new Map();
+    openingIssuedBackings.set(permit, issuedBySource);
+  }
+  const sourceKey = `${probe.sourceKind}:${probe.sourceId}`;
+  const existing = issuedBySource.get(sourceKey);
+  if (existing) {
+    const existingBinding = openingBackingBindings.get(existing);
+    if (
+      !existingBinding ||
+      existingBinding.probeJson !== canonicalJson(clonedProbe)
+    )
+      throw new PilotOpeningScanError("ambiguous_backing");
+    return existing;
+  }
+  const issued = Object.freeze({
+    disposition: "unavailable" as const,
+    provenance: unavailableOpeningBacking("reconciliation_required"),
+  }) as import("../application/pilot-ports").PilotOpeningBacking;
+  openingBackingBindings.set(issued, {
+    tx,
+    permit,
+    probeJson: canonicalJson(clonedProbe),
+    consumed: false,
+  });
+  issuedBySource.set(sourceKey, issued);
+  return issued;
+}
+
+function consumePilotOpeningBacking(
+  tx: AppTx,
+  permit: PilotOpeningScanPermit,
+  backing: import("../application/pilot-ports").PilotOpeningBacking,
+  probe: import("../application/pilot-ports").PilotOpeningBackingProbe,
+): PilotOpeningEntry["backingProvenance"] {
+  const binding =
+    backing && typeof backing === "object"
+      ? openingBackingBindings.get(backing)
+      : undefined;
+  if (
+    !binding ||
+    binding.tx !== tx ||
+    binding.permit !== permit ||
+    binding.consumed ||
+    binding.probeJson !== canonicalJson(probe) ||
+    backing.disposition !== backing.provenance.kind
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+  binding.consumed = true;
+  return backing.provenance;
+}
+
+function validateOpeningBackingProbe(
+  probe: import("../application/pilot-ports").PilotOpeningBackingProbe,
+  permit: PilotOpeningScanPermit,
+): void {
+  if (
+    !probe ||
+    typeof probe !== "object" ||
+    Array.isArray(probe) ||
+    Object.getPrototypeOf(probe) !== Object.prototype ||
+    !sameStringSet(Object.keys(probe), [
+      "sourceKind",
+      "sourceId",
+      "resource",
+      "domainReceiptId",
+    ]) ||
+    !(collectorStages[permit.collectorId] as readonly string[]).includes(
+      probe.sourceKind,
+    ) ||
+    !isUuid(probe.sourceId) ||
+    (probe.domainReceiptId !== null &&
+      (permit.meter !== "intelligence.competitors" ||
+        decodePilotIntelligenceReceiptReference(probe.domainReceiptId)
+          .workspaceId !== permit.workspaceId)) ||
+    (probe.resource !== null &&
+      !isOpeningResource(probe.resource, permit.meter))
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+}
+
+function validateOpeningSourcePage(
+  page: PilotOpeningSourcePage,
+  permit: PilotOpeningScanPermit,
+  expectedStage: PilotOpeningSourceKind,
+  afterSourceId: string | null,
+): void {
+  if (
+    !page ||
+    typeof page !== "object" ||
+    Array.isArray(page) ||
+    Object.getPrototypeOf(page) !== Object.prototype ||
+    !sameStringSet(Object.keys(page), [
+      "sourceStage",
+      "sourceExhausted",
+      "entries",
+    ]) ||
+    page.sourceStage !== expectedStage ||
+    typeof page.sourceExhausted !== "boolean" ||
+    !Array.isArray(page.entries) ||
+    page.entries.length > 200
+  )
+    throw new PilotOpeningScanError("missing_measurement");
+  let prior = afterSourceId;
+  for (const entry of page.entries) {
+    if (
+      !entry ||
+      typeof entry !== "object" ||
+      Array.isArray(entry) ||
+      Object.getPrototypeOf(entry) !== Object.prototype ||
+      !sameStringSet(Object.keys(entry), [
+        "sourceKind",
+        "sourceId",
+        "sourceFingerprint",
+        "sourceVersion",
+        "resource",
+        "classification",
+        "quantity",
+        "knownUsedLowerBound",
+        "knownHeldLowerBound",
+        "domainReceiptId",
+      ]) ||
+      entry.sourceKind !== expectedStage ||
+      !isUuid(entry.sourceId) ||
+      (prior !== null && entry.sourceId <= prior) ||
+      !isSha256(entry.sourceFingerprint) ||
+      typeof entry.sourceVersion !== "string" ||
+      Buffer.byteLength(entry.sourceVersion, "utf8") < 1 ||
+      Buffer.byteLength(entry.sourceVersion, "utf8") > 128 ||
+      (entry.classification !== "used" &&
+        entry.classification !== "held" &&
+        entry.classification !== "released" &&
+        entry.classification !== "unresolved") ||
+      (entry.quantity !== null && typeof entry.quantity !== "string") ||
+      typeof entry.knownUsedLowerBound !== "string" ||
+      typeof entry.knownHeldLowerBound !== "string" ||
+      (entry.domainReceiptId !== null &&
+        (expectedStage !== "intelligence_competitor" ||
+          decodePilotIntelligenceReceiptReference(entry.domainReceiptId)
+            .workspaceId !== permit.workspaceId))
+    )
+      throw new PilotOpeningScanError("missing_measurement");
+    if (
+      entry.resource !== null &&
+      !isOpeningResource(entry.resource, meterForStage(expectedStage))
+    )
+      throw new PilotOpeningScanError("ambiguous_backing");
+    parsePilotUnits(entry.knownUsedLowerBound, {
+      allowZero: true,
+      maximum: BigInt("9000000000000000"),
+    });
+    parsePilotUnits(entry.knownHeldLowerBound, {
+      allowZero: true,
+      maximum: BigInt("9000000000000000"),
+    });
+    if (entry.quantity !== null) {
+      const quantity = parsePilotUnits(entry.quantity, {
+        maximum: BigInt("9000000000000000"),
+      });
+      if (
+        entry.classification === "unresolved" ||
+        entry.resource === null ||
+        quantity === 0n
+      )
+        throw new PilotOpeningScanError("ambiguous_backing");
+    } else if (entry.classification !== "unresolved") {
+      throw new PilotOpeningScanError("ambiguous_backing");
+    }
+    prior = entry.sourceId;
+  }
+}
+
+function meterForStage(stage: PilotOpeningSourceKind): PilotCapacityMeter {
+  const meter = PILOT_CAPACITY_METERS.find((value) =>
+    (collectorStages[collectorForMeter[value]] as readonly string[]).includes(
+      stage,
+    ),
+  );
+  if (!meter) throw new PilotOpeningScanError("missing_source_binding");
+  return meter;
+}
+
+function unavailableOpeningBacking(reason: PilotOpeningReason) {
+  return Object.freeze({
+    protocol: "mvp-opening-backing-v1" as const,
+    kind: "unavailable" as const,
+    reason,
+    allocationId: null,
+    generation: null,
+    reservationId: null,
+    reservationOperationId: null,
+    reservationLineVersion: null,
+    openingHeaderId: null,
+    openingEntryOrdinal: null,
+    openingAuditId: null,
+    currentEffectId: null,
+    effectOperationId: null,
+    effectAuditId: null,
+    requestBindingId: null,
+    domainReceiptId: null,
+    domainOperationId: null,
+    domainAuditId: null,
+    resourceVersion: null,
+    backingState: null,
+    backingQuantity: null,
+  });
 }
 
 function validateOpeningMeterResult(
@@ -471,6 +1083,8 @@ function validateOpeningMeterResult(
       "entryCount",
       "entryHash",
       "sourceSummaryHash",
+      "stageManifest",
+      "scanCompletion",
     ]) ||
     value.inventoryOnly !== true ||
     value.scanRunId !== permit.scanRunId ||
@@ -489,12 +1103,21 @@ function validateOpeningMeterResult(
     value.entryCount !== value.entries.length ||
     value.entryCount > permit.maximumEntries ||
     !isSha256(value.entryHash) ||
-    !isSha256(value.sourceSummaryHash)
+    !isSha256(value.sourceSummaryHash) ||
+    !Array.isArray(value.stageManifest) ||
+    !value.scanCompletion ||
+    openingCompletionBindings.get(value.scanCompletion)?.tx !==
+      openingPermitBindings.get(permit)?.tx ||
+    openingCompletionBindings.get(value.scanCompletion)?.permit !== permit ||
+    openingCompletionBindings.get(value.scanCompletion)?.resultHash !==
+      openingScanResultHash(value)
   )
     throw new PilotOpeningScanError("missing_measurement");
 
   let used = 0n;
   let held = 0n;
+  let knownUsed = 0n;
+  let knownHeld = 0n;
   let known = 0n;
   const sources = new Set<string>();
   const allowedStages = collectorStages[permit.collectorId] ?? [];
@@ -511,6 +1134,9 @@ function validateOpeningMeterResult(
       "resource",
       "quantity",
       "knownLowerBound",
+      "knownUsedLowerBound",
+      "knownHeldLowerBound",
+      "backingProvenance",
     ];
     if (
       !entry ||
@@ -548,17 +1174,43 @@ function validateOpeningMeterResult(
       allowZero: true,
       maximum: BigInt("9000000000000000"),
     });
+    const knownUsedEntry = parsePilotUnits(entry.knownUsedLowerBound, {
+      allowZero: true,
+      maximum: BigInt("9000000000000000"),
+    });
+    const knownHeldEntry = parsePilotUnits(entry.knownHeldLowerBound, {
+      allowZero: true,
+      maximum: BigInt("9000000000000000"),
+    });
+    if (knownUsedEntry + knownHeldEntry !== lowerBound)
+      throw new PilotOpeningScanError("ambiguous_backing");
+    validateOpeningBackingProvenance(entry.backingProvenance);
+    if (
+      entry.backingProvenance.domainReceiptId !== null &&
+      (entry.sourceKind !== "intelligence_competitor" ||
+        decodePilotIntelligenceReceiptReference(
+          entry.backingProvenance.domainReceiptId,
+        ).workspaceId !== permit.workspaceId)
+    )
+      throw new PilotOpeningScanError("ambiguous_backing");
+    if (entry.backingHash !== openingBackingHash(entry, permit))
+      throw new PilotOpeningScanError("ambiguous_backing");
     if (entry.classification === "used" || entry.classification === "held") {
       const quantity = parsePilotUnits(entry.quantity, {
         maximum: BigInt("9000000000000000"),
       });
       if (
         !isOpeningResource(entry.resource, permit.meter) ||
-        quantity !== lowerBound
+        quantity !== lowerBound ||
+        (entry.classification === "used"
+          ? knownUsedEntry !== quantity || knownHeldEntry !== 0n
+          : knownHeldEntry !== quantity || knownUsedEntry !== 0n)
       )
         throw new PilotOpeningScanError("ambiguous_backing");
       if (entry.classification === "used") used += quantity;
       else held += quantity;
+      knownUsed += knownUsedEntry;
+      knownHeld += knownHeldEntry;
       known += lowerBound;
     } else if (entry.classification === "released") {
       if (
@@ -566,7 +1218,9 @@ function validateOpeningMeterResult(
         parsePilotUnits(entry.quantity, {
           maximum: BigInt("9000000000000000"),
         }) === 0n ||
-        lowerBound !== 0n
+        lowerBound !== 0n ||
+        knownUsedEntry !== 0n ||
+        knownHeldEntry !== 0n
       )
         throw new PilotOpeningScanError("ambiguous_backing");
     } else {
@@ -577,6 +1231,8 @@ function validateOpeningMeterResult(
       )
         throw new PilotOpeningScanError("ambiguous_backing");
       known += lowerBound;
+      knownUsed += knownUsedEntry;
+      knownHeld += knownHeldEntry;
     }
   }
   if (
@@ -584,6 +1240,34 @@ function validateOpeningMeterResult(
     openingSourceSummaryHash(value.entries) !== value.sourceSummaryHash
   )
     throw new PilotOpeningScanError("missing_measurement");
+  const expectedStages = collectorStages[permit.collectorId];
+  if (value.stageManifest.length !== expectedStages.length)
+    throw new PilotOpeningScanError("missing_measurement");
+  for (const [index, stage] of expectedStages.entries()) {
+    const manifest = value.stageManifest[index];
+    const stageEntries = value.entries.filter(
+      (entry) => entry.sourceKind === stage,
+    );
+    if (
+      !manifest ||
+      typeof manifest !== "object" ||
+      Array.isArray(manifest) ||
+      Object.getPrototypeOf(manifest) !== Object.prototype ||
+      !sameStringSet(Object.keys(manifest), [
+        "sourceKind",
+        "entryCount",
+        "firstSourceId",
+        "lastSourceId",
+        "exhausted",
+      ]) ||
+      manifest.sourceKind !== stage ||
+      manifest.entryCount !== stageEntries.length ||
+      typeof manifest.exhausted !== "boolean" ||
+      manifest.firstSourceId !== (stageEntries[0]?.sourceId ?? null) ||
+      manifest.lastSourceId !== (stageEntries.at(-1)?.sourceId ?? null)
+    )
+      throw new PilotOpeningScanError("missing_measurement");
+  }
 
   const totalUnits = used + held;
   if (
@@ -614,11 +1298,11 @@ function validateOpeningMeterResult(
       parsePilotUnits(value.totals.knownUsedLowerBound, {
         allowZero: true,
         maximum: BigInt("9000000000000000"),
-      }) !== used ||
+      }) !== knownUsed ||
       parsePilotUnits(value.totals.knownHeldLowerBound, {
         allowZero: true,
         maximum: BigInt("9000000000000000"),
-      }) !== held
+      }) !== knownHeld
     )
       throw new PilotOpeningScanError("ambiguous_backing");
   } else if (
@@ -640,11 +1324,19 @@ function validateOpeningMeterResult(
     parsePilotUnits(value.totals.knownUsedLowerBound, {
       allowZero: true,
       maximum: BigInt("9000000000000000"),
+    }) !== knownUsed ||
+    parsePilotUnits(value.totals.knownHeldLowerBound, {
+      allowZero: true,
+      maximum: BigInt("9000000000000000"),
+    }) !== knownHeld ||
+    parsePilotUnits(value.totals.knownUsedLowerBound, {
+      allowZero: true,
+      maximum: BigInt("9000000000000000"),
     }) +
       parsePilotUnits(value.totals.knownHeldLowerBound, {
         allowZero: true,
         maximum: BigInt("9000000000000000"),
-      }) >
+      }) !==
       known
   )
     throw new PilotOpeningScanError("missing_measurement");
@@ -659,6 +1351,244 @@ function openingEntryHash(entries: readonly PilotOpeningEntry[]): string {
       "utf8",
     )
     .digest("hex");
+}
+
+function openingBackingHash(
+  entry: Omit<PilotOpeningEntry, "backingHash"> | PilotOpeningEntry,
+  permit: PilotOpeningScanPermit,
+): string {
+  const fields: Array<string | null> = [
+    "mvp-opening-entry-backing-v1",
+    permit.headerId,
+    permit.workspaceId,
+    permit.grantId,
+    permit.meter,
+    String(entry.ordinal),
+    entry.sourceKind,
+    entry.sourceId,
+    entry.sourceFingerprint,
+    entry.sourceVersion,
+    entry.resource?.kind ?? null,
+    entry.resource?.id ?? null,
+    entry.classification,
+    entry.quantity,
+    entry.knownLowerBound,
+    entry.knownUsedLowerBound,
+    entry.knownHeldLowerBound,
+    entry.backingProvenance.protocol,
+    entry.backingProvenance.kind,
+    entry.backingProvenance.reason,
+    entry.backingProvenance.allocationId,
+    entry.backingProvenance.generation,
+    entry.backingProvenance.reservationId,
+    entry.backingProvenance.reservationOperationId,
+    entry.backingProvenance.reservationLineVersion,
+    entry.backingProvenance.openingHeaderId,
+    entry.backingProvenance.openingEntryOrdinal,
+    entry.backingProvenance.openingAuditId,
+    entry.backingProvenance.currentEffectId,
+    entry.backingProvenance.effectOperationId,
+    entry.backingProvenance.effectAuditId,
+    entry.backingProvenance.requestBindingId,
+    entry.backingProvenance.domainReceiptId,
+    entry.backingProvenance.domainOperationId,
+    entry.backingProvenance.domainAuditId,
+    entry.backingProvenance.resourceVersion,
+    entry.backingProvenance.backingState,
+    entry.backingProvenance.backingQuantity,
+  ];
+  const hash = createHash("sha256");
+  for (const value of fields) {
+    if (value === null) hash.update("N;", "ascii");
+    else {
+      const bytes = Buffer.from(value, "utf8");
+      hash
+        .update(`S${bytes.length}:`, "ascii")
+        .update(bytes)
+        .update(";", "ascii");
+    }
+  }
+  return hash.digest("hex");
+}
+
+function validateOpeningBackingProvenance(
+  value: unknown,
+): asserts value is PilotOpeningEntry["backingProvenance"] {
+  const keys = [
+    "protocol",
+    "kind",
+    "reason",
+    "allocationId",
+    "generation",
+    "reservationId",
+    "reservationOperationId",
+    "reservationLineVersion",
+    "openingHeaderId",
+    "openingEntryOrdinal",
+    "openingAuditId",
+    "currentEffectId",
+    "effectOperationId",
+    "effectAuditId",
+    "requestBindingId",
+    "domainReceiptId",
+    "domainOperationId",
+    "domainAuditId",
+    "resourceVersion",
+    "backingState",
+    "backingQuantity",
+  ];
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.getPrototypeOf(value) !== Object.prototype ||
+    !sameStringSet(Object.keys(value), keys)
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+  const item = value as PilotOpeningEntry["backingProvenance"];
+  if (
+    item.protocol !== "mvp-opening-backing-v1" ||
+    ![
+      "precutover_inventory",
+      "opening_allocation",
+      "pilot_allocation",
+      "unavailable",
+    ].includes(item.kind) ||
+    (item.reason !== null && !openingReasons.has(item.reason))
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+  for (const key of keys.slice(3)) {
+    const field = item[key as keyof typeof item];
+    if (field !== null && typeof field !== "string")
+      throw new PilotOpeningScanError("ambiguous_backing");
+  }
+  for (const id of [
+    item.allocationId,
+    item.reservationId,
+    item.reservationOperationId,
+    item.openingHeaderId,
+    item.openingAuditId,
+    item.currentEffectId,
+    item.effectOperationId,
+    item.effectAuditId,
+    item.requestBindingId,
+    item.domainOperationId,
+    item.domainAuditId,
+  ])
+    if (id !== null && !isUuid(id))
+      throw new PilotOpeningScanError("ambiguous_backing");
+  if (item.domainReceiptId !== null)
+    decodePilotIntelligenceReceiptReference(item.domainReceiptId);
+  if (item.kind === "unavailable" && item.reason === null)
+    throw new PilotOpeningScanError("ambiguous_backing");
+  if (
+    item.backingState !== null &&
+    !["held", "used", "released"].includes(item.backingState)
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+  for (const counter of [
+    item.generation,
+    item.reservationLineVersion,
+    item.resourceVersion,
+    item.backingQuantity,
+  ])
+    if (
+      counter !== null &&
+      (!/^[1-9][0-9]{0,15}$/.test(counter) ||
+        BigInt(counter) > 9_000_000_000_000_000n)
+    )
+      throw new PilotOpeningScanError("ambiguous_backing");
+  if (
+    item.openingEntryOrdinal !== null &&
+    !/^(0|[1-9][0-9]{0,3})$/.test(item.openingEntryOrdinal)
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+  if (
+    item.kind === "unavailable" &&
+    [
+      item.allocationId,
+      item.generation,
+      item.reservationId,
+      item.reservationOperationId,
+      item.reservationLineVersion,
+      item.openingHeaderId,
+      item.openingEntryOrdinal,
+      item.openingAuditId,
+      item.currentEffectId,
+      item.effectOperationId,
+      item.effectAuditId,
+      item.requestBindingId,
+      item.domainReceiptId,
+      item.domainOperationId,
+      item.domainAuditId,
+      item.resourceVersion,
+      item.backingState,
+      item.backingQuantity,
+    ].some((field) => field !== null)
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+  if (
+    item.kind === "precutover_inventory" &&
+    (item.reason !== null ||
+      item.allocationId !== null ||
+      item.generation !== null ||
+      item.reservationId !== null ||
+      item.reservationOperationId !== null ||
+      item.reservationLineVersion !== null ||
+      item.openingHeaderId !== null ||
+      item.openingEntryOrdinal !== null ||
+      item.openingAuditId !== null ||
+      item.currentEffectId !== null ||
+      item.effectOperationId !== null ||
+      item.effectAuditId !== null ||
+      item.requestBindingId !== null)
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+  if (
+    item.kind === "opening_allocation" &&
+    (item.allocationId === null ||
+      item.generation === null ||
+      item.openingHeaderId === null ||
+      item.openingEntryOrdinal === null ||
+      item.openingAuditId === null ||
+      item.reservationId !== null ||
+      item.reservationOperationId !== null ||
+      item.reservationLineVersion !== null)
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+  if (
+    item.kind === "pilot_allocation" &&
+    (item.allocationId === null ||
+      item.generation === null ||
+      item.reservationId === null ||
+      item.reservationOperationId === null ||
+      item.reservationLineVersion === null ||
+      item.openingHeaderId !== null ||
+      item.openingEntryOrdinal !== null ||
+      item.openingAuditId !== null)
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+  const effectFields = [
+    item.currentEffectId,
+    item.effectOperationId,
+    item.effectAuditId,
+    item.requestBindingId,
+  ];
+  if (
+    effectFields.some((field) => field !== null) &&
+    effectFields.some((field) => field === null)
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
+  const receiptFields = [
+    item.domainReceiptId,
+    item.domainOperationId,
+    item.domainAuditId,
+  ];
+  if (
+    receiptFields.some((field) => field !== null) &&
+    receiptFields.some((field) => field === null)
+  )
+    throw new PilotOpeningScanError("ambiguous_backing");
 }
 
 function openingSourceSummaryHash(
@@ -952,21 +1882,18 @@ export async function grantPilotWorkspaceInTransaction(
       sourceHash,
       state: validBinding ? "bound" : "unbound",
     });
-    try {
-      openingResults.set(
+    if (!validBinding) continue;
+    openingResults.set(
+      meter,
+      await collectOpeningMeter(tx, {
+        workspaceId: current.workspaceId,
+        grantId: created.id,
+        headerId: openingHeaderId,
+        cutoverAt,
         meter,
-        await collectOpeningMeter(tx, {
-          workspaceId: current.workspaceId,
-          grantId: created.id,
-          headerId: openingHeaderId,
-          cutoverAt,
-          meter,
-          collector,
-        }),
-      );
-    } catch (error) {
-      if (!(error instanceof PilotOpeningScanError)) throw error;
-    }
+        collector,
+      }),
+    );
   }
   const collectorSourceHash = createHash("sha256")
     .update(
@@ -1070,12 +1997,33 @@ export async function grantPilotWorkspaceInTransaction(
     provenance: {
       protocol: "mvp-opening-v1",
       collectors: unboundCollectors,
+      stage_manifests: Object.fromEntries(
+        openingMeters.map((meter) => {
+          const collectorId = collectorForMeter[meter];
+          const result = openingResults.get(meter);
+          const stages = collectorStages[
+            collectorId
+          ] as readonly PilotOpeningSourceKind[];
+          return [
+            meter,
+            result?.stageManifest ??
+              stages.map((sourceKind) => ({
+                sourceKind,
+                entryCount: 0,
+                firstSourceId: null,
+                lastSourceId: null,
+                exhausted: false,
+              })),
+          ];
+        }),
+      ),
     },
     auditId: openingAuditId,
   });
   await tx.insert(billingPilotOpeningMeterSnapshots).values(snapshotRows);
   for (const meter of openingMeters) {
     const result = openingResults.get(meter);
+    if (result) assertPilotOpeningCompletion(tx, result);
     if (result?.entries.length)
       await tx.insert(billingPilotOpeningEntries).values(
         result.entries.map((entry) => ({
@@ -1092,6 +2040,9 @@ export async function grantPilotWorkspaceInTransaction(
           classification: entry.classification,
           quantity: entry.quantity === null ? null : BigInt(entry.quantity),
           knownLowerBound: BigInt(entry.knownLowerBound),
+          knownUsedLowerBound: BigInt(entry.knownUsedLowerBound),
+          knownHeldLowerBound: BigInt(entry.knownHeldLowerBound),
+          backingProvenance: entry.backingProvenance,
           sourceVersion: entry.sourceVersion,
           backingHash: entry.backingHash,
         })),
@@ -1128,6 +2079,7 @@ export async function grantPilotWorkspaceInTransaction(
         rowVersion: BigInt(1),
       });
     }
+    if (result) openingCompletionBindings.delete(result.scanCompletion);
   }
   for (const snapshot of snapshotRows) {
     await tx

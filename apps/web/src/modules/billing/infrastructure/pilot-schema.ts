@@ -583,6 +583,13 @@ export const billingPilotOpeningEntries = pgTable(
     classification: varchar("classification", { length: 16 }).notNull(),
     quantity: bigint("quantity", { mode: "bigint" }),
     knownLowerBound: bigint("known_lower_bound", { mode: "bigint" }).notNull(),
+    knownUsedLowerBound: bigint("known_used_lower_bound", {
+      mode: "bigint",
+    }).notNull(),
+    knownHeldLowerBound: bigint("known_held_lower_bound", {
+      mode: "bigint",
+    }).notNull(),
+    backingProvenance: jsonb("backing_provenance").notNull(),
     sourceVersion: varchar("source_version", { length: 128 }).notNull(),
     backingHash: varchar("backing_hash", { length: 64 }).notNull(),
   },
@@ -623,6 +630,10 @@ export const billingPilotOpeningEntries = pgTable(
       sql`${t.sourceFingerprint} ~ '^[0-9a-f]{64}$' AND ${t.backingHash} ~ '^[0-9a-f]{64}$'`,
     ),
     check(
+      "billing_pilot_opening_entries_provenance_size_check",
+      sql`octet_length(${t.backingProvenance}::text) <= 32768`,
+    ),
+    check(
       "billing_pilot_opening_entries_source_check",
       sql`(${t.sourceKind}='intelligence_competitor' AND ${t.meter}='intelligence.competitors') OR (${t.sourceKind}='planning_campaign' AND ${t.meter}='planning.campaigns') OR (${t.sourceKind}='advertising_campaign' AND ${t.meter}='advertising.campaigns') OR (${t.sourceKind} IN ('publishing_account','publishing_oauth_flow') AND ${t.meter}='publishing.connections') OR (${t.sourceKind} IN ('creative_media','creative_media_effect','creative_job') AND ${t.meter}='storage.bytes')`,
     ),
@@ -632,7 +643,7 @@ export const billingPilotOpeningEntries = pgTable(
     ),
     check(
       "billing_pilot_opening_entries_quantity_check",
-      sql`${t.knownLowerBound} BETWEEN 0 AND 9000000000000000 AND ((${t.classification} IN ('used','held') AND ${t.resourceKind} IS NOT NULL AND ${t.quantity} IS NOT NULL AND ${t.quantity} BETWEEN 1 AND 9000000000000000 AND ${t.knownLowerBound}=${t.quantity}) OR (${t.classification}='released' AND ${t.resourceKind} IS NOT NULL AND ${t.quantity} IS NOT NULL AND ${t.quantity} BETWEEN 1 AND 9000000000000000 AND ${t.knownLowerBound}=0) OR (${t.classification}='unresolved' AND ${t.quantity} IS NULL))`,
+      sql`${t.knownLowerBound} BETWEEN 0 AND 9000000000000000 AND ${t.knownUsedLowerBound} BETWEEN 0 AND 9000000000000000 AND ${t.knownHeldLowerBound} BETWEEN 0 AND 9000000000000000 AND ${t.knownLowerBound}=${t.knownUsedLowerBound}+${t.knownHeldLowerBound} AND ((${t.classification}='used' AND ${t.resourceKind} IS NOT NULL AND ${t.quantity} IS NOT NULL AND ${t.quantity} BETWEEN 1 AND 9000000000000000 AND ${t.knownLowerBound}=${t.quantity} AND ${t.knownUsedLowerBound}=${t.quantity} AND ${t.knownHeldLowerBound}=0) OR (${t.classification}='held' AND ${t.resourceKind} IS NOT NULL AND ${t.quantity} IS NOT NULL AND ${t.quantity} BETWEEN 1 AND 9000000000000000 AND ${t.knownLowerBound}=${t.quantity} AND ${t.knownUsedLowerBound}=0 AND ${t.knownHeldLowerBound}=${t.quantity}) OR (${t.classification}='released' AND ${t.resourceKind} IS NOT NULL AND ${t.quantity} IS NOT NULL AND ${t.quantity} BETWEEN 1 AND 9000000000000000 AND ${t.knownLowerBound}=0 AND ${t.knownUsedLowerBound}=0 AND ${t.knownHeldLowerBound}=0) OR (${t.classification}='unresolved' AND ${t.quantity} IS NULL))`,
     ),
     check(
       "billing_pilot_opening_entries_classification_check",

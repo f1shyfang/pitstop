@@ -267,6 +267,9 @@ CREATE TABLE billing_pilot_opening_entries (
   classification varchar(16) NOT NULL,
   quantity bigint,
   known_lower_bound bigint NOT NULL,
+  known_used_lower_bound bigint NOT NULL,
+  known_held_lower_bound bigint NOT NULL,
+  backing_provenance jsonb NOT NULL,
   source_version varchar(128) NOT NULL,
   backing_hash varchar(64) NOT NULL,
   CONSTRAINT billing_pilot_opening_entries_pk PRIMARY KEY (header_id, meter, entry_ordinal),
@@ -276,6 +279,7 @@ CREATE TABLE billing_pilot_opening_entries (
     REFERENCES billing_pilot_opening_meter_snapshots(header_id, workspace_id, grant_id, meter) ON DELETE RESTRICT,
   CONSTRAINT billing_pilot_opening_entries_ordinal_check CHECK (entry_ordinal BETWEEN 0 AND 9999),
   CONSTRAINT billing_pilot_opening_entries_hash_check CHECK (source_fingerprint ~ '^[0-9a-f]{64}$' AND backing_hash ~ '^[0-9a-f]{64}$'),
+  CONSTRAINT billing_pilot_opening_entries_provenance_size_check CHECK (octet_length(backing_provenance::text) <= 32768),
   CONSTRAINT billing_pilot_opening_entries_source_check CHECK (
     (source_kind='intelligence_competitor' AND meter='intelligence.competitors') OR
     (source_kind='planning_campaign' AND meter='planning.campaigns') OR
@@ -292,9 +296,11 @@ CREATE TABLE billing_pilot_opening_entries (
     (meter='storage.bytes' AND resource_kind='creative_media' AND resource_id IS NOT NULL)
   ),
   CONSTRAINT billing_pilot_opening_entries_quantity_check CHECK (
-    known_lower_bound BETWEEN 0 AND 9000000000000000 AND
-    ((classification IN ('used','held') AND resource_kind IS NOT NULL AND quantity IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=quantity) OR
-     (classification='released' AND resource_kind IS NOT NULL AND quantity IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=0) OR
+    known_lower_bound BETWEEN 0 AND 9000000000000000 AND known_used_lower_bound BETWEEN 0 AND 9000000000000000 AND known_held_lower_bound BETWEEN 0 AND 9000000000000000 AND
+    known_lower_bound=known_used_lower_bound+known_held_lower_bound AND
+    ((classification='used' AND resource_kind IS NOT NULL AND quantity IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=quantity AND known_used_lower_bound=quantity AND known_held_lower_bound=0) OR
+     (classification='held' AND resource_kind IS NOT NULL AND quantity IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=quantity AND known_used_lower_bound=0 AND known_held_lower_bound=quantity) OR
+     (classification='released' AND resource_kind IS NOT NULL AND quantity IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=0 AND known_used_lower_bound=0 AND known_held_lower_bound=0) OR
      (classification='unresolved' AND quantity IS NULL))
   ),
   CONSTRAINT billing_pilot_opening_entries_classification_check CHECK (classification IN ('used','held','released','unresolved'))
@@ -649,6 +655,14 @@ DECLARE
   workspace_owner uuid;
   audit_row identity_audit_events%ROWTYPE;
 BEGIN
+  IF jsonb_typeof(NEW.provenance) IS DISTINCT FROM 'object' OR
+     NEW.provenance->>'protocol' IS DISTINCT FROM 'mvp-opening-v1' OR
+     jsonb_typeof(NEW.provenance->'collectors') IS DISTINCT FROM 'array' OR
+     jsonb_typeof(NEW.provenance->'stage_manifests') IS DISTINCT FROM 'object' OR
+     (SELECT count(*) FROM jsonb_object_keys(NEW.provenance->'stage_manifests'))<>5 OR
+     NOT (NEW.provenance->'stage_manifests' ?& ARRAY['intelligence.competitors','planning.campaigns','advertising.campaigns','publishing.connections','storage.bytes']) THEN
+    RAISE EXCEPTION 'opening header provenance is incomplete' USING ERRCODE='23514';
+  END IF;
   SELECT owner_user_id INTO workspace_owner FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
   SELECT * INTO grant_row FROM billing_pilot_grants
   WHERE id=NEW.grant_id AND workspace_id=NEW.workspace_id FOR UPDATE;
@@ -687,6 +701,43 @@ BEFORE UPDATE OR DELETE ON billing_pilot_opening_headers
 FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_reject_append_only_mutation();
 CREATE TRIGGER billing_pilot_opening_headers_no_truncate BEFORE TRUNCATE ON billing_pilot_opening_headers
 FOR EACH STATEMENT EXECUTE FUNCTION public.billing_pilot_reject_truncate();
+
+CREATE FUNCTION public.billing_pilot_field_bytes(value text)
+RETURNS bytea
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT CASE WHEN value IS NULL THEN convert_to('N;','UTF8') ELSE
+    convert_to('S' || octet_length(convert_to(value,'UTF8'))::text || ':','UTF8') || convert_to(value,'UTF8') || convert_to(';','UTF8') END
+$$;
+
+CREATE FUNCTION public.billing_pilot_entry_backing_hash(target billing_pilot_opening_entries)
+RETURNS varchar
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT encode(digest(
+    public.billing_pilot_field_bytes('mvp-opening-entry-backing-v1') ||
+    public.billing_pilot_field_bytes(target.header_id::text) || public.billing_pilot_field_bytes(target.workspace_id::text) ||
+    public.billing_pilot_field_bytes(target.grant_id::text) || public.billing_pilot_field_bytes(target.meter) ||
+    public.billing_pilot_field_bytes(target.entry_ordinal::text) || public.billing_pilot_field_bytes(target.source_kind) ||
+    public.billing_pilot_field_bytes(target.source_id::text) || public.billing_pilot_field_bytes(target.source_fingerprint) ||
+    public.billing_pilot_field_bytes(target.source_version) || public.billing_pilot_field_bytes(target.resource_kind) ||
+    public.billing_pilot_field_bytes(target.resource_id::text) || public.billing_pilot_field_bytes(target.classification) ||
+    public.billing_pilot_field_bytes(target.quantity::text) || public.billing_pilot_field_bytes(target.known_lower_bound::text) ||
+    public.billing_pilot_field_bytes(target.known_used_lower_bound::text) || public.billing_pilot_field_bytes(target.known_held_lower_bound::text) ||
+    public.billing_pilot_field_bytes(target.backing_provenance->>'protocol') || public.billing_pilot_field_bytes(target.backing_provenance->>'kind') ||
+    public.billing_pilot_field_bytes(target.backing_provenance->>'reason') || public.billing_pilot_field_bytes(target.backing_provenance->>'allocation_id') ||
+    public.billing_pilot_field_bytes(target.backing_provenance->>'generation') || public.billing_pilot_field_bytes(target.backing_provenance->>'reservation_id') ||
+    public.billing_pilot_field_bytes(target.backing_provenance->>'reservation_operation_id') || public.billing_pilot_field_bytes(target.backing_provenance->>'reservation_line_version') ||
+    public.billing_pilot_field_bytes(target.backing_provenance->>'opening_header_id') || public.billing_pilot_field_bytes(target.backing_provenance->>'opening_entry_ordinal') ||
+    public.billing_pilot_field_bytes(target.backing_provenance->>'opening_audit_id') || public.billing_pilot_field_bytes(target.backing_provenance->>'current_effect_id') ||
+    public.billing_pilot_field_bytes(target.backing_provenance->>'effect_operation_id') || public.billing_pilot_field_bytes(target.backing_provenance->>'effect_audit_id') ||
+    public.billing_pilot_field_bytes(target.backing_provenance->>'request_binding_id') || public.billing_pilot_field_bytes(target.backing_provenance->>'domain_receipt_id') ||
+    public.billing_pilot_field_bytes(target.backing_provenance->>'domain_operation_id') || public.billing_pilot_field_bytes(target.backing_provenance->>'domain_audit_id') ||
+    public.billing_pilot_field_bytes(target.backing_provenance->>'resource_version') || public.billing_pilot_field_bytes(target.backing_provenance->>'backing_state') ||
+    public.billing_pilot_field_bytes(target.backing_provenance->>'backing_quantity'), 'sha256'), 'hex')
+$$;
 
 CREATE FUNCTION public.billing_pilot_entry_manifest_hash(target_header uuid, target_meter varchar)
 RETURNS varchar
@@ -733,33 +784,84 @@ DECLARE
   actual_count integer;
   actual_used bigint;
   actual_held bigint;
-  actual_lower bigint;
+  stage_manifest jsonb;
+  expected_stages jsonb;
+  stage_item jsonb;
+  stage_name text;
+  stage_count integer;
+  all_stages_exhausted boolean;
 BEGIN
   target_header := CASE WHEN TG_TABLE_NAME='billing_pilot_opening_headers' THEN NEW.id ELSE NEW.header_id END;
   IF (SELECT count(*) FROM billing_pilot_opening_meter_snapshots WHERE header_id=target_header)<>5 THEN
     RAISE EXCEPTION 'opening header must contain all five capacity meter snapshots' USING ERRCODE='23514';
   END IF;
   FOR snapshot_row IN SELECT * FROM billing_pilot_opening_meter_snapshots WHERE header_id=target_header LOOP
+    stage_manifest := (SELECT provenance->'stage_manifests'->snapshot_row.meter FROM billing_pilot_opening_headers WHERE id=target_header);
+    expected_stages := CASE snapshot_row.meter
+      WHEN 'intelligence.competitors' THEN '["intelligence_competitor"]'::jsonb
+      WHEN 'planning.campaigns' THEN '["planning_campaign"]'::jsonb
+      WHEN 'advertising.campaigns' THEN '["advertising_campaign"]'::jsonb
+      WHEN 'publishing.connections' THEN '["publishing_account","publishing_oauth_flow"]'::jsonb
+      WHEN 'storage.bytes' THEN '["creative_media","creative_media_effect","creative_job"]'::jsonb
+      ELSE '[]'::jsonb END;
+    IF jsonb_typeof(stage_manifest) IS DISTINCT FROM 'array' OR jsonb_array_length(stage_manifest)<>jsonb_array_length(expected_stages) THEN
+      RAISE EXCEPTION 'opening stage manifest has an invalid fixed stage set' USING ERRCODE='23514';
+    END IF;
+    stage_count := 0;
+    all_stages_exhausted := true;
+    FOR stage_item IN SELECT value FROM jsonb_array_elements(stage_manifest) LOOP
+      stage_name := expected_stages->>stage_count;
+      IF jsonb_typeof(stage_item) IS DISTINCT FROM 'object' OR
+         (SELECT count(*) FROM jsonb_object_keys(stage_item))<>5 OR
+         NOT (stage_item ?& ARRAY['sourceKind','entryCount','firstSourceId','lastSourceId','exhausted']) OR
+         stage_item->>'sourceKind' IS DISTINCT FROM stage_name OR
+         jsonb_typeof(stage_item->'entryCount') IS DISTINCT FROM 'number' OR
+         jsonb_typeof(stage_item->'exhausted') IS DISTINCT FROM 'boolean' OR
+         jsonb_typeof(stage_item->'firstSourceId') NOT IN ('string','null') OR
+         jsonb_typeof(stage_item->'lastSourceId') NOT IN ('string','null') OR
+         (stage_item->>'entryCount')::integer IS DISTINCT FROM (SELECT count(*)::integer FROM billing_pilot_opening_entries WHERE header_id=target_header AND meter=snapshot_row.meter AND source_kind=stage_name) OR
+         (stage_item->>'firstSourceId') IS DISTINCT FROM (SELECT source_id::text FROM billing_pilot_opening_entries WHERE header_id=target_header AND meter=snapshot_row.meter AND source_kind=stage_name ORDER BY source_id LIMIT 1) OR
+         (stage_item->>'lastSourceId') IS DISTINCT FROM (SELECT source_id::text FROM billing_pilot_opening_entries WHERE header_id=target_header AND meter=snapshot_row.meter AND source_kind=stage_name ORDER BY source_id DESC LIMIT 1) THEN
+        RAISE EXCEPTION 'opening stage manifest differs from persisted entries' USING ERRCODE='23514';
+      END IF;
+      IF stage_item->'exhausted' IS DISTINCT FROM 'true'::jsonb THEN
+        all_stages_exhausted := false;
+      END IF;
+      stage_count := stage_count + 1;
+    END LOOP;
     SELECT count(*)::integer,
-      coalesce(sum(quantity) FILTER (WHERE classification='used'),0),
-      coalesce(sum(quantity) FILTER (WHERE classification='held'),0),
-      coalesce(sum(known_lower_bound) FILTER (WHERE classification IN ('used','held','unresolved')),0)
-    INTO actual_count,actual_used,actual_held,actual_lower
+      coalesce(sum(known_used_lower_bound),0),
+      coalesce(sum(known_held_lower_bound),0)
+    INTO actual_count,actual_used,actual_held
     FROM billing_pilot_opening_entries WHERE header_id=snapshot_row.header_id AND meter=snapshot_row.meter;
+    IF actual_count>0 AND ((SELECT min(entry_ordinal) FROM billing_pilot_opening_entries WHERE header_id=snapshot_row.header_id AND meter=snapshot_row.meter)<>0 OR (SELECT max(entry_ordinal) FROM billing_pilot_opening_entries WHERE header_id=snapshot_row.header_id AND meter=snapshot_row.meter)<>actual_count-1) THEN
+      RAISE EXCEPTION 'opening entry ordinals are not a continuous prefix' USING ERRCODE='23514';
+    END IF;
+    IF EXISTS (SELECT 1 FROM billing_pilot_opening_entries e WHERE e.header_id=snapshot_row.header_id AND e.meter=snapshot_row.meter AND e.backing_hash IS DISTINCT FROM public.billing_pilot_entry_backing_hash(e)) THEN
+      RAISE EXCEPTION 'opening entry complete-field backing hash mismatch' USING ERRCODE='23514';
+    END IF;
     IF actual_count<>snapshot_row.entry_count OR public.billing_pilot_entry_manifest_hash(snapshot_row.header_id,snapshot_row.meter)<>snapshot_row.entry_hash OR public.billing_pilot_source_summary_hash(snapshot_row.header_id,snapshot_row.meter)<>snapshot_row.source_summary_hash THEN
       RAISE EXCEPTION 'opening snapshot entry count or hash mismatch' USING ERRCODE='23514';
     END IF;
-    IF snapshot_row.totals_state='verified' AND (snapshot_row.used<>actual_used OR snapshot_row.held<>actual_held OR snapshot_row.known_used_lower_bound<>actual_used OR snapshot_row.known_held_lower_bound<>actual_held) THEN
+    IF snapshot_row.totals_state='verified' AND (NOT all_stages_exhausted OR snapshot_row.used<>actual_used OR snapshot_row.held<>actual_held OR snapshot_row.known_used_lower_bound<>actual_used OR snapshot_row.known_held_lower_bound<>actual_held) THEN
       RAISE EXCEPTION 'verified opening snapshot totals do not match entries' USING ERRCODE='23514';
     END IF;
-    IF snapshot_row.totals_state='unavailable' AND snapshot_row.known_used_lower_bound+snapshot_row.known_held_lower_bound>actual_lower THEN
-      RAISE EXCEPTION 'unavailable opening lower bounds exceed confirmed entries' USING ERRCODE='23514';
+    IF snapshot_row.totals_state='unavailable' AND (snapshot_row.known_used_lower_bound<>actual_used OR snapshot_row.known_held_lower_bound<>actual_held) THEN
+      RAISE EXCEPTION 'unavailable opening lower bounds differ from per-entry confirmed components' USING ERRCODE='23514';
     END IF;
   END LOOP;
   IF (SELECT count(*) FROM billing_pilot_opening_entries e
       WHERE e.header_id=target_header AND e.classification IN ('used','held')
       AND EXISTS (SELECT 1 FROM billing_pilot_opening_entries e2 WHERE e2.header_id=e.header_id AND e2.meter=e.meter AND e2.entry_ordinal<>e.entry_ordinal AND e2.classification IN ('used','held') AND e2.resource_kind=e.resource_kind AND e2.resource_id=e.resource_id))>0 THEN
     RAISE EXCEPTION 'opening manifest contains duplicate counted logical resources' USING ERRCODE='23514';
+  END IF;
+  IF EXISTS (SELECT 1 FROM billing_pilot_opening_entries e JOIN billing_pilot_opening_entries e2
+      ON e2.header_id=e.header_id AND e2.meter=e.meter AND e2.entry_ordinal>e.entry_ordinal
+      AND e2.resource_kind=e.resource_kind AND e2.resource_id=e.resource_id
+      WHERE e.header_id=target_header AND e.resource_id IS NOT NULL
+      AND (e.known_used_lower_bound>0 OR e.known_held_lower_bound>0)
+      AND (e2.known_used_lower_bound>0 OR e2.known_held_lower_bound>0)) THEN
+    RAISE EXCEPTION 'opening manifest duplicates confirmed logical occupancy' USING ERRCODE='23514';
   END IF;
   IF public.billing_pilot_inventory_manifest_hash(target_header)<>(SELECT inventory_hash FROM billing_pilot_opening_headers WHERE id=target_header) THEN
     RAISE EXCEPTION 'opening inventory hash mismatch' USING ERRCODE='23514';
@@ -791,6 +893,22 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
+  IF jsonb_typeof(NEW.backing_provenance) IS DISTINCT FROM 'object' OR
+     (SELECT count(*) FROM jsonb_object_keys(NEW.backing_provenance))<>21 OR
+     NOT (NEW.backing_provenance ?& ARRAY['protocol','kind','reason','allocation_id','generation','reservation_id','reservation_operation_id','reservation_line_version','opening_header_id','opening_entry_ordinal','opening_audit_id','current_effect_id','effect_operation_id','effect_audit_id','request_binding_id','domain_receipt_id','domain_operation_id','domain_audit_id','resource_version','backing_state','backing_quantity']) OR
+     NEW.backing_provenance->>'protocol' IS DISTINCT FROM 'mvp-opening-backing-v1' OR
+     coalesce(NEW.backing_provenance->>'kind','') NOT IN ('precutover_inventory','opening_allocation','pilot_allocation','unavailable') OR
+     EXISTS (SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE jsonb_typeof(j.value) NOT IN ('string','null')) THEN
+    RAISE EXCEPTION 'opening entry backing provenance is not a closed validated object' USING ERRCODE='23514';
+  END IF;
+  IF NEW.backing_provenance->>'kind' IS DISTINCT FROM 'unavailable' OR
+     NEW.backing_provenance->>'reason' IS NULL OR
+     coalesce(NEW.backing_provenance->>'reason','') NOT IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline') OR
+     EXISTS (SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE j.key NOT IN ('protocol','kind','reason') AND j.value <> 'null'::jsonb) OR
+     NEW.classification IS DISTINCT FROM 'unresolved' OR NEW.quantity IS NOT NULL OR
+     NEW.known_used_lower_bound<>0 OR NEW.known_held_lower_bound<>0 THEN
+    RAISE EXCEPTION 'unregistered opening backing evidence is unavailable' USING ERRCODE='23514';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM billing_pilot_opening_meter_snapshots
     WHERE header_id=NEW.header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter) THEN
     RAISE EXCEPTION 'opening entry has no matching tenant snapshot' USING ERRCODE='23514';
