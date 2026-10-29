@@ -11,7 +11,7 @@ export function createDrizzleUserRepository(): UserRepository {
           .insert(users)
           .values({ email })
           .returning();
-        return user;
+        return { ...user, email: user.email ?? email };
       } catch (error) {
         const databaseError =
           typeof error === "object" && error !== null && "cause" in error

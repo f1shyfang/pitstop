@@ -7,6 +7,8 @@ Authority: [PRD](https://github.com/f1shyfang/fastlane-proj/issues/16),
 [recovery contract](https://github.com/f1shyfang/fastlane-proj/issues/16#issuecomment-6495320860),
 [implementation plan v2](https://github.com/f1shyfang/fastlane-proj/issues/16#issuecomment-6495415619).
 
+The Identity follow-up is recorded in [Identity foundation integration](identity-foundation-integration.md). It adds the canonical owner runtime, additive migrations and the real workspace bridge; the original inspection below remains provenance, not a claim that those files are still absent on this continuation branch.
+
 ## Selected base and scope
 
 Initial inspected base: `main` at
@@ -24,7 +26,7 @@ the complete P0–P12 plan. There is no new persistent social-post repository,
 financial ledger, queue, production worker, source mutation consumer or Studio
 generation flow. No remote migration or live provider request was run.
 
-The sole new public endpoint is authenticated
+In the initial PR #28 increment, the sole new public endpoint was authenticated
 `GET /api/creative/social-posts/capabilities`. It returns 503 with
 `available: false` until real owner composition is implemented. Neither an API
 key nor a client flag can enable an unintegrated feature. Test fixtures are never
@@ -37,14 +39,14 @@ no assigned maintainer at this checkpoint; no human owner or completion evidence
 is invented. P0's inspection is recorded, but its formal exit remains open for
 integration ownership, final lock agreement and migration allocation.
 
-| Item        | Classification on selected main                                                | Concrete prerequisite / evidence                                                                                                                                                                                                                                                                                                                                                                                               |
-| ----------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| F1 Identity | External baseline integration required                                         | [#2](https://github.com/f1shyfang/fastlane-proj/issues/2): canonical actor/workspace, shared AppTx, membership/permission fences, trusted service capability and workspace bridge. Reference `MichaelF/slowlane-identity` at `c302c961427fec38ff9d6ec7c6bf8ffb72294ab7`: `src/lib/auth/actor.ts`, `src/lib/db/index.ts`, `src/modules/identity/application/core.ts` beneath `apps/web`. Native integrated rollback is pending. |
-| F2 Brand    | External baseline integration plus extensions required                         | [#3](https://github.com/f1shyfang/fastlane-proj/issues/3): actual profile/product repository before fact attestations, purpose exports and mandatory-rule scope guards. Reference `MichaelF/slowlane-brand` at `91e1190b8a2fba9f8f786edbe67cf6d5ba767f54`, `apps/web/src/modules/brand/application/brand-repository.ts`. Existing context/confirmation semantics are not sufficient for public facts.                          |
-| F3 Creative | External baseline integration plus text extensions required                    | [#6](https://github.com/f1shyfang/fastlane-proj/issues/6): actual generation service/runner/outbox, variant persistence and lease authority. Reference `MichaelF/slowlane-creative` at `02b8757b0320bf94a5392846c8d8b42bd92e85c5`, `apps/web/src/modules/creative/application/generation-jobs.ts`. New policies are helpers for that runner, not a replacement dispatcher.                                                     |
-| F4 Billing  | External baseline integration plus approved action catalog required            | [#10](https://github.com/f1shyfang/fastlane-proj/issues/10): real quote/reserve/settle/lookup and evidence verifier. Reference `MichaelF/slowlane-billing` at `ba8540272340c9b7872eacc66c751f4402b31765`, `apps/web/src/modules/billing/application/consumer-contracts.ts`. No social action prices/allowances or delivery proofs are invented.                                                                                |
-| F5 Studio   | UI shell present; integrated Creative client missing                           | [#13](https://github.com/f1shyfang/fastlane-proj/issues/13) and [#6](https://github.com/f1shyfang/fastlane-proj/issues/6): fixture-driven `apps/web/src/components/fastlane/studio.tsx` must be connected after backend composition. Existing UI is not proof of persistent generation.                                                                                                                                        |
-| F6 Dataset  | Existing foundation; generation export added, native owner integration pending | [#25](https://github.com/f1shyfang/fastlane-proj/issues/25): current dataset tests pass. `packages/datasets-infrastructure/src/generation.ts` adds external-processing eligibility and query-only supplied-transaction exports. It does not grant membership, acquire owner guards or reserve operational calls; the integrating owner must do those.                                                                          |
+| Item        | Classification on selected main                                                | Concrete prerequisite / evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1 Identity | External baseline integration required                                         | [#2](https://github.com/f1shyfang/fastlane-proj/issues/2): canonical actor/workspace, shared AppTx, membership/permission fences, trusted service capability and workspace bridge. Reference `MichaelF/slowlane-identity` at `c302c961427fec38ff9d6ec7c6bf8ffb72294ab7`: `src/lib/auth/actor.ts`, `src/lib/db/index.ts`, `src/modules/identity/application/core.ts` beneath `apps/web`. Identity and workspace-bridge native tests now pass locally; full cross-owner rollback remains pending. See the follow-up record. |
+| F2 Brand    | External baseline integration plus extensions required                         | [#3](https://github.com/f1shyfang/fastlane-proj/issues/3): actual profile/product repository before fact attestations, purpose exports and mandatory-rule scope guards. Reference `MichaelF/slowlane-brand` at `91e1190b8a2fba9f8f786edbe67cf6d5ba767f54`, `apps/web/src/modules/brand/application/brand-repository.ts`. Existing context/confirmation semantics are not sufficient for public facts.                                                                                                                     |
+| F3 Creative | External baseline integration plus text extensions required                    | [#6](https://github.com/f1shyfang/fastlane-proj/issues/6): actual generation service/runner/outbox, variant persistence and lease authority. Reference `MichaelF/slowlane-creative` at `02b8757b0320bf94a5392846c8d8b42bd92e85c5`, `apps/web/src/modules/creative/application/generation-jobs.ts`. New policies are helpers for that runner, not a replacement dispatcher.                                                                                                                                                |
+| F4 Billing  | External baseline integration plus approved action catalog required            | [#10](https://github.com/f1shyfang/fastlane-proj/issues/10): real quote/reserve/settle/lookup and evidence verifier. Reference `MichaelF/slowlane-billing` at `ba8540272340c9b7872eacc66c751f4402b31765`, `apps/web/src/modules/billing/application/consumer-contracts.ts`. No social action prices/allowances or delivery proofs are invented.                                                                                                                                                                           |
+| F5 Studio   | UI shell present; integrated Creative client missing                           | [#13](https://github.com/f1shyfang/fastlane-proj/issues/13) and [#6](https://github.com/f1shyfang/fastlane-proj/issues/6): fixture-driven `apps/web/src/components/fastlane/studio.tsx` must be connected after backend composition. Existing UI is not proof of persistent generation.                                                                                                                                                                                                                                   |
+| F6 Dataset  | Existing foundation; generation export added, native owner integration pending | [#25](https://github.com/f1shyfang/fastlane-proj/issues/25): current dataset tests pass. `packages/datasets-infrastructure/src/generation.ts` adds external-processing eligibility and query-only supplied-transaction exports. It does not grant membership, acquire owner guards or reserve operational calls; the integrating owner must do those.                                                                                                                                                                     |
 
 ### Transaction and migration handoff
 
@@ -52,9 +54,9 @@ Main's journal already uses `0002_wakeful_mongu` for datasets. The historical
 Identity branch uses `0002_identity_foundation`; these cannot both be appended
 under the same allocation. [#12](https://github.com/f1shyfang/fastlane-proj/issues/12)
 tracks integrated migration/schema parity. Reserve fresh additive identifiers
-after selecting the owner integrations; none are allocated by this change.
+after selecting the owner integrations; the continuation now adds 0003 Identity and 0004 bridge, without rewriting 0000–0002; see the follow-up record.
 
-F1 must export the actual `AppTx`. Source reads and mutations must share that
+F1 now exports the actual `AppTx` on the continuation branch (`src/lib/db/index.ts`); the original pre-integration handoff was: Source reads and mutations must share that
 transaction and a reviewed cross-owner lock order: current membership and
 workspace binding, Brand workspace/brand guards, Creative brief/operation/head
 and selection fences, Billing account protocol, and affected source fences.
@@ -109,8 +111,7 @@ they are never silently truncated.
 
 The numbered rows refer to PRD acceptance scenarios. Evidence here is a
 deterministic policy/SDK contract or supplemental SQL test, **not** end-to-end
-acceptance. All native owner, browser and permissioned real-model gates remain
-pending. No P1–P12 integrated exit is marked delivered.
+acceptance. Identity/bridge native evidence now exists on the continuation branch; other owner, browser and permissioned real-model gates remain pending. No P1–P12 integrated exit is marked delivered.
 
 | Scenario                                  | Current evidence                                                     | Remaining consumer gate                                 |
 | ----------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------- |
