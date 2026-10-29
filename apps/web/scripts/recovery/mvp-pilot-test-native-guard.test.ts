@@ -1,12 +1,94 @@
 import { describe, expect, it } from "vitest";
 import {
+  evaluateTableDisposition,
   isApprovedNativeEndpoint,
+  NativeCaseLease,
   NativeDeadline,
   NativeGuardError,
   NativeOperationLedger,
 } from "./mvp-pilot-test-native-guard";
 
 describe("native guard portable controls", () => {
+  it("preserves duplicate row multiplicity for exact financial images", () => {
+    const disposition = {
+      schema: "public",
+      name: "billing_ledger",
+      mode: "exact" as const,
+      operations: [],
+    };
+    expect(
+      evaluateTableDisposition(
+        disposition,
+        ['{"id":1}', '{"id":1}'],
+        ['{"id":1}', '{"id":1}'],
+        new Set(),
+      ).accepted,
+    ).toBe(true);
+    expect(
+      evaluateTableDisposition(
+        disposition,
+        ['{"id":1}', '{"id":1}'],
+        ['{"id":1}'],
+        new Set(),
+      ).accepted,
+    ).toBe(false);
+  });
+
+  it("requires a declared invoked source operation for permitted insertions", () => {
+    const disposition = {
+      schema: "public",
+      name: "pilot_slots",
+      mode: "preserve-predecessor" as const,
+      operations: [
+        {
+          role: "application" as const,
+          operationId: "enroll",
+          sourcePath: "apps/web/src/pilot.ts",
+          export: "enroll",
+          fixtureIdsReceiptSha256: "a".repeat(64),
+          verbs: ["insert" as const],
+        },
+      ],
+    };
+    const before = ['{"id":1}'];
+    const after = ['{"id":1}', '{"id":2}'];
+    expect(
+      evaluateTableDisposition(disposition, before, after, new Set()).accepted,
+    ).toBe(false);
+    expect(
+      evaluateTableDisposition(
+        disposition,
+        before,
+        after,
+        new Set(["enroll\u0000apps/web/src/pilot.ts"]),
+      ).accepted,
+    ).toBe(true);
+    expect(
+      evaluateTableDisposition(
+        disposition,
+        before,
+        [],
+        new Set(["enroll\u0000apps/web/src/pilot.ts"]),
+      ).accepted,
+    ).toBe(false);
+  });
+
+  it("closes detached ALS continuations at the case boundary", () => {
+    const lease = new NativeCaseLease("private-case-1", 100);
+    lease.assert(99);
+    lease.completeCallback(99);
+    expect(() => lease.assert(99)).toThrow(NativeGuardError);
+    lease.assert(99, true);
+    lease.close();
+    expect(() => lease.assert(99, true)).toThrow(NativeGuardError);
+  });
+
+  it("expires a live case at its own monotonic deadline", () => {
+    const lease = new NativeCaseLease("private-case-2", 100);
+    expect(() => lease.assert(100)).toThrow(NativeGuardError);
+    expect(lease.state).toBe("expired");
+  });
+
   it("accepts only the exact literal host and port", () => {
     expect(isApprovedNativeEndpoint("127.0.0.1", 55432)).toBe(true);
     expect(isApprovedNativeEndpoint("127.0.0.1", "55432")).toBe(true);

@@ -16,11 +16,14 @@ import {
   assertExactTargetIdentity,
   assertFixtureDatabaseUrl,
   assertNativeContextLive,
+  assertNativeControl,
   assertNativeScope,
   assertVerifiedNativeContext,
   type FixtureGrant,
   fixtureDatabaseUrl,
   type NativeFacts,
+  nativeSavepointCommandDescriptor,
+  nativeTableImageCommandDescriptor,
   type VerifiedNativeContext,
   verifyPrivateArtifactFile,
 } from "./mvp-pilot-test-authority";
@@ -34,6 +37,7 @@ const DRIVER_PINS = Object.freeze({
     "ee3a218d9aa6a6f2887c1a19da50009335fe84c11a5431d5cab72d6bc528632f",
   drizzleSession:
     "d118fa954432ca3c4554cca14f26a1049ef04939a7cc7a0b96eaee0738bf6980",
+  types: "1883bd4536eab1c94b9e708d325b13708b0f18ec80020e3a825f34a72f603b81",
 });
 const WORK_MS = 300_000;
 const CLEANUP_MS = 20_000;
@@ -63,6 +67,34 @@ const OBSERVER_SESSIONS_SQL = `SELECT pid, backend_start, datid::text AS datid, 
   usename, application_name, state, xact_start
   FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()
   ORDER BY pid`;
+const LEGACY_FINANCIAL_TABLES = Object.freeze([
+  "billing_accounts",
+  "billing_adjustments",
+  "billing_allocations",
+  "billing_catalog_versions",
+  "billing_checkout_intents",
+  "billing_credit_lots",
+  "billing_feedback",
+  "billing_ledger",
+  "billing_media_quota_deletions",
+  "billing_media_quota_reservations",
+  "billing_occupancy",
+  "billing_operations",
+  "billing_provider_inbox",
+  "billing_provider_outbox",
+  "billing_provider_reconciliation_leases",
+  "billing_purchase_effects",
+  "billing_purchase_payments",
+  "billing_quotes",
+  "billing_referral_attributions",
+  "billing_referral_codes",
+  "billing_referral_commissions",
+  "billing_resource_allocations",
+  "billing_subscription_grant_schedules",
+  "billing_subscriptions",
+  "billing_usage_buckets",
+  "billing_workspace_links",
+]);
 
 type Phase = "target" | "semantic" | "application" | "cleanup" | "closed";
 type Outcome = "pending" | "resolved" | "rejected";
@@ -71,10 +103,12 @@ type OwnedQuery = {
   originalHandler: (query: DriverQuery) => unknown;
   originalCanceller: ((query: DriverQuery) => unknown) | null;
   cancelAck?: Promise<unknown>;
+  cancelOutcome?: Outcome;
   settlement: Promise<Outcome>;
   operationId?: string;
   probeId?: string;
   commandId?: string;
+  authorizedSqlText?: string;
   sourcePath?: string;
   kind: "ordinary" | "contention" | "observer" | "probe" | "internal";
   createdAt: number;
@@ -82,11 +116,16 @@ type OwnedQuery = {
   settledAt?: number;
   phase: Phase;
   transaction?: object;
+  caseLease?: NativeCaseLease;
+  savepointOrdinal?: number;
+  transactionRecord?: TransactionLedgerRecord;
   cancelRequested: boolean;
   outcome?: Exclude<Outcome, "pending">;
   dispatchStarted?: boolean;
   settlementObserved?: boolean;
   reserveTask?: Promise<void>;
+  reservationReleaseTask?: Promise<void>;
+  reservationReleaseOutcome?: "pending" | "resolved" | "rejected" | "skipped";
   reservedSql?: SqlClient;
   reservedHandler?: (query: DriverQuery) => unknown;
   backendWitness?: Record<string, unknown>;
@@ -140,8 +179,52 @@ type OperationToken = {
   sourcePath?: string;
   transaction?: object;
   transactionRecord?: TransactionLedgerRecord;
+  caseLease?: NativeCaseLease;
+  savepointOrdinal?: number;
 };
+type CaseState = "live" | "callback-complete" | "expired" | "closed";
+/** Private per-invocation lease; ALS copies cannot keep a case alive past its boundary. */
+export class NativeCaseLease {
+  state: CaseState = "live";
+  constructor(
+    readonly id: string,
+    readonly deadline: number,
+  ) {
+    if (!id || !Number.isFinite(deadline))
+      throw new NativeGuardError("native case lease is malformed");
+  }
+
+  assert(
+    now: number,
+    terminalControl: false | "commit" | "rollback" = false,
+  ): void {
+    if (now >= this.deadline && this.state === "live") this.state = "expired";
+    if (this.state === "live") return;
+    if (this.state === "callback-complete" && terminalControl !== false) return;
+    if (this.state === "expired" && terminalControl === "rollback") return;
+    throw new NativeGuardError(
+      `native case ${this.state} rejects detached work`,
+    );
+  }
+
+  completeCallback(now: number): void {
+    this.assert(now);
+    this.state = "callback-complete";
+  }
+
+  close(): void {
+    this.state = "closed";
+  }
+
+  expire(): void {
+    if (this.state === "live") this.state = "expired";
+  }
+}
 type TransactionLedgerRecord = {
+  scopeKind?: "outer" | "savepoint-scope" | "savepoint-callback";
+  caseLease?: NativeCaseLease;
+  transaction?: object;
+  rootClient?: SqlClient;
   operationId?: string;
   probeId?: string;
   startedAt: number;
@@ -149,6 +232,12 @@ type TransactionLedgerRecord = {
   backendWitness?: Record<string, unknown>;
   outcome: Outcome;
   promise: Promise<unknown>;
+};
+type TransactionScopeState = {
+  nextSavepoint: number;
+  operationId?: string;
+  sourcePath?: string;
+  allowedOrdinals: ReadonlySet<number>;
 };
 export type NativeGuardReceipt = {
   status: "CLOSED_AWAITING_REVIEW" | "CLOSED_HOLD";
@@ -175,9 +264,14 @@ export type NativeGuardReceipt = {
     index?: { path: string; bytes: number; sha256: string };
     catalogAfter?: { path: string; bytes: number; sha256: string };
     completeDataImagesAfter?: { path: string; bytes: number; sha256: string };
+    terminalDataCapture?: { path: string; bytes: number; sha256: string };
   };
-  mutationDisposition: "preserve-predecessor-rows; root-review-afterimage";
+  mutationDisposition:
+    | "validated-finite-table-dispositions; root-review-afterimage"
+    | "not-accepted; retain-terminal-afterimage";
   baselineDataChanged: boolean;
+  terminalFindings: string[];
+  terminalCaptureComplete: boolean;
   catalogAfterRef?: Record<string, unknown>;
 };
 
@@ -187,7 +281,10 @@ const permitStorage = new AsyncLocalStorage<Permit>();
 const operationStorage = new AsyncLocalStorage<OperationToken>();
 let installedProcessGuard: NativeGuard | undefined;
 let queryClassPromise:
-  | Promise<{ Query: new (...args: unknown[]) => DriverQuery }>
+  | Promise<{
+      Query: new (...args: unknown[]) => DriverQuery;
+      Identifier: new (...args: unknown[]) => { value: string };
+    }>
   | undefined;
 
 function monotonicNow(): number {
@@ -221,6 +318,108 @@ function stableJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
+function assertExactKeys(
+  value: Record<string, unknown>,
+  expected: readonly string[],
+  name: string,
+): void {
+  const actual = Object.keys(value).sort();
+  const wanted = [...expected].sort();
+  if (stableJson(actual) !== stableJson(wanted))
+    throw new NativeGuardError(`${name} has unknown or missing fields`);
+}
+
+export type TableDisposition = {
+  schema: string;
+  name: string;
+  mode: "exact" | "preserve-predecessor" | "review-mutations";
+  operations: Array<{
+    role: "application" | "fixture-setup";
+    operationId: string;
+    sourcePath: string;
+    export: string;
+    fixtureIdsReceiptSha256: string;
+    verbs: Array<"insert" | "update" | "delete">;
+  }>;
+};
+
+export function evaluateTableDisposition(
+  disposition: TableDisposition,
+  predecessorRows: readonly string[],
+  afterRows: readonly string[],
+  invokedOperations: ReadonlySet<string>,
+): { accepted: boolean; findings: string[] } {
+  const findings: string[] = [];
+  const equalMultisets = (
+    left: readonly string[],
+    right: readonly string[],
+  ) => {
+    if (left.length !== right.length) return false;
+    const counts = new Map<string, number>();
+    for (const row of left) counts.set(row, (counts.get(row) ?? 0) + 1);
+    for (const row of right) {
+      const count = counts.get(row) ?? 0;
+      if (count === 0) return false;
+      counts.set(row, count - 1);
+    }
+    return true;
+  };
+  const preservesPredecessor = () => {
+    const remaining = new Map<string, number>();
+    for (const row of afterRows)
+      remaining.set(row, (remaining.get(row) ?? 0) + 1);
+    for (const row of predecessorRows) {
+      const count = remaining.get(row) ?? 0;
+      if (count === 0) return false;
+      remaining.set(row, count - 1);
+    }
+    return true;
+  };
+  const unchanged = equalMultisets(predecessorRows, afterRows);
+  if (disposition.mode === "exact") {
+    if (disposition.operations.length !== 0)
+      findings.push("exact table disposition must not declare operations");
+    if (!unchanged) findings.push("exact table row multiset changed");
+  } else if (disposition.mode === "preserve-predecessor") {
+    if (!preservesPredecessor())
+      findings.push("predecessor row multiplicity was not preserved");
+    if (
+      disposition.operations.some((operation) =>
+        operation.verbs.some((verb) => verb !== "insert"),
+      )
+    )
+      findings.push("preserve-predecessor permits insert bindings only");
+    if (
+      !unchanged &&
+      !disposition.operations.some((operation) =>
+        invokedOperations.has(
+          `${operation.operationId}\u0000${operation.sourcePath}`,
+        ),
+      )
+    )
+      findings.push("changed table has no invoked source-pinned operation");
+  } else if (disposition.mode === "review-mutations") {
+    if (
+      !unchanged &&
+      !disposition.operations.some((operation) =>
+        invokedOperations.has(
+          `${operation.operationId}\u0000${operation.sourcePath}`,
+        ),
+      )
+    )
+      findings.push("changed table has no invoked source-pinned operation");
+  } else {
+    findings.push("table disposition mode is unknown");
+  }
+  if (
+    disposition.operations.some((operation) => operation.role !== "application")
+  )
+    findings.push(
+      "fixture-setup disposition requires a separately approved boundary",
+    );
+  return { accepted: findings.length === 0, findings };
+}
+
 function quoteIdentifier(value: unknown): string {
   if (typeof value !== "string" || !/^[a-z_][a-z0-9_]*$/.test(value))
     throw new NativeGuardError("catalog identifier is invalid");
@@ -247,7 +446,7 @@ function driverControlId(
       ? "transaction-backend-identity"
       : "reserved-backend-identity";
   const command = text.trim().replace(/\s+/g, " ").toLowerCase();
-  if (/^begin(?:\s+.*)?$/.test(command)) return "transaction-begin";
+  if (text === "begin ") return "transaction-begin";
   if (command === "commit") return "transaction-commit";
   if (command === "rollback") return "transaction-rollback";
   return undefined;
@@ -259,6 +458,227 @@ function assertObject(
 ): asserts value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     throw new NativeGuardError(`${name} is not an object`);
+}
+
+function readTableDispositions(
+  facts: NativeFacts,
+  expectedImages: Record<string, unknown>,
+  expectedTables: readonly Record<string, unknown>[],
+): Map<string, TableDisposition> {
+  const grant = factsRecord(facts).grant;
+  assertObject(grant, "validated native grant");
+  const authority = grant.authority;
+  assertObject(authority, "validated grant authority");
+  const sqlScope = authority.sqlScope;
+  assertObject(sqlScope, "validated SQL scope");
+  const rawProfile = sqlScope.tableDispositions;
+  assertObject(rawProfile, "validated table disposition profile");
+  assertExactKeys(
+    rawProfile,
+    ["version", "tableUniverseSha256", "profileSha256", "tables"],
+    "table disposition profile",
+  );
+  if (
+    rawProfile.version !== 1 ||
+    typeof rawProfile.tableUniverseSha256 !== "string" ||
+    typeof rawProfile.profileSha256 !== "string" ||
+    !/^[a-f0-9]{64}$/.test(rawProfile.tableUniverseSha256) ||
+    !/^[a-f0-9]{64}$/.test(rawProfile.profileSha256) ||
+    rawProfile.tableUniverseSha256 !== expectedImages.tableUniverseSha256 ||
+    !Array.isArray(rawProfile.tables)
+  )
+    throw new NativeGuardError("table disposition profile binding is invalid");
+  const { profileSha256, ...profileWithoutDigest } = rawProfile;
+  if (digest(stableJson(profileWithoutDigest)) !== profileSha256)
+    throw new NativeGuardError("table disposition profile digest differs");
+  const tables = rawProfile.tables as Array<Record<string, unknown>>;
+  if (tables.length !== expectedTables.length)
+    throw new NativeGuardError(
+      "table disposition profile does not enumerate the complete universe",
+    );
+  const expectedIdentities = new Set(
+    expectedTables.map(
+      (table) => `${String(table.schema)}\u0000${String(table.name)}`,
+    ),
+  );
+  const entrypoints = sqlScope.applicationEntrypoints;
+  if (!Array.isArray(entrypoints))
+    throw new NativeGuardError("application entrypoint pins are unavailable");
+  const result = new Map<string, TableDisposition>();
+  let priorTableKey = "";
+  for (const rawTable of tables) {
+    assertObject(rawTable, "table disposition");
+    assertExactKeys(
+      rawTable,
+      ["schema", "name", "mode", "operations"],
+      "table disposition",
+    );
+    const schema = rawTable.schema;
+    const name = rawTable.name;
+    if (
+      typeof schema !== "string" ||
+      typeof name !== "string" ||
+      !Array.isArray(rawTable.operations) ||
+      !["exact", "preserve-predecessor", "review-mutations"].includes(
+        String(rawTable.mode),
+      )
+    )
+      throw new NativeGuardError("table disposition fields are invalid");
+    const identity = `${schema}\u0000${name}`;
+    const key = `${schema}\u0000${name}`;
+    if (
+      !expectedIdentities.has(identity) ||
+      result.has(identity) ||
+      (priorTableKey !== "" && priorTableKey >= key)
+    )
+      throw new NativeGuardError(
+        "table disposition identities are duplicate, unknown, or unsorted",
+      );
+    priorTableKey = key;
+    const operations = rawTable.operations as Array<Record<string, unknown>>;
+    let priorOperationKey = "";
+    for (const operation of operations) {
+      assertObject(operation, "table operation disposition");
+      assertExactKeys(
+        operation,
+        [
+          "role",
+          "operationId",
+          "sourcePath",
+          "export",
+          "fixtureIdsReceiptSha256",
+          "verbs",
+        ],
+        "table operation disposition",
+      );
+      if (
+        !["application", "fixture-setup"].includes(String(operation.role)) ||
+        [operation.operationId, operation.sourcePath, operation.export].some(
+          (value) => typeof value !== "string" || value.length === 0,
+        ) ||
+        typeof operation.fixtureIdsReceiptSha256 !== "string" ||
+        !/^[a-f0-9]{64}$/.test(operation.fixtureIdsReceiptSha256) ||
+        !Array.isArray(operation.verbs) ||
+        operation.verbs.length === 0 ||
+        operation.verbs.some(
+          (verb) => !["insert", "update", "delete"].includes(String(verb)),
+        )
+      )
+        throw new NativeGuardError("table operation disposition is invalid");
+      const operationId = String(operation.operationId);
+      const sourcePath = String(operation.sourcePath);
+      const exportName = String(operation.export);
+      const fixtureIdsReceiptSha256 = String(operation.fixtureIdsReceiptSha256);
+      const operationKey = [
+        operation.role,
+        operationId,
+        sourcePath,
+        exportName,
+        fixtureIdsReceiptSha256,
+      ].join("\u0000");
+      if (operationKey <= priorOperationKey)
+        throw new NativeGuardError(
+          "table operation dispositions are duplicate or unsorted",
+        );
+      priorOperationKey = operationKey;
+      const entrypoint = entrypoints.find((candidate) => {
+        if (!candidate || typeof candidate !== "object") return false;
+        const item = candidate as Record<string, unknown>;
+        return (
+          item.sourcePath === sourcePath &&
+          item.export === exportName &&
+          item.fixtureIdsReceiptSha256 === fixtureIdsReceiptSha256 &&
+          Array.isArray(item.allowedOperationIds) &&
+          item.allowedOperationIds.includes(operationId)
+        );
+      });
+      if (!entrypoint)
+        throw new NativeGuardError(
+          "table operation disposition is not bound to an accepted application entrypoint",
+        );
+      if (operation.role === "fixture-setup")
+        throw new NativeGuardError(
+          "fixture-setup disposition has no separately ratified execution boundary",
+        );
+      const verbs = operation.verbs as string[];
+      const sortedVerbs = [...verbs].sort();
+      if (
+        new Set(verbs).size !== verbs.length ||
+        stableJson(verbs) !== stableJson(sortedVerbs)
+      )
+        throw new NativeGuardError(
+          "table operation verbs are duplicate or unsorted",
+        );
+    }
+    const typed = rawTable as unknown as TableDisposition;
+    if (typed.mode === "exact" && typed.operations.length !== 0)
+      throw new NativeGuardError(
+        "exact table disposition declares mutating operations",
+      );
+    if (
+      typed.mode === "preserve-predecessor" &&
+      typed.operations.some((operation) =>
+        operation.verbs.some((verb) => verb !== "insert"),
+      )
+    )
+      throw new NativeGuardError(
+        "preserve-predecessor has a non-insert operation binding",
+      );
+    if (
+      LEGACY_FINANCIAL_TABLES.includes(
+        name as (typeof LEGACY_FINANCIAL_TABLES)[number],
+      ) &&
+      (schema !== "public" ||
+        typed.mode !== "exact" ||
+        typed.operations.length !== 0)
+    )
+      throw new NativeGuardError(
+        `legacy financial table must remain exact: ${name}`,
+      );
+    result.set(identity, typed);
+  }
+  for (const table of expectedTables) {
+    const identity = `${String(table.schema)}\u0000${String(table.name)}`;
+    if (!result.has(identity))
+      throw new NativeGuardError(
+        "table disposition profile omits an accepted table",
+      );
+  }
+  for (const name of LEGACY_FINANCIAL_TABLES) {
+    if (!result.has(`public\u0000${name}`))
+      throw new NativeGuardError(
+        `accepted table universe omits legacy financial table ${name}`,
+      );
+  }
+  return result;
+}
+
+function assertCommandParameterContract(
+  facts: NativeFacts,
+  commandId: string,
+  expectedSha256: string,
+): void {
+  const grant = factsRecord(facts).grant;
+  assertObject(grant, "validated native grant");
+  const authority = grant.authority;
+  assertObject(authority, "validated grant authority");
+  const sqlScope = authority.sqlScope;
+  assertObject(sqlScope, "validated SQL scope");
+  const commands = sqlScope.commands;
+  if (!Array.isArray(commands))
+    throw new NativeGuardError("fixed command registry is unavailable");
+  const matches = commands.filter((command) => {
+    if (!command || typeof command !== "object") return false;
+    return (command as Record<string, unknown>).id === commandId;
+  });
+  if (
+    matches.length !== 1 ||
+    (matches[0] as Record<string, unknown>).parameterContractSha256 !==
+      expectedSha256
+  )
+    throw new NativeGuardError(
+      `command parameter contract differs from its exact descriptor: ${commandId}`,
+    );
 }
 
 function requiredToken(value: string | undefined, label: string): string {
@@ -295,6 +715,9 @@ export class NativeOperationLedger {
       | "probeId"
       | "sourcePath"
       | "transaction"
+      | "caseLease"
+      | "savepointOrdinal"
+      | "transactionRecord"
     >,
     now = monotonicNow(),
   ): OwnedQuery {
@@ -316,6 +739,9 @@ export class NativeOperationLedger {
       probeId: fields.probeId,
       sourcePath: fields.sourcePath,
       transaction: fields.transaction,
+      caseLease: fields.caseLease,
+      savepointOrdinal: fields.savepointOrdinal,
+      transactionRecord: fields.transactionRecord,
       cancelRequested: false,
     };
     Object.defineProperty(record, "settle", {
@@ -350,7 +776,7 @@ export class NativeOperationLedger {
       commandId: record.commandId,
       sourcePath: record.sourcePath,
       sqlSha256: (() => {
-        const text = queryText(record.query);
+        const text = record.authorizedSqlText ?? queryText(record.query);
         return text ? digest(text) : "unclassified";
       })(),
       createdAt: record.createdAt,
@@ -360,7 +786,13 @@ export class NativeOperationLedger {
       backendPid: record.query.state?.pid ?? null,
       backendWitness: record.backendWitness,
       cancelRequested: record.cancelRequested,
-      cancelAcknowledged: record.cancelAck !== undefined,
+      cancelAcknowledged: record.cancelOutcome === "resolved",
+      cancelOutcome: record.cancelOutcome ?? "pending",
+      caseId: record.caseLease?.id,
+      caseState: record.caseLease?.state,
+      savepointOrdinal: record.savepointOrdinal,
+      transactionBackendPid: record.transactionRecord?.backendPid,
+      reservationRelease: record.reservationReleaseOutcome ?? "pending",
     }));
   }
 
@@ -483,6 +915,7 @@ async function readAcceptedJson(
 
 async function loadPinnedQueryClass(): Promise<{
   Query: new (...args: unknown[]) => DriverQuery;
+  Identifier: new (...args: unknown[]) => { value: string };
 }> {
   if (!queryClassPromise) {
     queryClassPromise = (async () => {
@@ -495,6 +928,7 @@ async function loadPinnedQueryClass(): Promise<{
         [indexPath, DRIVER_PINS.index],
         [resolve(base, "query.js"), DRIVER_PINS.query],
         [resolve(base, "connection.js"), DRIVER_PINS.connection],
+        [resolve(base, "types.js"), DRIVER_PINS.types],
         [
           resolve(dirname(drizzleIndex), "postgres-js/session.js"),
           DRIVER_PINS.drizzleSession,
@@ -514,11 +948,15 @@ async function loadPinnedQueryClass(): Promise<{
       const module = (await import(queryUrl.href)) as {
         Query: new (...args: unknown[]) => DriverQuery;
       };
+      const typesUrl = pathToFileURL(resolve(base, "types.js"));
+      const types = (await import(typesUrl.href)) as {
+        Identifier: new (...args: unknown[]) => { value: string };
+      };
       if (typeof module.Query !== "function")
         throw new NativeGuardError(
           "pinned postgres Query class is unavailable",
         );
-      return module;
+      return { ...module, Identifier: types.Identifier };
     })();
   }
   return queryClassPromise;
@@ -714,7 +1152,10 @@ class NativeGuardImpl implements NativeGuard {
   observerEnd?: () => Promise<void>;
   ownedSessions: Array<Record<string, unknown>> = [];
   transactions: TransactionLedgerRecord[] = [];
-  private queryClass?: { Query: new (...args: unknown[]) => DriverQuery };
+  private queryClass?: {
+    Query: new (...args: unknown[]) => DriverQuery;
+    Identifier: new (...args: unknown[]) => { value: string };
+  };
   private networkDescriptors: DescriptorSnapshot[] = [];
   private clientDescriptors: DescriptorSnapshot[] = [];
   private queryDescriptor?: PropertyDescriptor;
@@ -726,6 +1167,9 @@ class NativeGuardImpl implements NativeGuard {
   >();
   private originalReserve?: () => Promise<SqlClient>;
   private patchedUnsafe = new WeakSet<object>();
+  private patchedSavepoints = new WeakSet<object>();
+  private transactionScopeStates = new WeakMap<object, TransactionScopeState>();
+  private transactionParents = new WeakMap<object, SqlClient>();
   private cleanupPromise?: Promise<NativeGuardReceipt>;
   private socketCounts = { client: 0, cancel: 0, observer: 0 };
   private socketOpened = { client: 0, cancel: 0, observer: 0 };
@@ -740,10 +1184,17 @@ class NativeGuardImpl implements NativeGuard {
   private terminalCatalogRef?: Record<string, unknown>;
   private terminalCatalogObservation?: Record<string, unknown[]>;
   private terminalDataChanged = false;
+  private terminalFindings: string[] = [];
+  private terminalCaptureComplete = false;
+  private terminalEvidenceCapture = false;
+  private terminalStartedFromApplication = false;
+  private latchedCleanupDeadline?: number;
   private environmentInstalled = false;
   private cancelInFlight = 0;
   private terminalCaptureStarted = false;
   private completedProbes = new Set<string>();
+  private nextCaseId = 0;
+  private activeCaseLeases = new Set<NativeCaseLease>();
   private readonly grantCleanupUntil: number;
   private get context(): VerifiedNativeContext {
     if (!this.ctxHandle)
@@ -969,6 +1420,14 @@ class NativeGuardImpl implements NativeGuard {
         message: "native guard latched fail-closed cleanup",
         at: monotonicNow(),
       };
+    if (
+      this.terminalCaptureStarted &&
+      this.latchedCleanupDeadline === undefined
+    )
+      this.latchedCleanupDeadline = Math.min(
+        this.holdCause.at + CLEANUP_MS,
+        monotonicNow() + Math.max(0, this.grantCleanupUntil - Date.now()),
+      );
     this.phase = "cleanup";
     void message;
   }
@@ -1001,8 +1460,22 @@ class NativeGuardImpl implements NativeGuard {
     try {
       await assertNativeContextLive(this.context, mode, Date.now());
       if (mode === "work") this.workDeadline.assert(monotonicNow());
-      else if (Date.now() >= this.grantCleanupUntil)
-        throw new NativeGuardError("authority cleanup window expired");
+      else {
+        if (Date.now() >= this.grantCleanupUntil)
+          throw new NativeGuardError("authority cleanup window expired");
+        if (
+          this.latchedCleanupDeadline !== undefined &&
+          monotonicNow() >= this.latchedCleanupDeadline
+        )
+          throw new NativeGuardError(
+            "latched native cleanup allowance expired",
+          );
+      }
+      if (
+        mode === "work" &&
+        (this.phase === "cleanup" || this.phase === "closed")
+      )
+        throw new NativeGuardError("native application work is closed");
       if (this.holdCause && mode === "work")
         throw new NativeGuardError("native guard is latched HOLD");
     } catch (error) {
@@ -1015,6 +1488,201 @@ class NativeGuardImpl implements NativeGuard {
         );
       throw error;
     }
+  }
+
+  private newCaseLease(kind: string, durationMs: number): NativeCaseLease {
+    const lease = new NativeCaseLease(
+      `${this.runId}:${kind}:${++this.nextCaseId}`,
+      monotonicNow() + durationMs,
+    );
+    this.activeCaseLeases.add(lease);
+    return lease;
+  }
+
+  private closeCaseLease(lease: NativeCaseLease): void {
+    lease.close();
+    this.activeCaseLeases.delete(lease);
+  }
+
+  private transactionRoot(client: object): SqlClient | undefined {
+    let current = client as SqlClient;
+    const seen = new Set<object>();
+    while (this.transactionParents.has(current)) {
+      if (seen.has(current)) return undefined;
+      seen.add(current);
+      const parent = this.transactionParents.get(current);
+      if (!parent) return undefined;
+      current = parent;
+    }
+    return current;
+  }
+
+  private driverCommandFor(
+    query: DriverQuery,
+    transaction: boolean,
+    expectedOrdinal?: number,
+  ): { id: string; sqlText: string; ordinal?: number } | undefined {
+    const text = queryText(query);
+    if (text) {
+      const id = driverControlId(text, transaction);
+      return id ? { id, sqlText: text } : undefined;
+    }
+    if (!transaction || !this.queryClass) return undefined;
+    const strings = query.strings as
+      | (string[] & { raw?: readonly string[] })
+      | undefined;
+    const args = query.args;
+    if (
+      !Array.isArray(strings) ||
+      !Array.isArray(strings.raw) ||
+      strings.length !== 2 ||
+      strings.raw.length !== 2 ||
+      args.length !== 1 ||
+      strings[1] !== "" ||
+      strings.raw[0] !== strings[0] ||
+      strings.raw[1] !== strings[1]
+    )
+      return undefined;
+    const [prefix] = strings;
+    const identifier = args[0];
+    if (
+      typeof prefix !== "string" ||
+      !["savepoint ", "rollback to "].includes(prefix) ||
+      !identifier ||
+      typeof identifier !== "object" ||
+      Object.getPrototypeOf(identifier) !== this.queryClass.Identifier.prototype
+    )
+      return undefined;
+    const value = (identifier as { value?: unknown }).value;
+    if (typeof value !== "string") return undefined;
+    const match = /^"s(0|[1-9][0-9]*)"$/.exec(value);
+    if (!match) return undefined;
+    const ordinal = Number(match[1]);
+    if (!Number.isSafeInteger(ordinal)) return undefined;
+    if (expectedOrdinal !== undefined && ordinal !== expectedOrdinal)
+      return undefined;
+    const grant = factsRecord(this.facts).grant;
+    assertObject(grant, "validated native grant");
+    const authority = grant.authority;
+    assertObject(authority, "validated grant authority");
+    const descriptor = nativeSavepointCommandDescriptor(
+      authority,
+      prefix === "savepoint " ? "savepoint" : "rollback-to-savepoint",
+      ordinal,
+    );
+    const sqlText = `${prefix}${value}`;
+    const expectedId =
+      prefix === "savepoint "
+        ? `transaction-savepoint:${ordinal}`
+        : `transaction-rollback-to-savepoint:${ordinal}`;
+    if (descriptor.id !== expectedId || descriptor.sql !== sqlText)
+      return undefined;
+    return {
+      id: descriptor.id,
+      sqlText: descriptor.sql,
+      ordinal,
+    };
+  }
+
+  private assertCaseLive(
+    lease: NativeCaseLease | undefined,
+    terminalControl: false | "commit" | "rollback" = false,
+  ): void {
+    if (!lease)
+      throw new NativeGuardError("operation has no private case lease");
+    lease.assert(monotonicNow(), terminalControl);
+  }
+
+  private async drainCaseChildren(
+    lease: NativeCaseLease,
+    txClient?: SqlClient,
+  ): Promise<void> {
+    lease.assert(monotonicNow(), "commit");
+    const children = [...this.ledger.records.values()].filter((record) => {
+      if (record.caseLease !== lease) return false;
+      if (txClient && record.transaction !== txClient) return false;
+      const control =
+        record.kind === "internal"
+          ? this.driverCommandFor(
+              record.query,
+              Boolean(record.transaction),
+              record.savepointOrdinal,
+            )
+          : undefined;
+      const commandId = control?.id;
+      return (
+        commandId !== "transaction-commit" &&
+        commandId !== "transaction-rollback"
+      );
+    });
+    const pending = children.filter((record) => record.outcome === undefined);
+    if (pending.length > 0) {
+      const remaining = lease.deadline - monotonicNow();
+      if (remaining <= 0)
+        throw new NativeGuardError(
+          "case deadline expired while draining child queries",
+        );
+      const drained = await Promise.race([
+        Promise.all(pending.map((record) => record.settlement)).then(
+          () => true,
+        ),
+        new Promise<false>((resolve) =>
+          setTimeout(() => resolve(false), remaining),
+        ),
+      ]);
+      if (!drained)
+        throw new NativeGuardError(
+          "case child queries did not settle before its deadline",
+        );
+    }
+    const releaseTasks = [...this.ledger.records.values()]
+      .filter(
+        (record) =>
+          record.caseLease === lease &&
+          (!txClient || record.transaction === txClient) &&
+          record.reservationReleaseTask,
+      )
+      .map((record) => record.reservationReleaseTask as Promise<void>);
+    if (releaseTasks.length > 0) {
+      const remainingAfterQueries = lease.deadline - monotonicNow();
+      const releasesFinished = await Promise.race([
+        Promise.all(releaseTasks).then(() => true),
+        new Promise<false>((resolve) =>
+          setTimeout(() => resolve(false), Math.max(1, remainingAfterQueries)),
+        ),
+      ]);
+      if (!releasesFinished)
+        throw new NativeGuardError(
+          "reserved backend idle proof did not finish before its case boundary",
+        );
+    }
+    const savepointScopes = this.transactions.filter(
+      (transaction) =>
+        transaction.caseLease === lease &&
+        transaction.scopeKind === "savepoint-scope" &&
+        (!txClient || transaction.transaction === txClient) &&
+        transaction.outcome === "pending",
+    );
+    if (savepointScopes.length > 0) {
+      const remaining = lease.deadline - monotonicNow();
+      if (remaining <= 0)
+        throw new NativeGuardError(
+          "savepoint scope remained open at its case boundary",
+        );
+      const scopesFinished = await Promise.race([
+        Promise.all(savepointScopes.map((scope) => scope.promise)).then(
+          () => true,
+        ),
+        new Promise<false>((resolve) =>
+          setTimeout(() => resolve(false), remaining),
+        ),
+      ]);
+      if (!scopesFinished)
+        throw new NativeGuardError(
+          "original savepoint promise did not settle before case close",
+        );
+    }
+    lease.assert(monotonicNow(), "commit");
   }
   private ctxHandle?: VerifiedNativeContext;
 
@@ -1220,6 +1888,109 @@ class NativeGuardImpl implements NativeGuard {
     return db;
   }
 
+  private patchSavepoint(
+    client: SqlClient,
+    scopeState: TransactionScopeState,
+  ): void {
+    if (this.patchedSavepoints.has(client)) return;
+    const descriptor = Object.getOwnPropertyDescriptor(client, "savepoint");
+    if (!descriptor || typeof descriptor.value !== "function")
+      throw new NativeGuardError(
+        "pinned postgres transaction savepoint method is unavailable",
+      );
+    const original = descriptor.value as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+    const guard = this;
+    this.transactionScopeStates.set(client, scopeState);
+    Object.defineProperty(client, "savepoint", {
+      ...descriptor,
+      value: function (this: SqlClient, ...args: unknown[]) {
+        const parentToken = operationStorage.getStore();
+        if (
+          this !== client ||
+          !parentToken ||
+          !parentToken.caseLease ||
+          parentToken.transaction !== client ||
+          args.length !== 1 ||
+          typeof args[0] !== "function"
+        ) {
+          guard.hold(
+            "unsupported-savepoint",
+            "savepoint receiver, owner, or callback shape is unsupported",
+          );
+          throw new NativeGuardError(
+            "savepoint receiver, owner, or callback shape is unsupported",
+          );
+        }
+        guard.assertCaseLive(parentToken.caseLease);
+        const ordinal = scopeState.nextSavepoint;
+        if (!scopeState.allowedOrdinals.has(ordinal)) {
+          guard.hold(
+            "savepoint-roster",
+            `savepoint ordinal ${ordinal} is not in the exact operation roster`,
+          );
+          throw new NativeGuardError(
+            `savepoint ordinal ${ordinal} is not in the exact operation roster`,
+          );
+        }
+        scopeState.nextSavepoint += 1;
+        const childLease = new NativeCaseLease(
+          `${parentToken.caseLease.id}:savepoint:${ordinal}`,
+          parentToken.caseLease.deadline,
+        );
+        guard.activeCaseLeases.add(childLease);
+        const callback = args[0] as (child: SqlClient) => unknown;
+        const forwarded = [
+          async (child: SqlClient) => {
+            guard.assertCaseLive(childLease);
+            guard.markSqlClient(child, "transaction", child);
+            guard.transactionParents.set(child, client);
+            guard.patchSavepoint(child, scopeState);
+            const childToken: OperationToken = {
+              ...parentToken,
+              transaction: child,
+              caseLease: childLease,
+            };
+            const callbackPromise = operationStorage.run(
+              childToken,
+              async () => {
+                const result = await Reflect.apply(callback, undefined, [
+                  child,
+                ]);
+                await guard.drainCaseChildren(childLease, child);
+                childLease.completeCallback(monotonicNow());
+                return result;
+              },
+            );
+            guard.trackTransactionPromise(
+              childToken,
+              callbackPromise,
+              "savepoint-callback",
+            );
+            return callbackPromise;
+          },
+        ];
+        const controlToken: OperationToken = {
+          ...parentToken,
+          kind: "internal",
+          transaction: client,
+          savepointOrdinal: ordinal,
+        };
+        const originalPromise = operationStorage.run(controlToken, () =>
+          Reflect.apply(original, client, forwarded),
+        );
+        guard.trackTransactionPromise(
+          controlToken,
+          originalPromise,
+          "savepoint-scope",
+        );
+        return originalPromise.finally(() => guard.closeCaseLease(childLease));
+      },
+    });
+    this.patchedSavepoints.add(client);
+  }
+
   private patchClient(client: SqlClient): void {
     const guard = this;
     const reserveDescriptor = Object.getOwnPropertyDescriptor(
@@ -1285,16 +2056,31 @@ class NativeGuardImpl implements NativeGuard {
           throw new NativeGuardError(
             "default transaction was started outside an application case",
           );
+        const caseLease = applicationToken.caseLease;
+        if (!caseLease)
+          throw new NativeGuardError("transaction has no private case lease");
+        guard.assertCaseLive(caseLease);
         const driverToken: OperationToken = {
           kind: "internal",
           operationId: applicationToken.operationId,
           probeId: applicationToken.probeId,
           sourcePath: applicationToken.sourcePath,
+          caseLease,
         };
         let transactionRecord: TransactionLedgerRecord | undefined;
         forwarded[callbackIndex] = async (txClient: SqlClient) => {
+          guard.assertCaseLive(caseLease);
           await guard.assertLive("work");
           guard.markSqlClient(txClient, "transaction", txClient);
+          guard.patchSavepoint(txClient, {
+            nextSavepoint: 0,
+            operationId: applicationToken.operationId,
+            sourcePath: applicationToken.sourcePath,
+            allowedOrdinals: guard.acceptedSavepointOrdinals(
+              applicationToken.operationId,
+              applicationToken.sourcePath,
+            ),
+          });
           driverToken.transaction = txClient;
           try {
             const identityQuery = txClient.unsafe(IDENTITY_SQL, [], {
@@ -1319,15 +2105,16 @@ class NativeGuardImpl implements NativeGuard {
               throw new NativeGuardError(
                 "transaction identity query PID differs from Query state",
               );
-            if (transactionRecord)
+            if (transactionRecord) {
               transactionRecord.backendPid = Number(
                 (identityRows[0] as Record<string, unknown>).pid,
               );
-            if (transactionRecord)
+              transactionRecord.rootClient = txClient;
               transactionRecord.backendWitness = guard.registerBackendWitness(
                 identityRows[0] as Record<string, unknown>,
                 identityQuery,
               );
+            }
             const token: OperationToken = {
               kind: applicationToken.kind,
               operationId: applicationToken.operationId,
@@ -1335,13 +2122,23 @@ class NativeGuardImpl implements NativeGuard {
               sourcePath: applicationToken.sourcePath,
               transaction: txClient,
               transactionRecord,
+              caseLease: applicationToken.caseLease,
             };
-            const result = await operationStorage.run(token, () =>
-              Reflect.apply(originalCallback, undefined, [txClient]),
-            );
+            const result = await operationStorage.run(token, async () => {
+              const callbackResult = await Reflect.apply(
+                originalCallback,
+                undefined,
+                [txClient],
+              );
+              await guard.drainCaseChildren(caseLease, txClient);
+              caseLease.completeCallback(monotonicNow());
+              return callbackResult;
+            });
             await guard.assertLive("work");
             return result;
           } catch (error) {
+            if (caseLease.state === "live")
+              caseLease.completeCallback(monotonicNow());
             guard.hold(
               "transaction",
               error instanceof Error
@@ -1375,7 +2172,42 @@ class NativeGuardImpl implements NativeGuard {
     if (typeof canceller !== "function" && canceller !== null)
       throw new NativeGuardError("query has unsupported canceller");
     const token = operationStorage.getStore();
-    if (!queryOrigins.has(query)) {
+    const control = this.driverCommandFor(
+      query,
+      Boolean(token?.transaction),
+      token?.savepointOrdinal,
+    );
+    let origin = queryOrigins.get(query);
+    if (
+      !origin &&
+      token?.kind === "internal" &&
+      token.transaction &&
+      ["commit", "rollback"].includes(
+        queryText(query)?.trim().toLowerCase() ?? "",
+      )
+    ) {
+      origin = {
+        client: token.transaction as SqlClient,
+        role: "transaction",
+        transaction: token.transaction,
+      };
+      queryOrigins.set(query, origin);
+    }
+    if (
+      !origin &&
+      token?.transaction &&
+      control &&
+      (control.id.startsWith("transaction-savepoint:") ||
+        control.id.startsWith("transaction-rollback-to-savepoint:"))
+    ) {
+      origin = {
+        client: token.transaction as SqlClient,
+        role: "transaction",
+        transaction: token.transaction,
+      };
+      queryOrigins.set(query, origin);
+    }
+    if (!origin) {
       this.hold(
         "unknown-query-client",
         "Query was created by an unregistered postgres Sql client",
@@ -1391,9 +2223,22 @@ class NativeGuardImpl implements NativeGuard {
       | "probeId"
       | "sourcePath"
       | "transaction"
+      | "caseLease"
+      | "savepointOrdinal"
+      | "transactionRecord"
     >;
-    if (token) classification = { ...token, phase: this.phase };
-    else if (this.phase === "target" && this.observerClient)
+    if (token) {
+      if (token.kind !== "observer")
+        this.assertCaseLive(
+          token.caseLease,
+          control?.id === "transaction-commit"
+            ? "commit"
+            : control?.id === "transaction-rollback"
+              ? "rollback"
+              : false,
+        );
+      classification = { ...token, phase: this.phase };
+    } else if (this.phase === "target" && this.observerClient)
       classification = { kind: "observer", phase: this.phase };
     else {
       this.hold(
@@ -1425,13 +2270,25 @@ class NativeGuardImpl implements NativeGuard {
             Reflect.apply(canceller, query, [sameQuery]),
           );
         } catch (error) {
+          record.cancelOutcome = "rejected";
           record.cancelAck = Promise.reject(error);
           void record.cancelAck.catch(() => undefined);
           throw error;
         }
         if (ack && typeof (ack as Promise<unknown>).then === "function") {
-          record.cancelAck = Promise.resolve(ack);
+          record.cancelAck = Promise.resolve(ack).then(
+            (value) => {
+              record.cancelOutcome = "resolved";
+              return value;
+            },
+            (error) => {
+              record.cancelOutcome = "rejected";
+              throw error;
+            },
+          );
           void record.cancelAck.catch(() => undefined);
+        } else {
+          record.cancelOutcome = "resolved";
         }
         return ack;
       };
@@ -1441,10 +2298,14 @@ class NativeGuardImpl implements NativeGuard {
   private trackTransactionPromise(
     token: OperationToken,
     original: Promise<unknown>,
+    scopeKind: TransactionLedgerRecord["scopeKind"] = "outer",
   ): TransactionLedgerRecord {
     const record: TransactionLedgerRecord = {
       operationId: token.operationId,
       probeId: token.probeId,
+      caseLease: token.caseLease,
+      transaction: token.transaction,
+      scopeKind,
       startedAt: monotonicNow(),
       outcome: "pending",
       promise: original,
@@ -1459,6 +2320,67 @@ class NativeGuardImpl implements NativeGuard {
       },
     );
     return record;
+  }
+
+  private acceptedSavepointOrdinals(
+    operationId: string | undefined,
+    sourcePath: string | undefined,
+  ): ReadonlySet<number> {
+    if (!operationId || !sourcePath) return new Set();
+    const grant = factsRecord(this.facts).grant;
+    assertObject(grant, "validated native grant");
+    const authority = grant.authority;
+    assertObject(authority, "validated grant authority");
+    const sqlScope = authority.sqlScope;
+    assertObject(sqlScope, "validated SQL scope");
+    const entrypoints = sqlScope.applicationEntrypoints;
+    const roster = sqlScope.savepointRoster;
+    if (!Array.isArray(entrypoints) || !Array.isArray(roster))
+      throw new NativeGuardError("exact savepoint roster is unavailable");
+    const matchingEntrypoints = entrypoints.filter((candidate) => {
+      if (!candidate || typeof candidate !== "object") return false;
+      const entrypoint = candidate as Record<string, unknown>;
+      return (
+        entrypoint.sourcePath === sourcePath &&
+        Array.isArray(entrypoint.allowedOperationIds) &&
+        entrypoint.allowedOperationIds.includes(operationId)
+      );
+    });
+    if (matchingEntrypoints.length !== 1)
+      throw new NativeGuardError(
+        "savepoint operation does not bind to exactly one accepted application entrypoint",
+      );
+    const entrypoint = matchingEntrypoints[0] as Record<string, unknown>;
+    const bindings = roster.filter((candidate) => {
+      if (!candidate || typeof candidate !== "object") return false;
+      const binding = candidate as Record<string, unknown>;
+      return (
+        binding.operationId === operationId &&
+        binding.sourcePath === sourcePath &&
+        binding.export === entrypoint.export
+      );
+    });
+    if (bindings.length > 1)
+      throw new NativeGuardError(
+        "savepoint roster has duplicate operation bindings",
+      );
+    if (bindings.length === 0) return new Set();
+    const rawOrdinals = (bindings[0] as Record<string, unknown>).ordinals;
+    if (!Array.isArray(rawOrdinals))
+      throw new NativeGuardError("savepoint roster ordinals are missing");
+    const ordinals = rawOrdinals as number[];
+    if (
+      ordinals.some(
+        (ordinal) => !Number.isSafeInteger(ordinal) || ordinal < 0,
+      ) ||
+      ordinals.some(
+        (ordinal, index) => index > 0 && ordinal <= (ordinals[index - 1] ?? -1),
+      )
+    )
+      throw new NativeGuardError(
+        "savepoint roster ordinals are invalid or unsorted",
+      );
+    return new Set(ordinals);
   }
 
   private async dispatchQuery(
@@ -1488,7 +2410,49 @@ class NativeGuardImpl implements NativeGuard {
       return;
     }
     try {
-      await this.assertLive("work");
+      if (
+        query.cursorFn !== undefined ||
+        query.forEachFn !== undefined ||
+        query.streaming === true ||
+        query.onlyDescribe === true ||
+        query.describeFirst === true
+      )
+        throw new NativeGuardError(
+          "postgres cursor, readable/writable, forEach, and describe query surfaces are unsupported",
+        );
+      const control =
+        record.kind === "internal"
+          ? this.driverCommandFor(
+              query,
+              Boolean(record.transaction),
+              record.savepointOrdinal,
+            )
+          : undefined;
+      const controlId = control?.id;
+      if (
+        query.options.onexecute !== undefined &&
+        controlId !== "transaction-begin"
+      )
+        throw new NativeGuardError(
+          "caller-supplied postgres onexecute callbacks are unsupported",
+        );
+      if (record.kind !== "observer")
+        this.assertCaseLive(
+          record.caseLease,
+          controlId === "transaction-commit"
+            ? "commit"
+            : controlId === "transaction-rollback"
+              ? "rollback"
+              : false,
+        );
+      await this.assertLive(
+        record.kind === "observer" && this.terminalCaptureStarted
+          ? "cleanup"
+          : controlId === "transaction-rollback" ||
+              controlId?.startsWith("transaction-rollback-to-savepoint:")
+            ? "cleanup"
+            : "work",
+      );
       if (query.cancelled) return;
       record.dispatchedAt = monotonicNow();
       const origin = queryOrigins.get(query);
@@ -1510,8 +2474,10 @@ class NativeGuardImpl implements NativeGuard {
           sqlText === IDENTITY_SQL
             ? "observer-target-identity"
             : sqlText === OBSERVER_SESSIONS_SQL
-              ? "owned-session-snapshot"
-              : catalogEntry?.[0];
+              ? "owned-sessions"
+              : ([...this.allowedDataTables].find(
+                  ([, text]) => text === sqlText,
+                )?.[0] ?? catalogEntry?.[0]);
         const sourcePath = catalogEntry
           ? CATALOG_SOURCE_PATH
           : GUARD_SOURCE_PATH;
@@ -1536,38 +2502,106 @@ class NativeGuardImpl implements NativeGuard {
         });
       }
       if (record.kind === "internal") {
-        const sqlText = queryText(query);
-        if (!sqlText)
+        const driverControl = this.driverCommandFor(
+          query,
+          Boolean(record.transaction),
+          record.savepointOrdinal,
+        );
+        if (!driverControl)
           throw new NativeGuardError(
-            "driver control query is not one exact SQL statement",
+            "driver control query does not match an exact pinned original representation",
           );
-        const commandId = driverControlId(sqlText, Boolean(record.transaction));
-        if (!commandId)
-          throw new NativeGuardError("unsupported driver control command");
+        const commandId = driverControl.id;
+        if (
+          driverControl.ordinal !== undefined &&
+          !this.acceptedSavepointOrdinals(
+            record.operationId,
+            record.sourcePath,
+          ).has(driverControl.ordinal)
+        )
+          throw new NativeGuardError(
+            "original savepoint ordinal is outside the source-bound operation roster",
+          );
         const expectedRole =
           commandId === "reserved-backend-identity"
             ? "reserved"
             : commandId === "transaction-backend-identity" ||
                 commandId === "transaction-commit" ||
-                commandId === "transaction-rollback"
+                commandId === "transaction-rollback" ||
+                commandId.startsWith("transaction-savepoint:") ||
+                commandId.startsWith("transaction-rollback-to-savepoint:")
               ? "transaction"
               : "default";
         if (
           origin.role !== expectedRole ||
+          (expectedRole === "default" && origin.client !== this.client) ||
+          (expectedRole === "reserved" &&
+            origin.client !== record.reservedSql) ||
           (expectedRole === "transaction" &&
-            origin.transaction !== record.transaction)
+            (origin.transaction !== record.transaction ||
+              origin.client !== record.transaction))
         )
           throw new NativeGuardError(
             "transaction control Query came from an unowned client",
           );
-        assertNativeScope(
+        const transactionRecord = record.transactionRecord;
+        if (
+          expectedRole === "transaction" &&
+          commandId !== "transaction-backend-identity" &&
+          (!transactionRecord?.backendWitness ||
+            transactionRecord.rootClient === undefined ||
+            !record.transaction ||
+            this.transactionRoot(record.transaction) !==
+              transactionRecord.rootClient)
+        )
+          throw new NativeGuardError(
+            "transaction control is outside its registered original parent/child backend",
+          );
+        const verifiedOrigin = origin;
+        this.assertCaseLive(
+          record.caseLease,
+          commandId === "transaction-commit"
+            ? "commit"
+            : commandId === "transaction-rollback" ||
+                commandId.startsWith("transaction-rollback-to-savepoint:")
+              ? "rollback"
+              : false,
+        );
+        assertNativeControl(
           this.context,
-          "observer",
           commandId,
           GUARD_SOURCE_PATH,
-          sqlText,
+          driverControl.sqlText,
+        );
+        const currentOrigin = queryOrigins.get(query);
+        if (
+          currentOrigin !== verifiedOrigin ||
+          currentOrigin.client !== origin.client ||
+          currentOrigin.role !== expectedRole ||
+          currentOrigin.transaction !== origin.transaction ||
+          (expectedRole === "transaction" &&
+            commandId !== "transaction-backend-identity" &&
+            (!transactionRecord?.rootClient ||
+              !record.transaction ||
+              this.transactionRoot(record.transaction) !==
+                transactionRecord.rootClient)) ||
+          ownership.get(query) !== record ||
+          query !== record.query
+        )
+          throw new NativeGuardError(
+            "private client or original Query identity changed during control authorization",
+          );
+        this.assertCaseLive(
+          record.caseLease,
+          commandId === "transaction-commit"
+            ? "commit"
+            : commandId === "transaction-rollback" ||
+                commandId.startsWith("transaction-rollback-to-savepoint:")
+              ? "rollback"
+              : false,
         );
         record.commandId = commandId;
+        record.authorizedSqlText = driverControl.sqlText;
         const permit: Permit = {
           owner: this.owner,
           purpose: this.purpose,
@@ -1575,6 +2609,25 @@ class NativeGuardImpl implements NativeGuard {
         };
         return await permitStorage.run(permit, async () => {
           await originalHandler(query);
+          const expectedPid = record.transactionRecord?.backendPid;
+          if (
+            expectedRole === "transaction" &&
+            expectedPid !== undefined &&
+            query.state?.pid !== expectedPid
+          )
+            throw new NativeGuardError(
+              "original transaction control left its registered backend",
+            );
+          const currentOriginAfterDispatch = queryOrigins.get(query);
+          if (
+            currentOriginAfterDispatch !== verifiedOrigin ||
+            currentOriginAfterDispatch.transaction !== origin.transaction ||
+            query !== record.query ||
+            ownership.get(query) !== record
+          )
+            throw new NativeGuardError(
+              "original transaction control changed private client or Query identity during dispatch",
+            );
         });
       }
       if (record.transaction) {
@@ -1655,11 +2708,6 @@ class NativeGuardImpl implements NativeGuard {
     if (!this.client || !reserve)
       throw new NativeGuardError("default pool is not bound");
     const query = record.query;
-    const sqlText = queryText(query);
-    if (!sqlText)
-      throw new NativeGuardError(
-        "application Query must have one finite SQL text template",
-      );
     assertNativeScope(
       this.context,
       "application",
@@ -1692,6 +2740,7 @@ class NativeGuardImpl implements NativeGuard {
           kind: "internal",
           operationId: record.operationId,
           sourcePath: record.sourcePath,
+          caseLease: record.caseLease,
         },
         () => permitStorage.run(workPermit, () => identity),
       );
@@ -1709,25 +2758,46 @@ class NativeGuardImpl implements NativeGuard {
         Reflect.apply(identityHandler, undefined, [query]),
       );
       const queryPid = query.state?.pid;
-      if (queryPid !== undefined && queryPid !== pid)
+      if (queryPid !== pid)
         throw new NativeGuardError(
           "reserved handler dispatched on an unexpected backend",
         );
       void result;
     } finally {
-      const settled = await Promise.race([
-        record.settlement,
-        new Promise<Outcome>((resolve) =>
-          setTimeout(() => resolve("pending"), 0),
-        ),
-      ]);
-      if (settled !== "pending") {
-        reserved.release?.();
-        record.reservationRelease = () => reserved.release?.();
-      } else {
-        const originalSettlement = record.settlement;
-        void originalSettlement.then(() => reserved.release?.());
-      }
+      record.reservationReleaseTask = (async () => {
+        const settled = await record.settlement;
+        if (
+          settled === "pending" ||
+          this.phase === "cleanup" ||
+          this.phase === "closed"
+        ) {
+          record.reservationReleaseOutcome = "skipped";
+          return;
+        }
+        try {
+          if (
+            !record.backendWitness ||
+            record.query.state?.pid !== record.backendWitness.pid
+          )
+            throw new NativeGuardError(
+              "settled business Query lost its same-reserved-backend PID witness",
+            );
+          await this.assertOwnedSessionInventory();
+          this.assertLive("work");
+          reserved.release?.();
+          record.reservationRelease = () => reserved.release?.();
+          record.reservationReleaseOutcome = "resolved";
+        } catch (error) {
+          record.reservationReleaseOutcome = "rejected";
+          this.hold(
+            "reserved-release-idle-check",
+            error instanceof Error
+              ? error.message
+              : "reserved backend did not prove idle before release",
+          );
+        }
+      })();
+      void record.reservationReleaseTask.catch(() => undefined);
     }
   }
 
@@ -1818,68 +2888,207 @@ class NativeGuardImpl implements NativeGuard {
     catalogRef: Record<string, unknown>;
     dataImage?: Record<string, unknown>;
     baselineDataChanged: boolean;
+    findings: string[];
+    complete: boolean;
   }> {
+    const findings: string[] = [];
+    let complete = true;
     const facts = factsRecord(this.facts);
     const acceptance = facts.acceptedPredecessor;
     assertObject(acceptance, "Root acceptance bundle");
     const current = acceptance.currentCapture;
     assertObject(current, "Root acceptance current capture");
-    const expectedCatalog = await readAcceptedJson(
-      this.facts,
-      current,
-      "catalog",
-    );
+    let expectedCatalog: Record<string, unknown[]> | undefined;
+    try {
+      expectedCatalog = (await readAcceptedJson(
+        this.facts,
+        current,
+        "catalog",
+      )) as Record<string, unknown[]>;
+    } catch (error) {
+      if (mode === "startup") throw error;
+      complete = false;
+      findings.push(
+        `accepted catalog evidence unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
     const started = monotonicNow();
     const liveCatalog: Record<string, unknown[]> = {};
     for (const category of Object.keys(CATALOG_QUERIES)) {
-      if (monotonicNow() - started >= CAPTURE_MS)
-        throw new NativeGuardError(
-          "live catalog capture exceeded the 30 second cap",
+      if (monotonicNow() - started >= CAPTURE_MS) {
+        if (mode === "startup")
+          throw new NativeGuardError(
+            "live catalog capture exceeded the 30 second cap",
+          );
+        complete = false;
+        findings.push("live catalog capture exceeded the 30 second cap");
+        break;
+      }
+      try {
+        liveCatalog[category] = [
+          ...(await this.observer(category, [])),
+        ] as unknown[];
+      } catch (error) {
+        if (mode === "startup") throw error;
+        complete = false;
+        findings.push(
+          `catalog capture failed for ${category}: ${error instanceof Error ? error.message : String(error)}`,
         );
-      liveCatalog[category] = [
-        ...(await this.observer(category, [])),
-      ] as unknown[];
+      }
     }
-    if (stableJson(liveCatalog) !== stableJson(expectedCatalog))
-      throw new NativeGuardError(
+    if (
+      expectedCatalog &&
+      stableJson(liveCatalog) !== stableJson(expectedCatalog)
+    ) {
+      if (mode === "startup")
+        throw new NativeGuardError(
+          "live target catalog differs from the Root-accepted current capture",
+        );
+      findings.push(
         "live target catalog differs from the Root-accepted current capture",
       );
+    }
 
-    const expectedImages = await readAcceptedJson(
-      this.facts,
-      current,
-      "completeDataImages",
-    );
-    const expectedTables = expectedImages.tables;
-    if (!Array.isArray(expectedTables))
-      throw new NativeGuardError(
-        "accepted complete data image has no table set",
+    let expectedImages: Record<string, unknown> | undefined;
+    try {
+      expectedImages = await readAcceptedJson(
+        this.facts,
+        current,
+        "completeDataImages",
       );
-    const afterTables: Array<Record<string, unknown>> = [];
-    for (const item of expectedTables) {
-      assertObject(item, "accepted table image");
-      if (monotonicNow() - started >= CAPTURE_MS)
+    } catch (error) {
+      if (mode === "startup") throw error;
+      complete = false;
+      findings.push(
+        `accepted complete data image unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    const expectedTables = expectedImages?.tables;
+    if (!Array.isArray(expectedTables)) {
+      if (mode === "startup")
         throw new NativeGuardError(
-          "live data image capture exceeded the 30 second cap",
+          "accepted complete data image has no table set",
         );
+      complete = false;
+      findings.push("accepted complete data image has no table universe");
+    }
+    let dispositionMap: Map<string, TableDisposition> | undefined;
+    if (Array.isArray(expectedTables) && expectedImages) {
+      try {
+        dispositionMap = readTableDispositions(
+          this.facts,
+          expectedImages,
+          expectedTables as Array<Record<string, unknown>>,
+        );
+      } catch (error) {
+        if (mode === "startup") throw error;
+        findings.push(
+          `table disposition profile is unavailable or invalid: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    const invokedOperations = new Set(
+      [...this.ledger.records.values()]
+        .filter(
+          (record) =>
+            (record.kind === "ordinary" || record.kind === "contention") &&
+            record.operationId &&
+            record.sourcePath,
+        )
+        .map((record) => `${record.operationId}\u0000${record.sourcePath}`),
+    );
+    const afterTables: Array<Record<string, unknown>> = [];
+    for (const item of Array.isArray(expectedTables) ? expectedTables : []) {
+      assertObject(item, "accepted table image");
+      if (monotonicNow() - started >= CAPTURE_MS) {
+        if (mode === "startup")
+          throw new NativeGuardError(
+            "live data image capture exceeded the 30 second cap",
+          );
+        complete = false;
+        findings.push("live data image capture exceeded the 30 second cap");
+        break;
+      }
       const schema = item.schema;
       const name = item.name;
-      if (schema !== "public")
-        throw new NativeGuardError(
-          "accepted data image contains an unsupported nonpublic schema",
+      if (schema !== "public") {
+        if (mode === "startup")
+          throw new NativeGuardError(
+            "accepted data image contains an unsupported nonpublic schema",
+          );
+        complete = false;
+        findings.push(
+          `unsupported nonpublic table omitted from terminal capture: ${String(schema)}.${String(name)}`,
         );
-      const sqlText = `SELECT to_jsonb(t)::text AS row FROM ${quoteIdentifier(schema)}.${quoteIdentifier(name)} AS t ORDER BY to_jsonb(t)::text COLLATE "C"`;
+        afterTables.push({ schema, name, capture: "unsupported-schema" });
+        continue;
+      }
+      let sqlText: string;
+      try {
+        sqlText = `SELECT to_jsonb(t)::text AS row FROM ${quoteIdentifier(schema)}.${quoteIdentifier(name)} AS t ORDER BY to_jsonb(t)::text COLLATE "C"`;
+      } catch (error) {
+        if (mode === "startup") throw error;
+        complete = false;
+        findings.push(
+          `invalid terminal table identifier: ${String(schema)}.${String(name)}`,
+        );
+        afterTables.push({ schema, name, capture: "invalid-identifier" });
+        continue;
+      }
       const commandId = `data-image:${String(schema)}.${String(name)}`;
-      this.allowedDataTables.set(commandId, sqlText);
-      const rows = await this.observer<{ row: unknown }>(commandId, []);
-      const actualRows = rows.map((row) => {
-        const value = row.row;
-        if (typeof value !== "string")
+      let rows: readonly { row: unknown }[];
+      try {
+        const descriptor = nativeTableImageCommandDescriptor(
+          String(schema),
+          String(name),
+        );
+        if (
+          descriptor.id !== commandId ||
+          descriptor.sql !== sqlText ||
+          digest(descriptor.sql) !== descriptor.sqlSha256 ||
+          !Array.isArray(descriptor.parameterContract.parameters) ||
+          descriptor.parameterContract.parameters.length !== 0
+        )
+          throw new NativeGuardError(
+            "data-image command differs from the exact Root descriptor",
+          );
+        assertCommandParameterContract(
+          this.facts,
+          commandId,
+          descriptor.parameterContractSha256,
+        );
+        this.allowedDataTables.set(commandId, sqlText);
+        rows = await this.observer<{ row: unknown }>(commandId, []);
+      } catch (error) {
+        if (mode === "startup") throw error;
+        complete = false;
+        findings.push(
+          `data image capture failed for ${commandId}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        afterTables.push({ schema, name, capture: "failed" });
+        continue;
+      }
+      const rawRows = rows.map((row) => row.row);
+      if (rawRows.some((value) => typeof value !== "string")) {
+        if (mode === "startup")
           throw new NativeGuardError(
             "live data image row is not canonical JSON text",
           );
-        return value;
-      });
+        complete = false;
+        findings.push(
+          `live data image contains noncanonical row values for ${String(schema)}.${String(name)}`,
+        );
+        afterTables.push({
+          schema,
+          name,
+          rowCount: rawRows.length,
+          rows: rawRows,
+          capture: "noncanonical-rows",
+        });
+        continue;
+      }
+      const actualRows = rawRows as string[];
+      let ordered = true;
       for (let index = 1; index < actualRows.length; index += 1) {
         const prior = actualRows[index - 1];
         const currentRow = actualRows[index];
@@ -1890,10 +3099,19 @@ class NativeGuardImpl implements NativeGuard {
             Buffer.from(prior, "utf8"),
             Buffer.from(currentRow, "utf8"),
           ) > 0
-        )
+        ) {
+          ordered = false;
+          break;
+        }
+      }
+      if (!ordered) {
+        if (mode === "startup")
           throw new NativeGuardError(
             "live data image rows are not ordered by PostgreSQL C collation",
           );
+        findings.push(
+          `live data image rows are not ordered by PostgreSQL C collation for ${String(schema)}.${String(name)}`,
+        );
       }
       if (
         !Array.isArray(item.rows) ||
@@ -1911,16 +3129,25 @@ class NativeGuardImpl implements NativeGuard {
             `startup table data differs from the Root-accepted predecessor: ${String(schema)}.${String(name)}`,
           );
       } else {
-        const remaining = new Map<string, number>();
-        for (const row of actualRows)
-          remaining.set(row, (remaining.get(row) ?? 0) + 1);
-        for (const row of item.rows as string[]) {
-          const count = remaining.get(row) ?? 0;
-          if (count === 0)
-            throw new NativeGuardError(
-              `terminal capture removed or changed a predecessor row: ${String(schema)}.${String(name)}`,
-            );
-          remaining.set(row, count - 1);
+        const disposition = dispositionMap?.get(
+          `${String(schema)}\u0000${String(name)}`,
+        );
+        if (!disposition) {
+          findings.push(
+            `terminal table has no validated disposition: ${String(schema)}.${String(name)}`,
+          );
+        } else {
+          const evaluation = evaluateTableDisposition(
+            disposition,
+            item.rows as string[],
+            actualRows,
+            invokedOperations,
+          );
+          findings.push(
+            ...evaluation.findings.map(
+              (finding) => `${String(schema)}.${String(name)}: ${finding}`,
+            ),
+          );
         }
       }
       afterTables.push({
@@ -1945,17 +3172,27 @@ class NativeGuardImpl implements NativeGuard {
             source: current.source,
             target: current.target,
             capturedAt: microsecondUtcNow(),
-            catalogCapture: catalogRef,
-            tableUniverseSha256: expectedImages.tableUniverseSha256,
+            acceptedCatalogCapture: catalogRef,
+            tableUniverseSha256: expectedImages?.tableUniverseSha256,
             tables: afterTables,
+            captureComplete: complete,
+            findings,
           }
         : undefined;
+    const baselineDataChanged =
+      !Array.isArray(expectedTables) ||
+      stableJson(afterTables) !== stableJson(expectedTables);
+    if (mode === "terminal" && baselineDataChanged)
+      findings.push(
+        "post-run data differs from the predecessor image; B0 finite source-pinned table dispositions are required before acceptance",
+      );
     return {
       catalog: liveCatalog,
       catalogRef,
       dataImage: afterImage,
-      baselineDataChanged:
-        stableJson(afterTables) !== stableJson(expectedTables),
+      baselineDataChanged,
+      findings,
+      complete,
     };
   }
 
@@ -2071,10 +3308,12 @@ class NativeGuardImpl implements NativeGuard {
     ) as Record<string, unknown>;
     if (typeof probe.sourcePath !== "string")
       throw this.fail("probe-scope", "semantic probe source path is missing");
+    const caseLease = this.newCaseLease("probe", 15_000);
     const token: OperationToken = {
       kind: "probe",
       probeId,
       sourcePath: probe.sourcePath,
+      caseLease,
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
@@ -2083,6 +3322,7 @@ class NativeGuardImpl implements NativeGuard {
           "probe-deadline",
           `semantic probe exceeded 15 seconds: ${probeId}`,
         );
+        caseLease.state = "expired";
         reject(new NativeGuardError("semantic probe case deadline expired"));
       }, 15_000);
     });
@@ -2112,11 +3352,13 @@ class NativeGuardImpl implements NativeGuard {
           "semantic probe has no acknowledged original rollback",
         );
       await this.assertOwnedSessionInventory();
+      this.closeCaseLease(caseLease);
       return result;
     } catch (error) {
       this.hold("semantic-probe", `semantic probe failed: ${probeId}`);
       throw error;
     } finally {
+      this.closeCaseLease(caseLease);
       if (timer) clearTimeout(timer);
       this.completedProbes.add(probeId);
     }
@@ -2175,7 +3417,11 @@ class NativeGuardImpl implements NativeGuard {
       );
       throw error;
     }
-    const token: OperationToken = { kind, operationId, sourcePath };
+    const caseLease = this.newCaseLease(
+      kind,
+      kind === "ordinary" ? 15_000 : 45_000,
+    );
+    const token: OperationToken = { kind, operationId, sourcePath, caseLease };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const caseMs = kind === "ordinary" ? 15_000 : 45_000;
     const timeout = new Promise<never>((_, reject) => {
@@ -2184,6 +3430,7 @@ class NativeGuardImpl implements NativeGuard {
           "application-deadline",
           `${kind} application case deadline expired`,
         );
+        caseLease.state = "expired";
         reject(new NativeGuardError("application case deadline expired"));
       }, caseMs);
     });
@@ -2191,8 +3438,13 @@ class NativeGuardImpl implements NativeGuard {
       const result = await operationStorage.run(token, () =>
         Promise.race([task(), timeout]),
       );
+      caseLease.assert(monotonicNow(), "commit");
+      await this.drainCaseChildren(caseLease);
+      if (caseLease.state === "live")
+        caseLease.completeCallback(monotonicNow());
       await this.assertLive("work");
       await this.assertOwnedSessionInventory();
+      this.closeCaseLease(caseLease);
       return result;
     } catch (error) {
       this.hold(
@@ -2201,6 +3453,7 @@ class NativeGuardImpl implements NativeGuard {
       );
       throw error;
     } finally {
+      caseLease.close();
       if (timer) clearTimeout(timer);
     }
   }
@@ -2209,7 +3462,10 @@ class NativeGuardImpl implements NativeGuard {
     commandId: string,
     values: readonly unknown[],
   ): Promise<readonly T[]> {
-    if (this.phase === "cleanup" || this.phase === "closed")
+    if (
+      (this.phase === "cleanup" && !this.terminalEvidenceCapture) ||
+      this.phase === "closed"
+    )
       throw this.fail(
         "observer-after-cleanup",
         "observer work is forbidden after cleanup is latched",
@@ -2221,7 +3477,7 @@ class NativeGuardImpl implements NativeGuard {
         "observer-parameters",
         "fixed observer commands do not accept caller parameters",
       );
-    await this.assertLive(this.phase === "cleanup" ? "cleanup" : "work");
+    await this.assertLive(this.terminalEvidenceCapture ? "cleanup" : "work");
     const commandMap = CATALOG_QUERIES as unknown as Record<string, string>;
     const sqlText =
       commandId === "owned-sessions"
@@ -2254,37 +3510,74 @@ class NativeGuardImpl implements NativeGuard {
   closeAndReport(): Promise<NativeGuardReceipt> {
     if (this.cleanupPromise) return this.cleanupPromise;
     this.terminalCaptureStarted = true;
+    this.terminalStartedFromApplication = this.phase === "application";
+    this.phase = "cleanup";
+    if (!this.terminalStartedFromApplication && !this.holdCause)
+      this.hold(
+        "phase-close",
+        "native guard closed before successful application phase",
+      );
+    if (this.holdCause)
+      this.latchedCleanupDeadline = Math.min(
+        this.holdCause.at + CLEANUP_MS,
+        monotonicNow() + Math.max(0, this.grantCleanupUntil - Date.now()),
+      );
+    for (const lease of this.activeCaseLeases) lease.expire();
     this.cleanupPromise = this.finishPhaseAndCleanup();
     return this.cleanupPromise;
   }
 
   private async finishPhaseAndCleanup(): Promise<NativeGuardReceipt> {
-    if (!this.holdCause && this.phase === "application") {
+    if (this.phase !== "closed") {
+      this.terminalEvidenceCapture = true;
       try {
-        await this.assertLive("work");
-        await this.assertOwnedSessionInventory();
         const terminal = await this.verifyAcceptedCurrentCapture("terminal");
         this.terminalDataImage = terminal.dataImage;
         this.terminalCatalogRef = terminal.catalogRef;
         this.terminalCatalogObservation = terminal.catalog;
         this.terminalDataChanged = terminal.baselineDataChanged;
+        this.terminalFindings = terminal.findings;
+        this.terminalCaptureComplete = terminal.complete;
+        if (!this.holdCause && !this.terminalStartedFromApplication)
+          this.hold(
+            "terminal-phase",
+            "terminal capture occurred after the application phase had already closed",
+          );
+        if (terminal.findings.length > 0 && !this.holdCause)
+          this.hold(
+            "terminal-capture-findings",
+            terminal.findings[0] ?? "terminal capture has findings",
+          );
+        if (!terminal.complete && !this.holdCause)
+          this.hold(
+            "terminal-capture-incomplete",
+            "terminal live capture is incomplete",
+          );
       } catch (error) {
-        this.hold(
-          "terminal-live-capture",
+        this.terminalFindings.push(
           error instanceof Error
             ? error.message
             : "terminal live capture failed",
         );
+        this.terminalCaptureComplete = false;
+        if (!this.holdCause)
+          this.hold(
+            "terminal-live-capture",
+            error instanceof Error
+              ? error.message
+              : "terminal live capture failed",
+          );
+      } finally {
+        this.terminalEvidenceCapture = false;
       }
     }
-    this.holdCause ??=
-      this.phase === "application"
-        ? undefined
-        : {
-            stage: "phase-close",
-            message: "native guard closed before successful application phase",
-            at: monotonicNow(),
-          };
+    this.holdCause ??= this.terminalStartedFromApplication
+      ? undefined
+      : {
+          stage: "phase-close",
+          message: "native guard closed before successful application phase",
+          at: monotonicNow(),
+        };
     this.phase = "cleanup";
     this.ledger.close();
     const cleanupStart = this.holdCause?.at ?? monotonicNow();
@@ -2319,30 +3612,46 @@ class NativeGuardImpl implements NativeGuard {
       (record) => record.outcome === undefined,
     );
     for (const record of pendingRecords) {
-      if (record.cancelRequested) continue;
-      try {
-        record.query.cancel();
-      } catch (error) {
-        this.hold(
-          "cancel-request",
-          error instanceof Error
-            ? error.message
-            : "original Query.cancel failed",
-        );
+      if (!record.cancelRequested) {
+        try {
+          record.query.cancel();
+        } catch (error) {
+          this.hold(
+            "cancel-request",
+            error instanceof Error
+              ? error.message
+              : "original Query.cancel failed",
+          );
+        }
       }
-      if (!record.cancelAck)
+      if (!record.cancelAck) {
         this.hold(
           "cancel-unacknowledged",
           "original Query.cancel exposed no captured transport acknowledgement",
         );
+        continue;
+      }
+      const cancelAck = record.cancelAck;
+      if (!cancelAck) continue;
+      const cancelAckOutcome = await outcome(() => cancelAck);
+      if (cancelAckOutcome !== "resolved" || this.liveSockets.cancel.size !== 0)
+        this.hold(
+          "cancel-transport-close",
+          "original CancelRequest did not resolve after its owned transport closed",
+        );
+      record.cancelOutcome = cancelAckOutcome;
     }
     const drainTasks: Promise<unknown>[] = [];
-    for (const record of pendingRecords) {
+    for (const record of this.ledger.records.values())
       if (record.cancelAck) drainTasks.push(record.cancelAck);
+    for (const record of pendingRecords) {
       drainTasks.push(record.settlement);
     }
     for (const record of this.ledger.records.values())
       if (record.reserveTask) drainTasks.push(record.reserveTask);
+    for (const record of this.ledger.records.values())
+      if (record.reservationReleaseTask)
+        drainTasks.push(record.reservationReleaseTask);
     for (const transaction of this.transactions)
       if (transaction.outcome === "pending")
         drainTasks.push(transaction.promise);
@@ -2375,9 +3684,27 @@ class NativeGuardImpl implements NativeGuard {
     const pendingTransaction = this.transactions.some(
       (transaction) => transaction.outcome === "pending",
     );
+    const cancellationFailed = this.ledger
+      .snapshot()
+      .some((record) => record.cancelOutcome === "rejected");
+    const cancellationUnacknowledged = [...this.ledger.records.values()].some(
+      (record) => record.cancelRequested && record.cancelOutcome !== "resolved",
+    );
+    const transportsClosed =
+      this.liveSockets.client.size === 0 &&
+      this.liveSockets.cancel.size === 0 &&
+      this.liveSockets.observer.size === 0;
+    if (!transportsClosed)
+      this.hold(
+        "transport-close",
+        "owned native transport remains open after pool close",
+      );
     if (
       pending ||
       pendingTransaction ||
+      cancellationFailed ||
+      cancellationUnacknowledged ||
+      !transportsClosed ||
       defaultDb !== "resolved" ||
       observer !== "resolved"
     )
@@ -2398,6 +3725,9 @@ class NativeGuardImpl implements NativeGuard {
     const safeToRestore =
       !pending &&
       !pendingTransaction &&
+      !cancellationFailed &&
+      !cancellationUnacknowledged &&
+      transportsClosed &&
       defaultDb === "resolved" &&
       observer === "resolved";
     if (safeToRestore) {
@@ -2422,6 +3752,7 @@ class NativeGuardImpl implements NativeGuard {
         this.environmentInstalled = false;
       }
     }
+    for (const lease of [...this.activeCaseLeases]) this.closeCaseLease(lease);
     this.phase = "closed";
     const receipt: NativeGuardReceipt = {
       status: this.holdCause ? "CLOSED_HOLD" : "CLOSED_AWAITING_REVIEW",
@@ -2433,6 +3764,7 @@ class NativeGuardImpl implements NativeGuard {
       queries: this.ledger.snapshot(),
       transactions: this.transactions.map(
         ({
+          scopeKind,
           operationId,
           probeId,
           startedAt,
@@ -2440,6 +3772,7 @@ class NativeGuardImpl implements NativeGuard {
           outcome,
           backendWitness,
         }) => ({
+          scopeKind,
           operationId,
           probeId,
           startedAt,
@@ -2463,9 +3796,14 @@ class NativeGuardImpl implements NativeGuard {
           observer: this.liveSockets.observer.size,
         },
       },
-      mutationDisposition: "preserve-predecessor-rows; root-review-afterimage",
+      mutationDisposition:
+        this.terminalCaptureComplete && this.terminalFindings.length === 0
+          ? "validated-finite-table-dispositions; root-review-afterimage"
+          : "not-accepted; retain-terminal-afterimage",
       baselineDataChanged: this.terminalDataChanged,
-      catalogAfterRef: this.terminalCatalogRef,
+      terminalFindings: [...this.terminalFindings],
+      terminalCaptureComplete: this.terminalCaptureComplete,
+      catalogAfterRef: undefined,
     };
     try {
       const artifactRefs: Array<{
@@ -2502,19 +3840,28 @@ class NativeGuardImpl implements NativeGuard {
           "catalog-after-observation.json",
           catalogBytes,
         );
+        receipt.catalogAfterRef = catalogAfterRef;
+        if (this.terminalDataImage)
+          this.terminalDataImage.catalogCapture = catalogAfterRef;
         artifactRefs.push(catalogAfterRef);
       }
       if (this.terminalDataImage) {
+        const dataName = this.terminalCaptureComplete
+          ? "complete-data-images-after.json"
+          : "terminal-data-capture.json";
         const dataBytes = Buffer.from(
           `${JSON.stringify(this.terminalDataImage, null, 2)}\n`,
           "utf8",
         );
-        await this.writeArtifact("complete-data-images-after.json", dataBytes);
-        completeDataImagesAfterRef = byteRef(
-          "complete-data-images-after.json",
-          dataBytes,
-        );
-        artifactRefs.push(completeDataImagesAfterRef);
+        await this.writeArtifact(dataName, dataBytes);
+        const dataRef = byteRef(dataName, dataBytes);
+        if (this.terminalCaptureComplete) completeDataImagesAfterRef = dataRef;
+        else
+          receipt.artifacts = {
+            ...receipt.artifacts,
+            terminalDataCapture: dataRef,
+          };
+        artifactRefs.push(dataRef);
       }
       const receiptBytes = Buffer.from(
         `${JSON.stringify(receipt, null, 2)}\n`,
@@ -2535,6 +3882,7 @@ class NativeGuardImpl implements NativeGuard {
       );
       await this.writeArtifact("artifact-index.json", indexBytes);
       receipt.artifacts = {
+        ...receipt.artifacts,
         receipt: receiptRef,
         index: byteRef("artifact-index.json", indexBytes),
         catalogAfter: catalogAfterRef,
