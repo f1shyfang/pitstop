@@ -17,6 +17,7 @@ import {
   installPilotPolicyInTransaction,
 } from "@/modules/billing/application/pilot-service";
 import { grantPilotWorkspaceInTransaction as grantPilotWorkspace } from "@/modules/billing/infrastructure/pilot-repository";
+import { mediaDeleteBindingSha256 } from "./media-quota-evidence";
 import { createPilotStorageSnapshotCollector } from "./pilot-storage-snapshot";
 
 const workspaceId = "00000000-0000-4000-8000-000000000201";
@@ -195,7 +196,7 @@ afterEach(async () => {
 });
 
 describe("Creative storage opening capacity snapshot", () => {
-  it("keeps legacy generated media and job reservation provenance unresolved while retaining measured bytes once", async () => {
+  it("keeps legacy quota and matched deletion provenance unresolved while retaining measured bytes once", async () => {
     const { client, orm } = await database();
     await seedOwner(client);
     await client.query(
@@ -308,9 +309,18 @@ describe("Creative storage opening capacity snapshot", () => {
       "INSERT INTO billing_occupancy(workspace_id,meter,used,reserved) VALUES($1,'storage_bytes',150,0)",
       [workspaceId],
     );
+    const deleteProviderRequestId = "provider-delete-success-1";
+    const deleteCommandBinding = mediaDeleteBindingSha256({
+      workspaceId,
+      uploadId: archivedMediaId,
+      actorId,
+      reservationKey: archived.reservationKey,
+      objectKey: archived.objectKey,
+      objectVersion: "object-v1",
+    });
     await client.query(
-      `INSERT INTO creative_media_effects(id,workspace_id,media_id,actor_id,effect_kind,reservation_key,object_key,object_version,command_binding_sha256,outcome)
-       VALUES($1,$2,$3,$4,'delete',$5,$6,'object-v1',repeat('d',64),'unknown')`,
+      `INSERT INTO creative_media_effects(id,workspace_id,media_id,actor_id,effect_kind,reservation_key,object_key,object_version,provider_request_id,command_binding_sha256,outcome)
+       VALUES($1,$2,$3,$4,'delete',$5,$6,'object-v1',$7,$8,'deleted')`,
       [
         effectId,
         workspaceId,
@@ -318,6 +328,8 @@ describe("Creative storage opening capacity snapshot", () => {
         actorId,
         archived.reservationKey,
         archived.objectKey,
+        deleteProviderRequestId,
+        deleteCommandBinding,
       ],
     );
     const sourceRowsBefore = await client.query(
@@ -344,13 +356,18 @@ describe("Creative storage opening capacity snapshot", () => {
       known_used_lower_bound: string;
       known_held_lower_bound: string;
       source_fingerprint: string;
+      backing_provenance: Record<string, string | null>;
     }>(
-      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text,resource_id,known_used_lower_bound::text,known_held_lower_bound::text,source_fingerprint FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='storage.bytes' ORDER BY entry_ordinal",
+      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text,resource_id,known_used_lower_bound::text,known_held_lower_bound::text,source_fingerprint,backing_provenance FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='storage.bytes' ORDER BY entry_ordinal",
       [workspaceId],
     );
     expect(
       entries.rows.map(
-        ({ source_fingerprint: _fingerprint, ...entry }) => entry,
+        ({
+          source_fingerprint: _fingerprint,
+          backing_provenance: _backingProvenance,
+          ...entry
+        }) => entry,
       ),
     ).toEqual([
       {
@@ -404,6 +421,26 @@ describe("Creative storage opening capacity snapshot", () => {
         known_held_lower_bound: "0",
       },
     ]);
+    expect(entries.rows[2].backing_provenance).toMatchObject({
+      protocol: "mvp-opening-backing-v1",
+      kind: "unavailable",
+      reason: "reconciliation_required",
+      allocation_id: null,
+      generation: null,
+      reservation_id: null,
+      opening_header_id: null,
+      current_effect_id: null,
+      backing_state: null,
+      backing_quantity: null,
+    });
+    expect(
+      (
+        await client.query(
+          "SELECT (SELECT count(*)::text FROM billing_pilot_resource_allocations WHERE workspace_id=$1) AS allocations,(SELECT count(*)::text FROM billing_pilot_allocation_generations WHERE workspace_id=$1) AS generations",
+          [workspaceId],
+        )
+      ).rows,
+    ).toEqual([{ allocations: "0", generations: "0" }]);
     const heldJobRow = await client.query<{ source_row_json: string }>(
       "SELECT to_jsonb(j)::text AS source_row_json FROM creative_jobs j WHERE j.id=$1",
       [heldJobId],

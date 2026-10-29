@@ -16,7 +16,6 @@ import {
   assertPilotOpeningScanPermit,
   runPilotOpeningScanInTransaction,
 } from "@/modules/billing/infrastructure/pilot-repository";
-import { mediaDeleteBindingSha256 } from "./media-quota-evidence";
 
 const COLLECTOR_ID =
   "creative.storage.v1" as const satisfies PilotOpeningCollectorId;
@@ -321,41 +320,9 @@ function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
 }
 
 function effectObservation(row: EffectRow): PilotOpeningSourceObservation {
-  const bytes = row.media_byte_size;
-  const deletionMatches =
-    row.effect_kind === "delete" &&
-    row.outcome === "deleted" &&
-    row.actor_id === row.media_created_by &&
-    row.object_key === row.media_object_key &&
-    row.object_version !== null &&
-    row.object_version === row.media_storage_version &&
-    row.provider_request_id !== null &&
-    row.command_binding_sha256 ===
-      mediaDeleteBindingSha256({
-        workspaceId: row.workspace_id,
-        uploadId: row.media_id,
-        actorId: row.actor_id,
-        reservationKey: row.reservation_key,
-        objectKey: row.object_key,
-        objectVersion: row.object_version,
-        multipartUploadId: row.multipart_upload_id,
-      });
-  if (
-    deletionMatches &&
-    bytes !== null &&
-    /^\d+$/.test(bytes) &&
-    BigInt(bytes) > ZERO_BYTES
-  )
-    return observation({
-      sourceKind: "creative_media_effect",
-      sourceId: row.id,
-      sourceRowJson: row.source_row_json,
-      resourceId: row.media_id,
-      classification: "released",
-      quantity: bytes,
-      knownUsedLowerBound: "0",
-      knownHeldLowerBound: "0",
-    });
+  // Even a matched legacy delete receipt does not prove the historical
+  // Billing allocation it released. Preserve the effect identity, but leave
+  // quantity and current occupancy unknown until that backing is representable.
   return observation({
     sourceKind: "creative_media_effect",
     sourceId: row.id,
