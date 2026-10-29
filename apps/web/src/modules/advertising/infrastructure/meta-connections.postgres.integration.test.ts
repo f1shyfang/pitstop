@@ -2,7 +2,9 @@ import { createHmac, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import type { SQL } from "drizzle-orm";
 import { eq } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
@@ -326,16 +328,9 @@ describe("Advertising Meta lifecycle on portable Drizzle/PostgreSQL semantics", 
                     );
                     if (txProperty === "execute")
                       return (...executeArgs: unknown[]) => {
-                        const queryChunks = (
-                          executeArgs[0] as { queryChunks?: unknown[] }
-                        )?.queryChunks;
-                        const queryText =
-                          queryChunks
-                            ?.filter(
-                              (chunk): chunk is string =>
-                                typeof chunk === "string",
-                            )
-                            .join(" ") ?? "";
+                        const queryText = new PgDialect()
+                          .sqlToQuery(executeArgs[0] as SQL)
+                          .sql.toLowerCase();
                         const isWorkspaceLock =
                           queryText.includes(
                             "select id from identity_workspaces",
