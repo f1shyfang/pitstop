@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { PilotPersistenceError } from "./pilot-repository";
 import { createPilotRuntime } from "./pilot-runtime";
 
 describe("persistent pilot runtime", () => {
@@ -11,14 +10,22 @@ describe("persistent pilot runtime", () => {
         null as never,
         null as never,
       ),
-    ).toThrowError(PilotPersistenceError);
+    ).toThrowError(
+      expect.objectContaining({
+        code: "PILOT_VERIFIER_UNBOUND",
+      }),
+    );
     expect(() =>
       runtime.settlePilotOwnerConnectionInTransaction(
         null as never,
         null as never,
         null as never,
       ),
-    ).toThrowError(PilotPersistenceError);
+    ).toThrowError(
+      expect.objectContaining({
+        code: "PILOT_VERIFIER_UNBOUND",
+      }),
+    );
   });
 
   it("does not expose a success fallback for capacity lifecycle proofs", () => {
@@ -29,13 +36,21 @@ describe("persistent pilot runtime", () => {
         null as never,
         null as never,
       ),
-    ).toThrowError(PilotPersistenceError);
+    ).toThrowError(
+      expect.objectContaining({
+        code: "PILOT_VERIFIER_UNBOUND",
+      }),
+    );
     expect(() =>
       runtime.releasePilotOwnerCapacityInTransaction(
         null as never,
         null as never,
         null as never,
       ),
-    ).toThrowError(PilotPersistenceError);
+    ).toThrowError(
+      expect.objectContaining({
+        code: "PILOT_VERIFIER_UNBOUND",
+      }),
+    );
   });
 });

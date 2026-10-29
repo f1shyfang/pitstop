@@ -1,15 +1,21 @@
 import "server-only";
 import { type AppTx, getDb } from "@/lib/db";
-import type { PilotPorts } from "../application/pilot-ports";
+import type {
+  PilotPorts,
+  PilotProducerEvidenceRegistry,
+} from "../application/pilot-ports";
 import {
   grantPilotWorkspaceInTransaction,
   readPilotDecisionInTransaction,
   readPilotUsageInTransaction,
   reservePilotActionInTransaction,
+  settlePilotActionInTransaction,
   unboundVerifier,
 } from "./pilot-repository";
 
-export function createPilotRuntime(): PilotPorts {
+export function createPilotRuntime(
+  verifiers: Partial<PilotProducerEvidenceRegistry> = {},
+): PilotPorts {
   return {
     getPilotAccessInTransaction(tx, context) {
       return readPilotDecisionInTransaction(tx, context);
@@ -25,8 +31,10 @@ export function createPilotRuntime(): PilotPorts {
     reservePilotActionInTransaction(tx, context, command) {
       return reservePilotActionInTransaction(tx, context, command);
     },
-    settlePilotActionInTransaction(_tx, _capability, _command) {
-      unboundVerifier("producer settlement");
+    settlePilotActionInTransaction(tx, capability, command) {
+      if (Object.keys(verifiers).length === 0)
+        return unboundVerifier("producer settlement");
+      return settlePilotActionInTransaction(tx, capability, command, verifiers);
     },
     settlePilotOwnerConnectionInTransaction(_tx, _owner, _command) {
       unboundVerifier("Publishing connection");

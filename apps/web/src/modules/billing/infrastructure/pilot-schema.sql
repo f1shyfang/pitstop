@@ -102,6 +102,12 @@ CREATE TABLE billing_pilot_reservation_lines (
   held bigint NOT NULL,
   released bigint NOT NULL DEFAULT 0,
   version bigint NOT NULL DEFAULT 1,
+  approved_growth bigint NOT NULL DEFAULT 0,
+  producer_version bigint NOT NULL DEFAULT 0,
+  evidence_revision text,
+  result_hash varchar(64),
+  resource_id text,
+  evidence_id text,
   CONSTRAINT billing_pilot_reservation_lines_pk PRIMARY KEY (reservation_id, meter),
   CONSTRAINT billing_pilot_reservation_lines_reservation_fk FOREIGN KEY (reservation_id, workspace_id)
     REFERENCES billing_pilot_reservations(id, workspace_id) ON DELETE RESTRICT,
@@ -112,9 +118,16 @@ CREATE TABLE billing_pilot_reservation_lines (
   )),
   CONSTRAINT billing_pilot_reservation_lines_bounds_check CHECK (
     requested > 0 AND committed >= 0 AND held >= 0 AND released >= 0 AND
-    committed + held + released = requested AND version >= 1
-  )
+    committed + held + released = requested + approved_growth AND
+    approved_growth >= 0 AND version >= 1 AND producer_version >= 0 AND
+    ((producer_version = 0 AND approved_growth = 0 AND committed = 0 AND held = requested AND released = 0 AND evidence_revision IS NULL AND result_hash IS NULL AND resource_id IS NULL AND evidence_id IS NULL) OR
+     (producer_version > 0 AND evidence_revision IS NOT NULL AND result_hash IS NOT NULL AND result_hash ~ '^[0-9a-f]{64}$' AND evidence_id IS NOT NULL))
+  ),
+  CONSTRAINT billing_pilot_reservation_lines_revision_unique UNIQUE (reservation_id, meter, evidence_revision)
 );
+
+CREATE INDEX billing_pilot_reservations_workspace_created_idx
+  ON billing_pilot_reservations (workspace_id, created_at);
 
 CREATE TABLE billing_pilot_settlement_evidence (
   reservation_id uuid NOT NULL,
@@ -128,7 +141,7 @@ CREATE TABLE billing_pilot_settlement_evidence (
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT billing_pilot_settlement_evidence_pk PRIMARY KEY (reservation_id, evidence_version),
   CONSTRAINT billing_pilot_settlement_evidence_revision_unique UNIQUE (reservation_id, evidence_revision),
-  CONSTRAINT billing_pilot_settlement_evidence_operation_unique UNIQUE (producer, producer_operation_id),
+  CONSTRAINT billing_pilot_settlement_evidence_operation_revision_unique UNIQUE (producer, producer_operation_id, evidence_revision),
   CONSTRAINT billing_pilot_settlement_evidence_reservation_fk FOREIGN KEY (reservation_id, workspace_id)
     REFERENCES billing_pilot_reservations(id, workspace_id) ON DELETE RESTRICT,
   CONSTRAINT billing_pilot_settlement_evidence_producer_check CHECK (producer IN ('creative', 'intelligence', 'planning', 'publishing', 'advertising')),

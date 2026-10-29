@@ -21,9 +21,12 @@ export async function GET(
     )
       throw new IdentityError("VALIDATION_ERROR", "Workspace id is invalid.");
     const result = await getPilotSummary(workspaceId);
-    return Response.json(result, {
-      headers: { "cache-control": "private, no-store" },
-    });
+    return Response.json(
+      { data: result.summary, meta: { requestId } },
+      {
+        headers: { "cache-control": "private, no-store" },
+      },
+    );
   } catch (error) {
     return pilotSummaryError(error, requestId);
   }

@@ -15,6 +15,7 @@ vi.mock("@clerk/nextjs/server", () => ({
 const authorityEnabled = Boolean(process.env.MVP_PILOT_TEST_GRANT_FILE);
 let fixtureUrl = "";
 let ownsDatabaseUrl = false;
+let financialImageBefore = "";
 
 describe.skipIf(!authorityEnabled)(
   "free pilot producer on the prepared native fixture",
@@ -82,27 +83,61 @@ describe.skipIf(!authorityEnabled)(
         .insert(users)
         .values({ clerkUserId: subject })
         .returning({ id: users.id });
+      const [ownerMembershipConstraint] = (await db.execute(sql`
+        SELECT condeferrable, condeferred
+        FROM pg_constraint
+        WHERE conname = 'identity_workspaces_owner_membership_fk'
+      `)) as unknown as Array<{ condeferrable: boolean; condeferred: boolean }>;
+      expect(ownerMembershipConstraint).toEqual({
+        condeferrable: true,
+        condeferred: true,
+      });
+      await expect(
+        db.transaction((tx) =>
+          tx.insert(identityWorkspaces).values({
+            id: randomUUID(),
+            name: "Invalid missing owner membership probe",
+            ownerUserId: user.id,
+          }),
+        ),
+      ).rejects.toThrow();
       firstWorkspaceId = randomUUID();
       sourceOperationId = randomUUID();
-      await db.insert(identityWorkspaces).values({
-        id: firstWorkspaceId,
-        name: "Pilot native fixture",
-        ownerUserId: user.id,
-      });
-      await db.insert(identityMemberships).values({
-        workspaceId: firstWorkspaceId,
-        userId: user.id,
-      });
-      await db.insert(identityOperations).values({
-        actorUserId: user.id,
-        operationId: sourceOperationId,
-        payloadHash: createHash("sha256")
-          .update("pilot-native-fixture")
-          .digest("hex"),
-        resultWorkspaceId: firstWorkspaceId,
+      await db.transaction(async (tx) => {
+        await tx.insert(identityWorkspaces).values({
+          id: firstWorkspaceId,
+          name: "Pilot native fixture",
+          ownerUserId: user.id,
+        });
+        await tx.insert(identityMemberships).values({
+          workspaceId: firstWorkspaceId,
+          userId: user.id,
+        });
+        await tx.insert(identityOperations).values({
+          actorUserId: user.id,
+          operationId: sourceOperationId,
+          payloadHash: createHash("sha256")
+            .update("pilot-native-fixture")
+            .digest("hex"),
+          resultWorkspaceId: firstWorkspaceId,
+        });
       });
       const actorModule = await import("@/lib/auth/actor");
       actor = await actorModule.requireActor();
+
+      const [financialImage] = (await db.execute(sql`
+        SELECT jsonb_build_object(
+          'accounts', (SELECT count(*) FROM billing_accounts),
+          'workspace_links', (SELECT count(*) FROM billing_workspace_links),
+          'subscriptions', (SELECT count(*) FROM billing_subscriptions),
+          'credit_lots', (SELECT count(*) FROM billing_credit_lots),
+          'ledger', (SELECT count(*) FROM billing_ledger),
+          'purchase_payments', (SELECT count(*) FROM billing_purchase_payments),
+          'referral_attributions', (SELECT count(*) FROM billing_referral_attributions),
+          'provider_outbox', (SELECT count(*) FROM billing_provider_outbox)
+        )::text AS image
+      `)) as unknown as Array<{ image: string }>;
+      financialImageBefore = financialImage.image;
 
       const { installPilotPolicyInTransaction } = await import(
         "../application/pilot-service"
@@ -124,7 +159,8 @@ describe.skipIf(!authorityEnabled)(
       });
       expect(before.status).toBe(200);
       expect(await before.json()).toMatchObject({
-        summary: { state: "unconfigured", meters: null },
+        data: { state: "unconfigured", meters: null },
+        meta: { requestId: expect.any(String) },
       });
 
       const {
@@ -155,7 +191,7 @@ describe.skipIf(!authorityEnabled)(
       });
       expect(after.status).toBe(200);
       const body = await after.json();
-      expect(body.summary).toMatchObject({
+      expect(body.data).toMatchObject({
         state: "active",
         meters: { "creative.static": { limit: "50", used: "0", held: "0" } },
         provisioning: {
@@ -203,12 +239,49 @@ describe.skipIf(!authorityEnabled)(
       const heldSummary = await route.GET(new Request("http://localhost"), {
         params: Promise.resolve({ workspaceId: firstWorkspaceId }),
       });
+      expect((await heldSummary.json()).data.meters["creative.static"]).toEqual(
+        {
+          limit: "50",
+          used: "0",
+          held: "1",
+        },
+      );
+
+      const reserveUnits = async (units: string, suffix: string) =>
+        db.transaction(async (tx) => {
+          const context = await requireWorkspace(
+            tx,
+            actor,
+            firstWorkspaceId,
+            "member",
+          );
+          return reservePilotActionInTransaction(tx, context, {
+            operationId: randomUUID(),
+            producer: "creative",
+            jobOrResourceId: `cap-race-${suffix}`,
+            idempotencyKey: `pilot:${randomUUID()}`,
+            canonicalIntent: `{"resource":"cap-race-${suffix}","scope":"workspace"}`,
+            lines: [{ meter: "creative.static", units }],
+          });
+        });
+      await reserveUnits("48", "prefill");
+      const competingReservations = await Promise.allSettled([
+        reserveUnits("1", "a"),
+        reserveUnits("1", "b"),
+      ]);
       expect(
-        (await heldSummary.json()).summary.meters["creative.static"],
-      ).toEqual({
+        competingReservations.filter((item) => item.status === "fulfilled"),
+      ).toHaveLength(1);
+      expect(
+        competingReservations.filter((item) => item.status === "rejected"),
+      ).toHaveLength(1);
+      const atCapacity = await route.GET(new Request("http://localhost"), {
+        params: Promise.resolve({ workspaceId: firstWorkspaceId }),
+      });
+      expect((await atCapacity.json()).data.meters["creative.static"]).toEqual({
         limit: "50",
         used: "0",
-        held: "1",
+        held: "50",
       });
       await expect(
         db.transaction(async (tx) => {
@@ -272,17 +345,19 @@ describe.skipIf(!authorityEnabled)(
       const createOwnedWorkspace = async (name: string) => {
         const id = randomUUID();
         const operationId = randomUUID();
-        await db
-          .insert(identityWorkspaces)
-          .values({ id, name, ownerUserId: actor.userId });
-        await db
-          .insert(identityMemberships)
-          .values({ workspaceId: id, userId: actor.userId });
-        await db.insert(identityOperations).values({
-          actorUserId: actor.userId,
-          operationId,
-          payloadHash: createHash("sha256").update(name).digest("hex"),
-          resultWorkspaceId: id,
+        await db.transaction(async (tx) => {
+          await tx
+            .insert(identityWorkspaces)
+            .values({ id, name, ownerUserId: actor.userId });
+          await tx
+            .insert(identityMemberships)
+            .values({ workspaceId: id, userId: actor.userId });
+          await tx.insert(identityOperations).values({
+            actorUserId: actor.userId,
+            operationId,
+            payloadHash: createHash("sha256").update(name).digest("hex"),
+            resultWorkspaceId: id,
+          });
         });
         return { id, operationId };
       };
@@ -351,6 +426,20 @@ describe.skipIf(!authorityEnabled)(
       });
       expect(outsiderRead.status).toBe(404);
 
+      const [financialImageAfter] = (await db.execute(sql`
+        SELECT jsonb_build_object(
+          'accounts', (SELECT count(*) FROM billing_accounts),
+          'workspace_links', (SELECT count(*) FROM billing_workspace_links),
+          'subscriptions', (SELECT count(*) FROM billing_subscriptions),
+          'credit_lots', (SELECT count(*) FROM billing_credit_lots),
+          'ledger', (SELECT count(*) FROM billing_ledger),
+          'purchase_payments', (SELECT count(*) FROM billing_purchase_payments),
+          'referral_attributions', (SELECT count(*) FROM billing_referral_attributions),
+          'provider_outbox', (SELECT count(*) FROM billing_provider_outbox)
+        )::text AS image
+      `)) as unknown as Array<{ image: string }>;
+      expect(financialImageAfter.image).toBe(financialImageBefore);
+
       let releaseHolders = () => {};
       let signalReady = () => {};
       let readyCount = 0;
@@ -363,6 +452,38 @@ describe.skipIf(!authorityEnabled)(
       });
       let sixthAcquired = false;
       let observer: ReturnType<typeof postgres> | undefined;
+      let cleanupPromise: Promise<void> | undefined;
+      const cleanup = () => {
+        if (!cleanupPromise) {
+          cleanupPromise = (async () => {
+            const deadline = Date.now() + 20_000;
+            const bounded = <T>(promise: Promise<T>, message: string) => {
+              const remaining = deadline - Date.now();
+              if (remaining <= 0) throw new Error(message);
+              return within(promise, message, remaining);
+            };
+            releaseHolders();
+            await bounded(
+              Promise.allSettled(holders),
+              "pool holder cleanup timed out",
+            );
+            if (sixth)
+              await bounded(
+                Promise.allSettled([sixth]),
+                "pool waiter cleanup timed out",
+              );
+            if (observer) {
+              const remaining = deadline - Date.now();
+              if (remaining <= 0)
+                throw new Error("pool observer cleanup timed out");
+              await observer.end({
+                timeout: Math.max(1, Math.ceil(remaining / 1000)),
+              });
+            }
+          })();
+        }
+        return cleanupPromise;
+      };
       const holders = Array.from({ length: 5 }, () =>
         db.transaction(async (tx) => {
           const [row] = (await tx.execute(
@@ -377,7 +498,7 @@ describe.skipIf(!authorityEnabled)(
       );
       let sixth: Promise<number> | undefined;
       try {
-        await ready;
+        await within(ready, "pool sessions did not become ready");
         sixth = db.transaction(async (tx) => {
           sixthAcquired = true;
           const [row] = (await tx.execute(
@@ -416,12 +537,25 @@ describe.skipIf(!authorityEnabled)(
       `;
         expect(active).toBe(5);
       } finally {
-        releaseHolders();
-        await Promise.allSettled(holders);
-        if (sixth) await Promise.allSettled([sixth]);
-        if (observer) await observer.end({ timeout: 5 });
+        await cleanup();
       }
       expect(sixthAcquired).toBe(true);
     }, 45_000);
   },
 );
+
+function within<T>(
+  promise: Promise<T>,
+  message: string,
+  ms = 10_000,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), ms);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}

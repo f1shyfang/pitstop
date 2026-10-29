@@ -16,18 +16,25 @@ import {
 import type {
   PilotDecision,
   PilotGrantState,
+  PilotProducerEvidenceCommand,
+  PilotProducerEvidenceRegistry,
   PilotReadSummary,
   PilotReservationCommand,
   PilotReservationReceipt,
+  PilotSettlementReceipt,
   PilotWorkspaceGrantSource,
 } from "../application/pilot-ports";
 import {
   admitPilotHold,
+  applyPilotSettlementToUsage,
+  derivePilotReservationState,
+  type PilotSettlementRevision,
   validateCanonicalPilotIntent,
   validatePilotProducerReservationLines,
 } from "../domain/pilot-accounting";
 import {
   canonicalJson,
+  isPilotProducer,
   PILOT_METERS,
   PILOT_POLICY,
   PILOT_POLICY_HASH,
@@ -40,6 +47,7 @@ import {
   billingPilotPolicies,
   billingPilotReservationLines,
   billingPilotReservations,
+  billingPilotSettlementEvidence,
   billingPilotUsage,
 } from "./pilot-schema";
 
@@ -54,6 +62,22 @@ registerAuditActions("billing", {
     },
   },
   "pilot.reservation_held": {
+    targetType: "pilot_reservation",
+    metadata: {
+      producer: {
+        kind: "enum",
+        values: [
+          "creative",
+          "intelligence",
+          "planning",
+          "publishing",
+          "advertising",
+        ],
+      },
+      lines: { kind: "integer", min: 1, max: 3 },
+    },
+  },
+  "pilot.settled": {
     targetType: "pilot_reservation",
     metadata: {
       producer: {
@@ -195,6 +219,7 @@ export async function grantPilotWorkspaceInTransaction(
   if (existing) {
     if (
       existing.source_operation_id === source.operationId &&
+      existing.source === source.source &&
       existing.issued_by === owner.actor.userId &&
       existing.policy_hash === PILOT_POLICY_HASH
     )
@@ -277,13 +302,17 @@ export async function reservePilotActionInTransaction(
     context.workspaceId,
     "member",
   );
+  await assertInstalledPolicy(tx, false);
   const grant = await findGrant(tx, current.workspaceId, true);
   if (grant?.state !== "active")
     throw new PilotPersistenceError(
       "PILOT_UNCONFIGURED",
       "Active pilot access is required.",
     );
-  if (grant.policy_hash !== PILOT_POLICY_HASH)
+  if (
+    grant.policy_version !== PILOT_POLICY_VERSION ||
+    grant.policy_hash !== PILOT_POLICY_HASH
+  )
     throw new PilotPersistenceError(
       "PILOT_POLICY_MISMATCH",
       "Pilot policy does not match this server.",
@@ -337,6 +366,7 @@ export async function reservePilotActionInTransaction(
       replay.operationId !== command.operationId ||
       replay.jobOrResourceId !== command.jobOrResourceId ||
       replay.intentHash !== intentHash ||
+      replay.policyHash !== grant.policy_hash ||
       !sameLines
     )
       throw conflict(
@@ -374,6 +404,7 @@ export async function reservePilotActionInTransaction(
   )) {
     const [meter] = await tx
       .select({
+        kind: billingPilotUsage.meterKind,
         limit: billingPilotUsage.meterLimit,
         used: billingPilotUsage.used,
         held: billingPilotUsage.held,
@@ -390,6 +421,15 @@ export async function reservePilotActionInTransaction(
       throw new PilotPersistenceError(
         "PILOT_POLICY_MISMATCH",
         `Pilot meter ${line.meter} is missing.`,
+      );
+    const canonicalMeter = PILOT_POLICY.meters[line.meter];
+    if (
+      meter.kind !== canonicalMeter.kind ||
+      meter.limit !== BigInt(canonicalMeter.limit)
+    )
+      throw new PilotPersistenceError(
+        "PILOT_POLICY_MISMATCH",
+        `Pilot meter ${line.meter} does not match the installed policy.`,
       );
     usage.set(line.meter, {
       limit: meter.limit,
@@ -465,6 +505,333 @@ export async function reservePilotActionInTransaction(
     state: "held",
     policyHash: grant.policy_hash,
     intentHash,
+  };
+}
+
+/** Apply a cumulative producer result only after its registered verifier reloads facts in tx. */
+export async function settlePilotActionInTransaction(
+  tx: AppTx,
+  capability: import("@/lib/jobs/service").ServiceCapability,
+  command: PilotProducerEvidenceCommand,
+  verifiers: Partial<PilotProducerEvidenceRegistry>,
+): Promise<PilotSettlementReceipt> {
+  if (
+    !isUuid(command.reservationId) ||
+    !isUuid(command.producerOperationId) ||
+    typeof command.evidenceRevision !== "string" ||
+    command.evidenceRevision.length < 1 ||
+    command.evidenceRevision.length > 256
+  )
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Pilot settlement identifiers are invalid.",
+    );
+  await assertInstalledPolicy(tx, false);
+  const [candidate] = await tx
+    .select({
+      id: billingPilotReservations.id,
+      workspaceId: billingPilotReservations.workspaceId,
+      grantId: billingPilotReservations.grantId,
+      producer: billingPilotReservations.producer,
+      policyHash: billingPilotReservations.policyHash,
+    })
+    .from(billingPilotReservations)
+    .where(eq(billingPilotReservations.id, command.reservationId))
+    .limit(1);
+  if (!candidate || !isPilotProducer(candidate.producer))
+    throw conflict("Pilot reservation was not found.");
+  if (candidate.policyHash !== PILOT_POLICY_HASH)
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Pilot reservation policy differs from this server.",
+    );
+
+  const [grant] = await tx
+    .select({
+      policyVersion: billingPilotGrants.policyVersion,
+      policyHash: billingPilotGrants.policyHash,
+      state: billingPilotGrants.state,
+    })
+    .from(billingPilotGrants)
+    .where(
+      and(
+        eq(billingPilotGrants.id, candidate.grantId),
+        eq(billingPilotGrants.workspaceId, candidate.workspaceId),
+      ),
+    )
+    .for("update");
+  if (
+    !grant ||
+    grant.policyVersion !== PILOT_POLICY_VERSION ||
+    grant.policyHash !== PILOT_POLICY_HASH
+  )
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Pilot grant policy differs from this server.",
+    );
+
+  const savedLines = await tx
+    .select({ meter: billingPilotReservationLines.meter })
+    .from(billingPilotReservationLines)
+    .where(eq(billingPilotReservationLines.reservationId, candidate.id))
+    .orderBy(billingPilotReservationLines.meter);
+  if (savedLines.length === 0 || savedLines.length > 3)
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Pilot reservation line family is invalid.",
+    );
+
+  const usageByMeter = new Map<
+    PilotMeter,
+    { limit: bigint; used: bigint; held: bigint }
+  >();
+  for (const line of savedLines) {
+    if (!PILOT_METERS.includes(line.meter as PilotMeter))
+      throw new PilotPersistenceError(
+        "PILOT_POLICY_MISMATCH",
+        "Pilot reservation meter is unknown.",
+      );
+    const meter = line.meter as PilotMeter;
+    const [usage] = await tx
+      .select({
+        kind: billingPilotUsage.meterKind,
+        limit: billingPilotUsage.meterLimit,
+        used: billingPilotUsage.used,
+        held: billingPilotUsage.held,
+      })
+      .from(billingPilotUsage)
+      .where(
+        and(
+          eq(billingPilotUsage.grantId, candidate.grantId),
+          eq(billingPilotUsage.meter, meter),
+        ),
+      )
+      .for("update");
+    const policy = PILOT_POLICY.meters[meter];
+    if (
+      !usage ||
+      usage.kind !== policy.kind ||
+      usage.limit !== BigInt(policy.limit)
+    )
+      throw new PilotPersistenceError(
+        "PILOT_POLICY_MISMATCH",
+        `Pilot meter ${meter} does not match the installed policy.`,
+      );
+    usageByMeter.set(meter, usage);
+  }
+
+  const verifier = verifiers[candidate.producer];
+  if (!verifier || verifier.producer !== candidate.producer)
+    return unboundVerifier(`${candidate.producer} settlement`);
+  const verified = await verifier.verifyPersistedEvidenceInTransaction(
+    tx,
+    capability,
+    command,
+  );
+  if (
+    verified.producer !== candidate.producer ||
+    verified.producerOperationId !== command.producerOperationId ||
+    !Array.isArray(verified.lines) ||
+    verified.lines.length !== savedLines.length ||
+    new Set(verified.lines.map((line) => line.producerVersion)).size !== 1
+  )
+    throw conflict("Producer proof does not match this pilot reservation.");
+
+  const [lockedReservation] = await tx
+    .select({ producer: billingPilotReservations.producer })
+    .from(billingPilotReservations)
+    .where(eq(billingPilotReservations.id, candidate.id))
+    .for("update");
+  if (lockedReservation?.producer !== candidate.producer)
+    throw conflict("Pilot reservation producer changed.");
+  const currentLines = await tx
+    .select()
+    .from(billingPilotReservationLines)
+    .where(eq(billingPilotReservationLines.reservationId, candidate.id))
+    .orderBy(billingPilotReservationLines.meter)
+    .for("update");
+  const savedByMeter = new Map(currentLines.map((line) => [line.meter, line]));
+  const proofByMeter = new Map(
+    verified.lines.map((line) => [line.meter, line]),
+  );
+  if (
+    proofByMeter.size !== verified.lines.length ||
+    proofByMeter.size !== currentLines.length ||
+    currentLines.some((line) => !proofByMeter.has(line.meter as PilotMeter))
+  )
+    throw conflict("Producer proof line family changed.");
+
+  let replayCount = 0;
+  const applied: Array<{
+    proof: (typeof verified.lines)[number];
+    usage: { used: string; held: string };
+  }> = [];
+  for (const proof of [...verified.lines].sort((a, b) =>
+    a.meter.localeCompare(b.meter),
+  )) {
+    const saved = savedByMeter.get(proof.meter);
+    const usage = usageByMeter.get(proof.meter);
+    if (
+      !saved ||
+      !usage ||
+      proof.originallyHeld !== saved.requested.toString() ||
+      proof.evidenceRevision !== command.evidenceRevision ||
+      !Number.isSafeInteger(proof.producerVersion) ||
+      proof.producerVersion < 1
+    )
+      throw conflict("Producer proof does not match its held reservation.");
+    const previous =
+      saved.producerVersion === BigInt(0) ? null : lineRevision(saved);
+    const result = applyPilotSettlementToUsage(
+      previous,
+      proof,
+      usage,
+      PILOT_POLICY.meters[proof.meter].kind,
+    );
+    if (result.kind === "replay") replayCount++;
+    else applied.push({ proof, usage: result.usage });
+  }
+  if (replayCount === verified.lines.length) {
+    const [reservation] = await tx
+      .select({ state: billingPilotReservations.state })
+      .from(billingPilotReservations)
+      .where(eq(billingPilotReservations.id, candidate.id));
+    return { state: reservation?.state as PilotSettlementReceipt["state"] };
+  }
+  if (replayCount !== 0)
+    throw conflict("Producer proof contains mixed replay and new revisions.");
+  if (
+    grant.state !== "active" &&
+    verified.lines.some((line) => line.approvedGrowth !== "0")
+  )
+    throw conflict("Revoked pilot grants cannot approve capacity growth.");
+
+  const familyState = derivePilotReservationState(
+    verified.lines.map((line) => ({
+      meter: line.meter,
+      originallyHeld: line.originallyHeld,
+      approvedGrowth: line.approvedGrowth,
+      committed: line.committed,
+      released: line.released,
+      stillHeld: line.stillHeld,
+      resourceId: line.resourceId,
+      evidenceId: line.evidenceId,
+    })),
+  );
+  for (const { proof, usage } of applied) {
+    await tx
+      .update(billingPilotUsage)
+      .set({
+        used: BigInt(usage.used),
+        held: BigInt(usage.held),
+        version: sql`${billingPilotUsage.version} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(billingPilotUsage.grantId, candidate.grantId),
+          eq(billingPilotUsage.meter, proof.meter),
+        ),
+      );
+    await tx
+      .update(billingPilotReservationLines)
+      .set({
+        committed: BigInt(proof.committed),
+        held: BigInt(proof.stillHeld),
+        released: BigInt(proof.released),
+        approvedGrowth: BigInt(proof.approvedGrowth),
+        producerVersion: BigInt(proof.producerVersion),
+        evidenceRevision: proof.evidenceRevision,
+        resultHash: proof.resultHash,
+        resourceId: proof.resourceId,
+        evidenceId: proof.evidenceId,
+        version: sql`${billingPilotReservationLines.version} + 1`,
+      })
+      .where(
+        and(
+          eq(billingPilotReservationLines.reservationId, candidate.id),
+          eq(billingPilotReservationLines.meter, proof.meter),
+        ),
+      );
+  }
+  const resultHash = createHash("sha256")
+    .update(
+      canonicalJson(
+        [...verified.lines]
+          .sort((a, b) => a.meter.localeCompare(b.meter))
+          .map((line) => ({
+            meter: line.meter,
+            producerVersion: line.producerVersion,
+            evidenceRevision: line.evidenceRevision,
+            resultHash: line.resultHash,
+          })),
+      ),
+      "utf8",
+    )
+    .digest("hex");
+  const [latestEvidence] = await tx
+    .select({ version: billingPilotSettlementEvidence.evidenceVersion })
+    .from(billingPilotSettlementEvidence)
+    .where(eq(billingPilotSettlementEvidence.reservationId, candidate.id))
+    .orderBy(sql`${billingPilotSettlementEvidence.evidenceVersion} DESC`)
+    .limit(1);
+  await tx.insert(billingPilotSettlementEvidence).values({
+    reservationId: candidate.id,
+    workspaceId: candidate.workspaceId,
+    evidenceVersion: (latestEvidence?.version ?? BigInt(0)) + BigInt(1),
+    producer: candidate.producer,
+    producerOperationId: command.producerOperationId,
+    evidenceRevision: command.evidenceRevision,
+    resultHash,
+    outcome: familyState === "released" ? "release" : "capture",
+  });
+  await tx
+    .update(billingPilotReservations)
+    .set({
+      state: familyState,
+      version: sql`${billingPilotReservations.version} + 1`,
+      updatedAt: new Date(),
+    })
+    .where(eq(billingPilotReservations.id, candidate.id));
+  await appendAuditReturningId(tx, {
+    workspaceId: candidate.workspaceId,
+    actorUserId: null,
+    actorKind: "system",
+    action: "billing.pilot.settled",
+    targetType: "pilot_reservation",
+    targetId: candidate.id,
+    metadata: { producer: candidate.producer, lines: verified.lines.length },
+  });
+  return { state: familyState };
+}
+
+function lineRevision(
+  line: typeof billingPilotReservationLines.$inferSelect,
+): PilotSettlementRevision {
+  if (
+    line.producerVersion < BigInt(1) ||
+    !line.evidenceRevision ||
+    !line.resultHash ||
+    !line.evidenceId
+  )
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Persisted producer revision is incomplete.",
+    );
+  return {
+    producerVersion: Number(line.producerVersion),
+    evidenceRevision: line.evidenceRevision,
+    resultHash: line.resultHash,
+    line: {
+      meter: line.meter as PilotMeter,
+      originallyHeld: line.requested.toString(),
+      approvedGrowth: line.approvedGrowth.toString(),
+      committed: line.committed.toString(),
+      released: line.released.toString(),
+      stillHeld: line.held.toString(),
+      resourceId: line.resourceId,
+      evidenceId: line.evidenceId,
+    },
   };
 }
 

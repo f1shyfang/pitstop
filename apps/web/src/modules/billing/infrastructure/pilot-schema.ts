@@ -11,7 +11,6 @@ import {
   text,
   timestamp,
   unique,
-  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -27,7 +26,9 @@ export const billingPilotPolicies = pgTable(
     policyVersion: varchar("policy_version", { length: 80 }).primaryKey(),
     policyHash: varchar("policy_hash", { length: 64 }).notNull(),
     policyDocument: jsonb("policy_document").notNull(),
-    installedAt: createdAt(),
+    installedAt: timestamp("installed_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
   },
   (t) => [
     check(
@@ -96,7 +97,10 @@ export const billingPilotActorSlots = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    primaryKey({ columns: [t.actorId, t.policyVersion, t.slotOrdinal] }),
+    primaryKey({
+      name: "billing_pilot_actor_slots_pk",
+      columns: [t.actorId, t.policyVersion, t.slotOrdinal],
+    }),
     unique("billing_pilot_actor_slots_workspace_unique").on(t.workspaceId),
     unique("billing_pilot_actor_slots_grant_unique").on(t.grantId),
     foreignKey({
@@ -131,7 +135,10 @@ export const billingPilotUsage = pgTable(
       .notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.grantId, t.meter] }),
+    primaryKey({
+      name: "billing_pilot_usage_pk",
+      columns: [t.grantId, t.meter],
+    }),
     foreignKey({
       columns: [t.grantId, t.workspaceId],
       foreignColumns: [billingPilotGrants.id, billingPilotGrants.workspaceId],
@@ -178,7 +185,7 @@ export const billingPilotReservations = pgTable(
       foreignColumns: [billingPilotGrants.id, billingPilotGrants.workspaceId],
       name: "billing_pilot_reservations_scope_fk",
     }).onDelete("restrict"),
-    uniqueIndex("billing_pilot_reservations_idempotency_unique").on(
+    unique("billing_pilot_reservations_idempotency_unique").on(
       t.grantId,
       t.producer,
       t.idempotencyKey,
@@ -224,9 +231,22 @@ export const billingPilotReservationLines = pgTable(
     held: bigint("held", { mode: "bigint" }).notNull(),
     released: bigint("released", { mode: "bigint" }).notNull().default(sql`0`),
     version: bigint("version", { mode: "bigint" }).notNull().default(sql`1`),
+    approvedGrowth: bigint("approved_growth", { mode: "bigint" })
+      .notNull()
+      .default(sql`0`),
+    producerVersion: bigint("producer_version", { mode: "bigint" })
+      .notNull()
+      .default(sql`0`),
+    evidenceRevision: text("evidence_revision"),
+    resultHash: varchar("result_hash", { length: 64 }),
+    resourceId: text("resource_id"),
+    evidenceId: text("evidence_id"),
   },
   (t) => [
-    primaryKey({ columns: [t.reservationId, t.meter] }),
+    primaryKey({
+      name: "billing_pilot_reservation_lines_pk",
+      columns: [t.reservationId, t.meter],
+    }),
     foreignKey({
       columns: [t.reservationId, t.workspaceId],
       foreignColumns: [
@@ -241,7 +261,12 @@ export const billingPilotReservationLines = pgTable(
     ),
     check(
       "billing_pilot_reservation_lines_bounds_check",
-      sql`${t.requested} > 0 AND ${t.committed} >= 0 AND ${t.held} >= 0 AND ${t.released} >= 0 AND ${t.committed} + ${t.held} + ${t.released} = ${t.requested} AND ${t.version} >= 1`,
+      sql`${t.requested} > 0 AND ${t.committed} >= 0 AND ${t.held} >= 0 AND ${t.released} >= 0 AND ${t.approvedGrowth} >= 0 AND ${t.committed} + ${t.held} + ${t.released} = ${t.requested} + ${t.approvedGrowth} AND ${t.version} >= 1 AND ${t.producerVersion} >= 0 AND ((${t.producerVersion} = 0 AND ${t.approvedGrowth} = 0 AND ${t.committed} = 0 AND ${t.held} = ${t.requested} AND ${t.released} = 0 AND ${t.evidenceRevision} IS NULL AND ${t.resultHash} IS NULL AND ${t.resourceId} IS NULL AND ${t.evidenceId} IS NULL) OR (${t.producerVersion} > 0 AND ${t.evidenceRevision} IS NOT NULL AND ${t.resultHash} IS NOT NULL AND ${t.resultHash} ~ '^[0-9a-f]{64}$' AND ${t.evidenceId} IS NOT NULL))`,
+    ),
+    unique("billing_pilot_reservation_lines_revision_unique").on(
+      t.reservationId,
+      t.meter,
+      t.evidenceRevision,
     ),
   ],
 );
@@ -260,14 +285,18 @@ export const billingPilotSettlementEvidence = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    primaryKey({ columns: [t.reservationId, t.evidenceVersion] }),
+    primaryKey({
+      name: "billing_pilot_settlement_evidence_pk",
+      columns: [t.reservationId, t.evidenceVersion],
+    }),
     unique("billing_pilot_settlement_evidence_revision_unique").on(
       t.reservationId,
       t.evidenceRevision,
     ),
-    unique("billing_pilot_settlement_evidence_operation_unique").on(
+    unique("billing_pilot_settlement_evidence_operation_revision_unique").on(
       t.producer,
       t.producerOperationId,
+      t.evidenceRevision,
     ),
     foreignKey({
       columns: [t.reservationId, t.workspaceId],
