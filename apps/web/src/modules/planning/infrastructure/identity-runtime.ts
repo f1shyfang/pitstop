@@ -28,8 +28,8 @@ const campaignReviewService = createCampaignReviewService<AppTx>({
 });
 
 import {
-  PlanningError,
   canonicalJson,
+  PlanningError,
   requireUuid,
   validateAngleDescription,
   validateAngleName,
@@ -122,6 +122,32 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               throw mapIntelligenceError(error);
             }
           };
+          if (path === "accounts" && command.method === "GET") {
+            const kind = command.query.get("kind");
+            if (kind !== "organic" && kind !== "paid")
+              throw new PlanningError(
+                "INVALID_INPUT",
+                "kind must be organic or paid.",
+                422,
+                { kind: ["Choose organic or paid."] },
+              );
+            if (kind === "paid")
+              throw new PlanningError(
+                "DEPENDENCY_UNAVAILABLE",
+                "Paid account bindings are not available through Planning.",
+                503,
+              );
+            const { listPlanningOrganicAccountsInTransaction } = await import(
+              "@/modules/publishing/composition"
+            );
+            return {
+              data: await listPlanningOrganicAccountsInTransaction(
+                tx,
+                actor,
+                workspaceId,
+              ),
+            };
+          }
           if (path === "audiences" && command.method === "GET") {
             const page = await intelligence.listAudiences(
               tx as unknown as AppTxExecutor,
@@ -711,7 +737,8 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 "currentStep must be between 1 and 5.",
                 422,
               );
-            const legacyAudiencePatch = audienceId === undefined || audienceId === null;
+            const legacyAudiencePatch =
+              audienceId === undefined || audienceId === null;
             const objective =
               objectiveText === undefined || !legacyAudiencePatch
                 ? null
@@ -743,7 +770,11 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 : { expectedVersion, patch: requestPatch },
               resolveAudience: async (id) => {
                 const item = await resolveActiveAudience(id);
-                return { id: item.id.toLowerCase(), name: item.name, version: item.version };
+                return {
+                  id: item.id.toLowerCase(),
+                  name: item.name,
+                  version: item.version,
+                };
               },
               resolveObjectiveVersion: legacyAudiencePatch
                 ? undefined
@@ -1579,12 +1610,11 @@ function encodeCursor(
     JSON.stringify({
       workspaceId,
       kind,
-      createdAt:
-        kind.startsWith("angles:")
-          ? createdAt instanceof Date
-            ? createdAt.toISOString()
-            : createdAt
-          : new Date(createdAt).toISOString(),
+      createdAt: kind.startsWith("angles:")
+        ? createdAt instanceof Date
+          ? createdAt.toISOString()
+          : createdAt
+        : new Date(createdAt).toISOString(),
       id,
       expiresAt: Date.now() + ttlMs,
     }),
