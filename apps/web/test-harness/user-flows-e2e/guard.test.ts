@@ -76,6 +76,17 @@ describe("user-flow harness guard", () => {
         expect(String(error)).not.toContain(value);
       }
     }
+
+    for (const value of ["", "   "]) {
+      expect(() =>
+        assertHarnessEnvironment({
+          ...validHarnessEnvironment(),
+          PLANNING_CURSOR_SECRET: value,
+        }),
+      ).toThrow(
+        "PLANNING_CURSOR_SECRET must be 64 lowercase hexadecimal characters.",
+      );
+    }
   });
 
   it("rejects live Clerk and provider credentials without printing values", () => {
