@@ -1,0 +1,548 @@
+{
+  "schema": "slowlane-cloud-user-flow-recovery-acceptance/v1",
+  "priorPublishedIntegration": "89bee46e2eaf4d4a79e72e24e5b03a2d0156cc1f",
+  "finalProductionSource": "5e353084abceb3c5fe03394a95085ddb1eca6206",
+  "finalApplicationHarness": "5cf3dc572aaefb7d245d42b2ae5e41fbfbe470c8",
+  "window": {
+    "authorizedTwoHoursUtc": ["2026-10-29T06:00:32Z", "2026-10-29T08:00:32Z"],
+    "observedExecutionLossUtc": "2026-10-29T07:06:45Z",
+    "resumedOnFreshUserContinueUtc": "2026-10-29T10:15:24Z",
+    "priorDeadlineNotSilentlyExtended": true
+  },
+  "models": {
+    "planningAndIndependentReview": "GPT-6.1 Sol medium",
+    "implementation": "GPT-6 Luna high",
+    "substitutions": false
+  },
+  "packages": {
+    "anglePagination": {
+      "commit": "e5f51ac5047501c50c3d21f6069602924e2a7929",
+      "sourceReview": "PASS",
+      "scopedNativeArtifactReview": "PASS"
+    },
+    "organicAccountSave": {
+      "commit": "931c1366e19ab11f6ff7cfd443ef3908f68b006e",
+      "sourceReview": "PASS",
+      "scopedGuardNativeArtifactReview": "PASS",
+      "readyAccountPositiveNativeAcceptance": false
+    },
+    "orderedAngleSummary": {
+      "commit": "5e353084abceb3c5fe03394a95085ddb1eca6206",
+      "sourceReview": "PASS",
+      "nativeReviewPreview": "PASS"
+    }
+  },
+  "checks": {
+    "combined": {
+      "source": "/workspace/slowlane-review-angle-preview-cloud-20261029",
+      "head": "5e353084abceb3c5fe03394a95085ddb1eca6206",
+      "base": "931c1366e19ab11f6ff7cfd443ef3908f68b006e",
+      "cwd": "/workspace/slowlane-review-angle-preview-cloud-20261029/apps/web",
+      "command": [
+        "/usr/bin/timeout",
+        "--signal=TERM",
+        "--kill-after=10s",
+        "590s",
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "/workspace/slowlane-review-angle-preview-cloud-20261029/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--testTimeout=15000",
+        "--no-file-parallelism"
+      ],
+      "environment_keys": [
+        "HOME",
+        "LANG",
+        "LC_ALL",
+        "NEXT_TELEMETRY_DISABLED",
+        "PATH"
+      ],
+      "exit_code": 0,
+      "start_utc": "2026-10-29T10:30:06.224395+00:00",
+      "end_utc": "2026-10-29T10:37:42.382266+00:00",
+      "duration_seconds": 456.1578710079193,
+      "log": "/workspace/slowlane-private-user-flows-20261029/root17/final-combined-checks/vitest-combined.log",
+      "log_sha256": "6cea63d70ac1461914c7e4bace91cf0140f36fd171f2b1c7cee5a759a1ee5a84",
+      "result_lines": [
+        " Test Files  169 passed | 24 skipped (193)",
+        "      Tests  965 passed | 188 skipped (1153)",
+        "   Duration  455.60s (transform 7.51s, setup 0ms, import 95.25s, tests 317.49s, environment 6.11s)"
+      ],
+      "links_preserved": {
+        "node_modules": {
+          "link": "/workspace/slowlane-cloud-master/node_modules",
+          "resolved": "/workspace/slowlane-cloud-master/node_modules"
+        },
+        "apps/web/node_modules": {
+          "link": "/workspace/slowlane-cloud-master/apps/web/node_modules",
+          "resolved": "/workspace/slowlane-cloud-master/apps/web/node_modules"
+        },
+        "packages/env/node_modules": {
+          "link": "/workspace/slowlane-cloud-master/packages/env/node_modules",
+          "resolved": "/workspace/slowlane-cloud-master/packages/env/node_modules"
+        }
+      },
+      "changed_source_sha256": {
+        "apps/web/src/components/fastlane/strategy.test.tsx": "135b54c19944827c2aacef277be72b474640beaa4c4e3a59757a6c219116c5ff",
+        "apps/web/src/components/fastlane/strategy.tsx": "b41ee42d5d1ca21c44c77389d53f52bb24e6fd1917a3179b9bf5e3b1994f940b"
+      },
+      "source_head_after": "5e353084abceb3c5fe03394a95085ddb1eca6206",
+      "source_status_before": "",
+      "source_status_after": "",
+      "native_skips_are_not_passes": true,
+      "default_5s_timeout_stability": "OPEN"
+    },
+    "integration": [
+      {
+        "label": "focused",
+        "sourceHead": "5e353084abceb3c5fe03394a95085ddb1eca6206",
+        "exitCode": 0,
+        "elapsedMs": 23146,
+        "log": "/workspace/slowlane-private-user-flows-20261029/root17/final-integration-checks/focused.log",
+        "sha256": "fd6adc0f54cdcc0a37bc8640957f42eea6d73069ea3d3741a76ceee1453a7ccf"
+      },
+      {
+        "label": "typegen",
+        "sourceHead": "5e353084abceb3c5fe03394a95085ddb1eca6206",
+        "exitCode": 0,
+        "elapsedMs": 671,
+        "log": "/workspace/slowlane-private-user-flows-20261029/root17/final-integration-checks/typegen.log",
+        "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+      },
+      {
+        "label": "typecheck",
+        "sourceHead": "5e353084abceb3c5fe03394a95085ddb1eca6206",
+        "exitCode": 0,
+        "elapsedMs": 12528,
+        "log": "/workspace/slowlane-private-user-flows-20261029/root17/final-integration-checks/typecheck.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "build",
+        "sourceHead": "5e353084abceb3c5fe03394a95085ddb1eca6206",
+        "exitCode": 0,
+        "elapsedMs": 17968,
+        "log": "/workspace/slowlane-private-user-flows-20261029/root17/final-integration-checks/build.log",
+        "sha256": "d6f63c5c7acd1531d86a5d030214afa0be2cc82d60b50906e581145f4b639f92"
+      }
+    ],
+    "defaultFiveSecondFullSuiteStability": "OPEN",
+    "skipsAreNotPasses": true
+  },
+  "scopedJourneys": {
+    "cleanAudienceWrite": {
+      "status": "PASS",
+      "productionSource": "e5f51ac5047501c50c3d21f6069602924e2a7929",
+      "fixtureCommit": "9dcdcbdb5c9fb4cfd82e1b822b4df48f813272df",
+      "writes": 1,
+      "setVersionBefore": 21,
+      "setVersionAfter": 22,
+      "newAudienceId": "15c25107-5502-4d44-aff5-d3f0f633168a",
+      "priorRowsPreserved": true,
+      "independentArtifactReview": "PASS"
+    },
+    "olderAnglePagination": {
+      "status": "PASS",
+      "productionSource": "e5f51ac5047501c50c3d21f6069602924e2a7929",
+      "fixtureCommit": "0fe198543d40a50e0b26de79d290840055b3f83e",
+      "pages": [25, 6],
+      "orderedSelectedOlderIds": 5,
+      "readOnlyAfterTwoSetupWrites": true,
+      "independentArtifactReview": "PASS"
+    },
+    "partialWizard": {
+      "status": "PASS",
+      "productionSource": "e5f51ac5047501c50c3d21f6069602924e2a7929",
+      "fixtureCommit": "24f42f7521e7f3642193bf15d2d4197420355717",
+      "campaignId": "21948c8c-aa0a-4678-b7a8-668a291d075e",
+      "finalVersion": 6,
+      "currentStep": 5,
+      "channel": "organic",
+      "format": "mix",
+      "pace": "daily",
+      "spokenCaptions": true,
+      "orderedAngles": 5,
+      "accountRefs": 0,
+      "receiptCount": 6,
+      "auditCount": 6,
+      "independentArtifactReview": "PASS"
+    },
+    "accountSaveGuards": {
+      "status": "PASS",
+      "fixtureCommit": "1cf4daa564273221ee8dbe09378c768243a386a2",
+      "campaignId": "b1457e4d-28e2-44ce-b75b-428af8cadbed",
+      "actualMutatingHttpRequests": 11,
+      "appliedOperations": 2,
+      "exactReplays": 1,
+      "denials": 8,
+      "recordedPassMilestones": 26,
+      "receiptCount": 2,
+      "auditCount": 2,
+      "publicTablesChecked": 158,
+      "otherTablesUnchanged": 155,
+      "independentArtifactReview": "PASS"
+    },
+    "competitorLifecycle": {
+      "status": "PASS",
+      "fixtureCommit": "441b5083126042f3267104861f3c974813fe8917",
+      "uiWrites": ["create", "edit", "archive"],
+      "denials": [409, 404],
+      "recordedMilestones": 9,
+      "literalPassMilestones": 7,
+      "receiptCount": 3,
+      "auditCount": 3,
+      "publicTablesChecked": 158,
+      "otherTablesUnchanged": 154,
+      "bootstrapAllowance": {
+        "successfulPosts": 3,
+        "onlyOwnerFields": ["updated_at", "profile_synced_at"]
+      },
+      "allNonTargetPublicTablesUnchanged": false,
+      "allChangesWithinExplicitScope": true,
+      "independentArtifactReview": "PASS"
+    },
+    "orderedReviewPreview": {
+      "status": "PASS",
+      "independentArtifactReview": "PASS",
+      "fixtureCommit": "805e70b7c06520191ec7243256e087b1949b29b0",
+      "campaignId": "ea44b80d-95a7-4f19-8c06-44dc73c3e02e",
+      "version": 2,
+      "currentStep": 5,
+      "orderedOlderSelectedIds": 5,
+      "setupBusinessWrites": 2,
+      "browserBusinessWrites": 0,
+      "browserCursorGets": 1,
+      "automaticCursorGetsAfterRefresh": 0,
+      "recordedPassMilestones": 6,
+      "receiptCount": 2,
+      "auditCount": 2,
+      "publicTablesChecked": 158,
+      "otherTablesUnchanged": 153,
+      "bootstrapAllowance": {
+        "nativePosts": 1,
+        "browserPosts": 2,
+        "successfulTotal": 3,
+        "onlyOwnerFields": ["updated_at", "profile_synced_at"]
+      },
+      "scopeLimit": "Draft Review only; non-draft preview has source/component-test evidence, no browser acceptance. No Review submit/approval/provider action.",
+      "bootstrapInstrumentationQualification": "The early initial-bootstrap milestone references a shared routes array that includes the later refresh entry. The final milestone and complete request diagnostics establish the total: one native and two browser completed200 bootstrap POSTs."
+    }
+  },
+  "historicalFailures": [
+    {
+      "case": "root16/wizard1",
+      "status": "FAILED",
+      "reason": "Fixture bootstrap fence blocked legitimate POST; heading timeout followed. Campaign retained at version2/step2."
+    },
+    {
+      "case": "root17/competitor-run3",
+      "status": "FAILED",
+      "reason": "Ambiguous editor dialog selector after successful create. Retained v1 row, one receipt/audit and qualified owner bootstrap timestamps."
+    },
+    {
+      "case": "root17/competitor-run4",
+      "status": "FAILED",
+      "reason": "Business lifecycle persisted; fixture reloaded before four mutation-phase GETs settled. Three receipts/audits and archivedv3 retained. No retroactive upgrade."
+    },
+    {
+      "case": "root18/account-guards",
+      "status": "FAILED",
+      "reason": "Preauthorization failed. Root grant had five-minute lifetime exceeding strict110s contract; raw log masked original cause. No consumed marker or business actions. Subsequent source also fixes nonexistent membership role column.",
+      "causeEvidence": "Inference from source plus grant; raw log masked original cause."
+    }
+  ],
+  "preservation": {
+    "previousMasterAndOriginalWritersPaused": true,
+    "noReplacementIdentitySuccessorCreated": true,
+    "pendingAccessOnlySuccessorUnresolved": true,
+    "originalChatsBranchesTagsWorktreesAndDatabasesPreserved": true,
+    "metadataRecoveryDraftSeparateAndUnaccepted": true,
+    "testDatabase": "owned local PostgreSQL OID506874; user/session/owner slowlane_test; postmaster2026-10-28 23:02:18.473202+00",
+    "productionDatabaseConfigurationUsedForTests": false
+  },
+  "excludedAcceptance": [
+    "Billing",
+    "live Clerk auth",
+    "provider OAuth/publication/generation/purchases"
+  ],
+  "openGates": [
+    "ready connected organic account native/UI selection",
+    "paid account binding",
+    "review/approval and provider-backed submission",
+    "Creative C2",
+    "schema/metadata admission",
+    "default5s full-suite timing stability",
+    "whole-PRD acceptance for all ten domains"
+  ],
+  "allUserFacingFlowsAccepted": false,
+  "wholeDomainAcceptance": {
+    "Identity": false,
+    "Brand": false,
+    "Intelligence": false,
+    "Planning": false,
+    "Creative": false,
+    "Publishing": false,
+    "Advertising": false,
+    "Performance": false,
+    "Billing": false,
+    "Provisioning": false
+  },
+  "artifacts": [
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root16/clean-write1/research-audiences-journey-c629a462-2b40-40c1-99e4-8a1b446fe8b3.json",
+      "sha256": "9acb792a295595207e875656399e51223ed11e9dff3d52a7c61d0c8a7b351359",
+      "bytes": 20336
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root16/clean-write1/root-process-result.json",
+      "sha256": "679bfde07a4d48f1a426047c37e06b9d573a88da5f1a835933bb241232c06f95",
+      "bytes": 425
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root16/independent-research-audiences-db-proof.json",
+      "sha256": "0bec10d48de1dce4c771552bee1a7896b1e8dd26774ceb9255edd0a356d9b93f",
+      "bytes": 2825
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root16/pagination1/angle-pagination-journey-34c082e8-b95f-4801-aa97-d85badadabd1.json",
+      "sha256": "d447cdcb8398f3d9f88d2e995076d5a1ad4e025b47e4ff8ae07cef49d1ca355b",
+      "bytes": 23783
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root16/pagination1/root-process-result.json",
+      "sha256": "7d2738afeff493d4588683ea83252d006edd6cd7fd358cfc718c8c20ddd7758f",
+      "bytes": 424
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root16/independent-pagination-db-proof.json",
+      "sha256": "e7f9d8a1e14a8505699fa6a34163a18662c6865e61e58b5f864dfbf7d11e3f5a",
+      "bytes": 2405
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root16/wizard1/partial-wizard-journey-8e1f7a0f-6ef0-4dfb-a4a7-507338b2ad4b.json",
+      "sha256": "6750504d38f3a55bf73024c5e16fda29ef991f8a331b6f0a75372af2a005a1e1",
+      "bytes": 26687
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root16/wizard2/partial-wizard-journey-804d8ab1-6719-4402-b58d-46ee54a08aac.json",
+      "sha256": "606959e2d48e0adc451bf8001c38f345fec966b7a9a0f4faeb0476fc6b9e5c97",
+      "bytes": 133668
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root16/wizard2/root-process-result.json",
+      "sha256": "25a9c2fa7c15ed701cea900b6a4bb03c6c16bea8857ebd04a0d863e3c2c66141",
+      "bytes": 424
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root16/independent-partial-wizard-db-proof-root17.json",
+      "sha256": "a5c58892d2d9a803481b87b546fd7b2523579ca564bf6b28c0930dc07fd40601",
+      "bytes": 2663
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/combined-checks/receipt.json",
+      "sha256": "96e0201d1fad0413799ea694d95c70f6b78da70780bf9163f88312314d2da72c",
+      "bytes": 1683
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/combined-checks/vitest-combined.log",
+      "sha256": "8b1462591dc146d4da62e1df41c6369eaa758aa658b57c34d21d23fa9f344e7c",
+      "bytes": 45581
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/final-combined-checks/receipt.json",
+      "sha256": "c8b4c53389fd0c56e8bdb5d4f4f813ceab2a5ff00939416b2aad03aa25c3bd7e",
+      "bytes": 2336
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/final-combined-checks/vitest-combined.log",
+      "sha256": "6cea63d70ac1461914c7e4bace91cf0140f36fd171f2b1c7cee5a759a1ee5a84",
+      "bytes": 45448
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/final-integration-checks/results.json",
+      "sha256": "beb4582a4130086181e605258d3dfcff8bfa6a2ee803eacd769ee12ed9a9dee7",
+      "bytes": 1300
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/competitor-run3/competitor-lifecycle-journey-1f42dff5-fed4-47a4-acb7-b8c43381860b.json",
+      "sha256": "e0bfbc2e3e71203eba4edf061b9af267bfa12964d1d84d16415a319be3d2a091",
+      "bytes": 14522
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/competitor-attempt3-independent-proof.json",
+      "sha256": "c337eb16d1919aadf23ffac72c1902993ccfc035f9a2440423c85e4d3fdac896",
+      "bytes": 3562
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/competitor-run4/competitor-lifecycle-journey-11b19893-7c4a-4566-97f5-381cb8487ec1.json",
+      "sha256": "504fca9118a988b3645b49e3f341dfa91f1e3b975e0d7d1f65e2f03226bd0621",
+      "bytes": 42207
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/competitor-attempt4-independent-proof.json",
+      "sha256": "70363645ecdcf82d9809858019c84fe81e1ae9a92dd5dd8969ae64b7ba0e7a82",
+      "bytes": 5001
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/server-attestation.json",
+      "sha256": "9622713900231e4952647d1e587257899b7158f904d689895ed288cd7a43abf2",
+      "bytes": 1699
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/server-process-result.json",
+      "sha256": "bea8f8d570ef7476a2eff2bebc38e4614fbe674957c7006b50b58cd48978ef26",
+      "bytes": 196
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/account-guards/root-process.log",
+      "sha256": "ce7919b4f2dfcb03b2acac62103f697fd71cc973feebdd784ecd82416b1b3724",
+      "bytes": 90
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/account-guards/root-process-result.json",
+      "sha256": "fbae5167e98861692db1b533517134a068fa91a6da23e3e7041b9b64811ff04a",
+      "bytes": 423
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/account-guards2/account-save-guards-ac82fba9-2268-4e12-99db-b7fe2e8e4e43.json",
+      "sha256": "3f82b33f83a96caab2a813ac99a3f6137b5c2afd272ae06a10d4f645cc96ccce",
+      "bytes": 29952
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/account-guards2/root-process-result.json",
+      "sha256": "a48cf56bbe36219ea4e800f32a97042eba4e4cb142a829a16db4c477a7f6f817",
+      "bytes": 424
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root17/account-guards-independent-proof.json",
+      "sha256": "a40e6be392e6b1b2e2d90144ec609f19e32fdef62238224e3b230f53dded5788",
+      "bytes": 594
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/competitor-run5/competitor-lifecycle-journey-a4449ec6-956e-4002-8861-52a4439ddef0.json",
+      "sha256": "474ed82bbd5c36ee47ca99b421b6075f93689330e083c4b5a674ff1779881d91",
+      "bytes": 40751
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/competitor-run5/root-process-result.json",
+      "sha256": "6b6bad9209af6136de0307d2251c17e0ac255d279b14d49dde8c34041f68d817",
+      "bytes": 425
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/competitor-independent-proof.json",
+      "sha256": "1bba5b3b8063536dfde7c6e0d9e62d585cc221e1218aa421608fe992aa377e2e",
+      "bytes": 3824
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/server-attestation.json",
+      "sha256": "fe2ad8e44ce024a158361387f79a60073cb5e4732bb3e3a3710ccb81079401bd",
+      "bytes": 1699
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/review-preview/angle-review-preview-journey-77514499-100f-4052-94c2-248a7edd99d3.json",
+      "sha256": "0f3332645818f06be3fa4cabe96d64a48fba524b90788a189082ae5f92465ca5",
+      "bytes": 40393
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/review-preview/root-process-result.json",
+      "sha256": "65ba914a69a2c180e67dea13476b3af100c700c94b641861c954b71b7db8389a",
+      "bytes": 425
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/review-preview-independent-proof.json",
+      "sha256": "21f01bbef9a4cba2b3432788eb86bc8d95dbf09db6643801621d860d4459e794",
+      "bytes": 4775
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/cleanup.json",
+      "sha256": "f48c4c1dae6dcf0104168695485ccea7b6aaa70ff8f70b08fdea0a20b4306c80",
+      "bytes": 647
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/transport-loss-stop.json",
+      "sha256": "392b24054ba7e6079abffadc3c9c7027170e3a40ae6a6e873591470ca31a989f",
+      "bytes": 431
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root18/next-env-shutdown-preserved.patch",
+      "sha256": "0f8c63b49a35b36ee4f8d8989bae74bfd7ad3bff8d89692e4cc7e04820904873",
+      "bytes": 547
+    },
+    {
+      "path": "/workspace/slowlane-resume-account-proof-root17-20261029.cjs",
+      "sha256": "be062c5059983b0bde1dcc49d2b8f119883370af712af273c475cdcfed16d702",
+      "bytes": 3812
+    },
+    {
+      "path": "/workspace/slowlane-resume-competitor-root18-20261029.cjs",
+      "sha256": "e2cbd17b9ca5399d4a904c904e0dde8737b5ede6c749968753d66a53d4b0e723",
+      "bytes": 19784
+    },
+    {
+      "path": "/workspace/slowlane-resume-review-preview-proof-root18-20261029.cjs",
+      "sha256": "205460f31cc84d89199266e361e475bd88c31cc318a2d23c8e744a53cbe4359b",
+      "bytes": 19438
+    },
+    {
+      "path": "/workspace/slowlane-resume-cleanup-root18-20261029.cjs",
+      "sha256": "ec0926a6d9eb8558b78eaa98f4c61a1801c42d08a0e338dddf74cfc50780dd15",
+      "bytes": 2083
+    },
+    {
+      "path": "/workspace/slowlane-resume-start-root18-20261029.cjs",
+      "sha256": "6dbf9dd0e96970c6f6f765f52eb10dffefec1bfdb522040edf33d56924183636",
+      "bytes": 8274
+    },
+    {
+      "path": "/workspace/slowlane-resume-app-deadline-root18-20261029.cjs",
+      "sha256": "eb4f0a1087810620a1d2a1be26f0c5136e719ade2b5440b9dba1c134e3b53bfc",
+      "bytes": 2603
+    }
+  ],
+  "cleanup": {
+    "status": "PASS-resources-stopped-database-preserved",
+    "at": "2026-10-29T10:50:42.297Z",
+    "port3210Free": true,
+    "noActiveOwnedAppProcess": true,
+    "remainingOwnedZombieProcesses": [
+      {
+        "pid": 62926,
+        "state": "Zs"
+      }
+    ],
+    "identity": {
+      "oid": "506874",
+      "current_user": "slowlane_test",
+      "session_user": "slowlane_test",
+      "postmaster": "2026-10-28 23:02:18.473202+00",
+      "other_sessions": 0
+    },
+    "launcherExitCodeObserved": false,
+    "appExitCode": null,
+    "stopReceipt": "/workspace/slowlane-private-user-flows-20261029/root18/transport-loss-stop.json",
+    "allNativeBrowsersAcknowledgedClosed": true,
+    "appHarnessGeneratedFilePatchPreserved": true,
+    "appHarnessCleanAfterRestoringOnlyNextEnv": true,
+    "transportRecoveryUsedSameEnvironment": true,
+    "briefAdditionalExecutionLossObservedBeforeCleanup": true
+  },
+  "publication": {
+    "reviewedProductionSourceRemotelyVerified": true,
+    "applicationHarnessRemotelyVerified": true,
+    "reviewedFixtureBranchesRemotelyVerified": true,
+    "integrationBranch": "MichaelF/slowlane-cloud-integration-20261026",
+    "finalDocumentationReview": "PASS-independent-GPT-6.1-Sol-medium",
+    "resultingTipVerificationMethod": "Root verifies the resulting integration tip with git ls-remote after pushing this reviewed receipt."
+  },
+  "finalArtifactReview": {
+    "status": "PASS-with-bounded-scope",
+    "reviewer": "GPT-6.1 Sol medium /root/resume_evidence_review",
+    "covers": [
+      "account guard journey and all158-table proof",
+      "competitor CRUD/denials/diagnostics and all158-table proof",
+      "draft Review older-angle preview and all158-table proof",
+      "final combined/focused/typegen/types/build artifacts",
+      "resource cleanup with unknown launcher exit code"
+    ],
+    "wholeProgramAcceptance": false
+  }
+}
