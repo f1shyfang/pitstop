@@ -253,6 +253,228 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
       await db.close();
     }
   });
+
+  it("persists manual angles, paginates at exact timestamp precision, and gates campaign progression", async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(
+        await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
+      );
+      const workspaceId = "10000000-0000-4000-8000-000000000001";
+      const actorId = "20000000-0000-4000-8000-000000000001";
+      const audienceId = "60000000-0000-4000-8000-000000000001";
+      const repo = new PlanningPostgresRepository({
+        async query<T>(statement: string, parameters: readonly unknown[] = []) {
+          const result = await db.query(statement, [...parameters]);
+          return { rows: result.rows as T[], rowCount: result.affectedRows };
+        },
+      });
+      const savedAngles = [];
+      for (let index = 0; index < 6; index += 1) {
+        const name = `Manual angle ${index + 1}`;
+        const result = await repo.insertManualAngle({
+          workspaceId,
+          actorId,
+          audienceId,
+          name,
+          normalizedName: name.toLowerCase(),
+          description: `Description ${index + 1}`,
+        });
+        expect(result.angle).not.toBeNull();
+        savedAngles.push(result.angle!);
+      }
+      await db.query(
+        `UPDATE planning_angles SET created_at=CASE id
+           WHEN $1 THEN '2026-01-01T00:00:00.000001Z'::timestamptz
+           WHEN $2 THEN '2026-01-01T00:00:00.000002Z'::timestamptz
+           ELSE '2026-01-01T00:00:00.000000Z'::timestamptz
+         END WHERE id=ANY($3::uuid[])`,
+        [savedAngles[0]!.id, savedAngles[1]!.id, savedAngles.map((angle) => angle!.id)],
+      );
+      const firstPage = await repo.listAngles(workspaceId, audienceId, null, 1);
+      expect(firstPage[0]?.id).toBe(savedAngles[1]!.id);
+      expect(firstPage[0]?.created_at).toMatch(/\.000002\+00/u);
+      const secondPage = await repo.listAngles(
+        workspaceId,
+        audienceId,
+        { createdAt: firstPage[0]!.created_at, id: firstPage[0]!.id },
+        1,
+      );
+      expect(secondPage[0]?.id).toBe(savedAngles[0]!.id);
+
+      const duplicate = await repo.insertManualAngle({
+        workspaceId,
+        actorId,
+        audienceId,
+        name: "manual angle 1",
+        normalizedName: "manual angle 1",
+        description: "Duplicate",
+      });
+      expect(duplicate).toEqual({
+        angle: null,
+        existingAngleId: savedAngles[0]!.id,
+      });
+
+      const campaign = await repo.createCampaign({
+        workspaceId,
+        actorId,
+        idempotencyKey: "30000000-0000-4000-8000-000000000001",
+      });
+      const resolveAudience = async (id: string) => ({
+        id,
+        name: "Audience",
+        version: 1,
+      });
+      const firstSave = await repo.patchCampaign({
+        workspaceId,
+        campaignId: campaign.id,
+        actorId,
+        idempotencyKey: "40000000-0000-4000-8000-000000000001",
+        expectedVersion: 1,
+        requestDigest: { expectedVersion: 1, patch: { audienceId } },
+        resolveAudience,
+        patch: { audienceId },
+      });
+      expect(firstSave).toMatchObject({
+        audience_id: audienceId,
+        audience_snapshot: { label: "Audience", version: 1 },
+        current_step: 1,
+      });
+      const fourAngles = savedAngles.slice(0, 4).map((angle) => angle!.id);
+      const partial = await repo.patchCampaign({
+        workspaceId,
+        campaignId: campaign.id,
+        actorId,
+        idempotencyKey: "40000000-0000-4000-8000-000000000002",
+        expectedVersion: 2,
+        requestDigest: { expectedVersion: 2, patch: { angleIds: fourAngles } },
+        resolveAudience,
+        patch: { angleIds: fourAngles },
+      });
+      expect(partial.current_step).toBe(1);
+      await expect(
+        repo.patchCampaign({
+          workspaceId,
+          campaignId: campaign.id,
+          actorId,
+          idempotencyKey: "40000000-0000-4000-8000-000000000003",
+          expectedVersion: 3,
+          requestDigest: {
+            expectedVersion: 3,
+            patch: { currentStep: 2 },
+          },
+          resolveAudience,
+          patch: { currentStep: 2 },
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+      const fiveAngles = savedAngles.slice(0, 5).map((angle) => angle!.id);
+      const progressed = await repo.patchCampaign({
+        workspaceId,
+        campaignId: campaign.id,
+        actorId,
+        idempotencyKey: "40000000-0000-4000-8000-000000000004",
+        expectedVersion: 3,
+        requestDigest: {
+          expectedVersion: 3,
+          patch: { angleIds: fiveAngles, currentStep: 2 },
+        },
+        resolveAudience,
+        patch: { angleIds: fiveAngles, currentStep: 2 },
+      });
+      expect(progressed).toMatchObject({ current_step: 2, version: 4 });
+      const replay = await repo.patchCampaign({
+        workspaceId,
+        campaignId: campaign.id,
+        actorId,
+        idempotencyKey: "40000000-0000-4000-8000-000000000004",
+        expectedVersion: 3,
+        requestDigest: {
+          expectedVersion: 3,
+          patch: { angleIds: fiveAngles, currentStep: 2 },
+        },
+        resolveAudience: async () => {
+          throw new Error("replay must precede current audience lookup");
+        },
+        patch: { angleIds: fiveAngles, currentStep: 2 },
+      });
+      expect(replay).toEqual(progressed);
+      const preserved = await repo.patchCampaign({
+        workspaceId,
+        campaignId: campaign.id,
+        actorId,
+        idempotencyKey: "40000000-0000-4000-8000-000000000005",
+        expectedVersion: 4,
+        requestDigest: {
+          expectedVersion: 4,
+          patch: { channel: "organic" },
+        },
+        resolveAudience,
+        patch: { channel: "organic" },
+      });
+      expect(preserved.audience_snapshot).toEqual({
+        label: "Audience",
+        version: 1,
+      });
+      expect(await repo.getCampaignDetails(workspaceId, campaign.id)).toMatchObject({
+        angleIds: fiveAngles,
+      });
+      await db.exec("BEGIN");
+      try {
+        await expect(
+          repo.patchCampaign({
+            workspaceId,
+            campaignId: campaign.id,
+            actorId,
+            idempotencyKey: "40000000-0000-4000-8000-000000000007",
+            expectedVersion: 5,
+            requestDigest: {
+              expectedVersion: 5,
+              patch: { angleIds: fiveAngles },
+            },
+            resolveAudience,
+            onApplied: async () => {
+              throw new Error("audit write failed");
+            },
+            patch: { angleIds: fiveAngles },
+          }),
+        ).rejects.toThrow("audit write failed");
+      } finally {
+        await db.exec("ROLLBACK");
+      }
+      expect(await repo.getCampaignDetails(workspaceId, campaign.id)).toMatchObject({
+        version: 5,
+        angleIds: fiveAngles,
+      });
+      const anotherAudience = "60000000-0000-4000-8000-000000000002";
+      const reset = await repo.patchCampaign({
+        workspaceId,
+        campaignId: campaign.id,
+        actorId,
+        idempotencyKey: "40000000-0000-4000-8000-000000000006",
+        expectedVersion: 5,
+        requestDigest: {
+          expectedVersion: 5,
+          patch: { audienceId: anotherAudience },
+        },
+        resolveAudience: async (id) => ({
+          id,
+          name: "Another Audience",
+          version: 3,
+        }),
+        patch: { audienceId: anotherAudience },
+      });
+      expect(reset).toMatchObject({
+        audience_id: anotherAudience,
+        audience_snapshot: { label: "Another Audience", version: 3 },
+        current_step: 1,
+      });
+      expect(await repo.getCampaignDetails(workspaceId, campaign.id)).toMatchObject({
+        angleIds: [],
+      });
+    } finally {
+      await db.close();
+    }
+  });
 });
 
 describe("Planning brief reads", () => {

@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { PlanningError } from "../domain/contracts";
+import { canonicalJson, PlanningError } from "../domain/contracts";
 import type {
   BriefSnapshot,
   CampaignChannel,
@@ -42,6 +42,20 @@ export type CampaignRow = {
   review_brief_id: string | null;
   archived_at: Date | null;
   created_at?: Date;
+};
+export type AngleRow = {
+  id: string;
+  workspace_id: string;
+  audience_id: string;
+  version: number;
+  name: string;
+  description: string;
+  normalized_name: string;
+  provenance: "manual" | "provider";
+  request_id: string | null;
+  archived_at: Date | null;
+  created_at: string;
+  updated_at: Date;
 };
 
 function hash(input: unknown): string {
@@ -219,6 +233,65 @@ export class PlanningPostgresRepository {
     return result.rows[0] ?? null;
   }
 
+  async listAngles(
+    workspaceId: string,
+    audienceId: string,
+    cursor: { createdAt: string; id: string } | null,
+    limit = 25,
+  ): Promise<AngleRow[]> {
+    const bounded = Math.max(1, Math.min(limit, 100));
+    const result = await this.connection.query<AngleRow>(
+      `SELECT id,workspace_id,audience_id,version,name,description,normalized_name,provenance,request_id,archived_at,created_at::text AS created_at,updated_at
+       FROM planning_angles
+       WHERE workspace_id=$1 AND audience_id=$2 AND archived_at IS NULL
+         AND ($3::timestamptz IS NULL OR (created_at,id)<($3,$4::uuid))
+       ORDER BY created_at DESC,id DESC LIMIT $5`,
+      [
+        workspaceId,
+        audienceId,
+        cursor?.createdAt ?? null,
+        cursor?.id ?? null,
+        bounded + 1,
+      ],
+    );
+    return result.rows;
+  }
+
+  async insertManualAngle(input: {
+    workspaceId: string;
+    actorId: string;
+    audienceId: string;
+    name: string;
+    normalizedName: string;
+    description: string;
+  }): Promise<{ angle: AngleRow | null; existingAngleId?: string }> {
+    const inserted = await this.connection.query<AngleRow>(
+      `INSERT INTO planning_angles(workspace_id,created_by,audience_id,name,normalized_name,description,provenance,request_id)
+       VALUES($1,$2,$3,$4,$5,$6,'manual',NULL)
+       ON CONFLICT (workspace_id,audience_id,normalized_name) WHERE archived_at IS NULL
+       DO NOTHING
+       RETURNING id,workspace_id,audience_id,version,name,description,normalized_name,provenance,request_id,archived_at,created_at::text AS created_at,updated_at`,
+      [
+        input.workspaceId,
+        input.actorId,
+        input.audienceId,
+        input.name,
+        input.normalizedName,
+        input.description,
+      ],
+    );
+    const angle = inserted.rows[0];
+    if (angle) return { angle };
+    const existing = await this.connection.query<{ id: string }>(
+      `SELECT id FROM planning_angles
+       WHERE workspace_id=$1 AND audience_id=$2 AND normalized_name=$3
+         AND archived_at IS NULL
+       LIMIT 1`,
+      [input.workspaceId, input.audienceId, input.normalizedName],
+    );
+    return { angle: null, existingAngleId: existing.rows[0]?.id };
+  }
+
   async listCampaigns(
     workspaceId: string,
     cursor: { createdAt: Date; id: string } | null,
@@ -351,6 +424,14 @@ export class PlanningPostgresRepository {
     actorId: string;
     idempotencyKey: string;
     expectedVersion: number;
+    requestDigest?: unknown;
+    resolveAudience?: (audienceId: string) => Promise<{
+      id: string;
+      name: string;
+      version: number;
+    }>;
+    resolveObjectiveVersion?: () => Promise<number | null>;
+    onApplied?: (result: CampaignRow) => Promise<void>;
     patch: {
       audienceId?: string | null;
       objectiveText?: string | null;
@@ -369,10 +450,15 @@ export class PlanningPostgresRepository {
     };
   }): Promise<CampaignRow> {
     const operation = `campaign.${input.campaignId}.patch`;
-    const digest = hash({
-      expectedVersion: input.expectedVersion,
-      patch: input.patch,
-    });
+    const digest =
+      input.requestDigest === undefined
+        ? hash({
+            expectedVersion: input.expectedVersion,
+            patch: input.patch,
+          })
+        : createHash("sha256")
+            .update(canonicalJson(input.requestDigest))
+            .digest("hex");
     if (
       !(await this.claimIdempotency(
         input.workspaceId,
@@ -401,7 +487,12 @@ export class PlanningPostgresRepository {
         409,
       );
     }
-    // Caller holds the workspace mutation lock; campaign lock serializes state and joins.
+    // Caller holds the Identity workspace fence; after receipt replay, lock the
+    // campaign, then the Intelligence owner state, then selected angle rows by UUID.
+    const requestedAudienceId =
+      input.patch.audienceId === undefined || input.patch.audienceId === null
+        ? input.patch.audienceId
+        : input.patch.audienceId.toLowerCase();
     const locked = await this.connection.query<CampaignRow>(
       `SELECT id,workspace_id,version,state,audience_id,objective_text,objective_version,audience_snapshot,channel,format,pace,spoken_captions,current_step,review_brief_id,archived_at
        FROM planning_campaigns WHERE workspace_id=$1 AND id=$2 FOR UPDATE`,
@@ -422,11 +513,29 @@ export class PlanningPostgresRepository {
         "Campaign changed. Reload to keep both edits.",
         409,
       );
+    const audienceId =
+      requestedAudienceId === undefined
+        ? current.audience_id
+        : requestedAudienceId;
+    let resolvedAudience: { id: string; name: string; version: number } | null =
+      null;
+    if (audienceId !== null) {
+      if (!input.resolveAudience)
+        throw new PlanningError(
+          "DEPENDENCY_UNAVAILABLE",
+          "Audience validation is unavailable. The draft was not changed.",
+          503,
+        );
+      resolvedAudience = await input.resolveAudience(audienceId);
+      if (resolvedAudience.id.toLowerCase() !== audienceId)
+        throw new PlanningError("NOT_FOUND", "Audience not found.", 404);
+    }
     const patch = input.patch;
     if (
       patch.angleIds !== undefined &&
       (patch.angleIds.length > 50 ||
-        new Set(patch.angleIds).size !== patch.angleIds.length)
+        new Set(patch.angleIds.map((id) => id.toLowerCase())).size !==
+          patch.angleIds.length)
     ) {
       throw new PlanningError(
         "INVALID_INPUT",
@@ -434,36 +543,128 @@ export class PlanningPostgresRepository {
         422,
       );
     }
-    const audienceId =
-      patch.audienceId === undefined ? current.audience_id : patch.audienceId;
+    const audienceChanged = audienceId !== current.audience_id;
     if (patch.angleIds?.length && !audienceId)
       throw new PlanningError(
         "INVALID_INPUT",
         "Choose an audience before adding angles.",
         422,
       );
+    if (audienceChanged) {
+      if (patch.angleIds?.length)
+        throw new PlanningError(
+          "INVALID_INPUT",
+          "Choose an audience before selecting its angles.",
+          422,
+        );
+      if (patch.currentStep !== undefined && patch.currentStep > 1)
+        throw new PlanningError(
+          "INVALID_INPUT",
+          "Changing the audience resets the campaign to step 1.",
+          422,
+        );
+    }
+
+    const requestedAngleIds = patch.angleIds?.map((id) => id.toLowerCase());
+    const retainedAngleRows =
+      requestedAngleIds === undefined && !audienceChanged
+        ? await this.connection.query<{ angle_id: string }>(
+            "SELECT angle_id FROM planning_campaign_angles WHERE workspace_id=$1 AND campaign_id=$2 ORDER BY position",
+            [input.workspaceId, input.campaignId],
+          )
+        : null;
+    const selectedInRequest = audienceChanged
+      ? []
+      : (requestedAngleIds ??
+        retainedAngleRows?.rows.map((row) => row.angle_id) ?? []);
+    const sortedSelectedIds = [...selectedInRequest].sort();
+    let selectedAngles: Array<{
+      id: string;
+      audience_id: string;
+      normalized_name: string;
+      description: string;
+      archived_at: Date | null;
+    }> = [];
+    if (sortedSelectedIds.length) {
+      const selectedResult = await this.connection.query<{
+        id: string;
+        audience_id: string;
+        normalized_name: string;
+        description: string;
+        archived_at: Date | null;
+      }>(
+        "SELECT id,audience_id,normalized_name,description,archived_at FROM planning_angles WHERE workspace_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE",
+        [input.workspaceId, sortedSelectedIds],
+      );
+      selectedAngles = selectedResult.rows;
+      if (
+        selectedAngles.length !== sortedSelectedIds.length ||
+        selectedAngles.some(
+          (angle) =>
+            angle.archived_at || angle.audience_id !== audienceId,
+        )
+      )
+        throw new PlanningError(
+          "INVALID_INPUT",
+          "Some selected angles are no longer available for this audience.",
+          422,
+        );
+      if (
+        new Set(selectedAngles.map((angle) => angle.normalized_name)).size !==
+        selectedAngles.length
+      )
+        throw new PlanningError(
+          "INVALID_INPUT",
+          "Select angles with distinct names.",
+          422,
+        );
+    }
+    const targetStep = audienceChanged
+      ? 1
+      : (patch.currentStep ?? current.current_step);
+    if (
+      targetStep >= 2 &&
+      (selectedInRequest.length < 5 ||
+        selectedAngles.some((angle) => !angle.description.trim()))
+    )
+      throw new PlanningError(
+        "INVALID_INPUT",
+        "Choose at least five active angles with descriptions before continuing.",
+        422,
+      );
+
+    const objectiveVersion =
+      patch.objectiveText !== undefined && input.resolveObjectiveVersion
+        ? await input.resolveObjectiveVersion()
+        : patch.objectiveVersion === undefined
+          ? current.objective_version
+          : patch.objectiveVersion;
+    const audienceSnapshot = audienceChanged
+      ? resolvedAudience
+        ? { label: resolvedAudience.name, version: resolvedAudience.version }
+        : null
+      : current.audience_snapshot;
     const updated = await this.connection.query<CampaignRow>(
-      `UPDATE planning_campaigns SET audience_id=$3,objective_text=$4,objective_version=$5,channel=$6,format=$7,pace=$8,
-       spoken_captions=$9,current_step=$10,version=version+1,updated_at=now()
-       WHERE workspace_id=$1 AND id=$2 AND version=$11 AND state='draft'
+      `UPDATE planning_campaigns SET audience_id=$3,audience_snapshot=$4::text::jsonb,objective_text=$5,objective_version=$6,channel=$7,format=$8,pace=$9,
+       spoken_captions=$10,current_step=$11,version=version+1,updated_at=now()
+       WHERE workspace_id=$1 AND id=$2 AND version=$12 AND state='draft'
        RETURNING id,workspace_id,version,state,audience_id,objective_text,objective_version,audience_snapshot,channel,format,pace,spoken_captions,current_step,review_brief_id,archived_at`,
       [
         input.workspaceId,
         input.campaignId,
         audienceId,
+        JSON.stringify(audienceSnapshot),
         patch.objectiveText === undefined
           ? current.objective_text
           : patch.objectiveText,
-        patch.objectiveVersion === undefined
-          ? current.objective_version
-          : patch.objectiveVersion,
+        objectiveVersion,
         patch.channel === undefined ? current.channel : patch.channel,
         patch.format === undefined ? current.format : patch.format,
         patch.pace === undefined ? current.pace : patch.pace,
         patch.spokenCaptions === undefined
           ? current.spoken_captions
           : patch.spokenCaptions,
-        patch.currentStep ?? current.current_step,
+        targetStep,
         input.expectedVersion,
       ],
     );
@@ -474,32 +675,8 @@ export class PlanningPostgresRepository {
         "Campaign changed. Reload to keep both edits.",
         409,
       );
-    const audienceChanged = audienceId !== current.audience_id;
     if (patch.angleIds !== undefined || audienceChanged) {
-      // Lock selected angles in stable UUID order before validating or replacing joins.
-      const selected = [...(patch.angleIds ?? [])].sort();
-      if (selected.length) {
-        const angles = await this.connection.query<{
-          id: string;
-          audience_id: string;
-          archived_at: Date | null;
-        }>(
-          "SELECT id,audience_id,archived_at FROM planning_angles WHERE workspace_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE",
-          [input.workspaceId, selected],
-        );
-        if (
-          angles.rows.length !== selected.length ||
-          angles.rows.some(
-            (angle) => angle.archived_at || angle.audience_id !== audienceId,
-          )
-        ) {
-          throw new PlanningError(
-            "INVALID_INPUT",
-            "Some selected angles are no longer available for this audience.",
-            422,
-          );
-        }
-      }
+      const selected = audienceChanged ? [] : (requestedAngleIds ?? []);
       await this.connection.query(
         "DELETE FROM planning_campaign_angles WHERE workspace_id=$1 AND campaign_id=$2",
         [input.workspaceId, input.campaignId],
@@ -535,6 +712,7 @@ export class PlanningPostgresRepository {
         );
       }
     }
+    await input.onApplied?.(result);
     await this.setIdempotencyResult(
       input.workspaceId,
       input.actorId,
