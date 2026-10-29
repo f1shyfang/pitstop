@@ -310,7 +310,7 @@ describe("Studio script revision editor", () => {
 });
 
 describe("reopened Custom source drafts", () => {
-  afterEach(() => { cleanup(); authState.sessionId = "session-test"; });
+  afterEach(() => { cleanup(); authState.sessionId = "session-test"; authState.isLoaded = true; authState.isSignedIn = true; });
   const custom = { ...creative, formatKey: "custom", modeKey: "image", title: "Custom source" };
   const annotation = (revision: number, caption: string, feedback: "good" | "not_for_us" | null = null) => ({
     revisionId: `annotation-${revision}`,
@@ -394,6 +394,27 @@ describe("reopened Custom source drafts", () => {
     await act(async () => { resolve({ annotation: { ...annotation(2, "Pending caption"), createdAt: "2026-10-29T00:00:00.000Z" } }); });
     expect(notify).not.toHaveBeenCalledWith("Caption and feedback revision saved.");
     expect(await screen.findByRole("textbox", { name: "Caption" })).toHaveProperty("value", "Saved caption");
+  });
+
+  it.each([
+    ["Clerk loading", { isLoaded: false, isSignedIn: true }],
+    ["Clerk signed out", { isLoaded: true, isSignedIn: false }],
+  ] as const)("suppresses a pending annotation while the retained session is %s", async (_state, authUpdate) => {
+    let resolve!: (value: unknown) => void;
+    const pending = new Promise<unknown>((done) => { resolve = done; });
+    setup(() => pending);
+    const notify = vi.fn();
+    const view = render(<Studio path="/studio/library" notify={notify} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Custom source/ }));
+    await screen.findByRole("textbox", { name: "Caption" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Caption" }), { target: { value: "Pending caption" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save caption and feedback/ }));
+    await waitFor(() => expect(request.mock.calls.some(([path, init]) => String(path).endsWith("/creative/variants/variant-custom/annotations") && (init as RequestInit)?.method === "PATCH")).toBe(true));
+    Object.assign(authState, authUpdate);
+    view.rerender(<Studio path="/studio/library" notify={notify} />);
+    await act(async () => { resolve({ annotation: { ...annotation(2, "Pending caption"), createdAt: "2026-10-29T00:00:00.000Z" } }); });
+    expect(notify).not.toHaveBeenCalledWith("Caption and feedback revision saved.");
+    expect(screen.queryByRole("textbox", { name: "Caption" })).toBeNull();
   });
 
   it("suppresses a deferred annotation completion after changing variants", async () => {

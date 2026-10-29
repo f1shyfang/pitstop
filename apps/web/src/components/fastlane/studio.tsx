@@ -916,6 +916,8 @@ function PostDetail({
   const [loadedDetailOwner, setLoadedDetailOwner] = useState("");
   const detailSessionReady = auth.isLoaded && auth.isSignedIn === true && Boolean(auth.sessionId) && api.isCurrent?.() !== false;
   const detailReady = loadedDetailOwner === detailOwner && detailSessionReady;
+  const currentDetailSession = useRef({ owner: detailOwner, ready: detailSessionReady });
+  currentDetailSession.current = { owner: detailOwner, ready: detailSessionReady };
   const annotationSequence = useRef(0);
   const annotationController = useRef<AbortController | null>(null);
   const scriptSequence = useRef(0);
@@ -923,6 +925,8 @@ function PostDetail({
   const archiveSequence = useRef(0);
   const archiveController = useRef<AbortController | null>(null);
   const [annotationDraftOwner, setAnnotationDraftOwner] = useState("");
+  const currentAnnotationDraftOwner = useRef(annotationDraftOwner);
+  currentAnnotationDraftOwner.current = annotationDraftOwner;
   const currentAnnotationOwner = useRef({ variantId: selectedVariantId, sessionId: auth.sessionId, headId: "", headVersion: 0 });
   currentAnnotationOwner.current = { variantId: selectedVariantId, sessionId: auth.sessionId, headId: selectedVariant?.annotation?.revisionId ?? "", headVersion: selectedVariant?.annotation?.headVersion ?? 0 };
   const mounted = useRef(true);
@@ -1097,12 +1101,14 @@ function PostDetail({
     const variantId = selectedVariant.id;
     const head = selectedVariant.annotation;
     const sessionId = auth.sessionId;
+    const owner = detailOwner;
+    const draftOwner = annotationRevisionOwner;
     const sequence = ++annotationSequence.current;
     const controller = new AbortController();
     annotationController.current?.abort();
     annotationController.current = controller;
-    const valid = () => mounted.current && annotationSequence.current === sequence && api.isCurrent?.() !== false && currentAnnotationOwner.current.sessionId === sessionId && currentAnnotationOwner.current.variantId === variantId && currentAnnotationOwner.current.headId === head.revisionId && currentAnnotationOwner.current.headVersion === head.headVersion;
-    if (!valid()) return;
+    const valid = () => mounted.current && annotationSequence.current === sequence && currentDetailSession.current.owner === owner && currentDetailSession.current.ready && currentAnnotationDraftOwner.current === draftOwner && api.isCurrent?.() !== false && currentAnnotationOwner.current.sessionId === sessionId && currentAnnotationOwner.current.variantId === variantId && currentAnnotationOwner.current.headId === head.revisionId && currentAnnotationOwner.current.headVersion === head.headVersion;
+    if (!valid()) { controller.abort(); if (annotationController.current === controller) annotationController.current = null; return; }
     setSavingAnnotation(true);
     setError("");
     setErrorOwner(detailOwner);

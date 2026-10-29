@@ -211,6 +211,7 @@ function StudioBuilderForm({
   const [jobIdempotencyKey, setJobIdempotencyKey] = useState("");
   const inputRevision = useRef(0);
   const operationSequence = useRef(0);
+  const draftController = useRef<AbortController | null>(null);
   const pageSequence = useRef(0);
   const seenMediaCursors = useRef(new Set<string>());
   const pageController = useRef<AbortController | null>(null);
@@ -230,6 +231,7 @@ function StudioBuilderForm({
     return () => {
       mounted.current = false;
       operationSequence.current++;
+      draftController.current?.abort();
       pageSequence.current++;
       pageController.current?.abort();
     };
@@ -474,24 +476,25 @@ function StudioBuilderForm({
   );
   const loadMoreCustomMedia = async () => {
     const cursor = mediaNextCursor;
-    if (slug !== "custom" || !cursor || mediaPageLoading) return;
-    if (seenMediaCursors.current.has(cursor)) {
-      setMediaPageError("The media list returned a repeated cursor. Load more is stopped.");
-      setMediaNextCursor(null);
-      return;
-    }
-    const pageId = ++pageSequence.current;
+    if (slug !== "custom" || !cursor || mediaPageLoading || pageController.current) return;
     const capturedQuery = customQueryKey;
     const capturedIdentity = identityKey;
-    const controller = new AbortController();
-    pageController.current?.abort();
-    pageController.current = controller;
+    const pageId = ++pageSequence.current;
     const valid = () =>
       mounted.current &&
       currentIdentity.current === capturedIdentity &&
       currentCustomQuery.current === capturedQuery &&
       pageSequence.current === pageId &&
-      api.isCurrent?.() !== false;
+      api.isCurrent?.() !== false &&
+      sessionBoundApi.isCurrent?.() === true;
+    if (!valid()) return;
+    if (seenMediaCursors.current.has(cursor)) {
+      setMediaPageError("The media list returned a repeated cursor. Load more is stopped.");
+      setMediaNextCursor(null);
+      return;
+    }
+    const controller = new AbortController();
+    pageController.current = controller;
     setMediaPageLoading(true);
     setMediaPageError("");
     mediaPageErrorOwner.current = capturedQuery;
@@ -501,7 +504,8 @@ function StudioBuilderForm({
         cursor,
         ...(customSearch.trim() ? { search: customSearch.trim() } : {}),
       });
-      const result = await api.request<{
+      if (!valid()) return;
+      const result = await sessionBoundApi.request<{
         media: CreativeMediaRecord[];
         nextCursor?: string | null;
       }>(`/api/workspaces/:workspaceId/creative/media?${query.toString()}`, {
@@ -602,6 +606,8 @@ function StudioBuilderForm({
   const changeCustomKind = (kind: "image" | "video") => {
     if (kind === customKind) return;
     operationSequence.current++;
+    draftController.current?.abort();
+    draftController.current = null;
     pageSequence.current++;
     inputRevision.current++;
     setSavingDraft(false);
@@ -615,6 +621,8 @@ function StudioBuilderForm({
   const changeCustomSearch = (value: string) => {
     if (value === customSearch) return;
     operationSequence.current++;
+    draftController.current?.abort();
+    draftController.current = null;
     pageSequence.current++;
     pageController.current?.abort();
     pageController.current = null;
@@ -626,6 +634,8 @@ function StudioBuilderForm({
 
   const startNewCustomDraft = () => {
     operationSequence.current++;
+    draftController.current?.abort();
+    draftController.current = null;
     inputRevision.current++;
     setDraftIdentity((current) => current + 1);
     setSavedCreative(null);
@@ -665,6 +675,9 @@ function StudioBuilderForm({
     }
     const capturedOwner = ownerKey;
     const sequence = ++operationSequence.current;
+    draftController.current?.abort();
+    const controller = new AbortController();
+    draftController.current = controller;
     const revision = inputRevision.current;
     const capturedSource = { ...selected };
     const valid = () =>
@@ -674,15 +687,16 @@ function StudioBuilderForm({
       customSource?.assetId === capturedSource.assetId &&
       customSource.version === capturedSource.version &&
       customKind === capturedSource.mediaType;
+    const requestOptions: RequestInit = { signal: controller.signal };
     setSavingDraft(true);
     setDraftError("");
     try {
       let creative = savedCreative;
       if (!creative) {
       if (!valid()) return;
-      const result = await sessionBoundApi.request<{ creative: CreativeDraft }>(
+        const result = await sessionBoundApi.request<{ creative: CreativeDraft }>(
           "/api/workspaces/:workspaceId/creative/creatives",
-          {
+          { ...requestOptions,
             method: "POST",
             body: JSON.stringify({
               title: title.trim(),
@@ -703,7 +717,7 @@ function StudioBuilderForm({
         if (!valid()) return;
         const result = await sessionBoundApi.request<{ creative: CreativeDraft }>(
           `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}`,
-          {
+          { ...requestOptions,
             method: "PATCH",
             body: JSON.stringify({
               expectedVersion: creative.version,
@@ -723,7 +737,7 @@ function StudioBuilderForm({
       if (!valid()) return;
       const variantResult = await sessionBoundApi.request<{ variant: VariantDraft }>(
         `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}/variants`,
-        {
+        { ...requestOptions,
           method: "POST",
           body: JSON.stringify({
             input: {
@@ -742,6 +756,7 @@ function StudioBuilderForm({
     } catch (error) {
       if (valid()) setDraftError(apiMessage(error));
     } finally {
+      if (draftController.current === controller) draftController.current = null;
       if (valid()) setSavingDraft(false);
     }
   };
@@ -990,14 +1005,14 @@ function StudioBuilderForm({
       <div className="builder-layout">
         <div className="builder-form">
           <section className="form-panel">
-            <label>Draft title<input value={title} maxLength={200} onChange={(event) => { if (slug === "custom") { operationSequence.current++; setSavingDraft(false); inputRevision.current++; } setTitle(event.target.value); }} /></label>
+            <label>Draft title<input value={title} maxLength={200} onChange={(event) => { if (slug === "custom") { operationSequence.current++; draftController.current?.abort(); draftController.current = null; setSavingDraft(false); inputRevision.current++; } setTitle(event.target.value); }} /></label>
             {slug === "custom" ? (
               <>
                 <p className="control-label">Source type</p>
                 <Pills items={["image", "video"]} value={customKind} onChange={(value) => changeCustomKind(value as "image" | "video")} />
                 {savedCreative && savedCreative.modeKey !== customKind && <div className="inline-notice" role="alert">This saved draft is locked to {savedCreative.modeKey}. Choose Start new draft to switch source type.</div>}
                 {savedCreative && <Button onClick={startNewCustomDraft}>Start new draft</Button>}
-                <label>Optional notes<textarea rows={3} maxLength={2000} value={customNotes} onChange={(event) => { operationSequence.current++; setSavingDraft(false); setCustomNotes(event.target.value); inputRevision.current++; }} /></label>
+                <label>Optional notes<textarea rows={3} maxLength={2000} value={customNotes} onChange={(event) => { operationSequence.current++; draftController.current?.abort(); draftController.current = null; setSavingDraft(false); setCustomNotes(event.target.value); inputRevision.current++; }} /></label>
               </>
             ) : <>
             <label>
@@ -1123,7 +1138,7 @@ function StudioBuilderForm({
               <div className="list-surface">
                 {savedMedia.map((item) => (
                   <div className="info-row" key={`${item.id}:${item.version}`}>
-                    {slug === "custom" ? <input type="radio" aria-label={`Select ${item.mediaType} source version ${item.version}`} name="custom-source" checked={customSource?.assetId === item.id && customSource.version === item.version} onChange={() => { operationSequence.current++; setSavingDraft(false); setCustomSource({ assetId: item.id, version: item.version, mediaType: item.mediaType as "image" | "video" }); inputRevision.current++; }} /> : <input
+                    {slug === "custom" ? <input type="radio" aria-label={`Select ${item.mediaType} source version ${item.version}`} name="custom-source" checked={customSource?.assetId === item.id && customSource.version === item.version} onChange={() => { operationSequence.current++; draftController.current?.abort(); draftController.current = null; setSavingDraft(false); setCustomSource({ assetId: item.id, version: item.version, mediaType: item.mediaType as "image" | "video" }); inputRevision.current++; }} /> : <input
                       type="checkbox"
                       checked={selectedMedia.includes(item.id)}
                       onChange={(event) => {
