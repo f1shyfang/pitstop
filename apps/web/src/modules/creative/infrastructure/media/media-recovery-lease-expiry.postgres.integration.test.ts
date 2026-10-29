@@ -1449,6 +1449,17 @@ async function cancelExactOwnedWorkIfNeeded() {
       "Cleanup found active same-name sessions without a registered six-field ownership witness; cancellation refused.",
     );
   if (ownedActive.length) {
+    const cancelTargets = ownedActive.map((row) =>
+      registered.find(
+        (identity) =>
+          identity.pid === Number(row.pid) &&
+          identity.backendStart === row.backend_start &&
+          identity.datid === Number(row.datid) &&
+          identity.database === row.datname &&
+          identity.role === row.usename &&
+          identity.applicationName === row.application_name,
+      )!,
+    );
     const cancelled = await cleanupQuery<{ cancelled: boolean }>(
       `SELECT pg_cancel_backend(a.pid) AS cancelled
       FROM pg_stat_activity a JOIN unnest($1::int[],$2::timestamptz[],$3::oid[],$4::text[],$5::text[],$6::text[])
@@ -1457,17 +1468,20 @@ async function cancelExactOwnedWorkIfNeeded() {
         AND a.datname=owned.datname AND a.usename=owned.usename AND a.application_name=owned.application_name
       WHERE a.state='active'`,
       [
-        registered.map((row) => row.pid),
-        registered.map((row) => row.backendStart),
-        registered.map((row) => row.datid),
-        registered.map((row) => row.database),
-        registered.map((row) => row.role),
-        registered.map((row) => row.applicationName),
+        cancelTargets.map((row) => row.pid),
+        cancelTargets.map((row) => row.backendStart),
+        cancelTargets.map((row) => row.datid),
+        cancelTargets.map((row) => row.database),
+        cancelTargets.map((row) => row.role),
+        cancelTargets.map((row) => row.applicationName),
       ],
     );
-    if (cancelled.some((row) => !row.cancelled))
+    if (
+      cancelled.length !== cancelTargets.length ||
+      cancelled.some((row) => !row.cancelled)
+    )
       latchHold(
-        "an owned backend did not acknowledge the scoped PostgreSQL cancel signal",
+        "the exact pending-work PostgreSQL cancel set did not fully acknowledge",
       );
   }
   await waitForOriginalOperationsToDrain();
@@ -2049,7 +2063,8 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
             max: 5,
             prepare: false,
             connect_timeout: 5,
-            idle_timeout: 10,
+            idle_timeout: 0,
+            max_lifetime: 300,
             connection: {
               application_name: appName,
               lock_timeout: 12_000,
@@ -2121,7 +2136,8 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
             max: 2,
             prepare: false,
             connect_timeout: 5,
-            idle_timeout: 10,
+            idle_timeout: 0,
+            max_lifetime: 300,
             connection: {
               application_name: secondAppName,
               lock_timeout: 12_000,
@@ -2136,7 +2152,8 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
             max: 1,
             prepare: false,
             connect_timeout: 5,
-            idle_timeout: 10,
+            idle_timeout: 0,
+            max_lifetime: 300,
             connection: {
               application_name: blockerName,
               lock_timeout: 12_000,
@@ -2151,7 +2168,8 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
             max: 1,
             prepare: false,
             connect_timeout: 5,
-            idle_timeout: 10,
+            idle_timeout: 0,
+            max_lifetime: 300,
             connection: {
               application_name: observerName,
               lock_timeout: 3_000,
