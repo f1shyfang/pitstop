@@ -3209,6 +3209,26 @@ function indexedArtifact(
   return bytes;
 }
 
+function assertExactArtifactRoster(
+  root: string,
+  files: Map<string, Buffer>,
+  refs: unknown[],
+  label: string,
+): void {
+  const expected = refs.map((value) => {
+    const ref = validateRef(value, `${label} artifact ref`);
+    return relative(
+      root,
+      isAbsolute(String(ref.path)) ? resolve(String(ref.path)) : resolve(root, String(ref.path)),
+    ).split(sep).join("/");
+  });
+  if (new Set(expected).size !== expected.length ||
+    expected.length !== files.size ||
+    expected.some((path) => !files.has(path)) ||
+    [...files.keys()].some((path) => !expected.includes(path)))
+    throw new AuthorityError(`${label} index differs from its exact purpose evidence roster`);
+}
+
 function validateAcknowledgements(
   value: unknown,
   label: string,
@@ -3314,9 +3334,21 @@ async function validateAcceptanceEvidence(
   const grantBundlePin = recordAt(grantPredecessor, "rootDecision", "Root acceptance bundle pin");
   if (bundleBytes.byteLength !== grantBundlePin.bytes || sha256(bundleBytes) !== grantBundlePin.sha256)
     throw new AuthorityError("Root acceptance bundle bytes differ from the grant pin");
-  const terminalBytes = indexedArtifact(root, prior.terminalReceipt, priorIndex.files, "predecessor terminal receipt");
-  const terminal = parseJsonRecord(terminalBytes, "predecessor terminal receipt");
   const scope = String(bundle.acceptedScope);
+  const terminalBytes = scope === "structural-ratified"
+    ? indexedArtifact(root, prior.terminalReceipt, priorIndex.files, "predecessor bootstrap receipt")
+    : await readAcceptanceRef(root, prior.terminalReceipt, priorRun);
+  const terminal = parseJsonRecord(terminalBytes, "predecessor terminal receipt");
+  if (scope !== "structural-ratified") {
+    const terminalPath = relative(
+      root,
+      isAbsolute(String(prior.terminalReceipt.path))
+        ? resolve(String(prior.terminalReceipt.path))
+        : resolve(root, String(prior.terminalReceipt.path)),
+    ).split(sep).join("/");
+    if (priorIndex.files.has(terminalPath))
+      throw new AuthorityError("fresh/native terminal receipt must be a direct Root-pinned ref outside its artifact index");
+  }
   const ack = validateAcknowledgements(prior.acknowledgements, "predecessor acknowledgements", scope, target);
   const evidenceBytes = scope === "structural-ratified"
     ? indexedArtifact(root, ack.evidence, priorIndex.files, "bootstrap acknowledgement evidence")
@@ -3376,8 +3408,20 @@ async function validateAcceptanceEvidence(
     }
   } else if (scope === "b1-ratified") {
     validateNativeTerminal(root, terminal, priorRun, previousSource, target, priorIndex.files, prior);
+    assertExactArtifactRoster(
+      root,
+      priorIndex.files,
+      [priorCatalog.finalIndependentCapture, terminal.caseResults, terminal.semanticCoverage],
+      "native predecessor",
+    );
   } else {
     validateFreshBaselineTerminal(root, terminal, priorRun, previousSource, target, prior, priorIndex.files);
+    assertExactArtifactRoster(
+      root,
+      priorIndex.files,
+      [priorCatalog.finalIndependentCapture, terminal.creationReceipt],
+      "fresh baseline predecessor",
+    );
   }
   const priorImageBytes = await readAcceptanceRef(root, priorImageRef, priorRun);
   const currentImageBytes = await readAcceptanceRef(root, current.completeDataImages, currentRun);
