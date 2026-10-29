@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
-import { RadarClient } from "@/modules/intelligence/presentation/client";
+import { useWorkspace as useIdentityWorkspace } from "@/components/providers/workspace-provider";
+import { AudienceClient, RadarClient } from "@/modules/intelligence/presentation/client";
+import { useWorkspace } from "@/modules/creative/client/workspace-client";
 import { AnalyticsDashboard } from "@/modules/performance/client/AnalyticsDashboard";
 import { Competitors } from "./brand";
 import { Button, Empty, Icon, Modal, PageHeader, Pills, useStored } from "./ui";
@@ -12,6 +14,7 @@ export function Extras({
   notify: (s: string) => void;
 }) {
   const [modal, setModal] = useState(false);
+  const [audiencesScope, setAudiencesScope] = useState<string | null>(null);
   const [tab, setTab] = useState("Feedback");
   const [kind, setKind] = useState("Bug");
   const [feedback, setFeedback] = useState("");
@@ -19,6 +22,17 @@ export function Extras({
     "feedbackDrafts",
     [],
   );
+  const workspace = useWorkspace();
+  const identity = useIdentityWorkspace();
+  const audienceScope = JSON.stringify([
+    workspace.status,
+    workspace.actorId ?? null,
+    workspace.id ?? null,
+    workspace.generation,
+    identity.selectedWorkspace?.role ?? null,
+  ]);
+  const canManageAudiences =
+    workspace.status === "ready" && identity.selectedWorkspace?.role === "owner";
   if (path === "/radar")
     return (
       <>
@@ -30,6 +44,11 @@ export function Extras({
           <Button onClick={() => setModal(true)}>
             <Icon name="plus" size={18} /> Add competitor
           </Button>
+          {canManageAudiences && (
+            <Button onClick={() => setAudiencesScope(audienceScope)}>
+              Research audiences
+            </Button>
+          )}
         </PageHeader>
         <RadarClient notify={notify} />
         {modal && (
@@ -39,6 +58,15 @@ export function Extras({
             onClose={() => setModal(false)}
           >
             <Competitors notify={notify} />
+          </Modal>
+        )}
+        {canManageAudiences && audiencesScope === audienceScope && (
+          <Modal
+            title="Research audiences"
+            drawer
+            onClose={() => setAudiencesScope(null)}
+          >
+            <AudienceClient key={audienceScope} notify={notify} />
           </Modal>
         )}
       </>
