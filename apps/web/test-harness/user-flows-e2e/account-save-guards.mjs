@@ -171,8 +171,8 @@ async function attestDatabase() {
   sql = postgres(DATABASE_URL, { max: 1, prepare: false, connect_timeout: 5, idle_timeout: 0, lifetime: 0, connection: { statement_timeout: 4_000, lock_timeout: 2_000 } });
   const [identity] = await awaitWork(sql`select d.oid::text as oid, current_database() as database_name, pg_get_userbyid(d.datdba) as owner, current_user, session_user, current_schema() as schema_name, inet_server_addr()::text as address, inet_server_port() as port, current_setting('server_version_num') as version, pg_postmaster_start_time()::text as postmaster from pg_database d where d.datname=current_database()`, "PostgreSQL target attestation");
   check(identity?.oid === DATABASE_OID && identity.database_name === "slowlane_test_user_flows_20261029" && identity.owner === EXPECTED_DB_ROLE && identity.current_user === EXPECTED_DB_ROLE && identity.session_user === EXPECTED_DB_ROLE && identity.schema_name === "public" && identity.address === "172.17.0.2/32" && identity.port === 5432 && identity.version === "180006" && identity.postmaster === POSTMASTER, "DATABASE_TARGET", "PostgreSQL identity differs from the fixed local target.");
-  const members = await awaitWork(sql`select w.id::text as workspace_id,w.owner_user_id::text as owner_id,m.user_id::text as member_id,m.role from identity_workspaces w join identity_memberships m on m.workspace_id=w.id where w.id=${WORKSPACE_ID}::uuid and w.owner_user_id=${grant.ownerActorId}::uuid and m.user_id=${grant.ownerActorId}::uuid`, "PostgreSQL owner membership proof");
-  check(members.length === 1 && members[0].role === "owner", "DATABASE_MEMBERSHIP", "The granted owner does not own and belong to the fixed workspace.");
+  const members = await awaitWork(sql`select w.id::text as workspace_id,w.owner_user_id::text as owner_id,m.user_id::text as member_id,(w.owner_user_id=m.user_id) as owner_membership from identity_workspaces w join identity_memberships m on m.workspace_id=w.id where w.id=${WORKSPACE_ID}::uuid and w.owner_user_id=${grant.ownerActorId}::uuid and m.user_id=${grant.ownerActorId}::uuid`, "PostgreSQL owner membership proof");
+  check(members.length === 1 && members[0].owner_membership === true, "DATABASE_MEMBERSHIP", "The granted owner does not own and belong to the fixed workspace.");
   const outsiderMemberships = await awaitWork(sql`select count(*)::int as count from identity_memberships where workspace_id=${WORKSPACE_ID}::uuid and user_id=${grant.outsiderActorId}::uuid`, "PostgreSQL outsider membership proof");
   check(outsiderMemberships[0]?.count === 0, "DATABASE_MEMBERSHIP", "The outsider unexpectedly has a membership in the owner workspace.");
   cases.push({ name: "fixed PostgreSQL target and actor membership proof", status: "pass", databaseOid: identity.oid, workspaceId: WORKSPACE_ID, ownerActorId: grant.ownerActorId, outsiderMembershipCount: outsiderMemberships[0].count });
@@ -432,7 +432,8 @@ async function main() {
   };
   const written = writeReport(report);
   if (!written.acknowledged) {
-    process.stderr.write(`Could not write private account-save evidence: ${written.failure ?? "unknown report failure"}\n`);
+    const reportFailure = { code: "REPORT_UNCERTAIN", message: String(written.failure ?? "Private report write failed.").replace(/https?:\/\/[^\s"'<>]+/gi, "[url]").replace(/\b(cookie|token|secret|authorization|password|credential|key)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]").replace(/[\r\n\t\x00-\x1f\x7f]/g, " ").slice(0, 160) };
+    process.stderr.write(`${JSON.stringify({ report: null, status: "hold", failure, reportFailure })}\n`);
     process.exitCode = 1;
     return;
   }
