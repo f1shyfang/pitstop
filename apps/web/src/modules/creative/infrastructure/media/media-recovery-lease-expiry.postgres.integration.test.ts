@@ -40,7 +40,7 @@ const planSha256 =
   "0dfd710e939194ef07767f8431f0eb9e9ed3a35ae75913322a66b4b5e10294f0";
 const nodePath = "/workspace/slowlane-toolchain/node_modules/.bin/node";
 const pnpmPath = "/workspace/slowlane-toolchain/node_modules/pnpm/pnpm";
-const databaseName = "slowlane_test_mvp_creative_c2_r3_20261029";
+const databaseName = "slowlane_test_mvp_creative_c2_r4_20261029";
 const expectedUrl = `postgres://slowlane_test@127.0.0.1:55432/${databaseName}`;
 const purpose = "slowlane-creative-m2a-native-acceptance";
 const auditFaultFunction = "creative_m2a_reject_cleanup_audit_fn";
@@ -379,6 +379,28 @@ function assertSourceBytesPin(actual: string, expected: string) {
     throw new Error(
       "Creative C2 M2a loaded source bytes differ from the independent pin.",
     );
+}
+
+function findAuditFaultCause(error: unknown) {
+  const visited = new Set<object>();
+  let current = error;
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (!current || typeof current !== "object" || visited.has(current))
+      return undefined;
+    visited.add(current);
+    const candidate = current as {
+      code?: unknown;
+      message?: unknown;
+      cause?: unknown;
+    };
+    if (
+      candidate.code === "P0001" ||
+      candidate.message === "controlled Creative C2 audit fault"
+    )
+      return { code: candidate.code, message: candidate.message };
+    current = candidate.cause;
+  }
+  return undefined;
 }
 
 function assertCheckoutClean(status: string) {
@@ -2983,9 +3005,20 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         const auditWait = await waitForAuditInsertSleep(until);
         expect(auditWait.application_name).toBe(appName);
         await waitForDbTime(app, until);
-        await expect(pending).rejects.toThrow(
-          "controlled Creative C2 audit fault",
+        const outcome = await pending.then(
+          () => ({ status: "fulfilled" as const }),
+          (error: unknown) => ({
+            status: "rejected" as const,
+            fault: findAuditFaultCause(error),
+          }),
         );
+        expect(outcome).toEqual({
+          status: "rejected",
+          fault: {
+            code: "P0001",
+            message: "controlled Creative C2 audit fault",
+          },
+        });
       } finally {
         await pending.then(
           () => undefined,
@@ -3252,6 +3285,51 @@ const offlineGuardDescribe = nativeRequested ? describe.skip : describe;
 offlineGuardDescribe(
   "Creative C2 native guard offline negative controls",
   () => {
+    it("accepts only the exact controlled driver fault within a bounded cause chain", () => {
+      const driverFault = Object.assign(
+        new Error("controlled Creative C2 audit fault"),
+        { code: "P0001" },
+      );
+      const wrapped = new Error(
+        "Failed query: INSERT INTO identity_audit_events",
+        {
+          cause: new Error("database statement failed", { cause: driverFault }),
+        },
+      );
+      expect(findAuditFaultCause(wrapped)).toEqual({
+        code: "P0001",
+        message: "controlled Creative C2 audit fault",
+      });
+      const expectedFault = {
+        code: "P0001",
+        message: "controlled Creative C2 audit fault",
+      };
+      expect(
+        findAuditFaultCause(
+          Object.assign(new Error("controlled Creative C2 audit fault"), {
+            code: "P0002",
+          }),
+        ),
+      ).not.toEqual(expectedFault);
+      expect(
+        findAuditFaultCause(
+          Object.assign(new Error("different driver failure"), {
+            code: "P0001",
+          }),
+        ),
+      ).not.toEqual(expectedFault);
+      expect(findAuditFaultCause(new Error("Failed query: INSERT"))).toBe(
+        undefined,
+      );
+      let tooDeep: unknown = driverFault;
+      for (let depth = 0; depth < 8; depth += 1)
+        tooDeep = new Error("wrapper", { cause: tooDeep });
+      expect(findAuditFaultCause(tooDeep)).toBe(undefined);
+      const cycle = new Error("cycle") as Error & { cause?: unknown };
+      cycle.cause = cycle;
+      expect(findAuditFaultCause(cycle)).toBe(undefined);
+    });
+
     it("refuses dirty source before any postgres socket is opened", () => {
       const socketsBefore = socketOpenAttempts;
       expect(() =>
