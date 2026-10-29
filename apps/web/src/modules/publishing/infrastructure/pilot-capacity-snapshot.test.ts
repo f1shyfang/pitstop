@@ -34,6 +34,7 @@ const pilotSchemaPath = fileURLToPath(
   new URL("../../billing/infrastructure/pilot-schema.sql", import.meta.url),
 );
 const databases: PGlite[] = [];
+vi.setConfig({ testTimeout: 30_000 });
 
 function fingerprintRow(sourceRowJson: string) {
   return createHash("sha256").update(sourceRowJson, "utf8").digest("hex");
@@ -51,8 +52,15 @@ async function database() {
     "0000_create_users.sql",
     "0001_sudden_salo.sql",
     "0002_identity_foundation.sql",
+    "0003_brand.sql",
+    "0004_intelligence.sql",
+    "0005_planning.sql",
+    "0006_creative.sql",
     "0007_publishing.sql",
+    "0008_advertising.sql",
+    "0009_performance.sql",
     "0010_billing.sql",
+    "0011_provisioning.sql",
     "0012_billing_resource_allocation_workspace_id_unique.sql",
   ]) {
     await client.exec(await readMigration(name));
@@ -139,7 +147,7 @@ describe("Publishing opening capacity snapshot", () => {
   it("scans more than one page, deduplicates a completed flow with its account, and retains the pending hold", async () => {
     const { client, orm } = await database();
     await seedOwner(client);
-    await client.exec(
+    await client.query(
       "INSERT INTO billing_occupancy(workspace_id,meter,used,reserved) VALUES($1,'social_connections',201,1)",
       [workspaceId],
     );

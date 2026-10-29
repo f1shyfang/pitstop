@@ -22,13 +22,12 @@ const COLLECTOR_ID =
   "creative.storage.v1" as const satisfies PilotOpeningCollectorId;
 const METER = "storage.bytes" as const;
 const PAGE_SIZE = 200;
+const ZERO_BYTES = BigInt(0);
 
 type SourceKind = Extract<
   PilotOpeningSourceKind,
   "creative_media" | "creative_media_effect" | "creative_job"
 >;
-type DbResult<T> = { rows?: T[] } | T[];
-
 type MediaRow = {
   source_row_json: string;
   id: string;
@@ -121,10 +120,10 @@ function rows<T>(result: unknown): T[] {
     throw new Error(
       "The Creative source query returned an unsupported result.",
     );
-  const returned = (result as DbResult<T>).rows;
+  const returned = (result as { rows?: unknown }).rows;
   if (!Array.isArray(returned))
     throw new Error("The Creative source query returned malformed rows.");
-  return returned;
+  return returned as T[];
 }
 
 function fingerprint(sourceRowJson: string): string {
@@ -277,7 +276,7 @@ function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
     row.byte_size !== null &&
     /^\d+$/.test(row.byte_size) &&
     row.upload_state === "complete";
-  const bytes = measured ? BigInt(row.byte_size ?? "0") : 0n;
+  const bytes = measured ? BigInt(row.byte_size ?? "0") : ZERO_BYTES;
   const jobBindingMatches =
     row.source_job_id === null ||
     (row.source_job_output_state === "committed" &&
@@ -289,7 +288,7 @@ function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
 
   if (
     measured &&
-    bytes > 0n &&
+    bytes > ZERO_BYTES &&
     retainedStatus &&
     row.delete_effect_id === null &&
     jobBindingMatches
@@ -314,7 +313,7 @@ function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
       row.quota_state,
     ) &&
     /^\d+$/.test(row.declared_bytes) &&
-    BigInt(row.declared_bytes) > 0n;
+    BigInt(row.declared_bytes) > ZERO_BYTES;
   return observation({
     sourceKind: "creative_media",
     sourceId: row.id,
@@ -354,7 +353,7 @@ function effectObservation(row: EffectRow): PilotOpeningSourceObservation {
     deletionMatches &&
     bytes !== null &&
     /^\d+$/.test(bytes) &&
-    BigInt(bytes) > 0n
+    BigInt(bytes) > ZERO_BYTES
   )
     return observation({
       sourceKind: "creative_media_effect",
@@ -385,7 +384,7 @@ function jobObservation(row: JobRow): PilotOpeningSourceObservation {
     row.output_quota_reservation_id !== null &&
     outputBytes !== null &&
     /^\d+$/.test(outputBytes) &&
-    BigInt(outputBytes) > 0n &&
+    BigInt(outputBytes) > ZERO_BYTES &&
     row.output_media_count === "1" &&
     row.matching_media_count === "1" &&
     row.output_media_id !== null;

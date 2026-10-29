@@ -26,8 +26,6 @@ type SourceKind = Extract<
   PilotOpeningSourceKind,
   "publishing_account" | "publishing_oauth_flow"
 >;
-type DbResult<T> = { rows?: T[] } | T[];
-
 type AccountRow = {
   source_row_json: string;
   id: string;
@@ -77,10 +75,10 @@ function rows<T>(result: unknown): T[] {
     throw new Error(
       "The Publishing source query returned an unsupported result.",
     );
-  const returned = (result as DbResult<T>).rows;
+  const returned = (result as { rows?: unknown }).rows;
   if (!Array.isArray(returned))
     throw new Error("The Publishing source query returned malformed rows.");
-  return returned;
+  return returned as T[];
 }
 
 function fingerprint(sourceRowJson: string): string {
