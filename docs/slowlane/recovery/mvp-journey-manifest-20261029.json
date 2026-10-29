@@ -107,13 +107,17 @@
     },
     "pilotCollectors": {
       "countSource": "f831db854697ee425620e6cff4ff6e485f5e4527",
-      "storageConnectionsSource": "c8dff0a0427d04e2139dafc89ce172a746d592d6",
-      "sourceReview": "COUNTS_PASS_STORAGE_BLOCKED",
-      "qualification": "Count checks retain bounded PASS. Storage composition retains matched legacy deletion backing defect; correction in progress. Six portable checks passed and one 201-account test exceeded its unchanged timeout. No collector integration, shared-writer native proof or default registration.",
+      "storageConnectionsSource": "60043d68732d4edffe3e6519dab4d4e0a52d5491",
+      "sourceReview": "COUNTS_PASS_STORAGE_BOUNDED_SOURCE_PASS_CHECKS_BLOCKED",
+      "qualification": "Counts retain bounded 18-check PASS. Corrected legacy deletion/OAuth/generated media backing has bounded SOURCE PASS; Root combined 7-case checks retain a 201-account timeout at unchanged 30s limit. No integration, shared-writer native proof or default registration.",
       "countSourceReview": "PASS",
       "countPortablePassed": 18,
       "countTargetedTypes": "PASS",
-      "integrated": false
+      "integrated": false,
+      "storageConnectionsSourceReview": "PASS",
+      "storageConnectionsRootPortablePassed": 6,
+      "storageConnectionsRootPortableTimeout": 1,
+      "storageConnectionsTargetedTypes": "PASS"
     },
     "nativeGuard": {
       "source": "35428e3969614616982c69d2fca65e1db72faab3",

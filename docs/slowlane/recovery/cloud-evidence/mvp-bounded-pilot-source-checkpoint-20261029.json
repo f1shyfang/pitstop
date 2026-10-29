@@ -1,20 +1,22 @@
 {
   "schema": "slowlane-bounded-pilot-source-checkpoint/v1",
   "recordedAtUTC": "2026-10-29T19:51:11.147018+00:00",
-  "status": "PARTIAL_SOURCE_PASS_STORAGE_AND_NATIVE_BLOCKED_NO_ACTIVATION",
+  "status": "BOUNDED_SOURCE_PASS_STORAGE_CHECK_TIMEOUT_NATIVE_BLOCKED_NO_ACTIVATION",
   "remoteVerified": {
     "MichaelF/slowlane-cloud-integration-20261026": "b150701a5df7110679efd877dbffa5249db99ae8",
     "MichaelF/slowlane-mvp-pilot-persistence-20261029": "88bd16271ad9c386f4223b05296ce254643a9b9a",
     "MichaelF/slowlane-mvp-pilot-count-composed-20261029": "f831db854697ee425620e6cff4ff6e485f5e4527",
     "MichaelF/slowlane-mvp-pilot-support-review-20261029": "4e70c7ee3730f4c53b4d7cec05ff836964ca03d1",
-    "MichaelF/slowlane-mvp-advertising-a1-native-source-20261029": "43cedfcf5bea0e456e84517a6442c0e80417c284"
+    "MichaelF/slowlane-mvp-advertising-a1-native-source-20261029": "43cedfcf5bea0e456e84517a6442c0e80417c284",
+    "MichaelF/slowlane-mvp-pilot-storage-composed-20261029": "60043d68732d4edffe3e6519dab4d4e0a52d5491"
   },
   "sourceReviews": {
     "pilotCore88": "PASS: GPT-6.1 Sol medium; unresolved components retain unavailable backing, no invented allocation",
     "pilotSupport4e": "PASS: GPT-6.1 Sol medium; bounded input/output and lease/observer contract only",
     "countCollectorsF831": "PASS: GPT-6.1 Sol medium; synthetic AppTx source checks, no native SQL persistence proof",
     "storageComposedC8": "BLOCKED: unchanged matched legacy deletion branch incorrectly emits released/precutover; narrow correction allocated",
-    "advertisingNative43": "BLOCKED: Drizzle query-builder thenable conversion, driver-owned transaction dispatch, active stop and diagnostic scrubbing remain incorrect"
+    "advertisingNative43": "BLOCKED: Drizzle query-builder thenable conversion, driver-owned transaction dispatch, active stop and diagnostic scrubbing remain incorrect",
+    "storageComposed600": "PASS: GPT-6.1 Sol medium; deletion remains unresolved, persisted unavailable backing and absence of unresolved-flow allocations asserted. Prior c8 blocker retained as history."
   },
   "checks": {
     "core88": [
@@ -115,14 +117,48 @@
         "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     ],
-    "storageComposedC8Qualification": "6 portable passed; Publishing 201-account case exceeded its existing 30-second timeout (32.387 seconds). Four-path targeted TypeScript passed. Source remains blocked separately; no overall green claim."
+    "storageComposedC8Qualification": "6 portable passed; Publishing 201-account case exceeded its existing 30-second timeout (32.387 seconds). Four-path targeted TypeScript passed. Source remains blocked separately; no overall green claim.",
+    "storageComposed600": [
+      {
+        "sourceHead": "60043d68732d4edffe3e6519dab4d4e0a52d5491",
+        "label": "portable",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/vitest/vitest.mjs",
+          "run",
+          "--no-file-parallelism",
+          "--maxWorkers=1",
+          "--testTimeout=15000",
+          "src/modules/publishing/infrastructure/pilot-capacity-snapshot.test.ts",
+          "src/modules/creative/infrastructure/media/pilot-storage-snapshot.test.ts"
+        ],
+        "exitCode": 1,
+        "elapsedMs": 58953,
+        "logSha256": "81d687ff0bf1aedf9c044d85ed8dfa4e393caf04b314c66181547f8d2fb9028a"
+      },
+      {
+        "sourceHead": "60043d68732d4edffe3e6519dab4d4e0a52d5491",
+        "label": "types",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/typescript/bin/tsc",
+          "--project",
+          "/tmp/pilot-storage-targeted-tsconfig.json",
+          "--noEmit"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 10429,
+        "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "storageComposed600Qualification": "6 passed, 1 timeout at unchanged 30-second limit (201-account case 34.657 seconds). Four-path targeted TypeScript passed. Author single-file 4 PASS is separate and does not replace Root failed combined result."
   },
   "remainingGates": [
     "actual first-owner factory and default registry/runtime composition",
     "complete native fixture profiles, cases, independent process/target evidence and finite cancellation proof",
-    "storage collector correction and persisted unavailable-backing assertions",
     "shared writer fences and actual native grants/legacy acceptance",
-    "real provider, private storage and browser end-to-end acceptance"
+    "real provider, private storage and browser end-to-end acceptance",
+    "201-account embedded fixture exceeds unchanged timeout; Root combined collector checks not green"
   ],
   "pilotRuntimeReady": false,
   "mvpComplete": false,
