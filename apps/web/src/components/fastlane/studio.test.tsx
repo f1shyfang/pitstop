@@ -417,9 +417,9 @@ describe("reopened Custom source drafts", () => {
     expect(screen.queryByRole("textbox", { name: "Caption" })).toBeNull();
   });
 
-  it("suppresses a deferred annotation completion after changing variants", async () => {
-    let resolve!: (value: unknown) => void;
-    const pending = new Promise<unknown>((done) => { resolve = done; });
+  it("suppresses a deferred annotation rejection after changing variants", async () => {
+    let reject!: (error: Error) => void;
+    const pending = new Promise<unknown>((_resolve, fail) => { reject = fail; });
     setup(() => pending, [variant("variant-one", "First variant"), variant("variant-two", "Second variant")]);
     const notify = vi.fn();
     render(<Studio path="/studio/library" notify={notify} />);
@@ -430,8 +430,9 @@ describe("reopened Custom source drafts", () => {
     await waitFor(() => expect(request.mock.calls.some(([path, init]) => String(path).endsWith("/creative/variants/variant-one/annotations") && (init as RequestInit)?.method === "PATCH")).toBe(true));
     fireEvent.change(screen.getByLabelText("Saved variant"), { target: { value: "variant-two" } });
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Caption" })).toHaveProperty("value", "Second variant"));
-    await act(async () => { resolve({ annotation: { ...annotation(2, "Late old variant caption"), createdAt: "2026-10-29T00:00:00.000Z" } }); });
+    await act(async () => { reject(new Error("Stale variant annotation failure")); });
     expect(notify).not.toHaveBeenCalledWith("Caption and feedback revision saved.");
+    expect(screen.queryByText("Stale variant annotation failure")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Caption" })).toHaveProperty("value", "Second variant");
   });
 });
