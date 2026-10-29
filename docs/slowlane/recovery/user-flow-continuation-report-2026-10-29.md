@@ -2,7 +2,7 @@
 
 Resumed at 10:00 Sydney (23:00 UTC on 28 October) after the user's continuation instruction. The earlier two-hour window remains an immutable historical checkpoint. Billing and live auth acceptance remain excluded. All ten domain acceptance gates remain open; the previous master remains paused. No new Identity successor was requested.
 
-Current reviewed application source: `9f182ed0c33436b64be7c63c43bf515f96b68a13`. The final offline Creative journey passes draft/library, edited script revision/exact readback, dialog dismissal, and persona persistence, with independent Postgres readback. Seventeen targeted tests, full type checking and production build pass. Earlier windows and their failures below remain preserved; the broad program is not accepted complete.
+Current reviewed application source: `9a9be1ec3abeabf979f2215f03bd41ae70911377`. The follow-up below verifies goals, preferences, audiences, Radar competitors and Publishing platform requests, with qualified Advertising draft substeps. The final offline Creative journey passes draft/library, edited script revision/exact readback, dialog dismissal, and persona persistence, with independent Postgres readback. Seventeen targeted tests, full type checking and production build pass. Earlier windows and their failures below remain preserved; the broad program is not accepted complete.
 
 ## Reviewed fixes and essential checks
 
@@ -63,3 +63,33 @@ Independent retained Postgres proof verifies creative `8bd9d88b-2a40-4c60-a227-c
 Final scoped receipt: `cloud-evidence/creative-script-user-flow-final-20261029.json`. All earlier cold-start holds, wrong-text result, browser crash and backdrop-close failure remain preserved. This closes the bounded offline Creative flow; generation, training, billing, native C2 and whole-domain acceptance remain open. The broad P1 result is still non-green and the larger Planning campaign/angle package remains paused after reassessment.
 
 Independent artifact review `continuation_essential_receipt_review` passed the final scoped receipt: all declared hashes, raw case results, database proof, source match, essential checks and cleanup agree. This remains bounded local acceptance with the external Clerk boundary substituted.
+
+
+## Follow-up user-flow completion and audience readiness repair
+
+The next continuation preserved the exclusions, old master pause, pending Identity access request, original refs and retained databases. No replacement Identity successor was created. Remote integration and transfer tips matched `de58032` and pinned `49c28b5` before work; no prior agent writer was active. The managed environment remains on enforced network revision 32. Only approved GitHub transport and the owned loopback test database were used.
+
+Independent GPT-6.1 Sol medium planning found a Radar runner entrypoint error: competitor controls live inside the Your competitors drawer. GPT-6 Luna high repaired that flow on a separate published branch, including unique synthetic sites, actual normalized-site assertions, editor dismissal, drawer reopening and exact Close controls. The first source PASS was withdrawn when an inherited expected-200 assertion was found; reviewed final runner `bbb920c` correctly requires the real create status **201**. A missing local idempotency HMAC key explained the initial 503; Root generated a private fixture key in the whitelisted local launch configuration, without enabling providers. Cold interruption and missing-key failures remain preserved.
+
+Reviewed runner `88e1644` adds separate preferences and audiences scopes, avoiding the explicitly unbound campaign/angle write path. It preserves all original write/readback checks and verifies exact audience response ID/label and visible rows before and after reload. Advertising's final name assertion now identifies the unique campaign list row; its earlier unscoped text locator also matched a select option.
+
+The stronger audience check exposed a real reachable Strategy race. Initial reads could overwrite a successful addition, while overlapping reads could leave stale audience-error state. The failing real page showed the audience-load error despite successful API persistence. Source ordering was not instrumented, so no particular timing is claimed as proven. The two-file repair `5688d07` plus test correction `9a9be1e` disables both audience forms while loading, guards direct submission, uses functional append, and fences reads and errors with load sequence, workspace generation and successful-write epoch. Unmount invalidates pending reads. It passed fresh independent source review and eight deterministic component regressions, including same-generation overlap and successful/rejected reads spanning creation.
+
+Final application source is `9a9be1ec3abeabf979f2215f03bd41ae70911377`, published and remotely verified on the master integration branch. The isolated external-Clerk harness is `8fa40dcf8e5506e2b9f8e0bf96348a32e43f57ab`; its application src and package bytes match the integration. Eight focused Strategy tests, type generation, full TypeScript checking and production build passed centrally. No full combined-suite rerun is claimed for this bounded UI repair. Build SHA256: `68390947b32ed5124203e98318289b73a15221765e7990ad1c491dfeba6a5e44`.
+
+Actual scoped results:
+
+| Flow | Verified result |
+| --- | --- |
+| Workspace goal | Save, exact API readback and reload pass before and after the repair; final persisted goal version 4. Earlier version-3 proof is a retained historical observation. |
+| Post preferences | Save/read/reload passes independently; retained response UUID, workspace, selected value and version 2 are corroborated. |
+| Planning audiences | Unchanged runner passes create, exact request/response-ID/GET, visible row and reload on the repaired source. New audience `24e641b4-f8e4-49e9-a90e-f76926a6dcfd` has its creation audit. A separate read-only probe now sees the earlier failed-run audience as one exact visible row, without writes. |
+| Radar competitor | Create 201, exact request/normalized website, same-ID GET, visible drawer row and reload pass. Native row `00c7cd46-4154-4107-ae8e-b60ecbd0e81e` and creation audit agree; no research POST occurred. |
+| Publishing | Platform request, connections and draft reads pass. Request `492bdc8f-770b-4e4d-b0c7-d9d6a562eb71` and its audit are persisted. No provider publication or scheduling was attempted. |
+| Advertising | Campaign create/edit, ad-set create, invalid-budget rejection with unchanged readback, archive and reload substeps are verified. The combined case remains **unsupported** because no ready Creative image exists; ad count is zero and activation remains not_requested. |
+
+The first post-fix audience run passed creation and initial row visibility, then timed out on the reload heading. Its unchanged warm follow-up passes all assertions. Both results remain preserved; cold-start reliability and a fresh broad all-flow pass are not claimed. All selected accepted cases have acknowledged browser cleanup, zero page errors and zero blocked external requests.
+
+Independent Postgres readback confirms final audience/goal rows, workspace/actor scope and audits, with zero campaign/angle writes in these selected cases. The owned app exited cleanly; port 3210 is free, retained target OID 506874 has zero other sessions, and no database was dropped or reset. Private evidence remains under `root8/`, `root9/`, `root10/` and `audience-readiness-final-integration-checks/` beneath the existing private evidence directory. Local keys remain private and are excluded from the published receipt.
+
+Scoped receipt: `cloud-evidence/user-flow-continuation-round2-20261029.json`. Independent final artifact review passed: all twelve raw reports/process receipts, seven proof artifacts, checks, source matches and cleanup agree within this bounded scope. Billing/live auth, provider actions, larger Planning campaign/angle bindings, Creative C2 and metadata admission remain excluded or paused. All ten whole-domain gates remain open.

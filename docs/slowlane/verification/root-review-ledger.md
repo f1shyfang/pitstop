@@ -63,3 +63,8 @@ Fresh independent Sol6.1 medium reviewer remaining_plan_gates initially requeste
 Performance: amended commit b29067013a8ceebb9572aab98f0b71c877c21345; plan blob dfcca09e7a5d612f3791fa7cc11894ee31bf0ec2; disposition6484f4d621e27ec951fd630c7d22b71db055c4cc. Current consent/retention, metric provider responsibility, component ownership, supplied AppTx, executable composition and native verification now explicit.
 
 Provisioning: amended commit efdf2bbd35ca0492aac831baf6a068bacc51d472; plan blob dd3dd64137075c6e41b4922de65b48673d40273e; dispositioncf186bf2dd594632cd77f95f96bc239ead3e41db. Transaction reuse, lock order, atomic scoped reads, post-commit provider I/O, real customer/runner bindings and unavailable-supplier persisted reads now explicit.
+
+
+### 2026-10-29 follow-up user-flow continuation
+
+Independent Sol medium SOURCE PASS for Radar runner `bbb920c` (earlier `b813` PASS withdrawn for inherited incorrect 200 assertion), targeted runner `88e1644`, and exact two-file Strategy `de58032..9a9be1e`; Luna high implementation only. Master integration `9a9be1e` and isolated harness `8fa40dc` are published/remotely verified. Root central checks: 8 focused Strategy tests, typegen, full types, production build PASS. Goal/prefs/audiences/Radar/Publishing bounded local flows pass; Advertising draft substeps verified while combined case remains unsupported/no ready image. Original failures and warm/cold distinctions retained. Independent Sol medium final ARTIFACT PASS (12 raw reports/process receipts, 7 proof artifacts, all checks/source/cleanup corroborated); receipt `docs/slowlane/recovery/cloud-evidence/user-flow-continuation-round2-20261029.json`. No whole-domain/Billing/live-auth/provider/Planning campaign-angle/C2/metadata acceptance.
