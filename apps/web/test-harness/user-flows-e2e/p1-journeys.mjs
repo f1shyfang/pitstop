@@ -11,7 +11,7 @@ const CHROMIUM = "/usr/bin/chromium";
 const FLOW_TIMEOUT_MS = 45_000;
 const RUN_TIMEOUT_MS = 8 * 60_000;
 const CALL_TIMEOUT_MS = 7_000;
-const FLOW_SCOPES = new Set(["all", "planning", "campaign", "goals", "intelligence", "advertising", "publishing", "performance", "provisioning"]);
+const FLOW_SCOPES = new Set(["all", "planning", "campaign", "goals", "preferences", "audiences", "intelligence", "advertising", "publishing", "performance", "provisioning"]);
 const runId = randomUUID();
 const suffix = runId.replaceAll("-", "").slice(0, 10);
 const startedAt = Date.now();
@@ -147,7 +147,7 @@ function workspaceScoped(endpoint, workspaceId) {
 
 function scopeIncludes(requestedScope, journeyScope) {
   if (requestedScope === "all") return true;
-  if (requestedScope === "planning") return ["planning", "campaign", "goals"].includes(journeyScope);
+  if (requestedScope === "planning") return ["goals", "preferences", "audiences", "campaign"].includes(journeyScope);
   return requestedScope === journeyScope;
 }
 
@@ -570,18 +570,28 @@ async function planningAudience(browser, workspaceId, report) {
       await page.getByRole("button", { name: "Add audience", exact: true }).click();
       const createResponse = await responseFrom(createResponsePromise);
       assert.equal(createResponse.status(), 200, `Audience create returned ${createResponse.status()}`);
+      assert.deepEqual(await createResponse.request().postDataJSON(), { label });
+      const createEnvelope = await createResponse.json();
+      const createdAudienceId = asId(createEnvelope?.data?.id, "created audience");
       await page.waitForFunction(() => [...document.querySelectorAll("label")].some((element) =>
         element.textContent?.trim().startsWith("New audience") && element.querySelector("input")?.value === "",
       ), null, { timeout: 6_000 });
       const data = await getData(context, workspaceScoped("/api/planning/audiences", workspaceId));
-      const audience = arrayFrom(data, "items").find((row) => row.label === label);
+      const audience = arrayFrom(data, "items").find((row) => row.id === createdAudienceId);
       assert.ok(audience, "New audience was not present in the server readback");
+      assert.equal(audience.id, createdAudienceId, "Audience readback did not match the create response ID");
+      assert.equal(audience.label, label, "Audience readback label did not match the submitted label");
+      const createdAudienceLabel = page.locator(".info-row strong").getByText(label, { exact: true });
+      await createdAudienceLabel.waitFor({ state: "visible" });
       item.rowFamilies.push("planning_audiences");
       item.ids.push({ family: "planning_audiences", id: asId(audience.id, "audience") });
       await page.reload({ waitUntil: "domcontentloaded" });
       await waitForHeading(page, "New campaign");
+      await page.locator(".info-row strong").getByText(label, { exact: true }).waitFor({ state: "visible" });
       const reloadedRows = arrayFrom(await getData(context, workspaceScoped("/api/planning/audiences", workspaceId)), "items");
-      assert.ok(reloadedRows.some((row) => row.id === audience.id && row.label === label), "Created audience was not present after UI reload");
+      const reloadedAudience = reloadedRows.find((row) => row.id === audience.id);
+      assert.ok(reloadedAudience, "Created audience ID was not present after UI reload");
+      assert.equal(reloadedAudience.label, label, "Created audience label did not survive UI reload");
     },
   });
 }
@@ -928,7 +938,14 @@ async function advertisingOfflineDraft(browser, workspaceId, report) {
       await page.reload({ waitUntil: "domcontentloaded" });
       await waitForHeading(page, "Integrations");
       await waitForHeading(page, "Paid advertising");
-      await page.getByText(`${editedName}`, { exact: true }).waitFor({ state: "visible" });
+      const editedCampaignListItem = page.getByRole("listitem").filter({
+        has: page.locator("strong").getByText(editedName, { exact: true }),
+      });
+      await editedCampaignListItem.waitFor({ state: "visible" });
+      assert.equal(await editedCampaignListItem.count(), 1, "Edited campaign was not uniquely visible in the campaign list");
+      const editedCampaignListText = editedCampaignListItem.getByText(editedName, { exact: true });
+      await editedCampaignListText.waitFor({ state: "visible" });
+      assert.equal(await editedCampaignListText.count(), 1, "Edited campaign name was not uniquely visible in its list item");
       item.rowFamilies.push("advertising_campaigns");
       item.notes.push("the settings UI has no ad edit control in this revision");
     },
@@ -1131,8 +1148,8 @@ async function main() {
   };
   const journeyDefinitions = [
     { scope: "goals", name: "Planning workspace goal save and readback", run: (browser, workspaceId, report) => planningGoal(browser, workspaceId, report) },
-    { scope: "planning", name: "Planning saved post preferences", run: (browser, workspaceId, report) => planningPreferences(browser, workspaceId, report) },
-    { scope: "planning", name: "Planning audience create and server readback", run: (browser, workspaceId, report) => planningAudience(browser, workspaceId, report) },
+    { scope: "preferences", name: "Planning saved post preferences", run: (browser, workspaceId, report) => planningPreferences(browser, workspaceId, report) },
+    { scope: "audiences", name: "Planning audience create and server readback", run: (browser, workspaceId, report) => planningAudience(browser, workspaceId, report) },
     { scope: "campaign", name: "Planning manual campaign and angle draft", run: (browser, workspaceId, report) => planningCampaign(browser, workspaceId, report) },
     { scope: "intelligence", name: "Intelligence Radar competitor create and readback", run: (browser, workspaceId, report) => intelligenceCompetitor(browser, workspaceId, report) },
     { scope: "advertising", name: "Advertising offline campaign, ad set, budget validation, and ad draft capability", run: (browser, workspaceId, report) => advertisingOfflineDraft(browser, workspaceId, report) },
