@@ -55,6 +55,44 @@ export class PublishingRepository {
       .orderBy(publishingAccounts.provider, publishingAccounts.displayName);
   }
 
+  async listPlanningAccountOptions() {
+    return this.tx
+      .select({
+        id: publishingAccounts.id,
+        provider: publishingAccounts.provider,
+        displayName: publishingAccounts.displayName,
+        handle: publishingAccounts.handle,
+        status: publishingAccounts.status,
+        grantedScopes: publishingAccounts.grantedScopes,
+        modeCapabilities: publishingAccounts.modeCapabilities,
+        accountUpdatedAt: sql<string>`to_char(${publishingAccounts.updatedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        accountCredentialId: publishingAccounts.credentialId,
+        credentialVaultId: publishingCredentialVault.id,
+        credentialProvider: publishingCredentialVault.provider,
+        credentialPurpose: publishingCredentialVault.purpose,
+        credentialSubjectRef: publishingCredentialVault.subjectRef,
+        credentialKeyId: publishingCredentialVault.keyId,
+        credentialRevision: publishingCredentialVault.revision,
+        credentialExpiresAt: publishingCredentialVault.expiresAt,
+        credentialExpiresAtExact: sql<string | null>`to_char(${publishingCredentialVault.expiresAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        credentialRevokedAt: publishingCredentialVault.revokedAt,
+        credentialRevokedAtExact: sql<string | null>`to_char(${publishingCredentialVault.revokedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      })
+      .from(publishingAccounts)
+      .leftJoin(
+        publishingCredentialVault,
+        and(
+          eq(publishingCredentialVault.workspaceId, publishingAccounts.workspaceId),
+          eq(publishingCredentialVault.id, publishingAccounts.credentialId),
+          eq(publishingCredentialVault.provider, publishingAccounts.provider),
+          eq(publishingCredentialVault.purpose, "publishing"),
+          sql`${publishingCredentialVault.subjectRef} = ${publishingAccounts.id}::text`,
+        ),
+      )
+      .where(eq(publishingAccounts.workspaceId, this.workspaceId))
+      .orderBy(publishingAccounts.provider, publishingAccounts.displayName);
+  }
+
   async listPlacements() {
     return this.tx
       .select({
