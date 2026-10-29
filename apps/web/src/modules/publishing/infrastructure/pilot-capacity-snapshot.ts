@@ -12,8 +12,10 @@ import type {
   PilotOpeningSourceObservation,
   PilotOpeningSourcePage,
 } from "@/modules/billing/application/pilot-ports";
-import { canonicalJson } from "@/modules/billing/domain/pilot-policy";
-import { runPilotOpeningScanInTransaction } from "@/modules/billing/infrastructure/pilot-repository";
+import {
+  assertPilotOpeningScanPermit,
+  runPilotOpeningScanInTransaction,
+} from "@/modules/billing/infrastructure/pilot-repository";
 
 const COLLECTOR_ID =
   "publishing.connections.v1" as const satisfies PilotOpeningCollectorId;
@@ -27,6 +29,7 @@ type SourceKind = Extract<
 type DbResult<T> = { rows?: T[] } | T[];
 
 type AccountRow = {
+  source_row_json: string;
   id: string;
   workspace_id: string;
   provider: string;
@@ -47,6 +50,7 @@ type AccountRow = {
 };
 
 type FlowRow = {
+  source_row_json: string;
   id: string;
   workspace_id: string;
   actor_user_id: string;
@@ -69,27 +73,31 @@ type FlowRow = {
 
 function rows<T>(result: unknown): T[] {
   if (Array.isArray(result)) return result as T[];
-  const returned = (result as DbResult<T> | null)?.rows;
-  return Array.isArray(returned) ? returned : [];
+  if (!result || typeof result !== "object" || !("rows" in result))
+    throw new Error(
+      "The Publishing source query returned an unsupported result.",
+    );
+  const returned = (result as DbResult<T>).rows;
+  if (!Array.isArray(returned))
+    throw new Error("The Publishing source query returned malformed rows.");
+  return returned;
 }
 
-function fingerprint(value: unknown): string {
-  return createHash("sha256")
-    .update(canonicalJson(value), "utf8")
-    .digest("hex");
+function fingerprint(sourceRowJson: string): string {
+  return createHash("sha256").update(sourceRowJson, "utf8").digest("hex");
 }
 
 function observation(input: {
   sourceKind: SourceKind;
   sourceId: string;
-  source: unknown;
+  sourceRowJson: string;
   resourceId: string | null;
   classification: "used" | "held" | "released" | "unresolved";
   quantity: string | null;
   knownUsedLowerBound: string;
   knownHeldLowerBound: string;
 }): PilotOpeningSourceObservation {
-  const sourceFingerprint = fingerprint(input.source);
+  const sourceFingerprint = fingerprint(input.sourceRowJson);
   return {
     sourceKind: input.sourceKind,
     sourceId: input.sourceId,
@@ -115,7 +123,8 @@ async function queryAccountPage(
 ): Promise<AccountRow[]> {
   return rows<AccountRow>(
     await tx.execute(sql`
-      SELECT a.id::text AS id, a.workspace_id::text AS workspace_id,
+      SELECT to_jsonb(a)::text AS source_row_json,
+        a.id::text AS id, a.workspace_id::text AS workspace_id,
         a.provider, a.provider_subject, a.display_name, a.handle,
         a.granted_scopes, a.mode_capabilities, a.status, a.credential_id::text AS credential_id,
         v.id::text AS credential_vault_id, v.provider AS credential_provider,
@@ -141,7 +150,8 @@ async function queryFlowPage(
 ): Promise<FlowRow[]> {
   return rows<FlowRow>(
     await tx.execute(sql`
-      SELECT f.id::text AS id, f.workspace_id::text AS workspace_id,
+      SELECT to_jsonb(f)::text AS source_row_json,
+        f.id::text AS id, f.workspace_id::text AS workspace_id,
         f.actor_user_id::text AS actor_user_id, f.provider,
         f.reservation_key::text AS reservation_key, f.status,
         f.lease_until::text AS lease_until, f.expires_at::text AS expires_at,
@@ -166,31 +176,12 @@ async function queryFlowPage(
 }
 
 function accountObservation(row: AccountRow): PilotOpeningSourceObservation {
-  const source = {
-    id: row.id,
-    workspaceId: row.workspace_id,
-    provider: row.provider,
-    providerSubject: row.provider_subject,
-    displayName: row.display_name,
-    handle: row.handle,
-    grantedScopes: row.granted_scopes,
-    modeCapabilities: row.mode_capabilities,
-    status: row.status,
-    credentialId: row.credential_id,
-    credentialVaultId: row.credential_vault_id,
-    credentialProvider: row.credential_provider,
-    credentialPurpose: row.credential_purpose,
-    credentialSubjectRef: row.credential_subject_ref,
-    credentialRevokedAt: row.credential_revoked_at,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
   const active = ["connected", "reconnect_required"].includes(row.status);
   if (active)
     return observation({
       sourceKind: "publishing_account",
       sourceId: row.id,
-      source,
+      sourceRowJson: row.source_row_json,
       resourceId: row.id,
       classification: "used",
       quantity: "1",
@@ -201,7 +192,7 @@ function accountObservation(row: AccountRow): PilotOpeningSourceObservation {
     return observation({
       sourceKind: "publishing_account",
       sourceId: row.id,
-      source,
+      sourceRowJson: row.source_row_json,
       resourceId: row.id,
       classification: "released",
       quantity: "1",
@@ -211,7 +202,7 @@ function accountObservation(row: AccountRow): PilotOpeningSourceObservation {
   return observation({
     sourceKind: "publishing_account",
     sourceId: row.id,
-    source,
+    sourceRowJson: row.source_row_json,
     resourceId: row.id,
     classification: "unresolved",
     quantity: null,
@@ -231,26 +222,6 @@ function flowObservation(row: FlowRow): PilotOpeningSourceObservation {
     row.account_credential_subject_ref === row.reservation_key &&
     (row.account_status === "connected" ||
       row.account_status === "reconnect_required");
-  const source = {
-    id: row.id,
-    workspaceId: row.workspace_id,
-    actorUserId: row.actor_user_id,
-    provider: row.provider,
-    reservationKey: row.reservation_key,
-    status: row.status,
-    leaseUntil: row.lease_until,
-    expiresAt: row.expires_at,
-    createdAt: row.created_at,
-    attachedAccountId: row.account_id,
-    attachedAccountProvider: row.account_provider,
-    attachedAccountStatus: row.account_status,
-    attachedAccountCredentialId: row.account_credential_id,
-    attachedAccountCredentialVaultId: row.account_credential_vault_id,
-    attachedAccountCredentialProvider: row.account_credential_provider,
-    attachedAccountCredentialPurpose: row.account_credential_purpose,
-    attachedAccountCredentialSubjectRef: row.account_credential_subject_ref,
-    attachedAccountCredentialRevokedAt: row.account_credential_revoked_at,
-  };
   const activeFlow = [
     "pending",
     "exchanging",
@@ -263,7 +234,7 @@ function flowObservation(row: FlowRow): PilotOpeningSourceObservation {
     return observation({
       sourceKind: "publishing_oauth_flow",
       sourceId: row.id,
-      source,
+      sourceRowJson: row.source_row_json,
       resourceId: row.reservation_key,
       classification: "released",
       quantity: "1",
@@ -274,7 +245,7 @@ function flowObservation(row: FlowRow): PilotOpeningSourceObservation {
     return observation({
       sourceKind: "publishing_oauth_flow",
       sourceId: row.id,
-      source,
+      sourceRowJson: row.source_row_json,
       resourceId: row.reservation_key,
       classification: "held",
       quantity: "1",
@@ -284,7 +255,7 @@ function flowObservation(row: FlowRow): PilotOpeningSourceObservation {
   return observation({
     sourceKind: "publishing_oauth_flow",
     sourceId: row.id,
-    source,
+    sourceRowJson: row.source_row_json,
     resourceId: row.reservation_key,
     classification: "unresolved",
     quantity: null,
@@ -302,6 +273,20 @@ export function createPublishingCapacitySnapshotCollector(
     sourceHash,
 
     async readPageInTransaction(tx, permit, stage, afterSourceId, limit) {
+      assertPilotOpeningScanPermit(tx, permit, {
+        collectorId: COLLECTOR_ID,
+        meter: METER,
+        collectorSourceHash: sourceHash,
+      });
+      if (limit !== PAGE_SIZE)
+        throw new Error("The Publishing source page size is invalid.");
+      if (
+        afterSourceId !== null &&
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          afterSourceId,
+        )
+      )
+        throw new Error("The Publishing source cursor is invalid.");
       let sourceStage: SourceKind;
       if (stage === "publishing_account") sourceStage = stage;
       else if (stage === "publishing_oauth_flow") sourceStage = stage;
@@ -309,11 +294,6 @@ export function createPublishingCapacitySnapshotCollector(
         throw new Error(
           "The Publishing collector received an invalid source stage.",
         );
-      if (permit.collectorId !== COLLECTOR_ID || permit.meter !== METER)
-        throw new Error(
-          "The Publishing source page is outside its collector scope.",
-        );
-
       const found =
         sourceStage === "publishing_account"
           ? await queryAccountPage(tx, permit, afterSourceId, limit)

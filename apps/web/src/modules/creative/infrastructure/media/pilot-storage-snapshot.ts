@@ -12,8 +12,10 @@ import type {
   PilotOpeningSourceObservation,
   PilotOpeningSourcePage,
 } from "@/modules/billing/application/pilot-ports";
-import { canonicalJson } from "@/modules/billing/domain/pilot-policy";
-import { runPilotOpeningScanInTransaction } from "@/modules/billing/infrastructure/pilot-repository";
+import {
+  assertPilotOpeningScanPermit,
+  runPilotOpeningScanInTransaction,
+} from "@/modules/billing/infrastructure/pilot-repository";
 import { mediaDeleteBindingSha256 } from "./media-quota-evidence";
 
 const COLLECTOR_ID =
@@ -28,6 +30,7 @@ type SourceKind = Extract<
 type DbResult<T> = { rows?: T[] } | T[];
 
 type MediaRow = {
+  source_row_json: string;
   id: string;
   workspace_id: string;
   created_by: string;
@@ -65,6 +68,7 @@ type MediaRow = {
 };
 
 type EffectRow = {
+  source_row_json: string;
   id: string;
   workspace_id: string;
   media_id: string;
@@ -93,6 +97,7 @@ type EffectRow = {
 };
 
 type JobRow = {
+  source_row_json: string;
   id: string;
   workspace_id: string;
   operation: string;
@@ -112,20 +117,24 @@ type JobRow = {
 
 function rows<T>(result: unknown): T[] {
   if (Array.isArray(result)) return result as T[];
-  const returned = (result as DbResult<T> | null)?.rows;
-  return Array.isArray(returned) ? returned : [];
+  if (!result || typeof result !== "object" || !("rows" in result))
+    throw new Error(
+      "The Creative source query returned an unsupported result.",
+    );
+  const returned = (result as DbResult<T>).rows;
+  if (!Array.isArray(returned))
+    throw new Error("The Creative source query returned malformed rows.");
+  return returned;
 }
 
-function fingerprint(value: unknown): string {
-  return createHash("sha256")
-    .update(canonicalJson(value), "utf8")
-    .digest("hex");
+function fingerprint(sourceRowJson: string): string {
+  return createHash("sha256").update(sourceRowJson, "utf8").digest("hex");
 }
 
 function observation(input: {
   sourceKind: SourceKind;
   sourceId: string;
-  source: unknown;
+  sourceRowJson: string;
   sourceVersion?: string;
   resourceId: string | null;
   classification: "used" | "held" | "released" | "unresolved";
@@ -133,7 +142,7 @@ function observation(input: {
   knownUsedLowerBound: string;
   knownHeldLowerBound: string;
 }): PilotOpeningSourceObservation {
-  const sourceFingerprint = fingerprint(input.source);
+  const sourceFingerprint = fingerprint(input.sourceRowJson);
   return {
     sourceKind: input.sourceKind,
     sourceId: input.sourceId,
@@ -158,7 +167,8 @@ async function queryMediaPage(
 ): Promise<MediaRow[]> {
   return rows<MediaRow>(
     await tx.execute(sql`
-      SELECT m.id::text AS id, m.workspace_id::text AS workspace_id,
+      SELECT to_jsonb(m)::text AS source_row_json,
+        m.id::text AS id, m.workspace_id::text AS workspace_id,
         m.created_by::text AS created_by, m.object_key, m.storage_version,
         m.source_job_id::text AS source_job_id, m.multipart_state,
         m.part_size, m.expected_parts, m.reservation_id, m.context,
@@ -202,7 +212,8 @@ async function queryEffectPage(
 ): Promise<EffectRow[]> {
   return rows<EffectRow>(
     await tx.execute(sql`
-      SELECT e.id::text AS id, e.workspace_id::text AS workspace_id,
+      SELECT to_jsonb(e)::text AS source_row_json,
+        e.id::text AS id, e.workspace_id::text AS workspace_id,
         e.media_id::text AS media_id, e.actor_id::text AS actor_id,
         e.effect_kind, e.reservation_key, e.object_key, e.multipart_upload_id,
         e.object_version, e.provider_request_id, e.command_binding_sha256,
@@ -232,7 +243,8 @@ async function queryJobPage(
 ): Promise<JobRow[]> {
   return rows<JobRow>(
     await tx.execute(sql`
-      SELECT j.id::text AS id, j.workspace_id::text AS workspace_id,
+      SELECT to_jsonb(j)::text AS source_row_json,
+        j.id::text AS id, j.workspace_id::text AS workspace_id,
         j.operation, j.execution_state, j.settlement_state,
         j.output_quota_reservation_id, j.output_quota_key,
         j.output_quota_bytes::text AS output_quota_bytes, j.output_quota_state,
@@ -260,42 +272,6 @@ async function queryJobPage(
 }
 
 function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
-  const source = {
-    id: row.id,
-    workspaceId: row.workspace_id,
-    createdBy: row.created_by,
-    objectKey: row.object_key,
-    storageVersion: row.storage_version,
-    sourceJobId: row.source_job_id,
-    multipartState: row.multipart_state,
-    partSize: row.part_size,
-    expectedParts: row.expected_parts,
-    reservationId: row.reservation_id,
-    context: row.context,
-    declaredBytes: row.declared_bytes,
-    byteSize: row.byte_size,
-    mime: row.mime,
-    checksumSha256: row.checksum_sha256,
-    width: row.width,
-    height: row.height,
-    durationMs: row.duration_ms,
-    status: row.status,
-    uploadState: row.upload_state,
-    quotaState: row.quota_state,
-    recoveryFence: row.recovery_fence,
-    recoveryLeaseUntil: row.recovery_lease_until,
-    expiresAt: row.expires_at,
-    version: row.version,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    deleteEffectId: row.delete_effect_id,
-    deleteEffectOutcome: row.delete_effect_outcome,
-    sourceJobOutputState: row.source_job_output_state,
-    sourceJobOutputReservationId: row.source_job_output_reservation_id,
-    sourceJobOutputBytes: row.source_job_output_bytes,
-    sourceJobOutputMediaCount: row.source_job_output_media_count,
-    sourceJobMatchingMediaCount: row.source_job_matching_media_count,
-  };
   const measured =
     row.storage_version !== null &&
     row.byte_size !== null &&
@@ -321,7 +297,7 @@ function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
     return observation({
       sourceKind: "creative_media",
       sourceId: row.id,
-      source,
+      sourceRowJson: row.source_row_json,
       sourceVersion: String(row.version),
       resourceId: row.id,
       classification: "used",
@@ -355,33 +331,6 @@ function mediaObservation(row: MediaRow): PilotOpeningSourceObservation {
 }
 
 function effectObservation(row: EffectRow): PilotOpeningSourceObservation {
-  const source = {
-    id: row.id,
-    workspaceId: row.workspace_id,
-    mediaId: row.media_id,
-    actorId: row.actor_id,
-    effectKind: row.effect_kind,
-    reservationKey: row.reservation_key,
-    objectKey: row.object_key,
-    multipartUploadId: row.multipart_upload_id,
-    objectVersion: row.object_version,
-    providerRequestId: row.provider_request_id,
-    commandBindingSha256: row.command_binding_sha256,
-    outcome: row.outcome,
-    recoveryLeaseUntil: row.recovery_lease_until,
-    recoveryFence: row.recovery_fence,
-    confirmedAt: row.confirmed_at,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    mediaCreatedBy: row.media_created_by,
-    mediaObjectKey: row.media_object_key,
-    mediaStorageVersion: row.media_storage_version,
-    mediaByteSize: row.media_byte_size,
-    mediaDeclaredBytes: row.media_declared_bytes,
-    mediaStatus: row.media_status,
-    mediaUploadState: row.media_upload_state,
-    mediaQuotaState: row.media_quota_state,
-  };
   const bytes = row.media_byte_size;
   const deletionMatches =
     row.effect_kind === "delete" &&
@@ -410,7 +359,7 @@ function effectObservation(row: EffectRow): PilotOpeningSourceObservation {
     return observation({
       sourceKind: "creative_media_effect",
       sourceId: row.id,
-      source,
+      sourceRowJson: row.source_row_json,
       resourceId: row.media_id,
       classification: "released",
       quantity: bytes,
@@ -420,7 +369,7 @@ function effectObservation(row: EffectRow): PilotOpeningSourceObservation {
   return observation({
     sourceKind: "creative_media_effect",
     sourceId: row.id,
-    source,
+    sourceRowJson: row.source_row_json,
     resourceId: row.media_id,
     classification: "unresolved",
     quantity: null,
@@ -430,23 +379,6 @@ function effectObservation(row: EffectRow): PilotOpeningSourceObservation {
 }
 
 function jobObservation(row: JobRow): PilotOpeningSourceObservation {
-  const source = {
-    id: row.id,
-    workspaceId: row.workspace_id,
-    operation: row.operation,
-    executionState: row.execution_state,
-    settlementState: row.settlement_state,
-    outputQuotaReservationId: row.output_quota_reservation_id,
-    outputQuotaKey: row.output_quota_key,
-    outputQuotaBytes: row.output_quota_bytes,
-    outputQuotaState: row.output_quota_state,
-    version: row.version,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    outputMediaCount: row.output_media_count,
-    outputMediaId: row.output_media_id,
-    matchingMediaCount: row.matching_media_count,
-  };
   const outputBytes = row.output_quota_bytes;
   const exactMaterialization =
     row.output_quota_state === "committed" &&
@@ -461,7 +393,7 @@ function jobObservation(row: JobRow): PilotOpeningSourceObservation {
     return observation({
       sourceKind: "creative_job",
       sourceId: row.id,
-      source,
+      sourceRowJson: row.source_row_json,
       sourceVersion: String(row.version),
       resourceId: row.output_media_id,
       classification: "released",
@@ -470,22 +402,13 @@ function jobObservation(row: JobRow): PilotOpeningSourceObservation {
       knownHeldLowerBound: "0",
     });
 
-  const heldState = ["reserved", "commit_pending", "release_pending"].includes(
-    row.output_quota_state,
-  );
-  const knownHeld =
-    heldState &&
-    row.output_quota_reservation_id !== null &&
-    outputBytes !== null &&
-    /^\d+$/.test(outputBytes) &&
-    BigInt(outputBytes) > 0n &&
-    row.output_media_count === "0"
-      ? outputBytes
-      : "0";
+  // A quota hold without a proven media UUID is not additive opening capacity.
+  // The job may be duplicated by an output row that is not yet visible here.
+  const knownHeld = "0";
   return observation({
     sourceKind: "creative_job",
     sourceId: row.id,
-    source,
+    sourceRowJson: row.source_row_json,
     sourceVersion: String(row.version),
     resourceId: row.output_media_count === "1" ? row.output_media_id : null,
     classification: "unresolved",
@@ -509,6 +432,20 @@ export function createPilotStorageSnapshotCollector(
     sourceHash,
 
     async readPageInTransaction(tx, permit, stage, afterSourceId, limit) {
+      assertPilotOpeningScanPermit(tx, permit, {
+        collectorId: COLLECTOR_ID,
+        meter: METER,
+        collectorSourceHash: sourceHash,
+      });
+      if (limit !== PAGE_SIZE)
+        throw new Error("The Creative source page size is invalid.");
+      if (
+        afterSourceId !== null &&
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          afterSourceId,
+        )
+      )
+        throw new Error("The Creative source cursor is invalid.");
       const validStage = stages.find((candidate) => candidate === stage);
       if (!validStage)
         throw new Error(

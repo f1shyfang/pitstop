@@ -3,11 +3,14 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
-import type { PilotOpeningCollectorRegistry } from "@/modules/billing/application/pilot-ports";
+import type {
+  PilotOpeningCollectorRegistry,
+  PilotOpeningScanPermit,
+} from "@/modules/billing/application/pilot-ports";
 import {
   beginPilotEnrollmentInTransaction,
   installPilotPolicyInTransaction,
@@ -22,6 +25,9 @@ const billingAccountId = "60000000-0000-4000-8000-000000000001";
 const archivedMediaId = "30000000-0000-4000-8000-000000000001";
 const outputMediaId = "30000000-0000-4000-8000-000000000002";
 const outputJobId = "40000000-0000-4000-8000-000000000001";
+const heldJobId = "40000000-0000-4000-8000-000000000002";
+const heldQuoteId = "41000000-0000-4000-8000-000000000002";
+const heldReservationId = "42000000-0000-4000-8000-000000000002";
 const effectId = "50000000-0000-4000-8000-000000000001";
 const migrationRoot = fileURLToPath(
   new URL("../../../../../drizzle/", import.meta.url),
@@ -30,6 +36,10 @@ const pilotSchemaPath = fileURLToPath(
   new URL("../../../billing/infrastructure/pilot-schema.sql", import.meta.url),
 );
 const databases: PGlite[] = [];
+
+function fingerprintRow(sourceRowJson: string) {
+  return createHash("sha256").update(sourceRowJson, "utf8").digest("hex");
+}
 
 async function readMigration(name: string) {
   return readFile(`${migrationRoot}/${name}`, "utf8");
@@ -222,6 +232,37 @@ describe("Creative storage opening capacity snapshot", () => {
         outputReservationKey,
       ],
     );
+    await client.query(
+      `INSERT INTO billing_media_quota_reservations(id,workspace_id,actor_id,upload_id,reservation_key,account_id,requested_bytes,state)
+       VALUES($1,$2,$3,$4,$5,$6,50,'reserved')`,
+      [
+        heldReservationId,
+        workspaceId,
+        actorId,
+        heldJobId,
+        `creative:output:${heldJobId}`,
+        billingAccountId,
+      ],
+    );
+    await client.query(
+      `INSERT INTO creative_quotes(id,workspace_id,actor_id,operation,input_snapshot,input_hash,expires_at)
+       VALUES($1,$2,$3,'image','{}'::jsonb,repeat('f',64),now()+interval '1 day')`,
+      [heldQuoteId, workspaceId, actorId],
+    );
+    await client.query(
+      `INSERT INTO creative_jobs(id,workspace_id,actor_id,quote_id,operation,input_snapshot,input_hash,idempotency_key,request_hash,
+         provider_client_ref,execution_state,settlement_state,output_quota_reservation_id,output_quota_key,output_quota_bytes,output_quota_state,result_manifest)
+       VALUES($1,$2,$3,$4,'image','{"prompt":"private-job-prompt"}'::jsonb,repeat('1',64),'storage-held-idem','storage-held-request','creative:storage-held',
+         'queued','pending',$5,$6,50,'commit_pending','{"private":"private-manifest-marker"}'::jsonb)`,
+      [
+        heldJobId,
+        workspaceId,
+        actorId,
+        heldQuoteId,
+        heldReservationId,
+        `creative:output:${heldJobId}`,
+      ],
+    );
     const outputObjectKey = `creative/private/${workspaceId}/objects/${outputMediaId}`;
     await client.query(
       `INSERT INTO creative_media(id,workspace_id,created_by,object_key,storage_version,source_job_id,reservation_id,context,declared_bytes,byte_size,mime,checksum_sha256,status,upload_state,quota_state,expires_at)
@@ -274,11 +315,16 @@ describe("Creative storage opening capacity snapshot", () => {
       resource_id: string | null;
       known_used_lower_bound: string;
       known_held_lower_bound: string;
+      source_fingerprint: string;
     }>(
-      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text,resource_id,known_used_lower_bound::text,known_held_lower_bound::text FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='storage.bytes' ORDER BY entry_ordinal",
+      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text,resource_id,known_used_lower_bound::text,known_held_lower_bound::text,source_fingerprint FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='storage.bytes' ORDER BY entry_ordinal",
       [workspaceId],
     );
-    expect(entries.rows).toEqual([
+    expect(
+      entries.rows.map(
+        ({ source_fingerprint: _fingerprint, ...entry }) => entry,
+      ),
+    ).toEqual([
       {
         entry_ordinal: 0,
         source_kind: "creative_media",
@@ -319,7 +365,28 @@ describe("Creative storage opening capacity snapshot", () => {
         known_used_lower_bound: "0",
         known_held_lower_bound: "0",
       },
+      {
+        entry_ordinal: 4,
+        source_kind: "creative_job",
+        source_id: heldJobId,
+        classification: "unresolved",
+        quantity: null,
+        resource_id: null,
+        known_used_lower_bound: "0",
+        known_held_lower_bound: "0",
+      },
     ]);
+    const heldJobRow = await client.query<{ source_row_json: string }>(
+      "SELECT to_jsonb(j)::text AS source_row_json FROM creative_jobs j WHERE j.id=$1",
+      [heldJobId],
+    );
+    expect(entries.rows[4].source_fingerprint).toBe(
+      fingerprintRow(heldJobRow.rows[0].source_row_json),
+    );
+    expect(JSON.stringify(entries.rows[4])).not.toContain("private-job-prompt");
+    expect(JSON.stringify(entries.rows[4])).not.toContain(
+      "private-manifest-marker",
+    );
     expect(
       (
         await client.query(
@@ -332,5 +399,64 @@ describe("Creative storage opening capacity snapshot", () => {
       "SELECT (SELECT count(*) FROM creative_media)::text AS media,(SELECT count(*) FROM creative_media_effects)::text AS effects,(SELECT count(*) FROM creative_jobs)::text AS jobs,(SELECT count(*) FROM billing_media_quota_reservations)::text AS reservations",
     );
     expect(sourceRowsAfter.rows).toEqual(sourceRowsBefore.rows);
+  });
+
+  it("rejects forged permits before touching the supplied transaction", async () => {
+    const execute = vi.fn();
+    const fakeTx = { execute } as unknown as AppTx;
+    const adapter = createPilotStorageSnapshotCollector("a".repeat(64));
+    const forgedPermit = {
+      protocol: "mvp-opening-v1",
+      scanRunId: randomUUID(),
+      workspaceId,
+      grantId: randomUUID(),
+      headerId: randomUUID(),
+      headerSequence: "1",
+      cutoverAt: new Date().toISOString(),
+      policyHash: "b".repeat(64),
+      collectorId: "creative.storage.v1",
+      collectorSourceHash: "a".repeat(64),
+      meter: "storage.bytes",
+      pageSize: 200,
+      maximumEntries: 10_000,
+    } as unknown as PilotOpeningScanPermit;
+
+    await expect(
+      adapter.readPageInTransaction(
+        fakeTx,
+        forgedPermit,
+        "creative_media",
+        null,
+        200,
+      ),
+    ).rejects.toThrow();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the live source query returns a malformed result", async () => {
+    const { client, orm } = await database();
+    await seedOwner(client);
+    await orm.transaction((tx) =>
+      installPilotPolicyInTransaction(tx as unknown as AppTx),
+    );
+    const adapter = await collector();
+    const readPage = adapter.readPageInTransaction.bind(adapter);
+    adapter.readPageInTransaction = async (tx, permit, stage, after, limit) => {
+      const execute = tx.execute.bind(tx);
+      Object.defineProperty(tx, "execute", {
+        configurable: true,
+        value: async () => ({ rows: undefined }),
+      });
+      try {
+        return await readPage(tx, permit, stage, after, limit);
+      } finally {
+        Object.defineProperty(tx, "execute", {
+          configurable: true,
+          value: execute,
+        });
+      }
+    };
+
+    await expect(capture(orm, adapter)).rejects.toThrow("malformed rows");
   });
 });

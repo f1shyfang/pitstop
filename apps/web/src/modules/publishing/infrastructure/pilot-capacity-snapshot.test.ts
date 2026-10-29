@@ -3,11 +3,14 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
-import type { PilotOpeningCollectorRegistry } from "@/modules/billing/application/pilot-ports";
+import type {
+  PilotOpeningCollectorRegistry,
+  PilotOpeningScanPermit,
+} from "@/modules/billing/application/pilot-ports";
 import {
   beginPilotEnrollmentInTransaction,
   installPilotPolicyInTransaction,
@@ -30,6 +33,10 @@ const pilotSchemaPath = fileURLToPath(
   new URL("../../billing/infrastructure/pilot-schema.sql", import.meta.url),
 );
 const databases: PGlite[] = [];
+
+function fingerprintRow(sourceRowJson: string) {
+  return createHash("sha256").update(sourceRowJson, "utf8").digest("hex");
+}
 
 async function readMigration(name: string) {
   return readFile(`${migrationRoot}/${name}`, "utf8");
@@ -167,6 +174,13 @@ describe("Publishing opening capacity snapshot", () => {
       "INSERT INTO publishing_connections_oauth(id,workspace_id,actor_user_id,provider,state_hash,status,reservation_key,expires_at) VALUES($1,$2,$3,'youtube',$4,'exchange_unknown',$5,now()-interval '1 day')",
       [pendingFlowId, workspaceId, actorId, randomUUID(), pendingConnectionId],
     );
+    await client.query(
+      "UPDATE publishing_connections_oauth SET candidate_metadata=$2::jsonb WHERE id=$1",
+      [
+        pendingFlowId,
+        JSON.stringify({ privateMarker: "candidate-secret-marker" }),
+      ],
+    );
     const before = await client.query(
       "SELECT count(*)::text AS accounts FROM publishing_accounts",
     );
@@ -192,8 +206,9 @@ describe("Publishing opening capacity snapshot", () => {
       quantity: string | null;
       known_used_lower_bound: string;
       known_held_lower_bound: string;
+      source_fingerprint: string;
     }>(
-      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text,known_used_lower_bound::text,known_held_lower_bound::text FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='publishing.connections' ORDER BY entry_ordinal",
+      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text,known_used_lower_bound::text,known_held_lower_bound::text,source_fingerprint FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='publishing.connections' ORDER BY entry_ordinal",
       [workspaceId],
     );
     expect(persisted.rows).toHaveLength(203);
@@ -216,6 +231,17 @@ describe("Publishing opening capacity snapshot", () => {
       known_used_lower_bound: "0",
       known_held_lower_bound: "1",
     });
+    const pendingFlowRow = await client.query<{ source_row_json: string }>(
+      "SELECT to_jsonb(f)::text AS source_row_json FROM publishing_connections_oauth f WHERE f.id=$1",
+      [pendingFlowId],
+    );
+    expect(persisted.rows[202].source_fingerprint).toBe(
+      fingerprintRow(pendingFlowRow.rows[0].source_row_json),
+    );
+    const persistedEntryJson = JSON.stringify(persisted.rows[202]);
+    expect(persistedEntryJson).not.toContain("state_hash");
+    expect(persistedEntryJson).not.toContain("candidate_metadata");
+    expect(persistedEntryJson).not.toContain("candidate-secret-marker");
     expect(
       (
         await client.query(
@@ -254,5 +280,64 @@ describe("Publishing opening capacity snapshot", () => {
     expect(entry.rows).toEqual([
       { classification: "unresolved", quantity: null },
     ]);
+  });
+
+  it("rejects forged permits before touching the supplied transaction", async () => {
+    const execute = vi.fn();
+    const fakeTx = { execute } as unknown as AppTx;
+    const adapter = createPublishingCapacitySnapshotCollector("a".repeat(64));
+    const forgedPermit = {
+      protocol: "mvp-opening-v1",
+      scanRunId: randomUUID(),
+      workspaceId,
+      grantId: randomUUID(),
+      headerId: randomUUID(),
+      headerSequence: "1",
+      cutoverAt: new Date().toISOString(),
+      policyHash: "b".repeat(64),
+      collectorId: "publishing.connections.v1",
+      collectorSourceHash: "a".repeat(64),
+      meter: "publishing.connections",
+      pageSize: 200,
+      maximumEntries: 10_000,
+    } as unknown as PilotOpeningScanPermit;
+
+    await expect(
+      adapter.readPageInTransaction(
+        fakeTx,
+        forgedPermit,
+        "publishing_account",
+        null,
+        200,
+      ),
+    ).rejects.toThrow();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the live source query returns a malformed result", async () => {
+    const { client, orm } = await database();
+    await seedOwner(client);
+    await orm.transaction((tx) =>
+      installPilotPolicyInTransaction(tx as unknown as AppTx),
+    );
+    const adapter = await collector();
+    const readPage = adapter.readPageInTransaction.bind(adapter);
+    adapter.readPageInTransaction = async (tx, permit, stage, after, limit) => {
+      const execute = tx.execute.bind(tx);
+      Object.defineProperty(tx, "execute", {
+        configurable: true,
+        value: async () => ({ rows: undefined }),
+      });
+      try {
+        return await readPage(tx, permit, stage, after, limit);
+      } finally {
+        Object.defineProperty(tx, "execute", {
+          configurable: true,
+          value: execute,
+        });
+      }
+    };
+
+    await expect(capture(orm, adapter)).rejects.toThrow("malformed rows");
   });
 });
