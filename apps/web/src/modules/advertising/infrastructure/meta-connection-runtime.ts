@@ -16,7 +16,20 @@ const FALLBACK_CURSOR_SECRET = randomBytes(32).toString("hex");
 
 function configuration() {
   const keyring = createConfiguredMetaCredentialKeyring();
-  const config = metaOAuthConfigFromEnvironment(process.env, Boolean(keyring));
+  const config = metaOAuthConfigFromEnvironment(
+    {
+      META_ADS_APP_ID: process.env.META_ADS_APP_ID,
+      META_ADS_APP_SECRET: process.env.META_ADS_APP_SECRET,
+      META_ADS_API_VERSION: process.env.META_ADS_API_VERSION,
+      META_ADS_OAUTH_REDIRECT_URI: process.env.META_ADS_OAUTH_REDIRECT_URI,
+      META_ADS_OAUTH_REDIRECT_KEY: process.env.META_ADS_OAUTH_REDIRECT_KEY,
+      META_ADS_OAUTH_SESSION_BINDING_SECRET:
+        process.env.META_ADS_OAUTH_SESSION_BINDING_SECRET,
+      META_ADS_CONFIDENTIAL_FLOW_APPROVED:
+        process.env.META_ADS_CONFIDENTIAL_FLOW_APPROVED,
+    },
+    Boolean(keyring),
+  );
   const sessionSecret = config.sessionBindingSecret;
   return { config, keyring, cursorSecret: sessionSecret };
 }
