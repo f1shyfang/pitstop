@@ -74,6 +74,34 @@ export const CANONICAL_SQL = Object.freeze([
     "643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de",
   ],
 ] as const);
+const LEGACY_FINANCIAL_TABLES = Object.freeze([
+  "billing_accounts",
+  "billing_adjustments",
+  "billing_allocations",
+  "billing_catalog_versions",
+  "billing_checkout_intents",
+  "billing_credit_lots",
+  "billing_feedback",
+  "billing_ledger",
+  "billing_media_quota_deletions",
+  "billing_media_quota_reservations",
+  "billing_occupancy",
+  "billing_operations",
+  "billing_provider_inbox",
+  "billing_provider_outbox",
+  "billing_provider_reconciliation_leases",
+  "billing_purchase_effects",
+  "billing_purchase_payments",
+  "billing_quotes",
+  "billing_referral_attributions",
+  "billing_referral_codes",
+  "billing_referral_commissions",
+  "billing_resource_allocations",
+  "billing_subscription_grant_schedules",
+  "billing_subscriptions",
+  "billing_usage_buckets",
+  "billing_workspace_links",
+] as const);
 
 export const INHERITED_METADATA = Object.freeze([
   [
@@ -587,6 +615,36 @@ const RATIFIED_SHAPE_V2: unknown = {
         rollbackRequired: true,
       },
     ],
+    tableDispositions: {
+      version: 1,
+      tableUniverseSha256: "<accepted complete table universe64hex>",
+      profileSha256: "<canonical complete disposition profile64hex>",
+      tables: [
+        {
+          schema: "<exact accepted schema>",
+          name: "<exact accepted table>",
+          mode: "<exact|preserve-predecessor|review-mutations>",
+          operations: [
+            {
+              role: "<application|fixture-setup>",
+              operationId: "<Root-approved source operation>",
+              sourcePath: "<pinned application entrypoint>",
+              export: "<exact source export>",
+              fixtureIdsReceiptSha256: "<exact fixture identity receipt64hex>",
+              verbs: ["<insert|update|delete>"],
+            },
+          ],
+        },
+      ],
+    },
+    savepointRoster: [
+      {
+        operationId: "<Root-approved source operation>",
+        sourcePath: "<pinned actual native entrypoint>",
+        export: "<exact source export>",
+        ordinals: ["<source-derived nonnegative driver ordinal>"],
+      },
+    ],
     applicationEntrypoints: [
       {
         sourcePath: "<pinned actual native runtime/route path>",
@@ -663,7 +721,7 @@ export type FixtureTarget = {
 export type FixtureGrant = {
   version: 2;
   purpose: Purpose;
-  authority: Record<string, unknown>;
+  authority: NativeGrantAuthority;
   planSha256: string;
   planCommit: string;
   sourceCommit: string;
@@ -677,6 +735,50 @@ export type FixtureGrant = {
 };
 
 export type NativePurpose = "mvp-pilot-native-b1" | "mvp-pilot-native-b2";
+export type NativeTableOperation = Readonly<{
+  role: "application" | "fixture-setup";
+  operationId: string;
+  sourcePath: string;
+  export: string;
+  fixtureIdsReceiptSha256: string;
+  verbs: readonly ("insert" | "update" | "delete")[];
+}>;
+export type NativeTableDisposition = Readonly<{
+  schema: string;
+  name: string;
+  mode: "exact" | "preserve-predecessor" | "review-mutations";
+  operations: readonly NativeTableOperation[];
+}>;
+export type NativeTableDispositions = Readonly<{
+  version: 1;
+  tableUniverseSha256: string;
+  profileSha256: string;
+  tables: readonly NativeTableDisposition[];
+}>;
+export type NativeSqlCommand = Readonly<{
+  id: string;
+  sqlSha256: string;
+  sourcePath: string;
+  allowedPhases: readonly string[];
+  parameterContractSha256: string;
+}>;
+export type NativeApplicationEntrypoint = Readonly<{
+  sourcePath: string;
+  export: string;
+  allowedOperationIds: readonly string[];
+  fixtureIdsReceiptSha256: string;
+}>;
+export type NativeSqlScope = Readonly<Record<string, unknown>> & {
+  commands: readonly NativeSqlCommand[];
+  tableDispositions: NativeTableDispositions;
+  savepointRoster: readonly NativeSavepointBinding[];
+  applicationEntrypoints: readonly NativeApplicationEntrypoint[];
+};
+export type NativeGrantAuthority = Readonly<Record<string, unknown>> & {
+  purpose: Purpose;
+  runId: string;
+  sqlScope: NativeSqlScope;
+};
 export type DeepReadonly<T> = T extends (...args: never[]) => unknown
   ? T
   : T extends readonly (infer U)[]
@@ -827,6 +929,26 @@ function shapeLeaf(value: unknown, marker: string, path: string): void {
     if (!/^sha256:[a-f0-9]{64}$/.test(value)) throw new AuthorityError(`${path} must be a SHA256 image digest`);
     return;
   }
+  if (field === "sqlScope.tableDispositions.tables[].mode") {
+    if (!(value === "exact" || value === "preserve-predecessor" || value === "review-mutations"))
+      throw new AuthorityError(`${path} has an unsupported table disposition`);
+    return;
+  }
+  if (field === "sqlScope.tableDispositions.tables[].operations[].role") {
+    if (!(value === "application" || value === "fixture-setup"))
+      throw new AuthorityError(`${path} has an unsupported table operation role`);
+    return;
+  }
+  if (field === "sqlScope.tableDispositions.tables[].operations[].verbs[]") {
+    if (!(value === "insert" || value === "update" || value === "delete"))
+      throw new AuthorityError(`${path} has an unsupported table mutation verb`);
+    return;
+  }
+  if (field === "sqlScope.savepointRoster[].ordinals[]") {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+      throw new AuthorityError(`${path} must be a source-derived nonnegative savepoint ordinal`);
+    return;
+  }
   if (field.endsWith("Sha256") || field.endsWith("sha256") || field.endsWith("manifestSha256") || field.endsWith("Digest"))
     validDigest(value, `${path} SHA256`);
   if (["target.observed.databaseOid", "target.observed.systemIdentifier", "host.postgres.systemIdentifier", "host.roleReview.oid"].includes(field) && !/^[1-9][0-9]{0,19}$/.test(value))
@@ -880,8 +1002,11 @@ const arrayCaps: Record<string, number> = {
   "runner.environment.runnerInjected": 4,
   "runner.environment.derived": 4,
   "sqlScope.canonicalFiles": 13,
-  "sqlScope.commands": 64,
+  "sqlScope.commands": 512,
   "sqlScope.semanticProbes": 64,
+  "sqlScope.tableDispositions.tables": 512,
+  "sqlScope.tableDispositions.tables.operations": 512,
+  "sqlScope.tableDispositions.tables.operations.verbs": 3,
   "sqlScope.applicationEntrypoints": 32,
 };
 
@@ -934,7 +1059,9 @@ function validateShape(value: unknown, shape: unknown, path = "$"): void {
       });
       const ordered = key === "sqlScope.canonicalFiles"
         ? (value as Array<Record<string, unknown>>).map((item) => item.ordinal as number)
-        : identities;
+        : key === "sqlScope.savepointRoster.ordinals"
+          ? value as number[]
+          : identities;
       if (
         new Set(identities).size !== identities.length ||
         ordered.some((item, index) => index > 0 && ordered[index - 1] >= item)
@@ -995,6 +1122,11 @@ function sortedIdentityKey(path: string): string[] | undefined {
   if (path === "sqlScope.canonicalFiles") return ["ordinal"];
   if (path === "sqlScope.commands") return ["id"];
   if (path === "sqlScope.semanticProbes") return ["id"];
+  if (path === "sqlScope.tableDispositions.tables") return ["schema", "name"];
+  if (path === "sqlScope.tableDispositions.tables.operations") return ["role", "operationId", "sourcePath", "export", "fixtureIdsReceiptSha256"];
+  if (path === "sqlScope.tableDispositions.tables.operations.verbs") return [];
+  if (path === "sqlScope.savepointRoster") return ["operationId", "sourcePath", "export"];
+  if (path === "sqlScope.savepointRoster.ordinals") return [];
   if (path === "sqlScope.applicationEntrypoints") return ["sourcePath"];
   if (
     path.endsWith(".control") ||
@@ -1029,6 +1161,7 @@ export function syntheticAuthorityShapeForTest(purpose: Purpose): Record<string,
     if (normalized === "runId") return "pilot-synthetic-shape-20261029";
     if (path === "runner.environment.inheritedNames[2]") return "PGPASSWORD";
     if (normalized.endsWith(".bytes")) return 0;
+    if (normalized === "sqlScope.savepointRoster[].ordinals[]") return Number(path.match(/\.ordinals\[(\d+)\]$/)?.[1] ?? 0);
     if (normalized === "sqlScope.canonicalFiles[].ordinal") return Number(path.match(/\[(\d+)\]\.ordinal$/)?.[1] ?? 0);
     if (["target.observed.serverVersionNum", "target.observed.serverPort", "runner.connections.poolMax", "runner.connections.observerMax", "runner.connections.totalSessionMax", "budgets.workMs", "budgets.connectMs", "budgets.lockMs", "budgets.statementMs", "budgets.captureMs", "budgets.artifactMs", "budgets.assertionMs", "budgets.contentionMs", "budgets.progressMs", "budgets.cleanupMs", "runner.worker.poolId", "runner.worker.workerId"].includes(normalized)) return normalized === "budgets.assertionMs" || normalized === "budgets.contentionMs" ? null : 1;
     if (["runner.worker.entrypoint", "runner.worker.profileReceiptSha256", "runner.environment.derived[].value"].includes(normalized)) return null;
@@ -1173,6 +1306,288 @@ function requiredSchemaPins(files: Array<Record<string, unknown>>) {
   return paths.sort().map((path) => byPath.get(path));
 }
 
+export type NativeSavepointBinding = Readonly<{
+  operationId: string;
+  sourcePath: string;
+  export: string;
+  ordinals: readonly number[];
+}>;
+
+function validateTableDispositionProfile(
+  sqlScope: Record<string, unknown>,
+): NativeTableDispositions {
+  const profile = recordAt(sqlScope, "tableDispositions", "table disposition profile");
+  exactKeys(profile, ["version", "tableUniverseSha256", "profileSha256", "tables"], "table disposition profile");
+  if (profile.version !== 1 || !Array.isArray(profile.tables))
+    throw new AuthorityError("table disposition profile version/tables are invalid");
+  validDigest(profile.tableUniverseSha256, "table disposition universe digest");
+  validDigest(profile.profileSha256, "table disposition profile digest");
+  if (digestWithout(profile, "profileSha256") !== profile.profileSha256)
+    throw new AuthorityError("canonical table disposition profile digest differs");
+  const tables = profile.tables as Array<Record<string, unknown>>;
+  const entrypoints = sqlScope.applicationEntrypoints as Array<Record<string, unknown>>;
+  for (const [tableIndex, rawTable] of tables.entries()) {
+    const table = asRecord(rawTable, `table disposition ${tableIndex}`);
+    exactKeys(table, ["schema", "name", "mode", "operations"], `table disposition ${tableIndex}`);
+    for (const key of ["schema", "name"])
+      if (typeof table[key] !== "string" || !String(table[key]).length || String(table[key]).includes("\u0000"))
+        throw new AuthorityError(`table disposition ${tableIndex}.${key} is invalid`);
+    if (!(table.mode === "exact" || table.mode === "preserve-predecessor" || table.mode === "review-mutations") || !Array.isArray(table.operations))
+      throw new AuthorityError(`table disposition ${tableIndex} mode/operations are invalid`);
+    const operations = table.operations as Array<Record<string, unknown>>;
+    if (table.mode === "exact" && operations.length !== 0)
+      throw new AuthorityError(`exact table ${String(table.schema)}.${String(table.name)} cannot authorize mutations`);
+    if (table.mode === "review-mutations" && operations.length === 0)
+      throw new AuthorityError(`review-mutations table ${String(table.schema)}.${String(table.name)} needs explicit source bindings`);
+    for (const [operationIndex, rawOperation] of operations.entries()) {
+      const operation = asRecord(rawOperation, `table operation ${tableIndex}.${operationIndex}`);
+      exactKeys(operation, ["role", "operationId", "sourcePath", "export", "fixtureIdsReceiptSha256", "verbs"], `table operation ${tableIndex}.${operationIndex}`);
+      if (operation.role !== "application")
+        throw new AuthorityError("fixture-setup dispositions remain unavailable until a separately reviewed enforcement path exists");
+      for (const key of ["operationId", "sourcePath", "export"])
+        if (typeof operation[key] !== "string" || !String(operation[key]).length)
+          throw new AuthorityError(`table operation ${key} is empty`);
+      normalizePinPath(operation.sourcePath);
+      validDigest(operation.fixtureIdsReceiptSha256, "table operation fixture receipt hash");
+      const entrypoint = entrypoints.find((candidate) =>
+        normalizePinPath(candidate.sourcePath) === normalizePinPath(operation.sourcePath) &&
+        candidate.export === operation.export &&
+        candidate.fixtureIdsReceiptSha256 === operation.fixtureIdsReceiptSha256 &&
+        Array.isArray(candidate.allowedOperationIds) && candidate.allowedOperationIds.includes(operation.operationId));
+      if (!entrypoint)
+        throw new AuthorityError("table operation does not match an exact Root-approved application entrypoint/fixture identity tuple");
+      if (!Array.isArray(operation.verbs) || !operation.verbs.length ||
+        (operation.verbs as unknown[]).some((verb) => !(verb === "insert" || verb === "update" || verb === "delete")))
+        throw new AuthorityError("table operation verbs are empty or unsupported");
+      if (table.mode === "preserve-predecessor" && (operation.verbs as string[]).some((verb) => verb !== "insert"))
+        throw new AuthorityError("preserve-predecessor permits only explicit insert bindings");
+    }
+  }
+  return profile as unknown as NativeTableDispositions;
+}
+
+function validateSavepointRoster(sqlScope: Record<string, unknown>): NativeSavepointBinding[] {
+  const rawRoster = sqlScope.savepointRoster;
+  if (!Array.isArray(rawRoster)) throw new AuthorityError("savepoint roster is not an array");
+  const entries = rawRoster as Array<Record<string, unknown>>;
+  const sqlEntrypoints = sqlScope.applicationEntrypoints as Array<Record<string, unknown>>;
+  for (const [index, raw] of entries.entries()) {
+    const item = asRecord(raw, `savepoint roster ${index}`);
+    exactKeys(item, ["operationId", "sourcePath", "export", "ordinals"], `savepoint roster ${index}`);
+    for (const key of ["operationId", "sourcePath", "export"])
+      if (typeof item[key] !== "string" || !String(item[key]).length)
+        throw new AuthorityError(`savepoint roster ${key} is empty`);
+    normalizePinPath(item.sourcePath);
+    const entrypoint = sqlEntrypoints.find((entry) =>
+      normalizePinPath(entry.sourcePath) === normalizePinPath(item.sourcePath) &&
+      entry.export === item.export &&
+      Array.isArray(entry.allowedOperationIds) && entry.allowedOperationIds.includes(item.operationId));
+    if (!entrypoint) throw new AuthorityError("savepoint roster is not bound to an exact application entrypoint operation");
+    if (!Array.isArray(item.ordinals) || item.ordinals.length === 0 ||
+      (item.ordinals as unknown[]).some((ordinal) => typeof ordinal !== "number" || !Number.isSafeInteger(ordinal) || ordinal < 0))
+      throw new AuthorityError("savepoint roster ordinals are empty or invalid");
+  }
+  return entries as unknown as NativeSavepointBinding[];
+}
+
+function quoteSqlIdentifier(value: string): string {
+  if (!value || value.includes("\u0000")) throw new AuthorityError("SQL identifier is invalid");
+  return `"${value.replaceAll('"', '""')}"`;
+}
+
+export type NativeTableImageParameterContract = Readonly<{
+  version: 1;
+  kind: "table-image";
+  schema: string;
+  name: string;
+  parameters: readonly [];
+  rowEncoding: "postgres-jsonb-text";
+  order: "C-UTF8-bytewise";
+}>;
+export type NativeTableImageCommandDescriptor = Readonly<{
+  id: string;
+  sql: string;
+  sqlSha256: string;
+  parameterContract: NativeTableImageParameterContract;
+  parameterContractSha256: string;
+}>;
+
+export function nativeTableImageSql(schema: string, name: string): string {
+  return `SELECT to_jsonb(t)::text AS row FROM ${quoteSqlIdentifier(schema)}.${quoteSqlIdentifier(name)} AS t ORDER BY to_jsonb(t)::text COLLATE "C"`;
+}
+
+export function nativeTableImageCommandDescriptor(schema: string, name: string): NativeTableImageCommandDescriptor {
+  const sql = nativeTableImageSql(schema, name);
+  const parameterContract: NativeTableImageParameterContract = Object.freeze({
+    version: 1,
+    kind: "table-image",
+    schema,
+    name,
+    parameters: [] as const,
+    rowEncoding: "postgres-jsonb-text",
+    order: "C-UTF8-bytewise",
+  });
+  return Object.freeze({
+    id: `data-image:${schema}.${name}`,
+    sql,
+    sqlSha256: sha256(sql),
+    parameterContract,
+    parameterContractSha256: sha256(stableJson(parameterContract)),
+  });
+}
+
+function savepointDependencyPins(authority: Record<string, unknown>): { identifier: Record<string, unknown>; drizzleSession: Record<string, unknown> } {
+  const source = recordAt(authority, "source", "source");
+  const dependencies = recordAt(source, "dependencyClosure", "dependency closure");
+  const members = dependencies.members as Array<Record<string, unknown>>;
+  const identifierMatches = members.filter((pin) => String(pin.realPath).replaceAll("\\", "/").endsWith("/postgres/src/types.js"));
+  const drizzleMatches = members.filter((pin) => String(pin.realPath).replaceAll("\\", "/").endsWith("/drizzle-orm/postgres-js/session.js"));
+  const packageManifests = dependencies.packageManifests as Array<Record<string, unknown>>;
+  if (identifierMatches.length !== 1 || drizzleMatches.length !== 1 ||
+    packageManifests.find((entry) => entry.name === "postgres")?.version !== "3.4.9" ||
+    packageManifests.find((entry) => entry.name === "drizzle-orm")?.version !== "0.44.7")
+    throw new AuthorityError("savepoint control requires exact postgres 3.4.9 and Drizzle 0.44.7 driver source pins");
+  return { identifier: identifierMatches[0], drizzleSession: drizzleMatches[0] };
+}
+
+export type NativeSavepointParameterContract = Readonly<{
+  version: 1;
+  kind: "postgres-js-original-savepoint-query";
+  ordinal: number;
+  driver: Readonly<Record<string, unknown>>;
+  drizzle: Readonly<Record<string, unknown>>;
+  originalQuery: Readonly<Record<string, unknown>>;
+  parent: Readonly<Record<string, unknown>>;
+  child: Readonly<Record<string, unknown>>;
+}>;
+export type NativeSavepointCommandDescriptor = Readonly<{
+  id: string;
+  sql: string;
+  sqlSha256: string;
+  parameterContract: NativeSavepointParameterContract;
+  parameterContractSha256: string;
+}>;
+
+export function nativeSavepointCommandDescriptor(
+  authority: Record<string, unknown>,
+  kind: "savepoint" | "rollback-to-savepoint",
+  ordinal: number,
+): NativeSavepointCommandDescriptor {
+  if (!Number.isSafeInteger(ordinal) || ordinal < 0)
+    throw new AuthorityError("savepoint descriptor ordinal is invalid");
+  const { identifier: identifierPin, drizzleSession } = savepointDependencyPins(authority);
+  const savepointName = `s${ordinal}`;
+  const isRollback = kind === "rollback-to-savepoint";
+  const strings = isRollback ? ["rollback to ", ""] : ["savepoint ", ""];
+  const renderedSql = `${strings[0]}"${savepointName}"`;
+  const parameterContract: NativeSavepointParameterContract = {
+    version: 1,
+    kind: "postgres-js-original-savepoint-query",
+    ordinal,
+    driver: {
+      package: "postgres",
+      version: "3.4.9",
+      identifierModule: {
+        path: identifierPin.path,
+        realPath: identifierPin.realPath,
+        bytes: identifierPin.bytes,
+        sha256: identifierPin.sha256,
+      },
+      identifierClass: "Identifier",
+    },
+    drizzle: {
+      package: "drizzle-orm",
+      version: "0.44.7",
+      sessionModule: {
+        path: drizzleSession.path,
+        realPath: drizzleSession.realPath,
+        bytes: drizzleSession.bytes,
+        sha256: drizzleSession.sha256,
+      },
+      transactionClass: "PostgresJsTransaction",
+      transactionMethod: "transaction",
+      clientMethod: "savepoint",
+    },
+    originalQuery: {
+      strings,
+      boundParameters: [],
+      identifierArgument: { class: "same-pinned-module-Identifier", value: `"${savepointName}"` },
+      renderedSql,
+    },
+    parent: { identity: "privately-registered-original-outer-transaction", physicalBackend: "same" },
+    child: {
+      identity: "original-driver-child-Sql",
+      registration: "before-application-callback",
+      transition: isRollback ? "open-child-to-rollback-to-acknowledged" : "open-parent-to-open-child",
+    },
+  };
+  return Object.freeze({
+    id: `transaction-${isRollback ? "rollback-to-savepoint" : "savepoint"}:${ordinal}`,
+    sql: renderedSql,
+    sqlSha256: sha256(renderedSql),
+    parameterContract: deepFreeze(parameterContract) as NativeSavepointParameterContract,
+    parameterContractSha256: sha256(stableJson(parameterContract)),
+  });
+}
+
+function validateNativeSqlCommandContracts(
+  authority: Record<string, unknown>,
+  dispositions: NativeTableDispositions,
+  roster: NativeSavepointBinding[],
+  commands: Array<Record<string, unknown>>,
+): void {
+  const guardPath = "apps/web/scripts/recovery/mvp-pilot-test-native-guard.ts";
+  const expectedTableIds = new Set<string>();
+  for (const table of dispositions.tables) {
+    const id = `data-image:${table.schema}.${table.name}`;
+    expectedTableIds.add(id);
+    const descriptor = nativeTableImageCommandDescriptor(table.schema, table.name);
+    const command = commands.find((entry) => entry.id === id);
+    if (!command || normalizePinPath(command.sourcePath) !== guardPath || command.sqlSha256 !== descriptor.sqlSha256 ||
+      command.parameterContractSha256 !== descriptor.parameterContractSha256)
+      throw new AuthorityError(`native per-table data-image command is absent or not exactly bound: ${id}`);
+  }
+  const dataImageCommands = commands.filter((entry) => String(entry.id).startsWith("data-image:"));
+  if (dataImageCommands.length !== expectedTableIds.size || dataImageCommands.some((entry) => !expectedTableIds.has(String(entry.id))))
+    throw new AuthorityError("native data-image command set differs from the complete table disposition universe");
+
+  const expectedOrdinals = new Set(roster.flatMap((item) => [...item.ordinals]));
+  const actualSavepoints = new Map<number, Record<string, unknown>>();
+  const actualRollbacks = new Map<number, Record<string, unknown>>();
+  for (const command of commands) {
+    const id = String(command.id);
+    if (id.startsWith("transaction-") && !/^(?:transaction-(?:begin|commit|rollback|backend-identity)|transaction-(?:savepoint|rollback-to-savepoint):(0|[1-9][0-9]*))$/.test(id))
+      throw new AuthorityError(`native transaction command ID is outside the closed driver-control families: ${id}`);
+    if (["transaction-begin", "transaction-commit", "transaction-rollback", "transaction-backend-identity", "reserved-backend-identity"].includes(id) &&
+      normalizePinPath(command.sourcePath) !== guardPath)
+      throw new AuthorityError(`native driver control must be owned by the fixed guard source: ${id}`);
+    if (id === "transaction-begin" && command.sqlSha256 !== sha256("begin "))
+      throw new AuthorityError("postgres-js outer begin command must retain its exact trailing ASCII space");
+    if (id === "transaction-commit" && command.sqlSha256 !== sha256("commit"))
+      throw new AuthorityError("postgres-js outer commit command differs from the exact original bytes");
+    if (id === "transaction-rollback" && command.sqlSha256 !== sha256("rollback"))
+      throw new AuthorityError("postgres-js outer rollback command differs from the exact original bytes");
+    if (!id.includes("savepoint")) continue;
+    const match = id.match(/^transaction-(savepoint|rollback-to-savepoint):(0|[1-9][0-9]*)$/);
+    if (!match) throw new AuthorityError(`savepoint command ID is not exact: ${id}`);
+    const ordinal = Number(match[2]);
+    if (!Number.isSafeInteger(ordinal) || !expectedOrdinals.has(ordinal) || normalizePinPath(command.sourcePath) !== guardPath)
+      throw new AuthorityError(`savepoint command has no source-derived roster binding: ${id}`);
+    const kind = match[1] === "savepoint" ? "savepoint" : "rollback-to-savepoint";
+    const descriptor = nativeSavepointCommandDescriptor(authority, kind, ordinal);
+    if (command.sqlSha256 !== descriptor.sqlSha256 || command.parameterContractSha256 !== descriptor.parameterContractSha256)
+      throw new AuthorityError(`savepoint command hash/parameter contract differs from its original driver Query: ${id}`);
+    const target = kind === "savepoint" ? actualSavepoints : actualRollbacks;
+    if (target.has(ordinal)) throw new AuthorityError(`savepoint command ordinal is duplicated: ${id}`);
+    target.set(ordinal, command);
+  }
+  for (const ordinal of expectedOrdinals)
+    if (!actualSavepoints.has(ordinal) || !actualRollbacks.has(ordinal))
+      throw new AuthorityError(`savepoint roster ordinal lacks paired original commands: ${ordinal}`);
+  if (actualSavepoints.size !== expectedOrdinals.size || actualRollbacks.size !== expectedOrdinals.size)
+    throw new AuthorityError("savepoint commands include an undeclared ordinal");
+}
+
 function validatePurposeContract(grant: Record<string, unknown>) {
   const purpose = grant.purpose as Purpose;
   const source = recordAt(grant, "source", "grant source");
@@ -1187,6 +1602,8 @@ function validatePurposeContract(grant: Record<string, unknown>) {
   );
   const budgets = recordAt(grant, "budgets", "grant budgets");
   const sqlScope = recordAt(grant, "sqlScope", "grant SQL scope");
+  const dispositions = validateTableDispositionProfile(sqlScope);
+  const savepointRoster = validateSavepointRoster(sqlScope);
   const client = recordAt(target, "client", "target client");
   const observed = recordAt(target, "observed", "target observed identity");
   const pg = recordAt(host, "postgres", "host postgres");
@@ -1307,14 +1724,14 @@ function validatePurposeContract(grant: Record<string, unknown>) {
       "launcher must use the absolute pinned Node tool entry",
     );
   const runId = stringAt(grant, "runId");
-  const phase =
+  const expectedRunnerPhase =
     purpose === "mvp-pilot-test-bootstrap"
       ? "bootstrap"
       : purpose === "mvp-pilot-native-b1"
         ? "native-b1"
         : "native-b2";
   if (
-    runner.phase !== phase ||
+    runner.phase !== expectedRunnerPhase ||
     runner.cwd === "" ||
     !String(runner.cwd).endsWith("/apps/web")
   )
@@ -1448,6 +1865,8 @@ function validatePurposeContract(grant: Record<string, unknown>) {
       throw new AuthorityError(
         "bootstrap extension predecessor/successor profile must be plpgsql then pgcrypto plus plpgsql",
       );
+    if (dispositions.tables.length || savepointRoster.length)
+      throw new AuthorityError("bootstrap authority cannot carry native table or savepoint mutation permissions");
   } else {
     const requiredFile =
       purpose === "mvp-pilot-native-b1"
@@ -1489,15 +1908,16 @@ function validatePurposeContract(grant: Record<string, unknown>) {
         "native phase cannot alter the Root-ratified extension identities or versions",
       );
   }
-  const phase = purpose === "mvp-pilot-test-bootstrap"
+  const commandPhase = purpose === "mvp-pilot-test-bootstrap"
     ? "bootstrap"
     : purpose === "mvp-pilot-native-b1" ? "native-b1" : "native-b2";
   const commands = sqlScope.commands as Array<Record<string, unknown>>;
   if (!commands.length || commands.some((command) => {
     const phases = command.allowedPhases as unknown[];
-    return phases.length !== 1 || phases[0] !== phase;
+    return phases.length !== 1 || phases[0] !== commandPhase;
   }))
     throw new AuthorityError("command permissions must be nonempty and closed to this single authority purpose");
+  validateNativeSqlCommandContracts(grant, dispositions, savepointRoster, commands);
   const budgetsExpected =
     purpose === "mvp-pilot-test-bootstrap"
       ? {
@@ -1689,7 +2109,7 @@ export function parseGrant(input: unknown, now = Date.now()): FixtureGrant {
   };
   return {
     version: 2,
-    authority,
+    authority: authority as unknown as NativeGrantAuthority,
     purpose: authority.purpose as Purpose,
     planSha256: String(recordAt(authority, "plan", "plan").sha256),
     planCommit: String(recordAt(authority, "plan", "plan").commit),
@@ -1913,6 +2333,7 @@ export async function verifySourceFiles(
     normalizePinPath(pin.path);
     await verifyFilePin(canonicalRoot, pin, true);
   }
+  await verifyLegacyFinancialTableDeclarations(canonicalRoot, sourcePins);
   for (const pin of closureMembers) {
     normalizePinPath(pin.path);
     await verifyFilePin(canonicalRoot, pin, true);
@@ -2014,6 +2435,37 @@ export async function verifySourceFiles(
     stringAt(authority, "issuedAt"),
   );
   return verifyPredecessorFiles(canonicalRoot, authority);
+}
+
+async function verifyLegacyFinancialTableDeclarations(
+  root: string,
+  sourcePins: Array<Record<string, unknown>>,
+): Promise<void> {
+  const relativePath = "apps/web/drizzle/0010_billing.sql";
+  const pin = sourcePins.find((item) => normalizePinPath(item.path) === relativePath);
+  const expectedHash = CANONICAL_SQL.find(([filename]) => filename === "0010_billing.sql")?.[1];
+  if (!pin || pin.sha256 !== expectedHash)
+    throw new AuthorityError("legacy financial table validation lacks its exact canonical SQL pin");
+  const bytes = await readFile(resolve(root, relativePath));
+  if (bytes.byteLength !== pin.bytes || sha256(bytes) !== pin.sha256)
+    throw new AuthorityError("legacy financial SQL bytes changed during declaration validation");
+  const sql = bytes.toString("utf8");
+  const createStarts = [...sql.matchAll(/^\s*CREATE\s+TABLE\b/gim)];
+  const declarations = [...sql.matchAll(/^\s*CREATE\s+TABLE\s+(?:(?:IF\s+NOT\s+EXISTS)\s+)?(?:(?:"([^"]+)"|([a-z_][a-z0-9_$]*))\s*\.\s*)?(?:"([^"]+)"|([a-z_][a-z0-9_$]*))\s*\(/gim)];
+  if (createStarts.length !== declarations.length)
+    throw new AuthorityError("0010_billing.sql contains an unsupported table declaration form");
+  const declared: string[] = [];
+  for (const match of declarations) {
+    const schema = match[1] ?? match[2] ?? "public";
+    const name = match[3] ?? match[4];
+    if (schema !== "public" || !name)
+      throw new AuthorityError("legacy financial table declaration is not an exact public table");
+    declared.push(name);
+  }
+  if (declared.length !== LEGACY_FINANCIAL_TABLES.length ||
+    stableJson(declared.slice().sort()) !== stableJson([...LEGACY_FINANCIAL_TABLES].sort()) ||
+    new Set(declared).size !== declared.length)
+    throw new AuthorityError("0010_billing.sql CREATE TABLE declarations differ from the exact 26-table financial set");
 }
 
 async function verifyFilePin(
@@ -2369,7 +2821,7 @@ function validateBundleTarget(value: unknown, label: string): Record<string, unk
   exactKeys(target, ["databaseOid", "databaseName", "databaseOwner", "currentUser", "sessionUser", "serverAddressRaw", "serverPort", "serverVersionNum", "postmasterStart", "systemIdentifier", "containerId", "imageDigest"], label);
   for (const key of ["databaseOid", "systemIdentifier"])
     if (!/^[1-9][0-9]{0,19}$/.test(String(target[key]))) throw new AuthorityError(`${label}.${key} is not a positive decimal`);
-  if (BigInt(String(target.databaseOid)) > 4_294_967_295n)
+  if (Number(target.databaseOid) > 4_294_967_295)
     throw new AuthorityError(`${label}.databaseOid exceeds PostgreSQL's unsigned OID range`);
   for (const key of ["databaseName", "databaseOwner", "currentUser", "sessionUser", "serverAddressRaw", "postmasterStart", "containerId", "imageDigest"])
     if (typeof target[key] !== "string" || !String(target[key]).length) throw new AuthorityError(`${label}.${key} is empty`);
@@ -2652,16 +3104,16 @@ function validateCompleteDataImages(
     if (!Array.isArray(table.columns) || !Array.isArray(table.rows) || !Number.isSafeInteger(table.rowCount) || Number(table.rowCount) !== table.rows.length)
       throw new AuthorityError(`${label}.tables[${index}] row/column counts are invalid`);
     const rows = table.rows as unknown[];
-    const canonicalRows = rows.map((row) => {
+    const utf8Rows = rows.map((row) => {
       if (typeof row !== "string") throw new AuthorityError(`${label} row image must preserve the original PostgreSQL JSON string`);
       const parsed = canonicalizeJsonText(row);
       const expectedColumns = (table.columns as string[]).slice().sort();
       if (stableJson(parsed.keys.slice().sort()) !== stableJson(expectedColumns))
         throw new AuthorityError(`${label} row object columns differ from its catalog table`);
-      return parsed.canonical;
+      return Buffer.from(row, "utf8");
     });
-    if (canonicalRows.some((row, rowIndex) => rowIndex > 0 && canonicalRows[rowIndex - 1] > row))
-      throw new AuthorityError(`${label} original row strings are not sorted by canonical full-row JSON`);
+    if (utf8Rows.some((row, rowIndex) => rowIndex > 0 && Buffer.compare(utf8Rows[rowIndex - 1], row) > 0))
+      throw new AuthorityError(`${label} original row strings are not sorted in PostgreSQL C UTF-8 byte order`);
     if (table.rowsSha256 !== sha256(stableJson(rows)))
       throw new AuthorityError(`${label}.tables[${index}] row-string digest differs`);
     validDigest(table.rowsSha256, `${label}.tables[${index}] row hash`);
@@ -2929,6 +3381,7 @@ async function validateAcceptanceEvidence(
   const currentImageBytes = indexedArtifact(root, current.completeDataImages, currentIndex.files, "current complete data image");
   const priorImage = validateCompleteDataImages(parseJsonRecord(priorImageBytes, "predecessor complete data image"), "predecessor complete data image", priorRun, previousSource, target, priorCatalog, priorCatalogCapture);
   const currentImage = validateCompleteDataImages(parseJsonRecord(currentImageBytes, "current complete data image"), "current complete data image", currentRun, currentSource, target, currentCatalog, currentCatalogCapture);
+  validateTableDispositionsAgainstImages(authority, scope, priorImage, currentImage);
   const priorPidBytes = indexedArtifact(root, priorPidRef, priorIndex.files, "predecessor idle PID inventory");
   const currentPidBytes = indexedArtifact(root, current.idlePidInventory, currentIndex.files, "current idle PID inventory");
   const priorPid = validateIdlePidFile(parseJsonRecord(priorPidBytes, "predecessor idle PID inventory"), "predecessor idle PID inventory", priorRun, previousSource, target);
@@ -2950,6 +3403,40 @@ async function validateAcceptanceEvidence(
     validateFreshBaseline(currentCatalogCapture, baselineProfile);
   }
   return { currentCatalogCapture };
+}
+
+function validateTableDispositionsAgainstImages(
+  authority: Record<string, unknown>,
+  scope: string,
+  priorImage: Record<string, unknown>,
+  currentImage: Record<string, unknown>,
+): void {
+  const sqlScope = recordAt(authority, "sqlScope", "SQL scope");
+  const profile = validateTableDispositionProfile(sqlScope);
+  if (profile.tableUniverseSha256 !== priorImage.tableUniverseSha256 ||
+    profile.tableUniverseSha256 !== currentImage.tableUniverseSha256)
+    throw new AuthorityError("table disposition universe hash differs from the accepted predecessor/current complete images");
+  const priorTables = priorImage.tables as Array<Record<string, unknown>>;
+  const currentTables = currentImage.tables as Array<Record<string, unknown>>;
+  const tableIdentity = (table: Record<string, unknown>) => `${String(table.schema)}\u0000${String(table.name)}`;
+  const expectedIdentities = currentTables.map(tableIdentity);
+  const priorIdentities = priorTables.map(tableIdentity);
+  if (stableJson(priorIdentities) !== stableJson(expectedIdentities))
+    throw new AuthorityError("accepted predecessor/current complete table universes differ");
+  const declaredIdentities = profile.tables.map((table) => `${table.schema}\u0000${table.name}`);
+  if (stableJson(declaredIdentities) !== stableJson(expectedIdentities))
+    throw new AuthorityError("table disposition profile omits, adds, or reorders accepted tables");
+  if (scope === "fresh-empty") {
+    if (profile.tables.length !== 0)
+      throw new AuthorityError("fresh-empty predecessor cannot authorize future application table dispositions");
+    return;
+  }
+  const byIdentity = new Map(profile.tables.map((table) => [`${table.schema}\u0000${table.name}`, table]));
+  for (const name of LEGACY_FINANCIAL_TABLES) {
+    const table = byIdentity.get(`public\u0000${name}`);
+    if (!table || table.mode !== "exact" || table.operations.length !== 0)
+      throw new AuthorityError(`legacy financial table ${name} must remain exact with no operations`);
+  }
 }
 
 async function validateCompatibilityReview(
@@ -3751,8 +4238,10 @@ export function assertNativeScope(
     assertNativeSemanticProbe(facts.grant as FixtureGrant, id, sql);
     return;
   }
-  if (typeof sql !== "string" || !sql.length || /;\s*\S/.test(sql))
-    throw new AuthorityError("observer/control scope permits only one exact pinned SQL command");
+  if (/^transaction-(?:begin|commit|rollback|backend-identity|savepoint|rollback-to-savepoint)(?:$|:)/.test(id) || id === "reserved-backend-identity")
+    throw new AuthorityError("driver controls and reserved-session identity require assertNativeControl, never observer scope");
+  if (typeof sql !== "string" || !/^\s*SELECT\b/i.test(sql) || /;\s*\S/.test(sql))
+    throw new AuthorityError("observer scope permits only one exact read-only SELECT command");
   const phase = facts.purpose === "mvp-pilot-native-b1" ? "native-b1" : "native-b2";
   const scope = recordAt(facts.grant.authority, "sqlScope", "SQL scope");
   const commands = scope.commands as Array<Record<string, unknown>>;
@@ -3760,7 +4249,66 @@ export function assertNativeScope(
   if (!command || normalizePinPath(command.sourcePath) !== normalized ||
     command.sqlSha256 !== sha256(sql) || !Array.isArray(command.allowedPhases) ||
     !command.allowedPhases.includes(phase))
-    throw new AuthorityError("observer/control SQL is outside the exact Root-approved phase/source/hash scope");
+    throw new AuthorityError("observer SQL is outside the exact Root-approved phase/source/hash scope");
+}
+
+/** Static command-pin check only. The guard must independently prove original client/query ownership. */
+export function assertNativeControl(
+  ctx: VerifiedNativeContext,
+  id: string,
+  sourcePath: string,
+  sql: string,
+): void {
+  const entry = nativeContextEntry(ctx);
+  const { facts } = entry;
+  if (typeof id !== "string" || id.length === 0 || typeof sql !== "string")
+    throw new AuthorityError("native control ID/SQL identity is invalid");
+  if (!(facts.purpose === "mvp-pilot-native-b1" || facts.purpose === "mvp-pilot-native-b2"))
+    throw new AuthorityError("native driver control is unavailable outside B1/B2");
+  const guardPath = "apps/web/scripts/recovery/mvp-pilot-test-native-guard.ts";
+  if (normalizePinPath(sourcePath) !== guardPath)
+    throw new AuthorityError("native driver control source differs from the fixed guard module");
+  const fixedIds = new Set([
+    "transaction-begin",
+    "transaction-commit",
+    "transaction-rollback",
+    "reserved-backend-identity",
+    "transaction-backend-identity",
+  ]);
+  const savepointMatch = id.match(/^transaction-(savepoint|rollback-to-savepoint):(0|[1-9][0-9]*)$/);
+  if (!fixedIds.has(id) && !savepointMatch)
+    throw new AuthorityError("native driver control ID is outside the fixed transaction-control family");
+  const cleanupControl = id === "transaction-rollback" || savepointMatch?.[1] === "rollback-to-savepoint";
+  assertNativeContextLive(ctx, cleanupControl ? "cleanup" : "work", Date.now());
+  if (id === "transaction-begin" && sql !== "begin ")
+    throw new AuthorityError("outer BEGIN must preserve the postgres-js trailing ASCII space");
+  if (id === "transaction-commit" && sql !== "commit")
+    throw new AuthorityError("outer COMMIT bytes differ from the original postgres-js control");
+  if (id === "transaction-rollback" && sql !== "rollback")
+    throw new AuthorityError("outer ROLLBACK bytes differ from the original postgres-js control");
+  if ((id === "reserved-backend-identity" || id === "transaction-backend-identity") &&
+    (!/^\s*SELECT\b/i.test(sql) || /;\s*\S/.test(sql)))
+    throw new AuthorityError("backend identity control must be a single read-only SELECT");
+  if (savepointMatch) {
+    const ordinal = Number(savepointMatch[2]);
+    const kind = savepointMatch[1] === "savepoint" ? "savepoint" : "rollback-to-savepoint";
+    const descriptor = nativeSavepointCommandDescriptor(facts.grant.authority as Record<string, unknown>, kind, ordinal);
+    if (id !== descriptor.id || sql !== descriptor.sql)
+      throw new AuthorityError("savepoint SQL does not preserve the original driver Identifier Query bytes");
+  }
+  const scope = recordAt(facts.grant.authority, "sqlScope", "SQL scope");
+  const command = (scope.commands as Array<Record<string, unknown>>).find((item) => item.id === id);
+  const phase = facts.purpose === "mvp-pilot-native-b1" ? "native-b1" : "native-b2";
+  if (!command || normalizePinPath(command.sourcePath) !== guardPath || command.sqlSha256 !== sha256(sql) ||
+    !Array.isArray(command.allowedPhases) || !command.allowedPhases.includes(phase))
+    throw new AuthorityError("native control query differs from the exact Root-pinned phase command");
+  if (savepointMatch) {
+    const ordinal = Number(savepointMatch[2]);
+    const kind = savepointMatch[1] === "savepoint" ? "savepoint" : "rollback-to-savepoint";
+    const descriptor = nativeSavepointCommandDescriptor(facts.grant.authority as Record<string, unknown>, kind, ordinal);
+    if (command.parameterContractSha256 !== descriptor.parameterContractSha256)
+      throw new AuthorityError("savepoint parameter contract differs from the pinned original Identifier Query");
+  }
 }
 
 export function assertNativeContextLive(
