@@ -837,6 +837,7 @@ async function checkTargetAndBaseline(
   observer: SqlClient,
   grant: FixtureGrant,
   deadline: Deadline,
+  acceptedCatalogCapture: Record<string, unknown[]>,
 ) {
   const rows = await queryRows(
     observer,
@@ -882,6 +883,10 @@ async function checkTargetAndBaseline(
         maxMs,
       ) as Promise<unknown[]>,
   );
+  if (stableJson(baseline) !== stableJson(acceptedCatalogCapture))
+    throw new BootstrapHoldError(
+      "live pre-DDL catalog differs from the independently Root-accepted current capture",
+    );
   assertExtensionMemberReceipts(
     baseline,
     grant.target.extensionsBefore,
@@ -945,7 +950,9 @@ export async function runBootstrap(options: BootstrapOptions) {
   if (sha256(await readFile(PLAN_FILE)) !== PLAN_SHA256)
     throw new BootstrapHoldError("ratified source plan bytes changed");
   await verifyRuntime(options.root, grant);
-  await verifySourceFiles(options.root, grant.sourceManifest);
+  const sourceState = await verifySourceFiles(options.root, grant.sourceManifest);
+  if (sourceState.acceptedScope !== "fresh-empty")
+    throw new BootstrapHoldError("bootstrap runner requires an accepted fresh-empty predecessor scope");
   assertBootstrapSqlCoverage(grant);
 
   const canonicalPins = new Map(
@@ -1055,7 +1062,12 @@ export async function runBootstrap(options: BootstrapOptions) {
       grant,
       "observer",
     );
-    const identity = await checkTargetAndBaseline(observer, grant, deadline);
+    const identity = await checkTargetAndBaseline(
+      observer,
+      grant,
+      deadline,
+      sourceState.currentCatalogCapture,
+    );
     await artifact("baseline-catalog.json", identity.baselineCatalog);
     await artifact("baseline.json", identity.baseline);
 

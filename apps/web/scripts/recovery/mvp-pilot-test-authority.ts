@@ -7,6 +7,7 @@ import { isIP } from "node:net";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { CATALOG_CATEGORIES, validateFreshBaseline } from "./mvp-pilot-test-catalog";
 
 export const PLAN_SHA256 =
   "ce27803555a95affeaf13cd3a4e4b88f7fb5b5f2b2ad976fdd90b5ebde10fd26";
@@ -812,6 +813,13 @@ function shapeLeaf(value: unknown, marker: string, path: string): void {
     !/^\d{1,3}(?:\.\d{1,3}){3}\/\d{1,2}$/.test(value)
   ) {
     throw new AuthorityError(`${path} must retain the backend IPv4 CIDR`);
+  }
+  if (field === "target.observed.serverAddressRaw") {
+    const [address, prefixText] = value.split("/");
+    const octets = address.split(".").map(Number);
+    const prefix = Number(prefixText);
+    if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255) || !Number.isInteger(prefix) || prefix < 0 || prefix > 32)
+      throw new AuthorityError(`${path} must be a valid IPv4 CIDR`);
   }
 }
 
@@ -1859,7 +1867,7 @@ export function assertTargetConnectionOptions(
 export async function verifySourceFiles(
   root: string,
   manifest: SourceManifest,
-): Promise<void> {
+): Promise<{ acceptedScope: string; currentCatalogCapture: Record<string, unknown[]> }> {
   const canonicalRoot = await realpath(root);
   const authority = manifest.authority;
   const source = recordAt(authority, "source", "source manifest");
@@ -1961,8 +1969,10 @@ export async function verifySourceFiles(
   await verifySourceImportClosure(
     canonicalRoot,
     declaredMembers,
+    closureMembers,
     closure.edges as Array<Record<string, unknown>>,
     dependencyMemberPaths,
+    entrypoints,
   );
   await verifyToolPins(canonicalRoot, source, host);
   await verifyHostPins(canonicalRoot, host);
@@ -1973,7 +1983,7 @@ export async function verifySourceFiles(
     recordAt(authority, "target", "grant target"),
     stringAt(authority, "issuedAt"),
   );
-  await verifyPredecessorFiles(canonicalRoot, source, predecessor);
+  return verifyPredecessorFiles(canonicalRoot, authority);
 }
 
 async function verifyFilePin(
@@ -2052,9 +2062,10 @@ async function verifyPackageManifestPins(
     const pin = byPath.get(manifestPath);
     if (!pin || pin.sha256 !== item.manifestSha256)
       throw new AuthorityError(`package manifest pin is unbound: ${name}`);
-    const manifest = JSON.parse(
-      await readFile(stringAt(pin, "realPath"), "utf8"),
-    ) as Record<string, unknown>;
+    const manifestBytes = await readFile(stringAt(pin, "realPath"));
+    if (manifestBytes.byteLength !== pin.bytes || sha256(manifestBytes) !== pin.sha256)
+      throw new AuthorityError(`package manifest bytes changed after pin verification: ${name}`);
+    const manifest = JSON.parse(manifestBytes.toString("utf8")) as Record<string, unknown>;
     if (manifest.name !== name || manifest.version !== item.version)
       throw new AuthorityError(
         `installed package manifest identity differs: ${name}`,
@@ -2125,7 +2136,10 @@ async function verifyDependencyImportClosure(
     if (!pin) throw new AuthorityError(`dependency realpath lacks its exact byte pin: ${real}`);
     if (!/\.(?:[cm]?js|json)$/.test(real)) continue;
     if (real.endsWith(".json")) continue;
-    const content = await readFile(real, "utf8");
+    const contentBytes = await readFile(real);
+    if (contentBytes.byteLength !== pin.bytes || sha256(contentBytes) !== pin.sha256)
+      throw new AuthorityError(`dependency member bytes changed after pin verification: ${real}`);
+    const content = contentBytes.toString("utf8");
     const specs = new Set<string>();
     for (const pattern of importPatterns)
       for (const match of content.matchAll(pattern)) specs.add(match[1]);
@@ -2292,36 +2306,734 @@ async function readPinnedPrivateBytes(
 
 async function verifyPredecessorFiles(
   root: string,
-  source: Record<string, unknown>,
-  predecessor: Record<string, unknown>,
-) {
-  const runId = stringAt(predecessor, "runId");
-  for (const key of [
-    "receipt",
-    "catalogIndex",
-    "dataImages",
-    "pidInventory",
-    "rootDecision",
-  ]) {
-    const pin = recordAt(predecessor, key, `predecessor ${key}`);
-    const path = await verifyPrivatePin(root, pin, runId);
-    const value = JSON.parse(await readFile(path, "utf8")) as Record<
-      string,
-      unknown
-    >;
-    if (
-      value.sourceCommit !== pin.sourceCommit ||
-      value.manifestSha256 !== pin.manifestSha256 ||
-      value.schemaManifestSha256 !== pin.schemaManifestSha256
-    )
-      throw new AuthorityError(
-        `predecessor ${key} content and immutable pin disagree`,
-      );
-    if (pin.schemaManifestSha256 !== source.schemaManifestSha256)
-      throw new AuthorityError(
-        "predecessor schema manifest differs from the authorized target schema",
-      );
+  authority: Record<string, unknown>,
+): Promise<{ acceptedScope: string; currentCatalogCapture: Record<string, unknown[]> }> {
+  const source = recordAt(authority, "source", "grant source");
+  const target = recordAt(authority, "target", "grant target");
+  const host = recordAt(authority, "host", "grant host");
+  const predecessorPin = recordAt(authority, "predecessor", "grant predecessor");
+  const bundlePin = recordAt(predecessorPin, "rootDecision", "Root acceptance bundle pin");
+  const bundleBytes = await readPinnedPrivateBytes(root, bundlePin, stringAt(predecessorPin, "runId"));
+  const bundle = parseJsonRecord(bundleBytes, "Root predecessor acceptance bundle");
+  return validateRootAcceptanceBundle(root, authority, bundle, bundleBytes, bundlePin, source, target, host);
+}
+
+function parseJsonRecord(bytes: Uint8Array, label: string): Record<string, unknown> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(Buffer.from(bytes).toString("utf8")); }
+  catch { throw new AuthorityError(`${label} is not valid JSON`); }
+  return asRecord(parsed, label);
+}
+
+function validateSourceIdentity(value: unknown, label: string): Record<string, unknown> {
+  const source = asRecord(value, label);
+  exactKeys(source, ["commit", "manifestSha256", "schemaManifestSha256"], label);
+  if (!/^[a-f0-9]{40}$/.test(String(source.commit))) throw new AuthorityError(`${label} commit is invalid`);
+  validDigest(source.manifestSha256, `${label} manifest hash`);
+  validDigest(source.schemaManifestSha256, `${label} schema manifest hash`);
+  return source;
+}
+
+function validateBundleTarget(value: unknown, label: string): Record<string, unknown> {
+  const target = asRecord(value, label);
+  exactKeys(target, ["databaseOid", "databaseName", "databaseOwner", "currentUser", "sessionUser", "serverAddressRaw", "serverPort", "serverVersionNum", "postmasterStart", "systemIdentifier", "containerId", "imageDigest"], label);
+  for (const key of ["databaseOid", "systemIdentifier"])
+    if (!/^[1-9][0-9]{0,19}$/.test(String(target[key]))) throw new AuthorityError(`${label}.${key} is not a positive decimal`);
+  if (BigInt(String(target.databaseOid)) > 4_294_967_295n)
+    throw new AuthorityError(`${label}.databaseOid exceeds PostgreSQL's unsigned OID range`);
+  for (const key of ["databaseName", "databaseOwner", "currentUser", "sessionUser", "serverAddressRaw", "postmasterStart", "containerId", "imageDigest"])
+    if (typeof target[key] !== "string" || !String(target[key]).length) throw new AuthorityError(`${label}.${key} is empty`);
+  if (!Number.isSafeInteger(target.serverPort) || Number(target.serverPort) < 1 || Number(target.serverPort) > 65_535 || !Number.isSafeInteger(target.serverVersionNum))
+    throw new AuthorityError(`${label} backend port/server version is invalid`);
+  if (!/^[a-f0-9]{64}$/.test(String(target.containerId)) || !/^sha256:[a-f0-9]{64}$/.test(String(target.imageDigest)))
+    throw new AuthorityError(`${label} host container identity is incomplete`);
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(String(target.postmasterStart)))
+    throw new AuthorityError(`${label} postmaster timestamp is invalid`);
+  return target;
+}
+
+function grantTargetProjection(
+  target: Record<string, unknown>,
+  host: Record<string, unknown>,
+): Record<string, unknown> {
+  const client = recordAt(target, "client", "grant target client");
+  const observed = recordAt(target, "observed", "grant target observation");
+  const container = recordAt(host, "container", "grant container");
+  return {
+    databaseOid: observed.databaseOid,
+    databaseName: client.database,
+    databaseOwner: observed.databaseOwner,
+    currentUser: observed.currentUser,
+    sessionUser: observed.sessionUser,
+    serverAddressRaw: observed.serverAddressRaw,
+    serverPort: observed.serverPort,
+    serverVersionNum: observed.serverVersionNum,
+    postmasterStart: observed.postmasterStart,
+    systemIdentifier: observed.systemIdentifier,
+    containerId: container.id,
+    imageDigest: container.imageDigest,
+  };
+}
+
+function validateRef(value: unknown, label: string): Record<string, unknown> {
+  const ref = asRecord(value, label);
+  exactKeys(ref, ["path", "bytes", "sha256"], label);
+  if (typeof ref.path !== "string" || !String(ref.path).length || !Number.isSafeInteger(ref.bytes) || Number(ref.bytes) < 0)
+    throw new AuthorityError(`${label} path/byte count is invalid`);
+  validDigest(ref.sha256, `${label} hash`);
+  return ref;
+}
+
+function refFromGrantPin(pin: Record<string, unknown>): Record<string, unknown> {
+  return { path: pin.path, bytes: pin.bytes, sha256: pin.sha256 };
+}
+
+function sameRef(left: unknown, right: unknown): boolean {
+  return stableJson(left) === stableJson(right);
+}
+
+function ensureTimestamp(value: unknown, label: string): number {
+  if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(value))
+    throw new AuthorityError(`${label} must be microsecond UTC`);
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) throw new AuthorityError(`${label} is invalid`);
+  return timestamp;
+}
+
+async function validateRootAcceptanceBundle(
+  root: string,
+  authority: Record<string, unknown>,
+  bundle: Record<string, unknown>,
+  bundleBytes: Buffer,
+  bundleGrantPin: Record<string, unknown>,
+  grantSourceValue: Record<string, unknown>,
+  grantTargetValue: Record<string, unknown>,
+  grantHost: Record<string, unknown>,
+): Promise<{ acceptedScope: string; currentCatalogCapture: Record<string, unknown[]> }> {
+  exactKeys(bundle, ["version", "kind", "acceptedScope", "forPurpose", "predecessor", "currentCapture", "currentSource", "compatibility", "decision"], "Root acceptance bundle");
+  if (bundle.version !== 1 || bundle.kind !== "mvp-pilot-root-predecessor-acceptance" || bundle.decision === undefined)
+    throw new AuthorityError("Root acceptance bundle kind/version is invalid");
+  const predecessorPin = recordAt(authority, "predecessor", "grant predecessor");
+  const prior = recordAt(bundle, "predecessor", "bundle predecessor");
+  exactKeys(prior, ["purpose", "runId", "source", "target", "terminalKind", "terminalReceipt", "catalog", "completeDataImages", "idlePidInventory", "acknowledgements"], "bundle predecessor");
+  const previousSource = validateSourceIdentity(prior.source, "predecessor source");
+  const currentSource = validateSourceIdentity(bundle.currentSource, "current source");
+  const grantSource = validateSourceIdentity({commit: grantSourceValue.commit, manifestSha256: grantSourceValue.manifestSha256, schemaManifestSha256: grantSourceValue.schemaManifestSha256}, "grant source");
+  const priorTarget = validateBundleTarget(prior.target, "predecessor target");
+  const grantTarget = validateBundleTarget(grantTargetProjection(grantTargetValue, grantHost), "grant target");
+  if (stableJson(priorTarget) !== stableJson(grantTarget)) throw new AuthorityError("predecessor target differs from exact grant/host target facts");
+  if (stableJson(currentSource) !== stableJson(grantSource)) throw new AuthorityError("current capture source differs from this grant");
+  const currentCapture = recordAt(bundle, "currentCapture", "current capture");
+  exactKeys(currentCapture, ["runId", "capturedAt", "source", "target", "catalog", "completeDataImages", "idlePidInventory", "collectorSource"], "current capture");
+  const currentRunId = stringAt(currentCapture, "runId");
+  if (!/^pilot-[a-z0-9][a-z0-9-]{0,47}$/.test(currentRunId) || currentRunId === prior.runId)
+    throw new AuthorityError("current capture run identity is invalid or reused");
+  ensureTimestamp(currentCapture.capturedAt, "current capture timestamp");
+  if (stableJson(validateSourceIdentity(currentCapture.source, "current capture source")) !== stableJson(currentSource) ||
+    stableJson(validateBundleTarget(currentCapture.target, "current capture target")) !== stableJson(grantTarget))
+    throw new AuthorityError("current capture source/target differs from the exact grant");
+  const decision = recordAt(bundle, "decision", "Root decision");
+  exactKeys(decision, ["accepted", "issuedAt", "expiresAt", "independentStructuralReview", "independentBehaviorReview"], "Root decision");
+  if (decision.accepted !== true) throw new AuthorityError("Root acceptance decision is not explicitly accepted");
+  const decisionIssued = ensureTimestamp(decision.issuedAt, "Root decision issuedAt");
+  const decisionExpires = ensureTimestamp(decision.expiresAt, "Root decision expiresAt");
+  if (decisionIssued > Date.now() || decisionExpires <= Date.now() || decisionExpires <= decisionIssued)
+    throw new AuthorityError("Root acceptance decision is not current");
+  const grantIssued = Date.parse(String(authority.issuedAt));
+  const grantExpires = Date.parse(String(authority.expiresAt));
+  if (grantIssued < decisionIssued || grantExpires > decisionExpires)
+    throw new AuthorityError("grant window is outside the Root acceptance decision window");
+  for (const key of ["independentStructuralReview", "independentBehaviorReview"])
+    if (decision[key] !== null) validateRef(decision[key], `decision ${key}`);
+  const scopePurpose: Record<string, { purpose: string; grantKind: string; grantPhase: string; predecessorPurpose: string; terminalKind: string }> = {
+    "fresh-empty": {purpose: "mvp-pilot-test-bootstrap", grantKind: "fresh-empty", grantPhase: "root-target-baseline", predecessorPurpose: "root-target-baseline", terminalKind: "root-fresh-target-baseline"},
+    "structural-ratified": {purpose: "mvp-pilot-native-b1", grantKind: "structural-ratified", grantPhase: "bootstrap-structural", predecessorPurpose: "mvp-pilot-test-bootstrap", terminalKind: "bootstrap-awaiting-structural-review"},
+    "b1-ratified": {purpose: "mvp-pilot-native-b2", grantKind: "b1-ratified", grantPhase: "native-b1", predecessorPurpose: "mvp-pilot-native-b1", terminalKind: "native-awaiting-b1-review"},
+  };
+  const mapping = scopePurpose[String(bundle.acceptedScope)];
+  if (!mapping || bundle.forPurpose !== mapping.purpose || authority.purpose !== mapping.purpose ||
+    predecessorPin.kind !== mapping.grantKind || predecessorPin.phase !== mapping.grantPhase ||
+    prior.purpose !== mapping.predecessorPurpose || prior.terminalKind !== mapping.terminalKind || prior.runId !== predecessorPin.runId)
+    throw new AuthorityError("Root acceptance scope/purpose/predecessor chain is not closed");
+  if ((bundle.acceptedScope === "fresh-empty" && decision.independentBehaviorReview !== null) ||
+    (bundle.acceptedScope !== "fresh-empty" && decision.independentStructuralReview === null) ||
+    (bundle.acceptedScope === "b1-ratified" && decision.independentBehaviorReview === null))
+    throw new AuthorityError("Root acceptance is missing its phase-required independent review");
+  if (bundle.acceptedScope === "fresh-empty" && decision.independentStructuralReview === null)
+    throw new AuthorityError("fresh target decision lacks its independent baseline/provenance review");
+  const compatibility = recordAt(bundle, "compatibility", "source compatibility");
+  exactKeys(compatibility, ["schemaUnchanged", "sourceChangeApproved", "reviewReceipt"], "source compatibility");
+  if (compatibility.schemaUnchanged !== true || previousSource.schemaManifestSha256 !== currentSource.schemaManifestSha256 || currentSource.schemaManifestSha256 !== grantSource.schemaManifestSha256)
+    throw new AuthorityError("predecessor/current/grant schema manifests are not unchanged");
+  const sourceSame = previousSource.commit === currentSource.commit && previousSource.manifestSha256 === currentSource.manifestSha256;
+  if (sourceSame) {
+    if (compatibility.sourceChangeApproved !== false || compatibility.reviewReceipt !== null)
+      throw new AuthorityError("unchanged source must not carry a source-change approval");
+  } else {
+    if (compatibility.sourceChangeApproved !== true || compatibility.reviewReceipt === null)
+      throw new AuthorityError("changed source lacks its independent compatibility review");
+    const reviewRef = validateRef(compatibility.reviewReceipt, "source compatibility review");
+    const reviewBytes = await readAcceptanceRef(root, reviewRef);
+    await validateCompatibilityReview(
+      root,
+      parseJsonRecord(reviewBytes, "source compatibility review"),
+      previousSource,
+      currentSource,
+      grantTarget,
+      decisionIssued,
+    );
   }
+  if (bundleGrantPin.bytes !== bundleBytes.byteLength || bundleGrantPin.sha256 !== sha256(bundleBytes))
+    throw new AuthorityError("Root acceptance bundle raw bytes differ from the grant pin");
+  const verified = await validateAcceptanceEvidence(root, authority, bundle, prior, currentCapture, previousSource, currentSource, grantTarget, bundleBytes);
+  return { acceptedScope: String(bundle.acceptedScope), currentCatalogCapture: verified.currentCatalogCapture };
+}
+
+function validateCatalogBinding(value: unknown, label: string): Record<string, unknown> {
+  const binding = asRecord(value, label);
+  exactKeys(binding, ["index", "finalIndependentCapture", "categoryNames", "categorySetSha256"], label);
+  validateRef(binding.index, `${label}.index`);
+  validateRef(binding.finalIndependentCapture, `${label}.finalIndependentCapture`);
+  const expectedNames = [...CATALOG_CATEGORIES].sort();
+  if (stableJson(binding.categoryNames) !== stableJson(expectedNames))
+    throw new AuthorityError(`${label} category list differs from the fixed complete catalog`);
+  if (binding.categorySetSha256 !== sha256(stableJson(expectedNames)))
+    throw new AuthorityError(`${label} category-set digest differs`);
+  return binding;
+}
+
+function validateCatalogCapture(value: unknown, label: string): Record<string, unknown[]> {
+  const capture = asRecord(value, label);
+  const names = Object.keys(capture).sort();
+  if (stableJson(names) !== stableJson([...CATALOG_CATEGORIES].sort()))
+    throw new AuthorityError(`${label} omits or adds catalog categories`);
+  for (const [name, rows] of Object.entries(capture))
+    if (!Array.isArray(rows)) throw new AuthorityError(`${label}.${name} is not an explicit row array`);
+  return capture as Record<string, unknown[]>;
+}
+
+function canonicalizeJsonText(text: string): { canonical: string; keys?: string[] } {
+  let at = 0;
+  const ws = () => { while (/\s/.test(text[at] ?? "")) at += 1; };
+  const parseString = (): string => {
+    if (text[at] !== '"') throw new AuthorityError("row JSON contains a non-string object key");
+    const start = at++;
+    let escaped = false;
+    while (at < text.length) {
+      const ch = text[at++];
+      if (!escaped && ch === '"') return JSON.parse(text.slice(start, at)) as string;
+      if (!escaped && ch === "\\") escaped = true;
+      else escaped = false;
+    }
+    throw new AuthorityError("row JSON string is unterminated");
+  };
+  const parse = (top = false): { canonical: string; keys?: string[] } => {
+    ws();
+    const ch = text[at];
+    if (ch === '"') return { canonical: JSON.stringify(parseString()) };
+    if (ch === "[") {
+      at += 1; ws(); const items: string[] = [];
+      if (text[at] === "]") { at += 1; return { canonical: "[]" }; }
+      while (true) {
+        items.push(parse().canonical); ws();
+        if (text[at] === "]") { at += 1; break; }
+        if (text[at++] !== ",") throw new AuthorityError("row JSON array separator is invalid");
+      }
+      return { canonical: `[${items.join(",")}]` };
+    }
+    if (ch === "{") {
+      at += 1; ws(); const pairs: Array<[string, string]> = [];
+      if (text[at] === "}") { at += 1; return { canonical: "{}", keys: top ? [] : undefined }; }
+      while (true) {
+        ws(); const key = parseString(); ws();
+        if (text[at++] !== ":") throw new AuthorityError("row JSON object colon is missing");
+        const child = parse(); pairs.push([key, child.canonical]); ws();
+        if (text[at] === "}") { at += 1; break; }
+        if (text[at++] !== ",") throw new AuthorityError("row JSON object separator is invalid");
+      }
+      const keys = pairs.map(([key]) => key);
+      if (new Set(keys).size !== keys.length) throw new AuthorityError("row JSON contains duplicate column names");
+      pairs.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+      return { canonical: `{${pairs.map(([key, child]) => `${JSON.stringify(key)}:${child}`).join(",")}}`, keys: top ? keys : undefined };
+    }
+    const number = text.slice(at).match(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/);
+    if (number) { at += number[0].length; return { canonical: number[0] }; }
+    for (const literal of ["true", "false", "null"])
+      if (text.startsWith(literal, at)) { at += literal.length; return { canonical: literal }; }
+    throw new AuthorityError("row JSON contains an invalid value");
+  };
+  const result = parse(true); ws();
+  if (at !== text.length || !result.keys) throw new AuthorityError("data image row must be one JSON object");
+  return result as { canonical: string; keys: string[] };
+}
+
+function deriveTableUniverse(capture: Record<string, unknown[]>): Array<Record<string, unknown>> {
+  const groups = new Map<string, { schema: string; name: string; columns: Array<{ ordinal: number; name: string }> }>();
+  for (const raw of capture.relations_and_columns ?? []) {
+    const row = raw as Record<string, unknown>;
+    // Foreign tables are table objects too. Their data must be captured in
+    // full or the predecessor image cannot close over the catalog universe.
+    if (row.kind !== "r" && row.kind !== "p" && row.kind !== "f") continue;
+    const schema = String(row.schema); const name = String(row.name); const id = `${schema}\u0000${name}`;
+    let group = groups.get(id);
+    if (!group) { group = { schema, name, columns: [] }; groups.set(id, group); }
+    if (row.column_name !== null && row.column_name !== undefined)
+      group.columns.push({ ordinal: Number(row.ordinal), name: String(row.column_name) });
+  }
+  return [...groups.values()].map((table) => ({
+    schema: table.schema,
+    name: table.name,
+    columns: table.columns.sort((a, b) => a.ordinal - b.ordinal).map((column) => column.name),
+  })).sort((a, b) => String(a.schema) < String(b.schema) ? -1 : String(a.schema) > String(b.schema) ? 1 : String(a.name) < String(b.name) ? -1 : String(a.name) > String(b.name) ? 1 : 0);
+}
+
+function validateCompleteDataImages(
+  value: unknown,
+  label: string,
+  expectedRunId: string,
+  expectedSource: Record<string, unknown>,
+  expectedTarget: Record<string, unknown>,
+  catalogBinding: Record<string, unknown>,
+  catalogCapture: Record<string, unknown[]>,
+): Record<string, unknown> {
+  const image = asRecord(value, label);
+  exactKeys(image, ["version", "kind", "runId", "source", "target", "capturedAt", "catalogCapture", "tableUniverseSha256", "tables"], label);
+  if (image.version !== 1 || image.kind !== "mvp-pilot-complete-data-images" || image.runId !== expectedRunId)
+    throw new AuthorityError(`${label} kind/version/run ID differs`);
+  if (stableJson(validateSourceIdentity(image.source, `${label} source`)) !== stableJson(expectedSource) ||
+    stableJson(validateBundleTarget(image.target, `${label} target`)) !== stableJson(expectedTarget))
+    throw new AuthorityError(`${label} source or target differs from its acceptance bundle`);
+  ensureTimestamp(image.capturedAt, `${label} capturedAt`);
+  if (!sameRef(validateRef(image.catalogCapture, `${label} catalogCapture`), catalogBinding.finalIndependentCapture))
+    throw new AuthorityError(`${label} is bound to a different catalog capture`);
+  const universe = deriveTableUniverse(catalogCapture);
+  if (image.tableUniverseSha256 !== sha256(stableJson(universe)))
+    throw new AuthorityError(`${label} table-universe digest differs from the complete catalog`);
+  validDigest(image.tableUniverseSha256, `${label} table universe hash`);
+  if (!Array.isArray(image.tables)) throw new AuthorityError(`${label} tables is not an array`);
+  const tables = image.tables as Array<Record<string, unknown>>;
+  const orderedNames = tables.map((table) => `${String(table.schema)}\u0000${String(table.name)}`);
+  if (orderedNames.some((name, index) => index > 0 && orderedNames[index - 1] >= name) || new Set(orderedNames).size !== orderedNames.length)
+    throw new AuthorityError(`${label} table images are not uniquely sorted by schema/name`);
+  if (stableJson(tables.map(({ schema, name, columns }) => ({ schema, name, columns }))) !== stableJson(universe))
+    throw new AuthorityError(`${label} does not cover every table/column from the catalog`);
+  for (const [index, table] of tables.entries()) {
+    exactKeys(table, ["schema", "name", "columns", "rowCount", "rows", "rowsSha256"], `${label}.tables[${index}]`);
+    if (!Array.isArray(table.columns) || !Array.isArray(table.rows) || !Number.isSafeInteger(table.rowCount) || Number(table.rowCount) !== table.rows.length)
+      throw new AuthorityError(`${label}.tables[${index}] row/column counts are invalid`);
+    const rows = table.rows as unknown[];
+    const canonicalRows = rows.map((row) => {
+      if (typeof row !== "string") throw new AuthorityError(`${label} row image must preserve the original PostgreSQL JSON string`);
+      const parsed = canonicalizeJsonText(row);
+      const expectedColumns = (table.columns as string[]).slice().sort();
+      if (stableJson(parsed.keys.slice().sort()) !== stableJson(expectedColumns))
+        throw new AuthorityError(`${label} row object columns differ from its catalog table`);
+      return parsed.canonical;
+    });
+    if (canonicalRows.some((row, rowIndex) => rowIndex > 0 && canonicalRows[rowIndex - 1] > row))
+      throw new AuthorityError(`${label} original row strings are not sorted by canonical full-row JSON`);
+    if (table.rowsSha256 !== sha256(stableJson(rows)))
+      throw new AuthorityError(`${label}.tables[${index}] row-string digest differs`);
+    validDigest(table.rowsSha256, `${label}.tables[${index}] row hash`);
+  }
+  return image;
+}
+
+function validateBackend(value: unknown, label: string): Record<string, unknown> {
+  const backend = asRecord(value, label);
+  exactKeys(backend, ["pid", "backendStart", "datid", "database", "role", "applicationName"], label);
+  if (!Number.isSafeInteger(backend.pid) || Number(backend.pid) <= 0 || !/^[1-9][0-9]{0,19}$/.test(String(backend.datid)))
+    throw new AuthorityError(`${label} pid/datid is invalid`);
+  ensureTimestamp(backend.backendStart, `${label} backendStart`);
+  for (const key of ["database", "role", "applicationName"])
+    if (typeof backend[key] !== "string" || !String(backend[key]).length) throw new AuthorityError(`${label}.${key} is empty`);
+  return backend;
+}
+
+function validateIdlePidFile(
+  value: unknown,
+  label: string,
+  expectedRunId: string,
+  expectedSource: Record<string, unknown>,
+  expectedTarget: Record<string, unknown>,
+): Record<string, unknown> {
+  const capture = asRecord(value, label);
+  exactKeys(capture, ["version", "kind", "runId", "source", "target", "capturedAt", "querySha256", "captureSession", "sessionsExcludingCapture"], label);
+  if (capture.version !== 1 || capture.kind !== "mvp-pilot-idle-session-capture" || capture.runId !== expectedRunId)
+    throw new AuthorityError(`${label} kind/version/run ID differs`);
+  if (stableJson(validateSourceIdentity(capture.source, `${label} source`)) !== stableJson(expectedSource) ||
+    stableJson(validateBundleTarget(capture.target, `${label} target`)) !== stableJson(expectedTarget))
+    throw new AuthorityError(`${label} source or target differs`);
+  ensureTimestamp(capture.capturedAt, `${label} capturedAt`);
+  validDigest(capture.querySha256, `${label} query digest`);
+  const session = recordAt(capture, "captureSession", `${label} capture session`);
+  exactKeys(session, ["backend", "originalEndAcknowledged"], `${label} capture session`);
+  validateBackend(session.backend, `${label} backend`);
+  if (session.originalEndAcknowledged !== true || !Array.isArray(capture.sessionsExcludingCapture) || capture.sessionsExcludingCapture.length !== 0)
+    throw new AuthorityError(`${label} is not a closed idle-PID capture`);
+  return capture;
+}
+
+async function readAcceptanceRef(
+  root: string,
+  value: unknown,
+  runId?: string,
+): Promise<Buffer> {
+  const ref = validateRef(value, "acceptance evidence ref");
+  return readPinnedPrivateBytes(root, ref, runId);
+}
+
+async function readArtifactIndex(
+  root: string,
+  binding: Record<string, unknown>,
+  runId: string,
+  label: string,
+): Promise<{ index: Record<string, unknown>; files: Map<string, Buffer> }> {
+  const ref = validateRef(binding.index, `${label} index ref`);
+  const bytes = await readAcceptanceRef(root, ref, runId);
+  const index = parseJsonRecord(bytes, `${label} artifact index`);
+  exactKeys(index, ["runId", "files"], `${label} artifact index`);
+  if (index.runId !== runId || !Array.isArray(index.files))
+    throw new AuthorityError(`${label} artifact index run ID/files differ`);
+  const files = new Map<string, Buffer>();
+  const indexPath = relative(root, isAbsolute(String(ref.path)) ? resolve(String(ref.path)) : resolve(root, String(ref.path))).split(sep).join("/");
+  for (const [position, raw] of (index.files as unknown[]).entries()) {
+    const entry = asRecord(raw, `${label} artifact index file ${position}`);
+    exactKeys(entry, ["path", "bytes", "sha256"], `${label} artifact index file ${position}`);
+    const path = String(entry.path);
+    const normalized = relative(root, isAbsolute(path) ? resolve(path) : resolve(root, path)).split(sep).join("/");
+    if (!normalized.startsWith(`.work/mvp-pilot-test/${runId}/`) || files.has(normalized))
+      throw new AuthorityError(`${label} artifact index has an outside or duplicate path`);
+    const fileBytes = await readPinnedPrivateBytes(root, entry, runId);
+    files.set(normalized, fileBytes);
+  }
+  if (files.has(indexPath)) throw new AuthorityError(`${label} artifact index must not index itself`);
+  return { index, files };
+}
+
+function indexedArtifact(
+  root: string,
+  refValue: unknown,
+  files: Map<string, Buffer>,
+  label: string,
+): Buffer {
+  const ref = validateRef(refValue, label);
+  const path = relative(root, isAbsolute(String(ref.path)) ? resolve(String(ref.path)) : resolve(root, String(ref.path))).split(sep).join("/");
+  const bytes = files.get(path);
+  if (!bytes || bytes.byteLength !== ref.bytes || sha256(bytes) !== ref.sha256)
+    throw new AuthorityError(`${label} is absent or differs from the indexed raw artifact bytes`);
+  return bytes;
+}
+
+function validateAcknowledgements(
+  value: unknown,
+  label: string,
+  scope: string,
+  target: Record<string, unknown>,
+): Record<string, unknown> {
+  const ack = asRecord(value, label);
+  exactKeys(ack, ["evidence", "bootstrapFiles", "originalOperations", "transactions", "cancellation", "clients"], label);
+  validateRef(ack.evidence, `${label}.evidence`);
+  if (!Array.isArray(ack.bootstrapFiles) || !Array.isArray(ack.clients))
+    throw new AuthorityError(`${label} bootstrapFiles/clients must be arrays`);
+  const ops = recordAt(ack, "originalOperations", `${label} original operations`);
+  exactKeys(ops, ["started", "resolved", "rejectedExpected", "rejectedUnexpected", "stillPending"], `${label} original operations`);
+  const transactions = recordAt(ack, "transactions", `${label} transactions`);
+  exactKeys(transactions, ["began", "commitAcknowledged", "rollbackAcknowledged", "unknown"], `${label} transactions`);
+  const cancellation = recordAt(ack, "cancellation", `${label} cancellation`);
+  exactKeys(cancellation, ["requested", "intrinsicAcknowledged", "originalsDrained", "unknown"], `${label} cancellation`);
+  for (const [record, keys] of [[ops, ["started", "resolved", "rejectedExpected", "rejectedUnexpected", "stillPending"]], [transactions, ["began", "commitAcknowledged", "rollbackAcknowledged", "unknown"]], [cancellation, ["requested", "intrinsicAcknowledged", "originalsDrained", "unknown"]]] as Array<[Record<string, unknown>, string[]]>)
+    for (const key of keys) if (!Number.isSafeInteger(record[key]) || Number(record[key]) < 0) throw new AuthorityError(`${label}.${key} must be a nonnegative integer`);
+  if (
+    Number(ops.started) !== Number(ops.resolved) + Number(ops.rejectedExpected) + Number(ops.rejectedUnexpected) + Number(ops.stillPending) ||
+    Number(ops.stillPending) !== 0 || Number(ops.rejectedUnexpected) !== 0 ||
+    Number(transactions.began) !== Number(transactions.commitAcknowledged) + Number(transactions.rollbackAcknowledged) ||
+    Number(transactions.unknown) !== 0 || Number(cancellation.intrinsicAcknowledged) !== Number(cancellation.requested) ||
+    Number(cancellation.unknown) !== 0 || Number(cancellation.originalsDrained) !== Number(cancellation.requested)
+  )
+    throw new AuthorityError(`${label} contains unclosed operations, unexpected errors, or transaction/cancellation uncertainty`);
+  const clients = ack.clients as unknown[];
+  const clientKinds = new Set<string>();
+  for (const [index, raw] of clients.entries()) {
+    const client = asRecord(raw, `${label}.clients[${index}]`);
+    exactKeys(client, ["kind", "ownedBackends", "originalEndAcknowledged"], `${label}.clients[${index}]`);
+    if (!Array.isArray(client.ownedBackends) || client.originalEndAcknowledged !== true)
+      throw new AuthorityError(`${label}.clients[${index}] lacks closed original end acknowledgement`);
+    const kind = String(client.kind);
+    if (!(["root-capture", "bootstrap", "observer", "default-pool"] as string[]).includes(kind) || clientKinds.has(kind))
+      throw new AuthorityError(`${label} client kinds are unsupported or duplicated`);
+    clientKinds.add(kind);
+    (client.ownedBackends as unknown[]).forEach((backend, backendIndex) => {
+      const parsed = validateBackend(backend, `${label}.clients[${index}].ownedBackends[${backendIndex}]`);
+      if (parsed.datid !== String((target as Record<string, unknown>).databaseOid) ||
+        parsed.database !== (target as Record<string, unknown>).databaseName)
+        throw new AuthorityError(`${label} backend identity differs from the accepted target`);
+    });
+  }
+  if (scope === "fresh-empty") {
+    if ((ack.bootstrapFiles as unknown[]).length !== 0 || Number(transactions.began) !== 0 || Number(transactions.commitAcknowledged) !== 0 || Number(transactions.rollbackAcknowledged) !== 0 || !clientKinds.has("root-capture") || clientKinds.has("bootstrap") || clientKinds.has("observer") || clientKinds.has("default-pool"))
+      throw new AuthorityError("fresh-empty predecessor contains application/DDL execution acknowledgements");
+  } else if (scope === "structural-ratified") {
+    const files = ack.bootstrapFiles as unknown[];
+    if (files.length !== 14 || !clientKinds.has("bootstrap") || !clientKinds.has("observer") || Number(transactions.began) !== 14 || Number(transactions.commitAcknowledged) !== 14 || Number(transactions.rollbackAcknowledged) !== 0)
+      throw new AuthorityError("structural predecessor lacks exact 14-file bootstrap and close acknowledgements");
+    for (const [ordinal, raw] of files.entries()) {
+      const file = asRecord(raw, `${label}.bootstrapFiles[${ordinal}]`);
+      exactKeys(file, ["ordinal", "path", "bytes", "sha256", "beginAcknowledged", "wholeFileDispatchAcknowledged", "transactionCatalogAcknowledged", "commitAcknowledged", "samePidIdleAcknowledged", "independentPrefixCaptureAcknowledged"], `${label}.bootstrapFiles[${ordinal}]`);
+      if (file.ordinal !== ordinal || ["beginAcknowledged", "wholeFileDispatchAcknowledged", "transactionCatalogAcknowledged", "commitAcknowledged", "samePidIdleAcknowledged", "independentPrefixCaptureAcknowledged"].some((key) => file[key] !== true))
+        throw new AuthorityError(`${label} file ACK ${ordinal} is incomplete or unordered`);
+    }
+  } else {
+    if (!clientKinds.has("default-pool") || !clientKinds.has("observer") || (ack.bootstrapFiles as unknown[]).length !== 0)
+      throw new AuthorityError("B1 predecessor lacks default-pool/observer close acknowledgements");
+  }
+  return ack;
+}
+
+async function validateAcceptanceEvidence(
+  root: string,
+  authority: Record<string, unknown>,
+  bundle: Record<string, unknown>,
+  prior: Record<string, unknown>,
+  current: Record<string, unknown>,
+  previousSource: Record<string, unknown>,
+  currentSource: Record<string, unknown>,
+  target: Record<string, unknown>,
+  bundleBytes: Buffer,
+): Promise<{ currentCatalogCapture: Record<string, unknown[]> }> {
+  const grantPredecessor = recordAt(authority, "predecessor", "grant predecessor");
+  const grantPins = ["receipt", "catalogIndex", "dataImages", "pidInventory", "rootDecision"] as const;
+  for (const name of grantPins) {
+    const pin = recordAt(grantPredecessor, name, `grant predecessor ${name}`);
+    if (pin.sourceCommit !== previousSource.commit || pin.manifestSha256 !== previousSource.manifestSha256 || pin.schemaManifestSha256 !== previousSource.schemaManifestSha256)
+      throw new AuthorityError(`grant predecessor ${name} source metadata differs from the accepted predecessor source`);
+  }
+  const priorRun = String(prior.runId);
+  const currentRun = String(current.runId);
+  const priorCatalog = validateCatalogBinding(prior.catalog, "predecessor catalog binding");
+  const currentCatalog = validateCatalogBinding(current.catalog, "current catalog binding");
+  const priorIndexRef = validateRef(priorCatalog.index, "predecessor catalog index");
+  const currentIndexRef = validateRef(currentCatalog.index, "current catalog index");
+  const priorIndex = await readArtifactIndex(root, priorCatalog, priorRun, "predecessor");
+  const currentIndex = await readArtifactIndex(root, currentCatalog, currentRun, "current capture");
+  const priorCatalogBytes = indexedArtifact(root, priorCatalog.finalIndependentCapture, priorIndex.files, "predecessor final independent catalog capture");
+  const currentCatalogBytes = indexedArtifact(root, currentCatalog.finalIndependentCapture, currentIndex.files, "current final independent catalog capture");
+  const priorCatalogCapture = validateCatalogCapture(parseJsonRecord(priorCatalogBytes, "predecessor catalog capture"), "predecessor catalog capture");
+  const currentCatalogCapture = validateCatalogCapture(parseJsonRecord(currentCatalogBytes, "current catalog capture"), "current catalog capture");
+  const priorImageRef = validateRef(prior.completeDataImages, "predecessor complete data image ref");
+  const priorPidRef = validateRef(prior.idlePidInventory, "predecessor idle PID ref");
+  if (!sameRef(prior.terminalReceipt, refFromGrantPin(recordAt(grantPredecessor, "receipt", "terminal receipt pin"))) ||
+    !sameRef(priorIndexRef, refFromGrantPin(recordAt(grantPredecessor, "catalogIndex", "catalog index pin"))) ||
+    !sameRef(priorImageRef, refFromGrantPin(recordAt(grantPredecessor, "dataImages", "data image pin"))) ||
+    !sameRef(priorPidRef, refFromGrantPin(recordAt(grantPredecessor, "pidInventory", "PID inventory pin"))))
+    throw new AuthorityError("Root acceptance bundle predecessor refs differ from the grant's exact five pins");
+  const grantBundlePin = recordAt(grantPredecessor, "rootDecision", "Root acceptance bundle pin");
+  if (bundleBytes.byteLength !== grantBundlePin.bytes || sha256(bundleBytes) !== grantBundlePin.sha256)
+    throw new AuthorityError("Root acceptance bundle bytes differ from the grant pin");
+  const terminalBytes = indexedArtifact(root, prior.terminalReceipt, priorIndex.files, "predecessor terminal receipt");
+  const terminal = parseJsonRecord(terminalBytes, "predecessor terminal receipt");
+  const scope = String(bundle.acceptedScope);
+  const ack = validateAcknowledgements(prior.acknowledgements, "predecessor acknowledgements", scope, target);
+  const evidenceBytes = scope === "structural-ratified"
+    ? indexedArtifact(root, ack.evidence, priorIndex.files, "bootstrap acknowledgement evidence")
+    : await readAcceptanceRef(root, ack.evidence, priorRun);
+  if (scope === "structural-ratified") {
+    const receipt = terminal;
+    exactKeys(receipt, ["version", "status", "purpose", "planSha256", "sourceCommit", "runId", "target", "canonicalDispatchCount", "additivePilotDispatchCount", "extensions", "noJournalOrMigrationMarkerCreated", "connectionOwnership", "closeAcknowledgements", "elapsedMs", "artifacts"], "bootstrap terminal receipt");
+    if (receipt.version !== 1 || receipt.status !== "fixture-constructed-awaiting-independent-structural-review" || receipt.purpose !== "mvp-pilot-test-bootstrap" || receipt.runId !== priorRun || receipt.sourceCommit !== previousSource.commit || receipt.canonicalDispatchCount !== 13 || receipt.additivePilotDispatchCount !== 1)
+      throw new AuthorityError("bootstrap terminal receipt is not the exact unaccepted 13+1 fixture receipt");
+    const close = recordAt(receipt, "closeAcknowledgements", "bootstrap terminal closes");
+    exactKeys(close, ["bootstrap", "observer"], "bootstrap terminal closes");
+    if (close.bootstrap !== true || close.observer !== true) throw new AuthorityError("bootstrap terminal clients lack original end acknowledgements");
+    if (receipt.planSha256 !== PLAN_SHA256 || receipt.noJournalOrMigrationMarkerCreated !== true || receipt.elapsedMs === null || !Number.isFinite(receipt.elapsedMs))
+      throw new AuthorityError("bootstrap receipt plan/marker/elapsed evidence differs");
+    const receiptTarget = recordAt(receipt, "target", "bootstrap receipt target");
+    exactKeys(receiptTarget, ["database", "oid", "serverAddress", "serverPort", "role"], "bootstrap receipt target");
+    if (receiptTarget.database !== target.databaseName || receiptTarget.oid !== target.databaseOid || receiptTarget.serverAddress !== target.serverAddressRaw || receiptTarget.serverPort !== target.serverPort || receiptTarget.role !== target.currentUser)
+      throw new AuthorityError("bootstrap receipt target identity differs from the accepted target");
+    if (stableJson(receipt.extensions) !== stableJson((recordAt(authority, "target", "grant target").extensionsAfter as Array<Record<string, unknown>>).map(({ name, version }) => ({ name, version }))))
+      throw new AuthorityError("bootstrap receipt extension list differs from the Root-approved extension set");
+    if (!Array.isArray(receipt.artifacts)) throw new AuthorityError("bootstrap receipt artifact list is malformed");
+    const receiptPaths = new Set<string>();
+    for (const [index, rawRef] of (receipt.artifacts as unknown[]).entries()) {
+      const receiptRef = validateRef(rawRef, `bootstrap receipt artifact ${index}`);
+      const path = relative(root, isAbsolute(String(receiptRef.path)) ? resolve(String(receiptRef.path)) : resolve(root, String(receiptRef.path))).split(sep).join("/");
+      if (receiptPaths.has(path) || !priorIndex.files.has(path)) throw new AuthorityError("bootstrap receipt names a duplicate or unindexed artifact");
+      indexedArtifact(root, receiptRef, priorIndex.files, `bootstrap receipt artifact ${index}`);
+      receiptPaths.add(path);
+    }
+    if (priorIndex.files.size !== receiptPaths.size + 1) throw new AuthorityError("bootstrap artifact index contains unreferenced files beyond its terminal receipt");
+    const evidence = JSON.parse(evidenceBytes.toString("utf8")) as unknown;
+    if (!Array.isArray(evidence) || evidence.length !== 14) throw new AuthorityError("bootstrap acknowledgement evidence is not the exact 14-file array");
+    const sqlPins = sourcePinsForAuthority(authority);
+    const expectedFiles = CANONICAL_SQL.map(([name, sha256], ordinal) => ({ ordinal, path: `apps/web/drizzle/${name}`, bytes: sqlPins.get(`apps/web/drizzle/${name}`)?.bytes, sha256 }));
+    const additive = sqlPins.get("apps/web/src/modules/billing/infrastructure/pilot-schema.sql");
+    if (!additive) throw new AuthorityError("source manifest lacks the exact additive DDL pin");
+    expectedFiles.push({ ordinal: 13, path: "apps/web/src/modules/billing/infrastructure/pilot-schema.sql", bytes: additive.bytes, sha256: additive.sha256 } as never);
+    const ackFiles = ack.bootstrapFiles as Array<Record<string, unknown>>;
+    for (let ordinal = 0; ordinal < 14; ordinal += 1) {
+      const actual = ackFiles[ordinal];
+      const expected = expectedFiles[ordinal] as Record<string, unknown>;
+      const evidenceRow = asRecord(evidence[ordinal], `bootstrap evidence ${ordinal}`);
+      exactKeys(evidenceRow, ["ordinal", "path", "bytes", "sha256", "beginAcknowledged", "wholeFileDispatchAcknowledged", "transactionCatalogAcknowledged", "commitAcknowledged", "samePidIdleAcknowledged", "independentPrefixCaptureAcknowledged"], `bootstrap evidence ${ordinal}`);
+      if (actual.ordinal !== ordinal || actual.path !== expected.path || actual.bytes !== expected.bytes || actual.sha256 !== expected.sha256 ||
+        ["ordinal", "path", "bytes", "sha256"].some((key) => evidenceRow[key] !== actual[key]))
+        throw new AuthorityError(`bootstrap ACK ${ordinal} differs from the frozen source SQL bytes`);
+      if (["beginAcknowledged", "wholeFileDispatchAcknowledged", "transactionCatalogAcknowledged", "commitAcknowledged", "samePidIdleAcknowledged", "independentPrefixCaptureAcknowledged"].some((key) => evidenceRow[key] !== true))
+        throw new AuthorityError(`bootstrap evidence ACK ${ordinal} is incomplete`);
+    }
+    const finalPath = `prefix-13-independent.json`;
+    const finalRelative = relative(root, isAbsolute(String(priorCatalog.finalIndependentCapture.path)) ? resolve(String(priorCatalog.finalIndependentCapture.path)) : resolve(root, String(priorCatalog.finalIndependentCapture.path))).split(sep).join("/");
+    if (!finalRelative.endsWith(`/${finalPath}`)) throw new AuthorityError("structural catalog capture is not the original final independent ordinal-13 capture");
+    const indexedPaths = [...priorIndex.files.keys()];
+    for (const ref of [prior.terminalReceipt, priorCatalog.finalIndependentCapture, ack.evidence]) {
+      const refPath = relative(root, isAbsolute(String((ref as Record<string, unknown>).path)) ? resolve(String((ref as Record<string, unknown>).path)) : resolve(root, String((ref as Record<string, unknown>).path))).split(sep).join("/");
+      if (indexedPaths.filter((path) => path === refPath).length !== 1) throw new AuthorityError("named bootstrap evidence ref is not indexed exactly once");
+    }
+  } else if (scope === "b1-ratified") {
+    validateNativeTerminal(root, terminal, priorRun, previousSource, target, priorIndex.files, prior);
+  } else {
+    validateFreshBaselineTerminal(root, terminal, priorRun, previousSource, target, prior, priorIndex.files);
+  }
+  const priorImageBytes = indexedArtifact(root, priorImageRef, priorIndex.files, "predecessor complete data image");
+  const currentImageBytes = indexedArtifact(root, current.completeDataImages, currentIndex.files, "current complete data image");
+  const priorImage = validateCompleteDataImages(parseJsonRecord(priorImageBytes, "predecessor complete data image"), "predecessor complete data image", priorRun, previousSource, target, priorCatalog, priorCatalogCapture);
+  const currentImage = validateCompleteDataImages(parseJsonRecord(currentImageBytes, "current complete data image"), "current complete data image", currentRun, currentSource, target, currentCatalog, currentCatalogCapture);
+  const priorPidBytes = indexedArtifact(root, priorPidRef, priorIndex.files, "predecessor idle PID inventory");
+  const currentPidBytes = indexedArtifact(root, current.idlePidInventory, currentIndex.files, "current idle PID inventory");
+  const priorPid = validateIdlePidFile(parseJsonRecord(priorPidBytes, "predecessor idle PID inventory"), "predecessor idle PID inventory", priorRun, previousSource, target);
+  const currentPid = validateIdlePidFile(parseJsonRecord(currentPidBytes, "current idle PID inventory"), "current idle PID inventory", currentRun, currentSource, target);
+  if (stableJson(priorCatalogCapture) !== stableJson(currentCatalogCapture) || stableJson(priorImage.tables) !== stableJson(currentImage.tables))
+    throw new AuthorityError("current catalog/data image differs from the Root-accepted predecessor state");
+  const captureRef = validateRef(current.collectorSource, "current collector source ref");
+  await readAcceptanceRef(root, captureRef, currentRun);
+  for (const review of [recordAt(recordAt(bundle, "decision", "decision"), "independentStructuralReview", "structural review"), recordAt(recordAt(bundle, "decision", "decision"), "independentBehaviorReview", "behavior review")])
+    if (review !== null) await readAcceptanceRef(root, review);
+  if (scope === "fresh-empty" && (priorImage.tables as unknown[]).length !== 0)
+    throw new AuthorityError("fresh-empty predecessor data image contains application tables");
+  if (scope === "fresh-empty") {
+    const targetGrant = recordAt(authority, "target", "grant target");
+    const before = (targetGrant.extensionsBefore as Array<Record<string, unknown>>).find((item) => item.name === "plpgsql");
+    if (!before) throw new AuthorityError("fresh-empty grant lacks its captured plpgsql profile");
+    const baselineProfile = { version: before.version, owner: before.owner, schema: before.schema };
+    validateFreshBaseline(priorCatalogCapture, baselineProfile);
+    validateFreshBaseline(currentCatalogCapture, baselineProfile);
+  }
+  return { currentCatalogCapture };
+}
+
+async function validateCompatibilityReview(
+  root: string,
+  review: Record<string, unknown>,
+  oldSource: Record<string, unknown>,
+  newSource: Record<string, unknown>,
+  target: Record<string, unknown>,
+  decisionIssuedAt: number,
+): Promise<void> {
+  exactKeys(review, ["version", "kind", "accepted", "scope", "oldSource", "newSource", "schemaUnchanged", "reviewer", "evidence", "capturedAt"], "source compatibility review");
+  if (review.version !== 1 || review.kind !== "mvp-pilot-source-compatibility-review" || review.accepted !== true || review.scope !== "test-fixture-phase-source-transition" || review.schemaUnchanged !== true)
+    throw new AuthorityError("source compatibility review is not the exact Root-approved transition decision");
+  if (stableJson(validateSourceIdentity(review.oldSource, "compatibility old source")) !== stableJson(oldSource) ||
+    stableJson(validateSourceIdentity(review.newSource, "compatibility new source")) !== stableJson(newSource) ||
+    stableJson(validateBundleTarget(review.target, "compatibility target")) !== stableJson(target) ||
+    oldSource.schemaManifestSha256 !== newSource.schemaManifestSha256)
+    throw new AuthorityError("source compatibility review is bound to different source/schema/target identities");
+  const reviewer = recordAt(review, "reviewer", "compatibility reviewer");
+  exactKeys(reviewer, ["agent", "model", "effort"], "compatibility reviewer");
+  if (typeof reviewer.agent !== "string" || !/^\/?[a-z0-9][a-z0-9_/-]{0,127}$/.test(reviewer.agent) || reviewer.model !== "gpt-6.1-sol" || reviewer.effort !== "medium")
+    throw new AuthorityError("source compatibility reviewer identity differs from the ratified reviewer profile");
+  const capturedAt = ensureTimestamp(review.capturedAt, "source compatibility review capturedAt");
+  if (capturedAt > decisionIssuedAt) throw new AuthorityError("source compatibility review was captured after Root acceptance issuance");
+  if (!Array.isArray(review.evidence) || review.evidence.length === 0 || review.evidence.length > 32)
+    throw new AuthorityError("source compatibility review evidence must be a nonempty finite list");
+  const keys = review.evidence.map((item, index) => stableJson(validateRef(item, `compatibility evidence ${index}`)));
+  if (new Set(keys).size !== keys.length) throw new AuthorityError("source compatibility review evidence refs are duplicated");
+  for (const [index, item] of review.evidence.entries())
+    await readAcceptanceRef(root, item);
+}
+
+function sourcePinsForAuthority(authority: Record<string, unknown>): Map<string, Record<string, unknown>> {
+  const source = recordAt(authority, "source", "source");
+  return new Map((source.files as Array<Record<string, unknown>>).map((pin) => [normalizePinPath(pin.path), pin]));
+}
+
+function validateNativeTerminal(
+  root: string,
+  terminal: Record<string, unknown>,
+  runId: string,
+  source: Record<string, unknown>,
+  target: Record<string, unknown>,
+  indexFiles: Map<string, Buffer>,
+  predecessor: Record<string, unknown>,
+): void {
+  exactKeys(terminal, ["version", "kind", "purpose", "runId", "source", "target", "outcome", "caseResults", "requiredCaseIds", "actualCaseCounts", "semanticCoverage", "acknowledgements", "catalogAfter", "completeDataImagesAfter", "artifactsIndex", "firstHold"], "native terminal receipt");
+  if (terminal.version !== 1 || terminal.kind !== "mvp-pilot-native-terminal" || terminal.purpose !== "mvp-pilot-native-b1" || terminal.runId !== runId || terminal.outcome !== "completed-awaiting-review" || terminal.firstHold !== null)
+    throw new AuthorityError("native B1 terminal is not a completed awaiting-review result");
+  if (stableJson(validateSourceIdentity(terminal.source, "native terminal source")) !== stableJson(source) || stableJson(validateBundleTarget(terminal.target, "native terminal target")) !== stableJson(target))
+    throw new AuthorityError("native terminal source/target identity differs");
+  const counts = recordAt(terminal, "actualCaseCounts", "native case counts");
+  exactKeys(counts, ["passed", "failed", "skipped", "unrun"], "native case counts");
+  if (!Number.isSafeInteger(counts.passed) || Number(counts.failed) !== 0 || Number(counts.unrun) !== 0 || Number(counts.skipped) !== 0)
+    throw new AuthorityError("native B1 case result counts contain failure, skip, or unrun cases");
+  if (!Array.isArray(terminal.requiredCaseIds) || !terminal.requiredCaseIds.length || new Set(terminal.requiredCaseIds).size !== terminal.requiredCaseIds.length)
+    throw new AuthorityError("native B1 required case IDs are empty or duplicated");
+  const requiredIds = terminal.requiredCaseIds as string[];
+  if (requiredIds.some((id, index) => index > 0 && requiredIds[index - 1] >= id))
+    throw new AuthorityError("native B1 required case IDs are not lexically sorted");
+  validateRef(terminal.caseResults, "native case results");
+  if (terminal.semanticCoverage === null) throw new AuthorityError("native B1 terminal lacks semantic coverage");
+  validateRef(terminal.semanticCoverage, "native semantic coverage");
+  validateAcknowledgements(terminal.acknowledgements, "native terminal acknowledgements", "b1-ratified", target);
+  if (stableJson(terminal.acknowledgements) !== stableJson(predecessor.acknowledgements))
+    throw new AuthorityError("Root accepted ACK ledger differs from the terminal ACK ledger");
+  if (!sameRef(terminal.artifactsIndex, recordAt(recordAt(predecessor, "catalog", "predecessor catalog"), "index", "predecessor artifact index")))
+    throw new AuthorityError("native terminal artifact index differs from the accepted predecessor index");
+  const caseBytes = indexedArtifact(root, terminal.caseResults, indexFiles, "native case results");
+  const cases = JSON.parse(caseBytes.toString("utf8")) as unknown;
+  if (!Array.isArray(cases) || cases.length !== terminal.requiredCaseIds.length)
+    throw new AuthorityError("native case result list does not cover every required case exactly once");
+  const ids = cases.map((item) => String((item as Record<string, unknown>).id));
+  if (stableJson(ids.slice().sort()) !== stableJson((terminal.requiredCaseIds as string[]).slice().sort()))
+    throw new AuthorityError("native case result IDs differ from the Root-required case set");
+  for (const item of cases) {
+    const result = asRecord(item, "native case result");
+    if (result.status !== "passed") throw new AuthorityError("native case result is not an actual pass");
+  }
+  if (!sameRef(terminal.catalogAfter, recordAt(predecessor, "catalog", "predecessor catalog binding")) ||
+    !sameRef(terminal.completeDataImagesAfter, predecessor.completeDataImages))
+    throw new AuthorityError("native terminal catalog/data refs differ from the accepted B1 predecessor capture");
+  indexedArtifact(root, terminal.semanticCoverage, indexFiles, "native semantic coverage");
+}
+
+function validateFreshBaselineTerminal(
+  root: string,
+  terminal: Record<string, unknown>,
+  runId: string,
+  source: Record<string, unknown>,
+  target: Record<string, unknown>,
+  predecessor: Record<string, unknown>,
+  indexFiles: Map<string, Buffer>,
+): void {
+  exactKeys(terminal, ["version", "kind", "purpose", "runId", "source", "target", "capturedAt", "outcome", "catalog", "completeDataImages", "idlePidInventory", "acknowledgements", "creationReceipt"], "fresh target baseline terminal");
+  if (terminal.version !== 1 || terminal.kind !== "root-fresh-target-baseline" || terminal.purpose !== "root-target-baseline" || terminal.runId !== runId || terminal.outcome !== "observed-awaiting-root-acceptance")
+    throw new AuthorityError("fresh target terminal is not the Root-captured unaccepted baseline");
+  if (stableJson(validateSourceIdentity(terminal.source, "fresh target source")) !== stableJson(source) || stableJson(validateBundleTarget(terminal.target, "fresh target")) !== stableJson(target))
+    throw new AuthorityError("fresh target terminal source/target differs");
+  ensureTimestamp(terminal.capturedAt, "fresh target capturedAt");
+  if (!sameRef(terminal.catalog, predecessor.catalog) || !sameRef(terminal.completeDataImages, predecessor.completeDataImages) || !sameRef(terminal.idlePidInventory, predecessor.idlePidInventory))
+    throw new AuthorityError("fresh terminal catalog/data/PID refs differ from the accepted bundle");
+  validateAcknowledgements(terminal.acknowledgements, "fresh target terminal acknowledgements", "fresh-empty", target);
+  if (stableJson(terminal.acknowledgements) !== stableJson(predecessor.acknowledgements))
+    throw new AuthorityError("fresh target terminal ACK ledger differs from the accepted bundle");
+  const creationRef = validateRef(terminal.creationReceipt, "fresh target creation receipt");
+  const creationBytes = indexedArtifact(root, creationRef, indexFiles, "fresh target creation receipt");
+  const creation = parseJsonRecord(creationBytes, "fresh target creation receipt");
+  exactKeys(creation, ["version", "kind", "databaseName", "absenceCount", "createAcknowledged", "createExitCode", "createAck", "capturedAt", "source", "target"], "fresh target creation receipt");
+  if (creation.version !== 1 || creation.kind !== "mvp-pilot-target-creation" || creation.databaseName !== target.databaseName || creation.absenceCount !== 0 || creation.createAcknowledged !== true || creation.createExitCode !== 0 || creation.createAck !== "CREATE DATABASE")
+    throw new AuthorityError("Root target creation evidence is not the exact acknowledged absent-to-created operation");
+  ensureTimestamp(creation.capturedAt, "target creation capturedAt");
+  if (stableJson(validateSourceIdentity(creation.source, "creation source")) !== stableJson(source) || stableJson(validateBundleTarget(creation.target, "creation target")) !== stableJson(target))
+    throw new AuthorityError("Root target creation evidence source/target differs");
 }
 
 async function verifyPrivatePin(
@@ -2441,9 +3153,12 @@ export function assertInvocationReceiptGrant(
 async function verifySourceImportClosure(
   root: string,
   included: Set<string>,
+  memberPins: Array<Record<string, unknown>>,
   edges: Array<Record<string, unknown>>,
   dependencyMembers: Set<string>,
+  entrypoints: string[],
 ): Promise<void> {
+  const pinsByPath = new Map(memberPins.map((pin) => [normalizePinPath(pin.path), pin]));
   const candidates = [
     "",
     ".ts",
@@ -2503,9 +3218,14 @@ async function verifySourceImportClosure(
     declared.set(key, edge);
   }
   const discovered = new Set<string>();
+  const localGraph = new Map<string, Set<string>>();
   for (const importer of included) {
     if (!/\.(?:[cm]?tsx?|[cm]?js)$/.test(importer)) continue;
-    const text = await readFile(resolve(root, importer), "utf8");
+    const importerPin = pinsByPath.get(importer);
+    const textBytes = await readFile(resolve(root, importer));
+    if (!importerPin || textBytes.byteLength !== importerPin.bytes || sha256(textBytes) !== importerPin.sha256)
+      throw new AuthorityError(`source importer bytes changed or lack a pinned import-edge identity: ${importer}`);
+    const text = textBytes.toString("utf8");
     const specs = new Map<string, "esm" | "cjs" | "declared-dynamic">();
     const patterns = [
       /\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"']+)["']/g,
@@ -2557,6 +3277,11 @@ async function verifySourceImportClosure(
         throw new AuthorityError(
           `source import closure omits ${local} imported by ${importer}`,
         );
+      if (local) {
+        const targets = localGraph.get(importer) ?? new Set<string>();
+        targets.add(local);
+        localGraph.set(importer, targets);
+      }
       const edgeKey = `${importer}\u0000${specifier}`;
       const edge = declared.get(edgeKey);
       if (!edge)
@@ -2617,6 +3342,18 @@ async function verifySourceImportClosure(
     throw new AuthorityError(
       "Root import edge set contains omissions or undeclared extras",
     );
+  const reachable = new Set<string>();
+  const pending = entrypoints.map(normalizePinPath);
+  if (pending.some((entrypoint) => !included.has(entrypoint)))
+    throw new AuthorityError("source entrypoint is absent from the pinned closure");
+  while (pending.length) {
+    const current = pending.pop()!;
+    if (reachable.has(current)) continue;
+    reachable.add(current);
+    pending.push(...(localGraph.get(current) ?? []));
+  }
+  if (reachable.size !== included.size || [...included].some((member) => !reachable.has(member)))
+    throw new AuthorityError("source byte closure includes members unreachable from every declared entrypoint");
 }
 
 export function assertExactTargetIdentity(
