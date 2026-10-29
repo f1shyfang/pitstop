@@ -776,7 +776,11 @@ export class NativeOperationLedger {
     );
   }
 
-  snapshot(): Array<Record<string, unknown>> {
+  snapshot(
+    reservationReleaseDisposition?: (
+      record: OwnedQuery,
+    ) => "resolved" | "rejected" | "skipped" | "pending" | null,
+  ): Array<Record<string, unknown>> {
     return [...this.records.values()].map((record) => ({
       kind: record.kind,
       phase: record.phase,
@@ -800,107 +804,12 @@ export class NativeOperationLedger {
       caseState: record.caseLease?.state,
       savepointOrdinal: record.savepointOrdinal,
       transactionBackendPid: record.transactionRecord?.backendPid,
-      reservationRelease: this.reservationReleaseDisposition(record),
+      reservationRelease: reservationReleaseDisposition
+        ? reservationReleaseDisposition(record)
+        : (record.reservationReleaseOutcome ?? "pending"),
       backendWitness:
         record.backendWitness ?? record.transactionRecord?.backendWitness,
     }));
-  }
-
-  private reservationReleaseDisposition(
-    record: OwnedQuery,
-  ): "resolved" | "rejected" | "skipped" | "pending" | null {
-    if (record.reservationReleaseOutcome)
-      return record.reservationReleaseOutcome;
-    if (
-      record.reserveTask ||
-      record.reservedSql ||
-      record.reservationReleaseTask ||
-      record.reservationRelease
-    )
-      return "pending";
-    const origin = queryOrigins.get(record.query);
-    if (!origin || !record.dispatchStarted || record.dispatchedAt === undefined)
-      return "pending";
-    if (
-      (record.kind === "ordinary" || record.kind === "contention") &&
-      !record.transaction
-    )
-      return "pending";
-    if (record.kind === "observer") {
-      const witness = record.backendWitness;
-      return origin.role === "observer" &&
-        record.commandId !== undefined &&
-        record.sourcePath !== undefined &&
-        record.authorizedSqlText !== undefined &&
-        record.authorizedSqlText === queryText(record.query) &&
-        witness !== undefined &&
-        record.query.state?.pid === witness.pid
-        ? null
-        : "pending";
-    }
-    const transactionWitnessMatches = (): boolean => {
-      const transaction = record.transaction;
-      const transactionRecord = record.transactionRecord;
-      const witness =
-        record.backendWitness ?? transactionRecord?.backendWitness;
-      const scopeMatches = Boolean(
-        transactionRecord &&
-          transactionRecord.operationId === record.operationId &&
-          transactionRecord.probeId === record.probeId &&
-          (record.operationId !== undefined || record.probeId !== undefined),
-      );
-      return Boolean(
-        transactionRecord &&
-          scopeMatches &&
-          transactionRecord.outcome === "resolved" &&
-          transactionRecord.backendPid !== undefined &&
-          witness &&
-          Number(witness.pid) === transactionRecord.backendPid &&
-          record.query.state?.pid === transactionRecord.backendPid &&
-          (!transaction || record.query.state?.pid === Number(witness.pid)),
-      );
-    };
-    if (
-      (record.kind === "ordinary" ||
-        record.kind === "contention" ||
-        record.kind === "probe") &&
-      record.transaction
-    )
-      return origin.role === "transaction" &&
-        origin.client === record.transaction &&
-        origin.transaction === record.transaction &&
-        transactionWitnessMatches()
-        ? null
-        : "pending";
-    if (record.kind !== "internal") return "pending";
-    const commandId = record.commandId;
-    const expectedRole =
-      commandId === "reserved-backend-identity"
-        ? "reserved"
-        : commandId === "transaction-begin"
-          ? "default"
-          : commandId === "transaction-backend-identity" ||
-              commandId === "transaction-commit" ||
-              commandId === "transaction-rollback" ||
-              commandId?.startsWith("transaction-savepoint:") ||
-              commandId?.startsWith("transaction-rollback-to-savepoint:")
-            ? "transaction"
-            : undefined;
-    if (
-      !expectedRole ||
-      origin.role !== expectedRole ||
-      record.sourcePath === undefined ||
-      !record.authorizedSqlText ||
-      record.authorizedSqlText !== queryText(record.query)
-    )
-      return "pending";
-    if (expectedRole === "reserved") {
-      const witness = record.backendWitness;
-      return witness && record.query.state?.pid === witness.pid
-        ? null
-        : "pending";
-    }
-    return transactionWitnessMatches() ? null : "pending";
   }
 
   close(): void {
@@ -1706,6 +1615,106 @@ class NativeGuardImpl implements NativeGuard {
       sqlText: descriptor.sql,
       ordinal,
     };
+  }
+
+  private reservationReleaseDisposition(
+    record: OwnedQuery,
+  ): "resolved" | "rejected" | "skipped" | "pending" | null {
+    if (record.reservationReleaseOutcome)
+      return record.reservationReleaseOutcome;
+    if (
+      record.reserveTask ||
+      record.reservedSql ||
+      record.reservationReleaseTask ||
+      record.reservationRelease
+    )
+      return "pending";
+    const origin = queryOrigins.get(record.query);
+    if (!origin || !record.dispatchStarted || record.dispatchedAt === undefined)
+      return "pending";
+    if (
+      (record.kind === "ordinary" || record.kind === "contention") &&
+      !record.transaction
+    )
+      return "pending";
+    if (record.kind === "observer") {
+      const witness = record.backendWitness;
+      return origin.role === "observer" &&
+        record.commandId !== undefined &&
+        record.sourcePath !== undefined &&
+        record.authorizedSqlText !== undefined &&
+        record.authorizedSqlText === queryText(record.query) &&
+        witness !== undefined &&
+        record.query.state?.pid === witness.pid
+        ? null
+        : "pending";
+    }
+    const transactionWitnessMatches = (): boolean => {
+      const transactionRecord = record.transactionRecord;
+      const witness =
+        record.backendWitness ?? transactionRecord?.backendWitness;
+      const scopeMatches = Boolean(
+        transactionRecord &&
+          transactionRecord.operationId === record.operationId &&
+          transactionRecord.probeId === record.probeId &&
+          (record.operationId !== undefined || record.probeId !== undefined),
+      );
+      return Boolean(
+        transactionRecord &&
+          scopeMatches &&
+          transactionRecord.outcome === "resolved" &&
+          transactionRecord.backendPid !== undefined &&
+          witness &&
+          Number(witness.pid) === transactionRecord.backendPid &&
+          record.query.state?.pid === transactionRecord.backendPid,
+      );
+    };
+    if (
+      (record.kind === "ordinary" ||
+        record.kind === "contention" ||
+        record.kind === "probe") &&
+      record.transaction
+    )
+      return origin.role === "transaction" &&
+        origin.client === record.transaction &&
+        origin.transaction === record.transaction &&
+        transactionWitnessMatches()
+        ? null
+        : "pending";
+    if (record.kind !== "internal") return "pending";
+    let driverControl:
+      | { id: string; sqlText: string; ordinal?: number }
+      | undefined;
+    try {
+      driverControl = this.driverCommandFor(
+        record.query,
+        Boolean(record.transaction),
+        record.savepointOrdinal,
+      );
+    } catch {
+      return "pending";
+    }
+    if (
+      !driverControl ||
+      driverControl.id !== record.commandId ||
+      driverControl.sqlText !== record.authorizedSqlText ||
+      record.sourcePath === undefined
+    )
+      return "pending";
+    const expectedRole =
+      driverControl.id === "reserved-backend-identity"
+        ? "reserved"
+        : driverControl.id === "transaction-begin"
+          ? "default"
+          : "transaction";
+    if (origin.role !== expectedRole) return "pending";
+    if (expectedRole === "reserved") {
+      const witness = record.backendWitness;
+      return witness && record.query.state?.pid === witness.pid
+        ? null
+        : "pending";
+    }
+    return transactionWitnessMatches() ? null : "pending";
   }
 
   private assertCaseLive(
@@ -3981,7 +3990,7 @@ class NativeGuardImpl implements NativeGuard {
     const defaultDb = await outcome(this.closeDefault);
     const observer = await outcome(this.observerEnd);
     const pending = this.ledger
-      .snapshot()
+      .snapshot((record) => this.reservationReleaseDisposition(record))
       .some((record) => record.outcome === "pending");
     const pendingTransaction = this.transactions.some(
       (transaction) => transaction.outcome === "pending",
@@ -3989,7 +3998,9 @@ class NativeGuardImpl implements NativeGuard {
     const unsafeCaseTask = [...this.caseTasks].some(
       (callback) => callback.outcome === "pending" || callback.timedOut,
     );
-    const querySnapshots = this.ledger.snapshot();
+    const querySnapshots = this.ledger.snapshot((record) =>
+      this.reservationReleaseDisposition(record),
+    );
     const unclassifiedReservation = querySnapshots.some(
       (record) => record.reservationRelease === "pending",
     );
@@ -4004,7 +4015,7 @@ class NativeGuardImpl implements NativeGuard {
     const reservationUnacknowledged =
       unclassifiedReservation || unacknowledgedApplicationRelease;
     const cancellationFailed = this.ledger
-      .snapshot()
+      .snapshot((record) => this.reservationReleaseDisposition(record))
       .some((record) => record.cancelOutcome === "rejected");
     const cancellationUnacknowledged = [...this.ledger.records.values()].some(
       (record) => record.cancelRequested && record.cancelOutcome !== "resolved",
@@ -4085,7 +4096,9 @@ class NativeGuardImpl implements NativeGuard {
       firstHold: this.holdCause,
       startedAt: this.startedAt,
       cleanupDeadline,
-      queries: this.ledger.snapshot(),
+      queries: this.ledger.snapshot((record) =>
+        this.reservationReleaseDisposition(record),
+      ),
       transactions: this.transactions.map(
         ({
           scopeKind,
