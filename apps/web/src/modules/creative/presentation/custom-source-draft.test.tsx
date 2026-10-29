@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -378,6 +379,89 @@ describe("Custom source draft flow", () => {
     },
   );
 
+  it.each(["source", "notes", "kind", "unmount"] as const)(
+    "aborts the pending Custom source save when %s invalidates its owner",
+    async (invalidation) => {
+      const { view } = arrange();
+      await select("image", 3);
+      const pending = deferred<{
+        creative: {
+          id: string;
+          title: string;
+          formatKey: string;
+          modeKey: string;
+          version: number;
+        };
+      }>();
+      create = () => pending.promise;
+      fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+      await waitFor(() => expect(saveCreateBodies()).toHaveLength(1));
+      const createCall = mocks.request.mock.calls.find(
+        ([path, init]) =>
+          String(path).endsWith("/creative/creatives") &&
+          (init as RequestInit | undefined)?.method === "POST",
+      );
+      const signal = (createCall?.[1] as RequestInit | undefined)?.signal;
+
+      if (invalidation === "source") {
+        fireEvent.click(
+          await screen.findByRole("radio", {
+            name: "Select image source version 5",
+          }),
+        );
+      } else if (invalidation === "notes") {
+        fireEvent.change(screen.getByLabelText("Optional notes"), {
+          target: { value: "A changed note invalidates the in-flight draft." },
+        });
+      } else if (invalidation === "kind") {
+        await chooseKind("video");
+      } else {
+        view.unmount();
+      }
+
+      expect(signal).toBeInstanceOf(AbortSignal);
+      expect((signal as AbortSignal).aborted).toBe(true);
+      pending.resolve({
+        creative: {
+          id: "invalidated-create",
+          title: "Custom draft",
+          formatKey: "custom",
+          modeKey: "image",
+          version: 1,
+        },
+      });
+    },
+  );
+
+  it("aborts the pending variant save when Start new draft resets the saved draft", async () => {
+    arrange();
+    await select("image", 3);
+    const pendingVariant = deferred<{
+      variant: { id: string; draftInput: unknown; lifecycle: string };
+    }>();
+    variant = () => pendingVariant.promise;
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() =>
+      expect(
+        mocks.request.mock.calls.some(([path]) =>
+          String(path).endsWith("/variants"),
+        ),
+      ).toBe(true),
+    );
+    const variantCall = mocks.request.mock.calls.find(([path]) =>
+      String(path).endsWith("/variants"),
+    );
+    const signal = (variantCall?.[1] as RequestInit | undefined)?.signal;
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Start new draft" }),
+    );
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect((signal as AbortSignal).aborted).toBe(true);
+    pendingVariant.resolve({
+      variant: { id: "stale-variant", draftInput: {}, lifecycle: "draft" },
+    });
+  });
+
   it("suppresses a pending save when the same user replaces the Clerk session", async () => {
     const { notify, onSaved, view } = arrange();
     await select("image", 3);
@@ -393,10 +477,18 @@ describe("Custom source draft flow", () => {
     create = () => pending.promise;
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(saveCreateBodies()).toHaveLength(1));
+    const oldCreateCall = mocks.request.mock.calls.find(
+      ([path, init]) =>
+        String(path).endsWith("/creative/creatives") &&
+        (init as RequestInit | undefined)?.method === "POST",
+    );
+    const oldSignal = (oldCreateCall?.[1] as RequestInit | undefined)?.signal;
     mocks.auth.sessionId = "session-b";
     view.rerender(
       <StudioBuilder slug="custom" notify={notify} onSaved={onSaved} />,
     );
+    expect(oldSignal).toBeInstanceOf(AbortSignal);
+    expect((oldSignal as AbortSignal).aborted).toBe(true);
     await select("image", 3);
     create = (_path, init) => {
       creativeNumber += 1;
@@ -525,6 +617,57 @@ describe("Custom source draft flow", () => {
       ).get("cursor"),
     ).toBe("retry-me");
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+
+  it("issues only one request for synchronously doubled Load more events", async () => {
+    arrange();
+    const pending = deferred<{
+      media: (typeof imageB)[];
+      nextCursor: string | null;
+    }>();
+    page = (path) =>
+      queryFor(path).has("cursor")
+        ? pending.promise
+        : { media: [imageA], nextCursor: "single-flight-cursor" };
+    fireEvent.change(screen.getByLabelText("Find in workspace media"), {
+      target: { value: "single-flight" },
+    });
+    const button = await screen.findByRole("button", { name: "Load more" });
+    act(() => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    await waitFor(() =>
+      expect(
+        mocks.request.mock.calls.filter(
+          ([path]) =>
+            mediaPath(String(path)) &&
+            queryFor(String(path)).get("cursor") === "single-flight-cursor",
+        ),
+      ).toHaveLength(1),
+    );
+    pending.resolve({ media: [imageB], nextCursor: null });
+  });
+
+  it("does not dispatch a retained Load more action after API freshness is lost", async () => {
+    arrange();
+    page = (path) =>
+      queryFor(path).has("cursor")
+        ? { media: [imageB], nextCursor: null }
+        : { media: [imageA], nextCursor: "stale-scope-cursor" };
+    fireEvent.change(screen.getByLabelText("Find in workspace media"), {
+      target: { value: "stale-scope" },
+    });
+    const button = await screen.findByRole("button", { name: "Load more" });
+    mocks.current.value = false;
+    fireEvent.click(button);
+    expect(
+      mocks.request.mock.calls.some(
+        ([path]) =>
+          mediaPath(String(path)) &&
+          queryFor(String(path)).get("cursor") === "stale-scope-cursor",
+      ),
+    ).toBe(false);
   });
 
   it("does not let a stale page rejection or finally clear a newer page request", async () => {
