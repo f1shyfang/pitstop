@@ -16,6 +16,7 @@ import {
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import { assertServiceCapability } from "@/lib/jobs/service";
+import { workspaceId } from "@/modules/identity/domain/ids";
 import { identityOperations } from "@/modules/identity/infrastructure/schema";
 import {
   assertPilotEnrollmentLock,
@@ -49,6 +50,7 @@ import type {
   PilotVerifiedSettlementLine,
   PilotWorkspaceGrantSource,
 } from "../application/pilot-ports";
+import { PILOT_CAPACITY_METERS } from "../application/pilot-ports";
 import {
   admitPilotHold,
   applyPilotSettlementToUsage,
@@ -154,13 +156,13 @@ registerAuditActions("billing", {
   },
 });
 
-const provisioning = Object.freeze({
-  supplierPurchase: Object.freeze({
+const provisioning = {
+  supplierPurchase: {
     state: "deferred",
     reason: "supplier_purchasing_deferred",
-  }),
+  },
   existingAccountSetupMeter: "publishing.connections",
-}) as const;
+} as const;
 
 export class PilotPersistenceError extends Error {
   constructor(
@@ -615,21 +617,29 @@ export async function runPilotOpeningScanInTransaction(
   const stages = collectorStages[
     collector.id
   ] as readonly PilotOpeningSourceKind[];
-  const manifest: PilotOpeningStageManifest[] = stages.map((sourceKind) => ({
+  const manifest: Array<{
+    sourceKind: PilotOpeningSourceKind;
+    entryCount: number;
+    firstSourceId: string | null;
+    lastSourceId: string | null;
+    exhausted: boolean;
+  }> = stages.map((sourceKind) => ({
     sourceKind,
     entryCount: 0,
     firstSourceId: null,
     lastSourceId: null,
     exhausted: false,
   }));
-  const rows: PilotOpeningMeterResult["entries"][number][] = [];
-  let knownUsedTotal = 0n;
-  let knownHeldTotal = 0n;
+  const entriesInScan: PilotOpeningMeterResult["entries"][number][] = [];
+  let knownUsedTotal = BigInt(0);
+  let knownHeldTotal = BigInt(0);
   const countedResources = new Set<string>();
-  const [timeoutRow] = await tx.select({
-    statementTimeout: sql<string>`current_setting('statement_timeout')`,
-  });
-  const baseStatementTimeout = timeoutRow?.statementTimeout;
+  const [timeoutRow] = rows<{ statement_timeout: string }>(
+    await tx.execute(
+      sql`SELECT current_setting('statement_timeout') AS statement_timeout`,
+    ),
+  );
+  const baseStatementTimeout = timeoutRow?.statement_timeout;
   if (typeof baseStatementTimeout !== "string")
     throw new PilotOpeningScanError("missing_measurement");
   const existingTimeoutMs = parsePostgresTimeoutMs(baseStatementTimeout);
@@ -673,7 +683,7 @@ export async function runPilotOpeningScanInTransaction(
       validateOpeningSourcePage(page, permit, stage, afterSourceId);
       const manifestRow = manifest[stageIndex];
       for (const observation of page.entries) {
-        if (rows.length >= permit.maximumEntries) {
+        if (entriesInScan.length >= permit.maximumEntries) {
           reason = "inventory_limit_exceeded";
           break;
         }
@@ -713,17 +723,17 @@ export async function runPilotOpeningScanInTransaction(
           (observation.classification === "used" &&
             (sourceQuantity === null ||
               sourceQuantity !== sourceUsed ||
-              sourceHeld !== 0n ||
+              sourceHeld !== BigInt("0") ||
               observation.resource === null)) ||
           (observation.classification === "held" &&
             (sourceQuantity === null ||
               sourceQuantity !== sourceHeld ||
-              sourceUsed !== 0n ||
+              sourceUsed !== BigInt("0") ||
               observation.resource === null)) ||
           (observation.classification === "released" &&
             (sourceQuantity === null ||
-              sourceUsed !== 0n ||
-              sourceHeld !== 0n)) ||
+              sourceUsed !== BigInt("0") ||
+              sourceHeld !== BigInt("0"))) ||
           (observation.classification === "unresolved" &&
             sourceQuantity !== null)
         )
@@ -747,7 +757,7 @@ export async function runPilotOpeningScanInTransaction(
           backing,
           probe,
         );
-        if (sourceTotal > 0n) {
+        if (sourceTotal > BigInt("0")) {
           if (!observation.resource)
             throw new PilotOpeningScanError("ambiguous_backing");
           const logicalResource = `${observation.resource.kind}:${observation.resource.id}`;
@@ -759,23 +769,41 @@ export async function runPilotOpeningScanInTransaction(
         knownHeldTotal += sourceHeld;
         if (knownUsedTotal + knownHeldTotal > BigInt("9000000000000000"))
           throw new PilotOpeningScanError("inventory_limit_exceeded");
-        const entry = {
-          ordinal: rows.length,
+        const entryBase = {
+          ordinal: entriesInScan.length,
           sourceKind: observation.sourceKind,
           sourceId: observation.sourceId,
           sourceFingerprint: observation.sourceFingerprint,
           sourceVersion: observation.sourceVersion,
           backingHash: "",
-          classification: observation.classification,
-          resource: observation.resource,
-          quantity: sourceQuantity?.toString() ?? null,
           knownLowerBound: sourceTotal.toString(),
           knownUsedLowerBound: sourceUsed.toString(),
           knownHeldLowerBound: sourceHeld.toString(),
           backingProvenance,
         };
-        entry.backingHash = openingBackingHash(entry, permit);
-        rows.push(entry);
+        if (
+          observation.classification !== "unresolved" &&
+          (!observation.resource || sourceQuantity === null)
+        )
+          throw new PilotOpeningScanError("ambiguous_backing");
+        const entry: PilotOpeningEntry =
+          observation.classification === "unresolved"
+            ? {
+                ...entryBase,
+                classification: "unresolved",
+                resource: observation.resource,
+                quantity: null,
+              }
+            : {
+                ...entryBase,
+                classification: observation.classification,
+                resource: observation.resource!,
+                quantity: sourceQuantity!.toString(),
+              };
+        entriesInScan.push({
+          ...entry,
+          backingHash: openingBackingHash(entry, permit),
+        });
       }
       if (!reason && performance.now() > binding.deadline)
         reason = "missing_measurement";
@@ -790,7 +818,7 @@ export async function runPilotOpeningScanInTransaction(
     }
     if (reason) break;
   }
-  const entries = rows;
+  const entries = entriesInScan;
   const entryHash = openingEntryHash(entries);
   const sourceSummaryHash = openingSourceSummaryHash(entries);
   const inventoryVerified =
@@ -800,7 +828,7 @@ export async function runPilotOpeningScanInTransaction(
   const completion = Object.freeze(
     {},
   ) as PilotOpeningMeterResult["scanCompletion"];
-  const result = freezeDeep({
+  const result: PilotOpeningMeterResult = freezeDeep({
     protocol: "mvp-opening-v1",
     inventoryOnly: true,
     scanRunId: permit.scanRunId,
@@ -1044,7 +1072,7 @@ function validateOpeningSourcePage(
       if (
         entry.classification === "unresolved" ||
         entry.resource === null ||
-        quantity === 0n
+        quantity === BigInt("0")
       )
         throw new PilotOpeningScanError("ambiguous_backing");
     } else if (entry.classification !== "unresolved") {
@@ -1211,11 +1239,11 @@ function validateOpeningMeterResult(
   )
     throw new PilotOpeningScanError("missing_measurement");
 
-  let used = 0n;
-  let held = 0n;
-  let knownUsed = 0n;
-  let knownHeld = 0n;
-  let known = 0n;
+  let used = BigInt("0");
+  let held = BigInt("0");
+  let knownUsed = BigInt("0");
+  let knownHeld = BigInt("0");
+  let known = BigInt("0");
   const sources = new Set<string>();
   const allowedStages = collectorStages[permit.collectorId] ?? [];
   let previousSource: { stage: number; id: string } | null = null;
@@ -1327,8 +1355,8 @@ function validateOpeningMeterResult(
         !isOpeningResource(entry.resource, permit.meter) ||
         quantity !== lowerBound ||
         (entry.classification === "used"
-          ? knownUsedEntry !== quantity || knownHeldEntry !== 0n
-          : knownHeldEntry !== quantity || knownUsedEntry !== 0n)
+          ? knownUsedEntry !== quantity || knownHeldEntry !== BigInt("0")
+          : knownHeldEntry !== quantity || knownUsedEntry !== BigInt("0"))
       )
         throw new PilotOpeningScanError("ambiguous_backing");
       if (entry.classification === "used") used += quantity;
@@ -1341,10 +1369,10 @@ function validateOpeningMeterResult(
         !isOpeningResource(entry.resource, permit.meter) ||
         parsePilotUnits(entry.quantity, {
           maximum: BigInt("9000000000000000"),
-        }) === 0n ||
-        lowerBound !== 0n ||
-        knownUsedEntry !== 0n ||
-        knownHeldEntry !== 0n
+        }) === BigInt("0") ||
+        lowerBound !== BigInt("0") ||
+        knownUsedEntry !== BigInt("0") ||
+        knownHeldEntry !== BigInt("0")
       )
         throw new PilotOpeningScanError("ambiguous_backing");
     } else {
@@ -1619,7 +1647,7 @@ function validateOpeningBackingProvenance(
     if (
       counter !== null &&
       (!/^[1-9][0-9]{0,15}$/.test(counter) ||
-        BigInt(counter) > 9_000_000_000_000_000n)
+        BigInt(counter) > BigInt("9000000000000000"))
     )
       throw new PilotOpeningScanError("ambiguous_backing");
   if (
@@ -2616,7 +2644,11 @@ export async function settlePilotActionInTransaction(
         "PILOT_BASELINE_UNAVAILABLE",
         `Meter ${meter} requires its registered capacity lifecycle verifier.`,
       );
-    usageByMeter.set(meter, usage);
+    usageByMeter.set(meter, {
+      limit: usage.limit,
+      used: usage.used,
+      held: usage.held,
+    });
   }
 
   const verifier = verifiers[candidate.producer];
@@ -2673,6 +2705,7 @@ export async function settlePilotActionInTransaction(
     if (
       !saved ||
       !usage ||
+      !PILOT_METERS.includes(proof.meter as PilotMeter) ||
       proof.originallyHeld !== saved.requested.toString() ||
       proof.evidenceRevision !== command.evidenceRevision ||
       !Number.isSafeInteger(proof.producerVersion) ||
@@ -2685,7 +2718,7 @@ export async function settlePilotActionInTransaction(
       previous,
       proof,
       usage,
-      PILOT_POLICY.meters[proof.meter].kind,
+      PILOT_POLICY.meters[proof.meter as PilotMeter].kind,
       grant.state as PilotGrantState,
     );
     if (result.kind === "replay") replayCount++;
@@ -2773,7 +2806,7 @@ export async function settlePilotActionInTransaction(
     .limit(1);
   await tx.insert(billingPilotSettlementEvidence).values({
     reservationId: candidate.id,
-    workspaceId: candidate.workspaceId,
+    workspaceId: workspaceId(candidate.workspaceId),
     evidenceVersion: (latestEvidence?.version ?? BigInt(0)) + BigInt(1),
     producer: candidate.producer,
     producerOperationId: command.producerOperationId,
@@ -2790,7 +2823,7 @@ export async function settlePilotActionInTransaction(
     })
     .where(eq(billingPilotReservations.id, candidate.id));
   await appendAuditReturningId(tx, {
-    workspaceId: candidate.workspaceId,
+    workspaceId: workspaceId(candidate.workspaceId),
     actorUserId: null,
     actorKind: "system",
     action: "billing.pilot.settled",
@@ -2942,8 +2975,8 @@ async function readDecisionForGrant(
       row.totalsState === "verified" &&
       (row.used === null ||
         row.held === null ||
-        row.used < 0n ||
-        row.held < 0n ||
+        row.used < BigInt("0") ||
+        row.held < BigInt("0") ||
         row.used + row.held > BigInt("9000000000000000") ||
         (!isCapacity && row.used + row.held > row.limit))
     )
@@ -2990,7 +3023,7 @@ async function readDecisionForGrant(
       remaining:
         available === null
           ? null
-          : (available > 0n ? available : 0n).toString(),
+          : (available > BigInt("0") ? available : BigInt("0")).toString(),
     };
   }
   return {
@@ -3009,6 +3042,7 @@ type GrantRow = {
   policy_version: string;
   policy_hash: string;
   state: string;
+  source: string;
   source_operation_id: string;
   issued_by: string;
 };
@@ -3018,7 +3052,7 @@ async function findGrant(
   lock = false,
 ): Promise<GrantRow | null> {
   const query = sql`
-    SELECT id, workspace_id, policy_version, policy_hash, state, source_operation_id, issued_by
+    SELECT id, workspace_id, policy_version, policy_hash, state, source, source_operation_id, issued_by
     FROM billing_pilot_grants WHERE workspace_id = ${workspace}
     ${lock ? sql`FOR UPDATE` : sql``}
   `;

@@ -8,7 +8,15 @@ import { PILOT_CAPACITY_METERS } from "./pilot-ports";
 
 export type PilotBaselineTransition =
   | Readonly<{
-      kind: "admit" | "restore";
+      kind: "admit";
+      grantState: "active";
+      mutationBindingReady: true;
+      allocationId: string;
+      lifecycleGeneration: string;
+      units: string;
+    }>
+  | Readonly<{
+      kind: "restore";
       grantState: "active";
       mutationBindingReady: true;
       allocationId: string;
@@ -155,11 +163,16 @@ function nextQuantities(
     };
   }
   requireUuid(transition.effectId);
-  const represented = bounded(transition.representedUnits);
-  if (represented > amount)
+  const represented =
+    transition.kind === "capture_held" ||
+    transition.kind === "release_used" ||
+    transition.kind === "release_held"
+      ? bounded(transition.representedUnits)
+      : null;
+  if (represented !== null && represented > amount)
     throw new PilotAccountingError("invalid_transition_proof");
   if (transition.kind === "capture_held") {
-    if (represented > held)
+    if (represented === null || represented > held)
       throw new PilotAccountingError("capacity_underflow");
     return {
       used: (used + represented).toString(),
@@ -167,14 +180,15 @@ function nextQuantities(
     };
   }
   if (transition.kind === "release_used") {
-    if (represented > used)
+    if (represented === null || represented > used)
       throw new PilotAccountingError("capacity_underflow");
     return {
       used: (used - represented).toString(),
       held: held.toString(),
     };
   }
-  if (represented > held) throw new PilotAccountingError("capacity_underflow");
+  if (represented === null || represented > held)
+    throw new PilotAccountingError("capacity_underflow");
   return {
     used: used.toString(),
     held: (held - represented).toString(),
