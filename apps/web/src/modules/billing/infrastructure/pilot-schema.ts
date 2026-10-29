@@ -65,6 +65,10 @@ export const billingPilotGrants = pgTable(
     sourceOperationId: uuid("source_operation_id").notNull(),
     issuedBy: uuid("issued_by").notNull(),
     createdAt: createdAt(),
+    // Internal transaction provenance; the INSERT trigger overwrites caller input.
+    creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
+      .notNull()
+      .default(sql`txid_current()`),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (t) => [
@@ -185,6 +189,10 @@ export const billingPilotUsage = pgTable(
     unavailableReason: varchar("unavailable_reason", { length: 64 }),
     openingHeaderId: uuid("opening_header_id"),
     openingMeterSequence: bigint("opening_meter_sequence", { mode: "bigint" }),
+    // Internal transaction provenance; trigger-overridden and excluded from DTOs.
+    creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
+      .notNull()
+      .default(sql`txid_current()`),
   },
   (t) => [
     primaryKey({
@@ -434,6 +442,10 @@ export const billingPilotOpeningHeaders = pgTable(
     inventoryHash: varchar("inventory_hash", { length: 64 }).notNull(),
     provenance: jsonb("provenance").notNull(),
     auditId: uuid("audit_id").notNull(),
+    // Internal transaction provenance; the INSERT trigger overwrites caller input.
+    creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
+      .notNull()
+      .default(sql`txid_current()`),
   },
   (t) => [
     foreignKey({

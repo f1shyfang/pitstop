@@ -17,6 +17,7 @@ CREATE TABLE billing_pilot_grants (
   source_operation_id uuid NOT NULL,
   issued_by uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   created_at timestamptz NOT NULL DEFAULT now(),
+  creation_transaction_id bigint NOT NULL DEFAULT txid_current(),
   revoked_at timestamptz,
   CONSTRAINT billing_pilot_grants_workspace_unique UNIQUE (workspace_id),
   CONSTRAINT billing_pilot_grants_id_workspace_unique UNIQUE (id, workspace_id),
@@ -63,6 +64,7 @@ CREATE TABLE billing_pilot_usage (
   unavailable_reason varchar(64),
   opening_header_id uuid,
   opening_meter_sequence bigint,
+  creation_transaction_id bigint NOT NULL DEFAULT txid_current(),
   CONSTRAINT billing_pilot_usage_pk PRIMARY KEY (grant_id, meter),
   CONSTRAINT billing_pilot_usage_grant_workspace_meter_unique UNIQUE (grant_id, workspace_id, meter),
   CONSTRAINT billing_pilot_usage_tenant_fk FOREIGN KEY (grant_id, workspace_id)
@@ -204,6 +206,7 @@ CREATE TABLE billing_pilot_opening_headers (
   inventory_hash varchar(64) NOT NULL,
   provenance jsonb NOT NULL,
   audit_id uuid NOT NULL REFERENCES identity_audit_events(id) ON DELETE RESTRICT,
+  creation_transaction_id bigint NOT NULL DEFAULT txid_current(),
   CONSTRAINT billing_pilot_opening_headers_grant_fk FOREIGN KEY (grant_id, workspace_id, policy_version, policy_hash)
     REFERENCES billing_pilot_grants(id, workspace_id, policy_version, policy_hash) ON DELETE RESTRICT,
   CONSTRAINT billing_pilot_opening_headers_predecessor_fk FOREIGN KEY (predecessor_id, workspace_id, grant_id)
@@ -471,6 +474,25 @@ CREATE TABLE billing_pilot_capacity_request_bindings (
   )
 );
 
+CREATE FUNCTION public.billing_pilot_stamp_creation_transaction()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.creation_transaction_id := txid_current();
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER billing_pilot_grants_creation_transaction
+BEFORE INSERT ON billing_pilot_grants
+FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_stamp_creation_transaction();
+CREATE TRIGGER billing_pilot_usage_creation_transaction
+BEFORE INSERT ON billing_pilot_usage
+FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_stamp_creation_transaction();
+CREATE TRIGGER billing_pilot_opening_headers_creation_transaction
+BEFORE INSERT ON billing_pilot_opening_headers
+FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_stamp_creation_transaction();
+
 CREATE FUNCTION public.billing_pilot_guard_usage_projection()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -485,7 +507,7 @@ DECLARE
   opening_used bigint;
   opening_held bigint;
 BEGIN
-  IF NEW.grant_id IS DISTINCT FROM OLD.grant_id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.meter IS DISTINCT FROM OLD.meter OR NEW.meter_kind IS DISTINCT FROM OLD.meter_kind OR NEW.meter_limit IS DISTINCT FROM OLD.meter_limit OR NEW.version<>OLD.version+1 OR NEW.updated_at<OLD.updated_at THEN
+  IF NEW.grant_id IS DISTINCT FROM OLD.grant_id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.meter IS DISTINCT FROM OLD.meter OR NEW.meter_kind IS DISTINCT FROM OLD.meter_kind OR NEW.meter_limit IS DISTINCT FROM OLD.meter_limit OR NEW.creation_transaction_id IS DISTINCT FROM OLD.creation_transaction_id OR NEW.version<>OLD.version+1 OR NEW.updated_at<OLD.updated_at THEN
     RAISE EXCEPTION 'pilot usage identity or compare-and-swap version changed' USING ERRCODE='40001';
   END IF;
   SELECT owner_user_id INTO workspace_owner FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
@@ -511,6 +533,23 @@ BEGIN
   SELECT * INTO snapshot_row FROM billing_pilot_opening_meter_snapshots
   WHERE header_id=NEW.opening_header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter AND header_sequence=NEW.opening_meter_sequence;
   IF NOT FOUND THEN RAISE EXCEPTION 'pilot usage pointer has no matching meter snapshot' USING ERRCODE='23514'; END IF;
+
+  IF OLD.version=1 AND OLD.totals_state='unavailable' AND OLD.used IS NULL AND OLD.held IS NULL AND
+     OLD.known_used_lower_bound=0 AND OLD.known_held_lower_bound=0 AND OLD.unavailable_reason='missing_source_binding' AND
+     OLD.opening_header_id=NEW.opening_header_id AND OLD.opening_meter_sequence=1 AND
+     NEW.opening_header_id=OLD.opening_header_id AND NEW.opening_meter_sequence=OLD.opening_meter_sequence AND
+     NEW.version=2 AND grant_row.creation_transaction_id=txid_current() AND
+     latest_header.creation_transaction_id=txid_current() AND OLD.creation_transaction_id=txid_current() THEN
+    IF latest_header.sequence<>1 OR latest_header.predecessor_id IS NOT NULL OR latest_header.source_kind<>'initial_enrollment' OR
+       NEW.totals_state IS DISTINCT FROM snapshot_row.totals_state OR NEW.used IS DISTINCT FROM snapshot_row.used OR
+       NEW.held IS DISTINCT FROM snapshot_row.held OR
+       NEW.known_used_lower_bound IS DISTINCT FROM snapshot_row.known_used_lower_bound OR
+       NEW.known_held_lower_bound IS DISTINCT FROM snapshot_row.known_held_lower_bound OR
+       NEW.unavailable_reason IS DISTINCT FROM snapshot_row.reason THEN
+      RAISE EXCEPTION 'initial pilot placeholder must exactly match its same-transaction immutable snapshot' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+  END IF;
 
   IF NEW.opening_header_id IS DISTINCT FROM OLD.opening_header_id THEN
     IF latest_header.sequence<>OLD.opening_meter_sequence+1 OR latest_header.predecessor_id IS DISTINCT FROM OLD.opening_header_id OR latest_header.cutover_at IS DISTINCT FROM grant_row.created_at THEN
@@ -549,10 +588,7 @@ BEGIN
     IF NEW.used IS NOT NULL OR NEW.held IS NOT NULL OR NEW.unavailable_reason IS NULL THEN
       RAISE EXCEPTION 'unavailable pilot totals cannot be guessed or rewritten' USING ERRCODE='23514';
     END IF;
-    IF OLD.version=1 AND (OLD.known_used_lower_bound IS DISTINCT FROM snapshot_row.known_used_lower_bound OR OLD.known_held_lower_bound IS DISTINCT FROM snapshot_row.known_held_lower_bound OR OLD.unavailable_reason IS DISTINCT FROM snapshot_row.reason) THEN
-      RAISE EXCEPTION 'initial unavailable pilot totals differ from their snapshot' USING ERRCODE='23514';
-    END IF;
-    IF NEW.opening_header_id IS NOT DISTINCT FROM OLD.opening_header_id AND OLD.version>1 THEN
+    IF NEW.opening_header_id IS NOT DISTINCT FROM OLD.opening_header_id THEN
       PERFORM 1 FROM billing_pilot_resource_allocations a
       JOIN billing_pilot_allocation_generations g ON g.allocation_id=a.id AND g.generation=a.current_generation AND g.workspace_id=a.workspace_id AND g.grant_id=a.grant_id AND g.meter=a.meter
       WHERE a.grant_id=NEW.grant_id AND a.workspace_id=NEW.workspace_id AND a.meter=NEW.meter
@@ -615,6 +651,7 @@ BEGIN
      NEW.source_operation_id IS DISTINCT FROM OLD.source_operation_id OR
      NEW.issued_by IS DISTINCT FROM OLD.issued_by OR
      NEW.created_at IS DISTINCT FROM OLD.created_at OR
+     NEW.creation_transaction_id IS DISTINCT FROM OLD.creation_transaction_id OR
      OLD.state <> 'active' OR NEW.state <> 'revoked' OR NEW.revoked_at IS NULL
   THEN
     RAISE EXCEPTION 'pilot grant provenance is immutable' USING ERRCODE = '55000';
@@ -1014,7 +1051,7 @@ BEGIN
        NEW.classification IS DISTINCT FROM 'unresolved' OR NEW.quantity IS NOT NULL OR
        NEW.known_used_lower_bound<>0 OR NEW.known_held_lower_bound<>0 OR
        NEW.backing_provenance->>'backing_state' IS NOT NULL OR NEW.backing_provenance->>'backing_quantity' IS NOT NULL OR
-       (NEW.backing_provenance->>'domain_receipt_id' IS NOT NULL AND (NEW.meter<>'intelligence.competitors' OR NEW.source_kind<>'intelligence_competitor')) THEN
+       (NEW.backing_provenance->>'domain_receipt_id' IS NOT NULL) THEN
       RAISE EXCEPTION 'unavailable opening backing contains unsupported claims' USING ERRCODE='23514';
     END IF;
   ELSIF NEW.backing_provenance->>'kind'='precutover_inventory' THEN
@@ -1051,8 +1088,6 @@ BEGIN
   IF NEW.classification='unresolved' AND (NEW.known_used_lower_bound>0 OR NEW.known_held_lower_bound>0) AND (
     NEW.resource_kind IS NULL OR NEW.resource_id IS NULL OR
     NEW.backing_provenance->>'kind' IS DISTINCT FROM 'precutover_inventory' OR
-    NEW.backing_provenance->>'domain_receipt_id' IS NULL OR
-    NEW.meter<>'intelligence.competitors' OR NEW.source_kind<>'intelligence_competitor' OR
     (NEW.known_used_lower_bound>0 AND NEW.known_held_lower_bound>0)
   ) THEN
     RAISE EXCEPTION 'unresolved lower bounds require one proven source resource component' USING ERRCODE='23514';
@@ -1068,6 +1103,7 @@ BEGIN
        NEW.meter<>'intelligence.competitors' OR NEW.source_kind<>'intelligence_competitor' OR
        NEW.resource_kind<>'competitor' OR NEW.resource_id IS NULL OR NEW.source_id IS DISTINCT FROM NEW.resource_id OR
        NEW.backing_provenance->>'resource_version' IS NULL OR
+       NEW.backing_provenance->>'resource_version' IS DISTINCT FROM NEW.source_version OR
        NEW.backing_provenance->>'resource_version' !~ '^[1-9][0-9]{0,15}$' THEN
       RAISE EXCEPTION 'opening Intelligence receipt locator is outside the exact source scope' USING ERRCODE='23514';
     END IF;
@@ -1078,9 +1114,9 @@ BEGIN
     WHERE workspace_id=NEW.workspace_id AND id=NEW.resource_id;
     IF receipt_row.workspace_id IS NULL OR receipt_row.state IS DISTINCT FROM 'committed' OR
        receipt_row.input_digest IS NULL OR receipt_row.expires_at<=now() OR domain_row.id IS NULL OR
-       domain_row.version::text IS DISTINCT FROM NEW.backing_provenance->>'resource_version' OR
+       domain_row.version::text IS DISTINCT FROM NEW.source_version OR
        receipt_row.result->>'id' IS DISTINCT FROM NEW.resource_id::text OR
-       receipt_row.result->>'version' IS DISTINCT FROM NEW.backing_provenance->>'resource_version' OR
+       receipt_row.result->>'version' IS DISTINCT FROM NEW.source_version OR
        (receipt_ref.operation='competitor.create' AND (NEW.classification<>'used' OR domain_row.archived_at IS NOT NULL OR receipt_row.result->>'outcome' IS DISTINCT FROM 'created')) OR
        (receipt_ref.operation='competitor.archive' AND (NEW.classification<>'released' OR domain_row.archived_at IS NULL OR receipt_row.result->>'outcome' IS DISTINCT FROM 'archived')) THEN
       RAISE EXCEPTION 'opening Intelligence receipt locator does not resolve to its exact current resource and operation' USING ERRCODE='23514';
