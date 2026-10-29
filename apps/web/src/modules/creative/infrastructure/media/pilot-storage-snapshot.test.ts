@@ -261,7 +261,7 @@ describe("Creative storage opening capacity snapshot", () => {
       state: "unavailable",
       used: null,
       held: null,
-      knownUsedLowerBound: "150",
+      knownUsedLowerBound: "50",
       knownHeldLowerBound: "0",
       reason: "reconciliation_required",
     });
@@ -272,8 +272,10 @@ describe("Creative storage opening capacity snapshot", () => {
       classification: string;
       quantity: string | null;
       resource_id: string | null;
+      known_used_lower_bound: string;
+      known_held_lower_bound: string;
     }>(
-      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text,resource_id FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='storage.bytes' ORDER BY entry_ordinal",
+      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text,resource_id,known_used_lower_bound::text,known_held_lower_bound::text FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='storage.bytes' ORDER BY entry_ordinal",
       [workspaceId],
     );
     expect(entries.rows).toEqual([
@@ -281,17 +283,21 @@ describe("Creative storage opening capacity snapshot", () => {
         entry_ordinal: 0,
         source_kind: "creative_media",
         source_id: archivedMediaId,
-        classification: "used",
-        quantity: "100",
+        classification: "unresolved",
+        quantity: null,
         resource_id: archivedMediaId,
+        known_used_lower_bound: "0",
+        known_held_lower_bound: "0",
       },
       {
         entry_ordinal: 1,
         source_kind: "creative_media",
         source_id: outputMediaId,
-        classification: "used",
-        quantity: "50",
+        classification: "unresolved",
+        quantity: null,
         resource_id: outputMediaId,
+        known_used_lower_bound: "50",
+        known_held_lower_bound: "0",
       },
       {
         entry_ordinal: 2,
@@ -300,14 +306,18 @@ describe("Creative storage opening capacity snapshot", () => {
         classification: "unresolved",
         quantity: null,
         resource_id: archivedMediaId,
+        known_used_lower_bound: "0",
+        known_held_lower_bound: "0",
       },
       {
         entry_ordinal: 3,
         source_kind: "creative_job",
         source_id: outputJobId,
-        classification: "released",
-        quantity: "50",
+        classification: "unresolved",
+        quantity: null,
         resource_id: outputMediaId,
+        known_used_lower_bound: "0",
+        known_held_lower_bound: "0",
       },
     ]);
     expect(

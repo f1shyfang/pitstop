@@ -19,6 +19,7 @@ const workspaceId = "00000000-0000-4000-8000-000000000101";
 const actorId = "00000000-0000-4000-8000-000000000102";
 const sourceOperationId = "00000000-0000-4000-8000-000000000103";
 const accountId = "10000000-0000-4000-8000-000000000001";
+const accountCredentialId = "11000000-0000-4000-8000-000000000001";
 const completedFlowId = "20000000-0000-4000-8000-000000000001";
 const pendingFlowId = "20000000-0000-4000-8000-000000000002";
 const pendingConnectionId = "90000000-0000-4000-8000-000000000001";
@@ -133,11 +134,21 @@ describe("Publishing opening capacity snapshot", () => {
       "INSERT INTO billing_occupancy(workspace_id,meter,used,reserved) VALUES($1,'social_connections',201,1)",
       [workspaceId],
     );
+    await client.query(
+      `INSERT INTO publishing_credential_vault(id,workspace_id,provider,purpose,subject_ref,key_id,sealed_payload)
+       VALUES($1,$2,'tiktok','publishing',$3,'test-key',decode(repeat('a',58),'hex'))`,
+      [accountCredentialId, workspaceId, accountId],
+    );
     for (let index = 1; index <= 201; index += 1) {
       const id = `10000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
       await client.query(
-        "INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status) VALUES($1,$2,'tiktok',$3,'Studio','connected')",
-        [id, workspaceId, `subject-${index}`],
+        "INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name,status,credential_id) VALUES($1,$2,'tiktok',$3,'Studio','connected',$4)",
+        [
+          id,
+          workspaceId,
+          `subject-${index}`,
+          index === 1 ? accountCredentialId : null,
+        ],
       );
       await client.query(
         "INSERT INTO billing_resource_allocations(domain,resource_id,workspace_id,meter,state,units) VALUES('publishing',$1,$2,'social_connections','live',1)",
@@ -166,20 +177,23 @@ describe("Publishing opening capacity snapshot", () => {
     const decision = await capture(orm, await collector());
     const meter = decision.meters["publishing.connections"];
     expect(meter.totals).toEqual({
-      state: "verified",
-      used: "201",
-      held: "1",
+      state: "unavailable",
+      used: null,
+      held: null,
       knownUsedLowerBound: "201",
       knownHeldLowerBound: "1",
+      reason: "reconciliation_required",
     });
     const persisted = await client.query<{
       entry_ordinal: number;
       source_kind: string;
       source_id: string;
       classification: string;
-      quantity: string;
+      quantity: string | null;
+      known_used_lower_bound: string;
+      known_held_lower_bound: string;
     }>(
-      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='publishing.connections' ORDER BY entry_ordinal",
+      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text,known_used_lower_bound::text,known_held_lower_bound::text FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='publishing.connections' ORDER BY entry_ordinal",
       [workspaceId],
     );
     expect(persisted.rows).toHaveLength(203);
@@ -189,14 +203,18 @@ describe("Publishing opening capacity snapshot", () => {
     expect(persisted.rows[201]).toMatchObject({
       source_kind: "publishing_oauth_flow",
       source_id: completedFlowId,
-      classification: "released",
-      quantity: "1",
+      classification: "unresolved",
+      quantity: null,
+      known_used_lower_bound: "0",
+      known_held_lower_bound: "0",
     });
     expect(persisted.rows[202]).toMatchObject({
       source_kind: "publishing_oauth_flow",
       source_id: pendingFlowId,
-      classification: "held",
-      quantity: "1",
+      classification: "unresolved",
+      quantity: null,
+      known_used_lower_bound: "0",
+      known_held_lower_bound: "1",
     });
     expect(
       (
