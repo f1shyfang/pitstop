@@ -40,7 +40,7 @@ const planSha256 =
   "0dfd710e939194ef07767f8431f0eb9e9ed3a35ae75913322a66b4b5e10294f0";
 const nodePath = "/workspace/slowlane-toolchain/node_modules/.bin/node";
 const pnpmPath = "/workspace/slowlane-toolchain/node_modules/pnpm/pnpm";
-const databaseName = "slowlane_test_mvp_creative_c2_r2_20261029";
+const databaseName = "slowlane_test_mvp_creative_c2_r3_20261029";
 const expectedUrl = `postgres://slowlane_test@127.0.0.1:55432/${databaseName}`;
 const purpose = "slowlane-creative-m2a-native-acceptance";
 const auditFaultFunction = "creative_m2a_reject_cleanup_audit_fn";
@@ -1449,22 +1449,23 @@ async function cancelExactOwnedWorkIfNeeded() {
       "Cleanup found active same-name sessions without a registered six-field ownership witness; cancellation refused.",
     );
   if (ownedActive.length) {
-    const cancelTargets = ownedActive.map((row) =>
-      registered.find(
-        (identity) =>
-          identity.pid === Number(row.pid) &&
-          identity.backendStart === row.backend_start &&
-          identity.datid === Number(row.datid) &&
-          identity.database === row.datname &&
-          identity.role === row.usename &&
-          identity.applicationName === row.application_name,
-      )!,
+    const cancelTargets = ownedActive.map(
+      (row) =>
+        registered.find(
+          (identity) =>
+            identity.pid === Number(row.pid) &&
+            identity.backendStart === row.backend_start &&
+            identity.datid === Number(row.datid) &&
+            identity.database === row.datname &&
+            identity.role === row.usename &&
+            identity.applicationName === row.application_name,
+        )!,
     );
     const cancelled = await cleanupQuery<{ cancelled: boolean }>(
       `SELECT pg_cancel_backend(a.pid) AS cancelled
-      FROM pg_stat_activity a JOIN unnest($1::int[],$2::timestamptz[],$3::oid[],$4::text[],$5::text[],$6::text[])
+      FROM pg_stat_activity a JOIN unnest($1::int[],$2::text[],$3::oid[],$4::text[],$5::text[],$6::text[])
         AS owned(pid,backend_start,datid,datname,usename,application_name)
-        ON a.pid=owned.pid AND a.backend_start=owned.backend_start AND a.datid=owned.datid
+        ON a.pid=owned.pid AND a.backend_start=owned.backend_start::timestamptz AND a.datid=owned.datid
         AND a.datname=owned.datname AND a.usename=owned.usename AND a.application_name=owned.application_name
       WHERE a.state='active'`,
       [
@@ -1594,7 +1595,9 @@ async function databaseTimePlus(
       ? row!.lease_until
       : new Date(row!.lease_until);
   if (!Number.isFinite(leaseUntil.getTime()))
-    throw new Error("Database returned an invalid native fixture lease timestamp.");
+    throw new Error(
+      "Database returned an invalid native fixture lease timestamp.",
+    );
   return leaseUntil;
 }
 
@@ -1681,7 +1684,7 @@ async function waitForObservedLockWait(
     }>
   >(
     `SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name FROM pg_stat_activity
-      WHERE pid=$1 AND backend_start=$2::timestamptz`,
+      WHERE pid=$1 AND backend_start=($2::text)::timestamptz`,
     [blocker.pid, blocker.backendStart],
   );
   expect(holder).toMatchObject({
@@ -1711,9 +1714,12 @@ async function waitForLockBeforeSettlement<T>(
         result.status === "fulfilled"
           ? `fulfilled early with ${String(result.value)}`
           : `rejected early: ${String(result.error)}`;
-      throw new Error(`Native operation ${details} before its expected row-lock wait was observed.`, {
-        cause: result.status === "rejected" ? result.error : undefined,
-      });
+      throw new Error(
+        `Native operation ${details} before its expected row-lock wait was observed.`,
+        {
+          cause: result.status === "rejected" ? result.error : undefined,
+        },
+      );
     }),
   ]);
 }
