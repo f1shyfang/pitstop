@@ -44,3 +44,50 @@ Do not add `verifyLoaderEvidence`, `verifyWorkerProfile`, startup `registerHooks
 Implementation allocation, only after independent review and Root source GO: B0's existing five support files for input inventory/current-process/output-receipt validation; the guard owner's existing two files for actual runtime/lifecycle fixes; existing B1/B2 owners for real fixture entrypoints and their explicit case rosters. Root may adapt its existing independently reviewed C2 pin/runner helpers for external observation, with exact new helper bytes reviewed and pinned before use. No new production or framework-instrumentation file allocation is proposed.
 
 Root can collect read-only filesystem/tool/process evidence without a database operation; no separate framework calibration is intrinsically necessary for this smaller claim. Observing real child PIDs during a future authorized run is acceptance evidence, not permission for SQL. The observation mechanism, actual fixture source, current target/grant, unchanged input snapshot and all retained lifecycle controls still require independent source/evidence review. If these cannot be established, stop at the concrete gap. This proposal neither issues a grant nor retroactively upgrades any historical HOLD.
+
+## Proposed exact output and static worker shape — independent review required
+
+Root has ratified the bounded input schema separately: `source.inputInventory = {version:1, trackedSourceSha256, lockSha256, packageManifestSetSha256, resolvedDependencyRootsSha256, sha256}`, complete C2 mode/raw/link/referent trees, sorted distinct `dependencyClosure.resolvedRoots:[{path,sha256}]`, per-package `referentTreeSha256`, absolute Git tool pin, exclusive ignored cache and empty legacy `edges` carrier. Hash inputInventory's canonical JSON omitting only `sha256`; hash the complete sorted resolvedRoots array for resolvedDependencyRootsSha256. This append proposes only the remaining output/static-worker schema. It neither reopens that ratification nor authorizes implementation before independent review and Root decision.
+
+Add the exact recursive RootAcceptanceBundle field `executionObservation: Ref | null`. It is null for `fresh-empty` and `structural-ratified` because their predecessor is a Root fresh capture or bootstrap. It is a required direct private Ref for `b1-ratified`, whose predecessor is native B1. No fictitious bootstrap worker is introduced. The observation is independent Root output for THAT prior native run, stored under its exact run directory and excluded from its referenced evidence index. Existing fresh two-member and native three-member index rosters remain unchanged. Exact body/types:
+
+```typescript
+type SourceIdentity = {commit:string; manifestSha256:string; schemaManifestSha256:string};
+type WorkerIds = {poolId:string; workerId:string};
+type NativeProcessProfile = {capturedAt:string; bootId:string; pid:number; parentPid:number;
+  startTicks:string; executable:FilePin; cwd:string; argv:string[]; execArgv:string[];
+  workerIds:WorkerIds};
+type ExternalProcess = {identity:string; role:"launcher"|"worker"|"ancestor";
+  observedAt:string; bootId:string; pid:number; parentPid:number; startTicks:string;
+  executable:FilePin; cwd:string; commandLine:string[]; workerIds:WorkerIds|null};
+type InputObservation = {trackedSourceSha256:string; lockSha256:string;
+  packageManifestSetSha256:string; resolvedDependencyRootsSha256:string;
+  inputInventorySha256:string; toolPinsSha256:string};
+type ExecutionObservation = {
+  version:1; kind:"mvp-pilot-root-execution-observation";
+  purpose:"mvp-pilot-native-b1"; runId:string; authority:Ref; invocation:Ref;
+  source:SourceIdentity; inputsBefore:InputObservation; inputsAfter:InputObservation;
+  launch:{cwd:string; nodePath:string; nodeArgv:string[]; mainArgv:string[]};
+  processes:ExternalProcess[]; guardReports:Ref[];
+  coverage:{launcherIdentity:string; requiredWorkerIdentities:string[];
+    observedWorkerIdentities:string[]; parentChains:Array<{workerIdentity:string; chain:string[]}>;
+    complete:boolean; gaps:Array<{stage:"launch"|"worker"|"parent"|"shutdown";
+      reason:"missed-worker"|"missing-parent"|"pid-reuse"|"sampling-gap"|"identity-mismatch"}>};
+  startedAt:string; endedAt:string; exitCode:number|null; timedOut:boolean;
+  log:Ref; results:Ref;
+};
+```
+
+All objects reject unknown/missing fields; times are valid exact microsecond UTC strings, digests lower-case SHA256, PIDs positive safe integers, bootId the actual kernel UUID and startTicks the actual canonical positive decimal kernel value. Identity is canonical JSON of `{bootId,pid,startTicks}` with lexical keys. Process arrays sort by identity, Ref arrays by normalized path, worker identity sets lexically and parentChains by workerIdentity; reject duplicates. Each parent chain is ordered from actual worker through every observed ancestor to actual launcher, with matching parent PID/start identities, no cycle and a common boot identity. `workerIds` is nonnull only on worker observations; each ID matches `/^[1-9][0-9]*$/` and is within the safe integer range, with exact strings preserved. No worker ID is inferred from maxWorkers.
+
+Read `authority` as the exact historical raw grant Ref and `invocation` as that grant's fixed adjacent invocation Ref. Verify raw sizes/hashes/private paths first, then their strict historical schema, source/tool/input/target/purpose/run relationships and original issued/expiry consistency against the observed execution window. Do not call current-live `parseGrant(now)` on an expired historical grant or compare prior B1 argv to current B2 authority. The historical invocation's raw authority binding must match `authority`; its source and launcher fields must match that historical grant and this output. Validate each historical schema using its reviewed source-bound version; unknown versions deny. These are historical evidence reads, not permission to replay the old grant.
+
+`source` equals the historical native source. inputsBefore/inputsAfter contain actual independently recomputed inventory results, equal one another and the historical source.inputInventory values. `inputInventorySha256` is that full inputInventory.sha256; `toolPinsSha256` hashes canonical JSON of the complete historical source.tools object, including Node/pnpm/loaders/absolute Git pins. Root's observed executable bytes match those pins. `log` and `results` bind actual retained raw outputs; result case IDs/counts match the historical reviewed native roster and prior terminal. Successful acceptance requires exitCode exactly 0, timedOut false, complete true, gaps empty, and a valid ordered execution window within the historical grant/cleanup bounds. Preserve incomplete/failed output as HOLD rather than changing its observations.
+
+Every referenced existing guard receipt gains exactly `processProfile: NativeProcessProfile`, captured from its actual worker before SQL and retained in the existing receipt. B0's existing `assertRunnerExecution` returns this validated profile for native, null for bootstrap; `loadNativeContext` stores it as immutable `NativeFacts.processProfile` for the guard to serialize. No callback supplies this profile and it cannot create authority. The profile's actual process identity, executable/cwd/argv/execArgv and worker IDs must match Root's external worker observation. `commandLine` is actual kernel argv; compare it to self-report/launch through the exact source-reviewed Node argument convention, resolving executable aliases only through their actual pinned realpaths. Unknown argument conventions deny, not normalize broadly.
+
+requiredWorkerIdentities equals the exact set of identities in all complete guardReports for this prior invocation; observedWorkerIdentities must equal it. Each report matches the same historical source/purpose/run and completed lifecycle evidence. Root observes the actual launcher and complete parent chain for each such worker while alive. Coverage is deliberately limited to those exact guarded worker reports and parent chains: it does not claim every short-lived framework helper process was observed. Missing a required worker/parent, a PID reuse or a sampling gap is HOLD. The required report set must itself match the actual finite fixture/runner structure; unavailable B1 source or uncertain restarts/report coverage remain HOLD, not a self-selected subset of successful reports.
+
+Replace the pre-grant worker fields with exact `runner.worker = {entrypoint:string|null, argv:string[], execArgv:string[], idFormat:"positive-safe-decimal"|null}`. Bootstrap requires null entrypoint/idFormat and empty arrays. Native requires the actual source-reviewed literal entrypoint/argv/execArgv and positive-safe-decimal rule; remove pre-grant poolId, workerId and unused profileReceiptSha256. Keep exact reviewed NODE_ENV/VITEST literals in runner.environment.runnerInjected; actual VITEST_POOL_ID/VITEST_WORKER_ID are the only additional runner-injected names and must satisfy idFormat plus self-versus-external equality. Other inherited/derived environment rules remain unchanged. Actual B1/B2 literal profiles, argument conventions and case/report rosters are currently unknown and HOLD until frozen from their real source; this schema supplies no defaults.
+
+There is no new public authority-issuing API or collector. B0 exports the strict NativeProcessProfile type and changes only the existing assertRunnerExecution return type to `Promise<Readonly<NativeProcessProfile>|null>`; its existing acceptance validator checks the observation. Guard integration adds the one receipt field from immutable NativeFacts. Observation points to historical grant/invocation/guard/log/result leaves; the future grant points to Root bundle, which points to observation. Historical grant/receipts must not point back to that later observation or bundle, and the observation must not reference the future grant or its own containing index. This ordering avoids digest recursion. Work remains within the existing five B0 and two guard files; no hook, pause, collector or framework-source allocation is added.
