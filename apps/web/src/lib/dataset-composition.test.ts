@@ -23,7 +23,7 @@ describe("dataset cleanup composition", () => {
     vi.stubEnv("DATASET_VISION_MODEL", "test/vision");
     vi.stubEnv("DATASET_CLASSIFICATION_MODEL", "test/classify");
     vi.stubEnv("DATASET_EMBEDDING_MODEL", "test/embed");
-    vi.stubEnv("AI_GATEWAY_API_KEY", "test-key");
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
     expect(() => datasetService(true)).toThrowError(
       expect.objectContaining({ code: "DATASETS_DISABLED" }),
     );

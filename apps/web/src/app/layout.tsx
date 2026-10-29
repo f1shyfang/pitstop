@@ -3,9 +3,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Home · Slowlane",
+  title: "Slowlane — A calmer way to market",
   description:
-    "Your marketing, with Relay. Strategy, content and your next move in one workspace.",
+    "Find your next good idea, shape it into content, and keep your marketing moving with Relay.",
 };
 
 export default function RootLayout({

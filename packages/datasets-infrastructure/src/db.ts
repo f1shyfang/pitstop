@@ -5,12 +5,31 @@ export interface Database {
   query<T extends Row = Row>(query: string, params?: unknown[]): Promise<T[]>;
   transaction<T>(fn: (db: Database) => Promise<T>): Promise<T>;
 }
+
+function normalizeJsonbParams(query: string, params: unknown[]) {
+  const normalized = [...params];
+  for (const match of query.matchAll(/\$(\d+)\s*::\s*jsonb\b/gi)) {
+    const index = Number(match[1]) - 1;
+    const value = normalized[index];
+    if (typeof value !== "string") continue;
+    try {
+      normalized[index] = JSON.parse(value);
+    } catch {
+      // Preserve non-JSON strings; Postgres.js will serialize them as JSON strings.
+    }
+  }
+  return normalized;
+}
+
 export function connect(url: string) {
   const client = postgres(url, { max: 5, prepare: false });
   const adapt = (connection: Pick<typeof client, "unsafe">): Database => ({
     query: async <T extends Row>(query: string, params: unknown[] = []) =>
       [
-        ...(await connection.unsafe(query, params as never[])),
+        ...(await connection.unsafe(
+          query,
+          normalizeJsonbParams(query, params) as never[],
+        )),
       ] as unknown as T[],
     transaction: (fn) =>
       client.begin(async (tx) => fn(adapt(tx))) as Promise<
