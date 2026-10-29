@@ -5,6 +5,12 @@ const webRoot = resolve(import.meta.dirname, "../..");
 
 export default defineConfig({
   root: webRoot,
+  resolve: {
+    alias: {
+      "@": resolve(webRoot, "src"),
+      "server-only": resolve(webRoot, "node_modules/server-only/empty.js"),
+    },
+  },
   test: {
     include: [
       "src/modules/billing/infrastructure/pilot.postgres.integration.test.ts",

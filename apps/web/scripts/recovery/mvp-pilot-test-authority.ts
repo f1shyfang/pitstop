@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import type { Stats } from "node:fs";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { isAbsolute, relative, resolve, sep } from "node:path";
@@ -746,7 +747,7 @@ async function verifySourceImportClosure(
   ): Promise<string | undefined> => {
     let base: string | undefined;
     if (specifier.startsWith("./") || specifier.startsWith("../"))
-      base = resolve(root, importer, "..");
+      base = resolve(root, importer, "..", specifier);
     else if (specifier.startsWith("@/"))
       base = resolve(root, "apps/web/src", specifier.slice(2));
     else if (specifier === "@repo/env" || specifier.startsWith("@repo/env/")) {
@@ -759,14 +760,22 @@ async function verifySourceImportClosure(
       );
     } else return undefined;
     for (const suffix of candidates) {
-      const candidate = base + suffix;
+      const candidate = `${base}${suffix}`;
+      let info: Stats;
       try {
-        const info = await lstat(candidate);
-        if (info.isFile() && !info.isSymbolicLink())
-          return relative(root, candidate).split(sep).join("/");
+        info = await lstat(candidate);
       } catch {
         // The next explicit source extension may resolve this import.
+        continue;
       }
+      if (!info.isFile() || info.isSymbolicLink()) continue;
+      const resolved = await realpath(candidate);
+      const realRel = relative(root, resolved);
+      if (!realRel || realRel.startsWith(`..${sep}`) || isAbsolute(realRel))
+        throw new AuthorityError(
+          `resolved source import escapes repository: ${specifier}`,
+        );
+      return relative(root, candidate).split(sep).join("/");
     }
     return undefined;
   };
@@ -777,11 +786,30 @@ async function verifySourceImportClosure(
     const patterns = [
       /\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"']+)["']/g,
       /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
+      /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
+      /\bnew\s+URL\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*,\s*import\.meta\.url\s*\)/g,
     ];
     for (const pattern of patterns)
       for (const match of text.matchAll(pattern)) specs.add(match[1]);
+    for (const match of text.matchAll(/\bimport\s*\(([^)]*)\)/g)) {
+      if (!/^\s*["'][^"']+["']\s*$/.test(match[1]))
+        throw new AuthorityError(
+          `non-literal dynamic import prevents a finite closure: ${importer}`,
+        );
+    }
     for (const specifier of specs) {
       const local = await resolveLocal(importer, specifier);
+      if (
+        !local &&
+        (specifier.startsWith("./") ||
+          specifier.startsWith("../") ||
+          specifier.startsWith("@/") ||
+          specifier === "@repo/env" ||
+          specifier.startsWith("@repo/env/"))
+      )
+        throw new AuthorityError(
+          `unresolved local source import ${specifier} from ${importer}`,
+        );
       if (local && !included.has(local))
         throw new AuthorityError(
           `source import closure omits ${local} imported by ${importer}`,
@@ -868,7 +896,8 @@ export function assertFixtureDatabaseUrl(
     url.port !== String(TARGET.port) ||
     url.pathname !== `/${TARGET.database}` ||
     url.username !== grant.target.role ||
-    url.password !== (password ?? "") ||
+    url.password !==
+      (password === undefined ? "" : encodeURIComponent(password)) ||
     url.search ||
     url.hash ||
     url.host.includes("%") ||

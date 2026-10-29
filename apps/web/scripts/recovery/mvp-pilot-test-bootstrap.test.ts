@@ -11,7 +11,12 @@ import {
   DeadlineExceededError,
   type OperationHandle,
   remainingMs,
+  serializeArtifact,
 } from "./mvp-pilot-test-bootstrap";
+import {
+  CATALOG_CATEGORIES,
+  validateFreshBaseline,
+} from "./mvp-pilot-test-catalog";
 
 const grant = {
   target: {
@@ -36,6 +41,13 @@ describe("fresh MVP pilot bootstrap guards", () => {
     expect(remainingMs(1_500, 1_000, 900)).toBe(500);
     expect(remainingMs(1_500, 1_000, 200)).toBe(200);
     expect(() => remainingMs(1_000, 1_000)).toThrow(DeadlineExceededError);
+  });
+
+  it("serializes actual immutable artifacts as parseable JSON with a newline", () => {
+    const bytes = serializeArtifact({ status: "HOLD", outcome: undefined });
+    expect(bytes.endsWith("\n")).toBe(true);
+    expect(bytes.endsWith("\\n")).toBe(false);
+    expect(JSON.parse(bytes)).toEqual({ status: "HOLD" });
   });
 
   it("cancels the original pending operation and preserves its late rejection", async () => {
@@ -118,6 +130,72 @@ describe("fresh MVP pilot bootstrap guards", () => {
         grant,
       ),
     ).toThrow(/canonical generated local fixture URL/);
+  });
+
+  it("validates the exact empty public/plpgsql baseline and rejects wrong owners or custom types", () => {
+    const empty = Object.fromEntries(
+      CATALOG_CATEGORIES.map((name) => [name, [] as unknown[]]),
+    );
+    empty.schemas = [{ name: "public", owner: "slowlane_test" }];
+    empty.extensions = [
+      {
+        name: "plpgsql",
+        version: "1.0",
+        owner: "slowlane_test",
+        schema: "pg_catalog",
+      },
+    ];
+    empty.application_tables = [{ table_count: 0 }];
+    expect(
+      validateFreshBaseline(empty, {
+        version: "1.0",
+        owner: "slowlane_test",
+        schema: "pg_catalog",
+      }).applicationTableCount,
+    ).toBe(0);
+    expect(() =>
+      validateFreshBaseline(
+        {
+          ...empty,
+          extensions: [{ ...empty.extensions[0], owner: "wrong_owner" }],
+        },
+        { version: "1.0", owner: "slowlane_test", schema: "pg_catalog" },
+      ),
+    ).toThrow(/baseline differs/);
+    expect(() =>
+      validateFreshBaseline(
+        { ...empty, types_and_enums: [{ name: "unexpected_domain" }] },
+        { version: "1.0", owner: "slowlane_test", schema: "pg_catalog" },
+      ),
+    ).toThrow(/baseline differs/);
+  });
+
+  it("bounds cancellation acknowledgement and drains the original late rejection", async () => {
+    let rejectOriginal!: (error: unknown) => void;
+    const original = new Promise<never>((_resolve, reject) => {
+      rejectOriginal = reject;
+    });
+    const operation = Object.assign(original, {
+      cancel: () => new Promise<void>(() => {}),
+    }) as OperationHandle<never>;
+    const started = Date.now();
+    let observed: DeadlineExceededError | undefined;
+    try {
+      await awaitWithCancellation(
+        operation,
+        5,
+        "portable-unbounded-cancel",
+        undefined,
+        Date.now,
+        () => Date.now() + 30,
+      );
+    } catch (error) {
+      observed = error as DeadlineExceededError;
+    }
+    expect(observed?.outcome).toBe("still-pending");
+    expect(observed?.cancelAcknowledged).toBe(false);
+    expect(Date.now() - started).toBeLessThan(250);
+    rejectOriginal(new Error("late original rejection"));
   });
 
   it("rejects inherited production or provider database configuration", () => {

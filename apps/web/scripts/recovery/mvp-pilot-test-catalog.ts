@@ -23,6 +23,7 @@ export const CATALOG_QUERIES = Object.freeze({
      ORDER BY n.nspname`),
   relations_and_columns: readOnly(`
     SELECT n.nspname AS schema, c.relname AS name, c.relkind AS kind,
+           pg_get_userbyid(c.relowner) AS owner,
            c.relpersistence AS persistence, c.relrowsecurity AS row_security,
            c.relforcerowsecurity AS force_row_security, a.attnum AS ordinal,
            a.attname AS column_name, format_type(a.atttypid, a.atttypmod) AS type,
@@ -77,6 +78,7 @@ export const CATALOG_QUERIES = Object.freeze({
      ORDER BY n.nspname, t.relname, i.relname`),
   types_and_enums: readOnly(`
     SELECT n.nspname AS schema, t.typname AS name, t.typtype AS kind,
+           pg_get_userbyid(t.typowner) AS owner,
            format_type(t.typbasetype, t.typtypmod) AS base_type, t.typnotnull AS not_null,
            t.typdefault AS default_expr,
            (SELECT array_agg(e.enumlabel ORDER BY e.enumsortorder)
@@ -85,6 +87,34 @@ export const CATALOG_QUERIES = Object.freeze({
      WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
        AND t.typtype IN ('d','e','r','m')
      ORDER BY n.nspname, t.typname`),
+  custom_collations: readOnly(`
+    SELECT n.nspname AS schema, c.collname AS name,
+           pg_get_userbyid(c.collowner) AS owner, c.collprovider AS provider,
+           c.collisdeterministic AS deterministic, c.collcollate AS collate,
+           c.collctype AS ctype, c.collversion AS version
+      FROM pg_collation c JOIN pg_namespace n ON n.oid = c.collnamespace
+     WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+     ORDER BY n.nspname, c.collname`),
+  domain_constraints: readOnly(`
+    SELECT n.nspname AS schema, t.typname AS domain_name, c.conname AS name,
+           pg_get_constraintdef(c.oid, true) AS definition, c.convalidated AS validated
+      FROM pg_constraint c JOIN pg_type t ON t.oid = c.contypid
+      JOIN pg_namespace n ON n.oid = t.typnamespace
+     WHERE c.contypid <> 0 ORDER BY n.nspname, t.typname, c.conname`),
+  type_privileges: readOnly(`
+    SELECT object_schema AS schema, object_name AS name,
+           grantee, privilege_type, is_grantable
+      FROM information_schema.usage_privileges
+     WHERE object_type = 'TYPE'
+       AND object_schema NOT IN ('pg_catalog', 'information_schema')
+     ORDER BY object_schema, object_name, grantee, privilege_type`),
+  domain_privileges: readOnly(`
+    SELECT object_schema AS schema, object_name AS name, grantee,
+           privilege_type, is_grantable
+      FROM information_schema.usage_privileges
+     WHERE object_type = 'DOMAIN'
+       AND object_schema NOT IN ('pg_catalog', 'information_schema')
+     ORDER BY object_schema, object_name, grantee, privilege_type`),
   sequences: readOnly(`
     SELECT sequence_ns.nspname AS schema, sequence.relname AS name,
            pg_get_userbyid(sequence.relowner) AS owner,
@@ -209,7 +239,7 @@ export const CATALOG_QUERIES = Object.freeze({
     SELECT count(*)::integer AS table_count FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog', 'information_schema')
        AND n.nspname NOT LIKE 'pg_toast%'`),
-  nonempty_application_tables: readOnly(`
+  estimated_nonempty_application_tables: readOnly(`
     SELECT n.nspname AS schema, c.relname AS table_name
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog', 'information_schema')
@@ -279,11 +309,34 @@ export function validateFreshBaseline(
       (expectedPlpgsql !== undefined && schema !== expectedPlpgsql.schema)
     );
   });
+  const emptyBaselineCategories = [
+    "relations_and_columns",
+    "constraints",
+    "indexes",
+    "types_and_enums",
+    "custom_collations",
+    "domain_constraints",
+    "type_privileges",
+    "domain_privileges",
+    "sequences",
+    "sequence_properties",
+    "views",
+    "routines",
+    "triggers",
+    "policies",
+    "privileges",
+    "column_privileges",
+    "routine_privileges",
+  ];
+  const nonEmptyCategories = emptyBaselineCategories.filter(
+    (category) => (capture[category]?.length ?? 0) !== 0,
+  );
   if (
     unexpectedSchemas.length ||
     (tables?.table_count ?? -1) !== 0 ||
-    unexpectedExtensions.length !== 1 ||
-    (capture.nonempty_application_tables?.length ?? 0) !== 0 ||
+    extensions.length !== 1 ||
+    unexpectedExtensions.length !== 0 ||
+    nonEmptyCategories.length !== 0 ||
     (capture.unsupported_objects?.length ?? 0) !== 0
   ) {
     throw new Error(

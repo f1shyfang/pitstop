@@ -82,7 +82,7 @@ export async function awaitWithCancellation<T>(
   operation: OperationHandle<T>,
   timeoutMs: number,
   stage: string,
-  cancel: () => void | Promise<void> = () => operation.cancel?.(),
+  cancel?: () => void | Promise<void>,
   now: () => number = Date.now,
   onTimeout?: (at: number) => number | undefined,
 ): Promise<T> {
@@ -113,32 +113,63 @@ export async function awaitWithCancellation<T>(
   if (!timedOut) throw new Error("unreachable timeout state");
 
   let cancelAcknowledged = false;
+  const cleanupDeadline =
+    cleanupExpiresAt ?? now() + BOOTSTRAP_BUDGETS.cleanupMs;
+  const raceCleanup = async <V>(
+    promise: PromiseLike<V>,
+  ): Promise<{ done: true; value: V } | { done: false }> => {
+    const remaining = Math.max(0, cleanupDeadline - now());
+    if (!remaining) return { done: false };
+    let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
+    const result = await Promise.race([
+      Promise.resolve(promise).then((value) => ({
+        done: true as const,
+        value,
+      })),
+      new Promise<{ done: false }>((resolveTimeout) => {
+        cleanupTimer = setTimeout(
+          () => resolveTimeout({ done: false }),
+          remaining,
+        );
+      }),
+    ]);
+    if (cleanupTimer) clearTimeout(cleanupTimer);
+    return result;
+  };
   try {
-    const result = cancel();
-    if (result && typeof (result as Promise<void>).then === "function") {
-      await result;
-      cancelAcknowledged = true;
+    const cancelOperation = cancel ?? operation.cancel;
+    if (!cancelOperation) {
+      lateError = new Error(
+        "original operation exposes no cancellation handle",
+      );
+    } else {
+      const raw = cancelOperation();
+      if (raw && typeof (raw as Promise<void>).then === "function") {
+        const result = await raceCleanup(raw);
+        cancelAcknowledged = result.done;
+        if (!result.done)
+          lateError = new Error("cancel acknowledgement deadline expired");
+      } else {
+        lateError = new Error("cancel request had no acknowledgement promise");
+      }
     }
   } catch (error) {
     lateError = error;
   }
-  const cleanupDeadline = Math.min(
-    cleanupExpiresAt ?? now() + BOOTSTRAP_BUDGETS.cleanupMs,
-    now() + Math.floor(BOOTSTRAP_BUDGETS.cleanupMs / 4),
-  );
   const drain = await Promise.race([
-    original,
+    raceCleanup(original),
     new Promise<{ kind: "cleanup-timeout" }>((resolveTimeout) => {
       timer = setTimeout(
         () => resolveTimeout({ kind: "cleanup-timeout" }),
-        Math.max(1, cleanupDeadline - now()),
+        Math.max(0, cleanupDeadline - now()),
       );
     }),
   ]);
   if (timer) clearTimeout(timer);
-  const outcome =
-    drain.kind === "cleanup-timeout" ? "still-pending" : drain.kind;
-  if (drain.kind === "rejected") lateError = drain.error;
+  const drainResult = drain.kind === "cleanup-timeout" ? undefined : drain;
+  const outcome = !drainResult?.done ? "still-pending" : drainResult.value.kind;
+  if (drainResult?.done && drainResult.value.kind === "rejected")
+    lateError = drainResult.value.error;
   const error = new DeadlineExceededError(
     stage,
     outcome,
@@ -172,15 +203,41 @@ async function bounded<T>(
   );
 }
 
+async function awaitUntil<T>(
+  operation: PromiseLike<T>,
+  deadline: number,
+  now: () => number,
+  stage: string,
+): Promise<T> {
+  const left = deadline - now();
+  if (left <= 0) throw new BootstrapHoldError(`${stage} deadline expired`);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const result = await Promise.race([
+    Promise.resolve(operation).then((value) => ({ ok: true as const, value })),
+    new Promise<{ ok: false }>((resolveTimeout) => {
+      timer = setTimeout(() => resolveTimeout({ ok: false }), left);
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (!result.ok)
+    throw new BootstrapHoldError(`${stage} acknowledgement deadline expired`);
+  return result.value;
+}
+
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
   if (value && typeof value === "object") {
     return `{${Object.entries(value as Record<string, unknown>)
+      .filter(([, child]) => child !== undefined)
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([key, child]) => `${JSON.stringify(key)}:${stableJson(child)}`)
       .join(",")}}`;
   }
   return JSON.stringify(value);
+}
+
+export function serializeArtifact(payload: unknown): string {
+  return `${stableJson(payload)}\n`;
 }
 
 type SqlClient = {
@@ -303,21 +360,41 @@ function connectionOptions(
   return options;
 }
 
-async function ensureNoSymlinkPath(root: string, path: string) {
+async function ensureNoSymlinkPath(
+  root: string,
+  path: string,
+  deadline: Deadline,
+) {
   const absolute = resolve(root, path);
   let cursor = root;
   for (const part of relative(root, absolute).split(sep)) {
     if (!part) continue;
     cursor = resolve(cursor, part);
     try {
-      const info = await lstat(cursor);
+      const info = await awaitUntil(
+        lstat(cursor),
+        Math.min(
+          deadline.expiresAt,
+          deadline.now() + BOOTSTRAP_BUDGETS.artifactMs,
+        ),
+        deadline.now,
+        "artifact-lstat",
+      );
       if (info.isSymbolicLink())
         throw new BootstrapHoldError(
           `artifact path contains a symlink: ${cursor}`,
         );
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      await mkdir(cursor, { mode: 0o700 });
+      await awaitUntil(
+        mkdir(cursor, { mode: 0o700 }),
+        Math.min(
+          deadline.expiresAt,
+          deadline.now() + BOOTSTRAP_BUDGETS.artifactMs,
+        ),
+        deadline.now,
+        "artifact-mkdir",
+      );
     }
   }
 }
@@ -332,13 +409,33 @@ async function writeImmutable(
   remainingMs(deadline.expiresAt, deadline.now(), BOOTSTRAP_BUDGETS.artifactMs);
   if (!/^[a-z0-9][a-z0-9.-]{0,79}$/.test(name))
     throw new BootstrapHoldError("unsafe artifact name");
-  await assertArtifactPath(root, runId);
+  await assertArtifactPath(root, runId, false, deadline);
   const dir = resolve(root, OUTPUT_ROOT, runId);
-  await ensureNoSymlinkPath(root, OUTPUT_ROOT);
-  await ensureNoSymlinkPath(root, `${OUTPUT_ROOT}/${runId}`);
+  await ensureNoSymlinkPath(root, OUTPUT_ROOT, deadline);
+  await ensureNoSymlinkPath(root, `${OUTPUT_ROOT}/${runId}`, deadline);
   const path = resolve(dir, name);
   const bytes = Buffer.from(content, "utf8");
-  await writeFile(path, bytes, { flag: "wx", mode: 0o600 });
+  await awaitUntil(
+    writeFile(path, bytes, { flag: "wx", mode: 0o600 }),
+    Math.min(deadline.expiresAt, deadline.now() + BOOTSTRAP_BUDGETS.artifactMs),
+    deadline.now,
+    `artifact:${name}`,
+  );
+  const persisted = await awaitUntil(
+    readFile(path),
+    Math.min(deadline.expiresAt, deadline.now() + BOOTSTRAP_BUDGETS.artifactMs),
+    deadline.now,
+    `artifact-readback:${name}`,
+  );
+  if (!persisted.equals(bytes) || sha256(persisted) !== sha256(bytes))
+    throw new BootstrapHoldError(
+      `artifact bytes changed after immutable write: ${name}`,
+    );
+  try {
+    JSON.parse(persisted.toString("utf8"));
+  } catch {
+    throw new BootstrapHoldError(`artifact is not valid JSON: ${name}`);
+  }
   return {
     path: relative(root, path),
     bytes: bytes.byteLength,
@@ -350,14 +447,26 @@ async function assertArtifactPath(
   root: string,
   runId: string,
   requireAbsent = false,
+  deadline?: Deadline,
 ) {
-  const ignored = await execFileAsync(
+  const ignoreOperation = execFileAsync(
     "git",
     ["check-ignore", "-q", `${OUTPUT_ROOT}/${runId}/receipt.json`],
     { cwd: root, timeout: 5_000 },
-  ).then(
-    () => true,
-    () => false,
+  );
+  const ignored = await awaitUntil(
+    ignoreOperation.then(
+      () => true,
+      () => false,
+    ),
+    deadline
+      ? Math.min(
+          deadline.expiresAt,
+          deadline.now() + BOOTSTRAP_BUDGETS.artifactMs,
+        )
+      : Date.now() + BOOTSTRAP_BUDGETS.artifactMs,
+    deadline?.now ?? Date.now,
+    "artifact-ignore-check",
   );
   if (!ignored)
     throw new BootstrapHoldError(
@@ -366,13 +475,34 @@ async function assertArtifactPath(
   if (!requireAbsent) return;
   const runDir = resolve(root, OUTPUT_ROOT, runId);
   try {
-    await lstat(runDir);
+    await awaitUntil(
+      lstat(runDir),
+      deadline
+        ? Math.min(
+            deadline.expiresAt,
+            deadline.now() + BOOTSTRAP_BUDGETS.artifactMs,
+          )
+        : Date.now() + BOOTSTRAP_BUDGETS.artifactMs,
+      deadline?.now ?? Date.now,
+      "artifact-existing-run-check",
+    );
     throw new BootstrapHoldError(
       "run-specific output directory already exists; no reuse or resume is allowed",
     );
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
+  if (!deadline)
+    throw new BootstrapHoldError(
+      "exclusive output creation requires a bounded deadline",
+    );
+  await ensureNoSymlinkPath(root, OUTPUT_ROOT, deadline);
+  await awaitUntil(
+    mkdir(runDir, { mode: 0o700 }),
+    Math.min(deadline.expiresAt, deadline.now() + BOOTSTRAP_BUDGETS.artifactMs),
+    deadline.now,
+    "artifact-exclusive-run-create",
+  );
 }
 
 async function queryRows(
@@ -562,6 +692,7 @@ export async function runBootstrap(options: BootstrapOptions) {
   let bootstrapPid: number | undefined;
   const closeAcks = { bootstrap: false, observer: false };
   let outputIndex: Array<{ path: string; bytes: number; sha256: string }> = [];
+  let artifactDirectoryAuthorized = false;
   const runId = grant.runId;
   const emitProgress = (phase: string) =>
     options.progress?.({
@@ -569,12 +700,19 @@ export async function runBootstrap(options: BootstrapOptions) {
       elapsedMs: now() - startedAt,
       remainingMs: Math.max(0, deadline.expiresAt - now()),
     });
+  let heartbeatPhase = "preflight";
+  const heartbeat = setInterval(() => {
+    process.stderr.write(
+      `MVP pilot fixture heartbeat phase=${heartbeatPhase} elapsed_ms=${now() - startedAt} remaining_ms=${Math.max(0, deadline.expiresAt - now())}\n`,
+    );
+  }, 20_000);
+  heartbeat.unref?.();
   const artifact = async (name: string, payload: unknown) => {
     const index = await writeImmutable(
       options.root,
       runId,
       name,
-      `${stableJson(payload)}\n`,
+      serializeArtifact(payload),
       deadline,
     );
     outputIndex = [...outputIndex, index];
@@ -582,7 +720,9 @@ export async function runBootstrap(options: BootstrapOptions) {
   };
 
   try {
-    await assertArtifactPath(options.root, runId, true);
+    await assertArtifactPath(options.root, runId, true, deadline);
+    artifactDirectoryAuthorized = true;
+    heartbeatPhase = "connect";
     await artifact("executable-manifest.json", grant.sourceManifest);
     emitProgress("connect");
     remainingMs(deadline.expiresAt, now(), BOOTSTRAP_BUDGETS.connectMs);
@@ -609,6 +749,7 @@ export async function runBootstrap(options: BootstrapOptions) {
         );
       remainingMs(deadline.expiresAt, now(), BOOTSTRAP_BUDGETS.statementMs);
       emitProgress(`dispatch:${file.path}`);
+      heartbeatPhase = `dispatch:${file.path}`;
       const receipt: Record<string, unknown> = {
         ordinal,
         path: file.path,
@@ -810,6 +951,8 @@ export async function runBootstrap(options: BootstrapOptions) {
     failure = error;
     beginCleanup(now());
   } finally {
+    clearInterval(heartbeat);
+    heartbeatPhase = "cleanup";
     beginCleanup(now());
     if (failure && transactionOpen && bootstrap) {
       const cleanupLeft = cleanupDeadline - now();
@@ -822,6 +965,7 @@ export async function runBootstrap(options: BootstrapOptions) {
             "failure-rollback",
             () => rollback.cancel?.(),
             now,
+            () => cleanupDeadline,
           );
           transactionOpen = false;
         } catch (rollbackError) {
@@ -849,9 +993,14 @@ export async function runBootstrap(options: BootstrapOptions) {
             "shared cleanup deadline expired before connection close",
           );
         } else {
-          await client.end({
-            timeout: Math.max(1, Math.ceil(cleanupLeft / 1_000)),
-          });
+          await awaitUntil(
+            client.end({
+              timeout: Math.max(1, Math.ceil(cleanupLeft / 1_000)),
+            }),
+            cleanupDeadline,
+            now,
+            `${key}-close`,
+          );
           closeAcks[key] = true;
         }
       } catch (error) {
@@ -872,6 +1021,10 @@ export async function runBootstrap(options: BootstrapOptions) {
             failure,
           );
     try {
+      if (!artifactDirectoryAuthorized)
+        throw new BootstrapHoldError(
+          "run directory was not authorized; preserving existing artifacts",
+        );
       const hold = {
         version: 1,
         status: "HOLD",
@@ -883,6 +1036,25 @@ export async function runBootstrap(options: BootstrapOptions) {
           oid: grant.target.expectedOid,
         },
         cause: error.message,
+        operationOutcome:
+          error.cause instanceof DeadlineExceededError
+            ? error.cause.outcome
+            : undefined,
+        cancelAcknowledged:
+          error.cause instanceof DeadlineExceededError
+            ? Boolean(
+                (
+                  error.cause as DeadlineExceededError & {
+                    cancelAcknowledged?: boolean;
+                  }
+                ).cancelAcknowledged,
+              )
+            : undefined,
+        lateError:
+          error.cause instanceof DeadlineExceededError &&
+          error.cause.lateError !== undefined
+            ? String(error.cause.lateError)
+            : undefined,
         activeDispatch: activeReceipt,
         transactionOpen,
         closeAcknowledgements: closeAcks,
@@ -893,7 +1065,7 @@ export async function runBootstrap(options: BootstrapOptions) {
         options.root,
         runId,
         "hold.json",
-        `${stableJson(hold)}\n`,
+        serializeArtifact(hold),
         holdDeadline,
       );
       outputIndex.push(index);
@@ -940,7 +1112,7 @@ export async function runBootstrap(options: BootstrapOptions) {
     options.root,
     runId,
     "receipt.json",
-    `${stableJson(receipt)}\n`,
+    serializeArtifact(receipt),
     successDeadline,
   ).then((index) => {
     outputIndex.push(index);
@@ -949,7 +1121,7 @@ export async function runBootstrap(options: BootstrapOptions) {
     options.root,
     runId,
     "artifact-index.json",
-    `${stableJson({ runId, files: outputIndex })}\n`,
+    serializeArtifact({ runId, files: outputIndex }),
     successDeadline,
   ).then((index) => {
     outputIndex.push(index);
