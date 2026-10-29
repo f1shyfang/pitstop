@@ -1,3 +1,4 @@
+export { identityDatasetBindings } from "@/modules/identity/infrastructure/dataset-bindings-schema";
 export {
   identityAuditEvents,
   identityInvitationAttempts,

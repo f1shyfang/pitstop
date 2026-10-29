@@ -168,9 +168,8 @@ export class PostgresRelayJobStore implements RelayJobStore {
     let recoveredCount = 0;
     for (const candidate of candidates) {
       if (this.database.recoverRevokedExpiredExecution) {
-        const outcome = await this.database.recoverRevokedExpiredExecution(
-          candidate,
-        );
+        const outcome =
+          await this.database.recoverRevokedExpiredExecution(candidate);
         if (outcome === "recovered") recoveredCount++;
         if (outcome !== "member") continue;
       }

@@ -5,8 +5,8 @@ import {
   formatMinorUnits,
   parseMoneyToMinorUnits,
   projectCampaignBudgetLimits,
-  validateDestinationUrl,
   validateCampaignBudget,
+  validateDestinationUrl,
   validateSchedule,
 } from "./advertising";
 
@@ -90,49 +90,123 @@ describe("advertising money and schedule rules", () => {
 
 describe("account budget capability projection", () => {
   it("keeps exact positive decimal strings and omits malformed facts", () => {
-    expect(projectCampaignBudgetLimits({
-      minimumDailyMinor: "0001",
-      minimumLifetimeMinor: "200",
-      maximumBudgetMinor: "999999999999999999999999",
-      ignored: "not a budget limit",
-    })).toEqual({
+    expect(
+      projectCampaignBudgetLimits({
+        minimumDailyMinor: "0001",
+        minimumLifetimeMinor: "200",
+        maximumBudgetMinor: "999999999999999999999999",
+        ignored: "not a budget limit",
+      }),
+    ).toEqual({
       minimumDailyMinor: "0001",
       minimumLifetimeMinor: "200",
       maximumBudgetMinor: "999999999999999999999999",
     });
-    for (const malformed of ["", "0", "+1", "-1", " 1", "1 ", "1.0", "1e3", 1, null, {}, []]) {
-      expect(projectCampaignBudgetLimits({ minimumDailyMinor: malformed })).toEqual({});
+    for (const malformed of [
+      "",
+      "0",
+      "+1",
+      "-1",
+      " 1",
+      "1 ",
+      "1.0",
+      "1e3",
+      1,
+      null,
+      {},
+      [],
+    ]) {
+      expect(
+        projectCampaignBudgetLimits({ minimumDailyMinor: malformed }),
+      ).toEqual({});
     }
     expect(projectCampaignBudgetLimits(null)).toEqual({});
   });
 
   it.each([
-    ["daily", "100", { minimumDailyMinor: "100", maximumBudgetMinor: "200" }, []],
-    ["daily", "200", { minimumDailyMinor: "100", maximumBudgetMinor: "200" }, []],
-    ["lifetime", "101", { minimumLifetimeMinor: "100", maximumBudgetMinor: "200" }, []],
-    ["daily", "99", { minimumDailyMinor: "100", maximumBudgetMinor: "200" }, ["provider_budget_limit"]],
-    ["lifetime", "201", { minimumLifetimeMinor: "100", maximumBudgetMinor: "200" }, ["provider_budget_limit"]],
-    ["daily", "100", { minimumDailyMinor: "100", maximumBudgetMinor: "99" }, ["limits_unverified"]],
+    [
+      "daily",
+      "100",
+      { minimumDailyMinor: "100", maximumBudgetMinor: "200" },
+      [],
+    ],
+    [
+      "daily",
+      "200",
+      { minimumDailyMinor: "100", maximumBudgetMinor: "200" },
+      [],
+    ],
+    [
+      "lifetime",
+      "101",
+      { minimumLifetimeMinor: "100", maximumBudgetMinor: "200" },
+      [],
+    ],
+    [
+      "daily",
+      "99",
+      { minimumDailyMinor: "100", maximumBudgetMinor: "200" },
+      ["provider_budget_limit"],
+    ],
+    [
+      "lifetime",
+      "201",
+      { minimumLifetimeMinor: "100", maximumBudgetMinor: "200" },
+      ["provider_budget_limit"],
+    ],
+    [
+      "daily",
+      "100",
+      { minimumDailyMinor: "100", maximumBudgetMinor: "99" },
+      ["limits_unverified"],
+    ],
     ["daily", "100", { minimumDailyMinor: "100" }, ["limits_unverified"]],
-    ["lifetime", "100", { minimumLifetimeMinor: "100", maximumBudgetMinor: "200" }, []],
-    ["daily", "999999999999", { minimumDailyMinor: "1", maximumBudgetMinor: "999999999999999999999" }, []],
-  ] as const)("validates %s amount %s against selected provider bounds", (budgetMode, amountMinor, limits, expectedCodes) => {
-    expect(validateCampaignBudget({ budgetMode, amountMinor, limits }).map((item) => item.code)).toEqual(expectedCodes);
-  });
+    [
+      "lifetime",
+      "100",
+      { minimumLifetimeMinor: "100", maximumBudgetMinor: "200" },
+      [],
+    ],
+    [
+      "daily",
+      "999999999999",
+      { minimumDailyMinor: "1", maximumBudgetMinor: "999999999999999999999" },
+      [],
+    ],
+  ] as const)(
+    "validates %s amount %s against selected provider bounds",
+    (budgetMode, amountMinor, limits, expectedCodes) => {
+      expect(
+        validateCampaignBudget({ budgetMode, amountMinor, limits }).map(
+          (item) => item.code,
+        ),
+      ).toEqual(expectedCodes);
+    },
+  );
 
   it.each(["", "NaN", "1.0", "1e3", "+1", "-1", "0", 1, null, {}, []])(
     "returns a bounded amount issue for malformed amount %s without throwing",
     (amountMinor) => {
-      expect(() => validateCampaignBudget({
-        budgetMode: "daily",
-        amountMinor,
-        limits: { minimumDailyMinor: "1", maximumBudgetMinor: "999999999999" },
-      })).not.toThrow();
-      expect(validateCampaignBudget({
-        budgetMode: "daily",
-        amountMinor,
-        limits: { minimumDailyMinor: "1", maximumBudgetMinor: "999999999999" },
-      }).map((item) => item.path)).toEqual(["amountMinor"]);
+      expect(() =>
+        validateCampaignBudget({
+          budgetMode: "daily",
+          amountMinor,
+          limits: {
+            minimumDailyMinor: "1",
+            maximumBudgetMinor: "999999999999",
+          },
+        }),
+      ).not.toThrow();
+      expect(
+        validateCampaignBudget({
+          budgetMode: "daily",
+          amountMinor,
+          limits: {
+            minimumDailyMinor: "1",
+            maximumBudgetMinor: "999999999999",
+          },
+        }).map((item) => item.path),
+      ).toEqual(["amountMinor"]);
     },
   );
 });

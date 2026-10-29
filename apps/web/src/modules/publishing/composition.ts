@@ -6,14 +6,14 @@ import {
   requireWorkspaceInTransaction,
   withWorkspaceMutation,
 } from "@/lib/auth/workspace";
-import { getDb, type AppTx } from "@/lib/db";
-import { createOAuthConnectionService } from "./application/oauth-connections";
-import type { BillingPort } from "./application/ports";
+import { type AppTx, getDb } from "@/lib/db";
 import {
   encodePublishingCalendarCursor,
-  projectPublishingCalendarItem,
   type PublishingCalendarQuery,
+  projectPublishingCalendarItem,
 } from "./application/calendar";
+import { createOAuthConnectionService } from "./application/oauth-connections";
+import type { BillingPort } from "./application/ports";
 import type { PublishingCalendarPage, PublishingMode } from "./contracts";
 import { publishingModes } from "./contracts";
 import { PublishingError } from "./domain/errors";
@@ -381,29 +381,30 @@ export async function listPublishingCalendar(
   input: PublishingCalendarQuery,
 ): Promise<PublishingCalendarPage> {
   ensurePublishingAuditActionsRegistered();
-  return repositoryInWorkspace<PublishingCalendarPage>(input.workspaceId, async (repository) => {
-    const rows = await repository.listCalendar(input);
-    const hasMore = rows.length > input.limit;
-    const items = rows
-      .slice(0, input.limit)
-      .map((row) => projectPublishingCalendarItem(row, input.timeZone));
-    const last = items.at(-1);
-    return {
-      workspaceId: input.workspaceId,
-      from: input.from,
-      to: input.to,
-      displayTimeZone: input.timeZone,
-      coverage: {
-        dateBasis: "current_snapshot_scheduled_at",
-        plannedDrafts: "unavailable",
-      },
-      items,
-      nextCursor:
-        hasMore && last
-          ? encodePublishingCalendarCursor(input, last)
-          : null,
-    };
-  })();
+  return repositoryInWorkspace<PublishingCalendarPage>(
+    input.workspaceId,
+    async (repository) => {
+      const rows = await repository.listCalendar(input);
+      const hasMore = rows.length > input.limit;
+      const items = rows
+        .slice(0, input.limit)
+        .map((row) => projectPublishingCalendarItem(row, input.timeZone));
+      const last = items.at(-1);
+      return {
+        workspaceId: input.workspaceId,
+        from: input.from,
+        to: input.to,
+        displayTimeZone: input.timeZone,
+        coverage: {
+          dateBasis: "current_snapshot_scheduled_at",
+          plannedDrafts: "unavailable",
+        },
+        items,
+        nextCursor:
+          hasMore && last ? encodePublishingCalendarCursor(input, last) : null,
+      };
+    },
+  )();
 }
 
 export async function listPublishingFeed(

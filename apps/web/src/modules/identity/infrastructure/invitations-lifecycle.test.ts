@@ -113,7 +113,7 @@ describe("invitation lifecycle application services", () => {
   beforeAll(async () => {
     await migrate("0000_create_users.sql");
     await migrate("0001_sudden_salo.sql");
-    await migrate("0002_identity_foundation.sql");
+    await migrate("0003_identity_foundation.sql");
     applicationDb = drizzle(database, { schema }) as unknown as AppDb;
     await applicationDb.insert(schema.users).values([
       {

@@ -19,8 +19,36 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1792885297619,
-      "tag": "0002_identity_foundation",
+      "when": 1793024658686,
+      "tag": "0002_wakeful_mongu",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793276720492,
+      "tag": "0003_identity_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793276938989,
+      "tag": "0004_identity_dataset_bridge",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793284010713,
+      "tag": "0005_chat_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793284010729,
+      "tag": "0006_recovery_domains",
       "breakpoints": true
     }
   ]

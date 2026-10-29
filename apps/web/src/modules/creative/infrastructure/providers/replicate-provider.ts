@@ -176,7 +176,10 @@ export class ReplicateGenerationProvider implements GenerationProvider {
   }
 
   /** Replicate outputs require bearer auth and still need caller-side byte verification. */
-  downloadArtifact(url: string, timeoutMs?: number): Promise<ProviderArtifactDownload> {
+  downloadArtifact(
+    url: string,
+    timeoutMs?: number,
+  ): Promise<ProviderArtifactDownload> {
     if (!this.token) throw new Error("PROVIDER_NOT_CONFIGURED");
     return downloadReplicateArtifact({
       url,

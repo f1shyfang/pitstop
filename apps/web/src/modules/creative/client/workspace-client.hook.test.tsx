@@ -6,7 +6,7 @@ import {
   renderHook,
   waitFor,
 } from "@testing-library/react";
-import { StrictMode, useEffect, type ReactNode } from "react";
+import { type ReactNode, StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceApi } from "./workspace-client";
 

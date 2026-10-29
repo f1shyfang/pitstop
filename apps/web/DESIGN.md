@@ -95,9 +95,11 @@ This is an extracted implementation contract, not a redesign proposal. The sourc
 The palette combines warm paper neutrals with a restrained burnt-orange accent. Frontmatter values are normative and match the implementation.
 
 ### Primary
+
 - **Burnt Orange** (`accent`): active navigation icons, goal markers, tool selections, focus outlines, and plan-status emphasis. The chat action uses its own warm orange gradient.
 
 ### Neutral
+
 - **Warm Ground** (`ground`): outer shell and quiet hover surfaces.
 - **Paper** (`paper`): main canvas and dialogs.
 - **Warm Ink** (`ink`): headings and control text.
@@ -167,6 +169,7 @@ Centered dialogs and right-side drawers retain paper surfaces, thin borders, and
 ## Do's and Don'ts
 
 ### Do:
+
 - **Do** reproduce the authenticated Fastlane reference before introducing new visual patterns.
 - **Do** use raised neutral controls, dark selected pills, and orange focus outlines consistently.
 - **Do** preserve the pace instrument and dot-matrix readouts as distinctive dashboard elements.
@@ -174,6 +177,7 @@ Centered dialogs and right-side drawers retain paper surfaces, thin borders, and
 - **Do** keep plan-ended and unconnected-service states clear and actionable.
 
 ### Don't:
+
 - **Don't** replace the warm canvas with a generic white dashboard or a dark theme.
 - **Don't** substitute repeated artwork for distinct format and library media.
 - **Don't** imply that a payment, generation, publication, or security action completed without its integration.

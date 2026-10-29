@@ -5,19 +5,19 @@ import type { PublishingCalendarQuery } from "../application/calendar";
 import { PublishingError } from "../domain/errors";
 import {
   publishingAccounts,
+  publishingCredentialVault,
+  publishingEvidenceInbox,
   publishingFeedEvents,
   publishingFeedHeads,
-  publishingCredentialVault,
+  publishingJobs,
+  publishingOAuthFlows,
   publishingOperationCurrent,
   publishingOperationHeaders,
   publishingOperationObservations,
+  publishingPlacementSnapshots,
   publishingPlacements,
   publishingPlatformRequests,
   publishingPolicies,
-  publishingOAuthFlows,
-  publishingJobs,
-  publishingEvidenceInbox,
-  publishingPlacementSnapshots,
 } from "./schema";
 
 export class PublishingRepository {
@@ -44,7 +44,10 @@ export class PublishingRepository {
       .leftJoin(
         publishingCredentialVault,
         and(
-          eq(publishingCredentialVault.workspaceId, publishingAccounts.workspaceId),
+          eq(
+            publishingCredentialVault.workspaceId,
+            publishingAccounts.workspaceId,
+          ),
           eq(publishingCredentialVault.id, publishingAccounts.credentialId),
           eq(publishingCredentialVault.provider, publishingAccounts.provider),
           eq(publishingCredentialVault.purpose, "publishing"),
@@ -74,15 +77,22 @@ export class PublishingRepository {
         credentialKeyId: publishingCredentialVault.keyId,
         credentialRevision: publishingCredentialVault.revision,
         credentialExpiresAt: publishingCredentialVault.expiresAt,
-        credentialExpiresAtExact: sql<string | null>`to_char(${publishingCredentialVault.expiresAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        credentialExpiresAtExact: sql<
+          string | null
+        >`to_char(${publishingCredentialVault.expiresAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
         credentialRevokedAt: publishingCredentialVault.revokedAt,
-        credentialRevokedAtExact: sql<string | null>`to_char(${publishingCredentialVault.revokedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        credentialRevokedAtExact: sql<
+          string | null
+        >`to_char(${publishingCredentialVault.revokedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
       })
       .from(publishingAccounts)
       .leftJoin(
         publishingCredentialVault,
         and(
-          eq(publishingCredentialVault.workspaceId, publishingAccounts.workspaceId),
+          eq(
+            publishingCredentialVault.workspaceId,
+            publishingAccounts.workspaceId,
+          ),
           eq(publishingCredentialVault.id, publishingAccounts.credentialId),
           eq(publishingCredentialVault.provider, publishingAccounts.provider),
           eq(publishingCredentialVault.purpose, "publishing"),
@@ -111,7 +121,10 @@ export class PublishingRepository {
       eq(publishingPlacements.workspaceId, this.workspaceId),
       eq(publishingPlacementSnapshots.workspaceId, this.workspaceId),
       eq(publishingPlacementSnapshots.placementId, publishingPlacements.id),
-      eq(publishingPlacementSnapshots.revision, publishingPlacements.currentRevision),
+      eq(
+        publishingPlacementSnapshots.revision,
+        publishingPlacements.currentRevision,
+      ),
       sql`${publishingPlacementSnapshots.scheduledAt} >= ${input.from}::timestamptz`,
       sql`${publishingPlacementSnapshots.scheduledAt} < ${input.to}::timestamptz`,
     ];
@@ -147,13 +160,22 @@ export class PublishingRepository {
       .innerJoin(
         publishingPlacementSnapshots,
         and(
-          eq(publishingPlacementSnapshots.workspaceId, publishingPlacements.workspaceId),
+          eq(
+            publishingPlacementSnapshots.workspaceId,
+            publishingPlacements.workspaceId,
+          ),
           eq(publishingPlacementSnapshots.placementId, publishingPlacements.id),
-          eq(publishingPlacementSnapshots.revision, publishingPlacements.currentRevision),
+          eq(
+            publishingPlacementSnapshots.revision,
+            publishingPlacements.currentRevision,
+          ),
         ),
       )
       .where(and(...conditions))
-      .orderBy(asc(publishingPlacementSnapshots.scheduledAt), asc(publishingPlacements.id))
+      .orderBy(
+        asc(publishingPlacementSnapshots.scheduledAt),
+        asc(publishingPlacements.id),
+      )
       .limit(input.limit + 1);
     if (rows.some((row) => row.scheduledAt === null)) {
       throw new PublishingError(
@@ -232,7 +254,10 @@ export class PublishingRepository {
         .where(
           and(
             eq(publishingOperationObservations.workspaceId, this.workspaceId),
-            eq(publishingOperationObservations.operationKey, input.operationKey),
+            eq(
+              publishingOperationObservations.operationKey,
+              input.operationKey,
+            ),
             eq(
               publishingOperationObservations.observationDigest,
               input.observationDigest,
@@ -329,7 +354,12 @@ export class PublishingRepository {
       )
       .orderBy(publishingFeedEvents.sequence)
       .limit(input.limit);
-    return { resyncRequired: false as const, watermark, events, snapshot: null };
+    return {
+      resyncRequired: false as const,
+      watermark,
+      events,
+      snapshot: null,
+    };
   }
 
   async pruneFeed(input: { beforeSequence: bigint }) {
@@ -351,7 +381,11 @@ export class PublishingRepository {
       );
     await this.tx
       .insert(publishingFeedHeads)
-      .values({ workspaceId: this.workspaceId, nextSequence: BigInt(1), oldestSequence: safeBefore })
+      .values({
+        workspaceId: this.workspaceId,
+        nextSequence: BigInt(1),
+        oldestSequence: safeBefore,
+      })
       .onConflictDoUpdate({
         target: publishingFeedHeads.workspaceId,
         set: { oldestSequence: safeBefore },
@@ -625,7 +659,11 @@ export class PublishingRepository {
   }
 
   /** Commit this marker before making any provider request. */
-  async markJobEffectStarted(input: { jobId: string; fence: number; now: Date }) {
+  async markJobEffectStarted(input: {
+    jobId: string;
+    fence: number;
+    now: Date;
+  }) {
     const [job] = await this.tx
       .update(publishingJobs)
       .set({ effectStartedAt: input.now })

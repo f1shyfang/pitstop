@@ -1,8 +1,8 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
-import { workspaceId as brandWorkspaceId } from "@/modules/identity/domain/ids";
 import { createCreativeAssetPort } from "@/modules/creative/infrastructure/creative-asset";
+import { workspaceId as brandWorkspaceId } from "@/modules/identity/domain/ids";
 
 const assets = createCreativeAssetPort();
 const constraints = {
@@ -53,15 +53,17 @@ export async function listReadyAdImages(tx: AppTx, workspaceId: string) {
   return rows.flatMap((row) => {
     const asset = byId.get(row.id);
     return asset
-      ? [{
-          id: asset.assetId,
-          version: asset.version,
-          mimeType: asset.mimeType,
-          bytes: asset.measuredBytes,
-          width: asset.width,
-          height: asset.height,
-          createdAt: new Date(row.created_at).toISOString(),
-        }]
+      ? [
+          {
+            id: asset.assetId,
+            version: asset.version,
+            mimeType: asset.mimeType,
+            bytes: asset.measuredBytes,
+            width: asset.width,
+            height: asset.height,
+            createdAt: new Date(row.created_at).toISOString(),
+          },
+        ]
       : [];
   });
 }

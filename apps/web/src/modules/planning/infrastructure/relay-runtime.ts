@@ -222,9 +222,7 @@ export function createPlanningRelayRuntime(capability: ServiceCapability): {
         return updated.length > 0;
       });
     },
-    async recoverRevokedExpiredExecution(
-      candidate: ObservedRelayJobCandidate,
-    ) {
+    async recoverRevokedExpiredExecution(candidate: ObservedRelayJobCandidate) {
       assertServiceCapability(capability, "planning.jobs.run");
       return getDb().transaction(async (tx) => {
         assertServiceCapability(capability, "planning.jobs.run");

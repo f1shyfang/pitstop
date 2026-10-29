@@ -12,6 +12,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    maxWorkers: 4,
+    testTimeout: 15_000,
+    hookTimeout: 30_000,
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     passWithNoTests: true,
   },

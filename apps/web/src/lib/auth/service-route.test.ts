@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { isServiceRoute } from "./service-route";
+
+describe("service-authenticated routes", () => {
+  it.each([
+    "/api/internal/creative/runner",
+    "/api/internal/brand/refresh-jobs",
+    "/api/internal/jobs/advertising/run",
+    "/api/internal/jobs/identity-invitations/run",
+    "/api/planning/internal/run",
+    "/api/provisioning/internal/run",
+    "/api/billing/internal/run",
+    "/api/intelligence/internal/worker",
+    "/api/billing/webhooks/stripe",
+  ])("allows %s to reach its token or signature authentication", (path) => {
+    expect(isServiceRoute(path)).toBe(true);
+  });
+  it.each([
+    "/home",
+    "/api/identity/me",
+    "/api/chat",
+    "/api/datasets/workspaces",
+    "/api/internal/jobs/advertising/run/extra",
+    "/api/billing/webhooks/stripe/extra",
+  ])("keeps interactive session protection for %s", (path) => {
+    expect(isServiceRoute(path)).toBe(false);
+  });
+});

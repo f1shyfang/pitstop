@@ -3,6 +3,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it } from "vitest";
+import type { AppTx } from "@/lib/db";
+import { AdvertisingValidationError } from "../domain/advertising";
 import {
   archiveCampaign,
   createAd,
@@ -14,10 +16,8 @@ import {
   updateAdSet,
   updateCampaign,
 } from "./repository";
-import { advertisingAccounts, advertisingConnections } from "./schema";
 import * as schema from "./schema";
-import type { AppTx } from "@/lib/db";
-import { AdvertisingValidationError } from "../domain/advertising";
+import { advertisingAccounts, advertisingConnections } from "./schema";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 

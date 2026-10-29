@@ -8,9 +8,16 @@ const EXTENSION_BY_MIME = new Map([
 ]);
 
 /** Builds a deterministic, single-image ZIP suitable only for an explicitly compatible training model. */
-export function createSingleImageTrainingArchive(input: { bytes: Uint8Array; mime: string }) {
+export function createSingleImageTrainingArchive(input: {
+  bytes: Uint8Array;
+  mime: string;
+}) {
   const extension = EXTENSION_BY_MIME.get(input.mime);
-  if (!extension || input.bytes.byteLength < 1 || input.bytes.byteLength > MAX_BASE_IMAGE_BYTES) {
+  if (
+    !extension ||
+    input.bytes.byteLength < 1 ||
+    input.bytes.byteLength > MAX_BASE_IMAGE_BYTES
+  ) {
     throw new Error("PERSONA_TRAINING_BASE_INVALID");
   }
   const name = Buffer.from(`base.${extension}`, "utf8");
@@ -66,7 +73,8 @@ function crc32(bytes: Uint8Array) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
     crc ^= byte;
-    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    for (let bit = 0; bit < 8; bit += 1)
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
   }
   return (crc ^ 0xffffffff) >>> 0;
 }

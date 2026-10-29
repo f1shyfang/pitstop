@@ -67,6 +67,7 @@ const fixture = vi.hoisted(() => {
 
 vi.mock("@clerk/nextjs", () => ({
   useClerk: () => ({ signOut: fixture.signOut }),
+  useUser: () => ({ user: null, isLoaded: true }),
 }));
 vi.mock("next/link", () => ({
   default: ({
@@ -172,7 +173,7 @@ describe("MVP shell", () => {
     expect(screen.queryByRole("link", { name: "Pick a plan" })).toBeNull();
     home.unmount();
 
-    fixture.path = "/home/thread-1";
+    fixture.path = "/home/planning/thread-1";
     render(<Slowlane />);
     await screen.findByText("Working");
     expect(screen.getByRole("textbox", { name: "Message Relay" })).toBeTruthy();

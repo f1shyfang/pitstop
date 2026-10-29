@@ -4,7 +4,10 @@ import { sql as drizzleSql } from "drizzle-orm";
 import { appendAudit } from "@/lib/audit";
 import type { AppTx } from "@/lib/db";
 import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
-import type { MediaQuotaEvidencePort, VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
+import type {
+  MediaQuotaEvidencePort,
+  VerifiedUploadFacts,
+} from "@/modules/billing/application/media-quota";
 import type { WorkspaceId } from "@/modules/identity/domain/ids";
 import { registerCreativeAuditActions } from "../audit";
 
@@ -42,9 +45,14 @@ function rows<T>(result: unknown): T[] {
 /** Verifies only persisted, fenced S3 deletion receipts. It never accepts caller-asserted evidence. */
 export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
   return {
-    async verifyAndAuditTerminalUpload(tx: BillingTransaction, facts: VerifiedUploadFacts) {
+    async verifyAndAuditTerminalUpload(
+      tx: BillingTransaction,
+      facts: VerifiedUploadFacts,
+    ) {
       if (facts.outcome !== "deleted" || facts.authority !== DELETE_AUTHORITY) {
-        throw new Error("Creative media terminal evidence is not an approved deletion receipt.");
+        throw new Error(
+          "Creative media terminal evidence is not an approved deletion receipt.",
+        );
       }
       const executor = tx as BillingTransaction & AppTx;
       const result = await executor.execute(drizzleSql`
@@ -71,36 +79,72 @@ export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
         FOR UPDATE OF e,m,q
       `);
       const [row] = rows<{
-        operation_id: string; workspace_id: string; media_id: string; actor_id: string; reservation_key: string;
-        object_key: string; object_version: string; multipart_upload_id: string | null; provider_request_id: string; command_binding_sha256: string;
-        effect_outcome: string; recovery_lease_token: string; recovery_fence: number; created_by: string;
-        storage_version: string; media_object_key: string; byte_size: string; reservation_id: string; status: string;
-        upload_state: string; media_lease_token: string; media_fence: number; recovery_lease_until: Date | string; account_id: string;
+        operation_id: string;
+        workspace_id: string;
+        media_id: string;
+        actor_id: string;
+        reservation_key: string;
+        object_key: string;
+        object_version: string;
+        multipart_upload_id: string | null;
+        provider_request_id: string;
+        command_binding_sha256: string;
+        effect_outcome: string;
+        recovery_lease_token: string;
+        recovery_fence: number;
+        created_by: string;
+        storage_version: string;
+        media_object_key: string;
+        byte_size: string;
+        reservation_id: string;
+        status: string;
+        upload_state: string;
+        media_lease_token: string;
+        media_fence: number;
+        recovery_lease_until: Date | string;
+        account_id: string;
       }>(result);
-      if (!row || row.operation_id !== facts.operationId || row.actor_id !== facts.actorId
-        || row.created_by !== facts.initiatorUserId || row.workspace_id !== facts.workspaceId
-        || row.reservation_key !== facts.uploadId || facts.uploadId !== facts.reservationKey
-        || row.effect_outcome !== "deleted" || row.provider_request_id !== facts.providerRequestId
-        || row.recovery_lease_token !== facts.leaseToken || row.media_lease_token !== facts.leaseToken
-        || Number(row.recovery_fence) !== facts.fenceVersion || Number(row.media_fence) !== facts.fenceVersion
-        || row.object_key !== row.media_object_key || row.object_version !== row.storage_version
-        || row.status !== "rejected" || row.upload_state !== "cleanup_pending"
-        || row.command_binding_sha256 !== mediaDeleteBindingSha256({
-          workspaceId: row.workspace_id,
-          uploadId: row.media_id,
-          actorId: row.actor_id,
-          reservationKey: row.reservation_key,
-          objectKey: row.object_key,
-          objectVersion: row.object_version,
-          multipartUploadId: row.multipart_upload_id,
-        })
-        || facts.actualBytes === undefined || BigInt(facts.actualBytes) !== BigInt(row.byte_size)) {
-        throw new Error("Creative media deletion receipt does not match its durable upload binding.");
+      if (
+        !row ||
+        row.operation_id !== facts.operationId ||
+        row.actor_id !== facts.actorId ||
+        row.created_by !== facts.initiatorUserId ||
+        row.workspace_id !== facts.workspaceId ||
+        row.reservation_key !== facts.uploadId ||
+        facts.uploadId !== facts.reservationKey ||
+        row.effect_outcome !== "deleted" ||
+        row.provider_request_id !== facts.providerRequestId ||
+        row.recovery_lease_token !== facts.leaseToken ||
+        row.media_lease_token !== facts.leaseToken ||
+        Number(row.recovery_fence) !== facts.fenceVersion ||
+        Number(row.media_fence) !== facts.fenceVersion ||
+        row.object_key !== row.media_object_key ||
+        row.object_version !== row.storage_version ||
+        row.status !== "rejected" ||
+        row.upload_state !== "cleanup_pending" ||
+        row.command_binding_sha256 !==
+          mediaDeleteBindingSha256({
+            workspaceId: row.workspace_id,
+            uploadId: row.media_id,
+            actorId: row.actor_id,
+            reservationKey: row.reservation_key,
+            objectKey: row.object_key,
+            objectVersion: row.object_version,
+            multipartUploadId: row.multipart_upload_id,
+          }) ||
+        facts.actualBytes === undefined ||
+        BigInt(facts.actualBytes) !== BigInt(row.byte_size)
+      ) {
+        throw new Error(
+          "Creative media deletion receipt does not match its durable upload binding.",
+        );
       }
       const leaseUntil = new Date(row.recovery_lease_until).getTime();
-      if (!Number.isFinite(leaseUntil) || leaseUntil <= Date.now()) throw new Error("Creative media deletion lease has expired.");
+      if (!Number.isFinite(leaseUntil) || leaseUntil <= Date.now())
+        throw new Error("Creative media deletion lease has expired.");
 
-      const auditQuery = () => executor.execute(drizzleSql`
+      const auditQuery = () =>
+        executor.execute(drizzleSql`
         SELECT id FROM identity_audit_events
          WHERE workspace_id=${facts.workspaceId} AND actor_user_id IS NULL AND actor_kind='system'
            AND action='creative.media.quota_terminal' AND target_type='media' AND target_id=${row.media_id}
@@ -116,14 +160,20 @@ export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
         action: "creative.media.quota_terminal",
         targetType: "media",
         targetId: row.media_id,
-        metadata: { operation_id: facts.operationId, evidence_id: facts.evidenceId, initiator_id: facts.initiatorUserId, outcome: "deleted" },
+        metadata: {
+          operation_id: facts.operationId,
+          evidence_id: facts.evidenceId,
+          initiator_id: facts.initiatorUserId,
+          outcome: "deleted",
+        },
       };
       if (!auditId) {
         registerCreativeAuditActions();
         await appendAudit(executor, audit);
         auditId = rows<{ id: string }>(await auditQuery())[0]?.id;
       }
-      if (!auditId) throw new Error("Creative media terminal audit was not persisted.");
+      if (!auditId)
+        throw new Error("Creative media terminal audit was not persisted.");
 
       return {
         operationId: row.operation_id,

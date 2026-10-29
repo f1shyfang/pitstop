@@ -35,9 +35,19 @@ const migrationFiles = [
 ].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 let engine: PGlite | undefined;
 const isolatedEnvironmentKeys = [
-  "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "META_APP_ID", "META_APP_SECRET", "META_GRAPH_VERSION",
-  "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET", "LINKEDIN_VERSION",
-  "PUBLISHING_KEYRING_ACTIVE_ID", "PUBLISHING_KEYRING_KEYS", "APP_ORIGIN",
+  "TIKTOK_CLIENT_KEY",
+  "TIKTOK_CLIENT_SECRET",
+  "META_APP_ID",
+  "META_APP_SECRET",
+  "META_GRAPH_VERSION",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "LINKEDIN_CLIENT_ID",
+  "LINKEDIN_CLIENT_SECRET",
+  "LINKEDIN_VERSION",
+  "PUBLISHING_KEYRING_ACTIVE_ID",
+  "PUBLISHING_KEYRING_KEYS",
+  "APP_ORIGIN",
 ];
 let originalEnvironment: Map<string, string | undefined> | undefined;
 
@@ -65,7 +75,10 @@ async function responseData(response: Response) {
   };
 }
 
-function request(targetWorkspaceId = workspaceId, query = "from=2026-10-01T00%3A00%3A00Z&to=2026-10-02T00%3A00%3A00Z&timezone=UTC") {
+function request(
+  targetWorkspaceId = workspaceId,
+  query = "from=2026-10-01T00%3A00%3A00Z&to=2026-10-02T00%3A00%3A00Z&timezone=UTC",
+) {
   return new Request(
     `https://app.example.test/api/publishing/workspaces/${targetWorkspaceId}/calendar?${query}`,
   );
@@ -95,7 +108,14 @@ async function seedPlacement(input: {
   await engine!.query(
     `INSERT INTO publishing_placements(id,workspace_id,request_key,request_digest,state,current_revision,created_by)
      VALUES ($1,$2,$3,repeat('a',64),$4,$5,$6)`,
-    [input.id, wid, input.id, input.state ?? "scheduled", currentRevision, ownerId],
+    [
+      input.id,
+      wid,
+      input.id,
+      input.state ?? "scheduled",
+      currentRevision,
+      ownerId,
+    ],
   );
   for (const snapshot of input.snapshots ?? []) {
     await engine!.query(
@@ -121,7 +141,15 @@ async function seedPlacement(input: {
 }
 
 async function countUnchangedDomainRows() {
-  const result = await engine!.query<{ audit: number; jobs: number; attempts: number; commands: number; allowanceDays: number; allowanceReservations: number; credentials: number }>(`
+  const result = await engine!.query<{
+    audit: number;
+    jobs: number;
+    attempts: number;
+    commands: number;
+    allowanceDays: number;
+    allowanceReservations: number;
+    credentials: number;
+  }>(`
     SELECT
       (SELECT count(*)::int FROM identity_audit_events) AS audit,
       (SELECT count(*)::int FROM publishing_jobs) AS jobs,
@@ -136,7 +164,10 @@ async function countUnchangedDomainRows() {
 
 async function withOutboundBlocked<T>(run: () => Promise<T>): Promise<T> {
   const fetchDescriptor = Object.getOwnPropertyDescriptor(globalThis, "fetch");
-  const socketDescriptor = Object.getOwnPropertyDescriptor(Socket.prototype, "connect");
+  const socketDescriptor = Object.getOwnPropertyDescriptor(
+    Socket.prototype,
+    "connect",
+  );
   let fetchCalls = 0;
   let socketCalls = 0;
   Object.defineProperty(globalThis, "fetch", {
@@ -150,7 +181,7 @@ async function withOutboundBlocked<T>(run: () => Promise<T>): Promise<T> {
   Object.defineProperty(Socket.prototype, "connect", {
     configurable: true,
     writable: true,
-    value: function (..._args: unknown[]) {
+    value: (..._args: unknown[]) => {
       socketCalls += 1;
       throw new Error("Calendar GET attempted outbound socket activity.");
     },
@@ -161,15 +192,19 @@ async function withOutboundBlocked<T>(run: () => Promise<T>): Promise<T> {
     expect(socketCalls).toBe(0);
     return result;
   } finally {
-    if (fetchDescriptor) Object.defineProperty(globalThis, "fetch", fetchDescriptor);
+    if (fetchDescriptor)
+      Object.defineProperty(globalThis, "fetch", fetchDescriptor);
     else Reflect.deleteProperty(globalThis, "fetch");
-    if (socketDescriptor) Object.defineProperty(Socket.prototype, "connect", socketDescriptor);
+    if (socketDescriptor)
+      Object.defineProperty(Socket.prototype, "connect", socketDescriptor);
     else Reflect.deleteProperty(Socket.prototype, "connect");
   }
 }
 
 beforeEach(async () => {
-  originalEnvironment = new Map(isolatedEnvironmentKeys.map((key) => [key, process.env[key]]));
+  originalEnvironment = new Map(
+    isolatedEnvironmentKeys.map((key) => [key, process.env[key]]),
+  );
   for (const key of isolatedEnvironmentKeys) delete process.env[key];
   try {
     // This is an embedded PGlite adapter, while the GET route, Clerk-to-Actor
@@ -178,7 +213,9 @@ beforeEach(async () => {
     engine = new PGlite();
     for (const path of migrationFiles) {
       const migration = await readFile(path, "utf8");
-      await engine.exec(migration.replace(/^--> statement-breakpoint\s*$/gm, ""));
+      await engine.exec(
+        migration.replace(/^--> statement-breakpoint\s*$/gm, ""),
+      );
     }
     fixture.db = drizzle(engine);
     fixture.clerkUserId = "clerk-owner";
@@ -233,18 +270,54 @@ describe("authenticated Publishing snapshot calendar GET", () => {
       "40000000-0000-4000-8000-000000000006",
       "40000000-0000-4000-8000-000000000007",
     ];
-    await seedPlacement({ id: ids[0]!, state: "awaiting_user_action", snapshots: [{ revision: 1, scheduledAt: "2026-09-30T23:59:59.999999Z" }] });
-    await seedPlacement({ id: ids[1]!, state: "blocked", snapshots: [{ revision: 1, scheduledAt: "2026-10-01T00:00:00.000000Z" }] });
-    await seedPlacement({ id: ids[2]!, state: "failed", snapshots: [{ revision: 1, scheduledAt: "2026-10-01T00:00:00.000000Z" }] });
-    await seedPlacement({ id: ids[3]!, state: "dispatching", snapshots: [{ revision: 1, scheduledAt: "2026-10-01T00:00:00.000001Z" }] });
-    await seedPlacement({ id: ids[4]!, state: "cancelled", snapshots: [{ revision: 1, scheduledAt: "2026-10-01T23:59:59.999999Z" }] });
-    await seedPlacement({ id: ids[5]!, state: "published", snapshots: [{ revision: 1, scheduledAt: "2026-10-02T00:00:00.000000Z" }] });
+    await seedPlacement({
+      id: ids[0]!,
+      state: "awaiting_user_action",
+      snapshots: [{ revision: 1, scheduledAt: "2026-09-30T23:59:59.999999Z" }],
+    });
+    await seedPlacement({
+      id: ids[1]!,
+      state: "blocked",
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T00:00:00.000000Z" }],
+    });
+    await seedPlacement({
+      id: ids[2]!,
+      state: "failed",
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T00:00:00.000000Z" }],
+    });
+    await seedPlacement({
+      id: ids[3]!,
+      state: "dispatching",
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T00:00:00.000001Z" }],
+    });
+    await seedPlacement({
+      id: ids[4]!,
+      state: "cancelled",
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T23:59:59.999999Z" }],
+    });
+    await seedPlacement({
+      id: ids[5]!,
+      state: "published",
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-02T00:00:00.000000Z" }],
+    });
     await seedPlacement({ id: ids[6]!, state: "draft" });
     const foreignId = "49000000-0000-4000-8000-000000000001";
-    await seedPlacement({ id: foreignId, targetWorkspaceId: otherWorkspaceId, accountId: otherAccountId, snapshots: [{ revision: 1, scheduledAt: "2026-10-01T00:00:00.000000Z" }] });
+    await seedPlacement({
+      id: foreignId,
+      targetWorkspaceId: otherWorkspaceId,
+      accountId: otherAccountId,
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T00:00:00.000000Z" }],
+    });
     const before = await countUnchangedDomainRows();
 
-    const first = await withOutboundBlocked(() => calendarRoute(request(workspaceId, "from=2026-10-01T00%3A00%3A00.000000Z&to=2026-10-02T00%3A00%3A00.000000Z&timezone=UTC&limit=2")));
+    const first = await withOutboundBlocked(() =>
+      calendarRoute(
+        request(
+          workspaceId,
+          "from=2026-10-01T00%3A00%3A00.000000Z&to=2026-10-02T00%3A00%3A00.000000Z&timezone=UTC&limit=2",
+        ),
+      ),
+    );
     expect(first.status).toBe(200);
     const firstPage = (await responseData(first)).data!;
     expect(firstPage).toMatchObject({
@@ -252,41 +325,86 @@ describe("authenticated Publishing snapshot calendar GET", () => {
       from: "2026-10-01T00:00:00.000000Z",
       to: "2026-10-02T00:00:00.000000Z",
       displayTimeZone: "UTC",
-      coverage: { dateBasis: "current_snapshot_scheduled_at", plannedDrafts: "unavailable" },
+      coverage: {
+        dateBasis: "current_snapshot_scheduled_at",
+        plannedDrafts: "unavailable",
+      },
     });
-    expect(firstPage.items.map((item) => item.placementId)).toEqual([ids[1], ids[2]]);
+    expect(firstPage.items.map((item) => item.placementId)).toEqual([
+      ids[1],
+      ids[2],
+    ]);
     expect(firstPage.items.map((item) => item.scheduledAt)).toEqual([
       "2026-10-01T00:00:00.000000Z",
       "2026-10-01T00:00:00.000000Z",
     ]);
     expect(firstPage.nextCursor).toBeTruthy();
 
-    const second = await withOutboundBlocked(() => calendarRoute(request(workspaceId, `from=2026-10-01T00%3A00%3A00.000000Z&to=2026-10-02T00%3A00%3A00.000000Z&timezone=UTC&limit=2&cursor=${encodeURIComponent(firstPage.nextCursor!)}`)));
+    const second = await withOutboundBlocked(() =>
+      calendarRoute(
+        request(
+          workspaceId,
+          `from=2026-10-01T00%3A00%3A00.000000Z&to=2026-10-02T00%3A00%3A00.000000Z&timezone=UTC&limit=2&cursor=${encodeURIComponent(firstPage.nextCursor!)}`,
+        ),
+      ),
+    );
     expect(second.status).toBe(200);
     const secondPage = (await responseData(second)).data!;
-    expect(secondPage.items.map((item) => item.placementId)).toEqual([ids[3], ids[4]]);
+    expect(secondPage.items.map((item) => item.placementId)).toEqual([
+      ids[3],
+      ids[4],
+    ]);
     expect(secondPage.nextCursor).toBeNull();
-    expect((await countUnchangedDomainRows())).toEqual(before);
+    expect(await countUnchangedDomainRows()).toEqual(before);
   });
 
   it("enforces the half-open boundary at microsecond precision and rejects nanoseconds before SQL", async () => {
     const id = "41000000-0000-4000-8000-000000000001";
-    await seedPlacement({ id, snapshots: [{ revision: 1, scheduledAt: "2026-10-01T12:00:00.000001Z" }] });
-    const atFrom = await calendarRoute(request(workspaceId, "from=2026-10-01T12%3A00%3A00.000001Z&to=2026-10-01T12%3A00%3A00.000002Z&timezone=UTC"));
-    expect((await responseData(atFrom)).data?.items.map((item) => item.placementId)).toEqual([id]);
-    const afterFrom = await calendarRoute(request(workspaceId, "from=2026-10-01T12%3A00%3A00.000002Z&to=2026-10-01T12%3A00%3A00.000003Z&timezone=UTC"));
+    await seedPlacement({
+      id,
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T12:00:00.000001Z" }],
+    });
+    const atFrom = await calendarRoute(
+      request(
+        workspaceId,
+        "from=2026-10-01T12%3A00%3A00.000001Z&to=2026-10-01T12%3A00%3A00.000002Z&timezone=UTC",
+      ),
+    );
+    expect(
+      (await responseData(atFrom)).data?.items.map((item) => item.placementId),
+    ).toEqual([id]);
+    const afterFrom = await calendarRoute(
+      request(
+        workspaceId,
+        "from=2026-10-01T12%3A00%3A00.000002Z&to=2026-10-01T12%3A00%3A00.000003Z&timezone=UTC",
+      ),
+    );
     expect((await responseData(afterFrom)).data?.items).toEqual([]);
-    const atTo = await calendarRoute(request(workspaceId, "from=2026-10-01T12%3A00%3A00.000000Z&to=2026-10-01T12%3A00%3A00.000001Z&timezone=UTC"));
+    const atTo = await calendarRoute(
+      request(
+        workspaceId,
+        "from=2026-10-01T12%3A00%3A00.000000Z&to=2026-10-01T12%3A00%3A00.000001Z&timezone=UTC",
+      ),
+    );
     expect((await responseData(atTo)).data?.items).toEqual([]);
-    const afterTo = await calendarRoute(request(workspaceId, "from=2026-10-01T12%3A00%3A00.000000Z&to=2026-10-01T12%3A00%3A00.000002Z&timezone=UTC"));
-    expect((await responseData(afterTo)).data?.items.map((item) => item.placementId)).toEqual([id]);
+    const afterTo = await calendarRoute(
+      request(
+        workspaceId,
+        "from=2026-10-01T12%3A00%3A00.000000Z&to=2026-10-01T12%3A00%3A00.000002Z&timezone=UTC",
+      ),
+    );
+    expect(
+      (await responseData(afterTo)).data?.items.map((item) => item.placementId),
+    ).toEqual([id]);
     for (const invalidQuery of [
       "from=2026-10-01T12%3A00%3A00.000001001Z&to=2026-10-01T12%3A00%3A00.000002Z&timezone=UTC",
       "from=2026-10-01T12%3A00%3A00.000000Z&to=2026-10-01T12%3A00%3A00.000001001Z&timezone=UTC",
     ]) {
       const invalid = await calendarRoute(request(workspaceId, invalidQuery));
       expect(invalid.status).toBe(400);
-      expect((await responseData(invalid)).error?.code).toBe("VALIDATION_ERROR");
+      expect((await responseData(invalid)).error?.code).toBe(
+        "VALIDATION_ERROR",
+      );
     }
   });
 
@@ -317,11 +435,27 @@ describe("authenticated Publishing snapshot calendar GET", () => {
   it("changes display dates with the selected zone while preserving stored schedule and cursor facts", async () => {
     const firstId = "43000000-0000-4000-8000-000000000001";
     const secondId = "43000000-0000-4000-8000-000000000002";
-    await seedPlacement({ id: firstId, snapshots: [{ revision: 1, scheduledAt: "2026-01-01T14:00:00.000001Z" }] });
-    await seedPlacement({ id: secondId, snapshots: [{ revision: 1, scheduledAt: "2026-01-01T15:00:00.000001Z" }] });
+    await seedPlacement({
+      id: firstId,
+      snapshots: [{ revision: 1, scheduledAt: "2026-01-01T14:00:00.000001Z" }],
+    });
+    await seedPlacement({
+      id: secondId,
+      snapshots: [{ revision: 1, scheduledAt: "2026-01-01T15:00:00.000001Z" }],
+    });
 
-    const utc = await calendarRoute(request(workspaceId, "from=2026-01-01T00%3A00%3A00.000000Z&to=2026-01-03T00%3A00%3A00.000000Z&timezone=UTC&limit=1"));
-    const sydney = await calendarRoute(request(workspaceId, "from=2026-01-01T00%3A00%3A00.000000Z&to=2026-01-03T00%3A00%3A00.000000Z&timezone=Australia%2FSydney&limit=1"));
+    const utc = await calendarRoute(
+      request(
+        workspaceId,
+        "from=2026-01-01T00%3A00%3A00.000000Z&to=2026-01-03T00%3A00%3A00.000000Z&timezone=UTC&limit=1",
+      ),
+    );
+    const sydney = await calendarRoute(
+      request(
+        workspaceId,
+        "from=2026-01-01T00%3A00%3A00.000000Z&to=2026-01-03T00%3A00%3A00.000000Z&timezone=Australia%2FSydney&limit=1",
+      ),
+    );
     expect(utc.status).toBe(200);
     expect(sydney.status).toBe(200);
     const utcPage = (await responseData(utc)).data!;
@@ -338,11 +472,16 @@ describe("authenticated Publishing snapshot calendar GET", () => {
     });
     const decodeCursorFacts = (cursor: string | null) => {
       expect(cursor).toBeTruthy();
-      const payload = JSON.parse(Buffer.from(cursor!, "base64url").toString("utf8")) as {
+      const payload = JSON.parse(
+        Buffer.from(cursor!, "base64url").toString("utf8"),
+      ) as {
         scheduledAt: string;
         placementId: string;
       };
-      return { scheduledAt: payload.scheduledAt, placementId: payload.placementId };
+      return {
+        scheduledAt: payload.scheduledAt,
+        placementId: payload.placementId,
+      };
     };
     expect(decodeCursorFacts(utcPage.nextCursor)).toEqual({
       scheduledAt: "2026-01-01T14:00:00.000001Z",
@@ -360,63 +499,133 @@ describe("authenticated Publishing snapshot calendar GET", () => {
       "42000000-0000-4000-8000-000000000002",
       "42000000-0000-4000-8000-000000000003",
     ];
-    await seedPlacement({ id: ids[0]!, state: "scheduled", currentRevision: 2, snapshots: [
-      { revision: 1, scheduledAt: "2026-10-01T12:00:00.000000Z" },
-      { revision: 2, scheduledAt: "2026-10-03T12:00:00.000000Z" },
-    ] });
-    await seedPlacement({ id: ids[1]!, state: "draft", currentRevision: 2, snapshots: [
-      { revision: 1, scheduledAt: "2026-10-03T12:00:00.000000Z" },
-      { revision: 2, scheduledAt: "2026-10-01T12:00:00.000000Z" },
-    ] });
+    await seedPlacement({
+      id: ids[0]!,
+      state: "scheduled",
+      currentRevision: 2,
+      snapshots: [
+        { revision: 1, scheduledAt: "2026-10-01T12:00:00.000000Z" },
+        { revision: 2, scheduledAt: "2026-10-03T12:00:00.000000Z" },
+      ],
+    });
+    await seedPlacement({
+      id: ids[1]!,
+      state: "draft",
+      currentRevision: 2,
+      snapshots: [
+        { revision: 1, scheduledAt: "2026-10-03T12:00:00.000000Z" },
+        { revision: 2, scheduledAt: "2026-10-01T12:00:00.000000Z" },
+      ],
+    });
     await seedPlacement({ id: ids[2]!, state: "draft" });
     const response = await calendarRoute(request());
     expect((await responseData(response)).data?.items).toEqual([
-      expect.objectContaining({ placementId: ids[1], revision: 2, state: "draft" }),
+      expect.objectContaining({
+        placementId: ids[1],
+        revision: 2,
+        state: "draft",
+      }),
     ]);
   });
 
   it("re-authorizes every page and rejects foreign or unauthenticated workspace access", async () => {
     const id = "43000000-0000-4000-8000-000000000001";
     const id2 = "43000000-0000-4000-8000-000000000002";
-    await seedPlacement({ id, snapshots: [{ revision: 1, scheduledAt: "2026-10-01T12:00:00.000000Z" }] });
-    await seedPlacement({ id: id2, snapshots: [{ revision: 1, scheduledAt: "2026-10-01T13:00:00.000000Z" }] });
+    await seedPlacement({
+      id,
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T12:00:00.000000Z" }],
+    });
+    await seedPlacement({
+      id: id2,
+      snapshots: [{ revision: 1, scheduledAt: "2026-10-01T13:00:00.000000Z" }],
+    });
     const owner = await calendarRoute(request());
     expect(owner.status).toBe(200);
     fixture.clerkUserId = "clerk-member";
-    const member = await calendarRoute(request(workspaceId, "from=2026-10-01T00%3A00%3A00Z&to=2026-10-02T00%3A00%3A00Z&timezone=UTC&limit=1"));
+    const member = await calendarRoute(
+      request(
+        workspaceId,
+        "from=2026-10-01T00%3A00%3A00Z&to=2026-10-02T00%3A00%3A00Z&timezone=UTC&limit=1",
+      ),
+    );
     expect(member.status).toBe(200);
     const memberPage = (await responseData(member)).data!;
     expect(memberPage.nextCursor).toBeTruthy();
     fixture.clerkUserId = "clerk-owner";
-    const foreignCursor = await calendarRoute(request(otherWorkspaceId, `from=${encodeURIComponent(memberPage.from)}&to=${encodeURIComponent(memberPage.to)}&timezone=${memberPage.displayTimeZone}&limit=1&cursor=${encodeURIComponent(memberPage.nextCursor!)}`));
+    const foreignCursor = await calendarRoute(
+      request(
+        otherWorkspaceId,
+        `from=${encodeURIComponent(memberPage.from)}&to=${encodeURIComponent(memberPage.to)}&timezone=${memberPage.displayTimeZone}&limit=1&cursor=${encodeURIComponent(memberPage.nextCursor!)}`,
+      ),
+    );
     expect(foreignCursor.status).toBe(400);
     fixture.clerkUserId = "clerk-outsider";
     expect((await calendarRoute(request())).status).toBe(404);
     fixture.clerkUserId = null;
     expect((await calendarRoute(request())).status).toBe(401);
     fixture.clerkUserId = "clerk-member";
-    await engine!.query("DELETE FROM identity_memberships WHERE workspace_id=$1 AND user_id=$2", [workspaceId, memberId]);
-    const stalePage = await calendarRoute(request(workspaceId, `from=${encodeURIComponent(memberPage.from)}&to=${encodeURIComponent(memberPage.to)}&timezone=${memberPage.displayTimeZone}&limit=1&cursor=${encodeURIComponent(memberPage.nextCursor!)}`));
+    await engine!.query(
+      "DELETE FROM identity_memberships WHERE workspace_id=$1 AND user_id=$2",
+      [workspaceId, memberId],
+    );
+    const stalePage = await calendarRoute(
+      request(
+        workspaceId,
+        `from=${encodeURIComponent(memberPage.from)}&to=${encodeURIComponent(memberPage.to)}&timezone=${memberPage.displayTimeZone}&limit=1&cursor=${encodeURIComponent(memberPage.nextCursor!)}`,
+      ),
+    );
     expect(stalePage.status).toBe(404);
   });
 
   it("projects DST folds, UTC microseconds, and UTC-year boundary dates through the actual route", async () => {
     const foldA = "44000000-0000-4000-8000-000000000001";
     const foldB = "44000000-0000-4000-8000-000000000002";
-    await seedPlacement({ id: foldA, snapshots: [{ revision: 1, scheduledAt: "2026-04-04T15:30:00.000001Z" }] });
-    await seedPlacement({ id: foldB, snapshots: [{ revision: 1, scheduledAt: "2026-04-04T16:30:00.000001Z" }] });
-    const foldQuery = "from=2026-04-04T00%3A00%3A00.000000Z&to=2026-04-06T00%3A00%3A00.000000Z&timezone=Australia%2FSydney";
+    await seedPlacement({
+      id: foldA,
+      snapshots: [{ revision: 1, scheduledAt: "2026-04-04T15:30:00.000001Z" }],
+    });
+    await seedPlacement({
+      id: foldB,
+      snapshots: [{ revision: 1, scheduledAt: "2026-04-04T16:30:00.000001Z" }],
+    });
+    const foldQuery =
+      "from=2026-04-04T00%3A00%3A00.000000Z&to=2026-04-06T00%3A00%3A00.000000Z&timezone=Australia%2FSydney";
     const foldResponse = await calendarRoute(request(workspaceId, foldQuery));
     const folds = (await responseData(foldResponse)).data!.items;
-    expect(folds.map((item) => item.displayTime)).toEqual(["02:30:00.000001", "02:30:00.000001"]);
-    expect(folds.map((item) => item.displayOffset)).toEqual(["+11:00", "+10:00"]);
+    expect(folds.map((item) => item.displayTime)).toEqual([
+      "02:30:00.000001",
+      "02:30:00.000001",
+    ]);
+    expect(folds.map((item) => item.displayOffset)).toEqual([
+      "+11:00",
+      "+10:00",
+    ]);
     const low = "45000000-0000-4000-8000-000000000001";
     const high = "45000000-0000-4000-8000-000000000002";
-    await seedPlacement({ id: low, snapshots: [{ revision: 1, scheduledAt: "0001-01-01T00:00:00.000000Z" }] });
-    await seedPlacement({ id: high, snapshots: [{ revision: 1, scheduledAt: "9999-12-31T12:00:00.000000Z" }] });
-    const yearOne = await calendarRoute(request(workspaceId, "from=0001-01-01T00%3A00%3A00.000000Z&to=0001-01-01T00%3A00%3A00.000001Z&timezone=UTC"));
-    expect((await responseData(yearOne)).data?.items[0]).toMatchObject({ placementId: low, scheduledAt: "0001-01-01T00:00:00.000000Z" });
-    const year9999 = await calendarRoute(request(workspaceId, "from=9999-12-31T12%3A00%3A00.000000Z&to=9999-12-31T12%3A00%3A00.000001Z&timezone=Pacific%2FKiritimati"));
+    await seedPlacement({
+      id: low,
+      snapshots: [{ revision: 1, scheduledAt: "0001-01-01T00:00:00.000000Z" }],
+    });
+    await seedPlacement({
+      id: high,
+      snapshots: [{ revision: 1, scheduledAt: "9999-12-31T12:00:00.000000Z" }],
+    });
+    const yearOne = await calendarRoute(
+      request(
+        workspaceId,
+        "from=0001-01-01T00%3A00%3A00.000000Z&to=0001-01-01T00%3A00%3A00.000001Z&timezone=UTC",
+      ),
+    );
+    expect((await responseData(yearOne)).data?.items[0]).toMatchObject({
+      placementId: low,
+      scheduledAt: "0001-01-01T00:00:00.000000Z",
+    });
+    const year9999 = await calendarRoute(
+      request(
+        workspaceId,
+        "from=9999-12-31T12%3A00%3A00.000000Z&to=9999-12-31T12%3A00%3A00.000001Z&timezone=Pacific%2FKiritimati",
+      ),
+    );
     expect((await responseData(year9999)).data?.items[0]).toMatchObject({
       placementId: high,
       scheduledAt: "9999-12-31T12:00:00.000000Z",

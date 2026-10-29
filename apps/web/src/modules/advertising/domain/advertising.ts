@@ -132,7 +132,10 @@ export function validateCampaignBudget(input: {
 }): FieldIssue[] {
   const limits = projectCampaignBudgetLimits(input.limits);
   const issues: FieldIssue[] = [];
-  const validAmount = typeof input.amountMinor === "string" && /^\d+$/.test(input.amountMinor) && input.amountMinor.length <= 12;
+  const validAmount =
+    typeof input.amountMinor === "string" &&
+    /^\d+$/.test(input.amountMinor) &&
+    input.amountMinor.length <= 12;
   let amount: bigint | null = null;
   if (!validAmount) {
     issues.push({
@@ -151,16 +154,19 @@ export function validateCampaignBudget(input: {
       amount = null;
     }
   }
-  if (input.budgetMode !== "daily" && input.budgetMode !== "lifetime") return issues;
-  const minimum = input.budgetMode === "daily"
-    ? limits.minimumDailyMinor
-    : limits.minimumLifetimeMinor;
+  if (input.budgetMode !== "daily" && input.budgetMode !== "lifetime")
+    return issues;
+  const minimum =
+    input.budgetMode === "daily"
+      ? limits.minimumDailyMinor
+      : limits.minimumLifetimeMinor;
   const maximum = limits.maximumBudgetMinor;
   if (!minimum || !maximum) {
     issues.push({
       path: "budget",
       code: "limits_unverified",
-      message: "Meta budget limits have not been verified for this account; launch is blocked.",
+      message:
+        "Meta budget limits have not been verified for this account; launch is blocked.",
     });
     return issues;
   }
@@ -170,7 +176,8 @@ export function validateCampaignBudget(input: {
     issues.push({
       path: "budget",
       code: "limits_unverified",
-      message: "Meta budget limits are inconsistent for this account; launch is blocked.",
+      message:
+        "Meta budget limits are inconsistent for this account; launch is blocked.",
     });
     return issues;
   }
@@ -259,10 +266,18 @@ export function currencyMinorUnitExponent(currency: string): number {
     ["XXX", "XTS", "ZZZ"].includes(code)
   )
     throw new AdvertisingValidationError([
-      { path: "currency", code: "unknown_currency", message: "Use a recognized ISO 4217 currency code." },
+      {
+        path: "currency",
+        code: "unknown_currency",
+        message: "Use a recognized ISO 4217 currency code.",
+      },
     ]);
-  return new Intl.NumberFormat("en", { style: "currency", currency: code })
-    .resolvedOptions().maximumFractionDigits ?? 2;
+  return (
+    new Intl.NumberFormat("en", {
+      style: "currency",
+      currency: code,
+    }).resolvedOptions().maximumFractionDigits ?? 2
+  );
 }
 
 export function formatMinorUnits(
