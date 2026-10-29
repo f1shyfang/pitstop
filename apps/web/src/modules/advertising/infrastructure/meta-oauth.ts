@@ -105,7 +105,6 @@ export interface MetaOAuthStore {
     workspaceId: string;
     actorId: string;
     sessionBindingHash: string;
-    now: Date;
     deadlineAt: number;
   }): Promise<{ id: string; name: string; currency: string; timezone: string }>;
 }
@@ -391,7 +390,6 @@ export function createMetaOAuthService(dependencies: {
           dependencies.config.sessionBindingSecret as string,
           context.sessionId,
         ),
-        now: now(),
         deadlineAt: performance.now() + 60_000,
       });
     },

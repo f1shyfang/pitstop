@@ -48,7 +48,7 @@ export function createMetaOAuthStore(input: {
       workspaceId: string,
       credentialRef: string,
     ): Promise<{ status: string; expiresAt: string | null }>;
-  } | null;
+  };
   cursorSecret: string;
 }): MetaOAuthStore & MetaConnectionStore {
   const belongs = (workspaceId: string, actorId: string) =>
@@ -265,12 +265,18 @@ export function createMetaOAuthStore(input: {
     async completeConnection(connection) {
       if (!belongs(connection.workspaceId, connection.actorId))
         throw notFound();
-      if (!input.credentials)
-        throw new IdentityError(
-          "PROVIDER_UNAVAILABLE",
-          "Meta credential storage is unavailable.",
-          503,
+      if (connection.accounts.length > 100)
+        throw conflict(
+          "Meta returned too many ad accounts; restart the connection.",
         );
+      const externalIds = connection.accounts.map(
+        (account) => account.externalAccountId,
+      );
+      if (
+        new Set(externalIds.map(normalizeMetaAccountId)).size !==
+        externalIds.length
+      )
+        throw conflict("Meta returned duplicate ad account identities.");
       try {
         return await withMetaTransaction(
           input.actor,
@@ -371,6 +377,26 @@ export function createMetaOAuthStore(input: {
               throw conflict(
                 "This Meta identity is already connected to another workspace.",
               );
+            if (existing) {
+              const normalizedExternalId = sql<string>`regexp_replace(${advertisingAccounts.externalAccountId}, '^act_', '')`;
+              const [ambiguousLegacyIdentity] = await tx
+                .select({ normalizedId: normalizedExternalId })
+                .from(advertisingAccounts)
+                .where(
+                  and(
+                    eq(advertisingAccounts.workspaceId, input.workspaceId),
+                    eq(advertisingAccounts.connectionId, existing.id),
+                    eq(advertisingAccounts.provider, "meta"),
+                  ),
+                )
+                .groupBy(normalizedExternalId)
+                .having(sql`count(*) > 1`)
+                .limit(1);
+              if (ambiguousLegacyIdentity)
+                throw conflict(
+                  "This Meta connection has ambiguous legacy ad account identities and needs support.",
+                );
+            }
             assertDeadline(deadline);
             const secretRef = await input.credentials.store(
               tx,
@@ -481,14 +507,6 @@ export function createMetaOAuthStore(input: {
                   isNull(advertisingAccountSelections.consumedAt),
                 ),
               );
-            const externalIds = connection.accounts.map(
-              (account) => account.externalAccountId,
-            );
-            if (
-              new Set(externalIds.map(normalizeMetaAccountId)).size !==
-              externalIds.length
-            )
-              throw conflict("Meta returned duplicate ad account identities.");
             const selectionExpiry = new Date(
               Math.min(
                 freshNow.getTime() + 15 * 60_000,
@@ -718,20 +736,6 @@ export function createMetaOAuthStore(input: {
             !connection.secretRef
           )
             throw conflict("Meta connection needs to be reconnected.");
-          if (!input.credentials)
-            throw new IdentityError(
-              "PROVIDER_UNAVAILABLE",
-              "Meta credential status is unavailable.",
-              503,
-            );
-          const credential = await input.credentials.status(
-            tx,
-            input.actor,
-            input.workspaceId,
-            connection.secretRef,
-          );
-          if (credential.status !== "available")
-            throw conflict("Meta connection needs to be reconnected.");
           const normalizedId = normalizeMetaAccountId(
             pending.externalAccountId,
           );
@@ -760,6 +764,14 @@ export function createMetaOAuthStore(input: {
             throw conflict(
               "This Meta ad account has ambiguous legacy identity records and needs support.",
             );
+          const credential = await input.credentials.status(
+            tx,
+            input.actor,
+            input.workspaceId,
+            connection.secretRef,
+          );
+          if (credential.status !== "available")
+            throw conflict("Meta connection needs to be reconnected.");
           const duplicate = duplicates[0];
           if (
             duplicate &&
@@ -774,6 +786,35 @@ export function createMetaOAuthStore(input: {
               flows[0].expiresAt <= replayNow
             )
               throw notFound();
+            const replayBinding = await epochBinding(
+              tx,
+              input.actor,
+              input.workspaceId,
+              selection.sessionBindingHash,
+              input.cursorSecret,
+            );
+            const replayCredential = await input.credentials.status(
+              tx,
+              input.actor,
+              input.workspaceId,
+              connection.secretRef,
+            );
+            const finalReplayBinding = await epochBinding(
+              tx,
+              input.actor,
+              input.workspaceId,
+              selection.sessionBindingHash,
+              input.cursorSecret,
+            );
+            const finalReplayNow = new Date();
+            if (
+              replayCredential.status !== "available" ||
+              !constantTimeHexEqual(currentBinding, replayBinding) ||
+              !constantTimeHexEqual(currentBinding, finalReplayBinding) ||
+              pending.expiresAt <= finalReplayNow ||
+              flows[0].expiresAt <= finalReplayNow
+            )
+              throw notFound();
             assertDeadline(deadline);
             return {
               id: duplicate.id,
@@ -785,7 +826,6 @@ export function createMetaOAuthStore(input: {
           if (duplicate)
             throw conflict("This Meta ad account is already attached.");
           if (pending.consumedAt) throw notFound();
-          const attachNow = new Date();
           const finalBinding = await epochBinding(
             tx,
             input.actor,
@@ -793,6 +833,7 @@ export function createMetaOAuthStore(input: {
             selection.sessionBindingHash,
             input.cursorSecret,
           );
+          const attachNow = new Date();
           if (
             !constantTimeHexEqual(currentBinding, finalBinding) ||
             pending.expiresAt <= attachNow ||
@@ -845,6 +886,27 @@ export function createMetaOAuthStore(input: {
             targetId: account.id,
             metadata: {},
           });
+          const finalCredential = await input.credentials.status(
+            tx,
+            input.actor,
+            input.workspaceId,
+            connection.secretRef,
+          );
+          const finalAuthority = await epochBinding(
+            tx,
+            input.actor,
+            input.workspaceId,
+            selection.sessionBindingHash,
+            input.cursorSecret,
+          );
+          const finalNow = new Date();
+          if (
+            finalCredential.status !== "available" ||
+            pending.expiresAt <= finalNow ||
+            flows[0].expiresAt <= finalNow ||
+            !constantTimeHexEqual(currentBinding, finalAuthority)
+          )
+            throw conflict("Meta connection needs to be reconnected.");
           assertDeadline(deadline);
           return {
             id: account.id,
@@ -906,15 +968,14 @@ export function createMetaOAuthStore(input: {
             for (const row of page) {
               let credential: { status: string; expiresAt: string | null };
               try {
-                credential =
-                  row.secretRef && input.credentials
-                    ? await input.credentials.status(
-                        tx,
-                        input.actor,
-                        input.workspaceId,
-                        row.secretRef,
-                      )
-                    : { status: "missing", expiresAt: null };
+                credential = row.secretRef
+                  ? await input.credentials.status(
+                      tx,
+                      input.actor,
+                      input.workspaceId,
+                      row.secretRef,
+                    )
+                  : { status: "missing", expiresAt: null };
               } catch {
                 throw new IdentityError(
                   "PROVIDER_UNAVAILABLE",
@@ -1134,7 +1195,7 @@ export function createMetaOAuthStore(input: {
               )
               .limit(1);
             if (!connection || connection.state !== "connected") continue;
-            if (!connection.secretRef || !input.credentials) continue;
+            if (!connection.secretRef) continue;
             let credential: { status: string; expiresAt: string | null };
             try {
               credential = await input.credentials.status(
@@ -1278,7 +1339,7 @@ export function createMetaOAuthStore(input: {
           await tx.execute(
             sql`select id from advertising_accounts where workspace_id=${input.workspaceId} and connection_id=${locked.id} order by id for update`,
           );
-          if (locked.secretRef && input.credentials)
+          if (locked.secretRef)
             await input.credentials.revoke(
               tx,
               input.actor,
@@ -1353,15 +1414,67 @@ async function withMetaTransaction<T>(
   const db = getDb();
   return db.transaction(async (tx) => {
     const deadlineAt = Math.min(requestedDeadline, performance.now() + 60_000);
-    const remaining = Math.floor(deadlineAt - performance.now());
-    if (remaining <= 0)
-      throw conflict("Meta operation expired; restart and try again.");
-    await tx.execute(
-      sql`select set_config('statement_timeout', ${`${remaining}ms`}, true)`,
-    );
-    await requireWorkspaceInTransaction(tx, actor, workspaceId, role);
+    const boundedTx = withRemainingStatementBudget(tx, deadlineAt);
+    await setRemainingStatementTimeout(tx, deadlineAt);
+    await requireWorkspaceInTransaction(boundedTx, actor, workspaceId, role);
     assertDeadline(deadlineAt);
-    return run(tx, deadlineAt);
+    const result = await run(boundedTx, deadlineAt);
+    assertDeadline(deadlineAt);
+    // Refresh immediately before postgres-js commits; statement_timeout then
+    // bounds COMMIT to the remaining transaction budget as well.
+    await setRemainingStatementTimeout(tx, deadlineAt);
+    assertDeadline(deadlineAt);
+    return result;
+  });
+}
+
+function setRemainingStatementTimeout(tx: AppTx, deadlineAt: number) {
+  const remaining = Math.floor(deadlineAt - performance.now());
+  if (remaining <= 0)
+    throw conflict("Meta operation expired; restart and try again.");
+  return tx.execute(
+    sql`select set_config('statement_timeout', ${`${remaining}ms`}, true)`,
+  );
+}
+
+function withRemainingStatementBudget(tx: AppTx, deadlineAt: number): AppTx {
+  const wrapBuilder = <T extends object>(builder: T): T =>
+    new Proxy(builder, {
+      get(target, property, receiver) {
+        const value = Reflect.get(target, property, receiver);
+        if (property === "then" && typeof value === "function")
+          return (
+            resolve: (value: unknown) => unknown,
+            reject: (error: unknown) => unknown,
+          ) =>
+            setRemainingStatementTimeout(tx, deadlineAt).then(() =>
+              Reflect.apply(value, target, [resolve, reject]),
+            );
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          const result = Reflect.apply(value, target, args);
+          return result && typeof result === "object"
+            ? wrapBuilder(result)
+            : result;
+        };
+      },
+    });
+
+  return new Proxy(tx, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        if (property === "execute")
+          return setRemainingStatementTimeout(tx, deadlineAt).then(() =>
+            Reflect.apply(value, target, args),
+          );
+        const result = Reflect.apply(value, target, args);
+        return result && typeof result === "object"
+          ? wrapBuilder(result)
+          : result;
+      };
+    },
   });
 }
 
@@ -1382,7 +1495,7 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 const UUID_LIKE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 async function epochBinding(
   tx: AppTx,
   actor: Actor,
