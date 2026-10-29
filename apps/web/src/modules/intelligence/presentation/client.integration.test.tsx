@@ -362,6 +362,39 @@ describe("workspace-backed Intelligence clients", () => {
     },
   );
 
+  it("blocks direct form submission while a competitor reload is pending", async () => {
+    renderClient(<CompetitorClient notify={vi.fn()} />);
+    await screen.findByText("No competitors yet");
+    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Must not save during refresh" },
+    });
+
+    holdNextCompetitorRead = "success";
+    act(() =>
+      window.dispatchEvent(new Event("intelligence:competitors-changed")),
+    );
+    await waitFor(() => expect(releaseHeldCompetitorRead).toBeTruthy());
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Add competitor",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    const form = screen.getByRole("dialog").querySelector("form");
+    expect(form).not.toBeNull();
+    if (form) fireEvent.submit(form);
+    expect(
+      calls.some(
+        (call) => call.method === "POST" && call.path.endsWith("/competitors"),
+      ),
+    ).toBe(false);
+
+    await act(async () => releaseHeldCompetitorRead?.());
+    await screen.findByText("No competitors yet");
+  });
+
   it("shows persisted Radar count/status and queues refresh only when capabilities allow it", async () => {
     competitors.set("workspace-a", [
       {

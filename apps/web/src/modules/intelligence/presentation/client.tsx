@@ -129,6 +129,7 @@ function ConnectedCompetitors({
   };
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (busy || loading) return;
     setBusy(true);
     setError("");
     const mutationSequence = ++reloadSequence.current;
@@ -170,7 +171,7 @@ function ConnectedCompetitors({
     }
   };
   const archive = async () => {
-    if (!selected) return;
+    if (!selected || busy || loading) return;
     setBusy(true);
     setError("");
     const mutationSequence = ++reloadSequence.current;
