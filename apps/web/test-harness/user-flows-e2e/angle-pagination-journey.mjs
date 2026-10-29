@@ -517,7 +517,8 @@ async function run() {
   }
   check(await page.locator("label.checkbox-row").count() === firstPage.data.items.length, "First-page UI has duplicate or missing angle checkbox rows.");
   check(await page.getByRole("button", { name: "Load more angles", exact: true }).count() === 1, "Load more angles must be visible exactly once while a cursor remains.");
-  const initialOlderSelected = await page.getByText("Selected 5 of at least 5", { exact: true }).count();
+  const selectionSummary = page.getByText(/^Selected 5 of at least 5\. Angle descriptions are saved with this audience\.$/);
+  const initialOlderSelected = await selectionSummary.count();
   check(initialOlderSelected === 1, "Step 1 must retain all five persisted older selections before page 2 is visible.");
   for (const selected of selectedOlderAngles) {
     check(!firstPageIds.includes(selected.id), "An older selected ID unexpectedly appears on page 1.");
@@ -572,7 +573,7 @@ async function run() {
     const row = page.locator("label.checkbox-row").filter({ has: exactName });
     check(await row.count() === 1 && await row.locator('input[type="checkbox"]').isChecked(), "A persisted older selection must appear checked on its loaded page.");
   }
-  check(await page.getByText("Selected 5 of at least 5", { exact: true }).count() === 1, "Pagination changed the selected-ID count.");
+  check(await selectionSummary.count() === 1, "Pagination changed the selected-ID count.");
   check(browserDiagnostics.forbiddenWrites.length === 0 && businessWrites.length === 2, "Pagination caused a business write beyond the declared setup pair.");
   check(browserDiagnostics.apiFailures.length === 0 && browserDiagnostics.pageErrors.length === 0 && browserDiagnostics.externalRequests.length === 0, "Pagination emitted an API error, page error, or external request.");
   await settleBrowserRequests(requestInternals);
