@@ -660,7 +660,7 @@ describe("Planning campaign organic account references", () => {
         actorId,
         idempotencyKey: "30000000-0000-4000-8000-000000000022",
       });
-      const accountA = "40000000-0000-4000-8000-000000000031";
+      const accountA = "4a000000-0000-4000-8000-000000000031";
       const accountB = "40000000-0000-4000-8000-000000000032";
       const accountC = "40000000-0000-4000-8000-000000000033";
       let resolverCalls = 0;
@@ -739,6 +739,7 @@ describe("Planning campaign organic account references", () => {
         "50000000-0000-4000-8000-000000000034",
         { code: "INVALID_INPUT", status: 422 },
       );
+      expect(accountA).not.toBe(accountA.toUpperCase());
       await saveRejected(
         [{ kind: "paid", id: accountB, sourceVersion: "paid" }],
         "50000000-0000-4000-8000-000000000035",
