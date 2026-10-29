@@ -57,6 +57,11 @@ export type AngleRow = {
   created_at: string;
   updated_at: Date;
 };
+type CampaignAccountRef = {
+  kind: "organic" | "paid";
+  id: string;
+  sourceVersion: string;
+};
 
 function hash(input: unknown): string {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
@@ -431,6 +436,9 @@ export class PlanningPostgresRepository {
       version: number;
     }>;
     resolveObjectiveVersion?: () => Promise<number | null>;
+    resolveOrganicAccounts?: (
+      references: CampaignAccountRef[],
+    ) => Promise<void>;
     onApplied?: (result: CampaignRow) => Promise<void>;
     patch: {
       audienceId?: string | null;
@@ -442,19 +450,40 @@ export class PlanningPostgresRepository {
       spokenCaptions?: boolean | null;
       currentStep?: number;
       angleIds?: string[];
-      accountRefs?: Array<{
-        kind: "organic" | "paid";
-        id: string;
-        sourceVersion: string;
-      }>;
+      accountRefs?: CampaignAccountRef[];
     };
   }): Promise<CampaignRow> {
     const operation = `campaign.${input.campaignId}.patch`;
+    const canonicalAccountRefs = input.patch.accountRefs?.map((reference) => ({
+      ...reference,
+      id: reference.id.toLowerCase(),
+    }));
+    if (canonicalAccountRefs?.length) {
+      if (canonicalAccountRefs.some((reference) => reference.kind === "paid"))
+        throw new PlanningError(
+          "DEPENDENCY_UNAVAILABLE",
+          "Paid account bindings are not available through Planning.",
+          503,
+        );
+      const keys = canonicalAccountRefs.map(
+        (reference) => `${reference.kind}:${reference.id}`,
+      );
+      if (new Set(keys).size !== keys.length)
+        throw new PlanningError(
+          "INVALID_INPUT",
+          "accountRefs must not contain duplicate accounts.",
+          422,
+          { accountRefs: ["Remove duplicate account references."] },
+        );
+    }
+    const patch = canonicalAccountRefs?.length
+      ? { ...input.patch, accountRefs: canonicalAccountRefs }
+      : input.patch;
     const digest =
       input.requestDigest === undefined
         ? hash({
             expectedVersion: input.expectedVersion,
-            patch: input.patch,
+            patch,
           })
         : createHash("sha256")
             .update(canonicalJson(input.requestDigest))
@@ -488,7 +517,7 @@ export class PlanningPostgresRepository {
       );
     }
     // Caller holds the Identity workspace fence; after receipt replay, lock the
-    // campaign, then the Intelligence owner state, then selected angle rows by UUID.
+    // campaign, then Intelligence audience/angle state, then Publishing accounts.
     const requestedAudienceId =
       input.patch.audienceId === undefined || input.patch.audienceId === null
         ? input.patch.audienceId
@@ -530,7 +559,6 @@ export class PlanningPostgresRepository {
       if (resolvedAudience.id.toLowerCase() !== audienceId)
         throw new PlanningError("NOT_FOUND", "Audience not found.", 404);
     }
-    const patch = input.patch;
     if (
       patch.angleIds !== undefined &&
       (patch.angleIds.length > 50 ||
@@ -618,6 +646,40 @@ export class PlanningPostgresRepository {
           "Select angles with distinct names.",
           422,
         );
+    }
+    if (patch.accountRefs?.length) {
+      const storedResult = await this.connection.query<{
+        kind: "organic" | "paid";
+        id: string;
+        source_version: string;
+      }>(
+        "SELECT kind,account_id AS id,source_version FROM planning_campaign_accounts WHERE workspace_id=$1 AND campaign_id=$2 ORDER BY kind,account_id",
+        [input.workspaceId, input.campaignId],
+      );
+      const referenceKey = (reference: CampaignAccountRef) =>
+        `${reference.kind}:${reference.id.toLowerCase()}:${reference.sourceVersion}`;
+      const requestedKeys = patch.accountRefs.map(referenceKey).sort();
+      const storedKeys = storedResult.rows
+        .map((reference) =>
+          referenceKey({
+            kind: reference.kind,
+            id: reference.id,
+            sourceVersion: reference.source_version,
+          }),
+        )
+        .sort();
+      const retainedExactSet =
+        requestedKeys.length === storedKeys.length &&
+        requestedKeys.every((key, index) => key === storedKeys[index]);
+      if (!retainedExactSet) {
+        if (!input.resolveOrganicAccounts)
+          throw new PlanningError(
+            "DEPENDENCY_UNAVAILABLE",
+            "Publishing account verification is not available. The draft was not changed.",
+            503,
+          );
+        await input.resolveOrganicAccounts(patch.accountRefs);
+      }
     }
     const targetStep = audienceChanged
       ? 1

@@ -28,8 +28,8 @@ const campaignReviewService = createCampaignReviewService<AppTx>({
 });
 
 import {
-  PlanningError,
   canonicalJson,
+  PlanningError,
   requireUuid,
   validateAngleDescription,
   validateAngleName,
@@ -687,7 +687,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               body.accountRefs === undefined
                 ? undefined
                 : parseAccountRefs(body.accountRefs);
-            if (accountRefs?.length)
+            if (accountRefs?.some((reference) => reference.kind === "paid"))
               throw new PlanningError(
                 "DEPENDENCY_UNAVAILABLE",
                 "Publishing account verification is not bound yet. The draft was not changed.",
@@ -737,14 +737,14 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 "currentStep must be between 1 and 5.",
                 422,
               );
-            const legacyAudiencePatch = audienceId === undefined || audienceId === null;
-            const objective =
-              objectiveText === undefined || !legacyAudiencePatch
-                ? null
-                : await repo.getObjective(workspaceId);
+            const legacyAudiencePatch =
+              audienceId === undefined || audienceId === null;
             const requestPatch = Object.fromEntries(
               Object.entries({
-                audienceId: audienceId?.toLowerCase(),
+                audienceId:
+                  audienceId === undefined
+                    ? undefined
+                    : audienceId?.toLowerCase(),
                 objectiveText,
                 angleIds: angleIds?.map((id) => id.toLowerCase()),
                 accountRefs,
@@ -758,23 +758,82 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                 currentStep,
               }).filter(([, value]) => value !== undefined),
             );
+            const organicAccountsChanged = Boolean(
+              accountRefs?.some((reference) => reference.kind === "organic"),
+            );
+            const objective =
+              objectiveText === undefined ||
+              !legacyAudiencePatch ||
+              organicAccountsChanged
+                ? null
+                : await repo.getObjective(workspaceId);
             const result = await repo.patchCampaign({
               workspaceId,
               campaignId,
               actorId: actor.userId,
               idempotencyKey: requireKey(command.idempotencyKey),
               expectedVersion,
-              requestDigest: legacyAudiencePatch
-                ? undefined
-                : { expectedVersion, patch: requestPatch },
+              requestDigest:
+                legacyAudiencePatch && !organicAccountsChanged
+                  ? undefined
+                  : { expectedVersion, patch: requestPatch },
+              resolveOrganicAccounts: async (references) => {
+                const { listPlanningOrganicAccountsInTransaction } =
+                  await import("@/modules/publishing/composition");
+                const ownerState =
+                  await listPlanningOrganicAccountsInTransaction(
+                    tx,
+                    actor,
+                    workspaceId,
+                  );
+                const options = new Map(
+                  ownerState.items.map((item) => [item.id.toLowerCase(), item]),
+                );
+                for (const reference of references) {
+                  const current = options.get(reference.id);
+                  if (!current)
+                    throw new PlanningError(
+                      "INVALID_INPUT",
+                      "An account is no longer available in this workspace.",
+                      422,
+                      {
+                        accountRefs: ["Choose an available connected account."],
+                      },
+                    );
+                  if (current.version !== reference.sourceVersion)
+                    throw new PlanningError(
+                      "VERSION_CONFLICT",
+                      "An account changed. Refresh account choices and try again.",
+                      409,
+                    );
+                  if (!current.connected || !current.usable)
+                    throw new PlanningError(
+                      "INVALID_INPUT",
+                      "An account is not ready for campaign planning.",
+                      422,
+                      {
+                        accountRefs: [
+                          "Choose a connected account that is ready.",
+                        ],
+                      },
+                    );
+                }
+              },
               resolveAudience: async (id) => {
                 const item = await resolveActiveAudience(id);
-                return { id: item.id.toLowerCase(), name: item.name, version: item.version };
+                return {
+                  id: item.id.toLowerCase(),
+                  name: item.name,
+                  version: item.version,
+                };
               },
-              resolveObjectiveVersion: legacyAudiencePatch
-                ? undefined
-                : async () =>
-                    (await repo.getObjective(workspaceId))?.version ?? null,
+              resolveObjectiveVersion:
+                legacyAudiencePatch && !organicAccountsChanged
+                  ? undefined
+                  : organicAccountsChanged && objectiveText === null
+                    ? undefined
+                    : async () =>
+                        (await repo.getObjective(workspaceId))?.version ?? null,
               onApplied: async (applied) => {
                 await recordAudit(
                   tx,
@@ -1482,7 +1541,11 @@ function parseAccountRefs(
       "accountRefs must contain at most 20 references.",
       422,
     );
-  return value.map((entry) => {
+  const references: Array<{
+    kind: "organic" | "paid";
+    id: string;
+    sourceVersion: string;
+  }> = value.map((entry) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry))
       throw new PlanningError(
         "INVALID_INPUT",
@@ -1495,10 +1558,24 @@ function parseAccountRefs(
       throw new PlanningError("INVALID_INPUT", "Account kind is invalid.", 422);
     return {
       kind: item.kind,
-      id: requireUuid(item.id, "accountId"),
+      id: requireUuid(item.id, "accountId").toLowerCase(),
       sourceVersion: requiredText(item.sourceVersion, 120, "sourceVersion"),
     };
   });
+  const keys = references
+    .filter((item) => item.kind === "organic")
+    .map((item) => `${item.kind}:${item.id}`);
+  if (
+    !references.some((item) => item.kind === "paid") &&
+    new Set(keys).size !== keys.length
+  )
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "accountRefs must not contain duplicate accounts.",
+      422,
+      { accountRefs: ["Remove duplicate account references."] },
+    );
+  return references;
 }
 function enumValue<const T extends readonly string[]>(
   value: unknown,
