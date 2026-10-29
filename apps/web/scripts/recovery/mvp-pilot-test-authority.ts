@@ -3712,9 +3712,12 @@ export async function assertVerifiedNativeContext(
     throw new AuthorityError("native verification checkpoint is unknown");
   const { facts } = nativeContextEntry(ctx);
   const authority = validateRatifiedGrantShape(facts.grant.authority);
+  const expectedScope = facts.purpose === "mvp-pilot-native-b1" ? "structural-ratified" : "b1-ratified";
   if (authority.purpose !== facts.purpose || authority.runId !== facts.runId ||
     stableJson(authority) !== stableJson(facts.grant.authority) ||
     facts.acceptedPredecessor.decision === undefined ||
+    facts.acceptedPredecessor.acceptedScope !== expectedScope ||
+    facts.acceptedPredecessor.forPurpose !== facts.purpose ||
     recordAt(facts.acceptedPredecessor, "decision", "accepted predecessor decision").accepted !== true)
     throw new AuthorityError("opaque native context metadata no longer matches its immutable Root acceptance");
   return facts;
