@@ -175,18 +175,21 @@ function cancellationPairs() {
   const unmatched = [];
   for (const failure of requestFailures) {
     const key = `${failure.epoch}\0${failure.path}\0${failure.query}`;
-    if (failure.source !== "browser" || failure.method !== "GET" || failure.query !== "" || failure.error !== "net::ERR_ABORTED" || !allowed.has(key) || seen.has(key)) {
+    if (failure.source !== "browser" || !/^r[1-9][0-9]*$/.test(failure.correlation) || !Number.isSafeInteger(failure.requestSequence) || failure.requestSequence < 1 || !Number.isFinite(failure.startedMs) || failure.startedMs < 0 || failure.method !== "GET" || failure.query !== "" || failure.error !== "net::ERR_ABORTED" || !allowed.has(key) || seen.has(key)) {
       unmatched.push({ failure, reason: seen.has(key) ? "duplicate eligible cancellation" : "ineligible request failure" });
       continue;
     }
     seen.add(key);
     const candidates = apiResponses.filter((response) =>
       response.source === "browser" &&
+      /^r[1-9][0-9]*$/.test(response.correlation) &&
       response.method === "GET" &&
       response.epoch === failure.epoch &&
       response.path === failure.path &&
       response.query === failure.query &&
       response.requestSequence > failure.requestSequence &&
+      Number.isSafeInteger(response.requestSequence) &&
+      Number.isFinite(response.startedMs) &&
       response.status === 200 &&
       response.finished === null,
     );
