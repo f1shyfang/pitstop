@@ -367,8 +367,9 @@ function Home({
           <div className="label orange">
             <span className="diamond" /> Next up · the 1 thing that needs you
           </div>
-          <h2>Posts are paused</h2>
-          <Button href="/settings/billing">Choose plan</Button>
+          <h2>Nothing scheduled yet</h2>
+          <p>Plan a campaign to see what needs your attention here.</p>
+          <Button href="/strategy">Open Strategy</Button>
         </section>
         <section className="instruments" aria-label="Pace and instruments">
           <div className="pace-main">
