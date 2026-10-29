@@ -352,9 +352,54 @@ export function applyPilotSettlementRevision(
     delta: {
       committed: deltaOf(before?.committed, next.line.committed),
       released: deltaOf(before?.released, next.line.released),
-      held: signedDelta(before?.stillHeld, next.line.stillHeld),
+      // A null prior revision means the persisted reservation's original hold is already in
+      // global usage. Do not count it as a new hold when applying the first measured result.
+      held: signedDelta(
+        before?.stillHeld ?? next.line.originallyHeld,
+        next.line.stillHeld,
+      ),
       growth: deltaOf(before?.approvedGrowth, next.line.approvedGrowth),
     },
+  };
+}
+
+export type PilotSettlementUsageApplyResult =
+  | Readonly<{
+      kind: "replay";
+      revision: PilotSettlementRevision;
+      usage: Readonly<{ used: string; held: string }>;
+    }>
+  | Readonly<{
+      kind: "advanced";
+      revision: PilotSettlementRevision;
+      delta: Extract<PilotSettlementApplyResult, { kind: "advanced" }>["delta"];
+      usage: Readonly<{ used: string; held: string }>;
+    }>;
+
+/** Compose a cumulative result with its checked shared-meter delta. */
+export function applyPilotSettlementToUsage(
+  previous: PilotSettlementRevision | null,
+  next: PilotSettlementRevision,
+  usage: Readonly<{ limit: unknown; used: unknown; held: unknown }>,
+  meterKind: PilotMeterKind,
+): PilotSettlementUsageApplyResult {
+  const applied = applyPilotSettlementRevision(previous, next, meterKind);
+  if (applied.kind === "replay") {
+    return {
+      kind: "replay",
+      revision: applied.revision,
+      usage: applyPilotUsageDelta(usage, {
+        committed: "0",
+        heldChange: "0",
+      }),
+    };
+  }
+  return {
+    ...applied,
+    usage: applyPilotUsageDelta(usage, {
+      committed: applied.delta.committed,
+      heldChange: applied.delta.held,
+    }),
   };
 }
 
@@ -414,6 +459,11 @@ function validateSettlementLine(line: PilotSettlementLine): void {
     parsePilotUnits(quantity, { allowZero: true });
   if (line.originallyHeld === "0")
     throw new PilotAccountingError("invalid_settlement_line");
+  if (
+    line.approvedGrowth !== "0" &&
+    PILOT_POLICY.meters[line.meter].kind !== "capacity"
+  )
+    throw new PilotAccountingError("lifetime_growth_forbidden");
   if (
     typeof line.evidenceId !== "string" ||
     !line.evidenceId ||

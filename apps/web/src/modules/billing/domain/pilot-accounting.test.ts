@@ -7,6 +7,7 @@ import {
   admitPilotHold,
   aggregatePilotResearchChildren,
   applyPilotSettlementRevision,
+  applyPilotSettlementToUsage,
   applyPilotUsageDelta,
   derivePilotReservationState,
   formatPilotUnits,
@@ -232,6 +233,98 @@ describe("measured settlement accounting", () => {
     );
   });
 
+  it("composes the initial persisted hold with first measured shrink, partial, failure, and capacity growth", () => {
+    const heldByReservation = admitPilotHold("200", "0", "0", "100");
+    const initialUsage = {
+      limit: "200",
+      used: "0",
+      held: heldByReservation.held,
+    };
+
+    const shrunk = applyPilotSettlementToUsage(
+      null,
+      revision(
+        1,
+        "storage-80",
+        line({ committed: "80", released: "20", stillHeld: "0" }),
+      ),
+      initialUsage,
+      "capacity",
+    );
+    expect(shrunk).toMatchObject({
+      kind: "advanced",
+      delta: { committed: "80", released: "20", held: "-100" },
+      usage: { used: "80", held: "0" },
+    });
+
+    const partial = applyPilotSettlementToUsage(
+      null,
+      revision(
+        1,
+        "storage-partial",
+        line({ committed: "20", stillHeld: "80" }),
+      ),
+      initialUsage,
+      "capacity",
+    );
+    expect(partial).toMatchObject({
+      delta: { committed: "20", held: "-20" },
+      usage: { used: "20", held: "80" },
+    });
+    const partialFollowUp = applyPilotSettlementToUsage(
+      revision(
+        1,
+        "storage-partial",
+        line({ committed: "20", stillHeld: "80" }),
+      ),
+      revision(
+        2,
+        "storage-partial-follow-up",
+        line({ committed: "60", released: "10", stillHeld: "30" }),
+        "b".repeat(64),
+      ),
+      {
+        limit: "200",
+        ...partial.usage,
+      },
+      "capacity",
+    );
+    expect(partialFollowUp).toMatchObject({
+      delta: { committed: "40", released: "10", held: "-50" },
+      usage: { used: "60", held: "30" },
+    });
+
+    const failed = applyPilotSettlementToUsage(
+      null,
+      revision(1, "storage-failed", line({ released: "100", stillHeld: "0" })),
+      initialUsage,
+      "capacity",
+    );
+    expect(failed).toMatchObject({
+      delta: { committed: "0", released: "100", held: "-100" },
+      usage: { used: "0", held: "0" },
+    });
+
+    const grown = applyPilotSettlementToUsage(
+      null,
+      revision(
+        1,
+        "storage-grown",
+        line({
+          approvedGrowth: "20",
+          committed: "120",
+          stillHeld: "0",
+        }),
+      ),
+      initialUsage,
+      "capacity",
+    );
+    expect(grown).toMatchObject({
+      delta: { committed: "120", held: "-100", growth: "20" },
+      usage: { used: "120", held: "0" },
+    });
+  });
+
   it("preserves partial family state while any line remains held", () => {
     const output = line({
       meter: "creative.static",
@@ -400,6 +493,50 @@ describe("measured settlement accounting", () => {
           "capacity",
         ),
       "terminal_quantity_regressed",
+    );
+  });
+
+  it("rejects positive growth on lifetime meters from both initial and progressed evidence", () => {
+    const initialGrowth = revision(
+      1,
+      "lifetime-growth-1",
+      line({
+        meter: "creative.static",
+        originallyHeld: "1",
+        approvedGrowth: "1",
+        committed: "2",
+        stillHeld: "0",
+      }),
+    );
+    expectCode(
+      () => applyPilotSettlementRevision(null, initialGrowth, "lifetime"),
+      "lifetime_growth_forbidden",
+    );
+    const initialHold = revision(
+      1,
+      "lifetime-held",
+      line({
+        meter: "creative.static",
+        originallyHeld: "1",
+        stillHeld: "1",
+      }),
+    );
+    const progressedGrowth = revision(
+      2,
+      "lifetime-growth-2",
+      line({
+        meter: "creative.static",
+        originallyHeld: "1",
+        approvedGrowth: "1",
+        committed: "2",
+        stillHeld: "0",
+      }),
+      "d".repeat(64),
+    );
+    expectCode(
+      () =>
+        applyPilotSettlementRevision(initialHold, progressedGrowth, "lifetime"),
+      "lifetime_growth_forbidden",
     );
   });
 
