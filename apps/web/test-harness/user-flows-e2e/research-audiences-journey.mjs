@@ -26,6 +26,12 @@ let started;
 let deadline;
 let grant;
 let holdLatched = false;
+let audiencePutAttempts = 0;
+let identityBootstrapAttempts = 0;
+const unexpectedRequests = [];
+const pageErrors = [];
+const identityBootstrapStatuses = [];
+let permittedAudienceBody;
 
 function fail(code, message) {
   const error = new Error(message);
@@ -36,6 +42,11 @@ function fail(code, message) {
 function check(condition, code, message) {
   if (performance.now() >= deadline - CLEANUP_MS) fail("WORK_DEADLINE", "The bounded work window expired.");
   if (!condition) fail(code, message);
+}
+
+function boundedTimeout(maximum = REQUEST_TIMEOUT) {
+  check(true, "WORK_DEADLINE", "The bounded work window expired.");
+  return Math.max(1, Math.min(maximum, Math.floor(deadline - CLEANUP_MS - performance.now())));
 }
 
 function sourceGit(repository, args) {
@@ -94,12 +105,13 @@ function assertUrl(value) {
 }
 
 async function api(context, method, route, body) {
+  const timeout = boundedTimeout();
   const url = assertUrl(route);
   const response = await context.request.fetch(url.toString(), {
     method,
     headers: { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin", Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
     ...(body ? { data: body } : {}),
-    timeout: REQUEST_TIMEOUT,
+    timeout,
     maxRedirects: 0,
     failOnStatusCode: false,
   });
@@ -119,6 +131,7 @@ async function run() {
   const { chromium } = createRequire(PLAYWRIGHT_PACKAGE)("playwright");
   browser = await chromium.launch({
     headless: true,
+    timeout: boundedTimeout(),
     env: Object.fromEntries(["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL"].filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]])),
     args: ["--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
   });
@@ -135,26 +148,85 @@ async function run() {
   const original = before.data.items.map(({ id, name, description }) => ({ id, name, description }));
   const label = `Browser research audience ${runId.slice(0, 8)}`;
   const expected = [...original, { name: label, description: "" }];
+  permittedAudienceBody = { expectedSetVersion: before.data.setVersion, items: expected };
   record("owner identity and original audience set", { actorId: ACTOR_ID, workspaceId: WORKSPACE_ID, originalCount: original.length, setVersion: before.data.setVersion });
 
   const page = await context.newPage();
   const businessWrites = [];
-  page.on("request", (request) => {
+  const successfulAudienceResponses = [];
+  page.on("pageerror", (error) => pageErrors.push(String(error?.message ?? "page error").slice(0, 160)));
+  await page.route("**/*", async (route) => {
+    const request = route.request();
     const url = new URL(request.url());
-    if (url.origin === ORIGIN && request.method() === "PUT" && url.pathname === endpoint) businessWrites.push(request);
+    const method = request.method().toUpperCase();
+    if (url.origin !== ORIGIN) {
+      unexpectedRequests.push({ origin: url.origin, method });
+      await route.abort();
+      return;
+    }
+    if (!url.pathname.startsWith("/api/")) {
+      if (method === "GET" || method === "HEAD") return route.continue();
+      unexpectedRequests.push({ path: url.pathname, method });
+      await route.abort();
+      return;
+    }
+    if (method === "GET" || method === "HEAD") return route.continue();
+    if (method === "POST" && url.pathname === "/api/identity/bootstrap") {
+      identityBootstrapAttempts++;
+      if (identityBootstrapAttempts > 2 || request.postData() !== "{}") {
+        unexpectedRequests.push({ path: url.pathname, method });
+        await route.abort();
+        return;
+      }
+      return route.continue();
+    }
+    if (method === "PUT" && url.pathname === endpoint) {
+      audiencePutAttempts++;
+      businessWrites.push(request);
+      if (audiencePutAttempts > 1) {
+        holdLatched = true;
+        unexpectedRequests.push({ path: url.pathname, method, reason: "second audience write attempt" });
+        await route.abort();
+        return;
+      }
+      let body;
+      try { body = request.postDataJSON(); } catch { body = null; }
+      const key = request.headers()["idempotency-key"];
+      if (JSON.stringify(body) !== JSON.stringify(permittedAudienceBody) || typeof key !== "string" || key.length < 16) {
+        unexpectedRequests.push({ path: url.pathname, method, reason: "audience write failed preflight" });
+        await route.abort();
+        return;
+      }
+      return route.continue();
+    }
+    unexpectedRequests.push({ path: url.pathname, method });
+    await route.abort();
   });
-  await page.goto(`${ORIGIN}/radar`, { waitUntil: "domcontentloaded", timeout: REQUEST_TIMEOUT });
-  await page.getByRole("button", { name: "Research audiences" }).waitFor({ state: "visible", timeout: REQUEST_TIMEOUT });
-  await page.getByRole("button", { name: "Research audiences" }).click();
+  page.on("response", (response) => {
+    const url = new URL(response.url());
+    if (url.origin === ORIGIN && url.pathname === "/api/identity/bootstrap" && response.request().method() === "POST") identityBootstrapStatuses.push(response.status());
+    if (url.origin === ORIGIN && url.pathname === endpoint && response.request().method() === "PUT" && response.status() === 200) successfulAudienceResponses.push(response.status());
+  });
+  page.on("requestfailed", (request) => {
+    if (new URL(request.url()).origin === ORIGIN) unexpectedRequests.push({ path: new URL(request.url()).pathname, method: request.method(), reason: "request failed" });
+  });
+  await page.goto(`${ORIGIN}/radar`, { waitUntil: "domcontentloaded", timeout: boundedTimeout() });
+  await page.getByRole("button", { name: "Research audiences" }).waitFor({ state: "visible", timeout: boundedTimeout() });
+  await page.getByRole("button", { name: "Research audiences" }).click({ timeout: boundedTimeout() });
   const dialog = page.getByRole("dialog", { name: "Research audiences" });
-  await dialog.waitFor({ state: "visible", timeout: REQUEST_TIMEOUT });
+  await dialog.waitFor({ state: "visible", timeout: boundedTimeout() });
+  const existingFields = dialog.getByRole("textbox", { name: "Audience name" });
+  check(await existingFields.count() === original.length, "UI_BASELINE", "The UI's loaded existing audience count differs from the pre-read set.");
+  for (let index = 0; index < original.length; index++) {
+    check(await existingFields.nth(index).inputValue({ timeout: boundedTimeout() }) === original[index].name, "UI_BASELINE", "The UI's loaded audience values/order differ from the pre-read set.");
+  }
   const done = dialog.getByRole("button", { name: "Done" });
-  await done.waitFor({ state: "visible", timeout: REQUEST_TIMEOUT });
-  await page.getByLabel("New audience").fill(label);
-  await dialog.getByRole("button", { name: "Add" }).click();
-  await dialog.getByRole("textbox", { name: "Audience name" }).last().waitFor({ state: "visible", timeout: REQUEST_TIMEOUT });
-  const putSettled = page.waitForResponse((response) => response.request().method() === "PUT" && new URL(response.url()).pathname === endpoint, { timeout: REQUEST_TIMEOUT });
-  await done.click();
+  await done.waitFor({ state: "visible", timeout: boundedTimeout() });
+  await page.getByLabel("New audience").fill(label, { timeout: boundedTimeout() });
+  await dialog.getByRole("button", { name: "Add" }).click({ timeout: boundedTimeout() });
+  await dialog.getByRole("textbox", { name: "Audience name" }).last().waitFor({ state: "visible", timeout: boundedTimeout() });
+  const putSettled = page.waitForResponse((response) => response.request().method() === "PUT" && new URL(response.url()).pathname === endpoint, { timeout: boundedTimeout() });
+  await done.click({ timeout: boundedTimeout() });
   let putResponse;
   try {
     putResponse = await putSettled;
@@ -163,7 +235,7 @@ async function run() {
     fail("REQUEST_UNCERTAIN", "The audience PUT did not settle within its bounded transport window.");
   }
   check(putResponse.status() === 200, "AUDIENCE_PUT", "The audience PUT did not return success.");
-  check(businessWrites.length === 1, "WRITE_CAP", "The UI made more than one audience-set PUT.");
+  check(audiencePutAttempts === 1 && businessWrites.length === 1 && successfulAudienceResponses.length === 1, "WRITE_CAP", "The UI did not make exactly one successful audience-set PUT.");
   const putRequest = businessWrites[0];
   const putBody = putRequest.postDataJSON();
   check(putBody?.expectedSetVersion === before.data.setVersion && Array.isArray(putBody.items), "PUT_BODY", "The UI PUT did not use the observed set version.");
@@ -179,30 +251,33 @@ async function run() {
   check(newAudience?.name === label && newAudience?.description === "" && typeof newAudience.id === "string" && newAudience.id.length > 0, "READBACK", "The appended audience identity/value did not persist.");
   record("server readback preserves all values/order and increments set version once", { setVersion: after.data.setVersion, itemCount: after.data.items.length, newAudienceId: newAudience.id });
 
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "Research audiences" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click({ timeout: boundedTimeout() });
+  await page.getByRole("button", { name: "Research audiences" }).click({ timeout: boundedTimeout() });
   const reopened = page.getByRole("dialog", { name: "Research audiences" });
-  await reopened.getByRole("textbox", { name: "Audience name" }).first().waitFor({ state: "visible", timeout: REQUEST_TIMEOUT });
+  await reopened.getByRole("textbox", { name: "Audience name" }).first().waitFor({ state: "visible", timeout: boundedTimeout() });
   for (const item of after.data.items) {
     const input = reopened.getByRole("textbox", { name: "Audience name" }).nth(after.data.items.indexOf(item));
-    await input.waitFor({ state: "visible", timeout: REQUEST_TIMEOUT });
-    check((await input.inputValue()) === item.name, "REOPEN", "Reopened drawer did not reload a persisted audience name.");
+    await input.waitFor({ state: "visible", timeout: boundedTimeout() });
+    check((await input.inputValue({ timeout: boundedTimeout() })) === item.name, "REOPEN", "Reopened drawer did not reload a persisted audience name.");
   }
   record("close and reopen reload persisted values", { itemCount: after.data.items.length });
 
-  await page.reload({ waitUntil: "domcontentloaded", timeout: REQUEST_TIMEOUT });
-  await page.getByRole("button", { name: "Research audiences" }).waitFor({ state: "visible", timeout: REQUEST_TIMEOUT });
-  await page.getByRole("button", { name: "Research audiences" }).click();
+  await page.reload({ waitUntil: "domcontentloaded", timeout: boundedTimeout() });
+  await page.getByRole("button", { name: "Research audiences" }).waitFor({ state: "visible", timeout: boundedTimeout() });
+  await page.getByRole("button", { name: "Research audiences" }).click({ timeout: boundedTimeout() });
   const reloaded = page.getByRole("dialog", { name: "Research audiences" });
   for (let index = 0; index < after.data.items.length; index++) {
     const input = reloaded.getByRole("textbox", { name: "Audience name" }).nth(index);
-    await input.waitFor({ state: "visible", timeout: REQUEST_TIMEOUT });
-    check((await input.inputValue()) === after.data.items[index].name, "RELOAD", "Page reload did not restore a persisted audience name.");
+    await input.waitFor({ state: "visible", timeout: boundedTimeout() });
+    check((await input.inputValue({ timeout: boundedTimeout() })) === after.data.items[index].name, "RELOAD", "Page reload did not restore a persisted audience name.");
   }
   const final = await api(context, "GET", endpoint);
   assert.deepEqual(final.data, after.data, "Reload changed the persisted audience set.");
   check(businessWrites.length === 1, "WRITE_CAP", "A later UI action caused another audience-set PUT.");
+  check(identityBootstrapAttempts <= 2 && identityBootstrapStatuses.length === identityBootstrapAttempts && identityBootstrapStatuses.every((status) => status === 200), "IDENTITY_BOOTSTRAP", "The browser used an unexpected identity bootstrap write.");
+  check(unexpectedRequests.length === 0 && pageErrors.length === 0, "BROWSER_RUNTIME", "The browser made a blocked request or raised a page error.");
   record("page reload preserves exact server set without another mutation", { setVersion: final.data.setVersion, itemCount: final.data.items.length, successfulAudiencePuts: businessWrites.length });
+  record("browser route fence", { identityBootstrapWrites: identityBootstrapAttempts, blockedRequests: 0, pageErrors: 0 });
 
   await page.close();
   return { status: "pass", cases, elapsedMs: Date.now() - started };
@@ -210,10 +285,19 @@ async function run() {
 
 async function close() {
   const result = {};
+  const cleanupDeadline = performance.now() + CLEANUP_MS;
   for (const [name, resource] of [["browserContext", context], ["browser", browser]]) {
     try {
-      if (resource) await resource.close();
-      result[name] = { acknowledged: true };
+      if (resource) {
+        const remaining = Math.max(1, Math.floor(cleanupDeadline - performance.now()));
+        let timer;
+        const closed = await Promise.race([
+          resource.close().then(() => true),
+          new Promise((resolve) => { timer = setTimeout(() => resolve(false), remaining); }),
+        ]);
+        clearTimeout(timer);
+        result[name] = { acknowledged: closed };
+      } else result[name] = { acknowledged: true };
     } catch {
       result[name] = { acknowledged: false };
     }
