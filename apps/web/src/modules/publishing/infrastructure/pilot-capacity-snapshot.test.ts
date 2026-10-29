@@ -139,6 +139,32 @@ async function collector() {
   return createPublishingCapacitySnapshotCollector(sourceHash);
 }
 
+async function unresolvedOAuthPilotBackingCounts(client: PGlite) {
+  return client.query<{ allocations: string; generations: string }>(
+    `SELECT
+       (SELECT count(DISTINCT a.id)::text
+          FROM billing_pilot_resource_allocations a
+          JOIN billing_pilot_allocation_generations g
+            ON g.allocation_id=a.id AND g.workspace_id=a.workspace_id
+           AND g.grant_id=a.grant_id AND g.meter=a.meter
+          JOIN billing_pilot_opening_entries e
+            ON e.header_id=g.opening_header_id AND e.workspace_id=g.workspace_id
+           AND e.grant_id=g.grant_id AND e.meter=g.meter
+           AND e.entry_ordinal=g.opening_entry_ordinal
+         WHERE e.workspace_id=$1 AND e.meter='publishing.connections'
+           AND e.source_kind='publishing_oauth_flow' AND e.classification='unresolved') AS allocations,
+       (SELECT count(*)::text
+          FROM billing_pilot_allocation_generations g
+          JOIN billing_pilot_opening_entries e
+            ON e.header_id=g.opening_header_id AND e.workspace_id=g.workspace_id
+           AND e.grant_id=g.grant_id AND e.meter=g.meter
+           AND e.entry_ordinal=g.opening_entry_ordinal
+         WHERE e.workspace_id=$1 AND e.meter='publishing.connections'
+           AND e.source_kind='publishing_oauth_flow' AND e.classification='unresolved') AS generations`,
+    [workspaceId],
+  );
+}
+
 afterEach(async () => {
   await Promise.all(databases.splice(0).map((client) => client.close()));
 });
@@ -215,8 +241,9 @@ describe("Publishing opening capacity snapshot", () => {
       known_used_lower_bound: string;
       known_held_lower_bound: string;
       source_fingerprint: string;
+      backing_provenance: Record<string, string | null>;
     }>(
-      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text,known_used_lower_bound::text,known_held_lower_bound::text,source_fingerprint FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='publishing.connections' ORDER BY entry_ordinal",
+      "SELECT entry_ordinal,source_kind,source_id,classification,quantity::text,known_used_lower_bound::text,known_held_lower_bound::text,source_fingerprint,backing_provenance FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='publishing.connections' ORDER BY entry_ordinal",
       [workspaceId],
     );
     expect(persisted.rows).toHaveLength(203);
@@ -239,6 +266,23 @@ describe("Publishing opening capacity snapshot", () => {
       known_used_lower_bound: "0",
       known_held_lower_bound: "0",
     });
+    for (const entry of [persisted.rows[201], persisted.rows[202]]) {
+      expect(entry.backing_provenance).toMatchObject({
+        protocol: "mvp-opening-backing-v1",
+        kind: "unavailable",
+        reason: "reconciliation_required",
+        allocation_id: null,
+        generation: null,
+        reservation_id: null,
+        opening_header_id: null,
+        current_effect_id: null,
+        backing_state: null,
+        backing_quantity: null,
+      });
+    }
+    expect(
+      (await unresolvedOAuthPilotBackingCounts(client)).rows,
+    ).toEqual([{ allocations: "0", generations: "0" }]);
     const pendingFlowRow = await client.query<{ source_row_json: string }>(
       "SELECT to_jsonb(f)::text AS source_row_json FROM publishing_connections_oauth f WHERE f.id=$1",
       [pendingFlowId],
@@ -281,13 +325,31 @@ describe("Publishing opening capacity snapshot", () => {
     const entry = await client.query<{
       classification: string;
       quantity: string | null;
+      backing_provenance: Record<string, string | null>;
     }>(
-      "SELECT classification,quantity::text FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='publishing.connections'",
+      "SELECT classification,quantity::text,backing_provenance FROM billing_pilot_opening_entries WHERE workspace_id=$1 AND meter='publishing.connections'",
       [workspaceId],
     );
-    expect(entry.rows).toEqual([
-      { classification: "unresolved", quantity: null },
-    ]);
+    expect(entry.rows).toHaveLength(1);
+    expect(entry.rows[0]).toMatchObject({
+      classification: "unresolved",
+      quantity: null,
+      backing_provenance: {
+        protocol: "mvp-opening-backing-v1",
+        kind: "unavailable",
+        reason: "reconciliation_required",
+        allocation_id: null,
+        generation: null,
+        reservation_id: null,
+        opening_header_id: null,
+        current_effect_id: null,
+        backing_state: null,
+        backing_quantity: null,
+      },
+    });
+    expect(
+      (await unresolvedOAuthPilotBackingCounts(client)).rows,
+    ).toEqual([{ allocations: "0", generations: "0" }]);
   });
 
   it("rejects forged permits before touching the supplied transaction", async () => {
