@@ -3730,7 +3730,7 @@ function validateNativeGuardReport(
   profile: NativeProcessProfile,
   historical: Record<string, unknown>,
   binding: NativeFixtureBinding,
-  dispositionOutcome: { changed: boolean; operationIds: readonly string[] },
+  dispositionOutcome: { changed: boolean; changedTables: readonly { identity: string; operationIds: readonly string[] }[] },
   label: string,
 ): void {
   const keys = ["status", "purpose", "runId", "processProfile", "firstHold", "startedAt", "cleanupDeadline", "queries", "transactions", "sessions", "close", "transports", "artifacts", "mutationDisposition", "baselineDataChanged", "terminalFindings", "terminalCaptureComplete", "catalogAfterRef"];
@@ -3739,13 +3739,12 @@ function validateNativeGuardReport(
   if (report.status !== "CLOSED_AWAITING_REVIEW" || report.purpose !== "mvp-pilot-native-b1" || report.runId !== runId || stableJson(validateNativeProcessProfile(report.processProfile, `${label}.processProfile`)) !== stableJson(profile))
     throw new AuthorityError(`${label} is not the successful reviewed B1 process receipt`);
   if (report.firstHold !== undefined || !Number.isFinite(report.startedAt) ||
-    (report.cleanupDeadline !== undefined && !Number.isFinite(report.cleanupDeadline)) ||
+    !Number.isFinite(report.cleanupDeadline) ||
     !Array.isArray(report.queries) || !Array.isArray(report.transactions) || !Array.isArray(report.sessions) ||
     !Array.isArray(report.terminalFindings) || report.terminalFindings.length !== 0 || report.terminalCaptureComplete !== true ||
     typeof report.baselineDataChanged !== "boolean" || report.baselineDataChanged !== dispositionOutcome.changed || report.mutationDisposition !== "validated-finite-table-dispositions; root-review-afterimage")
     throw new AuthorityError(`${label} reports a HOLD or incomplete terminal lifecycle`);
-  const authority = recordAt(historical, "authority", "historical grant authority");
-  const sqlScope = recordAt(authority, "sqlScope", "historical SQL scope");
+  const sqlScope = recordAt(historical, "sqlScope", "historical SQL scope");
   const commands = sqlScope.commands as Array<Record<string, unknown>>;
   const probes = sqlScope.semanticProbes as Array<Record<string, unknown>>;
   const entrypoints = sqlScope.applicationEntrypoints as Array<Record<string, unknown>>;
@@ -3767,19 +3766,31 @@ function validateNativeGuardReport(
     const createdAt = Number(query.createdAt);
     const dispatchedAt = query.dispatchedAt === undefined ? undefined : Number(query.dispatchedAt);
     const settledAt = query.settledAt === undefined ? undefined : Number(query.settledAt);
-    if (!Number.isFinite(createdAt) || (dispatchedAt !== undefined && (!Number.isFinite(dispatchedAt) || dispatchedAt < createdAt)) || (settledAt !== undefined && (!Number.isFinite(settledAt) || settledAt < (dispatchedAt ?? createdAt))))
+    if (!Number.isFinite(createdAt) || createdAt < Number(report.startedAt) || createdAt > Number(report.cleanupDeadline) ||
+      (dispatchedAt !== undefined && (!Number.isFinite(dispatchedAt) || dispatchedAt < createdAt || dispatchedAt > Number(report.cleanupDeadline))) ||
+      (settledAt !== undefined && (!Number.isFinite(settledAt) || settledAt < (dispatchedAt ?? createdAt) || settledAt > Number(report.cleanupDeadline))))
       throw new AuthorityError(`${label}.queries[${index}] timestamps are malformed or unordered`);
     if (query.outcome === "pending" || settledAt === undefined)
       throw new AuthorityError(`${label}.queries[${index}] original query is still pending`);
     if (query.outcome === "rejected" && (!query.probeId || !expectedRejected.has(String(query.probeId))))
       throw new AuthorityError(`${label}.queries[${index}] has an unreviewed rejected outcome`);
     if (query.operationId !== undefined && query.outcome === "resolved") resolvedOperations.add(String(query.operationId));
+    if ((query.kind === "observer" || query.kind === "internal") && query.commandId === undefined)
+      throw new AuthorityError(`${label}.queries[${index}] observer/control query lacks its exact command identity`);
     if (query.kind === "probe") {
       const probe = probes.find((entry) => entry.id === query.probeId);
-      if (!probe || query.sqlSha256 !== probe.sqlSha256) throw new AuthorityError(`${label}.queries[${index}] probe hash/ID differs from the historical SQL scope`);
-    } else if (query.kind === "observer" && query.commandId !== undefined) {
+      if (!probe || query.sqlSha256 !== probe.sqlSha256 || query.sourcePath !== probe.sourcePath) throw new AuthorityError(`${label}.queries[${index}] probe hash/ID/source differs from the historical SQL scope`);
+    } else if (query.commandId !== undefined) {
       const command = commands.find((entry) => entry.id === query.commandId);
-      if (!command || query.sqlSha256 !== command.sqlSha256) throw new AuthorityError(`${label}.queries[${index}] observer command hash/ID differs from the historical SQL scope`);
+      if (!command || query.sqlSha256 !== command.sqlSha256 ||
+        (query.kind === "internal"
+          ? normalizePinPath(command.sourcePath) !== "apps/web/scripts/recovery/mvp-pilot-test-native-guard.ts"
+          : query.sourcePath !== command.sourcePath))
+        throw new AuthorityError(`${label}.queries[${index}] command hash/ID/source differs from the historical SQL scope`);
+      if (query.kind === "internal" && query.operationId !== undefined) {
+        const entrypoint = entrypoints.find((entry) => entry.sourcePath === query.sourcePath && Array.isArray(entry.allowedOperationIds) && entry.allowedOperationIds.includes(query.operationId));
+        if (!entrypoint) throw new AuthorityError(`${label}.queries[${index}] internal control does not retain its exact parent application operation/source`);
+      }
     } else if (query.operationId !== undefined) {
       const entrypoint = entrypoints.find((entry) => entry.sourcePath === query.sourcePath && Array.isArray(entry.allowedOperationIds) && entry.allowedOperationIds.includes(query.operationId));
       if (!entrypoint) throw new AuthorityError(`${label}.queries[${index}] operation/source pair differs from the historical SQL scope`);
@@ -3787,39 +3798,101 @@ function validateNativeGuardReport(
     if (typeof query.cancelRequested !== "boolean" || typeof query.cancelAcknowledged !== "boolean" || !["pending", "resolved", "rejected"].includes(String(query.cancelOutcome)) || query.cancelAcknowledged !== (query.cancelOutcome === "resolved") ||
       (query.cancelRequested && query.cancelOutcome !== "resolved") || (!query.cancelRequested && query.cancelOutcome !== "pending"))
       throw new AuthorityError(`${label}.queries[${index}] cancellation request/acknowledgement is inconsistent`);
-    if (!["resolved", "skipped"].includes(String(query.reservationRelease)))
-      throw new AuthorityError(`${label}.queries[${index}] reservation release was not acknowledged`);
-    if (query.caseId !== undefined && (!binding.requiredCaseIds.includes(String(query.caseId)) || query.caseState !== "closed"))
-      throw new AuthorityError(`${label}.queries[${index}] case lease is not in the reviewed roster or closed state`);
+    if (query.reservationRelease !== null && query.reservationRelease !== "resolved")
+      throw new AuthorityError(`${label}.queries[${index}] reservation release is unresolved, rejected, or skipped`);
+    if (query.caseId !== undefined && query.caseState !== "closed")
+      throw new AuthorityError(`${label}.queries[${index}] actual private case lease is not closed`);
     if (query.caseId === undefined && query.caseState !== undefined) throw new AuthorityError(`${label}.queries[${index}] has an unbound case lease state`);
     for (const field of ["backendPid", "transactionBackendPid"])
       if (query[field] !== undefined && query[field] !== null && (!Number.isSafeInteger(query[field]) || Number(query[field]) < 1)) throw new AuthorityError(`${label}.queries[${index}].${field} is invalid`);
     if (query.savepointOrdinal !== undefined && (!Number.isSafeInteger(query.savepointOrdinal) || Number(query.savepointOrdinal) < 0)) throw new AuthorityError(`${label}.queries[${index}].savepointOrdinal is invalid`);
     if (query.backendWitness !== undefined) validateBackendWitness(query.backendWitness, query.backendPid, `${label}.queries[${index}].backendWitness`);
   }
-  if (dispositionOutcome.operationIds.some((operationId) => !resolvedOperations.has(operationId)))
-    throw new AuthorityError(`${label} does not contain a successful original query for every changed-table disposition`);
+  for (const changedTable of dispositionOutcome.changedTables)
+    if (!changedTable.operationIds.some((operationId) => resolvedOperations.has(operationId)))
+      throw new AuthorityError(`${label} lacks a successful original query bound to changed table ${changedTable.identity.replace("\u0000", ".")}`);
   for (const [index, raw] of (report.transactions as unknown[]).entries()) {
     const transaction = asRecord(raw, `${label}.transactions[${index}]`);
     const allowed = ["scopeKind", "operationId", "probeId", "startedAt", "backendPid", "outcome", "backendWitness"];
-    if (Object.keys(transaction).some((key) => !allowed.includes(key)) || !("startedAt" in transaction) || !("outcome" in transaction))
+    if (Object.keys(transaction).some((key) => !allowed.includes(key)) || !("scopeKind" in transaction) || !("startedAt" in transaction) || !("outcome" in transaction))
       throw new AuthorityError(`${label}.transactions[${index}] has unknown or missing fields`);
-    if (transaction.scopeKind !== undefined && !["outer", "savepoint-scope", "savepoint-callback"].includes(String(transaction.scopeKind))) throw new AuthorityError(`${label}.transactions[${index}].scopeKind is invalid`);
+    if (!["outer", "savepoint-scope", "savepoint-callback"].includes(String(transaction.scopeKind))) throw new AuthorityError(`${label}.transactions[${index}].scopeKind is invalid`);
+    if (![transaction.operationId, transaction.probeId].some((value) => typeof value === "string" && value.length > 0) ||
+      (transaction.operationId !== undefined && typeof transaction.operationId !== "string") ||
+      (transaction.probeId !== undefined && typeof transaction.probeId !== "string"))
+      throw new AuthorityError(`${label}.transactions[${index}] lacks a valid operation/probe identity`);
     if (transaction.operationId !== undefined && !binding.allowedOperationIds.includes(String(transaction.operationId))) throw new AuthorityError(`${label}.transactions[${index}].operationId is outside the reviewed fixture binding`);
     if (transaction.probeId !== undefined && !binding.allowedProbeIds.includes(String(transaction.probeId))) throw new AuthorityError(`${label}.transactions[${index}].probeId is outside the reviewed fixture binding`);
-    if (!Number.isFinite(transaction.startedAt) || !["pending", "resolved", "rejected"].includes(String(transaction.outcome)) || transaction.outcome === "pending") throw new AuthorityError(`${label}.transactions[${index}] has a pending/unknown original transaction outcome`);
+    if (!Number.isFinite(transaction.startedAt) || Number(transaction.startedAt) < Number(report.startedAt) || Number(transaction.startedAt) > Number(report.cleanupDeadline) || !["pending", "resolved", "rejected"].includes(String(transaction.outcome)) || transaction.outcome === "pending") throw new AuthorityError(`${label}.transactions[${index}] has an out-of-window or pending/unknown original transaction outcome`);
     if (transaction.outcome === "rejected" && (!transaction.probeId || !expectedRejected.has(String(transaction.probeId)))) throw new AuthorityError(`${label}.transactions[${index}] has an unreviewed rejected outcome`);
     if (transaction.backendPid !== undefined && transaction.backendPid !== null && (!Number.isSafeInteger(transaction.backendPid) || Number(transaction.backendPid) < 1)) throw new AuthorityError(`${label}.transactions[${index}].backendPid is invalid`);
     if (transaction.backendWitness !== undefined) validateBackendWitness(transaction.backendWitness, transaction.backendPid, `${label}.transactions[${index}].backendWitness`);
   }
+  const transactionRows = (report.transactions as unknown[]).map((row, index) => asRecord(row, `${label}.transactions[${index}]`));
+  const queryRows = (report.queries as unknown[]).map((row, index) => asRecord(row, `${label}.queries[${index}]`));
+  validateRuntimeLeaseChains(queryRows, runId, historical, label);
+  for (const [index, query] of queryRows.entries()) {
+    if (query.reservationRelease !== null) continue;
+    const queryWitness = query.backendWitness === undefined ? undefined : asRecord(query.backendWitness, `${label}.queries[${index}].backendWitness`);
+    const backendPid = query.transactionBackendPid ?? queryWitness?.pid ?? query.backendPid;
+    if (query.kind === "observer") {
+      if (query.phase === "application" || query.commandId === undefined || query.dispatchedAt === undefined ||
+        !Number.isSafeInteger(backendPid) || Number(backendPid) < 1 || query.transactionBackendPid !== undefined)
+        throw new AuthorityError(`${label}.queries[${index}] null reservation release lacks an actual observer command/backend witness`);
+      continue;
+    }
+    if (query.kind === "internal") {
+      const commandId = String(query.commandId ?? "");
+      if (!commandId || query.dispatchedAt === undefined)
+        throw new AuthorityError(`${label}.queries[${index}] null reservation release lacks an exact dispatched guard control`);
+      if (commandId.startsWith("transaction-")) {
+        if (!hasResolvedTransactionWitness(query, transactionRows))
+          throw new AuthorityError(`${label}.queries[${index}] null reservation release lacks a matching resolved transaction/backend witness`);
+      } else if (commandId === "reserved-backend-identity") {
+        if (query.backendWitness === undefined)
+          throw new AuthorityError(`${label}.queries[${index}] reserved identity query lacks its actual backend result witness`);
+      } else {
+        throw new AuthorityError(`${label}.queries[${index}] null reservation release is not a verified control command`);
+      }
+      continue;
+    }
+    if (!["ordinary", "contention", "probe"].includes(String(query.kind)) || query.transactionBackendPid === undefined ||
+      !hasResolvedTransactionWitness(query, transactionRows))
+      throw new AuthorityError(`${label}.queries[${index}] null reservation release lacks a genuine transaction-bound application/probe witness`);
+  }
   const observedSessionPids = new Set<number>();
+  const target = recordAt(historical, "target", `${label} historical target`);
+  const targetClient = recordAt(target, "client", `${label} historical target client`);
+  const targetObserved = recordAt(target, "observed", `${label} historical target observed identity`);
+  const runner = recordAt(historical, "runner", `${label} historical runner`);
+  const connections = recordAt(runner, "connections", `${label} historical runner connections`);
+  const applicationPrefix = stringAt(connections, "applicationNamePrefix");
+  const ownedApplicationNames = new Set([`${applicationPrefix}:mutator`, `${applicationPrefix}:observer`]);
+  const allBackendWitnesses = [
+    ...queryRows.map((query) => query.backendWitness),
+    ...transactionRows.map((transaction) => transaction.backendWitness),
+  ].filter((witness) => witness !== undefined);
+  const witnessByPid = new Map<number, string>();
+  for (const [index, rawWitness] of allBackendWitnesses.entries()) {
+    const witness = asRecord(rawWitness, `${label} backend witness ${index}`);
+    validateBackendWitness(witness, witness.pid, `${label} backend witness ${index}`);
+    validateHistoricalBackendTarget(witness, targetClient, targetObserved, ownedApplicationNames, `${label} backend witness ${index}`);
+    const pid = Number(witness.pid);
+    const stable = stableJson(witness);
+    const prior = witnessByPid.get(pid);
+    if (prior !== undefined && prior !== stable)
+      throw new AuthorityError(`${label} reuses backend PID ${pid} with a different backend identity`);
+    witnessByPid.set(pid, stable);
+  }
   for (const [index, raw] of (report.sessions as unknown[]).entries()) {
     const session = asRecord(raw, `${label}.sessions[${index}]`);
-    exactKeys(session, ["pid", "backend_start", "datid", "datname", "usename", "application_name", "state", "xact_start"], `${label}.sessions[${index}]`);
+    exactKeys(session, ["pid", "backend_start", "datid", "datname", "usename", "application_name"], `${label}.sessions[${index}]`);
     if (!Number.isSafeInteger(session.pid) || Number(session.pid) < 1 || observedSessionPids.has(Number(session.pid)) || typeof session.backend_start !== "string" || !session.backend_start || typeof session.datid !== "string" || !/^[1-9][0-9]*$/.test(session.datid) || ["datname", "usename", "application_name"].some((key) => typeof session[key] !== "string" || !(session[key] as string)))
       throw new AuthorityError(`${label}.sessions[${index}] witness is malformed or duplicated`);
-    if ((session.state !== null && typeof session.state !== "string") || (session.xact_start !== null && typeof session.xact_start !== "string"))
-      throw new AuthorityError(`${label}.sessions[${index}] state/xact_start are malformed`);
+    validateHistoricalBackendTarget(session, targetClient, targetObserved, ownedApplicationNames, `${label}.sessions[${index}]`);
+    const sessionStable = stableJson(session);
+    if (witnessByPid.get(Number(session.pid)) !== sessionStable)
+      throw new AuthorityError(`${label}.sessions[${index}] does not match an actual query/transaction witness or reuses a PID`);
     observedSessionPids.add(Number(session.pid));
   }
   if (report.catalogAfterRef !== undefined) validateRef(report.catalogAfterRef, `${label}.catalogAfterRef`);
@@ -3850,6 +3923,135 @@ function validateBackendWitness(value: unknown, expectedPid: unknown, label: str
     typeof witness.backend_start !== "string" || !witness.backend_start || typeof witness.datid !== "string" || !/^[1-9][0-9]*$/.test(witness.datid) ||
     ["datname", "usename", "application_name"].some((key) => typeof witness[key] !== "string" || !(witness[key] as string)))
     throw new AuthorityError(`${label} fields do not form an actual backend witness`);
+}
+
+function validateHistoricalBackendTarget(
+  witness: Record<string, unknown>,
+  client: Record<string, unknown>,
+  observed: Record<string, unknown>,
+  applicationNames: ReadonlySet<string>,
+  label: string,
+): void {
+  if (witness.datid !== String(observed.databaseOid) || witness.datname !== client.database ||
+    witness.usename !== client.role || !applicationNames.has(String(witness.application_name)))
+    throw new AuthorityError(`${label} backend witness differs from the historical target or application identity`);
+}
+
+function hasResolvedTransactionWitness(
+  query: Record<string, unknown>,
+  transactions: Record<string, unknown>[],
+): boolean {
+  const queryWitness = query.backendWitness === undefined ? undefined : asRecord(query.backendWitness, "transaction-bound query backend witness");
+  const pid = query.transactionBackendPid ?? queryWitness?.pid;
+  if (!Number.isSafeInteger(pid) || Number(pid) < 1) return false;
+  return transactions.some((transaction) =>
+    transaction.outcome === "resolved" && transaction.backendPid === pid &&
+    transaction.operationId === query.operationId && transaction.probeId === query.probeId &&
+    transaction.backendWitness !== undefined &&
+    (query.backendWitness === undefined
+      ? query.backendPid === pid
+      : stableJson(transaction.backendWitness) === stableJson(query.backendWitness)),
+  );
+}
+
+function validateRuntimeLeaseChains(
+  queries: Record<string, unknown>[],
+  runId: string,
+  historical: Record<string, unknown>,
+  label: string,
+): void {
+  const prefix = `${runId}:`;
+  const parsed = new Map<Record<string, unknown>, { id: string; kind: string; ordinal: number; parents: Array<{ id: string; ordinal: number }> }>();
+  const leaseIds = new Set<string>();
+  const scope = recordAt(historical, "sqlScope", `${label} historical SQL scope`);
+  const roster = scope.savepointRoster;
+  const entrypoints = scope.applicationEntrypoints;
+  if (!Array.isArray(roster) || !Array.isArray(entrypoints))
+    throw new AuthorityError(`${label} historical savepoint/application roster is malformed`);
+  for (const [index, query] of queries.entries()) {
+    const caseId = query.caseId;
+    if (caseId === undefined) {
+      if (query.savepointOrdinal !== undefined)
+        throw new AuthorityError(`${label}.queries[${index}] has a savepoint ordinal without an actual parent lease`);
+      continue;
+    }
+    if (typeof caseId !== "string" || !caseId.startsWith(prefix))
+      throw new AuthorityError(`${label}.queries[${index}] runtime lease is not bound to this run`);
+    const parts = caseId.slice(prefix.length).split(":");
+    if (parts.length < 2 || !["ordinary", "contention", "probe"].includes(parts[0] ?? "") || !/^[1-9][0-9]*$/.test(parts[1] ?? ""))
+      throw new AuthorityError(`${label}.queries[${index}] runtime case lease identity is malformed`);
+    const rootOrdinal = Number(parts[1]);
+    if (!Number.isSafeInteger(rootOrdinal) || rootOrdinal < 1)
+      throw new AuthorityError(`${label}.queries[${index}] runtime case ordinal is not a positive safe integer`);
+    if (query.kind !== "internal" && query.kind !== parts[0])
+      throw new AuthorityError(`${label}.queries[${index}] runtime case kind differs from the actual query kind`);
+    const parents: Array<{ id: string; ordinal: number }> = [];
+    let parent = `${prefix}${parts[0]}:${parts[1]}`;
+    for (let cursor = 2; cursor < parts.length; cursor += 2) {
+      if (parts[cursor] !== "savepoint" || cursor + 1 >= parts.length || !/^(0|[1-9][0-9]*)$/.test(parts[cursor + 1] ?? ""))
+        throw new AuthorityError(`${label}.queries[${index}] savepoint lease parent chain is malformed`);
+      const ordinal = Number(parts[cursor + 1]);
+      if (!Number.isSafeInteger(ordinal) || ordinal < 0)
+        throw new AuthorityError(`${label}.queries[${index}] savepoint ordinal is not a nonnegative safe integer`);
+      parents.push({ id: parent, ordinal });
+      parent += `:savepoint:${ordinal}`;
+    }
+    if (parent !== caseId)
+      throw new AuthorityError(`${label}.queries[${index}] runtime lease chain is not canonical`);
+    if (query.savepointOrdinal !== undefined && (!Number.isSafeInteger(query.savepointOrdinal) || Number(query.savepointOrdinal) < 0))
+      throw new AuthorityError(`${label}.queries[${index}] savepoint ordinal is invalid`);
+    if (query.savepointOrdinal !== undefined) {
+      const ordinal = Number(query.savepointOrdinal);
+      if (query.kind !== "internal" || ![`transaction-savepoint:${ordinal}`, `transaction-rollback-to-savepoint:${ordinal}`].includes(String(query.commandId)))
+        throw new AuthorityError(`${label}.queries[${index}] savepoint ordinal is not bound to its exact internal SQL command`);
+      assertSavepointRosterBinding(query, ordinal, roster, entrypoints, label);
+    }
+    if (parents.length > 0) {
+      for (const { id, ordinal } of parents) {
+        const controls = queries.filter((candidate) => candidate.caseId === id && candidate.kind === "internal" &&
+          candidate.commandId === `transaction-savepoint:${ordinal}` && candidate.savepointOrdinal === ordinal &&
+          candidate.operationId === query.operationId && candidate.probeId === query.probeId && candidate.sourcePath === query.sourcePath);
+        if (controls.length !== 1)
+          throw new AuthorityError(`${label}.queries[${index}] savepoint child lacks one actual declared parent control`);
+        assertSavepointRosterBinding(controls[0]!, ordinal, roster, entrypoints, label);
+      }
+    }
+    parsed.set(query, { id: caseId, kind: String(parts[0]), ordinal: rootOrdinal, parents });
+    leaseIds.add(caseId);
+  }
+  for (const [index, query] of queries.entries()) {
+    if (query.caseId === undefined) continue;
+    const item = parsed.get(query);
+    if (!item) throw new AuthorityError(`${label}.queries[${index}] runtime lease parse was lost`);
+    if (item.parents.length > 0 && !leaseIds.has(item.parents[item.parents.length - 1]!.id))
+      throw new AuthorityError(`${label}.queries[${index}] savepoint parent lease has no actual ledger row`);
+  }
+}
+
+function assertSavepointRosterBinding(
+  query: Record<string, unknown>,
+  ordinal: number,
+  roster: unknown[],
+  entrypoints: unknown[],
+  label: string,
+): void {
+  const operationId = query.operationId;
+  const sourcePath = query.sourcePath;
+  if (typeof operationId !== "string" || typeof sourcePath !== "string")
+    throw new AuthorityError(`${label} savepoint control lacks its actual operation/source parent`);
+  const matchingEntrypoints = entrypoints.filter((raw) => {
+    if (!raw || typeof raw !== "object") return false;
+    const entry = raw as Record<string, unknown>;
+    return entry.sourcePath === sourcePath && Array.isArray(entry.allowedOperationIds) && entry.allowedOperationIds.includes(operationId);
+  }) as Array<Record<string, unknown>>;
+  if (matchingEntrypoints.length !== 1) throw new AuthorityError(`${label} savepoint operation/source has no unique reviewed SQL-scope entrypoint`);
+  const matchingRoster = roster.filter((raw) => {
+    if (!raw || typeof raw !== "object") return false;
+    const binding = raw as Record<string, unknown>;
+    return binding.operationId === operationId && binding.sourcePath === sourcePath && binding.export === matchingEntrypoints[0]!.export;
+  }) as Array<Record<string, unknown>>;
+  if (matchingRoster.length !== 1 || !Array.isArray(matchingRoster[0]!.ordinals) || !matchingRoster[0]!.ordinals.includes(ordinal))
+    throw new AuthorityError(`${label} savepoint ordinal is absent from its exact reviewed operation/source roster`);
 }
 
 function validateInputObservation(value: unknown, label: string): InputObservation {
@@ -4436,7 +4638,7 @@ function validateTableDispositionsAgainstImages(
   scope: string,
   priorImage: Record<string, unknown>,
   currentImage: Record<string, unknown>,
-): { changed: boolean; operationIds: readonly string[] } {
+): { changed: boolean; changedTables: readonly { identity: string; operationIds: readonly string[] }[] } {
   const sqlScope = recordAt(authority, "sqlScope", "SQL scope");
   const profile = validateTableDispositionProfile(sqlScope);
   if (profile.tableUniverseSha256 !== priorImage.tableUniverseSha256 ||
@@ -4455,10 +4657,10 @@ function validateTableDispositionsAgainstImages(
   if (scope === "fresh-empty") {
     if (profile.tables.length !== 0)
       throw new AuthorityError("fresh-empty predecessor cannot authorize future application table dispositions");
-    return { changed: false, operationIds: [] };
+    return { changed: false, changedTables: [] };
   }
   const byIdentity = new Map(profile.tables.map((table) => [`${table.schema}\u0000${table.name}`, table]));
-  const changedOperations: string[] = [];
+  const changedTables: Array<{ identity: string; operationIds: readonly string[] }> = [];
   let changed = false;
   const priorByIdentity = new Map(priorTables.map((table) => [tableIdentity(table), table]));
   const currentByIdentity = new Map(currentTables.map((table) => [tableIdentity(table), table]));
@@ -4484,14 +4686,14 @@ function validateTableDispositionsAgainstImages(
       }
     }
     if (disposition.mode === "review-mutations" || disposition.mode === "preserve-predecessor")
-      changedOperations.push(...disposition.operations.map((operation) => operation.operationId));
+      changedTables.push({ identity, operationIds: disposition.operations.map((operation) => operation.operationId) });
   }
   for (const name of LEGACY_FINANCIAL_TABLES) {
     const table = byIdentity.get(`public\u0000${name}`);
     if (!table || table.mode !== "exact" || table.operations.length !== 0)
       throw new AuthorityError(`legacy financial table ${name} must remain exact with no operations`);
   }
-  return { changed, operationIds: [...new Set(changedOperations)].sort() };
+  return { changed, changedTables };
 }
 
 async function validateCompatibilityReview(
