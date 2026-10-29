@@ -713,7 +713,8 @@ async function intelligenceCompetitor(browser, workspaceId, report) {
       await addCompetitorDialog.waitFor({ state: "visible" });
       const name = `P1 competitor ${suffix}`;
       await addCompetitorDialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-      const website = "p1.example.test";
+      const website = `p1-${suffix}.example.test`;
+      const normalizedWebsite = `https://${website}`;
       await addCompetitorDialog.getByRole("textbox", { name: "Website", exact: true }).fill(website);
       const competitorSaveResponsePromise = prearmResponse(page, (response) =>
         response.request().method() === "POST" && new URL(response.url()).pathname === `/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}/competitors`,
@@ -725,13 +726,13 @@ async function intelligenceCompetitor(browser, workspaceId, report) {
       const competitorEnvelope = await competitorResponse.json();
       const competitorResponseId = asId(competitorEnvelope?.data?.id, "created competitor");
       assert.equal(competitorEnvelope.data.name, name, "Competitor create response name did not match the submitted name");
-      assert.equal(competitorEnvelope.data.website, website, "Competitor create response website did not match the submitted website");
+      assert.equal(competitorEnvelope.data.website, normalizedWebsite, "Competitor create response website did not match the normalized website");
       const rows = arrayFrom(await getData(context, `/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}/competitors`), "items");
       const row = rows.find((candidate) => candidate.name === name);
       assert.ok(row, "Competitor was not present in server readback");
       assert.equal(row.id, competitorResponseId, "Competitor readback did not match the create response ID");
       assert.equal(row.name, name, "Competitor readback name did not match the submitted name");
-      assert.equal(row.website, website, "Competitor readback website did not match the submitted website");
+      assert.equal(row.website, normalizedWebsite, "Competitor readback website did not match the normalized website");
       item.rowFamilies.push("intelligence_competitors");
       item.ids.push({ family: "intelligence_competitors", id: asId(row.id, "competitor") });
       await addCompetitorDialog.waitFor({ state: "hidden" });
@@ -750,7 +751,7 @@ async function intelligenceCompetitor(browser, workspaceId, report) {
       const reloadedRow = reloadedRows.find((candidate) => candidate.id === row.id);
       assert.ok(reloadedRow, "Competitor was not present in the server readback after UI reload");
       assert.equal(reloadedRow.name, name, "Competitor name did not survive UI reload");
-      assert.equal(reloadedRow.website, website, "Competitor website did not survive UI reload");
+      assert.equal(reloadedRow.website, normalizedWebsite, "Competitor website did not survive UI reload");
       await reloadedCompetitorsDrawer.getByRole("button", { name: "Close", exact: true }).click();
       await reloadedCompetitorsDrawer.waitFor({ state: "hidden" });
     },
