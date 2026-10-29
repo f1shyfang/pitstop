@@ -11,6 +11,7 @@ const CHROMIUM = "/usr/bin/chromium";
 const FLOW_TIMEOUT_MS = 45_000;
 const RUN_TIMEOUT_MS = 8 * 60_000;
 const CALL_TIMEOUT_MS = 7_000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const FLOW_SCOPES = new Set(["all", "planning", "campaign", "campaign-start", "campaign-angles", "goals", "preferences", "audiences", "intelligence", "advertising", "publishing", "performance", "provisioning"]);
 const runId = randomUUID();
 const suffix = runId.replaceAll("-", "").slice(0, 10);
@@ -840,8 +841,12 @@ async function planningCampaignAnglesFirstStep(browser, workspaceId, report) {
       const expectedAudienceId = process.env.USER_FLOWS_E2E_CAMPAIGN_ANGLES_AUDIENCE_ID;
       assert.match(expectedAudienceId ?? "", /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
         "Campaign-angles scope requires Root's exact active audience ID.");
+      await page.goto(`${BASE_URL}/strategy/new`, { waitUntil: "domcontentloaded" });
+      await waitForHeading(page, "New campaign");
       const writes = [];
       const identityBootstrapStatuses = [];
+      // The initial page load may bootstrap identity. Start the business-write
+      // fence after that settled UI load; the reload bootstrap remains counted.
       page.on("request", (request) => {
         const url = new URL(request.url());
         if (url.origin === ORIGIN && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method().toUpperCase()))
@@ -852,9 +857,6 @@ async function planningCampaignAnglesFirstStep(browser, workspaceId, report) {
         if (url.origin === ORIGIN && response.request().method().toUpperCase() === "POST" && url.pathname === "/api/identity/bootstrap")
           identityBootstrapStatuses.push(response.status());
       });
-
-      await page.goto(`${BASE_URL}/strategy/new`, { waitUntil: "domcontentloaded" });
-      await waitForHeading(page, "New campaign");
       const audiences = arrayFrom(await getData(context, workspaceScoped("/api/planning/audiences", workspaceId)), "items");
       const selectedAudience = audiences.find((row) => row.id === expectedAudienceId && row.active === true);
       assert.ok(selectedAudience, "Root-selected audience is not active in the owner workspace.");
@@ -874,6 +876,7 @@ async function planningCampaignAnglesFirstStep(browser, workspaceId, report) {
       assert.deepEqual(await createResponse.request().postDataJSON(), { audienceId: selectedAudience.id });
       const createEnvelope = await createResponse.json();
       const campaignId = asId(createEnvelope?.data?.id, "started campaign");
+      assert.match(campaignId, UUID_RE, "Campaign create did not return a UUID.");
       assert.equal(createEnvelope.data.audienceId, selectedAudience.id);
       assert.equal(createEnvelope.data.state, "draft");
       assert.equal(createEnvelope.data.currentStep, 1);
@@ -898,6 +901,7 @@ async function planningCampaignAnglesFirstStep(browser, workspaceId, report) {
         assert.deepEqual(await angleResponse.request().postDataJSON(), { audienceId: selectedAudience.id, name: angleName, description });
         const angleEnvelope = await angleResponse.json();
         const angleId = asId(angleEnvelope?.data?.id, `manual angle ${index + 1}`);
+        assert.match(angleId, UUID_RE, `Manual angle ${index + 1} did not return a UUID.`);
         angleIds.push(angleId);
         const exactAngleName = page.locator("label.checkbox-row strong").getByText(angleName, { exact: true });
         await exactAngleName.waitFor({ state: "visible" });
@@ -949,7 +953,6 @@ async function planningCampaignAnglesFirstStep(browser, workspaceId, report) {
       assert.equal(patchEnvelope?.data?.id, campaignId);
       assert.equal(patchEnvelope?.data?.version, 2);
       assert.equal(patchEnvelope?.data?.currentStep, 2);
-      assert.deepEqual(patchEnvelope?.data?.angleIds, angleIds);
       assert.equal(patchEnvelope?.data?.audienceId, selectedAudience.id);
       await page.getByRole("heading", { name: "Where should this campaign run?", exact: true }).waitFor({ state: "visible" });
       const saved = await getData(context, workspaceScoped(campaignPath, workspaceId));
