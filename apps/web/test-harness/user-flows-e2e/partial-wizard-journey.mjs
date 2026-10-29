@@ -65,6 +65,22 @@ function ensureWork() {
   if (holdLatched) fail("HOLD", "Fixture is latched in HOLD.");
   if (workDeadline && performance.now() >= workDeadline) fail("WORK_DEADLINE", "Fixture reached its bounded work deadline.");
 }
+async function awaitWork(operation, label) {
+  ensureWork();
+  const remaining = Math.floor(workDeadline - performance.now());
+  if (remaining <= 0) { holdLatched = true; fail("HOLD", `${label} reached the shared work deadline with an unsettled operation.`); }
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      holdLatched = true;
+      const error = new Error(`${label} did not settle before the shared work deadline.`);
+      error.code = "HOLD";
+      reject(error);
+    }, remaining);
+  });
+  try { return await Promise.race([operation, deadline]); }
+  finally { if (timer) clearTimeout(timer); }
+}
 function check(condition, code, message) { ensureWork(); if (!condition) fail(code, message); }
 function cleanupOpen(deadline = cleanupDeadline) {
   if (deadline === undefined || deadline === null || performance.now() >= deadline) {
@@ -171,11 +187,12 @@ async function api(method, endpoint, { body, key, query = true } = {}) {
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (key) headers["Idempotency-Key"] = key;
   diagnostics.apiRequests.push({ method, path: url.pathname, phase, body: body ?? null, idempotencyKey: key ?? null });
-  const response = await context.request.fetch(url.toString(), {
+  if (["POST", "PATCH", "PUT", "DELETE"].includes(verb)) ensureWork();
+  const response = await awaitWork(context.request.fetch(url.toString(), {
     method, headers, ...(body === undefined ? {} : { data: body }), timeout: REQUEST_TIMEOUT_MS,
     failOnStatusCode: false, maxRedirects: 0,
-  }).catch((error) => { holdLatched = true; fail("REQUEST_UNCERTAIN", `Bounded ${method} ${url.pathname} request did not settle: ${sanitize(error.message)}`); });
-  return envelope(response, method, url.pathname);
+  }).catch((error) => { holdLatched = true; fail("REQUEST_UNCERTAIN", `Bounded ${method} ${url.pathname} request did not settle: ${sanitize(error.message)}`); }), `${method} ${url.pathname}`);
+  return await awaitWork(envelope(response, method, url.pathname), `${method} ${url.pathname} response parsing`);
 }
 function throwOnBlockedWrite(method, url, body, reason) {
   diagnostics.interceptedWrites.push({ method, path: url.pathname, phase, body: body ?? null, reason });
@@ -207,11 +224,20 @@ async function installBrowserGuards(targetContext) {
     }
     const method = request.method().toUpperCase();
     if (["POST", "PATCH", "PUT", "DELETE"].includes(method)) {
+      try { ensureWork(); }
+      catch {
+        holdLatched = true;
+        diagnostics.interceptedWrites.push({ method, path: url.pathname, phase, body: null, reason: "shared work deadline expired before dispatch" });
+        await route.abort("blockedbyclient");
+        return;
+      }
       let body;
       try { body = request.postDataJSON(); } catch { body = null; }
       const headers = request.headers();
       if (method === "POST" && url.pathname === "/api/identity/bootstrap" && url.search === "" && exactKeys(body, []) && headers["content-type"]?.toLowerCase().startsWith("application/json") && headers.origin === APP_ORIGIN && headers["sec-fetch-site"] === "same-origin" && bootstrapCount < 2) {
         bootstrapCount += 1;
+        try { ensureWork(); }
+        catch { holdLatched = true; diagnostics.interceptedWrites.push({ method, path: url.pathname, phase, body: {}, reason: "shared work deadline expired immediately before bootstrap dispatch" }); await route.abort("blockedbyclient"); return; }
         await route.continue();
         return;
       }
@@ -226,6 +252,15 @@ async function installBrowserGuards(targetContext) {
       writeCount += 1;
       writeKeys.add(key);
       diagnostics.apiRequests.push({ method, path: url.pathname, phase, body, idempotencyKey: request.headers()["idempotency-key"] ?? null });
+    }
+    if (["POST", "PATCH", "PUT", "DELETE"].includes(method)) {
+      try { ensureWork(); }
+      catch {
+        holdLatched = true;
+        diagnostics.interceptedWrites.push({ method, path: url.pathname, phase, body: null, reason: "shared work deadline expired immediately before dispatch" });
+        await route.abort("blockedbyclient");
+        return;
+      }
     }
     await route.continue();
   });
@@ -246,12 +281,13 @@ async function installBrowserGuards(targetContext) {
     const tracked = pageRequestRecords.get(request);
     const failedAt = performance.now();
     if (tracked) tracked.failedAt = failedAt;
-    diagnostics.failedRequests.push({ requestId: tracked?.requestId ?? null, method: request.method().toUpperCase(), url: (() => { try { return new URL(request.url()).href; } catch { return "[invalid]"; } })(), path: tracked?.path ?? "/", query: tracked?.query ?? "", phase: tracked?.phase ?? phase, phaseEpoch: tracked?.phaseEpoch ?? phaseEpoch, pageEpoch: tracked?.pageEpoch ?? pageEpoch, startedAt: tracked?.startedAt ?? null, failedAt, failure: request.failure()?.errorText ?? "unknown" });
+    diagnostics.failedRequests.push({ requestId: tracked?.requestId ?? null, sequence: tracked?.sequence ?? null, method: request.method().toUpperCase(), url: (() => { try { return new URL(request.url()).href; } catch { return "[invalid]"; } })(), path: tracked?.path ?? "/", query: tracked?.query ?? "", phase: tracked?.phase ?? phase, phaseEpoch: tracked?.phaseEpoch ?? phaseEpoch, pageEpoch: tracked?.pageEpoch ?? pageEpoch, startedAt: tracked?.startedAt ?? null, failedAt, failure: request.failure()?.errorText ?? "unknown" });
   });
   page.on("request", (request) => {
     let url;
     try { url = new URL(request.url()); } catch { return; }
-    const tracked = { requestId: `page-${++pageRequestSequence}`, method: request.method().toUpperCase(), url: url.href, path: url.pathname, query: url.search, phase, phaseEpoch, pageEpoch, startedAt: performance.now(), finishedAt: null, status: null, responseFinished: null };
+    const sequence = ++pageRequestSequence;
+    const tracked = { requestId: `page-${sequence}`, sequence, method: request.method().toUpperCase(), url: url.href, path: url.pathname, query: url.search, phase, phaseEpoch, pageEpoch, startedAt: performance.now(), finishedAt: null, status: null, responseFinished: null };
     pageRequestRecords.set(request, tracked);
     if (url.origin !== APP_ORIGIN || !url.pathname.startsWith("/api/")) return;
     let body = null;
@@ -265,10 +301,10 @@ async function installBrowserGuards(targetContext) {
     try { url = new URL(response.url()); } catch { return; }
     const tracked = pageRequestRecords.get(request);
     const task = (async () => {
-      const finished = await response.finished();
+      const finished = await awaitWork(response.finished(), "browser API response finish observation");
       if (tracked) { tracked.finishedAt = performance.now(); tracked.status = response.status(); tracked.responseFinished = finished === null; }
       if (url.origin !== APP_ORIGIN || !url.pathname.startsWith("/api/")) return;
-      const body = await response.json().catch(() => null);
+      const body = await awaitWork(response.json().catch(() => null), "browser API response body observation");
       diagnostics.apiResponses.push({ requestId: tracked?.requestId ?? null, method: request.method().toUpperCase(), path: url.pathname, query: url.search, status: response.status(), responseFinished: finished === null, serverRequestId: body?.meta?.requestId ?? response.headers()["x-request-id"] ?? null, errorCode: body?.error?.code ?? null, body, phase: tracked?.phase ?? phase, phaseEpoch: tracked?.phaseEpoch ?? phaseEpoch, pageEpoch: tracked?.pageEpoch ?? pageEpoch });
     })().catch((error) => { diagnostics.pageErrors.push({ name: "ApiResponseObserverError", message: sanitize(error?.message) }); });
     responseTasks.push(task);
@@ -278,7 +314,7 @@ async function drainResponseObservers() {
   let observed = -1;
   while (observed !== responseTasks.length) {
     observed = responseTasks.length;
-    await Promise.all(responseTasks.slice());
+    await awaitWork(Promise.all(responseTasks.slice()), "browser response observer drain");
   }
 }
 function acceptQualifiedInitialReadCancellations() {
@@ -296,7 +332,7 @@ function acceptQualifiedInitialReadCancellations() {
       : [["workspaceId", WORKSPACE_ID]];
     const pairKey = `${failure.phase}:${failure.phaseEpoch}:${failure.url}`;
     if (failedUrl.origin !== APP_ORIGIN || JSON.stringify(query.sort(([a], [b]) => a.localeCompare(b))) !== JSON.stringify(expectedQuery) || consumedUrls.has(pairKey)) continue;
-    const later = diagnostics.pageRequests.find((request) => request.requestId !== failure.requestId && !consumedRequestIds.has(request.requestId) && request.method === "GET" && request.url === failure.url && request.phase === failure.phase && request.phaseEpoch === failure.phaseEpoch && request.pageEpoch === failure.pageEpoch && request.startedAt > failure.failedAt && request.status === 200 && request.responseFinished === true && request.finishedAt > request.startedAt);
+    const later = diagnostics.pageRequests.find((request) => request.requestId !== failure.requestId && request.sequence > failure.sequence && !consumedRequestIds.has(request.requestId) && request.method === "GET" && request.url === failure.url && request.phase === failure.phase && request.phaseEpoch === failure.phaseEpoch && request.pageEpoch === failure.pageEpoch && request.startedAt > failure.startedAt && request.status === 200 && request.responseFinished === true && request.finishedAt > request.startedAt);
     if (!later) continue;
     consumedRequestIds.add(later.requestId);
     consumedUrls.add(pairKey);
@@ -317,15 +353,15 @@ function safeJson(value) { return JSON.parse(JSON.stringify(value)); }
 async function attestDatabase() {
   const postgres = createRequire(APP_PACKAGE_JSON)("postgres");
   sql = postgres(DATABASE_URL, { max: 1, prepare: false, connect_timeout: 5, idle_timeout: 0, lifetime: 0, connection: { statement_timeout: 5_000, lock_timeout: 3_000 } });
-  const [identity] = await sql`select d.oid::text as oid, current_database() as name, pg_get_userbyid(d.datdba) as owner, current_user, session_user, current_schema() as schema, inet_server_addr()::text as address, inet_server_port() as port, current_setting('server_version_num') as version, pg_postmaster_start_time()::text as postmaster from pg_database d where d.datname=current_database()`;
+  const [identity] = await awaitWork(sql`select d.oid::text as oid, current_database() as name, pg_get_userbyid(d.datdba) as owner, current_user, session_user, current_schema() as schema, inet_server_addr()::text as address, inet_server_port() as port, current_setting('server_version_num') as version, pg_postmaster_start_time()::text as postmaster from pg_database d where d.datname=current_database()`, "PostgreSQL target attestation");
   check(identity && identity.oid === DATABASE_OID && identity.name === "slowlane_test_user_flows_20261029" && identity.owner === DB_ROLE && identity.current_user === DB_ROLE && identity.session_user === DB_ROLE && identity.schema === "public" && identity.address === "172.17.0.2/32" && identity.port === 5432 && identity.version === "180006" && identity.postmaster === POSTMASTER, "DATABASE_TARGET", "PostgreSQL target identity differs from the fixed local target.");
-  const owner = await sql`select w.id::text as workspace_id, w.owner_user_id::text as owner_id, m.user_id::text as member_id from identity_workspaces w join identity_memberships m on m.workspace_id=w.id where w.id=${WORKSPACE_ID}::uuid and w.owner_user_id=${ACTOR_ID}::uuid and m.user_id=${ACTOR_ID}::uuid`;
+  const owner = await awaitWork(sql`select w.id::text as workspace_id, w.owner_user_id::text as owner_id, m.user_id::text as member_id from identity_workspaces w join identity_memberships m on m.workspace_id=w.id where w.id=${WORKSPACE_ID}::uuid and w.owner_user_id=${ACTOR_ID}::uuid and m.user_id=${ACTOR_ID}::uuid`, "PostgreSQL owner attestation");
   check(owner.length === 1, "DATABASE_OWNERSHIP", "Granted actor is not the workspace owner and member.");
   record("PostgreSQL target and actor ownership", { databaseOid: identity.oid, serverVersionNum: identity.version, workspaceId: owner[0].workspace_id, actorId: owner[0].owner_id });
   return identity;
 }
 async function familySnapshot() {
-  const [campaigns, receipts, audits, angleJoins, accountJoins, angles, objectives] = await Promise.all([
+  const [campaigns, receipts, audits, angleJoins, accountJoins, angles, objectives] = await awaitWork(Promise.all([
     sql`select to_jsonb(c) as row_data from planning_campaigns c where workspace_id=${WORKSPACE_ID}::uuid order by id`,
     sql`select to_jsonb(r) as row_data from planning_idempotency r where workspace_id=${WORKSPACE_ID}::uuid order by id`,
     sql`select to_jsonb(a) as row_data from identity_audit_events a where workspace_id=${WORKSPACE_ID}::uuid order by id`,
@@ -333,7 +369,7 @@ async function familySnapshot() {
     sql`select to_jsonb(j) as row_data from planning_campaign_accounts j where workspace_id=${WORKSPACE_ID}::uuid order by campaign_id,kind,account_id`,
     sql`select to_jsonb(a) as row_data from planning_angles a where workspace_id=${WORKSPACE_ID}::uuid and audience_id=${ANGLE_AUDIENCE_ID}::uuid order by id`,
     sql`select to_jsonb(o) as row_data from planning_objectives o where workspace_id=${WORKSPACE_ID}::uuid order by id`,
-  ]);
+  ]), "PostgreSQL family snapshot");
   return Object.fromEntries([["campaigns", campaigns], ["receipts", receipts], ["audits", audits], ["angleJoins", angleJoins], ["accountJoins", accountJoins], ["angles", angles], ["objectives", objectives]].map(([name, rows]) => [name, rows.map((row) => row.row_data)]));
 }
 function rowMap(rows) { return new Map(rows.map((row) => [row.id, row])); }
@@ -366,11 +402,13 @@ function assertFamilyDelta(before, after, createdId, createKey, patchKeys) {
   const oldReceipts = rowMap(before.receipts);
   const newReceipts = after.receipts.filter((row) => !oldReceipts.has(row.id));
   assert.equal(newReceipts.length, 6, "Expected one create receipt and five update receipts.");
+  assert.ok(newReceipts.every((row) => row.actor_id === ACTOR_ID && row.workspace_id === WORKSPACE_ID), "Campaign receipts do not all belong to the authorized actor and workspace.");
   assert.equal(newReceipts.filter((row) => row.operation === "campaign.create" && row.key === createKey).length, 1);
   for (const key of patchKeys) assert.equal(newReceipts.filter((row) => row.operation === `campaign.${createdId}.patch` && row.key === key).length, 1, `Expected one update receipt for ${key}.`);
   const oldAudits = rowMap(before.audits);
   const newAudits = after.audits.filter((row) => !oldAudits.has(row.id));
   assert.equal(newAudits.length, 6, "Expected exactly six create/update audit events.");
+  assert.ok(newAudits.every((row) => row.actor_user_id === ACTOR_ID && row.workspace_id === WORKSPACE_ID && row.target_type === "campaign" && row.target_id === createdId), "Campaign audits do not all target the new campaign under the authorized actor and workspace.");
   assert.equal(newAudits.filter((row) => row.action === "planning.campaign.created" && row.target_id === createdId).length, 1);
   assert.equal(newAudits.filter((row) => row.action === "planning.campaign.updated" && row.target_id === createdId).length, 5);
   assert.equal(newReceipts.filter((row) => row.operation === `campaign.${createdId}.patch`).length, 5, "Expected five versioned campaign patch receipts.");
@@ -390,13 +428,13 @@ function assertFamilyDelta(before, after, createdId, createKey, patchKeys) {
 }
 function canonicalIdsEqual(a, b) { return Array.isArray(a) && a.length === b.length && a.every((id, index) => id === b[index]); }
 async function waitForStep(step, label) {
-  await page.getByRole("heading", { name: new RegExp(`${label}.*${step} of 5`, "i") }).waitFor({ state: "visible", timeout: 8_000 });
+  await awaitWork(page.getByRole("heading", { name: new RegExp(`${label}.*${step} of 5`, "i") }).waitFor({ state: "visible", timeout: 8_000 }), `wait for ${label} step ${step}`);
 }
 function prearmResponse(predicate) {
   return page.waitForResponse(predicate, { timeout: 8_000 }).then((response) => ({ response }), (error) => ({ error }));
 }
 async function requireResponse(outcomePromise, label) {
-  const outcome = await outcomePromise;
+  const outcome = await awaitWork(outcomePromise, `${label} response`);
   if (outcome.error) fail("UI_WRITE", `${label} response did not settle: ${sanitize(outcome.error.message)}`);
   return outcome.response;
 }
@@ -412,7 +450,7 @@ function prearmPageGet(pathname, query) {
 async function waitForPageGets(reads, label) {
   const responses = await Promise.all(reads.map((item) => requireResponse(item.promise, `${label} ${item.path}`)));
   for (const response of responses) {
-    const finished = await response.finished();
+    const finished = await awaitWork(response.finished(), `${label} response finish`);
     check(response.status() === 200 && finished === null, "PAGE_READ", `${label} ${new URL(response.url()).pathname} did not finish with HTTP 200.`);
   }
   await drainResponseObservers();
@@ -425,17 +463,18 @@ function isCampaignPatchResponse(response, expectedVersion, expectedStep) {
   return url.origin === APP_ORIGIN && url.pathname === `/api/planning/campaigns/${campaignId}` && request.method().toUpperCase() === "PATCH" && body.expectedVersion === expectedVersion && body.currentStep === expectedStep;
 }
 async function settleWriteResponse(response, expectedVersion, expectedStep, label) {
-  const body = await response.json().catch(() => null);
-  const finished = await response.finished();
+  const body = await awaitWork(response.json().catch(() => null), `${label} response body`);
+  const finished = await awaitWork(response.finished(), `${label} response finish`);
   check(response.status() === 200 && finished === null && body?.data?.id === campaignId && body.data.version === expectedVersion + 1 && body.data.currentStep === expectedStep, "UI_WRITE", `${label} did not finish with the expected campaign version and step.`);
   return body.data;
 }
 async function clickSaveContinue(expectedPhase, nextStep, label) {
+  ensureWork();
   setPhase(expectedPhase);
   const expectedVersion = lastDto.version;
   const nextCampaignStep = nextStep;
   const responseOutcome = prearmResponse((response) => isCampaignPatchResponse(response, expectedVersion, nextCampaignStep));
-  await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+  await awaitWork(page.getByRole("button", { name: "Save and continue", exact: true }).click(), `click Save and continue at ${label}`);
   lastDto = await settleWriteResponse(await requireResponse(responseOutcome, `Save and continue at ${label}`), expectedVersion, nextCampaignStep, `Save and continue at ${label}`);
   await waitForStep(nextStep, label);
 }
@@ -447,10 +486,11 @@ async function readCampaignDetail() {
 async function runJourney() {
   const dbIdentity = await attestDatabase();
   const { chromium } = createRequire(PLAYWRIGHT_PACKAGE)("playwright");
-  browser = await chromium.launch({ executablePath: "/usr/bin/chromium", headless: true, timeout: 15_000, env: Object.fromEntries(["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL"].filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]])), args: ["--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] });
-  context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
-  await context.addCookies([{ name: "sl_user_flows_subject", value: "owner", url: APP_ORIGIN, sameSite: "Lax" }]);
-  page = await context.newPage();
+  browser = await awaitWork(chromium.launch({ executablePath: "/usr/bin/chromium", headless: true, timeout: 15_000, env: Object.fromEntries(["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL"].filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]])), args: ["--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] }), "Chromium launch");
+  context = await awaitWork(browser.newContext({ serviceWorkers: "block", acceptDownloads: false }), "browser context creation");
+  await awaitWork(context.addCookies([{ name: "sl_user_flows_subject", value: "owner", url: APP_ORIGIN, sameSite: "Lax" }]), "owner test-context cookie setup");
+  page = await awaitWork(context.newPage(), "browser page creation");
+  page.setDefaultTimeout(8_000);
   await installBrowserGuards(context);
   const [me, workspaces, audienceResponse, angleResponse, objectiveResponse] = await Promise.all([
     api("GET", "/api/identity/me", { query: false }),
@@ -501,19 +541,19 @@ async function runJourney() {
     { path: "/api/planning/objective", promise: prearmPageGet("/api/planning/objective", { workspaceId: WORKSPACE_ID }) },
     { path: "/api/planning/angles", promise: prearmPageGet("/api/planning/angles", { audienceId: ANGLE_AUDIENCE_ID, workspaceId: WORKSPACE_ID }) },
   ];
-  await page.goto(`${APP_ORIGIN}/strategy/campaign/${campaignId}`, { waitUntil: "domcontentloaded", timeout: 12_000 });
+  await awaitWork(page.goto(`${APP_ORIGIN}/strategy/campaign/${campaignId}`, { waitUntil: "domcontentloaded", timeout: 12_000 }), "initial campaign page navigation");
   await waitForStep(2, "Where it runs");
   await waitForPageGets(initialReads, "initial campaign page read");
   pageEpoch = 1;
   setPhase("select-organic");
-  const accountRead = page.waitForResponse((response) => {
+  const accountRead = prearmResponse((response) => {
     const url = new URL(response.url());
     return url.origin === APP_ORIGIN && url.pathname === "/api/planning/accounts" && url.searchParams.get("kind") === "organic";
-  }, { timeout: 8_000 });
-  await page.getByRole("button", { name: "organic", exact: true }).click();
-  const accountResponse = await accountRead;
-  const accountEnvelope = await accountResponse.json();
-  const accountFinished = await accountResponse.finished();
+  });
+  await awaitWork(page.getByRole("button", { name: "organic", exact: true }).click(), "select organic pill");
+  const accountResponse = await requireResponse(accountRead, "organic accounts read");
+  const accountEnvelope = await awaitWork(accountResponse.json(), "organic accounts response body");
+  const accountFinished = await awaitWork(accountResponse.finished(), "organic accounts response finish");
   check(accountResponse.status() === 200 && accountFinished === null && Array.isArray(accountEnvelope?.data?.items) && accountEnvelope.data.items.length === 0, "EMPTY_ACCOUNTS", "Actual organic-account API response was not a successfully finished empty list.");
   record("actual organic account API returned an empty list", { httpStatus: accountResponse.status(), itemCount: accountEnvelope.data.items.length });
   await clickSaveContinue("save-organic", 3, "Accounts");
@@ -522,18 +562,18 @@ async function runJourney() {
   record("organic pill saved from the actual browser", { version: organicDto.version, channel: organicDto.channel, requestCount: updateCount });
 
   setPhase("open-accounts");
-  await page.getByText("Accounts load from Publishing. A missing account does not prevent saving this draft, but it prevents review.", { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
-  check(await page.getByRole("checkbox").count() === 0, "EMPTY_ACCOUNTS", "An account-selection checkbox appeared despite the empty Publishing response.");
+  await awaitWork(page.getByText("Accounts load from Publishing. A missing account does not prevent saving this draft, but it prevents review.", { exact: true }).waitFor({ state: "visible", timeout: 8_000 }), "empty-account explanation visibility");
+  check(await awaitWork(page.getByRole("checkbox").count(), "count account selection checkboxes") === 0, "EMPTY_ACCOUNTS", "An account-selection checkbox appeared despite the empty Publishing response.");
   await clickSaveContinue("save-accounts", 4, "Format and pace");
   const accountDto = await readCampaignDetail();
   check(accountDto.version === 4 && accountDto.currentStep === 4 && accountDto.accountRefs.length === 0, "STEP_THREE_SAVE", "Empty account selection was not persisted at version four.");
   record("actual empty-account step displayed and continued", { version: accountDto.version, accountRefs: accountDto.accountRefs, checkboxCount: 0, requestCount: updateCount });
 
   setPhase("choose-format");
-  await page.getByRole("button", { name: "mix", exact: true }).click();
-  await page.getByRole("button", { name: "daily", exact: true }).click();
-  await page.getByRole("switch", { name: "Spoken captions" }).click();
-  check(await page.getByRole("switch", { name: "Spoken captions" }).getAttribute("aria-checked") === "true", "FORMAT_SELECTION", "Spoken captions did not turn on.");
+  await awaitWork(page.getByRole("button", { name: "mix", exact: true }).click(), "select mix format");
+  await awaitWork(page.getByRole("button", { name: "daily", exact: true }).click(), "select daily pace");
+  await awaitWork(page.getByRole("switch", { name: "Spoken captions" }).click(), "enable spoken captions");
+  check(await awaitWork(page.getByRole("switch", { name: "Spoken captions" }).getAttribute("aria-checked"), "read spoken captions state") === "true", "FORMAT_SELECTION", "Spoken captions did not turn on.");
   await clickSaveContinue("save-format", 5, "Review");
   const formatDto = await readCampaignDetail();
   check(formatDto.version === 5 && formatDto.currentStep === 5 && formatDto.format === "mix" && formatDto.pace === "daily" && formatDto.spokenCaptions === true, "STEP_FOUR_SAVE", "Format, pace, or captions were not persisted at version five.");
@@ -542,9 +582,9 @@ async function runJourney() {
   setPhase("save-review");
   const saveDraftVersion = lastDto.version;
   const saveDraftResponse = prearmResponse((response) => isCampaignPatchResponse(response, saveDraftVersion, 5));
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await awaitWork(page.getByRole("button", { name: "Save draft", exact: true }).click(), "click Save draft");
   lastDto = await settleWriteResponse(await requireResponse(saveDraftResponse, "Save draft"), saveDraftVersion, 5, "Save draft");
-  await page.getByText("Draft saved.", { exact: true }).waitFor({ state: "visible", timeout: 8_000 });
+  await awaitWork(page.getByText("Draft saved.", { exact: true }).waitFor({ state: "visible", timeout: 8_000 }), "Draft saved confirmation");
   check(updateCount === 4 && writeCount === 6, "WRITE_BUDGET", "Expected exactly the four UI PATCHes plus one direct setup PATCH and one create POST.");
   const beforeReload = await readCampaignDetail();
   check(beforeReload.version === 6 && beforeReload.currentStep === 5, "SAVE_DRAFT", "Save draft did not persist version six at step five.");
@@ -556,12 +596,12 @@ async function runJourney() {
     { path: "/api/planning/objective", promise: prearmPageGet("/api/planning/objective", { workspaceId: WORKSPACE_ID }) },
     { path: "/api/planning/angles", promise: prearmPageGet("/api/planning/angles", { audienceId: ANGLE_AUDIENCE_ID, workspaceId: WORKSPACE_ID }) },
   ];
-  await page.reload({ waitUntil: "domcontentloaded", timeout: 12_000 });
+  await awaitWork(page.reload({ waitUntil: "domcontentloaded", timeout: 12_000 }), "final campaign page reload");
   await waitForPageGets(reloadReads, "reload campaign page read");
   await waitForStep(5, "Review");
   const afterReload = await readCampaignDetail();
   check(afterReload.version === 6 && afterReload.currentStep === 5 && afterReload.state === "draft" && afterReload.audienceId === ANGLE_AUDIENCE_ID && afterReload.objectiveText === objectiveText && afterReload.objectiveVersion === objectiveResponse.data.version && canonicalIdsEqual(afterReload.angleIds, angleIds) && Array.isArray(afterReload.accountRefs) && afterReload.accountRefs.length === 0 && afterReload.channel === "organic" && afterReload.format === "mix" && afterReload.pace === "daily" && afterReload.spokenCaptions === true, "RELOAD_READBACK", "Reloaded draft fields or ordered joins differ from the expected step-five version-six state.");
-  check(await page.getByRole("button", { name: "Submit brief for review", exact: true }).isVisible(), "REVIEW_STATE", "Review screen did not remain an unsubmitted draft.");
+  check(await awaitWork(page.getByRole("button", { name: "Submit brief for review", exact: true }).isVisible(), "verify unsubmitted review button") === true, "REVIEW_STATE", "Review screen did not remain an unsubmitted draft.");
   await drainResponseObservers();
   const bootstrapResponses = diagnostics.apiResponses.filter((response) => response.method === "POST" && response.path === "/api/identity/bootstrap");
   check(bootstrapCount <= 2 && bootstrapResponses.length === bootstrapCount && bootstrapResponses.every((response) => response.status === 200 && response.responseFinished === true), "BOOTSTRAP_BUDGET", "Browser bootstrap count or response fell outside the bounded empty-object initialization allowance.");
@@ -582,7 +622,7 @@ async function runJourney() {
   return { database: { oid: dbIdentity.oid, name: dbIdentity.name, owner: dbIdentity.owner, postmaster: dbIdentity.postmaster }, campaignId, createRequestId: created.requestId, setupRequestId: setup.requestId, angleIds, objectiveVersion: objectiveResponse.data.version, finalCampaign: afterReload, patchKeys, bootstrapPostCount: bootstrapCount, familyDelta, finalFamilyCounts: Object.fromEntries(Object.entries(finalFamilies).map(([name, rows]) => [name, rows.length])), status: "pass" };
 }
 async function closeResources() {
-  cleanupDeadline ??= performance.now() + CLEANUP_BUDGET_MS;
+  cleanupDeadline = Math.min(cleanupDeadline ?? Number.POSITIVE_INFINITY, performance.now() + CLEANUP_BUDGET_MS);
   const resourceDeadline = cleanupDeadline - 1_500;
   const result = {};
   for (const [name, resource, close] of [["page", page, (x) => x.close()], ["context", context, (x) => x.close()], ["browser", browser, (x) => x.close()]]) {
@@ -594,6 +634,7 @@ async function closeResources() {
       result[name] = await Promise.race([Promise.resolve().then(() => close(resource)).then(() => ({ acknowledged: true }), () => ({ acknowledged: false })), new Promise((resolve) => { timer = setTimeout(() => resolve({ acknowledged: false }), remaining); })]);
     } catch { result[name] = { acknowledged: false }; }
     finally { if (timer) clearTimeout(timer); }
+    if (performance.now() > resourceDeadline) result[name] = { acknowledged: false };
     if (!result[name].acknowledged) holdLatched = true;
   }
   if (sql) {
@@ -606,16 +647,41 @@ async function closeResources() {
   return result;
 }
 function writePrivateResult(result) {
-  if (!grant?.outputDir) return null;
-  cleanupOpen();
-  const directory = privateDirectory(grant.outputDir);
-  const file = path.join(directory, `partial-wizard-journey-${runId}.json`);
-  const fd = fs.openSync(file, "wx", 0o600);
-  try { fs.writeFileSync(fd, `${JSON.stringify(result, null, 2)}\n`, "utf8"); fs.fsyncSync(fd); }
-  finally { fs.closeSync(fd); }
-  privateFile(file, 0o600);
-  cleanupOpen();
-  return file;
+  if (!grant?.outputDir) return { path: null, status: "hold", failure: { code: "REPORT_AUTHORITY", message: "No valid private output directory was granted." } };
+  let file;
+  let owned = false;
+  const holdReport = (failure) => ({ ...result, status: "hold", failure: { code: "REPORT_UNCERTAIN", message: sanitize(failure?.message ?? "Private report did not settle within its deadline.") } });
+  const write = (target, value, flag) => {
+    const fd = fs.openSync(target, flag, 0o600);
+    if (target === file && flag === "wx") owned = true;
+    try { fs.writeFileSync(fd, `${JSON.stringify(value, null, 2)}\n`, "utf8"); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
+  };
+  try {
+    cleanupOpen();
+    const directory = privateDirectory(grant.outputDir);
+    file = path.join(directory, `partial-wizard-journey-${runId}.json`);
+    write(file, result, "wx");
+    privateFile(file, 0o600);
+    if (performance.now() >= cleanupDeadline) {
+      holdLatched = true;
+      const held = holdReport(new Error("Report write crossed the shared cleanup deadline."));
+      write(file, held, "w");
+      privateFile(file, 0o600);
+      return { path: file, status: "hold", failure: held.failure };
+    }
+    return { path: file, status: result.status };
+  } catch (error) {
+    holdLatched = true;
+    const held = holdReport(error);
+    if (owned) {
+      try { write(file, held, "w"); privateFile(file, 0o600); return { path: file, status: "hold", failure: held.failure }; }
+      catch {
+        try { fs.unlinkSync(file); } catch { /* Remove only this run's uncertain report target. */ }
+      }
+    }
+    return { path: null, status: "hold", failure: held.failure };
+  }
 }
 async function main() {
   let result;
@@ -626,8 +692,9 @@ async function main() {
   try {
     const expiry = readGrant();
     const expiryRemaining = Math.max(0, expiry - Date.now());
-    workDeadline = Math.min(workDeadline, performance.now() + expiryRemaining);
-    cleanupDeadline = workDeadline + CLEANUP_BUDGET_MS;
+    const expiryDeadline = performance.now() + expiryRemaining;
+    workDeadline = Math.min(workDeadline, expiryDeadline - CLEANUP_BUDGET_MS);
+    cleanupDeadline = Math.min(workDeadline + CLEANUP_BUDGET_MS, expiryDeadline);
     ensureWork();
     result = await runJourney();
   } catch (error) {
@@ -635,7 +702,7 @@ async function main() {
     if (error?.code === "REQUEST_UNCERTAIN" || error?.code === "WORK_DEADLINE" || error?.code === "HOLD") holdLatched = true;
   }
   const cleanup = await closeResources();
-  const status = holdLatched || Object.values(cleanup).some((item) => !item.acknowledged) ? "hold" : failure ? "failed" : "pass";
+  let status = holdLatched || Object.values(cleanup).some((item) => !item.acknowledged) ? "hold" : failure ? "failed" : "pass";
   const report = {
     schema: "slowlane-partial-wizard-result/v1", runId, grantSha256: grantDigest ?? null,
     fixtureCommit: grant?.fixtureCommit ?? null, fixtureSha256: grant?.fixtureSha256 ?? null,
@@ -644,14 +711,9 @@ async function main() {
     startedAt: new Date(startedAt).toISOString(), finishedAt: new Date().toISOString(), elapsedMs: Date.now() - startedAt,
     ...(result ?? {}), cases, diagnostics, cleanup, failure, status,
   };
-  try {
-    const reportPath = writePrivateResult(report);
-    process.stdout.write(`${JSON.stringify({ report: reportPath, status, cases: cases.length, elapsedMs: report.elapsedMs })}\n`);
-  } catch (error) {
-    process.stderr.write(`Could not write private partial-wizard evidence: ${sanitize(error?.message)}\n`);
-    process.exitCode = 1;
-    return;
-  }
+  const written = writePrivateResult(report);
+  if (written.status === "hold") status = "hold";
+  process.stdout.write(`${JSON.stringify({ report: written.path, status, cases: cases.length, elapsedMs: report.elapsedMs, failure: written.failure ?? failure })}\n`);
   if (status !== "pass") process.exitCode = 1;
 }
 
