@@ -80,9 +80,12 @@ describe("MVP settings deferrals", () => {
     const keys = settingsGroups.flatMap((group) =>
       group.items.map((item) => item[2]),
     );
-    expect(keys).not.toEqual(
-      expect.arrayContaining(["members", "activity", "billing", "api"]),
-    );
+    expect(keys).toContain("account");
+    expect(keys).toContain("workspaces");
+    expect(keys).not.toContain("members");
+    expect(keys).not.toContain("activity");
+    expect(keys).not.toContain("billing");
+    expect(keys).not.toContain("api");
   });
 
   it.each(["members", "activity", "billing", "api"])(
