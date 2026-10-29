@@ -1,8 +1,8 @@
 {
   "schema": "slowlane-mvp-journey-manifest/v1",
-  "recordedAtUTC": "2026-10-29T13:46:26.855276+00:00",
+  "recordedAtUTC": "2026-10-29T17:12:59.075623+00:00",
   "baseline": "7016c7f77472c9b830c508999ad3f687921386ea",
-  "currentReviewedSource": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+  "currentReviewedSource": "6e24c273b04a6d6aadc06caf86c4c0c7affdda54",
   "objective": "Every included MVP journey works end to end; a published checkpoint does not complete the goal.",
   "expiredDeadlinesApply": false,
   "scopeAuthority": {
@@ -44,11 +44,15 @@
       "scope": "Pure contracts/arithmetic only; no grant/default runtime/native acceptance."
     },
     "creativeC2": {
-      "source": "a99ae946347df14664c3c491b8a08cd8ad9c28fc",
+      "source": "eff11bdce0ca124b3b015a0dce4662a273b70034",
       "productionOnlyReview": "PASS",
-      "nativeFixtureReview": "NEEDS_WORK",
-      "nativeAcceptance": "OPEN",
-      "qualification": "Historical native-fixture status in the original record is not a current authority grant; use Root separate exact-source GO/review record. No native acceptance inferred here."
+      "nativeFixtureReview": "PASS",
+      "nativeAcceptance": "BOUNDED_M2A_PASS",
+      "nativePassed": 13,
+      "independentEvidenceReview": "PASS",
+      "wholeCreativeAcceptance": "OPEN",
+      "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-creative-m2a-bounded-acceptance-20261029.json",
+      "qualification": "Exact lock/effect-authority repair accepted; all six run histories retained. Default runner, quota, real storage/providers/browser and M2b remain open."
     },
     "schemaIssuer": {
       "source": "61c57b9c4c32d493055ed1edaa00509d623ca011",
@@ -73,14 +77,65 @@
       "preservesHistoricalMetadataLane": true
     },
     "pilotB1Implementation": {
-      "status": "ACTIVE",
+      "status": "SOURCE_BLOCKED",
       "acceptance": "OPEN",
-      "qualification": "Writer activity is not source/native/runtime acceptance."
+      "qualification": "Independent review found cursor, manifest hashing, SQL guard, immutable result and parity blockers. Corrections remain on isolated author branch; no SQL/native/default activation authority.",
+      "source": "1dfb89af63c6ff678af4ad999666d8a9aee7471f",
+      "latestUnreviewedCorrection": "0b639242181829a440ce7ba927e08dd8d26ce4a2"
     },
     "supportImplementation": {
-      "status": "PLANNED",
-      "acceptance": "OPEN",
-      "qualification": "Retained support behavior and accurate device-draft/contact copy require separate source/browser evidence."
+      "source": "7833055d81d187fa6262f43436a190cdfb1b54ea",
+      "integratedAt": "d48f22853dc478d0e90a7b582e29463c883316a9",
+      "sourceReview": "PASS",
+      "focusedTestsPassed": 58,
+      "focusedFiles": 5,
+      "typegen": "PASS",
+      "typecheck": "PASS",
+      "build": "PASS",
+      "realBrowserAcceptance": "OPEN",
+      "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-support-source-checkpoint-20261029.json"
+    },
+    "pilotTestSupport": {
+      "source": "2b210ad125f079e40b13c84d5885cce419e29638",
+      "status": "SOURCE_HOLD",
+      "qualification": "Source HOLD: terminal/index recursion, loader closure and actual worker provenance still require a reviewed contract correction; deterministic corrections are separate WIP. No target/native authority.",
+      "latestReviewedSource": "76f970975fcef9f08d4b0c6aeb2a726081e8f2d1"
+    },
+    "pilotCollectors": {
+      "countSource": "6673487",
+      "storageConnectionsSource": "d561149",
+      "sourceReview": "PENDING_CORRECTED_SOURCE_REVIEW",
+      "qualification": "Corrected drafts delegate backing/cursors/seals to B1; actual receipt locator and shared-fence/native proofs remain separately gated. No default registry activation."
+    },
+    "nativeGuard": {
+      "source": "96f1a950e24ef11e7460c51c805b4128373e3e6d",
+      "sourceReview": "PENDING_CORRECTED_SOURCE_REVIEW",
+      "qualification": "Dispatch, case lifetime, cancellation, terminal capture/disposition and actual driver lifecycle corrections pending. No native authority."
+    },
+    "advertisingCredentialFacade": {
+      "source": "08763b3f5ae8e819c257f0e457f1e8a5bf3e9b1e",
+      "productionSourceReview": "PASS",
+      "portablePassed": 9,
+      "portableFiles": 2,
+      "nativeAcceptance": "OPEN",
+      "integration": "6e24c273b04a6d6aadc06caf86c4c0c7affdda54",
+      "qualification": "Portable checks including PGlite; secrets tests also use crypto/mock DB assertions. Four native TODOs are not evidence; real Meta account/OAuth acceptance remains open.",
+      "reviewedImportFix": "82d44f82b03dd4ebbad0e2c44cd93f02617ac736",
+      "typegen": "PASS",
+      "typecheck": "PASS",
+      "build": "PASS",
+      "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-advertising-facade-checkpoint-20261029.json"
+    },
+    "advertisingMetaServer": {
+      "source": "8d290cb2a478b010d6d73727c8054b0b779ecd8b",
+      "sourceReview": "BLOCKED",
+      "qualification": "Independent review found disconnect race, post-wait expiry, credential usability, readiness/no-key cleanup, finite reconnect/deadline and cursor issues; correction on isolated branch. No native/provider/browser acceptance."
+    },
+    "advertisingMetaUI": {
+      "plan": "23fbbc844baf4d63e1f533abe88055144016a4c9",
+      "planReview": "PASS",
+      "implementation": "HOLD_FOR_REVIEWED_A1_API",
+      "realAcceptance": "OPEN"
     }
   },
   "regressionEvidence": {
@@ -133,6 +188,29 @@
       "typecheck": "PASS",
       "build": "PASS",
       "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-shell-source-checkpoint-20261029.json"
+    },
+    "actorStablePinnedNodePortable": {
+      "source": "6e24c273b04a6d6aadc06caf86c4c0c7affdda54",
+      "status": "PORTABLE_PASS_NATIVE_OPEN",
+      "passed": 12,
+      "nativeSkipped": 6,
+      "processSeconds": 15.323,
+      "pinVerificationCaseSeconds": 12.999307288,
+      "unchangedFixtureLimitSeconds": 22,
+      "node": "v24.22.1",
+      "logSHA256": "1dd5aab23ef1b13445200068297206087b1bdd4bb7da09b90ac0372f132b7f11",
+      "qualification": "Isolated stable-source portable rerun after build, no native authority/DB/provider env. Does not upgrade historical failure or establish full-suite/real auth acceptance."
+    },
+    "completePartitionedDiscovery": {
+      "source": "6e24c273b04a6d6aadc06caf86c4c0c7affdda54",
+      "status": "COMPLETE_WITH_ONE_RETAINED_TIMEOUT",
+      "files": 204,
+      "passed": 1080,
+      "failed": 1,
+      "skipped": 201,
+      "todo": 4,
+      "isolatedUnchangedFailureCase": "PASS; does not upgrade original partition",
+      "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-partitioned-regression-20261029.json"
     }
   },
   "externalBlockers": [
@@ -144,7 +222,9 @@
     "oldMastersAndOriginalWritersPaused": true,
     "originalChatsBranchesTagsWorktreesAndDatabasesRetained": true,
     "metadataDraftSeparateUnaccepted": true,
-    "productionDatabaseConfigurationUsedForTests": false
+    "productionDatabaseConfigurationUsedForTests": false,
+    "latestRemoteOriginalRefsVerified": 30,
+    "pendingIdentityAccessOnlySuccessor": "Still unresolved; absent from visible50thread listing and direct read returned connection closed. No replacement successor created."
   },
   "journeys": [
     {
@@ -1977,5 +2057,6 @@
     "Persona training is included (Creative-C11).",
     "Matching signed source nonce/operation/body hash/idempotency replay must not duplicate effects; changed-content nonce reuse conflicts, expired signature denies.",
     "Two generic image/video transports do not implement every Creative format pipeline or non-generation Custom flow."
-  ]
+  ],
+  "currentReviewedSourceQualification": "Latest independently reviewed integrated implementation snapshot. Individual test, type and build results retain their own exact source pins; this field alone is not execution or whole-MVP acceptance."
 }

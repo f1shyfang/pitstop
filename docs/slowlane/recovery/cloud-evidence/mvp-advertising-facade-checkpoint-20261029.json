@@ -1,0 +1,128 @@
+{
+  "schema": "slowlane-advertising-facade-checkpoint/v1",
+  "status": "SOURCE_PORTABLE_TYPE_BUILD_PASS_NATIVE_OPEN",
+  "authorSource": "08763b3f5ae8e819c257f0e457f1e8a5bf3e9b1e",
+  "reviewedImportFix": "82d44f82b03dd4ebbad0e2c44cd93f02617ac736",
+  "integratedSource": "6e24c273b04a6d6aadc06caf86c4c0c7affdda54",
+  "sourceReview": "Independent GPT-6.1 Sol medium PASS, including actual error-class import fix.",
+  "portable": {
+    "sourceHead": "08763b3f5ae8e819c257f0e457f1e8a5bf3e9b1e",
+    "sourceHeadAfter": "08763b3f5ae8e819c257f0e457f1e8a5bf3e9b1e",
+    "exitCode": 0,
+    "timedOut": false,
+    "elapsedMs": 18642,
+    "logSha256": "7f275235ea6b1ce431a0097d7b7025a262f349d84bd3415fc2fcf563fd4831ec",
+    "statusBefore": "",
+    "statusAfter": "",
+    "sourceHashesUnchanged": true,
+    "environmentNames": [
+      "CI",
+      "HOME",
+      "LANG",
+      "LC_ALL",
+      "NEXT_TELEMETRY_DISABLED",
+      "PATH",
+      "USER"
+    ],
+    "argv": [
+      "/workspace/slowlane-toolchain/node_modules/.bin/node",
+      "/workspace/slowlane-cloud-master/node_modules/.pnpm/vitest@4.1.12_@types+node@24.19.2_jsdom@30.1.3_vite@8.3.5_@types+node@24.19.2_esbuild@0_d48f612639130861881787fe119e5d91/node_modules/vitest/vitest.mjs",
+      "run",
+      "--no-file-parallelism",
+      "--maxWorkers=1",
+      "--testTimeout=15000",
+      "--reporter=default",
+      "--reporter=json",
+      "--outputFile=/workspace/slowlane-private-mvp-20261029/root1/advertising-facade-checks-087/vitest-results.json",
+      "src/modules/publishing/infrastructure/advertising-credential-reference.test.ts",
+      "src/modules/publishing/infrastructure/secrets.test.ts"
+    ],
+    "vitestResultsSha256": "39950c0bfe91ae34fc54202b504749f0057d30741ad3bc7f3a959bb8c449f6c4",
+    "summary": {
+      "numTotalTestSuites": 4,
+      "numPassedTestSuites": 4,
+      "numFailedTestSuites": 0,
+      "numTotalTests": 9,
+      "numPassedTests": 9,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0,
+      "success": true
+    }
+  },
+  "integratedChecks": [
+    {
+      "label": "typegen",
+      "sourceHead": "6e24c273b04a6d6aadc06caf86c4c0c7affdda54",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "typegen"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 867,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-integrated-typebuild-fixed/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "6e24c273b04a6d6aadc06caf86c4c0c7affdda54",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/typescript/bin/tsc",
+        "--noEmit"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 5672,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-integrated-typebuild-fixed/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "build",
+      "sourceHead": "6e24c273b04a6d6aadc06caf86c4c0c7affdda54",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "build"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 11706,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-integrated-typebuild-fixed/build.log",
+      "sha256": "10d62d8b41fbd5a248fe5665215a28d50a303b8a8c3c5e06f2c8fd8fe6b6be2d"
+    }
+  ],
+  "priorFailedChecks": [
+    {
+      "label": "typegen",
+      "sourceHead": "530796e26c566daf0fcbb45dd92173923ab332d9",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "typegen"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 766,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-integrated-typebuild-530/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "530796e26c566daf0fcbb45dd92173923ab332d9",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/typescript/bin/tsc",
+        "--noEmit"
+      ],
+      "exitCode": 2,
+      "elapsedMs": 11266,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-integrated-typebuild-530/typecheck.log",
+      "sha256": "d6993b0205be044614332c6a6abe0588a66b6977cb3d5ff458df0e679a21be18"
+    }
+  ],
+  "qualification": [
+    "Portable9 across2files includes actual PGlite facade and crypto/mock assertions; no actual native/Clerk/Meta acceptance.",
+    "Four native TODOs remain unverified, excluded from portable run.",
+    "Type/build use whitelist environment with compile-only owned local test URL; no inherited hosted database or provider credentials.",
+    "Prior530 TS1362 failure retained; exact source import fix independently reviewed before successful6e rerun."
+  ]
+}

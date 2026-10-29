@@ -1,0 +1,274 @@
+{
+  "schema": "slowlane-creative-m2a-bounded-acceptance/v1",
+  "recordedAtUTC": "2026-10-29T16:20:50.224101+00:00",
+  "status": "BOUNDED_LOCK_EFFECT_AUTHORITY_REPAIR_PASS",
+  "wholeCreativeAccepted": false,
+  "wholeMVPComplete": false,
+  "authorSource": "eff11bdce0ca124b3b015a0dce4662a273b70034",
+  "authorTree": "0b2fad418161b75fd56f88b0c18388870b56619d",
+  "fixtureSHA256": "9714097ea1c41f57ed14262cb2373407fb2499990f3b4f4c22473fef91c9ec8a",
+  "sourceRemotelyVerified": true,
+  "integratedTypecheckSource": "82a03da21ea3acc994910cf29695be4b769ae8d2",
+  "productionBuildSource": "d48f22853dc478d0e90a7b582e29463c883316a9",
+  "buildLogSHA256": "3ca876fd311bbdf2bb25669d0994dfcd7e23f301e94b9b9aa918b6440f414728",
+  "buildQualification": "Production source unchanged between passing build d48 and integrated82; only reviewed native fixture changed. Isolated711 external-link build failure and integrated13cffae554655c04c00fdb341a4ef4f37bdc05f3 nullable-type failure remain preserved separately.",
+  "tests": {
+    "nativePassed": 13,
+    "nativeFailed": 0,
+    "portableGuardsSkippedInNativeMode": 4,
+    "finalPortableGuardsAuthorPassed": 4,
+    "earlierRootFocusedPassed": 20,
+    "earlierRootFocusedComposition": "17 unchanged production portable cases and3 predecessor guard controls at711. Final4 guard controls are separate evidence.",
+    "integratedShellTestsPassed": 58
+  },
+  "independentReview": {
+    "agent": "/root/mvp_media_review",
+    "model": "GPT-6.1 Sol medium",
+    "verdict": "Evidence PASS; recommend close bounded M2a lock/effect-authority repair gate",
+    "rootDisposition": "Accepted within exact scope and coverage limits only."
+  },
+  "executedProof": [
+    "Expired claims deny after observed Workspace and unchanged-media lock waits; live competing claims succeed.",
+    "Effect and delete-receipt waits recheck live authority and capability.",
+    "Staged callback/audit mutations roll back on expiry, exact audit fault and successful delayed audit; live controls persist.",
+    "Real Identity member removal denies completion while permitted revoked-creator cleanup remains allowed.",
+    "Successful cleanup verifies and removes only exact fixture controls; original operations and all client closes acknowledge."
+  ],
+  "coverageLimits": [
+    "13-case receipt does not newly establish native disjoint-workspace progress, the complete safe-fence/backlog/uncertainty preservation matrix or all effect Workspace-wait variants. Portable/source/historical evidence remains separately scoped.",
+    "Successful r6 did not exercise failure-path cancellation.",
+    "Membership observer accepts registered direct-root or exact known two-edge chain; receipt does not identify which branch ran.",
+    "Fixture uses real supplied PostgreSQL/Drizzle AppDb and production SQL methods; it does not establish full configured default runner composition, real Clerk, providers, S3 finality or quota settlement/projection."
+  ],
+  "remaining": [
+    "M2b phase-admission budget",
+    "Shared hard cancellation contracts",
+    "Pilot quota binding and committed-quota projection",
+    "Real storage/provider acceptance and configured default runner",
+    "Real browser journeys"
+  ],
+  "history": [
+    {
+      "run": "initial",
+      "source": "d877b88000411170241992423e2fe78940904a55",
+      "targetOID": "516104",
+      "exitCode": 1,
+      "elapsedSeconds": 13.301,
+      "logSHA256": "f8b1e512d89df39bedcf903caf9c649e91c554e14b8440c0a239a4418cdb4c41",
+      "resultJSONSHA256": "588d6d3d34ec80424c06bc3065209c28550faa3cd267173596e65bebfee3dc46",
+      "retainedPostState": {
+        "database": "slowlane_test_mvp_creative_c2_20261029",
+        "oid": "516104",
+        "owner": "slowlane_test",
+        "role": "slowlane_test",
+        "sessionUser": "slowlane_test",
+        "serverAddress": "172.17.0.2/32",
+        "serverPort": 5432,
+        "serverVersionNum": 180006,
+        "postmasterStart": "2026-10-29 13:11:29.623371+00",
+        "publicRelations": 26,
+        "publicRoutines": 0,
+        "publicTriggers": 0,
+        "otherSessions": 0,
+        "extensions": [
+          "plpgsql"
+        ]
+      },
+      "qualification": "Original failed run retained; no reset/reuse or result upgrade.",
+      "runnerReportedCounts": {
+        "passed": 0,
+        "failed": 13,
+        "skipped": 3,
+        "pending": 0
+      },
+      "observedCaseFailures": 1,
+      "laterHoldRefusals": 12
+    },
+    {
+      "run": "r2",
+      "source": "711715a9f9b0219538ef57e9e1554eae20e366b2",
+      "targetOID": "525170",
+      "exitCode": 1,
+      "elapsedSeconds": 5.569,
+      "logSHA256": "60070b22b08b9aedcc8fe354594bf514e27bc21a39e75d4bcf41cb1ac0fcebbc",
+      "resultJSONSHA256": "d80d2c740834e1b5303898091cecfd270187250e4312c5e67ebff42de7476ce3",
+      "retainedPostState": {
+        "database": "slowlane_test_mvp_creative_c2_r2_20261029",
+        "oid": "525170",
+        "owner": "slowlane_test",
+        "role": "slowlane_test",
+        "sessionUser": "slowlane_test",
+        "serverAddress": "172.17.0.2/32",
+        "serverPort": 5432,
+        "serverVersionNum": 180006,
+        "postmasterStart": "2026-10-29 13:11:29.623371+00",
+        "publicRelations": 26,
+        "publicRoutines": 0,
+        "publicTriggers": 0,
+        "otherSessions": 0,
+        "extensions": [
+          "plpgsql"
+        ]
+      },
+      "qualification": "Original failed run retained; no reset/reuse or result upgrade.",
+      "runnerReportedCounts": {
+        "passed": 0,
+        "failed": 13,
+        "skipped": 3,
+        "pending": 0
+      },
+      "observedCaseFailures": 1,
+      "laterHoldRefusals": 12
+    },
+    {
+      "run": "r3",
+      "source": "8edaea0fbddd1fb57e38c0f45e86e8f7228372bd",
+      "targetOID": "526052",
+      "exitCode": 1,
+      "elapsedSeconds": 21.547,
+      "logSHA256": "23563f01c6de61a04c1b9729886d061f8ff1e5bfd48be3010e6f449ba72fd5e6",
+      "resultJSONSHA256": "76fb9a7293483fb3979cc9538d94978cf6132690501831eba0daf7d678d164a1",
+      "retainedPostState": {
+        "database": "slowlane_test_mvp_creative_c2_r3_20261029",
+        "oid": "526052",
+        "owner": "slowlane_test",
+        "role": "slowlane_test",
+        "sessionUser": "slowlane_test",
+        "serverAddress": "172.17.0.2/32",
+        "serverPort": 5432,
+        "serverVersionNum": 180006,
+        "postmasterStart": "2026-10-29 13:11:29.623371+00",
+        "publicRelations": 26,
+        "publicRoutines": 1,
+        "publicTriggers": 1,
+        "otherSessions": 0,
+        "extensions": [
+          "plpgsql"
+        ]
+      },
+      "qualification": "Original failed run retained; no reset/reuse or result upgrade.",
+      "runnerReportedCounts": {
+        "passed": 9,
+        "failed": 4,
+        "skipped": 3,
+        "pending": 0
+      },
+      "observedCaseFailures": 1,
+      "laterHoldRefusals": 3
+    },
+    {
+      "run": "r4",
+      "source": "a6fbf9dfe7e4916da7752deaaa80e6bb5646ee25",
+      "targetOID": "526936",
+      "exitCode": 1,
+      "elapsedSeconds": 22.595,
+      "logSHA256": "4f71460c24f09bc043f511a5537b08d6016d36489305a4ca250e3b98500c63ec",
+      "resultJSONSHA256": "523be43af6aedcd60841c49498333431589c3b09fe2caf2c27475dcf36063061",
+      "retainedPostState": {
+        "database": "slowlane_test_mvp_creative_c2_r4_20261029",
+        "oid": "526936",
+        "owner": "slowlane_test",
+        "role": "slowlane_test",
+        "sessionUser": "slowlane_test",
+        "serverAddress": "172.17.0.2/32",
+        "serverPort": 5432,
+        "serverVersionNum": 180006,
+        "postmasterStart": "2026-10-29 13:11:29.623371+00",
+        "publicRelations": 26,
+        "publicRoutines": 1,
+        "publicTriggers": 1,
+        "otherSessions": 0,
+        "extensions": [
+          "plpgsql"
+        ]
+      },
+      "qualification": "Original failed run retained; no reset/reuse or result upgrade.",
+      "runnerReportedCounts": {
+        "passed": 12,
+        "failed": 1,
+        "skipped": 4,
+        "pending": 0
+      },
+      "observedCaseFailures": 1,
+      "laterHoldRefusals": 0
+    },
+    {
+      "run": "r5",
+      "source": "93b0d5bf919db05b8bdd386bcab4424ebc3903ba",
+      "targetOID": "527820",
+      "exitCode": 1,
+      "elapsedSeconds": 28.906,
+      "logSHA256": "f8a0f163a8748287b0620088fd17e0965b69c860cf8ec988b8b3ab28a12b60a2",
+      "resultJSONSHA256": "d761d64c4d2dd78bf2b8b253336c88961d568c8c73a0c4b9b9eee670e45a5547",
+      "retainedPostState": {
+        "database": "slowlane_test_mvp_creative_c2_r5_20261029",
+        "oid": "527820",
+        "owner": "slowlane_test",
+        "role": "slowlane_test",
+        "sessionUser": "slowlane_test",
+        "serverAddress": "172.17.0.2/32",
+        "serverPort": 5432,
+        "serverVersionNum": 180006,
+        "postmasterStart": "2026-10-29 13:11:29.623371+00",
+        "publicRelations": 26,
+        "publicRoutines": 1,
+        "publicTriggers": 1,
+        "otherSessions": 0,
+        "extensions": [
+          "plpgsql"
+        ]
+      },
+      "qualification": "Original failed run retained; no reset/reuse or result upgrade.",
+      "runnerReportedCounts": {
+        "passed": 12,
+        "failed": 1,
+        "skipped": 4,
+        "pending": 0
+      },
+      "observedCaseFailures": 1,
+      "laterHoldRefusals": 0
+    },
+    {
+      "run": "r6",
+      "source": "eff11bdce0ca124b3b015a0dce4662a273b70034",
+      "targetOID": "528704",
+      "exitCode": 0,
+      "elapsedSeconds": 26.738,
+      "logSHA256": "06757f792093c85ca9e39cbc776f219369e4eed626a96caf67e3072a112888c7",
+      "resultJSONSHA256": "fd25717b21069d163859e1f6f5778060ad3662733d519606c89250a639ea531f",
+      "retainedPostState": {
+        "database": "slowlane_test_mvp_creative_c2_r6_20261029",
+        "oid": "528704",
+        "owner": "slowlane_test",
+        "role": "slowlane_test",
+        "sessionUser": "slowlane_test",
+        "serverAddress": "172.17.0.2/32",
+        "serverPort": 5432,
+        "serverVersionNum": 180006,
+        "postmasterStart": "2026-10-29 13:11:29.623371+00",
+        "publicRelations": 26,
+        "publicRoutines": 0,
+        "publicTriggers": 0,
+        "otherSessions": 0,
+        "extensions": [
+          "plpgsql"
+        ]
+      },
+      "qualification": "13 native cases pass; skipped cases are four separately exercised portable guards.",
+      "runnerReportedCounts": {
+        "passed": 13,
+        "failed": 0,
+        "skipped": 4,
+        "pending": 0
+      },
+      "observedCaseFailures": 0,
+      "laterHoldRefusals": 0
+    }
+  ],
+  "preservation": {
+    "allSixTargetsRetained": true,
+    "originalChatsBranchesTagsWorktreesRetained": true,
+    "productionDatabaseConfigUsed": false,
+    "historicalMetadataAdoptionClaim": false
+  }
+}
