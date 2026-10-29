@@ -253,8 +253,8 @@ describe("Custom source draft flow", () => {
   });
 
   it.each([
-    ["image", "image-a", 3, "image/jpeg"],
-    ["video", "video-a", 2, "video/mp4"],
+    ["image", "image-a", 3],
+    ["video", "video-a", 2],
   ] as const)(
     "saves a ready %s source as an ungenerated draft with exact ID/version and optional notes",
     async (kind, mediaId, version) => {
@@ -376,6 +376,35 @@ describe("Custom source draft flow", () => {
           }) as HTMLButtonElement
         ).disabled,
       ).toBe(false);
+    },
+  );
+
+  it.each(["source", "notes"] as const)(
+    "clears a failed-save error immediately when %s input changes",
+    async (inputChange) => {
+      arrange();
+      await select("image", 3);
+      create = async () => {
+        throw new Error("Temporary source save failure");
+      };
+      fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+      expect((await screen.findByRole("alert")).textContent).toContain(
+        "Temporary source save failure",
+      );
+
+      if (inputChange === "source") {
+        fireEvent.click(
+          await screen.findByRole("radio", {
+            name: "Select image source version 5",
+          }),
+        );
+      } else {
+        fireEvent.change(screen.getByLabelText("Optional notes"), {
+          target: { value: "A new note belongs to a new draft input." },
+        });
+      }
+
+      expect(screen.queryByRole("alert")).toBeNull();
     },
   );
 
