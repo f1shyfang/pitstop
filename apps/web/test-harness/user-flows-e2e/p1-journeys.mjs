@@ -903,10 +903,12 @@ async function planningCampaignAnglesFirstStep(browser, workspaceId, report) {
         const angleId = asId(angleEnvelope?.data?.id, `manual angle ${index + 1}`);
         assert.match(angleId, UUID_RE, `Manual angle ${index + 1} did not return a UUID.`);
         angleIds.push(angleId);
-        const exactAngleName = page.locator("label.checkbox-row strong").getByText(angleName, { exact: true });
+        const exactAngleName = page.locator("strong").getByText(angleName, { exact: true });
         await exactAngleName.waitFor({ state: "visible" });
+        assert.equal(await exactAngleName.count(), 1, `Manual angle ${index + 1} label must be unique and exact.`);
         const angleRow = page.locator("label.checkbox-row").filter({ has: exactAngleName });
         await angleRow.waitFor({ state: "visible" });
+        assert.equal(await angleRow.count(), 1, `Manual angle ${index + 1} must belong to exactly one checkbox row.`);
         assert.equal(await angleRow.locator('input[type="checkbox"]').isChecked(), true,
           `New manual angle ${index + 1} was not automatically selected in the UI.`);
       }
