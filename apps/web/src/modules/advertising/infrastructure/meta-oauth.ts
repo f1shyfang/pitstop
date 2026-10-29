@@ -1,10 +1,10 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 
 const META_GRAPH_ROOT = "https://graph.facebook.com";
 const META_LOGIN_ROOT = "https://www.facebook.com";
 const META_API_VERSION = "v26.0";
 const STATE_TTL_MS = 10 * 60 * 1000;
-const HTTP_TIMEOUT_MS = 20_000;
+const HTTP_TIMEOUT_MS = 10_000;
 const MAX_ACCOUNTS = 100;
 const SCOPES = ["ads_read", "ads_management"] as const;
 
@@ -25,6 +25,12 @@ export type MetaOAuthConfig = {
   sessionBindingSecret?: string;
 };
 
+export type MetaOAuthStartMode =
+  | { mode: "connect" }
+  | { mode: "reconnect"; connectionId: string; expectedRevision: number };
+
+export type MetaOAuthService = ReturnType<typeof createMetaOAuthService>;
+
 export type OAuthStateRecord = {
   workspaceId: string;
   actorId: string;
@@ -35,6 +41,7 @@ export type OAuthStateRecord = {
   redirectUri: string;
   flowMode: "confidential_code";
   expiresAt: Date;
+  intent: MetaOAuthStartMode;
 };
 
 export type MetaDiscoveredAccount = {
@@ -58,26 +65,22 @@ export interface MetaOAuthStore {
     redirectUri: string;
     now: Date;
   }): Promise<boolean>;
+  markFlowStatus(input: { stateHash: string; workspaceId: string; actorId: string; sessionBindingHash: string; status: "denied" | "failed"; now: Date }): Promise<boolean>;
   /** Enforce global provider-subject uniqueness and workspace no-reassignment. Store only the opaque secret ref. */
   completeConnection(input: {
     workspaceId: string;
     actorId: string;
     sessionBindingHash: string;
+    stateHash: string;
+    intent: MetaOAuthStartMode;
     subject: string;
-    secretRef: string;
+    accessToken: string;
+    tokenExpiresAt?: Date;
     accounts: Array<
-      MetaDiscoveredAccount & { selectionHash: string; selectionToken: string }
+      MetaDiscoveredAccount & { id: string }
     >;
     verifiedAt: Date;
-  }): Promise<{
-    connectionId: string;
-    accounts: Array<{
-      selectionHash: string;
-      name: string;
-      currency: string;
-      timezone: string;
-    }>;
-  }>;
+  }): Promise<{ connectionId: string }>;
   /** Hash-match, session-bound, single-use selection followed by parent/account/access recheck and attach. */
   selectDiscoveredAccount(input: {
     selectionHash: string;
@@ -86,16 +89,6 @@ export interface MetaOAuthStore {
     sessionBindingHash: string;
     now: Date;
   }): Promise<{ id: string; name: string; currency: string; timezone: string }>;
-}
-
-export interface ProviderSecretStore {
-  storeMetaUserToken(input: {
-    workspaceId: string;
-    actorId: string;
-    token: string;
-    expiresAt?: Date;
-  }): Promise<string>;
-  deleteSecret(ref: string): Promise<void>;
 }
 
 export type MetaOAuthTransport = (
@@ -108,12 +101,6 @@ export type MetaOAuthCallbackResult =
   | {
       status: "connected";
       connectionId: string;
-      accounts: Array<{
-        selectionId: string;
-        name: string;
-        currency: string;
-        timezone: string;
-      }>;
     }
   | { status: "denied" }
   | { status: "restart_required" };
@@ -121,7 +108,6 @@ export type MetaOAuthCallbackResult =
 export function createMetaOAuthService(dependencies: {
   config: MetaOAuthConfig;
   store: MetaOAuthStore;
-  secrets: ProviderSecretStore;
   transport?: MetaOAuthTransport;
   now?: () => Date;
 }) {
@@ -152,25 +138,32 @@ export function createMetaOAuthService(dependencies: {
           };
     },
 
-    async start(context: TrustedOAuthContext): Promise<MetaOAuthStartResult> {
+    async start(context: TrustedOAuthContext, mode: MetaOAuthStartMode = { mode: "connect" }): Promise<MetaOAuthStartResult> {
       if (!configured()) throw new Error("Meta OAuth unavailable");
-      const rawState = randomBytes(32).toString("base64url");
+      if (mode.mode === "reconnect" && (!UUID.test(mode.connectionId) || !Number.isSafeInteger(mode.expectedRevision) || mode.expectedRevision < 1))
+        throw new Error("Meta reconnect target is invalid");
+      const nonce = randomBytes(16).toString("base64url");
+      const claims = mode.mode === "connect"
+        ? { v: 1, mode: "connect", nonce }
+        : { v: 1, mode: "reconnect", id: mode.connectionId, revision: mode.expectedRevision, nonce };
+      const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
+      const binding = sessionBindingHash(dependencies.config.sessionBindingSecret as string, context.sessionId);
+      const rawState = `v1.${payload}.${stateMac(dependencies.config.sessionBindingSecret as string, payload, context, binding, dependencies.config.redirectKey as string, dependencies.config.redirectUri as string)}`;
+      if (rawState.length > 512) throw new Error("Meta OAuth state is invalid");
       const stateHash = sha256(rawState);
       const expiresAt = new Date(now().getTime() + STATE_TTL_MS);
       const redirectUri = dependencies.config.redirectUri as string;
       await dependencies.store.createState({
         workspaceId: context.workspaceId,
         actorId: context.userId,
-        initiatingSessionHash: sessionBindingHash(
-          dependencies.config.sessionBindingSecret as string,
-          context.sessionId,
-        ),
+        initiatingSessionHash: binding,
         provider: "meta",
         stateHash,
         redirectKey: dependencies.config.redirectKey as string,
         redirectUri,
         flowMode: "confidential_code",
         expiresAt,
+        intent: mode,
       });
       const authorize = new URL(
         `${META_LOGIN_ROOT}/${META_API_VERSION}/dialog/oauth`,
@@ -197,9 +190,10 @@ export function createMetaOAuthService(dependencies: {
       const redirectUri = dependencies.config.redirectUri as string;
       if (!callbackPathMatches(input.requestUrl, redirectUri))
         return { status: "restart_required" };
-      if (!input.state || input.state.length < 32 || input.state.length > 512)
+      const parsedState = parseState(input.state, dependencies.config.sessionBindingSecret as string, input.context, dependencies.config.redirectKey as string, dependencies.config.redirectUri as string);
+      if (!parsedState)
         return { status: "restart_required" };
-      const stateHash = sha256(input.state);
+      const stateHash = sha256(input.state as string);
       const consumed = await dependencies.store.consumeState({
         stateHash,
         workspaceId: input.context.workspaceId,
@@ -214,17 +208,24 @@ export function createMetaOAuthService(dependencies: {
         now: now(),
       });
       if (!consumed) return { status: "restart_required" };
-      if (input.providerError || !input.code || input.code.length > 2048)
+      if (input.providerError || !input.code || input.code.length > 2048) {
+        await dependencies.store.markFlowStatus({ stateHash, workspaceId: input.context.workspaceId, actorId: input.context.userId, sessionBindingHash: sessionBindingHash(dependencies.config.sessionBindingSecret as string, input.context.sessionId), status: "denied", now: now() });
         return { status: "denied" };
+      }
 
-      const tokenBundle = await exchangeAuthorizationCode({
+      let tokenBundle: Awaited<ReturnType<typeof exchangeAuthorizationCode>>;
+      let user: { id?: string } | undefined;
+      let permissions: { data?: Array<{ permission?: string; status?: string }> } | undefined;
+      let accounts: MetaDiscoveredAccount[];
+      try {
+      tokenBundle = await exchangeAuthorizationCode({
         config: dependencies.config,
         transport,
         code: input.code,
         redirectUri,
       });
       if (!tokenBundle) throw new Error("Meta token exchange unavailable");
-      const user = await graphGet<{ id?: string }>(
+      user = await graphGet<{ id?: string }>(
         transport,
         dependencies.config,
         tokenBundle.accessToken,
@@ -233,7 +234,7 @@ export function createMetaOAuthService(dependencies: {
       );
       if (!user || !safeProviderId(user.id))
         throw new Error("Meta account identity could not be verified");
-      const permissions = await graphGet<{
+      permissions = await graphGet<{
         data?: Array<{ permission?: string; status?: string }>;
       }>(
         transport,
@@ -249,55 +250,36 @@ export function createMetaOAuthService(dependencies: {
       );
       if (!SCOPES.every((scope) => granted.has(scope)))
         throw new Error("Required Meta Marketing permissions were not granted");
-      const accounts = await discoverAccounts(
+      accounts = await discoverAccounts(
         transport,
         dependencies.config,
         tokenBundle.accessToken,
       );
+      } catch {
+        await dependencies.store.markFlowStatus({ stateHash, workspaceId: input.context.workspaceId, actorId: input.context.userId, sessionBindingHash: sessionBindingHash(dependencies.config.sessionBindingSecret as string, input.context.sessionId), status: "failed", now: now() });
+        throw new Error("Meta connection verification failed; restart the connection.");
+      }
+      if (!tokenBundle || !user || !safeProviderId(user.id)) throw new Error("Meta connection verification failed; restart the connection.");
       const selections = accounts.map((account) => {
-        const selectionToken = randomBytes(32).toString("base64url");
-        return {
-          ...account,
-          selectionToken,
-          selectionHash: sha256(selectionToken),
-        };
+        const id = randomUUID();
+        return { ...account, id };
       });
-      const secretRef = await dependencies.secrets.storeMetaUserToken({
+      const result = await dependencies.store.completeConnection({
         workspaceId: input.context.workspaceId,
         actorId: input.context.userId,
-        token: tokenBundle.accessToken,
-        ...(tokenBundle.expiresAt ? { expiresAt: tokenBundle.expiresAt } : {}),
+        sessionBindingHash: sessionBindingHash(dependencies.config.sessionBindingSecret as string, input.context.sessionId),
+        stateHash,
+        intent: parsedState.intent,
+        subject: user.id,
+        accessToken: tokenBundle.accessToken,
+        ...(tokenBundle.expiresAt ? { tokenExpiresAt: tokenBundle.expiresAt } : {}),
+        accounts: selections,
+        verifiedAt: now(),
       });
-      try {
-        const result = await dependencies.store.completeConnection({
-          workspaceId: input.context.workspaceId,
-          actorId: input.context.userId,
-          sessionBindingHash: sessionBindingHash(
-            dependencies.config.sessionBindingSecret as string,
-            input.context.sessionId,
-          ),
-          subject: user.id,
-          secretRef,
-          accounts: selections,
-          verifiedAt: now(),
-        });
-        const tokenByHash = new Map(
-          selections.map((item) => [item.selectionHash, item.selectionToken]),
-        );
-        return {
-          status: "connected",
-          connectionId: result.connectionId,
-          accounts: result.accounts.map(({ selectionHash, ...account }) => ({
-            selectionId: tokenByHash.get(selectionHash) ?? "",
-            ...account,
-          })),
-        };
-      } catch (error) {
-        await dependencies.secrets
-          .deleteSecret(secretRef)
-          .catch(() => undefined);
-        throw error;
-      }
+      return {
+        status: "connected",
+        connectionId: result.connectionId,
+      };
     },
 
     async selectAccount(
@@ -325,6 +307,34 @@ export function createMetaOAuthService(dependencies: {
   };
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+type StateIntent = MetaOAuthStartMode;
+
+function stateMac(secret: string, payload: string, context: TrustedOAuthContext, binding: string, redirectKey: string, redirectUri: string): string {
+  return createHmac("sha256", secret).update(`meta-oauth-state-v1|${payload}|${context.workspaceId}|${context.userId}|${context.clerkUserId}|${binding}|meta|${redirectKey}|${redirectUri}`).digest("base64url");
+}
+
+function parseState(value: string | undefined, secret: string, context: TrustedOAuthContext, redirectKey: string, redirectUri: string): { intent: StateIntent } | null {
+  if (!value || value.length > 512) return null;
+  const pieces = value.split(".");
+  if (pieces.length !== 3 || pieces[0] !== "v1" || !/^[A-Za-z0-9_-]{1,300}$/.test(pieces[1]) || !/^[A-Za-z0-9_-]{43}$/.test(pieces[2])) return null;
+  const binding = sessionBindingHash(secret, context.sessionId);
+  const expected = stateMac(secret, pieces[1], context, binding, redirectKey, redirectUri);
+  const actualBytes = Buffer.from(pieces[2]);
+  const expectedBytes = Buffer.from(expected);
+  if (actualBytes.length !== expectedBytes.length || !timingSafeEqual(actualBytes, expectedBytes)) return null;
+  try {
+    const raw: unknown = JSON.parse(Buffer.from(pieces[1], "base64url").toString("utf8"));
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const obj = raw as Record<string, unknown>;
+    if (obj.v !== 1 || typeof obj.nonce !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(obj.nonce)) return null;
+    if (obj.mode === "connect" && Object.keys(obj).sort().join(",") === "mode,nonce,v") return { intent: { mode: "connect" } };
+    if (obj.mode === "reconnect" && Object.keys(obj).sort().join(",") === "id,mode,nonce,revision,v" && typeof obj.id === "string" && UUID.test(obj.id) && Number.isSafeInteger(obj.revision) && Number(obj.revision) > 0)
+      return { intent: { mode: "reconnect", connectionId: obj.id, expectedRevision: Number(obj.revision) } };
+    return null;
+  } catch { return null; }
+}
+
 export function callbackPathMatches(
   requestUrl: string,
   redirectUri: string,
@@ -334,6 +344,12 @@ export function callbackPathMatches(
     const configured = new URL(redirectUri);
     return (
       configured.protocol === "https:" &&
+      request.protocol === "https:" &&
+      !request.username &&
+      !request.password &&
+      !request.hash &&
+      !configured.username &&
+      !configured.password &&
       request.origin === configured.origin &&
       request.pathname === configured.pathname &&
       !configured.search &&
@@ -372,6 +388,7 @@ async function exchangeAuthorizationCode(input: {
     response = await input.transport(url, {
       method: "GET",
       cache: "no-store",
+      redirect: "error",
       signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
     });
   } catch {
@@ -398,6 +415,7 @@ async function discoverAccounts(
   token: string,
 ): Promise<MetaDiscoveredAccount[]> {
   const response = await graphGet<{
+    paging?: { next?: string };
     data?: Array<{
       id?: string;
       name?: string;
@@ -409,7 +427,7 @@ async function discoverAccounts(
     fields: "id,name,currency,timezone_name,account_status",
     limit: String(MAX_ACCOUNTS),
   });
-  if (!Array.isArray(response?.data) || response.data.length > MAX_ACCOUNTS)
+  if (!Array.isArray(response?.data) || response.data.length > MAX_ACCOUNTS || Boolean(response.paging?.next))
     throw new Error("Meta account discovery response is invalid");
   return response.data.map((item) => {
     if (
@@ -455,6 +473,7 @@ async function graphGet<T>(
     response = await transport(url, {
       method: "GET",
       cache: "no-store",
+      redirect: "error",
       signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
     });
   } catch {
@@ -497,7 +516,21 @@ function validTimezone(value: unknown): value is string {
 }
 async function jsonObject<T>(response: Response): Promise<T | undefined> {
   try {
-    const value: unknown = await response.json();
+    const reader = response.body?.getReader();
+    if (!reader) return undefined;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 2 * 1024 * 1024) { await reader.cancel(); return undefined; }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
     return value && typeof value === "object" && !Array.isArray(value)
       ? (value as T)
       : undefined;

@@ -1,5 +1,6 @@
 import "server-only";
 import type { Actor } from "@/lib/auth/actor";
+import type { AppTx } from "@/lib/db";
 import type { ServiceCapability } from "@/lib/jobs/service";
 import {
   createCredentialVault,
@@ -8,7 +9,7 @@ import {
 import type { CredentialPayload } from "@/modules/publishing/infrastructure/secrets";
 import type { KeyringPort } from "@/modules/publishing/application/ports";
 import { publishingKeyringFromEnvironment } from "@/modules/publishing/infrastructure/secrets";
-import type { ProviderSecretStore } from "./meta-oauth";
+import { createAdvertisingCredentialReference } from "@/modules/publishing/infrastructure/advertising-credential-reference";
 
 export function metaCredentialBinding(actorId: string): CredentialBinding {
   return {
@@ -18,38 +19,30 @@ export function metaCredentialBinding(actorId: string): CredentialBinding {
   };
 }
 
-/** User OAuth callbacks store and revoke under the actor's live locked membership. */
-export function createMetaOAuthCredentialStore(input: {
-  actor: Actor;
-  workspaceId: string;
-  keyring: KeyringPort;
-}): ProviderSecretStore {
-  const scoped = createCredentialVault(input.keyring);
-  const binding = metaCredentialBinding(input.actor.userId);
+/** Advertising callback writes use the caller's transaction for vault and connection atomicity. */
+export function createMetaOAuthCredentialTransactionPort(input: { keyring: KeyringPort }) {
+  const vault = createCredentialVault(input.keyring);
+  const references = createAdvertisingCredentialReference({ keyring: input.keyring });
   return {
-    async storeMetaUserToken(request) {
-      if (request.workspaceId !== input.workspaceId || request.actorId !== input.actor.userId)
-        throw new Error("Meta credential authority changed.");
+    async store(tx: AppTx, actor: Actor, workspaceId: string, token: string, expiresAt?: Date): Promise<string> {
       const payload: CredentialPayload = {
-        accessToken: request.token,
+        accessToken: token,
         refreshToken: null,
         scopes: ["ads_read", "ads_management"],
-        expiresAt: request.expiresAt?.toISOString() ?? null,
+        expiresAt: expiresAt?.toISOString() ?? null,
       };
-      const stored = await scoped.withWorkspace(
-        input.actor,
-        input.workspaceId,
-        "owner",
-        ({ vault }) => vault.store(binding, payload),
+      const stored = await vault.withAuthorizedTransaction(tx, actor, workspaceId, "owner", ({ vault: scoped }) =>
+        scoped.store(metaCredentialBinding(actor.userId), payload),
       );
       return stored.credentialRef;
     },
-    async deleteSecret(reference) {
-      await scoped.withWorkspace(input.actor, input.workspaceId, "owner", ({ vault }) =>
-        vault.revoke(binding, reference),
-      );
+    revoke(tx: AppTx, actor: Actor, workspaceId: string, credentialRef: string) {
+      return references.revoke({ tx, actor, workspaceId, credentialRef });
     },
-  };
+    status(tx: AppTx, actor: Actor, workspaceId: string, credentialRef: string) {
+      return references.status({ tx, actor, workspaceId, credentialRef });
+    },
+  } as const;
 }
 
 /**
