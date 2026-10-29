@@ -194,7 +194,7 @@ async function projectedFamilies() {
     sql`select to_jsonb(a) as row_data from planning_campaign_accounts a where workspace_id=${WORKSPACE_ID}::uuid order by campaign_id,kind,account_id`,
     sql`select to_jsonb(r) as row_data from planning_idempotency r where workspace_id=${WORKSPACE_ID}::uuid order by id`,
     sql`select id::text,workspace_id::text,actor_user_id::text,actor_kind,action,target_type,target_id,metadata::text as metadata_json,created_at::text from identity_audit_events where workspace_id=${WORKSPACE_ID}::uuid order by id`,
-    sql`select id::text,workspace_id::text,provider,display_name,handle,status,granted_scopes,mode_capabilities,credential_id::text,created_at::text,updated_at::text from publishing_accounts where workspace_id=${WORKSPACE_ID}::uuid order by id`,
+    sql`select id::text,workspace_id::text,provider,provider_subject,display_name,handle,status,granted_scopes,mode_capabilities,credential_id::text,created_at::text,updated_at::text from publishing_accounts where workspace_id=${WORKSPACE_ID}::uuid order by id`,
     sql`select id::text,workspace_id::text,provider,purpose,subject_ref,key_id,payload_version,expires_at::text,revoked_at::text,revision,created_at::text,updated_at::text from publishing_credential_vault where workspace_id=${WORKSPACE_ID}::uuid order by id`,
   ]), "PostgreSQL projected family snapshot");
   return {
@@ -348,8 +348,8 @@ async function runAcceptance() {
   return { campaignId, workspaceId: WORKSPACE_ID, cases };
 }
 async function closeResources() {
-  cleanupDeadline ??= Math.min((absoluteDeadline ?? performance.now() + CLEANUP_BUDGET_MS), performance.now() + CLEANUP_BUDGET_MS);
-  resourceCleanupDeadline ??= cleanupDeadline - REPORT_RESERVE_MS;
+  cleanupDeadline = Math.min(cleanupDeadline ?? Number.POSITIVE_INFINITY, performance.now() + CLEANUP_BUDGET_MS, absoluteDeadline ?? Number.POSITIVE_INFINITY);
+  resourceCleanupDeadline = cleanupDeadline - REPORT_RESERVE_MS;
   const cleanup = {};
   for (const [name, resource, close] of [
     ["ownerRequestContext", ownerContext, (value) => value.dispose()],
