@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -33,6 +34,7 @@ const fixture = vi.hoisted(() => {
   authoritative = ready;
   return {
     renderState: ready,
+    authoritative: () => authoritative,
     setAuthoritative: (value: WorkspaceFixture) => {
       authoritative = value;
     },
@@ -73,7 +75,7 @@ function state(
     selectedWorkspace: { id: workspaceId },
     generation,
     refresh: vi.fn(),
-    current: () => fixture.renderState,
+    current: () => fixture.authoritative(),
   };
 }
 
@@ -160,6 +162,223 @@ describe("existing-account setup and real ConnectionsClient boundary", () => {
         /provisioning|supplier|offers|orders|checkout|billing/i.test(path),
       ),
     ).toBe(false);
+  });
+
+  it("deduplicates account and OAuth candidate reads when notify changes in the same flow scope", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/account-setup?publishingFlow=flow-1",
+    );
+    fixture.request.mockImplementation(async (path: string) => {
+      if (path.includes("/oauth/"))
+        return {
+          flowId: "flow-1",
+          provider: "tiktok",
+          expiresAt: "2026-11-01T00:00:00.000Z",
+          candidates: [
+            {
+              providerSubject: "subject-1",
+              displayName: "Owned account",
+              handle: "@owned",
+              capabilities: {},
+            },
+          ],
+        };
+      return [];
+    });
+    const view = render(<ExistingAccountSetup notify={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Choose an account" });
+    view.rerender(<ExistingAccountSetup notify={vi.fn()} />);
+    expect(
+      fixture.requests.filter(({ path }) => path.endsWith("/accounts")),
+    ).toHaveLength(1);
+    expect(
+      fixture.requests.filter(({ path }) => path.includes("/oauth/")),
+    ).toHaveLength(1);
+  });
+
+  it("fences pending old-scope OAuth failure notifications against authoritative current() before rerender", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/account-setup?publishingFlow=flow-old",
+    );
+    const oldCandidates = deferred<{
+      flowId: string;
+      provider: string;
+      expiresAt: string;
+      candidates: Array<{
+        providerSubject: string;
+        displayName: string;
+        handle: string | null;
+        capabilities: Record<string, boolean>;
+      }>;
+    }>();
+    fixture.request.mockImplementation((path: string) =>
+      path.includes("/oauth/") ? oldCandidates.promise : Promise.resolve([]),
+    );
+    const notify = vi.fn();
+    render(<ExistingAccountSetup notify={notify} />);
+    await screen.findByText("Loading account choices…");
+
+    fixture.setAuthoritative(state("actor-2", "workspace-2", 2));
+    await act(async () => {
+      oldCandidates.reject(new Error("old scope expired"));
+      await oldCandidates.promise.catch(() => undefined);
+    });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("fences a pending old-scope OAuth success notification before React rerenders", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/account-setup?publishingFlow=flow-old",
+    );
+    const oldSelection = deferred<unknown>();
+    fixture.request.mockImplementation(async (path: string) => {
+      if (path.endsWith("/select")) return oldSelection.promise;
+      if (path.includes("/oauth/"))
+        return {
+          flowId: "flow-old",
+          provider: "tiktok",
+          expiresAt: "2026-11-01T00:00:00.000Z",
+          candidates: [
+            {
+              providerSubject: "old-subject",
+              displayName: "Old candidate",
+              handle: null,
+              capabilities: {},
+            },
+          ],
+        };
+      return [];
+    });
+    const notify = vi.fn();
+    render(<ExistingAccountSetup notify={notify} />);
+    await screen.findByRole("heading", { name: "Choose an account" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Connect selected account" }),
+    );
+    await waitFor(() =>
+      expect(
+        fixture.requests.some(({ path }) => path.endsWith("/select")),
+      ).toBe(true),
+    );
+
+    fixture.setAuthoritative(state("actor-2", "workspace-2", 2));
+    await act(async () => {
+      oldSelection.resolve({});
+      await oldSelection.promise;
+    });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("ignores old account and candidate successes after remount and keeps the new scope loading", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/account-setup?publishingFlow=flow-1",
+    );
+    const oldAccounts = deferred<unknown[]>();
+    const newAccounts = deferred<unknown[]>();
+    const oldCandidates = deferred<{
+      flowId: string;
+      provider: string;
+      expiresAt: string;
+      candidates: Array<{
+        providerSubject: string;
+        displayName: string;
+        handle: string | null;
+        capabilities: Record<string, boolean>;
+      }>;
+    }>();
+    const newCandidates = deferred<{
+      flowId: string;
+      provider: string;
+      expiresAt: string;
+      candidates: Array<{
+        providerSubject: string;
+        displayName: string;
+        handle: string | null;
+        capabilities: Record<string, boolean>;
+      }>;
+    }>();
+    let accountReads = 0;
+    let candidateReads = 0;
+    fixture.request.mockImplementation((path: string) => {
+      if (path.endsWith("/accounts"))
+        return ++accountReads === 1 ? oldAccounts.promise : newAccounts.promise;
+      if (path.includes("/oauth/"))
+        return ++candidateReads === 1
+          ? oldCandidates.promise
+          : newCandidates.promise;
+      return Promise.resolve([]);
+    });
+    const view = render(<ExistingAccountSetup notify={vi.fn()} />);
+    await screen.findByText("Loading account choices…");
+    const next = state("actor-2", "workspace-2", 2);
+    fixture.renderState = next;
+    fixture.setAuthoritative(next);
+    view.rerender(<ExistingAccountSetup notify={vi.fn()} />);
+    await waitFor(() => {
+      expect(accountReads).toBe(2);
+      expect(candidateReads).toBe(2);
+    });
+
+    await act(async () => {
+      oldAccounts.resolve([
+        {
+          id: "old-account",
+          provider: "tiktok",
+          displayName: "Old scope account",
+          handle: null,
+          status: "connected",
+          grantedScopes: [],
+          capabilities: [],
+        },
+      ]);
+      oldCandidates.resolve({
+        flowId: "flow-1",
+        provider: "tiktok",
+        expiresAt: "2026-11-01T00:00:00.000Z",
+        candidates: [
+          {
+            providerSubject: "old-subject",
+            displayName: "Old scope candidate",
+            handle: null,
+            capabilities: {},
+          },
+        ],
+      });
+      await Promise.all([oldAccounts.promise, oldCandidates.promise]);
+    });
+    expect(screen.queryByText(/Old scope account/)).toBeNull();
+    expect(screen.queryByText(/Old scope candidate/)).toBeNull();
+    expect(screen.getByText("Loading connected accounts…")).toBeTruthy();
+    expect(screen.getByText("Loading account choices…")).toBeTruthy();
+
+    await act(async () => {
+      newAccounts.resolve([]);
+      newCandidates.resolve({
+        flowId: "flow-1",
+        provider: "tiktok",
+        expiresAt: "2026-11-01T00:00:00.000Z",
+        candidates: [
+          {
+            providerSubject: "new-subject",
+            displayName: "New scope candidate",
+            handle: null,
+            capabilities: {},
+          },
+        ],
+      });
+      await Promise.all([newAccounts.promise, newCandidates.promise]);
+    });
+    expect(await screen.findByText("New scope candidate")).toBeTruthy();
+    expect(screen.queryByText(/Old scope/)).toBeNull();
+    expect(screen.queryByText("Loading account choices…")).toBeNull();
   });
 
   it("shows failed account reads and retries through the Publishing boundary", async () => {
