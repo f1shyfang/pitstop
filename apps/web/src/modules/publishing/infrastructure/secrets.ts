@@ -53,6 +53,8 @@ const credentialPayloadSchema = z
   .strict();
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const credentialRefPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const keyIdPattern = /^[A-Za-z0-9._-]{1,64}$/;
 
 export function publishingKeyringFromEnvironment(): KeyringPort | null {
@@ -384,7 +386,7 @@ export function createDurableCredentialVault(
       keyId: string;
     } | null> => {
       assertBinding(binding);
-      if (!uuidPattern.test(credentialRef))
+      if (!credentialRefPattern.test(credentialRef))
         throw new CredentialVaultError(
           "CREDENTIAL_INVALID",
           "Credential reference is invalid.",
@@ -560,7 +562,7 @@ function assertCredentialMutation(
   expectedRevision?: number,
 ): void {
   if (
-    !uuidPattern.test(credentialRef) ||
+    !credentialRefPattern.test(credentialRef) ||
     (expectedRevision !== undefined &&
       (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1))
   )
