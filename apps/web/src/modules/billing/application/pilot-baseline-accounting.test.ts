@@ -29,6 +29,7 @@ describe("verified pilot capacity baseline transitions", () => {
         kind: "release_used",
         ...allocation,
         units: "1",
+        representedUnits: "1",
       },
     });
     expect(released).toEqual({
@@ -64,6 +65,7 @@ describe("verified pilot capacity baseline transitions", () => {
           kind: "capture_held",
           ...allocation,
           units: "3",
+          representedUnits: "3",
         },
       }),
     ).toEqual({
@@ -106,6 +108,7 @@ describe("verified pilot capacity baseline transitions", () => {
         kind: "release_used",
         ...allocation,
         units: "1",
+        representedUnits: "1",
       },
     });
     expect(() =>
@@ -145,5 +148,42 @@ describe("verified pilot capacity baseline transitions", () => {
         },
       }),
     ).toThrow(/opening_baseline_unavailable/);
+  });
+
+  it("releases only the persisted component represented by an opening allocation", () => {
+    const totals: PilotTotals = {
+      state: "unavailable",
+      used: null,
+      held: null,
+      knownUsedLowerBound: "2",
+      knownHeldLowerBound: "1",
+      reason: "reconciliation_required",
+    };
+    expect(
+      applyPilotBaselineTransition({
+        meter: "intelligence.competitors",
+        limit: "10",
+        totals,
+        transition: {
+          kind: "release_used",
+          ...allocation,
+          units: "1",
+          representedUnits: "0",
+        },
+      }).totals,
+    ).toEqual(totals);
+    expect(() =>
+      applyPilotBaselineTransition({
+        meter: "intelligence.competitors",
+        limit: "10",
+        totals,
+        transition: {
+          kind: "release_used",
+          ...allocation,
+          units: "1",
+          representedUnits: "3",
+        },
+      }),
+    ).toThrow(/invalid_transition_proof/);
   });
 });

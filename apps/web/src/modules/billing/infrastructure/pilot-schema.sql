@@ -94,9 +94,9 @@ CREATE TABLE billing_pilot_usage (
     known_held_lower_bound BETWEEN 0 AND 9000000000000000 AND
     ((used IS NULL AND held IS NULL) OR (used IS NOT NULL AND held IS NOT NULL AND used BETWEEN 0 AND 9000000000000000 AND held BETWEEN 0 AND 9000000000000000 AND used + held <= 9000000000000000)) AND
     ((meter_kind='lifetime' AND totals_state='verified' AND used IS NOT NULL AND held IS NOT NULL AND used + held <= meter_limit AND known_used_lower_bound=used AND known_held_lower_bound=held AND unavailable_reason IS NULL AND opening_header_id IS NULL AND opening_meter_sequence IS NULL) OR
-     (meter_kind='capacity' AND opening_header_id IS NOT NULL AND opening_meter_sequence BETWEEN 1 AND 9000000000000000 AND
+     (meter_kind='capacity' AND opening_header_id IS NOT NULL AND opening_meter_sequence IS NOT NULL AND opening_meter_sequence BETWEEN 1 AND 9000000000000000 AND
        ((totals_state='verified' AND used IS NOT NULL AND held IS NOT NULL AND known_used_lower_bound=used AND known_held_lower_bound=held AND unavailable_reason IS NULL) OR
-        (totals_state='unavailable' AND used IS NULL AND held IS NULL AND unavailable_reason IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline'))))
+        (totals_state='unavailable' AND used IS NULL AND held IS NULL AND unavailable_reason IS NOT NULL AND unavailable_reason IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline'))))
     )
   )
 );
@@ -301,7 +301,7 @@ CREATE TABLE billing_pilot_opening_entries (
     ((classification='used' AND resource_kind IS NOT NULL AND quantity IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=quantity AND known_used_lower_bound=quantity AND known_held_lower_bound=0) OR
      (classification='held' AND resource_kind IS NOT NULL AND quantity IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=quantity AND known_used_lower_bound=0 AND known_held_lower_bound=quantity) OR
      (classification='released' AND resource_kind IS NOT NULL AND quantity IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=0 AND known_used_lower_bound=0 AND known_held_lower_bound=0) OR
-     (classification='unresolved' AND quantity IS NULL))
+     (classification='unresolved' AND quantity IS NULL AND known_lower_bound=known_used_lower_bound+known_held_lower_bound))
   ),
   CONSTRAINT billing_pilot_opening_entries_classification_check CHECK (classification IN ('used','held','released','unresolved'))
 );
@@ -478,6 +478,8 @@ DECLARE
   workspace_owner uuid;
   actual_used bigint;
   actual_held bigint;
+  opening_used bigint;
+  opening_held bigint;
 BEGIN
   IF NEW.grant_id IS DISTINCT FROM OLD.grant_id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.meter IS DISTINCT FROM OLD.meter OR NEW.meter_kind IS DISTINCT FROM OLD.meter_kind OR NEW.meter_limit IS DISTINCT FROM OLD.meter_limit OR NEW.version<>OLD.version+1 OR NEW.updated_at<OLD.updated_at THEN
     RAISE EXCEPTION 'pilot usage identity or compare-and-swap version changed' USING ERRCODE='40001';
@@ -533,11 +535,35 @@ BEGIN
       RAISE EXCEPTION 'verified pilot usage differs from current allocation generations' USING ERRCODE='23514';
     END IF;
   ELSIF NEW.totals_state='unavailable' THEN
-    IF NEW.used IS NOT NULL OR NEW.held IS NOT NULL OR NEW.unavailable_reason IS NULL OR (OLD.version>1 AND NEW.opening_header_id IS NOT DISTINCT FROM OLD.opening_header_id AND (NEW.known_used_lower_bound IS DISTINCT FROM OLD.known_used_lower_bound OR NEW.known_held_lower_bound IS DISTINCT FROM OLD.known_held_lower_bound OR NEW.unavailable_reason IS DISTINCT FROM OLD.unavailable_reason)) THEN
+    IF NEW.used IS NOT NULL OR NEW.held IS NOT NULL OR NEW.unavailable_reason IS NULL THEN
       RAISE EXCEPTION 'unavailable pilot totals cannot be guessed or rewritten' USING ERRCODE='23514';
     END IF;
     IF OLD.version=1 AND (NEW.known_used_lower_bound IS DISTINCT FROM snapshot_row.known_used_lower_bound OR NEW.known_held_lower_bound IS DISTINCT FROM snapshot_row.known_held_lower_bound OR NEW.unavailable_reason IS DISTINCT FROM snapshot_row.reason) THEN
       RAISE EXCEPTION 'initial unavailable pilot totals differ from their snapshot' USING ERRCODE='23514';
+    END IF;
+    IF NEW.opening_header_id IS NOT DISTINCT FROM OLD.opening_header_id AND OLD.version>1 THEN
+      PERFORM 1 FROM billing_pilot_resource_allocations a
+      JOIN billing_pilot_allocation_generations g ON g.allocation_id=a.id AND g.generation=a.current_generation AND g.workspace_id=a.workspace_id AND g.grant_id=a.grant_id AND g.meter=a.meter
+      WHERE a.grant_id=NEW.grant_id AND a.workspace_id=NEW.workspace_id AND a.meter=NEW.meter
+      ORDER BY a.id FOR UPDATE OF a,g;
+      SELECT coalesce(sum(e.quantity) FILTER (WHERE e.classification='used'),0),
+             coalesce(sum(e.quantity) FILTER (WHERE e.classification='held'),0)
+      INTO opening_used,opening_held
+      FROM billing_pilot_opening_entries e
+      JOIN billing_pilot_allocation_generations birth ON birth.opening_header_id=e.header_id AND birth.opening_entry_ordinal=e.entry_ordinal AND birth.workspace_id=e.workspace_id AND birth.grant_id=e.grant_id AND birth.meter=e.meter AND birth.generation=1 AND birth.backing='opening_capacity'
+      WHERE e.header_id=NEW.opening_header_id AND e.workspace_id=NEW.workspace_id AND e.grant_id=NEW.grant_id AND e.meter=NEW.meter;
+      SELECT coalesce(sum(g.quantity) FILTER (WHERE g.state='used'),0),
+             coalesce(sum(g.quantity) FILTER (WHERE g.state='held'),0)
+      INTO actual_used,actual_held
+      FROM billing_pilot_resource_allocations a
+      JOIN billing_pilot_allocation_generations g ON g.allocation_id=a.id AND g.generation=a.current_generation AND g.workspace_id=a.workspace_id AND g.grant_id=a.grant_id AND g.meter=a.meter
+      WHERE a.grant_id=NEW.grant_id AND a.workspace_id=NEW.workspace_id AND a.meter=NEW.meter;
+      IF snapshot_row.known_used_lower_bound<opening_used OR snapshot_row.known_held_lower_bound<opening_held OR
+         NEW.known_used_lower_bound IS DISTINCT FROM snapshot_row.known_used_lower_bound-opening_used+actual_used OR
+         NEW.known_held_lower_bound IS DISTINCT FROM snapshot_row.known_held_lower_bound-opening_held+actual_held OR
+         NEW.unavailable_reason IS DISTINCT FROM OLD.unavailable_reason THEN
+        RAISE EXCEPTION 'unavailable pilot projection does not match persisted opening entries and current allocation effects' USING ERRCODE='23514';
+      END IF;
     END IF;
   ELSE
     RAISE EXCEPTION 'unknown pilot totals state' USING ERRCODE='23514';
@@ -843,7 +869,7 @@ BEGIN
     IF actual_count<>snapshot_row.entry_count OR public.billing_pilot_entry_manifest_hash(snapshot_row.header_id,snapshot_row.meter)<>snapshot_row.entry_hash OR public.billing_pilot_source_summary_hash(snapshot_row.header_id,snapshot_row.meter)<>snapshot_row.source_summary_hash THEN
       RAISE EXCEPTION 'opening snapshot entry count or hash mismatch' USING ERRCODE='23514';
     END IF;
-    IF snapshot_row.totals_state='verified' AND (NOT all_stages_exhausted OR snapshot_row.used<>actual_used OR snapshot_row.held<>actual_held OR snapshot_row.known_used_lower_bound<>actual_used OR snapshot_row.known_held_lower_bound<>actual_held) THEN
+    IF snapshot_row.totals_state='verified' AND (NOT all_stages_exhausted OR EXISTS (SELECT 1 FROM billing_pilot_opening_entries e WHERE e.header_id=snapshot_row.header_id AND e.meter=snapshot_row.meter AND e.classification='unresolved') OR snapshot_row.used<>actual_used OR snapshot_row.held<>actual_held OR snapshot_row.known_used_lower_bound<>actual_used OR snapshot_row.known_held_lower_bound<>actual_held) THEN
       RAISE EXCEPTION 'verified opening snapshot totals do not match entries' USING ERRCODE='23514';
     END IF;
     IF snapshot_row.totals_state='unavailable' AND (snapshot_row.known_used_lower_bound<>actual_used OR snapshot_row.known_held_lower_bound<>actual_held) THEN
@@ -901,13 +927,26 @@ BEGIN
      EXISTS (SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE jsonb_typeof(j.value) NOT IN ('string','null')) THEN
     RAISE EXCEPTION 'opening entry backing provenance is not a closed validated object' USING ERRCODE='23514';
   END IF;
-  IF NEW.backing_provenance->>'kind' IS DISTINCT FROM 'unavailable' OR
-     NEW.backing_provenance->>'reason' IS NULL OR
-     coalesce(NEW.backing_provenance->>'reason','') NOT IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline') OR
-     EXISTS (SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE j.key NOT IN ('protocol','kind','reason') AND j.value <> 'null'::jsonb) OR
-     NEW.classification IS DISTINCT FROM 'unresolved' OR NEW.quantity IS NOT NULL OR
-     NEW.known_used_lower_bound<>0 OR NEW.known_held_lower_bound<>0 THEN
-    RAISE EXCEPTION 'unregistered opening backing evidence is unavailable' USING ERRCODE='23514';
+  IF NEW.backing_provenance->>'kind'='unavailable' THEN
+    IF NEW.backing_provenance->>'reason' IS NULL OR
+       NEW.backing_provenance->>'reason' NOT IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline') OR
+       EXISTS (SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE j.key NOT IN ('protocol','kind','reason','domain_receipt_id') AND j.value <> 'null'::jsonb) OR
+       NEW.classification IS DISTINCT FROM 'unresolved' OR NEW.quantity IS NOT NULL OR
+       NEW.backing_provenance->>'backing_state' IS NOT NULL OR NEW.backing_provenance->>'backing_quantity' IS NOT NULL OR
+       (NEW.backing_provenance->>'domain_receipt_id' IS NOT NULL AND (NEW.meter<>'intelligence.competitors' OR NEW.source_kind<>'intelligence_competitor')) THEN
+      RAISE EXCEPTION 'unavailable opening backing contains unsupported claims' USING ERRCODE='23514';
+    END IF;
+  ELSIF NEW.backing_provenance->>'kind'='precutover_inventory' THEN
+    IF NEW.backing_provenance->>'reason' IS NOT NULL OR
+       NEW.resource_id IS NULL OR NEW.backing_provenance->>'backing_state' IS DISTINCT FROM NEW.classification OR
+       NEW.backing_provenance->>'backing_quantity' IS DISTINCT FROM NEW.quantity::text OR
+       NEW.classification NOT IN ('used','held','released') OR
+       EXISTS (SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE j.key NOT IN ('protocol','kind','reason','domain_receipt_id','backing_state','backing_quantity') AND j.value <> 'null'::jsonb) OR
+       (NEW.backing_provenance->>'domain_receipt_id' IS NOT NULL AND (NEW.meter<>'intelligence.competitors' OR NEW.source_kind<>'intelligence_competitor')) THEN
+      RAISE EXCEPTION 'precutover inventory backing does not match its observed source row' USING ERRCODE='23514';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'pilot opening backing kind is not registered for source collection' USING ERRCODE='23514';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM billing_pilot_opening_meter_snapshots
     WHERE header_id=NEW.header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter) THEN
@@ -1082,9 +1121,9 @@ BEGIN
   expected_target := CASE allocation_row.resource_kind WHEN 'competitor' THEN 'competitor' WHEN 'planning_campaign' THEN 'campaign' WHEN 'advertising_campaign' THEN 'advertising_campaign' ELSE 'resource' END;
   SELECT * INTO audit_row FROM identity_audit_events WHERE id=NEW.audit_id;
   expected_action := CASE NEW.domain_operation
-    WHEN 'intelligence.competitor.create' THEN 'competitor.created'
-    WHEN 'intelligence.competitor.archive' THEN 'competitor.archived'
-    WHEN 'intelligence.competitor.restore' THEN 'competitor.restored'
+    WHEN 'intelligence.competitor.create' THEN 'intelligence.competitor.created'
+    WHEN 'intelligence.competitor.archive' THEN 'intelligence.competitor.archived'
+    WHEN 'intelligence.competitor.restore' THEN 'intelligence.competitor.restored'
     WHEN 'planning.campaign.create' THEN 'campaign.created'
     WHEN 'planning.campaign.archive' THEN 'campaign.archived'
     WHEN 'planning.campaign.restore' THEN 'campaign.restored'
@@ -1153,7 +1192,7 @@ BEGIN
     IF NEW.state='committed' THEN
       SELECT * INTO effect_row FROM billing_pilot_capacity_effects WHERE id=NEW.effect_id AND allocation_id=NEW.allocation_id AND generation=NEW.generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id;
       SELECT * INTO allocation_row FROM billing_pilot_resource_allocations WHERE id=NEW.allocation_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id;
-      IF effect_row.id IS NULL OR allocation_row.id IS NULL OR effect_row.actor_id IS DISTINCT FROM NEW.actor_id OR effect_row.domain_operation IS DISTINCT FROM NEW.domain_operation OR effect_row.request_key IS DISTINCT FROM NEW.request_key OR effect_row.request_digest IS DISTINCT FROM NEW.request_digest OR effect_row.operation_id IS DISTINCT FROM NEW.operation_id OR effect_row.audit_id IS DISTINCT FROM NEW.audit_id OR allocation_row.resource_id IS DISTINCT FROM NEW.resource_id OR audit_row.id IS NULL OR audit_row.action IS DISTINCT FROM CASE NEW.domain_operation WHEN 'intelligence.competitor.create' THEN 'competitor.created' WHEN 'intelligence.competitor.archive' THEN 'competitor.archived' WHEN 'intelligence.competitor.restore' THEN 'competitor.restored' WHEN 'planning.campaign.create' THEN 'campaign.created' WHEN 'planning.campaign.archive' THEN 'campaign.archived' WHEN 'planning.campaign.restore' THEN 'campaign.restored' WHEN 'advertising.campaign.create' THEN 'advertising_campaign.created' WHEN 'advertising.campaign.archive' THEN 'advertising_campaign.archived' WHEN 'advertising.campaign.restore' THEN 'advertising_campaign.restored' ELSE NULL END OR audit_row.target_type IS DISTINCT FROM CASE allocation_row.resource_kind WHEN 'competitor' THEN 'competitor' WHEN 'planning_campaign' THEN 'campaign' WHEN 'advertising_campaign' THEN 'advertising_campaign' ELSE 'resource' END OR audit_row.target_id IS DISTINCT FROM NEW.resource_id::text THEN
+      IF effect_row.id IS NULL OR allocation_row.id IS NULL OR effect_row.actor_id IS DISTINCT FROM NEW.actor_id OR effect_row.domain_operation IS DISTINCT FROM NEW.domain_operation OR effect_row.request_key IS DISTINCT FROM NEW.request_key OR effect_row.request_digest IS DISTINCT FROM NEW.request_digest OR effect_row.operation_id IS DISTINCT FROM NEW.operation_id OR effect_row.audit_id IS DISTINCT FROM NEW.audit_id OR allocation_row.resource_id IS DISTINCT FROM NEW.resource_id OR audit_row.id IS NULL OR audit_row.action IS DISTINCT FROM CASE NEW.domain_operation WHEN 'intelligence.competitor.create' THEN 'intelligence.competitor.created' WHEN 'intelligence.competitor.archive' THEN 'intelligence.competitor.archived' WHEN 'intelligence.competitor.restore' THEN 'intelligence.competitor.restored' WHEN 'planning.campaign.create' THEN 'campaign.created' WHEN 'planning.campaign.archive' THEN 'campaign.archived' WHEN 'planning.campaign.restore' THEN 'campaign.restored' WHEN 'advertising.campaign.create' THEN 'advertising_campaign.created' WHEN 'advertising.campaign.archive' THEN 'advertising_campaign.archived' WHEN 'advertising.campaign.restore' THEN 'advertising_campaign.restored' ELSE NULL END OR audit_row.target_type IS DISTINCT FROM CASE allocation_row.resource_kind WHEN 'competitor' THEN 'competitor' WHEN 'planning_campaign' THEN 'campaign' WHEN 'advertising_campaign' THEN 'advertising_campaign' ELSE 'resource' END OR audit_row.target_id IS DISTINCT FROM NEW.resource_id::text THEN
         RAISE EXCEPTION 'capacity request binding does not match its immutable effect' USING ERRCODE='23514';
       END IF;
     ELSE

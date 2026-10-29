@@ -36,6 +36,7 @@ import type {
   PilotOpeningReason,
   PilotOpeningScanPermit,
   PilotOpeningSourceKind,
+  PilotOpeningSourceObservation,
   PilotOpeningSourcePage,
   PilotOpeningStageManifest,
   PilotOwnerCapacityRegistry,
@@ -296,6 +297,7 @@ const openingBackingBindings = new WeakMap<
     tx: AppTx;
     permit: PilotOpeningScanPermit;
     probeJson: string;
+    provenanceJson: string;
     consumed: boolean;
   }
 >();
@@ -354,7 +356,7 @@ export function assertPilotOpeningScanPermit(
 }
 
 /** Decode only a cursor sealed for this exact active transaction-bound scan. */
-export function readPilotOpeningCursor(
+function _readPilotOpeningCursor(
   tx: AppTx,
   permit: PilotOpeningScanPermit,
   cursor: PilotOpeningCursor | null,
@@ -414,7 +416,7 @@ export function readPilotOpeningCursor(
 }
 
 /** Create a cursor that cannot escape or be reused outside its permit and AppTx. */
-export function createPilotOpeningCursor(
+function _createPilotOpeningCursor(
   tx: AppTx,
   permit: PilotOpeningScanPermit,
   state: PilotOpeningCursorState,
@@ -481,7 +483,11 @@ function validateOpeningCursorState(
     state.emitted > permit.maximumEntries
   )
     throw new TypeError("cursor escaped its permit scope");
-  if ((state.emitted === 0) !== (state.lastSourceId === null))
+  const stageIndex = stages.indexOf(state.sourceStage);
+  if (
+    (state.lastSourceId === null && state.emitted !== 0 && stageIndex === 0) ||
+    (state.lastSourceId !== null && state.emitted === 0)
+  )
     throw new TypeError("cursor has invalid first-page state");
 }
 
@@ -686,13 +692,6 @@ export async function runPilotOpeningScanInTransaction(
             domainReceiptId: observation.domainReceiptId,
           }),
         );
-        const backing = readPilotOpeningBackingInTransaction(tx, permit, probe);
-        const provenance = consumePilotOpeningBacking(
-          tx,
-          permit,
-          backing,
-          probe,
-        );
         const sourceUsed = parsePilotUnits(observation.knownUsedLowerBound, {
           allowZero: true,
           maximum: BigInt("9000000000000000"),
@@ -729,6 +728,22 @@ export async function runPilotOpeningScanInTransaction(
             sourceQuantity !== null)
         )
           throw new PilotOpeningScanError("ambiguous_backing");
+        const requestedProvenance =
+          observation.classification === "unresolved"
+            ? unavailableOpeningBacking("reconciliation_required")
+            : precutoverOpeningBacking(observation);
+        const backing = issuePilotOpeningBackingInTransaction(
+          tx,
+          permit,
+          probe,
+          requestedProvenance,
+        );
+        const backingProvenance = consumePilotOpeningBacking(
+          tx,
+          permit,
+          backing,
+          probe,
+        );
         if (sourceTotal > 0n) {
           if (!observation.resource)
             throw new PilotOpeningScanError("ambiguous_backing");
@@ -748,13 +763,13 @@ export async function runPilotOpeningScanInTransaction(
           sourceFingerprint: observation.sourceFingerprint,
           sourceVersion: observation.sourceVersion,
           backingHash: "",
-          classification: "unresolved" as const,
+          classification: observation.classification,
           resource: observation.resource,
-          quantity: null,
+          quantity: sourceQuantity?.toString() ?? null,
           knownLowerBound: sourceTotal.toString(),
           knownUsedLowerBound: sourceUsed.toString(),
           knownHeldLowerBound: sourceHeld.toString(),
-          backingProvenance: provenance,
+          backingProvenance,
         };
         entry.backingHash = openingBackingHash(entry, permit);
         rows.push(entry);
@@ -775,6 +790,10 @@ export async function runPilotOpeningScanInTransaction(
   const entries = rows;
   const entryHash = openingEntryHash(entries);
   const sourceSummaryHash = openingSourceSummaryHash(entries);
+  const inventoryVerified =
+    reason === null &&
+    manifest.every((item) => item.exhausted) &&
+    entries.every((entry) => entry.classification !== "unresolved");
   const completion = Object.freeze(
     {},
   ) as PilotOpeningMeterResult["scanCompletion"];
@@ -789,18 +808,22 @@ export async function runPilotOpeningScanInTransaction(
     collectorId: collector.id,
     collectorSourceHash: collector.sourceHash,
     cutoverAt: permit.cutoverAt,
-    totals: {
-      state: "unavailable",
-      used: null,
-      held: null,
-      knownUsedLowerBound: knownUsedTotal.toString(),
-      knownHeldLowerBound: knownHeldTotal.toString(),
-      reason:
-        reason ??
-        (manifest.every((item) => item.exhausted)
-          ? "reconciliation_required"
-          : "missing_measurement"),
-    },
+    totals: inventoryVerified
+      ? {
+          state: "verified",
+          used: knownUsedTotal.toString(),
+          held: knownHeldTotal.toString(),
+          knownUsedLowerBound: knownUsedTotal.toString(),
+          knownHeldLowerBound: knownHeldTotal.toString(),
+        }
+      : {
+          state: "unavailable",
+          used: null,
+          held: null,
+          knownUsedLowerBound: knownUsedTotal.toString(),
+          knownHeldLowerBound: knownHeldTotal.toString(),
+          reason: reason ?? "reconciliation_required",
+        },
     entries,
     entryCount: entries.length,
     entryHash,
@@ -836,11 +859,12 @@ function parsePostgresTimeoutMs(value: string): number | null {
   return milliseconds;
 }
 
-/** B1-only issuer. Unsupported legacy sources remain explicitly unavailable. */
-export function readPilotOpeningBackingInTransaction(
+/** B1-only issuer. It seals source observations or explicit unavailable facts to this scan. */
+function issuePilotOpeningBackingInTransaction(
   tx: AppTx,
   permit: PilotOpeningScanPermit,
   probe: import("../application/pilot-ports").PilotOpeningBackingProbe,
+  provenance: PilotOpeningEntry["backingProvenance"],
 ): import("../application/pilot-ports").PilotOpeningBacking {
   assertPilotOpeningScanPermit(tx, permit, {
     collectorId: permit.collectorId,
@@ -848,6 +872,7 @@ export function readPilotOpeningBackingInTransaction(
     collectorSourceHash: permit.collectorSourceHash,
   });
   validateOpeningBackingProbe(probe, permit);
+  validateOpeningBackingProvenance(provenance);
   const clonedProbe = freezeDeep(structuredClone(probe));
   let issuedBySource = openingIssuedBackings.get(permit);
   if (!issuedBySource) {
@@ -860,19 +885,22 @@ export function readPilotOpeningBackingInTransaction(
     const existingBinding = openingBackingBindings.get(existing);
     if (
       !existingBinding ||
-      existingBinding.probeJson !== canonicalJson(clonedProbe)
+      existingBinding.probeJson !== canonicalJson(clonedProbe) ||
+      existingBinding.provenanceJson !== canonicalJson(provenance)
     )
       throw new PilotOpeningScanError("ambiguous_backing");
     return existing;
   }
+  const frozenProvenance = freezeDeep(structuredClone(provenance));
   const issued = Object.freeze({
-    disposition: "unavailable" as const,
-    provenance: unavailableOpeningBacking("reconciliation_required"),
+    disposition: frozenProvenance.kind,
+    provenance: frozenProvenance,
   }) as import("../application/pilot-ports").PilotOpeningBacking;
   openingBackingBindings.set(issued, {
     tx,
     permit,
     probeJson: canonicalJson(clonedProbe),
+    provenanceJson: canonicalJson(frozenProvenance),
     consumed: false,
   });
   issuedBySource.set(sourceKey, issued);
@@ -895,6 +923,7 @@ function consumePilotOpeningBacking(
     binding.permit !== permit ||
     binding.consumed ||
     binding.probeJson !== canonicalJson(probe) ||
+    binding.provenanceJson !== canonicalJson(backing.provenance) ||
     backing.disposition !== backing.provenance.kind
   )
     throw new PilotOpeningScanError("ambiguous_backing");
@@ -1058,6 +1087,68 @@ function unavailableOpeningBacking(reason: PilotOpeningReason) {
   });
 }
 
+function precutoverOpeningBacking(
+  observation: PilotOpeningSourceObservation,
+): PilotOpeningEntry["backingProvenance"] {
+  if (!observation.resource || observation.classification === "unresolved")
+    throw new PilotOpeningScanError("ambiguous_backing");
+  return Object.freeze({
+    protocol: "mvp-opening-backing-v1",
+    kind: "precutover_inventory",
+    reason: null,
+    allocationId: null,
+    generation: null,
+    reservationId: null,
+    reservationOperationId: null,
+    reservationLineVersion: null,
+    openingHeaderId: null,
+    openingEntryOrdinal: null,
+    openingAuditId: null,
+    currentEffectId: null,
+    effectOperationId: null,
+    effectAuditId: null,
+    requestBindingId: null,
+    domainReceiptId: observation.domainReceiptId,
+    domainOperationId: null,
+    domainAuditId: null,
+    resourceVersion: null,
+    backingState: observation.classification,
+    backingQuantity: observation.quantity,
+  });
+}
+
+const persistedBackingKeys = [
+  ["protocol", "protocol"],
+  ["kind", "kind"],
+  ["reason", "reason"],
+  ["allocationId", "allocation_id"],
+  ["generation", "generation"],
+  ["reservationId", "reservation_id"],
+  ["reservationOperationId", "reservation_operation_id"],
+  ["reservationLineVersion", "reservation_line_version"],
+  ["openingHeaderId", "opening_header_id"],
+  ["openingEntryOrdinal", "opening_entry_ordinal"],
+  ["openingAuditId", "opening_audit_id"],
+  ["currentEffectId", "current_effect_id"],
+  ["effectOperationId", "effect_operation_id"],
+  ["effectAuditId", "effect_audit_id"],
+  ["requestBindingId", "request_binding_id"],
+  ["domainReceiptId", "domain_receipt_id"],
+  ["domainOperationId", "domain_operation_id"],
+  ["domainAuditId", "domain_audit_id"],
+  ["resourceVersion", "resource_version"],
+  ["backingState", "backing_state"],
+  ["backingQuantity", "backing_quantity"],
+] as const;
+
+function serializeOpeningBacking(
+  value: PilotOpeningEntry["backingProvenance"],
+): Record<string, string | null> {
+  return Object.fromEntries(
+    persistedBackingKeys.map(([source, target]) => [target, value[source]]),
+  );
+}
+
 function validateOpeningMeterResult(
   value: PilotOpeningMeterResult,
   permit: PilotOpeningScanPermit,
@@ -1185,6 +1276,33 @@ function validateOpeningMeterResult(
     if (knownUsedEntry + knownHeldEntry !== lowerBound)
       throw new PilotOpeningScanError("ambiguous_backing");
     validateOpeningBackingProvenance(entry.backingProvenance);
+    if (entry.backingProvenance.kind === "unavailable") {
+      if (
+        entry.backingProvenance.reason === null ||
+        entry.backingProvenance.backingState !== null ||
+        entry.backingProvenance.backingQuantity !== null ||
+        entry.backingProvenance.allocationId !== null ||
+        entry.backingProvenance.generation !== null ||
+        entry.backingProvenance.reservationId !== null ||
+        entry.backingProvenance.currentEffectId !== null ||
+        entry.backingProvenance.requestBindingId !== null ||
+        entry.classification !== "unresolved" ||
+        entry.quantity !== null
+      )
+        throw new PilotOpeningScanError("ambiguous_backing");
+    } else if (
+      entry.backingProvenance.kind === "precutover_inventory" &&
+      (entry.backingProvenance.reason !== null ||
+        entry.backingProvenance.backingState !== entry.classification ||
+        entry.backingProvenance.backingQuantity !== entry.quantity ||
+        entry.backingProvenance.allocationId !== null ||
+        entry.backingProvenance.generation !== null ||
+        entry.backingProvenance.reservationId !== null ||
+        entry.backingProvenance.currentEffectId !== null ||
+        entry.backingProvenance.requestBindingId !== null)
+    ) {
+      throw new PilotOpeningScanError("ambiguous_backing");
+    }
     if (
       entry.backingProvenance.domainReceiptId !== null &&
       (entry.sourceKind !== "intelligence_competitor" ||
@@ -1636,11 +1754,7 @@ const producerForResourceKind: Readonly<Record<string, PilotProducer>> = {
   publishing_connection: "publishing",
   creative_media: "creative",
 };
-const producerForOwnerMeter: Readonly<Partial<Record<PilotMeter, string>>> = {
-  "intelligence.competitors": "intelligence",
-  "planning.campaigns": "planning",
-  "advertising.campaigns": "advertising",
-};
+
 const openingReasons = new Set<PilotOpeningReason>([
   "missing_source_binding",
   "ambiguous_backing",
@@ -1670,7 +1784,7 @@ export async function installPilotPolicyInTransaction(
 export async function readPilotDecisionInTransaction(
   tx: AppTx,
   context: WorkspaceContext,
-  ownerCapacity: PilotOwnerCapacityRegistry = {},
+  _ownerCapacity: PilotOwnerCapacityRegistry = {},
 ): Promise<PilotDecision> {
   const current = await requireWorkspaceInTransaction(
     tx,
@@ -1722,7 +1836,7 @@ export async function grantPilotWorkspaceInTransaction(
   source: PilotWorkspaceGrantSource,
   enrollmentLock: PilotEnrollmentLock,
   collectors: Partial<PilotOpeningCollectorRegistry> = {},
-  ownerCapacity: PilotOwnerCapacityRegistry = {},
+  _ownerCapacity: PilotOwnerCapacityRegistry = {},
 ): Promise<PilotDecision> {
   assertPilotEnrollmentLock(enrollmentLock, tx, owner.actor);
   if (owner.role !== "owner")
@@ -2042,7 +2156,7 @@ export async function grantPilotWorkspaceInTransaction(
           knownLowerBound: BigInt(entry.knownLowerBound),
           knownUsedLowerBound: BigInt(entry.knownUsedLowerBound),
           knownHeldLowerBound: BigInt(entry.knownHeldLowerBound),
-          backingProvenance: entry.backingProvenance,
+          backingProvenance: serializeOpeningBacking(entry.backingProvenance),
           sourceVersion: entry.sourceVersion,
           backingHash: entry.backingHash,
         })),
@@ -2315,6 +2429,7 @@ export async function reservePilotActionInTransaction(
       .update(billingPilotUsage)
       .set({
         held: sql`${billingPilotUsage.held} + ${BigInt(line.units)}`,
+        knownHeldLowerBound: sql`${billingPilotUsage.knownHeldLowerBound} + ${BigInt(line.units)}`,
         version: sql`${billingPilotUsage.version} + 1`,
         updatedAt: new Date(),
       })
@@ -2597,6 +2712,8 @@ export async function settlePilotActionInTransaction(
       .set({
         used: BigInt(usage.used),
         held: BigInt(usage.held),
+        knownUsedLowerBound: BigInt(usage.used),
+        knownHeldLowerBound: BigInt(usage.held),
         version: sql`${billingPilotUsage.version} + 1`,
         updatedAt: new Date(),
       })
@@ -2756,7 +2873,7 @@ export async function readPilotUsageInTransaction(
 async function readDecisionForGrant(
   tx: AppTx,
   grant: GrantRow,
-  ownerCapacity: PilotOwnerCapacityRegistry = {},
+  _ownerCapacity: PilotOwnerCapacityRegistry = {},
 ): Promise<PilotDecision> {
   if (
     grant.policy_version !== PILOT_POLICY_VERSION ||
@@ -2833,15 +2950,10 @@ async function readDecisionForGrant(
         "PILOT_POLICY_MISMATCH",
         `Pilot totals state for ${meter} is invalid.`,
       );
-    const ownerVerifier =
-      isCapacity && meter in ownerCapacity
-        ? ownerCapacity[meter as keyof PilotOwnerCapacityRegistry]
-        : undefined;
-    const mutationBindingReady = isCapacity
-      ? ownerVerifier?.meter === meter &&
-        ownerVerifier.producer === producerForOwnerMeter[meter] &&
-        typeof ownerVerifier.verifyCurrentResourceInTransaction === "function"
-      : true;
+    // An injected verifier is not proof that a complete producer path is sealed.
+    // Until the actual first-owner orchestration is statically composed, all capacity
+    // mutation readiness remains closed.
+    const mutationBindingReady = !isCapacity;
     const total =
       row.used === null || row.held === null ? null : row.used + row.held;
     const available = total === null ? null : row.limit - total;

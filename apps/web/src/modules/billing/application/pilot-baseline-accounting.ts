@@ -21,6 +21,8 @@ export type PilotBaselineTransition =
       lifecycleGeneration: string;
       effectId: string;
       units: string;
+      /** Amount reconstructed from the opening entry and immutable effects. */
+      representedUnits: string;
     }>
   | Readonly<{
       kind: "release_used" | "release_held";
@@ -28,6 +30,8 @@ export type PilotBaselineTransition =
       lifecycleGeneration: string;
       effectId: string;
       units: string;
+      /** Amount reconstructed from the opening entry and immutable effects. */
+      representedUnits: string;
     }>
   | Readonly<{ kind: "replay"; effectId: string }>;
 
@@ -74,6 +78,19 @@ export function applyPilotBaselineTransition(input: {
   const nextUsed = bounded(used);
   const nextHeld = bounded(held);
   const nextTotal = nextUsed + nextHeld;
+  if (
+    transition.kind === "capture_held" ||
+    transition.kind === "release_used" ||
+    transition.kind === "release_held"
+  ) {
+    const requested = bounded(transition.units);
+    const represented = bounded(transition.representedUnits);
+    if (
+      represented > requested ||
+      (current.state === "verified" && represented !== requested)
+    )
+      throw new PilotAccountingError("invalid_transition_proof");
+  }
   if (currentTotal > MAX_PILOT_UNITS || nextTotal > MAX_PILOT_UNITS)
     throw new PilotAccountingError("units_out_of_range");
 
@@ -138,24 +155,29 @@ function nextQuantities(
     };
   }
   requireUuid(transition.effectId);
+  const represented = bounded(transition.representedUnits);
+  if (represented > amount)
+    throw new PilotAccountingError("invalid_transition_proof");
   if (transition.kind === "capture_held") {
-    if (amount > held) throw new PilotAccountingError("capacity_underflow");
+    if (represented > held)
+      throw new PilotAccountingError("capacity_underflow");
     return {
-      used: (used + amount).toString(),
-      held: (held - amount).toString(),
+      used: (used + represented).toString(),
+      held: (held - represented).toString(),
     };
   }
   if (transition.kind === "release_used") {
-    if (amount > used) throw new PilotAccountingError("capacity_underflow");
+    if (represented > used)
+      throw new PilotAccountingError("capacity_underflow");
     return {
-      used: (used - amount).toString(),
+      used: (used - represented).toString(),
       held: held.toString(),
     };
   }
-  if (amount > held) throw new PilotAccountingError("capacity_underflow");
+  if (represented > held) throw new PilotAccountingError("capacity_underflow");
   return {
     used: used.toString(),
-    held: (held - amount).toString(),
+    held: (held - represented).toString(),
   };
 }
 
