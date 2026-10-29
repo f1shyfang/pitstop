@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -39,6 +40,8 @@ let calls: Array<{
   key: string | null;
 }> = [];
 let failNextCompetitorCreate = false;
+let holdNextCompetitorRead: "success" | "error" | null = null;
+let releaseHeldCompetitorRead: (() => void) | null = null;
 let holdWorkspaceA = false;
 let releaseWorkspaceA: (() => void) | null = null;
 let radarReads = 0;
@@ -66,6 +69,8 @@ beforeEach(() => {
   ]);
   calls = [];
   failNextCompetitorCreate = false;
+  holdNextCompetitorRead = null;
+  releaseHeldCompetitorRead = null;
   holdWorkspaceA = false;
   releaseWorkspaceA = null;
   radarReads = 0;
@@ -110,6 +115,18 @@ beforeEach(() => {
         ? "workspace-b"
         : "workspace-a";
       if (path.endsWith("/competitors") && method === "GET") {
+        if (holdNextCompetitorRead) {
+          const outcome = holdNextCompetitorRead;
+          holdNextCompetitorRead = null;
+          const staleRows = [...(competitors.get(workspaceId) ?? [])];
+          return await new Promise<Response>((resolve, reject) => {
+            releaseHeldCompetitorRead = () => {
+              if (outcome === "error")
+                reject(new Error("Stale competitor read failed"));
+              else resolve(response(staleRows));
+            };
+          });
+        }
         if (workspaceId === "workspace-a" && holdWorkspaceA) {
           return await new Promise<Response>((resolve) => {
             releaseWorkspaceA = () =>
@@ -299,6 +316,51 @@ describe("workspace-backed Intelligence clients", () => {
     await screen.findByText("No competitors yet");
     expect(calls.some((call) => call.method === "DELETE")).toBe(true);
   });
+
+  it.each(["success", "error"] as const)(
+    "does not let an older %s competitor read replace a newer mutation readback",
+    async (staleOutcome) => {
+      holdNextCompetitorRead = staleOutcome;
+      renderClient(
+        <>
+          <div data-testid="stale-competitors">
+            <CompetitorClient notify={vi.fn()} />
+          </div>
+          <div data-testid="active-competitors">
+            <CompetitorClient notify={vi.fn()} />
+          </div>
+        </>,
+      );
+      const staleClient = within(screen.getByTestId("stale-competitors"));
+      const activeClient = within(screen.getByTestId("active-competitors"));
+      await waitFor(() => expect(releaseHeldCompetitorRead).toBeTruthy());
+      expect(
+        (
+          staleClient.getByRole("button", {
+            name: /^Add$/,
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true);
+      await activeClient.findByText("No competitors yet");
+
+      fireEvent.click(activeClient.getByRole("button", { name: /^Add$/ }));
+      fireEvent.change(activeClient.getByLabelText("Name"), {
+        target: { value: "Fresh mutation row" },
+      });
+      fireEvent.click(
+        activeClient.getByRole("button", { name: "Add competitor" }),
+      );
+      await activeClient.findByText("Fresh mutation row");
+      await staleClient.findByText("Fresh mutation row");
+
+      await act(async () => releaseHeldCompetitorRead?.());
+      await waitFor(() =>
+        expect(staleClient.queryByText("Old workspace row")).toBeNull(),
+      );
+      expect(staleClient.getByText("Fresh mutation row")).toBeTruthy();
+      expect(staleClient.queryByRole("alert")).toBeNull();
+    },
+  );
 
   it("shows persisted Radar count/status and queues refresh only when capabilities allow it", async () => {
     competitors.set("workspace-a", [
