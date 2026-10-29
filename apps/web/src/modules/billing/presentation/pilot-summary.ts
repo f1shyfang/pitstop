@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { IdentityError } from "@/lib/api/errors";
 import { requireActor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import type { PilotMeterSnapshot } from "../application/pilot-ports";
 import type { PilotMeter } from "../domain/pilot-policy";
 import { PILOT_POLICY_VERSION } from "../domain/pilot-policy";
 import { PilotPersistenceError } from "../infrastructure/pilot-repository";
@@ -36,10 +37,7 @@ export type PilotSummaryDto = Readonly<
       };
     }
 >;
-type PilotMeterSummary = Record<
-  PilotMeter,
-  { limit: string; used: string; held: string }
->;
+type PilotMeterSummary = Record<PilotMeter, PilotMeterSnapshot>;
 
 export async function getPilotSummary(
   workspaceId: string,

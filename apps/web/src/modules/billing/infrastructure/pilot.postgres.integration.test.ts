@@ -193,7 +193,24 @@ describe.skipIf(!authorityEnabled)(
       const body = await after.json();
       expect(body.data).toMatchObject({
         state: "active",
-        meters: { "creative.static": { limit: "50", used: "0", held: "0" } },
+        meters: {
+          "creative.static": {
+            limit: "50",
+            kind: "lifetime",
+            totals: {
+              state: "verified",
+              used: "0",
+              held: "0",
+              knownUsedLowerBound: "0",
+              knownHeldLowerBound: "0",
+            },
+            openingHeaderId: null,
+            openingSequence: null,
+            mutationBindingReady: true,
+            overLimit: null,
+            remaining: "50",
+          },
+        },
         provisioning: {
           supplierPurchase: {
             state: "deferred",
@@ -242,8 +259,19 @@ describe.skipIf(!authorityEnabled)(
       expect((await heldSummary.json()).data.meters["creative.static"]).toEqual(
         {
           limit: "50",
-          used: "0",
-          held: "1",
+          kind: "lifetime",
+          totals: {
+            state: "verified",
+            used: "0",
+            held: "1",
+            knownUsedLowerBound: "0",
+            knownHeldLowerBound: "1",
+          },
+          openingHeaderId: null,
+          openingSequence: null,
+          mutationBindingReady: true,
+          overLimit: null,
+          remaining: "49",
         },
       );
 
@@ -280,8 +308,19 @@ describe.skipIf(!authorityEnabled)(
       });
       expect((await atCapacity.json()).data.meters["creative.static"]).toEqual({
         limit: "50",
-        used: "0",
-        held: "50",
+        kind: "lifetime",
+        totals: {
+          state: "verified",
+          used: "0",
+          held: "50",
+          knownUsedLowerBound: "0",
+          knownHeldLowerBound: "50",
+        },
+        openingHeaderId: null,
+        openingSequence: null,
+        mutationBindingReady: true,
+        overLimit: null,
+        remaining: "0",
       });
       await expect(
         db.transaction(async (tx) => {

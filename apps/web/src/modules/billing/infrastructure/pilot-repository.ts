@@ -1,5 +1,11 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { conflict, IdentityError } from "@/lib/api/errors";
 import { appendAuditReturningId, registerAuditActions } from "@/lib/audit";
@@ -15,8 +21,17 @@ import {
   type PilotEnrollmentLock,
 } from "../application/pilot-enrollment-lock";
 import type {
+  PilotCapacityMeter,
   PilotDecision,
   PilotGrantState,
+  PilotOpeningCollector,
+  PilotOpeningCollectorRegistry,
+  PilotOpeningCursor,
+  PilotOpeningCursorState,
+  PilotOpeningEntry,
+  PilotOpeningMeterResult,
+  PilotOpeningReason,
+  PilotOpeningScanPermit,
   PilotProducerEvidenceCommand,
   PilotProducerEvidenceRegistry,
   PilotReadSummary,
@@ -49,6 +64,9 @@ import {
 import {
   billingPilotActorSlots,
   billingPilotGrants,
+  billingPilotOpeningEntries,
+  billingPilotOpeningHeaders,
+  billingPilotOpeningMeterSnapshots,
   billingPilotPolicies,
   billingPilotReservationLines,
   billingPilotReservations,
@@ -98,6 +116,31 @@ registerAuditActions("billing", {
       lines: { kind: "integer", min: 1, max: 3 },
     },
   },
+  "pilot.opening_recorded": {
+    targetType: "pilot_grant",
+    metadata: {
+      sequence: { kind: "integer", min: 1, max: Number.MAX_SAFE_INTEGER },
+      opening_id: { kind: "uuid" },
+    },
+  },
+  "pilot.request_blocked": {
+    targetType: "pilot_request",
+    metadata: {
+      reason: {
+        kind: "enum",
+        values: ["scrubbed", "reconciliation_required"],
+      },
+    },
+  },
+  "pilot.request_scrubbed": {
+    targetType: "pilot_request",
+    metadata: {
+      reason: {
+        kind: "enum",
+        values: ["domain_receipt_scrubbed"],
+      },
+    },
+  },
 });
 
 const provisioning = Object.freeze({
@@ -113,13 +156,531 @@ export class PilotPersistenceError extends Error {
     readonly code:
       | "PILOT_UNCONFIGURED"
       | "PILOT_POLICY_MISMATCH"
-      | "PILOT_VERIFIER_UNBOUND",
+      | "PILOT_VERIFIER_UNBOUND"
+      | "PILOT_BASELINE_UNAVAILABLE",
     message: string,
   ) {
     super(message);
     this.name = "PilotPersistenceError";
   }
 }
+
+export class PilotOpeningScanError extends Error {
+  constructor(readonly reason: PilotOpeningReason) {
+    super(`Pilot opening inventory unavailable: ${reason}`);
+    this.name = "PilotOpeningScanError";
+  }
+}
+
+type OpeningPermitBinding = {
+  tx: AppTx;
+  secret: string;
+  active: boolean;
+  permit: PilotOpeningScanPermit;
+};
+const openingPermitBindings = new WeakMap<object, OpeningPermitBinding>();
+const collectorForMeter: Readonly<Record<PilotCapacityMeter, string>> = {
+  "intelligence.competitors": "intelligence.competitors.v1",
+  "planning.campaigns": "planning.campaigns.v1",
+  "advertising.campaigns": "advertising.campaigns.v1",
+  "publishing.connections": "publishing.connections.v1",
+  "storage.bytes": "creative.storage.v1",
+};
+const collectorStages: Readonly<Record<string, readonly string[]>> = {
+  "intelligence.competitors.v1": ["intelligence_competitor"],
+  "planning.campaigns.v1": ["planning_campaign"],
+  "advertising.campaigns.v1": ["advertising_campaign"],
+  "publishing.connections.v1": ["publishing_account", "publishing_oauth_flow"],
+  "creative.storage.v1": [
+    "creative_media",
+    "creative_media_effect",
+    "creative_job",
+  ],
+};
+
+/** Require this exact live permit, transaction, collector, meter and raw-source pin. */
+export function assertPilotOpeningScanPermit(
+  tx: AppTx,
+  permit: PilotOpeningScanPermit,
+  expected: Readonly<{
+    collectorId: PilotOpeningScanPermit["collectorId"];
+    meter: PilotCapacityMeter;
+    collectorSourceHash: string;
+  }>,
+): void {
+  const binding =
+    permit && typeof permit === "object"
+      ? openingPermitBindings.get(permit)
+      : undefined;
+  if (
+    !binding?.active ||
+    binding.tx !== tx ||
+    binding.permit !== permit ||
+    permit.protocol !== "mvp-opening-v1" ||
+    permit.collectorId !== expected.collectorId ||
+    permit.meter !== expected.meter ||
+    permit.collectorSourceHash !== expected.collectorSourceHash ||
+    !isSha256(permit.collectorSourceHash)
+  )
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "Pilot opening scan permit is not bound to this transaction and collector.",
+    );
+}
+
+/** Decode only a cursor sealed for this exact active transaction-bound scan. */
+export function readPilotOpeningCursor(
+  tx: AppTx,
+  permit: PilotOpeningScanPermit,
+  cursor: PilotOpeningCursor | null,
+): PilotOpeningCursorState | null {
+  const binding =
+    permit && typeof permit === "object"
+      ? openingPermitBindings.get(permit)
+      : undefined;
+  if (!binding?.active || binding.tx !== tx || binding.permit !== permit)
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "Pilot opening scan permit is not active in this transaction.",
+    );
+  if (cursor === null) return null;
+  if (typeof cursor !== "string" || cursor.length > 4096)
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "Pilot opening cursor is invalid.",
+    );
+  const [payload, signature, extra] = cursor.split(".");
+  if (
+    !payload ||
+    !signature ||
+    extra !== undefined ||
+    !/^[0-9a-f]{64}$/.test(signature)
+  )
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "Pilot opening cursor is malformed.",
+    );
+  const expected = createHmac("sha256", binding.secret)
+    .update(payload, "utf8")
+    .digest("hex");
+  if (
+    !timingSafeEqual(
+      Buffer.from(signature, "hex"),
+      Buffer.from(expected, "hex"),
+    )
+  )
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "Pilot opening cursor seal is invalid.",
+    );
+  try {
+    const json = Buffer.from(payload, "base64url").toString("utf8");
+    if (Buffer.from(json, "utf8").toString("base64url") !== payload)
+      throw new Error("noncanonical cursor encoding");
+    const state = JSON.parse(json) as unknown;
+    validateOpeningCursorState(state, permit);
+    return state;
+  } catch {
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "Pilot opening cursor state is invalid.",
+    );
+  }
+}
+
+/** Create a cursor that cannot escape or be reused outside its permit and AppTx. */
+export function createPilotOpeningCursor(
+  tx: AppTx,
+  permit: PilotOpeningScanPermit,
+  state: PilotOpeningCursorState,
+): PilotOpeningCursor {
+  const binding =
+    permit && typeof permit === "object"
+      ? openingPermitBindings.get(permit)
+      : undefined;
+  if (!binding?.active || binding.tx !== tx || binding.permit !== permit)
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "Pilot opening scan permit is not active in this transaction.",
+    );
+  validateOpeningCursorState(state, permit);
+  const payload = Buffer.from(canonicalJson(state), "utf8").toString(
+    "base64url",
+  );
+  const signature = createHmac("sha256", binding.secret)
+    .update(payload, "utf8")
+    .digest("hex");
+  return `${payload}.${signature}` as PilotOpeningCursor;
+}
+
+function validateOpeningCursorState(
+  value: unknown,
+  permit: PilotOpeningScanPermit,
+): asserts value is PilotOpeningCursorState {
+  const keys = [
+    "protocol",
+    "scanRunId",
+    "workspaceId",
+    "grantId",
+    "headerId",
+    "meter",
+    "collectorId",
+    "collectorSourceHash",
+    "sourceStage",
+    "lastSourceId",
+    "emitted",
+  ];
+  if (
+    value?.protocol !== "mvp-opening-v1" ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.getPrototypeOf(value) !== Object.prototype ||
+    !sameStringSet(Object.keys(value), [
+      "protocol",
+      "inventoryOnly",
+      "scanRunId",
+      "headerId",
+      "workspaceId",
+      "grantId",
+      "meter",
+      "collectorId",
+      "collectorSourceHash",
+      "cutoverAt",
+      "totals",
+      "entries",
+      "entryCount",
+      "entryHash",
+      "sourceSummaryHash",
+    ]) ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.getPrototypeOf(value) !== Object.prototype ||
+    !sameStringSet(Object.keys(value), keys)
+  )
+    throw new TypeError("invalid cursor shape");
+  const state = value as PilotOpeningCursorState;
+  const stages = collectorStages[permit.collectorId] ?? [];
+  if (
+    state.protocol !== "mvp-opening-cursor-v1" ||
+    state.scanRunId !== permit.scanRunId ||
+    state.workspaceId !== permit.workspaceId ||
+    state.grantId !== permit.grantId ||
+    state.headerId !== permit.headerId ||
+    state.meter !== permit.meter ||
+    state.collectorId !== permit.collectorId ||
+    state.collectorSourceHash !== permit.collectorSourceHash ||
+    !stages.includes(state.sourceStage) ||
+    !isUuid(state.lastSourceId) ||
+    !Number.isSafeInteger(state.emitted) ||
+    state.emitted < 1 ||
+    state.emitted > permit.maximumEntries
+  )
+    throw new TypeError("cursor escaped its permit scope");
+}
+
+function sameStringSet(actual: string[], expected: string[]): boolean {
+  return (
+    actual.length === expected.length &&
+    expected.every((key) => actual.includes(key))
+  );
+}
+
+function issueOpeningScanPermit(input: {
+  tx: AppTx;
+  workspaceId: string;
+  grantId: string;
+  headerId: string;
+  cutoverAt: Date;
+  collector: PilotOpeningCollector;
+}): PilotOpeningScanPermit {
+  if (!isSha256(input.collector.sourceHash))
+    throw new PilotOpeningScanError("missing_source_binding");
+  const permit = Object.freeze({
+    protocol: "mvp-opening-v1" as const,
+    scanRunId: randomUUID(),
+    workspaceId: input.workspaceId,
+    grantId: input.grantId,
+    headerId: input.headerId,
+    headerSequence: "1",
+    cutoverAt: input.cutoverAt.toISOString(),
+    policyHash: PILOT_POLICY_HASH,
+    collectorId: input.collector.id,
+    collectorSourceHash: input.collector.sourceHash,
+    meter: input.collector.meter,
+    pageSize: 200 as const,
+    maximumEntries: 10_000 as const,
+  }) as PilotOpeningScanPermit;
+  openingPermitBindings.set(permit, {
+    tx: input.tx,
+    secret: randomBytes(32).toString("hex"),
+    active: true,
+    permit,
+  });
+  return permit;
+}
+
+async function collectOpeningMeter(
+  tx: AppTx,
+  input: {
+    workspaceId: string;
+    grantId: string;
+    headerId: string;
+    cutoverAt: Date;
+    meter: PilotCapacityMeter;
+    collector: PilotOpeningCollector;
+  },
+): Promise<PilotOpeningMeterResult> {
+  const expectedId = collectorForMeter[input.meter];
+  if (
+    input.collector.id !== expectedId ||
+    input.collector.meter !== input.meter ||
+    !isSha256(input.collector.sourceHash)
+  )
+    throw new PilotOpeningScanError("missing_source_binding");
+  const permit = issueOpeningScanPermit({ tx, ...input });
+  const binding = openingPermitBindings.get(permit);
+  try {
+    assertPilotOpeningScanPermit(tx, permit, {
+      collectorId: expectedId as PilotOpeningScanPermit["collectorId"],
+      meter: input.meter,
+      collectorSourceHash: input.collector.sourceHash,
+    });
+    const result = await input.collector.collectInTransaction(tx, permit);
+    validateOpeningMeterResult(result, permit);
+    return result;
+  } finally {
+    if (binding) binding.active = false;
+    openingPermitBindings.delete(permit);
+  }
+}
+
+function validateOpeningMeterResult(
+  value: PilotOpeningMeterResult,
+  permit: PilotOpeningScanPermit,
+): void {
+  if (
+    value?.protocol !== "mvp-opening-v1" ||
+    value.inventoryOnly !== true ||
+    value.scanRunId !== permit.scanRunId ||
+    value.headerId !== permit.headerId ||
+    value.workspaceId !== permit.workspaceId ||
+    value.grantId !== permit.grantId ||
+    value.meter !== permit.meter ||
+    value.collectorId !== permit.collectorId ||
+    value.collectorSourceHash !== permit.collectorSourceHash ||
+    value.cutoverAt !== permit.cutoverAt ||
+    !Array.isArray(value.entries) ||
+    value.entryCount !== value.entries.length ||
+    value.entryCount > permit.maximumEntries ||
+    !isSha256(value.entryHash) ||
+    !isSha256(value.sourceSummaryHash)
+  )
+    throw new PilotOpeningScanError("missing_measurement");
+
+  let used = 0n;
+  let held = 0n;
+  let known = 0n;
+  const sources = new Set<string>();
+  const allowedStages = collectorStages[permit.collectorId] ?? [];
+  let previousSource: { stage: number; id: string } | null = null;
+  for (const [index, entry] of value.entries.entries()) {
+    const entryKeys = [
+      "ordinal",
+      "sourceKind",
+      "sourceId",
+      "sourceFingerprint",
+      "sourceVersion",
+      "backingHash",
+      "classification",
+      "resource",
+      "quantity",
+      "knownLowerBound",
+    ];
+    if (
+      !entry ||
+      typeof entry !== "object" ||
+      Array.isArray(entry) ||
+      Object.getPrototypeOf(entry) !== Object.prototype ||
+      !sameStringSet(Object.keys(entry), entryKeys) ||
+      entry.ordinal !== index ||
+      !allowedStages.includes(entry.sourceKind) ||
+      !isUuid(entry.sourceId) ||
+      !isSha256(entry.sourceFingerprint) ||
+      !isSha256(entry.backingHash) ||
+      typeof entry.sourceVersion !== "string" ||
+      Buffer.byteLength(entry.sourceVersion, "utf8") < 1 ||
+      Buffer.byteLength(entry.sourceVersion, "utf8") > 128
+    )
+      throw new PilotOpeningScanError("missing_measurement");
+    const sourceKey = `${entry.sourceKind}:${entry.sourceId}`;
+    const source = {
+      stage: allowedStages.indexOf(entry.sourceKind),
+      id: entry.sourceId,
+    };
+    if (
+      previousSource &&
+      (source.stage < previousSource.stage ||
+        (source.stage === previousSource.stage &&
+          source.id <= previousSource.id))
+    )
+      throw new PilotOpeningScanError("ambiguous_backing");
+    previousSource = source;
+    if (sources.has(sourceKey))
+      throw new PilotOpeningScanError("ambiguous_backing");
+    sources.add(sourceKey);
+    const lowerBound = parsePilotUnits(entry.knownLowerBound, {
+      allowZero: true,
+      maximum: BigInt("9000000000000000"),
+    });
+    if (entry.classification === "used" || entry.classification === "held") {
+      const quantity = parsePilotUnits(entry.quantity, {
+        maximum: BigInt("9000000000000000"),
+      });
+      if (
+        !entry.resource ||
+        entry.resource.kind !== resourceKindForMeter[permit.meter] ||
+        !isUuid(entry.resource.id) ||
+        quantity !== lowerBound
+      )
+        throw new PilotOpeningScanError("ambiguous_backing");
+      if (entry.classification === "used") used += quantity;
+      else held += quantity;
+      known += lowerBound;
+    } else if (entry.classification === "released") {
+      if (
+        !entry.resource ||
+        entry.resource.kind !== resourceKindForMeter[permit.meter] ||
+        !isUuid(entry.resource.id) ||
+        parsePilotUnits(entry.quantity, {
+          maximum: BigInt("9000000000000000"),
+        }) === 0n ||
+        lowerBound !== 0n
+      )
+        throw new PilotOpeningScanError("ambiguous_backing");
+    } else {
+      if (
+        entry.quantity !== null ||
+        (entry.resource !== null &&
+          (entry.resource.kind !== resourceKindForMeter[permit.meter] ||
+            !isUuid(entry.resource.id)))
+      )
+        throw new PilotOpeningScanError("ambiguous_backing");
+      known += lowerBound;
+    }
+  }
+  if (
+    openingEntryHash(value.entries) !== value.entryHash ||
+    openingSourceSummaryHash(value.entries) !== value.sourceSummaryHash
+  )
+    throw new PilotOpeningScanError("missing_measurement");
+
+  const totalUnits = used + held;
+  if (
+    totalUnits > BigInt("9000000000000000") ||
+    known > BigInt("9000000000000000")
+  )
+    throw new PilotOpeningScanError("inventory_limit_exceeded");
+
+  if (value.totals.state === "verified") {
+    if (
+      !sameStringSet(Object.keys(value.totals), [
+        "state",
+        "used",
+        "held",
+        "knownUsedLowerBound",
+        "knownHeldLowerBound",
+      ]) ||
+      value.entries.some((entry) => entry.classification === "unresolved") ||
+      parsePilotUnits(value.totals.used, {
+        allowZero: true,
+        maximum: BigInt("9000000000000000"),
+      }) !== used ||
+      parsePilotUnits(value.totals.held, {
+        allowZero: true,
+        maximum: BigInt("9000000000000000"),
+      }) !== held ||
+      parsePilotUnits(value.totals.knownUsedLowerBound, {
+        allowZero: true,
+        maximum: BigInt("9000000000000000"),
+      }) !== used ||
+      parsePilotUnits(value.totals.knownHeldLowerBound, {
+        allowZero: true,
+        maximum: BigInt("9000000000000000"),
+      }) !== held
+    )
+      throw new PilotOpeningScanError("ambiguous_backing");
+  } else if (
+    !sameStringSet(Object.keys(value.totals), [
+      "state",
+      "used",
+      "held",
+      "knownUsedLowerBound",
+      "knownHeldLowerBound",
+      "reason",
+    ]) ||
+    value.totals.state !== "unavailable" ||
+    value.totals.used !== null ||
+    value.totals.held !== null ||
+    value.totals.knownUsedLowerBound === undefined ||
+    value.totals.knownHeldLowerBound === undefined ||
+    !openingReasons.has(value.totals.reason) ||
+    parsePilotUnits(value.totals.knownUsedLowerBound, {
+      allowZero: true,
+      maximum: BigInt("9000000000000000"),
+    }) +
+      parsePilotUnits(value.totals.knownHeldLowerBound, {
+        allowZero: true,
+        maximum: BigInt("9000000000000000"),
+      }) >
+      known
+  )
+    throw new PilotOpeningScanError("missing_measurement");
+}
+
+function openingEntryHash(entries: readonly PilotOpeningEntry[]): string {
+  return createHash("sha256")
+    .update(
+      entries
+        .map((entry) => `${entry.ordinal}:${entry.backingHash}`)
+        .join("\n"),
+      "utf8",
+    )
+    .digest("hex");
+}
+
+function openingSourceSummaryHash(
+  entries: readonly PilotOpeningEntry[],
+): string {
+  const rows = entries.map((entry) =>
+    [
+      entry.sourceKind,
+      entry.sourceId,
+      entry.sourceFingerprint,
+      entry.sourceVersion,
+    ]
+      .map((value) => `${Buffer.byteLength(value, "utf8")}:${value}`)
+      .join(""),
+  );
+  return createHash("sha256").update(rows.join("\n"), "utf8").digest("hex");
+}
+
+const resourceKindForMeter: Readonly<Record<PilotCapacityMeter, string>> = {
+  "intelligence.competitors": "competitor",
+  "planning.campaigns": "planning_campaign",
+  "advertising.campaigns": "advertising_campaign",
+  "publishing.connections": "publishing_connection",
+  "storage.bytes": "creative_media",
+};
+const openingReasons = new Set<PilotOpeningReason>([
+  "missing_source_binding",
+  "ambiguous_backing",
+  "missing_measurement",
+  "unconfirmed_deletion",
+  "legacy_quota_mismatch",
+  "inventory_limit_exceeded",
+  "reconciliation_required",
+  "missing_baseline",
+]);
 
 /** Explicit, caller-owned installation. No read or grant path creates the policy row. */
 export async function installPilotPolicyInTransaction(
@@ -187,6 +748,7 @@ export async function grantPilotWorkspaceInTransaction(
   owner: WorkspaceContext,
   source: PilotWorkspaceGrantSource,
   enrollmentLock: PilotEnrollmentLock,
+  collectors: Partial<PilotOpeningCollectorRegistry> = {},
 ): Promise<PilotDecision> {
   assertPilotEnrollmentLock(enrollmentLock, tx, owner.actor);
   if (owner.role !== "owner")
@@ -199,6 +761,11 @@ export async function grantPilotWorkspaceInTransaction(
   );
   if (current.actor.userId !== owner.actor.userId || current.role !== "owner")
     throw new IdentityError("FORBIDDEN", "Workspace owner access required.");
+  await tx.execute(sql`
+    SELECT id FROM identity_workspaces
+    WHERE id = ${current.workspaceId}
+    FOR UPDATE
+  `);
   if (!isUuid(source.operationId))
     throw new IdentityError(
       "VALIDATION_ERROR",
@@ -248,6 +815,7 @@ export async function grantPilotWorkspaceInTransaction(
   if (!ordinal)
     throw conflict("This actor has used both free pilot workspace slots.");
 
+  const cutoverAt = new Date();
   const [created] = await tx
     .insert(billingPilotGrants)
     .values({
@@ -258,12 +826,14 @@ export async function grantPilotWorkspaceInTransaction(
       sourceOperationId: source.operationId,
       issuedBy: owner.actor.userId,
       state: "active",
+      createdAt: cutoverAt,
     })
     .returning({
       id: billingPilotGrants.id,
       workspaceId: billingPilotGrants.workspaceId,
     });
   if (!created) throw new Error("Pilot grant insert returned no row");
+  await findGrant(tx, current.workspaceId, true);
 
   await tx.insert(billingPilotActorSlots).values({
     actorId: owner.actor.userId,
@@ -273,15 +843,230 @@ export async function grantPilotWorkspaceInTransaction(
     grantId: created.id,
     sourceOperationId: source.operationId,
   });
+  const openingHeaderId = randomUUID();
+  const openingSequence = BigInt(1);
+  const openingMeters = [...PILOT_CAPACITY_METERS].sort();
+  const emptyHash = createHash("sha256").update("", "utf8").digest("hex");
   await tx.insert(billingPilotUsage).values(
-    PILOT_METERS.map((meter) => ({
-      grantId: created.id,
-      workspaceId: current.workspaceId,
-      meter,
-      meterKind: PILOT_POLICY.meters[meter].kind,
-      meterLimit: BigInt(PILOT_POLICY.meters[meter].limit),
-    })),
+    PILOT_METERS.map((meter) => {
+      const isCapacity = PILOT_POLICY.meters[meter].kind === "capacity";
+      return {
+        grantId: created.id,
+        workspaceId: current.workspaceId,
+        meter,
+        meterKind: PILOT_POLICY.meters[meter].kind,
+        meterLimit: BigInt(PILOT_POLICY.meters[meter].limit),
+        used: isCapacity ? null : BigInt(0),
+        held: isCapacity ? null : BigInt(0),
+        totalsState: isCapacity ? "unavailable" : "verified",
+        knownUsedLowerBound: BigInt(0),
+        knownHeldLowerBound: BigInt(0),
+        unavailableReason: isCapacity ? "missing_source_binding" : null,
+        openingHeaderId: isCapacity ? openingHeaderId : null,
+        openingMeterSequence: isCapacity ? openingSequence : null,
+      };
+    }),
   );
+  const lockedCapacityRows = await tx
+    .select({ meter: billingPilotUsage.meter })
+    .from(billingPilotUsage)
+    .where(eq(billingPilotUsage.grantId, created.id))
+    .orderBy(billingPilotUsage.meter)
+    .for("update");
+  if (lockedCapacityRows.length !== PILOT_METERS.length)
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Pilot usage rows could not be locked for opening inventory.",
+    );
+
+  const openingResults = new Map<PilotCapacityMeter, PilotOpeningMeterResult>();
+  const unboundCollectors = [] as Array<{
+    meter: PilotCapacityMeter;
+    id: string;
+    sourceHash: string | null;
+    state: "bound" | "unbound";
+  }>;
+  for (const meter of openingMeters) {
+    const collector = collectors[meter];
+    if (!collector) {
+      unboundCollectors.push({
+        meter,
+        id: collectorForMeter[meter],
+        sourceHash: null,
+        state: "unbound",
+      });
+      continue;
+    }
+    const sourceHash = isSha256(collector.sourceHash)
+      ? collector.sourceHash
+      : null;
+    unboundCollectors.push({
+      meter,
+      id: collectorForMeter[meter],
+      sourceHash,
+      state: sourceHash ? "bound" : "unbound",
+    });
+    try {
+      openingResults.set(
+        meter,
+        await collectOpeningMeter(tx, {
+          workspaceId: current.workspaceId,
+          grantId: created.id,
+          headerId: openingHeaderId,
+          cutoverAt,
+          meter,
+          collector,
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof PilotOpeningScanError)) throw error;
+    }
+  }
+  const collectorSourceHash = createHash("sha256")
+    .update(
+      canonicalJson({
+        protocol: "mvp-opening-v1",
+        writer: "unbound-opening-v1",
+        collectors: unboundCollectors,
+      }),
+      "utf8",
+    )
+    .digest("hex");
+  const snapshotRows = openingMeters.map((meter) => {
+    const result = openingResults.get(meter);
+    const collectorDescriptor = unboundCollectors.find(
+      (item) => item.meter === meter,
+    );
+    const absentReason =
+      collectorDescriptor?.state === "bound"
+        ? "missing_measurement"
+        : "missing_source_binding";
+    return {
+      headerId: openingHeaderId,
+      workspaceId: current.workspaceId,
+      grantId: created.id,
+      headerSequence: openingSequence,
+      meter,
+      totalsState: result?.totals.state ?? "unavailable",
+      used:
+        result?.totals.state === "verified" ? BigInt(result.totals.used) : null,
+      held:
+        result?.totals.state === "verified" ? BigInt(result.totals.held) : null,
+      knownUsedLowerBound:
+        result?.totals.state === "verified"
+          ? BigInt(result.totals.knownUsedLowerBound)
+          : BigInt(result?.totals.knownUsedLowerBound ?? "0"),
+      knownHeldLowerBound:
+        result?.totals.state === "verified"
+          ? BigInt(result.totals.knownHeldLowerBound)
+          : BigInt(result?.totals.knownHeldLowerBound ?? "0"),
+      reason:
+        result?.totals.state === "unavailable"
+          ? result.totals.reason
+          : result
+            ? null
+            : absentReason,
+      entryCount: result?.entryCount ?? 0,
+      entryHash: result?.entryHash ?? emptyHash,
+      collectorVersion: result?.collectorId ?? "unbound",
+      sourceSummaryHash: result?.sourceSummaryHash ?? emptyHash,
+    };
+  });
+  const inventoryHash = createHash("sha256")
+    .update(
+      snapshotRows
+        .map((row) =>
+          [
+            row.meter,
+            row.totalsState,
+            "~",
+            "~",
+            "0",
+            "0",
+            row.reason,
+            "0",
+            row.entryHash,
+            row.sourceSummaryHash,
+          ].join(":"),
+        )
+        .join("\n"),
+      "utf8",
+    )
+    .digest("hex");
+  const openingAuditId = await appendAuditReturningId(tx, {
+    workspaceId: current.workspaceId,
+    actorUserId: owner.actor.userId,
+    actorKind: "user",
+    action: "billing.pilot.opening_recorded",
+    targetType: "pilot_grant",
+    targetId: created.id,
+    metadata: { sequence: 1, opening_id: openingHeaderId },
+  });
+  await tx.insert(billingPilotOpeningHeaders).values({
+    id: openingHeaderId,
+    grantId: created.id,
+    workspaceId: current.workspaceId,
+    policyVersion: PILOT_POLICY_VERSION,
+    policyHash: PILOT_POLICY_HASH,
+    sequence: openingSequence,
+    predecessorId: null,
+    cutoverAt,
+    capturedAt: cutoverAt,
+    issuerActorId: owner.actor.userId,
+    sourceKind: "initial_enrollment",
+    collectorVersion: "mvp-opening-v1",
+    collectorSourceHash,
+    inventoryHash,
+    provenance: {
+      protocol: "mvp-opening-v1",
+      collectors: unboundCollectors,
+    },
+    auditId: openingAuditId,
+  });
+  await tx.insert(billingPilotOpeningMeterSnapshots).values(snapshotRows);
+  for (const meter of openingMeters) {
+    const result = openingResults.get(meter);
+    if (result?.entries.length)
+      await tx.insert(billingPilotOpeningEntries).values(
+        result.entries.map((entry) => ({
+          headerId: openingHeaderId,
+          workspaceId: current.workspaceId,
+          grantId: created.id,
+          meter,
+          entryOrdinal: entry.ordinal,
+          sourceKind: entry.sourceKind,
+          sourceId: entry.sourceId,
+          sourceFingerprint: entry.sourceFingerprint,
+          resourceKind: entry.resource?.kind ?? null,
+          resourceId: entry.resource?.id ?? null,
+          classification: entry.classification,
+          quantity: entry.quantity === null ? null : BigInt(entry.quantity),
+          knownLowerBound: BigInt(entry.knownLowerBound),
+          sourceVersion: entry.sourceVersion,
+          backingHash: entry.backingHash,
+        })),
+      );
+  }
+  for (const snapshot of snapshotRows) {
+    await tx
+      .update(billingPilotUsage)
+      .set({
+        totalsState: snapshot.totalsState,
+        used: snapshot.used,
+        held: snapshot.held,
+        knownUsedLowerBound: snapshot.knownUsedLowerBound,
+        knownHeldLowerBound: snapshot.knownHeldLowerBound,
+        unavailableReason: snapshot.reason,
+        version: sql`${billingPilotUsage.version} + 1`,
+        updatedAt: cutoverAt,
+      })
+      .where(
+        and(
+          eq(billingPilotUsage.grantId, created.id),
+          eq(billingPilotUsage.meter, snapshot.meter),
+        ),
+      );
+  }
   await appendAuditReturningId(tx, {
     workspaceId: current.workspaceId,
     actorUserId: owner.actor.userId,
@@ -435,6 +1220,16 @@ export async function reservePilotActionInTransaction(
       throw new PilotPersistenceError(
         "PILOT_POLICY_MISMATCH",
         `Pilot meter ${line.meter} does not match the installed policy.`,
+      );
+    if (meter.kind === "capacity")
+      throw new PilotPersistenceError(
+        "PILOT_BASELINE_UNAVAILABLE",
+        `Capacity meter ${line.meter} requires a verified allocation binding.`,
+      );
+    if (meter.used === null || meter.held === null)
+      throw new PilotPersistenceError(
+        "PILOT_POLICY_MISMATCH",
+        `Lifetime meter ${line.meter} has unavailable totals.`,
       );
     usage.set(line.meter, {
       limit: meter.limit,
@@ -660,6 +1455,11 @@ export async function settlePilotActionInTransaction(
       throw new PilotPersistenceError(
         "PILOT_POLICY_MISMATCH",
         `Pilot meter ${meter} does not match the installed policy.`,
+      );
+    if (usage.kind === "capacity" || usage.used === null || usage.held === null)
+      throw new PilotPersistenceError(
+        "PILOT_BASELINE_UNAVAILABLE",
+        `Meter ${meter} requires its registered capacity lifecycle verifier.`,
       );
     usageByMeter.set(meter, usage);
   }
@@ -933,6 +1733,12 @@ async function readDecisionForGrant(
       limit: billingPilotUsage.meterLimit,
       used: billingPilotUsage.used,
       held: billingPilotUsage.held,
+      totalsState: billingPilotUsage.totalsState,
+      knownUsedLowerBound: billingPilotUsage.knownUsedLowerBound,
+      knownHeldLowerBound: billingPilotUsage.knownHeldLowerBound,
+      unavailableReason: billingPilotUsage.unavailableReason,
+      openingHeaderId: billingPilotUsage.openingHeaderId,
+      openingMeterSequence: billingPilotUsage.openingMeterSequence,
     })
     .from(billingPilotUsage)
     .where(eq(billingPilotUsage.grantId, grant.id))
@@ -942,28 +1748,83 @@ async function readDecisionForGrant(
       "PILOT_POLICY_MISMATCH",
       "Pilot meter state is incomplete.",
     );
-  const meters = {} as Record<
-    PilotMeter,
-    { limit: string; used: string; held: string }
-  >;
+  const meters = {} as Record<PilotMeter, PilotDecision["meters"][PilotMeter]>;
   for (const row of rows) {
     const meter = row.meter as PilotMeter;
     if (
       !PILOT_METERS.includes(meter) ||
       row.kind !== PILOT_POLICY.meters[meter].kind ||
-      row.limit !== BigInt(PILOT_POLICY.meters[meter].limit) ||
-      row.used < BigInt(0) ||
-      row.held < BigInt(0) ||
-      row.used + row.held > row.limit
+      row.limit !== BigInt(PILOT_POLICY.meters[meter].limit)
     )
       throw new PilotPersistenceError(
         "PILOT_POLICY_MISMATCH",
         "Pilot meter state does not match the installed policy.",
       );
+    const kind = PILOT_POLICY.meters[meter].kind;
+    const isCapacity = kind === "capacity";
+    if (
+      isCapacity &&
+      (!row.openingHeaderId || row.openingMeterSequence === null)
+    )
+      throw new PilotPersistenceError(
+        "PILOT_POLICY_MISMATCH",
+        `Capacity meter ${meter} has no opening inventory pointer.`,
+      );
+    if (!isCapacity && (row.used === null || row.held === null))
+      throw new PilotPersistenceError(
+        "PILOT_POLICY_MISMATCH",
+        `Lifetime meter ${meter} has unavailable totals.`,
+      );
+    if (
+      row.totalsState === "verified" &&
+      (row.used === null ||
+        row.held === null ||
+        row.used < 0n ||
+        row.held < 0n ||
+        row.used + row.held > BigInt("9000000000000000") ||
+        (!isCapacity && row.used + row.held > row.limit))
+    )
+      throw new PilotPersistenceError(
+        "PILOT_POLICY_MISMATCH",
+        `Verified pilot totals for ${meter} are invalid.`,
+      );
+    if (row.totalsState !== "verified" && row.totalsState !== "unavailable")
+      throw new PilotPersistenceError(
+        "PILOT_POLICY_MISMATCH",
+        `Pilot totals state for ${meter} is invalid.`,
+      );
+    const mutationBindingReady = !isCapacity;
+    const total =
+      row.used === null || row.held === null ? null : row.used + row.held;
+    const available = total === null ? null : row.limit - total;
     meters[meter] = {
       limit: row.limit.toString(),
-      used: row.used.toString(),
-      held: row.held.toString(),
+      kind,
+      totals:
+        row.totalsState === "verified" && row.used !== null && row.held !== null
+          ? {
+              state: "verified",
+              used: row.used.toString(),
+              held: row.held.toString(),
+              knownUsedLowerBound: row.knownUsedLowerBound.toString(),
+              knownHeldLowerBound: row.knownHeldLowerBound.toString(),
+            }
+          : {
+              state: "unavailable",
+              used: null,
+              held: null,
+              knownUsedLowerBound: row.knownUsedLowerBound.toString(),
+              knownHeldLowerBound: row.knownHeldLowerBound.toString(),
+              reason: row.unavailableReason as PilotOpeningReason,
+            },
+      openingHeaderId: row.openingHeaderId,
+      openingSequence: row.openingMeterSequence?.toString() ?? null,
+      mutationBindingReady,
+      overLimit: isCapacity && total !== null ? total > row.limit : null,
+      remaining:
+        available === null
+          ? null
+          : (available > 0n ? available : 0n).toString(),
     };
   }
   return {
@@ -1031,4 +1892,8 @@ function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     value,
   );
+}
+
+function isSha256(value: string): boolean {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 }

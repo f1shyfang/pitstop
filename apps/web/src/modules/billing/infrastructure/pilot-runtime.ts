@@ -1,6 +1,7 @@
 import "server-only";
 import { type AppTx, getDb } from "@/lib/db";
 import type {
+  PilotOpeningCollectorRegistry,
   PilotPorts,
   PilotProducerEvidenceRegistry,
 } from "../application/pilot-ports";
@@ -15,6 +16,7 @@ import {
 
 export function createPilotRuntime(
   verifiers: Partial<PilotProducerEvidenceRegistry> = {},
+  collectors: Partial<PilotOpeningCollectorRegistry> = {},
 ): PilotPorts {
   return {
     getPilotAccessInTransaction(tx, context) {
@@ -26,6 +28,7 @@ export function createPilotRuntime(
         owner,
         source,
         enrollmentLock,
+        collectors,
       );
     },
     reservePilotActionInTransaction(tx, context, command) {

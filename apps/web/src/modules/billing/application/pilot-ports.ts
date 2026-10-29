@@ -28,10 +28,81 @@ export type PilotProvisioningSummary = Readonly<{
 }>;
 export type { PilotOwnerCapacityMeter };
 
+export const PILOT_CAPACITY_METERS = [
+  "intelligence.competitors",
+  "planning.campaigns",
+  "advertising.campaigns",
+  "publishing.connections",
+  "storage.bytes",
+] as const;
+export type PilotCapacityMeter = (typeof PILOT_CAPACITY_METERS)[number];
+export type PilotCapacityResourceKind =
+  | "competitor"
+  | "planning_campaign"
+  | "advertising_campaign"
+  | "publishing_connection"
+  | "creative_media";
+export type PilotOpeningReason =
+  | "missing_source_binding"
+  | "ambiguous_backing"
+  | "missing_measurement"
+  | "unconfirmed_deletion"
+  | "legacy_quota_mismatch"
+  | "inventory_limit_exceeded"
+  | "reconciliation_required"
+  | "missing_baseline";
+export type PilotOpeningCollectorId =
+  | "intelligence.competitors.v1"
+  | "planning.campaigns.v1"
+  | "advertising.campaigns.v1"
+  | "publishing.connections.v1"
+  | "creative.storage.v1";
+export type PilotOpeningSourceKind =
+  | "intelligence_competitor"
+  | "planning_campaign"
+  | "advertising_campaign"
+  | "publishing_account"
+  | "publishing_oauth_flow"
+  | "creative_media"
+  | "creative_media_effect"
+  | "creative_job";
+export type PilotOwnerDomainOperation =
+  | "intelligence.competitor.create"
+  | "intelligence.competitor.archive"
+  | "intelligence.competitor.restore"
+  | "planning.campaign.create"
+  | "planning.campaign.archive"
+  | "planning.campaign.restore"
+  | "advertising.campaign.create"
+  | "advertising.campaign.archive"
+  | "advertising.campaign.restore";
+
+export type PilotTotals =
+  | Readonly<{
+      state: "verified";
+      used: string;
+      held: string;
+      knownUsedLowerBound: string;
+      knownHeldLowerBound: string;
+    }>
+  | Readonly<{
+      state: "unavailable";
+      used: null;
+      held: null;
+      knownUsedLowerBound: string;
+      knownHeldLowerBound: string;
+      reason: PilotOpeningReason;
+    }>;
+
 export type PilotMeterSnapshot = Readonly<{
   limit: string;
-  used: string;
-  held: string;
+  kind: "lifetime" | "capacity";
+  totals: PilotTotals;
+  openingHeaderId: string | null;
+  openingSequence: string | null;
+  mutationBindingReady: boolean;
+  overLimit: boolean | null;
+  remaining: string | null;
 }>;
 
 /** Read model only. It carries no entitlement or mutation authority by itself. */
@@ -91,10 +162,157 @@ export type PilotSettlementReceipt = Readonly<{
 }>;
 
 export type PilotOwnerCapacityCommand = Readonly<{
-  reservationId: string;
+  allocationId: string;
+  lifecycleGeneration: string;
   resourceId: string;
   expectedResourceVersion: number;
+  domainOperation: PilotOwnerDomainOperation;
+  requestKey: string;
 }>;
+
+export type PilotOwnerCapacityProof = Readonly<{
+  producer: "intelligence" | "planning" | "advertising";
+  meter:
+    | "intelligence.competitors"
+    | "planning.campaigns"
+    | "advertising.campaigns";
+  workspaceId: string;
+  actorId: string;
+  resourceId: string;
+  grantId: string;
+  allocationId: string;
+  lifecycleGeneration: string;
+  reservationId: string | null;
+  openingManifestId: string | null;
+  openingEntryOrdinal: number | null;
+  backing: "opening_capacity" | "pilot_reservation";
+  operationId: string;
+  intentHash: string;
+  domainOperation: PilotOwnerDomainOperation;
+  domainRequestKey: string;
+  domainRequestDigest: string;
+  effect: "create" | "archive" | "restore";
+  previousResourceVersion: number | null;
+  currentResourceVersion: number;
+  activeAfter: boolean;
+  auditId: string;
+  units: "1";
+  evidenceRevision: string;
+  resultHash: string;
+}>;
+
+export interface PilotOwnerCapacityVerifier {
+  readonly producer: PilotOwnerCapacityProof["producer"];
+  readonly meter: PilotOwnerCapacityProof["meter"];
+  verifyCurrentResourceInTransaction(
+    tx: AppTx,
+    current: WorkspaceContext,
+    command: PilotOwnerCapacityCommand,
+  ): Promise<PilotOwnerCapacityProof>;
+}
+export type PilotOwnerCapacityRegistry = Partial<
+  Readonly<Record<PilotOwnerCapacityMeter, PilotOwnerCapacityVerifier>>
+>;
+
+declare const pilotOpeningPermitBrand: unique symbol;
+declare const pilotOpeningCursorBrand: unique symbol;
+export type PilotOpeningResource = Readonly<{
+  kind: PilotCapacityResourceKind;
+  id: string;
+}>;
+export type PilotOpeningEntry = Readonly<{
+  ordinal: number;
+  sourceKind: PilotOpeningSourceKind;
+  sourceId: string;
+  sourceFingerprint: string;
+  sourceVersion: string;
+  backingHash: string;
+}> &
+  (
+    | Readonly<{
+        classification: "used" | "held" | "released";
+        resource: PilotOpeningResource;
+        quantity: string;
+        knownLowerBound: string;
+      }>
+    | Readonly<{
+        classification: "unresolved";
+        resource: PilotOpeningResource | null;
+        quantity: null;
+        knownLowerBound: string;
+      }>
+  );
+export type PilotOpeningScanPermit = Readonly<{
+  readonly [pilotOpeningPermitBrand]: true;
+  protocol: "mvp-opening-v1";
+  scanRunId: string;
+  workspaceId: string;
+  grantId: string;
+  headerId: string;
+  headerSequence: string;
+  cutoverAt: string;
+  policyHash: string;
+  collectorId: PilotOpeningCollectorId;
+  collectorSourceHash: string;
+  meter: PilotCapacityMeter;
+  pageSize: 200;
+  maximumEntries: 10000;
+}>;
+export type PilotOpeningCursor = string & {
+  readonly [pilotOpeningCursorBrand]: true;
+};
+export type PilotOpeningCursorState = Readonly<{
+  protocol: "mvp-opening-cursor-v1";
+  scanRunId: string;
+  workspaceId: string;
+  grantId: string;
+  headerId: string;
+  meter: PilotCapacityMeter;
+  collectorId: PilotOpeningCollectorId;
+  collectorSourceHash: string;
+  sourceStage: PilotOpeningSourceKind;
+  lastSourceId: string;
+  emitted: number;
+}>;
+export type PilotOpeningPage = Readonly<{
+  entries: readonly PilotOpeningEntry[];
+  nextCursor: PilotOpeningCursor | null;
+}>;
+export type PilotOpeningMeterResult = Readonly<{
+  protocol: "mvp-opening-v1";
+  inventoryOnly: true;
+  scanRunId: string;
+  headerId: string;
+  workspaceId: string;
+  grantId: string;
+  meter: PilotCapacityMeter;
+  collectorId: PilotOpeningCollectorId;
+  collectorSourceHash: string;
+  cutoverAt: string;
+  totals: PilotTotals;
+  entries: readonly PilotOpeningEntry[];
+  entryCount: number;
+  entryHash: string;
+  sourceSummaryHash: string;
+}>;
+export interface PilotOpeningCollector {
+  readonly id: PilotOpeningCollectorId;
+  readonly meter: PilotCapacityMeter;
+  /** Static raw-source SHA256 supplied by the trusted server binding composition. */
+  readonly sourceHash: string;
+  readPageInTransaction(
+    tx: AppTx,
+    permit: PilotOpeningScanPermit,
+    cursor: PilotOpeningCursor | null,
+  ): Promise<PilotOpeningPage>;
+  collectInTransaction(
+    tx: AppTx,
+    permit: PilotOpeningScanPermit,
+  ): Promise<PilotOpeningMeterResult>;
+}
+export type PilotOpeningCollectorRegistry = Readonly<
+  Record<PilotCapacityMeter, PilotOpeningCollector>
+>;
 
 export type PilotOwnerConnectionCommand = Readonly<{
   reservationId: string;
