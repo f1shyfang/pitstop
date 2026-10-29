@@ -3837,7 +3837,7 @@ function validateNativeGuardReport(
     const backendPid = query.transactionBackendPid ?? queryWitness?.pid ?? query.backendPid;
     if (query.kind === "observer") {
       if (query.phase === "application" || query.commandId === undefined || query.dispatchedAt === undefined ||
-        !Number.isSafeInteger(backendPid) || Number(backendPid) < 1 || query.transactionBackendPid !== undefined)
+        !Number.isSafeInteger(backendPid) || Number(backendPid) < 1 || !queryWitness || queryWitness.pid !== backendPid || query.transactionBackendPid !== undefined)
         throw new AuthorityError(`${label}.queries[${index}] null reservation release lacks an actual observer command/backend witness`);
       continue;
     }
