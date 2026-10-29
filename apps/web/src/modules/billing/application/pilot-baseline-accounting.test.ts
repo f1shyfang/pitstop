@@ -2,12 +2,24 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { drizzle } from "drizzle-orm/pglite";
+import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
   applyPilotBaselineTransition,
   type PilotBaselineTransition,
 } from "./pilot-baseline-accounting";
 import type { PilotTotals } from "./pilot-ports";
+import type { Actor } from "@/lib/auth/actor";
+import type { AppTx } from "@/lib/db";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import { beginPilotEnrollmentInTransaction, installPilotPolicyInTransaction } from "./pilot-service";
+import type { PilotOpeningCollector, PilotOpeningCollectorRegistry, PilotOpeningScanPermit } from "./pilot-ports";
+import {
+  encodePilotIntelligenceReceiptReference,
+  grantPilotWorkspaceInTransaction,
+  runPilotOpeningScanInTransaction,
+} from "../infrastructure/pilot-repository";
 
 const verified = (used: string, held: string): PilotTotals => ({
   state: "verified",
@@ -193,6 +205,177 @@ describe("verified pilot capacity baseline transitions", () => {
 });
 
 describe("pilot capacity backing SQL", () => {
+  it("runs the actual owner grant transaction against canonical migrations and same-transaction snapshot guards", async () => {
+    const client = new PGlite({ extensions: { pgcrypto } });
+    try {
+      await client.exec("CREATE EXTENSION pgcrypto;");
+      for (const name of [
+        "0000_create_users.sql", "0001_sudden_salo.sql", "0002_identity_foundation.sql",
+        "0003_brand.sql", "0004_intelligence.sql", "0005_planning.sql", "0006_creative.sql",
+        "0007_publishing.sql", "0008_advertising.sql", "0009_performance.sql", "0010_billing.sql",
+        "0011_provisioning.sql", "0012_billing_resource_allocation_workspace_id_unique.sql",
+      ]) {
+        const migration = await readFile(new URL(`../../../../drizzle/${name}`, import.meta.url), "utf8");
+        await client.exec(migration);
+      }
+      await client.exec(await readFile(new URL("../infrastructure/pilot-schema.sql", import.meta.url), "utf8"));
+      const orm = drizzle(client);
+      const ids = {
+        user: "31000000-0000-4000-8000-000000000001",
+        workspace: "31000000-0000-4000-8000-000000000002",
+        operation: "31000000-0000-4000-8000-000000000003",
+      };
+      await client.exec(`
+        INSERT INTO users(id,email,clerk_user_id) VALUES ('${ids.user}','pilot-owner@example.test','pilot-owner');
+        INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES ('${ids.workspace}','Pilot actual grant fixture','${ids.user}');
+        INSERT INTO identity_memberships(workspace_id,user_id) VALUES ('${ids.workspace}','${ids.user}');
+        INSERT INTO identity_operations(actor_user_id,operation_id,payload_hash,result_workspace_id)
+          VALUES ('${ids.user}','${ids.operation}','${createHash("sha256").update("actual-grant-operation").digest("hex")}','${ids.workspace}');
+      `);
+      const competitorId = "31000000-0000-4000-8000-000000000004";
+      const receiptKey = "actual:competitor;create-001";
+      const receiptLocator = encodePilotIntelligenceReceiptReference({
+        workspaceId: ids.workspace,
+        actorId: ids.user,
+        operation: "competitor.create",
+        key: receiptKey,
+      });
+      await client.exec(`
+        INSERT INTO intelligence_competitors(workspace_id,id,name,version)
+          VALUES ('${ids.workspace}','${competitorId}','Actual grant source',1);
+        INSERT INTO intelligence_mutation_receipts(workspace_id,actor_id,operation,key,input_digest,state,result,expires_at)
+          VALUES ('${ids.workspace}','${ids.user}','competitor.create','${receiptKey}','${"c".repeat(64)}','committed',
+            '{"id":"${competitorId}","version":1,"outcome":"created"}'::jsonb,'2099-01-01T00:00:00Z');
+      `);
+      const collector = {
+        id: "intelligence.competitors.v1",
+        meter: "intelligence.competitors",
+        sourceHash: "a".repeat(64),
+        async readPageInTransaction(tx: AppTx, permit: PilotOpeningScanPermit, stage: string, afterSourceId: string | null, limit: 200) {
+          if (stage !== "intelligence_competitor") throw new Error("unexpected opening stage");
+          const result = await tx.execute(sql`
+            SELECT id::text AS id, version::text AS version, archived_at,
+                   to_jsonb(c)::text AS source_row
+            FROM intelligence_competitors c
+            WHERE workspace_id=${permit.workspaceId}::uuid
+              AND (${afterSourceId}::uuid IS NULL OR id>${afterSourceId}::uuid)
+            ORDER BY id LIMIT ${limit}
+          `);
+          const rows = (result as { rows: Array<{ id: string; version: string; archived_at: string | null; source_row: string }> }).rows;
+          return {
+            sourceStage: stage,
+            sourceExhausted: true,
+            entries: rows.map((row) => ({
+              sourceKind: "intelligence_competitor",
+              sourceId: row.id,
+              sourceFingerprint: createHash("sha256").update(row.source_row, "utf8").digest("hex"),
+              sourceVersion: row.version,
+              resource: { kind: "competitor", id: row.id },
+              classification: row.archived_at === null ? "used" : "released",
+              quantity: "1",
+              knownUsedLowerBound: row.archived_at === null ? "1" : "0",
+              knownHeldLowerBound: "0",
+              domainReceiptId: receiptLocator,
+            })),
+          };
+        },
+        collectInTransaction(tx: AppTx, permit: PilotOpeningScanPermit) {
+          return runPilotOpeningScanInTransaction(tx, permit, collector as PilotOpeningCollector);
+        },
+      } as PilotOpeningCollector;
+      const mediaId = "31000000-0000-4000-8000-000000000005";
+      const storageCollector = {
+        id: "creative.storage.v1",
+        meter: "storage.bytes",
+        sourceHash: "e".repeat(64),
+        async readPageInTransaction(_tx: AppTx, _permit: PilotOpeningScanPermit, stage: string) {
+          const makeEntry = (
+            sourceKind: "creative_media" | "creative_job",
+            sourceId: string,
+            classification: "used" | "released",
+          ) => {
+            const sourceRow = JSON.stringify({ sourceKind, sourceId, mediaId, bytes: "50", classification });
+            return {
+              sourceKind,
+              sourceId,
+              sourceFingerprint: createHash("sha256").update(sourceRow, "utf8").digest("hex"),
+              sourceVersion: "1",
+              resource: { kind: "creative_media", id: mediaId },
+              classification,
+              quantity: "50",
+              knownUsedLowerBound: classification === "used" ? "50" : "0",
+              knownHeldLowerBound: "0",
+              domainReceiptId: null,
+            };
+          };
+          const entries = stage === "creative_media"
+            ? [makeEntry("creative_media", mediaId, "used")]
+            : stage === "creative_job"
+              ? [makeEntry("creative_job", "31000000-0000-4000-8000-000000000006", "released")]
+              : [];
+          return { sourceStage: stage, sourceExhausted: true, entries };
+        },
+        collectInTransaction(tx: AppTx, permit: PilotOpeningScanPermit) {
+          return runPilotOpeningScanInTransaction(tx, permit, storageCollector as PilotOpeningCollector);
+        },
+      } as PilotOpeningCollector;
+      const actor = {
+        userId: ids.user,
+        clerkUserId: "pilot-owner",
+        sessionId: "pilot-session",
+      } as Actor;
+      await orm.transaction(async (tx) => {
+        const appTx = tx as unknown as AppTx;
+        await installPilotPolicyInTransaction(appTx);
+        const enrollmentLock = await beginPilotEnrollmentInTransaction(appTx, actor);
+        const owner = await requireWorkspaceInTransaction(appTx, actor, ids.workspace, "owner");
+        await grantPilotWorkspaceInTransaction(
+          appTx,
+          owner,
+          { operationId: ids.operation, source: "workspace_create" },
+          enrollmentLock,
+          {
+            "intelligence.competitors": collector,
+            "storage.bytes": storageCollector,
+          } as Partial<PilotOpeningCollectorRegistry>,
+        );
+      });
+      const stamps = await client.query<{ ids: string[] }>(`SELECT ARRAY[
+        (SELECT creation_transaction_id::text FROM billing_pilot_grants WHERE workspace_id='${ids.workspace}'),
+        (SELECT creation_transaction_id::text FROM billing_pilot_opening_headers WHERE workspace_id='${ids.workspace}'),
+        (SELECT min(creation_transaction_id)::text FROM billing_pilot_usage WHERE workspace_id='${ids.workspace}' AND meter_kind='capacity'),
+        (SELECT max(creation_transaction_id)::text FROM billing_pilot_usage WHERE workspace_id='${ids.workspace}' AND meter_kind='capacity')
+      ] AS ids`);
+      expect(new Set(stamps.rows[0].ids).size).toBe(1);
+      const written = await client.query<{ totals_state: string; known_used_lower_bound: string; resource_version: string | null; domain_receipt_id: string | null; backing_hash: string }>(`
+        SELECT u.totals_state, u.known_used_lower_bound::text, e.backing_provenance->>'resource_version' AS resource_version,
+               e.backing_provenance->>'domain_receipt_id' AS domain_receipt_id, e.backing_hash
+        FROM billing_pilot_usage u JOIN billing_pilot_opening_entries e
+          ON e.grant_id=u.grant_id AND e.meter=u.meter
+        WHERE u.workspace_id='${ids.workspace}' AND u.meter='intelligence.competitors'
+      `);
+      expect(written.rows).toEqual([{
+        totals_state: "verified",
+        known_used_lower_bound: "1",
+        resource_version: "1",
+        domain_receipt_id: receiptLocator,
+        backing_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+      }]);
+      const storage = await client.query<{ entry_count: string; allocation_count: string; used: string }>(`
+        SELECT
+          (SELECT count(*)::text FROM billing_pilot_opening_entries WHERE workspace_id='${ids.workspace}' AND meter='storage.bytes') AS entry_count,
+          (SELECT count(*)::text FROM billing_pilot_resource_allocations WHERE workspace_id='${ids.workspace}' AND meter='storage.bytes') AS allocation_count,
+          (SELECT used::text FROM billing_pilot_usage WHERE workspace_id='${ids.workspace}' AND meter='storage.bytes') AS used
+      `);
+      expect(storage.rows).toEqual([{ entry_count: "2", allocation_count: "1", used: "50" }]);
+      await expect(client.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
+        known_used_lower_bound=0, known_held_lower_bound=0, unavailable_reason=NULL, version=3, updated_at=now()
+        WHERE workspace_id='${ids.workspace}' AND meter='publishing.connections'`)).rejects.toThrow(/unavailable pilot totals require a verified successor snapshot/);
+    } finally {
+      await client.close();
+    }
+  }, 60_000);
+
   it("runs opening, allocation, effect, receipt, and usage guards from the production DDL", async () => {
     const source = await readFile(
       new URL("../infrastructure/pilot-schema.sql", import.meta.url),
@@ -463,8 +646,7 @@ describe("pilot capacity backing SQL", () => {
           VALUES ('pilot-v1', ${q(policyHash)}, '{"name":"pilot-v1"}'::jsonb);
         INSERT INTO billing_pilot_grants
           (id, workspace_id, policy_version, policy_hash, source, source_operation_id, issued_by, created_at)
-          VALUES (${q(p.grant1)}, ${q(p.workspace1)}, 'pilot-v1', ${q(policyHash)}, 'owner_enrollment', ${q(p.operation1)}, ${q(p.actor)}, ${q(cutover)}),
-                 (${q(p.grant2)}, ${q(p.workspace2)}, 'pilot-v1', ${q(policyHash)}, 'owner_enrollment', ${q(p.operation2)}, ${q(p.actor)}, ${q(cutover)});
+          VALUES (${q(p.grant1)}, ${q(p.workspace1)}, 'pilot-v1', ${q(policyHash)}, 'owner_enrollment', ${q(p.operation1)}, ${q(p.actor)}, ${q(cutover)});
         INSERT INTO intelligence_competitors VALUES (${q(p.workspace1)}, ${q(p.competitor)}, 1, NULL);
         INSERT INTO intelligence_mutation_receipts
           VALUES (${q(p.workspace1)}, ${q(p.actor)}, 'competitor.create', ${q(receiptKey)}, ${q(digest)},
@@ -491,6 +673,10 @@ describe("pilot capacity backing SQL", () => {
         (grant_id, workspace_id, meter, meter_kind, meter_limit, used, held, totals_state,
          known_used_lower_bound, known_held_lower_bound, unavailable_reason, opening_header_id, opening_meter_sequence)
         VALUES ${usageRows.join(",")};`);
+      await expect(embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
+        known_used_lower_bound=0, known_held_lower_bound=0, unavailable_reason=NULL, version=2,
+        updated_at='2026-10-30T00:00:04Z'
+        WHERE grant_id=${q(p.grant1)} AND meter='storage.bytes';`)).rejects.toThrow(/unavailable pilot totals require a verified successor snapshot/);
 
       await embedded.exec(`
         INSERT INTO billing_pilot_resource_allocations
@@ -528,8 +714,8 @@ describe("pilot capacity backing SQL", () => {
          known_held_lower_bound, backing_provenance, source_version, backing_hash)
         VALUES (${q(p.header1)}, ${q(p.workspace1)}, ${q(p.grant1)}, 'storage.bytes', 1,
           'creative_media', '30000000-0000-4000-8000-000000000032', ${q(fingerprint)},
-          'creative_media', '30000000-0000-4000-8000-000000000032', 'unresolved', NULL, 1, 1, 0,
-          ${q(JSON.stringify(mkProv({ kind: "precutover_inventory", backing_state: "used", backing_quantity: "1" })))}::jsonb, '1', ${q(fingerprint)});`)).rejects.toThrow(/unresolved lower bounds require one proven source resource component/);
+          NULL, NULL, 'unresolved', NULL, 1, 1, 0,
+          ${q(JSON.stringify(mkProv({ kind: "precutover_inventory", backing_state: "used", backing_quantity: "1" })))}::jsonb, '1', ${q(fingerprint)});`)).rejects.toThrow(/precutover inventory backing does not match its observed source row/);
       const duplicateResource: Entry = { ...entry1, ordinal: 2, sourceId: p.competitor };
       const duplicateHash = backingHash(p.header1, p.workspace1, p.grant1, duplicateResource);
       await expect(embedded.exec(`INSERT INTO billing_pilot_opening_entries
@@ -600,21 +786,38 @@ describe("pilot capacity backing SQL", () => {
         "storage.bytes": { state: "unavailable" as const, used: null, held: null, knownUsed: "0", knownHeld: "0", reason: "missing_source_binding" },
       };
       await embedded.exec("BEGIN");
-      await installHeader({ workspace: p.workspace2, grant: p.grant2, header: p.header2, audit: p.audit3, sequence: 1, predecessor: null, entries: [], totals: secondInitialTotals, incompleteMeters: ["storage.bytes"] });
-      await embedded.exec("COMMIT");
+      await embedded.exec(`INSERT INTO billing_pilot_grants
+        (id, workspace_id, policy_version, policy_hash, source, source_operation_id, issued_by, created_at)
+        VALUES (${q(p.grant2)}, ${q(p.workspace2)}, 'pilot-v1', ${q(policyHash)}, 'owner_enrollment', ${q(p.operation2)}, ${q(p.actor)}, ${q(cutover)});`);
+      await embedded.exec("SAVEPOINT pilot_initial_snapshot_setup");
       for (const meter of meters) {
-        const t = secondInitialTotals[meter];
         await embedded.exec(`INSERT INTO billing_pilot_usage
           (grant_id, workspace_id, meter, meter_kind, meter_limit, used, held, totals_state,
            known_used_lower_bound, known_held_lower_bound, unavailable_reason, opening_header_id, opening_meter_sequence)
           VALUES (${q(p.grant2)}, ${q(p.workspace2)}, ${q(meter)}, 'capacity',
             ${meter === "storage.bytes" ? 1073741824 : meter === "publishing.connections" ? 5 : 10},
-            ${q(t.used)}, ${q(t.held)}, ${q(t.state)}, ${t.knownUsed}, ${t.knownHeld}, ${q(t.reason)}, ${q(p.header2)}, 1);`);
+            NULL, NULL, 'unavailable', 0, 0, 'missing_source_binding', ${q(p.header2)}, 1);`);
       }
+      await installHeader({ workspace: p.workspace2, grant: p.grant2, header: p.header2, audit: p.audit3, sequence: 1, predecessor: null, entries: [], totals: secondInitialTotals, incompleteMeters: ["storage.bytes"] });
+      await embedded.exec("RELEASE SAVEPOINT pilot_initial_snapshot_setup");
+      await embedded.exec("SAVEPOINT pilot_wrong_initial_projection");
+      await expect(embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=1, held=0,
+        known_used_lower_bound=1, known_held_lower_bound=0, unavailable_reason=NULL, version=2, updated_at=now()
+        WHERE grant_id=${q(p.grant2)} AND meter='advertising.campaigns';`)).rejects.toThrow(/initial pilot placeholder must exactly match its same-transaction immutable snapshot/);
+      await embedded.exec("ROLLBACK TO SAVEPOINT pilot_wrong_initial_projection");
+      await embedded.exec("RELEASE SAVEPOINT pilot_wrong_initial_projection");
+      for (const meter of meters) {
+        const t = secondInitialTotals[meter];
+        try { await embedded.exec(`UPDATE billing_pilot_usage SET used=${q(t.used)}, held=${q(t.held)},
+          totals_state=${q(t.state)}, known_used_lower_bound=${t.knownUsed}, known_held_lower_bound=${t.knownHeld},
+          unavailable_reason=${q(t.reason)}, version=2, updated_at=now()
+          WHERE grant_id=${q(p.grant2)} AND meter=${q(meter)};`); } catch (error) { throw new Error(`placeholder ${meter}: ${String(error)}`); }
+      }
+      await embedded.exec("COMMIT");
       await expect(embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
-        known_used_lower_bound=0, known_held_lower_bound=0, unavailable_reason=NULL, version=2,
+        known_used_lower_bound=0, known_held_lower_bound=0, unavailable_reason=NULL, version=3,
         updated_at='2026-10-30T00:00:04Z'
-        WHERE grant_id=${q(p.grant2)} AND meter='storage.bytes';`)).rejects.toThrow();
+        WHERE grant_id=${q(p.grant2)} AND meter='storage.bytes';`)).rejects.toThrow(/unavailable pilot totals require a verified successor snapshot/);
 
       const successorTotals = Object.fromEntries(meters.map((meter) => [meter, emptyVerified])) as typeof secondInitialTotals;
       await embedded.exec("BEGIN");
@@ -622,7 +825,7 @@ describe("pilot capacity backing SQL", () => {
       await embedded.exec("COMMIT");
       await embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
         known_used_lower_bound=0, known_held_lower_bound=0, unavailable_reason=NULL,
-        opening_header_id=${q(p.header3)}, opening_meter_sequence=2, version=2,
+        opening_header_id=${q(p.header3)}, opening_meter_sequence=2, version=3,
         updated_at='2026-10-30T00:00:05Z'
         WHERE grant_id=${q(p.grant2)} AND meter='storage.bytes';`);
       const evidenceHash = hash("settlement-evidence");

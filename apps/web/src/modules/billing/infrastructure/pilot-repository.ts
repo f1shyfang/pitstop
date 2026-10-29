@@ -702,14 +702,28 @@ export async function runPilotOpeningScanInTransaction(
             domainReceiptId: observation.domainReceiptId,
           }),
         );
-        const sourceUsed = parsePilotUnits(observation.knownUsedLowerBound, {
+        const observedUsed = parsePilotUnits(observation.knownUsedLowerBound, {
           allowZero: true,
           maximum: BigInt("9000000000000000"),
         });
-        const sourceHeld = parsePilotUnits(observation.knownHeldLowerBound, {
+        const observedHeld = parsePilotUnits(observation.knownHeldLowerBound, {
           allowZero: true,
           maximum: BigInt("9000000000000000"),
         });
+        if (observedUsed + observedHeld > BigInt("9000000000000000"))
+          throw new PilotOpeningScanError("inventory_limit_exceeded");
+        const unresolvedBackingProven =
+          observation.classification === "unresolved" &&
+          observation.resource !== null &&
+          ((observedUsed > BigInt("0")) !== (observedHeld > BigInt("0")));
+        const sourceUsed =
+          observation.classification === "unresolved" && !unresolvedBackingProven
+            ? BigInt("0")
+            : observedUsed;
+        const sourceHeld =
+          observation.classification === "unresolved" && !unresolvedBackingProven
+            ? BigInt("0")
+            : observedHeld;
         const sourceQuantity =
           observation.quantity === null
             ? null
@@ -740,10 +754,11 @@ export async function runPilotOpeningScanInTransaction(
           throw new PilotOpeningScanError("ambiguous_backing");
         const requestedProvenance =
           observation.classification === "unresolved"
-            ? unavailableOpeningBacking(
-                "reconciliation_required",
-                observation.domainReceiptId,
-              )
+            ? sourceTotal === BigInt("0") ||
+              !observation.resource ||
+              (sourceUsed > BigInt("0") && sourceHeld > BigInt("0"))
+              ? unavailableOpeningBacking("reconciliation_required")
+              : precutoverOpeningBacking(observation)
             : precutoverOpeningBacking(observation);
         const backing = issuePilotOpeningBackingInTransaction(
           tx,
@@ -1092,10 +1107,7 @@ function meterForStage(stage: PilotOpeningSourceKind): PilotCapacityMeter {
   return meter;
 }
 
-function unavailableOpeningBacking(
-  reason: PilotOpeningReason,
-  domainReceiptId: PilotIntelligenceReceiptLocator | null = null,
-) {
+function unavailableOpeningBacking(reason: PilotOpeningReason) {
   return Object.freeze({
     protocol: "mvp-opening-backing-v1" as const,
     kind: "unavailable" as const,
@@ -1112,7 +1124,7 @@ function unavailableOpeningBacking(
     effectOperationId: null,
     effectAuditId: null,
     requestBindingId: null,
-    domainReceiptId,
+    domainReceiptId: null,
     domainOperationId: null,
     domainAuditId: null,
     resourceVersion: null,
@@ -1124,7 +1136,13 @@ function unavailableOpeningBacking(
 function precutoverOpeningBacking(
   observation: PilotOpeningSourceObservation,
 ): PilotOpeningEntry["backingProvenance"] {
-  if (!observation.resource || observation.classification === "unresolved")
+  if (!observation.resource)
+    throw new PilotOpeningScanError("ambiguous_backing");
+  if (
+    observation.classification === "unresolved" &&
+    ((observation.knownUsedLowerBound !== "0") ===
+      (observation.knownHeldLowerBound !== "0"))
+  )
     throw new PilotOpeningScanError("ambiguous_backing");
   return Object.freeze({
     protocol: "mvp-opening-backing-v1",
@@ -1145,9 +1163,27 @@ function precutoverOpeningBacking(
     domainReceiptId: observation.domainReceiptId,
     domainOperationId: null,
     domainAuditId: null,
-    resourceVersion: null,
-    backingState: observation.classification,
-    backingQuantity: observation.quantity,
+    resourceVersion:
+      observation.domainReceiptId !== null &&
+      observation.sourceKind === "intelligence_competitor"
+        ? observation.sourceVersion
+        : null,
+    backingState:
+      observation.classification === "unresolved"
+        ? observation.knownUsedLowerBound !== "0"
+          ? "used"
+          : observation.knownHeldLowerBound !== "0"
+            ? "held"
+            : null
+        : observation.classification,
+    backingQuantity:
+      observation.classification === "unresolved"
+        ? observation.knownUsedLowerBound !== "0"
+          ? observation.knownUsedLowerBound
+          : observation.knownHeldLowerBound !== "0"
+            ? observation.knownHeldLowerBound
+            : null
+        : observation.quantity,
   });
 }
 
@@ -1321,14 +1357,30 @@ function validateOpeningMeterResult(
         entry.backingProvenance.currentEffectId !== null ||
         entry.backingProvenance.requestBindingId !== null ||
         entry.classification !== "unresolved" ||
-        entry.quantity !== null
+        entry.quantity !== null ||
+        knownUsedEntry !== BigInt("0") ||
+        knownHeldEntry !== BigInt("0")
       )
         throw new PilotOpeningScanError("ambiguous_backing");
     } else if (
       entry.backingProvenance.kind === "precutover_inventory" &&
       (entry.backingProvenance.reason !== null ||
-        entry.backingProvenance.backingState !== entry.classification ||
-        entry.backingProvenance.backingQuantity !== entry.quantity ||
+        entry.backingProvenance.backingState !==
+          (entry.classification === "unresolved"
+            ? knownUsedEntry > BigInt("0")
+              ? "used"
+              : knownHeldEntry > BigInt("0")
+                ? "held"
+                : null
+            : entry.classification) ||
+        entry.backingProvenance.backingQuantity !==
+          (entry.classification === "unresolved"
+            ? knownUsedEntry > BigInt("0")
+              ? knownUsedEntry.toString()
+              : knownHeldEntry > BigInt("0")
+                ? knownHeldEntry.toString()
+                : null
+            : entry.quantity) ||
         entry.backingProvenance.allocationId !== null ||
         entry.backingProvenance.generation !== null ||
         entry.backingProvenance.reservationId !== null ||
@@ -1340,6 +1392,7 @@ function validateOpeningMeterResult(
     if (
       entry.backingProvenance.domainReceiptId !== null &&
       (entry.sourceKind !== "intelligence_competitor" ||
+        entry.backingProvenance.resourceVersion !== entry.sourceVersion ||
         decodePilotIntelligenceReceiptReference(
           entry.backingProvenance.domainReceiptId,
         ).workspaceId !== permit.workspaceId)
@@ -1379,7 +1432,11 @@ function validateOpeningMeterResult(
       if (
         entry.quantity !== null ||
         (entry.resource !== null &&
-          !isOpeningResource(entry.resource, permit.meter))
+          !isOpeningResource(entry.resource, permit.meter)) ||
+        (lowerBound > BigInt("0") &&
+          (!isOpeningResource(entry.resource, permit.meter) ||
+            (knownUsedEntry > BigInt("0") && knownHeldEntry > BigInt("0")) ||
+            entry.backingProvenance.kind !== "precutover_inventory"))
       )
         throw new PilotOpeningScanError("ambiguous_backing");
       known += lowerBound;
@@ -1731,14 +1788,10 @@ function validateOpeningBackingProvenance(
     effectFields.some((field) => field === null)
   )
     throw new PilotOpeningScanError("ambiguous_backing");
-  const receiptFields = [
-    item.domainReceiptId,
-    item.domainOperationId,
-    item.domainAuditId,
-  ];
   if (
-    receiptFields.some((field) => field !== null) &&
-    receiptFields.some((field) => field === null)
+    item.domainOperationId !== null ||
+    item.domainAuditId !== null ||
+    (item.domainReceiptId === null && item.resourceVersion !== null)
   )
     throw new PilotOpeningScanError("ambiguous_backing");
 }
@@ -2195,9 +2248,42 @@ export async function grantPilotWorkspaceInTransaction(
           backingHash: entry.backingHash,
         })),
       );
+    const logicalResources = new Map<
+      string,
+      { active: PilotOpeningEntry | null; released: PilotOpeningEntry[] }
+    >();
     for (const entry of result?.entries ?? []) {
       if (!entry.resource || entry.classification === "unresolved") continue;
-      const producer = producerForResourceKind[entry.resource.kind];
+      const key = `${entry.resource.kind}:${entry.resource.id}`;
+      const group = logicalResources.get(key) ?? { active: null, released: [] };
+      if (entry.classification === "released") {
+        group.released.push(entry);
+      } else {
+        if (group.active)
+          throw new PilotOpeningScanError("ambiguous_backing");
+        group.active = entry;
+      }
+      logicalResources.set(key, group);
+    }
+    const allocationEntries: PilotOpeningEntry[] = [];
+    for (const group of logicalResources.values()) {
+      const historicalQuantities = group.released.map((entry) => entry.quantity);
+      if (
+        historicalQuantities.some(
+          (quantity) => quantity !== historicalQuantities[0],
+        ) ||
+        (group.active &&
+          historicalQuantities.some(
+            (quantity) => quantity !== group.active?.quantity,
+          ))
+      )
+        throw new PilotOpeningScanError("ambiguous_backing");
+      if (group.active) allocationEntries.push(group.active);
+    }
+    for (const entry of allocationEntries) {
+      const resource = entry.resource;
+      if (!resource) throw new PilotOpeningScanError("ambiguous_backing");
+      const producer = producerForResourceKind[resource.kind];
       const allocationId = randomUUID();
       await tx.insert(billingPilotResourceAllocations).values({
         id: allocationId,
@@ -2205,8 +2291,8 @@ export async function grantPilotWorkspaceInTransaction(
         grantId: created.id,
         meter,
         producer,
-        resourceKind: entry.resource.kind,
-        resourceId: entry.resource.id,
+        resourceKind: resource.kind,
+        resourceId: resource.id,
         currentGeneration: BigInt(1),
         rowVersion: BigInt(1),
       });
