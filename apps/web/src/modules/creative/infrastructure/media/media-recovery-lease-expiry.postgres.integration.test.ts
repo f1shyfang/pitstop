@@ -655,7 +655,21 @@ type TrackedOperation = {
   sql?: string;
   original: PromiseLike<unknown> | object;
 };
+type OwnedBackendIdentity = {
+  pid: number;
+  backendStart: string;
+  datid: number;
+  database: string;
+  role: string;
+  applicationName: string;
+};
+type OwnedClientRecord = {
+  client: ReturnType<typeof postgres>;
+  applicationName: string;
+  backends: OwnedBackendIdentity[];
+};
 const activeOperations = new Map<number, TrackedOperation>();
+const ownedClients: OwnedClientRecord[] = [];
 let operationId = 0;
 let holdReason: string | undefined;
 let suiteDeadlineMonotonic = 0;
@@ -681,6 +695,7 @@ let otherWorkspaceId = "";
 let otherActorId = "";
 let baselineMediaId = "";
 let auditFaultTargetId: string | undefined;
+let auditControlFixtureMediaId: string | undefined;
 const suiteStartedAt = performance.now();
 let socketOpenAttempts = 0;
 
@@ -1087,7 +1102,88 @@ function openGuardedClient(
       application_name: applicationName,
     },
   });
-  return guardClient(client, applicationName);
+  const guarded = guardClient(client, applicationName);
+  ownedClients.push({ client: guarded, applicationName, backends: [] });
+  return guarded;
+}
+
+function ownedBackendFromRow(
+  row: Record<string, unknown>,
+): OwnedBackendIdentity {
+  const identity = {
+    pid: Number(row.pid),
+    backendStart: String(row.backend_start),
+    datid: Number(row.datid),
+    database: String(row.datname),
+    role: String(row.usename),
+    applicationName: String(row.application_name),
+  };
+  if (
+    !Number.isInteger(identity.pid) ||
+    identity.pid <= 0 ||
+    !identity.backendStart ||
+    !Number.isInteger(identity.datid) ||
+    identity.datid <= 0 ||
+    !identity.database ||
+    !identity.role ||
+    !identity.applicationName
+  )
+    throw new Error("Owned PostgreSQL backend identity is incomplete.");
+  return identity;
+}
+
+function registerOwnedBackend(
+  client: ReturnType<typeof postgres>,
+  row: Record<string, unknown>,
+) {
+  assertWorkActive("register owned PostgreSQL backend identity");
+  const owner = ownedClients.find((entry) => entry.client === client);
+  if (!owner)
+    throw new Error("Cannot register a backend for an unowned client.");
+  const identity = ownedBackendFromRow(row);
+  const target = requireAuthority().target;
+  if (
+    identity.datid !== Number(target.oid) ||
+    identity.database !== target.database ||
+    identity.role !== target.sessionUser ||
+    identity.applicationName !== owner.applicationName
+  )
+    throw new Error(
+      "Owned PostgreSQL backend does not match its exact Root target and client registration.",
+    );
+  if (
+    !owner.backends.some(
+      (entry) =>
+        entry.pid === identity.pid &&
+        entry.backendStart === identity.backendStart,
+    )
+  )
+    owner.backends.push(identity);
+  return identity;
+}
+
+async function registerClientPoolBackends(
+  client: ReturnType<typeof postgres>,
+  applicationName: string,
+  expectedConnections: number,
+) {
+  const identities = await Promise.all(
+    Array.from({ length: expectedConnections }, async () => {
+      const [row] = await client.unsafe<Record<string, unknown>[]>(
+        `SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name
+       FROM pg_stat_activity WHERE pid=pg_backend_pid()`,
+      );
+      if (!row || row.application_name !== applicationName)
+        throw new Error(
+          "Pool registration query did not return its client-owned backend identity.",
+        );
+      return registerOwnedBackend(client, row);
+    }),
+  );
+  if (new Set(identities.map(({ pid }) => pid)).size !== expectedConnections)
+    throw new Error(
+      "PostgreSQL pool did not expose every client connection for six-field ownership registration.",
+    );
 }
 
 function cleanupUnsafe(
@@ -1295,6 +1391,11 @@ async function cleanupQuery<T extends Record<string, unknown>>(
 
 async function cancelExactOwnedWorkIfNeeded() {
   if (activeOperations.size === 0) return;
+  const registered = ownedClients.flatMap(({ backends }) => backends);
+  if (!registered.length)
+    throw new Error(
+      "Cleanup has no registered owned backend identity for pending work.",
+    );
   const sessions = await cleanupQuery<{
     pid: number;
     backend_start: string;
@@ -1306,39 +1407,62 @@ async function cancelExactOwnedWorkIfNeeded() {
   }>(
     `SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name,state
      FROM pg_stat_activity WHERE datname=$1 AND application_name=ANY($2::text[]) ORDER BY pid`,
-    [databaseName, [appName, secondAppName, blockerName, observerName]],
+    [
+      databaseName,
+      [...new Set(ownedClients.map(({ applicationName }) => applicationName))],
+    ],
   );
   const pendingNames = new Set(
     [...activeOperations.values()].map(
       (operation) => operation.applicationName,
     ),
   );
-  const ownedActive = sessions.filter(
-    (row) => row.state === "active" && pendingNames.has(row.application_name),
+  const ownedActive = sessions.filter((row) => {
+    if (row.state !== "active" || !pendingNames.has(row.application_name))
+      return false;
+    return registered.some(
+      (identity) =>
+        identity.pid === Number(row.pid) &&
+        identity.backendStart === row.backend_start &&
+        identity.datid === Number(row.datid) &&
+        identity.database === row.datname &&
+        identity.role === row.usename &&
+        identity.applicationName === row.application_name,
+    );
+  });
+  const unresolved = sessions.filter(
+    (row) =>
+      row.state === "active" &&
+      pendingNames.has(row.application_name) &&
+      !registered.some(
+        (identity) =>
+          identity.pid === Number(row.pid) &&
+          identity.backendStart === row.backend_start &&
+          identity.datid === Number(row.datid) &&
+          identity.database === row.datname &&
+          identity.role === row.usename &&
+          identity.applicationName === row.application_name,
+      ),
   );
-  for (const row of ownedActive) {
-    if (
-      Number(row.datid) !== Number(requireCleanupAuthority().target.oid) ||
-      row.datname !== databaseName ||
-      row.usename !== "slowlane_test"
-    )
-      throw new Error(
-        "Cleanup cancellation refused a backend outside the exact owned Root target.",
-      );
-  }
+  if (unresolved.length)
+    throw new Error(
+      "Cleanup found active same-name sessions without a registered six-field ownership witness; cancellation refused.",
+    );
   if (ownedActive.length) {
     const cancelled = await cleanupQuery<{ cancelled: boolean }>(
       `SELECT pg_cancel_backend(a.pid) AS cancelled
-      FROM pg_stat_activity a JOIN unnest($1::int[],$2::timestamptz[],$3::text[]) AS owned(pid,backend_start,application_name)
-        ON a.pid=owned.pid AND a.backend_start=owned.backend_start AND a.application_name=owned.application_name
-      WHERE a.datid=$4::oid AND a.datname=$5 AND a.usename=$6 AND a.state='active'`,
+      FROM pg_stat_activity a JOIN unnest($1::int[],$2::timestamptz[],$3::oid[],$4::text[],$5::text[],$6::text[])
+        AS owned(pid,backend_start,datid,datname,usename,application_name)
+        ON a.pid=owned.pid AND a.backend_start=owned.backend_start AND a.datid=owned.datid
+        AND a.datname=owned.datname AND a.usename=owned.usename AND a.application_name=owned.application_name
+      WHERE a.state='active'`,
       [
-        ownedActive.map((row) => Number(row.pid)),
-        ownedActive.map((row) => row.backend_start),
-        ownedActive.map((row) => row.application_name),
-        Number(requireCleanupAuthority().target.oid),
-        databaseName,
-        "slowlane_test",
+        registered.map((row) => row.pid),
+        registered.map((row) => row.backendStart),
+        registered.map((row) => row.datid),
+        registered.map((row) => row.database),
+        registered.map((row) => row.role),
+        registered.map((row) => row.applicationName),
       ],
     );
     if (cancelled.some((row) => !row.cancelled))
@@ -1356,20 +1480,39 @@ async function closeOwnedClients() {
     secondAppClient,
     appClient,
   ].filter((client): client is ReturnType<typeof postgres> => Boolean(client));
+  const acknowledgements: Promise<unknown>[] = [];
+  const dispatchFailures: unknown[] = [];
   for (const client of clients) {
-    assertCleanupActive("dispatch owned postgres close");
-    const end = originalMethods.get(client)?.end;
-    if (!end)
-      throw new Error("Cleanup close refused an unregistered postgres client.");
-    const original = Reflect.apply(end, client, [{ timeout: 5 }]);
-    await waitWithinDeadline(
-      trackPromise(
-        original as PromiseLike<unknown>,
-        "cleanup.client.end",
-        "cleanup",
-      ),
-      cleanupDeadlineMonotonic,
-      "owned postgres close acknowledgement",
+    try {
+      assertCleanupActive("dispatch owned postgres close");
+      const end = originalMethods.get(client)?.end;
+      if (!end)
+        throw new Error(
+          "Cleanup close refused an unregistered postgres client.",
+        );
+      const original = Reflect.apply(end, client, [
+        { timeout: 5 },
+      ]) as PromiseLike<unknown>;
+      const tracked = trackPromise(original, "cleanup.client.end", "cleanup");
+      acknowledgements.push(
+        waitWithinDeadline(
+          tracked,
+          cleanupDeadlineMonotonic,
+          "owned postgres close acknowledgement",
+        ),
+      );
+    } catch (error) {
+      dispatchFailures.push(error);
+    }
+  }
+  const settled = await Promise.allSettled(acknowledgements);
+  const rejected = settled.filter((result) => result.status === "rejected");
+  if (dispatchFailures.length || rejected.length) {
+    latchHold(
+      "one or more owned postgres closes failed or did not acknowledge within the shared cleanup budget",
+    );
+    throw new Error(
+      `Owned postgres close acknowledgements incomplete (${dispatchFailures.length + rejected.length}).`,
     );
   }
   await waitForOriginalOperationsToDrain();
@@ -1396,7 +1539,13 @@ async function createAuditFaultControl(targetId: string) {
     );
   await client.begin(async (tx) => {
     await tx.unsafe(`CREATE FUNCTION public.${auditFaultFunction}() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN PERFORM pg_sleep(2.0); RAISE EXCEPTION 'controlled Creative C2 audit fault'; END $$`);
+      BEGIN
+        PERFORM pg_sleep(2.0);
+        IF current_setting('creative.m2a_audit_fault', true) = 'on' THEN
+          RAISE EXCEPTION 'controlled Creative C2 audit fault';
+        END IF;
+        RETURN NEW;
+      END $$`);
     await tx.unsafe(`CREATE TRIGGER ${auditFaultTrigger} BEFORE INSERT ON public.identity_audit_events
       FOR EACH ROW WHEN (NEW.action='creative.media.upload.reject' AND NEW.target_id='${targetId}')
       EXECUTE FUNCTION public.${auditFaultFunction}()`);
@@ -1921,6 +2070,11 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
             server_version_num: number;
             postmaster_start: string;
             pid: number;
+            backend_start: string;
+            datid: number;
+            datname: string;
+            usename: string;
+            application_name: string;
             other_sessions: number;
           }>
         >(
@@ -1928,7 +2082,9 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
           (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) AS database_owner,
           current_user,session_user,inet_server_addr()::text AS server_addr,inet_server_port() AS server_port,
           current_setting('server_version_num')::int AS server_version_num,pg_postmaster_start_time()::text AS postmaster_start,
-          pg_backend_pid() AS pid,(SELECT count(*)::int FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()) AS other_sessions`,
+          pg_backend_pid() AS pid,backend_start::text AS backend_start,datid,datname,usename,application_name,
+          (SELECT count(*)::int FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()) AS other_sessions
+          FROM pg_stat_activity WHERE pid=pg_backend_pid()`,
         );
         expect(identity).toMatchObject({
           database_name: grant.target.database,
@@ -1942,6 +2098,8 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
           other_sessions: 0,
         });
         expect(Number(identity!.database_oid)).toBe(Number(grant.target.oid));
+        registerOwnedBackend(appClient, identity!);
+        await registerClientPoolBackends(appClient, appName, 5);
         const [profile] = await appClient.unsafe<
           Array<{ relations: number; routines: number; triggers: number }>
         >(
@@ -2002,6 +2160,9 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
           },
           observerName,
         );
+        await registerClientPoolBackends(secondAppClient, secondAppName, 2);
+        await registerClientPoolBackends(blockerClient, blockerName, 1);
+        await registerClientPoolBackends(observerClient, observerName, 1);
         const db = drizzle(appClient, { schema }) as unknown as AppDb;
         appDatabase = db;
         const db2 = drizzle(secondAppClient, { schema }) as unknown as AppDb;
@@ -2136,18 +2297,21 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
           "SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name FROM pg_stat_activity WHERE datname=$1 ORDER BY pid",
           [databaseName],
         );
-        const ownedNames = new Set([
-          appName,
-          secondAppName,
-          blockerName,
-          observerName,
-        ]);
+        const registered = ownedClients.flatMap(({ backends }) => backends);
         for (const session of sessions) {
           if (
+            !registered.some(
+              (identity) =>
+                identity.pid === Number(session.pid) &&
+                identity.backendStart === session.backend_start &&
+                identity.datid === Number(session.datid) &&
+                identity.database === session.datname &&
+                identity.role === session.usename &&
+                identity.applicationName === session.application_name,
+            ) ||
             Number(session.datid) !== Number(cleanupGrant.target.oid) ||
             session.datname !== databaseName ||
             session.usename !== "slowlane_test" ||
-            !ownedNames.has(session.application_name) ||
             !Number.isInteger(Number(session.pid)) ||
             !session.backend_start
           )
@@ -2723,12 +2887,15 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
     async () => {
       requireAuthority();
       const { access, app } = requireRecovery();
-      const id = await createMedia();
-      await app.unsafe(
-        "UPDATE creative_media SET quota_state='released' WHERE workspace_id=$1 AND id=$2",
-        [workspaceId, id],
-      );
-      auditFaultTargetId = id;
+      const id = auditControlFixtureMediaId ?? (await createMedia());
+      if (!auditControlFixtureMediaId) {
+        auditControlFixtureMediaId = id;
+        await app.unsafe(
+          "UPDATE creative_media SET quota_state='released' WHERE workspace_id=$1 AND id=$2",
+          [workspaceId, id],
+        );
+        auditFaultTargetId = id;
+      }
       await createAuditFaultControl(id);
       const token = randomUUID();
       const until = await databaseTimePlus(app, 1_200);
@@ -2745,6 +2912,9 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
       const pending = access.withEffect(
         { ...scope(id, token, fence!), action: "finish_cleanup" },
         async (_appTx, tx) => {
+          await tx.unsafe(
+            "SELECT set_config('creative.m2a_audit_fault','on',true)",
+          );
           callbackCalled = true;
           await finishCleanupThroughBoundUploadRepository(
             tx,
@@ -2771,6 +2941,65 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
       }
       expect(callbackCalled).toBe(true);
       expect(await familySnapshot()).toEqual(before);
+    },
+    Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
+  );
+
+  nativeCase(
+    "rolls back a staged bound cleanup after a successful audit insert crosses lease expiry",
+    async () => {
+      requireAuthority();
+      const { access, app } = requireRecovery();
+      const id = auditControlFixtureMediaId;
+      if (!id)
+        throw new Error(
+          "Audit control fixture row was not created by its preceding fault case.",
+        );
+      const token = randomUUID();
+      const until = await databaseTimePlus(app, 1_200);
+      const fence = await access.claim({
+        workspaceId,
+        uploadId: id,
+        actorId,
+        leaseToken: token,
+        leaseUntil: until,
+      });
+      expect(fence).not.toBeNull();
+      const before = await familySnapshot();
+      let callbackCalled = false;
+      const pending = access.withEffect(
+        { ...scope(id, token, fence!), action: "finish_cleanup" },
+        async (_appTx, tx) => {
+          callbackCalled = true;
+          await finishCleanupThroughBoundUploadRepository(
+            tx,
+            id,
+            token,
+            fence!,
+            until,
+          );
+          return "persisted";
+        },
+      );
+      void pending.catch(() => undefined);
+      try {
+        const auditWait = await waitForAuditInsertSleep(until);
+        expect(auditWait.application_name).toBe(appName);
+        await waitForDbTime(app, until);
+        await expect(pending).rejects.toThrow("Media recovery lease is stale.");
+      } finally {
+        await pending.then(
+          () => undefined,
+          () => undefined,
+        );
+      }
+      expect(callbackCalled).toBe(true);
+      expect(await familySnapshot()).toEqual(before);
+      const [audit] = await app.unsafe<{ count: number }[]>(
+        "SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2 AND action='creative.media.upload.reject'",
+        [workspaceId, id],
+      );
+      expect(Number(audit!.count)).toBe(0);
     },
     Math.min(30_000, authority?.window.maximumCaseMs ?? 30_000),
   );
