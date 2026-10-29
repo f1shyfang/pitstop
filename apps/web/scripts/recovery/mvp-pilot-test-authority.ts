@@ -3791,6 +3791,11 @@ function validateNativeGuardReport(
         const entrypoint = entrypoints.find((entry) => entry.sourcePath === query.sourcePath && Array.isArray(entry.allowedOperationIds) && entry.allowedOperationIds.includes(query.operationId));
         if (!entrypoint) throw new AuthorityError(`${label}.queries[${index}] internal control does not retain its exact parent application operation/source`);
       }
+      if (query.kind === "internal" && query.probeId !== undefined) {
+        const probe = probes.find((entry) => entry.id === query.probeId);
+        if (!probe || probe.sourcePath !== query.sourcePath)
+          throw new AuthorityError(`${label}.queries[${index}] internal control does not retain its exact parent semantic probe/source`);
+      }
     } else if (query.operationId !== undefined) {
       const entrypoint = entrypoints.find((entry) => entry.sourcePath === query.sourcePath && Array.isArray(entry.allowedOperationIds) && entry.allowedOperationIds.includes(query.operationId));
       if (!entrypoint) throw new AuthorityError(`${label}.queries[${index}] operation/source pair differs from the historical SQL scope`);
@@ -3836,7 +3841,7 @@ function validateNativeGuardReport(
     const queryWitness = query.backendWitness === undefined ? undefined : asRecord(query.backendWitness, `${label}.queries[${index}].backendWitness`);
     const backendPid = query.transactionBackendPid ?? queryWitness?.pid ?? query.backendPid;
     if (query.kind === "observer") {
-      if (query.phase === "application" || query.commandId === undefined || query.dispatchedAt === undefined ||
+      if (query.commandId === undefined || query.dispatchedAt === undefined ||
         !Number.isSafeInteger(backendPid) || Number(backendPid) < 1 || !queryWitness || queryWitness.pid !== backendPid || query.transactionBackendPid !== undefined)
         throw new AuthorityError(`${label}.queries[${index}] null reservation release lacks an actual observer command/backend witness`);
       continue;
@@ -3968,6 +3973,8 @@ function validateRuntimeLeaseChains(
   const entrypoints = scope.applicationEntrypoints;
   if (!Array.isArray(roster) || !Array.isArray(entrypoints))
     throw new AuthorityError(`${label} historical savepoint/application roster is malformed`);
+  const ownerByRootLease = new Map<string, string>();
+  const ownerByLease = new Map<string, string>();
   for (const [index, query] of queries.entries()) {
     const caseId = query.caseId;
     if (caseId === undefined) {
@@ -3983,6 +3990,20 @@ function validateRuntimeLeaseChains(
     const rootOrdinal = Number(parts[1]);
     if (!Number.isSafeInteger(rootOrdinal) || rootOrdinal < 1)
       throw new AuthorityError(`${label}.queries[${index}] runtime case ordinal is not a positive safe integer`);
+    const operationId = typeof query.operationId === "string" ? query.operationId : undefined;
+    const probeId = typeof query.probeId === "string" ? query.probeId : undefined;
+    if ((operationId === undefined) === (probeId === undefined) || typeof query.sourcePath !== "string" || !query.sourcePath)
+      throw new AuthorityError(`${label}.queries[${index}] runtime lease lacks exactly one operation-or-probe/source owner`);
+    const owner = stableJson({ operationId: operationId ?? null, probeId: probeId ?? null, sourcePath: query.sourcePath });
+    const rootLeaseId = `${prefix}${parts[0]}:${parts[1]}`;
+    const priorRootOwner = ownerByRootLease.get(rootLeaseId);
+    if (priorRootOwner !== undefined && priorRootOwner !== owner)
+      throw new AuthorityError(`${label}.queries[${index}] reuses a root case lease for a different immutable owner tuple`);
+    ownerByRootLease.set(rootLeaseId, owner);
+    const priorLeaseOwner = ownerByLease.get(caseId);
+    if (priorLeaseOwner !== undefined && priorLeaseOwner !== owner)
+      throw new AuthorityError(`${label}.queries[${index}] reuses a descendant case lease for a different immutable owner tuple`);
+    ownerByLease.set(caseId, owner);
     if (query.kind !== "internal" && query.kind !== parts[0])
       throw new AuthorityError(`${label}.queries[${index}] runtime case kind differs from the actual query kind`);
     const parents: Array<{ id: string; ordinal: number }> = [];
