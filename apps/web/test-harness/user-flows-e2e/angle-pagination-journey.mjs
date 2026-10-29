@@ -357,6 +357,7 @@ async function run() {
   const pageTwoRoute = `/api/planning/angles?audienceId=${encodeURIComponent(AUDIENCE_ID)}&cursor=${encodeURIComponent(expectedCursor)}`;
   const secondPage = await apiRequest(ownerContext, "GET", pageTwoRoute);
   check(secondPage.status === 200 && Array.isArray(secondPage.data?.items) && secondPage.data.items.length > 0, "Angle page two did not return older rows.");
+  check(secondPage.data.nextCursor === null, "The bounded native journey requires page two to be the final page; no setup writes were sent.");
   const firstPageIds = firstPage.data.items.map((item) => item.id);
   check(new Set(firstPageIds).size === firstPageIds.length && secondPage.data.items.every((item) => !firstPageIds.includes(item.id)), "Angle pages overlap or contain duplicate IDs.");
   const olderEligible = secondPage.data.items.filter((item) => item.audienceId === AUDIENCE_ID && item.active === true && typeof item.description === "string" && item.description.trim().length > 0);
@@ -393,6 +394,7 @@ async function run() {
   check(businessWrites.length === 2, "An unauthorized setup business write occurred.");
 
   const bootstrapChecks = [];
+  const bootstrapPostsBeforePage = totalBootstrapPosts;
   let requestSequence = 0;
   let pageEpoch = 0;
   let pagePhase = "initial-load";
@@ -411,7 +413,7 @@ async function run() {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
       if (method === "POST" && url.pathname === "/api/identity/bootstrap") {
         pageBootstrapRouteCount += 1;
-        if (totalBootstrapPosts + pageBootstrapRouteCount > 2) {
+        if (bootstrapPostsBeforePage + pageBootstrapRouteCount > 2) {
           browserDiagnostics.forbiddenWrites.push({ method, path: url.pathname, reason: "bootstrap_limit" });
           await route.abort("blockedbyclient");
           return;
@@ -548,11 +550,18 @@ async function run() {
   const uiSecondEnvelope = await pageTwoResponse.json();
   const uiSecondPage = uiSecondEnvelope?.data;
   check(Array.isArray(uiSecondPage?.items) && canonical(uiSecondPage.items) === canonical(secondPage.data.items), "UI page-two DTOs differ from the pre-setup owner API page.");
+  const finalPageLastName = secondPage.data.items.at(-1)?.name;
+  check(typeof finalPageLastName === "string", "Final page has no visible angle name.");
+  await page.locator("label.checkbox-row strong").getByText(finalPageLastName, { exact: true }).waitFor({ state: "visible", timeout: REQUEST_MS });
+  await page.getByRole("button", { name: "Load more angles", exact: true }).waitFor({ state: "detached", timeout: REQUEST_MS });
   check(await loadMore.count() === 0, "Load more control must disappear after the last page is loaded.");
   const allRows = [...uiFirstPage.items, ...uiSecondPage.items];
   const allIds = allRows.map((item) => item.id);
   check(new Set(allIds).size === allIds.length, "Loaded pages contain a duplicate angle ID.");
   check(await page.locator("label.checkbox-row").count() === allIds.length, "Loaded UI contains duplicate or missing angle checkbox rows.");
+  const renderedNames = await page.locator("label.checkbox-row strong").allTextContents();
+  const expectedNames = allRows.map((item) => item.name);
+  check(canonical(renderedNames) === canonical(expectedNames), "Rendered angle rows differ from the exact first-page then page-two response order.");
   for (const angle of secondPage.data.items) {
     const exactName = page.locator("strong").getByText(angle.name, { exact: true });
     check(await exactName.count() === 1, "Each older page-two angle must render exactly once.");
