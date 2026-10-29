@@ -14,7 +14,6 @@ import {
   Icon,
   Logo,
   Modal,
-  Notice,
   PageHeader,
   ReferenceImage,
   useStored,
@@ -204,12 +203,6 @@ export default function Slowlane() {
             <Button href="/refer">Refer and earn</Button>
             <Button href="/support">Support</Button>
           </div>
-          <Link href="/settings/billing" className="senna-status">
-            <span>
-              Relay <strong>Stopped</strong>
-            </span>
-            <small>Plan ended</small>
-          </Link>
           <button
             className="button account-menu"
             type="button"
@@ -363,7 +356,7 @@ function Home({
         <div className="home-header-right">
           <div className="clock-block">
             <DotText text="10:58 PM" height={20} />
-            <small>Sat 24 Oct · {workspace} · 610 credits · Plan ended</small>
+            <small>Sat 24 Oct · {workspace} · 610 credits</small>
           </div>
           <Button href="/home/new">Ask Relay</Button>
           <ThemeSwitch dark={dark} setDark={setDark} />
@@ -375,7 +368,6 @@ function Home({
             <span className="diamond" /> Next up · the 1 thing that needs you
           </div>
           <h2>Posts are paused</h2>
-          <p>Your plan ended. Nothing posts until a plan is picked.</p>
           <Button href="/settings/billing">Choose plan</Button>
         </section>
         <section className="instruments" aria-label="Pace and instruments">
@@ -422,7 +414,6 @@ function Home({
         </section>
       </div>
       <div className="home-composer">
-        <Notice />
         <Composer />
       </div>
     </>
@@ -668,7 +659,6 @@ function Thread({ welcome }: { welcome: boolean }) {
         )}
       </div>
       <div className="home-composer">
-        <Notice />
         <Composer />
       </div>
     </>

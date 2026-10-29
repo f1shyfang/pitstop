@@ -8,7 +8,6 @@ import {
   Empty,
   Icon,
   Modal,
-  Notice,
   PageHeader,
   Pills,
   Tabs,
@@ -219,12 +218,6 @@ function Calendar() {
           ○ Draft · ● Scheduled · <span className="orange">■ Needs you</span>
         </div>
       )}
-      <p className="orange">
-        ◆ Plan ended.{" "}
-        <Button href="/settings/billing" className="compact">
-          Pick a plan
-        </Button>
-      </p>
       <p className="muted">Nothing scheduled in {month}.</p>
       <div className="calendar-grid">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
@@ -259,7 +252,6 @@ function Calendar() {
             description="Your posts for this day will appear here."
           />
           <Button href="/studio/library">Choose a post from Library</Button>
-          <Notice />
         </Modal>
       )}
     </>
@@ -443,7 +435,6 @@ function Planner({
                 <dt>Pace</dt>
                 <dd>{pace}</dd>
               </dl>
-              <Notice />
               <Button
                 onClick={() => {
                   setSaved([

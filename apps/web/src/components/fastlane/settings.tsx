@@ -1096,16 +1096,6 @@ function Billing({ notify }: { notify: (s: string) => void }) {
   ];
   return (
     <>
-      <section className="surface ended-banner">
-        <h2>
-          <span className="status-badge">◆ Plan ended</span> Your plan has
-          ended.
-        </h2>
-        <p>
-          Relay has stopped and nothing publishes. Your content, settings and
-          connected accounts are all still here. Pick a plan to keep going.
-        </p>
-      </section>
       <div className="billing-period">
         <Pills
           items={["Monthly", "Yearly SAVE 30%"]}
@@ -1268,7 +1258,6 @@ function Billing({ notify }: { notify: (s: string) => void }) {
               Relay&apos;s fuel used <span className="muted">0%</span>
             </h3>
             <progress max="100" value="0" />
-            <p>Plan ended. Chats and planning use it; posts use credits.</p>
             <h3>
               Storage <span className="muted">0 MB of 500 MB</span>
             </h3>

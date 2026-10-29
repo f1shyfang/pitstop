@@ -16,7 +16,6 @@ import {
   Empty,
   Icon,
   Modal,
-  Notice,
   PageHeader,
   Pills,
   ReferenceImage,
@@ -65,7 +64,6 @@ export function Studio({
               shows the price before anything is made.
             </p>
             <div className="studio-composer">
-              <Notice />
               <Composer large />
             </div>
           </section>
@@ -443,7 +441,6 @@ function PostDetail({
               ? "Not scheduled anywhere yet."
               : `${post.status} · TikTok @harbourhack`}
           </p>
-          {(mode === "schedule" || mode === "edit") && <Notice />}
           {mode === "preview" && (
             <div className="inline-notice">
               This is the captured post preview. The original video is stored in
@@ -715,9 +712,6 @@ function Builder({
             <p>Charged when you save or schedule</p>
             <h2>{f.credits} credits</h2>
             <p>610 credits now, {610 - f.credits} after this one</p>
-            <p className="orange">
-              Plan ended. <Link href="/settings/billing">Pick a plan</Link>
-            </p>
             <Button disabled className="dark">
               Generate{" "}
               {slideshow ? "slideshow" : ai ? aiTab.toLowerCase() : "video"}
@@ -956,7 +950,6 @@ function Influencers({ notify }: { notify: (s: string) => void }) {
               placeholder="e.g. freckles, athletic build, curly red hair"
             />
           </label>
-          {step === 2 && <Notice />}
           <div className="modal-actions">
             <Button onClick={() => setOpen(false)}>Cancel</Button>
             <Button
