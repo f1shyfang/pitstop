@@ -31,7 +31,7 @@ const FIXTURE_REPOSITORY = path.resolve(path.dirname(SCRIPT_PATH), "../../../.."
 const runId = randomUUID();
 const startedAt = Date.now();
 const cases = [];
-const diagnostics = { browserConsole: [], pageErrors: [], failedRequests: [], blockedExternalRequests: [], pageRequests: [], apiRequests: [], apiResponses: [], interceptedWrites: [] };
+const diagnostics = { browserConsole: [], pageErrors: [], failedRequests: [], blockedExternalRequests: [], pageRequests: [], apiRequests: [], apiResponses: [], bootstrapPreflight: [], interceptedWrites: [] };
 const pageRequestRecords = new WeakMap();
 const responseTasks = [];
 let grant;
@@ -233,12 +233,47 @@ async function installBrowserGuards(targetContext) {
       }
       let body;
       try { body = request.postDataJSON(); } catch { body = null; }
-      const headers = request.headers();
-      if (method === "POST" && url.pathname === "/api/identity/bootstrap" && url.search === "" && exactKeys(body, []) && headers["content-type"]?.toLowerCase().startsWith("application/json") && headers.origin === APP_ORIGIN && headers["sec-fetch-site"] === "same-origin" && bootstrapCount < 2) {
-        bootstrapCount += 1;
-        try { ensureWork(); }
-        catch { holdLatched = true; diagnostics.interceptedWrites.push({ method, path: url.pathname, phase, body: {}, reason: "shared work deadline expired immediately before bootstrap dispatch" }); await route.abort("blockedbyclient"); return; }
-        await route.continue();
+      if (method === "POST" && url.pathname === "/api/identity/bootstrap") {
+        let frameOrigin = null;
+        let pageOrigin = null;
+        let mainFrame = false;
+        let headers = {};
+        try {
+          const frame = request.frame();
+          frameOrigin = new URL(frame.url()).origin;
+          mainFrame = frame === page.mainFrame();
+        } catch { /* retain missing frame evidence */ }
+        try { pageOrigin = new URL(page.url()).origin; } catch { /* retain missing page evidence */ }
+        try { headers = await awaitWork(request.allHeaders(), "identity bootstrap safe-header read"); } catch { headers = {}; }
+        const resourceType = request.resourceType();
+        const observed = {
+          method, path: url.pathname, query: url.search, body: body ?? null,
+          contentType: headers["content-type"] ?? null,
+          origin: headers.origin ?? null,
+          secFetchSite: headers["sec-fetch-site"] ?? null,
+          frameOrigin, pageOrigin, mainFrame, resourceType,
+          phase, pageEpoch, countBefore: bootstrapCount,
+        };
+        diagnostics.bootstrapPreflight.push(observed);
+        const originAllowed = headers.origin === APP_ORIGIN || (headers.origin === undefined && frameOrigin === APP_ORIGIN && pageOrigin === APP_ORIGIN);
+        const fetchSiteAllowed = headers["sec-fetch-site"] === undefined || headers["sec-fetch-site"] === "same-origin";
+        const phaseAllowed = (phase === "open-step-two" && pageEpoch === 0) || (phase === "reload-review" && pageEpoch === 2);
+        const requestSourceAllowed = mainFrame && frameOrigin === APP_ORIGIN && pageOrigin === APP_ORIGIN && ["fetch", "xhr"].includes(resourceType);
+        const validBootstrap = url.origin === APP_ORIGIN && url.pathname === "/api/identity/bootstrap" && url.search === "" && exactKeys(body, []) && headers["content-type"]?.toLowerCase().startsWith("application/json") && originAllowed && fetchSiteAllowed && requestSourceAllowed && phaseAllowed && bootstrapCount < 2;
+        if (validBootstrap) {
+          bootstrapCount += 1;
+          try { ensureWork(); }
+          catch {
+            holdLatched = true;
+            diagnostics.interceptedWrites.push({ ...observed, reason: "shared work deadline expired immediately before bootstrap dispatch" });
+            await route.abort("blockedbyclient");
+            return;
+          }
+          await route.continue();
+          return;
+        }
+        diagnostics.interceptedWrites.push({ ...observed, reason: "identity bootstrap did not match the bounded same-origin empty-object contract" });
+        await route.abort("blockedbyclient");
         return;
       }
       const key = request.headers()["idempotency-key"];
@@ -292,7 +327,16 @@ async function installBrowserGuards(targetContext) {
     if (url.origin !== APP_ORIGIN || !url.pathname.startsWith("/api/")) return;
     let body = null;
     if (request.postData()) { try { body = request.postDataJSON(); } catch { body = "[non-json request body]"; } }
-    Object.assign(tracked, { idempotencyKey: request.headers()["idempotency-key"] ?? null, body });
+    const headers = request.headers();
+    Object.assign(tracked, {
+      idempotencyKey: headers["idempotency-key"] ?? null,
+      requestHeaders: {
+        contentType: headers["content-type"] ?? null,
+        origin: headers.origin ?? null,
+        secFetchSite: headers["sec-fetch-site"] ?? null,
+      },
+      body,
+    });
     diagnostics.pageRequests.push(tracked);
   });
   page.on("response", (response) => {
@@ -427,8 +471,10 @@ function assertFamilyDelta(before, after, createdId, createKey, patchKeys) {
   }
 }
 function canonicalIdsEqual(a, b) { return Array.isArray(a) && a.length === b.length && a.every((id, index) => id === b[index]); }
-async function waitForStep(step, label) {
-  await awaitWork(page.getByRole("heading", { name: new RegExp(`${label}.*${step} of 5`, "i") }).waitFor({ state: "visible", timeout: 8_000 }), `wait for ${label} step ${step}`);
+async function waitForStep(step, stepCounterLabel, contentHeading) {
+  // The production planner renders the progress counter and step question as separate h2 elements.
+  await awaitWork(page.getByRole("heading", { name: `${stepCounterLabel} · ${step} of 5`, exact: true }).waitFor({ state: "visible", timeout: 8_000 }), `wait for ${stepCounterLabel} step counter ${step} of 5`);
+  await awaitWork(page.getByRole("heading", { name: contentHeading, exact: true }).waitFor({ state: "visible", timeout: 8_000 }), `wait for ${contentHeading} step heading`);
 }
 function prearmResponse(predicate) {
   return page.waitForResponse(predicate, { timeout: 8_000 }).then((response) => ({ response }), (error) => ({ error }));
@@ -476,7 +522,8 @@ async function clickSaveContinue(expectedPhase, nextStep, label) {
   const responseOutcome = prearmResponse((response) => isCampaignPatchResponse(response, expectedVersion, nextCampaignStep));
   await awaitWork(page.getByRole("button", { name: "Save and continue", exact: true }).click(), `click Save and continue at ${label}`);
   lastDto = await settleWriteResponse(await requireResponse(responseOutcome, `Save and continue at ${label}`), expectedVersion, nextCampaignStep, `Save and continue at ${label}`);
-  await waitForStep(nextStep, label);
+  const headings = { 3: "Choose real connected accounts", 4: "Choose format and pace", 5: "Review your draft" };
+  await waitForStep(nextStep, label, headings[nextStep]);
 }
 async function readCampaignDetail() {
   const result = await api("GET", `/api/planning/campaigns/${campaignId}`);
@@ -542,7 +589,7 @@ async function runJourney() {
     { path: "/api/planning/angles", promise: prearmPageGet("/api/planning/angles", { audienceId: ANGLE_AUDIENCE_ID, workspaceId: WORKSPACE_ID }) },
   ];
   await awaitWork(page.goto(`${APP_ORIGIN}/strategy/campaign/${campaignId}`, { waitUntil: "domcontentloaded", timeout: 12_000 }), "initial campaign page navigation");
-  await waitForStep(2, "Where it runs");
+  await waitForStep(2, "Where it runs", "Where should this campaign run?");
   await waitForPageGets(initialReads, "initial campaign page read");
   pageEpoch = 1;
   setPhase("select-organic");
@@ -598,7 +645,7 @@ async function runJourney() {
   ];
   await awaitWork(page.reload({ waitUntil: "domcontentloaded", timeout: 12_000 }), "final campaign page reload");
   await waitForPageGets(reloadReads, "reload campaign page read");
-  await waitForStep(5, "Review");
+  await waitForStep(5, "Review", "Review your draft");
   const afterReload = await readCampaignDetail();
   check(afterReload.version === 6 && afterReload.currentStep === 5 && afterReload.state === "draft" && afterReload.audienceId === ANGLE_AUDIENCE_ID && afterReload.objectiveText === objectiveText && afterReload.objectiveVersion === objectiveResponse.data.version && canonicalIdsEqual(afterReload.angleIds, angleIds) && Array.isArray(afterReload.accountRefs) && afterReload.accountRefs.length === 0 && afterReload.channel === "organic" && afterReload.format === "mix" && afterReload.pace === "daily" && afterReload.spokenCaptions === true, "RELOAD_READBACK", "Reloaded draft fields or ordered joins differ from the expected step-five version-six state.");
   check(await awaitWork(page.getByRole("button", { name: "Submit brief for review", exact: true }).isVisible(), "verify unsubmitted review button") === true, "REVIEW_STATE", "Review screen did not remain an unsubmitted draft.");
