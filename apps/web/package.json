@@ -18,12 +18,14 @@
     "dataset:media-smoke": "tsx scripts/dataset-media-smoke.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai": "4.0.104",
+    "@ai-sdk/react": "^4.0.160",
     "@clerk/nextjs": "^7.9.19",
     "@repo/datasets": "workspace:*",
     "@repo/datasets-infrastructure": "workspace:*",
     "@repo/env": "workspace:*",
     "@t3-oss/env-nextjs": "^0.13.10",
-    "ai": "^7.0.153",
+    "ai": "^7.0.156",
     "drizzle-orm": "^0.44.7",
     "next": "^16.0.1",
     "postgres": "^3.4.7",
