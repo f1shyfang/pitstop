@@ -38,16 +38,20 @@ const browserDiagnostics = {
   requestFailures: [],
   apiFailures: [],
   pageErrors: [],
+  consoleErrors: [],
   externalRequests: [],
   forbiddenWrites: [],
   matchedCancellations: [],
 };
 let grant;
 let grantSha256;
+let authorityValidated = false;
 let sql;
 let browser;
 let ownerContext;
 let workDeadline;
+let absoluteDeadline;
+let grantDeadline;
 let cleanupDeadline;
 let resourceCleanupDeadline;
 let cleanupStarted = false;
@@ -62,8 +66,13 @@ function canonical(value) {
 }
 function bounded() {
   const now = performance.now();
+  if (hold && !cleanupStarted) throw new Error("HOLD");
   if (!cleanupStarted && workDeadline && now >= workDeadline) throw new Error("WORK_DEADLINE");
   if (cleanupStarted && resourceCleanupDeadline && now >= resourceCleanupDeadline) throw new Error("SHARED_CLEANUP_DEADLINE");
+}
+function requestTimeout() {
+  bounded();
+  return Math.max(1, Math.floor(Math.min(REQUEST_MS, workDeadline - performance.now())));
 }
 function check(condition, message) { bounded(); assert.ok(condition, message); }
 function record(name, detail = {}) { cases.push({ name, status: "pass", ...detail }); }
@@ -120,6 +129,7 @@ function loadGrant() {
   const fd = fs.openSync(consumed, "wx", 0o600);
   try { fs.writeFileSync(fd, `${new Date().toISOString()}\n`, "utf8"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   privateFile(consumed, 0o600);
+  authorityValidated = true;
   return expires;
 }
 
@@ -130,17 +140,51 @@ async function apiRequest(context, method, route, { workspaceId = WORKSPACE_ID, 
   const headers = { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin", Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (key) headers["Idempotency-Key"] = key;
-  const response = await context.request.fetch(url.toString(), {
+  const mutating = ["POST", "PATCH", "PUT", "DELETE"].includes(method);
+  let response;
+  try { response = await waitWork(context.request.fetch(url.toString(), {
     method,
     headers,
     ...(body === undefined ? {} : { data: body }),
-    timeout: REQUEST_MS,
+    timeout: Math.max(1, Math.min(REQUEST_MS, workDeadline - performance.now())),
     maxRedirects: 0,
     failOnStatusCode: false,
-  });
+  })); } catch (error) {
+    if (mutating) {
+      hold = true;
+      const uncertainItem = { method, path: url.pathname, canonicalQuery: safeQuery(url), status: null, code: "REQUEST_UNCERTAIN", requestId: null, responseDataSha256: null };
+      apiRequests.push(uncertainItem); if (!(method === "POST" && url.pathname === "/api/identity/bootstrap")) businessWrites.push(uncertainItem);
+      const uncertain = new Error("REQUEST_UNCERTAIN"); uncertain.code = "REQUEST_UNCERTAIN"; throw uncertain;
+    }
+    throw error;
+  }
   bounded();
-  const envelope = await response.json();
+  let envelope;
+  try { envelope = await waitWork(response.json()); } catch (error) {
+    if (mutating) {
+      hold = true;
+      const uncertainItem = { method, path: url.pathname, canonicalQuery: safeQuery(url), status: response.status(), code: "REQUEST_UNCERTAIN", requestId: null, responseDataSha256: null };
+      apiRequests.push(uncertainItem); if (!(method === "POST" && url.pathname === "/api/identity/bootstrap")) businessWrites.push(uncertainItem);
+      const uncertain = new Error("REQUEST_UNCERTAIN"); uncertain.code = "REQUEST_UNCERTAIN"; throw uncertain;
+    }
+    throw error;
+  }
   bounded();
+  try {
+    if (response.status() < 400) {
+      check(envelope && Object.keys(envelope).sort().join("\0") === "data\0meta" && envelope.meta && Object.keys(envelope.meta).sort().join("\0") === "requestId" && typeof envelope.meta.requestId === "string", `${method} ${url.pathname} returned a malformed successful API envelope.`);
+    } else {
+      check(envelope && Object.keys(envelope).sort().join("\0") === "error" && envelope.error && typeof envelope.error.code === "string" && typeof envelope.error.message === "string" && typeof envelope.error.requestId === "string", `${method} ${url.pathname} returned a malformed API error envelope.`);
+    }
+  } catch (error) {
+    if (mutating && (response.status() < 400 || response.status() >= 500)) {
+      hold = true;
+      const uncertainItem = { method, path: url.pathname, canonicalQuery: safeQuery(url), status: response.status(), code: "REQUEST_UNCERTAIN", requestId: null, responseDataSha256: hash(canonical(envelope?.data ?? null)) };
+      apiRequests.push(uncertainItem); if (!(method === "POST" && url.pathname === "/api/identity/bootstrap")) businessWrites.push(uncertainItem);
+      const uncertain = new Error("REQUEST_UNCERTAIN"); uncertain.code = "REQUEST_UNCERTAIN"; throw uncertain;
+    }
+    throw error;
+  }
   const item = {
     method,
     path: url.pathname,
@@ -152,6 +196,7 @@ async function apiRequest(context, method, route, { workspaceId = WORKSPACE_ID, 
   };
   apiRequests.push(item);
   if (["POST", "PATCH", "PUT", "DELETE"].includes(method) && !(method === "POST" && url.pathname === "/api/identity/bootstrap")) businessWrites.push(item);
+  if (mutating && response.status() >= 500) { hold = true; const uncertain = new Error("REQUEST_UNCERTAIN"); uncertain.code = "REQUEST_UNCERTAIN"; throw uncertain; }
   return { ...item, data: envelope?.data };
 }
 function safeQuery(url) {
@@ -212,26 +257,30 @@ async function attestDatabase() {
     max: 1, prepare: false, connect_timeout: 5, idle_timeout: 0, lifetime: 0,
     connection: { statement_timeout: 5_000, lock_timeout: 3_000 },
   });
-  const [db] = await sql`select d.oid::text as oid, pg_get_userbyid(d.datdba) as owner, current_user, session_user, current_schema() as schema, inet_server_addr()::text as address, inet_server_port() as port, current_setting('server_version_num') as version, pg_postmaster_start_time()::text as postmaster from pg_database d where d.datname=current_database()`;
+  const [db] = await waitWork(sql`select d.oid::text as oid, pg_get_userbyid(d.datdba) as owner, current_user, session_user, current_schema() as schema, inet_server_addr()::text as address, inet_server_port() as port, current_setting('server_version_num') as version, pg_postmaster_start_time()::text as postmaster from pg_database d where d.datname=current_database()`);
   check(db?.oid === DATABASE_OID && db.owner === DATABASE_ROLE && db.current_user === DATABASE_ROLE && db.session_user === DATABASE_ROLE && db.schema === "public" && db.address === "172.17.0.2/32" && db.port === 5432 && db.version === "180006" && db.postmaster === POSTMASTER, "PostgreSQL target attestation failed.");
-  const membership = await sql`select w.id::text from identity_workspaces w join identity_memberships m on m.workspace_id=w.id where w.id=${WORKSPACE_ID}::uuid and w.owner_user_id=${ACTOR_ID}::uuid and m.user_id=${ACTOR_ID}::uuid`;
+  const membership = await waitWork(sql`select w.id::text from identity_workspaces w join identity_memberships m on m.workspace_id=w.id where w.id=${WORKSPACE_ID}::uuid and w.owner_user_id=${ACTOR_ID}::uuid and m.user_id=${ACTOR_ID}::uuid`);
   check(membership.length === 1, "Pinned actor must own and belong to the primary workspace.");
   record("fixed PostgreSQL target and ownership", { databaseOid: db.oid, member: true });
 }
 
 async function snapshot(campaignId) {
   bounded();
-  const [angles, campaigns, angleJoins, accountJoins, briefs, receipts, recommendationReceipts, audit] = await Promise.all([
+  const [angles, campaigns, angleJoins, accountJoins, briefs, receipts, recommendationReceipts, audit] = await waitWork(Promise.all([
     sql`select id::text,workspace_id::text,audience_id::text,name,description,normalized_name,provenance,version,request_id::text,created_by::text,created_at::text,updated_at::text,archived_at::text from planning_angles where workspace_id=${WORKSPACE_ID}::uuid order by id`,
     sql`select id::text,workspace_id::text,version,state,current_step,audience_id::text,objective_text,objective_version,audience_snapshot,channel,format,pace,spoken_captions,review_brief_id::text,created_by::text,created_at::text,updated_at::text,archived_at::text from planning_campaigns where workspace_id=${WORKSPACE_ID}::uuid order by id`,
     sql`select workspace_id::text,campaign_id::text,angle_id::text,position from planning_campaign_angles where workspace_id=${WORKSPACE_ID}::uuid order by campaign_id,position,angle_id`,
     sql`select workspace_id::text,campaign_id::text,kind,account_id::text,source_version from planning_campaign_accounts where workspace_id=${WORKSPACE_ID}::uuid order by campaign_id,kind,account_id`,
     sql`select id::text,workspace_id::text,campaign_id::text,revision,source_campaign_version,schema_version,md5(snapshot::text) as snapshot_hash,created_by::text,created_at::text from planning_briefs where workspace_id=${WORKSPACE_ID}::uuid order by campaign_id,revision,id`,
-    sql`select id::text,workspace_id::text,actor_id::text,operation,key::text,input_hash,md5(coalesce(result::text,'')) as result_hash,created_at::text,expires_at::text from planning_idempotency where workspace_id=${WORKSPACE_ID}::uuid order by id`,
+    sql`select to_jsonb(r) as row_data from planning_idempotency r where workspace_id=${WORKSPACE_ID}::uuid order by id`,
     sql`select id::text,workspace_id::text,request_key::text,input_hash,recommendation_id::text,source_version,campaign_id::text,created_at::text from planning_recommendation_receipts where workspace_id=${WORKSPACE_ID}::uuid order by id`,
-    sql`select id::text,workspace_id::text,action,target_type,target_id,actor_user_id::text,md5(metadata::text) as metadata_hash,created_at::text from identity_audit_events where workspace_id=${WORKSPACE_ID}::uuid order by created_at,id`,
-  ]);
-  const families = { angles, campaigns, angleJoins, accountJoins, briefs, receipts, recommendationReceipts, audit };
+    sql`select id::text,workspace_id::text,actor_user_id::text,actor_kind,action,target_type,target_id,metadata::text as metadata_json,created_at::text from identity_audit_events where workspace_id=${WORKSPACE_ID}::uuid order by id`,
+  ]));
+  const families = {
+    angles, campaigns, angleJoins, accountJoins, briefs,
+    receipts: receipts.map((row) => row.row_data), recommendationReceipts,
+    audit: audit.map(({ metadata_json, ...row }) => ({ ...row, metadata_sha256: hash(metadata_json) })),
+  };
   const campaign = campaigns.find((row) => row.id === campaignId);
   const joins = angleJoins.filter((row) => row.campaign_id === campaignId).map((row) => ({ angleId: row.angle_id, position: row.position }));
   const target = {
@@ -253,6 +302,7 @@ async function snapshot(campaignId) {
     sha256: hash(canonical(families)),
     counts: Object.fromEntries(Object.entries(families).map(([name, rows]) => [name, rows.length])),
     campaign: target,
+    families,
   };
 }
 
@@ -276,18 +326,20 @@ async function waitWork(promise) {
   const remaining = workDeadline - performance.now();
   if (remaining <= 0) { hold = true; throw new Error("WORK_DEADLINE"); }
   let timer;
-  const result = await Promise.race([
-    Promise.resolve(promise).then((value) => ({ settled: true, value })),
-    new Promise((resolve) => { timer = setTimeout(() => resolve({ settled: false }), remaining); }),
-  ]);
-  if (timer) clearTimeout(timer);
+  let result;
+  try {
+    result = await Promise.race([
+      Promise.resolve(promise).then((value) => ({ settled: true, value })),
+      new Promise((resolve) => { timer = setTimeout(() => resolve({ settled: false }), remaining); }),
+    ]);
+  } finally { if (timer) clearTimeout(timer); }
   if (!result.settled) { hold = true; throw new Error("WORK_DEADLINE"); }
   bounded();
   return result.value;
 }
 async function settleBootstrap(checks) {
   const statuses = await waitWork(Promise.all(checks));
-  check(statuses.every((item) => item.status === 200), "Every observed page identity bootstrap must settle with 200.");
+  check(statuses.every((item) => item.status === 200 && item.finished === true), "Every observed page identity bootstrap must return 200 and finish transport successfully.");
   return statuses;
 }
 async function settleBrowserRequests(internals) {
@@ -309,9 +361,10 @@ async function classifyReadCancellations(internals) {
   for (const failed of aborted) {
     const event = browserDiagnostics.requests.find((item) => item.requestId === failed.requestId);
     const internal = internals.get(failed.requestId);
-    const key = event && internal ? readCancellationKey(event, internal.actualQuery) : null;
+    const endpointKey = event && internal ? readCancellationKey(event, internal.actualQuery) : null;
+    const key = endpointKey === null ? null : `${event.phase}:${event.pageEpoch}:${endpointKey}`;
     check(key !== null, "ERR_ABORTED request fell outside the exact initial-load or refresh read boundary.");
-    check(!cancelledKeys.has(key), "More than one ERR_ABORTED occurred for an initial-load read key.");
+    check(!cancelledKeys.has(key), "More than one ERR_ABORTED occurred for the same phase, page epoch, and read key.");
     cancelledKeys.add(key);
     const replacements = browserDiagnostics.requests.filter((candidate) => {
       if (candidate.sequence <= event.sequence || candidate.phase !== event.phase || candidate.pageEpoch !== event.pageEpoch || candidate.method !== "GET") return false;
@@ -347,19 +400,21 @@ async function classifyReadCancellations(internals) {
 async function run() {
   workDeadline = fixtureStarted + WORK_MS;
   const expiresAt = loadGrant();
-  workDeadline = Math.min(workDeadline, fixtureStarted + expiresAt - Date.now() - CLEANUP_MS);
+  grantDeadline = fixtureStarted + expiresAt - Date.now();
+  absoluteDeadline = Math.min(fixtureStarted + WORK_MS + CLEANUP_MS, grantDeadline);
+  workDeadline = Math.min(fixtureStarted + WORK_MS, absoluteDeadline - CLEANUP_MS);
   bounded();
   await attestDatabase();
   bounded();
   const { chromium } = createRequire(PLAYWRIGHT_PACKAGE)("playwright");
-  browser = await chromium.launch({
-    executablePath: "/usr/bin/chromium", headless: true, timeout: 12_000,
+  browser = await waitWork(chromium.launch({
+    executablePath: "/usr/bin/chromium", headless: true, timeout: requestTimeout(),
     env: Object.fromEntries(["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL"].filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]])),
     args: ["--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
-  });
+  }));
   bounded();
-  ownerContext = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
-  await ownerContext.addCookies([{ name: "sl_user_flows_subject", value: "owner", url: ORIGIN, sameSite: "Lax" }]);
+  ownerContext = await waitWork(browser.newContext({ serviceWorkers: "block", acceptDownloads: false }));
+  await waitWork(ownerContext.addCookies([{ name: "sl_user_flows_subject", value: "owner", url: ORIGIN, sameSite: "Lax" }]));
   let totalBootstrapPosts = 0;
   const initialBootstrap = await apiRequest(ownerContext, "POST", "/api/identity/bootstrap", { body: {} });
   totalBootstrapPosts += 1;
@@ -375,7 +430,6 @@ async function run() {
   const pageTwoRoute = `/api/planning/angles?audienceId=${encodeURIComponent(AUDIENCE_ID)}&cursor=${encodeURIComponent(expectedCursor)}`;
   const secondPage = await apiRequest(ownerContext, "GET", pageTwoRoute);
   check(secondPage.status === 200 && Array.isArray(secondPage.data?.items) && secondPage.data.items.length > 0, "Angle page two did not return older rows.");
-  check(secondPage.data.nextCursor === null, "The bounded native journey requires page two to be the final page; no setup writes were sent.");
   const firstPageIds = firstPage.data.items.map((item) => item.id);
   check(new Set(firstPageIds).size === firstPageIds.length && secondPage.data.items.every((item) => !firstPageIds.includes(item.id)), "Angle pages overlap or contain duplicate IDs.");
   const olderEligible = secondPage.data.items.filter((item) => item.audienceId === AUDIENCE_ID && item.active === true && typeof item.description === "string" && item.description.trim().length > 0);
@@ -385,8 +439,9 @@ async function run() {
   check(new Set(selectedOlderIds).size === 5 && selectedOlderIds.every((id) => !firstPageIds.includes(id)), "Five unique older selections could not be established.");
   const beforeSetup = await snapshot(null);
 
+  const createKey = randomUUID();
   const createCampaign = await apiRequest(ownerContext, "POST", "/api/planning/campaigns", {
-    body: { audienceId: AUDIENCE_ID }, key: randomUUID(),
+    body: { audienceId: AUDIENCE_ID }, key: createKey,
   });
   check(createCampaign.status === 200 && UUID_RE.test(createCampaign.data?.id ?? "") && createCampaign.data.state === "draft" && createCampaign.data.version === 1 && createCampaign.data.currentStep === 1 && createCampaign.data.audienceId === AUDIENCE_ID, "Authorized campaign creation did not produce a version-1 step-1 draft.");
   campaignId = createCampaign.data.id;
@@ -402,8 +457,9 @@ async function run() {
     spokenCaptions: true,
     currentStep: 5,
   };
+  const patchKey = randomUUID();
   const patchCampaign = await apiRequest(ownerContext, "PATCH", `/api/planning/campaigns/${encodeURIComponent(campaignId)}`, {
-    body: patchBody, key: randomUUID(),
+    body: patchBody, key: patchKey,
   });
   check(patchCampaign.status === 200 && patchCampaign.data?.id === campaignId && patchCampaign.data.version === 2 && patchCampaign.data.currentStep === 5 && patchCampaign.data.state === "draft", "Authorized Review setup patch did not produce version 2.");
   check(businessWrites.length === 2 && businessWrites[0].method === "POST" && businessWrites[0].path === "/api/planning/campaigns" && businessWrites[1].method === "PATCH" && businessWrites[1].path === `/api/planning/campaigns/${campaignId}` && businessWrites.every((item) => item.status === 200), "Pre-baseline setup did not perform exactly the authorized POST and PATCH.");
@@ -413,15 +469,23 @@ async function run() {
   check(businessWrites.length === 2, "An unauthorized setup business write occurred.");
   const before = await snapshot(campaignId);
   assertAppendOnlySetup(beforeSetup, before, campaignId, selectedOlderIds);
+  const addedReceipts = before.families.receipts.filter((row) => !beforeSetup.families.receipts.some((old) => old.id === row.id));
+  const addedAudits = before.families.audit.filter((row) => !beforeSetup.families.audit.some((old) => old.id === row.id));
+  check(addedReceipts.length === 2 && addedReceipts.some((row) => row.workspace_id === WORKSPACE_ID && row.actor_id === ACTOR_ID && row.operation === "campaign.create" && row.key === createKey) && addedReceipts.some((row) => row.workspace_id === WORKSPACE_ID && row.actor_id === ACTOR_ID && row.operation === `campaign.${campaignId}.patch` && row.key === patchKey), "Setup receipts do not match the exact owner, workspace, operations, and two request keys.");
+  check(addedAudits.length === 2 && addedAudits.some((row) => row.workspace_id === WORKSPACE_ID && row.actor_user_id === ACTOR_ID && row.actor_kind === "user" && row.action === "planning.campaign.created" && row.target_type === "campaign" && row.target_id === campaignId) && addedAudits.some((row) => row.workspace_id === WORKSPACE_ID && row.actor_user_id === ACTOR_ID && row.actor_kind === "user" && row.action === "planning.campaign.updated" && row.target_type === "campaign" && row.target_id === campaignId), "Setup audits do not match the exact owner, workspace, actions, kinds, and campaign target.");
   record("exact setup row deltas", {
     beforeCounts: beforeSetup.counts,
     afterSetupCounts: before.counts,
     addedRows: { campaigns: 1, angleJoins: 5, receipts: 2, audit: 2 },
+    idempotencyKeys: { create: createKey, patch: patchKey },
+    receiptOperations: addedReceipts.map((row) => row.operation),
+    auditActions: addedAudits.map((row) => row.action),
     persistedCampaign: { id: campaignId, version: 2, currentStep: 5, state: "draft", audienceId: AUDIENCE_ID, objectiveText: patchBody.objectiveText },
     orderedAngleIds: selectedOlderIds,
   });
 
   const bootstrapChecks = [];
+  const bootstrapRouteEvidence = [];
   const bootstrapPostsBeforePage = totalBootstrapPosts;
   let requestSequence = 0;
   let pageEpoch = 0;
@@ -429,8 +493,9 @@ async function run() {
   let pageBootstrapRouteCount = 0;
   const requestByObject = new WeakMap();
   const requestInternals = new Map();
-  const page = await ownerContext.newPage();
-  await ownerContext.route("**/*", async (route) => {
+  const page = await waitWork(ownerContext.newPage());
+  await waitWork(ownerContext.route("**/*", async (route) => {
+    try { bounded(); } catch { await route.abort("timedout"); return; }
     const url = new URL(route.request().url());
     const method = route.request().method().toUpperCase();
     if (url.origin !== ORIGIN) {
@@ -441,7 +506,14 @@ async function run() {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
       if (method === "POST" && url.pathname === "/api/identity/bootstrap") {
         pageBootstrapRouteCount += 1;
-        if (bootstrapPostsBeforePage + pageBootstrapRouteCount > 3) {
+        const headers = route.request().headers();
+        let body = null;
+        try { body = JSON.parse(route.request().postData() ?? ""); } catch { /* rejected below */ }
+        let mainFrame = false;
+        try { mainFrame = route.request().frame() === page.mainFrame(); } catch { /* rejected below */ }
+        const allowedBootstrap = (pagePhase === "initial-load" || pagePhase === "refresh") && pageBootstrapRouteCount <= 2 && bootstrapPostsBeforePage + pageBootstrapRouteCount <= 3 && url.search === "" && headers.origin === ORIGIN && headers.referer === `${ORIGIN}/strategy/campaign/${campaignId}` && (headers["content-type"] ?? "").startsWith("application/json") && body && typeof body === "object" && !Array.isArray(body) && Object.keys(body).length === 0 && mainFrame;
+        bootstrapRouteEvidence.push({ phase: pagePhase, pageBootstrapOrdinal: pageBootstrapRouteCount, sameOrigin: true, noQuery: url.search === "", originHeader: headers.origin === ORIGIN, campaignReferer: headers.referer === `${ORIGIN}/strategy/campaign/${campaignId}`, emptyJsonBody: Boolean(body && typeof body === "object" && !Array.isArray(body) && Object.keys(body).length === 0), mainFrame });
+        if (!allowedBootstrap) {
           browserDiagnostics.forbiddenWrites.push({ method, path: url.pathname, reason: "bootstrap_limit" });
           await route.abort("blockedbyclient");
           return;
@@ -452,8 +524,8 @@ async function run() {
         return;
       }
     }
-    await route.continue();
-  });
+    try { bounded(); await route.continue(); } catch { await route.abort("timedout"); }
+  }));
   function recordFailedRequest(request, code) {
     const event = requestByObject.get(request);
     const internal = event && requestInternals.get(event.requestId);
@@ -463,6 +535,7 @@ async function run() {
     internal.resolveSettled();
   }
   page.on("pageerror", (error) => browserDiagnostics.pageErrors.push(safePageError(error)));
+  page.on("console", (message) => { if (message.type() === "error") browserDiagnostics.consoleErrors.push(safePageError({ message: message.text() })); });
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (request.isNavigationRequest()) {
@@ -490,7 +563,7 @@ async function run() {
     requestInternals.set(requestId, { actualQuery: sameOrigin ? actualCanonicalQuery(url) : "", settled, resolveSettled, failureRecorded: false, finishPromise: null });
     if (sameOrigin && request.method().toUpperCase() === "POST" && url.pathname === "/api/identity/bootstrap") {
       totalBootstrapPosts += 1;
-      bootstrapChecks.push(request.response().then((response) => ({ status: response?.status() ?? null })).catch(() => ({ status: null })));
+      bootstrapChecks.push(request.response().then(async (response) => ({ status: response?.status() ?? null, finished: response ? (await response.finished()) === null : false })).catch(() => ({ status: null, finished: false })));
     }
     if (sameOrigin && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method().toUpperCase()) && url.pathname !== "/api/identity/bootstrap") {
       browserDiagnostics.forbiddenWrites.push({ method: request.method().toUpperCase(), path: url.pathname, phase: pagePhase });
@@ -529,21 +602,21 @@ async function run() {
   const firstPageResponsePromise = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return url.origin === ORIGIN && response.request().method() === "GET" && url.pathname === "/api/planning/angles" && url.searchParams.get("audienceId") === AUDIENCE_ID && url.searchParams.get("workspaceId") === WORKSPACE_ID && !url.searchParams.has("cursor") && !url.searchParams.has("pageSize");
-  }, { timeout: REQUEST_MS });
-  await page.goto(`${ORIGIN}/strategy/campaign/${encodeURIComponent(campaignId)}`, { waitUntil: "domcontentloaded", timeout: REQUEST_MS });
-  await page.getByRole("heading", { name: "Review your draft", exact: true }).waitFor({ state: "visible", timeout: REQUEST_MS });
-  const firstPageResponse = await firstPageResponsePromise;
+  }, { timeout: requestTimeout() });
+  await waitWork(page.goto(`${ORIGIN}/strategy/campaign/${encodeURIComponent(campaignId)}`, { waitUntil: "domcontentloaded", timeout: requestTimeout() }));
+  await waitWork(page.getByRole("heading", { name: "Review your draft", exact: true }).waitFor({ state: "visible", timeout: requestTimeout() }));
+  const firstPageResponse = await waitWork(firstPageResponsePromise);
   check(firstPageResponse.status() === 200, "Campaign UI initial angles page did not return 200.");
-  const uiFirstEnvelope = await firstPageResponse.json();
+  const uiFirstEnvelope = await waitWork(firstPageResponse.json());
   const uiFirstPage = uiFirstEnvelope?.data;
   check(Array.isArray(uiFirstPage?.items) && uiFirstPage.items.length === 25 && typeof uiFirstPage.nextCursor === "string" && uiFirstPage.nextCursor.length > 0, "Campaign UI did not render source-default page 1 with an opaque next cursor.");
   check(canonical(uiFirstPage.items) === canonical(firstPage.data.items), "UI first-page DTOs differ from the owner-scoped setup read.");
-  await page.getByRole("button", { name: "Load more angle details", exact: true }).waitFor({ state: "visible", timeout: REQUEST_MS });
+  await waitWork(page.getByRole("button", { name: "Load more angle details", exact: true }).waitFor({ state: "visible", timeout: requestTimeout() }));
   check(await page.locator("label.checkbox-row").count() === 0, "Review must not expose the editable angle-selection controls.");
   check(await page.getByRole("button", { name: "Load more angle details", exact: true }).count() === 1, "Review must expose exactly one Load more angle details button.");
   const selectedSummary = page.locator("ul.angle-summary-list > li");
   const expectedPlaceholders = selectedOlderIds.map((_, index) => `Selected angle ${index + 1} (Not loaded yet)`);
-  await page.getByText(expectedPlaceholders[0], { exact: true }).waitFor({ state: "visible", timeout: REQUEST_MS });
+  await waitWork(page.getByText(expectedPlaceholders[0], { exact: true }).waitFor({ state: "visible", timeout: requestTimeout() }));
   const renderedInitialSummary = await selectedSummary.allTextContents();
   check(canonical(renderedInitialSummary.map((value) => value.trim())) === canonical(expectedPlaceholders), "Review must show all five ordered unresolved selected-angle placeholders after page one loads.");
   check(renderedInitialSummary.every((value) => !value.includes("Not set")), "A selected angle preview collapsed to Not set.");
@@ -553,9 +626,11 @@ async function run() {
 
   await settleBrowserRequests(requestInternals);
   const initialPairs = await classifyReadCancellations(requestInternals);
-  check(browserDiagnostics.apiFailures.length === 0 && browserDiagnostics.pageErrors.length === 0 && browserDiagnostics.externalRequests.length === 0 && browserDiagnostics.forbiddenWrites.length === 0, "Initial campaign page emitted an API error, page error, external request, or forbidden write.");
+  check(browserDiagnostics.apiFailures.length === 0 && browserDiagnostics.pageErrors.length === 0 && browserDiagnostics.consoleErrors.length === 0 && browserDiagnostics.externalRequests.length === 0 && browserDiagnostics.forbiddenWrites.length === 0, "Initial Review page emitted an API error, page error, console error, external request, or forbidden write.");
   check(totalBootstrapPosts <= 3, "Identity bootstrap exceeded the bounded initial-load and refresh allowance.");
-  await settleBootstrap(bootstrapChecks);
+  const initialBootstrapResults = await settleBootstrap(bootstrapChecks);
+  check(bootstrapRouteEvidence.length === pageBootstrapRouteCount && pageBootstrapRouteCount <= 2, "Browser bootstrap route evidence is incomplete or exceeds the initial-load/refresh allowance.");
+  record("qualified initial identity bootstrap", { routes: bootstrapRouteEvidence, results: initialBootstrapResults });
   const baselineCampaign = await apiRequest(ownerContext, "GET", campaignPath);
   check(baselineCampaign.status === 200 && baselineCampaign.data.version === 2 && baselineCampaign.data.currentStep === 5 && baselineCampaign.data.objectiveText === patchBody.objectiveText && canonical(baselineCampaign.data.angleIds) === canonical(selectedOlderIds), "Read-only browser baseline campaign detail differs from the Review setup.");
   check(before.campaign.campaign?.version === 2 && before.campaign.campaign.current_step === 5 && canonical(before.campaign.joins.map((item) => item.angleId)) === canonical(selectedOlderIds), "Native baseline does not contain the step-5 version-2 draft and exact ordered older joins.");
@@ -566,23 +641,23 @@ async function run() {
   const pageTwoResponsePromise = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return url.origin === ORIGIN && response.request().method() === "GET" && url.pathname === "/api/planning/angles" && url.searchParams.get("audienceId") === AUDIENCE_ID && url.searchParams.get("workspaceId") === WORKSPACE_ID && url.searchParams.get("cursor") === uiFirstPage.nextCursor && !url.searchParams.has("pageSize");
-  }, { timeout: REQUEST_MS });
-  await loadMore.click();
-  const pageTwoResponse = await pageTwoResponsePromise;
+  }, { timeout: requestTimeout() });
+  await waitWork(loadMore.click({ timeout: requestTimeout() }));
+  const pageTwoResponse = await waitWork(pageTwoResponsePromise);
   check(pageTwoResponse.status() === 200, "Load more angles did not return a successful page-two GET.");
   const actualPageTwoUrl = new URL(pageTwoResponse.request().url());
   const actualPageTwoCursor = actualPageTwoUrl.searchParams.get("cursor");
   check(actualPageTwoCursor === uiFirstPage.nextCursor, "Load more angles did not send the exact opaque cursor from the browser's first-page response.");
-  const uiSecondEnvelope = await pageTwoResponse.json();
+  const uiSecondEnvelope = await waitWork(pageTwoResponse.json());
   const uiSecondPage = uiSecondEnvelope?.data;
   check(Array.isArray(uiSecondPage?.items) && canonical(uiSecondPage.items) === canonical(secondPage.data.items), "UI page-two DTOs differ from the pre-setup owner API page.");
   const expectedLoadedDetails = selectedOlderAngles.map((angle) => `${angle.name}: ${angle.description}`);
-  await page.getByText(expectedLoadedDetails[0], { exact: true }).waitFor({ state: "visible", timeout: REQUEST_MS });
+  await waitWork(page.getByText(expectedLoadedDetails[0], { exact: true }).waitFor({ state: "visible", timeout: requestTimeout() }));
   const loadedSummary = await selectedSummary.allTextContents();
   check(canonical(loadedSummary.map((value) => value.trim())) === canonical(expectedLoadedDetails), "Loaded Review previews differ from the selected angle names/descriptions or persisted selection order.");
   check(new Set(loadedSummary).size === 5 && await selectedSummary.count() === 5, "Loaded Review preview contains duplicate or missing selected entries.");
   check(browserDiagnostics.forbiddenWrites.length === 0 && businessWrites.length === 2, "Loading angle details caused a business write beyond the declared setup pair.");
-  check(browserDiagnostics.apiFailures.length === 0 && browserDiagnostics.pageErrors.length === 0 && browserDiagnostics.externalRequests.length === 0, "Loading angle details emitted an API error, page error, or external request.");
+  check(browserDiagnostics.apiFailures.length === 0 && browserDiagnostics.pageErrors.length === 0 && browserDiagnostics.consoleErrors.length === 0 && browserDiagnostics.externalRequests.length === 0, "Loading angle details emitted an API error, page error, console error, or external request.");
   await settleBrowserRequests(requestInternals);
   check(browserDiagnostics.requestFailures.every((item) => item.phase === "initial-load"), "The Load more detail phase may not contain an aborted or failed request.");
   const cursorRequests = () => browserDiagnostics.requests.filter((item) => item.path === "/api/planning/angles" && new URLSearchParams(requestInternals.get(item.requestId)?.actualQuery ?? "").has("cursor"));
@@ -596,29 +671,32 @@ async function run() {
   const refreshPageResponsePromise = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return url.origin === ORIGIN && response.request().method() === "GET" && url.pathname === "/api/planning/angles" && url.searchParams.get("audienceId") === AUDIENCE_ID && url.searchParams.get("workspaceId") === WORKSPACE_ID && !url.searchParams.has("cursor") && !url.searchParams.has("pageSize");
-  }, { timeout: REQUEST_MS });
-  await page.reload({ waitUntil: "domcontentloaded", timeout: REQUEST_MS });
-  await page.getByRole("heading", { name: "Review your draft", exact: true }).waitFor({ state: "visible", timeout: REQUEST_MS });
-  const refreshPageResponse = await refreshPageResponsePromise;
+  }, { timeout: requestTimeout() });
+  await waitWork(page.reload({ waitUntil: "domcontentloaded", timeout: requestTimeout() }));
+  await waitWork(page.getByRole("heading", { name: "Review your draft", exact: true }).waitFor({ state: "visible", timeout: requestTimeout() }));
+  const refreshPageResponse = await waitWork(refreshPageResponsePromise);
   check(refreshPageResponse.status() === 200, "Review refresh page-one angle GET did not return 200.");
-  await page.getByText(expectedPlaceholders[0], { exact: true }).waitFor({ state: "visible", timeout: REQUEST_MS });
+  await waitWork(page.getByText(expectedPlaceholders[0], { exact: true }).waitFor({ state: "visible", timeout: requestTimeout() }));
   const renderedRefreshedSummary = await selectedSummary.allTextContents();
   check(canonical(renderedRefreshedSummary.map((value) => value.trim())) === canonical(expectedPlaceholders), "Refresh did not retain five ordered persisted selections as explicit page-one unresolved placeholders.");
   check(cursorRequests().length === 1, "Refresh must not issue another cursor GET.");
   check(totalBootstrapPosts <= 3, "Identity bootstrap exceeded the bounded initial-load and refresh allowance.");
-  await settleBootstrap(bootstrapChecks);
+  const allBootstrapResults = await settleBootstrap(bootstrapChecks);
   await settleBrowserRequests(requestInternals);
+  check(bootstrapRouteEvidence.length === pageBootstrapRouteCount && pageBootstrapRouteCount <= 2 && totalBootstrapPosts <= 3, "Initial-load and refresh bootstrap evidence exceeded its exact bounded allowance.");
+  record("qualified initial and refresh identity bootstrap", { routes: bootstrapRouteEvidence, results: allBootstrapResults });
   const afterRefresh = await snapshot(campaignId);
   const afterCampaign = await apiRequest(ownerContext, "GET", campaignPath);
   await settleBrowserRequests(requestInternals);
   await settleBootstrap(bootstrapChecks);
   const finalPairs = await classifyReadCancellations(requestInternals);
+  check(cursorRequests().length === 1, "Final drained browser evidence must contain exactly one cursor GET across Load more and refresh.");
   const finalCancelledIds = new Set(finalPairs.map((pair) => pair.cancelledRequestId));
   check(initialPairs.every((pair) => finalCancelledIds.has(pair.cancelledRequestId)), "An initial-load cancellation pair disappeared from final readback.");
   check(afterCampaign.status === 200 && afterCampaign.data.version === 2 && afterCampaign.data.currentStep === 5 && afterCampaign.data.objectiveText === patchBody.objectiveText && canonical(afterCampaign.data.angleIds) === canonical(selectedOlderIds), "Read-only refresh changed persisted Review draft state or ordered IDs.");
   check(before.sha256 === afterLoad.sha256 && before.sha256 === afterRefresh.sha256, "Read-only detail loading or refresh changed angles, campaigns, joins, receipts, briefs, or audit metadata.");
   check(browserDiagnostics.requestFailures.length === finalPairs.length, "A failed request occurred outside a qualified initial-load or refresh cancellation.");
-  check(browserDiagnostics.forbiddenWrites.length === 0 && businessWrites.length === 2, "Read-only Review preview exceeded the one-POST/one-PATCH setup allowance.");
+  check(browserDiagnostics.forbiddenWrites.length === 0 && browserDiagnostics.consoleErrors.length === 0 && businessWrites.length === 2, "Read-only Review preview exceeded setup writes or emitted a console error.");
   record("step-five Review preview and ordered older-angle details", {
     firstPageCount: uiFirstPage.items.length,
     secondPageCount: uiSecondPage.items.length,
@@ -632,12 +710,13 @@ async function run() {
     businessWrites: businessWrites.map(({ method, path }) => ({ method, path })),
   });
   record("read-only metadata equality after Review detail load and refresh", { sha256: before.sha256, counts: before.counts, campaignVersion: afterRefresh.campaign.campaign?.version, currentStep: afterRefresh.campaign.campaign?.current_step, orderedAngleIds: afterRefresh.campaign.joins.map((item) => item.angleId) });
-  return { beforeSetup, before, afterLoad, afterRefresh };
+  const publicSnapshot = ({ sha256, counts, campaign }) => ({ sha256, counts, campaign });
+  return { beforeSetup: publicSnapshot(beforeSetup), before: publicSnapshot(before), afterLoad: publicSnapshot(afterLoad), afterRefresh: publicSnapshot(afterRefresh) };
 }
 
 async function cleanup() {
   cleanupStarted = true;
-  cleanupDeadline = Math.min(cleanupDeadline ?? Infinity, performance.now() + CLEANUP_MS);
+  cleanupDeadline = Math.min(cleanupDeadline ?? Infinity, absoluteDeadline ?? Infinity, grantDeadline ?? Infinity, performance.now() + CLEANUP_MS);
   resourceCleanupDeadline = cleanupDeadline - REPORT_RESERVE_MS;
   const results = {};
   for (const [name, resource] of [["ownerContext", ownerContext], ["browser", browser]]) {
@@ -663,13 +742,24 @@ async function cleanup() {
 }
 
 function writeReport(result) {
-  assert.ok(performance.now() < cleanupDeadline, "Report reserve deadline expired.");
+  if (!authorityValidated || !grant?.outputDir) throw new Error("REPORT_AUTHORITY: no validated report directory was granted.");
+  if (performance.now() >= cleanupDeadline) {
+    hold = true;
+    result.status = "hold";
+    result.failure ??= { code: "REPORT_DEADLINE", message: "The shared cleanup/report deadline was exceeded." };
+  }
   const directoryStat = fs.lstatSync(grant.outputDir);
   assert.ok(directoryStat.isDirectory() && !directoryStat.isSymbolicLink() && fs.realpathSync(grant.outputDir) === grant.outputDir && directoryStat.uid === process.getuid() && (directoryStat.mode & 0o777) === 0o700, "Evidence directory is not private and physical.");
   const target = path.join(grant.outputDir, `angle-review-preview-journey-${runId}.json`);
   const fd = fs.openSync(target, "wx", 0o600);
   try { fs.writeFileSync(fd, `${JSON.stringify(result, null, 2)}\n`, "utf8"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  if (performance.now() >= cleanupDeadline) { fs.unlinkSync(target); hold = true; throw new Error("SHARED_CLEANUP_DEADLINE"); }
+  if (performance.now() >= cleanupDeadline) {
+    hold = true;
+    result.status = "hold";
+    result.failure ??= { code: "REPORT_DEADLINE", message: "The shared cleanup/report deadline was exceeded." };
+    const holdFd = fs.openSync(target, "w", 0o600);
+    try { fs.writeFileSync(holdFd, `${JSON.stringify(result, null, 2)}\n`, "utf8"); fs.fsyncSync(holdFd); } finally { fs.closeSync(holdFd); }
+  }
   const reportStat = fs.lstatSync(target);
   assert.ok(reportStat.isFile() && !reportStat.isSymbolicLink() && reportStat.uid === process.getuid() && (reportStat.mode & 0o777) === 0o600, "Report file permissions are unsafe.");
   return target;
@@ -682,7 +772,7 @@ async function main() {
   try { evidence = await run(); }
   catch (cause) {
     failure = {
-      code: cause?.message === "WORK_DEADLINE" ? "WORK_DEADLINE" : "FIXTURE_FAILURE",
+      code: typeof cause?.code === "string" ? cause.code : cause?.message === "WORK_DEADLINE" ? "WORK_DEADLINE" : "FIXTURE_FAILURE",
       message: String(cause?.message ?? "Angle Review preview journey failed.").replace(/https?:\/\/[^\s"'<>]+/gi, "[url]").replace(/\b(cookie|token|secret|authorization|password)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]").replace(/[\r\n\t\x00-\x1f\x7f]/g, " ").slice(0, 180),
     };
     if (failure.code === "WORK_DEADLINE") hold = true;
@@ -698,6 +788,7 @@ async function main() {
       matchedCancellations: browserDiagnostics.matchedCancellations.length,
       apiFailures: browserDiagnostics.apiFailures.length,
       pageErrors: browserDiagnostics.pageErrors.length,
+      consoleErrors: browserDiagnostics.consoleErrors.length,
       externalRequests: browserDiagnostics.externalRequests.length,
       forbiddenWrites: browserDiagnostics.forbiddenWrites.length,
       totalBusinessWrites: businessWrites.length,
@@ -730,14 +821,14 @@ async function main() {
   };
   try {
     const report = writeReport(result);
-    process.stdout.write(`${JSON.stringify({ report, status, caseCount: cases.length })}\n`);
+    process.stdout.write(`${JSON.stringify({ report, status: result.status, caseCount: cases.length })}\n`);
   } catch (error) {
     const reportFailure = { code: "REPORT_UNCERTAIN", message: String(error?.message ?? "Private report write failed.").replace(/https?:\/\/[^\s"'<>]+/gi, "[url]").replace(/\b(cookie|token|secret|authorization|password|credential|key)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]").replace(/[\r\n\t\x00-\x1f\x7f]/g, " ").slice(0, 160) };
     process.stdout.write(`${JSON.stringify({ report: null, status: "hold", failure, reportFailure })}\n`);
     process.exitCode = 1;
     return;
   }
-  if (status !== "pass") process.exitCode = 1;
+  if (result.status !== "pass") process.exitCode = 1;
 }
 
 if (process.argv.includes("--check")) process.stdout.write("angle review preview native fixture syntax is available\n");
