@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
-import type { AppDb } from "@/lib/db";
+import type { AppDb, AppTx } from "@/lib/db";
 import * as coreSchema from "@/lib/db/schema";
 import { createWorkspaceWithDb } from "@/modules/identity/application/core";
 import { userId } from "@/modules/identity/domain/ids";
@@ -301,6 +301,60 @@ describe("Advertising Meta lifecycle on portable Drizzle/PostgreSQL semantics", 
     expect(flow.consumedStatus).toBeNull();
   });
 
+  it("rejects asynchronously when refreshing statement_timeout fails instead of leaving the query pending", async () => {
+    const context = await fixture();
+    let executeCalls = 0;
+    const database = new Proxy(context.db as AppDb, {
+      get(target, property, receiver) {
+        const value = Reflect.get(target, property, receiver);
+        if (property !== "transaction" || typeof value !== "function")
+          return value;
+        return (
+          callback: (tx: AppTx) => Promise<unknown>,
+          ...args: unknown[]
+        ) =>
+          Reflect.apply(value, target, [
+            (tx: AppTx) =>
+              callback(
+                new Proxy(tx, {
+                  get(txTarget, txProperty, txReceiver) {
+                    const txValue = Reflect.get(
+                      txTarget,
+                      txProperty,
+                      txReceiver,
+                    );
+                    if (txProperty === "execute")
+                      return (...executeArgs: unknown[]) => {
+                        executeCalls += 1;
+                        if (executeCalls === 2)
+                          return Promise.reject(
+                            new Error("injected set_config failure"),
+                          );
+                        return Reflect.apply(txValue, txTarget, executeArgs);
+                      };
+                    return typeof txValue === "function"
+                      ? txValue.bind(txTarget)
+                      : txValue;
+                  },
+                }),
+              ),
+            ...args,
+          ]);
+      },
+    });
+    dbHarness.database = database;
+    await expect(
+      context.store.list({
+        actor: context.actor,
+        workspaceId: context.workspaceId,
+        kind: "connections",
+        limit: 10,
+        cursor: null,
+        connectionId: null,
+      }),
+    ).rejects.toThrow("injected set_config failure");
+  });
+
   it("uses valid UUID connection filters and advances a real flat cursor across SQL pages", async () => {
     const context = await fixture();
     const connectionIds = [randomUUID(), randomUUID(), randomUUID()];
@@ -496,6 +550,32 @@ describe("Advertising Meta lifecycle on portable Drizzle/PostgreSQL semantics", 
     const first = await store.selectDiscoveredAccount(request);
     const replay = await store.selectDiscoveredAccount(request);
     expect(replay).toEqual(first);
+    let statusCalls = 0;
+    const expiresDuringFinalCheckCredentials = {
+      ...credentials,
+      async status(
+        tx: Parameters<typeof credentials.status>[0],
+        actor: Actor,
+        workspaceId: string,
+        ref: string,
+      ) {
+        const status = await credentials.status(tx, actor, workspaceId, ref);
+        statusCalls += 1;
+        if (statusCalls !== 2) return status;
+        const expiresAt = new Date(Date.now() + 30).toISOString();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return { status: "available", expiresAt };
+      },
+    };
+    const expiringReplayStore = createMetaOAuthStore({
+      actor: context.actor,
+      workspaceId: context.workspaceId,
+      credentials: expiresDuringFinalCheckCredentials,
+      cursorSecret,
+    });
+    await expect(
+      expiringReplayStore.selectDiscoveredAccount(request),
+    ).rejects.toThrow();
     const [account] = await context.db
       .select()
       .from(advertisingAccounts)

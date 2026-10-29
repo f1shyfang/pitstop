@@ -770,7 +770,7 @@ export function createMetaOAuthStore(input: {
             input.workspaceId,
             connection.secretRef,
           );
-          if (credential.status !== "available")
+          if (!credentialUsableAt(credential, new Date()))
             throw conflict("Meta connection needs to be reconnected.");
           const duplicate = duplicates[0];
           if (
@@ -808,7 +808,7 @@ export function createMetaOAuthStore(input: {
             );
             const finalReplayNow = new Date();
             if (
-              replayCredential.status !== "available" ||
+              !credentialUsableAt(replayCredential, finalReplayNow) ||
               !constantTimeHexEqual(currentBinding, replayBinding) ||
               !constantTimeHexEqual(currentBinding, finalReplayBinding) ||
               pending.expiresAt <= finalReplayNow ||
@@ -901,7 +901,7 @@ export function createMetaOAuthStore(input: {
           );
           const finalNow = new Date();
           if (
-            finalCredential.status !== "available" ||
+            !credentialUsableAt(finalCredential, finalNow) ||
             pending.expiresAt <= finalNow ||
             flows[0].expiresAt <= finalNow ||
             !constantTimeHexEqual(currentBinding, finalAuthority)
@@ -1446,10 +1446,17 @@ function withRemainingStatementBudget(tx: AppTx, deadlineAt: number): AppTx {
           return (
             resolve: (value: unknown) => unknown,
             reject: (error: unknown) => unknown,
-          ) =>
-            setRemainingStatementTimeout(tx, deadlineAt).then(() =>
-              Reflect.apply(value, target, [resolve, reject]),
-            );
+          ) => {
+            void setRemainingStatementTimeout(tx, deadlineAt).then(() => {
+              try {
+                const result = Reflect.apply(value, target, [resolve, reject]);
+                if (result && typeof result.then === "function")
+                  void result.catch(reject);
+              } catch (error) {
+                reject(error);
+              }
+            }, reject);
+          };
         if (typeof value !== "function") return value;
         return (...args: unknown[]) => {
           const result = Reflect.apply(value, target, args);
@@ -1492,6 +1499,16 @@ function isUniqueViolation(error: unknown): boolean {
     current = candidate.cause;
   }
   return false;
+}
+
+function credentialUsableAt(
+  credential: { status: string; expiresAt: string | null },
+  now: Date,
+): boolean {
+  if (credential.status !== "available") return false;
+  if (credential.expiresAt === null) return true;
+  const expiresAt = Date.parse(credential.expiresAt);
+  return Number.isFinite(expiresAt) && expiresAt > now.getTime();
 }
 
 const UUID_LIKE =
