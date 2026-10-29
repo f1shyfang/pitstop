@@ -70,6 +70,16 @@ function mergeAngleRows(
   });
 }
 
+function angleScopeKey(scope: AngleListScope): string {
+  return JSON.stringify([
+    scope.generation,
+    scope.workspaceId,
+    scope.campaignId,
+    scope.audienceId,
+    scope.epoch,
+  ]);
+}
+
 export function Strategy({
   path,
   notify,
@@ -506,6 +516,9 @@ function Planner({
   const [angles, setAngles] = useState<PlanningAngle[]>([]);
   const [nextAngleCursor, setNextAngleCursor] = useState<string | null>(null);
   const [anglesLoading, setAnglesLoading] = useState(false);
+  const [loadedAngleScopeKey, setLoadedAngleScopeKey] = useState<string | null>(
+    null,
+  );
   const [angleLoadError, setAngleLoadError] = useState("");
   const [failedAngleRequest, setFailedAngleRequest] =
     useState<AnglePageRequest | null>(null);
@@ -611,10 +624,7 @@ function Planner({
     [isAngleScopeCurrent],
   );
   const loadAnglePage = useCallback(
-    async (
-      cursor: string | null,
-      mode: "replace" | "append" | "refresh",
-    ) => {
+    async (cursor: string | null, mode: "replace" | "append" | "refresh") => {
       if (!audienceId || !workspaceId) return;
       const scope: AngleListScope = {
         generation,
@@ -645,6 +655,7 @@ function Planner({
         // Advance by the server cursor even if this page contains only IDs
         // already loaded from a post-create refresh or an overlapping page.
         setNextAngleCursor(result.nextCursor ?? null);
+        setLoadedAngleScopeKey(angleScopeKey(scope));
       } catch (cause) {
         if (!isAngleRequestCurrent(scope, revision)) return;
         setAngleLoadError(
@@ -685,10 +696,7 @@ function Planner({
   const retryAnglePage = () => {
     if (anglesLoading || angleInFlightRevisionRef.current !== null) return;
     if (failedAngleRequest) {
-      void loadAnglePage(
-        failedAngleRequest.cursor,
-        failedAngleRequest.mode,
-      );
+      void loadAnglePage(failedAngleRequest.cursor, failedAngleRequest.mode);
       return;
     }
     loadMoreAngles();
@@ -700,6 +708,7 @@ function Planner({
     setAudiencesList([]);
     setAngles([]);
     setNextAngleCursor(null);
+    setLoadedAngleScopeKey(null);
     setAnglesLoading(false);
     setAngleLoadError("");
     setFailedAngleRequest(null);
@@ -722,6 +731,7 @@ function Planner({
     invalidateAngleRequests();
     setAngles([]);
     setNextAngleCursor(null);
+    setLoadedAngleScopeKey(null);
     setAngleLoadError("");
     setFailedAngleRequest(null);
     if (audienceId) void loadAnglePage(null, "replace");
@@ -899,7 +909,61 @@ function Planner({
       </section>
     );
   const audience = audiencesList.find((item) => item.id === audienceId);
-  const selectedAngles = angles.filter((item) => angleIds.includes(item.id));
+  const selectedAngleById = new Map(angles.map((item) => [item.id, item]));
+  const currentAngleScopeKey = angleScopeKey({
+    generation,
+    workspaceId,
+    campaignId,
+    audienceId,
+    epoch: angleScopeEpochRef.current,
+  });
+  const anglePageLoaded = loadedAngleScopeKey === currentAngleScopeKey;
+  const unresolvedAngleStatus = angleLoadError
+    ? "Details need retry"
+    : anglesLoading
+      ? "Loading details"
+      : anglePageLoaded
+        ? nextAngleCursor === null
+          ? "Unavailable"
+          : "Not loaded yet"
+        : "Loading details";
+  const selectedAngleSummary = (includeDescriptions: boolean) =>
+    angleIds.length === 0 ? (
+      "Not set"
+    ) : (
+      <ul className="angle-summary-list">
+        {angleIds.map((id, index) => {
+          const angle = selectedAngleById.get(id);
+          return (
+            <li key={id}>
+              {angle ? (
+                includeDescriptions ? (
+                  `${angle.name}: ${angle.description}`
+                ) : (
+                  angle.name
+                )
+              ) : (
+                <>
+                  Selected angle {index + 1}{" "}
+                  <span>({unresolvedAngleStatus})</span>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  const canLoadAngleDetails =
+    Boolean(audienceId) &&
+    (nextAngleCursor !== null || failedAngleRequest !== null);
+  const angleDetailsButton = canLoadAngleDetails ? (
+    <Button disabled={anglesLoading} onClick={retryAnglePage}>
+      {failedAngleRequest ? "Retry angle details" : "Load more angle details"}
+    </Button>
+  ) : null;
+  const angleDetailsError = angleLoadError ? (
+    <p role="alert">{angleLoadError}</p>
+  ) : null;
   return (
     <>
       <PageHeader
@@ -937,7 +1001,7 @@ function Planner({
             <dt>Audience</dt>
             <dd>{audience?.label ?? "Unavailable"}</dd>
             <dt>Angles</dt>
-            <dd>{selectedAngles.map((item) => item.name).join(", ")}</dd>
+            <dd>{selectedAngleSummary(false)}</dd>
             <dt>Channel</dt>
             <dd>{campaign.channel}</dd>
             <dt>Format</dt>
@@ -945,6 +1009,8 @@ function Planner({
             <dt>Pace</dt>
             <dd>{campaign.pace}</dd>
           </dl>
+          {angleDetailsError}
+          {angleDetailsButton}
           <div className="inline">
             {campaign.state === "review" && (
               <Button onClick={() => void mutateTransition("approve")}>
@@ -988,6 +1054,7 @@ function Planner({
                       };
                       setAngles([]);
                       setNextAngleCursor(null);
+                      setLoadedAngleScopeKey(null);
                       setAngleLoadError("");
                       setAudienceId(nextAudienceId);
                       setAngleIds([]);
@@ -1033,15 +1100,14 @@ function Planner({
                 ))}
                 {anglesLoading && (
                   <p role="status">
-                    {nextAngleCursor ? "Loading more angles…" : "Loading angles…"}
+                    {nextAngleCursor
+                      ? "Loading more angles…"
+                      : "Loading angles…"}
                   </p>
                 )}
                 {angleLoadError && <p role="alert">{angleLoadError}</p>}
                 {nextAngleCursor !== null && (
-                  <Button
-                    disabled={anglesLoading}
-                    onClick={retryAnglePage}
-                  >
+                  <Button disabled={anglesLoading} onClick={retryAnglePage}>
                     {failedAngleRequest?.mode === "refresh"
                       ? "Retry angle refresh"
                       : failedAngleRequest?.mode === "replace"
@@ -1050,10 +1116,7 @@ function Planner({
                   </Button>
                 )}
                 {angleLoadError && nextAngleCursor === null && (
-                  <Button
-                    disabled={anglesLoading}
-                    onClick={retryAnglePage}
-                  >
+                  <Button disabled={anglesLoading} onClick={retryAnglePage}>
                     Retry angle loading
                   </Button>
                 )}
@@ -1062,10 +1125,7 @@ function Planner({
                     event.preventDefault();
                     if (!audienceId) return;
                     const requestScope = angleListScopeRef.current;
-                    if (
-                      !requestScope ||
-                      requestScope.audienceId !== audienceId
-                    )
+                    if (!requestScope || requestScope.audienceId !== audienceId)
                       return;
                     try {
                       const angle = await planningFetch<{ id: string }>(
@@ -1241,11 +1301,7 @@ function Planner({
                   <dt>Audience</dt>
                   <dd>{audience?.label || "Not set"}</dd>
                   <dt>Angles</dt>
-                  <dd>
-                    {selectedAngles
-                      .map((item) => `${item.name}: ${item.description}`)
-                      .join(" · ") || "Not set"}
-                  </dd>
+                  <dd>{selectedAngleSummary(true)}</dd>
                   <dt>Where</dt>
                   <dd>{channel || "Not set"}</dd>
                   <dt>Accounts</dt>
@@ -1266,6 +1322,8 @@ function Planner({
                     {captions === null ? "Not set" : captions ? "On" : "Off"}
                   </dd>
                 </dl>
+                {angleDetailsError}
+                {angleDetailsButton}
                 <p>
                   A draft is not approved, scheduled, published, or an ad
                   activation.
