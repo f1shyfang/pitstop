@@ -542,10 +542,7 @@ const RATIFIED_SHAPE_V2: unknown = {
     worker: {
       entrypoint: "<null for bootstrap; actual pinned worker member>",
       argv: ["<actual captured worker argv>"],
-      poolId: "<null for bootstrap; actual captured positive int>",
-      workerId: "<null for bootstrap; actual captured positive int>",
-      profileReceiptSha256:
-        "<Root portable runner-profile64hex or null bootstrap>",
+      idFormat: "<null for bootstrap; positive-safe-decimal native>",
       execArgv: [
         "<actual captured worker process.execArgv; pinned loader/conditions only>",
       ],
@@ -687,6 +684,7 @@ const RATIFIED_SHAPE_V2: unknown = {
 };
 
 export type FilePin = { path: string; bytes: number; sha256: string };
+export type Ref = Readonly<{ path: string; bytes: number; sha256: string }>;
 export type RuntimeManifest = {
   nodeVersion: string;
   nodeBinarySha256: string;
@@ -746,6 +744,86 @@ export type FixtureGrant = {
   target: FixtureTarget;
   sourceManifest: SourceManifest;
 };
+
+export type WorkerIds = Readonly<{ poolId: string; workerId: string }>;
+export type NativeProcessProfile = Readonly<{
+  capturedAt: string;
+  bootId: string;
+  pid: number;
+  parentPid: number;
+  startTicks: string;
+  executable: Readonly<FilePin>;
+  cwd: string;
+  argv: readonly string[];
+  execArgv: readonly string[];
+  workerIds: WorkerIds;
+}>;
+export type SourceIdentity = Readonly<{
+  commit: string;
+  manifestSha256: string;
+  schemaManifestSha256: string;
+}>;
+export type ExternalProcess = Readonly<{
+  identity: string;
+  role: "launcher" | "worker" | "ancestor";
+  observedAt: string;
+  bootId: string;
+  pid: number;
+  parentPid: number;
+  startTicks: string;
+  executable: FilePin;
+  cwd: string;
+  commandLine: readonly string[];
+  workerIds: WorkerIds | null;
+}>;
+export type InputObservation = Readonly<{
+  trackedSourceSha256: string;
+  lockSha256: string;
+  packageManifestSetSha256: string;
+  resolvedDependencyRootsSha256: string;
+  inputInventorySha256: string;
+  toolPinsSha256: string;
+}>;
+export type ExecutionObservation = Readonly<{
+  version: 1;
+  kind: "mvp-pilot-root-execution-observation";
+  purpose: "mvp-pilot-native-b1";
+  runId: string;
+  authority: Ref;
+  invocation: Ref;
+  source: SourceIdentity;
+  inputsBefore: InputObservation;
+  inputsAfter: InputObservation;
+  launch: Readonly<{ cwd: string; nodePath: string; nodeArgv: readonly string[]; mainArgv: readonly string[] }>;
+  processes: readonly ExternalProcess[];
+  guardReports: readonly Ref[];
+  coverage: Readonly<{
+    launcherIdentity: string;
+    requiredWorkerIdentities: readonly string[];
+    observedWorkerIdentities: readonly string[];
+    parentChains: readonly { workerIdentity: string; chain: readonly string[] }[];
+    complete: boolean;
+    gaps: readonly { stage: "launch" | "worker" | "parent" | "shutdown"; reason: "missed-worker" | "missing-parent" | "pid-reuse" | "sampling-gap" | "identity-mismatch" }[];
+  }>;
+  startedAt: string;
+  endedAt: string;
+  exitCode: number | null;
+  timedOut: boolean;
+  log: Ref;
+  results: Ref;
+}>;
+export type RootAcceptanceBundle = Readonly<{
+  version: 1;
+  kind: "mvp-pilot-root-predecessor-acceptance";
+  acceptedScope: "fresh-empty" | "structural-ratified" | "b1-ratified";
+  forPurpose: Purpose;
+  predecessor: Readonly<Record<string, unknown>>;
+  currentCapture: Readonly<Record<string, unknown>>;
+  currentSource: SourceIdentity;
+  compatibility: Readonly<Record<string, unknown>>;
+  decision: Readonly<Record<string, unknown>>;
+  executionObservation: Ref | null;
+}>;
 
 export type NativePurpose = "mvp-pilot-native-b1" | "mvp-pilot-native-b2";
 export type NativeTableOperation = Readonly<{
@@ -808,6 +886,7 @@ export type NativeFacts = Readonly<{
   canonicalRoot: string;
   grant: DeepReadonly<FixtureGrant>;
   acceptedPredecessor: DeepReadonly<Record<string, unknown>>;
+  processProfile: DeepReadonly<NativeProcessProfile>;
 }>;
 
 type NativeContextEntry = {
@@ -922,15 +1001,15 @@ function shapeLeaf(value: unknown, marker: string, path: string): void {
       throw new AuthorityError(`${path} must be a source-derived nonnegative savepoint ordinal`);
     return;
   }
-  if (["target.observed.serverVersionNum", "target.observed.serverPort", "runner.connections.poolMax", "runner.connections.observerMax", "runner.connections.totalSessionMax", "budgets.workMs", "budgets.connectMs", "budgets.lockMs", "budgets.statementMs", "budgets.captureMs", "budgets.artifactMs", "budgets.assertionMs", "budgets.contentionMs", "budgets.progressMs", "budgets.cleanupMs", "runner.worker.poolId", "runner.worker.workerId"].includes(field)) {
-    if (value === null && ["budgets.assertionMs", "budgets.contentionMs", "runner.worker.poolId", "runner.worker.workerId"].includes(field)) return;
+  if (["target.observed.serverVersionNum", "target.observed.serverPort", "runner.connections.poolMax", "runner.connections.observerMax", "runner.connections.totalSessionMax", "budgets.workMs", "budgets.connectMs", "budgets.lockMs", "budgets.statementMs", "budgets.captureMs", "budgets.artifactMs", "budgets.assertionMs", "budgets.contentionMs", "budgets.progressMs", "budgets.cleanupMs"].includes(field)) {
+    if (value === null && ["budgets.assertionMs", "budgets.contentionMs"].includes(field)) return;
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0)
       throw new AuthorityError(`${path} must be a positive safe integer`);
     if (field === "target.observed.serverPort" && value > 65_535)
       throw new AuthorityError(`${path} must be a valid TCP port`);
     return;
   }
-  if (["runner.worker.entrypoint", "runner.worker.profileReceiptSha256", "runner.environment.derived[].value"].includes(field) && value === null) return;
+  if (["runner.worker.entrypoint", "runner.worker.idFormat", "runner.environment.derived[].value"].includes(field) && value === null) return;
   const boolFields = new Set(["superuser", "inherit", "createRole", "createDatabase", "canLogin", "replication", "bypassRls", "adminOption", "inheritOption", "setOption", "ssl", "prepare", "rollbackRequired"]);
   if (boolFields.has(field.slice(field.lastIndexOf(".") + 1))) {
     if (typeof value !== "boolean")
@@ -1178,8 +1257,8 @@ export function syntheticAuthorityShapeForTest(purpose: Purpose): Record<string,
     if (normalized.endsWith(".bytes")) return 0;
     if (normalized === "sqlScope.savepointRoster[].ordinals[]") return Number(path.match(/\.ordinals\[(\d+)\]$/)?.[1] ?? 0);
     if (normalized === "sqlScope.canonicalFiles[].ordinal") return Number(path.match(/\[(\d+)\]\.ordinal$/)?.[1] ?? 0);
-    if (["target.observed.serverVersionNum", "target.observed.serverPort", "runner.connections.poolMax", "runner.connections.observerMax", "runner.connections.totalSessionMax", "budgets.workMs", "budgets.connectMs", "budgets.lockMs", "budgets.statementMs", "budgets.captureMs", "budgets.artifactMs", "budgets.assertionMs", "budgets.contentionMs", "budgets.progressMs", "budgets.cleanupMs", "runner.worker.poolId", "runner.worker.workerId"].includes(normalized)) return normalized === "budgets.assertionMs" || normalized === "budgets.contentionMs" ? null : 1;
-    if (["runner.worker.entrypoint", "runner.worker.profileReceiptSha256", "runner.environment.derived[].value"].includes(normalized)) return null;
+    if (["target.observed.serverVersionNum", "target.observed.serverPort", "runner.connections.poolMax", "runner.connections.observerMax", "runner.connections.totalSessionMax", "budgets.workMs", "budgets.connectMs", "budgets.lockMs", "budgets.statementMs", "budgets.captureMs", "budgets.artifactMs", "budgets.assertionMs", "budgets.contentionMs", "budgets.progressMs", "budgets.cleanupMs"].includes(normalized)) return normalized === "budgets.assertionMs" || normalized === "budgets.contentionMs" ? null : 1;
+    if (["runner.worker.entrypoint", "runner.worker.idFormat", "runner.environment.derived[].value"].includes(normalized)) return null;
     if (normalized === "host.container.imageDigest") return `sha256:${sha}`;
     if (["source.commit", "source.gitTree", "predecessor.receipt.sourceCommit", "predecessor.catalogIndex.sourceCommit", "predecessor.dataImages.sourceCommit", "predecessor.pidInventory.sourceCommit", "predecessor.rootDecision.sourceCommit"].includes(normalized)) return "b".repeat(40);
     if (normalized.endsWith("Sha256") || normalized.endsWith("sha256") || normalized.endsWith("manifestSha256") || normalized.endsWith("Digest")) return sha;
@@ -1199,7 +1278,37 @@ export function syntheticAuthorityShapeForTest(purpose: Purpose): Record<string,
     if (typeof shape === "string" && shape.startsWith("<")) return fieldValue(path);
     return shape;
   };
-  return build(RATIFIED_SHAPE_V2, "") as Record<string, unknown>;
+  const synthetic = build(RATIFIED_SHAPE_V2, "") as Record<string, unknown>;
+  const runner = recordAt(synthetic, "runner", "synthetic runner");
+  const worker = recordAt(runner, "worker", "synthetic worker");
+  const environment = recordAt(runner, "environment", "synthetic environment");
+  const sqlScope = recordAt(synthetic, "sqlScope", "synthetic SQL scope");
+  const dispositions = recordAt(sqlScope, "tableDispositions", "synthetic table dispositions");
+  recordAt(synthetic, "artifacts", "synthetic artifacts").authorityPath = "<root>/.work/mvp-pilot-test/authority/<grantRunId>.json";
+  if (purpose === "mvp-pilot-test-bootstrap") {
+    environment.inheritedNames = ["HOME", "PATH"];
+    environment.runnerInjected = [];
+    worker.entrypoint = null;
+    worker.idFormat = null;
+    worker.argv = [];
+    worker.execArgv = [];
+    dispositions.tables = [];
+  } else {
+    environment.inheritedNames = ["HOME", "PATH", "MVP_PILOT_TEST_GRANT_FILE"];
+    environment.runnerInjected = [
+      { name: "NODE_ENV", value: "test" },
+      { name: "VITEST", value: "true" },
+    ];
+    worker.entrypoint = "/synthetic/vitest-worker.js";
+    worker.idFormat = "positive-safe-decimal";
+    worker.argv = ["/synthetic/vitest-worker.js"];
+    worker.execArgv = [];
+    dispositions.tables = [
+      { schema: "public", name: "synthetic_table", mode: "exact", operations: [] },
+    ];
+  }
+  dispositions.profileSha256 = digestWithout(dispositions, "profileSha256");
+  return synthetic;
 }
 
 function asRecord(value: unknown, label: string): Record<string, unknown> {
@@ -1791,9 +1900,7 @@ function validatePurposeContract(grant: Record<string, unknown>) {
   if (purpose === "mvp-pilot-test-bootstrap") {
     if (
       worker.entrypoint !== null ||
-      worker.poolId !== null ||
-      worker.workerId !== null ||
-      worker.profileReceiptSha256 !== null ||
+      worker.idFormat !== null ||
       (worker.argv as unknown[]).length ||
       (worker.execArgv as unknown[]).length ||
       injected.length
@@ -1804,16 +1911,15 @@ function validatePurposeContract(grant: Record<string, unknown>) {
   } else {
     if (
       typeof worker.entrypoint !== "string" ||
-      !Number.isSafeInteger(worker.poolId) ||
-      Number(worker.poolId) < 1 ||
-      !Number.isSafeInteger(worker.workerId) ||
-      Number(worker.workerId) < 1 ||
+      worker.idFormat !== "positive-safe-decimal" ||
       !Array.isArray(worker.argv) ||
       !Array.isArray(worker.execArgv) ||
-      injected.length !== 4
+      injected.length !== 2 ||
+      new Set(injected.map((entry) => entry.name)).size !== 2 ||
+      ["NODE_ENV", "VITEST"].some((name) => !injected.some((entry) => entry.name === name))
     )
       throw new AuthorityError(
-        "native phase lacks the actual captured Vitest worker profile",
+        "native phase lacks a closed actual runner and decimal worker profile",
       );
   }
   const inherited = environment.inheritedNames as string[];
@@ -2201,7 +2307,7 @@ export function assertAllowedEnvironment(
 export async function assertRunnerExecution(
   grant: FixtureGrant,
   env: NodeJS.ProcessEnv = process.env,
-): void {
+): Promise<Readonly<NativeProcessProfile> | null> {
   const authority = grant.authority;
   const runner = recordAt(authority, "runner", "runner");
   const environment = recordAt(runner, "environment", "runner environment");
@@ -2212,7 +2318,11 @@ export async function assertRunnerExecution(
     injected.map((entry) => [entry.name, entry.value]),
   );
   const derivedNames = derived.map((entry) => String(entry.name));
-  const expectedNames = new Set([...inherited, ...injectedValues.keys()]);
+  const expectedNames = new Set([
+    ...inherited,
+    ...injectedValues.keys(),
+    ...(grant.purpose === "mvp-pilot-test-bootstrap" ? [] : ["VITEST_POOL_ID", "VITEST_WORKER_ID"]),
+  ]);
   assertAllowedEnvironment(env, [...expectedNames], derivedNames);
   if (env.HOME !== environment.actualHome || env.HOME !== process.env.HOME)
     throw new AuthorityError("runner did not retain the actual HOME value");
@@ -2247,21 +2357,72 @@ export async function assertRunnerExecution(
     throw new AuthorityError(
       "actual process execArgv differs from its phase-specific Root-captured profile",
     );
+  if (phase === "bootstrap") return null;
   if (phase !== "bootstrap") {
-    if (
-      env.VITEST_POOL_ID !== String(worker.poolId) ||
-      env.VITEST_WORKER_ID !== String(worker.workerId)
-    )
+    const poolId = env.VITEST_POOL_ID;
+    const workerId = env.VITEST_WORKER_ID;
+    if (worker.idFormat !== "positive-safe-decimal" || !poolId || !workerId || !/^[1-9][0-9]*$/.test(poolId) || !/^[1-9][0-9]*$/.test(workerId) ||
+      !Number.isSafeInteger(Number(poolId)) || !Number.isSafeInteger(Number(workerId)))
       throw new AuthorityError(
-        "actual Vitest worker identity differs from the captured worker profile",
+        "actual Vitest worker IDs are not positive safe decimal values",
       );
     const entrypoint = String(worker.entrypoint);
     const expectedEntrypoint = await realpath(
       isAbsolute(entrypoint) ? entrypoint : resolve(cwd, entrypoint),
     );
+    const source = recordAt(authority, "source", "source manifest");
+    const sourceFiles = source.files as Array<Record<string, unknown>>;
+    const dependency = recordAt(source, "dependencyClosure", "source dependency closure");
+    const dependencyMembers = dependency.members as Array<Record<string, unknown>>;
+    const pinnedEntrypoints = [...sourceFiles, ...dependencyMembers].some((pin) => {
+      const pinnedPath = typeof pin.realPath === "string"
+        ? String(pin.realPath)
+        : isAbsolute(String(pin.path))
+          ? String(pin.path)
+          : resolve(String(runner.cwd), "../..", String(pin.path));
+      return resolve(pinnedPath) === expectedEntrypoint;
+    });
+    if (!pinnedEntrypoints)
+      throw new AuthorityError("actual worker entrypoint is absent from the complete pinned source/dependency inventory");
     if (!process.argv[1] || (await realpath(process.argv[1])) !== expectedEntrypoint)
       throw new AuthorityError("actual worker entrypoint differs from the pinned worker member");
+    const nodeTool = recordAt(recordAt(source, "tools", "source tools"), "node", "Node tool");
+    const executablePath = await realpath(process.execPath);
+    const pinnedNodePath = await realpath(String(nodeTool.path));
+    const executableBytes = await readFile(executablePath);
+    const executableStats = await stat(executablePath);
+    if (executablePath !== pinnedNodePath || sha256(executableBytes) !== nodeTool.sha256)
+      throw new AuthorityError("actual worker executable differs from the pinned Node bytes");
+    const [bootIdRaw, processStatRaw, actualCwd] = await Promise.all([
+      readFile("/proc/sys/kernel/random/boot_id", "utf8"),
+      readFile("/proc/self/stat", "utf8"),
+      realpath(process.cwd()),
+    ]);
+    const bootId = bootIdRaw.trim().toLowerCase();
+    const statMatch = /^\d+ \((.*)\) ([\s\S]+)$/.exec(processStatRaw.trim());
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(bootId) || !statMatch)
+      throw new AuthorityError("actual Linux process identity is unavailable");
+    const statFields = statMatch[2].split(" ");
+    const parentPid = Number(statFields[1]);
+    const startTicks = statFields[19];
+    if (!Number.isSafeInteger(parentPid) || parentPid < 1 || !/^[1-9][0-9]*$/.test(startTicks ?? ""))
+      throw new AuthorityError("actual Linux parent/start identity is malformed");
+    const capturedAt = new Date().toISOString().replace(/\.\d{3}Z$/, (part) => `${part.slice(0, 4)}000Z`);
+    const profile: NativeProcessProfile = {
+      capturedAt,
+      bootId,
+      pid: process.pid,
+      parentPid,
+      startTicks,
+      executable: { path: executablePath, bytes: executableStats.size, sha256: sha256(executableBytes) },
+      cwd: actualCwd,
+      argv: [...process.argv],
+      execArgv: [...process.execArgv],
+      workerIds: { poolId, workerId },
+    };
+    return deepFreeze(profile) as NativeProcessProfile;
   }
+  return null;
 }
 
 function validateInputInventoryShape(source: Record<string, unknown>): void {
@@ -3210,7 +3371,7 @@ async function validateRootAcceptanceBundle(
   grantTargetValue: Record<string, unknown>,
   grantHost: Record<string, unknown>,
 ): Promise<{ acceptedScope: string; currentCatalogCapture: Record<string, unknown[]>; acceptedPredecessor: Record<string, unknown> }> {
-  exactKeys(bundle, ["version", "kind", "acceptedScope", "forPurpose", "predecessor", "currentCapture", "currentSource", "compatibility", "decision"], "Root acceptance bundle");
+  exactKeys(bundle, ["version", "kind", "acceptedScope", "forPurpose", "predecessor", "currentCapture", "currentSource", "compatibility", "decision", "executionObservation"], "Root acceptance bundle");
   if (bundle.version !== 1 || bundle.kind !== "mvp-pilot-root-predecessor-acceptance" || bundle.decision === undefined)
     throw new AuthorityError("Root acceptance bundle kind/version is invalid");
   const predecessorPin = recordAt(authority, "predecessor", "grant predecessor");
@@ -3287,7 +3448,294 @@ async function validateRootAcceptanceBundle(
   if (bundleGrantPin.bytes !== bundleBytes.byteLength || bundleGrantPin.sha256 !== sha256(bundleBytes))
     throw new AuthorityError("Root acceptance bundle raw bytes differ from the grant pin");
   const verified = await validateAcceptanceEvidence(root, authority, bundle, prior, currentCapture, previousSource, currentSource, grantTarget, bundleBytes);
+  if (bundle.acceptedScope === "b1-ratified") {
+    const observationRef = validateRef(bundle.executionObservation, "Root execution observation");
+    await validateExecutionObservation(root, observationRef, authority, prior, previousSource);
+  } else if (bundle.executionObservation !== null) {
+    throw new AuthorityError("only a B1 predecessor acceptance may contain an execution observation");
+  }
   return { acceptedScope: String(bundle.acceptedScope), currentCatalogCapture: verified.currentCatalogCapture, acceptedPredecessor: bundle };
+}
+
+async function validateExecutionObservation(
+  root: string,
+  ref: Record<string, unknown>,
+  currentAuthority: Record<string, unknown>,
+  predecessor: Record<string, unknown>,
+  predecessorSourceIdentity: Record<string, unknown>,
+): Promise<void> {
+  const runId = stringAt(predecessor, "runId");
+  const source = recordAt(currentAuthority, "source", "current source");
+  const bytes = await readAcceptanceRef(root, ref, runId, source);
+  const observation = parseJsonRecord(bytes, "Root execution observation");
+  exactKeys(observation, ["version", "kind", "purpose", "runId", "authority", "invocation", "source", "inputsBefore", "inputsAfter", "launch", "processes", "guardReports", "coverage", "startedAt", "endedAt", "exitCode", "timedOut", "log", "results"], "Root execution observation");
+  if (observation.version !== 1 || observation.kind !== "mvp-pilot-root-execution-observation" || observation.purpose !== "mvp-pilot-native-b1" || observation.runId !== runId)
+    throw new AuthorityError("Root execution observation kind, purpose, or run differs from the accepted B1 predecessor");
+  if (stableJson(validateSourceIdentity(observation.source, "execution observation source")) !== stableJson(predecessorSourceIdentity))
+    throw new AuthorityError("execution observation source differs from the accepted B1 source");
+  const inputsBefore = validateInputObservation(observation.inputsBefore, "execution inputsBefore");
+  const inputsAfter = validateInputObservation(observation.inputsAfter, "execution inputsAfter");
+  if (stableJson(inputsBefore) !== stableJson(inputsAfter))
+    throw new AuthorityError("execution input inventory changed during the native run");
+  const historicalRef = validateRef(observation.authority, "historical B1 grant ref");
+  const invocationRef = validateRef(observation.invocation, "historical B1 invocation ref");
+  const historicalBytes = await readAcceptanceRef(root, historicalRef, undefined, source);
+  const historicalRaw = parseJsonRecord(historicalBytes, "historical B1 grant");
+  const historical = validateRatifiedGrantShape(historicalRaw);
+  const historicalPlan = recordAt(historical, "plan", "historical B1 plan");
+  if (historicalPlan.commit !== PLAN_COMMIT || historicalPlan.sha256 !== PLAN_SHA256)
+    throw new AuthorityError("historical B1 grant uses an unknown ratified plan version");
+  validatePurposeContract(historical);
+  if (historical.purpose !== "mvp-pilot-native-b1" || historical.runId !== runId)
+    throw new AuthorityError("execution observation historical authority is not this B1 run");
+  const issuedAt = ensureTimestamp(historical.issuedAt, "historical B1 grant issuedAt");
+  const expiresAt = ensureTimestamp(historical.expiresAt, "historical B1 grant expiresAt");
+  const cleanupExpiresAt = ensureTimestamp(historical.cleanupExpiresAt, "historical B1 grant cleanupExpiresAt");
+  const startedAt = ensureTimestamp(observation.startedAt, "execution startedAt");
+  const endedAt = ensureTimestamp(observation.endedAt, "execution endedAt");
+  if (issuedAt > startedAt || startedAt > expiresAt || endedAt > cleanupExpiresAt || endedAt < startedAt || expiresAt <= issuedAt || cleanupExpiresAt < expiresAt || cleanupExpiresAt - expiresAt > NATIVE_BUDGETS.cleanupMs)
+    throw new AuthorityError("historical grant window does not contain the observed run and cleanup");
+  const historicalSource = recordAt(historical, "source", "historical B1 source");
+  validateInputInventoryShape(historicalSource);
+  const historicalFiles = sourceFilePins(historicalSource);
+  if (digestWithout(historicalSource, "manifestSha256") !== historicalSource.manifestSha256 ||
+    hashSchemaPinSubmanifest(historicalFiles) !== historicalSource.schemaManifestSha256)
+    throw new AuthorityError("historical B1 source/schema manifest digests are invalid");
+  if (stableJson(validateSourceIdentity({commit: historicalSource.commit, manifestSha256: historicalSource.manifestSha256, schemaManifestSha256: historicalSource.schemaManifestSha256}, "historical B1 source")) !== stableJson(predecessorSourceIdentity))
+    throw new AuthorityError("historical B1 grant source differs from its terminal and Root observation");
+  const inventory = recordAt(historicalSource, "inputInventory", "historical input inventory");
+  const toolPinsDigest = sha256(stableJson(historicalSource.tools));
+  const expectedInputs = {
+    trackedSourceSha256: inventory.trackedSourceSha256,
+    lockSha256: inventory.lockSha256,
+    packageManifestSetSha256: inventory.packageManifestSetSha256,
+    resolvedDependencyRootsSha256: inventory.resolvedDependencyRootsSha256,
+    inputInventorySha256: inventory.sha256,
+    toolPinsSha256: toolPinsDigest,
+  };
+  if (stableJson(inputsBefore) !== stableJson(expectedInputs))
+    throw new AuthorityError("observed complete input digests differ from historical B1 source pins");
+  const launch = recordAt(observation, "launch", "execution launch");
+  exactKeys(launch, ["cwd", "nodePath", "nodeArgv", "mainArgv"], "execution launch");
+  const runner = recordAt(historical, "runner", "historical B1 runner");
+  const workerProfile = recordAt(runner, "worker", "historical B1 worker profile");
+  const nodeTool = recordAt(recordAt(historicalSource, "tools", "historical tools"), "node", "historical Node tool");
+  if (launch.cwd !== runner.cwd || launch.nodePath !== nodeTool.path || stableJson(launch.nodeArgv) !== stableJson(runner.nodeArgv) || stableJson(launch.mainArgv) !== stableJson(runner.mainArgv))
+    throw new AuthorityError("observed B1 launch differs from its exact historical invocation profile");
+  const invocationPath = resolve(String(historicalRef.path)) + ".invocation.json";
+  if (resolve(String(invocationRef.path)) !== invocationPath)
+    throw new AuthorityError("historical invocation ref is not adjacent to its exact grant");
+  const invocationBytes = await readAcceptanceRef(root, invocationRef, undefined, source);
+  const invocation = parseJsonRecord(invocationBytes, "historical B1 invocation");
+  exactKeys(invocation, ["version", "purpose", "runId", "authority", "source", "runner", "issuedAt", "expiresAt"], "historical B1 invocation");
+  const binding = validateRef(invocation.authority, "historical invocation authority binding");
+  if (!sameRef(binding, historicalRef) || invocation.version !== 1 || invocation.purpose !== historical.purpose || invocation.runId !== runId || invocation.issuedAt !== historical.issuedAt || invocation.expiresAt !== historical.expiresAt)
+    throw new AuthorityError("historical invocation does not bind its exact grant window");
+  const boundSource = recordAt(invocation, "source", "historical invocation source");
+  const boundRunner = recordAt(invocation, "runner", "historical invocation runner");
+  exactKeys(boundSource, ["commit", "manifestSha256", "schemaManifestSha256"], "historical invocation source");
+  exactKeys(boundRunner, ["cwd", "nodePath", "nodeArgv", "mainArgv"], "historical invocation runner");
+  if (stableJson(boundSource) !== stableJson({commit: historicalSource.commit, manifestSha256: historicalSource.manifestSha256, schemaManifestSha256: historicalSource.schemaManifestSha256}) ||
+    stableJson(boundRunner) !== stableJson({cwd: runner.cwd, nodePath: nodeTool.path, nodeArgv: runner.nodeArgv, mainArgv: runner.mainArgv}))
+    throw new AuthorityError("historical invocation source/launcher binding differs from its grant");
+  const catalog = validateCatalogBinding(predecessor.catalog, "observed B1 predecessor catalog");
+  const priorIndex = await readArtifactIndex(root, catalog, runId, "predecessor", source);
+  const observationPath = relative(root, isAbsolute(String(ref.path)) ? resolve(String(ref.path)) : resolve(root, String(ref.path))).split(sep).join("/");
+  if (priorIndex.files.has(observationPath)) throw new AuthorityError("Root execution observation must remain outside the predecessor index");
+  const terminalRef = validateRef(predecessor.terminalReceipt, "observed B1 terminal ref");
+  const terminalBytes = await readAcceptanceRef(root, terminalRef, runId, source);
+  const terminal = parseJsonRecord(terminalBytes, "observed B1 terminal");
+  if (!sameRef(observation.results, terminal.caseResults)) throw new AuthorityError("execution observation result ref differs from the actual B1 case results");
+  await validateExecutionProcesses(observation, historical);
+  const coverage = recordAt(observation, "coverage", "execution coverage");
+  exactKeys(coverage, ["launcherIdentity", "requiredWorkerIdentities", "observedWorkerIdentities", "parentChains", "complete", "gaps"], "execution coverage");
+  if (coverage.complete !== true || !Array.isArray(coverage.gaps) || coverage.gaps.length !== 0 || observation.exitCode !== 0 || observation.timedOut !== false)
+    throw new AuthorityError("B1 execution observation is incomplete or reports an unsuccessful run");
+  const reports = observation.guardReports as unknown[];
+  if (!Array.isArray(reports) || reports.length === 0) throw new AuthorityError("B1 execution observation lacks guard reports");
+  const reportRefs = reports.map((report, index) => validateRef(report, `guard report ${index}`));
+  const required = coverage.requiredWorkerIdentities as unknown[];
+  const observed = coverage.observedWorkerIdentities as unknown[];
+  if (!Array.isArray(required) || !Array.isArray(observed) || stableJson(required) !== stableJson(observed) || required.length !== reportRefs.length ||
+    required.some((identity, index) => typeof identity !== "string" || (index > 0 && String(required[index - 1]) >= identity)) ||
+    reportRefs.length === 0)
+    throw new AuthorityError("guard report roster differs from independently observed workers");
+  const processRows = observation.processes as Array<Record<string, unknown>>;
+  const byIdentity = new Map(processRows.map((process) => [String(process.identity), process]));
+  if (processRows.filter((process) => process.role === "launcher").length !== 1)
+    throw new AuthorityError("execution observation must identify exactly one launcher");
+  const launcherIdentity = String(coverage.launcherIdentity);
+  const launcher = byIdentity.get(launcherIdentity);
+  if (!launcher || launcher.role !== "launcher") throw new AuthorityError("execution coverage does not bind an observed launcher");
+  const workerIds = processRows.filter((process) => process.role === "worker").map((process) => String(process.identity)).sort();
+  if (stableJson(workerIds) !== stableJson(required)) throw new AuthorityError("required worker set differs from all independently observed workers");
+  if (!Array.isArray(coverage.parentChains) || coverage.parentChains.length !== workerIds.length)
+    throw new AuthorityError("execution observation lacks a complete parent chain for every worker");
+  let priorWorker = "";
+  const chainedIdentities = new Set<string>();
+  for (const [index, rawChain] of (coverage.parentChains as unknown[]).entries()) {
+    const entry = asRecord(rawChain, `execution parent chain ${index}`);
+    exactKeys(entry, ["workerIdentity", "chain"], `execution parent chain ${index}`);
+    if (typeof entry.workerIdentity !== "string" || (index > 0 && String(entry.workerIdentity) <= priorWorker) || !Array.isArray(entry.chain) || entry.chain.some((identity) => typeof identity !== "string"))
+      throw new AuthorityError(`execution parent chain ${index} is malformed or unsorted`);
+    priorWorker = entry.workerIdentity;
+    const chain = entry.chain as string[];
+    if (entry.workerIdentity !== workerIds[index] || chain.length < 2 || chain[0] !== entry.workerIdentity || chain[chain.length - 1] !== launcherIdentity || new Set(chain).size !== chain.length)
+      throw new AuthorityError(`execution parent chain ${index} does not reach the actual launcher`);
+    for (let node = 0; node < chain.length; node += 1) {
+      const child = byIdentity.get(chain[node]!);
+      if (!child) throw new AuthorityError(`execution parent chain ${index} references an unobserved process`);
+      if (node === 0 && child.role !== "worker") throw new AuthorityError("execution parent chain does not start at a worker");
+      if (node === chain.length - 1 && child.role !== "launcher") throw new AuthorityError("execution parent chain does not end at a launcher");
+      if (node > 0 && node < chain.length - 1 && child.role !== "ancestor") throw new AuthorityError("execution parent chain contains a non-ancestor intermediate process");
+      if (node < chain.length - 1) {
+        const parent = byIdentity.get(chain[node + 1]!);
+        if (!parent || child.parentPid !== parent.pid || child.bootId !== parent.bootId)
+          throw new AuthorityError(`execution parent chain ${index} does not match observed parent identity`);
+      }
+      chainedIdentities.add(chain[node]!);
+    }
+  }
+  if (chainedIdentities.size !== processRows.length || processRows.some((process) => !chainedIdentities.has(String(process.identity))))
+    throw new AuthorityError("execution process list contains an identity outside every required worker parent chain");
+  const normalizedReportPaths = reportRefs.map((report) => relative(root, isAbsolute(String(report.path)) ? resolve(String(report.path)) : resolve(root, String(report.path))).split(sep).join("/"));
+  if (new Set(normalizedReportPaths).size !== normalizedReportPaths.length || normalizedReportPaths.some((path, index) => index > 0 && normalizedReportPaths[index - 1]! >= path))
+    throw new AuthorityError("guard report refs are not uniquely sorted by normalized path");
+  const observedWorkers = processRows.filter((process) => process.role === "worker");
+  const workerByIdentity = new Map(observedWorkers.map((process) => [String(process.identity), process]));
+  const reportedWorkers = new Set<string>();
+  for (const [index, reportRef] of reportRefs.entries()) {
+    const reportBytes = await readAcceptanceRef(root, reportRef, runId, source);
+    const report = parseJsonRecord(reportBytes, `native guard report ${index}`);
+    const profile = validateNativeProcessProfile(report.processProfile, `native guard report ${index} process profile`);
+    const identity = processIdentity(profile);
+    const observedWorker = workerByIdentity.get(identity);
+    if (!observedWorker || reportedWorkers.has(identity))
+      throw new AuthorityError(`native guard report ${index} does not identify one unique observed worker`);
+    reportedWorkers.add(identity);
+    validateNativeGuardReport(report, runId, profile, `native guard report ${index}`);
+    validateProfileMatchesExternal(profile, observedWorker, workerProfile, `native guard report ${index}`);
+  }
+  if (reportedWorkers.size !== observedWorkers.length)
+    throw new AuthorityError("not every externally observed worker has exactly one validated native guard report");
+  for (const key of ["log", "results"]) await readAcceptanceRef(root, validateRef(observation[key], `execution ${key}`), runId, source);
+}
+
+function processIdentity(profile: NativeProcessProfile): string {
+  return stableJson({ bootId: profile.bootId, pid: profile.pid, startTicks: profile.startTicks });
+}
+
+function validateProfileMatchesExternal(profile: NativeProcessProfile, process: Record<string, unknown>, runnerWorker: Record<string, unknown>, label: string): void {
+  const ids = asRecord(process.workerIds, `${label} externally observed worker IDs`);
+  const sameIdentity = profile.bootId === process.bootId && profile.pid === process.pid && profile.parentPid === process.parentPid && profile.startTicks === process.startTicks;
+  const actualCommand = [profile.argv[0], ...profile.execArgv, ...profile.argv.slice(1)];
+  if (!sameIdentity || !sameRef(profile.executable, process.executable) || profile.cwd !== process.cwd ||
+    stableJson(profile.argv.slice(1)) !== stableJson(runnerWorker.argv) || stableJson(profile.execArgv) !== stableJson(runnerWorker.execArgv) ||
+    stableJson(actualCommand) !== stableJson(process.commandLine) || profile.workerIds.poolId !== ids.poolId || profile.workerIds.workerId !== ids.workerId)
+    throw new AuthorityError(`${label} process profile differs from Root's external worker observation`);
+}
+
+function validateNativeProcessProfile(value: unknown, label: string): NativeProcessProfile {
+  const profile = asRecord(value, label);
+  exactKeys(profile, ["capturedAt", "bootId", "pid", "parentPid", "startTicks", "executable", "cwd", "argv", "execArgv", "workerIds"], label);
+  ensureTimestamp(profile.capturedAt, `${label}.capturedAt`);
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(String(profile.bootId)) || !Number.isSafeInteger(profile.pid) || Number(profile.pid) < 1 || !Number.isSafeInteger(profile.parentPid) || Number(profile.parentPid) < 1 || !/^[1-9][0-9]*$/.test(String(profile.startTicks)))
+    throw new AuthorityError(`${label} process identity is malformed`);
+  const executable = validateRef(profile.executable, `${label}.executable`);
+  if (typeof profile.cwd !== "string" || !isAbsolute(profile.cwd) || !Array.isArray(profile.argv) || profile.argv.some((arg) => typeof arg !== "string") || !Array.isArray(profile.execArgv) || profile.execArgv.some((arg) => typeof arg !== "string"))
+    throw new AuthorityError(`${label} executable/cwd/argv is malformed`);
+  const workerIds = asRecord(profile.workerIds, `${label}.workerIds`);
+  exactKeys(workerIds, ["poolId", "workerId"], `${label}.workerIds`);
+  for (const key of ["poolId", "workerId"])
+    if (typeof workerIds[key] !== "string" || !/^[1-9][0-9]*$/.test(workerIds[key] as string) || !Number.isSafeInteger(Number(workerIds[key])))
+      throw new AuthorityError(`${label}.${key} must be a positive safe decimal string`);
+  return { ...profile, executable, workerIds } as unknown as NativeProcessProfile;
+}
+
+function validateNativeGuardReport(report: Record<string, unknown>, runId: string, profile: NativeProcessProfile, label: string): void {
+  const keys = ["status", "purpose", "runId", "processProfile", "firstHold", "startedAt", "cleanupDeadline", "queries", "transactions", "sessions", "close", "transports", "artifacts", "mutationDisposition", "baselineDataChanged", "terminalFindings", "terminalCaptureComplete", "catalogAfterRef"];
+  if (Object.keys(report).some((key) => !keys.includes(key)) || ["status", "purpose", "runId", "processProfile", "startedAt", "queries", "transactions", "sessions", "close", "transports", "mutationDisposition", "baselineDataChanged", "terminalFindings", "terminalCaptureComplete"].some((key) => !(key in report)))
+    throw new AuthorityError(`${label} has unknown or missing fields`);
+  if (report.status !== "CLOSED_AWAITING_REVIEW" || report.purpose !== "mvp-pilot-native-b1" || report.runId !== runId || stableJson(validateNativeProcessProfile(report.processProfile, `${label}.processProfile`)) !== stableJson(profile))
+    throw new AuthorityError(`${label} is not the successful reviewed B1 process receipt`);
+  if (report.firstHold !== undefined || !Number.isFinite(report.startedAt) || !Array.isArray(report.queries) || !Array.isArray(report.transactions) || !Array.isArray(report.sessions) || !Array.isArray(report.terminalFindings) || report.terminalFindings.length !== 0 || report.terminalCaptureComplete !== true || report.baselineDataChanged !== false || report.mutationDisposition !== "validated-finite-table-dispositions; root-review-afterimage")
+    throw new AuthorityError(`${label} reports a HOLD or incomplete terminal lifecycle`);
+  const close = recordAt(report, "close", `${label}.close`);
+  exactKeys(close, ["defaultDb", "observer", "environmentRestored", "networkRestored"], `${label}.close`);
+  if (close.defaultDb !== "resolved" || close.observer !== "resolved" || close.environmentRestored !== true || close.networkRestored !== true)
+    throw new AuthorityError(`${label} lacks complete native close/restore acknowledgements`);
+  const transports = recordAt(report, "transports", `${label}.transports`);
+  exactKeys(transports, ["opened", "live"], `${label}.transports`);
+  const opened = recordAt(transports, "opened", `${label}.transports.opened`);
+  const live = recordAt(transports, "live", `${label}.transports.live`);
+  exactKeys(opened, ["client", "cancel", "observer"], `${label}.transports.opened`);
+  exactKeys(live, ["client", "cancel", "observer"], `${label}.transports.live`);
+  if (["client", "cancel", "observer"].some((key) => !Number.isSafeInteger(opened[key]) || Number(opened[key]) < 0 || live[key] !== 0))
+    throw new AuthorityError(`${label} transport close evidence is incomplete`);
+}
+
+function validateInputObservation(value: unknown, label: string): InputObservation {
+  const observation = asRecord(value, label);
+  exactKeys(observation, ["trackedSourceSha256", "lockSha256", "packageManifestSetSha256", "resolvedDependencyRootsSha256", "inputInventorySha256", "toolPinsSha256"], label);
+  for (const [key, digest] of Object.entries(observation)) validDigest(digest, `${label}.${key}`);
+  return observation as InputObservation;
+}
+
+async function validateExecutionProcesses(observation: Record<string, unknown>, historical: Record<string, unknown>): Promise<void> {
+  if (!Array.isArray(observation.processes) || observation.processes.length === 0)
+    throw new AuthorityError("execution observation process list is empty");
+  let previousIdentity = "";
+  const identities = new Set<string>();
+  const startedAt = ensureTimestamp(observation.startedAt, "execution startedAt");
+  const endedAt = ensureTimestamp(observation.endedAt, "execution endedAt");
+  const runner = recordAt(historical, "runner", "historical B1 runner");
+  const workerProfile = recordAt(runner, "worker", "historical worker profile");
+  const source = recordAt(historical, "source", "historical source");
+  const nodeTool = recordAt(recordAt(source, "tools", "historical tools"), "node", "historical Node tool");
+  const nodeRealPath = await realpath(String(nodeTool.path));
+  const launch = recordAt(observation, "launch", "execution launch");
+  for (const [index, raw] of observation.processes.entries()) {
+    const process = asRecord(raw, `observed process ${index}`);
+    exactKeys(process, ["identity", "role", "observedAt", "bootId", "pid", "parentPid", "startTicks", "executable", "cwd", "commandLine", "workerIds"], `observed process ${index}`);
+    if (!["launcher", "worker", "ancestor"].includes(String(process.role)) || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(String(process.bootId)) || !Number.isSafeInteger(process.pid) || Number(process.pid) < 1 || !Number.isSafeInteger(process.parentPid) || Number(process.parentPid) < 1 || !/^[1-9][0-9]*$/.test(String(process.startTicks)))
+      throw new AuthorityError(`observed process ${index} identity is malformed`);
+    const expectedIdentity = stableJson({bootId: process.bootId, pid: process.pid, startTicks: process.startTicks});
+    if (process.identity !== expectedIdentity || identities.has(expectedIdentity) || String(process.identity) <= previousIdentity)
+      throw new AuthorityError("observed process identities are not canonical, unique and sorted");
+    previousIdentity = String(process.identity);
+    identities.add(expectedIdentity);
+    const observedAt = ensureTimestamp(process.observedAt, `observed process ${index} timestamp`);
+    if (observedAt < startedAt || observedAt > endedAt) throw new AuthorityError(`observed process ${index} timestamp is outside the execution window`);
+    const executablePin = validateRef(process.executable, `observed process ${index} executable`);
+    if (typeof process.cwd !== "string" || !isAbsolute(process.cwd) || !Array.isArray(process.commandLine) || process.commandLine.some((arg) => typeof arg !== "string"))
+      throw new AuthorityError(`observed process ${index} command/cwd is malformed`);
+    if (process.role === "worker" && process.workerIds === null) throw new AuthorityError("worker observation omits actual worker IDs");
+    if (process.role !== "worker" && process.workerIds !== null) throw new AuthorityError("non-worker observation carries worker IDs");
+    if ((process.role === "worker" || process.role === "launcher") && executablePin.sha256 !== nodeTool.sha256)
+      throw new AuthorityError(`observed ${String(process.role)} executable differs from the historical pinned Node bytes`);
+    if (process.role === "launcher") {
+      const actualExecutable = await realpath(String(process.commandLine[0] ?? ""));
+      const expectedArgs = [...(launch.nodeArgv as string[]), ...(launch.mainArgv as string[])];
+      if (actualExecutable !== await realpath(String(launch.nodePath)) || stableJson((process.commandLine as string[]).slice(1)) !== stableJson(expectedArgs) || process.cwd !== launch.cwd)
+        throw new AuthorityError("observed launcher executable/cwd/argv differs from its exact historical invocation");
+    }
+    if (process.role === "worker") {
+      const actualExecutable = await realpath(String(process.commandLine[0] ?? ""));
+      const expectedArgs = [...(workerProfile.execArgv as string[]), ...(workerProfile.argv as string[])];
+      if (actualExecutable !== nodeRealPath || stableJson((process.commandLine as string[]).slice(1)) !== stableJson(expectedArgs))
+        throw new AuthorityError("observed worker command line differs from the exact reviewed Node argv convention");
+      const entrypoint = String(workerProfile.entrypoint);
+      const staticEntrypoint = await realpath(isAbsolute(entrypoint) ? entrypoint : resolve(String(runner.cwd), entrypoint));
+      const commandEntrypoint = String((workerProfile.argv as string[])[0] ?? "");
+      if (!commandEntrypoint || await realpath(isAbsolute(commandEntrypoint) ? commandEntrypoint : resolve(String(runner.cwd), commandEntrypoint)) !== staticEntrypoint)
+        throw new AuthorityError("observed worker entrypoint differs from the exact static worker profile");
+    }
+    if (process.workerIds !== null) {
+      const ids = asRecord(process.workerIds, `observed process ${index} worker IDs`);
+      exactKeys(ids, ["poolId", "workerId"], `observed process ${index} worker IDs`);
+      for (const key of ["poolId", "workerId"]) if (!/^[1-9][0-9]*$/.test(String(ids[key])) || !Number.isSafeInteger(Number(ids[key]))) throw new AuthorityError(`observed process ${index} has invalid ${key}`);
+    }
+  }
 }
 
 function validateCatalogBinding(value: unknown, label: string): Record<string, unknown> {
@@ -3646,6 +4094,7 @@ async function validateAcceptanceEvidence(
   const currentCatalogCapture = validateCatalogCapture(parseJsonRecord(currentCatalogBytes, "current catalog capture"), "current catalog capture");
   const priorImageRef = validateRef(prior.completeDataImages, "predecessor complete data image ref");
   const priorPidRef = validateRef(prior.idlePidInventory, "predecessor idle PID ref");
+  const priorTerminalRef = validateRef(prior.terminalReceipt, "predecessor terminal receipt ref");
   if (!sameRef(prior.terminalReceipt, refFromGrantPin(recordAt(grantPredecessor, "receipt", "terminal receipt pin"))) ||
     !sameRef(priorIndexRef, refFromGrantPin(recordAt(grantPredecessor, "catalogIndex", "catalog index pin"))) ||
     !sameRef(priorImageRef, refFromGrantPin(recordAt(grantPredecessor, "dataImages", "data image pin"))) ||
@@ -3662,9 +4111,9 @@ async function validateAcceptanceEvidence(
   if (scope !== "structural-ratified") {
     const terminalPath = relative(
       root,
-      isAbsolute(String(prior.terminalReceipt.path))
-        ? resolve(String(prior.terminalReceipt.path))
-        : resolve(root, String(prior.terminalReceipt.path)),
+      isAbsolute(String(priorTerminalRef.path))
+        ? resolve(String(priorTerminalRef.path))
+        : resolve(root, String(priorTerminalRef.path)),
     ).split(sep).join("/");
     if (priorIndex.files.has(terminalPath))
       throw new AuthorityError("fresh/native terminal receipt must be a direct Root-pinned ref outside its artifact index");
@@ -3719,7 +4168,8 @@ async function validateAcceptanceEvidence(
         throw new AuthorityError(`bootstrap evidence ACK ${ordinal} is incomplete`);
     }
     const finalPath = `prefix-13-independent.json`;
-    const finalRelative = relative(root, isAbsolute(String(priorCatalog.finalIndependentCapture.path)) ? resolve(String(priorCatalog.finalIndependentCapture.path)) : resolve(root, String(priorCatalog.finalIndependentCapture.path))).split(sep).join("/");
+    const finalCatalogCaptureRef = validateRef(priorCatalog.finalIndependentCapture, "predecessor final independent catalog capture");
+    const finalRelative = relative(root, isAbsolute(String(finalCatalogCaptureRef.path)) ? resolve(String(finalCatalogCaptureRef.path)) : resolve(root, String(finalCatalogCaptureRef.path))).split(sep).join("/");
     if (!finalRelative.endsWith(`/${finalPath}`)) throw new AuthorityError("structural catalog capture is not the original final independent ordinal-13 capture");
     const indexedPaths = [...priorIndex.files.keys()];
     for (const ref of [prior.terminalReceipt, priorCatalog.finalIndependentCapture, ack.evidence]) {
@@ -3765,7 +4215,7 @@ async function validateAcceptanceEvidence(
     const targetGrant = recordAt(authority, "target", "grant target");
     const before = (targetGrant.extensionsBefore as Array<Record<string, unknown>>).find((item) => item.name === "plpgsql");
     if (!before) throw new AuthorityError("fresh-empty grant lacks its captured plpgsql profile");
-    const baselineProfile = { version: before.version, owner: before.owner, schema: before.schema };
+    const baselineProfile = { version: String(before.version), owner: String(before.owner), schema: String(before.schema) };
     validateFreshBaseline(priorCatalogCapture, baselineProfile);
     validateFreshBaseline(currentCatalogCapture, baselineProfile);
   }
@@ -4312,7 +4762,9 @@ export async function loadNativeContext(
     throw new AuthorityError(
       "grant file path differs from the separately pinned authority location",
     );
-  await assertRunnerExecution(grant, env);
+  const processProfile = await assertRunnerExecution(grant, env);
+  if (!processProfile)
+    throw new AuthorityError("native worker execution did not produce an actual process profile");
   const commit = (await pinnedGitOutput(root, source, ["rev-parse", "HEAD"])).toString("utf8");
   const tree = (await pinnedGitOutput(root, source, ["rev-parse", "HEAD^{tree}"])).toString("utf8");
   const status = (await pinnedGitOutput(root, source, ["status", "--porcelain", "--untracked-files=all"])).toString("utf8");
@@ -4335,6 +4787,7 @@ export async function loadNativeContext(
     canonicalRoot: root,
     grant,
     acceptedPredecessor: sourceState.acceptedPredecessor,
+    processProfile,
   }) as NativeFacts;
   const token = Object.freeze(Object.create(null)) as VerifiedNativeContext;
   verifiedNativeContexts.set(token as object, {
