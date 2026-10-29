@@ -33,7 +33,7 @@ vi.mock("@/modules/creative/client/workspace-client", () => ({
   }) => JSON.stringify([workspace.actorId, workspace.id, workspace.generation]),
 }));
 vi.mock("next/image", () => ({
-  default: (props: React.ComponentProps<"img">) => {
+  default: (props: React.ComponentProps<"img"> & { unoptimized?: boolean }) => {
     const { unoptimized: _unoptimized, ...img } = props;
     // biome-ignore lint/performance/noImgElement: Test adapter exposes the mocked next/image as a DOM image.
     return <img {...img} alt={String(img.alt ?? "")} />;
