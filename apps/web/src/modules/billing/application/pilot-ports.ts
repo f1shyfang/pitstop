@@ -10,6 +10,7 @@ import {
   type PilotOwnerCapacityMeter,
   type PilotProducer,
 } from "../domain/pilot-policy";
+import type { PilotEnrollmentLock } from "./pilot-enrollment-lock";
 
 export type PilotGrantState = "active" | "revoked";
 export type PilotReservationState =
@@ -114,7 +115,8 @@ export type PilotReadSummary = Readonly<{
  * declarations deliberately have no implementation or default-success adapter.
  *
  * Implementations must follow the reviewed acquisition order:
- * actor enrollment lock only for enroll/create -> workspace UUID locks -> grant -> all
+ * explicit same-transaction Actor-first enrollment lock for enroll/create -> workspace UUID
+ * locks -> grant -> all
  * usage rows in stable meter order -> producer job/resource/result rows -> reservation
  * family/line rows -> audit/outbox. Scope discovery may read immutable IDs only and grants
  * no authority. Re-read mutable proof after locks. Provider effects stay outside AppTx.
@@ -127,11 +129,12 @@ export interface PilotPorts {
     context: WorkspaceContext,
   ): Promise<PilotDecision>;
 
-  /** Called by atomic workspace creation or explicit current-owner enrollment only. */
+  /** Called by atomic creation/enrollment after the module-issued Actor-first lock witness. */
   grantPilotWorkspaceInTransaction(
     tx: AppTx,
     owner: WorkspaceContext,
     source: PilotWorkspaceGrantSource,
+    enrollmentLock: PilotEnrollmentLock,
   ): Promise<PilotDecision>;
 
   /**
