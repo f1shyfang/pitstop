@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it } from "vitest";
+import { PlanningError } from "../domain/contracts";
 import { createPlanningSqlConnection } from "./planning-sql-connection";
 import { PlanningPostgresRepository } from "./postgres-repository";
 
@@ -471,6 +473,417 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
       expect(await repo.getCampaignDetails(workspaceId, campaign.id)).toMatchObject({
         angleIds: [],
       });
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe("Planning campaign organic account references", () => {
+  it("validates changed sets, preserves retained versions, and bypasses owner reads on replay or partial saves", async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(
+        await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
+      );
+      const workspaceId = "10000000-0000-4000-8000-000000000021";
+      const actorId = "20000000-0000-4000-8000-000000000021";
+      const repo = new PlanningPostgresRepository({
+        async query<T>(statement: string, parameters: readonly unknown[] = []) {
+          const result = await db.query(statement, [...parameters]);
+          return { rows: result.rows as T[], rowCount: result.affectedRows };
+        },
+      });
+      const campaign = await repo.createCampaign({
+        workspaceId,
+        actorId,
+        idempotencyKey: "30000000-0000-4000-8000-000000000021",
+      });
+      const accountA = "40000000-0000-4000-8000-000000000021";
+      const accountB = "40000000-0000-4000-8000-000000000022";
+      const selected = [
+        { kind: "organic" as const, id: accountA, sourceVersion: "v-a1" },
+        { kind: "organic" as const, id: accountB, sourceVersion: "v-b1" },
+      ];
+      const ownerAccounts = new Map([
+        [accountA, { version: "v-a1", connected: true, usable: true }],
+        [accountB, { version: "v-b1", connected: true, usable: true }],
+      ]);
+      let resolverCalls = 0;
+      let appliedCalls = 0;
+      const resolveOrganicAccounts = async (
+        references: Array<{
+          kind: "organic" | "paid";
+          id: string;
+          sourceVersion: string;
+        }>,
+      ) => {
+        resolverCalls += 1;
+        for (const reference of references) {
+          const owner = ownerAccounts.get(reference.id);
+          if (!owner)
+            throw new PlanningError("INVALID_INPUT", "Missing account.", 422);
+          if (owner.version !== reference.sourceVersion)
+            throw new PlanningError("VERSION_CONFLICT", "Stale account.", 409);
+          if (!owner.connected || !owner.usable)
+            throw new PlanningError("INVALID_INPUT", "Unready account.", 422);
+        }
+      };
+      const requestDigest = (
+        expectedVersion: number,
+        refs: typeof selected,
+      ) => ({
+        expectedVersion,
+        patch: { accountRefs: refs },
+      });
+      const first = await repo.patchCampaign({
+        workspaceId,
+        campaignId: campaign.id,
+        actorId,
+        expectedVersion: 1,
+        idempotencyKey: "50000000-0000-4000-8000-000000000021",
+        requestDigest: requestDigest(1, selected),
+        resolveOrganicAccounts,
+        onApplied: async () => {
+          appliedCalls += 1;
+        },
+        patch: { accountRefs: selected },
+      });
+      expect(first.version).toBe(2);
+      expect(resolverCalls).toBe(1);
+      expect(appliedCalls).toBe(1);
+
+      ownerAccounts.set(accountA, {
+        version: "v-a2",
+        connected: false,
+        usable: false,
+      });
+      const replay = await repo.patchCampaign({
+        workspaceId,
+        campaignId: campaign.id,
+        actorId,
+        expectedVersion: 1,
+        idempotencyKey: "50000000-0000-4000-8000-000000000021",
+        requestDigest: requestDigest(1, selected),
+        resolveOrganicAccounts: async () => {
+          resolverCalls += 1;
+          throw new Error("Replay must not consult changed owner state.");
+        },
+        onApplied: async () => {
+          appliedCalls += 1;
+        },
+        patch: { accountRefs: selected },
+      });
+      expect(replay).toEqual(first);
+      expect(resolverCalls).toBe(1);
+      expect(appliedCalls).toBe(1);
+
+      const reordered = [...selected].reverse();
+      const retained = await repo.patchCampaign({
+        workspaceId,
+        campaignId: campaign.id,
+        actorId,
+        expectedVersion: 2,
+        idempotencyKey: "50000000-0000-4000-8000-000000000022",
+        requestDigest: requestDigest(2, reordered),
+        resolveOrganicAccounts: async () => {
+          resolverCalls += 1;
+          throw new Error("An unchanged account set must not be refreshed.");
+        },
+        onApplied: async () => {
+          appliedCalls += 1;
+        },
+        patch: { accountRefs: reordered },
+      });
+      expect(retained.version).toBe(3);
+      expect(resolverCalls).toBe(1);
+      expect(
+        await repo.getCampaignDetails(workspaceId, campaign.id),
+      ).toMatchObject({
+        accountRefs: selected.map((reference) => ({
+          kind: reference.kind,
+          id: reference.id,
+          source_version: reference.sourceVersion,
+        })),
+      });
+
+      const partial = await repo.patchCampaign({
+        workspaceId,
+        campaignId: campaign.id,
+        actorId,
+        expectedVersion: 3,
+        idempotencyKey: "50000000-0000-4000-8000-000000000023",
+        resolveOrganicAccounts: async () => {
+          resolverCalls += 1;
+          throw new Error(
+            "An omitted accountRefs field must remain untouched.",
+          );
+        },
+        onApplied: async () => {
+          appliedCalls += 1;
+        },
+        patch: { channel: "organic" },
+      });
+      expect(partial.version).toBe(4);
+      expect(resolverCalls).toBe(1);
+      expect(appliedCalls).toBe(3);
+      expect(
+        await repo.getCampaignDetails(workspaceId, campaign.id),
+      ).toMatchObject({
+        accountRefs: selected.map((reference) => ({
+          kind: reference.kind,
+          id: reference.id,
+          source_version: reference.sourceVersion,
+        })),
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("rejects duplicate, stale, missing, unready, and paid references before applying", async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(
+        await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
+      );
+      const workspaceId = "10000000-0000-4000-8000-000000000022";
+      const actorId = "20000000-0000-4000-8000-000000000022";
+      const repo = new PlanningPostgresRepository({
+        async query<T>(statement: string, parameters: readonly unknown[] = []) {
+          const result = await db.query(statement, [...parameters]);
+          return { rows: result.rows as T[], rowCount: result.affectedRows };
+        },
+      });
+      const campaign = await repo.createCampaign({
+        workspaceId,
+        actorId,
+        idempotencyKey: "30000000-0000-4000-8000-000000000022",
+      });
+      const accountA = "40000000-0000-4000-8000-000000000031";
+      const accountB = "40000000-0000-4000-8000-000000000032";
+      const accountC = "40000000-0000-4000-8000-000000000033";
+      let resolverCalls = 0;
+      const resolveOrganicAccounts = async (
+        references: Array<{
+          kind: "organic" | "paid";
+          id: string;
+          sourceVersion: string;
+        }>,
+      ) => {
+        resolverCalls += 1;
+        for (const reference of references) {
+          if (reference.id === accountA)
+            throw new PlanningError("VERSION_CONFLICT", "Stale account.", 409);
+          if (reference.id === accountB)
+            throw new PlanningError("INVALID_INPUT", "Missing account.", 422);
+          if (reference.id === accountC)
+            throw new PlanningError("INVALID_INPUT", "Unready account.", 422);
+        }
+      };
+      const saveRejected = async (
+        refs: Array<{
+          kind: "organic" | "paid";
+          id: string;
+          sourceVersion: string;
+        }>,
+        key: string,
+        expected: { code: string; status: number },
+      ) => {
+        await db.exec("BEGIN");
+        try {
+          await expect(
+            repo.patchCampaign({
+              workspaceId,
+              campaignId: campaign.id,
+              actorId,
+              expectedVersion: 1,
+              idempotencyKey: key,
+              requestDigest: {
+                expectedVersion: 1,
+                patch: { accountRefs: refs },
+              },
+              resolveOrganicAccounts,
+              patch: { accountRefs: refs },
+            }),
+          ).rejects.toMatchObject(expected);
+        } finally {
+          await db.exec("ROLLBACK");
+        }
+      };
+
+      await saveRejected(
+        [{ kind: "organic", id: accountA, sourceVersion: "stale" }],
+        "50000000-0000-4000-8000-000000000031",
+        { code: "VERSION_CONFLICT", status: 409 },
+      );
+      await saveRejected(
+        [{ kind: "organic", id: accountB, sourceVersion: "missing" }],
+        "50000000-0000-4000-8000-000000000032",
+        { code: "INVALID_INPUT", status: 422 },
+      );
+      await saveRejected(
+        [{ kind: "organic", id: accountC, sourceVersion: "unready" }],
+        "50000000-0000-4000-8000-000000000033",
+        { code: "INVALID_INPUT", status: 422 },
+      );
+      await saveRejected(
+        [
+          { kind: "organic", id: accountA, sourceVersion: "a" },
+          {
+            kind: "organic",
+            id: accountA.toUpperCase(),
+            sourceVersion: "a",
+          },
+        ],
+        "50000000-0000-4000-8000-000000000034",
+        { code: "INVALID_INPUT", status: 422 },
+      );
+      await saveRejected(
+        [{ kind: "paid", id: accountB, sourceVersion: "paid" }],
+        "50000000-0000-4000-8000-000000000035",
+        { code: "DEPENDENCY_UNAVAILABLE", status: 503 },
+      );
+      expect(resolverCalls).toBe(3);
+      expect(
+        await repo.getCampaignDetails(workspaceId, campaign.id),
+      ).toMatchObject({ version: 1, accountRefs: [] });
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("keeps omitted and empty-reference legacy request hashes unchanged", async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(
+        await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
+      );
+      const workspaceId = "10000000-0000-4000-8000-000000000023";
+      const actorId = "20000000-0000-4000-8000-000000000023";
+      const repo = new PlanningPostgresRepository({
+        async query<T>(statement: string, parameters: readonly unknown[] = []) {
+          const result = await db.query(statement, [...parameters]);
+          return { rows: result.rows as T[], rowCount: result.affectedRows };
+        },
+      });
+      const campaign = await repo.createCampaign({
+        workspaceId,
+        actorId,
+        idempotencyKey: "30000000-0000-4000-8000-000000000023",
+      });
+      let appliedCalls = 0;
+      const patches = [
+        { channel: "organic" as const },
+        {
+          accountRefs: [] as Array<{
+            kind: "organic";
+            id: string;
+            sourceVersion: string;
+          }>,
+          channel: "paid" as const,
+        },
+      ];
+      for (const [index, patch] of patches.entries()) {
+        const expectedVersion = index + 1;
+        const key = `60000000-0000-4000-8000-00000000002${index + 1}`;
+        const expectedHash = createHash("sha256")
+          .update(JSON.stringify({ expectedVersion, patch }))
+          .digest("hex");
+        const input = {
+          workspaceId,
+          campaignId: campaign.id,
+          actorId,
+          expectedVersion,
+          idempotencyKey: key,
+          onApplied: async () => {
+            appliedCalls += 1;
+          },
+          patch,
+        };
+        const saved = await repo.patchCampaign(input);
+        const receipt = await db.query<{ input_hash: string }>(
+          "SELECT input_hash FROM planning_idempotency WHERE workspace_id=$1 AND actor_id=$2 AND key=$3",
+          [workspaceId, actorId, key],
+        );
+        expect(receipt.rows[0]?.input_hash).toBe(expectedHash);
+        expect(await repo.patchCampaign(input)).toEqual(saved);
+      }
+      expect(appliedCalls).toBe(2);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("rolls back campaign, account joins, receipt, and audit together", async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(
+        await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
+      );
+      await db.exec(
+        "CREATE TABLE test_campaign_audit (campaign_id uuid NOT NULL)",
+      );
+      const workspaceId = "10000000-0000-4000-8000-000000000024";
+      const actorId = "20000000-0000-4000-8000-000000000024";
+      const repo = new PlanningPostgresRepository({
+        async query<T>(statement: string, parameters: readonly unknown[] = []) {
+          const result = await db.query(statement, [...parameters]);
+          return { rows: result.rows as T[], rowCount: result.affectedRows };
+        },
+      });
+      const campaign = await repo.createCampaign({
+        workspaceId,
+        actorId,
+        idempotencyKey: "30000000-0000-4000-8000-000000000024",
+      });
+      const accountRefs = [
+        {
+          kind: "organic" as const,
+          id: "40000000-0000-4000-8000-000000000041",
+          sourceVersion: "ready-v1",
+        },
+      ];
+      await db.exec("BEGIN");
+      try {
+        await expect(
+          repo.patchCampaign({
+            workspaceId,
+            campaignId: campaign.id,
+            actorId,
+            expectedVersion: 1,
+            idempotencyKey: "50000000-0000-4000-8000-000000000041",
+            requestDigest: { expectedVersion: 1, patch: { accountRefs } },
+            resolveOrganicAccounts: async () => {},
+            onApplied: async (applied) => {
+              await db.query(
+                "INSERT INTO test_campaign_audit(campaign_id) VALUES($1)",
+                [applied.id],
+              );
+              throw new Error("audit append failed");
+            },
+            patch: { accountRefs },
+          }),
+        ).rejects.toThrow("audit append failed");
+      } finally {
+        await db.exec("ROLLBACK");
+      }
+      expect(await repo.getCampaign(workspaceId, campaign.id)).toMatchObject({
+        version: 1,
+      });
+      expect(
+        await repo.getCampaignDetails(workspaceId, campaign.id),
+      ).toMatchObject({ accountRefs: [] });
+      expect(
+        (
+          await db.query("SELECT key FROM planning_idempotency WHERE key=$1", [
+            "50000000-0000-4000-8000-000000000041",
+          ])
+        ).rows,
+      ).toHaveLength(0);
+      expect(
+        (await db.query("SELECT campaign_id FROM test_campaign_audit")).rows,
+      ).toHaveLength(0);
     } finally {
       await db.close();
     }
