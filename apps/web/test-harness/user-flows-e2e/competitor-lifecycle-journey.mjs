@@ -49,6 +49,7 @@ const unexpectedRequests = [];
 const bootstrapStatuses = [];
 const nativeNegativeProofs = [];
 const requestFailureEvidence = [];
+const mutationKeys = new Set();
 
 function fail(code, message) { const error = new Error(message); error.code = code; throw error; }
 function sha256(value) { return createHash("sha256").update(value).digest("hex"); }
@@ -162,7 +163,7 @@ async function installDiagnostics(page, endpointValue, uiOperations) {
       operation.attempts++;
       let body; try { body = req.postDataJSON(); } catch { body = null; }
       const idempotency = req.headers()["idempotency-key"];
-      if (operation.attempts === 1 && JSON.stringify(body) === JSON.stringify(operation.body) && typeof idempotency === "string" && idempotency.length >= 16) { writes.push({ request: req, operation }); return route.continue(); }
+      if (operation.attempts === 1 && JSON.stringify(body) === JSON.stringify(operation.body) && typeof idempotency === "string" && idempotency.length >= 16 && !mutationKeys.has(idempotency)) { mutationKeys.add(idempotency); writes.push({ request: req, operation, idempotencyKey: idempotency }); return route.continue(); }
       holdLatched = true;
       blockedRequests.push({ ...meta, reason: operation.attempts > 1 ? "duplicate UI mutation attempt" : "UI mutation body mismatch" }); unexpectedRequests.push({ ...meta, reason: "UI mutation preflight mismatch" }); await route.abort(); return;
     }
@@ -260,14 +261,14 @@ async function run() {
   record("UI edit updates only the appended competitor to v2", { competitorId: edited.id, version: edited.version });
 
   epoch = 3; phase = "competitor-stale-denial";
-  const stale = await native(context, "PATCH", editPath, { name: name + " Stale", expectedVersion: 1 }, newKey());
+  const stale = await native(context, "PATCH", editPath, { name: `${name.slice(0, 145)} Stale`, expectedVersion: 1 }, newKey());
   check(stale.status === 409 && stale.code === "CONFLICT", "STALE_DENIAL", "Stale owner update was not rejected with 409 CONFLICT.");
   nativeNegativeProofs.push({ kind: "stale-owner", correlation: stale.record.correlation, requestSequence: stale.record.requestSequence, status: stale.status, code: stale.code });
   assertRows((await native(context, "GET", endpoint)).data, current, "post-stale owner readback");
   record("stale owner edit is rejected without changing the row", { status: stale.status, code: stale.code });
 
   epoch = 3; phase = "competitor-outsider-denial";
-  const outside = await native(outsiderContext, "PATCH", editPath, { name: name + " Outsider", expectedVersion: 2 }, newKey());
+  const outside = await native(outsiderContext, "PATCH", editPath, { name: `${name.slice(0, 142)} Outsider`, expectedVersion: 2 }, newKey());
   check(outside.status === 404 && outside.code === "NOT_FOUND", "OUTSIDER_DENIAL", "Actual outsider update was not rejected with 404 NOT_FOUND.");
   nativeNegativeProofs.push({ kind: "outsider", actorId: outsiderActorId, correlation: outside.record.correlation, requestSequence: outside.record.requestSequence, status: outside.status, code: outside.code });
   assertRows((await native(context, "GET", endpoint)).data, current, "post-outsider owner readback");
