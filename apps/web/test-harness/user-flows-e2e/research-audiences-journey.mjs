@@ -217,9 +217,23 @@ async function run() {
   });
   await page.goto(`${ORIGIN}/radar`, { waitUntil: "domcontentloaded", timeout: boundedTimeout() });
   await page.getByRole("button", { name: "Research audiences" }).waitFor({ state: "visible", timeout: boundedTimeout() });
+  const browserAudienceRead = page.waitForResponse(
+    (response) => response.request().method() === "GET" && new URL(response.url()).pathname === endpoint,
+    { timeout: boundedTimeout() },
+  ).then(async (response) => ({ response, envelope: await response.json() }), (error) => ({ error }));
   await page.getByRole("button", { name: "Research audiences" }).click({ timeout: boundedTimeout() });
   const dialog = page.getByRole("dialog", { name: "Research audiences" });
   await dialog.waitFor({ state: "visible", timeout: boundedTimeout() });
+  const browserRead = await browserAudienceRead;
+  if (browserRead.error) fail("UI_BASELINE", "The research audience drawer did not complete its own audience read.");
+  check(browserRead.response.status() === 200, "UI_BASELINE", "The drawer audience read did not return 200.");
+  const browserSnapshot = browserRead.envelope?.data;
+  check(browserSnapshot?.setVersion === before.data.setVersion && Array.isArray(browserSnapshot.items), "UI_BASELINE", "The drawer audience read set version differs from the pre-read snapshot.");
+  assert.deepEqual(
+    browserSnapshot.items.map(({ id, name, description }) => ({ id, name, description })),
+    original,
+    "The drawer API read differs from the pre-read audience snapshot.",
+  );
   await dialog.getByRole("textbox", { name: "New audience" }).waitFor({ state: "visible", timeout: boundedTimeout() });
   const existingFields = dialog.getByRole("textbox", { name: "Audience name" });
   check(await existingFields.count() === original.length, "UI_BASELINE", "The UI's loaded existing audience count differs from the pre-read set.");
