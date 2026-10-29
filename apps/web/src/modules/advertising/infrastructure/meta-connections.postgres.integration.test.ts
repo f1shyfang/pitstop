@@ -1,9 +1,10 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { performance } from "node:perf_hooks";
 import { PGlite } from "@electric-sql/pglite";
 import type { SQL } from "drizzle-orm";
-import { count, eq, getTableName, sql } from "drizzle-orm";
+import { count, eq, getTableName, inArray, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
@@ -233,6 +234,398 @@ function sha256Hex(value: Uint8Array | string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
+type NativeBackendIdentity = Readonly<{
+  pid: number;
+  start: string;
+  applicationName: string;
+}>;
+
+type NativeTask = {
+  label: string;
+  state: "pending" | "fulfilled" | "rejected";
+  backend: NativeBackendIdentity | null;
+  original: Promise<unknown>;
+  settled: Promise<void>;
+};
+
+class NativeTaskRegistry {
+  readonly tasks: NativeTask[] = [];
+  backend: NativeBackendIdentity | null = null;
+
+  track<T>(
+    label: string,
+    original: PromiseLike<T> | Promise<T>,
+    backend = this.backend,
+  ): Promise<T> {
+    const taskPromise = Promise.resolve(original);
+    const task: NativeTask = {
+      label,
+      state: "pending",
+      backend,
+      original: taskPromise,
+      settled: Promise.resolve(),
+    };
+    task.settled = taskPromise.then(
+      () => {
+        task.state = "fulfilled";
+      },
+      () => {
+        task.state = "rejected";
+      },
+    );
+    this.tasks.push(task);
+    return taskPromise;
+  }
+
+  pending(): NativeTask[] {
+    return this.tasks.filter((task) => task.state === "pending");
+  }
+
+  async settleUntil(deadline: number): Promise<boolean> {
+    while (true) {
+      const pending = this.pending();
+      if (!pending.length) return true;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) return false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        ...pending.map((task) => task.settled),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, remaining);
+        }),
+      ]);
+      if (timer) clearTimeout(timer);
+    }
+  }
+}
+
+class NativeWorkAdmission {
+  readonly wallDeadline: number;
+  readonly monotonicDeadline: number;
+  private cleanupDeadline: number | null = null;
+
+  constructor(grant: NativeGrant) {
+    const nowWall = Date.now();
+    const nowMono = performance.now();
+    const workWall = Math.min(
+      nowWall + grant.workSeconds * 1000,
+      Date.parse(grant.expiresAt) - grant.cleanupSeconds * 1000,
+    );
+    this.wallDeadline = workWall;
+    this.monotonicDeadline = nowMono + Math.max(0, workWall - nowWall);
+  }
+
+  assertWork(label: string): void {
+    if (
+      Date.now() >= this.wallDeadline ||
+      performance.now() >= this.monotonicDeadline
+    )
+      throw new Error(`Native A1 work window expired before ${label}; HOLD.`);
+  }
+
+  beginCleanup(): number {
+    if (this.cleanupDeadline === null)
+      this.cleanupDeadline = performance.now() + 20_000;
+    return this.cleanupDeadline;
+  }
+
+  assertCleanup(label: string): void {
+    const deadline = this.beginCleanup();
+    if (performance.now() >= deadline)
+      throw new Error(`Native A1 cleanup window expired before ${label}; HOLD.`);
+  }
+}
+
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+  return (
+    (typeof value === "object" || typeof value === "function") &&
+    value !== null &&
+    typeof (value as { then?: unknown }).then === "function"
+  );
+}
+
+function callNativeApi<T>(
+  admission: NativeWorkAdmission,
+  registry: NativeTaskRegistry,
+  label: string,
+  dispatch: () => PromiseLike<T> | T,
+): Promise<T> {
+  admission.assertWork(`${label} dispatch`);
+  let original: PromiseLike<T> | T;
+  try {
+    original = dispatch();
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  const tracked = registry.track(label, Promise.resolve(original));
+  return tracked.then((value) => {
+    admission.assertWork(`${label} continuation`);
+    return value;
+  });
+}
+
+function wrapNativeQuery<T extends object>(
+  target: T,
+  admission: NativeWorkAdmission,
+  registry: NativeTaskRegistry,
+  label: string,
+): T {
+  return new Proxy(target, {
+    get(query, property, receiver) {
+      const member = Reflect.get(query, property, receiver);
+      if (property === "then" && typeof member === "function")
+        return (
+          resolve: (value: unknown) => unknown,
+          reject: (error: unknown) => unknown,
+        ) => {
+          try {
+            admission.assertWork(`${label} SQL dispatch`);
+          } catch (error) {
+            reject(error);
+            return;
+          }
+          const original = new Promise<unknown>((settle, fail) => {
+            try {
+              const returned = Reflect.apply(member, query, [settle, fail]);
+              if (isPromiseLike(returned))
+                void Promise.resolve(returned).catch(fail);
+            } catch (error) {
+              fail(error);
+            }
+          });
+          const tracked = registry.track(`${label} original SQL`, original);
+          void tracked.then(
+            (value) => {
+              try {
+                admission.assertWork(`${label} SQL continuation`);
+                resolve(value);
+              } catch (error) {
+                reject(error);
+              }
+            },
+            reject,
+          );
+        };
+      if (typeof member !== "function") return member;
+      return (...args: unknown[]) => {
+        admission.assertWork(`${label}.${String(property)} dispatch`);
+        const result = Reflect.apply(member, query, args);
+        if (isPromiseLike(result)) {
+          const tracked = registry.track(
+            `${label}.${String(property)} original`,
+            Promise.resolve(result),
+          );
+          return tracked.then((value) => {
+            admission.assertWork(
+              `${label}.${String(property)} continuation`,
+            );
+            return value;
+          });
+        }
+        return result && typeof result === "object"
+          ? wrapNativeQuery(result, admission, registry, label)
+          : result;
+      };
+    },
+  });
+}
+
+function wrapNativePostgresClient<T extends object>(
+  target: T,
+  admission: NativeWorkAdmission,
+  registry: NativeTaskRegistry,
+  label: string,
+): T {
+  return new Proxy(target, {
+    get(client, property, receiver) {
+      const member = Reflect.get(client, property, receiver);
+      if (property === "unsafe" && typeof member === "function")
+        return (...args: unknown[]) => {
+          admission.assertWork(`${label} SQL construction`);
+          const query = Reflect.apply(member, client, args);
+          return wrapNativeQuery(query, admission, registry, label);
+        };
+      if (property === "begin" && typeof member === "function")
+        return (...args: unknown[]) => {
+          admission.assertWork(`${label} transaction begin`);
+          const callbackIndex = typeof args[0] === "function" ? 0 : 1;
+          const callback = args[callbackIndex];
+          if (typeof callback !== "function")
+            throw new Error("Native transaction callback is missing.");
+          const wrappedArgs = [...args];
+          wrappedArgs[callbackIndex] = async (scoped: object) => {
+            admission.assertWork(`${label} transaction callback`);
+            const result = await Reflect.apply(callback, undefined, [
+              wrapNativePostgresClient(
+                scoped,
+                admission,
+                registry,
+                `${label} transaction`,
+              ),
+            ]);
+            admission.assertWork(`${label} COMMIT dispatch boundary`);
+            return result;
+          };
+          const original = Promise.resolve(
+            Reflect.apply(member, client, wrappedArgs),
+          );
+          const tracked = registry.track(
+            `${label} original transaction/COMMIT`,
+            original,
+          );
+          return tracked.then((value) => {
+            admission.assertWork(`${label} transaction continuation`);
+            return value;
+          });
+        };
+      if (typeof member !== "function") return member;
+      return (...args: unknown[]) => {
+        admission.assertWork(`${label}.${String(property)} dispatch`);
+        const result = Reflect.apply(member, client, args);
+        if (isPromiseLike(result))
+          return registry.track(
+            `${label}.${String(property)} original`,
+            Promise.resolve(result),
+          );
+        return result && typeof result === "object"
+          ? wrapNativeQuery(result, admission, registry, label)
+          : result;
+      };
+    },
+  });
+}
+
+function wrapNativeDrizzle<T extends object>(
+  target: T,
+  admission: NativeWorkAdmission,
+  registry: NativeTaskRegistry,
+  label: string,
+): T {
+  return new Proxy(target, {
+    get(database, property, receiver) {
+      const member = Reflect.get(database, property, receiver);
+      if (property === "transaction" && typeof member === "function")
+        return (
+          callback: (tx: AppTx) => Promise<unknown>,
+          ...args: unknown[]
+        ) => {
+          admission.assertWork(`${label} transaction dispatch`);
+          const original = Promise.resolve(
+            Reflect.apply(member, database, [
+              async (tx: AppTx) => {
+                const result = await callback(
+                  wrapNativeDrizzle(
+                    tx,
+                    admission,
+                    registry,
+                    `${label} transaction`,
+                  ),
+                );
+                admission.assertWork(`${label} transaction callback/COMMIT`);
+                return result;
+              },
+              ...args,
+            ]),
+          );
+          const tracked = registry.track(
+            `${label} original transaction`,
+            original,
+          );
+          return tracked.then((result) => {
+            admission.assertWork(`${label} transaction continuation`);
+            return result;
+          });
+        };
+      if (typeof member !== "function") return member;
+      return (...args: unknown[]) => {
+        admission.assertWork(`${label}.${String(property)} dispatch`);
+        const result = Reflect.apply(member, database, args);
+        if (isPromiseLike(result)) {
+          const tracked = registry.track(
+            `${label}.${String(property)} original`,
+            Promise.resolve(result),
+          );
+          return tracked.then((value) => {
+            admission.assertWork(
+              `${label}.${String(property)} continuation`,
+            );
+            return value;
+          });
+        }
+        return result && typeof result === "object"
+          ? wrapNativeQuery(result, admission, registry, label)
+          : result;
+      };
+    },
+  });
+}
+
+async function cancelOwnedNativeBackend(
+  client: ReturnType<typeof postgres>,
+  grant: NativeGrant,
+  backend: NativeBackendIdentity,
+  expectedApplicationName: string,
+): Promise<boolean> {
+  const targetRows = await client.unsafe<
+    {
+      database: string;
+      databaseOid: number;
+      owner: string;
+      currentRole: string;
+      sessionRole: string;
+      address: string;
+      port: number;
+      serverVersion: string;
+      postmasterStart: string;
+      applicationName: string;
+      pid: number;
+      backendStart: string;
+    }[]
+  >(`
+    select current_database() as database,
+      (select oid::int from pg_database where datname = current_database()) as "databaseOid",
+      (select pg_get_userbyid(datdba) from pg_database where datname = current_database()) as owner,
+      current_user as "currentRole", session_user as "sessionRole",
+      inet_server_addr()::text as address, inet_server_port() as port,
+      current_setting('server_version') as "serverVersion",
+      to_char(pg_postmaster_start_time() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "postmasterStart",
+      current_setting('application_name') as "applicationName",
+      pg_backend_pid() as pid,
+      to_char((select backend_start from pg_stat_activity where pid = pg_backend_pid()) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "backendStart"
+  `);
+  const cancelIdentity = targetRows[0];
+  if (
+    !cancelIdentity ||
+    cancelIdentity.database !== NATIVE_TARGET_NAME ||
+    cancelIdentity.databaseOid !== grant.target.databaseOid ||
+    cancelIdentity.owner !== grant.target.owner ||
+    cancelIdentity.currentRole !== grant.target.currentRole ||
+    cancelIdentity.sessionRole !== grant.target.sessionRole ||
+    cancelIdentity.address !== grant.target.address ||
+    cancelIdentity.port !== grant.target.port ||
+    cancelIdentity.serverVersion !== grant.target.serverVersion ||
+    cancelIdentity.postmasterStart !== grant.target.postmasterStart ||
+    cancelIdentity.applicationName !== expectedApplicationName ||
+    !Number.isSafeInteger(cancelIdentity.pid) ||
+    cancelIdentity.pid <= 0 ||
+    !Number.isFinite(Date.parse(cancelIdentity.backendStart))
+  )
+    throw new Error("Cleanup client failed exact target/backend reattestation; HOLD.");
+  const cancelled = await client.unsafe<{ cancelled: boolean }[]>(
+    `select pg_cancel_backend(pid) as cancelled
+       from pg_stat_activity
+      where pid = $1
+        and datid = $2
+        and application_name = $3
+        and backend_type = 'client backend'
+        and to_char(backend_start at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = $4`,
+    [backend.pid, grant.target.databaseOid, backend.applicationName, backend.start],
+  );
+  return cancelled[0]?.cancelled === true;
+}
+
+let nativeHoldWithoutRestoration = false;
+
 async function nativeSourceHashes() {
   const fixtureSource = await readFile(
     join(
@@ -380,6 +773,7 @@ async function seedLifecycleRows(db: AppDb, actor: Actor, workspaceId: string) {
 }
 
 afterEach(async () => {
+  if (nativeHoldWithoutRestoration) return;
   dbHarness.database = null;
   if (embedded) await embedded.close();
   embedded = null;
@@ -1228,15 +1622,35 @@ describe.skipIf(nativeOptIn !== "1")(
           "Native grant lacks the full 360-second work and 20-second cleanup window.",
         );
 
+      const admission = new NativeWorkAdmission(grant);
+      const taskRegistry = new NativeTaskRegistry();
+      const applicationName = `slowlane-advertising-a1-${grant.grantId}`;
       const postgresClient = postgres(grant.databaseUrl, {
-        max: 2,
+        max: 1,
         prepare: false,
         connect_timeout: 5,
-        idle_timeout: 5,
+        idle_timeout: 0,
         connection: {
-          application_name: `slowlane-advertising-a1-${grant.grantId}`,
+          application_name: applicationName,
           statement_timeout: 10_000,
           lock_timeout: 3_000,
+        },
+      });
+      const admittedPostgresClient = wrapNativePostgresClient(
+        postgresClient as unknown as object,
+        admission,
+        taskRegistry,
+        "Advertising A1 application client",
+      ) as unknown as typeof postgresClient;
+      const cancellationClient = postgres(grant.databaseUrl, {
+        max: 1,
+        prepare: false,
+        connect_timeout: 5,
+        idle_timeout: 0,
+        connection: {
+          application_name: `${applicationName}-cleanup`,
+          statement_timeout: 2_000,
+          lock_timeout: 1_000,
         },
       });
       const globalBindings = globalThis as typeof globalThis & {
@@ -1259,7 +1673,6 @@ describe.skipIf(nativeOptIn !== "1")(
         auditResult: unknown;
       } | null = null;
       let releaseAuditFault: (() => void) | null = null;
-      let pendingNativeOperation: Promise<unknown> | null = null;
       const priorActiveKeyIdWasSet = Object.hasOwn(
         process.env,
         "PUBLISHING_KEYRING_ACTIVE_ID",
@@ -1272,8 +1685,10 @@ describe.skipIf(nativeOptIn !== "1")(
         // getDb factory. Clerk auth remains the sole synthetic Identity edge.
         vi.doUnmock("@/lib/db");
         vi.resetModules();
-        const clerkUserId = `clerk_a1_${randomUUID()}`;
-        const clerkSessionId = `session_a1_${randomUUID()}`;
+        let clerkUserId = `clerk_a1_${randomUUID()}`;
+        let clerkSessionId = `session_a1_${randomUUID()}`;
+        const primaryClerkUserId = clerkUserId;
+        const primaryClerkSessionId = clerkSessionId;
         vi.doMock("@clerk/nextjs/server", () => ({
           auth: async () => ({
             userId: clerkUserId,
@@ -1296,10 +1711,16 @@ describe.skipIf(nativeOptIn !== "1")(
           ...nativeAdvertisingSchema,
         };
         const nativeAdvertising = nativeAdvertisingSchema;
-        const realDatabase = drizzlePostgres(postgresClient, {
+        const realDatabase = drizzlePostgres(admittedPostgresClient, {
           schema: nativeSchema,
         });
-        const db = new Proxy(realDatabase, {
+        const admittedDatabase = wrapNativeDrizzle(
+          realDatabase,
+          admission,
+          taskRegistry,
+          "Advertising A1 AppDb",
+        );
+        const db = new Proxy(admittedDatabase, {
           get(target, property, receiver) {
             const value = Reflect.get(target, property, receiver);
             if (property !== "transaction" || typeof value !== "function")
@@ -1452,8 +1873,12 @@ describe.skipIf(nativeOptIn !== "1")(
         actualDbModule = await import("@/lib/db");
         expect(actualDbModule.getDb()).toBe(db);
 
-        const rows = await postgresClient.unsafe<
-          {
+        const rows = await callNativeApi(
+          admission,
+          taskRegistry,
+          "exact target identity query",
+          () =>
+            admittedPostgresClient.unsafe<{
             database: string;
             databaseOid: number;
             currentRole: string;
@@ -1466,8 +1891,7 @@ describe.skipIf(nativeOptIn !== "1")(
             postmasterStart: string;
             backendPid: number;
             backendStart: string;
-          }[]
-        >(`
+            }[]>(`
             select current_database() as database,
               (select oid::int from pg_database where datname = current_database()) as "databaseOid",
               (select pg_get_userbyid(datdba) from pg_database where datname = current_database()) as owner,
@@ -1478,7 +1902,8 @@ describe.skipIf(nativeOptIn !== "1")(
               to_char(pg_postmaster_start_time() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "postmasterStart",
               pg_backend_pid() as "backendPid",
               to_char((select backend_start from pg_stat_activity where pid = pg_backend_pid()) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "backendStart"
-          `);
+            `),
+        );
         const target = rows[0];
         if (!target)
           throw new Error("Native target identity query returned no row.");
@@ -1497,30 +1922,48 @@ describe.skipIf(nativeOptIn !== "1")(
         expect(target.backendPid).toBeGreaterThan(0);
         expect(Number.isFinite(Date.parse(target.backendStart))).toBe(true);
         expect(target.backendStart).not.toBe("");
+        taskRegistry.backend = {
+          pid: target.backendPid,
+          start: target.backendStart,
+          applicationName,
+        };
 
         const nativeIdentity = await import(
           "@/modules/identity/application/core"
         );
         const nativeAuth = await import("@/lib/auth/actor");
-        const [user] = await db
-          .insert(nativeCoreSchema.users)
-          .values({
-            clerkUserId,
-            displayName: "A1 native fixture owner",
-          })
-          .returning({ id: nativeCoreSchema.users.id });
+        const [user] = await callNativeApi(
+          admission,
+          taskRegistry,
+          "native user seed API",
+          () =>
+            db
+              .insert(nativeCoreSchema.users)
+              .values({
+                clerkUserId,
+                displayName: "A1 native fixture owner",
+              })
+              .returning({ id: nativeCoreSchema.users.id }),
+        );
         if (!user)
           throw new Error("Native identity user seed returned no row.");
-        const actor = await nativeAuth.requireActor();
+        const actor = await callNativeApi(
+          admission,
+          taskRegistry,
+          "actual requireActor API",
+          () => nativeAuth.requireActor(),
+        );
         expect(actor.userId).toBe(user.id);
         expect(actor.sessionId).toBe(clerkSessionId);
-        const workspace = await nativeIdentity.createWorkspaceWithDb(
-          db,
-          actor,
-          {
-            name: "Advertising A1 native lifecycle",
-            operationId: randomUUID(),
-          },
+        const workspace = await callNativeApi(
+          admission,
+          taskRegistry,
+          "actual Identity workspace API",
+          () =>
+            nativeIdentity.createWorkspaceWithDb(db, actor, {
+              name: "Advertising A1 native lifecycle",
+              operationId: randomUUID(),
+            }),
         );
 
         process.env.PUBLISHING_KEYRING_ACTIVE_ID = "a1-native-ephemeral";
@@ -1557,42 +2000,43 @@ describe.skipIf(nativeOptIn !== "1")(
           sessionBindingSecret: cursorSecret,
         };
         const providerCalls: string[] = [];
-        const transport = async (
+        const transport = (
           url: URL,
           init: RequestInit,
-        ): Promise<Response> => {
-          if (init.signal?.aborted)
-            throw new Error("Synthetic provider request aborted.");
-          const path = url.pathname;
-          providerCalls.push(path);
-          if (path.endsWith("/oauth/access_token"))
-            return Response.json({
-              access_token: "a1-synthetic-access-token",
-              expires_in: 3600,
-            });
-          if (path.endsWith("/me/permissions"))
-            return Response.json({
-              data: [
-                { permission: "ads_read", status: "granted" },
-                { permission: "ads_management", status: "granted" },
-              ],
-            });
-          if (path.endsWith("/me/adaccounts"))
-            return Response.json({
-              data: [
-                {
-                  id: "act_12345",
-                  name: "A1 synthetic account",
-                  currency: "USD",
-                  timezone_name: "UTC",
-                  account_status: 1,
-                },
-              ],
-            });
-          if (path.endsWith("/me"))
-            return Response.json({ id: "a1-synthetic-provider-user" });
-          throw new Error("Unexpected synthetic provider endpoint.");
-        };
+        ): Promise<Response> =>
+          callNativeApi(admission, taskRegistry, "synthetic provider transport", () => {
+            if (init.signal?.aborted)
+              throw new Error("Synthetic provider request aborted.");
+            const path = url.pathname;
+            providerCalls.push(path);
+            if (path.endsWith("/oauth/access_token"))
+              return Response.json({
+                access_token: "a1-synthetic-access-token",
+                expires_in: 3600,
+              });
+            if (path.endsWith("/me/permissions"))
+              return Response.json({
+                data: [
+                  { permission: "ads_read", status: "granted" },
+                  { permission: "ads_management", status: "granted" },
+                ],
+              });
+            if (path.endsWith("/me/adaccounts"))
+              return Response.json({
+                data: [
+                  {
+                    id: "act_12345",
+                    name: "A1 synthetic account",
+                    currency: "USD",
+                    timezone_name: "UTC",
+                    account_status: 1,
+                  },
+                ],
+              });
+            if (path.endsWith("/me"))
+              return Response.json({ id: "a1-synthetic-provider-user" });
+            throw new Error("Unexpected synthetic provider endpoint.");
+          });
         const service = nativeOAuth.createMetaOAuthService({
           config,
           store,
@@ -1604,31 +2048,51 @@ describe.skipIf(nativeOptIn !== "1")(
           clerkUserId: actor.clerkUserId,
           sessionId: actor.sessionId,
         };
-        const started = await service.start(trusted);
+        const started = await callNativeApi(
+          admission,
+          taskRegistry,
+          "OAuth start API",
+          () => service.start(trusted),
+        );
         const rawState = new URL(started.redirectUrl).searchParams.get("state");
         expect(rawState).toBeTruthy();
-        const callback = await service.callback({
-          context: trusted,
-          requestUrl: `${config.redirectUri}?state=${encodeURIComponent(rawState as string)}&code=a1-synthetic-code`,
-          state: rawState as string,
-          code: "a1-synthetic-code",
-        });
+        const callback = await callNativeApi(
+          admission,
+          taskRegistry,
+          "OAuth callback API",
+          () =>
+            service.callback({
+              context: trusted,
+              requestUrl: `${config.redirectUri}?state=${encodeURIComponent(rawState as string)}&code=a1-synthetic-code`,
+              state: rawState as string,
+              code: "a1-synthetic-code",
+            }),
+        );
         expect(callback.status).toBe("connected");
         if (callback.status !== "connected")
           throw new Error("Synthetic native callback did not connect.");
-        const pending = await store.pending({
-          actor,
-          workspaceId: workspace.id,
-          limit: 10,
-          cursor: null,
-        });
+        const pending = await callNativeApi(
+          admission,
+          taskRegistry,
+          "pending selections API",
+          () =>
+            store.pending({
+              actor,
+              workspaceId: workspace.id,
+              limit: 10,
+              cursor: null,
+            }),
+        );
         expect(pending.items).toHaveLength(1);
         const pendingSelection = pending.items[0];
         if (!pendingSelection)
           throw new Error("Native callback produced no pending account.");
-        const selection = await service.selectAccount(
-          trusted,
-          pendingSelection.selectionId,
+        const selection = await callNativeApi(
+          admission,
+          taskRegistry,
+          "account selection API",
+          () =>
+            service.selectAccount(trusted, pendingSelection.selectionId),
         );
         expect(selection).toMatchObject({
           name: "A1 synthetic account",
@@ -1642,7 +2106,124 @@ describe.skipIf(nativeOptIn !== "1")(
           "/v26.0/me/adaccounts",
         ]);
 
+        // A second actual Identity workspace supplies an unrelated, nonempty
+        // control family for the exact audit-fault rollback comparison.
+        const unrelatedClerkUserId = `clerk_a1_${randomUUID()}`;
+        const unrelatedClerkSessionId = `session_a1_${randomUUID()}`;
+        const [unrelatedUser] = await callNativeApi(
+          admission,
+          taskRegistry,
+          "unrelated native user seed API",
+          () =>
+            db
+              .insert(nativeCoreSchema.users)
+              .values({
+                clerkUserId: unrelatedClerkUserId,
+                displayName: "A1 native unrelated control",
+              })
+              .returning({ id: nativeCoreSchema.users.id }),
+        );
+        if (!unrelatedUser)
+          throw new Error("Native unrelated identity user seed returned no row.");
+        clerkUserId = unrelatedClerkUserId;
+        clerkSessionId = unrelatedClerkSessionId;
+        const unrelatedActor = await callNativeApi(
+          admission,
+          taskRegistry,
+          "actual unrelated requireActor API",
+          () => nativeAuth.requireActor(),
+        );
+        const unrelatedWorkspace = await callNativeApi(
+          admission,
+          taskRegistry,
+          "actual unrelated Identity workspace API",
+          () =>
+            nativeIdentity.createWorkspaceWithDb(db, unrelatedActor, {
+              name: "Advertising A1 native unrelated control",
+              operationId: randomUUID(),
+            }),
+        );
+        clerkUserId = primaryClerkUserId;
+        clerkSessionId = primaryClerkSessionId;
+
         const snapshot = async () => {
+          const workspaceIds = [workspace.id, unrelatedWorkspace.id];
+          const userIds = [user.id, unrelatedUser.id];
+          const [
+            users,
+            workspaces,
+            memberships,
+            preferences,
+            workspacePreferences,
+            operations,
+            identityAudits,
+            allConnections,
+            allAccounts,
+            allFlows,
+            allSelections,
+            vaultRows,
+          ] = await Promise.all([
+            db.select().from(nativeCoreSchema.users).where(inArray(nativeCoreSchema.users.id, userIds)),
+            db.select().from(nativeCoreSchema.identityWorkspaces).where(inArray(nativeCoreSchema.identityWorkspaces.id, workspaceIds)),
+            db.select().from(nativeCoreSchema.identityMemberships).where(inArray(nativeCoreSchema.identityMemberships.workspaceId, workspaceIds)),
+            db.select().from(nativeCoreSchema.identityPreferences).where(inArray(nativeCoreSchema.identityPreferences.userId, userIds)),
+            db.select().from(nativeCoreSchema.identityWorkspacePreferences).where(inArray(nativeCoreSchema.identityWorkspacePreferences.workspaceId, workspaceIds)),
+            db.select().from(nativeCoreSchema.identityOperations).where(inArray(nativeCoreSchema.identityOperations.actorUserId, userIds)),
+            db.select().from(nativeCoreSchema.identityAuditEvents).where(inArray(nativeCoreSchema.identityAuditEvents.workspaceId, workspaceIds)),
+            db.select().from(nativeAdvertising.advertisingConnections).where(inArray(nativeAdvertising.advertisingConnections.workspaceId, workspaceIds)),
+            db.select().from(nativeAdvertising.advertisingAccounts).where(inArray(nativeAdvertising.advertisingAccounts.workspaceId, workspaceIds)),
+            db.select().from(nativeAdvertising.advertisingOauthStates).where(inArray(nativeAdvertising.advertisingOauthStates.workspaceId, workspaceIds)),
+            db.select().from(nativeAdvertising.advertisingAccountSelections).where(inArray(nativeAdvertising.advertisingAccountSelections.workspaceId, workspaceIds)),
+            db.select().from(nativePublishingSchema.publishingCredentialVault).where(inArray(nativePublishingSchema.publishingCredentialVault.workspaceId, workspaceIds)),
+          ]);
+          const stable = (value: unknown): unknown => {
+            if (value instanceof Date) return value.toISOString();
+            if (value instanceof Uint8Array)
+              return { bytes: Buffer.from(value).toString("base64") };
+            if (typeof value === "bigint") return { bigint: value.toString() };
+            if (Array.isArray(value)) return value.map(stable);
+            if (isRecord(value))
+              return Object.fromEntries(
+                Object.keys(value)
+                  .sort()
+                  .map((key) => [key, stable(value[key])]),
+              );
+            return value;
+          };
+          const stableRows = (rows: readonly unknown[]) =>
+            rows
+              .map(stable)
+              .sort((left, right) =>
+                (JSON.stringify(left) ?? "").localeCompare(
+                  JSON.stringify(right) ?? "",
+                ),
+              );
+          const fullRows = {
+            users: stableRows(users),
+            workspaces: stableRows(workspaces),
+            memberships: stableRows(memberships),
+            preferences: stableRows(preferences),
+            workspacePreferences: stableRows(workspacePreferences),
+            operations: stableRows(operations),
+            identityAudits: stableRows(identityAudits),
+            advertisingConnections: stableRows(allConnections),
+            advertisingAccounts: stableRows(allAccounts),
+            advertisingOauthStates: stableRows(allFlows),
+            advertisingAccountSelections: stableRows(allSelections),
+            publishingCredentialVault: stableRows(vaultRows),
+          };
+          const canonicalRows = JSON.stringify(fullRows);
+          const privateFullRowHash = sha256Hex(canonicalRows);
+          if (
+            !workspaces.some((row) => row.id === unrelatedWorkspace.id) ||
+            !memberships.some((row) => row.workspaceId === unrelatedWorkspace.id) ||
+            !operations.some(
+              (row) => row.actorUserId === unrelatedUser.id,
+            )
+          )
+            throw new Error(
+              "Unrelated Identity rollback control is not populated; HOLD.",
+            );
           const [connection] = await db
             .select({
               state: nativeAdvertising.advertisingConnections.state,
@@ -1656,6 +2237,7 @@ describe.skipIf(nativeOptIn !== "1")(
                 callback.connectionId,
               ),
             );
+
           const vault = await db
             .select({
               revoked: sql`(${nativePublishingSchema.publishingCredentialVault.revokedAt} is not null)`,
@@ -1713,6 +2295,7 @@ describe.skipIf(nativeOptIn !== "1")(
               ),
             );
           return {
+            privateFullRowHash,
             connection,
             vault,
             accounts,
@@ -1749,18 +2332,22 @@ describe.skipIf(nativeOptIn !== "1")(
           auditValues: null,
           auditResult: null,
         };
-        const failedDisconnectSettled = store
-          .disconnect({
-            actor,
-            workspaceId: workspace.id,
-            connectionId: callback.connectionId,
-            expectedRevision: 1,
-          })
+        const failedDisconnectSettled = callNativeApi(
+          admission,
+          taskRegistry,
+          "audit-fault disconnect API",
+          () =>
+            store.disconnect({
+              actor,
+              workspaceId: workspace.id,
+              connectionId: callback.connectionId,
+              expectedRevision: 1,
+            }),
+        )
           .then(
             (value) => ({ status: "fulfilled" as const, value }),
             (error: unknown) => ({ status: "rejected" as const, error }),
           );
-        pendingNativeOperation = failedDisconnectSettled;
         const faultWait = await Promise.race([
           faultReached.then(() => "entered" as const),
           new Promise<"timeout">((resolve) =>
@@ -1770,8 +2357,6 @@ describe.skipIf(nativeOptIn !== "1")(
         if (faultWait !== "entered") {
           releaseFault();
           auditFault = null;
-          await failedDisconnectSettled;
-          pendingNativeOperation = null;
           throw new Error(
             "Timed out waiting for exact native Identity audit insert.",
           );
@@ -1780,7 +2365,6 @@ describe.skipIf(nativeOptIn !== "1")(
         const auditResultAtBarrier = auditFault.auditResult;
         releaseFault();
         const disconnectOutcome = await failedDisconnectSettled;
-        pendingNativeOperation = null;
         auditFault = null;
         if (disconnectOutcome.status !== "rejected")
           throw new Error(
@@ -1798,22 +2382,34 @@ describe.skipIf(nativeOptIn !== "1")(
         expect(auditResultAtBarrier).toEqual([
           expect.objectContaining({ id: expect.any(String) }),
         ]);
-        expect(await snapshot()).toEqual(beforeFault);
+        const afterFault = await snapshot();
+        expect(afterFault.privateFullRowHash).toBe(
+          beforeFault.privateFullRowHash,
+        );
+        expect(afterFault.connection).toEqual(beforeFault.connection);
+        expect(afterFault.vault).toEqual(beforeFault.vault);
+        expect(afterFault.accounts).toEqual(beforeFault.accounts);
+        expect(afterFault.selections).toEqual(beforeFault.selections);
+        expect(afterFault.flows).toEqual(beforeFault.flows);
+        expect(afterFault.auditCount).toBe(beforeFault.auditCount);
 
-        const positiveDisconnectSettled = store
-          .disconnect({
-            actor,
-            workspaceId: workspace.id,
-            connectionId: callback.connectionId,
-            expectedRevision: 1,
-          })
+        const positiveDisconnectSettled = callNativeApi(
+          admission,
+          taskRegistry,
+          "positive disconnect API",
+          () =>
+            store.disconnect({
+              actor,
+              workspaceId: workspace.id,
+              connectionId: callback.connectionId,
+              expectedRevision: 1,
+            }),
+        )
           .then(
             (value) => ({ status: "fulfilled" as const, value }),
             (error: unknown) => ({ status: "rejected" as const, error }),
           );
-        pendingNativeOperation = positiveDisconnectSettled;
         const positiveDisconnectOutcome = await positiveDisconnectSettled;
-        pendingNativeOperation = null;
         if (positiveDisconnectOutcome.status !== "fulfilled")
           throw new Error("Native positive disconnect failed.");
         const afterDisconnect = await snapshot();
@@ -1855,44 +2451,129 @@ describe.skipIf(nativeOptIn !== "1")(
       } finally {
         if (releaseAuditFault) releaseAuditFault();
         auditFault = null;
-        if (pendingNativeOperation) {
-          let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
-          const settled = await Promise.race([
-            pendingNativeOperation.then(() => true),
-            new Promise<boolean>((resolve) => {
-              cleanupTimer = setTimeout(() => resolve(false), 15_000);
-            }),
-          ]);
-          if (cleanupTimer) clearTimeout(cleanupTimer);
-          if (!settled)
-            failure ??= new Error(
-              "Native operation settlement exceeded the cleanup allowance; retain target as HOLD.",
-            );
-          else pendingNativeOperation = null;
-        }
-        if (keyringEnvTouched) {
-          if (priorActiveKeyIdWasSet)
-            process.env.PUBLISHING_KEYRING_ACTIVE_ID = priorActiveKeyId;
-          else delete process.env.PUBLISHING_KEYRING_ACTIVE_ID;
-        }
+        const cleanupDeadline = admission.beginCleanup();
+        const awaitCleanupTask = async <T>(
+          label: string,
+          task: Promise<T>,
+        ): Promise<T> => {
+          const remaining = cleanupDeadline - performance.now();
+          if (remaining <= 0)
+            throw new Error(`Cleanup allowance expired before ${label}; HOLD.`);
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            return await Promise.race([
+              task,
+              new Promise<T>((_, reject) => {
+                timer = setTimeout(
+                  () => reject(new Error(`Cleanup deadline reached during ${label}; HOLD.`)),
+                  remaining,
+                );
+              }),
+            ]);
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        };
+        let cleanupHeld = false;
         try {
-          if (actualDbModule) await actualDbModule.closeDb();
-          else await postgresClient.end({ timeout: 5 });
-        } catch (closeError) {
-          failure ??= closeError;
-        }
-        if (priorClient)
-          Object.defineProperty(
-            globalBindings,
-            "__slowlanePostgres",
-            priorClient,
+          if (taskRegistry.pending().length) {
+            const backend = taskRegistry.pending().find((task) => task.backend)
+              ?.backend;
+            if (!backend)
+              throw new Error(
+                "Pending native work has no reattested owned backend identity; HOLD.",
+              );
+            admission.assertCleanup("independent backend cancellation");
+            const originalCancel = cancelOwnedNativeBackend(
+              cancellationClient,
+              grant,
+              backend,
+              `${applicationName}-cleanup`,
+            );
+            const cancelTask = taskRegistry.track(
+              "independent exact-target cancel/reattest original",
+              originalCancel,
+              null,
+            );
+            const cancelled = await awaitCleanupTask(
+              "independent exact-target cancellation",
+              cancelTask,
+            );
+            if (!cancelled) {
+              const settledWithoutCancel = await taskRegistry.settleUntil(
+                cleanupDeadline,
+              );
+              if (!settledWithoutCancel)
+                throw new Error(
+                  "Owned backend was not cancellable and original work remains pending; HOLD.",
+                );
+            }
+          }
+          const originalsSettled = await taskRegistry.settleUntil(
+            cleanupDeadline,
           );
-        else delete globalBindings.__slowlanePostgres;
-        if (priorDatabase)
-          Object.defineProperty(globalBindings, "__slowlaneDb", priorDatabase);
-        else delete globalBindings.__slowlaneDb;
-        vi.doUnmock("@clerk/nextjs/server");
-        vi.resetModules();
+          if (!originalsSettled)
+            throw new Error(
+              "Original API/query/transaction work did not settle within cleanup; HOLD.",
+            );
+
+          admission.assertCleanup("client close dispatch");
+          const appClose = actualDbModule
+            ? actualDbModule.closeDb()
+            : postgresClient.end({ timeout: 5 });
+          const cancelClose = cancellationClient.end({ timeout: 5 });
+          const appCloseTracked = taskRegistry.track(
+            "original application client close",
+            appClose,
+            null,
+          );
+          const cancelCloseTracked = taskRegistry.track(
+            "original cancellation client close",
+            cancelClose,
+            null,
+          );
+          await awaitCleanupTask(
+            "concurrent client close acknowledgements",
+            Promise.all([appCloseTracked, cancelCloseTracked]),
+          );
+          const closeTasksSettled = await taskRegistry.settleUntil(
+            cleanupDeadline,
+          );
+          if (!closeTasksSettled)
+            throw new Error(
+              "Client close task did not settle within cleanup; HOLD.",
+            );
+        } catch (cleanupError) {
+          cleanupHeld = true;
+          nativeHoldWithoutRestoration = true;
+          failure ??= cleanupError;
+        }
+        if (cleanupHeld) {
+          failure ??= new Error(
+            "Native fixture cleanup is unresolved; target and process state remain on HOLD.",
+          );
+        } else {
+          if (keyringEnvTouched) {
+            if (priorActiveKeyIdWasSet)
+              process.env.PUBLISHING_KEYRING_ACTIVE_ID = priorActiveKeyId;
+            else delete process.env.PUBLISHING_KEYRING_ACTIVE_ID;
+          }
+          if (priorClient)
+            Object.defineProperty(
+              globalBindings,
+              "__slowlanePostgres",
+              priorClient,
+            );
+          else delete globalBindings.__slowlanePostgres;
+          if (priorDatabase)
+            Object.defineProperty(globalBindings, "__slowlaneDb", priorDatabase);
+          else delete globalBindings.__slowlaneDb;
+          vi.doUnmock("@clerk/nextjs/server");
+          // Restore the exact portable factory removed above. restoreAllMocks()
+          // does not reinstate a vi.doUnmock'd module factory.
+          vi.doMock("@/lib/db", () => ({ getDb: () => dbHarness.database }));
+          vi.resetModules();
+        }
       }
       if (failure !== undefined) throw failure;
     }, 390_000);
