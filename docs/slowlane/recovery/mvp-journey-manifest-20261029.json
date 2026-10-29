@@ -1,8 +1,8 @@
 {
   "schema": "slowlane-mvp-journey-manifest/v1",
-  "recordedAtUTC": "2026-10-29T17:12:59.075623+00:00",
+  "recordedAtUTC": "2026-10-29T19:18:44.004292+00:00",
   "baseline": "7016c7f77472c9b830c508999ad3f687921386ea",
-  "currentReviewedSource": "5b79e89e734ea63cd5793dcf1d74b891a913b863",
+  "currentReviewedSource": "be487357558eff69ca06b36bc7151e72f5016b0e",
   "objective": "Every included MVP journey works end to end; a published checkpoint does not complete the goal.",
   "expiredDeadlinesApply": false,
   "scopeAuthority": {
@@ -79,9 +79,9 @@
     "pilotB1Implementation": {
       "status": "SOURCE_BLOCKED",
       "acceptance": "OPEN",
-      "qualification": "Independent review found cursor, manifest hashing, SQL guard, immutable result and parity blockers. Corrections remain on isolated author branch; no SQL/native/default activation authority.",
-      "source": "1dfb89af63c6ff678af4ad999666d8a9aee7471f",
-      "latestUnreviewedCorrection": "0b639242181829a440ce7ba927e08dd8d26ce4a2"
+      "qualification": "Latest independent review retains the initializer verified-projection bypass and nonisolated negative tests. Real grant/Identity-scope and full-DDL PGlite checks are bounded embedded evidence. No integration, actual-owner factory, native proof or activation.",
+      "source": "17e43a103bdf355b4ec51122be6bbab658311ecf",
+      "latestUnreviewedCorrection": "IN_PROGRESS_NOT_PINNED"
     },
     "supportImplementation": {
       "source": "7833055d81d187fa6262f43436a190cdfb1b54ea",
@@ -96,21 +96,26 @@
       "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-support-source-checkpoint-20261029.json"
     },
     "pilotTestSupport": {
-      "source": "2b210ad125f079e40b13c84d5885cce419e29638",
+      "source": "f5a48188da838b8128c8eb382838e816bce15a96",
       "status": "SOURCE_HOLD",
-      "qualification": "Source HOLD: terminal/index recursion, loader closure and actual worker provenance still require a reviewed contract correction; deterministic corrections are separate WIP. No target/native authority.",
-      "latestReviewedSource": "76f970975fcef9f08d4b0c6aeb2a726081e8f2d1"
+      "qualification": "Bounded input/output contract replaces exhaustive tracing. Composed review retained observer/savepoint/lease-owner producer-consumer gaps; latest focused corrections await recomposition/review. Native fixture profiles/rosters are explicitly null and denied before SQL. No target or grant issued.",
+      "latestReviewedSource": "2ecf0f213e8841b1aeec85ce5c0484c32ff83e55",
+      "latestCandidate": "f2a086d38e6c61122cd0027ab37a37226af8cdaf"
     },
     "pilotCollectors": {
-      "countSource": "6673487",
-      "storageConnectionsSource": "d561149",
-      "sourceReview": "PENDING_CORRECTED_SOURCE_REVIEW",
-      "qualification": "Corrected drafts delegate backing/cursors/seals to B1; actual receipt locator and shared-fence/native proofs remain separately gated. No default registry activation."
+      "countSource": "f831db854697ee425620e6cff4ff6e485f5e4527",
+      "storageConnectionsSource": "6dc89b8085093b6e575928029f18f06959275ab0",
+      "sourceReview": "COUNTS_PASS_STORAGE_COMPOSED_REVIEW_OPEN",
+      "qualification": "Count tests use real enrollment/permit/scanner with synthetic AppTx responses and stop before persistence. Production storage/connection collectors are checked against canonical migrations and whole pilot DDL; core initialization/projection/alias gates remain separately reviewed. Shared-writer fence/native proof and default registration remain OPEN.",
+      "countSourceReview": "PASS",
+      "countPortablePassed": 18,
+      "countTargetedTypes": "PASS",
+      "integrated": false
     },
     "nativeGuard": {
-      "source": "96f1a950e24ef11e7460c51c805b4128373e3e6d",
-      "sourceReview": "PENDING_CORRECTED_SOURCE_REVIEW",
-      "qualification": "Dispatch, case lifetime, cancellation, terminal capture/disposition and actual driver lifecycle corrections pending. No native authority."
+      "source": "35428e3969614616982c69d2fca65e1db72faab3",
+      "sourceReview": "PENDING_FOCUSED_COMPOSED_REVIEW",
+      "qualification": "Original callback tracking, finite disposition and incomplete capture protections are present. Structured savepoint release evidence and B0 consumer ownership corrections await final composition. Native authority remains denied by unbound fixture profiles."
     },
     "advertisingCredentialFacade": {
       "source": "08763b3f5ae8e819c257f0e457f1e8a5bf3e9b1e",
@@ -139,8 +144,16 @@
     "advertisingMetaUI": {
       "plan": "23fbbc844baf4d63e1f533abe88055144016a4c9",
       "planReview": "PASS",
-      "implementation": "IN_PROGRESS_ON_FROZEN_A1_API",
-      "realAcceptance": "OPEN"
+      "implementation": "SOURCE_PORTABLE_TYPE_BUILD_PASS",
+      "realAcceptance": "OPEN",
+      "source": "70dc78926a27b30e6e29dce32dea0b14dc0ecfab",
+      "integratedSource": "be487357558eff69ca06b36bc7151e72f5016b0e",
+      "sourceReview": "PASS",
+      "portablePassed": 17,
+      "combinedMountPassed": 52,
+      "nativeTODO": 7,
+      "typeBuild": "PASS",
+      "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-advertising-meta-ui-checkpoint-20261029.json"
     }
   },
   "regressionEvidence": {
@@ -216,6 +229,16 @@
       "todo": 4,
       "isolatedUnchangedFailureCase": "PASS; does not upgrade original partition",
       "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-partitioned-regression-20261029.json"
+    },
+    "advertisingServerUi": {
+      "source": "be487357558eff69ca06b36bc7151e72f5016b0e",
+      "focusedPassed": 52,
+      "files": 9,
+      "nativeTODO": 7,
+      "typegen": "PASS",
+      "typecheck": "PASS",
+      "build": "PASS_AFTER_RECORDED_LINK_RESTORE",
+      "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-advertising-meta-ui-checkpoint-20261029.json"
     }
   },
   "externalBlockers": [
