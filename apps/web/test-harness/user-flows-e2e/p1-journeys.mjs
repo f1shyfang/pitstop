@@ -721,7 +721,7 @@ async function intelligenceCompetitor(browser, workspaceId, report) {
       { timeout: CALL_TIMEOUT_MS });
       await addCompetitorDialog.getByRole("button", { name: "Add competitor", exact: true }).click();
       const competitorResponse = await responseFrom(competitorSaveResponsePromise);
-      assert.equal(competitorResponse.status(), 200, `Competitor create returned ${competitorResponse.status()}`);
+      assert.equal(competitorResponse.status(), 201, `Competitor create returned ${competitorResponse.status()}`);
       assert.deepEqual(await competitorResponse.request().postDataJSON(), { name, website, metaPageId: null });
       const competitorEnvelope = await competitorResponse.json();
       const competitorResponseId = asId(competitorEnvelope?.data?.id, "created competitor");
