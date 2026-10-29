@@ -246,8 +246,8 @@ CREATE TABLE billing_pilot_opening_meter_snapshots (
     REFERENCES billing_pilot_opening_headers(id, workspace_id, grant_id, sequence) ON DELETE RESTRICT,
   CONSTRAINT billing_pilot_opening_meter_snapshots_meter_check CHECK (meter IN ('intelligence.competitors','planning.campaigns','advertising.campaigns','publishing.connections','storage.bytes')),
   CONSTRAINT billing_pilot_opening_meter_snapshots_state_check CHECK (
-    (totals_state='verified' AND used BETWEEN 0 AND 9000000000000000 AND held BETWEEN 0 AND 9000000000000000 AND used+held<=9000000000000000 AND known_used_lower_bound=used AND known_held_lower_bound=held AND reason IS NULL) OR
-    (totals_state='unavailable' AND used IS NULL AND held IS NULL AND known_used_lower_bound BETWEEN 0 AND 9000000000000000 AND known_held_lower_bound BETWEEN 0 AND 9000000000000000 AND reason IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline'))
+    (totals_state='verified' AND used IS NOT NULL AND held IS NOT NULL AND used BETWEEN 0 AND 9000000000000000 AND held BETWEEN 0 AND 9000000000000000 AND used+held<=9000000000000000 AND known_used_lower_bound=used AND known_held_lower_bound=held AND reason IS NULL) OR
+    (totals_state='unavailable' AND used IS NULL AND held IS NULL AND known_used_lower_bound BETWEEN 0 AND 9000000000000000 AND known_held_lower_bound BETWEEN 0 AND 9000000000000000 AND reason IS NOT NULL AND reason IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline'))
   ),
   CONSTRAINT billing_pilot_opening_meter_snapshots_count_check CHECK (entry_count BETWEEN 0 AND 10000),
   CONSTRAINT billing_pilot_opening_meter_snapshots_hash_check CHECK (entry_hash ~ '^[0-9a-f]{64}$' AND source_summary_hash ~ '^[0-9a-f]{64}$')
@@ -293,8 +293,8 @@ CREATE TABLE billing_pilot_opening_entries (
   ),
   CONSTRAINT billing_pilot_opening_entries_quantity_check CHECK (
     known_lower_bound BETWEEN 0 AND 9000000000000000 AND
-    ((classification IN ('used','held') AND resource_kind IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=quantity) OR
-     (classification='released' AND resource_kind IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=0) OR
+    ((classification IN ('used','held') AND resource_kind IS NOT NULL AND quantity IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=quantity) OR
+     (classification='released' AND resource_kind IS NOT NULL AND quantity IS NOT NULL AND quantity BETWEEN 1 AND 9000000000000000 AND known_lower_bound=0) OR
      (classification='unresolved' AND quantity IS NULL))
   ),
   CONSTRAINT billing_pilot_opening_entries_classification_check CHECK (classification IN ('used','held','released','unresolved'))
@@ -303,6 +303,7 @@ CREATE TABLE billing_pilot_opening_entries (
 ALTER TABLE billing_pilot_usage ADD CONSTRAINT billing_pilot_usage_opening_snapshot_fk
   FOREIGN KEY (opening_header_id, workspace_id, grant_id, meter, opening_meter_sequence)
   REFERENCES billing_pilot_opening_meter_snapshots(header_id, workspace_id, grant_id, meter, header_sequence)
+  ON DELETE RESTRICT
   DEFERRABLE INITIALLY DEFERRED;
 
 CREATE TABLE billing_pilot_resource_allocations (
@@ -406,6 +407,11 @@ CREATE TABLE billing_pilot_capacity_effects (
     (meter='planning.campaigns' AND producer='planning' AND domain_operation IN ('planning.campaign.create','planning.campaign.archive','planning.campaign.restore')) OR
     (meter='advertising.campaigns' AND producer='advertising' AND domain_operation IN ('advertising.campaign.create','advertising.campaign.archive','advertising.campaign.restore'))
   ),
+  CONSTRAINT billing_pilot_capacity_effects_domain_effect_check CHECK (
+    (effect='create' AND domain_operation IN ('intelligence.competitor.create','planning.campaign.create','advertising.campaign.create')) OR
+    (effect='archive' AND domain_operation IN ('intelligence.competitor.archive','planning.campaign.archive','advertising.campaign.archive')) OR
+    (effect='restore' AND domain_operation IN ('intelligence.competitor.restore','planning.campaign.restore','advertising.campaign.restore'))
+  ),
   CONSTRAINT billing_pilot_capacity_effects_value_check CHECK (generation BETWEEN 1 AND 9000000000000000 AND current_resource_version BETWEEN 1 AND 9000000000000000 AND (previous_resource_version IS NULL OR previous_resource_version BETWEEN 1 AND 9000000000000000) AND units=1),
   CONSTRAINT billing_pilot_capacity_effects_hash_check CHECK (intent_hash ~ '^[0-9a-f]{64}$' AND result_hash ~ '^[0-9a-f]{64}$' AND request_digest ~ '^[0-9a-f]{64,128}$')
 );
@@ -413,11 +419,13 @@ CREATE TABLE billing_pilot_capacity_effects (
 ALTER TABLE billing_pilot_allocation_generations ADD CONSTRAINT billing_pilot_allocation_generations_current_effect_fk
   FOREIGN KEY (current_effect_id, allocation_id, generation, workspace_id, grant_id, meter)
   REFERENCES billing_pilot_capacity_effects(id, allocation_id, generation, workspace_id, grant_id, meter)
+  ON DELETE RESTRICT
   DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE billing_pilot_resource_allocations ADD CONSTRAINT billing_pilot_resource_allocations_current_generation_fk
   FOREIGN KEY (id, current_generation, workspace_id, grant_id, meter)
   REFERENCES billing_pilot_allocation_generations(allocation_id, generation, workspace_id, grant_id, meter)
+  ON DELETE RESTRICT
   DEFERRABLE INITIALLY DEFERRED;
 
 CREATE TABLE billing_pilot_capacity_request_bindings (
@@ -446,12 +454,94 @@ CREATE TABLE billing_pilot_capacity_request_bindings (
   CONSTRAINT billing_pilot_capacity_request_bindings_effect_fk FOREIGN KEY (effect_id, allocation_id, generation, workspace_id, grant_id)
     REFERENCES billing_pilot_capacity_effects(id, allocation_id, generation, workspace_id, grant_id) ON DELETE RESTRICT,
   CONSTRAINT billing_pilot_capacity_request_bindings_domain_check CHECK (domain_operation IN ('intelligence.competitor.create','intelligence.competitor.archive','intelligence.competitor.restore','planning.campaign.create','planning.campaign.archive','planning.campaign.restore','advertising.campaign.create','advertising.campaign.archive','advertising.campaign.restore')),
-  CONSTRAINT billing_pilot_capacity_request_bindings_key_check CHECK (length(request_key) BETWEEN 16 AND 128 AND request_key !~ '[^\x21-\x7e]'),
+  CONSTRAINT billing_pilot_capacity_request_bindings_key_check CHECK (length(request_key) BETWEEN 16 AND 128 AND request_key !~ '[^!-~]'),
   CONSTRAINT billing_pilot_capacity_request_bindings_state_check CHECK (
-    (state='committed' AND request_digest ~ '^[0-9a-f]{64,128}$' AND allocation_id IS NOT NULL AND generation IS NOT NULL AND resource_id IS NOT NULL AND operation_id IS NOT NULL AND effect_id IS NOT NULL AND scrub_audit_id IS NULL AND scrubbed_at IS NULL) OR
+    (state='committed' AND request_digest IS NOT NULL AND request_digest ~ '^[0-9a-f]{64,128}$' AND allocation_id IS NOT NULL AND generation IS NOT NULL AND resource_id IS NOT NULL AND operation_id IS NOT NULL AND effect_id IS NOT NULL AND scrub_audit_id IS NULL AND scrubbed_at IS NULL) OR
     (state='scrubbed' AND scrubbed_at IS NOT NULL AND ((allocation_id IS NULL AND generation IS NULL AND resource_id IS NULL AND operation_id IS NULL AND effect_id IS NULL) OR (allocation_id IS NOT NULL AND generation IS NOT NULL AND resource_id IS NOT NULL AND operation_id IS NOT NULL AND effect_id IS NOT NULL)))
   )
 );
+
+CREATE FUNCTION public.billing_pilot_guard_usage_projection()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  grant_row billing_pilot_grants%ROWTYPE;
+  latest_header billing_pilot_opening_headers%ROWTYPE;
+  snapshot_row billing_pilot_opening_meter_snapshots%ROWTYPE;
+  workspace_owner uuid;
+  actual_used bigint;
+  actual_held bigint;
+BEGIN
+  IF NEW.grant_id IS DISTINCT FROM OLD.grant_id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.meter IS DISTINCT FROM OLD.meter OR NEW.meter_kind IS DISTINCT FROM OLD.meter_kind OR NEW.meter_limit IS DISTINCT FROM OLD.meter_limit OR NEW.version<>OLD.version+1 OR NEW.updated_at<OLD.updated_at THEN
+    RAISE EXCEPTION 'pilot usage identity or compare-and-swap version changed' USING ERRCODE='40001';
+  END IF;
+  SELECT owner_user_id INTO workspace_owner FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'pilot usage workspace disappeared' USING ERRCODE='23514'; END IF;
+  SELECT * INTO grant_row FROM billing_pilot_grants WHERE id=NEW.grant_id AND workspace_id=NEW.workspace_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'pilot usage grant scope disappeared' USING ERRCODE='23514'; END IF;
+
+  IF NEW.meter_kind='lifetime' THEN
+    IF NEW.opening_header_id IS NOT NULL OR NEW.opening_meter_sequence IS NOT NULL OR NEW.totals_state<>'verified' OR NEW.used IS NULL OR NEW.held IS NULL OR NEW.known_used_lower_bound<>NEW.used OR NEW.known_held_lower_bound<>NEW.held OR NEW.unavailable_reason IS NOT NULL THEN
+      RAISE EXCEPTION 'lifetime pilot usage projection is invalid' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NEW.meter_kind<>'capacity' OR NEW.opening_header_id IS NULL OR NEW.opening_meter_sequence IS NULL THEN
+    RAISE EXCEPTION 'capacity pilot usage projection has no opening pointer' USING ERRCODE='23514';
+  END IF;
+  SELECT * INTO latest_header FROM billing_pilot_opening_headers
+  WHERE grant_id=NEW.grant_id ORDER BY sequence DESC LIMIT 1;
+  IF NOT FOUND OR latest_header.id IS DISTINCT FROM NEW.opening_header_id OR latest_header.sequence IS DISTINCT FROM NEW.opening_meter_sequence OR latest_header.workspace_id IS DISTINCT FROM NEW.workspace_id OR latest_header.policy_version IS DISTINCT FROM grant_row.policy_version OR latest_header.policy_hash IS DISTINCT FROM grant_row.policy_hash THEN
+    RAISE EXCEPTION 'pilot usage pointer is not the latest accepted opening header' USING ERRCODE='40001';
+  END IF;
+  SELECT * INTO snapshot_row FROM billing_pilot_opening_meter_snapshots
+  WHERE header_id=NEW.opening_header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter AND header_sequence=NEW.opening_meter_sequence;
+  IF NOT FOUND THEN RAISE EXCEPTION 'pilot usage pointer has no matching meter snapshot' USING ERRCODE='23514'; END IF;
+
+  IF NEW.opening_header_id IS DISTINCT FROM OLD.opening_header_id THEN
+    IF latest_header.sequence<>OLD.opening_meter_sequence+1 OR latest_header.predecessor_id IS DISTINCT FROM OLD.opening_header_id OR latest_header.cutover_at IS DISTINCT FROM grant_row.created_at THEN
+      RAISE EXCEPTION 'pilot opening pointer does not extend the previous cutover' USING ERRCODE='40001';
+    END IF;
+    IF NEW.totals_state IS DISTINCT FROM snapshot_row.totals_state OR NEW.used IS DISTINCT FROM snapshot_row.used OR NEW.held IS DISTINCT FROM snapshot_row.held OR NEW.known_used_lower_bound IS DISTINCT FROM snapshot_row.known_used_lower_bound OR NEW.known_held_lower_bound IS DISTINCT FROM snapshot_row.known_held_lower_bound OR NEW.unavailable_reason IS DISTINCT FROM snapshot_row.reason THEN
+      RAISE EXCEPTION 'pilot usage reconciliation differs from the immutable snapshot' USING ERRCODE='23514';
+    END IF;
+  END IF;
+
+  IF NEW.totals_state='verified' THEN
+    PERFORM 1 FROM billing_pilot_resource_allocations a
+    JOIN billing_pilot_allocation_generations g
+      ON g.allocation_id=a.id AND g.generation=a.current_generation AND g.workspace_id=a.workspace_id AND g.grant_id=a.grant_id AND g.meter=a.meter
+    WHERE a.grant_id=NEW.grant_id AND a.workspace_id=NEW.workspace_id AND a.meter=NEW.meter
+    ORDER BY a.id FOR UPDATE OF a,g;
+    SELECT
+      coalesce(sum(g.quantity) FILTER (WHERE g.state='used'),0),
+      coalesce(sum(g.quantity) FILTER (WHERE g.state='held'),0)
+    INTO actual_used,actual_held
+    FROM billing_pilot_resource_allocations a
+    JOIN billing_pilot_allocation_generations g
+      ON g.allocation_id=a.id AND g.generation=a.current_generation AND g.workspace_id=a.workspace_id AND g.grant_id=a.grant_id AND g.meter=a.meter
+    WHERE a.grant_id=NEW.grant_id AND a.workspace_id=NEW.workspace_id AND a.meter=NEW.meter;
+    IF NEW.used IS DISTINCT FROM actual_used OR NEW.held IS DISTINCT FROM actual_held OR NEW.known_used_lower_bound IS DISTINCT FROM actual_used OR NEW.known_held_lower_bound IS DISTINCT FROM actual_held OR NEW.unavailable_reason IS NOT NULL THEN
+      RAISE EXCEPTION 'verified pilot usage differs from current allocation generations' USING ERRCODE='23514';
+    END IF;
+  ELSIF NEW.totals_state='unavailable' THEN
+    IF NEW.used IS NOT NULL OR NEW.held IS NOT NULL OR NEW.unavailable_reason IS NULL OR (OLD.version>1 AND NEW.opening_header_id IS NOT DISTINCT FROM OLD.opening_header_id AND (NEW.known_used_lower_bound IS DISTINCT FROM OLD.known_used_lower_bound OR NEW.known_held_lower_bound IS DISTINCT FROM OLD.known_held_lower_bound OR NEW.unavailable_reason IS DISTINCT FROM OLD.unavailable_reason)) THEN
+      RAISE EXCEPTION 'unavailable pilot totals cannot be guessed or rewritten' USING ERRCODE='23514';
+    END IF;
+    IF OLD.version=1 AND (NEW.known_used_lower_bound IS DISTINCT FROM snapshot_row.known_used_lower_bound OR NEW.known_held_lower_bound IS DISTINCT FROM snapshot_row.known_held_lower_bound OR NEW.unavailable_reason IS DISTINCT FROM snapshot_row.reason) THEN
+      RAISE EXCEPTION 'initial unavailable pilot totals differ from their snapshot' USING ERRCODE='23514';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'unknown pilot totals state' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER billing_pilot_usage_projection_guard
+BEFORE UPDATE ON billing_pilot_usage
+FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_guard_usage_projection();
 
 CREATE FUNCTION public.billing_pilot_reject_append_only_mutation()
 RETURNS trigger
@@ -559,12 +649,12 @@ DECLARE
   workspace_owner uuid;
   audit_row identity_audit_events%ROWTYPE;
 BEGIN
+  SELECT owner_user_id INTO workspace_owner FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
   SELECT * INTO grant_row FROM billing_pilot_grants
   WHERE id=NEW.grant_id AND workspace_id=NEW.workspace_id FOR UPDATE;
   IF NOT FOUND OR grant_row.policy_version<>NEW.policy_version OR grant_row.policy_hash<>NEW.policy_hash THEN
     RAISE EXCEPTION 'opening header grant policy mismatch' USING ERRCODE='23514';
   END IF;
-  SELECT owner_user_id INTO workspace_owner FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
   IF workspace_owner IS DISTINCT FROM NEW.issuer_actor_id OR NOT EXISTS (
     SELECT 1 FROM identity_memberships WHERE workspace_id=NEW.workspace_id AND user_id=NEW.issuer_actor_id
   ) THEN
@@ -582,7 +672,7 @@ BEGIN
     END IF;
   END IF;
   SELECT * INTO audit_row FROM identity_audit_events WHERE id=NEW.audit_id;
-  IF NOT FOUND OR audit_row.workspace_id<>NEW.workspace_id OR audit_row.actor_user_id<>NEW.issuer_actor_id OR audit_row.action<>'billing.pilot.opening_recorded' OR audit_row.target_type<>'pilot_grant' OR audit_row.target_id<>NEW.grant_id::text OR audit_row.metadata->>'opening_id'<>NEW.id::text OR audit_row.metadata->>'sequence'<>NEW.sequence::text THEN
+  IF NOT FOUND OR audit_row.workspace_id IS DISTINCT FROM NEW.workspace_id OR audit_row.actor_user_id IS DISTINCT FROM NEW.issuer_actor_id OR audit_row.action IS DISTINCT FROM 'billing.pilot.opening_recorded' OR audit_row.target_type IS DISTINCT FROM 'pilot_grant' OR audit_row.target_id IS DISTINCT FROM NEW.grant_id::text OR audit_row.metadata->>'opening_id' IS DISTINCT FROM NEW.id::text OR audit_row.metadata->>'sequence' IS DISTINCT FROM NEW.sequence::text THEN
     RAISE EXCEPTION 'opening header audit proof mismatch' USING ERRCODE='23514';
   END IF;
   RETURN NEW;
@@ -638,16 +728,18 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 DECLARE
+  target_header uuid;
   snapshot_row billing_pilot_opening_meter_snapshots%ROWTYPE;
   actual_count integer;
   actual_used bigint;
   actual_held bigint;
   actual_lower bigint;
 BEGIN
-  IF (SELECT count(*) FROM billing_pilot_opening_meter_snapshots WHERE header_id=NEW.header_id)<>5 THEN
+  target_header := CASE WHEN TG_TABLE_NAME='billing_pilot_opening_headers' THEN NEW.id ELSE NEW.header_id END;
+  IF (SELECT count(*) FROM billing_pilot_opening_meter_snapshots WHERE header_id=target_header)<>5 THEN
     RAISE EXCEPTION 'opening header must contain all five capacity meter snapshots' USING ERRCODE='23514';
   END IF;
-  FOR snapshot_row IN SELECT * FROM billing_pilot_opening_meter_snapshots WHERE header_id=NEW.header_id LOOP
+  FOR snapshot_row IN SELECT * FROM billing_pilot_opening_meter_snapshots WHERE header_id=target_header LOOP
     SELECT count(*)::integer,
       coalesce(sum(quantity) FILTER (WHERE classification='used'),0),
       coalesce(sum(quantity) FILTER (WHERE classification='held'),0),
@@ -665,11 +757,11 @@ BEGIN
     END IF;
   END LOOP;
   IF (SELECT count(*) FROM billing_pilot_opening_entries e
-      WHERE e.header_id=NEW.header_id AND e.classification IN ('used','held')
+      WHERE e.header_id=target_header AND e.classification IN ('used','held')
       AND EXISTS (SELECT 1 FROM billing_pilot_opening_entries e2 WHERE e2.header_id=e.header_id AND e2.meter=e.meter AND e2.entry_ordinal<>e.entry_ordinal AND e2.classification IN ('used','held') AND e2.resource_kind=e.resource_kind AND e2.resource_id=e.resource_id))>0 THEN
     RAISE EXCEPTION 'opening manifest contains duplicate counted logical resources' USING ERRCODE='23514';
   END IF;
-  IF public.billing_pilot_inventory_manifest_hash(NEW.header_id)<>(SELECT inventory_hash FROM billing_pilot_opening_headers WHERE id=NEW.header_id) THEN
+  IF public.billing_pilot_inventory_manifest_hash(target_header)<>(SELECT inventory_hash FROM billing_pilot_opening_headers WHERE id=target_header) THEN
     RAISE EXCEPTION 'opening inventory hash mismatch' USING ERRCODE='23514';
   END IF;
   RETURN NULL;
@@ -678,6 +770,14 @@ $$;
 
 CREATE CONSTRAINT TRIGGER billing_pilot_opening_snapshot_complete
 AFTER INSERT ON billing_pilot_opening_meter_snapshots
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_check_opening_snapshot_completeness();
+CREATE CONSTRAINT TRIGGER billing_pilot_opening_header_complete
+AFTER INSERT ON billing_pilot_opening_headers
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_check_opening_snapshot_completeness();
+CREATE CONSTRAINT TRIGGER billing_pilot_opening_entry_manifest_complete
+AFTER INSERT ON billing_pilot_opening_entries
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_check_opening_snapshot_completeness();
 CREATE TRIGGER billing_pilot_opening_meter_snapshots_immutable
@@ -715,15 +815,23 @@ DECLARE
   header_row billing_pilot_opening_headers%ROWTYPE;
   reservation_row billing_pilot_reservations%ROWTYPE;
   line_row billing_pilot_reservation_lines%ROWTYPE;
+  prior_generation_state varchar(16);
 BEGIN
+  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'pilot allocation workspace is missing' USING ERRCODE='23514'; END IF;
+  PERFORM id FROM billing_pilot_grants WHERE id=NEW.grant_id AND workspace_id=NEW.workspace_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'pilot allocation grant is missing' USING ERRCODE='23514'; END IF;
   SELECT * INTO allocation_row FROM billing_pilot_resource_allocations
   WHERE id=NEW.allocation_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'pilot allocation generation has no allocation' USING ERRCODE='23514'; END IF;
   IF NEW.generation=1 AND NEW.row_version=1 AND NEW.current_effect_id IS NULL THEN
+    IF allocation_row.current_generation<>1 OR allocation_row.row_version<>1 THEN
+      RAISE EXCEPTION 'initial allocation generation is not current' USING ERRCODE='23514';
+    END IF;
     IF NEW.backing='opening_capacity' THEN
       SELECT * INTO entry_row FROM billing_pilot_opening_entries WHERE header_id=NEW.opening_header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter AND entry_ordinal=NEW.opening_entry_ordinal;
       SELECT * INTO header_row FROM billing_pilot_opening_headers WHERE id=NEW.opening_header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id;
-      IF NOT FOUND OR entry_row.classification NOT IN ('used','held') OR entry_row.resource_id<>allocation_row.resource_id OR entry_row.resource_kind<>allocation_row.resource_kind OR NEW.quantity<>entry_row.quantity OR NEW.state<>entry_row.classification OR NEW.birth_operation_id<>header_row.id THEN
+      IF NOT FOUND OR entry_row.classification NOT IN ('used','held','released') OR entry_row.resource_id<>allocation_row.resource_id OR entry_row.resource_kind<>allocation_row.resource_kind OR NEW.quantity<>entry_row.quantity OR NEW.state<>entry_row.classification OR NEW.birth_operation_id<>header_row.id THEN
         RAISE EXCEPTION 'opening allocation generation does not match counted opening entry' USING ERRCODE='23514';
       END IF;
     ELSE
@@ -732,6 +840,18 @@ BEGIN
       IF NOT FOUND OR reservation_row.producer<>allocation_row.producer OR reservation_row.operation_id<>NEW.birth_operation_id OR line_row.requested<>NEW.quantity OR NEW.state<>'held' OR reservation_row.job_or_resource_id<>allocation_row.resource_id::text THEN
         RAISE EXCEPTION 'pilot reservation allocation birth proof mismatch' USING ERRCODE='23514';
       END IF;
+    END IF;
+  ELSE
+    SELECT state INTO prior_generation_state FROM billing_pilot_allocation_generations
+    WHERE allocation_id=NEW.allocation_id AND generation=NEW.generation-1
+      AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter;
+    IF NEW.generation<2 OR NEW.row_version<>1 OR NEW.current_effect_id IS NOT NULL OR allocation_row.current_generation<>NEW.generation OR allocation_row.row_version<>NEW.generation OR prior_generation_state IS DISTINCT FROM 'released' OR NEW.backing<>'pilot_reservation' THEN
+      RAISE EXCEPTION 'successor allocation generation lacks its released predecessor and reservation backing' USING ERRCODE='23514';
+    END IF;
+    SELECT * INTO reservation_row FROM billing_pilot_reservations WHERE id=NEW.reservation_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id;
+    SELECT * INTO line_row FROM billing_pilot_reservation_lines WHERE reservation_id=NEW.reservation_id AND workspace_id=NEW.workspace_id AND meter=NEW.meter;
+    IF NOT FOUND OR reservation_row.producer<>allocation_row.producer OR reservation_row.operation_id<>NEW.birth_operation_id OR line_row.requested<>NEW.quantity OR line_row.held<>NEW.quantity OR NEW.state<>'held' OR reservation_row.job_or_resource_id<>allocation_row.resource_id::text THEN
+      RAISE EXCEPTION 'successor allocation generation has no exact held reservation line' USING ERRCODE='23514';
     END IF;
   END IF;
   RETURN NEW;
@@ -774,8 +894,12 @@ BEGIN
   IF NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.grant_id IS DISTINCT FROM OLD.grant_id OR NEW.meter IS DISTINCT FROM OLD.meter OR NEW.producer IS DISTINCT FROM OLD.producer OR NEW.resource_kind IS DISTINCT FROM OLD.resource_kind OR NEW.resource_id IS DISTINCT FROM OLD.resource_id OR NEW.created_at IS DISTINCT FROM OLD.created_at OR NEW.current_generation<>OLD.current_generation+1 OR NEW.row_version<>OLD.row_version+1 THEN
     RAISE EXCEPTION 'pilot resource allocation identity is immutable' USING ERRCODE='55000';
   END IF;
+  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'pilot resource allocation workspace is missing' USING ERRCODE='23514'; END IF;
+  PERFORM id FROM billing_pilot_grants WHERE id=NEW.grant_id AND workspace_id=NEW.workspace_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'pilot resource allocation grant is missing' USING ERRCODE='23514'; END IF;
   SELECT state INTO old_generation_state FROM billing_pilot_allocation_generations WHERE allocation_id=OLD.id AND generation=OLD.current_generation FOR UPDATE;
-  IF old_generation_state IS DISTINCT FROM 'released' OR NOT EXISTS (SELECT 1 FROM billing_pilot_allocation_generations WHERE allocation_id=NEW.id AND generation=NEW.current_generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter) THEN
+  IF old_generation_state IS DISTINCT FROM 'released' THEN
     RAISE EXCEPTION 'pilot resource allocation can advance only from a released generation' USING ERRCODE='23514';
   END IF;
   RETURN NEW;
@@ -793,24 +917,81 @@ AS $$
 DECLARE
   allocation_row billing_pilot_resource_allocations%ROWTYPE;
   generation_row billing_pilot_allocation_generations%ROWTYPE;
+  prior_effect billing_pilot_capacity_effects%ROWTYPE;
   audit_row identity_audit_events%ROWTYPE;
+  domain_row intelligence_competitors%ROWTYPE;
+  receipt_row intelligence_mutation_receipts%ROWTYPE;
+  workspace_owner uuid;
   expected_action text;
   expected_target text;
   proof jsonb;
   proof_hash text;
 BEGIN
+  SELECT owner_user_id INTO workspace_owner FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+  IF NOT FOUND OR workspace_owner IS DISTINCT FROM NEW.actor_id THEN
+    RAISE EXCEPTION 'pilot capacity effect actor is not the locked workspace owner' USING ERRCODE='23514';
+  END IF;
+  PERFORM id FROM billing_pilot_grants WHERE id=NEW.grant_id AND workspace_id=NEW.workspace_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'pilot capacity effect grant is missing' USING ERRCODE='23514'; END IF;
   SELECT * INTO allocation_row FROM billing_pilot_resource_allocations WHERE id=NEW.allocation_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter FOR UPDATE;
   SELECT * INTO generation_row FROM billing_pilot_allocation_generations WHERE allocation_id=NEW.allocation_id AND generation=NEW.generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter FOR UPDATE;
-  IF NOT FOUND OR allocation_row.producer<>NEW.producer OR generation_row.state<>NEW.before_state OR generation_row.current_effect_id IS NOT NULL THEN
+  IF allocation_row.id IS NULL OR generation_row.allocation_id IS NULL OR allocation_row.producer IS DISTINCT FROM NEW.producer OR generation_row.state IS DISTINCT FROM NEW.before_state THEN
     RAISE EXCEPTION 'pilot effect does not match current allocation generation' USING ERRCODE='23514';
   END IF;
-  expected_action := replace(NEW.domain_operation,'.create','.created');
-  expected_action := replace(expected_action,'.archive','.archived');
-  expected_action := replace(expected_action,'.restore','.restored');
+  IF right(NEW.domain_operation, length('.'||NEW.effect)) IS DISTINCT FROM '.'||NEW.effect THEN
+    RAISE EXCEPTION 'pilot effect does not match domain operation' USING ERRCODE='23514';
+  END IF;
+  IF NEW.effect IN ('create','restore') THEN
+    IF generation_row.current_effect_id IS NOT NULL OR generation_row.state IS DISTINCT FROM 'held' OR NEW.before_state IS DISTINCT FROM 'held' OR NEW.after_state IS DISTINCT FROM 'used' THEN
+      RAISE EXCEPTION 'pilot create or restore lacks a new held generation' USING ERRCODE='23514';
+    END IF;
+  ELSIF NEW.effect='archive' THEN
+    IF generation_row.current_effect_id IS NULL THEN
+      IF generation_row.backing IS DISTINCT FROM 'opening_capacity' OR generation_row.state IS DISTINCT FROM 'used' OR NEW.previous_resource_version IS NULL OR NEW.current_resource_version<>NEW.previous_resource_version+1 THEN
+        RAISE EXCEPTION 'pilot archive effect lacks a bound predecessor version' USING ERRCODE='23514';
+      END IF;
+    ELSE
+      SELECT * INTO prior_effect FROM billing_pilot_capacity_effects
+      WHERE id=generation_row.current_effect_id AND allocation_id=NEW.allocation_id AND generation=NEW.generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter;
+      IF prior_effect.id IS NULL OR prior_effect.after_state IS DISTINCT FROM 'used' OR prior_effect.current_resource_version IS DISTINCT FROM NEW.previous_resource_version THEN
+        RAISE EXCEPTION 'pilot archive effect does not extend the current used effect' USING ERRCODE='23514';
+      END IF;
+    END IF;
+    IF NEW.before_state IS DISTINCT FROM 'used' OR NEW.after_state IS DISTINCT FROM 'released' THEN
+      RAISE EXCEPTION 'pilot archive effect does not extend the current used effect' USING ERRCODE='23514';
+    END IF;
+  END IF;
   expected_target := CASE allocation_row.resource_kind WHEN 'competitor' THEN 'competitor' WHEN 'planning_campaign' THEN 'campaign' WHEN 'advertising_campaign' THEN 'advertising_campaign' ELSE 'resource' END;
   SELECT * INTO audit_row FROM identity_audit_events WHERE id=NEW.audit_id;
-  IF NOT FOUND OR audit_row.workspace_id<>NEW.workspace_id OR audit_row.actor_user_id<>NEW.actor_id OR audit_row.action<>expected_action OR audit_row.target_type<>expected_target OR audit_row.target_id<>allocation_row.resource_id::text THEN
+  expected_action := CASE NEW.domain_operation
+    WHEN 'intelligence.competitor.create' THEN 'competitor.created'
+    WHEN 'intelligence.competitor.archive' THEN 'competitor.archived'
+    WHEN 'intelligence.competitor.restore' THEN 'competitor.restored'
+    WHEN 'planning.campaign.create' THEN 'campaign.created'
+    WHEN 'planning.campaign.archive' THEN 'campaign.archived'
+    WHEN 'planning.campaign.restore' THEN 'campaign.restored'
+    WHEN 'advertising.campaign.create' THEN 'advertising_campaign.created'
+    WHEN 'advertising.campaign.archive' THEN 'advertising_campaign.archived'
+    WHEN 'advertising.campaign.restore' THEN 'advertising_campaign.restored'
+    ELSE NULL END;
+  IF audit_row.id IS NULL OR audit_row.workspace_id IS DISTINCT FROM NEW.workspace_id OR audit_row.actor_user_id IS DISTINCT FROM NEW.actor_id OR audit_row.action IS DISTINCT FROM expected_action OR audit_row.target_type IS DISTINCT FROM expected_target OR audit_row.target_id IS DISTINCT FROM allocation_row.resource_id::text THEN
     RAISE EXCEPTION 'pilot capacity effect audit does not identify its exact domain transition' USING ERRCODE='23514';
+  END IF;
+  IF NEW.producer IS DISTINCT FROM 'intelligence' OR NEW.meter IS DISTINCT FROM 'intelligence.competitors' OR NEW.domain_operation='intelligence.competitor.restore' THEN
+    RAISE EXCEPTION 'pilot owner effect has no registered current-owner verifier' USING ERRCODE='23514';
+  END IF;
+  SELECT * INTO domain_row FROM intelligence_competitors WHERE workspace_id=NEW.workspace_id AND id=allocation_row.resource_id FOR UPDATE;
+  SELECT * INTO receipt_row FROM intelligence_mutation_receipts
+  WHERE workspace_id=NEW.workspace_id AND actor_id=NEW.actor_id
+    AND operation=replace(NEW.domain_operation,'intelligence.','') AND key=NEW.request_key
+  FOR UPDATE;
+  IF domain_row.id IS NULL OR domain_row.version IS DISTINCT FROM NEW.current_resource_version OR receipt_row.state IS DISTINCT FROM 'committed' OR receipt_row.input_digest IS DISTINCT FROM NEW.request_digest OR receipt_row.result->>'id' IS DISTINCT FROM domain_row.id::text OR (receipt_row.result->>'version')::integer IS DISTINCT FROM NEW.current_resource_version OR receipt_row.expires_at<=now() THEN
+    RAISE EXCEPTION 'pilot owner effect lacks current Intelligence resource and receipt proof' USING ERRCODE='23514';
+  END IF;
+  IF NEW.effect='create' AND (NEW.previous_resource_version IS NOT NULL OR NEW.current_resource_version<>1 OR domain_row.archived_at IS NOT NULL OR receipt_row.result->>'outcome' IS DISTINCT FROM 'created') THEN
+    RAISE EXCEPTION 'pilot competitor create proof does not match its new active resource' USING ERRCODE='23514';
+  ELSIF NEW.effect='archive' AND (NEW.previous_resource_version IS NULL OR NEW.current_resource_version<>NEW.previous_resource_version+1 OR domain_row.archived_at IS NULL OR receipt_row.result->>'outcome' IS DISTINCT FROM 'archived') THEN
+    RAISE EXCEPTION 'pilot competitor archive proof does not match its archived resource' USING ERRCODE='23514';
   END IF;
   proof := jsonb_build_object(
     'workspaceId',NEW.workspace_id,'grantId',NEW.grant_id,'allocationId',NEW.allocation_id,'generation',NEW.generation,
@@ -841,17 +1022,30 @@ DECLARE
   audit_row identity_audit_events%ROWTYPE;
   effect_row billing_pilot_capacity_effects%ROWTYPE;
   allocation_row billing_pilot_resource_allocations%ROWTYPE;
+  receipt_row intelligence_mutation_receipts%ROWTYPE;
+  workspace_owner uuid;
+  receipt_operation text;
 BEGIN
   IF TG_OP='INSERT' THEN
     SELECT * INTO audit_row FROM identity_audit_events WHERE id=NEW.audit_id;
+    SELECT owner_user_id INTO workspace_owner FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+    IF workspace_owner IS DISTINCT FROM NEW.actor_id OR audit_row.id IS NULL OR audit_row.workspace_id IS DISTINCT FROM NEW.workspace_id OR audit_row.actor_user_id IS DISTINCT FROM NEW.actor_id THEN
+      RAISE EXCEPTION 'capacity request binding requires its current workspace owner and tenant audit' USING ERRCODE='23514';
+    END IF;
     IF NEW.state='committed' THEN
       SELECT * INTO effect_row FROM billing_pilot_capacity_effects WHERE id=NEW.effect_id AND allocation_id=NEW.allocation_id AND generation=NEW.generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id;
       SELECT * INTO allocation_row FROM billing_pilot_resource_allocations WHERE id=NEW.allocation_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id;
-      IF NOT FOUND OR effect_row.actor_id<>NEW.actor_id OR effect_row.domain_operation<>NEW.domain_operation OR effect_row.request_key<>NEW.request_key OR effect_row.request_digest<>NEW.request_digest OR effect_row.operation_id<>NEW.operation_id OR effect_row.audit_id<>NEW.audit_id OR allocation_row.resource_id<>NEW.resource_id OR audit_row.workspace_id<>NEW.workspace_id OR audit_row.actor_user_id<>NEW.actor_id THEN
+      IF effect_row.id IS NULL OR allocation_row.id IS NULL OR effect_row.actor_id IS DISTINCT FROM NEW.actor_id OR effect_row.domain_operation IS DISTINCT FROM NEW.domain_operation OR effect_row.request_key IS DISTINCT FROM NEW.request_key OR effect_row.request_digest IS DISTINCT FROM NEW.request_digest OR effect_row.operation_id IS DISTINCT FROM NEW.operation_id OR effect_row.audit_id IS DISTINCT FROM NEW.audit_id OR allocation_row.resource_id IS DISTINCT FROM NEW.resource_id OR audit_row.id IS NULL OR audit_row.action IS DISTINCT FROM CASE NEW.domain_operation WHEN 'intelligence.competitor.create' THEN 'competitor.created' WHEN 'intelligence.competitor.archive' THEN 'competitor.archived' WHEN 'intelligence.competitor.restore' THEN 'competitor.restored' WHEN 'planning.campaign.create' THEN 'campaign.created' WHEN 'planning.campaign.archive' THEN 'campaign.archived' WHEN 'planning.campaign.restore' THEN 'campaign.restored' WHEN 'advertising.campaign.create' THEN 'advertising_campaign.created' WHEN 'advertising.campaign.archive' THEN 'advertising_campaign.archived' WHEN 'advertising.campaign.restore' THEN 'advertising_campaign.restored' ELSE NULL END OR audit_row.target_type IS DISTINCT FROM CASE allocation_row.resource_kind WHEN 'competitor' THEN 'competitor' WHEN 'planning_campaign' THEN 'campaign' WHEN 'advertising_campaign' THEN 'advertising_campaign' ELSE 'resource' END OR audit_row.target_id IS DISTINCT FROM NEW.resource_id::text THEN
         RAISE EXCEPTION 'capacity request binding does not match its immutable effect' USING ERRCODE='23514';
       END IF;
     ELSE
-      IF audit_row.workspace_id<>NEW.workspace_id OR audit_row.actor_user_id<>NEW.actor_id OR audit_row.action<>'billing.pilot.request_blocked' OR audit_row.target_type<>'pilot_request' OR audit_row.target_id<>NEW.id::text THEN
+      receipt_operation := replace(NEW.domain_operation,'intelligence.','');
+      IF NEW.domain_operation NOT IN ('intelligence.competitor.create','intelligence.competitor.archive','intelligence.competitor.restore') THEN
+        RAISE EXCEPTION 'blocked request has no registered scrubbed domain receipt reader' USING ERRCODE='23514';
+      END IF;
+      SELECT * INTO receipt_row FROM intelligence_mutation_receipts
+      WHERE workspace_id=NEW.workspace_id AND actor_id=NEW.actor_id AND operation=receipt_operation AND key=NEW.request_key;
+      IF receipt_row.workspace_id IS NULL OR receipt_row.state IS DISTINCT FROM 'scrubbed' OR receipt_row.input_digest IS NOT NULL OR receipt_row.result IS NOT NULL OR audit_row.action IS DISTINCT FROM 'billing.pilot.request_blocked' OR audit_row.target_type IS DISTINCT FROM 'pilot_request' OR audit_row.target_id IS DISTINCT FROM NEW.id::text OR audit_row.metadata->>'reason' IS DISTINCT FROM 'scrubbed' THEN
         RAISE EXCEPTION 'scrubbed request tombstone lacks its exact blocked audit' USING ERRCODE='23514';
       END IF;
     END IF;
@@ -859,8 +1053,15 @@ BEGIN
   END IF;
   IF TG_OP='DELETE' THEN RAISE EXCEPTION 'pilot capacity request bindings are permanent' USING ERRCODE='55000'; END IF;
   SELECT * INTO audit_row FROM identity_audit_events WHERE id=NEW.scrub_audit_id;
-  IF OLD.state<>'committed' OR NEW.state<>'scrubbed' OR NEW.scrubbed_at IS NULL OR NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.actor_id IS DISTINCT FROM OLD.actor_id OR NEW.domain_operation IS DISTINCT FROM OLD.domain_operation OR NEW.request_key IS DISTINCT FROM OLD.request_key OR NEW.request_digest IS DISTINCT FROM OLD.request_digest OR NEW.grant_id IS DISTINCT FROM OLD.grant_id OR NEW.allocation_id IS DISTINCT FROM OLD.allocation_id OR NEW.generation IS DISTINCT FROM OLD.generation OR NEW.resource_id IS DISTINCT FROM OLD.resource_id OR NEW.operation_id IS DISTINCT FROM OLD.operation_id OR NEW.effect_id IS DISTINCT FROM OLD.effect_id OR NEW.audit_id IS DISTINCT FROM OLD.audit_id OR audit_row.workspace_id<>NEW.workspace_id OR audit_row.actor_user_id<>NEW.actor_id OR audit_row.action<>'billing.pilot.request_scrubbed' OR audit_row.target_type<>'pilot_request' OR audit_row.target_id<>NEW.id::text THEN
+  SELECT owner_user_id INTO workspace_owner FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+  IF OLD.state<>'committed' OR NEW.state<>'scrubbed' OR NEW.scrubbed_at IS NULL OR NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.actor_id IS DISTINCT FROM OLD.actor_id OR NEW.domain_operation IS DISTINCT FROM OLD.domain_operation OR NEW.request_key IS DISTINCT FROM OLD.request_key OR NEW.request_digest IS DISTINCT FROM OLD.request_digest OR NEW.grant_id IS DISTINCT FROM OLD.grant_id OR NEW.allocation_id IS DISTINCT FROM OLD.allocation_id OR NEW.generation IS DISTINCT FROM OLD.generation OR NEW.resource_id IS DISTINCT FROM OLD.resource_id OR NEW.operation_id IS DISTINCT FROM OLD.operation_id OR NEW.effect_id IS DISTINCT FROM OLD.effect_id OR NEW.audit_id IS DISTINCT FROM OLD.audit_id OR NEW.created_at IS DISTINCT FROM OLD.created_at OR NEW.scrub_audit_id IS NULL OR workspace_owner IS DISTINCT FROM NEW.actor_id OR NEW.domain_operation NOT IN ('intelligence.competitor.create','intelligence.competitor.archive','intelligence.competitor.restore') OR audit_row.id IS NULL OR audit_row.workspace_id IS DISTINCT FROM NEW.workspace_id OR audit_row.actor_user_id IS DISTINCT FROM NEW.actor_id OR audit_row.action IS DISTINCT FROM 'billing.pilot.request_scrubbed' OR audit_row.target_type IS DISTINCT FROM 'pilot_request' OR audit_row.target_id IS DISTINCT FROM NEW.id::text OR audit_row.metadata->>'reason' IS DISTINCT FROM 'domain_receipt_scrubbed' THEN
     RAISE EXCEPTION 'pilot request binding permits only its exact scrub transition' USING ERRCODE='55000';
+  END IF;
+  receipt_operation := replace(NEW.domain_operation,'intelligence.','');
+  SELECT * INTO receipt_row FROM intelligence_mutation_receipts
+  WHERE workspace_id=NEW.workspace_id AND actor_id=NEW.actor_id AND operation=receipt_operation AND key=NEW.request_key;
+  IF receipt_row.workspace_id IS NULL OR receipt_row.state IS DISTINCT FROM 'scrubbed' OR receipt_row.input_digest IS NOT NULL OR receipt_row.result IS NOT NULL THEN
+    RAISE EXCEPTION 'pilot request scrub has no matching scrubbed Intelligence receipt' USING ERRCODE='23514';
   END IF;
   RETURN NEW;
 END;

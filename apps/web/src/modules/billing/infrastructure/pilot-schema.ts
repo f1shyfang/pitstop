@@ -25,6 +25,8 @@ import { users } from "@/modules/users/infrastructure/schema";
 const usageOpeningSnapshotRef: AnyPgColumn[] = [];
 const allocationCurrentGenerationRef: AnyPgColumn[] = [];
 const generationCurrentEffectRef: AnyPgColumn[] = [];
+// These three cyclic constraints are DEFERRABLE INITIALLY DEFERRED in pilot-schema.sql;
+// Drizzle's ForeignKeyBuilder has no deferrability API, so the SQL fixture is authoritative.
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
@@ -227,7 +229,7 @@ export const billingPilotUsage = pgTable(
     ),
     check(
       "billing_pilot_usage_bounds_check",
-      sql`${t.meterLimit} >= 0 AND ${t.version} >= 1 AND ${t.knownUsedLowerBound} BETWEEN 0 AND 9000000000000000 AND ${t.knownHeldLowerBound} BETWEEN 0 AND 9000000000000000 AND ((${t.used} IS NULL AND ${t.held} IS NULL) OR (${t.used} IS NOT NULL AND ${t.held} IS NOT NULL AND ${t.used} BETWEEN 0 AND 9000000000000000 AND ${t.held} BETWEEN 0 AND 9000000000000000 AND ${t.used}+${t.held}<=9000000000000000)) AND ((${t.meterKind}='lifetime' AND ${t.totalsState}='verified' AND ${t.used} IS NOT NULL AND ${t.held} IS NOT NULL AND ${t.used}+${t.held}<=${t.meterLimit} AND ${t.knownUsedLowerBound}=${t.used} AND ${t.knownHeldLowerBound}=${t.held} AND ${t.unavailableReason} IS NULL AND ${t.openingHeaderId} IS NULL AND ${t.openingMeterSequence} IS NULL) OR (${t.meterKind}='capacity' AND ${t.openingHeaderId} IS NOT NULL AND ${t.openingMeterSequence} BETWEEN 1 AND 9000000000000000 AND ((${t.totalsState}='verified' AND ${t.used} IS NOT NULL AND ${t.held} IS NOT NULL AND ${t.knownUsedLowerBound}=${t.used} AND ${t.knownHeldLowerBound}=${t.held} AND ${t.unavailableReason} IS NULL) OR (${t.totalsState}='unavailable' AND ${t.used} IS NULL AND ${t.held} IS NULL AND ${t.unavailableReason} IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline'))))`,
+      sql`${t.meterLimit} >= 0 AND ${t.version} >= 1 AND ${t.knownUsedLowerBound} BETWEEN 0 AND 9000000000000000 AND ${t.knownHeldLowerBound} BETWEEN 0 AND 9000000000000000 AND ((${t.used} IS NULL AND ${t.held} IS NULL) OR (${t.used} IS NOT NULL AND ${t.held} IS NOT NULL AND ${t.used} BETWEEN 0 AND 9000000000000000 AND ${t.held} BETWEEN 0 AND 9000000000000000 AND ${t.used}+${t.held}<=9000000000000000)) AND ((${t.meterKind}='lifetime' AND ${t.totalsState}='verified' AND ${t.used} IS NOT NULL AND ${t.held} IS NOT NULL AND ${t.used}+${t.held}<=${t.meterLimit} AND ${t.knownUsedLowerBound}=${t.used} AND ${t.knownHeldLowerBound}=${t.held} AND ${t.unavailableReason} IS NULL AND ${t.openingHeaderId} IS NULL AND ${t.openingMeterSequence} IS NULL) OR (${t.meterKind}='capacity' AND ${t.openingHeaderId} IS NOT NULL AND ${t.openingMeterSequence} BETWEEN 1 AND 9000000000000000 AND ((${t.totalsState}='verified' AND ${t.used} IS NOT NULL AND ${t.held} IS NOT NULL AND ${t.knownUsedLowerBound}=${t.used} AND ${t.knownHeldLowerBound}=${t.held} AND ${t.unavailableReason} IS NULL) OR (${t.totalsState}='unavailable' AND ${t.used} IS NULL AND ${t.held} IS NULL AND ${t.unavailableReason} IS NOT NULL AND ${t.unavailableReason} IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline'))))`,
     ),
   ],
 );
@@ -552,7 +554,7 @@ export const billingPilotOpeningMeterSnapshots = pgTable(
     ),
     check(
       "billing_pilot_opening_meter_snapshots_state_check",
-      sql`(${t.totalsState}='verified' AND ${t.used} BETWEEN 0 AND 9000000000000000 AND ${t.held} BETWEEN 0 AND 9000000000000000 AND ${t.used}+${t.held}<=9000000000000000 AND ${t.knownUsedLowerBound}=${t.used} AND ${t.knownHeldLowerBound}=${t.held} AND ${t.reason} IS NULL) OR (${t.totalsState}='unavailable' AND ${t.used} IS NULL AND ${t.held} IS NULL AND ${t.knownUsedLowerBound} BETWEEN 0 AND 9000000000000000 AND ${t.knownHeldLowerBound} BETWEEN 0 AND 9000000000000000 AND ${t.reason} IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline'))`,
+      sql`(${t.totalsState}='verified' AND ${t.used} IS NOT NULL AND ${t.held} IS NOT NULL AND ${t.used} BETWEEN 0 AND 9000000000000000 AND ${t.held} BETWEEN 0 AND 9000000000000000 AND ${t.used}+${t.held}<=9000000000000000 AND ${t.knownUsedLowerBound}=${t.used} AND ${t.knownHeldLowerBound}=${t.held} AND ${t.reason} IS NULL) OR (${t.totalsState}='unavailable' AND ${t.used} IS NULL AND ${t.held} IS NULL AND ${t.knownUsedLowerBound} BETWEEN 0 AND 9000000000000000 AND ${t.knownHeldLowerBound} BETWEEN 0 AND 9000000000000000 AND ${t.reason} IS NOT NULL AND ${t.reason} IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline'))`,
     ),
     check(
       "billing_pilot_opening_meter_snapshots_count_check",
@@ -630,7 +632,7 @@ export const billingPilotOpeningEntries = pgTable(
     ),
     check(
       "billing_pilot_opening_entries_quantity_check",
-      sql`${t.knownLowerBound} BETWEEN 0 AND 9000000000000000 AND ((${t.classification} IN ('used','held') AND ${t.resourceKind} IS NOT NULL AND ${t.quantity} BETWEEN 1 AND 9000000000000000 AND ${t.knownLowerBound}=${t.quantity}) OR (${t.classification}='released' AND ${t.resourceKind} IS NOT NULL AND ${t.quantity} BETWEEN 1 AND 9000000000000000 AND ${t.knownLowerBound}=0) OR (${t.classification}='unresolved' AND ${t.quantity} IS NULL))`,
+      sql`${t.knownLowerBound} BETWEEN 0 AND 9000000000000000 AND ((${t.classification} IN ('used','held') AND ${t.resourceKind} IS NOT NULL AND ${t.quantity} IS NOT NULL AND ${t.quantity} BETWEEN 1 AND 9000000000000000 AND ${t.knownLowerBound}=${t.quantity}) OR (${t.classification}='released' AND ${t.resourceKind} IS NOT NULL AND ${t.quantity} IS NOT NULL AND ${t.quantity} BETWEEN 1 AND 9000000000000000 AND ${t.knownLowerBound}=0) OR (${t.classification}='unresolved' AND ${t.quantity} IS NULL))`,
     ),
     check(
       "billing_pilot_opening_entries_classification_check",
@@ -899,6 +901,10 @@ export const billingPilotCapacityEffects = pgTable(
       sql`(${t.meter}='intelligence.competitors' AND ${t.producer}='intelligence' AND ${t.domainOperation} IN ('intelligence.competitor.create','intelligence.competitor.archive','intelligence.competitor.restore')) OR (${t.meter}='planning.campaigns' AND ${t.producer}='planning' AND ${t.domainOperation} IN ('planning.campaign.create','planning.campaign.archive','planning.campaign.restore')) OR (${t.meter}='advertising.campaigns' AND ${t.producer}='advertising' AND ${t.domainOperation} IN ('advertising.campaign.create','advertising.campaign.archive','advertising.campaign.restore'))`,
     ),
     check(
+      "billing_pilot_capacity_effects_domain_effect_check",
+      sql`(${t.effect}='create' AND ${t.domainOperation} IN ('intelligence.competitor.create','planning.campaign.create','advertising.campaign.create')) OR (${t.effect}='archive' AND ${t.domainOperation} IN ('intelligence.competitor.archive','planning.campaign.archive','advertising.campaign.archive')) OR (${t.effect}='restore' AND ${t.domainOperation} IN ('intelligence.competitor.restore','planning.campaign.restore','advertising.campaign.restore'))`,
+    ),
+    check(
       "billing_pilot_capacity_effects_value_check",
       sql`${t.generation} BETWEEN 1 AND 9000000000000000 AND ${t.currentResourceVersion} BETWEEN 1 AND 9000000000000000 AND (${t.previousResourceVersion} IS NULL OR ${t.previousResourceVersion} BETWEEN 1 AND 9000000000000000) AND ${t.units}=1`,
     ),
@@ -984,11 +990,11 @@ export const billingPilotCapacityRequestBindings = pgTable(
     ),
     check(
       "billing_pilot_capacity_request_bindings_key_check",
-      sql`length(${t.requestKey}) BETWEEN 16 AND 128 AND ${t.requestKey} !~ '[^\\x21-\\x7e]'`,
+      sql`length(${t.requestKey}) BETWEEN 16 AND 128 AND ${t.requestKey} !~ '[^!-~]'`,
     ),
     check(
       "billing_pilot_capacity_request_bindings_state_check",
-      sql`(${t.state}='committed' AND ${t.requestDigest} ~ '^[0-9a-f]{64,128}$' AND ${t.allocationId} IS NOT NULL AND ${t.generation} IS NOT NULL AND ${t.resourceId} IS NOT NULL AND ${t.operationId} IS NOT NULL AND ${t.effectId} IS NOT NULL AND ${t.scrubAuditId} IS NULL AND ${t.scrubbedAt} IS NULL) OR (${t.state}='scrubbed' AND ${t.scrubbedAt} IS NOT NULL AND ((${t.allocationId} IS NULL AND ${t.generation} IS NULL AND ${t.resourceId} IS NULL AND ${t.operationId} IS NULL AND ${t.effectId} IS NULL) OR (${t.allocationId} IS NOT NULL AND ${t.generation} IS NOT NULL AND ${t.resourceId} IS NOT NULL AND ${t.operationId} IS NOT NULL AND ${t.effectId} IS NOT NULL)))`,
+      sql`(${t.state}='committed' AND ${t.requestDigest} IS NOT NULL AND ${t.requestDigest} ~ '^[0-9a-f]{64,128}$' AND ${t.allocationId} IS NOT NULL AND ${t.generation} IS NOT NULL AND ${t.resourceId} IS NOT NULL AND ${t.operationId} IS NOT NULL AND ${t.effectId} IS NOT NULL AND ${t.scrubAuditId} IS NULL AND ${t.scrubbedAt} IS NULL) OR (${t.state}='scrubbed' AND ${t.scrubbedAt} IS NOT NULL AND ((${t.allocationId} IS NULL AND ${t.generation} IS NULL AND ${t.resourceId} IS NULL AND ${t.operationId} IS NULL AND ${t.effectId} IS NULL) OR (${t.allocationId} IS NOT NULL AND ${t.generation} IS NOT NULL AND ${t.resourceId} IS NOT NULL AND ${t.operationId} IS NOT NULL AND ${t.effectId} IS NOT NULL)))`,
     ),
   ],
 );

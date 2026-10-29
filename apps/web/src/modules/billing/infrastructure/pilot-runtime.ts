@@ -2,6 +2,7 @@ import "server-only";
 import { type AppTx, getDb } from "@/lib/db";
 import type {
   PilotOpeningCollectorRegistry,
+  PilotOwnerCapacityRegistry,
   PilotPorts,
   PilotProducerEvidenceRegistry,
 } from "../application/pilot-ports";
@@ -17,10 +18,11 @@ import {
 export function createPilotRuntime(
   verifiers: Partial<PilotProducerEvidenceRegistry> = {},
   collectors: Partial<PilotOpeningCollectorRegistry> = {},
+  ownerCapacity: PilotOwnerCapacityRegistry = {},
 ): PilotPorts {
   return {
     getPilotAccessInTransaction(tx, context) {
-      return readPilotDecisionInTransaction(tx, context);
+      return readPilotDecisionInTransaction(tx, context, ownerCapacity);
     },
     grantPilotWorkspaceInTransaction(tx, owner, source, enrollmentLock) {
       return grantPilotWorkspaceInTransaction(
@@ -29,6 +31,7 @@ export function createPilotRuntime(
         source,
         enrollmentLock,
         collectors,
+        ownerCapacity,
       );
     },
     reservePilotActionInTransaction(tx, context, command) {
@@ -52,7 +55,7 @@ export function createPilotRuntime(
       unboundVerifier("service capacity release");
     },
     readPilotUsageInTransaction(tx, context) {
-      return readPilotUsageInTransaction(tx, context);
+      return readPilotUsageInTransaction(tx, context, ownerCapacity);
     },
   };
 }

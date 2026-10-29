@@ -32,6 +32,7 @@ import type {
   PilotOpeningMeterResult,
   PilotOpeningReason,
   PilotOpeningScanPermit,
+  PilotOwnerCapacityRegistry,
   PilotProducerEvidenceCommand,
   PilotProducerEvidenceRegistry,
   PilotReadSummary,
@@ -48,6 +49,7 @@ import {
   PilotAccountingError,
   type PilotSettlementRevision,
   type PilotSettlementUsageApplyResult,
+  parsePilotUnits,
   validateCanonicalPilotIntent,
   validatePilotProducerReservationLines,
 } from "../domain/pilot-accounting";
@@ -63,6 +65,7 @@ import {
 } from "../domain/pilot-policy";
 import {
   billingPilotActorSlots,
+  billingPilotAllocationGenerations,
   billingPilotGrants,
   billingPilotOpeningEntries,
   billingPilotOpeningHeaders,
@@ -70,6 +73,7 @@ import {
   billingPilotPolicies,
   billingPilotReservationLines,
   billingPilotReservations,
+  billingPilotResourceAllocations,
   billingPilotSettlementEvidence,
   billingPilotUsage,
 } from "./pilot-schema";
@@ -331,27 +335,7 @@ function validateOpeningCursorState(
     "emitted",
   ];
   if (
-    value?.protocol !== "mvp-opening-v1" ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    !sameStringSet(Object.keys(value), [
-      "protocol",
-      "inventoryOnly",
-      "scanRunId",
-      "headerId",
-      "workspaceId",
-      "grantId",
-      "meter",
-      "collectorId",
-      "collectorSourceHash",
-      "cutoverAt",
-      "totals",
-      "entries",
-      "entryCount",
-      "entryHash",
-      "sourceSummaryHash",
-    ]) ||
+    !value ||
     typeof value !== "object" ||
     Array.isArray(value) ||
     Object.getPrototypeOf(value) !== Object.prototype ||
@@ -383,6 +367,14 @@ function sameStringSet(actual: string[], expected: string[]): boolean {
     actual.length === expected.length &&
     expected.every((key) => actual.includes(key))
   );
+}
+
+function freezeDeep<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) freezeDeep(child);
+    Object.freeze(value);
+  }
+  return value;
 }
 
 function issueOpeningScanPermit(input: {
@@ -447,7 +439,7 @@ async function collectOpeningMeter(
     });
     const result = await input.collector.collectInTransaction(tx, permit);
     validateOpeningMeterResult(result, permit);
-    return result;
+    return freezeDeep(structuredClone(result));
   } finally {
     if (binding) binding.active = false;
     openingPermitBindings.delete(permit);
@@ -460,6 +452,26 @@ function validateOpeningMeterResult(
 ): void {
   if (
     value?.protocol !== "mvp-opening-v1" ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.getPrototypeOf(value) !== Object.prototype ||
+    !sameStringSet(Object.keys(value), [
+      "protocol",
+      "inventoryOnly",
+      "scanRunId",
+      "headerId",
+      "workspaceId",
+      "grantId",
+      "meter",
+      "collectorId",
+      "collectorSourceHash",
+      "cutoverAt",
+      "totals",
+      "entries",
+      "entryCount",
+      "entryHash",
+      "sourceSummaryHash",
+    ]) ||
     value.inventoryOnly !== true ||
     value.scanRunId !== permit.scanRunId ||
     value.headerId !== permit.headerId ||
@@ -469,6 +481,10 @@ function validateOpeningMeterResult(
     value.collectorId !== permit.collectorId ||
     value.collectorSourceHash !== permit.collectorSourceHash ||
     value.cutoverAt !== permit.cutoverAt ||
+    !value.totals ||
+    typeof value.totals !== "object" ||
+    Array.isArray(value.totals) ||
+    Object.getPrototypeOf(value.totals) !== Object.prototype ||
     !Array.isArray(value.entries) ||
     value.entryCount !== value.entries.length ||
     value.entryCount > permit.maximumEntries ||
@@ -537,9 +553,7 @@ function validateOpeningMeterResult(
         maximum: BigInt("9000000000000000"),
       });
       if (
-        !entry.resource ||
-        entry.resource.kind !== resourceKindForMeter[permit.meter] ||
-        !isUuid(entry.resource.id) ||
+        !isOpeningResource(entry.resource, permit.meter) ||
         quantity !== lowerBound
       )
         throw new PilotOpeningScanError("ambiguous_backing");
@@ -548,9 +562,7 @@ function validateOpeningMeterResult(
       known += lowerBound;
     } else if (entry.classification === "released") {
       if (
-        !entry.resource ||
-        entry.resource.kind !== resourceKindForMeter[permit.meter] ||
-        !isUuid(entry.resource.id) ||
+        !isOpeningResource(entry.resource, permit.meter) ||
         parsePilotUnits(entry.quantity, {
           maximum: BigInt("9000000000000000"),
         }) === 0n ||
@@ -561,8 +573,7 @@ function validateOpeningMeterResult(
       if (
         entry.quantity !== null ||
         (entry.resource !== null &&
-          (entry.resource.kind !== resourceKindForMeter[permit.meter] ||
-            !isUuid(entry.resource.id)))
+          !isOpeningResource(entry.resource, permit.meter))
       )
         throw new PilotOpeningScanError("ambiguous_backing");
       known += lowerBound;
@@ -583,6 +594,7 @@ function validateOpeningMeterResult(
 
   if (value.totals.state === "verified") {
     if (
+      Object.getPrototypeOf(value.totals) !== Object.prototype ||
       !sameStringSet(Object.keys(value.totals), [
         "state",
         "used",
@@ -610,6 +622,7 @@ function validateOpeningMeterResult(
     )
       throw new PilotOpeningScanError("ambiguous_backing");
   } else if (
+    Object.getPrototypeOf(value.totals) !== Object.prototype ||
     !sameStringSet(Object.keys(value.totals), [
       "state",
       "used",
@@ -664,12 +677,39 @@ function openingSourceSummaryHash(
   return createHash("sha256").update(rows.join("\n"), "utf8").digest("hex");
 }
 
+function isOpeningResource(
+  value: unknown,
+  meter: PilotCapacityMeter,
+): value is NonNullable<PilotOpeningEntry["resource"]> {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Object.getPrototypeOf(value) === Object.prototype &&
+      sameStringSet(Object.keys(value), ["kind", "id"]) &&
+      (value as { kind?: unknown }).kind === resourceKindForMeter[meter] &&
+      isUuid((value as { id?: string }).id ?? ""),
+  );
+}
+
 const resourceKindForMeter: Readonly<Record<PilotCapacityMeter, string>> = {
   "intelligence.competitors": "competitor",
   "planning.campaigns": "planning_campaign",
   "advertising.campaigns": "advertising_campaign",
   "publishing.connections": "publishing_connection",
   "storage.bytes": "creative_media",
+};
+const producerForResourceKind: Readonly<Record<string, PilotProducer>> = {
+  competitor: "intelligence",
+  planning_campaign: "planning",
+  advertising_campaign: "advertising",
+  publishing_connection: "publishing",
+  creative_media: "creative",
+};
+const producerForOwnerMeter: Readonly<Partial<Record<PilotMeter, string>>> = {
+  "intelligence.competitors": "intelligence",
+  "planning.campaigns": "planning",
+  "advertising.campaigns": "advertising",
 };
 const openingReasons = new Set<PilotOpeningReason>([
   "missing_source_binding",
@@ -700,6 +740,7 @@ export async function installPilotPolicyInTransaction(
 export async function readPilotDecisionInTransaction(
   tx: AppTx,
   context: WorkspaceContext,
+  ownerCapacity: PilotOwnerCapacityRegistry = {},
 ): Promise<PilotDecision> {
   const current = await requireWorkspaceInTransaction(
     tx,
@@ -716,19 +757,21 @@ export async function readPilotDecisionInTransaction(
       "PILOT_UNCONFIGURED",
       "Pilot access is not configured for this workspace.",
     );
-  return readDecisionForGrant(tx, grant);
+  return readDecisionForGrant(tx, grant, ownerCapacity);
 }
 
 export async function readPilotSummaryInTransaction(
   tx: AppTx,
   context: WorkspaceContext,
+  ownerCapacity: PilotOwnerCapacityRegistry = {},
 ): Promise<PilotReadSummary> {
-  return readPilotDecisionInTransaction(tx, context);
+  return readPilotDecisionInTransaction(tx, context, ownerCapacity);
 }
 
 export async function findPilotSummaryGrantInTransaction(
   tx: AppTx,
   context: WorkspaceContext,
+  ownerCapacity: PilotOwnerCapacityRegistry = {},
 ): Promise<PilotDecision | null> {
   const current = await requireWorkspaceInTransaction(
     tx,
@@ -740,7 +783,7 @@ export async function findPilotSummaryGrantInTransaction(
     throw conflict("Workspace membership changed.");
   await assertInstalledPolicy(tx, false);
   const grant = await findGrant(tx, current.workspaceId);
-  return grant ? readDecisionForGrant(tx, grant) : null;
+  return grant ? readDecisionForGrant(tx, grant, ownerCapacity) : null;
 }
 
 export async function grantPilotWorkspaceInTransaction(
@@ -749,6 +792,7 @@ export async function grantPilotWorkspaceInTransaction(
   source: PilotWorkspaceGrantSource,
   enrollmentLock: PilotEnrollmentLock,
   collectors: Partial<PilotOpeningCollectorRegistry> = {},
+  ownerCapacity: PilotOwnerCapacityRegistry = {},
 ): Promise<PilotDecision> {
   assertPilotEnrollmentLock(enrollmentLock, tx, owner.actor);
   if (owner.role !== "owner")
@@ -795,7 +839,7 @@ export async function grantPilotWorkspaceInTransaction(
       existing.issued_by === owner.actor.userId &&
       existing.policy_hash === PILOT_POLICY_HASH
     )
-      return readDecisionForGrant(tx, existing);
+      return readDecisionForGrant(tx, existing, ownerCapacity);
     throw conflict("A pilot grant already exists for this workspace.");
   }
 
@@ -897,14 +941,16 @@ export async function grantPilotWorkspaceInTransaction(
       });
       continue;
     }
-    const sourceHash = isSha256(collector.sourceHash)
-      ? collector.sourceHash
-      : null;
+    const validBinding =
+      collector.id === collectorForMeter[meter] &&
+      collector.meter === meter &&
+      isSha256(collector.sourceHash);
+    const sourceHash = validBinding ? collector.sourceHash : null;
     unboundCollectors.push({
       meter,
       id: collectorForMeter[meter],
       sourceHash,
-      state: sourceHash ? "bound" : "unbound",
+      state: validBinding ? "bound" : "unbound",
     });
     try {
       openingResults.set(
@@ -968,7 +1014,11 @@ export async function grantPilotWorkspaceInTransaction(
             : absentReason,
       entryCount: result?.entryCount ?? 0,
       entryHash: result?.entryHash ?? emptyHash,
-      collectorVersion: result?.collectorId ?? "unbound",
+      collectorVersion:
+        result?.collectorId ??
+        (collectorDescriptor?.state === "bound"
+          ? collectorDescriptor.id
+          : "unbound"),
       sourceSummaryHash: result?.sourceSummaryHash ?? emptyHash,
     };
   });
@@ -979,12 +1029,12 @@ export async function grantPilotWorkspaceInTransaction(
           [
             row.meter,
             row.totalsState,
-            "~",
-            "~",
-            "0",
-            "0",
-            row.reason,
-            "0",
+            row.used?.toString() ?? "~",
+            row.held?.toString() ?? "~",
+            row.knownUsedLowerBound.toString(),
+            row.knownHeldLowerBound.toString(),
+            row.reason ?? "~",
+            row.entryCount.toString(),
             row.entryHash,
             row.sourceSummaryHash,
           ].join(":"),
@@ -1046,6 +1096,38 @@ export async function grantPilotWorkspaceInTransaction(
           backingHash: entry.backingHash,
         })),
       );
+    for (const entry of result?.entries ?? []) {
+      if (!entry.resource || entry.classification === "unresolved") continue;
+      const producer = producerForResourceKind[entry.resource.kind];
+      const allocationId = randomUUID();
+      await tx.insert(billingPilotResourceAllocations).values({
+        id: allocationId,
+        workspaceId: current.workspaceId,
+        grantId: created.id,
+        meter,
+        producer,
+        resourceKind: entry.resource.kind,
+        resourceId: entry.resource.id,
+        currentGeneration: BigInt(1),
+        rowVersion: BigInt(1),
+      });
+      await tx.insert(billingPilotAllocationGenerations).values({
+        allocationId,
+        generation: BigInt(1),
+        workspaceId: current.workspaceId,
+        grantId: created.id,
+        meter,
+        backing: "opening_capacity",
+        openingHeaderId,
+        openingEntryOrdinal: entry.ordinal,
+        reservationId: null,
+        birthOperationId: openingHeaderId,
+        state: entry.classification,
+        quantity: BigInt(entry.quantity as string),
+        currentEffectId: null,
+        rowVersion: BigInt(1),
+      });
+    }
   }
   for (const snapshot of snapshotRows) {
     await tx
@@ -1078,7 +1160,7 @@ export async function grantPilotWorkspaceInTransaction(
   });
   const grant = await findGrant(tx, current.workspaceId);
   if (!grant) throw new Error("Created pilot grant could not be reloaded");
-  return readDecisionForGrant(tx, grant);
+  return readDecisionForGrant(tx, grant, ownerCapacity);
 }
 
 export async function reservePilotActionInTransaction(
@@ -1703,8 +1785,13 @@ export function unboundVerifier(operation: string): never {
 export async function readPilotUsageInTransaction(
   tx: AppTx,
   context: WorkspaceContext,
+  ownerCapacity: PilotOwnerCapacityRegistry = {},
 ): Promise<PilotReadSummary> {
-  const decision = await readPilotDecisionInTransaction(tx, context);
+  const decision = await readPilotDecisionInTransaction(
+    tx,
+    context,
+    ownerCapacity,
+  );
   return {
     policyVersion: decision.policyVersion,
     policyHash: decision.policyHash,
@@ -1717,6 +1804,7 @@ export async function readPilotUsageInTransaction(
 async function readDecisionForGrant(
   tx: AppTx,
   grant: GrantRow,
+  ownerCapacity: PilotOwnerCapacityRegistry = {},
 ): Promise<PilotDecision> {
   if (
     grant.policy_version !== PILOT_POLICY_VERSION ||
@@ -1793,7 +1881,15 @@ async function readDecisionForGrant(
         "PILOT_POLICY_MISMATCH",
         `Pilot totals state for ${meter} is invalid.`,
       );
-    const mutationBindingReady = !isCapacity;
+    const ownerVerifier =
+      isCapacity && meter in ownerCapacity
+        ? ownerCapacity[meter as keyof PilotOwnerCapacityRegistry]
+        : undefined;
+    const mutationBindingReady = isCapacity
+      ? ownerVerifier?.meter === meter &&
+        ownerVerifier.producer === producerForOwnerMeter[meter] &&
+        typeof ownerVerifier.verifyCurrentResourceInTransaction === "function"
+      : true;
     const total =
       row.used === null || row.held === null ? null : row.used + row.held;
     const available = total === null ? null : row.limit - total;
