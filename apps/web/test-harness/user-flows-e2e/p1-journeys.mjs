@@ -737,10 +737,16 @@ async function planningCampaignStart(browser, workspaceId, report) {
       await audienceRow.waitFor({ state: "visible" });
       assert.equal(await audienceRow.count(), 1, "The selected audience must belong to exactly one visible row.");
       const writes = [];
+      const identityBootstrapResponses = [];
       page.on("request", (request) => {
         const url = new URL(request.url());
         if (url.origin === ORIGIN && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method().toUpperCase()))
           writes.push({ method: request.method().toUpperCase(), path: url.pathname });
+      });
+      page.on("response", (response) => {
+        const url = new URL(response.url());
+        if (url.origin === ORIGIN && response.request().method().toUpperCase() === "POST" && url.pathname === "/api/identity/bootstrap")
+          identityBootstrapResponses.push(response.status());
       });
       const angleReadPromise = page.waitForResponse((response) =>
         response.request().method() === "GET" && new URL(response.url()).origin === ORIGIN &&
@@ -802,7 +808,17 @@ async function planningCampaignStart(browser, workspaceId, report) {
       const reloadedAngleEnvelope = await reloadedAngleOutcome.response.json();
       assert.equal(reloadedAngleEnvelope?.error?.code, "PROVIDER_UNAVAILABLE");
       assert.equal(reloadedAngleEnvelope?.error?.message, "The required domain service is not bound. Existing Planning data is unchanged.");
-      assert.deepEqual(writes, [{ method: "POST", path: "/api/planning/campaigns" }], "Campaign-start UI performed an unexpected write.");
+      const campaignStartWrites = writes.filter((write) => write.method === "POST" && write.path === "/api/planning/campaigns");
+      const bootstrapWrites = writes.filter((write) => write.method === "POST" && write.path === "/api/identity/bootstrap");
+      const unexpectedWrites = writes.filter((write) =>
+        !((write.method === "POST" && write.path === "/api/planning/campaigns") ||
+          (write.method === "POST" && write.path === "/api/identity/bootstrap")),
+      );
+      assert.deepEqual(campaignStartWrites, [{ method: "POST", path: "/api/planning/campaigns" }], "Campaign-start UI did not perform exactly one campaign start.");
+      assert.equal(bootstrapWrites.length, 1, "Campaign-start reload did not perform exactly one local identity bootstrap.");
+      assert.deepEqual(identityBootstrapResponses, [200], "The allowed identity bootstrap POST did not return 200 exactly once.");
+      assert.deepEqual(unexpectedWrites, [], "Campaign-start UI performed an unexpected business or identity write.");
+      item.notes.push("one POST /api/identity/bootstrap returned 200 during the reload; the sole Planning write was POST /api/planning/campaigns");
 
       item.rowFamilies.push("planning_campaigns");
       item.ids.push({ family: "planning_campaigns", id: campaignId });
