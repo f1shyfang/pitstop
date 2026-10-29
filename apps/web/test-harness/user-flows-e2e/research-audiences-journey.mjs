@@ -215,6 +215,7 @@ async function run() {
   await page.getByRole("button", { name: "Research audiences" }).click({ timeout: boundedTimeout() });
   const dialog = page.getByRole("dialog", { name: "Research audiences" });
   await dialog.waitFor({ state: "visible", timeout: boundedTimeout() });
+  await dialog.getByRole("textbox", { name: "New audience" }).waitFor({ state: "visible", timeout: boundedTimeout() });
   const existingFields = dialog.getByRole("textbox", { name: "Audience name" });
   check(await existingFields.count() === original.length, "UI_BASELINE", "The UI's loaded existing audience count differs from the pre-read set.");
   for (let index = 0; index < original.length; index++) {
@@ -279,7 +280,6 @@ async function run() {
   record("page reload preserves exact server set without another mutation", { setVersion: final.data.setVersion, itemCount: final.data.items.length, successfulAudiencePuts: businessWrites.length });
   record("browser route fence", { identityBootstrapWrites: identityBootstrapAttempts, blockedRequests: 0, pageErrors: 0 });
 
-  await page.close();
   return { status: "pass", cases, elapsedMs: Date.now() - started };
 }
 
