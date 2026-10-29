@@ -8,6 +8,7 @@ const locallyProvidedSecrets = new Set([
   "INVITATION_SIGNING_KEYS",
   "INVITATION_ACTIVE_KEY_ID",
   "INTERNAL_JOB_TOKEN",
+  "PLANNING_CURSOR_SECRET",
 ]);
 
 export function isHarnessRequested(env = process.env) {
@@ -43,6 +44,15 @@ export function assertHarnessEnvironment(env = process.env) {
   }
   if (env.INVITATION_DELIVERY === "clerk") {
     throw new Error("The synthetic Clerk harness cannot enable live invitation delivery.");
+  }
+  if (
+    typeof env.PLANNING_CURSOR_SECRET === "string" &&
+    env.PLANNING_CURSOR_SECRET.trim() !== "" &&
+    !/^[0-9a-f]{64}$/u.test(env.PLANNING_CURSOR_SECRET)
+  ) {
+    throw new Error(
+      "PLANNING_CURSOR_SECRET must be 64 lowercase hexadecimal characters.",
+    );
   }
 
   const credentialNames = Object.entries(env)
