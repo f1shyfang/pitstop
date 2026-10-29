@@ -12,7 +12,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "dataset:worker": "tsx --env-file-if-exists=.env scripts/dataset-worker.ts",
+    "dataset:worker": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/dataset-worker.ts",
     "dataset:bootstrap": "tsx --env-file-if-exists=.env scripts/dataset-bootstrap.ts",
     "dataset:evaluate": "tsx scripts/dataset-evaluate.ts",
     "dataset:media-smoke": "tsx scripts/dataset-media-smoke.ts"

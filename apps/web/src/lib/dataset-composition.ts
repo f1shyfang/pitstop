@@ -1,7 +1,7 @@
 import { DatasetError, type Intelligence } from "@repo/datasets";
 import {
   connect,
-  createIntelligence,
+  createOpenAIIntelligence,
   DatasetService,
   localStore,
   s3Store,
@@ -42,7 +42,7 @@ export function datasetService(
     throw new DatasetError(
       "AI_NOT_CONFIGURED",
       503,
-      "Configure AI Gateway authentication and dataset model IDs.",
+      "Configure OpenAI authentication and dataset model IDs.",
     );
   };
   let ai: Intelligence = {
@@ -52,18 +52,17 @@ export function datasetService(
   };
   if (
     !options.cleanupOnly &&
+    config.openAiKey &&
     config.visionModel &&
     config.classificationModel &&
     config.embeddingModel
   ) {
-    ai = createIntelligence({
-      vision: config.visionModel,
-      classification: config.classificationModel,
-      embedding: config.embeddingModel,
+    ai = createOpenAIIntelligence({
+      apiKey: config.openAiKey,
       visionId: config.visionModel,
       classificationId: config.classificationModel,
       embeddingId: config.embeddingModel,
-      enabled: Boolean(config.gatewayKey || config.oidcToken),
+      enabled: true,
     });
   }
   const instance = new DatasetService(
