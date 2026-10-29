@@ -245,7 +245,7 @@ export class PlanningPostgresRepository {
        FROM planning_angles
        WHERE workspace_id=$1 AND audience_id=$2 AND archived_at IS NULL
          AND ($3::timestamptz IS NULL OR (created_at,id)<($3,$4::uuid))
-       ORDER BY created_at DESC,id DESC LIMIT $5`,
+       ORDER BY planning_angles.created_at DESC,planning_angles.id DESC LIMIT $5`,
       [
         workspaceId,
         audienceId,
