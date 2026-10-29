@@ -40,7 +40,7 @@ const planSha256 =
   "0dfd710e939194ef07767f8431f0eb9e9ed3a35ae75913322a66b4b5e10294f0";
 const nodePath = "/workspace/slowlane-toolchain/node_modules/.bin/node";
 const pnpmPath = "/workspace/slowlane-toolchain/node_modules/pnpm/pnpm";
-const databaseName = "slowlane_test_mvp_creative_c2_r4_20261029";
+const databaseName = "slowlane_test_mvp_creative_c2_r5_20261029";
 const expectedUrl = `postgres://slowlane_test@127.0.0.1:55432/${databaseName}`;
 const purpose = "slowlane-creative-m2a-native-acceptance";
 const auditFaultFunction = "creative_m2a_reject_cleanup_audit_fn";
@@ -1655,6 +1655,7 @@ async function expectDatabaseTimeLive(
 
 async function waitForObservedLockWait(
   blocker: BlockerIdentity,
+  expectedApplicationName: string,
   targetPid?: number,
 ) {
   const observer = observerClient;
@@ -1677,9 +1678,9 @@ async function waitForObservedLockWait(
         }>
       >(
         `SELECT pid,backend_start::text AS backend_start,datid,datname,usename,application_name,query,query_start::text AS query_start,wait_event_type,wait_event,pg_blocking_pids(pid) AS blockers
-         FROM pg_stat_activity WHERE datname=$1 AND wait_event_type='Lock' AND application_name=ANY($2::text[])
+         FROM pg_stat_activity WHERE datname=$1 AND wait_event_type='Lock' AND application_name=$2
            AND ($3::int IS NULL OR pid=$3) ORDER BY query_start DESC LIMIT 1`,
-        [databaseName, [appName, `${purpose}-app-2`], targetPid ?? null],
+        [databaseName, expectedApplicationName, targetPid ?? null],
       );
       return rows[0];
     },
@@ -1694,6 +1695,7 @@ async function waitForObservedLockWait(
   expect(Number(row.datid)).toBe(Number(requireAuthority().target.oid));
   expect(row.datname).toBe(databaseName);
   expect(row.usename).toBe("slowlane_test");
+  expect(row.application_name).toBe(expectedApplicationName);
   expect(row.blockers.map(Number)).toContain(blocker.pid);
   const [holder] = await observer.unsafe<
     Array<{
@@ -1723,6 +1725,7 @@ async function waitForObservedLockWait(
 async function waitForLockBeforeSettlement<T>(
   blocker: BlockerIdentity,
   pending: PromiseLike<T>,
+  expectedApplicationName: string,
   targetPid?: number,
 ) {
   const settlement = Promise.resolve(pending).then(
@@ -1730,7 +1733,7 @@ async function waitForLockBeforeSettlement<T>(
     (error: unknown) => ({ status: "rejected" as const, error }),
   );
   return Promise.race([
-    waitForObservedLockWait(blocker, targetPid),
+    waitForObservedLockWait(blocker, expectedApplicationName, targetPid),
     settlement.then((result) => {
       const details =
         result.status === "fulfilled"
@@ -2505,7 +2508,11 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         void pending.catch(() => undefined);
         let result: number | null | undefined;
         try {
-          const waiter = await waitForLockBeforeSettlement(blocker, pending);
+          const waiter = await waitForLockBeforeSettlement(
+            blocker,
+            pending,
+            appName,
+          );
           expect(waiter.query.toLowerCase()).toContain("from creative_media");
           expect(waiter.query.toLowerCase()).toContain("for update");
           expect(Date.parse(waiter.query_start)).toBeLessThan(
@@ -2553,7 +2560,11 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         });
         void pending.catch(() => undefined);
         try {
-          const waiter = await waitForLockBeforeSettlement(blocker, pending);
+          const waiter = await waitForLockBeforeSettlement(
+            blocker,
+            pending,
+            appName,
+          );
           expect(waiter.query.toLowerCase()).toContain("identity_workspaces");
           expect(waiter.query.toLowerCase()).toContain("for update");
           expect(Date.parse(waiter.query_start)).toBeLessThan(
@@ -2649,7 +2660,11 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         const pending = access.authorizeEffect(input);
         void pending.catch(() => undefined);
         try {
-          const waiter = await waitForLockBeforeSettlement(blocker, pending);
+          const waiter = await waitForLockBeforeSettlement(
+            blocker,
+            pending,
+            appName,
+          );
           expect(waiter.query.toLowerCase()).toContain("from creative_media");
           expect(waiter.query.toLowerCase()).toContain("for update");
           expect(Date.parse(waiter.query_start)).toBeLessThan(
@@ -2739,7 +2754,11 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
           );
           void pending.catch(() => undefined);
           try {
-            const waiter = await waitForLockBeforeSettlement(blocker, pending);
+            const waiter = await waitForLockBeforeSettlement(
+              blocker,
+              pending,
+              appName,
+            );
             expect(waiter.query.toLowerCase()).toContain(
               "creative_media_effects",
             );
@@ -2787,7 +2806,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         });
         void pending.catch(() => undefined);
         try {
-          await waitForLockBeforeSettlement(blocker, pending);
+          await waitForLockBeforeSettlement(blocker, pending, appName);
           process.env.INTERNAL_JOB_SCOPES = "";
           release();
           await expect(pending).rejects.toThrow("Service purpose is disabled");
@@ -2834,7 +2853,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         );
         void pending.catch(() => undefined);
         try {
-          await waitForLockBeforeSettlement(blocker, pending);
+          await waitForLockBeforeSettlement(blocker, pending, appName);
           process.env.INTERNAL_JOB_SCOPES = "";
           release();
           await expect(pending).rejects.toThrow("Service purpose is disabled");
@@ -3227,6 +3246,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
           const removalWaiter = await waitForLockBeforeSettlement(
             blocker,
             removal,
+            appName,
           );
           expect(removalWaiter.application_name).toBe(appName);
           expect(removalWaiter.query.toLowerCase()).toContain(
@@ -3241,6 +3261,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
           const effectWaiter = await waitForLockBeforeSettlement(
             blocker,
             effectPending!,
+            secondAppName,
           );
           expect(effectWaiter.application_name).toBe(secondAppName);
           expect(effectWaiter.query.toLowerCase()).toContain(
