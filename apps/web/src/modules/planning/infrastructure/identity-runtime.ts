@@ -122,6 +122,32 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               throw mapIntelligenceError(error);
             }
           };
+          if (path === "accounts" && command.method === "GET") {
+            const kind = command.query.get("kind");
+            if (kind !== "organic" && kind !== "paid")
+              throw new PlanningError(
+                "INVALID_INPUT",
+                "kind must be organic or paid.",
+                422,
+                { kind: ["Choose organic or paid."] },
+              );
+            if (kind === "paid")
+              throw new PlanningError(
+                "DEPENDENCY_UNAVAILABLE",
+                "Paid account bindings are not available through Planning.",
+                503,
+              );
+            const { listPlanningOrganicAccountsInTransaction } = await import(
+              "@/modules/publishing/composition"
+            );
+            return {
+              data: await listPlanningOrganicAccountsInTransaction(
+                tx,
+                actor,
+                workspaceId,
+              ),
+            };
+          }
           if (path === "audiences" && command.method === "GET") {
             const page = await intelligence.listAudiences(
               tx as unknown as AppTxExecutor,
