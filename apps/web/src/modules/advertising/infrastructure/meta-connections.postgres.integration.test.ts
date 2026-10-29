@@ -303,7 +303,8 @@ describe("Advertising Meta lifecycle on portable Drizzle/PostgreSQL semantics", 
 
   it("rejects asynchronously when refreshing statement_timeout fails instead of leaving the query pending", async () => {
     const context = await fixture();
-    let executeCalls = 0;
+    let workspaceLockCompleted = false;
+    let timeoutRefreshRejected = false;
     const database = new Proxy(context.db as AppDb, {
       get(target, property, receiver) {
         const value = Reflect.get(target, property, receiver);
@@ -325,12 +326,41 @@ describe("Advertising Meta lifecycle on portable Drizzle/PostgreSQL semantics", 
                     );
                     if (txProperty === "execute")
                       return (...executeArgs: unknown[]) => {
-                        executeCalls += 1;
-                        if (executeCalls === 2)
+                        const queryChunks = (
+                          executeArgs[0] as { queryChunks?: unknown[] }
+                        )?.queryChunks;
+                        const queryText =
+                          queryChunks
+                            ?.filter(
+                              (chunk): chunk is string =>
+                                typeof chunk === "string",
+                            )
+                            .join(" ") ?? "";
+                        const isWorkspaceLock =
+                          queryText.includes(
+                            "select id from identity_workspaces",
+                          ) && queryText.includes("for update");
+                        if (
+                          workspaceLockCompleted &&
+                          queryText.includes("set_config") &&
+                          !timeoutRefreshRejected
+                        ) {
+                          timeoutRefreshRejected = true;
                           return Promise.reject(
                             new Error("injected set_config failure"),
                           );
-                        return Reflect.apply(txValue, txTarget, executeArgs);
+                        }
+                        const result = Reflect.apply(
+                          txValue,
+                          txTarget,
+                          executeArgs,
+                        );
+                        if (isWorkspaceLock)
+                          return Promise.resolve(result).then((value) => {
+                            workspaceLockCompleted = true;
+                            return value;
+                          });
+                        return result;
                       };
                     return typeof txValue === "function"
                       ? txValue.bind(txTarget)
@@ -353,6 +383,14 @@ describe("Advertising Meta lifecycle on portable Drizzle/PostgreSQL semantics", 
         connectionId: null,
       }),
     ).rejects.toThrow("injected set_config failure");
+    expect(workspaceLockCompleted).toBe(true);
+    expect(timeoutRefreshRejected).toBe(true);
+    await expect(
+      context.db
+        .select({ id: coreSchema.identityWorkspaces.id })
+        .from(coreSchema.identityWorkspaces)
+        .where(eq(coreSchema.identityWorkspaces.id, context.workspaceId)),
+    ).resolves.toHaveLength(1);
   });
 
   it("uses valid UUID connection filters and advances a real flat cursor across SQL pages", async () => {
