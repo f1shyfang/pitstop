@@ -110,6 +110,8 @@ const accountStatusText = (status: number) =>
       101: "closed",
     }) as Record<number, string>
   )[status] ?? "status unavailable";
+const selectableCandidate = (row: Candidate) =>
+  row.accountStatus === 1 && Date.parse(row.expiresAt) > Date.now();
 const dedupe = <T extends { id: string }>(old: T[], next: T[]) => [
   ...new Map([...old, ...next].map((row) => [row.id, row])).values(),
 ];
@@ -148,13 +150,22 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
   const mounted = useRef(true);
   const readSequence = useRef(0);
   const mutationSequence = useRef(0);
+  const readControllers = useRef(new Set<AbortController>());
+  const mutationControllers = useRef(new Set<AbortController>());
   const [connections, setConnections] = useState<Connection[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [connectionCursor, setConnectionCursor] = useState<string | null>(null);
   const [accountCursor, setAccountCursor] = useState<string | null>(null);
   const [candidateCursor, setCandidateCursor] = useState<string | null>(null);
-  const [accountFilter, setAccountFilter] = useState("");
+  const [accountFilterState, setAccountFilterState] = useState({
+    scope: "",
+    connectionId: "",
+  });
+  const accountFilter =
+    accountFilterState.scope === scopeKey
+      ? accountFilterState.connectionId
+      : "";
   const [status, setStatus] = useState<
     "loading" | "ready" | "error" | "unavailable" | "blocked"
   >("loading");
@@ -175,20 +186,30 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
     [],
   );
   const publishAccounts = useCallback((rows: Account[], key: string) => {
-    if (currentScope.current === key) safeOnAccountsChange.current(rows, key);
+    if (mounted.current && currentScope.current === key)
+      safeOnAccountsChange.current(rows, key);
+  }, []);
+  const invalidateReads = useCallback(() => {
+    readSequence.current++;
+    for (const controller of readControllers.current) controller.abort();
+    readControllers.current.clear();
+  }, []);
+  const invalidateMutations = useCallback(() => {
+    mutationSequence.current++;
+    for (const controller of mutationControllers.current) controller.abort();
+    mutationControllers.current.clear();
   }, []);
   const load = useCallback(
     async (
       append = false,
       resource: "all" | "connections" | "accounts" | "pending" = "all",
     ) => {
-      if (!canRead) {
-        setStatus(scope.signedIn ? "blocked" : "blocked");
-        return;
-      }
       const key = scopeKey;
-      const seq = ++readSequence.current;
+      if (!mounted.current || currentScope.current !== key || !canRead) return;
+      invalidateReads();
+      const seq = readSequence.current;
       const controller = new AbortController();
+      readControllers.current.add(controller);
       setStatus("loading");
       setNotice("");
       if (!append) {
@@ -311,13 +332,13 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
           safeMessage(error, "Meta connection details could not be loaded."),
         );
       } finally {
-        if (isCurrent(key, seq)) controller.abort();
+        readControllers.current.delete(controller);
+        controller.abort();
       }
     },
     [
       canRead,
       scopeKey,
-      scope.signedIn,
       request,
       isCurrent,
       connectionCursor,
@@ -327,6 +348,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
       owner,
       accounts,
       publishAccounts,
+      invalidateReads,
     ],
   );
   const loadRef = useRef(load);
@@ -336,13 +358,13 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      readSequence.current++;
-      mutationSequence.current++;
+      invalidateReads();
+      invalidateMutations();
     };
-  }, []);
+  }, [invalidateReads, invalidateMutations]);
   useEffect(() => {
-    readSequence.current++;
-    mutationSequence.current++;
+    invalidateReads();
+    invalidateMutations();
     setConnections([]);
     setAccounts([]);
     setCandidates([]);
@@ -355,23 +377,29 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
     setBusy("");
     setSelectedCandidate("");
     safeOnAccountsChange.current([], scopeKey);
-    if (!canRead) return;
-    if (accountFilter) {
-      setAccountFilter("");
+    setAccountFilterState({ scope: scopeKey, connectionId: "" });
+  }, [scopeKey, canRead, invalidateReads, invalidateMutations]);
+  // The active filter intentionally triggers reads without subscribing to the full scoped filter object.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: accountFilter is the request key.
+  useEffect(() => {
+    if (!canRead || !mounted.current || currentScope.current !== scopeKey)
       return;
-    }
+    if (
+      accountFilterState.scope === scopeKey &&
+      accountFilterState.connectionId !== accountFilter
+    )
+      return;
     void loadRef.current();
-    // Data is deliberately fenced by the scope identity, not by API callback identity.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeKey, accountFilter, canRead]);
   useEffect(() => {
     if (!owner) {
       setCandidates([]);
       setCandidateCursor(null);
-      mutationSequence.current++;
+      invalidateMutations();
     }
-  }, [owner]);
+  }, [owner, invalidateMutations]);
   useEffect(() => {
+    if (!scope.ready) return;
     const params = new URLSearchParams(window.location.search);
     const statuses = params.getAll("meta_status");
     const workspaceIds = params.getAll("workspaceId");
@@ -412,16 +440,19 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
     );
     // One-time callback hint processing after current workspace context resolves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope.workspace]);
+  }, [scope.workspace, scope.ready]);
 
   const mutate = async (
     label: string,
-    callback: (signal: AbortSignal) => Promise<void>,
+    callback: (signal: AbortSignal, valid: () => boolean) => Promise<void>,
   ) => {
-    if (!owner) return;
+    if (!owner || !mounted.current || currentScope.current !== scopeKey) return;
+    invalidateReads();
+    invalidateMutations();
     const key = scopeKey;
     const seq = ++mutationSequence.current;
     const controller = new AbortController();
+    mutationControllers.current.add(controller);
     setBusy(label);
     setNotice("");
     const valid = () =>
@@ -430,7 +461,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
       mutationSequence.current === seq &&
       owner;
     try {
-      await callback(controller.signal);
+      await callback(controller.signal, valid);
       if (!valid()) return;
     } catch (error) {
       if (
@@ -447,6 +478,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
         ),
       );
     } finally {
+      mutationControllers.current.delete(controller);
       if (valid()) setBusy("");
       controller.abort();
     }
@@ -454,7 +486,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
   const start = (connection?: Connection) =>
     mutate(
       connection ? `reconnect:${connection.id}` : "connect",
-      async (signal) => {
+      async (signal, valid) => {
         const body = connection
           ? {
               mode: "reconnect",
@@ -470,6 +502,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
           body: JSON.stringify(body),
           signal,
         });
+        if (!valid()) return;
         const url = new URL(result.redirectUrl);
         if (
           url.protocol !== "https:" ||
@@ -477,9 +510,23 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
           url.port ||
           url.username ||
           url.password ||
-          !/^\/v\d+(?:\.\d+)?\/dialog\/oauth$/.test(url.pathname) ||
+          url.pathname !== "/v26.0/dialog/oauth" ||
           url.hash ||
-          currentScope.current !== scopeKey
+          [...url.searchParams.keys()].some(
+            (key) =>
+              ![
+                "client_id",
+                "redirect_uri",
+                "response_type",
+                "scope",
+                "state",
+              ].includes(key),
+          ) ||
+          ["client_id", "redirect_uri", "response_type", "scope", "state"].some(
+            (key) => url.searchParams.getAll(key).length !== 1,
+          ) ||
+          url.searchParams.get("response_type") !== "code" ||
+          !valid()
         )
           throw new Error(
             "The server returned an authorization destination that cannot be opened safely.",
@@ -491,17 +538,20 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
     const candidate = candidates.find(
       (row) => row.selectionId === selectedCandidate,
     );
-    if (!candidate) return;
-    void mutate("select", async (signal) => {
+    if (!candidate || !selectableCandidate(candidate)) return;
+    void mutate("select", async (signal, valid) => {
+      if (!valid()) return;
       await request(`${BASE}/select`, {
         method: "POST",
         body: JSON.stringify({ selectionId: candidate.selectionId }),
         signal,
       });
+      if (!valid()) return;
       setNotice(
         "The account choice was submitted. Reloading saved connections and accounts…",
       );
       await load();
+      if (!valid()) return;
     });
   };
   const disconnect = (row: Connection) => {
@@ -511,13 +561,16 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
       )
     )
       return;
-    void mutate(`disconnect:${row.id}`, async (signal) => {
+    void mutate(`disconnect:${row.id}`, async (signal, valid) => {
+      if (!valid()) return;
       await request(`${BASE}/${encodeURIComponent(row.id)}`, {
         method: "DELETE",
         body: JSON.stringify({ expectedRevision: row.revision }),
         signal,
       });
+      if (!valid()) return;
       await load();
+      if (!valid()) return;
     });
   };
   const visibleStatus =
@@ -525,8 +578,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
   const visibleConnections = loadedScope === scopeKey ? connections : [];
   const visibleAccounts = loadedScope === scopeKey ? accounts : [];
   const visibleCandidates = loadedScope === scopeKey && owner ? candidates : [];
-  const canStart =
-    owner && visibleStatus !== "unavailable" && visibleStatus !== "loading";
+  const canStart = owner && visibleStatus === "ready";
   return (
     <section
       className="surface section-space"
@@ -643,10 +695,20 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
                 id="meta-account-connection-filter"
                 value={accountFilter}
                 onChange={(event) => {
+                  invalidateReads();
+                  setLoadedScope("");
+                  setStatus("loading");
+                  setConnections([]);
                   setAccounts([]);
                   publishAccounts([], scopeKey);
+                  setCandidates([]);
+                  setConnectionCursor(null);
                   setAccountCursor(null);
-                  setAccountFilter(event.target.value);
+                  setCandidateCursor(null);
+                  setAccountFilterState({
+                    scope: scopeKey,
+                    connectionId: event.target.value,
+                  });
                 }}
               >
                 <option value="">All connections</option>
@@ -699,6 +761,7 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
                     name="meta-account-candidate"
                     value={row.selectionId}
                     checked={selectedCandidate === row.selectionId}
+                    disabled={!selectableCandidate(row)}
                     onChange={() => setSelectedCandidate(row.selectionId)}
                   />{" "}
                   {row.name} · {row.currency} · {row.timezone} ·{" "}
@@ -708,7 +771,13 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
               ))}
               <button
                 type="button"
-                disabled={!selectedCandidate || Boolean(busy)}
+                disabled={
+                  !visibleCandidates.some(
+                    (row) =>
+                      row.selectionId === selectedCandidate &&
+                      selectableCandidate(row),
+                  ) || Boolean(busy)
+                }
                 onClick={select}
               >
                 Save selected account

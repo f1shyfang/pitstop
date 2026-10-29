@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -39,7 +40,7 @@ type Connection = {
   accountCount: number;
 };
 const connection: Connection = {
-  id: "conn-a",
+  id: "11111111-1111-4111-8111-111111111111",
   state: "connected",
   revision: 4,
   verifiedAt: "2026-10-01T00:00:00.000Z",
@@ -48,8 +49,8 @@ const connection: Connection = {
   accountCount: 1,
 };
 const account = {
-  id: "account-a",
-  connectionId: "conn-a",
+  id: "22222222-2222-4222-8222-222222222222",
+  connectionId: "11111111-1111-4111-8111-111111111111",
   name: "Northwind",
   currency: "USD",
   timezone: "America/Los_Angeles",
@@ -58,9 +59,9 @@ const account = {
   verifiedAt: "2026-10-01T00:00:00.000Z",
 };
 const candidate = {
-  id: "choice-a",
+  id: "33333333-3333-4333-8333-333333333333",
   selectionId: "opaque-selection-token-abcdefghijklmnopqrstuvwxyz0123456789",
-  connectionId: "conn-a",
+  connectionId: "11111111-1111-4111-8111-111111111111",
   name: "Pending account",
   currency: "CAD",
   timezone: "UTC",
@@ -69,9 +70,9 @@ const candidate = {
 };
 function workspace(role = "owner", generation = 1) {
   const value: TestWorkspace = {
-    actor: { id: "actor-a" },
+    actor: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
     generation,
-    selectedWorkspace: { id: "workspace-a", role },
+    selectedWorkspace: { id: "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa", role },
     status: "ready",
     clear: vi.fn(),
     refresh: vi.fn(),
@@ -84,6 +85,24 @@ function response(data: unknown, status = 200) {
     JSON.stringify(
       status >= 400 ? { error: data } : { data, meta: { requestId: "test" } },
     ),
+    { status, headers: { "content-type": "application/json" } },
+  );
+}
+function apiError(
+  code: string,
+  message: string,
+  status: number,
+  fields?: Record<string, string>,
+) {
+  return new Response(
+    JSON.stringify({
+      error: {
+        code,
+        message,
+        requestId: "test-error",
+        ...(fields ? { fields } : {}),
+      },
+    }),
     { status, headers: { "content-type": "application/json" } },
   );
 }
@@ -103,8 +122,13 @@ function installFetch(
   },
 ) {
   testState.fetch.mockImplementation(
-    async (input: RequestInfo | URL, init: RequestInit = {}) =>
-      response(overrides(new URL(String(input), window.location.origin), init)),
+    async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const result = overrides(
+        new URL(String(input), window.location.origin),
+        init,
+      );
+      return result instanceof Response ? result : response(result);
+    },
   );
   vi.stubGlobal("fetch", testState.fetch);
 }
@@ -269,11 +293,127 @@ describe("MetaConnectionPanel", () => {
     );
   });
 
+  it("renders disabled pending-account status but does not allow selection", async () => {
+    const disabledCandidate = { ...candidate, accountStatus: 2 };
+    installFetch((url) => {
+      if (url.pathname.endsWith("/pending")) return page([disabledCandidate]);
+      if (url.searchParams.get("kind") === "connections")
+        return page([connection]);
+      if (url.searchParams.get("kind") === "accounts") return page([account]);
+      return {};
+    });
+    render(<MetaConnectionPanel onAccountsChange={notify} />);
+    expect(await screen.findByText(/disabled · expires/)).toBeTruthy();
+    expect(
+      screen.getByLabelText(/Pending account/).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole("button", { name: "Save selected account" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  it("uses the shared API error envelope for HTTP 417 and reloads before a deliberate retry", async () => {
+    installFetch((url, init) => {
+      if (url.pathname.endsWith("/select"))
+        return apiError(
+          "VALIDATION_ERROR",
+          "The pending choice expired.",
+          417,
+          { selectionId: "This choice has expired." },
+        );
+      if (url.pathname.endsWith("/pending")) return page([candidate]);
+      if (url.searchParams.get("kind") === "connections")
+        return page([connection]);
+      if (url.searchParams.get("kind") === "accounts") return page([account]);
+      return {};
+    });
+    render(<MetaConnectionPanel onAccountsChange={notify} />);
+    fireEvent.click(await screen.findByLabelText(/Pending account/));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save selected account" }),
+    );
+    expect(
+      await screen.findByText(/selectionId: This choice has expired/),
+    ).toBeTruthy();
+    expect(
+      testState.fetch.mock.calls.filter(([url]) =>
+        String(url).endsWith("/pending?limit=25"),
+      ).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      testState.fetch.mock.calls.some(
+        ([url, init]) =>
+          String(url).endsWith("/select") && init?.method === "POST",
+      ),
+    ).toBe(true);
+  });
+
+  it("aborts prior-session reads and ignores their late private rows", async () => {
+    const requests: Array<{
+      url: string;
+      signal: AbortSignal | null;
+      resolve: (value: Response) => void;
+    }> = [];
+    testState.fetch.mockImplementation(
+      (input: RequestInfo | URL, init: RequestInit = {}) =>
+        new Promise<Response>((resolve) => {
+          requests.push({
+            url: String(input),
+            signal: init.signal ?? null,
+            resolve,
+          });
+        }),
+    );
+    vi.stubGlobal("fetch", testState.fetch);
+    const view = render(<MetaConnectionPanel onAccountsChange={notify} />);
+    await waitFor(() => expect(requests.length).toBe(3));
+    expect(
+      requests.every((request) => request.signal && !request.signal.aborted),
+    ).toBe(true);
+    testState.auth = {
+      isLoaded: true,
+      isSignedIn: true,
+      sessionId: "session-b",
+    };
+    view.rerender(<MetaConnectionPanel onAccountsChange={notify} />);
+    await waitFor(() => expect(requests.length).toBe(6));
+    expect(
+      requests.slice(0, 3).every((request) => request.signal?.aborted),
+    ).toBe(true);
+    await act(async () => {
+      for (const request of requests.slice(3)) {
+        const url = new URL(request.url, window.location.origin);
+        const data = url.pathname.endsWith("/pending")
+          ? page([])
+          : url.searchParams.get("kind") === "connections"
+            ? page([connection])
+            : page([{ ...account, name: "Current session account" }]);
+        request.resolve(response(data));
+      }
+    });
+    expect(await screen.findByText(/Current session account/)).toBeTruthy();
+    await act(async () => {
+      for (const request of requests.slice(0, 3)) {
+        const url = new URL(request.url, window.location.origin);
+        const data = url.pathname.endsWith("/pending")
+          ? page([candidate])
+          : url.searchParams.get("kind") === "connections"
+            ? page([connection])
+            : page([{ ...account, name: "Prior session private account" }]);
+        request.resolve(response(data));
+      }
+    });
+    expect(screen.queryByText(/Prior session private account/)).toBeNull();
+    expect(screen.getByText(/Current session account/)).toBeTruthy();
+  });
+
   it("treats callback query hints as prompts to reload, then removes them without accepting foreign workspace context", async () => {
     window.history.replaceState(
       {},
       "",
-      "/settings/integrations/ad-account?meta_status=connected&workspaceId=workspace-b",
+      "/settings/integrations/ad-account?meta_status=connected&workspaceId=bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb",
     );
     installFetch();
     render(<MetaConnectionPanel onAccountsChange={notify} />);
@@ -281,7 +421,8 @@ describe("MetaConnectionPanel", () => {
     expect(window.location.search).toBe("");
     expect(
       testState.fetch.mock.calls.every(
-        ([url]) => !String(url).includes("workspace-b"),
+        ([url]) =>
+          !String(url).includes("bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb"),
       ),
     ).toBe(true);
   });
