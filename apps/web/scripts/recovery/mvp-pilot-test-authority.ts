@@ -1,9 +1,11 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { Stats } from "node:fs";
-import { lstat, readFile, realpath } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { lstat, readFile, readlink, realpath } from "node:fs/promises";
+import { isBuiltin } from "node:module";
+import { isIP } from "node:net";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 export const PLAN_SHA256 =
@@ -183,23 +185,451 @@ export const PURPOSES = Object.freeze([
 ] as const);
 export type Purpose = (typeof PURPOSES)[number];
 
+const RATIFIED_SHAPE_V2: unknown = {
+  version: 2,
+  purpose: "<one of three ratified purposes>",
+  runId: "<pilot-[a-z0-9][a-z0-9-]{0,47}>",
+  plan: {
+    commit: "92cc9c13f683d7095a3df1dabb68b1be5f40bab8",
+    sha256: "ce27803555a95affeaf13cd3a4e4b88f7fb5b5f2b2ad976fdd90b5ebde10fd26",
+  },
+  source: {
+    commit: "<Root-reviewed exact40hex>",
+    gitTree: "<exact40hex>",
+    manifestSha256: "<canonical manifest64hex>",
+    schemaManifestSha256: "<canonical SQL/additive model pin submanifest64hex>",
+    files: [
+      {
+        path: "<absolute or root-relative path as specified>",
+        realPath: "<Root-observed absolute realpath>",
+        kind: "file",
+        bytes: "<nonnegative integer>",
+        sha256: "<64 lowercase hex>",
+      },
+    ],
+    importClosure: {
+      entrypoints: ["<Root-reviewed finite source/config/test/loader entries>"],
+      members: [
+        {
+          path: "<absolute or root-relative path as specified>",
+          realPath: "<Root-observed absolute realpath>",
+          kind: "file",
+          bytes: "<nonnegative integer>",
+          sha256: "<64 lowercase hex>",
+        },
+      ],
+      links: [
+        {
+          path: "<Root-observed absolute link path>",
+          realPath: "<Root-observed absolute target>",
+          kind: "symlink",
+          targetText: "<exact readlink bytes encoded as UTF-8>",
+          bytes: "<link target text byte count>",
+          sha256: "<SHA256 of exact target text>",
+        },
+      ],
+      edges: [
+        {
+          importer: "<member path>",
+          specifier: "<literal imported specifier>",
+          resolved: "<member path or node:builtin>",
+          kind: "<esm|cjs|json|declared-dynamic>",
+        },
+      ],
+    },
+    dependencyClosure: {
+      roots: ["<three absolute workspace node_modules roots>"],
+      members: [
+        {
+          path: "<absolute or root-relative path as specified>",
+          realPath: "<Root-observed absolute realpath>",
+          kind: "file",
+          bytes: "<nonnegative integer>",
+          sha256: "<64 lowercase hex>",
+        },
+      ],
+      links: [
+        {
+          path: "<Root-observed absolute link path>",
+          realPath: "<Root-observed absolute target>",
+          kind: "symlink",
+          targetText: "<exact readlink bytes encoded as UTF-8>",
+          bytes: "<link target text byte count>",
+          sha256: "<SHA256 of exact target text>",
+        },
+      ],
+      packageManifests: [
+        {
+          name: "<package name incl postgres/drizzle-orm/vitest/typescript/tsx if loaded>",
+          version: "<actual version>",
+          manifestPath: "<pinned member path>",
+          manifestSha256: "<64hex>",
+          entrypoints: ["<actual resolved pinned entries>"],
+        },
+      ],
+    },
+    tools: {
+      node: {
+        path: "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        realPath: "<actual>",
+        version: "<actual>",
+        bytes: "<integer>",
+        sha256: "<64hex>",
+      },
+      pnpm: {
+        path: "<actual reviewed tool entry; NOT executed by fixture>",
+        realPath: "<actual>",
+        version: "<actual>",
+        bytes: "<integer>",
+        sha256: "<64hex>",
+      },
+      loaders: [
+        {
+          path: "<absolute or root-relative path as specified>",
+          realPath: "<Root-observed absolute realpath>",
+          kind: "file",
+          bytes: "<nonnegative integer>",
+          sha256: "<64 lowercase hex>",
+        },
+      ],
+    },
+  },
+  host: {
+    rootAttestation: {
+      path: "<private immutable regular-file path>",
+      bytes: "<integer>",
+      sha256: "<64hex>",
+      sourceCommit: "<40hex>",
+      manifestSha256: "<64hex>",
+      schemaManifestSha256: "<64hex>",
+    },
+    container: {
+      id: "<full64hex; not5902 prefix>",
+      imageDigest: "sha256:<full64hex; not63d4 prefix>",
+      runtimeExecutable: {
+        path: "<absolute or root-relative path as specified>",
+        realPath: "<Root-observed absolute realpath>",
+        kind: "file",
+        bytes: "<nonnegative integer>",
+        sha256: "<64 lowercase hex>",
+      },
+      inspectSha256: "<sanitized immutable inspection64hex>",
+    },
+    postgres: {
+      serverExecutable: {
+        path: "<absolute or root-relative path as specified>",
+        realPath: "<Root-observed absolute realpath>",
+        kind: "file",
+        bytes: "<nonnegative integer>",
+        sha256: "<64 lowercase hex>",
+      },
+      version: "<actual full version>",
+      systemIdentifier: "<actual positive decimal string>",
+      sharedLibraries: [
+        {
+          path: "<absolute or root-relative path as specified>",
+          realPath: "<Root-observed absolute realpath>",
+          kind: "file",
+          bytes: "<nonnegative integer>",
+          sha256: "<64 lowercase hex>",
+        },
+      ],
+      extensionFiles: [
+        {
+          extension: "<plpgsql|pgcrypto>",
+          control: [
+            {
+              path: "<absolute or root-relative path as specified>",
+              realPath: "<Root-observed absolute realpath>",
+              kind: "file",
+              bytes: "<nonnegative integer>",
+              sha256: "<64 lowercase hex>",
+            },
+          ],
+          scripts: [
+            {
+              path: "<absolute or root-relative path as specified>",
+              realPath: "<Root-observed absolute realpath>",
+              kind: "file",
+              bytes: "<nonnegative integer>",
+              sha256: "<64 lowercase hex>",
+            },
+          ],
+          libraries: [
+            {
+              path: "<absolute or root-relative path as specified>",
+              realPath: "<Root-observed absolute realpath>",
+              kind: "file",
+              bytes: "<nonnegative integer>",
+              sha256: "<64 lowercase hex>",
+            },
+          ],
+        },
+      ],
+    },
+    authentication: {
+      method: "<Root-observed fixed local auth method>",
+      hbaRuleSha256: "<actual matched rule64hex>",
+      passwordInput: "<PGPASSWORD|required-none-approved>",
+    },
+    roleReview: {
+      role: "slowlane_test",
+      oid: "<positive decimal>",
+      attributes: {
+        superuser: "<boolean>",
+        inherit: "<boolean>",
+        createRole: "<boolean>",
+        createDatabase: "<boolean>",
+        canLogin: "<boolean>",
+        replication: "<boolean>",
+        bypassRls: "<boolean>",
+      },
+      memberships: [
+        {
+          role: "<reviewed exact name>",
+          adminOption: "<boolean>",
+          inheritOption: "<boolean>",
+          setOption: "<boolean>",
+        },
+      ],
+      settings: ["<exact sorted settings>"],
+      databasePrivileges: ["<exact sorted effective privileges>"],
+      schemaPrivileges: [
+        { schema: "<actual>", privileges: ["<exact sorted values>"] },
+      ],
+      reviewReceiptSha256: "<Root acceptance64hex>",
+    },
+  },
+  target: {
+    client: {
+      host: "127.0.0.1",
+      port: 55432,
+      database: "slowlane_test_mvp_pilot_fresh_20261029",
+      role: "slowlane_test",
+      ssl: false,
+      prepare: false,
+    },
+    observed: {
+      databaseOid:
+        "<new positive decimal; no value before Root creates target>",
+      databaseOwner: "slowlane_test",
+      currentUser: "slowlane_test",
+      sessionUser: "slowlane_test",
+      serverAddressRaw:
+        "<Root raw server CIDR; current host reportedly172.17.0.2/32>",
+      serverPort: "<Root actual backend port; current host reportedly5432>",
+      serverVersionNum: "<actual integer>",
+      postmasterStart: "<exact Root raw microsecond UTC value>",
+      systemIdentifier: "<same actual cluster ID as host.postgres>",
+    },
+    extensionsBefore: [
+      {
+        name: "<plpgsql for bootstrap; exact approved predecessor set for B1/B2>",
+        version: "<actual>",
+        owner: "<actual>",
+        schema: "<actual>",
+        membersReceiptSha256: "<catalog/member64hex>",
+      },
+    ],
+    extensionsAfter: [
+      {
+        name: "<plpgsql or pgcrypto>",
+        version: "<approved actual>",
+        owner: "<approved actual>",
+        schema: "<approved actual>",
+        definitionManifestSha256:
+          "<Root-reviewed expected extension object signatures/definitions/control-script profile64hex; no guessed future OIDs>",
+      },
+    ],
+  },
+  predecessor: {
+    kind: "<fresh-empty|structural-ratified|b1-ratified>",
+    phase: "<root-target-baseline|bootstrap-structural|native-b1>",
+    runId: "<predecessor immutable runId>",
+    receipt: {
+      path: "<private immutable regular-file path>",
+      bytes: "<integer>",
+      sha256: "<64hex>",
+      sourceCommit: "<40hex>",
+      manifestSha256: "<64hex>",
+      schemaManifestSha256: "<64hex>",
+    },
+    catalogIndex: {
+      path: "<private immutable regular-file path>",
+      bytes: "<integer>",
+      sha256: "<64hex>",
+      sourceCommit: "<40hex>",
+      manifestSha256: "<64hex>",
+      schemaManifestSha256: "<64hex>",
+    },
+    dataImages: {
+      path: "<private immutable regular-file path>",
+      bytes: "<integer>",
+      sha256: "<64hex>",
+      sourceCommit: "<40hex>",
+      manifestSha256: "<64hex>",
+      schemaManifestSha256: "<64hex>",
+    },
+    pidInventory: {
+      path: "<private immutable regular-file path>",
+      bytes: "<integer>",
+      sha256: "<64hex>",
+      sourceCommit: "<40hex>",
+      manifestSha256: "<64hex>",
+      schemaManifestSha256: "<64hex>",
+    },
+    rootDecision: {
+      path: "<private immutable regular-file path>",
+      bytes: "<integer>",
+      sha256: "<64hex>",
+      sourceCommit: "<40hex>",
+      manifestSha256: "<64hex>",
+      schemaManifestSha256: "<64hex>",
+    },
+  },
+  runner: {
+    phase: "<bootstrap|native-b1|native-b2>",
+    cwd: "<exact canonical checkout/apps/web>",
+    nodeArgv: ["<exact argv before main script>"],
+    mainArgv: [
+      "<exact executable script/loader/config/filter/arguments; no shell>",
+    ],
+    testFiles: ["<empty for bootstrap; exact single B1 or B2 native file>"],
+    worker: {
+      entrypoint: "<null for bootstrap; actual pinned worker member>",
+      argv: ["<actual captured worker argv>"],
+      poolId: "<null for bootstrap; actual captured positive int>",
+      workerId: "<null for bootstrap; actual captured positive int>",
+      profileReceiptSha256:
+        "<Root portable runner-profile64hex or null bootstrap>",
+      execArgv: [
+        "<actual captured worker process.execArgv; pinned loader/conditions only>",
+      ],
+    },
+    environment: {
+      inheritedNames: [
+        "HOME",
+        "PATH",
+        "<PGPASSWORD only if approved method requires>",
+        "<MVP_PILOT_TEST_GRANT_FILE native only>",
+      ],
+      actualHome: "<actual retained HOME>",
+      runnerInjected: [
+        {
+          name: "<NODE_ENV|VITEST|VITEST_POOL_ID|VITEST_WORKER_ID>",
+          value: "<actual fixed observed string>",
+        },
+      ],
+      derived: [
+        {
+          name: "<DATABASE_URL native only; APP_ORIGIN B2 only if required>",
+          derivation:
+            "<exact-reviewed-local-tuple+PGPASSWORD|Root-fixed-fixture-origin>",
+          value:
+            "<null for secret-bearing DATABASE_URL; actual nonsecret origin otherwise>",
+        },
+      ],
+    },
+    connections: {
+      applicationNamePrefix: "<purpose+runId fixed nonsecret prefix>",
+      poolMax: "<1bootstrap or5native>",
+      observerMax: 1,
+      totalSessionMax: "<2bootstrap or6native>",
+      ownedPidPolicy:
+        "<bootstrap-stablePID+observer|native-owned-poolPIDs+single-observer>",
+      unexpectedSessionAction: "HOLD-preserve-no-terminate",
+    },
+  },
+  budgets: {
+    workMs: "<600000bootstrap|300000native>",
+    connectMs: 10000,
+    lockMs: "<3000bootstrap|5000native>",
+    statementMs: "<90000bootstrap|10000native>",
+    captureMs: 30000,
+    artifactMs: 10000,
+    assertionMs: "<nullbootstrap|15000native>",
+    contentionMs: "<nullbootstrap|45000native>",
+    progressMs: 30000,
+    cleanupMs: 20000,
+  },
+  sqlScope: {
+    canonicalFiles: [
+      {
+        ordinal: "<0..12>",
+        path: "<exact ratified canonical SQL>",
+        bytes: "<actual integer>",
+        sha256: "<ratified64hex>",
+      },
+    ],
+    additiveDdl: {
+      path: "apps/web/src/modules/billing/infrastructure/pilot-schema.sql",
+      bytes: "<actual integer>",
+      sha256: "<SOURCE-PASS64hex>",
+    },
+    commands: [
+      {
+        id: "<fixed BEGIN/COMMIT/ROLLBACK/identity/PID/session/catalog command ID>",
+        sqlSha256: "<exact whole SQL bytes64hex>",
+        sourcePath: "<pinned collector/support member>",
+        allowedPhases: ["<purpose phases>"],
+        parameterContractSha256:
+          "<finite source-defined parameter type/bounds64hex>",
+      },
+    ],
+    semanticProbes: [
+      {
+        id: "<nativeB1 only source-enumerated probe>",
+        sourcePath: "<pinned native file>",
+        sqlSha256: "<exact64hex>",
+        rollbackRequired: true,
+      },
+    ],
+    applicationEntrypoints: [
+      {
+        sourcePath: "<pinned actual native runtime/route path>",
+        export: "<actual export>",
+        allowedOperationIds: ["<source-defined bounded operations>"],
+        fixtureIdsReceiptSha256:
+          "<finite synthetic actor/workspace/resource identities64hex>",
+      },
+    ],
+  },
+  artifacts: {
+    authorityPath: "<root>/.work/mvp-pilot-test/authority/<grantRunId>.json",
+    runDirectory: "<root>/.work/mvp-pilot-test/<runId>",
+    formatVersion: 1,
+    parentMode: "0700",
+    fileMode: "0600",
+    createExclusive: true,
+    noSymlinkComponents: true,
+    existingRunAction: "HOLD-without-writing-existing-directory",
+    failureAction: "preserve-target-and-prefixes-no-resume",
+    terminalState:
+      "<awaiting-structural-review|awaiting-B1-review|awaiting-B2-review>",
+  },
+  issuedAt: "<Root actual UTC timestamp>",
+  expiresAt: "<Root finite UTC expiry>",
+  cleanupExpiresAt: "<Root finite cleanup expiry <=expiresAt+20s>",
+};
+
 export type FilePin = { path: string; bytes: number; sha256: string };
-export type SourceManifest = {
-  version: 1;
-  planSha256: string;
-  planCommit: string;
+export type RuntimeManifest = {
+  nodeVersion: string;
+  nodeBinarySha256: string;
+  postgresVersion: string;
+  vitestVersion: string;
+  pnpmVersion: string;
+  cwd: "apps/web";
+  argv: string[];
+  environmentNames: string[];
+};
+export type SourceManifest = Record<string, unknown> & {
   sourceCommit: string;
-  files: FilePin[];
-  runtime: {
-    nodeVersion: string;
-    nodeBinarySha256: string;
-    postgresVersion: string;
-    vitestVersion: string;
-    pnpmVersion: string;
-    cwd: "apps/web";
-    argv: string[];
-    environmentNames: string[];
-  };
+  manifestSha256: string;
+  schemaManifestSha256: string;
+  files: Array<FilePin & { realPath: string }>;
+  runtime: RuntimeManifest;
+  authority: Record<string, unknown>;
 };
 
 export type FixtureTarget = {
@@ -209,10 +639,16 @@ export type FixtureTarget = {
   role: string;
   owner: string;
   expectedOid: string;
+  currentUser: string;
+  sessionUser: string;
   serverVersionNum: number;
+  serverVersion: string;
   observedServerAddress: string;
   observedServerPort: number;
   postmasterStart: string;
+  systemIdentifier: string;
+  extensionsBefore: Array<Record<string, unknown>>;
+  extensionsAfter: Array<Record<string, unknown>>;
   pgcryptoVersion: string;
   pgcryptoOwner: string;
   pgcryptoSchema: string;
@@ -222,8 +658,9 @@ export type FixtureTarget = {
 };
 
 export type FixtureGrant = {
-  version: 1;
+  version: 2;
   purpose: Purpose;
+  authority: Record<string, unknown>;
   planSha256: string;
   planCommit: string;
   sourceCommit: string;
@@ -283,7 +720,7 @@ function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
   if (value && typeof value === "object") {
     return `{${Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
       .map(([key, child]) => `${JSON.stringify(key)}:${stableJson(child)}`)
       .join(",")}}`;
   }
@@ -291,7 +728,11 @@ function stableJson(value: unknown): string {
 }
 
 export function hashSourceManifest(manifest: SourceManifest): string {
-  return sha256(stableJson(manifest));
+  return digestWithout(manifest, "manifestSha256");
+}
+
+export function hashSchemaPinSubmanifest(files: Array<Record<string, unknown>>): string {
+  return sha256(stableJson(requiredSchemaPins(files)));
 }
 
 function exactKeys(
@@ -309,6 +750,290 @@ function exactKeys(
   }
 }
 
+export const AUTHORITY_CONTRACT_SHA256 =
+  "00b72876d6ebcf60815d2b08023e5b076c2141354a21e087afc6a7796456f2c5";
+
+function shapeLeaf(value: unknown, marker: string, path: string): void {
+  if (!marker.startsWith("<") || !marker.endsWith(">")) {
+    if (value !== marker)
+      throw new AuthorityError(`${path} differs from the ratified constant`);
+    return;
+  }
+  if (typeof value === "string" && value.startsWith("<"))
+    throw new AuthorityError(`${path} still contains a contract placeholder`);
+  const descriptor = marker.slice(1, -1);
+  if (/boolean/i.test(descriptor)) {
+    if (typeof value !== "boolean")
+      throw new AuthorityError(`${path} must be boolean`);
+    return;
+  }
+  const range = descriptor.match(/(\d+)\.\.(\d+)/);
+  if (range) {
+    const low = Number(range[1]);
+    const high = Number(range[2]);
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < low || value > high)
+      throw new AuthorityError(`${path} is outside its ratified integer range`);
+    return;
+  }
+  if (!/null/i.test(descriptor) && /integer|\bint\b|\bport\b/i.test(descriptor)) {
+    if (typeof value !== "number" || !Number.isSafeInteger(value))
+      throw new AuthorityError(`${path} must be an integer`);
+    if (/nonnegative/i.test(descriptor) && value < 0)
+      throw new AuthorityError(`${path} must be nonnegative`);
+    if (/positive/i.test(descriptor) && value <= 0)
+      throw new AuthorityError(`${path} must be positive`);
+    return;
+  }
+  if (/null/i.test(descriptor)) {
+    if (value === null) return;
+    if (
+      /or null|otherwise|actual pinned worker|actual captured/i.test(
+        descriptor,
+      ) &&
+      typeof value === "string" &&
+      value.length
+    )
+      {
+        if (/profileReceiptSha256/i.test(path)) validDigest(value, `${path} profile receipt hash`);
+        return;
+      }
+    if (
+      /positive int|positive integer/i.test(descriptor) &&
+      typeof value === "number" &&
+      Number.isSafeInteger(value) &&
+      value > 0
+    )
+      return;
+    if (
+      (/15000native/i.test(descriptor) && value === 15_000) ||
+      (/45000native/i.test(descriptor) && value === 45_000)
+    )
+      return;
+    throw new AuthorityError(`${path} must be null under this phase`);
+  }
+  const alternatives = [
+    ...descriptor.matchAll(/(?:^|\D)(\d{1,9})(?=\D|$)/g),
+  ].map((match) => Number(match[1]));
+  if (alternatives.length && /bootstrap|native|ordinal/i.test(descriptor)) {
+    if (
+      typeof value !== "number" ||
+      !Number.isSafeInteger(value) ||
+      !alternatives.includes(value)
+    )
+      throw new AuthorityError(
+        `${path} is outside its ratified numeric alternatives`,
+      );
+    return;
+  }
+  if (typeof value !== "string" || value.length === 0)
+    throw new AuthorityError(`${path} must be a nonempty string`);
+  if (/40hex/i.test(descriptor) && !/^[a-f0-9]{40}$/.test(value))
+    throw new AuthorityError(
+      `${path} must be a 40-character lowercase hex value`,
+    );
+  if (
+    /64(?: lowercase)? hex|64hex|sha256/i.test(descriptor) &&
+    !/^[a-f0-9]{64}$/.test(value)
+  )
+    throw new AuthorityError(`${path} must be a 64-character lowercase SHA256`);
+  if (path.endsWith(".profileReceiptSha256"))
+    validDigest(value, `${path} profile receipt hash`);
+  if (/positive decimal/i.test(descriptor) && !/^[1-9][0-9]{0,19}$/.test(value))
+    throw new AuthorityError(`${path} must be a positive decimal string`);
+  if (
+    /positive int|positive integer/i.test(descriptor) &&
+    !/^[1-9][0-9]{0,9}$/.test(value)
+  )
+    throw new AuthorityError(`${path} must be a positive integer string`);
+  if (
+    /timestamp|UTC/i.test(descriptor) &&
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(value)
+  )
+    throw new AuthorityError(
+      `${path} must be an exact microsecond UTC timestamp`,
+    );
+  if (
+    descriptor.startsWith("pilot-[a-z0-9]") &&
+    !/^pilot-[a-z0-9][a-z0-9-]{0,47}$/.test(value)
+  )
+    throw new AuthorityError(`${path} is not a valid run ID`);
+  if (
+    path.endsWith(".serverPort") ||
+    path.endsWith(".poolId") ||
+    path.endsWith(".workerId")
+  ) {
+    if (!/^[1-9][0-9]{0,4}$/.test(value))
+      throw new AuthorityError(`${path} must be a positive decimal`);
+  }
+}
+
+const arrayCaps: Record<string, number> = {
+  "source.files": 128,
+  "source.importClosure.entrypoints": 64,
+  "source.importClosure.members": 256,
+  "source.importClosure.links": 256,
+  "source.importClosure.edges": 2048,
+  "source.dependencyClosure.roots": 3,
+  "source.dependencyClosure.members": 4096,
+  "source.dependencyClosure.links": 1024,
+  "source.dependencyClosure.packageManifests": 256,
+  "source.tools.loaders": 32,
+  "host.postgres.sharedLibraries": 256,
+  "host.postgres.extensionFiles": 2,
+  "host.roleReview.memberships": 32,
+  "host.roleReview.settings": 64,
+  "host.roleReview.databasePrivileges": 64,
+  "host.roleReview.schemaPrivileges": 16,
+  "target.extensionsBefore": 8,
+  "target.extensionsAfter": 8,
+  "runner.nodeArgv": 32,
+  "runner.mainArgv": 64,
+  "runner.testFiles": 1,
+  "runner.worker.argv": 64,
+  "runner.worker.execArgv": 32,
+  "runner.environment.inheritedNames": 4,
+  "runner.environment.runnerInjected": 4,
+  "runner.environment.derived": 4,
+  "sqlScope.canonicalFiles": 13,
+  "sqlScope.commands": 64,
+  "sqlScope.semanticProbes": 64,
+  "sqlScope.applicationEntrypoints": 32,
+};
+
+function validateShape(value: unknown, shape: unknown, path = "$"): void {
+  if (Array.isArray(shape)) {
+    if (!Array.isArray(value))
+      throw new AuthorityError(`${path} must be an array`);
+    const key = path.replace(/^\$\.?/, "").replace(/\[\d+\]/g, "");
+    const cap = arrayCaps[key] ?? 512;
+    if (value.length > cap)
+      throw new AuthorityError(`${path} exceeds its finite item cap`);
+    if (key === "runner.environment.inheritedNames") {
+      if (
+        value.length < 2 ||
+        value[0] !== "HOME" ||
+        value[1] !== "PATH" ||
+        value.some((entry) => typeof entry !== "string") ||
+        value
+          .slice(2)
+          .some(
+            (entry) =>
+              !["PGPASSWORD", "MVP_PILOT_TEST_GRANT_FILE"].includes(
+                entry as string,
+              ),
+          ) ||
+        new Set(value).size !== value.length
+      )
+        throw new AuthorityError(
+          "runner inherited environment names differ from the ratified profile",
+        );
+      return;
+    }
+    if (shape.length === 1) {
+      for (let index = 0; index < value.length; index += 1)
+        validateShape(value[index], shape[0], `${path}[${index}]`);
+    } else {
+      if (value.length !== shape.length)
+        throw new AuthorityError(`${path} has an invalid fixed item count`);
+      for (let index = 0; index < shape.length; index += 1)
+        validateShape(value[index], shape[index], `${path}[${index}]`);
+    }
+    const sortedKey = sortedIdentityKey(key);
+    if (sortedKey) {
+      const identities = value.map((item) => {
+        if (typeof item === "string") return item;
+        const record = asRecord(item, `${path} item`);
+        return sortedKey
+          .map((part) => String(record[part] ?? ""))
+          .join("\u0000");
+      });
+      if (
+        new Set(identities).size !== identities.length ||
+        identities.some(
+          (item, index) => index > 0 && identities[index - 1] >= item,
+        )
+      )
+        throw new AuthorityError(`${path} must have unique sorted identities`);
+    }
+    return;
+  }
+  if (shape && typeof shape === "object") {
+    const actual = asRecord(value, path);
+    const expected = Object.keys(shape as Record<string, unknown>);
+    exactKeys(actual, expected, path);
+    for (const [key, child] of Object.entries(shape as Record<string, unknown>))
+      validateShape(actual[key], child, path === "$" ? key : `${path}.${key}`);
+    return;
+  }
+  if (typeof shape === "string") {
+    shapeLeaf(value, shape, path);
+    return;
+  }
+  if (value !== shape)
+    throw new AuthorityError(`${path} differs from the ratified shape`);
+}
+
+function sortedIdentityKey(path: string): string[] | undefined {
+  if (
+    [
+      "source.importClosure.entrypoints",
+      "source.dependencyClosure.roots",
+      "host.roleReview.settings",
+      "host.roleReview.databasePrivileges",
+      "runner.environment.inheritedNames",
+    ].includes(path)
+  )
+    return [];
+  if (
+    [
+      "source.files",
+      "source.importClosure.members",
+      "source.importClosure.links",
+      "source.dependencyClosure.members",
+      "source.dependencyClosure.links",
+      "source.tools.loaders",
+      "host.postgres.sharedLibraries",
+    ].includes(path)
+  )
+    return ["path"];
+  if (path === "source.importClosure.edges") return ["importer", "specifier"];
+  if (path === "source.dependencyClosure.packageManifests") return ["name"];
+  if (
+    path === "host.postgres.extensionFiles" ||
+    path === "target.extensionsBefore" ||
+    path === "target.extensionsAfter"
+  )
+    return ["extension", "name"];
+  if (path === "host.roleReview.memberships") return ["role"];
+  if (path === "host.roleReview.schemaPrivileges") return ["schema"];
+  if (path === "sqlScope.canonicalFiles") return ["ordinal"];
+  if (path === "sqlScope.commands") return ["id"];
+  if (path === "sqlScope.semanticProbes") return ["id"];
+  if (path === "sqlScope.applicationEntrypoints") return ["sourcePath"];
+  if (
+    path.endsWith(".control") ||
+    path.endsWith(".scripts") ||
+    path.endsWith(".libraries")
+  )
+    return ["path"];
+  if (
+    path.endsWith(".entrypoints") ||
+    path.endsWith(".allowedPhases") ||
+    path.endsWith(".allowedOperationIds") ||
+    path.endsWith(".privileges")
+  )
+    return [];
+  if (path === "runner.environment.runnerInjected") return ["name"];
+  return undefined;
+}
+
+export function validateRatifiedGrantShape(
+  input: unknown,
+): Record<string, unknown> {
+  validateShape(input, RATIFIED_SHAPE_V2);
+  return asRecord(input, "Root v2 authority");
+}
+
 function asRecord(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new AuthorityError(`${label} must be an object`);
@@ -322,64 +1047,50 @@ function validDigest(value: unknown, label: string): asserts value is string {
   }
 }
 
-function validTimestamp(value: unknown, label: string): number {
-  if (
-    typeof value !== "string" ||
-    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value)
-  ) {
-    throw new AuthorityError(`${label} must be a UTC timestamp`);
-  }
-  const time = Date.parse(value);
-  if (!Number.isFinite(time)) throw new AuthorityError(`${label} is invalid`);
-  return time;
+function recordAt(parent: Record<string, unknown>, key: string, label: string) {
+  return asRecord(parent[key], label);
 }
 
-function validatePin(value: unknown): FilePin {
-  const pin = asRecord(value, "source file pin");
-  exactKeys(pin, ["path", "bytes", "sha256"], "source file pin");
-  if (
-    typeof pin.path !== "string" ||
-    !ALLOWED_SOURCE_PATHS.includes(pin.path)
-  ) {
-    throw new AuthorityError("source manifest contains an unapproved path");
-  }
-  if (!Number.isSafeInteger(pin.bytes) || (pin.bytes as number) < 0) {
-    throw new AuthorityError(`invalid byte length for ${pin.path}`);
-  }
-  validDigest(pin.sha256, `sha256 for ${pin.path}`);
-  return { path: pin.path, bytes: pin.bytes as number, sha256: pin.sha256 };
+function stringAt(
+  parent: Record<string, unknown>,
+  key: string,
+  label = key,
+): string {
+  const value = parent[key];
+  if (typeof value !== "string" || value.length === 0)
+    throw new AuthorityError(`${label} must be a nonempty string`);
+  return value;
 }
 
-export function parseSourceManifest(
-  input: unknown,
-  purpose: Purpose,
-): SourceManifest {
-  const value = asRecord(input, "source manifest");
-  exactKeys(
-    value,
-    ["version", "planSha256", "planCommit", "sourceCommit", "files", "runtime"],
-    "source manifest",
+function digestWithout(record: Record<string, unknown>, key: string): string {
+  const copy = { ...record };
+  delete copy[key];
+  return sha256(stableJson(copy));
+}
+
+function normalizePinPath(value: unknown): string {
+  if (typeof value !== "string")
+    throw new AuthorityError("source pin path must be a string");
+  const posix = value.replaceAll("\\", "/");
+  const match = ALLOWED_SOURCE_PATHS.find(
+    (allowed) => posix === allowed || posix.endsWith(`/${allowed}`),
   );
-  if (
-    value.version !== 1 ||
-    value.planSha256 !== PLAN_SHA256 ||
-    value.planCommit !== PLAN_COMMIT
-  ) {
+  if (!match)
     throw new AuthorityError(
-      "source manifest is not bound to the reviewed plan",
+      "source manifest path is outside the Root-approved source allowlist",
     );
-  }
-  if (
-    typeof value.sourceCommit !== "string" ||
-    !/^[a-f0-9]{40}$/.test(value.sourceCommit)
-  ) {
-    throw new AuthorityError("source manifest commit is invalid");
-  }
-  if (!Array.isArray(value.files))
-    throw new AuthorityError("source manifest files must be an array");
-  const files = value.files
-    .map(validatePin)
-    .sort((a, b) => a.path.localeCompare(b.path));
+  return match;
+}
+
+function sourceFilePins(
+  source: Record<string, unknown>,
+): Array<Record<string, unknown>> {
+  if (!Array.isArray(source.files))
+    throw new AuthorityError("source.files must be an array");
+  const pins = source.files.map((item) => {
+    const pin = asRecord(item, "source file pin");
+    return pin;
+  });
   const requiredPaths = [
     ...new Set([
       ...canonicalPaths,
@@ -387,226 +1098,607 @@ export function parseSourceManifest(
       ...modelPaths,
       ...supportPaths,
       ...readOnlyClosurePaths,
-      ...(purpose === "mvp-pilot-native-b2" ? b2Paths : []),
+      ...(pins.some((pin) => normalizePinPath(pin.path) === b2Paths[0])
+        ? b2Paths
+        : []),
     ]),
   ].sort();
+  const actualPaths = pins.map((pin) => normalizePinPath(pin.path)).sort();
   if (
-    files.length !== requiredPaths.length ||
-    files.some((file, i) => file.path !== requiredPaths[i])
-  ) {
+    actualPaths.length !== requiredPaths.length ||
+    actualPaths.some((path, index) => path !== requiredPaths[index])
+  )
     throw new AuthorityError(
-      "source manifest is incomplete or contains duplicate paths",
+      "source.files is incomplete, duplicated, or exceeds the authoring allowlist",
     );
-  }
-  const canonical = new Map(
-    CANONICAL_SQL.map(([name, hash]) => [`apps/web/drizzle/${name}`, hash]),
-  );
-  const metadata = new Map(
-    INHERITED_METADATA.map(([name, hash]) => [
-      `apps/web/drizzle/${name}`,
-      hash,
-    ]),
-  );
-  for (const file of files) {
-    const expected = canonical.get(file.path) ?? metadata.get(file.path);
-    if (expected && file.sha256 !== expected)
-      throw new AuthorityError(`pinned source hash differs for ${file.path}`);
-  }
-  const runtime = asRecord(value.runtime, "source manifest runtime");
-  exactKeys(
-    runtime,
-    [
-      "nodeVersion",
-      "nodeBinarySha256",
-      "postgresVersion",
-      "vitestVersion",
-      "pnpmVersion",
-      "cwd",
-      "argv",
-      "environmentNames",
-    ],
-    "source manifest runtime",
-  );
-  if (
-    runtime.cwd !== "apps/web" ||
-    !Array.isArray(runtime.argv) ||
-    !runtime.argv.length ||
-    runtime.argv.some((arg) => typeof arg !== "string")
-  ) {
-    throw new AuthorityError("runtime cwd/argv is invalid");
-  }
-  if (
-    !Array.isArray(runtime.environmentNames) ||
-    runtime.environmentNames.some(
-      (name) =>
-        typeof name !== "string" ||
-        !ALLOWED_ENVIRONMENT_NAMES.includes(
-          name as (typeof ALLOWED_ENVIRONMENT_NAMES)[number],
-        ),
+  for (const pin of pins) {
+    const path = normalizePinPath(pin.path);
+    const expected = new Map(
+      [...CANONICAL_SQL, ...INHERITED_METADATA].map(([name, hash]) => [
+        `apps/web/drizzle/${name}`,
+        hash,
+      ]),
+    ).get(path);
+    if (expected && pin.sha256 !== expected)
+      throw new AuthorityError(`frozen SQL/metadata hash differs for ${path}`);
+    if (
+      pin.kind !== "file" ||
+      !Number.isSafeInteger(pin.bytes) ||
+      (pin.bytes as number) < 0
     )
-  ) {
-    throw new AuthorityError(
-      "runtime environment names exceed the fixed allowlist",
-    );
+      throw new AuthorityError(`invalid source file pin ${path}`);
+    validDigest(pin.sha256, `${path} sha256`);
   }
-  if (
-    new Set(runtime.environmentNames).size !==
-      runtime.environmentNames.length ||
-    runtime.environmentNames.some(
-      (name, index) => index > 0 && runtime.environmentNames[index - 1] >= name,
-    )
-  ) {
-    throw new AuthorityError(
-      "runtime environment names must be unique and sorted",
-    );
-  }
-  const requiredEnv = [
-    "HOME",
-    "PATH",
-    ...(purpose === "mvp-pilot-native-b2" || purpose === "mvp-pilot-native-b1"
-      ? [
-          "MVP_PILOT_TEST_GRANT_FILE",
-          "NODE_ENV",
-          "VITEST",
-          "VITEST_POOL_ID",
-          "VITEST_WORKER_ID",
-        ]
-      : []),
+  return pins.sort((left, right) =>
+    normalizePinPath(left.path) < normalizePinPath(right.path)
+      ? -1
+      : normalizePinPath(left.path) > normalizePinPath(right.path)
+        ? 1
+        : 0,
+  );
+}
+
+function requiredSchemaPins(files: Array<Record<string, unknown>>) {
+  const paths = [
+    ...canonicalPaths,
+    ...metadataPaths,
+    ...modelPaths,
+    "apps/web/src/modules/billing/infrastructure/pilot-schema.sql",
+    "apps/web/src/modules/billing/infrastructure/pilot-schema.ts",
+    "apps/web/src/lib/db/schema.ts",
   ];
-  if (requiredEnv.some((name) => !runtime.environmentNames.includes(name)))
+  const byPath = new Map(files.map((pin) => [normalizePinPath(pin.path), pin]));
+  if (paths.some((path) => !byPath.has(path)))
+    throw new AuthorityError("schema pin submanifest is incomplete");
+  return paths.sort().map((path) => byPath.get(path));
+}
+
+function validatePurposeContract(grant: Record<string, unknown>) {
+  const purpose = grant.purpose as Purpose;
+  const source = recordAt(grant, "source", "grant source");
+  const host = recordAt(grant, "host", "grant host");
+  const target = recordAt(grant, "target", "grant target");
+  const predecessor = recordAt(grant, "predecessor", "grant predecessor");
+  const runner = recordAt(grant, "runner", "grant runner");
+  const runnerConnections = recordAt(
+    runner,
+    "connections",
+    "runner connections",
+  );
+  const budgets = recordAt(grant, "budgets", "grant budgets");
+  const sqlScope = recordAt(grant, "sqlScope", "grant SQL scope");
+  const client = recordAt(target, "client", "target client");
+  const observed = recordAt(target, "observed", "target observed identity");
+  const pg = recordAt(host, "postgres", "host postgres");
+  const roleReview = recordAt(host, "roleReview", "host role review");
+  const roleAttributes = recordAt(roleReview, "attributes", "role attributes");
+  if (
+    client.host !== TARGET.host ||
+    client.port !== TARGET.port ||
+    client.database !== TARGET.database ||
+    client.role !== TARGET.role ||
+    client.ssl !== false ||
+    client.prepare !== false
+  )
     throw new AuthorityError(
-      "runtime environment allowlist omits a required fixed input",
+      "client endpoint differs from the fixed local fixture tuple",
     );
-  for (const key of [
-    "nodeVersion",
-    "postgresVersion",
-    "vitestVersion",
-    "pnpmVersion",
-  ] as const) {
-    if (typeof runtime[key] !== "string" || !(runtime[key] as string).length)
-      throw new AuthorityError(`runtime ${key} is required`);
+  if (
+    observed.databaseOwner !== TARGET.role ||
+    observed.currentUser !== TARGET.role ||
+    observed.sessionUser !== TARGET.role ||
+    observed.systemIdentifier !== pg.systemIdentifier
+  )
+    throw new AuthorityError(
+      "database owner/current/session/cluster identity is inconsistent",
+    );
+  const postgresVersion = stringAt(pg, "version");
+  const postgresMajor = postgresVersion.match(/PostgreSQL\)?\s+(\d+)/i)?.[1];
+  if (
+    !postgresMajor ||
+    Math.floor(Number(observed.serverVersionNum) / 10_000) !==
+      Number(postgresMajor)
+  )
+    throw new AuthorityError(
+      "host executable and observed server version numbers differ",
+    );
+  const address = stringAt(observed, "serverAddressRaw");
+  const [ip, maskText, extra] = address.split("/");
+  if (
+    extra !== undefined ||
+    !maskText ||
+    !/^(?:0|[1-9][0-9]{0,2})$/.test(maskText)
+  )
+    throw new AuthorityError("raw backend address must retain its CIDR mask");
+  const maxMask = isIP(ip) === 6 ? 128 : 32;
+  if (
+    isIP(ip) === 0 ||
+    Number(maskText) > maxMask ||
+    Number(maskText) !== maxMask
+  )
+    throw new AuthorityError(
+      "raw backend address must be the exact server-host CIDR",
+    );
+  if (
+    roleReview.role !== TARGET.role ||
+    roleAttributes.superuser !== false ||
+    roleAttributes.createRole !== false ||
+    roleAttributes.createDatabase !== false ||
+    roleAttributes.canLogin !== true ||
+    roleAttributes.replication !== false ||
+    roleAttributes.bypassRls !== false
+  )
+    throw new AuthorityError(
+      "effective fixture role exceeds the reviewed least-privilege profile",
+    );
+  const memberships = roleReview.memberships as Array<Record<string, unknown>>;
+  if (memberships.length !== 0)
+    throw new AuthorityError(
+      "fixture login role must have no inherited role memberships",
+    );
+  const container = recordAt(host, "container", "container provenance");
+  if (
+    !/^[a-f0-9]{64}$/.test(String(container.id)) ||
+    !/^sha256:[a-f0-9]{64}$/.test(String(container.imageDigest))
+  )
+    throw new AuthorityError("container ID or image digest is incomplete");
+  const postgresSystemId = stringAt(pg, "systemIdentifier");
+  if (
+    !/^[1-9][0-9]{0,19}$/.test(postgresSystemId) ||
+    postgresSystemId !== observed.systemIdentifier
+  )
+    throw new AuthorityError(
+      "database and host PostgreSQL system identifiers differ",
+    );
+  const extensionFiles = recordAt(host, "postgres", "postgres")
+    .extensionFiles as Array<Record<string, unknown>>;
+  if (
+    extensionFiles
+      .map((entry) => entry.extension)
+      .sort()
+      .join(",") !== "pgcrypto,plpgsql"
+  )
+    throw new AuthorityError(
+      "host extension control/script provenance must pin exactly plpgsql and pgcrypto",
+    );
+  for (const extension of extensionFiles) {
+    for (const key of ["control", "scripts"])
+      if (
+        !Array.isArray(extension[key]) ||
+        (extension[key] as unknown[]).length === 0
+      )
+        throw new AuthorityError(
+          `host extension provenance lacks ${String(extension.extension)} ${key}`,
+        );
   }
-  validDigest(runtime.nodeBinarySha256, "Node binary hash");
-  return value as unknown as SourceManifest;
+  const authentication = recordAt(host, "authentication", "authentication");
+  if (
+    !["PGPASSWORD", "required-none-approved"].includes(
+      String(authentication.passwordInput),
+    )
+  )
+    throw new AuthorityError(
+      "authentication credential input is not a closed reviewed option",
+    );
+  const sourceTools = recordAt(source, "tools", "source tools");
+  const nodeTool = recordAt(sourceTools, "node", "Node tool");
+  if (nodeTool.path !== "/workspace/slowlane-toolchain/node_modules/.bin/node")
+    throw new AuthorityError(
+      "launcher must use the absolute pinned Node tool entry",
+    );
+  const runId = stringAt(grant, "runId");
+  const phase =
+    purpose === "mvp-pilot-test-bootstrap"
+      ? "bootstrap"
+      : purpose === "mvp-pilot-native-b1"
+        ? "native-b1"
+        : "native-b2";
+  if (
+    runner.phase !== phase ||
+    runner.cwd === "" ||
+    !String(runner.cwd).endsWith("/apps/web")
+  )
+    throw new AuthorityError(
+      "runner phase or canonical cwd differs from the purpose",
+    );
+  const expectedPredecessor =
+    purpose === "mvp-pilot-test-bootstrap"
+      ? ["fresh-empty", "root-target-baseline"]
+      : purpose === "mvp-pilot-native-b1"
+        ? ["structural-ratified", "bootstrap-structural"]
+        : ["b1-ratified", "native-b1"];
+  if (
+    predecessor.kind !== expectedPredecessor[0] ||
+    predecessor.phase !== expectedPredecessor[1]
+  )
+    throw new AuthorityError(
+      "predecessor is not the exact required phase predecessor",
+    );
+  const prefix = String(runnerConnections.applicationNamePrefix);
+  if (
+    prefix.length > 52 ||
+    !/^[A-Za-z0-9:_-]+$/.test(prefix) ||
+    !prefix.includes(purpose) ||
+    !prefix.includes(runId)
+  )
+    throw new AuthorityError(
+      "connection application-name prefix must bind purpose and run without secrets",
+    );
+  if (
+    runnerConnections.ownedPidPolicy !==
+    (purpose === "mvp-pilot-test-bootstrap"
+      ? "bootstrap-stablePID+observer"
+      : "native-owned-poolPIDs+single-observer")
+  )
+    throw new AuthorityError(
+      "owned-session PID policy differs from the purpose",
+    );
+  const worker = recordAt(runner, "worker", "worker profile");
+  const environment = recordAt(runner, "environment", "environment profile");
+  const injected = environment.runnerInjected as Array<Record<string, unknown>>;
+  if (purpose === "mvp-pilot-test-bootstrap") {
+    if (
+      worker.entrypoint !== null ||
+      worker.poolId !== null ||
+      worker.workerId !== null ||
+      worker.profileReceiptSha256 !== null ||
+      (worker.argv as unknown[]).length ||
+      (worker.execArgv as unknown[]).length ||
+      injected.length
+    )
+      throw new AuthorityError(
+        "bootstrap phase cannot inherit a Vitest worker profile",
+      );
+  } else {
+    if (
+      typeof worker.entrypoint !== "string" ||
+      !Number.isSafeInteger(worker.poolId) ||
+      Number(worker.poolId) < 1 ||
+      !Number.isSafeInteger(worker.workerId) ||
+      Number(worker.workerId) < 1 ||
+      !Array.isArray(worker.argv) ||
+      !Array.isArray(worker.execArgv) ||
+      injected.length !== 4
+    )
+      throw new AuthorityError(
+        "native phase lacks the actual captured Vitest worker profile",
+      );
+  }
+  const inherited = environment.inheritedNames as string[];
+  if (
+    environment.actualHome === "" ||
+    !inherited.includes("HOME") ||
+    !inherited.includes("PATH") ||
+    (authentication.passwordInput === "PGPASSWORD") !==
+      inherited.includes("PGPASSWORD")
+  )
+    throw new AuthorityError(
+      "inherited environment profile differs from the Root authentication receipt",
+    );
+  const derived = environment.derived as Array<Record<string, unknown>>;
+  if (
+    derived.some(
+      (entry) => !["DATABASE_URL", "APP_ORIGIN"].includes(String(entry.name)),
+    )
+  )
+    throw new AuthorityError(
+      "derived environment includes an unapproved input",
+    );
+  if (
+    derived.some(
+      (entry) =>
+        entry.name === "DATABASE_URL" &&
+        (entry.value !== null ||
+          entry.derivation !== "exact-reviewed-local-tuple+PGPASSWORD"),
+    )
+  )
+    throw new AuthorityError(
+      "database URL must be derived from the local tuple and omitted from authority artifacts",
+    );
+  if (purpose === "mvp-pilot-test-bootstrap") {
+    if (
+      JSON.stringify(runner.testFiles) !== "[]" ||
+      budgets.workMs !== 600_000 ||
+      runnerConnections.poolMax !== 1 ||
+      runnerConnections.observerMax !== 1 ||
+      runnerConnections.totalSessionMax !== 2
+    )
+      throw new AuthorityError(
+        "bootstrap purpose has native runner or connection authority",
+      );
+    if (
+      !Array.isArray(sqlScope.canonicalFiles) ||
+      sqlScope.canonicalFiles.length !== 13 ||
+      !Array.isArray(sqlScope.semanticProbes) ||
+      sqlScope.semanticProbes.length ||
+      !Array.isArray(sqlScope.applicationEntrypoints) ||
+      sqlScope.applicationEntrypoints.length
+    )
+      throw new AuthorityError(
+        "bootstrap SQL scope includes non-bootstrap operations",
+      );
+    const before = target.extensionsBefore as Array<Record<string, unknown>>;
+    const after = target.extensionsAfter as Array<Record<string, unknown>>;
+    if (
+      before.length !== 1 ||
+      before[0].name !== "plpgsql" ||
+      after.length !== 2 ||
+      after.map((entry) => entry.name).join(",") !== "pgcrypto,plpgsql"
+    )
+      throw new AuthorityError(
+        "bootstrap extension predecessor/successor profile must be plpgsql then pgcrypto plus plpgsql",
+      );
+  } else {
+    const requiredFile =
+      purpose === "mvp-pilot-native-b1"
+        ? "src/modules/billing/infrastructure/pilot.postgres.integration.test.ts"
+        : "src/modules/identity/application/pilot-enrollment.postgres.integration.test.ts";
+    if (
+      JSON.stringify(runner.testFiles) !== JSON.stringify([requiredFile]) ||
+      budgets.workMs !== 300_000 ||
+      runnerConnections.poolMax !== 5 ||
+      runnerConnections.observerMax !== 1 ||
+      runnerConnections.totalSessionMax !== 6
+    )
+      throw new AuthorityError(
+        "native phase runner/file/pool bounds differ from its purpose",
+      );
+    if (
+      (Array.isArray(sqlScope.canonicalFiles) &&
+        sqlScope.canonicalFiles.length) ||
+      sqlScope.additiveDdl?.sha256
+    )
+      throw new AuthorityError(
+        "native phase cannot redispatch canonical or additive DDL",
+      );
+    if (
+      purpose === "mvp-pilot-native-b2" &&
+      (sqlScope.semanticProbes as unknown[]).length
+    )
+      throw new AuthorityError(
+        "B2 authority cannot include B1 semantic probes",
+      );
+    const extensionIdentities = (value: unknown) =>
+      (value as Array<Record<string, unknown>>)
+        .map(({ name, version, schema, owner }) => ({ name, version, schema, owner }))
+        .sort((left, right) => String(left.name) < String(right.name) ? -1 : String(left.name) > String(right.name) ? 1 : 0);
+    if (
+      stableJson(extensionIdentities(target.extensionsBefore)) !==
+      stableJson(extensionIdentities(target.extensionsAfter))
+    )
+      throw new AuthorityError(
+        "native phase cannot alter the Root-ratified extension identities or versions",
+      );
+  }
+  const budgetsExpected =
+    purpose === "mvp-pilot-test-bootstrap"
+      ? {
+          connectMs: 10_000,
+          lockMs: 3_000,
+          statementMs: 90_000,
+          captureMs: 30_000,
+          artifactMs: 10_000,
+          assertionMs: null,
+          contentionMs: null,
+          progressMs: 30_000,
+          cleanupMs: 20_000,
+        }
+      : {
+          connectMs: 10_000,
+          lockMs: 5_000,
+          statementMs: 10_000,
+          captureMs: 30_000,
+          artifactMs: 10_000,
+          assertionMs: 15_000,
+          contentionMs: 45_000,
+          progressMs: 30_000,
+          cleanupMs: 20_000,
+        };
+  for (const [key, value] of Object.entries(budgetsExpected))
+    if (budgets[key] !== value)
+      throw new AuthorityError(
+        `budget ${key} differs from the ratified phase budget`,
+      );
+  const artifacts = recordAt(grant, "artifacts", "artifact policy");
+  if (
+    artifacts.formatVersion !== 1 ||
+    artifacts.parentMode !== "0700" ||
+    artifacts.fileMode !== "0600" ||
+    artifacts.createExclusive !== true ||
+    artifacts.noSymlinkComponents !== true ||
+    artifacts.existingRunAction !== "HOLD-without-writing-existing-directory" ||
+    artifacts.failureAction !== "preserve-target-and-prefixes-no-resume" ||
+    artifacts.terminalState !==
+      (purpose === "mvp-pilot-test-bootstrap"
+        ? "awaiting-structural-review"
+        : purpose === "mvp-pilot-native-b1"
+          ? "awaiting-B1-review"
+          : "awaiting-B2-review")
+  )
+    throw new AuthorityError(
+      "artifact mode, exclusivity, or terminal status differs from Root policy",
+    );
+  if (
+    runnerConnections.unexpectedSessionAction !== "HOLD-preserve-no-terminate"
+  )
+    throw new AuthorityError(
+      "unexpected sessions must be preserved under HOLD",
+    );
+  if (artifacts.runDirectory !== `<root>/.work/mvp-pilot-test/${runId}`)
+    throw new AuthorityError(
+      "artifact directory policy differs from the fixed run ID",
+    );
 }
 
 export function parseGrant(input: unknown, now = Date.now()): FixtureGrant {
-  const grant = asRecord(input, "fixture grant");
-  exactKeys(
-    grant,
-    [
-      "version",
-      "purpose",
-      "planSha256",
-      "planCommit",
-      "sourceCommit",
-      "manifestSha256",
-      "runId",
-      "issuedAt",
-      "expiresAt",
-      "cleanupExpiresAt",
-      "target",
-      "sourceManifest",
-    ],
-    "fixture grant",
-  );
-  if (grant.version !== 1 || !PURPOSES.includes(grant.purpose as Purpose))
-    throw new AuthorityError("grant version or purpose is invalid");
-  if (grant.planSha256 !== PLAN_SHA256 || grant.planCommit !== PLAN_COMMIT)
-    throw new AuthorityError("grant is not bound to the ratified plan");
+  const authority = validateRatifiedGrantShape(input);
   if (
-    typeof grant.sourceCommit !== "string" ||
-    !/^[a-f0-9]{40}$/.test(grant.sourceCommit)
+    authority.version !== 2 ||
+    !PURPOSES.includes(authority.purpose as Purpose)
   )
-    throw new AuthorityError("grant source commit is invalid");
-  validDigest(grant.manifestSha256, "manifest hash");
+    throw new AuthorityError("Root authority version or purpose is invalid");
+  const plan = recordAt(authority, "plan", "plan");
+  if (plan.commit !== PLAN_COMMIT || plan.sha256 !== PLAN_SHA256)
+    throw new AuthorityError("Root authority differs from the ratified plan");
+  const issued = Date.parse(String(authority.issuedAt));
+  const expires = Date.parse(String(authority.expiresAt));
+  const cleanup = Date.parse(String(authority.cleanupExpiresAt));
   if (
-    typeof grant.runId !== "string" ||
-    !/^pilot-[a-z0-9][a-z0-9-]{0,47}$/.test(grant.runId)
-  )
-    throw new AuthorityError("run ID is invalid");
-  const issued = validTimestamp(grant.issuedAt, "issuedAt");
-  const expires = validTimestamp(grant.expiresAt, "expiresAt");
-  const cleanup = validTimestamp(grant.cleanupExpiresAt, "cleanupExpiresAt");
-  if (
+    !Number.isFinite(issued) ||
+    !Number.isFinite(expires) ||
+    !Number.isFinite(cleanup) ||
     issued > now ||
     expires <= now ||
     expires <= issued ||
     cleanup < expires ||
     cleanup - expires > BOOTSTRAP_BUDGETS.cleanupMs
-  ) {
-    throw new AuthorityError("grant time window is expired or inconsistent");
-  }
-  const target = asRecord(grant.target, "grant target");
-  exactKeys(
-    target,
-    [
-      "host",
-      "port",
-      "database",
-      "role",
-      "owner",
-      "expectedOid",
-      "serverVersionNum",
-      "observedServerAddress",
-      "observedServerPort",
-      "postmasterStart",
-      "pgcryptoVersion",
-      "pgcryptoOwner",
-      "pgcryptoSchema",
-      "plpgsqlVersion",
-      "plpgsqlOwner",
-      "plpgsqlSchema",
-    ],
-    "grant target",
-  );
-  if (
-    target.host !== TARGET.host ||
-    target.port !== TARGET.port ||
-    target.database !== TARGET.database ||
-    target.role !== TARGET.role ||
-    target.observedServerAddress !== TARGET.host ||
-    target.observedServerPort !== TARGET.port
-  ) {
+  )
     throw new AuthorityError(
-      "grant target does not match the fixed loopback tuple",
+      "Root authority time window is expired or inconsistent",
     );
-  }
+  const source = recordAt(authority, "source", "grant source");
+  const sourceCommit = stringAt(source, "commit");
+  if (!/^[a-f0-9]{40}$/.test(sourceCommit))
+    throw new AuthorityError("source commit is invalid");
+  const files = sourceFilePins(source);
+  const manifestSha256 = stringAt(source, "manifestSha256");
+  validDigest(manifestSha256, "source manifest hash");
+  if (digestWithout(source, "manifestSha256") !== manifestSha256)
+    throw new AuthorityError("canonical source manifest digest differs");
+  const schemaManifestSha256 = stringAt(source, "schemaManifestSha256");
+  validDigest(schemaManifestSha256, "schema manifest hash");
+  if (hashSchemaPinSubmanifest(files) !== schemaManifestSha256)
+    throw new AuthorityError("canonical schema pin submanifest digest differs");
+  const root = recordAt(authority, "host", "grant host")
+    .rootAttestation as Record<string, unknown>;
   if (
-    typeof target.owner !== "string" ||
-    target.owner !== TARGET.role ||
-    typeof target.expectedOid !== "string" ||
-    !/^[1-9][0-9]{0,9}$/.test(target.expectedOid) ||
-    !Number.isSafeInteger(target.serverVersionNum) ||
-    !/^[0-9.]+$/.test(String(target.pgcryptoVersion)) ||
-    typeof target.pgcryptoOwner !== "string" ||
-    typeof target.pgcryptoSchema !== "string" ||
-    target.plpgsqlVersion !== "1.0" ||
-    typeof target.plpgsqlOwner !== "string" ||
-    target.plpgsqlSchema !== "pg_catalog"
-  ) {
-    throw new AuthorityError("grant target identity/profile is invalid");
-  }
-  validTimestamp(target.postmasterStart, "postmasterStart");
-  const sourceManifest = parseSourceManifest(
-    grant.sourceManifest,
-    grant.purpose as Purpose,
+    root.sourceCommit !== sourceCommit ||
+    root.manifestSha256 !== manifestSha256 ||
+    root.schemaManifestSha256 !== schemaManifestSha256
+  )
+    throw new AuthorityError(
+      "Root host attestation is bound to another source/schema manifest",
+    );
+  validatePurposeContract(authority);
+  const runner = recordAt(authority, "runner", "runner");
+  const tools = recordAt(source, "tools", "source tools");
+  const node = recordAt(tools, "node", "Node tool pin");
+  const postgres = recordAt(
+    recordAt(authority, "host", "host"),
+    "postgres",
+    "postgres host pin",
   );
-  if (
-    sourceManifest.sourceCommit !== grant.sourceCommit ||
-    hashSourceManifest(sourceManifest) !== grant.manifestSha256
-  ) {
-    throw new AuthorityError("grant source manifest hash or commit differs");
-  }
-  return grant as unknown as FixtureGrant;
+  const packages = recordAt(source, "dependencyClosure", "dependencies")
+    .packageManifests as Array<Record<string, unknown>>;
+  const vitest = packages.find((entry) => entry.name === "vitest");
+  if (!vitest)
+    throw new AuthorityError("installed Vitest package is not pinned");
+  const env = recordAt(runner, "environment", "runner environment");
+  const envNames = [
+    ...(env.inheritedNames as string[]),
+    ...(env.runnerInjected as Array<Record<string, string>>).map(
+      (entry) => entry.name,
+    ),
+    ...(env.derived as Array<Record<string, string>>).map(
+      (entry) => entry.name,
+    ),
+  ]
+    .filter((name, index, all) => all.indexOf(name) === index)
+    .sort();
+  const runtime = {
+    nodeVersion: stringAt(node, "version"),
+    nodeBinarySha256: stringAt(node, "sha256"),
+    postgresVersion: stringAt(postgres, "version"),
+    vitestVersion: String(vitest.version),
+    pnpmVersion: stringAt(recordAt(tools, "pnpm", "pnpm tool pin"), "version"),
+    cwd: "apps/web" as const,
+    argv: [...(runner.nodeArgv as string[]), ...(runner.mainArgv as string[])],
+    environmentNames: envNames,
+  };
+  const targetInput = recordAt(authority, "target", "target");
+  const targetClient = recordAt(targetInput, "client", "target client");
+  const targetObserved = recordAt(targetInput, "observed", "target observed");
+  const extensionsBefore = targetInput.extensionsBefore as Array<
+    Record<string, string>
+  >;
+  const extensionsAfter = targetInput.extensionsAfter as Array<
+    Record<string, string>
+  >;
+  const beforePlpgsql = extensionsBefore.find(
+    (entry) => entry.name === "plpgsql",
+  );
+  const afterPgcrypto = extensionsAfter.find(
+    (entry) => entry.name === "pgcrypto",
+  );
+  const afterPlpgsql = extensionsAfter.find(
+    (entry) => entry.name === "plpgsql",
+  );
+  if (!beforePlpgsql || !afterPlpgsql)
+    throw new AuthorityError("required plpgsql extension profile is missing");
+  const target = {
+    host: String(targetClient.host),
+    port: Number(targetClient.port),
+    database: String(targetClient.database),
+    role: String(targetClient.role),
+    owner: String(targetObserved.databaseOwner),
+    expectedOid: String(targetObserved.databaseOid),
+    currentUser: String(targetObserved.currentUser),
+    sessionUser: String(targetObserved.sessionUser),
+    serverVersionNum: Number(targetObserved.serverVersionNum),
+    serverVersion: String(recordAt(recordAt(authority, "host", "host"), "postgres", "postgres").version),
+    observedServerAddress: String(targetObserved.serverAddressRaw),
+    observedServerPort: Number(targetObserved.serverPort),
+    postmasterStart: String(targetObserved.postmasterStart),
+    systemIdentifier: String(targetObserved.systemIdentifier),
+    extensionsBefore,
+    extensionsAfter,
+    plpgsqlVersion: beforePlpgsql.version,
+    plpgsqlOwner: beforePlpgsql.owner,
+    plpgsqlSchema: beforePlpgsql.schema,
+    pgcryptoVersion: afterPgcrypto?.version ?? "",
+    pgcryptoOwner: afterPgcrypto?.owner ?? "",
+    pgcryptoSchema: afterPgcrypto?.schema ?? "",
+  };
+  return {
+    version: 2,
+    authority,
+    purpose: authority.purpose as Purpose,
+    planSha256: String(recordAt(authority, "plan", "plan").sha256),
+    planCommit: String(recordAt(authority, "plan", "plan").commit),
+    sourceCommit,
+    manifestSha256,
+    runId: String(authority.runId),
+    issuedAt: String(authority.issuedAt),
+    expiresAt: String(authority.expiresAt),
+    cleanupExpiresAt: String(authority.cleanupExpiresAt),
+    target,
+    sourceManifest: {
+      ...source,
+      sourceCommit,
+      files: files.map((pin) => ({
+        path: normalizePinPath(pin.path),
+        bytes: Number(pin.bytes),
+        sha256: String(pin.sha256),
+        realPath: String(pin.realPath),
+      })),
+      runtime,
+      authority,
+    } as SourceManifest,
+  };
 }
 
 export function assertAllowedEnvironment(
   env: NodeJS.ProcessEnv,
   names: readonly string[],
+  derivedNames: readonly string[] = [],
 ) {
   const expected = new Set(names);
+  const derived = new Set(derivedNames);
   for (const name of Object.keys(env)) {
+    if (derived.has(name))
+      throw new AuthorityError(
+        `derived environment variable must be absent until authority validation: ${name}`,
+      );
     if (
       /(?:DATABASE_URL|POSTGRES_URL|NEON|SUPABASE|PGHOST|PGPORT|PGDATABASE|PGUSER|PGSERVICE|PGOPTIONS|PGPASSFILE|PGSSLMODE)/i.test(
         name,
@@ -631,8 +1723,10 @@ export function assertAllowedEnvironment(
     );
   if (
     (env.VITEST !== undefined && env.VITEST !== "true") ||
-    (env.VITEST_POOL_ID !== undefined && env.VITEST_POOL_ID !== "1") ||
-    (env.VITEST_WORKER_ID !== undefined && env.VITEST_WORKER_ID !== "1")
+    (env.VITEST_POOL_ID !== undefined &&
+      !/^[1-9][0-9]{0,4}$/.test(env.VITEST_POOL_ID)) ||
+    (env.VITEST_WORKER_ID !== undefined &&
+      !/^[1-9][0-9]{0,4}$/.test(env.VITEST_WORKER_ID))
   ) {
     throw new AuthorityError(
       "Vitest runner environment must identify its single granted worker",
@@ -640,8 +1734,85 @@ export function assertAllowedEnvironment(
   }
 }
 
+export async function assertRunnerExecution(
+  grant: FixtureGrant,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  const authority = grant.authority;
+  const runner = recordAt(authority, "runner", "runner");
+  const environment = recordAt(runner, "environment", "runner environment");
+  const inherited = environment.inheritedNames as string[];
+  const injected = environment.runnerInjected as Array<Record<string, string>>;
+  const derived = environment.derived as Array<Record<string, unknown>>;
+  const injectedValues = new Map(
+    injected.map((entry) => [entry.name, entry.value]),
+  );
+  const derivedNames = derived.map((entry) => String(entry.name));
+  const expectedNames = new Set([...inherited, ...injectedValues.keys()]);
+  assertAllowedEnvironment(env, [...expectedNames], derivedNames);
+  if (env.HOME !== environment.actualHome || env.HOME !== process.env.HOME)
+    throw new AuthorityError("runner did not retain the actual HOME value");
+  if (
+    inherited.includes("PGPASSWORD") !==
+    (environmentPasswordMode(authority) === "PGPASSWORD")
+  )
+    throw new AuthorityError(
+      "PGPASSWORD inheritance differs from the attested authentication method",
+    );
+  for (const [name, value] of injectedValues) {
+    if (env[name] !== value)
+      throw new AuthorityError(
+        `runner-injected ${name} differs from the Root-captured profile`,
+      );
+  }
+  const cwd = await realpath(process.cwd());
+  if (cwd !== runner.cwd)
+    throw new AuthorityError(
+      "runner cwd differs from the Root-captured canonical checkout",
+    );
+  const worker = recordAt(runner, "worker", "worker profile");
+  const phase = String(runner.phase);
+  const expectedArgv = phase === "bootstrap" ? runner.mainArgv : worker.argv;
+  const expectedExecArgv =
+    phase === "bootstrap" ? runner.nodeArgv : worker.execArgv;
+  if (stableJson(process.argv.slice(1)) !== stableJson(expectedArgv))
+    throw new AuthorityError(
+      "actual process argv differs from its phase-specific Root-captured profile",
+    );
+  if (stableJson(process.execArgv) !== stableJson(expectedExecArgv))
+    throw new AuthorityError(
+      "actual process execArgv differs from its phase-specific Root-captured profile",
+    );
+  if (phase !== "bootstrap") {
+    if (
+      env.VITEST_POOL_ID !== String(worker.poolId) ||
+      env.VITEST_WORKER_ID !== String(worker.workerId)
+    )
+      throw new AuthorityError(
+        "actual Vitest worker identity differs from the captured worker profile",
+      );
+    const entrypoint = String(worker.entrypoint);
+    const expectedEntrypoint = await realpath(
+      isAbsolute(entrypoint) ? entrypoint : resolve(cwd, entrypoint),
+    );
+    if (!process.argv[1] || (await realpath(process.argv[1])) !== expectedEntrypoint)
+      throw new AuthorityError("actual worker entrypoint differs from the pinned worker member");
+  }
+}
+
+function environmentPasswordMode(authority: Record<string, unknown>): string {
+  return String(
+    recordAt(
+      recordAt(authority, "host", "host"),
+      "authentication",
+      "authentication",
+    ).passwordInput,
+  );
+}
+
 export function assertTargetConnectionOptions(
   options: Record<string, unknown>,
+  expectedApplicationNames: readonly string[] = [],
 ) {
   const keys = [
     "host",
@@ -682,9 +1853,7 @@ export function assertTargetConnectionOptions(
   if (
     connection.lock_timeout !== BOOTSTRAP_BUDGETS.lockMs ||
     connection.statement_timeout !== BOOTSTRAP_BUDGETS.statementMs ||
-    !["mvp-pilot-test-bootstrap", "mvp-pilot-test-bootstrap-observer"].includes(
-      String(connection.application_name),
-    )
+    !expectedApplicationNames.includes(String(connection.application_name))
   ) {
     throw new AuthorityError(
       "bootstrap timeout/application settings differ from the reviewed profile",
@@ -697,36 +1866,442 @@ export async function verifySourceFiles(
   manifest: SourceManifest,
 ): Promise<void> {
   const canonicalRoot = await realpath(root);
-  const included = new Set(manifest.files.map((file) => file.path));
-  for (const pin of manifest.files) {
-    const absolute = resolve(canonicalRoot, pin.path);
-    const rel = relative(canonicalRoot, absolute);
-    if (!rel || rel.startsWith(`..${sep}`) || isAbsolute(rel))
-      throw new AuthorityError("source path escaped repository root");
-    const info = await lstat(absolute);
-    const resolved = await realpath(absolute);
-    const realRel = relative(canonicalRoot, resolved);
-    if (
-      info.isSymbolicLink() ||
-      !info.isFile() ||
-      !realRel ||
-      realRel.startsWith(`..${sep}`) ||
-      isAbsolute(realRel)
-    ) {
-      throw new AuthorityError(
-        `pinned source is not a regular in-root file: ${pin.path}`,
-      );
-    }
-    const bytes = await readFile(absolute);
-    if (bytes.byteLength !== pin.bytes || sha256(bytes) !== pin.sha256)
-      throw new AuthorityError(`source bytes differ from grant: ${pin.path}`);
+  const authority = manifest.authority;
+  const source = recordAt(authority, "source", "source manifest");
+  const host = recordAt(authority, "host", "host provenance");
+  const predecessor = recordAt(authority, "predecessor", "predecessor");
+  const sourcePins = source.files as Array<Record<string, unknown>>;
+  const closure = recordAt(source, "importClosure", "source import closure");
+  const closureMembers = closure.members as Array<Record<string, unknown>>;
+  for (const pin of sourcePins) {
+    normalizePinPath(pin.path);
+    await verifyFilePin(canonicalRoot, pin, true);
   }
-  await verifySourceImportClosure(canonicalRoot, included);
+  for (const pin of closureMembers) {
+    normalizePinPath(pin.path);
+    await verifyFilePin(canonicalRoot, pin, true);
+  }
+  const entrypoints = (closure.entrypoints as string[]).map(normalizePinPath);
+  const declaredMembers = new Set(
+    closureMembers.map((pin) => normalizePinPath(pin.path)),
+  );
+  if (entrypoints.some((path) => !declaredMembers.has(path)))
+    throw new AuthorityError(
+      "source import entrypoint is absent from the pinned closure",
+    );
+  await verifySourceImportClosure(
+    canonicalRoot,
+    declaredMembers,
+    closure.edges as Array<Record<string, unknown>>,
+  );
+  await verifySymlinkPins(
+    canonicalRoot,
+    closure.links as Array<Record<string, unknown>>,
+    [canonicalRoot],
+  );
+
+  const dependency = recordAt(
+    source,
+    "dependencyClosure",
+    "dependency closure",
+  );
+  const roots = dependency.roots as string[];
+  const expectedRoots = await Promise.all([
+    realpath(resolve(canonicalRoot, "node_modules")),
+    realpath(resolve(canonicalRoot, "apps/web/node_modules")),
+    realpath("/workspace/slowlane-toolchain/node_modules"),
+  ]);
+  if (
+    stableJson([...roots].sort()) !== stableJson([...expectedRoots].sort()) ||
+    new Set(roots).size !== 3
+  )
+    throw new AuthorityError(
+      "dependency closure roots differ from the three fixed workspace/toolchain roots",
+    );
+  const dependencyRoots = roots.map((path) => resolve(path));
+  const dependencyMembers = dependency.members as Array<
+    Record<string, unknown>
+  >;
+  for (const pin of dependencyMembers) {
+    const resolved = await verifyFilePin(canonicalRoot, pin, false);
+    if (
+      !dependencyRoots.some((base) => {
+        const rel = relative(base, resolved);
+        return Boolean(rel) && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+      })
+    )
+      throw new AuthorityError(
+        "dependency byte member is outside the Root-pinned workspace roots",
+      );
+  }
+  await verifySymlinkPins(
+    canonicalRoot,
+    dependency.links as Array<Record<string, unknown>>,
+    dependencyRoots,
+  );
+  await verifyPackageManifestPins(dependency);
+  await verifyToolPins(canonicalRoot, source, host);
+  await verifyHostPins(canonicalRoot, host);
+  await verifyRootAttestation(canonicalRoot, source, host);
+  await verifyPredecessorFiles(canonicalRoot, source, predecessor);
+}
+
+async function verifyFilePin(
+  root: string,
+  pin: Record<string, unknown>,
+  inRepository: boolean,
+): Promise<string> {
+  const filePath = stringAt(pin, "path");
+  const absolute = isAbsolute(filePath)
+    ? resolve(filePath)
+    : resolve(root, filePath);
+  const resolved = await realpath(absolute);
+  const expectedReal = stringAt(pin, "realPath");
+  if (resolved !== expectedReal)
+    throw new AuthorityError(`pinned file realpath changed: ${filePath}`);
+  const rel = relative(root, resolved);
+  if (inRepository && (!rel || rel.startsWith(`..${sep}`) || isAbsolute(rel)))
+    throw new AuthorityError("source closure file escaped the exact checkout");
+  const info = await lstat(absolute);
+  if (info.isSymbolicLink() || !info.isFile())
+    throw new AuthorityError(
+      `pinned source is not a regular file: ${filePath}`,
+    );
+  const bytes = await readFile(absolute);
+  if (bytes.byteLength !== pin.bytes || sha256(bytes) !== pin.sha256)
+    throw new AuthorityError(`pinned file bytes differ: ${filePath}`);
+  return resolved;
+}
+
+async function verifySymlinkPins(
+  root: string,
+  pins: Array<Record<string, unknown>>,
+  allowedRoots: string[],
+): Promise<void> {
+  for (const pin of pins) {
+    const filePath = stringAt(pin, "path");
+    const absolute = isAbsolute(filePath)
+      ? resolve(filePath)
+      : resolve(root, filePath);
+    const info = await lstat(absolute);
+    if (!info.isSymbolicLink())
+      throw new AuthorityError(`pinned link is not a symlink: ${filePath}`);
+    const targetText = await readlink(absolute);
+    const targetBytes = Buffer.from(targetText, "utf8");
+    if (
+      targetText !== pin.targetText ||
+      targetBytes.byteLength !== pin.bytes ||
+      sha256(targetBytes) !== pin.sha256
+    )
+      throw new AuthorityError(`pinned symlink text changed: ${filePath}`);
+    const resolved = await realpath(absolute);
+    if (
+      resolved !== pin.realPath ||
+      !allowedRoots.some((base) => {
+        const rel = relative(base, resolved);
+        return !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+      })
+    )
+      throw new AuthorityError(
+        `pinned symlink resolves outside its attested roots: ${filePath}`,
+      );
+  }
+}
+
+async function verifyPackageManifestPins(
+  dependency: Record<string, unknown>,
+) {
+  const members = dependency.members as Array<Record<string, unknown>>;
+  const byPath = new Map(members.map((pin) => [String(pin.path), pin]));
+  const memberRealPaths = new Set(members.map((pin) => String(pin.realPath)));
+  for (const item of dependency.packageManifests as Array<
+    Record<string, unknown>
+  >) {
+    const name = stringAt(item, "name");
+    const manifestPath = stringAt(item, "manifestPath");
+    const pin = byPath.get(manifestPath);
+    if (!pin || pin.sha256 !== item.manifestSha256)
+      throw new AuthorityError(`package manifest pin is unbound: ${name}`);
+    const manifest = JSON.parse(
+      await readFile(stringAt(pin, "realPath"), "utf8"),
+    ) as Record<string, unknown>;
+    if (manifest.name !== name || manifest.version !== item.version)
+      throw new AuthorityError(
+        `installed package manifest identity differs: ${name}`,
+      );
+    if (!Array.isArray(item.entrypoints) || item.entrypoints.length === 0)
+      throw new AuthorityError(
+        `package manifest has no pinned runtime entrypoints: ${name}`,
+      );
+    for (const entry of item.entrypoints as string[]) {
+      const candidate = String(entry);
+      const member = byPath.get(candidate);
+      const resolved = member
+        ? String(member.realPath)
+        : candidate.startsWith("/")
+          ? await realpath(candidate)
+          : undefined;
+      if (!resolved || !memberRealPaths.has(resolved))
+        throw new AuthorityError(
+          `package runtime entrypoint is outside the actual byte closure: ${name}`,
+        );
+    }
+  }
+  for (const required of [
+    "postgres",
+    "drizzle-orm",
+    "vitest",
+    "typescript",
+    "tsx",
+  ])
+    if (
+      !(dependency.packageManifests as Array<Record<string, unknown>>).some(
+        (item) => item.name === required,
+      )
+    )
+      throw new AuthorityError(
+        `required installed package closure is missing ${required}`,
+      );
+}
+
+async function verifyToolPins(
+  root: string,
+  source: Record<string, unknown>,
+  host: Record<string, unknown>,
+) {
+  const tools = recordAt(source, "tools", "tools");
+  const node = recordAt(tools, "node", "Node tool");
+  const expectedNode = await realpath(
+    "/workspace/slowlane-toolchain/node_modules/.bin/node",
+  );
+  if (
+    node.path !== "/workspace/slowlane-toolchain/node_modules/.bin/node" ||
+    node.realPath !== expectedNode
+  )
+    throw new AuthorityError("absolute pinned Node tool path differs");
+  for (const pin of [node, recordAt(tools, "pnpm", "pnpm tool")]) {
+    const resolved = await realpath(stringAt(pin, "path"));
+    if (resolved !== pin.realPath)
+      throw new AuthorityError("pinned tool realpath differs");
+    const bytes = await readFile(resolved);
+    if (bytes.byteLength !== pin.bytes || sha256(bytes) !== pin.sha256)
+      throw new AuthorityError("pinned tool bytes differ");
+  }
+  for (const pin of tools.loaders as Array<Record<string, unknown>>)
+    await verifyFilePin(root, pin, false);
+  const expectedProcess = await realpath(process.execPath);
+  if (
+    expectedProcess !== node.realPath ||
+    process.version.slice(1) !== node.version ||
+    sha256(await readFile(process.execPath)) !== node.sha256
+  )
+    throw new AuthorityError(
+      "running launcher/worker Node differs from the pinned tool bytes",
+    );
+  void host;
+}
+
+async function verifyHostPins(root: string, host: Record<string, unknown>) {
+  const container = recordAt(host, "container", "container provenance");
+  await verifyFilePin(
+    root,
+    recordAt(container, "runtimeExecutable", "container runtime"),
+    false,
+  );
+  const postgres = recordAt(host, "postgres", "postgres provenance");
+  await verifyFilePin(
+    root,
+    recordAt(postgres, "serverExecutable", "postgres executable"),
+    false,
+  );
+  for (const pin of postgres.sharedLibraries as Array<Record<string, unknown>>)
+    await verifyFilePin(root, pin, false);
+  for (const extension of postgres.extensionFiles as Array<
+    Record<string, unknown>
+  >) {
+    for (const key of ["control", "scripts", "libraries"])
+      for (const pin of extension[key] as Array<Record<string, unknown>>)
+        await verifyFilePin(root, pin, false);
+  }
+}
+
+async function verifyRootAttestation(
+  root: string,
+  source: Record<string, unknown>,
+  host: Record<string, unknown>,
+) {
+  const attestation = recordAt(
+    host,
+    "rootAttestation",
+    "Root host attestation",
+  );
+  const path = await verifyPrivatePin(root, attestation);
+  const value = JSON.parse(await readFile(path, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  if (
+    value.sourceCommit !== source.commit ||
+    value.manifestSha256 !== source.manifestSha256 ||
+    value.schemaManifestSha256 !== source.schemaManifestSha256
+  )
+    throw new AuthorityError(
+      "private Root attestation content does not bind this source and schema manifest",
+    );
+}
+
+async function verifyPredecessorFiles(
+  root: string,
+  source: Record<string, unknown>,
+  predecessor: Record<string, unknown>,
+) {
+  const runId = stringAt(predecessor, "runId");
+  for (const key of [
+    "receipt",
+    "catalogIndex",
+    "dataImages",
+    "pidInventory",
+    "rootDecision",
+  ]) {
+    const pin = recordAt(predecessor, key, `predecessor ${key}`);
+    const path = await verifyPrivatePin(root, pin, runId);
+    const value = JSON.parse(await readFile(path, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    if (
+      value.sourceCommit !== pin.sourceCommit ||
+      value.manifestSha256 !== pin.manifestSha256 ||
+      value.schemaManifestSha256 !== pin.schemaManifestSha256
+    )
+      throw new AuthorityError(
+        `predecessor ${key} content and immutable pin disagree`,
+      );
+    if (pin.schemaManifestSha256 !== source.schemaManifestSha256)
+      throw new AuthorityError(
+        "predecessor schema manifest differs from the authorized target schema",
+      );
+  }
+}
+
+async function verifyPrivatePin(
+  root: string,
+  pin: Record<string, unknown>,
+  expectedRunId?: string,
+): Promise<string> {
+  const value = stringAt(pin, "path");
+  const absolute = isAbsolute(value) ? resolve(value) : resolve(root, value);
+  const rel = relative(root, absolute).split(sep).join("/");
+  if (!rel.startsWith(".work/mvp-pilot-test/"))
+    throw new AuthorityError(
+      "private authority/predecessor file is outside the ignored pilot artifact root",
+    );
+  if (
+    expectedRunId &&
+    !rel.startsWith(`.work/mvp-pilot-test/${expectedRunId}/`)
+  )
+    throw new AuthorityError(
+      "predecessor artifact path is outside its bound run directory",
+    );
+  const resolved = await realpath(absolute);
+  if (resolved !== absolute)
+    throw new AuthorityError(
+      "private artifact path is a symlink or noncanonical path",
+    );
+  const info = await lstat(absolute);
+  if (!info.isFile() || info.isSymbolicLink() || (info.mode & 0o077) !== 0)
+    throw new AuthorityError(
+      "private artifact must be a mode-0600 regular file",
+    );
+  const bytes = await readFile(absolute);
+  if (bytes.byteLength !== pin.bytes || sha256(bytes) !== pin.sha256)
+    throw new AuthorityError(
+      "private artifact bytes differ from the immutable grant pin",
+    );
+  let cursor = root;
+  for (const part of rel.split("/").slice(0, -1)) {
+    cursor = resolve(cursor, part);
+    const component = await lstat(cursor);
+    if (component.isSymbolicLink() || !component.isDirectory() || (component.mode & 0o077) !== 0)
+      throw new AuthorityError("private artifact parent directories must be private and symlink-free");
+  }
+  const ignored = await execFileAsync("git", ["check-ignore", "-q", rel], { cwd: root, timeout: 5_000 }).then(() => true, () => false);
+  if (!ignored) throw new AuthorityError("private authority/predecessor artifact is not Git-ignored");
+  return absolute;
+}
+
+export async function verifyPrivateArtifactFile(
+  root: string,
+  path: string,
+  bytes: Uint8Array,
+): Promise<string> {
+  const canonicalRoot = await realpath(root);
+  const absolute = isAbsolute(path) ? resolve(path) : resolve(canonicalRoot, path);
+  const digest = sha256(bytes);
+  const verified = await verifyPrivatePin(canonicalRoot, {
+    path: absolute,
+    bytes: bytes.byteLength,
+    sha256: digest,
+  });
+  if (!Buffer.from(await readFile(verified)).equals(Buffer.from(bytes)))
+    throw new AuthorityError("private artifact bytes changed during verification");
+  return verified;
+}
+
+export async function readInvocationReceipt(
+  root: string,
+  grantPath: string,
+  grantBytes: Uint8Array,
+): Promise<Record<string, unknown>> {
+  const receiptPath = `${resolve(grantPath)}.invocation.json`;
+  const receiptBytes = await readFile(receiptPath);
+  await verifyPrivateArtifactFile(root, receiptPath, receiptBytes);
+  const receipt = JSON.parse(receiptBytes.toString("utf8")) as unknown;
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt))
+    throw new AuthorityError("invocation receipt must be an object");
+  const value = receipt as Record<string, unknown>;
+  exactKeys(value, ["version", "purpose", "runId", "authority", "source", "runner", "issuedAt", "expiresAt"], "invocation receipt");
+  if (value.version !== 1) throw new AuthorityError("invocation receipt version is unsupported");
+  const authority = recordAt(value, "authority", "invocation authority binding");
+  exactKeys(authority, ["path", "bytes", "sha256"], "invocation authority binding");
+  if (authority.path !== resolve(grantPath) || authority.bytes !== grantBytes.byteLength || authority.sha256 !== sha256(grantBytes))
+    throw new AuthorityError("invocation receipt does not bind the exact raw authority bytes");
+  for (const field of ["purpose", "runId", "issuedAt", "expiresAt"])
+    if (typeof value[field] !== "string" && typeof value[field] !== "number")
+      throw new AuthorityError(`invocation receipt ${field} is malformed`);
+  return value;
+}
+
+export function assertInvocationReceiptGrant(
+  receipt: Record<string, unknown>,
+  grant: FixtureGrant,
+): void {
+  const raw = grant.authority;
+  const source = recordAt(raw, "source", "authority source");
+  const runner = recordAt(raw, "runner", "authority runner");
+  const toolset = recordAt(source, "tools", "source tools");
+  const node = recordAt(toolset, "node", "Node tool pin");
+  const boundSource = recordAt(receipt, "source", "invocation source binding");
+  const boundRunner = recordAt(receipt, "runner", "invocation runner binding");
+  exactKeys(boundSource, ["commit", "manifestSha256", "schemaManifestSha256"], "invocation source binding");
+  exactKeys(boundRunner, ["cwd", "nodePath", "nodeArgv", "mainArgv"], "invocation runner binding");
+  const runnerBinding = {
+    cwd: runner.cwd,
+    nodePath: node.path,
+    nodeArgv: runner.nodeArgv,
+    mainArgv: runner.mainArgv,
+  };
+  if (receipt.purpose !== grant.purpose || receipt.runId !== grant.runId ||
+    receipt.issuedAt !== raw.issuedAt || receipt.expiresAt !== raw.expiresAt ||
+    stableJson(boundSource) !== stableJson({commit: grant.sourceCommit, manifestSha256: source.manifestSha256, schemaManifestSha256: source.schemaManifestSha256}) ||
+    stableJson(boundRunner) !== stableJson(runnerBinding))
+    throw new AuthorityError("invocation receipt does not bind this grant's exact source and runner phase");
 }
 
 async function verifySourceImportClosure(
   root: string,
   included: Set<string>,
+  edges: Array<Record<string, unknown>>,
 ): Promise<void> {
   const candidates = [
     "",
@@ -779,10 +2354,18 @@ async function verifySourceImportClosure(
     }
     return undefined;
   };
+  const declared = new Map<string, Record<string, unknown>>();
+  for (const edge of edges) {
+    const key = `${normalizePinPath(edge.importer)}\u0000${String(edge.specifier)}`;
+    if (declared.has(key))
+      throw new AuthorityError("source import edge is duplicated");
+    declared.set(key, edge);
+  }
+  const discovered = new Set<string>();
   for (const importer of included) {
     if (!/\.(?:[cm]?tsx?|[cm]?js)$/.test(importer)) continue;
     const text = await readFile(resolve(root, importer), "utf8");
-    const specs = new Set<string>();
+    const specs = new Map<string, "esm" | "cjs" | "declared-dynamic">();
     const patterns = [
       /\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"']+)["']/g,
       /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
@@ -790,14 +2373,30 @@ async function verifySourceImportClosure(
       /\bnew\s+URL\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*,\s*import\.meta\.url\s*\)/g,
     ];
     for (const pattern of patterns)
-      for (const match of text.matchAll(pattern)) specs.add(match[1]);
+      for (const match of text.matchAll(pattern)) {
+        const kind =
+          pattern === patterns[1]
+            ? "declared-dynamic"
+            : pattern === patterns[2]
+              ? "cjs"
+              : pattern === patterns[3]
+                ? "declared-dynamic"
+                : "esm";
+        specs.set(match[1], kind);
+      }
     for (const match of text.matchAll(/\bimport\s*\(([^)]*)\)/g)) {
       if (!/^\s*["'][^"']+["']\s*$/.test(match[1]))
         throw new AuthorityError(
           `non-literal dynamic import prevents a finite closure: ${importer}`,
         );
     }
-    for (const specifier of specs) {
+    for (const match of text.matchAll(/\brequire\s*\(([^)]*)\)/g)) {
+      if (!/^\s*["'][^"']+["']\s*$/.test(match[1]))
+        throw new AuthorityError(
+          `non-literal CommonJS require prevents a finite closure: ${importer}`,
+        );
+    }
+    for (const [specifier, importKind] of specs) {
       const local = await resolveLocal(importer, specifier);
       if (
         !local &&
@@ -814,8 +2413,59 @@ async function verifySourceImportClosure(
         throw new AuthorityError(
           `source import closure omits ${local} imported by ${importer}`,
         );
+      const edgeKey = `${importer}\u0000${specifier}`;
+      const edge = declared.get(edgeKey);
+      if (!edge)
+        throw new AuthorityError(
+          `source import edge is absent from the Root manifest: ${importer} -> ${specifier}`,
+        );
+      const expectedKind =
+        local && specifier.endsWith(".json") ? "json" : importKind;
+      if (edge.kind !== expectedKind)
+        throw new AuthorityError(
+          `source import kind differs for ${importer} -> ${specifier}`,
+        );
+      if (isBuiltin(specifier)) {
+        const builtinPath = specifier.startsWith("node:")
+          ? specifier
+          : `node:${specifier}`;
+        if (edge.resolved !== builtinPath)
+          throw new AuthorityError(
+            `builtin import resolution differs: ${specifier}`,
+          );
+      } else {
+        const resolvedPath = local
+          ? resolve(root, local)
+          : fileURLToPath(
+              import.meta.resolve(
+                specifier,
+                pathToFileURL(resolve(root, importer)).href,
+              ),
+            );
+        const resolvedReal = await realpath(resolvedPath);
+        const edgeResolved = String(edge.resolved);
+        if (edgeResolved.startsWith("node:"))
+          throw new AuthorityError(
+            "file import was attested as a Node builtin",
+          );
+        const declaredPath = isAbsolute(edgeResolved)
+          ? edgeResolved
+          : resolve(root, edgeResolved);
+        if ((await realpath(declaredPath)) !== resolvedReal)
+          throw new AuthorityError(
+            `source import resolves to another byte member: ${importer} -> ${specifier}`,
+          );
+      }
+      discovered.add(edgeKey);
     }
   }
+  if (
+    discovered.size !== declared.size ||
+    [...declared.keys()].some((key) => !discovered.has(key))
+  )
+    throw new AuthorityError(
+      "Root import edge set contains omissions or undeclared extras",
+    );
 }
 
 export function assertExactTargetIdentity(
@@ -828,10 +2478,13 @@ export function assertExactTargetIdentity(
     database_name: expected.database,
     database_owner: expected.owner,
     current_role: expected.role,
+    session_user: expected.role,
     server_address: expected.observedServerAddress,
     server_port: expected.observedServerPort,
     server_version_num: expected.serverVersionNum,
+    server_version: expected.serverVersion.match(/PostgreSQL\)\s+(\d+(?:\.\d+)?)/i)?.[1] ?? expected.serverVersion.match(/PostgreSQL\s+(\d+(?:\.\d+)?)/i)?.[1],
     postmaster_start: expected.postmasterStart,
+    system_identifier: expected.systemIdentifier,
   };
   for (const [key, value] of Object.entries(values)) {
     if (String(row[key]) !== String(value))
@@ -839,31 +2492,59 @@ export function assertExactTargetIdentity(
   }
 }
 
+export function assertNativeOperation(
+  grant: FixtureGrant,
+  operationId: string,
+  sourcePath: string,
+): void {
+  if (grant.purpose === "mvp-pilot-test-bootstrap")
+    throw new AuthorityError(
+      "bootstrap authority cannot execute native application operations",
+    );
+  const normalized = normalizePinPath(sourcePath);
+  const scope = recordAt(grant.authority, "sqlScope", "SQL scope");
+  const entries = scope.applicationEntrypoints as Array<
+    Record<string, unknown>
+  >;
+  const approved = entries.find(
+    (entry) =>
+      normalizePinPath(entry.sourcePath) === normalized &&
+      Array.isArray(entry.allowedOperationIds) &&
+      entry.allowedOperationIds.includes(operationId),
+  );
+  if (!approved)
+    throw new AuthorityError(
+      `native operation is outside the finite Root-approved entrypoint list: ${operationId}`,
+    );
+}
+
+export function assertNativeSemanticProbe(
+  grant: FixtureGrant,
+  probeId: string,
+  sql: string,
+): void {
+  if (grant.purpose !== "mvp-pilot-native-b1")
+    throw new AuthorityError(
+      "semantic probes are not authorized in this purpose",
+    );
+  const scope = recordAt(grant.authority, "sqlScope", "SQL scope");
+  const probes = scope.semanticProbes as Array<Record<string, unknown>>;
+  const probe = probes.find((entry) => entry.id === probeId);
+  if (
+    !probe ||
+    probe.sqlSha256 !== sha256(sql) ||
+    probe.rollbackRequired !== true
+  )
+    throw new AuthorityError(
+      "native semantic SQL is not an exact reviewed rollback-required probe",
+    );
+}
+
 export async function grantFileSha256(path: string): Promise<string> {
   return sha256(await readFile(path));
 }
 
 const execFileAsync = promisify(execFile);
-
-async function installedPackageVersion(
-  root: string,
-  packageName: string,
-): Promise<string | undefined> {
-  const require = createRequire(resolve(root, "apps/web/package.json"));
-  let directory = resolve(require.resolve(packageName), "..");
-  while (directory !== resolve(directory, "..")) {
-    try {
-      const value = JSON.parse(
-        await readFile(resolve(directory, "package.json"), "utf8"),
-      ) as { name?: string; version?: string };
-      if (value.name === packageName) return value.version;
-    } catch {
-      // Continue through the package parents; package manifests are never executed.
-    }
-    directory = resolve(directory, "..");
-  }
-  return undefined;
-}
 
 export function fixtureDatabaseUrl(
   grant: FixtureGrant,
@@ -909,6 +2590,60 @@ export function assertFixtureDatabaseUrl(
   }
 }
 
+export function installFixtureDatabaseUrl(
+  grant: FixtureGrant,
+  env: NodeJS.ProcessEnv = process.env,
+): { closeAndRestore(close: () => PromiseLike<unknown>): Promise<void> } {
+  if (grant.purpose === "mvp-pilot-test-bootstrap")
+    throw new AuthorityError(
+      "bootstrap authority cannot derive application DATABASE_URL",
+    );
+  const derived = (
+    recordAt(
+      recordAt(grant.authority, "runner", "runner"),
+      "environment",
+      "environment",
+    ).derived as Array<Record<string, unknown>>
+  ).find((entry) => entry.name === "DATABASE_URL");
+  if (
+    !derived ||
+    derived.value !== null ||
+    derived.derivation !== "exact-reviewed-local-tuple+PGPASSWORD"
+  )
+    throw new AuthorityError(
+      "Root did not authorize canonical DATABASE_URL derivation",
+    );
+  if (env.DATABASE_URL !== undefined)
+    throw new AuthorityError(
+      "inherited DATABASE_URL is forbidden before fixture derivation",
+    );
+  const password = env.PGPASSWORD;
+  if (environmentPasswordMode(grant.authority) === "PGPASSWORD" && !password)
+    throw new AuthorityError("Root-approved PGPASSWORD is absent");
+  if (
+    environmentPasswordMode(grant.authority) === "required-none-approved" &&
+    password !== undefined
+  )
+    throw new AuthorityError(
+      "PGPASSWORD is present when Root approved no password input",
+    );
+  const value = fixtureDatabaseUrl(grant, password);
+  assertFixtureDatabaseUrl(value, grant, password);
+  env.DATABASE_URL = value;
+  let finished = false;
+  return {
+    async closeAndRestore(close) {
+      if (finished)
+      throw new AuthorityError(
+        "derived DATABASE_URL cleanup was requested more than once",
+      );
+      await close();
+      finished = true;
+      delete env.DATABASE_URL;
+    },
+  };
+}
+
 export async function loadNativeAuthority(
   expectedPurpose: "mvp-pilot-native-b1" | "mvp-pilot-native-b2",
   options: { root?: string; env?: NodeJS.ProcessEnv; now?: number } = {},
@@ -920,7 +2655,9 @@ export async function loadNativeAuthority(
       "native test is unrun: Root authority grant path is absent",
     );
   const root = await realpath(options.root ?? resolve(process.cwd(), "../.."));
-  const absolute = resolve(root, grantPath);
+  const absolute = isAbsolute(grantPath)
+    ? resolve(grantPath)
+    : resolve(root, grantPath);
   const rel = relative(root, absolute);
   if (
     !rel.startsWith(".work/mvp-pilot-test/authority/") ||
@@ -957,72 +2694,48 @@ export async function loadNativeAuthority(
   const info = await lstat(absolute);
   if (!info.isFile() || info.isSymbolicLink() || (info.mode & 0o077) !== 0)
     throw new AuthorityError("native grant must be a private regular file");
+  const rawGrantBytes = await readFile(absolute);
+  const invocationReceipt = await readInvocationReceipt(root, absolute, rawGrantBytes);
+  await verifyPrivateArtifactFile(root, absolute, rawGrantBytes);
   const grant = parseGrant(
-    JSON.parse(await readFile(absolute, "utf8")),
+    JSON.parse(rawGrantBytes.toString("utf8")),
     options.now ?? Date.now(),
   );
   if (grant.purpose !== expectedPurpose)
     throw new AuthorityError(
       `native test requires ${expectedPurpose} authority`,
     );
-  assertAllowedEnvironment(env, grant.sourceManifest.runtime.environmentNames);
-  if (env.HOME !== process.env.HOME)
+  assertInvocationReceiptGrant(invocationReceipt, grant);
+  const artifacts = recordAt(grant.authority, "artifacts", "artifact policy");
+  const expectedGrantPath = String(artifacts.authorityPath).replace(
+    "<root>",
+    root,
+  );
+  if (resolve(expectedGrantPath) !== absolute)
     throw new AuthorityError(
-      "native execution must retain the actual HOME value",
+      "grant file path differs from the separately pinned authority location",
     );
-  if (
-    grant.sourceManifest.runtime.environmentNames.includes(
-      "MVP_PILOT_TEST_GRANT_FILE",
-    ) === false
-  )
-    throw new AuthorityError(
-      "native manifest omits its grant path environment input",
-    );
-  const cwd = await realpath(process.cwd());
-  if (cwd !== resolve(root, grant.sourceManifest.runtime.cwd))
-    throw new AuthorityError("native runner cwd differs from the granted cwd");
-  if (
-    stableJson(process.argv.slice(1)) !==
-    stableJson(grant.sourceManifest.runtime.argv)
-  )
-    throw new AuthorityError(
-      "native runner argv differs from the granted argv",
-    );
-  if (
-    process.version.slice(1) !== grant.sourceManifest.runtime.nodeVersion ||
-    sha256(await readFile(process.execPath)) !==
-      grant.sourceManifest.runtime.nodeBinarySha256
-  ) {
-    throw new AuthorityError("native Node runtime differs from the grant");
-  }
-  if (
-    (await installedPackageVersion(root, "postgres")) !==
-      grant.sourceManifest.runtime.postgresVersion ||
-    (await installedPackageVersion(root, "vitest")) !==
-      grant.sourceManifest.runtime.vitestVersion
-  ) {
-    throw new AuthorityError(
-      "installed postgres or Vitest package differs from the grant",
-    );
-  }
-  const workspacePackage = JSON.parse(
-    await readFile(resolve(root, "package.json"), "utf8"),
-  ) as { packageManager?: string };
-  if (
-    workspacePackage.packageManager !==
-    `pnpm@${grant.sourceManifest.runtime.pnpmVersion}`
-  )
-    throw new AuthorityError("pnpm lock/tool manifest differs from the grant");
+  await assertRunnerExecution(grant, env);
   const { stdout: commit } = await execFileAsync("git", ["rev-parse", "HEAD"], {
     cwd: root,
     timeout: 5_000,
   });
+  const { stdout: tree } = await execFileAsync(
+    "git",
+    ["rev-parse", "HEAD^{tree}"],
+    { cwd: root, timeout: 5_000 },
+  );
   const { stdout: status } = await execFileAsync(
     "git",
     ["status", "--porcelain", "--untracked-files=all"],
     { cwd: root, timeout: 5_000 },
   );
-  if (commit.trim() !== grant.sourceCommit || status.trim())
+  const source = recordAt(grant.authority, "source", "source manifest");
+  if (
+    commit.trim() !== grant.sourceCommit ||
+    tree.trim() !== source.gitTree ||
+    status.trim()
+  )
     throw new AuthorityError(
       "native source commit or loaded tree differs from the grant",
     );

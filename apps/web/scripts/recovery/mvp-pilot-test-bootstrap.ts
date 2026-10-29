@@ -1,28 +1,32 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import postgres from "postgres";
 import {
-  assertAllowedEnvironment,
   assertExactTargetIdentity,
+  assertRunnerExecution,
   assertTargetConnectionOptions,
+  assertInvocationReceiptGrant,
   BOOTSTRAP_BUDGETS,
   CANONICAL_SQL,
   type FixtureGrant,
   PLAN_SHA256,
   parseGrant,
+  readInvocationReceipt,
   SOURCE_BASE_COMMIT,
-  type SourceManifest,
   sha256,
   TARGET,
   verifySourceFiles,
+  verifyPrivateArtifactFile,
 } from "./mvp-pilot-test-authority";
 import {
+  CATALOG_QUERIES,
   captureCatalog,
+  extensionDefinitionManifestSha256,
+  extensionMembersReceiptSha256,
   validateFreshBaseline,
 } from "./mvp-pilot-test-catalog";
 
@@ -33,6 +37,26 @@ const ADDITIVE_DDL =
   "apps/web/src/modules/billing/infrastructure/pilot-schema.sql";
 const CANONICAL_DIRECTORY = "apps/web/drizzle";
 const OUTPUT_ROOT = ".work/mvp-pilot-test";
+
+const TARGET_IDENTITY_SQL = `SELECT d.oid::text AS database_oid, current_database() AS database_name,
+  pg_get_userbyid(d.datdba) AS database_owner, current_user AS current_role, session_user,
+  inet_server_addr()::cidr::text AS server_address, inet_server_port() AS server_port,
+  current_setting('server_version_num')::integer AS server_version_num,
+  current_setting('server_version') AS server_version,
+  to_char(pg_postmaster_start_time() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS postmaster_start,
+  (SELECT system_identifier::text FROM pg_control_system()) AS system_identifier
+  FROM pg_database d WHERE d.datname = current_database()`;
+const OTHER_SESSION_SQL = `SELECT pid, application_name, usename, state FROM pg_stat_activity
+  WHERE datname = current_database() AND pid <> pg_backend_pid()
+  ORDER BY pid`;
+const OWNED_SESSION_SQL = `SELECT pid, application_name, usename, state, xact_start FROM pg_stat_activity
+  WHERE datname = current_database() AND pid <> pg_backend_pid()
+  ORDER BY pid`;
+const PID_SQL = "SELECT pg_backend_pid()::integer AS pid";
+const FINAL_EXTENSIONS_SQL = `SELECT e.extname AS name, e.extversion AS version,
+  pg_get_userbyid(e.extowner) AS owner, n.nspname AS schema
+   FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+  ORDER BY e.extname`;
 
 export type OperationHandle<T> = PromiseLike<T> & {
   cancel?: () => void | Promise<void>;
@@ -229,11 +253,44 @@ function stableJson(value: unknown): string {
   if (value && typeof value === "object") {
     return `{${Object.entries(value as Record<string, unknown>)
       .filter(([, child]) => child !== undefined)
-      .sort(([left], [right]) => left.localeCompare(right))
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
       .map(([key, child]) => `${JSON.stringify(key)}:${stableJson(child)}`)
       .join(",")}}`;
   }
   return JSON.stringify(value);
+}
+
+function assertExtensionMemberReceipts(
+  catalog: Record<string, unknown[]>,
+  expected: Array<Record<string, unknown>>,
+  phase: string,
+) {
+  for (const extension of expected) {
+    if (
+      extensionMembersReceiptSha256(catalog, String(extension.name)) !==
+      extension.membersReceiptSha256
+    )
+      throw new BootstrapHoldError(
+        `${phase} extension member receipt differs for ${String(extension.name)}`,
+      );
+  }
+}
+
+function assertExtensionDefinitionManifests(
+  catalog: Record<string, unknown[]>,
+  extensionRows: Array<Record<string, unknown>>,
+  expected: Array<Record<string, unknown>>,
+  hostExtensionFiles: Array<Record<string, unknown>>,
+) {
+  if (extensionRows.length !== expected.length)
+    throw new BootstrapHoldError("extension definition manifest set has changed");
+  for (const pin of expected) {
+    const actual = extensionRows.find((row) => row.name === pin.name);
+    const files = hostExtensionFiles.find((row) => row.extension === pin.name);
+    if (!actual || !files ||
+      extensionDefinitionManifestSha256(catalog, actual, files) !== pin.definitionManifestSha256)
+      throw new BootstrapHoldError(`extension definition manifest differs for ${String(pin.name)}`);
+  }
 }
 
 export function serializeArtifact(payload: unknown): string {
@@ -245,6 +302,145 @@ type SqlClient = {
   end(options?: { timeout?: number }): Promise<void>;
 };
 type ClientFactory = (options: Record<string, unknown>) => SqlClient;
+
+function authorizeBootstrapSql(
+  grant: FixtureGrant,
+  owner: "mutator" | "observer",
+  sql: string,
+  values: readonly unknown[] = [],
+) {
+  if (grant.purpose !== "mvp-pilot-test-bootstrap")
+    throw new BootstrapHoldError(
+      "native authority cannot dispatch bootstrap SQL",
+    );
+  if (values.length !== 0)
+    throw new BootstrapHoldError(
+      "bootstrap SQL parameters are outside the fixed empty-parameter contract",
+    );
+  const digest = sha256(sql);
+  const scope = grant.authority.sqlScope as Record<string, unknown>;
+  if (owner === "mutator") {
+    const canonical = scope.canonicalFiles as Array<Record<string, unknown>>;
+    if (canonical.some((pin) => pin.sha256 === digest)) return;
+    const additive = scope.additiveDdl as Record<string, unknown>;
+    if (additive.sha256 === digest && additive.path === ADDITIVE_DDL) return;
+  }
+  const commands = scope.commands as Array<Record<string, unknown>>;
+  const command = commands.find(
+    (entry) =>
+      entry.sqlSha256 === digest &&
+      Array.isArray(entry.allowedPhases) &&
+      entry.allowedPhases.includes("bootstrap"),
+  );
+  if (!command)
+    throw new BootstrapHoldError(
+      `SQL is outside the finite bootstrap command manifest (${owner})`,
+    );
+  const sourcePath = String(command.sourcePath);
+  if (owner === "observer") {
+    const id = String(command.id).toLowerCase();
+    if (
+      !/^\s*SELECT\b/i.test(sql) ||
+      !["identity", "session", "pid", "catalog", "extension"].some((part) =>
+        id.includes(part),
+      ) ||
+      ![
+        "apps/web/scripts/recovery/mvp-pilot-test-bootstrap.ts",
+        "apps/web/scripts/recovery/mvp-pilot-test-catalog.ts",
+      ].includes(sourcePath)
+    )
+      throw new BootstrapHoldError(
+        "observer is restricted to pinned identity/session/catalog SELECT commands",
+      );
+  }
+}
+
+function guardedClient(
+  client: SqlClient,
+  grant: FixtureGrant,
+  owner: "mutator" | "observer",
+): SqlClient {
+  return {
+    unsafe(text, values = []) {
+      authorizeBootstrapSql(grant, owner, text, values);
+      return client.unsafe(text, values);
+    },
+    end(options) {
+      return client.end(options);
+    },
+  };
+}
+
+function assertBootstrapSqlCoverage(grant: FixtureGrant) {
+  const scope = grant.authority.sqlScope as Record<string, unknown>;
+  const canonical = scope.canonicalFiles as Array<Record<string, unknown>>;
+  if (canonical.length !== CANONICAL_SQL.length)
+    throw new BootstrapHoldError(
+      "Root SQL scope does not freeze all thirteen canonical files",
+    );
+  for (let ordinal = 0; ordinal < CANONICAL_SQL.length; ordinal += 1) {
+    const [name, digest] = CANONICAL_SQL[ordinal];
+    const pin = canonical[ordinal];
+    if (
+      pin.ordinal !== ordinal ||
+      pin.path !== `${CANONICAL_DIRECTORY}/${name}` ||
+      pin.sha256 !== digest
+    )
+      throw new BootstrapHoldError(
+        `Root SQL scope differs at canonical ordinal ${ordinal}`,
+      );
+  }
+  const sourcePins = grant.sourceManifest.files;
+  const ddlPin = sourcePins.find((pin) => pin.path === ADDITIVE_DDL);
+  const additive = scope.additiveDdl as Record<string, unknown>;
+  if (
+    !ddlPin ||
+    additive.path !== ADDITIVE_DDL ||
+    ddlPin.sha256 !== additive.sha256 ||
+    ddlPin.bytes !== additive.bytes
+  )
+    throw new BootstrapHoldError(
+      "Root additive DDL authority differs from the exact source bytes",
+    );
+  const commands = scope.commands as Array<Record<string, unknown>>;
+  const allowedHashes = new Set(
+    commands
+      .filter(
+        (command) =>
+          Array.isArray(command.allowedPhases) &&
+          command.allowedPhases.includes("bootstrap"),
+      )
+      .map((command) => command.sqlSha256),
+  );
+  const required = [
+    "BEGIN",
+    "COMMIT",
+    "ROLLBACK",
+    TARGET_IDENTITY_SQL,
+    OTHER_SESSION_SQL,
+    OWNED_SESSION_SQL,
+    PID_SQL,
+    FINAL_EXTENSIONS_SQL,
+    ...Object.values(CATALOG_QUERIES),
+  ];
+  for (const sql of required) {
+    if (!allowedHashes.has(sha256(sql)))
+      throw new BootstrapHoldError(
+        "Root SQL command manifest omits a fixed bootstrap/control/catalog query",
+      );
+  }
+  for (const command of commands.filter(
+    (entry) =>
+      Array.isArray(entry.allowedPhases) &&
+      entry.allowedPhases.includes("bootstrap"),
+  )) {
+    const path = String(command.sourcePath);
+    if (!grant.sourceManifest.files.some((pin) => pin.path === path))
+      throw new BootstrapHoldError(
+        "Root SQL command source is outside the fixed source manifest",
+      );
+  }
+}
 
 function hashBuffer(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -267,56 +463,63 @@ async function readPinnedText(
   return { path, text, bytes: bytes.byteLength, sha256: expectedHash };
 }
 
-async function verifyRuntime(root: string, manifest: SourceManifest) {
-  const nodeVersion = process.version.slice(1);
+async function verifyRuntime(root: string, grant: FixtureGrant) {
+  await assertRunnerExecution(grant, process.env);
+  const source = grant.authority.source as Record<string, unknown>;
+  const toolset = source.tools as Record<string, unknown>;
+  const node = toolset.node as Record<string, unknown>;
+  const pnpm = toolset.pnpm as Record<string, unknown>;
+  const postgres =
+    grant.authority.host &&
+    ((grant.authority.host as Record<string, unknown>).postgres as Record<
+      string,
+      unknown
+    >);
   if (
-    nodeVersion !== manifest.runtime.nodeVersion ||
-    hashBuffer(await readFile(process.execPath)) !==
-      manifest.runtime.nodeBinarySha256
+    process.version.slice(1) !== node.version ||
+    hashBuffer(await readFile(process.execPath)) !== node.sha256 ||
+    (await realpath(process.execPath)) !== node.realPath
   ) {
     throw new BootstrapHoldError(
-      "Node runtime differs from the executable manifest",
+      "launcher Node bytes/path/version differ from the exact tool pin",
     );
   }
-  const cwd = await realpath(process.cwd());
-  if (cwd !== resolve(root, manifest.runtime.cwd))
+  const runner = grant.authority.runner as Record<string, unknown>;
+  if ((await realpath(process.cwd())) !== runner.cwd)
     throw new BootstrapHoldError(
-      "working directory differs from the executable manifest",
+      "working directory differs from the phase-specific runner profile",
     );
-  if (stableJson(process.argv.slice(1)) !== stableJson(manifest.runtime.argv))
-    throw new BootstrapHoldError("argv differs from the executable manifest");
-  const require = createRequire(resolve(root, "apps/web/package.json"));
-  let driverDirectory = dirname(require.resolve("postgres"));
-  let driverVersion: string | undefined;
-  while (driverDirectory !== dirname(driverDirectory)) {
-    try {
-      const packageJson = JSON.parse(
-        await readFile(resolve(driverDirectory, "package.json"), "utf8"),
-      ) as { name?: string; version?: string };
-      if (packageJson.name === "postgres") {
-        driverVersion = packageJson.version;
-        break;
-      }
-    } catch {
-      // Keep searching package parents until the installed driver manifest is found.
-    }
-    driverDirectory = dirname(driverDirectory);
-  }
-  if (driverVersion !== manifest.runtime.postgresVersion)
+  const workspacePackage = JSON.parse(
+    await readFile(resolve(root, "package.json"), "utf8"),
+  ) as { packageManager?: string };
+  if (workspacePackage.packageManager !== `pnpm@${pnpm.version}`)
     throw new BootstrapHoldError(
-      "installed postgres driver differs from the executable manifest",
+      "pnpm tool manifest differs from the pinned version",
+    );
+  if (typeof postgres.version !== "string" || !postgres.version.length)
+    throw new BootstrapHoldError(
+      "Root PostgreSQL provenance version is absent",
     );
   const { stdout: commit } = await execFileAsync("git", ["rev-parse", "HEAD"], {
     cwd: root,
     timeout: 5_000,
   });
-  if (commit.trim() !== manifest.sourceCommit)
+  const { stdout: tree } = await execFileAsync(
+    "git",
+    ["rev-parse", "HEAD^{tree}"],
+    { cwd: root, timeout: 5_000 },
+  );
+  if (commit.trim() !== grant.sourceCommit)
     throw new BootstrapHoldError(
       "source HEAD differs from the reviewed executable manifest",
     );
+  if (tree.trim() !== String(source.gitTree))
+    throw new BootstrapHoldError(
+      "source Git tree differs from the Root-captured immutable tree",
+    );
   await execFileAsync(
     "git",
-    ["merge-base", "--is-ancestor", SOURCE_BASE_COMMIT, manifest.sourceCommit],
+    ["merge-base", "--is-ancestor", SOURCE_BASE_COMMIT, grant.sourceCommit],
     { cwd: root, timeout: 5_000 },
   );
   const { stdout: status } = await execFileAsync(
@@ -335,6 +538,23 @@ function connectionOptions(
   applicationName: string,
   env: NodeJS.ProcessEnv,
 ) {
+  const connections =
+    grant.authority.runner &&
+    ((grant.authority.runner as Record<string, unknown>).connections as Record<
+      string,
+      unknown
+    >);
+  const prefix = String(connections.applicationNamePrefix);
+  const allowedApplicationNames = [`${prefix}:mutator`, `${prefix}:observer`];
+  if (
+    prefix.length > 52 ||
+    !/^[A-Za-z0-9:_-]+$/.test(prefix) ||
+    !prefix.includes(grant.purpose) ||
+    !prefix.includes(grant.runId)
+  )
+    throw new BootstrapHoldError(
+      "application-name prefix is not the fixed purpose/run identity",
+    );
   const options = {
     host: TARGET.host,
     port: TARGET.port,
@@ -356,8 +576,28 @@ function connectionOptions(
     grant.target.database !== TARGET.database
   )
     throw new BootstrapHoldError("target tuple changed");
-  assertTargetConnectionOptions(options);
+  assertTargetConnectionOptions(options, allowedApplicationNames);
   return options;
+}
+
+function bootstrapApplicationName(
+  grant: FixtureGrant,
+  kind: "mutator" | "observer",
+) {
+  const runner = grant.authority.runner as Record<string, unknown>;
+  const connections = runner.connections as Record<string, unknown>;
+  const prefix = String(connections.applicationNamePrefix);
+  if (
+    prefix.length > 52 ||
+    !/^[A-Za-z0-9:_-]+$/.test(prefix) ||
+    !prefix.includes(grant.purpose) ||
+    !prefix.includes(grant.runId)
+  ) {
+    throw new BootstrapHoldError(
+      "application-name prefix is not the fixed purpose/run identity",
+    );
+  }
+  return `${prefix}:${kind}`;
 }
 
 async function ensureNoSymlinkPath(
@@ -519,6 +759,7 @@ async function queryRows(
 
 async function assertOwnedSessionSet(
   observer: SqlClient,
+  grant: FixtureGrant,
   deadline: Deadline,
   bootstrapPid: number,
   expectedState: string,
@@ -527,16 +768,15 @@ async function assertOwnedSessionSet(
   const sessions = await queryRows(
     observer,
     deadline,
-    `SELECT pid, application_name, usename, state, xact_start FROM pg_stat_activity
-      WHERE datname = current_database() AND pid <> pg_backend_pid()
-      ORDER BY pid`,
+    OWNED_SESSION_SQL,
     `session-inventory:${stage}`,
     BOOTSTRAP_BUDGETS.captureMs,
   );
   if (
     sessions.length !== 1 ||
     sessions[0].pid !== bootstrapPid ||
-    sessions[0].application_name !== "mvp-pilot-test-bootstrap" ||
+    sessions[0].application_name !==
+      bootstrapApplicationName(grant, "mutator") ||
     sessions[0].usename !== TARGET.role ||
     sessions[0].state !== expectedState
   ) {
@@ -552,16 +792,10 @@ async function checkTargetAndBaseline(
   grant: FixtureGrant,
   deadline: Deadline,
 ) {
-  const identitySql = `SELECT d.oid::text AS database_oid, current_database() AS database_name,
-    pg_get_userbyid(d.datdba) AS database_owner, current_user AS current_role,
-    inet_server_addr()::text AS server_address, inet_server_port() AS server_port,
-    current_setting('server_version_num')::integer AS server_version_num,
-    to_char(pg_postmaster_start_time() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS postmaster_start
-    FROM pg_database d WHERE d.datname = current_database()`;
   const rows = await queryRows(
     observer,
     deadline,
-    identitySql,
+    TARGET_IDENTITY_SQL,
     "target-identity",
     BOOTSTRAP_BUDGETS.connectMs,
   );
@@ -573,9 +807,7 @@ async function checkTargetAndBaseline(
   const otherSessions = await queryRows(
     observer,
     deadline,
-    `SELECT pid, application_name, usename, state FROM pg_stat_activity
-      WHERE datname = current_database() AND pid <> pg_backend_pid()
-      ORDER BY pid`,
+    OTHER_SESSION_SQL,
     "initial-session-inventory",
     BOOTSTRAP_BUDGETS.captureMs,
   );
@@ -604,6 +836,11 @@ async function checkTargetAndBaseline(
         maxMs,
       ) as Promise<unknown[]>,
   );
+  assertExtensionMemberReceipts(
+    baseline,
+    grant.target.extensionsBefore,
+    "baseline",
+  );
   return {
     identity: rows[0],
     baseline: validateFreshBaseline(baseline, {
@@ -618,6 +855,7 @@ async function checkTargetAndBaseline(
 export type BootstrapOptions = {
   root: string;
   grantInput: unknown;
+  grantPath?: string;
   environment?: NodeJS.ProcessEnv;
   now?: () => number;
   connect?: ClientFactory;
@@ -634,15 +872,31 @@ export async function runBootstrap(options: BootstrapOptions) {
   const grant = parseGrant(options.grantInput, now());
   if (grant.purpose !== "mvp-pilot-test-bootstrap")
     throw new BootstrapHoldError("grant purpose does not authorize bootstrap");
+  if (!options.grantPath)
+    throw new BootstrapHoldError("bootstrap can only consume a Root grant file, never a caller-provided grant object");
+  const grantPath = isAbsolute(options.grantPath)
+    ? resolve(options.grantPath)
+    : resolve(options.root, options.grantPath);
+  const expectedGrantPath = String((grant.authority.artifacts as Record<string, unknown>).authorityPath).replace("<root>", await realpath(options.root));
+  if (grantPath !== resolve(expectedGrantPath))
+    throw new BootstrapHoldError("grant file path differs from the Root-captured private authority path");
+  const grantFileInfo = await lstat(grantPath);
+  if (!grantFileInfo.isFile() || grantFileInfo.isSymbolicLink() || (grantFileInfo.mode & 0o077) !== 0)
+    throw new BootstrapHoldError("Root grant file must be a mode-0600 regular file");
+  const grantBytes = await readFile(grantPath);
+  const invocationReceipt = await readInvocationReceipt(options.root, grantPath, grantBytes);
+  await verifyPrivateArtifactFile(options.root, grantPath, grantBytes);
+  const persistedGrant = JSON.parse(grantBytes.toString("utf8")) as unknown;
+  if (stableJson(persistedGrant) !== stableJson(grant.authority))
+    throw new BootstrapHoldError("caller grant input does not match the immutable Root grant file");
+  assertInvocationReceiptGrant(invocationReceipt, grant);
   const env = options.environment ?? process.env;
-  const allowedNames = grant.sourceManifest.runtime.environmentNames;
-  assertAllowedEnvironment(env, allowedNames);
-  if (env.HOME !== process.env.HOME)
-    throw new BootstrapHoldError("HOME must remain the actual process value");
+  await assertRunnerExecution(grant, env);
   if (sha256(await readFile(PLAN_FILE)) !== PLAN_SHA256)
     throw new BootstrapHoldError("ratified source plan bytes changed");
-  await verifyRuntime(options.root, grant.sourceManifest);
+  await verifyRuntime(options.root, grant);
   await verifySourceFiles(options.root, grant.sourceManifest);
+  assertBootstrapSqlCoverage(grant);
 
   const canonicalPins = new Map(
     grant.sourceManifest.files.map((pin) => [pin.path, pin.sha256]),
@@ -689,6 +943,7 @@ export async function runBootstrap(options: BootstrapOptions) {
   let activeReceipt: Record<string, unknown> | undefined;
   const receipts: Array<Record<string, unknown>> = [];
   let finalExtensions: Record<string, unknown>[] = [];
+  let finalCatalog: Record<string, unknown[]> | undefined;
   let bootstrapPid: number | undefined;
   const closeAcks = { bootstrap: false, observer: false };
   let outputIndex: Array<{ path: string; bytes: number; sha256: string }> = [];
@@ -723,14 +978,30 @@ export async function runBootstrap(options: BootstrapOptions) {
     await assertArtifactPath(options.root, runId, true, deadline);
     artifactDirectoryAuthorized = true;
     heartbeatPhase = "connect";
-    await artifact("executable-manifest.json", grant.sourceManifest);
+    await artifact("executable-manifest.json", grant.authority);
     emitProgress("connect");
     remainingMs(deadline.expiresAt, now(), BOOTSTRAP_BUDGETS.connectMs);
-    bootstrap = connect(
-      connectionOptions(grant, "mvp-pilot-test-bootstrap", env),
+    bootstrap = guardedClient(
+      connect(
+        connectionOptions(
+          grant,
+          bootstrapApplicationName(grant, "mutator"),
+          env,
+        ),
+      ),
+      grant,
+      "mutator",
     );
-    observer = connect(
-      connectionOptions(grant, "mvp-pilot-test-bootstrap-observer", env),
+    observer = guardedClient(
+      connect(
+        connectionOptions(
+          grant,
+          bootstrapApplicationName(grant, "observer"),
+          env,
+        ),
+      ),
+      grant,
+      "observer",
     );
     const identity = await checkTargetAndBaseline(observer, grant, deadline);
     await artifact("baseline-catalog.json", identity.baselineCatalog);
@@ -766,7 +1037,7 @@ export async function runBootstrap(options: BootstrapOptions) {
       const pidRows = await queryRows(
         bootstrap,
         deadline,
-        "SELECT pg_backend_pid()::integer AS pid",
+        PID_SQL,
         `pid-before:${file.path}`,
         BOOTSTRAP_BUDGETS.captureMs,
       );
@@ -782,6 +1053,7 @@ export async function runBootstrap(options: BootstrapOptions) {
       bootstrapPid = pidRows[0].pid;
       await assertOwnedSessionSet(
         observer,
+        grant,
         deadline,
         bootstrapPid,
         "idle",
@@ -833,6 +1105,7 @@ export async function runBootstrap(options: BootstrapOptions) {
       receipt.transactionCatalogAcknowledged = true;
       await assertOwnedSessionSet(
         observer,
+        grant,
         deadline,
         bootstrapPid,
         "idle in transaction",
@@ -851,7 +1124,7 @@ export async function runBootstrap(options: BootstrapOptions) {
       const pids = await queryRows(
         bootstrap,
         deadline,
-        "SELECT pg_backend_pid()::integer AS pid",
+        PID_SQL,
         `pid:${file.path}`,
         BOOTSTRAP_BUDGETS.captureMs,
       );
@@ -865,6 +1138,7 @@ export async function runBootstrap(options: BootstrapOptions) {
         );
       const idle = await assertOwnedSessionSet(
         observer,
+        grant,
         deadline,
         pids[0].pid,
         "idle",
@@ -901,6 +1175,7 @@ export async function runBootstrap(options: BootstrapOptions) {
             maxMs,
           ) as Promise<unknown[]>,
       );
+      finalCatalog = prefixCapture;
       receipt.independentPrefixCaptureAcknowledged = true;
       receipts.push(receipt);
       activeReceipt = undefined;
@@ -921,10 +1196,7 @@ export async function runBootstrap(options: BootstrapOptions) {
     finalExtensions = await queryRows(
       observer,
       deadline,
-      `SELECT e.extname AS name, e.extversion AS version,
-        pg_get_userbyid(e.extowner) AS owner, n.nspname AS schema
-         FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
-        ORDER BY e.extname`,
+      FINAL_EXTENSIONS_SQL,
       "final-extension-profile",
       BOOTSTRAP_BUDGETS.captureMs,
     );
@@ -944,6 +1216,17 @@ export async function runBootstrap(options: BootstrapOptions) {
         "final extension set/version differs from the Root-reviewed profile",
       );
     }
+    if (!finalCatalog)
+      throw new BootstrapHoldError("final catalog capture is absent");
+    const hostPostgres = grant.authority.host as Record<string, unknown>;
+    const extensionFiles = (hostPostgres.postgres as Record<string, unknown>)
+      .extensionFiles as Array<Record<string, unknown>>;
+    assertExtensionDefinitionManifests(
+      finalCatalog,
+      finalExtensions as Array<Record<string, unknown>>,
+      grant.target.extensionsAfter,
+      extensionFiles,
+    );
     await artifact("dispatch-acknowledgements.json", receipts);
     await artifact("final-extension-profile.json", finalExtensions);
     emitProgress("close");
@@ -1157,7 +1440,7 @@ export async function runBootstrapFromGrantFile(
   )
     throw new BootstrapHoldError("grant file must be a private regular file");
   const grantInput = JSON.parse(await readFile(absolute, "utf8")) as unknown;
-  return runBootstrap({ root: canonicalRoot, grantInput });
+  return runBootstrap({ root: canonicalRoot, grantInput, grantPath: absolute });
 }
 
 async function cli() {

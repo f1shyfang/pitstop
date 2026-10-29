@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   assertAllowedEnvironment,
+  assertExactTargetIdentity,
   assertFixtureDatabaseUrl,
   type FixtureGrant,
   fixtureDatabaseUrl,
+  hashSourceManifest,
   TARGET,
+  validateRatifiedGrantShape,
 } from "./mvp-pilot-test-authority";
 import {
   awaitWithCancellation,
@@ -15,6 +18,8 @@ import {
 } from "./mvp-pilot-test-bootstrap";
 import {
   CATALOG_CATEGORIES,
+  extensionDefinitionManifestSha256,
+  extensionMembersReceiptSha256,
   validateFreshBaseline,
 } from "./mvp-pilot-test-catalog";
 
@@ -23,10 +28,16 @@ const grant = {
     ...TARGET,
     owner: TARGET.role,
     expectedOid: "70001",
+    currentUser: TARGET.role,
+    sessionUser: TARGET.role,
     serverVersionNum: 180000,
-    observedServerAddress: TARGET.host,
-    observedServerPort: TARGET.port,
-    postmasterStart: "2026-10-29T12:00:00.000Z",
+    serverVersion: "PostgreSQL 18.0",
+    observedServerAddress: "172.17.0.2/32",
+    observedServerPort: 5432,
+    postmasterStart: "2026-10-29T12:00:00.000000Z",
+    systemIdentifier: "7341182650131166721",
+    extensionsBefore: [],
+    extensionsAfter: [],
     pgcryptoVersion: "1.3",
     pgcryptoOwner: TARGET.role,
     pgcryptoSchema: "public",
@@ -48,6 +59,71 @@ describe("fresh MVP pilot bootstrap guards", () => {
     expect(bytes.endsWith("\n")).toBe(true);
     expect(bytes.endsWith("\\n")).toBe(false);
     expect(JSON.parse(bytes)).toEqual({ status: "HOLD" });
+  });
+
+  it("rejects legacy grants and unknown or missing recursive v2 fields", () => {
+    expect(() => validateRatifiedGrantShape({ version: 1 })).toThrow(/unknown or missing fields/);
+    expect(() => validateRatifiedGrantShape({ version: 2, purpose: "mvp-pilot-test-bootstrap", unexpected: true })).toThrow(/unknown or missing fields/);
+  });
+
+  it("hashes canonical source fields without self-reference while preserving array order", () => {
+    const source = { commit: "a".repeat(40), manifestSha256: "0".repeat(64), files: [{ path: "a" }, { path: "b" }] };
+    const first = hashSourceManifest(source as never);
+    source.manifestSha256 = "f".repeat(64);
+    expect(hashSourceManifest(source as never)).toBe(first);
+    source.files.reverse();
+    expect(hashSourceManifest(source as never)).not.toBe(first);
+  });
+
+  it("uses UTF-8 canonical object-key order while keeping attested arrays ordered", () => {
+    const left = { z: 1, a: { y: 2, b: 3 }, files: [{ path: "a" }, { path: "b" }] };
+    const right = { files: [{ path: "a" }, { path: "b" }], a: { b: 3, y: 2 }, z: 1 };
+    expect(hashSourceManifest({ ...left, manifestSha256: "0".repeat(64) } as never))
+      .toBe(hashSourceManifest({ ...right, manifestSha256: "f".repeat(64) } as never));
+    expect(hashSourceManifest({ ...left, files: [...left.files].reverse() } as never))
+      .not.toBe(hashSourceManifest(left as never));
+  });
+
+  it("binds extension member OIDs before and semantic OID-free definitions after", () => {
+    const base = {
+      extension_members: [{ extension: "plpgsql", catalog: "pg_language", object_oid: "13563", object_subid: 0, object_description: "language plpgsql" }],
+      extension_member_routines: [],
+      extension_member_languages: [{ extension: "plpgsql", name: "plpgsql", trusted: true, handler: "plpgsql_call_handler()", inline_handler: "plpgsql_inline_handler(internal)", validator: "plpgsql_validator(oid)" }],
+    };
+    const before = extensionMembersReceiptSha256(base, "plpgsql");
+    const after = extensionDefinitionManifestSha256(base, { name: "plpgsql", version: "1.0", schema: "pg_catalog", owner: "slowlane_test" }, {
+      control: [{ path: "/p/extension/plpgsql.control", bytes: 20, sha256: "a".repeat(64) }],
+      scripts: [{ path: "/p/extension/plpgsql--1.0.sql", bytes: 21, sha256: "b".repeat(64) }],
+      libraries: [{ path: "/p/lib/plpgsql.so", bytes: 22, sha256: "c".repeat(64) }],
+    });
+    const changedOid = { ...base, extension_members: base.extension_members.map((row) => ({ ...row, object_oid: "90001" })) };
+    expect(extensionMembersReceiptSha256(changedOid, "plpgsql")).not.toBe(before);
+    expect(extensionDefinitionManifestSha256(changedOid, { name: "plpgsql", version: "1.0", schema: "pg_catalog", owner: "slowlane_test" }, {
+      control: [{ path: "/p/extension/plpgsql.control", bytes: 20, sha256: "a".repeat(64) }],
+      scripts: [{ path: "/p/extension/plpgsql--1.0.sql", bytes: 21, sha256: "b".repeat(64) }],
+      libraries: [{ path: "/p/lib/plpgsql.so", bytes: 22, sha256: "c".repeat(64) }],
+    })).toBe(after);
+    expect(() => extensionMembersReceiptSha256({ ...base, extension_members: [{ ...base.extension_members[0], catalog: "pg_unreviewed" }] }, "plpgsql"))
+      .toThrow(/unhandled member catalog/);
+  });
+
+  it("binds the forwarded backend CIDR/port separately from the loopback client tuple and checks both roles", () => {
+    const row = {
+      database_oid: "70001",
+      database_name: TARGET.database,
+      database_owner: TARGET.role,
+      current_role: TARGET.role,
+      session_user: TARGET.role,
+      server_address: "172.17.0.2/32",
+      server_port: 5432,
+      server_version_num: 180000,
+      server_version: "18.0",
+      postmaster_start: "2026-10-29T12:00:00.000000Z",
+      system_identifier: "7341182650131166721",
+    };
+    expect(() => assertExactTargetIdentity(row, grant)).not.toThrow();
+    expect(() => assertExactTargetIdentity({ ...row, session_user: "other_role" }, grant)).toThrow(/session_user/);
+    expect(() => assertExactTargetIdentity({ ...row, server_port: TARGET.port }, grant)).toThrow(/server_port/);
   });
 
   it("cancels the original pending operation and preserves its late rejection", async () => {
@@ -214,5 +290,12 @@ describe("fresh MVP pilot bootstrap guards", () => {
         "PGHOST",
       ]),
     ).toThrow(/forbidden/);
+  });
+
+  it("accepts the Root-captured positive Vitest worker ID instead of assuming worker one", () => {
+    expect(() => assertAllowedEnvironment({
+      HOME: "/actual/home", PATH: "/usr/bin", NODE_ENV: "test", VITEST: "true",
+      VITEST_POOL_ID: "4", VITEST_WORKER_ID: "7",
+    }, ["HOME", "PATH", "NODE_ENV", "VITEST", "VITEST_POOL_ID", "VITEST_WORKER_ID"])).not.toThrow();
   });
 });

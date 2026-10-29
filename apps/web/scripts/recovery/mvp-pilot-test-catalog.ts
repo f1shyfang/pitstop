@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export type ReadQuery = (
   text: string,
   values?: readonly unknown[],
@@ -230,7 +232,31 @@ export const CATALOG_QUERIES = Object.freeze({
            d.objid::text AS object_oid, d.objsubid AS object_subid,
            pg_describe_object(d.classid, d.objid, d.objsubid) AS object_description
       FROM pg_depend d JOIN pg_extension e ON d.refclassid = 'pg_extension'::regclass AND d.refobjid = e.oid
-     WHERE d.deptype = 'e' ORDER BY e.extname, catalog, object_description`),
+     WHERE d.deptype = 'e'
+     ORDER BY e.extname, catalog, object_description, object_subid, object_oid`),
+  extension_member_routines: readOnly(`
+    SELECT e.extname AS extension, n.nspname AS schema, p.proname AS name,
+           p.prokind AS kind, pg_get_function_identity_arguments(p.oid) AS arguments,
+           pg_get_function_result(p.oid) AS result_type, l.lanname AS language,
+           p.prosecdef AS security_definer, p.proconfig AS settings,
+           p.provolatile AS volatility, p.proisstrict AS strict,
+           p.proretset AS returns_set, p.proparallel AS parallel,
+           p.proleakproof AS leakproof, p.procost AS cost, p.prorows AS rows,
+           pg_get_userbyid(p.proowner) AS owner, pg_get_functiondef(p.oid) AS definition
+      FROM pg_depend d JOIN pg_extension e ON d.refclassid = 'pg_extension'::regclass AND d.refobjid = e.oid
+      JOIN pg_proc p ON d.classid = 'pg_proc'::regclass AND d.objid = p.oid
+      JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_language l ON l.oid = p.prolang
+     WHERE d.deptype = 'e'
+     ORDER BY e.extname, n.nspname, p.proname, arguments, p.prokind`),
+  extension_member_languages: readOnly(`
+    SELECT e.extname AS extension, l.lanname AS name, l.lanpltrusted AS trusted,
+           l.lanplcallfoid::regprocedure::text AS handler,
+           l.laninline::regprocedure::text AS inline_handler,
+           l.lanvalidator::regprocedure::text AS validator
+      FROM pg_depend d JOIN pg_extension e ON d.refclassid = 'pg_extension'::regclass AND d.refobjid = e.oid
+      JOIN pg_language l ON d.classid = 'pg_language'::regclass AND d.objid = l.oid
+     WHERE d.deptype = 'e'
+     ORDER BY e.extname, l.lanname`),
   application_triggers_and_routines: readOnly(`
     SELECT count(*)::integer AS trigger_count FROM pg_trigger t
       JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -248,6 +274,87 @@ export const CATALOG_QUERIES = Object.freeze({
 });
 
 export const CATALOG_CATEGORIES = Object.freeze(Object.keys(CATALOG_QUERIES));
+
+const EXTENSION_MEMBER_CATALOGS = new Set([
+  "pg_class", "pg_proc", "pg_type", "pg_cast", "pg_constraint",
+  "pg_operator", "pg_opclass", "pg_opfamily", "pg_amop", "pg_amproc",
+  "pg_language", "pg_namespace", "pg_rewrite", "pg_trigger", "pg_ts_config",
+  "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_collation", "pg_conversion",
+  "pg_default_acl", "pg_transform", "pg_policy", "pg_statistic_ext",
+  "pg_am", "pg_enum", "pg_range", "pg_sequence", "pg_foreign_data_wrapper",
+  "pg_foreign_server", "pg_publication", "pg_publication_namespace",
+  "pg_publication_rel", "pg_partitioned_table", "pg_parameter_acl",
+]);
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .filter(([, child]) => child !== undefined)
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+      .map(([key, child]) => `${JSON.stringify(key)}:${stableJson(child)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function extensionMembersReceiptSha256(
+  capture: Record<string, unknown[]>,
+  extensionName: string,
+): string {
+  const rows = (capture.extension_members ?? [])
+    .filter((row) => (row as { extension?: unknown }).extension === extensionName)
+    .map((row) => row as Record<string, unknown>)
+    .sort((a, b) =>
+      compareText(String(a.catalog), String(b.catalog)) ||
+      compareText(String(a.object_description), String(b.object_description)) ||
+      Number(a.object_subid) - Number(b.object_subid) ||
+      compareText(String(a.object_oid), String(b.object_oid)),
+    );
+  if (rows.some((row) => typeof row.catalog !== "string" || !EXTENSION_MEMBER_CATALOGS.has(row.catalog)))
+    throw new Error(`extension ${extensionName} has an unhandled member catalog`);
+  return createHash("sha256").update(stableJson(rows), "utf8").digest("hex");
+}
+
+export function extensionDefinitionManifestSha256(
+  capture: Record<string, unknown[]>,
+  extension: Record<string, unknown>,
+  extensionFiles: Record<string, unknown>,
+): string {
+  const name = String(extension.name);
+  const members = (capture.extension_members ?? [])
+    .filter((row) => (row as { extension?: unknown }).extension === name)
+    .map((row) => row as Record<string, unknown>)
+    .map(({ catalog, object_subid, object_description }) => ({ catalog, object_subid, object_description }))
+    .sort((a, b) => compareText(String(a.catalog), String(b.catalog)) ||
+      compareText(String(a.object_description), String(b.object_description)) || Number(a.object_subid) - Number(b.object_subid));
+  if (members.some((row) => typeof row.catalog !== "string" || !EXTENSION_MEMBER_CATALOGS.has(row.catalog)))
+    throw new Error(`extension ${name} has an unhandled member catalog`);
+  const routines = (capture.extension_member_routines ?? [])
+    .filter((row) => (row as { extension?: unknown }).extension === name)
+    .map((row) => row as Record<string, unknown>)
+    .map(({ extension: _extension, ...row }) => row)
+    .sort((a, b) => compareText(String(a.schema), String(b.schema)) || compareText(String(a.name), String(b.name)) || compareText(String(a.arguments), String(b.arguments)) || compareText(String(a.kind), String(b.kind)));
+  const languages = (capture.extension_member_languages ?? [])
+    .filter((row) => (row as { extension?: unknown }).extension === name)
+    .map((row) => row as Record<string, unknown>)
+    .map(({ extension: _extension, ...row }) => row)
+    .sort((a, b) => compareText(String(a.name), String(b.name)));
+  const files = {
+    control: extensionFiles.control,
+    scripts: extensionFiles.scripts,
+    libraries: extensionFiles.libraries,
+  };
+  const manifest = {
+    extension: { name: extension.name, version: extension.version, schema: extension.schema, owner: extension.owner },
+    members, routines, languages, extensionFiles: files,
+  };
+  return createHash("sha256").update(stableJson(manifest), "utf8").digest("hex");
+}
+
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
 
 function jsonSafe(value: unknown): unknown {
   if (typeof value === "bigint") return value.toString();
