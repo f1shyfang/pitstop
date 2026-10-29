@@ -156,7 +156,13 @@ export function PaidAdvertisingSettings() {
   const [loading, setLoading] = useState(true);
   const [pending, startTransition] = useTransition();
   const visibleLoading = campaignDataScope !== accountScopeKey || loading;
-  const [accountSaveUnresolved, setAccountSaveUnresolved] = useState(false);
+  const [accountSaveUnresolvedState, setAccountSaveUnresolvedState] = useState<{
+    scopeKey: string;
+    campaignId: string;
+  } | null>(null);
+  const accountSaveUnresolved =
+    accountSaveUnresolvedState?.scopeKey === accountScopeKey &&
+    accountSaveUnresolvedState.campaignId === campaignId;
 
   useEffect(() => {
     mounted.current = true;
@@ -218,7 +224,7 @@ export function PaidAdvertisingSettings() {
     setDetailDataScope("");
     setAccountChoice("");
     setAcknowledgeAccountBudgetClear(false);
-    setAccountSaveUnresolved(false);
+    setAccountSaveUnresolvedState(null);
     setReadyImages([]);
     setSelectedImageId("");
     void refresh();
@@ -322,7 +328,11 @@ export function PaidAdvertisingSettings() {
     const valid = () => mounted.current && liveAccountScope.current === scopeKey && liveCampaignId.current === campaignKey && detailReadSequence.current === sequence;
     void pendingReload.then((loaded) => {
       if (!valid() || !loaded) return;
-      setAccountSaveUnresolved(false);
+      setAccountSaveUnresolvedState((current) =>
+        current?.scopeKey === scopeKey && current.campaignId === campaignKey
+          ? null
+          : current,
+      );
       setMessage("Current campaign state reloaded. Review the attachment before saving again.");
     }).catch(() => {
       if (valid()) setMessage("Campaign detail could not be reloaded. Account saving remains blocked.");
@@ -472,7 +482,11 @@ export function PaidAdvertisingSettings() {
         setDetail(fresh);
         setDetailDataScope(scopeKey);
         setAccountChoice(fresh.accountId ?? "");
-        setAccountSaveUnresolved(false);
+        setAccountSaveUnresolvedState((current) =>
+          current?.scopeKey === scopeKey && current.campaignId === campaignKey
+            ? null
+            : current,
+        );
         setAcknowledgeAccountBudgetClear(false);
         setBudgetAmount(fresh.amountMinor && fresh.currency ? formatMinorUnits(fresh.amountMinor, fresh.account?.minorUnitExponent ?? 2) : "");
         setBudgetMode(fresh.budgetMode ?? "daily");
@@ -485,11 +499,18 @@ export function PaidAdvertisingSettings() {
         let authoritative: CampaignDetail | null = null;
         try {
           const fresh = await requestRef.current<CampaignDetail>(path, { signal: controller.signal });
-          if (!isCurrent()) return;
+          if (!isCurrent() || fresh.id !== campaignKey) return;
           authoritative = fresh;
         } catch { /* Preserve the current form when authoritative refresh is unavailable. */ }
         if (!isCurrent()) return;
-        setAccountSaveUnresolved(!authoritative);
+        setAccountSaveUnresolvedState((current) =>
+          authoritative
+            ? current?.scopeKey === scopeKey &&
+              current.campaignId === campaignKey
+              ? null
+              : current
+            : { scopeKey, campaignId: campaignKey },
+        );
         setMessage(!authoritative ? "The campaign account save is uncertain. Current campaign state could not be reloaded, so another save is blocked until you reload campaign details." : error instanceof ApiError && error.code === "CONFLICT" ? "The campaign changed. Its current revision has been reloaded." : error instanceof ApiError ? error.message : authoritative.accountId === submittedAccountId ? "The account attachment is saved; current campaign state was reloaded after an uncertain response." : "The save could not be confirmed. Current campaign state was reloaded; review it before another deliberate save.");
         if (authoritative) {
           setDetail(authoritative);
@@ -603,7 +624,7 @@ export function PaidAdvertisingSettings() {
       {visibleCampaigns.length > 0 && (
         <div>
           <label htmlFor="advertising-campaign-select">Open campaign draft</label>
-          <select id="advertising-campaign-select" value={campaignId ?? ""} onChange={(event) => { detailReadSequence.current++; detailReadController.current?.abort(); detailReadController.current = null; setDetail(null); setDetailDataScope(""); setCampaignId(event.target.value || null); }}>
+          <select id="advertising-campaign-select" value={campaignId ?? ""} onChange={(event) => { detailReadSequence.current++; detailReadController.current?.abort(); detailReadController.current = null; setDetail(null); setDetailDataScope(""); setMessage(""); setCampaignId(event.target.value || null); }}>
             <option value="">Choose a campaign</option>
             {visibleCampaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
           </select>
