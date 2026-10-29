@@ -1,3 +1,4 @@
+import { createOpenAI } from "@ai-sdk/openai";
 import {
   DatasetError,
   extractionSchema,
@@ -13,7 +14,6 @@ import {
   type LanguageModel,
   Output,
 } from "ai";
-import { createOpenAI } from "@ai-sdk/openai";
 
 export function createOpenAIIntelligence(config: {
   apiKey: string;

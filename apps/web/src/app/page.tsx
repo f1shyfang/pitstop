@@ -12,7 +12,10 @@ export default function Home() {
         </Link>
         <nav className="landing-nav" aria-label="Main navigation">
           <Link href="/sign-in">Log in</Link>
-          <Link className="landing-nav-cta" href="/sign-up?redirect_url=%2Fhome">
+          <Link
+            className="landing-nav-cta"
+            href="/sign-up?redirect_url=%2Fhome"
+          >
             Get started
           </Link>
         </nav>
@@ -39,7 +42,9 @@ export default function Home() {
               I already have an account
             </Link>
           </div>
-          <p className="landing-note">A little more focus. A lot less busywork.</p>
+          <p className="landing-note">
+            A little more focus. A lot less busywork.
+          </p>
         </div>
 
         <div className="landing-preview">
@@ -69,12 +74,17 @@ export default function Home() {
               <strong>Your next move, made clearer.</strong>
               <small>Strategy, content, and momentum with Relay.</small>
             </span>
-            <span className="preview-arrow" aria-hidden="true">↗</span>
+            <span className="preview-arrow" aria-hidden="true">
+              ↗
+            </span>
           </div>
         </div>
       </section>
 
-      <section className="landing-details" aria-label="What Slowlane helps with">
+      <section
+        className="landing-details"
+        aria-label="What Slowlane helps with"
+      >
         <p>From first thought to finished post</p>
         <div>
           <strong>Find your direction</strong>
@@ -86,7 +96,9 @@ export default function Home() {
         </div>
         <div>
           <strong>Keep it all together</strong>
-          <span>Bring your brand, drafts, and next steps into one workspace.</span>
+          <span>
+            Bring your brand, drafts, and next steps into one workspace.
+          </span>
         </div>
       </section>
 
