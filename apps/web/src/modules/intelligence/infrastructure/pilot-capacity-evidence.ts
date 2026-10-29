@@ -29,6 +29,7 @@ const LOOKAHEAD = PAGE_SIZE + 1;
 const SHA256 = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DECIMAL = /^(0|[1-9][0-9]*)$/;
+const MAX_SOURCE_VERSION = BigInt("9000000000000000");
 
 type CompetitorSourceRow = {
   id: string;
@@ -39,6 +40,15 @@ type CompetitorSourceRow = {
 
 function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function executeRows<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  if (result !== null && typeof result === "object" && "rows" in result) {
+    const rows = (result as { rows?: unknown }).rows;
+    if (Array.isArray(rows)) return rows as T[];
+  }
+  throw new Error("invalid_intelligence_source_query_result");
 }
 
 function validSourceHash(value: string): void {
@@ -94,7 +104,7 @@ async function readCompetitorSourcePage(
     order by id asc
     limit ${LOOKAHEAD}
   `);
-  const rows = result.rows as CompetitorSourceRow[];
+  const rows = executeRows<CompetitorSourceRow>(result);
   const hasMore = rows.length > PAGE_SIZE;
   const pageRows = rows.slice(0, PAGE_SIZE);
   const entries = pageRows.map(
@@ -106,7 +116,7 @@ async function readCompetitorSourcePage(
       )
         throw new Error("invalid_intelligence_competitor_source_row");
       const version = BigInt(row.version);
-      if (version < 1n || version > 9_000_000_000_000_000n)
+      if (version < BigInt(1) || version > MAX_SOURCE_VERSION)
         throw new Error("intelligence_competitor_version_out_of_range");
       const fingerprint = sha256(row.source_row);
       const active = row.archived_at === null;
@@ -217,7 +227,7 @@ export async function readIntelligencePilotCapacityEvidenceInTransaction(
       and c.id = ${prepared.resourceId}::uuid
     limit 2
   `);
-  const rows = result.rows as Array<{
+  const rows = executeRows<{
     resource_version: string;
     archived_at: string | null;
     receipt_state: string | null;
@@ -226,7 +236,7 @@ export async function readIntelligencePilotCapacityEvidenceInTransaction(
     receipt_outcome: string | null;
     receipt_resource_version: string | null;
     receipt_current: boolean | null;
-  }>;
+  }>(result);
   if (rows.length !== 1)
     throw new Error("intelligence_capacity_source_unavailable");
   const row = rows[0];
@@ -243,8 +253,8 @@ export async function readIntelligencePilotCapacityEvidenceInTransaction(
       (prepared.domainOperation === "intelligence.competitor.create") ||
     row.receipt_current !== true ||
     !DECIMAL.test(row.resource_version) ||
-    BigInt(row.resource_version) < 1n ||
-    BigInt(row.resource_version) > 9_000_000_000_000_000n ||
+    BigInt(row.resource_version) < BigInt(1) ||
+    BigInt(row.resource_version) > MAX_SOURCE_VERSION ||
     !DECIMAL.test(row.receipt_resource_version ?? "")
   )
     throw new Error("intelligence_capacity_receipt_mismatch");

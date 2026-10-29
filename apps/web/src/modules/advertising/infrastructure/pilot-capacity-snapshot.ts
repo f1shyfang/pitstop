@@ -24,6 +24,7 @@ const LOOKAHEAD = PAGE_SIZE + 1;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const DECIMAL = /^(0|[1-9][0-9]*)$/;
+const MAX_SOURCE_VERSION = BigInt("9000000000000000");
 
 type CampaignSourceRow = {
   id: string;
@@ -34,6 +35,15 @@ type CampaignSourceRow = {
 
 function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function executeRows<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  if (result !== null && typeof result === "object" && "rows" in result) {
+    const rows = (result as { rows?: unknown }).rows;
+    if (Array.isArray(rows)) return rows as T[];
+  }
+  throw new Error("invalid_advertising_source_query_result");
 }
 
 function validatePageScope(
@@ -79,7 +89,7 @@ async function readAdvertisingSourcePage(
     order by id asc
     limit ${LOOKAHEAD}
   `);
-  const rows = result.rows as CampaignSourceRow[];
+  const rows = executeRows<CampaignSourceRow>(result);
   const hasMore = rows.length > limit;
   const pageRows = rows.slice(0, limit);
   const entries = pageRows.map(
@@ -92,7 +102,7 @@ async function readAdvertisingSourcePage(
       )
         throw new Error("invalid_advertising_campaign_source_row");
       const revision = BigInt(row.revision);
-      if (revision < 1n || revision > 9_000_000_000_000_000n)
+      if (revision < BigInt(1) || revision > MAX_SOURCE_VERSION)
         throw new Error("advertising_campaign_revision_out_of_range");
       const fingerprint = sha256(row.source_row);
       const quantity = "1";

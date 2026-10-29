@@ -24,6 +24,7 @@ const LOOKAHEAD = PAGE_SIZE + 1;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const DECIMAL = /^(0|[1-9][0-9]*)$/;
+const MAX_SOURCE_VERSION = BigInt("9000000000000000");
 
 type CampaignSourceRow = {
   id: string;
@@ -33,6 +34,15 @@ type CampaignSourceRow = {
 
 function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function executeRows<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  if (result !== null && typeof result === "object" && "rows" in result) {
+    const rows = (result as { rows?: unknown }).rows;
+    if (Array.isArray(rows)) return rows as T[];
+  }
+  throw new Error("invalid_planning_source_query_result");
 }
 
 function validatePageScope(
@@ -78,7 +88,7 @@ async function readPlanningSourcePage(
     order by id asc
     limit ${LOOKAHEAD}
   `);
-  const rows = result.rows as Array<CampaignSourceRow & { is_active: boolean }>;
+  const rows = executeRows<CampaignSourceRow & { is_active: boolean }>(result);
   const hasMore = rows.length > limit;
   const pageRows = rows.slice(0, limit);
   const entries = pageRows.map(
@@ -91,7 +101,7 @@ async function readPlanningSourcePage(
       )
         throw new Error("invalid_planning_campaign_source_row");
       const version = BigInt(row.version);
-      if (version < 1n || version > 9_000_000_000_000_000n)
+      if (version < BigInt(1) || version > MAX_SOURCE_VERSION)
         throw new Error("planning_campaign_version_out_of_range");
       const fingerprint = sha256(row.source_row);
       const quantity = "1";

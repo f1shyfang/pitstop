@@ -80,6 +80,7 @@ function sourceRowsFor(rows: readonly SourceRow[]): readonly (Record<string, unk
 async function collectThroughGrant(
   base: Collector,
   rows: readonly SourceRow[],
+  malformedSourceResult = false,
 ): Promise<{ result: PilotOpeningMeterResult; sourceQueries: ExecutedQuery[] }> {
   // Synthetic AppTx adapter: the real grant, permit issuer and central scanner run; only
   // persistence responses are fixture values, and the fixture stops before writing the seal.
@@ -104,7 +105,7 @@ async function collectThroughGrant(
         const selected = fullRows
           .filter((row) => cursor === undefined || row.id > String(cursor))
           .slice(0, 201);
-        return { rows: selected };
+        return malformedSourceResult ? { data: selected } : { rows: selected };
       }
       if (text.includes("current_setting('statement_timeout')"))
         return { rows: [{ statement_timeout: "0" }] };
@@ -325,6 +326,9 @@ describe("Intelligence pilot capacity source", () => {
         exhausted: true,
       });
       expect(sourceQueries).toHaveLength(1);
+      await expect(collectThroughGrant(create(), [], true)).rejects.toThrow(
+        `invalid_${kind === "intelligence_competitor" ? "intelligence" : kind === "planning_campaign" ? "planning" : "advertising"}_source_query_result`,
+      );
     });
 
     it("rejects duplicate source ordering and fingerprints row mutations", async () => {
