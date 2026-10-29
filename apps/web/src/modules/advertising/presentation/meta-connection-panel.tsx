@@ -1,0 +1,731 @@
+"use client";
+
+import { useAuth } from "@clerk/nextjs";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useWorkspace } from "@/components/providers/workspace-provider";
+import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
+
+type Connection = {
+  id: string;
+  state: string;
+  revision: number;
+  verifiedAt: string | null;
+  readiness: "credential_ready" | "reconnect_required" | "not_connected";
+  reason: string | null;
+  accountCount: number;
+};
+type Account = {
+  id: string;
+  connectionId: string;
+  name: string;
+  currency: string;
+  timezone: string;
+  state: string;
+  revision: number;
+  verifiedAt: string;
+};
+type Candidate = {
+  id: string;
+  selectionId: string;
+  connectionId: string;
+  name: string;
+  currency: string;
+  timezone: string;
+  accountStatus: number;
+  expiresAt: string;
+};
+type Page<T> = {
+  items: T[];
+  nextCursor: string | null;
+  configuration: "configured" | "unavailable";
+};
+type Props = {
+  onAccountsChange: (accounts: Account[], scopeKey: string) => void;
+};
+type Scope = {
+  actor: string;
+  workspace: string;
+  generation: number;
+  role: string;
+  session: string;
+  signedIn: boolean;
+  ready: boolean;
+};
+const BASE = "/api/advertising/:workspaceId/connections/meta";
+const LIMIT = 25;
+const safeMessage = (error: unknown, fallback: string) => {
+  if (!(error instanceof ApiError)) return fallback;
+  switch (error.code) {
+    case "PROVIDER_UNAVAILABLE":
+      return "Meta connection is not configured on the server. Offline drafts remain available.";
+    case "FORBIDDEN":
+      return "An active workspace owner is required for this action.";
+    case "NOT_FOUND":
+      return "This workspace or connection is no longer available. Refresh to reload access.";
+    case "CONFLICT":
+      return "The connection changed. Reload its current state before trying again.";
+    case "VALIDATION_ERROR": {
+      const fields = error.fields;
+      return fields
+        ? Object.keys(fields)
+            .map((key) => `${key}: ${fields[key]}`)
+            .join(" · ")
+        : "The request was rejected. Review the displayed choices and retry.";
+    }
+    case "RATE_LIMITED":
+      return "Too many requests. Wait briefly, then retry.";
+    case "UNAUTHENTICATED":
+      return "Your sign-in session is no longer available.";
+    default:
+      return fallback;
+  }
+};
+const readinessText = (row: Connection) =>
+  row.readiness === "credential_ready"
+    ? "Connected; credential is available"
+    : row.readiness === "reconnect_required"
+      ? "Reconnect required"
+      : "Not connected";
+const reasonText = (reason: string | null) =>
+  (
+    ({
+      connection_error: "connection error",
+      reconnect_required: "reconnect required",
+      missing: "credential missing",
+      expired: "credential expired",
+      revoked: "credential revoked",
+      unavailable: "credential unavailable",
+    }) as Record<string, string>
+  )[reason ?? ""] ?? "additional check required";
+const accountStatusText = (status: number) =>
+  (
+    ({
+      1: "active",
+      2: "disabled",
+      3: "unsettled",
+      7: "pending review",
+      8: "pending settlement",
+      9: "in grace period",
+      100: "pending closure",
+      101: "closed",
+    }) as Record<number, string>
+  )[status] ?? "status unavailable";
+const dedupe = <T extends { id: string }>(old: T[], next: T[]) => [
+  ...new Map([...old, ...next].map((row) => [row.id, row])).values(),
+];
+
+export function MetaConnectionPanel({ onAccountsChange }: Props) {
+  const { request } = useWorkspaceApi();
+  const workspace = useWorkspace();
+  const auth = useAuth();
+  const scope = useMemo<Scope>(
+    () => ({
+      actor: workspace.actor?.id ?? "",
+      workspace: workspace.selectedWorkspace?.id ?? "",
+      generation: workspace.generation,
+      role: workspace.selectedWorkspace?.role ?? "",
+      session: auth.sessionId ?? "",
+      signedIn: Boolean(auth.isLoaded && auth.isSignedIn),
+      ready:
+        workspace.status === "ready" &&
+        Boolean(workspace.actor?.id && workspace.selectedWorkspace?.id) &&
+        Boolean(auth.isLoaded && auth.isSignedIn && auth.sessionId),
+    }),
+    [
+      workspace.actor?.id,
+      workspace.generation,
+      workspace.selectedWorkspace?.id,
+      workspace.selectedWorkspace?.role,
+      workspace.status,
+      auth.isLoaded,
+      auth.isSignedIn,
+      auth.sessionId,
+    ],
+  );
+  const scopeKey = JSON.stringify(scope);
+  const currentScope = useRef(scopeKey);
+  currentScope.current = scopeKey;
+  const mounted = useRef(true);
+  const readSequence = useRef(0);
+  const mutationSequence = useRef(0);
+  const [connections, setConnections] = useState<Connection[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [connectionCursor, setConnectionCursor] = useState<string | null>(null);
+  const [accountCursor, setAccountCursor] = useState<string | null>(null);
+  const [candidateCursor, setCandidateCursor] = useState<string | null>(null);
+  const [accountFilter, setAccountFilter] = useState("");
+  const [status, setStatus] = useState<
+    "loading" | "ready" | "error" | "unavailable" | "blocked"
+  >("loading");
+  const [loadedScope, setLoadedScope] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState("");
+  const [selectedCandidate, setSelectedCandidate] = useState("");
+  const owner = scope.role === "owner" && scope.ready;
+  const canRead = scope.ready && Boolean(scope.actor && scope.workspace);
+  const safeOnAccountsChange = useRef(onAccountsChange);
+  safeOnAccountsChange.current = onAccountsChange;
+
+  const isCurrent = useCallback(
+    (key: string, seq?: number) =>
+      mounted.current &&
+      currentScope.current === key &&
+      (seq === undefined || seq === readSequence.current),
+    [],
+  );
+  const publishAccounts = useCallback((rows: Account[], key: string) => {
+    if (currentScope.current === key) safeOnAccountsChange.current(rows, key);
+  }, []);
+  const load = useCallback(
+    async (
+      append = false,
+      resource: "all" | "connections" | "accounts" | "pending" = "all",
+    ) => {
+      if (!canRead) {
+        setStatus(scope.signedIn ? "blocked" : "blocked");
+        return;
+      }
+      const key = scopeKey;
+      const seq = ++readSequence.current;
+      const controller = new AbortController();
+      setStatus("loading");
+      setNotice("");
+      if (!append) {
+        setConnections([]);
+        setAccounts([]);
+        setCandidates([]);
+        setConnectionCursor(null);
+        setAccountCursor(null);
+        setCandidateCursor(null);
+        publishAccounts([], key);
+      }
+      const pageUrl = (
+        kind: string,
+        cursor: string | null,
+        connectionId?: string,
+      ) => {
+        const query = new URLSearchParams({ kind, limit: String(LIMIT) });
+        if (connectionId) query.set("connectionId", connectionId);
+        if (cursor) query.set("cursor", cursor);
+        return `${BASE}?${query}`;
+      };
+      const pendingUrl = (cursor: string | null) =>
+        `${BASE}/pending?${new URLSearchParams({ limit: String(LIMIT), ...(cursor ? { cursor } : {}) })}`;
+      try {
+        const jobs: Promise<unknown>[] = [];
+        if (resource === "all" || resource === "connections")
+          jobs.push(
+            request<Page<Connection>>(
+              pageUrl("connections", append ? connectionCursor : null),
+              { signal: controller.signal },
+            ),
+          );
+        if (resource === "all" || resource === "accounts")
+          jobs.push(
+            request<Page<Account>>(
+              pageUrl(
+                "accounts",
+                append ? accountCursor : null,
+                accountFilter || undefined,
+              ),
+              { signal: controller.signal },
+            ),
+          );
+        if (owner && (resource === "all" || resource === "pending"))
+          jobs.push(
+            request<Page<Candidate>>(
+              pendingUrl(append ? candidateCursor : null),
+              { signal: controller.signal },
+            ),
+          );
+        const results = await Promise.all(jobs);
+        if (!isCurrent(key, seq)) return;
+        let index = 0;
+        if (resource === "all" || resource === "connections") {
+          const page = results[index++] as Page<Connection>;
+          if (page.configuration === "unavailable") {
+            setLoadedScope(key);
+            setStatus("unavailable");
+            setNotice(
+              "Meta connection is unavailable because server configuration or secure credential storage is not available. Offline drafts remain available.",
+            );
+            return;
+          }
+          setConnections((old) =>
+            append ? dedupe(old, page.items) : dedupe([], page.items),
+          );
+          setConnectionCursor(page.nextCursor);
+        }
+        if (resource === "all" || resource === "accounts") {
+          const page = results[index++] as Page<Account>;
+          if (page.configuration === "unavailable") {
+            setLoadedScope(key);
+            setStatus("unavailable");
+            setNotice(
+              "Meta connection is unavailable because server configuration or secure credential storage is not available. Offline drafts remain available.",
+            );
+            return;
+          }
+          const next = append
+            ? dedupe(accounts, page.items)
+            : dedupe([], page.items);
+          setAccounts(next);
+          setAccountCursor(page.nextCursor);
+          publishAccounts(next, key);
+        }
+        if (owner && (resource === "all" || resource === "pending")) {
+          const page = results[index] as Page<Candidate>;
+          if (page.configuration === "unavailable") {
+            setLoadedScope(key);
+            setStatus("unavailable");
+            setNotice(
+              "Meta connection configuration is unavailable. Offline drafts remain available.",
+            );
+            return;
+          }
+          setCandidates((old) =>
+            append ? dedupe(old, page.items) : dedupe([], page.items),
+          );
+          setCandidateCursor(page.nextCursor);
+        } else if (!owner) setCandidates([]);
+        setLoadedScope(key);
+        setStatus("ready");
+      } catch (error) {
+        if (
+          !isCurrent(key, seq) ||
+          (error instanceof DOMException && error.name === "AbortError")
+        )
+          return;
+        setConnections([]);
+        setAccounts([]);
+        setCandidates([]);
+        publishAccounts([], key);
+        setLoadedScope(key);
+        setStatus(
+          error instanceof ApiError && error.code === "PROVIDER_UNAVAILABLE"
+            ? "unavailable"
+            : "error",
+        );
+        setNotice(
+          safeMessage(error, "Meta connection details could not be loaded."),
+        );
+      } finally {
+        if (isCurrent(key, seq)) controller.abort();
+      }
+    },
+    [
+      canRead,
+      scopeKey,
+      scope.signedIn,
+      request,
+      isCurrent,
+      connectionCursor,
+      accountCursor,
+      candidateCursor,
+      accountFilter,
+      owner,
+      accounts,
+      publishAccounts,
+    ],
+  );
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      readSequence.current++;
+      mutationSequence.current++;
+    };
+  }, []);
+  useEffect(() => {
+    readSequence.current++;
+    mutationSequence.current++;
+    setConnections([]);
+    setAccounts([]);
+    setCandidates([]);
+    setConnectionCursor(null);
+    setAccountCursor(null);
+    setCandidateCursor(null);
+    setLoadedScope("");
+    setNotice("");
+    setStatus(canRead ? "loading" : "blocked");
+    setBusy("");
+    setSelectedCandidate("");
+    safeOnAccountsChange.current([], scopeKey);
+    if (!canRead) return;
+    if (accountFilter) {
+      setAccountFilter("");
+      return;
+    }
+    void loadRef.current();
+    // Data is deliberately fenced by the scope identity, not by API callback identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeKey, accountFilter, canRead]);
+  useEffect(() => {
+    if (!owner) {
+      setCandidates([]);
+      setCandidateCursor(null);
+      mutationSequence.current++;
+    }
+  }, [owner]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const statuses = params.getAll("meta_status");
+    const workspaceIds = params.getAll("workspaceId");
+    if (statuses.length === 0 && workspaceIds.length === 0) return;
+    const statusHint = statuses[0];
+    const hint =
+      statuses.length === 1 &&
+      statusHint &&
+      ["connected", "denied", "restart_required"].includes(statusHint)
+        ? statusHint
+        : "restart_required";
+    const hintedWorkspace = workspaceIds.length === 1 ? workspaceIds[0] : null;
+    if (hintedWorkspace !== scope.workspace || hint !== "connected")
+      void loadRef.current();
+    if (hintedWorkspace && hintedWorkspace !== scope.workspace)
+      setNotice(
+        "Meta returned to a different workspace. Choose that workspace with the existing workspace picker to view its connection state.",
+      );
+    else if (hint === "denied")
+      setNotice(
+        "Meta did not complete the connection. You can start a new connection when ready.",
+      );
+    else if (hint === "restart_required")
+      setNotice(
+        "The Meta connection could not be resumed. Reload current connection state or start a new flow.",
+      );
+    else
+      setNotice(
+        "Meta returned to this settings page. Checking the saved connection and available accounts…",
+      );
+    const clean = new URL(window.location.href);
+    clean.searchParams.delete("meta_status");
+    clean.searchParams.delete("workspaceId");
+    window.history.replaceState(
+      {},
+      "",
+      `${clean.pathname}${clean.search}${clean.hash}`,
+    );
+    // One-time callback hint processing after current workspace context resolves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope.workspace]);
+
+  const mutate = async (
+    label: string,
+    callback: (signal: AbortSignal) => Promise<void>,
+  ) => {
+    if (!owner) return;
+    const key = scopeKey;
+    const seq = ++mutationSequence.current;
+    const controller = new AbortController();
+    setBusy(label);
+    setNotice("");
+    const valid = () =>
+      mounted.current &&
+      currentScope.current === key &&
+      mutationSequence.current === seq &&
+      owner;
+    try {
+      await callback(controller.signal);
+      if (!valid()) return;
+    } catch (error) {
+      if (
+        !valid() ||
+        (error instanceof DOMException && error.name === "AbortError")
+      )
+        return;
+      await load();
+      if (!valid()) return;
+      setNotice(
+        safeMessage(
+          error,
+          "Meta connection could not be updated. Reload to check its saved state.",
+        ),
+      );
+    } finally {
+      if (valid()) setBusy("");
+      controller.abort();
+    }
+  };
+  const start = (connection?: Connection) =>
+    mutate(
+      connection ? `reconnect:${connection.id}` : "connect",
+      async (signal) => {
+        const body = connection
+          ? {
+              mode: "reconnect",
+              connectionId: connection.id,
+              expectedRevision: connection.revision,
+            }
+          : { mode: "connect" };
+        const result = await request<{
+          redirectUrl: string;
+          expiresAt: string;
+        }>(`${BASE}/start`, {
+          method: "POST",
+          body: JSON.stringify(body),
+          signal,
+        });
+        const url = new URL(result.redirectUrl);
+        if (
+          url.protocol !== "https:" ||
+          url.hostname !== "www.facebook.com" ||
+          url.port ||
+          url.username ||
+          url.password ||
+          !/^\/v\d+(?:\.\d+)?\/dialog\/oauth$/.test(url.pathname) ||
+          url.hash ||
+          currentScope.current !== scopeKey
+        )
+          throw new Error(
+            "The server returned an authorization destination that cannot be opened safely.",
+          );
+        window.location.assign(url.toString());
+      },
+    );
+  const select = () => {
+    const candidate = candidates.find(
+      (row) => row.selectionId === selectedCandidate,
+    );
+    if (!candidate) return;
+    void mutate("select", async (signal) => {
+      await request(`${BASE}/select`, {
+        method: "POST",
+        body: JSON.stringify({ selectionId: candidate.selectionId }),
+        signal,
+      });
+      setNotice(
+        "The account choice was submitted. Reloading saved connections and accounts…",
+      );
+      await load();
+    });
+  };
+  const disconnect = (row: Connection) => {
+    if (
+      !window.confirm(
+        "Disconnect this Meta connection from Advertising? This removes local credential access and invalidates related local readiness. It does not revoke Meta permissions, pause remote campaigns, or confirm that remote delivery has stopped.",
+      )
+    )
+      return;
+    void mutate(`disconnect:${row.id}`, async (signal) => {
+      await request(`${BASE}/${encodeURIComponent(row.id)}`, {
+        method: "DELETE",
+        body: JSON.stringify({ expectedRevision: row.revision }),
+        signal,
+      });
+      await load();
+    });
+  };
+  const visibleStatus =
+    loadedScope === scopeKey ? status : canRead ? "loading" : "blocked";
+  const visibleConnections = loadedScope === scopeKey ? connections : [];
+  const visibleAccounts = loadedScope === scopeKey ? accounts : [];
+  const visibleCandidates = loadedScope === scopeKey && owner ? candidates : [];
+  const canStart =
+    owner && visibleStatus !== "unavailable" && visibleStatus !== "loading";
+  return (
+    <section
+      className="surface section-space"
+      aria-labelledby="meta-connection-heading"
+    >
+      <h3 id="meta-connection-heading">Meta ad account connection</h3>
+      {!scope.ready ? (
+        <p role="status">
+          {auth.isLoaded && !auth.isSignedIn
+            ? "Sign in and choose a workspace to view advertising connections."
+            : "Loading the current workspace and sign-in session…"}
+        </p>
+      ) : (
+        <>
+          {scope.role === "member" && (
+            <p>
+              Workspace members can view connection status. An owner must
+              connect, reconnect, choose accounts, or disconnect.
+            </p>
+          )}
+          {notice && (
+            <div
+              className={
+                status === "error" || status === "unavailable"
+                  ? "inline-notice"
+                  : "muted"
+              }
+              role={status === "error" ? "alert" : "status"}
+            >
+              {notice}
+            </div>
+          )}
+          {visibleStatus === "loading" && (
+            <p role="status">Loading saved Meta connections and accounts…</p>
+          )}
+          {visibleStatus === "blocked" && (
+            <p role="status">
+              Choose a ready workspace and active sign-in session to view
+              connections.
+            </p>
+          )}
+          {visibleStatus === "error" && (
+            <button type="button" onClick={() => void load()}>
+              Retry loading Meta connections
+            </button>
+          )}
+          {visibleStatus === "unavailable" && (
+            <p>
+              Offline campaign drafts remain available while Meta connection
+              setup is unavailable.
+            </p>
+          )}
+          {visibleStatus === "ready" && visibleConnections.length === 0 && (
+            <p>No Meta connections are saved for this workspace.</p>
+          )}
+          {visibleStatus === "ready" && (
+            <ul>
+              {visibleConnections.map((row) => (
+                <li key={row.id}>
+                  <strong>{readinessText(row)}</strong> · {row.accountCount}{" "}
+                  saved accounts · revision {row.revision}
+                  {row.reason ? ` · ${reasonText(row.reason)}` : ""}
+                  {row.verifiedAt ? (
+                    <span>
+                      {" "}
+                      · verified {new Date(row.verifiedAt).toLocaleString()}
+                    </span>
+                  ) : null}
+                  {owner && (
+                    <span>
+                      {" "}
+                      <button
+                        type="button"
+                        disabled={!canStart || Boolean(busy)}
+                        onClick={() => void start(row)}
+                      >
+                        Reconnect
+                      </button>{" "}
+                      <button
+                        type="button"
+                        disabled={Boolean(busy)}
+                        onClick={() => disconnect(row)}
+                      >
+                        Disconnect
+                      </button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {loadedScope === scopeKey && connectionCursor && (
+            <button
+              type="button"
+              disabled={visibleStatus === "loading"}
+              onClick={() => void load(true, "connections")}
+            >
+              Load more connections
+            </button>
+          )}
+          {owner && (
+            <button
+              type="button"
+              disabled={!canStart || Boolean(busy)}
+              onClick={() => void start()}
+            >
+              {busy === "connect" ? "Starting…" : "Connect Meta account"}
+            </button>
+          )}
+          {loadedScope === scopeKey && visibleConnections.length > 0 && (
+            <label htmlFor="meta-account-connection-filter">
+              Filter saved accounts by connection{" "}
+              <select
+                id="meta-account-connection-filter"
+                value={accountFilter}
+                onChange={(event) => {
+                  setAccounts([]);
+                  publishAccounts([], scopeKey);
+                  setAccountCursor(null);
+                  setAccountFilter(event.target.value);
+                }}
+              >
+                <option value="">All connections</option>
+                {visibleConnections.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    Connection · {readinessText(row)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {visibleStatus === "ready" && visibleAccounts.length === 0 && (
+            <p>
+              No persisted Meta ad accounts are available in this workspace yet.
+            </p>
+          )}
+          {visibleAccounts.length > 0 && (
+            <>
+              <h4>Saved ad accounts</h4>
+              <ul>
+                {visibleAccounts.map((row) => (
+                  <li key={row.id}>
+                    {row.name} · {row.currency} · {row.timezone} ·{" "}
+                    {row.state.replaceAll("_", " ")}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {loadedScope === scopeKey && accountCursor && (
+            <button
+              type="button"
+              disabled={visibleStatus === "loading"}
+              onClick={() => void load(true, "accounts")}
+            >
+              Load more saved accounts
+            </button>
+          )}
+          {owner && visibleCandidates.length > 0 && (
+            <fieldset>
+              <legend>Choose an account returned by Meta</legend>
+              <p>
+                Choices expire at the displayed time and are not saved accounts
+                until selected.
+              </p>
+              {visibleCandidates.map((row) => (
+                <label key={row.id} style={{ display: "block" }}>
+                  <input
+                    type="radio"
+                    name="meta-account-candidate"
+                    value={row.selectionId}
+                    checked={selectedCandidate === row.selectionId}
+                    onChange={() => setSelectedCandidate(row.selectionId)}
+                  />{" "}
+                  {row.name} · {row.currency} · {row.timezone} ·{" "}
+                  {accountStatusText(row.accountStatus)} · expires{" "}
+                  {new Date(row.expiresAt).toLocaleString()}
+                </label>
+              ))}
+              <button
+                type="button"
+                disabled={!selectedCandidate || Boolean(busy)}
+                onClick={select}
+              >
+                Save selected account
+              </button>
+            </fieldset>
+          )}
+          {owner && loadedScope === scopeKey && candidateCursor && (
+            <button
+              type="button"
+              disabled={visibleStatus === "loading"}
+              onClick={() => void load(true, "pending")}
+            >
+              Load more account choices
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
