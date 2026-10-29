@@ -2,7 +2,7 @@
   "schema": "slowlane-mvp-journey-manifest/v1",
   "recordedAtUTC": "2026-10-29T17:12:59.075623+00:00",
   "baseline": "7016c7f77472c9b830c508999ad3f687921386ea",
-  "currentReviewedSource": "6e24c273b04a6d6aadc06caf86c4c0c7affdda54",
+  "currentReviewedSource": "5b79e89e734ea63cd5793dcf1d74b891a913b863",
   "objective": "Every included MVP journey works end to end; a published checkpoint does not complete the goal.",
   "expiredDeadlinesApply": false,
   "scopeAuthority": {
@@ -127,14 +127,19 @@
       "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-advertising-facade-checkpoint-20261029.json"
     },
     "advertisingMetaServer": {
-      "source": "8d290cb2a478b010d6d73727c8054b0b779ecd8b",
-      "sourceReview": "BLOCKED",
-      "qualification": "Independent review found disconnect race, post-wait expiry, credential usability, readiness/no-key cleanup, finite reconnect/deadline and cursor issues; correction on isolated branch. No native/provider/browser acceptance."
+      "source": "b35ad92e207982910633c8898999526c051d1788",
+      "integratedSource": "5b79e89e734ea63cd5793dcf1d74b891a913b863",
+      "sourceReview": "PASS",
+      "portablePassed": 22,
+      "nativeTODO": 7,
+      "typeBuild": "PASS",
+      "apiFrozenForA2": true,
+      "realProviderBrowserAcceptance": "OPEN"
     },
     "advertisingMetaUI": {
       "plan": "23fbbc844baf4d63e1f533abe88055144016a4c9",
       "planReview": "PASS",
-      "implementation": "HOLD_FOR_REVIEWED_A1_API",
+      "implementation": "IN_PROGRESS_ON_FROZEN_A1_API",
       "realAcceptance": "OPEN"
     }
   },
