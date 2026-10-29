@@ -222,24 +222,26 @@ async function assertNativeSnapshot(ctx, label, expected) {
   assertRows(got.data, expected, label);
   return got.data;
 }
-async function waitForPostMutationApiReads(startSequence, requiredPaths, label) {
+async function waitForPostMutationApiReads(startSequence, activeAtStart, requiredPaths, label) {
   const apiRoot = `/api/intelligence/workspaces/${WORKSPACE_ID}/`;
   const required = new Set(requiredPaths.map((name) => `${apiRoot}${name}`));
   const matching = (item) => item.source === "browser" && item.phase === phase && item.requestSequence > startSequence && item.method === "GET" && item.path.startsWith(apiRoot);
+  const relevant = (item) => item.source === "browser" && item.method === "GET" && item.path.startsWith("/api/") && (activeAtStart.has(item.requestSequence) || (item.requestSequence > startSequence && item.phase === phase));
   while (true) {
     check(true, "WORK_DEADLINE", `The bounded work window expired while waiting for ${label}.`);
-    const failures = requestFailures.filter(matching);
+    const failures = requestFailures.filter(relevant);
     if (failures.length) fail("POST_MUTATION_READ", `${label} included a failed browser API read.`);
-    const responses = apiResponses.filter(matching);
+    const responses = apiResponses.filter(relevant);
     for (const response of responses) {
       if (response.status !== 200) fail("POST_MUTATION_READ", `${label} included a non-200 browser API read.`);
       if (response.finished !== "pending" && response.finished !== null) fail("POST_MUTATION_READ", `${label} included an incomplete browser API response.`);
     }
-    const completedPaths = new Set(responses.filter((response) => response.status === 200 && response.finished === null).map((response) => response.path));
+    const causalResponses = responses.filter(matching);
+    const completedPaths = new Set(causalResponses.filter((response) => response.status === 200 && response.finished === null).map((response) => response.path));
     const missingPaths = [...required].filter((pathValue) => !completedPaths.has(pathValue));
-    const active = [...activeApiReads.values()].filter((state) => matching(state.meta));
+    const active = [...activeApiReads.values()];
     if (missingPaths.length === 0 && active.length === 0) {
-      return { startSequence, endSequence: requestIndex, completedPaths: [...completedPaths].sort(), responseCount: responses.length };
+      return { startSequence, endSequence: requestIndex, completedPaths: [...completedPaths].sort(), responseCount: responses.length, activeApiReadsSettled: true };
     }
     if (active.length) {
       let timer;
@@ -373,6 +375,7 @@ async function run() {
   const archiveDialog = page.getByRole("dialog", { name: "Competitor", exact: true }); await archiveDialog.waitFor({ state: "visible", timeout: boundedTimeout() });
   epoch = 6; phase = "competitor-archive";
   const archiveReadBaseline = requestIndex;
+  const archiveActiveReadBaseline = new Set([...activeApiReads.values()].map((state) => state.meta.requestSequence));
   const archiveSettled = waitWrite(page, "DELETE", editPath);
   let archiveResult;
   try { await archiveDialog.getByRole("button", { name: "Remove" }).click({ timeout: boundedTimeout() }); archiveResult = await archiveSettled; }
@@ -383,7 +386,7 @@ async function run() {
   check(uiOps[2].attempts === 1, "WRITE_CAP", "Expected exactly one UI archive attempt.");
   current = originals; await assertNativeSnapshot(context, "after archive", current);
   await archiveDialog.waitFor({ state: "hidden", timeout: boundedTimeout() });
-  const settledArchiveReads = await waitForPostMutationApiReads(archiveReadBaseline, ["radar", "competitors", "capabilities"], "post-archive Radar refresh");
+  const settledArchiveReads = await waitForPostMutationApiReads(archiveReadBaseline, archiveActiveReadBaseline, ["radar", "competitors", "capabilities"], "post-archive Radar refresh");
   record("post-archive API refreshes finish before page reload", settledArchiveReads);
   record("UI remove archives the new row and leaves original active set", { competitorId: created.id, version: 3, archived: true });
 
