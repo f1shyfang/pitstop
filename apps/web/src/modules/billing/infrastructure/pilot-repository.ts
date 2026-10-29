@@ -1807,7 +1807,7 @@ export async function readPilotDecisionInTransaction(
       "PILOT_UNCONFIGURED",
       "Pilot access is not configured for this workspace.",
     );
-  return readDecisionForGrant(tx, grant, ownerCapacity);
+  return readDecisionForGrant(tx, grant, _ownerCapacity);
 }
 
 export async function readPilotSummaryInTransaction(
@@ -1842,7 +1842,7 @@ export async function grantPilotWorkspaceInTransaction(
   source: PilotWorkspaceGrantSource,
   enrollmentLock: PilotEnrollmentLock,
   collectors: Partial<PilotOpeningCollectorRegistry> = {},
-  _ownerCapacity: PilotOwnerCapacityRegistry = {},
+  ownerCapacity: PilotOwnerCapacityRegistry = {},
 ): Promise<PilotDecision> {
   assertPilotEnrollmentLock(enrollmentLock, tx, owner.actor);
   if (owner.role !== "owner")
