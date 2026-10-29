@@ -263,10 +263,10 @@ async function run() {
   check(created.id && !originals.some((r) => r.id === created.id), "CREATE_ID", "Created competitor ID was not unique.");
   record("UI create appends one v1 competitor and preserves originals", { competitorId: created.id, website: created.website, version: created.version });
 
-  epoch = 3; phase = "competitor-edit";
   await addDialog.waitFor({ state: "hidden", timeout: boundedTimeout() });
   const createdList = await createListRead; if (createdList.error) fail("BROWSER_READ", "Post-create collection reload failed.");
   check(createdList.r.status() === 200, "BROWSER_READ", "Post-create collection reload was not successful."); assertRows(createdList.body?.data, current, "post-create collection GET"); await uiRows(dialog, current, "post-create competitor drawer");
+  epoch = 3; phase = "competitor-edit";
   const editPath = `${endpoint}/${created.id}`; uiOps[1].path = editPath; uiOps[1].body = { name: grant.editedName, website: normalizedWebsite, metaPageId: null, expectedVersion: 1 };
   await dialog.locator("button.competitor-row").filter({ hasText: name }).click({ timeout: boundedTimeout() });
   const editDialog = page.getByRole("dialog", { name: "Competitor" }); await editDialog.waitFor({ state: "visible", timeout: boundedTimeout() });
@@ -309,10 +309,10 @@ async function run() {
   record("reload displays edited persisted v2 competitor", { itemCount: current.length });
 
   const archivedVersion = 2; uiOps[2].path = editPath; uiOps[2].body = { expectedVersion: archivedVersion };
-  const archiveSettled = waitWrite(page, "DELETE", editPath);
-  await dialog.getByRole("button", { name: name + " Edited" }).click({ timeout: boundedTimeout() });
+  await dialog.locator("button.competitor-row").filter({ hasText: edited.name }).click({ timeout: boundedTimeout() });
   const archiveDialog = page.getByRole("dialog", { name: "Competitor" }); await archiveDialog.waitFor({ state: "visible", timeout: boundedTimeout() });
   epoch = 6; phase = "competitor-archive";
+  const archiveSettled = waitWrite(page, "DELETE", editPath);
   let archiveResult;
   try { await archiveDialog.getByRole("button", { name: "Remove" }).click({ timeout: boundedTimeout() }); archiveResult = await archiveSettled; }
   catch (error) { if (uiOps[2].attempts > 0) holdLatched = true; throw error; }
