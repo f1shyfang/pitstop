@@ -135,6 +135,7 @@ async function run() {
   const { chromium } = createRequire(PLAYWRIGHT_PACKAGE)("playwright");
   browser = await chromium.launch({
     headless: true,
+    executablePath: "/usr/bin/chromium",
     timeout: boundedTimeout(),
     env: Object.fromEntries(["PATH", "HOME", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL"].filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]])),
     args: ["--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
