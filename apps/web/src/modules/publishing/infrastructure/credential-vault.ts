@@ -1,33 +1,33 @@
 import "server-only";
 
-import type { AppTx } from "@/lib/db";
-import {
-  withServiceWorkspaceMutation,
-  type ServiceWorkspaceContext,
-  type ServiceCapability,
-} from "@/lib/jobs/service";
-import {
-  requireWorkspaceInTransaction,
-  withWorkspaceMutation,
-  type WorkspaceContext,
-} from "@/lib/auth/workspace";
 import type { Actor } from "@/lib/auth/actor";
 import {
-  createDurableCredentialVault,
-  CredentialVaultError,
+  requireWorkspaceInTransaction,
+  type WorkspaceContext,
+  withWorkspaceMutation,
+} from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
+import {
+  type ServiceCapability,
+  type ServiceWorkspaceContext,
+  withServiceWorkspaceMutation,
+} from "@/lib/jobs/service";
+import type { KeyringPort } from "../application/ports";
+import {
   type CredentialAuditActor,
-  type CredentialPurpose,
   type CredentialPayload,
+  type CredentialPurpose,
+  CredentialVaultError,
+  createDurableCredentialVault,
   type DurableCredentialBinding,
 } from "./secrets";
-import type { KeyringPort } from "../application/ports";
 
 export type {
   CredentialAuditActor,
-  CredentialPurpose,
   CredentialPayload,
-  DurableCredentialBinding,
+  CredentialPurpose,
   CredentialVaultError,
+  DurableCredentialBinding,
 } from "./secrets";
 
 export type CredentialBinding = Readonly<{
@@ -44,7 +44,11 @@ export type ScopedCredentialVault = Readonly<{
   load(
     binding: CredentialBinding,
     credentialRef: string,
-  ): Promise<{ payload: CredentialPayload; revision: number; keyId: string } | null>;
+  ): Promise<{
+    payload: CredentialPayload;
+    revision: number;
+    keyId: string;
+  } | null>;
   rotate(
     binding: CredentialBinding,
     credentialRef: string,
@@ -186,17 +190,18 @@ export type ServiceCredentialContext = Readonly<{
   context: ServiceWorkspaceContext;
 }>;
 
-async function runScoped<T, TContext extends { vault: ScopedCredentialVault }>(
-  input: {
-    tx: AppTx;
-    workspaceId: string;
-    actor: CredentialAuditActor;
-    keyring: KeyringPort;
-    options: { activeKeyId?: string; now?: () => Date };
-    context: Omit<TContext, "vault">;
-    run: (context: TContext) => Promise<T>;
-  },
-): Promise<T> {
+async function runScoped<
+  T,
+  TContext extends { vault: ScopedCredentialVault },
+>(input: {
+  tx: AppTx;
+  workspaceId: string;
+  actor: CredentialAuditActor;
+  keyring: KeyringPort;
+  options: { activeKeyId?: string; now?: () => Date };
+  context: Omit<TContext, "vault">;
+  run: (context: TContext) => Promise<T>;
+}): Promise<T> {
   const scope = createScopeController();
   let value: T | undefined;
   let callbackFailed = false;
@@ -279,16 +284,20 @@ export function createCredentialVault(
       required: "member" | "owner",
       run: (context: WorkspaceCredentialContext) => Promise<T>,
     ): Promise<T> {
-      return withWorkspaceMutation(actor, workspaceId, required, (tx, context) =>
-        runScoped({
-          tx,
-          workspaceId: context.workspaceId,
-          actor: { actorUserId: actor.userId, actorKind: "user" },
-          keyring,
-          options,
-          context: { tx, context },
-          run,
-        }),
+      return withWorkspaceMutation(
+        actor,
+        workspaceId,
+        required,
+        (tx, context) =>
+          runScoped({
+            tx,
+            workspaceId: context.workspaceId,
+            actor: { actorUserId: actor.userId, actorKind: "user" },
+            keyring,
+            options,
+            context: { tx, context },
+            run,
+          }),
       );
     },
     withService<T>(

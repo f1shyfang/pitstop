@@ -1,8 +1,11 @@
 "use client";
 import { useState } from "react";
 import { useWorkspace as useIdentityWorkspace } from "@/components/providers/workspace-provider";
-import { AudienceClient, RadarClient } from "@/modules/intelligence/presentation/client";
 import { useWorkspace } from "@/modules/creative/client/workspace-client";
+import {
+  AudienceClient,
+  RadarClient,
+} from "@/modules/intelligence/presentation/client";
 import { AnalyticsDashboard } from "@/modules/performance/client/AnalyticsDashboard";
 import { Competitors } from "./brand";
 import { Button, Empty, Icon, Modal, PageHeader, Pills, useStored } from "./ui";
@@ -32,7 +35,8 @@ export function Extras({
     identity.selectedWorkspace?.role ?? null,
   ]);
   const canManageAudiences =
-    workspace.status === "ready" && identity.selectedWorkspace?.role === "owner";
+    workspace.status === "ready" &&
+    identity.selectedWorkspace?.role === "owner";
   if (path === "/radar")
     return (
       <>

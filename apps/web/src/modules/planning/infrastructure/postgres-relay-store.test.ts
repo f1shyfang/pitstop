@@ -446,10 +446,9 @@ async function seedRunningSuggestion(
   const attemptId = randomUUID();
   const leaseToken = randomUUID();
   const reservationId = `billing-${randomUUID()}`;
-  await connection.query(
-    `INSERT INTO identity_workspaces (id) VALUES ($1)`,
-    [workspaceId],
-  );
+  await connection.query(`INSERT INTO identity_workspaces (id) VALUES ($1)`, [
+    workspaceId,
+  ]);
   await connection.query(
     `INSERT INTO planning_requests
        (id,workspace_id,actor_id,created_by,kind,state,input,input_hash,lease_token,lease_expires_at)

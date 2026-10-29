@@ -1682,12 +1682,11 @@ function encodeCursor(
     JSON.stringify({
       workspaceId,
       kind,
-      createdAt:
-        kind.startsWith("angles:")
-          ? createdAt instanceof Date
-            ? createdAt.toISOString()
-            : createdAt
-          : new Date(createdAt).toISOString(),
+      createdAt: kind.startsWith("angles:")
+        ? createdAt instanceof Date
+          ? createdAt.toISOString()
+          : createdAt
+        : new Date(createdAt).toISOString(),
       id,
       expiresAt: Date.now() + ttlMs,
     }),

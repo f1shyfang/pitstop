@@ -45,7 +45,14 @@ const credentialPayloadSchema = z
     accessToken: z.string().min(1).max(16_384),
     refreshToken: z.string().max(16_384).nullable(),
     scopes: z
-      .array(z.string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/))
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(256)
+          // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject control characters in provider scope strings.
+          .regex(/^[^\u0000-\u001f\u007f]+$/),
+      )
       .max(64)
       .refine((scopes) => new Set(scopes).size === scopes.length),
     expiresAt: z.string().datetime({ offset: true }).nullable(),
@@ -272,10 +279,7 @@ export function createDurableCredentialVault(
     payload: CredentialPayload,
     keyId: string,
   ): Promise<Buffer> {
-    const sealed = await cryptoVault.seal(
-      { ...binding, keyId },
-      payload,
-    );
+    const sealed = await cryptoVault.seal({ ...binding, keyId }, payload);
     return Buffer.concat([
       Buffer.from(sealed.nonce),
       Buffer.from(sealed.authTag),

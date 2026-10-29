@@ -11,6 +11,7 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
   it("persists initial writes, exact replays original results, rejects key reuse and rolls back", async () => {
     const db = new PGlite();
     try {
+      await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
@@ -223,6 +224,7 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
   it("preserves JSON receipt objects through the production Drizzle SQL adapter", async () => {
     const db = new PGlite();
     try {
+      await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
@@ -259,6 +261,7 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
   it("persists manual angles, paginates at exact timestamp precision, and gates campaign progression", async () => {
     const db = new PGlite();
     try {
+      await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
@@ -291,7 +294,11 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
            WHEN $2 THEN '2026-01-01T00:00:00.000002Z'::timestamptz
            ELSE '2026-01-01T00:00:00.000000Z'::timestamptz
          END WHERE id=ANY($3::uuid[])`,
-        [savedAngles[0]!.id, savedAngles[1]!.id, savedAngles.map((angle) => angle!.id)],
+        [
+          savedAngles[0]!.id,
+          savedAngles[1]!.id,
+          savedAngles.map((angle) => angle!.id),
+        ],
       );
       const firstPage = await repo.listAngles(workspaceId, audienceId, null, 1);
       expect(firstPage[0]?.id).toBe(savedAngles[1]!.id);
@@ -417,11 +424,14 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
         label: "Audience",
         version: 1,
       });
-      expect(await repo.getCampaignDetails(workspaceId, campaign.id)).toMatchObject({
+      expect(
+        await repo.getCampaignDetails(workspaceId, campaign.id),
+      ).toMatchObject({
         angleIds: fiveAngles,
       });
       await db.exec("BEGIN");
       try {
+        await db.exec("SET TIME ZONE 'UTC'");
         await expect(
           repo.patchCampaign({
             workspaceId,
@@ -443,7 +453,9 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
       } finally {
         await db.exec("ROLLBACK");
       }
-      expect(await repo.getCampaignDetails(workspaceId, campaign.id)).toMatchObject({
+      expect(
+        await repo.getCampaignDetails(workspaceId, campaign.id),
+      ).toMatchObject({
         version: 5,
         angleIds: fiveAngles,
       });
@@ -470,7 +482,9 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
         audience_snapshot: { label: "Another Audience", version: 3 },
         current_step: 1,
       });
-      expect(await repo.getCampaignDetails(workspaceId, campaign.id)).toMatchObject({
+      expect(
+        await repo.getCampaignDetails(workspaceId, campaign.id),
+      ).toMatchObject({
         angleIds: [],
       });
     } finally {
@@ -483,6 +497,7 @@ describe("Planning campaign organic account references", () => {
   it("validates changed sets, preserves retained versions, and bypasses owner reads on replay or partial saves", async () => {
     const db = new PGlite();
     try {
+      await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
@@ -644,6 +659,7 @@ describe("Planning campaign organic account references", () => {
   it("rejects duplicate, stale, missing, unready, and paid references before applying", async () => {
     const db = new PGlite();
     try {
+      await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
@@ -692,6 +708,7 @@ describe("Planning campaign organic account references", () => {
       ) => {
         await db.exec("BEGIN");
         try {
+          await db.exec("SET TIME ZONE 'UTC'");
           await expect(
             repo.patchCampaign({
               workspaceId,
@@ -757,6 +774,7 @@ describe("Planning campaign organic account references", () => {
   it("keeps omitted and empty-reference legacy request hashes unchanged", async () => {
     const db = new PGlite();
     try {
+      await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
@@ -819,6 +837,7 @@ describe("Planning campaign organic account references", () => {
   it("rolls back campaign, account joins, receipt, and audit together", async () => {
     const db = new PGlite();
     try {
+      await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
@@ -847,6 +866,7 @@ describe("Planning campaign organic account references", () => {
       ];
       await db.exec("BEGIN");
       try {
+        await db.exec("SET TIME ZONE 'UTC'");
         await expect(
           repo.patchCampaign({
             workspaceId,
@@ -895,6 +915,7 @@ describe("Planning brief reads", () => {
   it("returns only workspace-owned current briefs in the review queue", async () => {
     const db = new PGlite();
     try {
+      await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );

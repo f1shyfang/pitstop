@@ -27,11 +27,13 @@ import {
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
 import { Brand } from "./brand";
+import { ChatThread, RecentChats, Composer as RelayComposer } from "./chat";
+
 import { Extras } from "./extras";
 import { Settings } from "./settings";
 import { Strategy } from "./strategy";
 import { Studio } from "./studio";
-import { Button, Icon, Logo, Modal, Notice, PageHeader, useStored } from "./ui";
+import { Button, Icon, Logo, Modal, PageHeader, useStored } from "./ui";
 
 const toastScope = (state: WorkspaceState) =>
   JSON.stringify([
@@ -203,6 +205,7 @@ export default function Slowlane() {
             ["Studio", "spark", "/studio"],
             ["Radar", "radar", "/radar"],
             ["Analytics", "chart", "/analytics"],
+            ["Datasets", "library", "/datasets"],
           ].map(([label, icon, href]) => (
             <Link
               href={href}
@@ -236,7 +239,8 @@ export default function Slowlane() {
           </span>
         </Link>
         <div className="recent">
-          <span className="label">Today</span>
+          <span className="label">Recent chats</span>
+          <RecentChats workspace={workspace} />
           <Link href="/home/welcome">
             <span>
               {chatTitle.length > 16
@@ -436,12 +440,16 @@ function WorkspaceContent({
   const home = path === "/" || path === "/home";
   const thread = path.startsWith("/home/");
   if (home) return <Home workspace={workspace} dark={dark} setDark={setDark} />;
-  if (thread)
+  if (path.startsWith("/home/planning/"))
     return (
       <Thread
-        threadId={path === "/home/new" ? null : (path.split("/")[2] ?? null)}
+        threadId={
+          path.split("/")[3] === "new" ? null : (path.split("/")[3] ?? null)
+        }
       />
     );
+  if (thread)
+    return <ChatThread id={path.split("/")[2]} workspace={workspace} />;
   if (path.startsWith("/studio")) return <Studio path={path} notify={notify} />;
   if (path.startsWith("/brand")) return <Brand path={path} notify={notify} />;
   if (path.startsWith("/strategy"))
@@ -607,7 +615,11 @@ function Home({
           <p role="status">Recent chats unavailable: {threadsError}</p>
         ) : threads.length ? (
           threads.slice(0, 8).map((item) => (
-            <Link className="info-row" href={`/home/${item.id}`} key={item.id}>
+            <Link
+              className="info-row"
+              href={`/home/planning/${item.id}`}
+              key={item.id}
+            >
               <strong>{item.title}</strong>
               <Icon name="chevron" size={18} />
             </Link>
@@ -617,8 +629,7 @@ function Home({
         )}
       </section>
       <div className="home-composer">
-        <Notice />
-        <Composer />
+        <RelayComposer workspace={workspace} />
       </div>
     </>
   );
@@ -783,7 +794,7 @@ export function Composer({
       setMessage("");
       messageKey.current = idempotencyKey();
       await onAccepted?.();
-      if (!initialThreadId) router.replace(`/home/${target}`);
+      if (!initialThreadId) router.replace(`/home/planning/${target}`);
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -1024,7 +1035,9 @@ function Thread({ threadId }: { threadId: string | null }) {
             <Button
               onClick={() => {
                 void navigator.clipboard
-                  ?.writeText(`${window.location.origin}/home/${threadId}`)
+                  ?.writeText(
+                    `${window.location.origin}/home/planning/${threadId}`,
+                  )
                   .then(
                     () => setError("Chat link copied."),
                     () => setError("Unable to copy the protected chat link."),
@@ -1160,7 +1173,6 @@ function Thread({ threadId }: { threadId: string | null }) {
         )}
       </div>
       <div className="home-composer">
-        <Notice />
         <Composer threadId={threadId} onAccepted={load} />
       </div>
       {renameOpen && (

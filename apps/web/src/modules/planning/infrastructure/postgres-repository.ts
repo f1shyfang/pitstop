@@ -604,7 +604,8 @@ export class PlanningPostgresRepository {
     const selectedInRequest = audienceChanged
       ? []
       : (requestedAngleIds ??
-        retainedAngleRows?.rows.map((row) => row.angle_id) ?? []);
+        retainedAngleRows?.rows.map((row) => row.angle_id) ??
+        []);
     const sortedSelectedIds = [...selectedInRequest].sort();
     let selectedAngles: Array<{
       id: string;
@@ -628,8 +629,7 @@ export class PlanningPostgresRepository {
       if (
         selectedAngles.length !== sortedSelectedIds.length ||
         selectedAngles.some(
-          (angle) =>
-            angle.archived_at || angle.audience_id !== audienceId,
+          (angle) => angle.archived_at || angle.audience_id !== audienceId,
         )
       )
         throw new PlanningError(

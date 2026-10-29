@@ -1,7 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import type {
-  PublishingCalendarItem,
-} from "../contracts";
+import type { PublishingCalendarItem } from "../contracts";
 import { PublishingError } from "../domain/errors";
 
 const DAY_NS = BigInt(86_400_000_000_000);
@@ -74,8 +72,9 @@ function canonicalTimeZone(value: string): string {
     throw validationError();
   }
   try {
-    const canonical = new Intl.DateTimeFormat("en", { timeZone: value })
-      .resolvedOptions().timeZone;
+    const canonical = new Intl.DateTimeFormat("en", {
+      timeZone: value,
+    }).resolvedOptions().timeZone;
     if (!canonical) throw validationError();
     return canonical;
   } catch {
@@ -97,8 +96,12 @@ export function parsePublishingCalendarQuery(
   const toValue = values.get("to");
   const timeZoneValue = values.get("timezone");
   if (
-    fromValue === undefined || fromValue.length < 1 || fromValue.length > 64 ||
-    toValue === undefined || toValue.length < 1 || toValue.length > 64 ||
+    fromValue === undefined ||
+    fromValue.length < 1 ||
+    fromValue.length > 64 ||
+    toValue === undefined ||
+    toValue.length < 1 ||
+    toValue.length > 64 ||
     timeZoneValue === undefined
   ) {
     throw validationError();
@@ -107,7 +110,8 @@ export function parsePublishingCalendarQuery(
   const to = normalizeInstant(toValue);
   const fromInstant = Temporal.Instant.from(from);
   const toInstant = Temporal.Instant.from(to);
-  const rangeNanoseconds = toInstant.epochNanoseconds - fromInstant.epochNanoseconds;
+  const rangeNanoseconds =
+    toInstant.epochNanoseconds - fromInstant.epochNanoseconds;
   if (rangeNanoseconds <= BigInt(0) || rangeNanoseconds > MAX_RANGE_NS) {
     throw validationError();
   }
@@ -124,14 +128,18 @@ export function parsePublishingCalendarQuery(
   };
   const cursorValue = values.get("cursor");
   if (cursorValue === undefined) return { ...queryWithoutCursor, cursor: null };
-  if (cursorValue.length < 1 || cursorValue.length > 2048) throw validationError();
+  if (cursorValue.length < 1 || cursorValue.length > 2048)
+    throw validationError();
   return {
     ...queryWithoutCursor,
     cursor: parsePublishingCalendarCursor(cursorValue, queryWithoutCursor),
   };
 }
 
-type CursorScope = Pick<PublishingCalendarQuery, "workspaceId" | "from" | "to" | "timeZone">;
+type CursorScope = Pick<
+  PublishingCalendarQuery,
+  "workspaceId" | "from" | "to" | "timeZone"
+>;
 type CursorPayload = CursorScope & {
   v: 1;
   scheduledAt: string;
@@ -162,7 +170,15 @@ export function parsePublishingCalendarCursor(
     const bytes = Buffer.from(value, "base64url");
     const text = bytes.toString("utf8");
     const parsed = JSON.parse(text) as Record<string, unknown>;
-    const keys = ["v", "workspaceId", "from", "to", "timeZone", "scheduledAt", "placementId"];
+    const keys = [
+      "v",
+      "workspaceId",
+      "from",
+      "to",
+      "timeZone",
+      "scheduledAt",
+      "placementId",
+    ];
     if (
       Object.keys(parsed).length !== keys.length ||
       Object.keys(parsed).some((key, index) => key !== keys[index]) ||
@@ -181,8 +197,10 @@ export function parsePublishingCalendarCursor(
     if (
       scheduledAt !== parsed.scheduledAt ||
       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(scheduledAt) ||
-      Temporal.Instant.compare(scheduledAt, Temporal.Instant.from(scope.from)) < 0 ||
-      Temporal.Instant.compare(scheduledAt, Temporal.Instant.from(scope.to)) >= 0
+      Temporal.Instant.compare(scheduledAt, Temporal.Instant.from(scope.from)) <
+        0 ||
+      Temporal.Instant.compare(scheduledAt, Temporal.Instant.from(scope.to)) >=
+        0
     ) {
       throw validationError();
     }
@@ -196,7 +214,8 @@ export function parsePublishingCalendarCursor(
       ...cursor,
     };
     if (
-      Buffer.from(JSON.stringify(canonicalPayload)).toString("base64url") !== value
+      Buffer.from(JSON.stringify(canonicalPayload)).toString("base64url") !==
+      value
     ) {
       throw validationError();
     }
@@ -211,16 +230,25 @@ export function projectPublishingCalendarItem(
   displayTimeZone: string,
 ): PublishingCalendarItem {
   if (row.scheduledAt === null) {
-    throw new PublishingError("CONFLICT", "A calendar timestamp cannot be represented safely.");
+    throw new PublishingError(
+      "CONFLICT",
+      "A calendar timestamp cannot be represented safely.",
+    );
   }
   let instant: Temporal.Instant;
   try {
     instant = parseSupportedInstant(row.scheduledAt);
   } catch {
-    throw new PublishingError("CONFLICT", "A calendar timestamp cannot be represented safely.");
+    throw new PublishingError(
+      "CONFLICT",
+      "A calendar timestamp cannot be represented safely.",
+    );
   }
   if (instant.toString({ fractionalSecondDigits: 6 }) !== row.scheduledAt) {
-    throw new PublishingError("CONFLICT", "A calendar timestamp cannot be represented safely.");
+    throw new PublishingError(
+      "CONFLICT",
+      "A calendar timestamp cannot be represented safely.",
+    );
   }
   const local = instant.toZonedDateTimeISO(displayTimeZone);
   return {
@@ -232,7 +260,9 @@ export function projectPublishingCalendarItem(
     sourceTimeZone: row.sourceTimeZone,
     chosenOffset: row.chosenOffset,
     displayDate: local.toPlainDate().toString(),
-    displayTime: local.toPlainTime().toString({ fractionalSecondDigits: "auto" }),
+    displayTime: local
+      .toPlainTime()
+      .toString({ fractionalSecondDigits: "auto" }),
     displayOffset: local.offset,
   };
 }

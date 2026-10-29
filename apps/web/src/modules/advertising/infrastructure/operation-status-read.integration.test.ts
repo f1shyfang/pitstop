@@ -1,6 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Socket } from "node:net";
-import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
@@ -57,7 +57,9 @@ const migrationFiles = [
 ];
 let client: PGlite | undefined;
 let db: AppDb;
-let originalProviderEnvironment: Map<string, PropertyDescriptor | undefined> | undefined;
+let originalProviderEnvironment:
+  | Map<string, PropertyDescriptor | undefined>
+  | undefined;
 let stepReadQueries: Array<{ query: string; params: unknown[] }> = [];
 let allQueries: string[] = [];
 
@@ -77,7 +79,10 @@ async function responseData(response: Response) {
   };
 }
 
-function request(targetWorkspace = workspaceA, operationId = "30000000-0000-0000-0000-000000000001") {
+function request(
+  targetWorkspace = workspaceA,
+  operationId = "30000000-0000-0000-0000-000000000001",
+) {
   return new Request(
     `https://app.example.test/api/advertising/${targetWorkspace}/operations/${operationId}`,
   );
@@ -85,7 +90,10 @@ function request(targetWorkspace = workspaceA, operationId = "30000000-0000-0000
 
 async function withOutboundBlocked<T>(run: () => Promise<T>): Promise<T> {
   const fetchDescriptor = Object.getOwnPropertyDescriptor(globalThis, "fetch");
-  const socketDescriptor = Object.getOwnPropertyDescriptor(Socket.prototype, "connect");
+  const socketDescriptor = Object.getOwnPropertyDescriptor(
+    Socket.prototype,
+    "connect",
+  );
   let fetchCalls = 0;
   let socketCalls = 0;
   try {
@@ -100,7 +108,7 @@ async function withOutboundBlocked<T>(run: () => Promise<T>): Promise<T> {
     Object.defineProperty(Socket.prototype, "connect", {
       configurable: true,
       writable: true,
-      value: function (..._args: unknown[]) {
+      value: (..._args: unknown[]) => {
         socketCalls += 1;
         throw new Error("Operation status attempted outbound socket activity.");
       },
@@ -110,9 +118,11 @@ async function withOutboundBlocked<T>(run: () => Promise<T>): Promise<T> {
     expect(socketCalls).toBe(0);
     return result;
   } finally {
-    if (fetchDescriptor) Object.defineProperty(globalThis, "fetch", fetchDescriptor);
+    if (fetchDescriptor)
+      Object.defineProperty(globalThis, "fetch", fetchDescriptor);
     else Reflect.deleteProperty(globalThis, "fetch");
-    if (socketDescriptor) Object.defineProperty(Socket.prototype, "connect", socketDescriptor);
+    if (socketDescriptor)
+      Object.defineProperty(Socket.prototype, "connect", socketDescriptor);
     else Reflect.deleteProperty(Socket.prototype, "connect");
   }
 }
@@ -124,22 +134,45 @@ async function getStatus(targetWorkspace = workspaceA, operationId?: string) {
 }
 
 async function readMigration(file: string) {
-  return readFile(new URL(`../../../../drizzle/${file}`, import.meta.url), "utf8");
+  return readFile(
+    new URL(`../../../../drizzle/${file}`, import.meta.url),
+    "utf8",
+  );
 }
 
 async function seedWorkspaceIdentity() {
   await db.insert(identitySchema.users).values([
-    { id: ownerId, clerkUserId: "clerk-status-owner", email: "status-owner@example.test" },
-    { id: memberId, clerkUserId: "clerk-status-member", email: "status-member@example.test" },
-    { id: successorOwnerId, clerkUserId: "clerk-status-successor", email: "status-successor@example.test" },
-    { id: foreignOwnerId, clerkUserId: "clerk-status-foreign", email: "status-foreign@example.test" },
+    {
+      id: ownerId,
+      clerkUserId: "clerk-status-owner",
+      email: "status-owner@example.test",
+    },
+    {
+      id: memberId,
+      clerkUserId: "clerk-status-member",
+      email: "status-member@example.test",
+    },
+    {
+      id: successorOwnerId,
+      clerkUserId: "clerk-status-successor",
+      email: "status-successor@example.test",
+    },
+    {
+      id: foreignOwnerId,
+      clerkUserId: "clerk-status-foreign",
+      email: "status-foreign@example.test",
+    },
   ]);
   await db.transaction(async (tx) => {
     await tx.execute(sql`set constraints all deferred`);
     await tx.insert(identitySchema.identityWorkspaces).values([
       { id: workspaceA, name: "Status A", ownerUserId: ownerId },
       { id: workspaceB, name: "Status B", ownerUserId: ownerId },
-      { id: foreignWorkspace, name: "Status foreign", ownerUserId: foreignOwnerId },
+      {
+        id: foreignWorkspace,
+        name: "Status foreign",
+        ownerUserId: foreignOwnerId,
+      },
     ]);
     await tx.insert(identitySchema.identityMemberships).values([
       { workspaceId: workspaceA, userId: ownerId },
@@ -222,28 +255,48 @@ async function seedAdvertisingParents() {
     },
   ]);
   await db.insert(advertisingSchema.advertisingCampaigns).values([
-    { id: "60000000-0000-4000-8000-000000000001", workspaceId: workspaceA, accountId: "50000000-0000-4000-8000-000000000001", name: "Status A campaign" },
-    { id: "60000000-0000-4000-8000-000000000002", workspaceId: workspaceB, accountId: "50000000-0000-4000-8000-000000000002", name: "Status B campaign" },
-    { id: "60000000-0000-4000-8000-000000000003", workspaceId: foreignWorkspace, accountId: "50000000-0000-4000-8000-000000000003", name: "Foreign campaign" },
+    {
+      id: "60000000-0000-4000-8000-000000000001",
+      workspaceId: workspaceA,
+      accountId: "50000000-0000-4000-8000-000000000001",
+      name: "Status A campaign",
+    },
+    {
+      id: "60000000-0000-4000-8000-000000000002",
+      workspaceId: workspaceB,
+      accountId: "50000000-0000-4000-8000-000000000002",
+      name: "Status B campaign",
+    },
+    {
+      id: "60000000-0000-4000-8000-000000000003",
+      workspaceId: foreignWorkspace,
+      accountId: "50000000-0000-4000-8000-000000000003",
+      name: "Foreign campaign",
+    },
   ]);
 }
 
-async function seedOperation(input: {
-  id?: string;
-  workspaceId?: string;
-  campaignId?: string;
-  state?: string;
-  kind?: string;
-  acceptedAt?: Date | null;
-  steps?: Array<{ ordinal: number; kind: string; state?: string }>;
-  creationOperationId?: string | null;
-} = {}) {
+async function seedOperation(
+  input: {
+    id?: string;
+    workspaceId?: string;
+    campaignId?: string;
+    state?: string;
+    kind?: string;
+    acceptedAt?: Date | null;
+    steps?: Array<{ ordinal: number; kind: string; state?: string }>;
+    creationOperationId?: string | null;
+  } = {},
+) {
   const selectedWorkspace = input.workspaceId ?? workspaceA;
-  const campaignId = input.campaignId ?? ({
-    [workspaceA]: "60000000-0000-4000-8000-000000000001",
-    [workspaceB]: "60000000-0000-4000-8000-000000000002",
-    [foreignWorkspace]: "60000000-0000-4000-8000-000000000003",
-  }[selectedWorkspace] ?? "60000000-0000-4000-8000-000000000001");
+  const campaignId =
+    input.campaignId ??
+    {
+      [workspaceA]: "60000000-0000-4000-8000-000000000001",
+      [workspaceB]: "60000000-0000-4000-8000-000000000002",
+      [foreignWorkspace]: "60000000-0000-4000-8000-000000000003",
+    }[selectedWorkspace] ??
+    "60000000-0000-4000-8000-000000000001";
   const id = input.id ?? randomUUID();
   const reviewId = randomUUID();
   const operationKind = input.kind ?? "create_paused";
@@ -259,11 +312,13 @@ async function seedOperation(input: {
     canonicalSnapshot: { sentinel },
     snapshotHash: "a".repeat(64),
     dependencyVersions: { sentinel },
-    ...(operationKind === "activate" ? {
-      providerInventory: { adSetIds: ["remote-set"], adIds: ["remote-ad"] },
-      providerFingerprint: "b".repeat(64),
-      providerObservedAt: now,
-    } : {}),
+    ...(operationKind === "activate"
+      ? {
+          providerInventory: { adSetIds: ["remote-set"], adIds: ["remote-ad"] },
+          providerFingerprint: "b".repeat(64),
+          providerObservedAt: now,
+        }
+      : {}),
     expiresAt: new Date("2026-10-27T12:34:56.123Z"),
   });
   await db.insert(advertisingSchema.advertisingOperations).values({
@@ -340,7 +395,10 @@ async function persistedSnapshot() {
 
 beforeEach(async () => {
   originalProviderEnvironment = new Map(
-    providerEnvironmentKeys.map((key) => [key, Object.getOwnPropertyDescriptor(process.env, key)]),
+    providerEnvironmentKeys.map((key) => [
+      key,
+      Object.getOwnPropertyDescriptor(process.env, key),
+    ]),
   );
   stepReadQueries = [];
   allQueries = [];
@@ -351,7 +409,8 @@ beforeEach(async () => {
     // Directly seeded rows represent persisted history; they do not prove
     // review preflight, Creative readiness, Billing admission, or provider work.
     client = new PGlite();
-    for (const file of migrationFiles) await client.exec(await readMigration(file));
+    for (const file of migrationFiles)
+      await client.exec(await readMigration(file));
     const applicationSchema = { ...identitySchema, ...advertisingSchema };
     db = drizzle(client, {
       schema: applicationSchema,
@@ -394,7 +453,10 @@ describe("authenticated Advertising persisted operation status GET", () => {
   it("reads non-RFC UUID workspace and operation IDs and returns only safe progress fields", async () => {
     const created = await seedOperation({
       id: "30000000-0000-0000-0000-000000000001",
-      steps: stepKinds.slice(0, 5).map((kind, ordinal) => ({ ordinal, kind, state: "confirmed" })).reverse(),
+      steps: stepKinds
+        .slice(0, 5)
+        .map((kind, ordinal) => ({ ordinal, kind, state: "confirmed" }))
+        .reverse(),
       state: "accepted",
       acceptedAt: new Date("2026-10-26T12:35:00.000Z"),
     });
@@ -402,12 +464,19 @@ describe("authenticated Advertising persisted operation status GET", () => {
       id: "30000000-0000-4000-8000-000000000002",
       kind: "activate",
       creationOperationId: created.id,
-      steps: stepKinds.slice(5).map((kind, ordinal) => ({ ordinal, kind, state: "prepared" })).reverse(),
+      steps: stepKinds
+        .slice(5)
+        .map((kind, ordinal) => ({ ordinal, kind, state: "prepared" }))
+        .reverse(),
     });
-    await db.update(advertisingSchema.advertisingConnections)
+    await db
+      .update(advertisingSchema.advertisingConnections)
       .set({ state: "disconnected" })
-      .where(eq(advertisingSchema.advertisingConnections.workspaceId, workspaceA));
-    await db.update(advertisingSchema.advertisingAccounts)
+      .where(
+        eq(advertisingSchema.advertisingConnections.workspaceId, workspaceA),
+      );
+    await db
+      .update(advertisingSchema.advertisingAccounts)
       .set({ state: "disconnected" })
       .where(eq(advertisingSchema.advertisingAccounts.workspaceId, workspaceA));
     const before = await persistedSnapshot();
@@ -423,20 +492,35 @@ describe("authenticated Advertising persisted operation status GET", () => {
       createdAt: "2026-10-26T12:34:56.123Z",
       updatedAt: "2026-10-26T12:34:56.123Z",
       acceptedAt: "2026-10-26T12:35:00.000Z",
-      steps: stepKinds.slice(0, 5).map((kind, ordinal) => ({ ordinal, kind, state: "confirmed" })),
+      steps: stepKinds
+        .slice(0, 5)
+        .map((kind, ordinal) => ({ ordinal, kind, state: "confirmed" })),
     });
     const data = body.data!;
     expect(Object.keys(data).sort()).toEqual([
-      "acceptedAt", "campaignId", "createdAt", "id", "kind", "state", "steps", "updatedAt",
+      "acceptedAt",
+      "campaignId",
+      "createdAt",
+      "id",
+      "kind",
+      "state",
+      "steps",
+      "updatedAt",
     ]);
     const steps = data.steps as Array<Record<string, unknown>>;
     expect(steps).toHaveLength(5);
-    expect(steps.every((step) => Object.keys(step).sort().join(",") === "kind,ordinal,state")).toBe(true);
+    expect(
+      steps.every(
+        (step) => Object.keys(step).sort().join(",") === "kind,ordinal,state",
+      ),
+    ).toBe(true);
     expect(JSON.stringify(body)).not.toContain(sentinel);
     const activationResponse = await getStatus(workspaceA, activation.id);
     expect((await responseData(activationResponse)).data).toMatchObject({
       kind: "activate",
-      steps: stepKinds.slice(5).map((kind, ordinal) => ({ ordinal, kind, state: "prepared" })),
+      steps: stepKinds
+        .slice(5)
+        .map((kind, ordinal) => ({ ordinal, kind, state: "prepared" })),
     });
     expect(await persistedSnapshot()).toEqual(before);
   });
@@ -452,12 +536,17 @@ describe("authenticated Advertising persisted operation status GET", () => {
     ];
     const rows = [];
     for (let index = 0; index < states.length; index += 1) {
-      rows.push(await seedOperation({
-        id: `31000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
-        state: states[index],
-        acceptedAt: states[index] === "accepted" ? new Date("2026-10-26T12:35:00.000Z") : null,
-        steps: [{ ordinal: 0, kind: "campaign", state: "prepared" }],
-      }));
+      rows.push(
+        await seedOperation({
+          id: `31000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+          state: states[index],
+          acceptedAt:
+            states[index] === "accepted"
+              ? new Date("2026-10-26T12:35:00.000Z")
+              : null,
+          steps: [{ ordinal: 0, kind: "campaign", state: "prepared" }],
+        }),
+      );
     }
     const before = await persistedSnapshot();
     for (let index = 0; index < rows.length; index += 1) {
@@ -465,7 +554,8 @@ describe("authenticated Advertising persisted operation status GET", () => {
       expect(response.status).toBe(200);
       expect((await responseData(response)).data).toMatchObject({
         state: states[index],
-        acceptedAt: states[index] === "accepted" ? "2026-10-26T12:35:00.000Z" : null,
+        acceptedAt:
+          states[index] === "accepted" ? "2026-10-26T12:35:00.000Z" : null,
       });
     }
     expect(await persistedSnapshot()).toEqual(before);
@@ -483,11 +573,23 @@ describe("authenticated Advertising persisted operation status GET", () => {
     const before = await persistedSnapshot();
     const response = await getStatus(workspaceA, created.id);
     expect(response.status).toBe(200);
-    const steps = (await responseData(response)).data?.steps as Array<Record<string, unknown>>;
+    const steps = (await responseData(response)).data?.steps as Array<
+      Record<string, unknown>
+    >;
     expect(steps).toHaveLength(1_601);
-    expect(steps[0]).toMatchObject({ ordinal: 0, kind: "campaign", state: "prepared" });
-    expect(steps.at(-1)).toMatchObject({ ordinal: 1_600, kind: "campaign", state: "prepared" });
-    expect(stepReadQueries.at(-1)?.query.toLowerCase()).toMatch(/limit\s+\$\d+/);
+    expect(steps[0]).toMatchObject({
+      ordinal: 0,
+      kind: "campaign",
+      state: "prepared",
+    });
+    expect(steps.at(-1)).toMatchObject({
+      ordinal: 1_600,
+      kind: "campaign",
+      state: "prepared",
+    });
+    expect(stepReadQueries.at(-1)?.query.toLowerCase()).toMatch(
+      /limit\s+\$\d+/,
+    );
     expect(stepReadQueries.at(-1)?.params).toContain(1_602);
     expect(await persistedSnapshot()).toEqual(before);
   });
@@ -496,7 +598,10 @@ describe("authenticated Advertising persisted operation status GET", () => {
     const invalid = [
       await seedOperation({
         id: "33000000-0000-4000-8000-000000000001",
-        steps: Array.from({ length: 1_602 }, (_, ordinal) => ({ ordinal, kind: "campaign" })),
+        steps: Array.from({ length: 1_602 }, (_, ordinal) => ({
+          ordinal,
+          kind: "campaign",
+        })),
       }),
       await seedOperation({ id: "33000000-0000-4000-8000-000000000002" }),
       await seedOperation({
@@ -505,7 +610,10 @@ describe("authenticated Advertising persisted operation status GET", () => {
       }),
       await seedOperation({
         id: "33000000-0000-4000-8000-000000000005",
-        steps: [{ ordinal: 0, kind: "campaign" }, { ordinal: 2, kind: "ad_set" }],
+        steps: [
+          { ordinal: 0, kind: "campaign" },
+          { ordinal: 2, kind: "ad_set" },
+        ],
       }),
       await seedOperation({
         id: "33000000-0000-4000-8000-000000000004",
@@ -529,16 +637,26 @@ describe("authenticated Advertising persisted operation status GET", () => {
 
     const beforeConstraintAttempts = await persistedSnapshot();
     const boundedOperation = invalid[0]!;
-    await expect(client!.query(`
+    await expect(
+      client!.query(
+        `
       INSERT INTO advertising_operation_steps
         (workspace_id, operation_id, ordinal, kind, stable_provider_key, request_hash, request, state, fence)
       VALUES ($1,$2,-1,'campaign','negative-ordinal',$3,'{}'::jsonb,'prepared',1)
-    `, [workspaceA, boundedOperation.id, "e".repeat(64)])).rejects.toThrow();
-    await expect(client!.query(`
+    `,
+        [workspaceA, boundedOperation.id, "e".repeat(64)],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      client!.query(
+        `
       INSERT INTO advertising_operation_steps
         (workspace_id, operation_id, ordinal, kind, stable_provider_key, request_hash, request, state, fence)
       VALUES ($1,$2,0,'campaign','duplicate-ordinal',$3,'{}'::jsonb,'prepared',1)
-    `, [workspaceA, boundedOperation.id, "e".repeat(64)])).rejects.toThrow();
+    `,
+        [workspaceA, boundedOperation.id, "e".repeat(64)],
+      ),
+    ).rejects.toThrow();
     expect(await persistedSnapshot()).toEqual(beforeConstraintAttempts);
   });
 
@@ -553,7 +671,10 @@ describe("authenticated Advertising persisted operation status GET", () => {
       steps: [{ ordinal: 0, kind: "campaign" }],
     });
     const before = await persistedSnapshot();
-    const missing = await getStatus(workspaceA, "34000000-0000-4000-8000-000000000099");
+    const missing = await getStatus(
+      workspaceA,
+      "34000000-0000-4000-8000-000000000099",
+    );
     const crossTenant = await getStatus(workspaceA, workspaceBOperation.id);
     expect(missing.status).toBe(404);
     expect(crossTenant.status).toBe(404);
@@ -568,20 +689,34 @@ describe("authenticated Advertising persisted operation status GET", () => {
     expect(missingBody.data).toBeUndefined();
     expect(crossTenantBody.data).toBeUndefined();
     const positive = await getStatus(workspaceA, local.id);
-    expect((await responseData(positive)).data?.campaignId).toBe(local.campaignId);
+    expect((await responseData(positive)).data?.campaignId).toBe(
+      local.campaignId,
+    );
     const validB = await getStatus(workspaceB, workspaceBOperation.id);
     expect(validB.status).toBe(200);
     expect((await responseData(validB)).data?.id).toBe(workspaceBOperation.id);
-    const queryOverride = await withOutboundBlocked(() => operationStatusRoute(new Request(
-      `https://app.example.test/api/advertising/${workspaceA}/operations/${local.id}?operationId=${workspaceBOperation.id}`,
-    )));
+    const queryOverride = await withOutboundBlocked(() =>
+      operationStatusRoute(
+        new Request(
+          `https://app.example.test/api/advertising/${workspaceA}/operations/${local.id}?operationId=${workspaceBOperation.id}`,
+        ),
+      ),
+    );
     expect((await responseData(queryOverride)).data?.id).toBe(local.id);
     // Invoke the exported GET handler directly with a body-bearing Request;
     // the production path selector remains the pathname alone.
-    const bodyOverride = await withOutboundBlocked(() => operationStatusRoute(new Request(
-      `https://app.example.test/api/advertising/${workspaceA}/operations/${local.id}`,
-      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operationId: workspaceBOperation.id }) },
-    )));
+    const bodyOverride = await withOutboundBlocked(() =>
+      operationStatusRoute(
+        new Request(
+          `https://app.example.test/api/advertising/${workspaceA}/operations/${local.id}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ operationId: workspaceBOperation.id }),
+          },
+        ),
+      ),
+    );
     expect((await responseData(bodyOverride)).data?.id).toBe(local.id);
     expect(await persistedSnapshot()).toEqual(before);
 
@@ -598,15 +733,26 @@ describe("authenticated Advertising persisted operation status GET", () => {
       expiresAt: new Date("2026-10-27T00:00:00.000Z"),
     });
     const beforeFailedInsert = await persistedSnapshot();
-    await expect(client!.query(`
+    await expect(
+      client!.query(
+        `
       INSERT INTO advertising_operations
         (id, workspace_id, campaign_id, review_id, actor_id, request_key, request_hash,
          snapshot, snapshot_hash, account_revision, connection_revision, state)
       VALUES ($1,$2,$3,$4,$5,$6,$7,'{}'::jsonb,$8,1,1,'queued')
-    `, [
-      randomUUID(), workspaceA, "60000000-0000-4000-8000-000000000002", invalidReviewId,
-      ownerId, `bad-parent-${randomUUID()}`, "f".repeat(64), "e".repeat(64),
-    ])).rejects.toThrow();
+    `,
+        [
+          randomUUID(),
+          workspaceA,
+          "60000000-0000-4000-8000-000000000002",
+          invalidReviewId,
+          ownerId,
+          `bad-parent-${randomUUID()}`,
+          "f".repeat(64),
+          "e".repeat(64),
+        ],
+      ),
+    ).rejects.toThrow();
     expect(await persistedSnapshot()).toEqual(beforeFailedInsert);
   });
 
@@ -633,7 +779,13 @@ describe("authenticated Advertising persisted operation status GET", () => {
 
     fixture.clerkUserId = "clerk-status-owner";
     const ownerActor = await requireActor();
-    await transferOwnershipWithDb(db, ownerActor, workspaceB, successorOwnerId, 1);
+    await transferOwnershipWithDb(
+      db,
+      ownerActor,
+      workspaceB,
+      successorOwnerId,
+      1,
+    );
     const beforeTransferredReads = await persistedSnapshot();
     fixture.clerkUserId = "clerk-status-owner";
     const transferredOldOwner = await getStatus(workspaceB, operation.id);
@@ -641,7 +793,9 @@ describe("authenticated Advertising persisted operation status GET", () => {
     fixture.clerkUserId = "clerk-status-successor";
     const transferredNewOwner = await getStatus(workspaceB, operation.id);
     expect(transferredNewOwner.status).toBe(200);
-    expect((await responseData(transferredNewOwner)).data?.id).toBe(operation.id);
+    expect((await responseData(transferredNewOwner)).data?.id).toBe(
+      operation.id,
+    );
     expect(await persistedSnapshot()).toEqual(beforeTransferredReads);
   });
 
@@ -654,7 +808,9 @@ describe("authenticated Advertising persisted operation status GET", () => {
     fixture.clerkUserId = null;
     const unauthenticated = await getStatus(workspaceA, operation.id);
     expect(unauthenticated.status).toBe(401);
-    expect((await responseData(unauthenticated)).error?.code).toBe("UNAUTHENTICATED");
+    expect((await responseData(unauthenticated)).error?.code).toBe(
+      "UNAUTHENTICATED",
+    );
     fixture.clerkUserId = "clerk-status-unknown-user";
     const unknownUser = await getStatus(workspaceA, operation.id);
     expect(unknownUser.status).toBe(409);
@@ -666,15 +822,31 @@ describe("authenticated Advertising persisted operation status GET", () => {
     fixture.clerkUserId = null;
     const beforeQueries = allQueries.length;
     const malformed = [
-      request("10000000-0000-4000-8000-000000000001", "400000000000-4000-8000-0000-000000000001"),
-      request("100000000000-4000-8000-0000-000000000001", "30000000-0000-4000-8000-000000000001"),
-      request("10000000-0000-4000-8000-00000000000z", "30000000-0000-4000-8000-000000000001"),
-      request("10000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-00000000000z"),
+      request(
+        "10000000-0000-4000-8000-000000000001",
+        "400000000000-4000-8000-0000-000000000001",
+      ),
+      request(
+        "100000000000-4000-8000-0000-000000000001",
+        "30000000-0000-4000-8000-000000000001",
+      ),
+      request(
+        "10000000-0000-4000-8000-00000000000z",
+        "30000000-0000-4000-8000-000000000001",
+      ),
+      request(
+        "10000000-0000-4000-8000-000000000001",
+        "30000000-0000-4000-8000-00000000000z",
+      ),
     ];
     for (const malformedRequest of malformed) {
-      const response = await withOutboundBlocked(() => operationStatusRoute(malformedRequest));
+      const response = await withOutboundBlocked(() =>
+        operationStatusRoute(malformedRequest),
+      );
       expect(response.status).toBe(400);
-      expect((await responseData(response)).error?.code).toBe("VALIDATION_ERROR");
+      expect((await responseData(response)).error?.code).toBe(
+        "VALIDATION_ERROR",
+      );
     }
     expect(allQueries).toHaveLength(beforeQueries);
   });
@@ -685,7 +857,9 @@ describe("authenticated Advertising persisted operation status GET", () => {
       steps: [{ ordinal: 0, kind: "campaign" }],
     });
     const before = await persistedSnapshot();
-    await client!.exec("ALTER TABLE advertising_operation_steps RENAME TO advertising_operation_steps_for_test");
+    await client!.exec(
+      "ALTER TABLE advertising_operation_steps RENAME TO advertising_operation_steps_for_test",
+    );
     try {
       const response = await getStatus(workspaceA, operation.id);
       expect(response.status).toBe(500);
@@ -694,7 +868,9 @@ describe("authenticated Advertising persisted operation status GET", () => {
       expect(body.data).toBeUndefined();
       expect(JSON.stringify(body)).not.toContain(sentinel);
     } finally {
-      await client!.exec("ALTER TABLE advertising_operation_steps_for_test RENAME TO advertising_operation_steps");
+      await client!.exec(
+        "ALTER TABLE advertising_operation_steps_for_test RENAME TO advertising_operation_steps",
+      );
     }
     expect(await persistedSnapshot()).toEqual(before);
   });

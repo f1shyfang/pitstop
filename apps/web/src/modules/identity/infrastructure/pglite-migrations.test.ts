@@ -57,7 +57,7 @@ describe("identity migrations on PGlite", () => {
   beforeAll(async () => {
     await migrate("0000_create_users.sql");
     await migrate("0001_sudden_salo.sql");
-    await migrate("0002_identity_foundation.sql");
+    await migrate("0003_identity_foundation.sql");
     await seedUsers();
     applicationDb = drizzle(database, { schema }) as unknown as AppDb;
   });

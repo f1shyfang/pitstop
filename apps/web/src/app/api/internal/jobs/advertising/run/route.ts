@@ -10,10 +10,12 @@ export const POST = identityRoute(async (request) => {
   const capability = requireServiceCapability(request, "advertising.jobs.run");
   const input = await readJson(
     request,
-    z.object({
-      limit: z.number().int().min(1).max(25).optional(),
-      budgetMs: z.number().int().min(1_000).max(30_000).optional(),
-    }).strict(),
+    z
+      .object({
+        limit: z.number().int().min(1).max(25).optional(),
+        budgetMs: z.number().int().min(1_000).max(30_000).optional(),
+      })
+      .strict(),
   );
   return runAdvertisingJobBatch(capability, input);
 });

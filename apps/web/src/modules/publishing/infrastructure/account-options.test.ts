@@ -127,7 +127,9 @@ describe("Publishing-owned Planning organic account options", () => {
       "usable",
       "version",
     ]);
-    expect(JSON.stringify(first)).not.toMatch(/credential|token|secret|payload/iu);
+    expect(JSON.stringify(first)).not.toMatch(
+      /credential|token|secret|payload/iu,
+    );
 
     const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
     delete process.env.TIKTOK_CLIENT_SECRET;

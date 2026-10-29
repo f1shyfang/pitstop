@@ -165,7 +165,10 @@ describe("bound Publishing routes through real Identity helpers and Drizzle AppT
   it("binds reusable credential access to the actual authorized workspace transaction", async () => {
     const actor = await requireActor();
     const credentialVault = createCredentialVault(
-      { getKey: async (id) => (id === "vault-test-key" ? new Uint8Array(32).fill(8) : null) },
+      {
+        getKey: async (id) =>
+          id === "vault-test-key" ? new Uint8Array(32).fill(8) : null,
+      },
       { activeKeyId: "vault-test-key" },
     );
     const payload = {
@@ -248,7 +251,10 @@ describe("bound Publishing routes through real Identity helpers and Drizzle AppT
           ),
       ),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
-    const actions = await engine?.query<{ action: string; metadata: { purpose: string; operation: string } }>(
+    const actions = await engine?.query<{
+      action: string;
+      metadata: { purpose: string; operation: string };
+    }>(
       "SELECT action,metadata FROM identity_audit_events WHERE target_type='credential'",
     );
     expect(actions?.rows).toEqual([
@@ -378,7 +384,10 @@ describe("bound Publishing routes through real Identity helpers and Drizzle AppT
       workspaceId,
       "member",
       async ({ vault }) => {
-        void vault.store({ ...binding, subjectRef: "ad-account:rollback" }, payload);
+        void vault.store(
+          { ...binding, subjectRef: "ad-account:rollback" },
+          payload,
+        );
       },
     );
     await failureBegan;
@@ -419,7 +428,10 @@ describe("bound Publishing routes through real Identity helpers and Drizzle AppT
       "member",
       async ({ vault }) => {
         void vault
-          .store({ ...binding, subjectRef: "ad-account:early-failure" }, payload)
+          .store(
+            { ...binding, subjectRef: "ad-account:early-failure" },
+            payload,
+          )
           .catch(() => undefined);
         await earlyStarted;
         await vault.store(

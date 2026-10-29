@@ -7,16 +7,36 @@ import { describe, expect, it, vi } from "vitest";
 import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
-import { createMediaRecoveryRunner, type MediaRecoveryAction, type MediaRecoveryRepository } from "../../application/media-recovery";
-import type { MediaQuotaPort, MediaProbePort, PrivateObjectStoragePort, RecoverableMediaUpload } from "../../application/media-service";
+import {
+  createMediaRecoveryRunner,
+  type MediaRecoveryAction,
+  type MediaRecoveryRepository,
+} from "../../application/media-recovery";
+import type {
+  MediaProbePort,
+  MediaQuotaPort,
+  PrivateObjectStoragePort,
+  RecoverableMediaUpload,
+} from "../../application/media-service";
+import type {
+  CreativeSql,
+  CreativeSqlTransaction,
+} from "../postgres-creative-repository";
 import { createAppMediaRecoverySql } from "./app-media-recovery-sql";
-import { createPostgresMediaRecoveryRepository, type MediaQuotaTerminalReconciler } from "./postgres-media-recovery-repository";
-import type { CreativeSql, CreativeSqlTransaction } from "../postgres-creative-repository";
-import { createPostgresMediaUploadRepository, type MediaSqlTx } from "./postgres-media-repository";
+import {
+  createPostgresMediaRecoveryRepository,
+  type MediaQuotaTerminalReconciler,
+} from "./postgres-media-recovery-repository";
+import {
+  createPostgresMediaUploadRepository,
+  type MediaSqlTx,
+} from "./postgres-media-repository";
 
 vi.mock("server-only", () => ({}));
 
-const migrationPath = fileURLToPath(new URL("../../../../../drizzle/0006_creative.sql", import.meta.url));
+const migrationPath = fileURLToPath(
+  new URL("../../../../../drizzle/0006_creative.sql", import.meta.url),
+);
 const workspaceId = "00000000-0000-4000-8000-000000000101";
 const actorId = "00000000-0000-4000-8000-000000000102";
 const imageBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0]);
@@ -24,31 +44,73 @@ const imageBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0]);
 async function applyRecoveryMigration(db: PGlite) {
   await db.exec(await readFile(migrationPath, "utf8"));
   await db.exec("CREATE TABLE identity_workspaces (id uuid PRIMARY KEY)");
-  await db.query("INSERT INTO identity_workspaces (id) VALUES ($1)", [workspaceId]);
+  await db.query("INSERT INTO identity_workspaces (id) VALUES ($1)", [
+    workspaceId,
+  ]);
 }
 
-function adapters(input: { quotaState?: "held" | "committed" | "released" | "absent" | "unknown"; storageState?: "complete" | "incomplete" }) {
+function adapters(input: {
+  quotaState?: "held" | "committed" | "released" | "absent" | "unknown";
+  storageState?: "complete" | "incomplete";
+}) {
   let state = input.quotaState ?? "held";
   const quota: MediaQuotaPort = {
     reserve: vi.fn(async () => ({ id: "quota-id" })),
-    commit: vi.fn(async () => { state = "committed"; }),
-    release: vi.fn(async () => { state = "released"; }),
+    commit: vi.fn(async () => {
+      state = "committed";
+    }),
+    release: vi.fn(async () => {
+      state = "released";
+    }),
     lookup: vi.fn(async () => ({ state, reservationId: "quota-id" })),
   };
   const storage: PrivateObjectStoragePort = {
     uploadKey: vi.fn(() => ""),
-    begin: vi.fn(async () => { throw new Error("unused"); }),
-    sealAndReadForVerification: vi.fn(async () => { throw new Error("unused"); }),
+    begin: vi.fn(async () => {
+      throw new Error("unused");
+    }),
+    sealAndReadForVerification: vi.fn(async () => {
+      throw new Error("unused");
+    }),
     remove: vi.fn(async () => ({})),
     issueRead: vi.fn(async () => ""),
     putImmutable: vi.fn(async () => ({ objectKey: "", objectVersion: "" })),
     immutableKey: vi.fn(() => ""),
     readImmutable: vi.fn(async () => new Uint8Array()),
-    readRange: vi.fn(async () => ({ bytes: new Uint8Array(), start: 0, endInclusive: 0, totalBytes: 0, objectVersion: "", checksumSha256: "" })),
-    readRangeImmutable: vi.fn(async () => ({ bytes: new Uint8Array(), start: 0, endInclusive: 0, totalBytes: 0, objectVersion: "", checksumSha256: "" })),
-    recoverMultipart: vi.fn(async () => input.storageState === "incomplete" ? { state: "incomplete" as const } : { state: "complete" as const, bytes: imageBytes, objectVersion: "immutable-v1" }),
+    readRange: vi.fn(async () => ({
+      bytes: new Uint8Array(),
+      start: 0,
+      endInclusive: 0,
+      totalBytes: 0,
+      objectVersion: "",
+      checksumSha256: "",
+    })),
+    readRangeImmutable: vi.fn(async () => ({
+      bytes: new Uint8Array(),
+      start: 0,
+      endInclusive: 0,
+      totalBytes: 0,
+      objectVersion: "",
+      checksumSha256: "",
+    })),
+    recoverMultipart: vi.fn(async () =>
+      input.storageState === "incomplete"
+        ? { state: "incomplete" as const }
+        : {
+            state: "complete" as const,
+            bytes: imageBytes,
+            objectVersion: "immutable-v1",
+          },
+    ),
   };
-  const probe: MediaProbePort = { inspect: vi.fn(async () => ({ kind: "image" as const, mime: "image/png" as const, width: 2, height: 2 })) };
+  const probe: MediaProbePort = {
+    inspect: vi.fn(async () => ({
+      kind: "image" as const,
+      mime: "image/png" as const,
+      width: 2,
+      height: 2,
+    })),
+  };
   return { quota, storage, probe };
 }
 
@@ -63,19 +125,45 @@ function testRecoveryRepository(tx: MediaSqlTx): MediaRecoveryRepository {
           `UPDATE creative_media SET recovery_lease_token=$3,recovery_lease_until=$4,recovery_fence=recovery_fence+1
             WHERE workspace_id=$1 AND id=$2 AND created_by=$5 AND object_key=$6
               AND (recovery_lease_token IS NULL OR recovery_lease_until<=now()) RETURNING recovery_fence`,
-          [row.workspaceId, row.id, "00000000-0000-4000-8000-000000000199", input.leaseUntil, row.actorId, row.objectKey],
+          [
+            row.workspaceId,
+            row.id,
+            "00000000-0000-4000-8000-000000000199",
+            input.leaseUntil,
+            row.actorId,
+            row.objectKey,
+          ],
         );
-        if (lease) claimed.push({ ...row, recoveryLeaseToken: "00000000-0000-4000-8000-000000000199", recoveryLeaseUntil: input.leaseUntil, recoveryFence: Number(lease.recovery_fence) });
+        if (lease)
+          claimed.push({
+            ...row,
+            recoveryLeaseToken: "00000000-0000-4000-8000-000000000199",
+            recoveryLeaseUntil: input.leaseUntil,
+            recoveryFence: Number(lease.recovery_fence),
+          });
       }
       return claimed;
     },
-    async authorize() { return true; },
-    async withEffect<T>(row: RecoverableMediaUpload, _action: MediaRecoveryAction, run: (repository: typeof upload) => Promise<T>) {
-      if (!row.recoveryLeaseToken || !row.recoveryFence) throw new Error("Missing test lease.");
+    async authorize() {
+      return true;
+    },
+    async withEffect<T>(
+      row: RecoverableMediaUpload,
+      _action: MediaRecoveryAction,
+      run: (repository: typeof upload) => Promise<T>,
+    ) {
+      if (!row.recoveryLeaseToken || !row.recoveryFence)
+        throw new Error("Missing test lease.");
       const [claim] = await tx.unsafe<{ id: string }>(
         `SELECT id FROM creative_media WHERE workspace_id=$1 AND id=$2 AND created_by=$3
           AND recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>now()`,
-        [row.workspaceId, row.id, row.actorId, row.recoveryLeaseToken, row.recoveryFence],
+        [
+          row.workspaceId,
+          row.id,
+          row.actorId,
+          row.recoveryLeaseToken,
+          row.recoveryFence,
+        ],
       );
       if (!claim) throw new Error("Test lease expired.");
       return run(upload);
@@ -94,7 +182,10 @@ async function applyProductionRecoverySchema(db: PGlite) {
   }
 }
 
-async function addWorkspace(db: PGlite, input: { workspaceId: string; actorId: string }) {
+async function addWorkspace(
+  db: PGlite,
+  input: { workspaceId: string; actorId: string },
+) {
   await db.transaction(async (tx) => {
     await tx.query("INSERT INTO users (id,email) VALUES ($1,$2)", [
       input.actorId,
@@ -111,24 +202,42 @@ async function addWorkspace(db: PGlite, input: { workspaceId: string; actorId: s
   });
 }
 
-function productionRecoveryBindings(db: PGlite, terminalReconcile?: MediaQuotaTerminalReconciler) {
+function productionRecoveryBindings(
+  db: PGlite,
+  terminalReconcile?: MediaQuotaTerminalReconciler,
+) {
   const sql: CreativeSql = {
-    async unsafe<T extends Record<string, unknown>>(query: string, values: readonly unknown[] = []) {
+    async unsafe<T extends Record<string, unknown>>(
+      query: string,
+      values: readonly unknown[] = [],
+    ) {
       return (await db.query<T>(query, [...values])).rows;
     },
     async begin<T>(run: (transaction: CreativeSqlTransaction) => Promise<T>) {
-      return db.transaction(async (tx) => run({
-        async unsafe<R extends Record<string, unknown>>(query: string, values: readonly unknown[] = []) {
-          return (await tx.query<R>(query, [...values])).rows;
-        },
-      }));
+      return db.transaction(async (tx) =>
+        run({
+          async unsafe<R extends Record<string, unknown>>(
+            query: string,
+            values: readonly unknown[] = [],
+          ) {
+            return (await tx.query<R>(query, [...values])).rows;
+          },
+        }),
+      );
     },
   };
   const access = createAppMediaRecoverySql({
     database: drizzle(db, { schema }) as unknown as AppDb,
     authorizeCapability: () => serviceCapabilityForCli("creative.jobs.run"),
   });
-  return { repository: createPostgresMediaRecoveryRepository(sql, access, terminalReconcile), access };
+  return {
+    repository: createPostgresMediaRecoveryRepository(
+      sql,
+      access,
+      terminalReconcile,
+    ),
+    access,
+  };
 }
 
 async function insertRecoveryMedia(
@@ -197,43 +306,146 @@ describe("persisted media upload recovery", () => {
     const db = new PGlite();
     try {
       await applyRecoveryMigration(db);
-      const tx: MediaSqlTx = { async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) { return (await db.query<R>(query, values ? [...values] : undefined)).rows; } };
+      const tx: MediaSqlTx = {
+        async unsafe<R extends Record<string, unknown>>(
+          query: string,
+          values?: readonly unknown[],
+        ) {
+          return (await db.query<R>(query, values ? [...values] : undefined))
+            .rows;
+        },
+      };
       const repo = createPostgresMediaUploadRepository(tx);
       const id = "00000000-0000-4000-8000-000000000115";
-      await repo.createIntent({ workspaceId, actorId, uploadId: id, objectKey: `creative/private/${workspaceId}/uploads/${id}`, context: "library", declaredBytes: 100, reservationKey: `creative:upload:${id}`, expiresAt: new Date(Date.now() + 60_000) });
-      await repo.markReserved({ workspaceId, uploadId: id, reservationId: "quota-id" });
+      await repo.createIntent({
+        workspaceId,
+        actorId,
+        uploadId: id,
+        objectKey: `creative/private/${workspaceId}/uploads/${id}`,
+        context: "library",
+        declaredBytes: 100,
+        reservationKey: `creative:upload:${id}`,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      await repo.markReserved({
+        workspaceId,
+        uploadId: id,
+        reservationId: "quota-id",
+      });
       await repo.markMultipartCreating({ workspaceId, uploadId: id });
-      await repo.markUploadStaging({ workspaceId, uploadId: id, uploadTokenHash: "b".repeat(64), multipartUploadId: "mpu-id", partSize: 8_388_608, expectedParts: 1 });
-      const external = adapters({ quotaState: "held", storageState: "incomplete" });
-      const runner = createMediaRecoveryRunner({ repository: testRecoveryRepository(tx), ...external });
-      expect(await runner.run()).toMatchObject({ visited: 0, cleaned: 0, deferred: 0 });
+      await repo.markUploadStaging({
+        workspaceId,
+        uploadId: id,
+        uploadTokenHash: "b".repeat(64),
+        multipartUploadId: "mpu-id",
+        partSize: 8_388_608,
+        expectedParts: 1,
+      });
+      const external = adapters({
+        quotaState: "held",
+        storageState: "incomplete",
+      });
+      const runner = createMediaRecoveryRunner({
+        repository: testRecoveryRepository(tx),
+        ...external,
+      });
+      expect(await runner.run()).toMatchObject({
+        visited: 0,
+        cleaned: 0,
+        deferred: 0,
+      });
       expect(external.storage.remove).not.toHaveBeenCalled();
-      expect(await repo.getStaging({ workspaceId, uploadId: id })).toMatchObject({ uploadState: "multipart_uploading" });
-    } finally { await db.close(); }
+      expect(
+        await repo.getStaging({ workspaceId, uploadId: id }),
+      ).toMatchObject({ uploadState: "multipart_uploading" });
+    } finally {
+      await db.close();
+    }
   });
 
   it("recovers completion plus quota commit from a fresh runner and repository", async () => {
     const db = new PGlite();
     try {
       await applyRecoveryMigration(db);
-      const tx: MediaSqlTx = { async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) { return (await db.query<R>(query, values ? [...values] : undefined)).rows; } };
+      const tx: MediaSqlTx = {
+        async unsafe<R extends Record<string, unknown>>(
+          query: string,
+          values?: readonly unknown[],
+        ) {
+          return (await db.query<R>(query, values ? [...values] : undefined))
+            .rows;
+        },
+      };
       const repo = createPostgresMediaUploadRepository(tx);
       const id = "00000000-0000-4000-8000-000000000111";
-      await repo.createIntent({ workspaceId, actorId, uploadId: id, objectKey: `creative/private/${workspaceId}/uploads/${id}`, context: "persona_base", declaredBytes: imageBytes.length, reservationKey: `creative:upload:${id}`, expiresAt: new Date(Date.now() + 60_000) });
-      await repo.markReserved({ workspaceId, uploadId: id, reservationId: "quota-id" });
+      await repo.createIntent({
+        workspaceId,
+        actorId,
+        uploadId: id,
+        objectKey: `creative/private/${workspaceId}/uploads/${id}`,
+        context: "persona_base",
+        declaredBytes: imageBytes.length,
+        reservationKey: `creative:upload:${id}`,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      await repo.markReserved({
+        workspaceId,
+        uploadId: id,
+        reservationId: "quota-id",
+      });
       await repo.markMultipartCreating({ workspaceId, uploadId: id });
-      await repo.markUploadStaging({ workspaceId, uploadId: id, uploadTokenHash: "d".repeat(64), multipartUploadId: "mpu-id", partSize: 8_388_608, expectedParts: 1 });
-      const finalizeLease = await repo.claimFinalize({ workspaceId, uploadId: id, uploadTokenHash: "d".repeat(64), leaseToken: "00000000-0000-4000-8000-000000000188", leaseUntil: new Date(Date.now() + 60_000) });
+      await repo.markUploadStaging({
+        workspaceId,
+        uploadId: id,
+        uploadTokenHash: "d".repeat(64),
+        multipartUploadId: "mpu-id",
+        partSize: 8_388_608,
+        expectedParts: 1,
+      });
+      const finalizeLease = await repo.claimFinalize({
+        workspaceId,
+        uploadId: id,
+        uploadTokenHash: "d".repeat(64),
+        leaseToken: "00000000-0000-4000-8000-000000000188",
+        leaseUntil: new Date(Date.now() + 60_000),
+      });
       if (!finalizeLease) throw new Error("Expected finalize lease.");
-      await repo.releaseFinalizeClaim({ workspaceId, uploadId: id, lease: finalizeLease });
+      await repo.releaseFinalizeClaim({
+        workspaceId,
+        uploadId: id,
+        lease: finalizeLease,
+      });
 
-      const external = adapters({ quotaState: "held", storageState: "complete" });
+      const external = adapters({
+        quotaState: "held",
+        storageState: "complete",
+      });
       const freshRepo = createPostgresMediaUploadRepository(tx);
-      const runner = createMediaRecoveryRunner({ repository: testRecoveryRepository(tx), ...external });
-      expect(await runner.run()).toMatchObject({ visited: 1, ready: 1, cleaned: 0, deferred: 0 });
-      expect(external.quota.commit).toHaveBeenCalledWith("quota-id", imageBytes.length);
-      expect(await freshRepo.getStaging({ workspaceId, uploadId: id })).toMatchObject({ status: "ready", uploadState: "complete", quotaState: "committed", storageVersion: "immutable-v1" });
-    } finally { await db.close(); }
+      const runner = createMediaRecoveryRunner({
+        repository: testRecoveryRepository(tx),
+        ...external,
+      });
+      expect(await runner.run()).toMatchObject({
+        visited: 1,
+        ready: 1,
+        cleaned: 0,
+        deferred: 0,
+      });
+      expect(external.quota.commit).toHaveBeenCalledWith(
+        "quota-id",
+        imageBytes.length,
+      );
+      expect(
+        await freshRepo.getStaging({ workspaceId, uploadId: id }),
+      ).toMatchObject({
+        status: "ready",
+        uploadState: "complete",
+        quotaState: "committed",
+        storageVersion: "immutable-v1",
+      });
+    } finally {
+      await db.close();
+    }
   });
 
   it("holds an expired incomplete observation while a synthetic late completion resolves", async () => {
@@ -246,18 +458,62 @@ describe("persisted media upload recovery", () => {
       await applyProductionRecoverySchema(db);
       const currentWorkspaceId = randomUUID();
       const currentActorId = randomUUID();
-      await addWorkspace(db, { workspaceId: currentWorkspaceId, actorId: currentActorId });
-      const tx: MediaSqlTx = { async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) { return (await db.query<R>(query, values ? [...values] : undefined)).rows; } };
+      await addWorkspace(db, {
+        workspaceId: currentWorkspaceId,
+        actorId: currentActorId,
+      });
+      const tx: MediaSqlTx = {
+        async unsafe<R extends Record<string, unknown>>(
+          query: string,
+          values?: readonly unknown[],
+        ) {
+          return (await db.query<R>(query, values ? [...values] : undefined))
+            .rows;
+        },
+      };
       const repo = createPostgresMediaUploadRepository(tx);
       const id = randomUUID();
       const expiresAt = new Date(Date.now() + 60_000);
-      await repo.createIntent({ workspaceId: currentWorkspaceId, actorId: currentActorId, uploadId: id, objectKey: `creative/private/${currentWorkspaceId}/uploads/${id}`, context: "library", declaredBytes: 100, reservationKey: `creative:upload:${id}`, expiresAt });
-      await repo.markReserved({ workspaceId: currentWorkspaceId, uploadId: id, reservationId: "quota-id" });
-      await repo.markMultipartCreating({ workspaceId: currentWorkspaceId, uploadId: id });
-      await repo.markUploadStaging({ workspaceId: currentWorkspaceId, uploadId: id, uploadTokenHash: "e".repeat(64), multipartUploadId: "mpu-id", partSize: 8_388_608, expectedParts: 1 });
-      const finalizeLease = await repo.claimFinalize({ workspaceId: currentWorkspaceId, uploadId: id, uploadTokenHash: "e".repeat(64), leaseToken: randomUUID(), leaseUntil: new Date(Date.now() + 60_000) });
+      await repo.createIntent({
+        workspaceId: currentWorkspaceId,
+        actorId: currentActorId,
+        uploadId: id,
+        objectKey: `creative/private/${currentWorkspaceId}/uploads/${id}`,
+        context: "library",
+        declaredBytes: 100,
+        reservationKey: `creative:upload:${id}`,
+        expiresAt,
+      });
+      await repo.markReserved({
+        workspaceId: currentWorkspaceId,
+        uploadId: id,
+        reservationId: "quota-id",
+      });
+      await repo.markMultipartCreating({
+        workspaceId: currentWorkspaceId,
+        uploadId: id,
+      });
+      await repo.markUploadStaging({
+        workspaceId: currentWorkspaceId,
+        uploadId: id,
+        uploadTokenHash: "e".repeat(64),
+        multipartUploadId: "mpu-id",
+        partSize: 8_388_608,
+        expectedParts: 1,
+      });
+      const finalizeLease = await repo.claimFinalize({
+        workspaceId: currentWorkspaceId,
+        uploadId: id,
+        uploadTokenHash: "e".repeat(64),
+        leaseToken: randomUUID(),
+        leaseUntil: new Date(Date.now() + 60_000),
+      });
       if (!finalizeLease) throw new Error("Expected finalize lease.");
-      await repo.releaseFinalizeClaim({ workspaceId: currentWorkspaceId, uploadId: id, lease: finalizeLease });
+      await repo.releaseFinalizeClaim({
+        workspaceId: currentWorkspaceId,
+        uploadId: id,
+        lease: finalizeLease,
+      });
 
       // The synthetic storage adapter reports an empty observation while an external
       // Create/Complete effect remains unresolved, then resolves that effect late.
@@ -266,38 +522,85 @@ describe("persisted media upload recovery", () => {
         resolveLateProviderEffect = resolve;
       });
       let lateObjectExists = false;
-      void lateProviderEffect.then(() => { lateObjectExists = true; });
-      const external = adapters({ quotaState: "held", storageState: "incomplete" });
+      void lateProviderEffect.then(() => {
+        lateObjectExists = true;
+      });
+      const external = adapters({
+        quotaState: "held",
+        storageState: "incomplete",
+      });
       const runner = createMediaRecoveryRunner({
         repository: productionRecoveryBindings(db).repository,
         ...external,
         now: () => new Date(Date.now() + 120_000),
       });
-      const beforeRecovery = await persistedMediaRow(db, currentWorkspaceId, id);
-      expect(await runner.run()).toMatchObject({ visited: 1, ready: 0, cleaned: 0, deferred: 1 });
+      const beforeRecovery = await persistedMediaRow(
+        db,
+        currentWorkspaceId,
+        id,
+      );
+      expect(await runner.run()).toMatchObject({
+        visited: 1,
+        ready: 0,
+        cleaned: 0,
+        deferred: 1,
+      });
       expect(external.storage.recoverMultipart).toHaveBeenCalledOnce();
       expect(external.storage.remove).not.toHaveBeenCalled();
       expect(external.quota.release).not.toHaveBeenCalled();
       expect(external.quota.commit).not.toHaveBeenCalled();
-      const beforeLateEffect = await createPostgresMediaUploadRepository(tx).getStaging({ workspaceId: currentWorkspaceId, uploadId: id });
-      expect(beforeLateEffect).toMatchObject({ status: "validating", uploadState: "multipart_completing", multipartState: "complete_pending", quotaState: "reserved", reservationId: "quota-id" });
-      expect(withoutRecoveryClaim(await persistedMediaRow(db, currentWorkspaceId, id))).toEqual(withoutRecoveryClaim(beforeRecovery));
+      const beforeLateEffect = await createPostgresMediaUploadRepository(
+        tx,
+      ).getStaging({ workspaceId: currentWorkspaceId, uploadId: id });
+      expect(beforeLateEffect).toMatchObject({
+        status: "validating",
+        uploadState: "multipart_completing",
+        multipartState: "complete_pending",
+        quotaState: "reserved",
+        reservationId: "quota-id",
+      });
+      expect(
+        withoutRecoveryClaim(
+          await persistedMediaRow(db, currentWorkspaceId, id),
+        ),
+      ).toEqual(withoutRecoveryClaim(beforeRecovery));
 
       resolveLateProviderEffect();
       await lateProviderEffect;
       expect(lateObjectExists).toBe(true);
-      await db.query("UPDATE creative_media SET recovery_lease_until=clock_timestamp()-interval '1 second' WHERE workspace_id=$1 AND id=$2", [currentWorkspaceId, id]);
+      await db.query(
+        "UPDATE creative_media SET recovery_lease_until=clock_timestamp()-interval '1 second' WHERE workspace_id=$1 AND id=$2",
+        [currentWorkspaceId, id],
+      );
       const reconstructedBindings = productionRecoveryBindings(db);
       const reconstructedRunner = createMediaRecoveryRunner({
         repository: reconstructedBindings.repository,
         ...external,
         now: () => new Date(Date.now() + 120_000),
       });
-      expect(await reconstructedRunner.run()).toMatchObject({ visited: 1, ready: 0, cleaned: 0, deferred: 1 });
+      expect(await reconstructedRunner.run()).toMatchObject({
+        visited: 1,
+        ready: 0,
+        cleaned: 0,
+        deferred: 1,
+      });
       const reconstructedRepo = createPostgresMediaUploadRepository(tx);
-      const afterLateEffect = await reconstructedRepo.getStaging({ workspaceId: currentWorkspaceId, uploadId: id });
-      expect(afterLateEffect).toMatchObject({ status: "validating", uploadState: "multipart_completing", multipartState: "complete_pending", quotaState: "reserved", reservationId: "quota-id" });
-      expect(withoutRecoveryClaim(await persistedMediaRow(db, currentWorkspaceId, id))).toEqual(withoutRecoveryClaim(beforeRecovery));
+      const afterLateEffect = await reconstructedRepo.getStaging({
+        workspaceId: currentWorkspaceId,
+        uploadId: id,
+      });
+      expect(afterLateEffect).toMatchObject({
+        status: "validating",
+        uploadState: "multipart_completing",
+        multipartState: "complete_pending",
+        quotaState: "reserved",
+        reservationId: "quota-id",
+      });
+      expect(
+        withoutRecoveryClaim(
+          await persistedMediaRow(db, currentWorkspaceId, id),
+        ),
+      ).toEqual(withoutRecoveryClaim(beforeRecovery));
     } finally {
       if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
@@ -317,33 +620,107 @@ describe("persisted media upload recovery", () => {
       await applyProductionRecoverySchema(db);
       const currentWorkspaceId = randomUUID();
       const currentActorId = randomUUID();
-      await addWorkspace(db, { workspaceId: currentWorkspaceId, actorId: currentActorId });
+      await addWorkspace(db, {
+        workspaceId: currentWorkspaceId,
+        actorId: currentActorId,
+      });
       const successorActorId = randomUUID();
-      await db.query("INSERT INTO users (id,email) VALUES ($1,$2)", [successorActorId, `${successorActorId}@creative-recovery.example.test`]);
-      await db.query("INSERT INTO identity_memberships (workspace_id,user_id) VALUES ($1,$2)", [currentWorkspaceId, successorActorId]);
-      await db.query("UPDATE identity_workspaces SET owner_user_id=$2 WHERE id=$1", [currentWorkspaceId, successorActorId]);
-      const tx: MediaSqlTx = { async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) { return (await db.query<R>(query, values ? [...values] : undefined)).rows; } };
+      await db.query("INSERT INTO users (id,email) VALUES ($1,$2)", [
+        successorActorId,
+        `${successorActorId}@creative-recovery.example.test`,
+      ]);
+      await db.query(
+        "INSERT INTO identity_memberships (workspace_id,user_id) VALUES ($1,$2)",
+        [currentWorkspaceId, successorActorId],
+      );
+      await db.query(
+        "UPDATE identity_workspaces SET owner_user_id=$2 WHERE id=$1",
+        [currentWorkspaceId, successorActorId],
+      );
+      const tx: MediaSqlTx = {
+        async unsafe<R extends Record<string, unknown>>(
+          query: string,
+          values?: readonly unknown[],
+        ) {
+          return (await db.query<R>(query, values ? [...values] : undefined))
+            .rows;
+        },
+      };
       const repo = createPostgresMediaUploadRepository(tx);
       const id = randomUUID();
-      await repo.createIntent({ workspaceId: currentWorkspaceId, actorId: currentActorId, uploadId: id, objectKey: `creative/private/${currentWorkspaceId}/uploads/${id}`, context: "library", declaredBytes: 100, reservationKey: `creative:upload:${id}`, expiresAt: new Date(Date.now() - 1_000) });
-      await repo.markReserved({ workspaceId: currentWorkspaceId, uploadId: id, reservationId: "quota-id" });
-      await repo.markMultipartCreating({ workspaceId: currentWorkspaceId, uploadId: id });
-      await repo.markUploadStaging({ workspaceId: currentWorkspaceId, uploadId: id, uploadTokenHash: "a".repeat(64), multipartUploadId: "late-create-id", partSize: 8_388_608, expectedParts: 1 });
-      await repo.markCleanupPending({ workspaceId: currentWorkspaceId, uploadId: id, code: "expired" });
-      await db.query("DELETE FROM identity_memberships WHERE workspace_id=$1 AND user_id=$2", [currentWorkspaceId, currentActorId]);
+      await repo.createIntent({
+        workspaceId: currentWorkspaceId,
+        actorId: currentActorId,
+        uploadId: id,
+        objectKey: `creative/private/${currentWorkspaceId}/uploads/${id}`,
+        context: "library",
+        declaredBytes: 100,
+        reservationKey: `creative:upload:${id}`,
+        expiresAt: new Date(Date.now() - 1_000),
+      });
+      await repo.markReserved({
+        workspaceId: currentWorkspaceId,
+        uploadId: id,
+        reservationId: "quota-id",
+      });
+      await repo.markMultipartCreating({
+        workspaceId: currentWorkspaceId,
+        uploadId: id,
+      });
+      await repo.markUploadStaging({
+        workspaceId: currentWorkspaceId,
+        uploadId: id,
+        uploadTokenHash: "a".repeat(64),
+        multipartUploadId: "late-create-id",
+        partSize: 8_388_608,
+        expectedParts: 1,
+      });
+      await repo.markCleanupPending({
+        workspaceId: currentWorkspaceId,
+        uploadId: id,
+        code: "expired",
+      });
+      await db.query(
+        "DELETE FROM identity_memberships WHERE workspace_id=$1 AND user_id=$2",
+        [currentWorkspaceId, currentActorId],
+      );
 
       const external = adapters({ quotaState: "held" });
-      const runner = createMediaRecoveryRunner({ repository: productionRecoveryBindings(db).repository, ...external });
-      const beforeRecovery = await persistedMediaRow(db, currentWorkspaceId, id);
-      expect(await runner.run()).toMatchObject({ visited: 1, ready: 0, cleaned: 0, deferred: 1 });
+      const runner = createMediaRecoveryRunner({
+        repository: productionRecoveryBindings(db).repository,
+        ...external,
+      });
+      const beforeRecovery = await persistedMediaRow(
+        db,
+        currentWorkspaceId,
+        id,
+      );
+      expect(await runner.run()).toMatchObject({
+        visited: 1,
+        ready: 0,
+        cleaned: 0,
+        deferred: 1,
+      });
       expect(external.storage.remove).not.toHaveBeenCalled();
       expect(external.storage.recoverMultipart).not.toHaveBeenCalled();
       expect(external.quota.release).not.toHaveBeenCalled();
       expect(external.quota.commit).not.toHaveBeenCalled();
-      const persisted = await createPostgresMediaUploadRepository(tx).getStaging({ workspaceId: currentWorkspaceId, uploadId: id });
-      expect(persisted).toMatchObject({ status: "rejected", uploadState: "cleanup_pending", multipartState: "abort_pending", quotaState: "release_pending", reservationId: "quota-id" });
+      const persisted = await createPostgresMediaUploadRepository(
+        tx,
+      ).getStaging({ workspaceId: currentWorkspaceId, uploadId: id });
+      expect(persisted).toMatchObject({
+        status: "rejected",
+        uploadState: "cleanup_pending",
+        multipartState: "abort_pending",
+        quotaState: "release_pending",
+        reservationId: "quota-id",
+      });
       expect(persisted?.storageVersion).toBeUndefined();
-      expect(withoutRecoveryClaim(await persistedMediaRow(db, currentWorkspaceId, id))).toEqual(withoutRecoveryClaim(beforeRecovery));
+      expect(
+        withoutRecoveryClaim(
+          await persistedMediaRow(db, currentWorkspaceId, id),
+        ),
+      ).toEqual(withoutRecoveryClaim(beforeRecovery));
     } finally {
       if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
@@ -363,7 +740,10 @@ describe("persisted media upload recovery", () => {
       await applyProductionRecoverySchema(db);
       const currentWorkspaceId = randomUUID();
       const currentActorId = randomUUID();
-      await addWorkspace(db, { workspaceId: currentWorkspaceId, actorId: currentActorId });
+      await addWorkspace(db, {
+        workspaceId: currentWorkspaceId,
+        actorId: currentActorId,
+      });
       const id = randomUUID();
       await insertRecoveryMedia(db, {
         id,
@@ -377,16 +757,36 @@ describe("persisted media upload recovery", () => {
       });
 
       const external = adapters({ quotaState: "committed" });
-      const runner = createMediaRecoveryRunner({ repository: productionRecoveryBindings(db).repository, ...external });
-      expect(await runner.run()).toMatchObject({ visited: 1, ready: 0, cleaned: 0, deferred: 1 });
+      const runner = createMediaRecoveryRunner({
+        repository: productionRecoveryBindings(db).repository,
+        ...external,
+      });
+      expect(await runner.run()).toMatchObject({
+        visited: 1,
+        ready: 0,
+        cleaned: 0,
+        deferred: 1,
+      });
       expect(external.storage.remove).not.toHaveBeenCalled();
       expect(external.quota.release).not.toHaveBeenCalled();
       expect(external.quota.commit).not.toHaveBeenCalled();
-      const persisted = await db.query<{ status: string; upload_state: string; quota_state: string; storage_version: string; byte_size: number }>(
+      const persisted = await db.query<{
+        status: string;
+        upload_state: string;
+        quota_state: string;
+        storage_version: string;
+        byte_size: number;
+      }>(
         "SELECT status,upload_state,quota_state,storage_version,byte_size FROM creative_media WHERE workspace_id=$1 AND id=$2",
         [currentWorkspaceId, id],
       );
-      expect(persisted.rows[0]).toMatchObject({ status: "rejected", upload_state: "cleanup_pending", quota_state: "committed", storage_version: "persisted-object-version", byte_size: 123 });
+      expect(persisted.rows[0]).toMatchObject({
+        status: "rejected",
+        upload_state: "cleanup_pending",
+        quota_state: "committed",
+        storage_version: "persisted-object-version",
+        byte_size: 123,
+      });
     } finally {
       if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
@@ -406,7 +806,10 @@ describe("persisted media upload recovery", () => {
       await applyProductionRecoverySchema(db);
       const currentWorkspaceId = randomUUID();
       const currentActorId = randomUUID();
-      await addWorkspace(db, { workspaceId: currentWorkspaceId, actorId: currentActorId });
+      await addWorkspace(db, {
+        workspaceId: currentWorkspaceId,
+        actorId: currentActorId,
+      });
       const id = randomUUID();
       await insertRecoveryMedia(db, {
         id,
@@ -420,29 +823,55 @@ describe("persisted media upload recovery", () => {
       });
 
       const external = adapters({ quotaState: "committed" });
-      vi.mocked(external.storage.remove).mockResolvedValue({ providerRequestId: "synthetic-delete-request" });
+      vi.mocked(external.storage.remove).mockResolvedValue({
+        providerRequestId: "synthetic-delete-request",
+      });
       // Storage and the terminal callback are synthetic component fixtures; this
       // exercises receipt production and callback binding without billing settlement evidence.
-      const terminalReconcile = vi.fn(async (_tx: Parameters<MediaQuotaTerminalReconciler>[0], facts: Parameters<MediaQuotaTerminalReconciler>[1]) => {
-        expect(facts).toMatchObject({ providerRequestId: "synthetic-delete-request", actualBytes: 123, outcome: "deleted" });
-      });
+      const terminalReconcile = vi.fn(
+        async (
+          _tx: Parameters<MediaQuotaTerminalReconciler>[0],
+          facts: Parameters<MediaQuotaTerminalReconciler>[1],
+        ) => {
+          expect(facts).toMatchObject({
+            providerRequestId: "synthetic-delete-request",
+            actualBytes: 123,
+            outcome: "deleted",
+          });
+        },
+      );
       const bindings = productionRecoveryBindings(db, terminalReconcile);
       const runner = createMediaRecoveryRunner({
         repository: bindings.repository,
         ...external,
       });
       const result = await runner.run();
-      expect(result).toMatchObject({ visited: 1, ready: 0, cleaned: 0, deferred: 1 });
+      expect(result).toMatchObject({
+        visited: 1,
+        ready: 0,
+        cleaned: 0,
+        deferred: 1,
+      });
       expect(external.storage.remove).toHaveBeenCalledOnce();
-      expect(external.storage.remove).toHaveBeenCalledWith(expect.objectContaining({ objectVersion: "persisted-object-version" }));
+      expect(external.storage.remove).toHaveBeenCalledWith(
+        expect.objectContaining({ objectVersion: "persisted-object-version" }),
+      );
       expect(external.quota.release).not.toHaveBeenCalled();
       expect(external.quota.commit).not.toHaveBeenCalled();
       expect(terminalReconcile).toHaveBeenCalledOnce();
-      const persisted = await db.query<{ status: string; upload_state: string; quota_state: string }>(
+      const persisted = await db.query<{
+        status: string;
+        upload_state: string;
+        quota_state: string;
+      }>(
         "SELECT status,upload_state,quota_state FROM creative_media WHERE workspace_id=$1 AND id=$2",
         [currentWorkspaceId, id],
       );
-      expect(persisted.rows[0]).toMatchObject({ status: "rejected", upload_state: "cleanup_pending", quota_state: "committed" });
+      expect(persisted.rows[0]).toMatchObject({
+        status: "rejected",
+        upload_state: "cleanup_pending",
+        quota_state: "committed",
+      });
     } finally {
       if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
@@ -456,41 +885,155 @@ describe("persisted media upload recovery", () => {
     const db = new PGlite();
     try {
       await applyRecoveryMigration(db);
-      const tx: MediaSqlTx = { async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) { return (await db.query<R>(query, values ? [...values] : undefined)).rows; } };
+      const tx: MediaSqlTx = {
+        async unsafe<R extends Record<string, unknown>>(
+          query: string,
+          values?: readonly unknown[],
+        ) {
+          return (await db.query<R>(query, values ? [...values] : undefined))
+            .rows;
+        },
+      };
       const repo = createPostgresMediaUploadRepository(tx);
       const id = "00000000-0000-4000-8000-000000000113";
-      await repo.createIntent({ workspaceId, actorId, uploadId: id, objectKey: `creative/private/${workspaceId}/uploads/${id}`, context: "persona_base", declaredBytes: imageBytes.length, reservationKey: `creative:upload:${id}`, expiresAt: new Date(Date.now() + 60_000) });
-      await repo.markReserved({ workspaceId, uploadId: id, reservationId: "quota-id" });
+      await repo.createIntent({
+        workspaceId,
+        actorId,
+        uploadId: id,
+        objectKey: `creative/private/${workspaceId}/uploads/${id}`,
+        context: "persona_base",
+        declaredBytes: imageBytes.length,
+        reservationKey: `creative:upload:${id}`,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      await repo.markReserved({
+        workspaceId,
+        uploadId: id,
+        reservationId: "quota-id",
+      });
       await repo.markMultipartCreating({ workspaceId, uploadId: id });
-      await repo.markUploadStaging({ workspaceId, uploadId: id, uploadTokenHash: "f".repeat(64), multipartUploadId: "mpu-id", partSize: 8_388_608, expectedParts: 1 });
-      const finalizeLease = await repo.claimFinalize({ workspaceId, uploadId: id, uploadTokenHash: "f".repeat(64), leaseToken: "00000000-0000-4000-8000-000000000189", leaseUntil: new Date(Date.now() + 60_000) });
+      await repo.markUploadStaging({
+        workspaceId,
+        uploadId: id,
+        uploadTokenHash: "f".repeat(64),
+        multipartUploadId: "mpu-id",
+        partSize: 8_388_608,
+        expectedParts: 1,
+      });
+      const finalizeLease = await repo.claimFinalize({
+        workspaceId,
+        uploadId: id,
+        uploadTokenHash: "f".repeat(64),
+        leaseToken: "00000000-0000-4000-8000-000000000189",
+        leaseUntil: new Date(Date.now() + 60_000),
+      });
       if (!finalizeLease) throw new Error("Expected finalize lease.");
-      await repo.recordVerified({ workspaceId, uploadId: id, byteSize: imageBytes.length, mime: "image/png", checksumSha256: "a".repeat(64), width: 2, height: 2, storageVersion: "immutable-v1", lease: finalizeLease });
-      await repo.releaseFinalizeClaim({ workspaceId, uploadId: id, lease: finalizeLease });
+      await repo.recordVerified({
+        workspaceId,
+        uploadId: id,
+        byteSize: imageBytes.length,
+        mime: "image/png",
+        checksumSha256: "a".repeat(64),
+        width: 2,
+        height: 2,
+        storageVersion: "immutable-v1",
+        lease: finalizeLease,
+      });
+      await repo.releaseFinalizeClaim({
+        workspaceId,
+        uploadId: id,
+        lease: finalizeLease,
+      });
       const external = adapters({ quotaState: "unknown" });
-      const runner = createMediaRecoveryRunner({ repository: testRecoveryRepository(tx), ...external });
-      expect(await runner.run()).toMatchObject({ visited: 1, ready: 0, deferred: 1 });
-      expect(await createPostgresMediaUploadRepository(tx).getStaging({ workspaceId, uploadId: id })).toMatchObject({ status: "validating", uploadState: "quota_commit_pending", quotaState: "unknown" });
-    } finally { await db.close(); }
+      const runner = createMediaRecoveryRunner({
+        repository: testRecoveryRepository(tx),
+        ...external,
+      });
+      expect(await runner.run()).toMatchObject({
+        visited: 1,
+        ready: 0,
+        deferred: 1,
+      });
+      expect(
+        await createPostgresMediaUploadRepository(tx).getStaging({
+          workspaceId,
+          uploadId: id,
+        }),
+      ).toMatchObject({
+        status: "validating",
+        uploadState: "quota_commit_pending",
+        quotaState: "unknown",
+      });
+    } finally {
+      await db.close();
+    }
   });
 
   it("keeps a committed quota cleanup durable without deleting bytes or claiming completion", async () => {
     const db = new PGlite();
     try {
       await applyRecoveryMigration(db);
-      const tx: MediaSqlTx = { async unsafe<R extends Record<string, unknown>>(query: string, values?: readonly unknown[]) { return (await db.query<R>(query, values ? [...values] : undefined)).rows; } };
+      const tx: MediaSqlTx = {
+        async unsafe<R extends Record<string, unknown>>(
+          query: string,
+          values?: readonly unknown[],
+        ) {
+          return (await db.query<R>(query, values ? [...values] : undefined))
+            .rows;
+        },
+      };
       const repo = createPostgresMediaUploadRepository(tx);
       const id = "00000000-0000-4000-8000-000000000114";
-      await repo.createIntent({ workspaceId, actorId, uploadId: id, objectKey: `creative/private/${workspaceId}/uploads/${id}`, context: "library", declaredBytes: 100, reservationKey: `creative:upload:${id}`, expiresAt: new Date(Date.now() - 1_000) });
-      await repo.markReserved({ workspaceId, uploadId: id, reservationId: "quota-id" });
+      await repo.createIntent({
+        workspaceId,
+        actorId,
+        uploadId: id,
+        objectKey: `creative/private/${workspaceId}/uploads/${id}`,
+        context: "library",
+        declaredBytes: 100,
+        reservationKey: `creative:upload:${id}`,
+        expiresAt: new Date(Date.now() - 1_000),
+      });
+      await repo.markReserved({
+        workspaceId,
+        uploadId: id,
+        reservationId: "quota-id",
+      });
       await repo.markMultipartCreating({ workspaceId, uploadId: id });
-      await repo.markUploadStaging({ workspaceId, uploadId: id, uploadTokenHash: "a".repeat(64), multipartUploadId: "mpu-id", partSize: 8_388_608, expectedParts: 1 });
-      const external = adapters({ quotaState: "committed", storageState: "incomplete" });
-      const runner = createMediaRecoveryRunner({ repository: testRecoveryRepository(tx), ...external });
-      expect(await runner.run()).toMatchObject({ visited: 1, cleaned: 0, deferred: 1 });
+      await repo.markUploadStaging({
+        workspaceId,
+        uploadId: id,
+        uploadTokenHash: "a".repeat(64),
+        multipartUploadId: "mpu-id",
+        partSize: 8_388_608,
+        expectedParts: 1,
+      });
+      const external = adapters({
+        quotaState: "committed",
+        storageState: "incomplete",
+      });
+      const runner = createMediaRecoveryRunner({
+        repository: testRecoveryRepository(tx),
+        ...external,
+      });
+      expect(await runner.run()).toMatchObject({
+        visited: 1,
+        cleaned: 0,
+        deferred: 1,
+      });
       expect(external.storage.remove).not.toHaveBeenCalled();
-      expect(await createPostgresMediaUploadRepository(tx).getStaging({ workspaceId, uploadId: id })).toMatchObject({ status: "staging", uploadState: "multipart_uploading" });
-    } finally { await db.close(); }
+      expect(
+        await createPostgresMediaUploadRepository(tx).getStaging({
+          workspaceId,
+          uploadId: id,
+        }),
+      ).toMatchObject({
+        status: "staging",
+        uploadState: "multipart_uploading",
+      });
+    } finally {
+      await db.close();
+    }
   });
 
   it("uses the production selector and service claim to progress past invalid prefixes", async () => {
@@ -676,7 +1219,9 @@ describe("persisted media upload recovery", () => {
         committedBefore.rows[0]?.updated_at.getTime() ?? 0,
       );
 
-      const resumed = await productionRecoveryBindings(db).repository.listRecoverable({
+      const resumed = await productionRecoveryBindings(
+        db,
+      ).repository.listRecoverable({
         limit: 1,
         leaseUntil: new Date(Date.now() + 120_000),
       });

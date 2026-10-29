@@ -4,11 +4,11 @@ import {
   assertServiceCapability,
   type ServiceCapability,
 } from "@/lib/jobs/service";
+import { createPlanningSqlConnection } from "./planning-sql-connection";
 import type {
   ObservedRelayJobCandidate,
   RelayAuditEvent,
 } from "./postgres-relay-store";
-import { createPlanningSqlConnection } from "./planning-sql-connection";
 
 type RevokedExpiryOutcome = "recovered" | "member" | "stale";
 
@@ -240,7 +240,9 @@ export async function recordRevokedExpiredExecution(input: {
 
 function isTimestamp(value: Date | string | null | undefined): boolean {
   if (value instanceof Date) return Number.isFinite(value.getTime());
-  return typeof value === "string" &&
+  return (
+    typeof value === "string" &&
     value.length > 0 &&
-    Number.isFinite(Date.parse(value));
+    Number.isFinite(Date.parse(value))
+  );
 }

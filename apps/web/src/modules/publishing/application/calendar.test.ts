@@ -28,11 +28,17 @@ function expectValidation(callback: () => unknown) {
     throw new Error("Expected a validation error.");
   } catch (error) {
     expect(error).toBeInstanceOf(PublishingError);
-    expect(error).toMatchObject({ code: "VALIDATION_ERROR", message: "Calendar query is invalid." });
+    expect(error).toMatchObject({
+      code: "VALIDATION_ERROR",
+      message: "Calendar query is invalid.",
+    });
   }
 }
 
-function storedRow(scheduledAt: string, overrides: Partial<Parameters<typeof projectPublishingCalendarItem>[0]> = {}) {
+function storedRow(
+  scheduledAt: string,
+  overrides: Partial<Parameters<typeof projectPublishingCalendarItem>[0]> = {},
+) {
   return {
     placementId,
     revision: 4,
@@ -85,43 +91,64 @@ describe("Publishing calendar query and cursor helpers", () => {
       to: "9999-12-31T23:59:59.999999Z",
     });
     expect(upper.to).toBe("9999-12-31T23:59:59.999999Z");
-    expectValidation(() => query({
-      from: "0001-01-01T00:00:00+00:01",
-      to: "0001-01-01T00:00:00.000001Z",
-    }));
-    expectValidation(() => query({
-      from: "9999-12-31T23:59:59.999998Z",
-      to: "9999-12-31T23:59:59.999999-00:01",
-    }));
+    expectValidation(() =>
+      query({
+        from: "0001-01-01T00:00:00+00:01",
+        to: "0001-01-01T00:00:00.000001Z",
+      }),
+    );
+    expectValidation(() =>
+      query({
+        from: "9999-12-31T23:59:59.999998Z",
+        to: "9999-12-31T23:59:59.999999-00:01",
+      }),
+    );
     expectValidation(() => query({ from: "0000-12-31T23:59:59Z" }));
     expectValidation(() => query({ from: "+010000-01-01T00:00:00Z" }));
   });
 
   it("validates a positive half-open range and its elapsed-day bound", () => {
-    expectValidation(() => query({ from: "2026-10-01T00:00:00Z", to: "2026-10-01T00:00:00Z" }));
-    expectValidation(() => query({ from: "2026-10-02T00:00:00Z", to: "2026-10-01T00:00:00Z" }));
-    const ninetyThreeDays = Temporal.Instant.from("2026-10-01T00:00:00Z").add({ hours: 93 * 24 }).toString();
-    expect(query({ from: "2026-10-01T00:00:00Z", to: ninetyThreeDays }).to).toBe(ninetyThreeDays.replace("Z", ".000000Z"));
-    const overLimit = Temporal.Instant.from("2026-10-01T00:00:00Z").add({ hours: 93 * 24, microseconds: 1 }).toString({ fractionalSecondDigits: 6 });
-    expectValidation(() => query({ from: "2026-10-01T00:00:00Z", to: overLimit }));
+    expectValidation(() =>
+      query({ from: "2026-10-01T00:00:00Z", to: "2026-10-01T00:00:00Z" }),
+    );
+    expectValidation(() =>
+      query({ from: "2026-10-02T00:00:00Z", to: "2026-10-01T00:00:00Z" }),
+    );
+    const ninetyThreeDays = Temporal.Instant.from("2026-10-01T00:00:00Z")
+      .add({ hours: 93 * 24 })
+      .toString();
+    expect(
+      query({ from: "2026-10-01T00:00:00Z", to: ninetyThreeDays }).to,
+    ).toBe(ninetyThreeDays.replace("Z", ".000000Z"));
+    const overLimit = Temporal.Instant.from("2026-10-01T00:00:00Z")
+      .add({ hours: 93 * 24, microseconds: 1 })
+      .toString({ fractionalSecondDigits: 6 });
+    expectValidation(() =>
+      query({ from: "2026-10-01T00:00:00Z", to: overLimit }),
+    );
   });
 
   it("keeps local calendar days at Sydney's 23/25-hour transitions and month rollover", () => {
     const dayRange = (date: string, timeZone: string) => {
       const startDate = Temporal.PlainDate.from(date);
-      const start = startDate.toZonedDateTime({ timeZone, plainTime: "00:00" }).toInstant();
-      const end = startDate.add({ days: 1 }).toZonedDateTime({ timeZone, plainTime: "00:00" }).toInstant();
+      const start = startDate
+        .toZonedDateTime({ timeZone, plainTime: "00:00" })
+        .toInstant();
+      const end = startDate
+        .add({ days: 1 })
+        .toZonedDateTime({ timeZone, plainTime: "00:00" })
+        .toInstant();
       return { start, end };
     };
     const spring = dayRange("2026-10-04", "Australia/Sydney");
     const fall = dayRange("2026-04-05", "Australia/Sydney");
     const december = calendarRange(2026, 12, "UTC");
-    expect(
-      spring.end.epochNanoseconds - spring.start.epochNanoseconds,
-    ).toBe(BigInt(23) * BigInt(3_600_000_000_000));
-    expect(
-      fall.end.epochNanoseconds - fall.start.epochNanoseconds,
-    ).toBe(BigInt(25) * BigInt(3_600_000_000_000));
+    expect(spring.end.epochNanoseconds - spring.start.epochNanoseconds).toBe(
+      BigInt(23) * BigInt(3_600_000_000_000),
+    );
+    expect(fall.end.epochNanoseconds - fall.start.epochNanoseconds).toBe(
+      BigInt(25) * BigInt(3_600_000_000_000),
+    );
     expect(december).toEqual({
       start: "2026-12-01T00:00:00Z",
       end: "2027-01-01T00:00:00Z",
@@ -129,7 +156,9 @@ describe("Publishing calendar query and cursor helpers", () => {
   });
 
   it("rejects duplicate and unknown parameters, invalid page sizes, and fixed-offset zones", () => {
-    const repeated = new URLSearchParams("from=2026-10-01T00%3A00%3A00Z&from=2026-10-01T00%3A00%3A00Z&to=2026-10-02T00%3A00%3A00Z&timezone=UTC");
+    const repeated = new URLSearchParams(
+      "from=2026-10-01T00%3A00%3A00Z&from=2026-10-01T00%3A00%3A00Z&to=2026-10-02T00%3A00%3A00Z&timezone=UTC",
+    );
     expectValidation(() => parsePublishingCalendarQuery(repeated, workspaceId));
     expectValidation(() => query({ extra: "1" }));
     for (const limit of ["0", "01", "101", "1.0", "abc"]) {
@@ -166,28 +195,51 @@ describe("Publishing calendar query and cursor helpers", () => {
       scheduledAt: "2026-10-01T12:34:56.123456Z",
       placementId,
     });
-    expectValidation(() => parsePublishingCalendarQuery(
-      new URLSearchParams({ from: parsed.from, to: parsed.to, timezone: parsed.timeZone, cursor }),
-      "00000000-0000-4000-8000-000000000099",
-    ));
-    expectValidation(() => parsePublishingCalendarQuery(
-      new URLSearchParams({ from: parsed.from, to: parsed.to, timezone: "UTC", cursor }),
-      workspaceId,
-    ));
-    expectValidation(() => parsePublishingCalendarQuery(
-      new URLSearchParams({ from: parsed.from, to: "2026-10-02T00:00:00.123457Z", timezone: parsed.timeZone, cursor }),
-      workspaceId,
-    ));
+    expectValidation(() =>
+      parsePublishingCalendarQuery(
+        new URLSearchParams({
+          from: parsed.from,
+          to: parsed.to,
+          timezone: parsed.timeZone,
+          cursor,
+        }),
+        "00000000-0000-4000-8000-000000000099",
+      ),
+    );
+    expectValidation(() =>
+      parsePublishingCalendarQuery(
+        new URLSearchParams({
+          from: parsed.from,
+          to: parsed.to,
+          timezone: "UTC",
+          cursor,
+        }),
+        workspaceId,
+      ),
+    );
+    expectValidation(() =>
+      parsePublishingCalendarQuery(
+        new URLSearchParams({
+          from: parsed.from,
+          to: "2026-10-02T00:00:00.123457Z",
+          timezone: parsed.timeZone,
+          cursor,
+        }),
+        workspaceId,
+      ),
+    );
     expectValidation(() => parsePublishingCalendarCursor(`${cursor}=`, parsed));
-    expectValidation(() => parsePublishingCalendarQuery(
-      new URLSearchParams({
-        from: parsed.from,
-        to: parsed.to,
-        timezone: parsed.timeZone,
-        cursor: "x".repeat(2049),
-      }),
-      workspaceId,
-    ));
+    expectValidation(() =>
+      parsePublishingCalendarQuery(
+        new URLSearchParams({
+          from: parsed.from,
+          to: parsed.to,
+          timezone: parsed.timeZone,
+          cursor: "x".repeat(2049),
+        }),
+        workspaceId,
+      ),
+    );
   });
 
   it("rejects noncanonical, malformed, wrong-version, and out-of-range cursor payloads", () => {
@@ -196,7 +248,8 @@ describe("Publishing calendar query and cursor helpers", () => {
       to: "2026-10-02T00:00:00.000000Z",
       timezone: "UTC",
     });
-    const token = (payload: unknown) => Buffer.from(JSON.stringify(payload)).toString("base64url");
+    const token = (payload: unknown) =>
+      Buffer.from(JSON.stringify(payload)).toString("base64url");
     const valid = {
       v: 1,
       workspaceId,
@@ -214,9 +267,13 @@ describe("Publishing calendar query and cursor helpers", () => {
       { ...valid, placementId: "not-a-uuid" },
       { ...valid, placementId: "10000000-0000-4000-8000-00000000000A" },
     ]) {
-      expectValidation(() => parsePublishingCalendarCursor(token(payload), scope));
+      expectValidation(() =>
+        parsePublishingCalendarCursor(token(payload), scope),
+      );
     }
-    expectValidation(() => parsePublishingCalendarCursor("not-base64-json", scope));
+    expectValidation(() =>
+      parsePublishingCalendarCursor("not-base64-json", scope),
+    );
     expectValidation(() => parsePublishingCalendarCursor("", scope));
   });
 });
@@ -249,7 +306,10 @@ describe("Publishing calendar timezone projection", () => {
     expect(earlier.displayDate).toBe("2026-04-05");
     expect(later.displayDate).toBe("2026-04-05");
     expect(earlier.displayTime).toBe(later.displayTime);
-    expect([earlier.displayOffset, later.displayOffset]).toEqual(["+11:00", "+10:00"]);
+    expect([earlier.displayOffset, later.displayOffset]).toEqual([
+      "+11:00",
+      "+10:00",
+    ]);
     expect(earlier.scheduledAt).not.toBe(later.scheduledAt);
   });
 
@@ -258,7 +318,11 @@ describe("Publishing calendar timezone projection", () => {
       storedRow("2026-10-03T15:45:00.000000Z"),
       "Australia/Lord_Howe",
     );
-    expect(lordHowe).toMatchObject({ displayDate: "2026-10-04", displayTime: "02:45:00", displayOffset: "+11:00" });
+    expect(lordHowe).toMatchObject({
+      displayDate: "2026-10-04",
+      displayTime: "02:45:00",
+      displayOffset: "+11:00",
+    });
     const yearCrossing = projectPublishingCalendarItem(
       storedRow("9999-12-31T12:00:00.000000Z"),
       "Pacific/Kiritimati",
@@ -268,11 +332,24 @@ describe("Publishing calendar timezone projection", () => {
   });
 
   it("rejects unrepresentable stored timestamps with a controlled error", () => {
-    expect(() => projectPublishingCalendarItem(storedRow("infinity"), "UTC")).toThrow(
-      new PublishingError("CONFLICT", "A calendar timestamp cannot be represented safely."),
+    expect(() =>
+      projectPublishingCalendarItem(storedRow("infinity"), "UTC"),
+    ).toThrow(
+      new PublishingError(
+        "CONFLICT",
+        "A calendar timestamp cannot be represented safely.",
+      ),
     );
-    expect(() => projectPublishingCalendarItem(storedRow("2026-10-01T00:00:00.123456001Z"), "UTC")).toThrow(
-      new PublishingError("CONFLICT", "A calendar timestamp cannot be represented safely."),
+    expect(() =>
+      projectPublishingCalendarItem(
+        storedRow("2026-10-01T00:00:00.123456001Z"),
+        "UTC",
+      ),
+    ).toThrow(
+      new PublishingError(
+        "CONFLICT",
+        "A calendar timestamp cannot be represented safely.",
+      ),
     );
   });
 });

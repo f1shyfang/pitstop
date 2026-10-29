@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CreativePrincipal, CreativeTransaction } from "../domain/contracts";
-import { createCreativeService } from "../application/creative-service";
+import type { createCreativeService } from "../application/creative-service";
+import type {
+  CreativePrincipal,
+  CreativeTransaction,
+} from "../domain/contracts";
 import { createCreativeCollectionHandlers } from "./creative-handlers";
 
 const principal: CreativePrincipal = {
@@ -30,8 +33,17 @@ describe("creative collection HTTP boundary", () => {
     const response = await handlers.POST(
       new Request("http://local/api/creative/creatives", {
         method: "POST",
-        headers: { "content-type": "application/json", origin: "http://local", "sec-fetch-site": "same-origin" },
-        body: JSON.stringify({ title: "Draft", formatKey: "slideshow", modeKey: "slideshow", actorId: "spoof" }),
+        headers: {
+          "content-type": "application/json",
+          origin: "http://local",
+          "sec-fetch-site": "same-origin",
+        },
+        body: JSON.stringify({
+          title: "Draft",
+          formatKey: "slideshow",
+          modeKey: "slideshow",
+          actorId: "spoof",
+        }),
       }),
     );
     expect(response.status).toBe(400);
@@ -56,17 +68,29 @@ describe("creative collection HTTP boundary", () => {
       createVariant: vi.fn(),
     } as unknown as ReturnType<typeof createCreativeService>;
     const tx = { unsafe: vi.fn() } as unknown as CreativeTransaction;
-    const withMutation = vi.fn(async (
-      _request: Request,
-      _required: "member" | "owner",
-      callback: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<unknown>,
-    ) => callback(principal, tx));
+    const withMutation = vi.fn(
+      async (
+        _request: Request,
+        _required: "member" | "owner",
+        callback: (
+          principal: CreativePrincipal,
+          tx: CreativeTransaction,
+        ) => Promise<unknown>,
+      ) => callback(principal, tx),
+    );
     const handlers = createCreativeCollectionHandlers({
       identity: {
         guardMutation: vi.fn(),
         withWorkspaceRead: vi.fn(),
-        withWorkspaceMutation: async <T>(request: Request, required: "member" | "owner", run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>) => {
-          return await withMutation(request, required, run) as T;
+        withWorkspaceMutation: async <T>(
+          request: Request,
+          required: "member" | "owner",
+          run: (
+            principal: CreativePrincipal,
+            tx: CreativeTransaction,
+          ) => Promise<T>,
+        ) => {
+          return (await withMutation(request, required, run)) as T;
         },
       },
       service,
@@ -74,19 +98,34 @@ describe("creative collection HTTP boundary", () => {
     const response = await handlers.POST(
       new Request("http://local/api/creative/creatives", {
         method: "POST",
-        headers: { "content-type": "application/json", origin: "http://local", "sec-fetch-site": "same-origin" },
-        body: JSON.stringify({ title: "Draft", formatKey: "slideshow", modeKey: "slideshow" }),
+        headers: {
+          "content-type": "application/json",
+          origin: "http://local",
+          "sec-fetch-site": "same-origin",
+        },
+        body: JSON.stringify({
+          title: "Draft",
+          formatKey: "slideshow",
+          modeKey: "slideshow",
+        }),
       }),
     );
     expect(response.status).toBe(201);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(withMutation).toHaveBeenCalledWith(expect.any(Request), "member", expect.any(Function));
+    expect(withMutation).toHaveBeenCalledWith(
+      expect.any(Request),
+      "member",
+      expect.any(Function),
+    );
     expect(service.createCreative).toHaveBeenCalledWith(tx, principal, {
       title: "Draft",
       formatKey: "slideshow",
       modeKey: "slideshow",
       origin: {},
     });
-    expect(await response.json()).toMatchObject({ data: { creative: record }, meta: { requestId: expect.any(String) } });
+    expect(await response.json()).toMatchObject({
+      data: { creative: record },
+      meta: { requestId: expect.any(String) },
+    });
   });
 });

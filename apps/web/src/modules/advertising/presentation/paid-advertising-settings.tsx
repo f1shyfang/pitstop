@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
 import type { FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 import { formatMinorUnits } from "../domain/advertising";
@@ -26,7 +26,14 @@ type Ad = {
   destinationUrl: string | null;
   archivedAt: string | null;
 };
-type ReadyImage = { id: string; version: string; mimeType: string; bytes: number; width: number | null; height: number | null };
+type ReadyImage = {
+  id: string;
+  version: string;
+  mimeType: string;
+  bytes: number;
+  width: number | null;
+  height: number | null;
+};
 type AdSet = {
   id: string;
   name: string;
@@ -41,7 +48,14 @@ type CampaignDetail = Campaign & {
   endsAt: string | null;
   displayTimezone: string | null;
   budgetMode: "daily" | "lifetime" | null;
-  account: { id: string; name: string; currency: string; minorUnitExponent: number; providerTimezone: string; state: string } | null;
+  account: {
+    id: string;
+    name: string;
+    currency: string;
+    minorUnitExponent: number;
+    providerTimezone: string;
+    state: string;
+  } | null;
 };
 
 function zonedParts(epochMs: number, timeZone: string) {
@@ -55,8 +69,16 @@ function zonedParts(epochMs: number, timeZone: string) {
     second: "2-digit",
     hourCycle: "h23",
   }).formatToParts(new Date(epochMs));
-  const get = (key: string) => Number(parts.find((part) => part.type === key)?.value);
-  return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour"), minute: get("minute"), second: get("second") };
+  const get = (key: string) =>
+    Number(parts.find((part) => part.type === key)?.value);
+  return {
+    year: get("year"),
+    month: get("month"),
+    day: get("day"),
+    hour: get("hour"),
+    minute: get("minute"),
+    second: get("second"),
+  };
 }
 
 function toZonedDateTimeLocal(iso: string, timeZone: string): string {
@@ -71,24 +93,53 @@ function localDateTimeToIso(value: string, timeZone: string): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
   if (!match) throw new Error("Choose a valid local date and time.");
   const [, y, mo, d, h, mi] = match;
-  const target = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi));
+  const target = Date.UTC(
+    Number(y),
+    Number(mo) - 1,
+    Number(d),
+    Number(h),
+    Number(mi),
+  );
   const check = new Date(target);
-  if (check.getUTCFullYear() !== Number(y) || check.getUTCMonth() + 1 !== Number(mo) || check.getUTCDate() !== Number(d) || check.getUTCHours() !== Number(h) || check.getUTCMinutes() !== Number(mi))
+  if (
+    check.getUTCFullYear() !== Number(y) ||
+    check.getUTCMonth() + 1 !== Number(mo) ||
+    check.getUTCDate() !== Number(d) ||
+    check.getUTCHours() !== Number(h) ||
+    check.getUTCMinutes() !== Number(mi)
+  )
     throw new Error("Choose a valid local date and time.");
   const offsetAt = (instant: number) => {
     const p = zonedParts(instant, timeZone);
-    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - instant;
+    return (
+      Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - instant
+    );
   };
-  const offsets = new Set([-36, -12, 0, 12, 36].map((hours) => offsetAt(target + hours * 3_600_000)));
+  const offsets = new Set(
+    [-36, -12, 0, 12, 36].map((hours) => offsetAt(target + hours * 3_600_000)),
+  );
   const candidates = [...offsets]
     .map((offset) => target - offset)
     .filter((instant) => {
       const p = zonedParts(instant, timeZone);
-      return p.year === Number(y) && p.month === Number(mo) && p.day === Number(d) && p.hour === Number(h) && p.minute === Number(mi) && p.second === 0;
+      return (
+        p.year === Number(y) &&
+        p.month === Number(mo) &&
+        p.day === Number(d) &&
+        p.hour === Number(h) &&
+        p.minute === Number(mi) &&
+        p.second === 0
+      );
     });
   const unique = [...new Set(candidates)];
-  if (unique.length === 0) throw new Error("That local time does not exist in the selected timezone because of a clock change.");
-  if (unique.length > 1) throw new Error("That local time occurs twice in the selected timezone. Choose a different time to avoid ambiguity.");
+  if (unique.length === 0)
+    throw new Error(
+      "That local time does not exist in the selected timezone because of a clock change.",
+    );
+  if (unique.length > 1)
+    throw new Error(
+      "That local time occurs twice in the selected timezone. Choose a different time to avoid ambiguity.",
+    );
   return new Date(unique[0]!).toISOString();
 }
 
@@ -142,6 +193,7 @@ export function PaidAdvertisingSettings() {
     }
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: workspace generation deliberately resets the authorized workspace scope.
   useEffect(() => {
     setCampaigns([]);
     setCampaignId(null);
@@ -149,39 +201,65 @@ export function PaidAdvertisingSettings() {
     setReadyImages([]);
     setSelectedImageId("");
     void refresh();
-    void requestRef.current<ReadyImage[]>("/api/advertising/:workspaceId/creative-assets")
+    void requestRef
+      .current<ReadyImage[]>("/api/advertising/:workspaceId/creative-assets")
       .then(setReadyImages)
       .catch(() => setReadyImages([]));
     // The API helper still verifies actor/workspace generation after each response.
     // Refresh when the provider changes workspace without depending on its object identity.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: workspace generation is the stable refresh key.
   }, [workspace.generation]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: workspace generation deliberately resets the authorized workspace scope.
   useEffect(() => {
     let current = true;
     setDetail(null);
-    if (!campaignId) return () => { current = false; };
-    void requestRef.current<CampaignDetail>(
-      `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(campaignId)}`,
-    ).then((row) => {
-      if (current) {
-        setDetail(row);
-        setEditedName(row.name);
-        setAdSetForNewAd(row.adSets.find((set) => !set.archivedAt)?.id ?? "");
-        setBudgetAmount(row.amountMinor && row.currency ? formatMinorUnits(row.amountMinor, row.account?.minorUnitExponent ?? 2) : "");
-        setBudgetMode(row.budgetMode ?? "daily");
-        setBudgetCurrency(row.account?.currency ?? row.currency ?? "USD");
-        const zone = row.displayTimezone ?? row.account?.providerTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
-        setTimezone(zone);
-        setStartsAt(row.startsAt ? toZonedDateTimeLocal(row.startsAt, zone) : "");
-        setEndsAt(row.endsAt ? toZonedDateTimeLocal(row.endsAt, zone) : "");
-      }
-    }).catch((error) => {
-      if (!current) return;
-      setDetail(null);
-      setMessage(error instanceof ApiError ? error.message : "Campaign details could not be loaded.");
-    });
-    return () => { current = false; };
+    if (!campaignId)
+      return () => {
+        current = false;
+      };
+    void requestRef
+      .current<CampaignDetail>(
+        `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(campaignId)}`,
+      )
+      .then((row) => {
+        if (current) {
+          setDetail(row);
+          setEditedName(row.name);
+          setAdSetForNewAd(row.adSets.find((set) => !set.archivedAt)?.id ?? "");
+          setBudgetAmount(
+            row.amountMinor && row.currency
+              ? formatMinorUnits(
+                  row.amountMinor,
+                  row.account?.minorUnitExponent ?? 2,
+                )
+              : "",
+          );
+          setBudgetMode(row.budgetMode ?? "daily");
+          setBudgetCurrency(row.account?.currency ?? row.currency ?? "USD");
+          const zone =
+            row.displayTimezone ??
+            row.account?.providerTimezone ??
+            Intl.DateTimeFormat().resolvedOptions().timeZone ??
+            "UTC";
+          setTimezone(zone);
+          setStartsAt(
+            row.startsAt ? toZonedDateTimeLocal(row.startsAt, zone) : "",
+          );
+          setEndsAt(row.endsAt ? toZonedDateTimeLocal(row.endsAt, zone) : "");
+        }
+      })
+      .catch((error) => {
+        if (!current) return;
+        setDetail(null);
+        setMessage(
+          error instanceof ApiError
+            ? error.message
+            : "Campaign details could not be loaded.",
+        );
+      });
+    return () => {
+      current = false;
+    };
   }, [campaignId, workspace.generation]);
 
   const reloadDetail = async () => {
@@ -192,10 +270,18 @@ export function PaidAdvertisingSettings() {
     setDetail(row);
     setEditedName(row.name);
     setAdSetForNewAd(row.adSets.find((set) => !set.archivedAt)?.id ?? "");
-    setBudgetAmount(row.amountMinor && row.currency ? formatMinorUnits(row.amountMinor, row.account?.minorUnitExponent ?? 2) : "");
+    setBudgetAmount(
+      row.amountMinor && row.currency
+        ? formatMinorUnits(row.amountMinor, row.account?.minorUnitExponent ?? 2)
+        : "",
+    );
     setBudgetMode(row.budgetMode ?? "daily");
     setBudgetCurrency(row.account?.currency ?? row.currency ?? "USD");
-    const zone = row.displayTimezone ?? row.account?.providerTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+    const zone =
+      row.displayTimezone ??
+      row.account?.providerTimezone ??
+      Intl.DateTimeFormat().resolvedOptions().timeZone ??
+      "UTC";
     setTimezone(zone);
     setStartsAt(row.startsAt ? toZonedDateTimeLocal(row.startsAt, zone) : "");
     setEndsAt(row.endsAt ? toZonedDateTimeLocal(row.endsAt, zone) : "");
@@ -249,14 +335,23 @@ export function PaidAdvertisingSettings() {
         setMessage("Campaign draft saved.");
         await Promise.all([refresh(), reloadDetail()]);
       } catch (error) {
-        setMessage(error instanceof ApiError ? error.message : "Campaign draft could not be saved.");
+        setMessage(
+          error instanceof ApiError
+            ? error.message
+            : "Campaign draft could not be saved.",
+        );
       }
     });
   }
 
   function createAdSet(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!detail || !adSetName.trim() || !/^[A-Z]{2}$/.test(country.trim().toUpperCase())) return;
+    if (
+      !detail ||
+      !adSetName.trim() ||
+      !/^[A-Z]{2}$/.test(country.trim().toUpperCase())
+    )
+      return;
     startTransition(async () => {
       try {
         await requestRef.current<AdSet>(
@@ -267,8 +362,13 @@ export function PaidAdvertisingSettings() {
               expectedRevision: detail.revision,
               adSet: {
                 name: adSetName.trim(),
-                targeting: { geo_locations: { countries: [country.trim().toUpperCase()] } },
-                placements: { publisher_platforms: ["facebook"], facebook_positions: ["feed"] },
+                targeting: {
+                  geo_locations: { countries: [country.trim().toUpperCase()] },
+                },
+                placements: {
+                  publisher_platforms: ["facebook"],
+                  facebook_positions: ["feed"],
+                },
               },
             }),
           },
@@ -277,7 +377,11 @@ export function PaidAdvertisingSettings() {
         setMessage("Ad set saved to the offline draft.");
         await Promise.all([refresh(), reloadDetail()]);
       } catch (error) {
-        setMessage(error instanceof ApiError ? error.message : "Ad set could not be saved.");
+        setMessage(
+          error instanceof ApiError
+            ? error.message
+            : "Ad set could not be saved.",
+        );
       }
     });
   }
@@ -307,32 +411,47 @@ export function PaidAdvertisingSettings() {
         setAdMessage("");
         setDestinationUrl("");
         setSelectedImageId("");
-        setMessage("Ad and ready image saved to the offline draft. Provider image upload is not configured, so review and launch remain unavailable.");
+        setMessage(
+          "Ad and ready image saved to the offline draft. Provider image upload is not configured, so review and launch remain unavailable.",
+        );
         await Promise.all([refresh(), reloadDetail()]);
       } catch (error) {
-        setMessage(error instanceof ApiError ? error.message : "Ad could not be saved.");
+        setMessage(
+          error instanceof ApiError ? error.message : "Ad could not be saved.",
+        );
       }
     });
   }
 
-  const selectedImage = readyImages.find((image) => image.id === selectedImageId);
+  const selectedImage = readyImages.find(
+    (image) => image.id === selectedImageId,
+  );
 
   function saveBudgetAndSchedule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail) return;
     const hasAmount = Boolean(budgetAmount.trim());
-    if (hasAmount && !/^([A-Z]{3})$/.test(budgetCurrency.trim().toUpperCase())) {
+    if (
+      hasAmount &&
+      !/^([A-Z]{3})$/.test(budgetCurrency.trim().toUpperCase())
+    ) {
       setMessage("Choose a three-letter ISO currency for the offline budget.");
       return;
     }
-    const currency = detail.account?.currency ?? (hasAmount ? budgetCurrency.trim().toUpperCase() : null);
+    const currency =
+      detail.account?.currency ??
+      (hasAmount ? budgetCurrency.trim().toUpperCase() : null);
     let startsAtIso: string | null;
     let endsAtIso: string | null;
     try {
       startsAtIso = localDateTimeToIso(startsAt, timezone);
       endsAtIso = localDateTimeToIso(endsAt, timezone);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Choose an unambiguous time in the selected timezone.");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Choose an unambiguous time in the selected timezone.",
+      );
       return;
     }
     startTransition(async () => {
@@ -359,13 +478,21 @@ export function PaidAdvertisingSettings() {
         setMessage("Budget and schedule saved to the offline draft.");
         await Promise.all([refresh(), reloadDetail()]);
       } catch (error) {
-        setMessage(error instanceof ApiError ? error.message : "Budget and schedule could not be saved.");
+        setMessage(
+          error instanceof ApiError
+            ? error.message
+            : "Budget and schedule could not be saved.",
+        );
       }
     });
   }
 
   function archiveLocalDraft(path: string, label: string) {
-    if (!detail || !window.confirm(`Archive this ${label} from the unsent draft?`)) return;
+    if (
+      !detail ||
+      !window.confirm(`Archive this ${label} from the unsent draft?`)
+    )
+      return;
     startTransition(async () => {
       try {
         await requestRef.current(path, {
@@ -375,7 +502,11 @@ export function PaidAdvertisingSettings() {
         setMessage(`${label} archived from the offline draft.`);
         await Promise.all([refresh(), reloadDetail()]);
       } catch (error) {
-        setMessage(error instanceof ApiError ? error.message : `${label} could not be archived.`);
+        setMessage(
+          error instanceof ApiError
+            ? error.message
+            : `${label} could not be archived.`,
+        );
       }
     });
   }
@@ -420,10 +551,20 @@ export function PaidAdvertisingSettings() {
       )}
       {campaigns.length > 0 && (
         <div>
-          <label htmlFor="advertising-campaign-select">Open campaign draft</label>
-          <select id="advertising-campaign-select" value={campaignId ?? ""} onChange={(event) => setCampaignId(event.target.value || null)}>
+          <label htmlFor="advertising-campaign-select">
+            Open campaign draft
+          </label>
+          <select
+            id="advertising-campaign-select"
+            value={campaignId ?? ""}
+            onChange={(event) => setCampaignId(event.target.value || null)}
+          >
             <option value="">Choose a campaign</option>
-            {campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
+            {campaigns.map((campaign) => (
+              <option key={campaign.id} value={campaign.id}>
+                {campaign.name}
+              </option>
+            ))}
           </select>
         </div>
       )}
@@ -432,67 +573,256 @@ export function PaidAdvertisingSettings() {
           <h3>Draft details</h3>
           <form onSubmit={saveCampaign}>
             <label htmlFor="advertising-edit-name">Campaign name</label>
-            <input id="advertising-edit-name" maxLength={120} value={editedName} onChange={(event) => setEditedName(event.target.value)} />
-            <button type="submit" disabled={pending || !editedName.trim()}>Save name</button>
+            <input
+              id="advertising-edit-name"
+              maxLength={120}
+              value={editedName}
+              onChange={(event) => setEditedName(event.target.value)}
+            />
+            <button type="submit" disabled={pending || !editedName.trim()}>
+              Save name
+            </button>
           </form>
-          <p>Revision {detail.revision} · {detail.accountId ? "ad account attached" : "no ad account attached"}</p>
+          <p>
+            Revision {detail.revision} ·{" "}
+            {detail.accountId
+              ? "ad account attached"
+              : "no ad account attached"}
+          </p>
           <form onSubmit={saveBudgetAndSchedule}>
             <h4>Campaign budget and schedule</h4>
             <label htmlFor="advertising-budget-mode">Budget mode</label>
-            <select id="advertising-budget-mode" value={budgetMode} onChange={(event) => setBudgetMode(event.target.value as "daily" | "lifetime")}>
-              <option value="daily">Daily</option><option value="lifetime">Lifetime</option>
+            <select
+              id="advertising-budget-mode"
+              value={budgetMode}
+              onChange={(event) =>
+                setBudgetMode(event.target.value as "daily" | "lifetime")
+              }
+            >
+              <option value="daily">Daily</option>
+              <option value="lifetime">Lifetime</option>
             </select>
             <label htmlFor="advertising-budget">Budget amount</label>
-            <input id="advertising-budget" inputMode="decimal" value={budgetAmount} onChange={(event) => setBudgetAmount(event.target.value)} placeholder="Leave blank to remove the budget" />
+            <input
+              id="advertising-budget"
+              inputMode="decimal"
+              value={budgetAmount}
+              onChange={(event) => setBudgetAmount(event.target.value)}
+              placeholder="Leave blank to remove the budget"
+            />
             <label htmlFor="advertising-currency">Currency</label>
-            <input id="advertising-currency" maxLength={3} value={detail.account?.currency ?? budgetCurrency} disabled={Boolean(detail.account)} onChange={(event) => setBudgetCurrency(event.target.value.toUpperCase())} />
-            {detail.account && <p>Currency is fixed to the verified {detail.account.currency} account.</p>}
+            <input
+              id="advertising-currency"
+              maxLength={3}
+              value={detail.account?.currency ?? budgetCurrency}
+              disabled={Boolean(detail.account)}
+              onChange={(event) =>
+                setBudgetCurrency(event.target.value.toUpperCase())
+              }
+            />
+            {detail.account && (
+              <p>
+                Currency is fixed to the verified {detail.account.currency}{" "}
+                account.
+              </p>
+            )}
             <label htmlFor="advertising-start">Starts at</label>
-            <input id="advertising-start" type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
+            <input
+              id="advertising-start"
+              type="datetime-local"
+              value={startsAt}
+              onChange={(event) => setStartsAt(event.target.value)}
+            />
             <label htmlFor="advertising-end">Ends at</label>
-            <input id="advertising-end" type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} />
+            <input
+              id="advertising-end"
+              type="datetime-local"
+              value={endsAt}
+              onChange={(event) => setEndsAt(event.target.value)}
+            />
             <label htmlFor="advertising-timezone">Display timezone</label>
-            <input id="advertising-timezone" maxLength={128} value={timezone} onChange={(event) => setTimezone(event.target.value)} />
-            {detail.amountMinor !== null && <label><input type="checkbox" checked={acknowledgeBudgetClear} onChange={(event) => setAcknowledgeBudgetClear(event.target.checked)} /> I understand a currency/account change clears the saved budget.</label>}
-            <button type="submit" disabled={pending || (Boolean(detail.accountId) && budgetCurrency !== (detail.account?.currency ?? budgetCurrency))}>Save budget and schedule</button>
+            <input
+              id="advertising-timezone"
+              maxLength={128}
+              value={timezone}
+              onChange={(event) => setTimezone(event.target.value)}
+            />
+            {detail.amountMinor !== null && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={acknowledgeBudgetClear}
+                  onChange={(event) =>
+                    setAcknowledgeBudgetClear(event.target.checked)
+                  }
+                />{" "}
+                I understand a currency/account change clears the saved budget.
+              </label>
+            )}
+            <button
+              type="submit"
+              disabled={
+                pending ||
+                (Boolean(detail.accountId) &&
+                  budgetCurrency !==
+                    (detail.account?.currency ?? budgetCurrency))
+              }
+            >
+              Save budget and schedule
+            </button>
           </form>
           <form onSubmit={createAdSet}>
             <label htmlFor="advertising-adset-name">New ad set</label>
-            <input id="advertising-adset-name" maxLength={120} value={adSetName} onChange={(event) => setAdSetName(event.target.value)} placeholder="Ad set name" />
+            <input
+              id="advertising-adset-name"
+              maxLength={120}
+              value={adSetName}
+              onChange={(event) => setAdSetName(event.target.value)}
+              placeholder="Ad set name"
+            />
             <label htmlFor="advertising-country">Country code</label>
-            <input id="advertising-country" maxLength={2} value={country} onChange={(event) => setCountry(event.target.value.toUpperCase())} />
-            <button type="submit" disabled={pending || !adSetName.trim() || !/^[A-Z]{2}$/.test(country)}>Add ad set</button>
+            <input
+              id="advertising-country"
+              maxLength={2}
+              value={country}
+              onChange={(event) => setCountry(event.target.value.toUpperCase())}
+            />
+            <button
+              type="submit"
+              disabled={
+                pending || !adSetName.trim() || !/^[A-Z]{2}$/.test(country)
+              }
+            >
+              Add ad set
+            </button>
           </form>
           {detail.adSets.map((set) => (
             <section key={set.id}>
-              <h4>{set.name}{set.archivedAt ? " · archived" : ""}</h4>
-              {!set.archivedAt && <button type="button" disabled={pending} onClick={() => archiveLocalDraft(`/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets/${encodeURIComponent(set.id)}`, "ad set")}>Archive ad set</button>}
-              <ul>{set.ads.map((ad) => <li key={ad.id}>{ad.name}{ad.archivedAt ? " · archived" : ad.message ? ` · ${ad.message}` : " · creative incomplete"}{!ad.archivedAt && !set.archivedAt && <button type="button" disabled={pending} onClick={() => archiveLocalDraft(`/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets/${encodeURIComponent(set.id)}/ads/${encodeURIComponent(ad.id)}`, "ad")}>Archive</button>}</li>)}</ul>
+              <h4>
+                {set.name}
+                {set.archivedAt ? " · archived" : ""}
+              </h4>
+              {!set.archivedAt && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    archiveLocalDraft(
+                      `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets/${encodeURIComponent(set.id)}`,
+                      "ad set",
+                    )
+                  }
+                >
+                  Archive ad set
+                </button>
+              )}
+              <ul>
+                {set.ads.map((ad) => (
+                  <li key={ad.id}>
+                    {ad.name}
+                    {ad.archivedAt
+                      ? " · archived"
+                      : ad.message
+                        ? ` · ${ad.message}`
+                        : " · creative incomplete"}
+                    {!ad.archivedAt && !set.archivedAt && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() =>
+                          archiveLocalDraft(
+                            `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets/${encodeURIComponent(set.id)}/ads/${encodeURIComponent(ad.id)}`,
+                            "ad",
+                          )
+                        }
+                      >
+                        Archive
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </section>
           ))}
           {detail.adSets.some((set) => !set.archivedAt) && (
             <form onSubmit={createAd}>
               <label htmlFor="advertising-adset-select">Ad set</label>
-              <select id="advertising-adset-select" value={adSetForNewAd} onChange={(event) => setAdSetForNewAd(event.target.value)}>
-                {detail.adSets.filter((set) => !set.archivedAt).map((set) => <option key={set.id} value={set.id}>{set.name}</option>)}
+              <select
+                id="advertising-adset-select"
+                value={adSetForNewAd}
+                onChange={(event) => setAdSetForNewAd(event.target.value)}
+              >
+                {detail.adSets
+                  .filter((set) => !set.archivedAt)
+                  .map((set) => (
+                    <option key={set.id} value={set.id}>
+                      {set.name}
+                    </option>
+                  ))}
               </select>
               <label htmlFor="advertising-ad-name">New ad</label>
-              <input id="advertising-ad-name" maxLength={120} value={adName} onChange={(event) => setAdName(event.target.value)} placeholder="Ad name" />
-            <label htmlFor="advertising-ad-image">Ready image</label>
-            <select id="advertising-ad-image" value={selectedImageId} onChange={(event) => setSelectedImageId(event.target.value)}>
-              <option value="">Choose an image</option>
-              {readyImages.map((image) => <option key={`${image.id}:${image.version}`} value={image.id}>{image.mimeType} · {image.width ?? "?"}×{image.height ?? "?"} · {Math.ceil(image.bytes / 1024)} KB</option>)}
-            </select>
-            {readyImages.length === 0 && <p>No ready Creative images are available in this workspace.</p>}
+              <input
+                id="advertising-ad-name"
+                maxLength={120}
+                value={adName}
+                onChange={(event) => setAdName(event.target.value)}
+                placeholder="Ad name"
+              />
+              <label htmlFor="advertising-ad-image">Ready image</label>
+              <select
+                id="advertising-ad-image"
+                value={selectedImageId}
+                onChange={(event) => setSelectedImageId(event.target.value)}
+              >
+                <option value="">Choose an image</option>
+                {readyImages.map((image) => (
+                  <option key={`${image.id}:${image.version}`} value={image.id}>
+                    {image.mimeType} · {image.width ?? "?"}×
+                    {image.height ?? "?"} · {Math.ceil(image.bytes / 1024)} KB
+                  </option>
+                ))}
+              </select>
+              {readyImages.length === 0 && (
+                <p>No ready Creative images are available in this workspace.</p>
+              )}
               <label htmlFor="advertising-ad-message">Copy</label>
-              <textarea id="advertising-ad-message" maxLength={10000} value={adMessage} onChange={(event) => setAdMessage(event.target.value)} />
+              <textarea
+                id="advertising-ad-message"
+                maxLength={10000}
+                value={adMessage}
+                onChange={(event) => setAdMessage(event.target.value)}
+              />
               <label htmlFor="advertising-ad-url">Destination URL</label>
-              <input id="advertising-ad-url" type="url" maxLength={2048} value={destinationUrl} onChange={(event) => setDestinationUrl(event.target.value)} placeholder="https://example.com" />
-              <button type="submit" disabled={pending || !adName.trim() || !selectedImage}>Save ad draft</button>
+              <input
+                id="advertising-ad-url"
+                type="url"
+                maxLength={2048}
+                value={destinationUrl}
+                onChange={(event) => setDestinationUrl(event.target.value)}
+                placeholder="https://example.com"
+              />
+              <button
+                type="submit"
+                disabled={pending || !adName.trim() || !selectedImage}
+              >
+                Save ad draft
+              </button>
             </form>
           )}
-          <button type="button" disabled title="Meta image upload, account credentials, and reviewed dispatch services are not bound yet">Review and launch unavailable</button>
-          <button type="button" disabled title="Activation route is not enabled until reviewed durable dispatch bindings are complete">Activate unavailable</button>
+          <button
+            type="button"
+            disabled
+            title="Meta image upload, account credentials, and reviewed dispatch services are not bound yet"
+          >
+            Review and launch unavailable
+          </button>
+          <button
+            type="button"
+            disabled
+            title="Activation route is not enabled until reviewed durable dispatch bindings are complete"
+          >
+            Activate unavailable
+          </button>
         </div>
       )}
     </section>

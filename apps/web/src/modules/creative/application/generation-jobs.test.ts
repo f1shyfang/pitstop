@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGenerationService, GenerationConflictError, GenerationValidationError, type GenerationRepository } from "./generation-jobs";
 import type { CreativeTransaction } from "../domain/contracts";
+import {
+  createGenerationService,
+  GenerationConflictError,
+  type GenerationRepository,
+  GenerationValidationError,
+} from "./generation-jobs";
 
 const workspaceId = "10000000-0000-4000-8000-000000000001";
 const actorId = "10000000-0000-4000-8000-000000000002";
@@ -11,12 +16,21 @@ function service(canonicalInput: Record<string, unknown>) {
   return createGenerationService({
     repository: {} as GenerationRepository,
     access: {
-      resolveAndAuthorize: vi.fn(async () => ({ canonicalInput, authorizedSources: { media: [] } })),
+      resolveAndAuthorize: vi.fn(async () => ({
+        canonicalInput,
+        authorizedSources: { media: [] },
+      })),
       revalidateBeforeDispatch: vi.fn(async () => true),
     },
-    capabilities: { resolve: vi.fn(async () => ({ enabled: true, version: "capability-v1" })) },
+    capabilities: {
+      resolve: vi.fn(async () => ({ enabled: true, version: "capability-v1" })),
+    },
     billing: {
-      quote: vi.fn(), reserve: vi.fn(), capture: vi.fn(), release: vi.fn(), lookup: vi.fn(),
+      quote: vi.fn(),
+      reserve: vi.fn(),
+      capture: vi.fn(),
+      release: vi.fn(),
+      lookup: vi.fn(),
     },
   });
 }
@@ -38,9 +52,20 @@ const request = {
 
 describe("generation quote snapshot", () => {
   it("requires the access adapter to return the exact annotation revision for a selected variant", async () => {
-    const useCase = service({ operation: "image", model: "server-model", prompt: "canonical prompt", options: {} });
-    await expect(useCase.prepareQuote({ tx: {} as CreativeTransaction, workspaceId, actorId, request }))
-      .rejects.toBeInstanceOf(GenerationValidationError);
+    const useCase = service({
+      operation: "image",
+      model: "server-model",
+      prompt: "canonical prompt",
+      options: {},
+    });
+    await expect(
+      useCase.prepareQuote({
+        tx: {} as CreativeTransaction,
+        workspaceId,
+        actorId,
+        request,
+      }),
+    ).rejects.toBeInstanceOf(GenerationValidationError);
   });
 
   it("rejects a stale client revision and only snapshots canonical server input", async () => {
@@ -52,14 +77,24 @@ describe("generation quote snapshot", () => {
       annotationRevisionId,
       selectedVariantId: variantId,
     });
-    await expect(useCase.prepareQuote({
+    await expect(
+      useCase.prepareQuote({
+        tx: {} as CreativeTransaction,
+        workspaceId,
+        actorId,
+        request: {
+          ...request,
+          annotationRevisionId: "20000000-0000-4000-8000-000000000004",
+        },
+      }),
+    ).rejects.toBeInstanceOf(GenerationConflictError);
+
+    const prepared = await useCase.prepareQuote({
       tx: {} as CreativeTransaction,
       workspaceId,
       actorId,
-      request: { ...request, annotationRevisionId: "20000000-0000-4000-8000-000000000004" },
-    })).rejects.toBeInstanceOf(GenerationConflictError);
-
-    const prepared = await useCase.prepareQuote({ tx: {} as CreativeTransaction, workspaceId, actorId, request });
+      request,
+    });
     expect(prepared.snapshot).toMatchObject({
       model: "server-model",
       prompt: "canonical prompt",

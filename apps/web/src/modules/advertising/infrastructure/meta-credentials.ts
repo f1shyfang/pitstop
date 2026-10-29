@@ -1,12 +1,12 @@
 import "server-only";
 import type { Actor } from "@/lib/auth/actor";
 import type { ServiceCapability } from "@/lib/jobs/service";
+import type { KeyringPort } from "@/modules/publishing/application/ports";
 import {
-  createCredentialVault,
   type CredentialBinding,
+  createCredentialVault,
 } from "@/modules/publishing/infrastructure/credential-vault";
 import type { CredentialPayload } from "@/modules/publishing/infrastructure/secrets";
-import type { KeyringPort } from "@/modules/publishing/application/ports";
 import { publishingKeyringFromEnvironment } from "@/modules/publishing/infrastructure/secrets";
 import type { ProviderSecretStore } from "./meta-oauth";
 
@@ -28,7 +28,10 @@ export function createMetaOAuthCredentialStore(input: {
   const binding = metaCredentialBinding(input.actor.userId);
   return {
     async storeMetaUserToken(request) {
-      if (request.workspaceId !== input.workspaceId || request.actorId !== input.actor.userId)
+      if (
+        request.workspaceId !== input.workspaceId ||
+        request.actorId !== input.actor.userId
+      )
         throw new Error("Meta credential authority changed.");
       const payload: CredentialPayload = {
         accessToken: request.token,
@@ -45,8 +48,11 @@ export function createMetaOAuthCredentialStore(input: {
       return stored.credentialRef;
     },
     async deleteSecret(reference) {
-      await scoped.withWorkspace(input.actor, input.workspaceId, "owner", ({ vault }) =>
-        vault.revoke(binding, reference),
+      await scoped.withWorkspace(
+        input.actor,
+        input.workspaceId,
+        "owner",
+        ({ vault }) => vault.revoke(binding, reference),
       );
     },
   };
@@ -73,17 +79,26 @@ export function createMetaWorkerCredentialResolver(input: {
       try {
         const loaded = await scoped.withService(
           input.capability,
-          { workspaceId: request.workspaceId, initiatorUserId: request.actorId },
+          {
+            workspaceId: request.workspaceId,
+            initiatorUserId: request.actorId,
+          },
           "owner",
-          ({ vault }) => vault.load(metaCredentialBinding(request.actorId), request.secretRef),
+          ({ vault }) =>
+            vault.load(
+              metaCredentialBinding(request.actorId),
+              request.secretRef,
+            ),
         );
         if (!loaded) return null;
         const payload = loaded.payload;
         if (
           !payload.scopes.includes("ads_read") ||
           !payload.scopes.includes("ads_management") ||
-          (payload.expiresAt !== null && Date.parse(payload.expiresAt) <= now().getTime())
-        ) return null;
+          (payload.expiresAt !== null &&
+            Date.parse(payload.expiresAt) <= now().getTime())
+        )
+          return null;
         return payload.accessToken;
       } catch {
         return null;
