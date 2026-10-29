@@ -905,6 +905,7 @@ function PostDetail({
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [error, setError] = useState("");
   const [errorOwner, setErrorOwner] = useState("");
+  const [errorVariantOwner, setErrorVariantOwner] = useState("");
   const selectedVariant = variants.find(
     (variant) => variant.id === selectedVariantId,
   );
@@ -944,6 +945,7 @@ function PostDetail({
     setLoading(true);
     setError("");
     setErrorOwner(owner);
+    setErrorVariantOwner("");
     try {
       if (!current()) return;
       const [detail, variantResponse] = await Promise.all([
@@ -969,7 +971,7 @@ function PostDetail({
       );
       setLoadedDetailOwner(owner);
     } catch (loadError) {
-      if (current()) { setError(apiMessage(loadError)); setErrorOwner(owner); }
+      if (current()) { setError(apiMessage(loadError)); setErrorOwner(owner); setErrorVariantOwner(""); }
     } finally {
       if (current()) setLoading(false);
     }
@@ -992,6 +994,7 @@ function PostDetail({
     setSavingAnnotation(false);
     setError("");
     setErrorOwner(detailOwner);
+    setErrorVariantOwner("");
     const nextDraft = synchronizeStudioScriptDraft(
       scriptDraft.current,
       selectedVariant,
@@ -1063,6 +1066,7 @@ function PostDetail({
     setSavingScript(true);
     setError("");
     setErrorOwner(owner);
+    setErrorVariantOwner("");
     try {
       await api.request(
         `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}/scripts`,
@@ -1089,7 +1093,7 @@ function PostDetail({
       if (!valid()) return;
       onSaved();
     } catch (saveError) {
-      if (valid()) { setError(apiMessage(saveError)); setErrorOwner(owner); }
+      if (valid()) { setError(apiMessage(saveError)); setErrorOwner(owner); setErrorVariantOwner(""); }
     } finally {
       if (scriptController.current === controller) scriptController.current = null;
       if (valid()) setSavingScript(false);
@@ -1112,6 +1116,7 @@ function PostDetail({
     setSavingAnnotation(true);
     setError("");
     setErrorOwner(detailOwner);
+    setErrorVariantOwner(annotationRevisionOwner);
     try {
       const result = await api.request<{
         annotation: NonNullable<StudioVariant["annotation"]> & {
@@ -1139,7 +1144,7 @@ function PostDetail({
       );
       notify("Caption and feedback revision saved.");
     } catch (saveError) {
-      if (valid()) { setError(apiMessage(saveError)); setErrorOwner(detailOwner); }
+      if (valid()) { setError(apiMessage(saveError)); setErrorOwner(detailOwner); setErrorVariantOwner(annotationRevisionOwner); }
     } finally {
       if (annotationController.current === controller) annotationController.current = null;
       if (valid()) setSavingAnnotation(false);
@@ -1160,6 +1165,7 @@ function PostDetail({
     setArchiving(true);
     setError("");
     setErrorOwner(owner);
+    setErrorVariantOwner("");
     try {
       await api.request(
         `/api/workspaces/:workspaceId/creative/creatives/${encodeURIComponent(creative.id)}`,
@@ -1174,7 +1180,7 @@ function PostDetail({
       onSaved();
       onClose();
     } catch (archiveError) {
-      if (valid()) { setError(apiMessage(archiveError)); setErrorOwner(owner); setConfirmArchive(false); }
+      if (valid()) { setError(apiMessage(archiveError)); setErrorOwner(owner); setErrorVariantOwner(""); setConfirmArchive(false); }
     } finally {
       if (archiveController.current === controller) archiveController.current = null;
       if (valid()) setArchiving(false);
@@ -1193,7 +1199,7 @@ function PostDetail({
           <div className="post-preview" role="status">
             Loading saved creative…
           </div>
-        ) : error && errorOwner === detailOwner ? (
+        ) : error && errorOwner === detailOwner && (!errorVariantOwner || errorVariantOwner === annotationRevisionOwner) ? (
           <div className="post-preview">
             <Empty title="Creative details are unavailable" description={error}>
               <Button onClick={() => void loadDetails()}>Try again</Button>
@@ -1270,7 +1276,7 @@ function PostDetail({
           </div>
         )}
         <div className="post-controls">
-          {!detailReady ? error && errorOwner === detailOwner ? <Empty title="Creative details are unavailable" description={error}><Button onClick={() => void loadDetails()}>Try again</Button></Empty> : <div role="status">Loading saved state…</div> : <>
+          {!detailReady ? error && errorOwner === detailOwner && (!errorVariantOwner || errorVariantOwner === annotationRevisionOwner) ? <Empty title="Creative details are unavailable" description={error}><Button onClick={() => void loadDetails()}>Try again</Button></Empty> : <div role="status">Loading saved state…</div> : <>
           <p className="muted">
             {loading
               ? "Loading saved state…"
@@ -1393,7 +1399,7 @@ function PostDetail({
               </Button>
             </div>
           )}
-          {error && errorOwner === detailOwner && annotationDraftOwner === annotationRevisionOwner && (
+          {error && errorOwner === detailOwner && (!errorVariantOwner || errorVariantOwner === annotationRevisionOwner) && annotationDraftOwner === annotationRevisionOwner && (
             <div className="inline-notice" role="alert">
               {error}
             </div>
