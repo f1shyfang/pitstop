@@ -22,6 +22,7 @@ import {
   type FixtureGrant,
   fixtureDatabaseUrl,
   type NativeFacts,
+  type NativeProcessProfile,
   nativeSavepointCommandDescriptor,
   nativeTableImageCommandDescriptor,
   type VerifiedNativeContext,
@@ -243,6 +244,7 @@ export type NativeGuardReceipt = {
   status: "CLOSED_AWAITING_REVIEW" | "CLOSED_HOLD";
   purpose: string;
   runId: string;
+  processProfile: NativeProcessProfile;
   firstHold?: { stage: string; message: string; at: number };
   startedAt: number;
   cleanupDeadline?: number;
@@ -3758,6 +3760,7 @@ class NativeGuardImpl implements NativeGuard {
       status: this.holdCause ? "CLOSED_HOLD" : "CLOSED_AWAITING_REVIEW",
       purpose: this.purpose,
       runId: this.runId,
+      processProfile: this.facts.processProfile,
       firstHold: this.holdCause,
       startedAt: this.startedAt,
       cleanupDeadline,
