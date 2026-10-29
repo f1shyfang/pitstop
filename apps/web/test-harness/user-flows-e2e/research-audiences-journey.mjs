@@ -297,9 +297,9 @@ async function installPageDiagnostics(page, endpoint, businessWrites, successful
       return;
     }
     if (method === "GET" || method === "HEAD") return route.continue();
-    if (method === "POST" && url.pathname === "/api/identity/bootstrap" && request.postData() === "{}") {
+    if (method === "POST" && url.pathname === "/api/identity/bootstrap") {
       identityBootstrapAttempts++;
-      if (identityBootstrapAttempts <= 2) return route.continue();
+      if (url.search === "" && request.postData() === "{}" && identityBootstrapAttempts <= 2) return route.continue();
     }
     if (method === "PUT" && url.pathname === endpoint) {
       audiencePutAttempts++;
@@ -307,7 +307,7 @@ async function installPageDiagnostics(page, endpoint, businessWrites, successful
       let body;
       try { body = request.postDataJSON(); } catch { body = null; }
       const key = request.headers()["idempotency-key"];
-      if (audiencePutAttempts === 1 && JSON.stringify(body) === JSON.stringify(permittedAudienceBody) && typeof key === "string" && key.length >= 16) return route.continue();
+      if (audiencePutAttempts === 1 && url.search === "" && epoch === 2 && phase === "audience-submit" && JSON.stringify(body) === JSON.stringify(permittedAudienceBody) && typeof key === "string" && key.length >= 16) return route.continue();
       if (audiencePutAttempts > 1) holdLatched = true;
       blockedRequests.push({ ...meta, reason: audiencePutAttempts > 1 ? "second audience write attempt" : "audience PUT preflight mismatch" });
       unexpectedRequests.push({ ...meta, reason: audiencePutAttempts > 1 ? "second audience write attempt" : "audience PUT preflight mismatch" });
@@ -381,8 +381,10 @@ async function run() {
   epoch = 2;
   phase = "audience-submit";
   const putSettled = page.waitForResponse((response) => response.request().method() === "PUT" && new URL(response.url()).pathname === endpoint, { timeout: boundedTimeout() })
-    .then((response) => ({ response }), (error) => ({ error }));
+    .then(async (response) => ({ response, envelope: await response.json() }))
+    .catch((error) => ({ error }));
   let putResponse;
+  let putData;
   try {
     await done.click({ timeout: boundedTimeout() });
     const settled = await putSettled;
@@ -391,12 +393,14 @@ async function run() {
       fail(holdLatched ? "REQUEST_UNCERTAIN" : "AUDIENCE_PUT", "The audience PUT did not settle within its bounded transport window.");
     }
     putResponse = settled.response;
+    putData = settled.envelope?.data;
   } catch (error) {
     if (audiencePutAttempts > 0) holdLatched = true;
     if (error?.code) throw error;
     fail(holdLatched ? "REQUEST_UNCERTAIN" : "AUDIENCE_PUT", "The Done action did not settle within its bounded transport window.");
   }
   check(putResponse.status() === 200, "AUDIENCE_PUT", "The audience PUT did not return success.");
+  check(putData?.setVersion === before.data.setVersion + 1 && Array.isArray(putData.items), "AUDIENCE_PUT", "The successful PUT response did not return the expected incremented set.");
   check(audiencePutAttempts === 1 && businessWrites.length === 1 && successfulAudienceResponses.length === 1, "WRITE_CAP", "The UI did not make exactly one successful audience-set PUT.");
   const putRequest = businessWrites[0];
   const putBody = putRequest.postDataJSON();
@@ -408,6 +412,8 @@ async function run() {
 
   const after = await api(context, "GET", endpoint);
   check(after.status === 200 && after.data.setVersion === before.data.setVersion + 1, "READBACK", "The audience set version did not advance exactly once.");
+  assert.deepEqual(putData.setVersion, after.data.setVersion, "The successful PUT response and native readback set versions differ.");
+  assert.deepEqual(snapshotView(putData), snapshotView(after.data), "The successful PUT response and native readback row sets differ.");
   assert.deepEqual(after.data.items.slice(0, before.data.items.length).map(({ id, name, description, position, version }) => ({ id, name, description, position, version })), expectedSnapshot.items, "Server readback changed a pre-existing active audience.");
   const newAudience = after.data.items.at(-1);
   check(after.data.items.length === before.data.items.length + 1 && newAudience?.name === label && newAudience?.description === "" && newAudience?.position === before.data.items.length && newAudience?.version === 1 && /^[0-9a-f-]{36}$/i.test(newAudience?.id ?? ""), "READBACK", "The one appended audience did not persist with expected identity, position, and value.");
