@@ -184,6 +184,13 @@ type OperationToken = {
   savepointOrdinal?: number;
 };
 type CaseState = "live" | "callback-complete" | "expired" | "closed";
+type CaseTaskRecord = {
+  lease: NativeCaseLease;
+  promise: Promise<unknown>;
+  outcome: Outcome;
+  timedOut: boolean;
+};
+type StartedCaseTask<T> = { record: CaseTaskRecord; promise: Promise<T> };
 /** Private per-invocation lease; ALS copies cannot keep a case alive past its boundary. */
 export class NativeCaseLease {
   state: CaseState = "live";
@@ -871,6 +878,16 @@ function runIdFromFacts(facts: NativeFacts): string {
   return value;
 }
 
+function sourceFromFacts(facts: NativeFacts): Record<string, unknown> {
+  const grant = factsRecord(facts).grant;
+  assertObject(grant, "validated fixture grant");
+  const authority = grant.authority;
+  assertObject(authority, "validated grant authority");
+  const source = authority.source;
+  assertObject(source, "validated grant source manifest");
+  return source;
+}
+
 async function readAcceptedJson(
   facts: NativeFacts,
   capture: Record<string, unknown>,
@@ -902,7 +919,12 @@ async function readAcceptedJson(
     throw new NativeGuardError(
       `accepted capture ${field} bytes differ from the Root pin`,
     );
-  const verified = await verifyPrivateArtifactFile(root, absolute, bytes);
+  const verified = await verifyPrivateArtifactFile(
+    root,
+    absolute,
+    bytes,
+    sourceFromFacts(facts),
+  );
   if (verified !== absolute)
     throw new NativeGuardError(`accepted capture ${field} realpath changed`);
   let value: unknown;
@@ -1198,6 +1220,7 @@ class NativeGuardImpl implements NativeGuard {
   private nextCaseId = 0;
   private activeCaseLeases = new Set<NativeCaseLease>();
   private readonly grantCleanupUntil: number;
+  private readonly caseTasks = new Set<CaseTaskRecord>();
   private get context(): VerifiedNativeContext {
     if (!this.ctxHandle)
       throw new NativeGuardError("opaque native context is unavailable");
@@ -1685,6 +1708,36 @@ class NativeGuardImpl implements NativeGuard {
         );
     }
     lease.assert(monotonicNow(), "commit");
+  }
+
+  private startCaseTask<T>(
+    lease: NativeCaseLease,
+    token: OperationToken,
+    task: () => Promise<T>,
+  ): StartedCaseTask<T> {
+    const record: CaseTaskRecord = {
+      lease,
+      promise: Promise.resolve(),
+      outcome: "pending",
+      timedOut: false,
+    };
+    this.caseTasks.add(record);
+    let original: Promise<T>;
+    try {
+      original = Promise.resolve(operationStorage.run(token, task));
+    } catch (error) {
+      original = Promise.reject(error);
+    }
+    record.promise = original;
+    void original.then(
+      () => {
+        record.outcome = "resolved";
+      },
+      () => {
+        record.outcome = "rejected";
+      },
+    );
+    return { record, promise: original };
   }
   private ctxHandle?: VerifiedNativeContext;
 
@@ -2974,6 +3027,86 @@ class NativeGuardImpl implements NativeGuard {
       complete = false;
       findings.push("accepted complete data image has no table universe");
     }
+    if (mode === "terminal" && Array.isArray(expectedTables)) {
+      const relationRows = liveCatalog.relations_and_columns;
+      if (!Array.isArray(relationRows)) {
+        complete = false;
+        findings.push(
+          "terminal catalog has no complete relation inventory for data-image coverage",
+        );
+      } else {
+        const observedTables = new Map<
+          string,
+          {
+            schema: string;
+            name: string;
+            columns: Array<{ ordinal: number; name: string }>;
+          }
+        >();
+        for (const rawRelation of relationRows) {
+          assertObject(rawRelation, "terminal catalog relation");
+          if (!["r", "p", "f"].includes(String(rawRelation.kind))) continue;
+          if (
+            typeof rawRelation.schema !== "string" ||
+            typeof rawRelation.name !== "string"
+          ) {
+            complete = false;
+            findings.push(
+              "terminal catalog relation has no stable table identity",
+            );
+            continue;
+          }
+          const identity = `${rawRelation.schema}\u0000${rawRelation.name}`;
+          let table = observedTables.get(identity);
+          if (!table) {
+            table = {
+              schema: rawRelation.schema,
+              name: rawRelation.name,
+              columns: [],
+            };
+            observedTables.set(identity, table);
+          }
+          if (
+            typeof rawRelation.column_name === "string" &&
+            Number.isSafeInteger(rawRelation.ordinal)
+          )
+            table.columns.push({
+              ordinal: Number(rawRelation.ordinal),
+              name: rawRelation.column_name,
+            });
+        }
+        const observedUniverse = [...observedTables.values()]
+          .map((table) => ({
+            schema: table.schema,
+            name: table.name,
+            columns: table.columns
+              .sort((left, right) => left.ordinal - right.ordinal)
+              .map((column) => column.name),
+          }))
+          .sort((left, right) =>
+            left.schema < right.schema
+              ? -1
+              : left.schema > right.schema
+                ? 1
+                : left.name < right.name
+                  ? -1
+                  : left.name > right.name
+                    ? 1
+                    : 0,
+          );
+        const acceptedUniverse = expectedTables.map((table) => ({
+          schema: table.schema,
+          name: table.name,
+          columns: table.columns,
+        }));
+        if (stableJson(observedUniverse) !== stableJson(acceptedUniverse)) {
+          complete = false;
+          findings.push(
+            "terminal catalog table or column universe differs from the accepted data-image universe; uncaptured relations or columns remain HOLD",
+          );
+        }
+      }
+    }
     let dispositionMap: Map<string, TableDisposition> | undefined;
     if (Array.isArray(expectedTables) && expectedImages) {
       try {
@@ -3184,10 +3317,6 @@ class NativeGuardImpl implements NativeGuard {
     const baselineDataChanged =
       !Array.isArray(expectedTables) ||
       stableJson(afterTables) !== stableJson(expectedTables);
-    if (mode === "terminal" && baselineDataChanged)
-      findings.push(
-        "post-run data differs from the predecessor image; B0 finite source-pinned table dispositions are required before acceptance",
-      );
     return {
       catalog: liveCatalog,
       catalogRef,
@@ -3318,8 +3447,10 @@ class NativeGuardImpl implements NativeGuard {
       caseLease,
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let callbackRecord: CaseTaskRecord | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
+        if (callbackRecord) callbackRecord.timedOut = true;
         this.hold(
           "probe-deadline",
           `semantic probe exceeded 15 seconds: ${probeId}`,
@@ -3329,9 +3460,9 @@ class NativeGuardImpl implements NativeGuard {
       }, 15_000);
     });
     try {
-      const result = await operationStorage.run(token, () =>
-        Promise.race([task(), timeout]),
-      );
+      const callbackTask = this.startCaseTask(caseLease, token, task);
+      callbackRecord = callbackTask.record;
+      const result = await Promise.race([callbackTask.promise, timeout]);
       const probeQueries = [...this.ledger.records.values()].filter(
         (record) => record.kind === "probe" && record.probeId === probeId,
       );
@@ -3426,8 +3557,10 @@ class NativeGuardImpl implements NativeGuard {
     const token: OperationToken = { kind, operationId, sourcePath, caseLease };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const caseMs = kind === "ordinary" ? 15_000 : 45_000;
+    let callbackRecord: CaseTaskRecord | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
+        if (callbackRecord) callbackRecord.timedOut = true;
         this.hold(
           "application-deadline",
           `${kind} application case deadline expired`,
@@ -3437,9 +3570,9 @@ class NativeGuardImpl implements NativeGuard {
       }, caseMs);
     });
     try {
-      const result = await operationStorage.run(token, () =>
-        Promise.race([task(), timeout]),
-      );
+      const callbackTask = this.startCaseTask(caseLease, token, task);
+      callbackRecord = callbackTask.record;
+      const result = await Promise.race([callbackTask.promise, timeout]);
       caseLease.assert(monotonicNow(), "commit");
       await this.drainCaseChildren(caseLease);
       if (caseLease.state === "live")
@@ -3657,6 +3790,8 @@ class NativeGuardImpl implements NativeGuard {
     for (const transaction of this.transactions)
       if (transaction.outcome === "pending")
         drainTasks.push(transaction.promise);
+    for (const callback of this.caseTasks)
+      drainTasks.push(callback.promise);
     if (drainTasks.length > 0) {
       const remaining = cleanupDeadline - monotonicNow();
       if (remaining > 0) {
@@ -3686,6 +3821,9 @@ class NativeGuardImpl implements NativeGuard {
     const pendingTransaction = this.transactions.some(
       (transaction) => transaction.outcome === "pending",
     );
+    const unsafeCaseTask = [...this.caseTasks].some(
+      (callback) => callback.outcome === "pending" || callback.timedOut,
+    );
     const cancellationFailed = this.ledger
       .snapshot()
       .some((record) => record.cancelOutcome === "rejected");
@@ -3704,6 +3842,7 @@ class NativeGuardImpl implements NativeGuard {
     if (
       pending ||
       pendingTransaction ||
+      unsafeCaseTask ||
       cancellationFailed ||
       cancellationUnacknowledged ||
       !transportsClosed ||
@@ -3712,7 +3851,7 @@ class NativeGuardImpl implements NativeGuard {
     )
       this.hold(
         "cleanup-unacknowledged",
-        "original query, transaction, or close acknowledgement is unresolved",
+        "original query, callback, transaction, or close acknowledgement is unresolved",
       );
     try {
       await assertVerifiedNativeContext(this.context, "terminal");
@@ -3727,6 +3866,7 @@ class NativeGuardImpl implements NativeGuard {
     const safeToRestore =
       !pending &&
       !pendingTransaction &&
+      !unsafeCaseTask &&
       !cancellationFailed &&
       !cancellationUnacknowledged &&
       transportsClosed &&

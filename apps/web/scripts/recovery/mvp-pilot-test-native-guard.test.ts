@@ -78,9 +78,9 @@ describe("native guard portable controls", () => {
     lease.assert(99);
     lease.completeCallback(99);
     expect(() => lease.assert(99)).toThrow(NativeGuardError);
-    lease.assert(99, true);
+    lease.assert(99, "commit");
     lease.close();
-    expect(() => lease.assert(99, true)).toThrow(NativeGuardError);
+    expect(() => lease.assert(99, "commit")).toThrow(NativeGuardError);
   });
 
   it("expires a live case at its own monotonic deadline", () => {
